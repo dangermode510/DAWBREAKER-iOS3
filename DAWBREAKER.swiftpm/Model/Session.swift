@@ -82,6 +82,13 @@ final class Session: ObservableObject {
 
     // MARK: Windows, panes and the Tracks area's view state
 
+    /// The window picked for the key focus (Model/Session+KeyFocus.swift; `keyFocus` is the one
+    /// that has it). Opening the editor or the mixer gives it to that window.
+    @Published var keyFocusPick: KeyFocusArea = .tracks
+    /// Set Nudge Value (piano roll note menu › Nudge): kept on this iPad for every project.
+    @Published var nudgeValue: NudgeValue = NudgeValue(rawValue: UserDefaults.standard.string(forKey: Session.nudgeValueKey) ?? "") ?? .snap {
+        didSet { UserDefaults.standard.set(nudgeValue.rawValue, forKey: Session.nudgeValueKey) }
+    }
     /// Every track's open windows and where they were left (Model/TrackWindows.swift); only the
     /// focused track's show (Model/Session+TrackWindows.swift). Saved with the song.
     @Published var trackWindows = TrackWindows() { didSet { if trackWindows != oldValue { trackWindowsChanged() } } }
@@ -102,9 +109,9 @@ final class Session: ObservableObject {
     /// The Editors pane (E): the Piano Roll Editor for the selected MIDI track.
     /// Opening the Editors pane brings the piano roll up with its velocity lane closed (its
     /// VELOCITY key opens it for as long as the pane stays open).
-    @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow(); velocityLaneOpen = false } } }
+    @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .editor; velocityLaneOpen = false } } }
     /// The Mixer in the bottom pane of the Tracks Area (X toggles).
-    @Published var mixerPaneOpen = false { didSet { if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow() } } }
+    @Published var mixerPaneOpen = false { didSet { if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .mixer } } }
     /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
     /// The plug-in area (MIDI FX | instrument | Audio FX cards) at the bottom when no editor, mixer or play surface is open.
     @Published var pluginAreaOpen = false {

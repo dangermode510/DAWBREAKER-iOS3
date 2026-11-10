@@ -39,7 +39,7 @@ struct KeyHost: UIViewRepresentable {
 
     final class HostView: UIView {
         var perform: ((Shortcut) -> Void)?
-        weak var session: Session?
+        weak var session: Session? { didSet { focusProbe.session = session } }
         var typingActive = false {
             didSet {
                 guard typingActive != oldValue else { return }
@@ -65,9 +65,13 @@ struct KeyHost: UIViewRepresentable {
 
         override var canBecomeFirstResponder: Bool { true }
 
+        /// Moves the key focus to the window a touch lands in (UI/KeyFocusViews.swift).
+        private let focusProbe = KeyFocusTouchProbe(target: nil, action: nil)
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard window != nil else { return }
+            guard let window else { return }
+            if focusProbe.view !== window { window.addGestureRecognizer(focusProbe) }
             reclaimIfNeeded()
             installGameControllerKeyboard()
             if observers.isEmpty {

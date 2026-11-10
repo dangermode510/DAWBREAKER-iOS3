@@ -112,6 +112,7 @@ struct RootView: View {
                         if full == nil {
                             TracksAreaView()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .keyFocusArea(.tracks)
                         }
                         // Each window slides up from the bottom edge with its bar, and back down
                         // behind the ones below it (UI/Motion.swift).
@@ -120,6 +121,7 @@ struct RootView: View {
                                 dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true)
                                 EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
+                            .keyFocusArea(.editor)
                             .transition(.dockWindow)
                             .zIndex(1)
                         }
@@ -155,6 +157,7 @@ struct RootView: View {
                                 dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true)
                                 Group { if ShellTheme.isAlternate { AltMixerView() } else { MixerView() } }.frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
+                            .keyFocusArea(.mixer)
                             .transition(.dockWindow)
                             .zIndex(3)
                         }

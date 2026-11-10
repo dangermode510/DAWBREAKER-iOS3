@@ -1,0 +1,139 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+import Foundation
+
+// MARK: - Self-test: key focus and the arrow keys (Model/KeyFocus.swift), R KEY FOCUS
+//
+// Pure: no Session, no SwiftUI. Also run on Linux by tools/keyfocus/check.sh. The session checks
+// (each window's arrows through a real Session) are in `keyFocusRegressions` below.
+
+enum KeyFocusSelfTest {
+    static func run(_ check: (Bool, String) -> Void) {
+        typealias K = KeyFocusArea
+        let all = K.open(editor: true, mixer: true)
+        check(all == [.tracks, .editor, .mixer] && K.open(editor: false, mixer: true) == [.tracks, .mixer],
+              "R KEY FOCUS: the Tracks area, then the editor and the mixer when open, top to bottom")
+        check(K.cycled(from: .tracks, open: all) == .editor && K.cycled(from: .mixer, open: all) == .tracks
+              && K.cycled(from: .tracks, open: all, back: true) == .mixer,
+              "R KEY FOCUS: Tab goes round the open windows, Shift-Tab the other way")
+        check(K.effective(.mixer, open: [.tracks, .editor]) == .tracks && K.effective(.editor, open: all) == .editor,
+              "R KEY FOCUS: a closed window hands the focus back to the Tracks area")
+        let frames: [K: CGRect] = [.tracks: CGRect(x: 0, y: 0, width: 1000, height: 400),
+                                   .editor: CGRect(x: 0, y: 400, width: 1000, height: 300),
+                                   .mixer: CGRect(x: 0, y: 700, width: 1000, height: 300)]
+        check(K.touched(CGPoint(x: 10, y: 500), frames: frames, open: all) == .editor
+              && K.touched(CGPoint(x: 10, y: 800), frames: frames, open: [.tracks]) == nil
+              && K.touched(CGPoint(x: 10, y: 10), frames: frames, open: all) == .tracks,
+              "R KEY FOCUS: a touch gives the focus to the open window it lands in")
+
+        let a = UUID(), b = UUID(), c = UUID()
+        check(ArrowStep.neighbour(of: b, in: [a, b, c], forward: true) == c && ArrowStep.neighbour(of: b, in: [a, b, c], forward: false) == a
+              && ArrowStep.neighbour(of: c, in: [a, b, c], forward: true) == nil && ArrowStep.neighbour(of: nil, in: [a, b, c], forward: false) == c,
+              "R KEY FOCUS: ↑ / ↓ (and the mixer's ← / →) step to the neighbour, stopping at the ends")
+        let regions = [(id: c, start: 16.0), (id: a, start: 0.0), (id: b, start: 8.0)]
+        check(ArrowStep.onTimeline(regions, picked: [a], at: 0, forward: true) == b
+              && ArrowStep.onTimeline(regions, picked: [b], at: 0, forward: false) == a
+              && ArrowStep.onTimeline(regions, picked: [c], at: 0, forward: true) == nil,
+              "R KEY FOCUS: ← / → step to the region (note) before / after the picked one")
+        check(ArrowStep.onTimeline(regions, picked: [], at: 5, forward: true) == b && ArrowStep.onTimeline(regions, picked: [], at: 5, forward: false) == a,
+              "R KEY FOCUS: with none picked, → takes the next from the playhead, ← the one before it")
+        check(ArrowStep.onTimeline(regions, picked: [a, c], at: 0, forward: false) == nil && ArrowStep.onTimeline(regions, picked: [a, b], at: 0, forward: true) == c,
+              "R KEY FOCUS: from several picked notes, → goes past the last and ← before the first")
+
+        // ⌥↑ / ⌥↓: top / bottom note of each chord.
+        let low = UUID(), mid = UUID(), top = UUID(), lone = UUID()
+        let chord = [(id: low, start: 0.0, pitch: 48), (id: top, start: 0.0005, pitch: 67), (id: mid, start: 0.0, pitch: 60),
+                     (id: lone, start: 1.0, pitch: 55)]
+        check(ArrowStep.extremes(chord, highest: true) == [top, lone] && ArrowStep.extremes(chord, highest: false) == [low, lone],
+              "R KEY FOCUS: Option-↑ / ↓ select the highest / lowest note of each chord")
+
+        // Set Nudge Value.
+        check(NudgeValue.snap.beats(snap: 0.25, beatsPerBar: 4) == 0.25 && NudgeValue.tick.beats(snap: 1, beatsPerBar: 4) == 1.0 / 960
+              && NudgeValue.bar.beats(snap: 1, beatsPerBar: 3) == 3 && NudgeValue.sixteenth.beats(snap: 1, beatsPerBar: 4) == 0.25,
+              "R KEY FOCUS: Nudge Value steps (Snap follows the roll's snap, Tick is 1/960 beat, Bar follows the meter)")
+        check(Set(NudgeValue.allCases.map(\.rawValue)).count == NudgeValue.allCases.count, "R KEY FOCUS: every Nudge Value is saved under its own name")
+    }
+}
+
+#if canImport(UIKit)
+@MainActor extension SelfTest {
+    static func keyFocusRegressions(_ check: (Bool, String) -> Void) {
+        KeyFocusSelfTest.run(check)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-KF-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder.appendingPathComponent("Projects", isDirectory: true)))
+        s.newProject()
+        let one = s.addTrack(kind: .midi), two = s.addTrack(kind: .midi)
+        s.addMidiRegion(trackID: two, atBeat: 0)
+        s.addMidiRegion(trackID: two, atBeat: 16)
+        let regions = s.project.track(two)?.sortedRegions.map(\.id) ?? []
+
+        // Tracks area.
+        check(s.keyFocus == .tracks && !s.showsKeyFocusBorder, "R KEY FOCUS: alone, the Tracks area has the focus and no border")
+        s.arrowKey(.up, atBeat: 0)
+        check(s.selectedChannelID == one, "R KEY FOCUS: ↑ in the Tracks area selects the track above")
+        s.arrowKey(.down, atBeat: 0)
+        check(s.selectedChannelID == two, "R KEY FOCUS: ↓ selects the track below")
+        s.selectedRegionIDs = []; s.selectedRegionID = nil
+        s.arrowKey(.right, atBeat: 0)
+        let firstRight = s.selectedRegionID
+        s.arrowKey(.right, atBeat: 0)
+        check(regions.count == 2 && firstRight == regions[0] && s.selectedRegionID == regions[1],
+              "R KEY FOCUS: → selects the next region on the track")
+        s.arrowKey(.left, atBeat: 0)
+        check(s.selectedRegionID == regions[0], "R KEY FOCUS: ← selects the region before")
+
+        // Piano roll.
+        s.editorOpen = true
+        check(s.keyFocus == .editor && s.showsKeyFocusBorder, "R KEY FOCUS: opening the editor gives it the focus, with the border")
+        let rid = regions[0]
+        s.edit("KF notes") { p in p.update(two) { $0.update(region: rid) { r in
+            r.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1), MidiNote(pitch: 64, startBeats: 0, lengthBeats: 1),
+                       MidiNote(pitch: 62, startBeats: 1, lengthBeats: 1)]
+        } } }
+        let notes = s.project.track(two)?.region(rid)?.notes ?? []
+        s.selectedNoteIDs = []
+        s.arrowKey(.right, atBeat: 0)
+        check(s.selectedNoteIDs == [notes[0].id], "R KEY FOCUS: → in the piano roll selects the first note")
+        s.arrowKey(.right, atBeat: 0); s.arrowKey(.right, atBeat: 0)
+        check(s.selectedNoteIDs == [notes[2].id], "R KEY FOCUS: → walks the notes in time order")
+        s.arrowKey(.up, atBeat: 0)
+        check(s.project.track(two)?.region(rid)?.notes.first { $0.id == notes[2].id }?.pitch == 63, "R KEY FOCUS: ↑ transposes the note a semitone")
+        s.arrowKey(.down, shift: true, atBeat: 0)
+        check(s.project.track(two)?.region(rid)?.notes.first { $0.id == notes[2].id }?.pitch == 51, "R KEY FOCUS: Shift-↓ transposes it an octave")
+        let before = s.project.track(two)?.region(rid)?.notes.first { $0.id == notes[2].id }?.startBeats ?? 0
+        s.arrowKey(.right, shift: true, atBeat: 0)
+        let after = s.project.track(two)?.region(rid)?.notes.first { $0.id == notes[2].id }?.startBeats ?? 0
+        check(abs(after - before - s.rollNudgeStep) < 1e-9, "R KEY FOCUS: Shift-→ nudges the note by the Nudge Value")
+        s.selectedNoteIDs = []
+        s.arrowKey(.up, option: true, atBeat: 0)
+        check(s.selectedNoteIDs == [notes[1].id, notes[2].id], "R KEY FOCUS: Option-↑ selects the top note of each chord")
+        let picked = s.selectedChannelID
+        s.arrowKey(.down, atBeat: 0)
+        check(s.selectedChannelID == picked, "R KEY FOCUS: ↓ in the piano roll never changes the track")
+
+        // Mixer and Tab.
+        s.mixerPaneOpen = true
+        check(s.keyFocus == .mixer, "R KEY FOCUS: opening the mixer gives it the focus")
+        s.arrowKey(.left, atBeat: 0)
+        check(s.selectedChannelID == one, "R KEY FOCUS: ← in the mixer selects the strip to the left")
+        let fader = s.project.track(one)?.faderDecibels
+        s.arrowKey(.up, atBeat: 0)
+        check(s.project.track(one)?.faderDecibels == fader && s.selectedChannelID == one, "R KEY FOCUS: ↑ in the mixer moves nothing")
+        s.cycleKeyFocus()
+        check(s.keyFocus == .tracks, "R KEY FOCUS: Tab from the mixer goes round to the Tracks area")
+        s.cycleKeyFocus(back: true)
+        check(s.keyFocus == .mixer, "R KEY FOCUS: Shift-Tab goes back")
+        s.mixerPaneOpen = false
+        check(s.keyFocus == .tracks, "R KEY FOCUS: closing the focused window hands the focus to the Tracks area")
+        s.editorOpen = false
+
+        let keys = ShortcutTable.all.filter { KeyHost.input(for: $0.key) == "\t" || KeyHost.repeatable($0) }
+        check(keys.contains { $0.name.hasPrefix("Next key focus") } && keys.contains { $0.name.hasPrefix("Left:") } && keys.contains { $0.name.hasPrefix("Right:") },
+              "R KEY FOCUS: Tab and every arrow are in the shortcut table")
+    }
+}
+#endif

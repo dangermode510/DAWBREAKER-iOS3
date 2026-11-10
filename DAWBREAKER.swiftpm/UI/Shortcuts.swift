@@ -72,10 +72,18 @@ enum ShortcutTable {
         Shortcut(.editing, "Copy (clips, notes in the editor, or the mixer plug-in)", "c", .command, label: "Cmd-C"),
         Shortcut(.editing, "Paste (clips at the playhead, or a plug-in, on the selected track)", "v", .command, label: "Cmd-V"),
         Shortcut(.editing, "Delete selection", .delete, label: "Delete"),
-        Shortcut(.editing, "Transpose notes up a semitone", .upArrow, label: "↑"),
-        Shortcut(.editing, "Transpose notes down a semitone", .downArrow, label: "↓"),
+        Shortcut(.navigation, "Next key focus window (Tracks, Editor, Mixer)", .tab, label: "Tab"),
+        Shortcut(.navigation, "Previous key focus window", .tab, .shift, label: "Shift-Tab"),
+        Shortcut(.navigation, "Up: previous track · notes up a semitone", .upArrow, label: "↑"),
+        Shortcut(.navigation, "Down: next track · notes down a semitone", .downArrow, label: "↓"),
+        Shortcut(.navigation, "Left: previous region · note · channel strip", .leftArrow, label: "←"),
+        Shortcut(.navigation, "Right: next region · note · channel strip", .rightArrow, label: "→"),
         Shortcut(.editing, "Transpose notes up an octave", .upArrow, .shift, label: "Shift-↑"),
         Shortcut(.editing, "Transpose notes down an octave", .downArrow, .shift, label: "Shift-↓"),
+        Shortcut(.editing, "Nudge notes left (Nudge Value)", .leftArrow, .shift, label: "Shift-←"),
+        Shortcut(.editing, "Nudge notes right (Nudge Value)", .rightArrow, .shift, label: "Shift-→"),
+        Shortcut(.editing, "Select highest notes", .upArrow, .option, label: "Opt-↑"),
+        Shortcut(.editing, "Select lowest notes", .downArrow, .option, label: "Opt-↓"),
         Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
         Shortcut(.editing, "Quantize notes to Snap (piano roll)", "q", .command, label: "Cmd-Q"),
         Shortcut(.editing, "Strum & Expression (piano roll)", "s", .command, label: "Cmd-S"),
@@ -102,21 +110,14 @@ struct ShortcutLayer: View {
             .accessibilityHidden(true)
     }
 
-    private var editorHasFocus: Bool {
-        guard session.editorOpen, let id = session.selectedChannelID else { return false }
-        return session.project.track(id)?.kind == .midi
-    }
-
-    /// The region the editor is working on (for note copy / paste / delete).
+    /// The region the piano roll is working on (for note copy / paste / delete).
     private var editingRegion: (UUID, UUID)? {
-        guard editorHasFocus, let id = session.selectedChannelID,
-              let r = session.editingRegion(for: id, atBeat: clock.transport.positionBeats) else { return nil }
-        return (r.id, id)
+        session.rollRegion(atBeat: clock.transport.positionBeats).map { ($0.regionID, $0.trackID) }
     }
 
-    /// The audio track the Editor shows, when it has focus (Cmd-X / C / V / A act on its regions).
+    /// The audio track the Editor shows, when it is open (Cmd-X / C / V / A act on its regions).
     private var audioEditorTrack: UUID? {
-        guard editorHasFocus, let id = session.selectedChannelID, session.project.track(id)?.kind == .audio else { return nil }
+        guard session.editorOpen, let id = session.selectedChannelID, session.project.track(id)?.kind == .audio else { return nil }
         return id
     }
 
@@ -132,6 +133,10 @@ struct ShortcutLayer: View {
         let anchor = session.selectedRegionID.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
         guard let rid = anchor, let t = session.project.tracks.first(where: { $0.region(rid) != nil }) else { return nil }
         return (rid, t.id)
+    }
+
+    private func arrow(_ key: ArrowKey, shift: Bool = false, option: Bool = false) {
+        session.arrowKey(key, shift: shift, option: option, atBeat: clock.transport.positionBeats)
     }
 
     private func perform(_ s: Shortcut) {
@@ -227,10 +232,19 @@ struct ShortcutLayer: View {
         case "Delete selection" where audioEditorTrack != nil && (!session.audioEditor.selection.isEmpty || session.audioEditor.range != nil):
             session.audioDelete(audioEditorTrack!)
         case "Delete selection": session.deleteSelection(atBeat: clock.transport.positionBeats)
-        case "Transpose notes up a semitone": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: 1) }
-        case "Transpose notes down a semitone": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: -1) }
-        case "Transpose notes up an octave": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: 12) }
-        case "Transpose notes down an octave": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: -12) }
+        // Arrow keys: the job of the window with the key focus (Model/Session+KeyFocus.swift).
+        case "Next key focus window (Tracks, Editor, Mixer)": session.cycleKeyFocus()
+        case "Previous key focus window": session.cycleKeyFocus(back: true)
+        case "Up: previous track · notes up a semitone": arrow(.up)
+        case "Down: next track · notes down a semitone": arrow(.down)
+        case "Left: previous region · note · channel strip": arrow(.left)
+        case "Right: next region · note · channel strip": arrow(.right)
+        case "Transpose notes up an octave": arrow(.up, shift: true)
+        case "Transpose notes down an octave": arrow(.down, shift: true)
+        case "Nudge notes left (Nudge Value)": arrow(.left, shift: true)
+        case "Nudge notes right (Nudge Value)": arrow(.right, shift: true)
+        case "Select highest notes": arrow(.up, option: true)
+        case "Select lowest notes": arrow(.down, option: true)
         case "Select all notes" where audioEditorTrack != nil: session.audioSelectAll(audioEditorTrack!)
         case "Select all notes": if let (rid, tid) = editingRegion { session.selectAllNotes(regionID: rid, trackID: tid) }
         case "Quantize notes to Snap (piano roll)":

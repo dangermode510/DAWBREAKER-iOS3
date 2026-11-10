@@ -488,6 +488,7 @@ enum SelfTest {
         monitorRegressions(check)
         mixerRegressions(check)
         trackFocusRegressions(check)
+        keyFocusRegressions(check)
         immersiveRegressions(check)
         heldKeysRegressions(check)
         consoleEPanelRegressions(check)

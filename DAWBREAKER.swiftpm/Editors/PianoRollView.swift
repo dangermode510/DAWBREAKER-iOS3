@@ -254,8 +254,17 @@ struct PianoRollView: View {
         } label: { Label("Transpose", systemImage: "arrow.up.arrow.down") }
         .disabled(session.selectedNoteIDs.isEmpty)
         Menu {
-            Button("Left \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))") { session.nudgeNotes(regionID: region.id, trackID: track.id, by: -commandStep) }
-            Button("Right \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))") { session.nudgeNotes(regionID: region.id, trackID: track.id, by: commandStep) }
+            // Shift-← / Shift-→ nudge by the same step (Model/Session+KeyFocus.swift).
+            let step = session.rollNudgeStep
+            Button("Left \(ZoomGrid.label(step, beatsPerBar: session.beatsPerBar))") { session.nudgeNotes(regionID: region.id, trackID: track.id, by: -step) }
+            Button("Right \(ZoomGrid.label(step, beatsPerBar: session.beatsPerBar))") { session.nudgeNotes(regionID: region.id, trackID: track.id, by: step) }
+            Menu {
+                ForEach(NudgeValue.allCases, id: \.self) { v in
+                    Button { session.setNudgeValue(v) } label: {
+                        if v == session.nudgeValue { Label(v.label, systemImage: "checkmark") } else { Text(v.label) }
+                    }
+                }
+            } label: { Label("Set Nudge Value", systemImage: "ruler") }
         } label: { Label("Nudge", systemImage: "arrow.left.and.right") }
         if region.isMIDITakeFolder {
             // A MIDI take folder (cycle passes): the roll edits the take that plays.
