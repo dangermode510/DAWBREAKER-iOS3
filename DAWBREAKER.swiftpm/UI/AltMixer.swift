@@ -306,13 +306,8 @@ private struct AltStrip: View, Equatable {
                 ForEach(0..<2, id: \.self) { (i: Int) in sendRow(i) }
             }
         } else {
-            // A return: where it is fed from, in the sends' space so every strip lines up.
-            VStack(spacing: 4) {
-                Text("Return").font(.system(size: 13, weight: .semibold)).foregroundStyle(paletteWatch.textSecondary)
-                Text("Send \((state.busIndex ?? 0) + 1)")
-                    .font(.system(size: 15, weight: .medium)).foregroundStyle(paletteWatch.textPrimary)
-            }
-            .frame(height: 62)
+            // No sends (the master, a Folder Stack's main): the same space, so every strip lines up.
+            Color.clear.frame(height: 62)
         }
     }
 

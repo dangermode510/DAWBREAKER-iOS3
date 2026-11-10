@@ -99,8 +99,8 @@ private final class SendTestGain: AudioProcessor {
         check(near(pf.0, post * fader) && near(pf.1, post * fader),
               String(format: "R SEND MODES: Post Fader must carry the Audio FX's sound at the fader's level, unpanned (got %.4f / %.4f)", pf.0, pf.1))
         let pp = renderSend(mode: .postPan, faderDB: -12, pan: -1)
-        // Hard left, constant power (×√2 at the centre): left × √2, right silent.
-        check(near(pp.0, post * fader * 1.41421356) && abs(pp.1) < 1e-5,
+        // Hard left, Balance: left at 0 dB, right silent.
+        check(near(pp.0, post * fader) && abs(pp.1) < 1e-5,
               String(format: "R SEND MODES: Post Pan must carry the Audio FX's sound after the fader and pan (got %.4f / %.4f)", pp.0, pp.1))
         let dry = renderSend(mode: .preFader, faderDB: 0, pan: 0, insert: false)
         check(near(dry.0, 0.8 * 0.5), "R SEND MODES: with no insert a send carries the source as it is")

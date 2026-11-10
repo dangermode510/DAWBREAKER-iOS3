@@ -18,7 +18,8 @@ import Foundation
 //     -> [Pre-Fader sends] -> fader + mute/solo -> [Post-Fader sends] -> pan -> [Post-Pan sends]
 //     -> output (Stereo Out, a bus or a Summing Stack main).
 //   Every send taps the signal AFTER the inserts (Model/SendModes.swift has the three modes).
-//   Buses: send sum -> rack -> fader -> pan -> master.
+//   Auxes: what is sent / routed in -> rack -> the same strip as a track (sends, fader, pan,
+//     output), so an aux can feed another aux (reverb into a delay) like Logic's.
 //   Master: sum -> rack -> fader -> monitor level -> output.
 
 /// Scratch memory one rendering thread uses for things a slot or a channel needs only while it
@@ -270,6 +271,9 @@ final class ChannelNode {
     var faderTapNeeded = false
     var mute = false
     var solo = false
+    /// Audio thread: another channel is soloed and this one is not on its path (Logic's solo
+    /// mute). Like a mute, it silences the channel and every send. Set by `setSoloMuted`.
+    var soloMuted = false
     /// Combined mute/solo result as a smoothed gain so toggling never clicks.
     var audible = SmoothedValue(1)
     /// Audio thread: this block's post-fader output is all zeros (set by `renderFaderAndPan`),
@@ -651,7 +655,8 @@ final class ChannelNode {
     /// the master and the sends read.
     @inline(__always) func renderFaderAndPan(frames: Int, soloActive: Bool) {
         let l = left.pointer, r = right.pointer
-        let shouldSound = !mute && (!soloActive || solo || kind == .master)
+        setSoloMuted(soloActive)
+        let shouldSound = !mute && !soloMuted
         // Only a change restarts the fade (setting the same value every block would keep the
         // smoother from ever counting as settled).
         let want: Float = shouldSound ? 1 : 0
@@ -667,8 +672,8 @@ final class ChannelNode {
             let g = fader.current * audible.current
             tapGain = g
             tapGainRampUsed = false
-            let angle = usePan ? (pan.current + 1) * 0.25 * Float.pi : 0.25 * Float.pi
-            let gL = g * cosf(angle) * 1.41421356, gR = g * sinf(angle) * 1.41421356
+            let (bL, bR) = usePan ? ChannelNode.balanceGains(pan.current) : (Float(1), Float(1))
+            let gL = g * bL, gR = g * bR
             if (preL == 0 && preR == 0) || (gL == 0 && gR == 0) {
                 // Silence in, or muted / faded out: silence out, and nothing to mix downstream.
                 if preL != 0 || preR != 0 { left.clear(frames); right.clear(frames) }
@@ -711,8 +716,7 @@ final class ChannelNode {
             }
         } else if pan.isSettled || !usePan {
             // Pan at rest (almost always): the pan law once per block, not cos/sin per sample.
-            let angle = usePan ? (pan.current + 1) * 0.25 * Float.pi : 0.25 * Float.pi
-            let gL = cosf(angle) * 1.41421356, gR = sinf(angle) * 1.41421356
+            let (gL, gR) = usePan ? ChannelNode.balanceGains(pan.current) : (Float(1), Float(1))
             for i in 0..<frames {
                 telemetry.accumulatePre(l[i], r[i])
                 let g = fader.step() * audible.step()
@@ -728,10 +732,7 @@ final class ChannelNode {
                 telemetry.accumulatePre(l[i], r[i])
                 let g = fader.step() * audible.step()
                 if keep { ramp[i] = g }
-                let p = pan.step()
-                let angle = (p + 1) * 0.25 * Float.pi
-                let gL = cosf(angle) * 1.41421356
-                let gR = sinf(angle) * 1.41421356
+                let (gL, gR) = ChannelNode.balanceGains(pan.step())
                 let a = l[i] * g * gL
                 let b = r[i] * g * gR
                 l[i] = a
@@ -740,6 +741,20 @@ final class ChannelNode {
             }
         }
         telemetry.finishBlock()
+    }
+
+    /// Balance (Logic's stereo balancer): at the centre both sides play at 0 dB; turning toward a
+    /// side keeps that side at 0 dB and fades the other along the sine/cosine curve. Never a boost,
+    /// so panning a stereo track never makes it louder than it is in the middle.
+    @inline(__always) static func balanceGains(_ p: Float) -> (Float, Float) {
+        let angle = (p + 1) * 0.25 * Float.pi
+        return (min(1, cosf(angle) * 1.41421356), min(1, sinf(angle) * 1.41421356))
+    }
+
+    /// Solo: a channel sounds when nothing is soloed, when it is on a soloed path (`solo`, worked
+    /// out by Project.soloedChannels) or when it is the master. Call before the Pre Fader sends.
+    @inline(__always) func setSoloMuted(_ soloActive: Bool) {
+        soloMuted = soloActive && !solo && kind != .master
     }
 
     /// Immersive master: the master's fader × mute for every sample of the block into `g` (the
@@ -841,8 +856,9 @@ final class ChannelNode {
     @inline(__always) private func addSend(intoLeft tl: UnsafeMutablePointer<Float>, intoRight tr: UnsafeMutablePointer<Float>, index k: Int,
                                            left l: UnsafePointer<Float>, right r: UnsafePointer<Float>,
                                            ramp: UnsafePointer<Float>?, scale: Float, frames: Int) {
-        // A muted channel sends nothing, in every mode (Logic's behaviour).
-        let open: Float = mute ? 0 : 1
+        // A muted channel sends nothing, in every mode (Logic's behaviour), and neither does one
+        // silenced by another channel's solo.
+        let open: Float = mute || soloMuted ? 0 : 1
         if sends[k].isSettled && ramp == nil {
             // A send at rest: one vector multiply-add per side.
             let g = sends[k].current * open * scale
@@ -1088,7 +1104,7 @@ struct ChannelEntry {
 final class GraphSnapshot {
     let generation: Int
     let tracks: [ChannelEntry]
-    let buses: [ChannelEntry]       // exactly three in Milestone 1: sends A, B, C
+    let buses: [ChannelEntry]       // the auxes (up to eight): send k plays into aux k
     let master: ChannelEntry
     let maximumFrames: Int
     /// Routing (Model/TrackRouting.swift, Model/TrackStacks.swift), one entry per channel over
@@ -1277,7 +1293,7 @@ final class GraphSnapshot {
         return slots.reduce(0) { $0 + ($1.map { max(0, $0.processor.latencySamples) } ?? 0) }
     }
 
-    /// Send `k` of track entry `t`, through its compensation delay when it has one.
+    /// Send `k` of channel entry `t` (a track or an aux), through its compensation delay when it has one.
     @inline(__always) private func sendOut(_ t: ChannelEntry, _ k: Int, _ frames: Int) {
         if k < t.compSends.count, let d = t.compSends[k] {
             t.node.send(into: buses[k].node, index: k, delay: d, scratch: compScratch, frames: frames)
@@ -1295,6 +1311,33 @@ final class GraphSnapshot {
             sl.update(repeating: 0, count: frames); sr.update(repeating: 0, count: frames)
         }
         return (sl, sr)
+    }
+
+    /// The channel strip after the inserts, the same for a track and an aux (Logic's order): Pre
+    /// Fader sends, fader + mute/solo, Post Fader tap, pan, the output (or the room, immersive),
+    /// then Post Fader and Post Pan sends. A send only reaches an aux that renders later.
+    @inline(__always) private func renderStripTail(_ e: ChannelEntry, at ci: Int, frames: Int, soloActive: Bool, master m: ChannelNode) {
+        let n = e.node
+        let nt = tracks.count
+        let target = trackTargets[ci]
+        let sendCount = min(buses.count, ChannelNode.maxSends)
+        let here = position[ci]
+        n.setSoloMuted(soloActive)
+        for k in 0..<sendCount where n.sendMode[k] == .preFader && position[nt + k] > here { sendOut(e, k, frames) }
+        n.keepFaderTap(frames: frames, sendCount: sendCount)
+        // Immersive: a channel that plays into the master is placed in the room instead.
+        let placed = target == -1 ? immersive?.pans[ci] : nil
+        n.panBypassed = placed != nil
+        n.renderFaderAndPan(frames: frames, soloActive: soloActive)
+        if let placed, let imm = immersive {
+            let (pl, pr) = compensated(e, frames: frames)
+            imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: pl, right: pr,
+                          frames: frames, silent: n.postFaderSilent && e.compOutput == nil)
+        } else if target != -2 {
+            let into = target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node)
+            if let d = e.compOutput { n.mix(into: into, delay: d, scratch: compScratch, frames: frames) } else { n.mix(into: into, frames: frames) }
+        }
+        for k in 0..<sendCount where n.sendMode[k] != .preFader && position[nt + k] > here { sendOut(e, k, frames) }
     }
 
     /// Audio thread. One block, end to end. `midi` holds this block's incoming MIDI events,
@@ -1339,57 +1382,23 @@ final class GraphSnapshot {
 
         let nt = tracks.count
         for ci in renderOrder {
-            let target = trackTargets[ci]
             if ci >= nt {
-                // An aux: what was sent / routed to it, its rack, fader, pan, then its output.
+                // An aux: what was sent / routed to it, its rack, then the same strip as a track.
                 let b = buses[ci - nt]
                 let busStarted = DSPClock.now()
                 b.node.renderRack(slots: b.slots, keys: b.keyFeeds, frames: frames, scratch: scratch)
                 if let tap = b.keyTap { tap.capture(b.node.left.pointer, b.node.right.pointer, frames: frames) }
-                // Immersive: an aux that plays into the master is placed in the room instead.
-                let placed = target == -1 ? imm?.pans[ci] : nil
-                b.node.panBypassed = placed != nil
-                b.node.renderFaderAndPan(frames: frames, soloActive: soloActive)
+                renderStripTail(b, at: ci, frames: frames, soloActive: soloActive, master: m)
                 b.node.telemetry.dspTicks &+= DSPClock.now() &- busStarted
-                if let placed, let imm {
-                    let (pl, pr) = compensated(b, frames: frames)
-                    imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: pl, right: pr,
-                                  frames: frames, silent: b.node.postFaderSilent && b.compOutput == nil)
-                } else if target != -2 {
-                    let into = target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node)
-                    if let d = b.compOutput { b.node.mix(into: into, delay: d, scratch: compScratch, frames: frames) } else { b.node.mix(into: into, frames: frames) }
-                }
                 continue
             }
-            let ti = ci
-            let t = tracks[ti]
-            let n = t.node
-            if !(frontsDone && !stackMains[ti]) { renderFront(ti, args, scratch: scratch) }
+            let t = tracks[ci]
+            if !(frontsDone && !stackMains[ci]) { renderFront(ci, args, scratch: scratch) }
             // Switched off: no fader, sends or output (its meter reads nothing, so it rests at
             // the floor). A switched-off stack's subtracks are all off, so its main has nothing in it.
             if t.off { continue }
-            // The channel strip's order (Logic's): Audio FX inserts (above), then the send taps,
-            // fader, pan and the output.
-            let sendCount = min(buses.count, ChannelNode.maxSends)
-            let here = position[ci]
-            // Pre Fader: straight after the inserts, before the fader and pan.
-            for k in 0..<sendCount where n.sendMode[k] == .preFader && position[nt + k] > here { sendOut(t, k, frames) }
-            // Post Fader: the post-insert signal kept here, sent at the fader's level, unpanned.
-            n.keepFaderTap(frames: frames, sendCount: sendCount)
-            // Immersive: a channel that plays into the master is placed in the room instead.
-            let placed = target == -1 ? imm?.pans[ci] : nil
-            n.panBypassed = placed != nil
-            n.renderFaderAndPan(frames: frames, soloActive: soloActive)
-            if let placed, let imm {
-                let (pl, pr) = compensated(t, frames: frames)
-                imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: pl, right: pr,
-                              frames: frames, silent: n.postFaderSilent && t.compOutput == nil)
-            } else if target != -2 {
-                let into = target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node)
-                if let d = t.compOutput { n.mix(into: into, delay: d, scratch: compScratch, frames: frames) } else { n.mix(into: into, frames: frames) }
-            }
-            // Post Fader and Post Pan (after the fader and pan).
-            for k in 0..<sendCount where n.sendMode[k] != .preFader && position[nt + k] > here { sendOut(t, k, frames) }
+            // The channel strip's order (Logic's): Audio FX inserts (above), then the strip.
+            renderStripTail(t, at: ci, frames: frames, soloActive: soloActive, master: m)
         }
 
         if let imm {

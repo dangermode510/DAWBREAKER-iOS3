@@ -16,7 +16,7 @@ import Foundation
 //
 //   Both: the chevron on the main's header collapses / expands the subtracks; muting the main
 //   mutes every subtrack; soloing the main solos them; soloing a subtrack keeps its main
-//   sounding. The engine reads `Project.signalRouting()` (Model/TrackRouting.swift) and `stackMuteSolo(_:)`.
+//   sounding. The engine reads `Project.signalRouting()` (Model/TrackRouting.swift), `stackMuteSolo(_:)` and `soloedChannels()`.
 //   Flatten Stack takes the subtracks out again and removes the main.
 
 enum TrackStackKind: String, Codable, CaseIterable {
@@ -113,19 +113,13 @@ extension Project {
         return (Array(targets), r.order.filter { $0 < n }, Array(r.mains.prefix(n)))
     }
 
-    /// The mute and solo the engine uses for a channel: a muted main mutes everything inside
-    /// it, a soloed main solos everything inside it, and a soloed subtrack keeps its mains
-    /// sounding (otherwise the solo would silence the sum it plays through).
+    /// A channel's own mute and solo with its stacks': a muted main mutes everything inside it
+    /// and a soloed main solos everything inside it. What else a solo keeps sounding (the mains
+    /// and auxes a soloed track plays into) is `soloedChannels()` (Model/TrackRouting.swift).
     func stackMuteSolo(_ t: Track) -> (mute: Bool, solo: Bool) {
         guard tracks.contains(where: { $0.id == t.id }) else { return (t.mute, t.solo) }
         let above = stackAncestorIDs(of: t.id).compactMap { id in tracks.first { $0.id == id } }
-        let mute = t.mute || above.contains { $0.mute }
-        var solo = t.solo || above.contains { $0.solo }
-        if !solo, t.isStackMain {
-            let inside = Set(stackDescendantIDs(of: t.id))
-            solo = tracks.contains { inside.contains($0.id) && $0.solo }
-        }
-        return (mute, solo)
+        return (t.mute || above.contains { $0.mute }, t.solo || above.contains { $0.solo })
     }
 }
 

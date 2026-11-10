@@ -62,7 +62,7 @@ import Foundation
         check(s.project.stackMuteSolo(s.project.track(ids[1])!).mute, "R STACKS: muting the main must mute its subtracks")
         s.setMute(sum.id, false)
         s.setSolo(ids[2], true)
-        check(s.project.stackMuteSolo(s.project.track(sum.id)!).solo, "R STACKS: soloing a subtrack must keep its main sounding")
+        check(s.project.soloedChannels() == [ids[2], sum.id], "R STACKS: soloing a subtrack must keep its main sounding, and only that")
         s.setSolo(ids[2], false)
         s.setSolo(sum.id, true)
         check(s.project.stackMuteSolo(s.project.track(ids[1])!).solo, "R STACKS: soloing the main must solo its subtracks")

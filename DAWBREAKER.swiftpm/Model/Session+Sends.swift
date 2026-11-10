@@ -14,6 +14,7 @@ extension Session {
     /// aux carries its level across.
     func assignSend(_ channelID: UUID, slot: Int?, toBus bus: Int) {
         guard bus >= 0, bus < project.buses.count, let t = project.track(channelID) else { return }
+        guard !project.sendLoops(from: channelID, toBus: bus) else { flash("\(project.buses[bus].name) WOULD FEED ITSELF"); return }
         if t.sendSlots.contains(bus) && slot.map({ t.sendSlots.indices.contains($0) && t.sendSlots[$0] == bus }) != true {
             flash("\(project.buses[bus].name) ALREADY HAS A SEND FROM \(t.name)"); return
         }
@@ -88,6 +89,7 @@ extension Session {
                 for i in t.automation.indices { if case .send(let k) = t.automation[i].target, k > index { t.automation[i].target = .send(k - 1) } }
             }
             for i in p.tracks.indices { shift(&p.tracks[i]) }
+            for i in p.buses.indices { shift(&p.buses[i]) }
             // Channels that played into this aux go back to their default output.
             p.normalizeOutputs()
         }

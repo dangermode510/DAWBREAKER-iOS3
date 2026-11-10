@@ -107,13 +107,17 @@ extension Session {
         learnTouched(.send(index), channel: channelID)
         let v = min(max(level, 0), 1)
         let wasOff = (project.track(channelID)?.sendLevels.count ?? 0) <= index || (project.track(channelID)?.sendLevels[index] ?? 0) <= 0
+        if wasOff && level > 0 && project.sendLoops(from: channelID, toBus: index) {
+            flash("\(project.buses[index].name) WOULD FEED ITSELF"); return
+        }
         project.update(channelID) { t in
             while t.sendLevels.count <= index { t.sendLevels.append(0) }
             t.sendLevels[index] = v
         }
-        // A send turned on while plug-in delay compensation is working: rebuild once, so the new
-        // path is delayed to match (Model/DelayCompensation.swift).
-        if wasOff && v > 0 && engine.compensationFrames > 0 { engine.apply(project) }
+        // A send turned on while plug-in delay compensation is working, or on an aux (the auxes'
+        // render order follows their sends): rebuild once, so the new path is delayed to match
+        // (Model/DelayCompensation.swift) and the receiving aux renders after this one.
+        if wasOff && v > 0 && (engine.compensationFrames > 0 || project.buses.contains { $0.id == channelID }) { engine.apply(project) }
         let l = live(channelID)
         while l.sends.count <= index { l.sends.append(0) }
         l.sends[index] = v

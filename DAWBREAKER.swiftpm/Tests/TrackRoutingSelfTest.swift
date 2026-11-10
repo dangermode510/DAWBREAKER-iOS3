@@ -103,4 +103,47 @@ import Foundation
             check(back.track(ids[2])?.output == TrackOutput.none && back.track(ids[0])?.panMode == .stereoPan, "R ROUTING: routing must be saved with the song")
         } else { check(false, "R ROUTING: the project must save and open") }
     }
+
+    /// Logic's signal flow beyond one strip: an aux sends to another aux (the receiving aux
+    /// renders after it), a send that would loop is refused, and a solo keeps its whole path
+    /// sounding (the auxes it feeds, and what is routed into a soloed aux) and nothing else.
+    static func signalFlowRegressions(_ check: (Bool, String) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SF-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+        let tracks = (1...3).map { Track(name: "F\($0)", kind: .audio) }
+        let auxes = [Track(name: "VERB", kind: .bus), Track(name: "DELAY", kind: .bus), Track(name: "DRUMS", kind: .bus)]
+        s.edit("SF channels") { p in p.tracks.append(contentsOf: tracks); p.buses = auxes }
+        let ids = tracks.map(\.id), aux = auxes.map(\.id)
+
+        // Track 0 → VERB (send), DELAY → VERB (aux send), track 1 → DRUMS (output).
+        s.assignSend(ids[0], slot: nil, toBus: 0)
+        s.assignSend(aux[1], slot: nil, toBus: 0)
+        s.setOutputBus(ids[1], to: aux[2])
+        let r = s.project.signalRouting()
+        let nt = s.project.tracks.count
+        let pos = { (i: Int) in r.order.firstIndex(of: i) ?? -1 }
+        check(pos(nt + 1) < pos(nt), "R SIGNAL FLOW: an aux that sends to another must render before it")
+        check(s.project.sendLoops(from: aux[0], toBus: 0) && s.project.sendLoops(from: aux[0], toBus: 1) && !s.project.sendLoops(from: aux[0], toBus: 2),
+              "R SIGNAL FLOW: an aux must not send to itself or back into an aux that feeds it")
+        s.assignSend(aux[0], slot: nil, toBus: 1)
+        check(s.project.track(aux[0])?.sendSlots.isEmpty == true, "R SIGNAL FLOW: a send that would loop must be refused")
+
+        // Solo.
+        check(s.project.soloedChannels().isEmpty, "R SIGNAL FLOW: nothing soloed, nothing on a solo path")
+        s.setSolo(ids[0], true)
+        check(s.project.soloedChannels() == [ids[0], aux[0]], "R SIGNAL FLOW: soloing a track keeps the aux it sends to sounding, nothing else")
+        s.setSolo(ids[0], false)
+        s.setSolo(aux[2], true)
+        check(s.project.soloedChannels() == [aux[2], ids[1]], "R SIGNAL FLOW: soloing an aux brings the tracks routed into it")
+        s.setSolo(aux[2], false)
+        s.setSolo(aux[1], true)
+        check(s.project.soloedChannels() == [aux[1], aux[0]], "R SIGNAL FLOW: soloing an aux keeps the aux it sends to sounding")
+        s.setSolo(aux[1], false)
+
+        // Removing an aux shifts the other auxes' sends too.
+        s.removeSendBus(aux[0])
+        check(s.project.track(aux[1])?.sendSlots.isEmpty == true && (s.project.track(aux[1])?.sendLevels.allSatisfy { $0 == 0 } ?? false),
+              "R SIGNAL FLOW: removing an aux must drop the other auxes' sends to it")
+    }
 }

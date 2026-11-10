@@ -62,7 +62,7 @@ enum MixerSelfTest {
         check(!b.hasMonitorKey && b.hasRecordKey && b.supportsInstrument, "R MIXER: a MIDI strip has R and an instrument but no I key")
         check(sum.hasSends && !sum.hasClipTile && !sum.hasRecordKey, "R MIXER: a Summing Stack's main has sends but no clip tile or R key")
         check(!sub.canHostPlugins && !sub.hasSends, "R MIXER: a Folder Stack's main hosts no plug-ins and has no sends")
-        check(!ret.hasSends && ret.isReturn && !sum.isReturn && !ret.hasClipTile, "R MIXER: an aux return has no sends or clip tile")
+        check(ret.hasSends && ret.isReturn && !sum.isReturn && !ret.hasClipTile, "R MIXER: an aux return has sends (an aux can feed another) but no clip tile")
         check(a.sendMode(9) == .postPan && a.sendExists(1) && !a.sendExists(2), "R MIXER: sends past the returns default to Post Pan and do not exist")
 
         // Which strips are on screen.

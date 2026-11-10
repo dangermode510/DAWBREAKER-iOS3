@@ -168,8 +168,9 @@ extension Project {
             return false
         }
         let channels = tracks + buses
-        // Sends first (track → aux k; they always win), then every channel's output in strip order.
-        for t in tracks {
+        // Sends first (a track or an aux → aux k; they always win), then every channel's output
+        // in strip order. An aux never sends to itself.
+        for t in channels {
             for k in buses.indices where (t.sendLevels.indices.contains(k) && t.sendLevels[k] > 0) || t.sendSlots.contains(k) {
                 let b = buses[k].id
                 if path(b, t.id) { dropped.insert("\(t.id.uuidString)#\(k)"); continue }
@@ -186,6 +187,36 @@ extension Project {
             if case .channel(let x) = d { edges[c.id, default: []].append(x) }
         }
         return (dest, edges, dropped)
+    }
+
+    /// True when a send from `channelID` to aux `bus` would play back into the channel (the aux is
+    /// the channel itself, or already reaches it through outputs and sends).
+    func sendLoops(from channelID: UUID, toBus bus: Int) -> Bool {
+        guard buses.indices.contains(bus) else { return false }
+        let b = buses[bus].id
+        return b == channelID || reaches(from: b, to: channelID)
+    }
+
+    /// Logic's solo: the channels that keep sounding while something is soloed. Every soloed
+    /// channel (a soloed stack main solos what is inside it, `stackMuteSolo`), everything it plays
+    /// into through its output and sends (its stack mains, the auxes it feeds, on to the master),
+    /// and everything routed into it through an output (soloing an aux or a Summing Stack brings
+    /// the channels playing into it). Empty when nothing is soloed.
+    func soloedChannels() -> Set<UUID> {
+        let channels = tracks + buses
+        let picked = channels.filter { stackMuteSolo($0).solo }.map(\.id)
+        guard !picked.isEmpty else { return [] }
+        let r = resolvedRouting()
+        var feeders: [UUID: [UUID]] = [:]
+        for (id, d) in r.destinations { if case .channel(let x) = d { feeders[x, default: []].append(id) } }
+        var on = Set(picked)
+        func spread(_ next: [UUID: [UUID]]) {
+            var stack = picked
+            while let c = stack.popLast() { for x in next[c] ?? [] where on.insert(x).inserted { stack.append(x) } }
+        }
+        spread(r.edges)
+        spread(feeders)
+        return on
     }
 
     /// For the engine, over tracks then auxes (index i < tracks.count is a track, else aux

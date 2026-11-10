@@ -1151,6 +1151,8 @@ final class AudioEngine {
 
         // Track On/Off (Model/TrackPower.swift): tracks switched off, or inside a stack switched off.
         let offTracks = project.offTrackIDs
+        // Solo (Logic's): the soloed channels and everything on their paths.
+        let soloed = project.soloedChannels()
 
         func node(for track: Track) -> ChannelEntry {
             // A node the audio thread is already using is only changed through the mailbox
@@ -1167,10 +1169,9 @@ final class AudioEngine {
             let off = offTracks.contains(track.id)
             let deferred = deferredPluginTracks.contains(track.id) || off
 
-            // Track stacks: a muted / soloed main mutes / solos what is inside it, and a soloed
-            // subtrack keeps its mains sounding (Model/TrackStacks.swift).
-            let stackMS = project.stackMuteSolo(track)
-            let muteSolo = (mute: stackMS.mute || off, solo: stackMS.solo && !off)
+            // Track stacks: a muted main mutes what is inside it (Model/TrackStacks.swift); a solo
+            // keeps its whole path sounding (Project.soloedChannels).
+            let muteSolo = (mute: project.stackMuteSolo(track).mute || off, solo: soloed.contains(track.id) && !off)
             let sends = (0..<ChannelNode.maxSends).map { track.sendLevels.count > $0 ? track.sendLevels[$0] : 0 }
             let modes = (0..<ChannelNode.maxSends).map { track.sendMode($0) }
             if isNew {

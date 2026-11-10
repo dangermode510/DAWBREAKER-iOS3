@@ -520,6 +520,7 @@ enum SelfTest {
         stackPatchRegressions(check)
         stepSequencerRegressions(check)
         trackRoutingRegressions(check)
+        signalFlowRegressions(check)
         quickSamplerRegressions(check)
         audioTakesChordsRegressions(check)
         prismEQSessionRegressions(check)
@@ -2633,10 +2634,11 @@ enum SelfTest {
         check(AudioEngine.defaultBufferFrames == 128 && AudioEngine.bufferFrameChoices.contains(128),
               "R LATENCY: the audio buffer must default to 128 frames")
         do {
-            // The settled-pan fast path must give the same pan law as the per-sample path.
-            let angle = (Float(0.5) + 1) * 0.25 * Float.pi
-            let gL = cosf(angle) * 1.41421356, gR = sinf(angle) * 1.41421356
-            check(abs(gL * gL + gR * gR - 2) < 1e-4 && gR > gL, "R LATENCY: pan at rest must keep the equal-power law")
+            // Balance (Logic's stereo balancer): 0 dB on both sides at the centre, the near side
+            // stays at 0 dB as it turns, the far side fades; never a boost.
+            let c = ChannelNode.balanceGains(0), r = ChannelNode.balanceGains(0.5), hard = ChannelNode.balanceGains(-1)
+            check(c.0 == 1 && c.1 == 1 && r.1 == 1 && r.0 < 1 && r.0 > 0.3 && hard.0 == 1 && abs(hard.1) < 1e-6,
+                  "R PAN: Balance must keep 0 dB at the centre and on the near side, and fade the far side")
         }
 
         // VU needles: each side reads its own signal (a left-only tone moves L, not R).

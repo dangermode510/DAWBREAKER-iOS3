@@ -49,17 +49,42 @@ source -> INPUT TRIM -> AUDIO FX inserts (Quick Track Audio FX 1..8, then Efx Ra
   the old POST switch was; the old PRE is Pre Fader.
 - Post Fader follows the fader sample by sample (the same gains the channel plays), so a
   fader move never zips the send.
-- A muted channel sends nothing, in every mode.
+- A muted channel sends nothing, in every mode, and neither does one silenced by another
+  channel's solo.
 - Empty slots pass through. Bypassed slots pass the dry signal delayed by the module's
   reported latency, so bypass never shifts time.
-- Pan is constant-power: -3 dB at centre, 0 dB hard left/right.
+- Pan (Balance, the default) is Logic's stereo balancer: both sides at 0 dB in the centre;
+  turning toward a side keeps that side at 0 dB and fades the other. It never boosts.
+  Stereo Pan (Pan Options) places the left input at pan − spread and the right at
+  pan + spread, each constant-power, summed.
 - Mute and solo are a smoothed gain (10 ms), never a hard cut.
 
-## Buses A / B / C
+## Solo (Logic's)
+
+While any channel is soloed, a channel sounds only when it is on a soloed path:
+- the soloed channel itself (a soloed stack main solos everything inside it),
+- everything it plays into through its output and its sends (stack mains, the auxes it
+  feeds, on down to the master),
+- everything routed into it through an output (soloing an aux or a Summing Stack brings
+  the channels playing into it).
+Everything else is silenced, sends included. `Project.soloedChannels()`.
+
+## Auxes (up to eight)
 
 ```
-send sum  ->  RACK (8 slots)  ->  FADER  ->  PAN  ->  MUTE/SOLO  ->  MASTER sum
+sends + outputs routed in  ->  RACK (8 slots)  ->  the same strip as a track:
+   [Pre Fader sends] -> FADER + MUTE/SOLO -> [Post Fader sends] -> PAN -> [Post Pan sends]
+   -> output (Stereo Out, another aux or a Summing Stack main)
 ```
+
+An aux can send to another aux (a reverb into a delay). It never sends to itself or back into
+an aux that feeds it; the receiving aux always renders after the sending one.
+
+## Summing
+
+Every channel plays into its destination by adding its samples (32-bit float), so there is
+no clipping inside the mix: only the final output to the device is limited by the hardware.
+A plug-in that produces NaN or infinity leaves the master as silence.
 
 ## Master
 
@@ -91,8 +116,9 @@ in --+--> [delay = module latency] --> dry --+
 ## Latency
 
 - Each processor reports `latencySamples`; the slot's dry delay matches it.
-- Whole-chain latency compensation between tracks (so a track with a lookahead limiter stays
-  aligned with the others) is Milestone 4, alongside recording.
+- Plug-in delay compensation (Model/DelayCompensation.swift): every connection (a channel's
+  output and each send) has its own delay, so every path meets in time at the auxes, stack
+  mains and the master. Live channels (monitored input, armed MIDI) are never delayed.
 
 ## Threads
 

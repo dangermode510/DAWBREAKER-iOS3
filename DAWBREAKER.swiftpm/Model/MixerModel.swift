@@ -95,8 +95,9 @@ struct MixerStripState: Equatable {
     /// A Folder Stack's main hosts no plug-ins (Model/TrackStacks.swift).
     var canHostPlugins: Bool { stackKind != .folder }
     var supportsInstrument: Bool { kind == .audio || kind == .midi }
-    /// Strips with AUX / S1 S2 send rows: tracks, and a Summing Stack's main.
-    var hasSends: Bool { !isBus && !isMaster || stackKind == .summing }
+    /// Strips with AUX / S1 S2 send rows: tracks, a Summing Stack's main and aux returns (an aux
+    /// can feed another, like Logic's). Not the master or a Folder Stack's main.
+    var hasSends: Bool { !isMaster && stackKind != .folder }
     var hasMonitorKey: Bool { kind == .audio && stackKind == nil }
     var hasRecordKey: Bool { kind == .audio || kind == .midi }
     /// The clip tile (tracks that play regions).

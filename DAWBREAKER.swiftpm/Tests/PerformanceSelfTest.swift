@@ -143,12 +143,12 @@ import Foundation
         for i in 0..<frames { n.left.pointer[i] = sinf(Float(i) * 0.05) * 0.9; n.right.pointer[i] = cosf(Float(i) * 0.03) * 0.7 }
         var expL = [Float](repeating: 0, count: frames), expR = expL
         let g = Float(Gain.linear(fromDecibels: -6.0))
-        let angle = (Float(0.3) + 1) * 0.25 * Float.pi
+        let (bL, bR) = ChannelNode.balanceGains(0.3)
         var peakL: Float = 0, peakR: Float = 0, prePeakL: Float = 0, sum: Float = 0
         for i in 0..<frames {
             prePeakL = max(prePeakL, abs(n.left.pointer[i]))
-            expL[i] = n.left.pointer[i] * g * cosf(angle) * 1.41421356
-            expR[i] = n.right.pointer[i] * g * sinf(angle) * 1.41421356
+            expL[i] = n.left.pointer[i] * g * bL
+            expR[i] = n.right.pointer[i] * g * bR
             peakL = max(peakL, abs(expL[i])); peakR = max(peakR, abs(expR[i]))
             sum += expL[i] * expL[i] + expR[i] * expR[i]
         }
