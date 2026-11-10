@@ -46,7 +46,7 @@ final class MS26MIDILearn: ObservableObject {
     /// OUTPUT on the bottom rail (it isn't in the faceplate layout file).
     static let output = PanelKnobSpec(id: "masterVolume", parameter: MS26ParamID.masterVolume.rawValue,
                                       x: 1232, y: 47.5, radius: 24, label: "OUTPUT",
-                                      minimum: 0, maximum: 1, law: "linear", defaultValue: 0.8, values: nil, face: 20.5)
+                                      minimum: 0, maximum: 1, law: "linear", defaultValue: 1, values: nil, face: 20.5)
 
     /// Everything that can be learned: every knob and switch on the faceplate, OUTPUT, and the
     /// 13 MOD AMOUNT knobs under the PATCH ROUTER.

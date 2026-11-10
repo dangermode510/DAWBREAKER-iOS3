@@ -268,8 +268,8 @@ final class AudioEngineHost: ObservableObject {
             values[spec.parameter] = Float(spec.defaultValue)
         }
         // Parameters that live outside the main faceplate still need explicit INIT values.
-        // Without this, masterVolume falls back to 0 and the entire synth is silent.
-        values[MS26ParamID.masterVolume.rawValue] = 0.82
+        // OUTPUT starts at 10 (full). Without it, masterVolume falls back to 0 and the synth is silent.
+        values[MS26ParamID.masterVolume.rawValue] = 1
         values[MS26ParamID.portamento.rawValue] = 0.0
         values[MS26ParamID.initialGain.rawValue] = 0.0
         values[MS26ParamID.vco2PulseWidth.rawValue] = 0.5

@@ -748,7 +748,7 @@ enum MS26SoundCheck {
         let restore = UnsafeMutablePointer<AURenderEvent>.allocate(capacity: 1)
         restore.initialize(to: AURenderEvent(parameter: AUParameterEvent(
             next: nil, eventSampleTime: AUEventSampleTime(sampleTime), eventType: .parameter, reserved: (0, 0, 0),
-            rampDurationSampleFrames: 0, parameterAddress: AUParameterAddress(MS26ParamID.masterVolume.rawValue), value: 0.82)))
+            rampDurationSampleFrames: 0, parameterAddress: AUParameterAddress(MS26ParamID.masterVolume.rawValue), value: 1)))
         _ = render(UnsafePointer(restore))
         restore.deallocate()
 

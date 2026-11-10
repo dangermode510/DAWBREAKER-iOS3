@@ -314,7 +314,7 @@ func percent(_ p: Patch) -> Double {
 
 var initValues = [Float](repeating: 0, count: MS26ParamID.totalParameterCount)
 for spec in PanelLayout.shared.knobs where initValues.indices.contains(spec.parameter) { initValues[spec.parameter] = Float(spec.defaultValue) }
-initValues[MS26ParamID.masterVolume.rawValue] = 0.82
+initValues[MS26ParamID.masterVolume.rawValue] = 1
 initValues[MS26ParamID.vco2PulseWidth.rawValue] = 0.5
 initValues[MS26ParamID.mgShape.rawValue] = 0.5
 initValues[MS26ParamID.espLow.rawValue] = 50

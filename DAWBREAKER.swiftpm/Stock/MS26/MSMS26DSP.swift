@@ -638,7 +638,7 @@ struct MS26Voice {
     var portamentoTime = 0.0
     var vco1Octave = 0.0
     var vco2Octave = 0.0
-    var masterVolume = 0.8
+    var masterVolume = 1.0
     var initialGain = 0.0
     var vco1PulseWidth = 0.5
     var vco2PulseWidth = 0.5

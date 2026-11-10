@@ -42,6 +42,11 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
   - The mixer timing check passes when run alone (1.94 %).
 - **Not checked yet.** The iPad build and how the new faces look on a device could not be checked here.
 
+## MS26 OUTPUT starts at 10 (2026-11-10)
+
+- **Full output by default.** A new MS26 and the INIT patch now start with OUTPUT at 10, up from 8.2. Double-tapping OUTPUT on INIT returns it to 10. Factory patches keep the output level each one was balanced at. Songs and saved patches keep the level they were saved with.
+- **Regression and CPU.** All tools/*/check.sh scripts pass except tools/cpu/check.sh. That check fails only on the two new 500-series amps BRITISH TUBE LEAD and MODERN TUBE LEAD, at about 2.3–2.8 % of one core. They came in with the 500-series sync and are not touched by this change. MS26 takes 0.59 % (INIT) to 0.75 % (Choir Glow) for an 8-note chord, 1,000 plug-ins come to 9.1 % of one core, the perf bench reads 100 tracks' regions at 0.13 %, and the multicore bench gives 3.5x.
+
 ## MS26 plays chords at about a third of the CPU (2026-11-10)
 
 - **Lighter voices.** MS26 now renders four voices at once, in blocks, instead of one sample at a time per voice. An 8-note chord on Silk Chords or Choir Glow now takes about 0.6 % of one core, down from about 1.6–1.8 %. INIT takes about 0.5 % and Clock Drift about 0.7 %. These are Linux bench numbers; the iPad has not been measured yet.

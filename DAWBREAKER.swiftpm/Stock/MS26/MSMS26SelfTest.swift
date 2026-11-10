@@ -158,6 +158,8 @@ enum MS26SelfTest {
         expect(PanelPresetMigration.values(savedNow, cables: [])[MS26ParamID.extLevel.rawValue] == 0.45,
                "a preset saved with EXT IN up lost its EXT IN when loaded")
         expect(AudioEngineHost.initValues()[MS26ParamID.extLevel.rawValue] == 0, "INIT has EXT IN up (it would feed back)")
+        expect(AudioEngineHost.initValues()[MS26ParamID.masterVolume.rawValue] == 1 && MS26MIDILearn.output.defaultValue == 1,
+               "INIT / a new MS26 doesn't start with OUTPUT at 10")
         // 0.8.2: PW on every wave. INIT has it; an older preset gets it only where it changes
         // nothing (a saw with PW off-centre, PWM, or a cord in PWM A keeps the old rule).
         expect(AudioEngineHost.initValues()[MS26ParamID.pwShapesAllWaves.rawValue] == 1, "INIT doesn't have PW on every wave")
