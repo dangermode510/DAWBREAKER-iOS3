@@ -359,8 +359,6 @@ struct GearKnob: View {
                 .foregroundStyle(editing ? style.accent : style.print)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(width: diameter + 22, height: 10)
-            // The value under the name (Settings › Knobs › Show Knob Values: Always).
-            if !editing { KnobValueTag(text: spec.formatted(live.value), active: false, fontSize: 7.5) }
         }
     }
 
@@ -534,8 +532,9 @@ struct GearWindowView: View {
     }
 }
 
-/// Cream VU with a pivot and needle. Output mode maps -20…+3 VU around -18 dBFS; GR mode
-/// rests at 0 and swings left with real gain reduction.
+/// Cream VU with a pivot and needle, moving like a real VU (`ModuleMeter.vu` / `grNeedle`).
+/// Output mode: -20 … +3 VU, 0 VU = -18 dBFS sine, on a VU's voltage law; the red arc starts
+/// at 0 VU. GR mode rests at 0 and swings left with the gain reduction (0 … 20 dB).
 struct GearVU: View {
     @ObservedObject var meter: ModuleMeter
     let gr: Bool
@@ -550,7 +549,7 @@ struct GearVU: View {
                 RoundedRectangle(cornerRadius: 2).fill(LinearGradient(colors: [Hardware.vuFace, Hardware.vuFace.opacity(0.82)], startPoint: .top, endPoint: .bottom))
                 Path { p in p.addArc(center: pivot, radius: r * 0.82, startAngle: .degrees(-132), endAngle: .degrees(-48), clockwise: false) }
                     .stroke(Color.black.opacity(0.7), lineWidth: 1)
-                Path { p in p.addArc(center: pivot, radius: r * 0.82, startAngle: .degrees(GearVU.redFrom), endAngle: .degrees(-48), clockwise: false) }
+                Path { p in p.addArc(center: pivot, radius: r * 0.82, startAngle: .degrees(-90 + GearVU.angle(vu: 0)), endAngle: .degrees(-48), clockwise: false) }
                     .stroke(Color.red.opacity(0.8), lineWidth: 2.5)
                 Text(gr ? "GR" : "VU").font(.system(size: 9, weight: .bold, design: .serif)).foregroundStyle(.black.opacity(0.75))
                     .position(x: w / 2, y: h * 0.62)
@@ -575,10 +574,17 @@ struct GearVU: View {
     /// needle is not animated on top of them.
     private var angle: Double {
         if gr {
-            let g = min(max(meter.gainReductionDecibels, 0), 20)
+            let g = min(max(meter.grNeedle, 0), 20)
             return 42 - g / 20 * 84
         }
-        return VUMeterView.angle(forVU: meter.vuDecibels + 18)
+        return GearVU.angle(vu: meter.vu)
+    }
+
+    /// -20 VU at -42°, +3 VU at +42°, linear in amplitude (0 VU at about +17°).
+    static func angle(vu: Double) -> Double {
+        let lo = pow(10, -20.0 / 20), hi = pow(10, 3.0 / 20)
+        let f = (pow(10, min(max(vu, -20), 3) / 20) - lo) / (hi - lo)
+        return -42 + f * 84
     }
 }
 
@@ -916,11 +922,11 @@ struct PulseStepsView: View {
     let color: Color
     @EnvironmentObject var clock: DisplayClock
     // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
-    var body: some View { TransportReader(clock.position) { _ in clockedBody } }
+    var body: some View { TransportReader(clock.position) { t in clockedBody(t) } }
 
-    @ViewBuilder private var clockedBody: some View {
+    @ViewBuilder private func clockedBody(_ t: TransportTelemetry) -> some View {
         let chars = Array(pattern.isEmpty ? "X.X." : pattern)
-        let step = clock.transport.playing ? Int(floor(clock.transport.positionBeats / max(divisionBeats, 0.0625))) % 16 : -1
+        let step = t.playing ? Int(floor(t.positionBeats / max(divisionBeats, 0.0625))) % 16 : -1
         HStack(spacing: 3) {
             ForEach(0..<16, id: \.self) { i in
                 let on = chars[i % chars.count] == "X"

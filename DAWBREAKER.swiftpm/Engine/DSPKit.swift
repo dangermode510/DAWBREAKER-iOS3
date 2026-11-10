@@ -175,6 +175,12 @@ struct AudioRandom: RandomNumberGenerator {
         state ^= state >> 12; state ^= state << 25; state ^= state >> 27
         return state &* 0x2545_F491_4F6C_DD1D
     }
+    /// -1 … 1 (24 bits), cheaper than `Float.random(in:using:)` for per-sample noise.
+    @inline(__always) mutating func bipolar() -> Float {
+        Float(Int32(truncatingIfNeeded: Int64(bitPattern: next()) >> 40)) * (1 / 8_388_608)
+    }
+    /// 0 … 1
+    @inline(__always) mutating func unit() -> Float { bipolar() * 0.5 + 0.5 }
 }
 
 // MARK: LFO

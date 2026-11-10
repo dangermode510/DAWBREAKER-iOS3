@@ -634,11 +634,24 @@ final class ModuleMeter: ObservableObject {
     private(set) var detectedHz: Double = 0
     private(set) var referenceHz: Double = 440
     private(set) var readout: Double = 0
+    /// Each channel's output peak with the same fall as `outputDecibels` (AUTO PAN's two meters).
+    private(set) var leftDecibels: Double = -90
+    private(set) var rightDecibels: Double = -90
+    /// What the faces' needles read, each through a VU movement (`VUBallistics`): the gain
+    /// reduction in dB, the readout taken as dB (OVER's DRIVE) and the readout taken as a
+    /// linear peak, in VU (PRE AMP's INPUT VU).
+    private(set) var grNeedle: Double = 0
+    private(set) var readoutDBNeedle: Double = -90
+    private(set) var readoutPeakVU: Double = -90
+    /// The output in VU (0 VU = -18 dBFS sine): `vuDecibels` on the VU scale.
+    var vu: Double { vuDecibels <= -90 ? -90 : vuDecibels + 18 }
     /// Which clock frames this meter redraws on (MeterPace), and a change still unshown.
     var phase = 0
     private var unshown = false
-    private var vu = VUBallistics()
-    private var lastRMS = 0.0
+    private var vuMovement = VUBallistics()
+    /// The reduction needle moves as 1 - (gain), so it rests on its pin (0) like the others.
+    private var grMovement = VUBallistics(), readoutDBMovement = VUBallistics(), readoutPeakMovement = VUBallistics()
+    private var lastRMS = 0.0, lastGR = 0.0
     private var staleSeconds = 0.0
 
     /// True when the tracker's new reading differs from the shown one by more than 0.01 cent
@@ -649,36 +662,57 @@ final class ModuleMeter: ObservableObject {
         return abs(1200 * log2(new / old)) > 0.01
     }
 
+    /// A peak reading with the meters' fall, moved only when it changed visibly.
+    private static func fall(_ shown: Double, _ peak: Float, fresh: Bool, dt: Double) -> Double {
+        let pk = fresh ? Gain.decibels(fromLinear: Double(peak)) : -90
+        let next = pk >= shown ? pk : max(shown - ChannelMeter.releaseDecibelsPerSecond * dt, max(pk, -90))
+        return abs(next - shown) > 0.05 || (next <= -90 && shown > -90) ? max(next, -90) : shown
+    }
+
     func apply(_ t: ModuleTelemetry, dt: Double, fresh: Bool, publish: Bool = true) {
         var hz = detectedHz, ref = referenceHz, ro = readout
-        var out = outputDecibels, gr = gainReductionDecibels, wet = effectiveWet, v = vuDecibels
+        var gr = gainReductionDecibels, wet = effectiveWet, v = vuDecibels
+        var grN = grNeedle, roN = readoutDBNeedle, rpN = readoutPeakVU
         if fresh {
             if ModuleMeter.pitchMoved(from: hz, to: Double(t.detectedHz)) { hz = Double(t.detectedHz) }
             if abs(Double(t.referenceHz) - ref) > 0.001 { ref = Double(t.referenceHz) }
             if abs(Double(t.readout) - ro) > 0.005 { ro = Double(t.readout) }
         }
-        let peak = fresh ? Gain.decibels(fromLinear: Double(max(t.peakLeft, t.peakRight))) : -90
-        let next = peak >= outputDecibels ? peak : max(outputDecibels - ChannelMeter.releaseDecibelsPerSecond * dt, max(peak, -90))
-        if abs(next - out) > 0.05 || (next <= -90 && out > -90) { out = max(next, -90) }
-        // VU: the period's RMS held between audio periods (up to 0.15 s), like the channel VUs.
+        let out = ModuleMeter.fall(outputDecibels, max(t.peakLeft, t.peakRight), fresh: fresh, dt: dt)
+        let lc = ModuleMeter.fall(leftDecibels, t.peakLeft, fresh: fresh, dt: dt)
+        let rc = ModuleMeter.fall(rightDecibels, t.peakRight, fresh: fresh, dt: dt)
+        // VU: the period's RMS held between audio periods (up to 0.15 s), like the channel VUs;
+        // the reduction is held the same way for its needle.
         if fresh && t.sampleCount > 0 {
             lastRMS = Double((t.sumSquares / Float(t.sampleCount)).squareRoot()) * VUBallistics.aes17
+            lastGR = Double(max(0, t.gainReductionDecibels))
             staleSeconds = 0
         } else {
             staleSeconds += dt
-            if staleSeconds > 0.15 { lastRMS = 0 }
+            if staleSeconds > 0.15 { lastRMS = 0; lastGR = 0 }
         }
-        vu.step(toward: lastRMS, dt: dt)
-        let nv = vu.decibels
+        vuMovement.step(toward: lastRMS, dt: dt)
+        let nv = vuMovement.decibels
         if abs(nv - v) > 0.1 || (nv <= -90 && v > -90) { v = nv }
         let ng = ChannelMeter.grBallistics(current: gainReductionDecibels, incoming: fresh ? Double(t.gainReductionDecibels) : nil, dt: dt)
         if abs(ng - gr) >= 0.05 || (ng == 0 && gr != 0) { gr = ng }
+        // The needles.
+        grMovement.step(toward: 1 - Gain.linear(fromDecibels: -lastGR), dt: dt)
+        let ngN = -Gain.decibels(fromLinear: max(1 - min(grMovement.level, 0.999_999), 1e-6))
+        if abs(ngN - grN) > 0.03 || (ngN < 0.03 && grN != 0) { grN = ngN < 0.03 ? 0 : ngN }
+        readoutDBMovement.step(toward: Gain.linear(fromDecibels: min(ro, 40)), dt: dt)
+        let nro = readoutDBMovement.decibels
+        if abs(nro - roN) > 0.05 || (nro <= -90 && roN > -90) { roN = nro }
+        readoutPeakMovement.step(toward: max(0, ro), dt: dt)
+        let nrp = readoutPeakMovement.level <= 0 ? -90 : Gain.decibels(fromLinear: readoutPeakMovement.level) + 18
+        if abs(nrp - rpN) > 0.05 || (nrp <= -90 && rpN > -90) { rpN = max(nrp, -90) }
         if fresh {
             let w = Double(t.effectiveWet)
             if abs(w - wet) > 0.01 { wet = w }
         }
         guard hz != detectedHz || ref != referenceHz || ro != readout || out != outputDecibels
-                || gr != gainReductionDecibels || wet != effectiveWet || v != vuDecibels else {
+                || gr != gainReductionDecibels || wet != effectiveWet || v != vuDecibels
+                || lc != leftDecibels || rc != rightDecibels || grN != grNeedle || roN != readoutDBNeedle || rpN != readoutPeakVU else {
             if unshown && publish { unshown = false; objectWillChange.send() }
             return
         }
@@ -686,5 +720,6 @@ final class ModuleMeter: ObservableObject {
         unshown = !publish
         detectedHz = hz; referenceHz = ref; readout = ro
         outputDecibels = out; gainReductionDecibels = gr; effectiveWet = wet; vuDecibels = v
+        leftDecibels = lc; rightDecibels = rc; grNeedle = grN; readoutDBNeedle = roN; readoutPeakVU = rpN
     }
 }

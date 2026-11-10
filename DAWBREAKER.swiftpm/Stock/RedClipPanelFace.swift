@@ -51,16 +51,21 @@ private struct RCPanel: View {
             } else {
                 Color(red: 0.55, green: 0.05, blue: 0.05)
             }
-            // Screen: Red Clip's own live waveform, in the glass.
+            // Screen: Red Clip's own live waveform, in a glass that spans the room the old
+            // L / R ladder pairs and their scales took (tools/redclip_panel/widen_screen.py),
+            // in its compact layout so its words and keys read at rack size.
+            let g = RCPanelLayout.screen
+            RCPanelBezel().frame(width: g.width + 12, height: g.height + 12).position(x: g.midX, y: g.midY)
             ZStack {
                 Color.black
                 PlateWaveScreen(shared: face.shared, ceilingDB: params[.ceilingDB], zoom: face.meterZoom,
                                 bypassed: params[.bypass] > 0.5 || !face.isPowered, isPlugin: true,
-                                onZoom: { face.stepMeterZoom() }, layers: face.waveLayers, onToggle: { face.toggleLayer($0) })
+                                onZoom: { face.stepMeterZoom() }, layers: face.waveLayers, onToggle: { face.toggleLayer($0) },
+                                compact: true)
             }
-            .frame(width: 458, height: 311)
+            .frame(width: g.width, height: g.height)
             .clipShape(RoundedRectangle(cornerRadius: 6))
-            .position(x: 397, y: 296.5)
+            .position(x: g.midX, y: g.midY)
 
             ForEach(RCPanelLayout.knobs.indices, id: \.self) { i in
                 RCPanelKnob(params: params, knob: RCPanelLayout.knobs[i])
@@ -77,10 +82,9 @@ private struct RCPanel: View {
                 let _ = face.meters.update(date)
                 let m = face.meters
                 ZStack(alignment: .topLeading) {
-                    RCPanelLadder(level: m.inL).position(x: 53, y: 322)
-                    RCPanelLadder(level: m.inR).position(x: 93, y: 322)
-                    RCPanelLadder(level: m.outL).position(x: 667, y: 322)
-                    RCPanelLadder(level: m.outR).position(x: 707, y: 322)
+                    // One bar a side (Tyrone): the louder of L and R.
+                    RCPanelLadder(level: max(m.inL, m.inR)).position(x: RCPanelLayout.inBar.midX, y: RCPanelLayout.inBar.midY)
+                    RCPanelLadder(level: max(m.outL, m.outR)).position(x: RCPanelLayout.outBar.midX, y: RCPanelLayout.outBar.midY)
                     RCPanelClipReadout(db: m.reduction, lit: m.clipLit).position(x: 395, y: 505)
                 }
                 .frame(width: 793, height: 1983, alignment: .topLeading)
@@ -195,26 +199,20 @@ enum RCPanelLayout {
         return k.lo + (k.hi - k.lo) * Float(t)
     }
 
-    /// LED ladders: Red Clip's own scale (0, −6, −12, −24, −36, −60 dB evenly spaced, printed
-    /// beside the columns from y 180 to 471).
-    static let ladderMarks: [(Float, CGFloat)] = [(0, 180), (-6, 237), (-12, 295), (-24, 353), (-36, 411), (-60, 471)]
-    static func ladderY(for db: Float) -> CGFloat {
+    /// The waveform glass, and the single INPUT / OUTPUT bars either side of it (the art's
+    /// meter band is clear metal from x 14 to 778, y 108 to 548, but for the CLIP window).
+    static let screen = CGRect(x: 100, y: 118, width: 593, height: 340)
+    static let inBar = CGRect(x: 48, y: 118, width: 40, height: 340)
+    static let outBar = CGRect(x: 705, y: 118, width: 40, height: 340)
+
+    /// LED ladders: Red Clip's own scale, 0, −6, −12, −24, −36, −60 dB evenly spaced from the
+    /// top LED (t = 0) to the bottom one (t = 1).
+    static let ladderMarks: [Float] = [0, -6, -12, -24, -36, -60]
+    static func ladderDB(at t: CGFloat) -> Float {
         let m = ladderMarks
-        if db >= m[0].0 { return m[0].1 }
-        for i in 1..<m.count where db >= m[i].0 {
-            let t = CGFloat((db - m[i - 1].0) / (m[i].0 - m[i - 1].0))
-            return m[i - 1].1 + (m[i].1 - m[i - 1].1) * t
-        }
-        return m.last!.1
-    }
-    static func ladderDB(at y: CGFloat) -> Float {
-        let m = ladderMarks
-        if y <= m[0].1 { return m[0].0 }
-        for i in 1..<m.count where y <= m[i].1 {
-            let t = Float((y - m[i - 1].1) / (m[i].1 - m[i - 1].1))
-            return m[i - 1].0 + (m[i].0 - m[i - 1].0) * t
-        }
-        return m.last!.0
+        let x = min(max(t, 0), 1) * CGFloat(m.count - 1)
+        let i = min(Int(x), m.count - 2)
+        return m[i] + (m[i + 1] - m[i]) * Float(x - CGFloat(i))
     }
 }
 
@@ -240,8 +238,13 @@ private struct RCPanelKnob: View {
         }
     }
 
-    /// The knob, plus its value: a small tag under it, and a big one above it while it turns
-    /// (user: every stock knob shows its value).
+    /// A printed value window sits right under this knob.
+    private var hasReadout: Bool {
+        RCPanelLayout.readouts.contains { abs($0.x - knob.x) < knob.r && $0.y > knob.y && $0.y - knob.y < knob.r + 80 }
+    }
+
+    /// The knob, plus its value: in the panel's own window when it has one, otherwise a tag
+    /// above it while it turns.
     var body: some View {
         let v = binding.wrappedValue
         let text: String = {
@@ -253,8 +256,12 @@ private struct RCPanelKnob: View {
         }()
         Group {
             knobBody
-            KnobValueTag(text: text, active: turning, fontSize: 26)
-                .position(x: knob.x, y: turning ? knob.y - knob.r - 34 : knob.y + knob.r + 22)
+            // A knob with its own value window on the panel (INPUT, CEILING, OUTPUT, WET, DRY)
+            // shows its value there only: no second tag (Tyrone: no doubled values).
+            if !hasReadout {
+                KnobValueTag(text: text, active: turning, fontSize: 26)
+                    .position(x: knob.x, y: turning ? knob.y - knob.r - 34 : knob.y + knob.r + 22)
+            }
         }
     }
 
@@ -263,7 +270,10 @@ private struct RCPanelKnob: View {
         let angle = RCPanelLayout.angle(v, knob)
         let d = knob.r * 2
         Group {
-            if let cap = RCPanelArt.crop(x: knob.x, y: knob.y, r: knob.r) {
+            if let i = RCPanelLayout.knobs.firstIndex(where: { $0.x == knob.x && $0.y == knob.y }), LitKnobCap.exists("knobcap_redclip_\(i)") {
+                // The cap from the art, under a fixed light: the sheen stays put as it turns.
+                LitKnobCap(name: "knobcap_redclip_\(i)", diameter: d, restAngle: knob.printed, angle: angle)
+            } else if let cap = RCPanelArt.crop(x: knob.x, y: knob.y, r: knob.r) {
                 Image(uiImage: cap).resizable().frame(width: d, height: d).clipShape(Circle())
                     .rotationEffect(.degrees(angle - knob.printed))
             } else {
@@ -344,30 +354,49 @@ private struct RCPanelReadout: View {
     }
 }
 
+/// One LED bar in a dark housing, the size of RCPanelLayout.inBar / .outBar.
 private struct RCPanelLadder: View {
     let level: Float              // linear peak
-    static let top: CGFloat = 175, bottom: CGFloat = 470, pitch: CGFloat = 12.85
+    static let count = 25
 
     var body: some View {
         let db = level > 0 ? 20 * log10(level) : -100
-        let count = Int(((Self.bottom - Self.top) / Self.pitch).rounded()) + 1
+        let size = RCPanelLayout.inBar.size
+        let inset: CGFloat = 10
+        let pitch = (size.height - 2 * inset) / CGFloat(Self.count - 1)
         ZStack {
-            RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.08, green: 0.02, blue: 0.02))
-            ForEach(0..<count, id: \.self) { i in
-                let y = Self.top + CGFloat(i) * Self.pitch
-                let threshold = RCPanelLayout.ladderDB(at: y)
+            RoundedRectangle(cornerRadius: 7).fill(Color(red: 0.06, green: 0.015, blue: 0.015))
+            RoundedRectangle(cornerRadius: 7).strokeBorder(
+                LinearGradient(colors: [Color.black.opacity(0.85), Color(white: 1, opacity: 0.18)], startPoint: .top, endPoint: .bottom),
+                lineWidth: 2)
+            ForEach(0..<Self.count, id: \.self) { i in
+                let threshold = RCPanelLayout.ladderDB(at: CGFloat(i) / CGFloat(Self.count - 1))
                 let on = db >= threshold
                 let c: Color = threshold > -6 ? Color(red: 1, green: 0.12, blue: 0.1)
                     : threshold > -12 ? Color(red: 1, green: 0.35, blue: 0.08)
                     : threshold > -24 ? Color(red: 1, green: 0.62, blue: 0.1) : Color(red: 1, green: 0.82, blue: 0.15)
                 RoundedRectangle(cornerRadius: 2)
                     .fill(on ? c : c.opacity(0.13))
-                    .frame(width: 20, height: 8.5)
+                    .frame(width: size.width - 14, height: pitch * 0.68)
                     .shadow(color: on ? c.opacity(0.8) : .clear, radius: 3)
-                    .offset(y: y - 322)
+                    .offset(y: inset + CGFloat(i) * pitch - size.height / 2)
             }
         }
-        .frame(width: 28, height: 306)
+        .frame(width: size.width, height: size.height)
+    }
+}
+
+/// The screen's black bezel: a dark frame with a lit lower lip, as the art's old one.
+private struct RCPanelBezel: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 12).fill(Color(white: 0.03))
+            RoundedRectangle(cornerRadius: 12).strokeBorder(
+                LinearGradient(colors: [Color.black, Color(white: 0.12), Color(white: 0.55)], startPoint: .top, endPoint: .bottom),
+                lineWidth: 2.5)
+        }
+        .shadow(color: .black.opacity(0.6), radius: 6, y: 3)
+        .allowsHitTesting(false)
     }
 }
 

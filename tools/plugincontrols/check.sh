@@ -10,6 +10,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${1:-swiftc}
 work=$(mktemp -d)
+sh "$(dirname "$0")/../paramdisplay/lift.sh" "$app" clock > "$work/paramdisplay.swift"   # what ParameterDisplay reads from the modules
 cat > "$work/stubs.swift" <<'SWIFT'
 import Foundation
 enum PanReadout { static func text(_ v: Double) -> String { String(v) } }
@@ -42,7 +43,7 @@ if card > 0.002 { print("  FAIL a card's pick costs more than 2 ms a redraw"); f
 if read > 0.016 || groups > 0.016 { print("  FAIL reading or grouping takes longer than a frame"); failed.append("cpu") }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/stubs.swift" "$app/Catalog/ParameterMap.swift" "$app/Model/PluginControls.swift" \
+"$swiftc" -O "$work/stubs.swift" "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Model/PluginControls.swift" \
   "$app/Tests/PluginControlsSelfTest.swift" "$work/main.swift" -o "$work/plugincontrols"
 "$work/plugincontrols"
 

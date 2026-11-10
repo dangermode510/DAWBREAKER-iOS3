@@ -50,6 +50,13 @@ struct FaceExtraView: View {
             if !vinylMode {
                 RotorsView500(instanceID: instanceID, rotors: rotors, image: image, size: size, meter: meter)
             }
+        case .modScope(let r):
+            ModScope500(instanceID: instanceID, rect: rect(r))
+        case .lcdText(let r, let tint):
+            LCDText500(rect: rect(r), tint: tint, meter: meter)
+        case .lcdFormat, .algoLCD, .paramText, .vowelLetter, .readoutKeys, .stepLEDs, .fmScope, .reverseScope,
+             .reflectionScope, .correlationBar, .rotaryHorn, .shake:
+            FaceExtra2View(extra: extra, instanceID: instanceID, image: image, size: size, meter: meter)
         case .vinyl(_, let c, let r):
             if vinylMode {
                 VinylView500(instanceID: instanceID, image: image, center: p(c), radius: r * size.width, size: size, meter: meter)
@@ -70,8 +77,10 @@ struct FaceExtraView: View {
         let division = syncDivisions.first { $0.0 == rateName }?.1 ?? 0.25
         // Playing: the song position. Stopped: the gate keeps time on its own clock and reports
         // the step it is on (its readout), so the keys keep walking like the hardware.
-        let step = clock.transport.playing ? Int(floor(max(0, clock.transport.positionBeats) / max(division, 0.03125))) % 16
-                                           : min(15, max(0, Int(meter.readout.rounded())))
+        // The song position comes from the clock's small box, so only these keys redraw as it moves.
+        TransportReader(clock.position) { t in
+        let step = t.playing ? Int(floor(max(0, t.positionBeats) / max(division, 0.03125))) % 16
+                             : min(15, max(0, Int(meter.readout.rounded())))
         ForEach(Array(points.enumerated()), id: \.offset) { i, pt in
             let on = isRandom ? (i % 3 != 1) : pattern[i % pattern.count] == "X"
             let src = p(on ? lit : unlit), dst = p(pt)
@@ -84,6 +93,7 @@ struct FaceExtraView: View {
             FaceGlow(on: on && i == step, tint: .amber, size: CGSize(width: keySize * 0.8, height: keySize * 0.8),
                      cornerRadius: keySize * 0.12, printedLit: false, intensity: 0.7)
                 .position(dst)
+        }
         }
     }
 
@@ -236,7 +246,8 @@ struct RotorsView500: View {
 
     @ViewBuilder private var clockedBody: some View {
         // The machine runs while the song plays or audio is passing through the module.
-        let running = (clock.transport.playing || meter.outputDecibels > -70) && !clock.reduceMotion
+        // A ROTARY SPEAKER's motor runs whether or not sound is passing.
+        let running = (rotors.contains { $0.kind == .rotaryDrum } || clock.transport.playing || meter.outputDecibels > -70) && !clock.reduceMotion
         let speeds = rotors.map { speed(for: $0.kind) }
         MotionGate(running: running, reduce: clock.reduceMotion) { paused in
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { tl in
@@ -269,6 +280,21 @@ struct RotorsView500: View {
             let ips = 1.6 / max(ms / 1000, 0.02)
             let radius = kind == .tapeEchoSpool ? 1.0 : 0.25
             return ips / radius * 180 / .pi
+        case .phonoRecord:
+            // 33⅓, 45 or 78 turns a minute.
+            let rpm = [33.33, 45, 78][max(0, min(2, Int(session.live(instance: instanceID, parameter: "phono.rpm").value.rounded())))]
+            return rpm * 6
+        case .cassetteSupply, .cassetteTakeUp:
+            // 1⅞ ips: the full hub turns slower than the empty one; WOW makes the speed drift.
+            let pack = kind == .cassetteSupply ? 0.85 : 0.6
+            let wow = session.live(instance: instanceID, parameter: "tc.wow").value / 10
+            return 1.875 / pack * 180 / .pi * (1 + wow * 0.03 * sin(Date().timeIntervalSinceReferenceDate * 2 * .pi * 0.6))
+        case .readoutSpool, .readoutRoller:
+            // The readout is the tape's speed (1 = 375 ms); the roller is a quarter the spool's size.
+            return max(0, meter.readout) * 140 * (kind == .readoutRoller ? 4 : 1)
+        case .rotaryDrum:
+            // The drum runs a little behind the horn (the readout, in turns a second).
+            return max(0, meter.readout) * 0.88 * 360
         case .reelSupply, .reelTakeUp:
             let ips = [7.5, 15, 30][max(0, min(2, Int(session.live(instance: instanceID, parameter: "reel.speed").value.rounded())))]
             let pack = kind == .reelSupply ? 4.0 : 2.6   // steady-state pack radii (in)

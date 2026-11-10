@@ -200,7 +200,9 @@ final class GlowModule: ModuleBase {
         searchTags: ["opto", "optical", "leveller", "vocal", "bass", "smooth", "la-2a", "la2a", "limiter"],
         parameters: [.num("glow.peak", "PEAK REDUCTION", 0, 40, 15), .db("glow.gain", "GAIN", -10, 40, 10),
                      .steps("glow.mode", label: "MODE", names: ["COMP", "LIMIT"], defaultIndex: 0), .pct("glow.mix", "MIX", 100),
-                     .toggle("glow.in", label: "IN", defaultOn: true)],
+                     .toggle("glow.in", label: "IN", defaultOn: true),
+                     // METER GR / OUT: picks what the face's VU shows. The audio never reads it.
+                     .steps("glow.meter", label: "METER", names: ["GR", "OUT"], defaultIndex: 1)],
         dryWetIsCorrelated: true, make: { GlowModule(descriptor: GlowModule.descriptor) })
 
     /// Static curve for each MODE position: feedback slope (ratio − 1) and knee width (dB).
@@ -656,7 +658,7 @@ final class SpringModule: ModuleBase {
         if t && !tankWas { kick = 1 }          // a rising TANK = a kick to the springs
         tankWas = t
     }
-    override func reset() { super.reset(); springs.forEach { $0.reset() }; ap.forEach { $0.reset() }; band.reset(); lp.reset(); pre.reset(); fbL = 0 }
+    override func reset() { super.reset(); springs.forEach { $0.reset() }; ap.forEach { $0.reset() }; band.reset(); lp.reset(); pre.reset(); fbL = 0; kick = 0 }
     override func render(_ b: StereoBlock) {
         let mix = p(I.mix) / 10, decay = 0.5 + p(I.decay) / 10 * 0.45, inG = dbToLin(p(I.input))
         let base = Float(sampleRate) * (0.028 + (1 - p(I.tension) / 10) * 0.03), pd = Float(Double(p(I.predelay)) / 1000 * sampleRate)

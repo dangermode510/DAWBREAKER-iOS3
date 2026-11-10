@@ -110,21 +110,29 @@ struct ParameterSpec: Hashable {
         }
     }
 
-    /// The text a readout shows while the control moves, units included.
-    func formatted(_ value: Double) -> String {
+    /// The text a readout shows while the control moves, units included: what the module really
+    /// does with the value (ParameterDisplay), not just the stored number.
+    func formatted(_ value: Double) -> String { formatted(value, context: nil) }
+
+    /// `context`: the value of `ParameterDisplay.context(of: id)` (a SYNC key, a ROOM switch),
+    /// when the readout depends on it; nil reads it at its default.
+    func formatted(_ value: Double, context: Double?) -> String {
         let v = clamped(value)
+        if let text = ParameterDisplay.text(self, v, context: context) { return text }
         switch unit {
         case .none:
-            return String(format: "%.2f", v)
+            // A 0 … 10 dial reads like the printed scale; other plain numbers keep two decimals.
+            return minimum == 0 && maximum == 10 ? String(format: "%.1f", v) : String(format: "%.2f", v)
         case .decibels:
             if v <= minimum && minimum <= -90 { return "-inf dB" }
-            return String(format: "%+.1f dB", v)
+            if v <= -59.5 && ParameterDisplay.mutesAtMinimum.contains(id) { return "-inf dB" }
+            return ParameterDisplay.db(v)
         case .percent:
             return String(format: "%.0f %%", v)
         case .hertz:
-            return v >= 1000 ? String(format: "%.2f kHz", v / 1000) : String(format: "%.0f Hz", v)
+            return ParameterDisplay.hz(v)
         case .milliseconds:
-            return String(format: "%.1f ms", v)
+            return ParameterDisplay.ms(v)
         case .pan:
             return PanReadout.text(v)          // Logic's scale: L64 … C … R63
         case .toggle, .steps:

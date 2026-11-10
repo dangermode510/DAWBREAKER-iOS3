@@ -69,7 +69,7 @@ func report(_ name: String, _ pct: Double) {
     print(name.padding(toLength: 16, withPad: " ", startingAt: 0) + String(format: "%7.3f %%", pct))
     if pct > 2 { over.append(name) }
 }
-for d in EffectCatalog.all where only == nil || only == d.displayName {
+for d in EffectCatalog.loadable where only == nil || only == d.displayName {
     report(d.displayName, EffectBench.percent(d.make))
 }
 // TUNE's low-latency path (LATENCY LOW, or AUTO while monitoring with Low Latency Mode).
@@ -167,7 +167,7 @@ SWIFT
     "$app/Catalog/ParameterMap.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" "$app/Engine/VectorOps.swift" \
     "$app/Engine/Telemetry.swift" "$app/Model/Scales.swift" "$app/Catalog/Modules/ModuleBase.swift" \
     "$app/Catalog/Modules/ApprovedModules.swift" "$app/Catalog/Modules/DynamicsModules.swift" "$app/Catalog/Modules/PitchModules.swift" "$app/Engine/PitchCorrection.swift" \
-    "$app/Catalog/Modules/TimeModules.swift" "$app/Catalog/Modules/ToneModules.swift" "$app/Catalog/Modules/VisualModules.swift" \
+    "$app/Catalog/Modules/TimeModules.swift" "$app/Catalog/Modules/ToneModules.swift" "$app/Catalog/Modules/VisualModules.swift" "$app/Catalog/Modules/FXKit.swift" "$app/Catalog/Modules/FXKit2.swift" "$app/Catalog/Modules/FXAmps.swift" "$app/Catalog/Modules/FXDelay.swift" "$app/Catalog/Modules/FXDrive.swift" "$app/Catalog/Modules/FXFilters.swift" "$app/Catalog/Modules/FXModulation.swift" "$app/Catalog/Modules/FXModulation2.swift" "$app/Catalog/Modules/FXReverb.swift" "$app/Catalog/Modules/FXStrips.swift" "$app/Catalog/Modules/ModuleClock.swift" "$app/Catalog/Modules/ParameterDisplay.swift" \
     "$app/Catalog/EffectCatalog.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/Sidechain.swift" \
     "$app/Engine/DownshiftDSP.swift"
 if [ -n "$CPU_KEEP" ]; then cp "$work/check" "$CPU_KEEP"; fi

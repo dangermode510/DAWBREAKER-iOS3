@@ -70,6 +70,9 @@ struct AtomicInt: @unchecked Sendable {
     @inline(__always) func acquire() -> Int { atom.load(ordering: .acquiring) }
 
     @inline(__always) func exchange(_ v: Int) -> Int { atom.exchange(v, ordering: .acquiringAndReleasing) }
+
+    /// Counting (viewers of a feed).
+    @inline(__always) func add(_ d: Int) { atom.wrappingIncrement(by: d, ordering: .relaxed) }
 }
 
 /// One atomic Float (sample rates, column rates).

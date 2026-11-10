@@ -15,7 +15,13 @@ struct ConsoleEPanelFace: View {
     let meters: MeterMailbox
     private let tick = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
-    static let size = CGSize(width: 793, height: 1983)
+    /// The panel is the 500-series bay's own 1 : 3 shape, laid out for the bay
+    /// (fxface_consolee_big, made from the original art's labels, plate and knob caps): fewer
+    /// controls a row, so the knobs are about 1.6x and the keys about 1.7x the original's, the
+    /// labels 1.2–1.45x, and a fader a third longer (Tyrone, 2026-11-08: "the console e buttons
+    /// and knobs can be much bigger"). Printed scale numbers gave way to dot rings; each knob's
+    /// value shows on its tag.
+    static let size = CGSize(width: 793, height: 2379)
     /// Drawn this much bigger than "whole panel fits the height" (user: "much bigger" text and
     /// knobs); the panel fills the width it is given and scrolls up/down.
     static let zoom: CGFloat = 2.2
@@ -52,7 +58,7 @@ private struct CEPanel: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let art = CEPanelArt.panel {
-                Image(uiImage: art).resizable().frame(width: 793, height: 1983)
+                Image(uiImage: art).resizable().frame(width: 793, height: 2379)
             } else {
                 Color(red: 0.08, green: 0.12, blue: 0.16)
             }
@@ -71,7 +77,7 @@ private struct CEPanel: View {
             CEPanelMeters(model: model, meterState: model.meterState)
             CEPanelFader(model: model)
         }
-        .frame(width: 793, height: 1983, alignment: .topLeading)
+        .frame(width: 793, height: 2379, alignment: .topLeading)
     }
 
 }
@@ -85,26 +91,27 @@ private struct CEPanelMeters: View {
         let m = meterState.meters
         // GATE / COMP reduction: lights from the top, 1 · 3 · 6 · 10 · 15 · 20 dB.
         let steps: [Float] = [1, 3, 6, 10, 15, 20]
-        let ys: [CGFloat] = [431, 457, 482, 507, 533, 557]
+        let xs: [CGFloat] = [318, 363, 408, 453, 498, 543]
+        // GR: a row of six LEDs beside each section name, 1 dB at the left to 20 dB at the right.
         ForEach(0..<6, id: \.self) { i in
-            CEPanelLamp(on: m.gate >= steps[i], color: Color(red: 0.35, green: 1.0, blue: 0.3), radius: 8.5).position(x: 588, y: ys[i])
-            CEPanelLamp(on: m.compressor >= steps[i], color: Color(red: 1.0, green: 0.6, blue: 0.1), radius: 8.5).position(x: 708, y: ys[i])
+            CEPanelLamp(on: m.compressor >= steps[i], color: Color(red: 1.0, green: 0.6, blue: 0.1), radius: 12).position(x: xs[i], y: 640)
+            CEPanelLamp(on: m.gate >= steps[i], color: Color(red: 0.35, green: 1.0, blue: 0.3), radius: 12).position(x: xs[i], y: 880)
         }
-        CEPanelLamp(on: m.headroom, color: Color(red: 1.0, green: 0.12, blue: 0.1), radius: 10).position(x: 707, y: 952)
+        CEPanelLamp(on: m.headroom, color: Color(red: 1.0, green: 0.12, blue: 0.1), radius: 13).position(x: 708, y: 1186)
         // L / R: ten LEDs (clip at the top), from the meter source IN or OUT.
         let input = model.isOn(.meterInput)
         let left = input ? m.inputL : m.outputL, right = input ? m.inputR : m.outputR
-        CEPanelLadder(level: left, clip: m.clipL).position(x: 575, y: 1693)
-        CEPanelLadder(level: right, clip: m.clipR).position(x: 705, y: 1693)
-        CEPanelPeak(value: m.holdL).position(x: 577, y: 1861)
-        CEPanelPeak(value: m.holdR).position(x: 707, y: 1861)
+        CEPanelLadder(level: left, clip: m.clipL).position(x: 620, y: CEPanelLadder.centre)
+        CEPanelLadder(level: right, clip: m.clipR).position(x: 720, y: CEPanelLadder.centre)
+        CEPanelPeak(value: m.holdL).position(x: 620, y: 2232)
+        CEPanelPeak(value: m.holdR).position(x: 720, y: 2232)
     }
 }
 
 // MARK: Art
 
 enum CEPanelArt {
-    static let panel: UIImage? = ApprovedFaces.image("fxface_consolee")
+    static let panel: UIImage? = ApprovedFaces.image("fxface_consolee_big")
     static let cap: UIImage? = ApprovedFaces.image("fxface_consolee_cap")
     private static var crops: [String: UIImage] = [:]
 
@@ -127,7 +134,8 @@ struct CEPanelKnobSpec {
     let parameter: StripParameter
     let x: CGFloat, y: CGFloat, r: CGFloat
     /// Printed scale: (value, angle in degrees, 0 = up, clockwise). The first point may be an
-    /// OUT detent (value 0) for the filters.
+    /// OUT detent (value 0) for the filters; the second is then the frequency right beside it
+    /// (HPF: its lowest, LPF: its highest).
     let scale: [(Float, Double)]
     var outDetent = false
 }
@@ -150,64 +158,57 @@ enum CEPanelLayout {
     static let q: [(Float, Double)] = [(0.1, -90), (1, 0), (2, 55), (3.5, 90)]
 
     static let knobs: [CEPanelKnobSpec] = [
-        .init(parameter: .inputTrim, x: 104, y: 238, r: 40, scale: [(-20, -130), (-10, -72), (0, 0), (10, 72), (20, 130)]),
-        .init(parameter: .micGain, x: 394, y: 242, r: 43, scale: [(0, -135), (50, 135)]),
-        .init(parameter: .hpf, x: 542, y: 236, r: 41, scale: [(0, -125), (20, -37), (50, 0), (200, 45), (350, 125)], outDetent: true),
-        .init(parameter: .lpf, x: 692, y: 236, r: 37, scale: [(0, -125), (3000, -38), (8000, 0), (12000, 43), (16000, 86), (22000, 125)], outDetent: true),
-        .init(parameter: .compThreshold, x: 144, y: 566, r: 34, scale: [(-20, -135), (-10, -75), (0, 0), (10, 75)]),
-        .init(parameter: .compRatio, x: 143, y: 694, r: 32, scale: [(1, -100), (2, -62), (4, 0), (10, 58), (20, 100)]),
-        .init(parameter: .compRelease, x: 143, y: 816, r: 31, scale: [(0.1, -93), (0.5, -52), (1, 0), (2, 50), (4, 93)]),
-        .init(parameter: .gateThreshold, x: 476, y: 566, r: 33, scale: [(-30, -135), (-20, -77), (-10, 0), (10, 77)]),
-        .init(parameter: .gateRange, x: 476, y: 696, r: 32, scale: [(0, -95), (10, -56), (20, 0), (30, 56), (40, 95)]),
-        .init(parameter: .gateRelease, x: 478, y: 818, r: 32, scale: [(0.1, -93), (0.2, -48), (0.5, 0), (1, 48), (4, 93)]),
-        .init(parameter: .hfGain, x: 224, y: 1030, r: 32, scale: gain),
-        .init(parameter: .hfFrequency, x: 444, y: 1033, r: 30, scale: [(1500, -120), (2500, 0), (4000, 38), (10000, 93), (16000, 120)]),
-        .init(parameter: .hmfGain, x: 224, y: 1160, r: 34, scale: gain),
-        .init(parameter: .hmfFrequency, x: 446, y: 1160, r: 31, scale: [(600, -90), (1000, -58), (1800, -22), (2500, 20), (4000, 58), (7000, 90)]),
-        .init(parameter: .hmfQ, x: 654, y: 1160, r: 32, scale: q),
-        .init(parameter: .lmfGain, x: 226, y: 1290, r: 34, scale: gain),
-        .init(parameter: .lmfFrequency, x: 442, y: 1288, r: 30, scale: [(200, -135), (400, -90), (700, -50), (1000, 0), (1500, 50), (2500, 90)]),
-        .init(parameter: .lmfQ, x: 654, y: 1290, r: 30, scale: q),
-        .init(parameter: .lfGain, x: 226, y: 1414, r: 32, scale: gain),
-        .init(parameter: .lfFrequency, x: 444, y: 1414, r: 32, scale: [(30, -90), (60, -55), (100, 0), (200, 50), (450, 90)]),
-        .init(parameter: .width, x: 382, y: 1676, r: 40, scale: [(-1, 118), (0, 0), (1, -118)])
+        .init(parameter: .inputTrim, x: 112, y: 262, r: 64, scale: [(-20, -130), (-10, -72), (0, 0), (10, 72), (20, 130)]),
+        .init(parameter: .micGain, x: 304, y: 262, r: 64, scale: [(0, -135), (50, 135)]),
+        .init(parameter: .hpf, x: 492, y: 262, r: 64, scale: [(0, -125), (20, -37), (50, 0), (200, 45), (350, 125)], outDetent: true),
+        // LPF: fully left is OUT (the filter open), right beside it 22 kHz; turning clockwise
+        // sweeps the cutoff down to 3 kHz fully right (Tyrone, 2026-11-10).
+        .init(parameter: .lpf, x: 682, y: 262, r: 64, scale: [(0, -125), (22000, -100), (16000, -64), (12000, -32), (8000, 14), (5000, 67), (3000, 125)], outDetent: true),
+        .init(parameter: .compThreshold, x: 112, y: 738, r: 58, scale: [(-20, -135), (-10, -75), (0, 0), (10, 75)]),
+        .init(parameter: .compRatio, x: 304, y: 738, r: 58, scale: [(1, -100), (2, -62), (4, 0), (10, 58), (20, 100)]),
+        .init(parameter: .compRelease, x: 496, y: 738, r: 58, scale: [(0.1, -93), (0.5, -52), (1, 0), (2, 50), (4, 93)]),
+        .init(parameter: .gateThreshold, x: 112, y: 978, r: 58, scale: [(-30, -135), (-20, -77), (-10, 0), (10, 77)]),
+        .init(parameter: .gateRange, x: 304, y: 978, r: 58, scale: [(0, -95), (10, -56), (20, 0), (30, 56), (40, 95)]),
+        .init(parameter: .gateRelease, x: 496, y: 978, r: 58, scale: [(0.1, -93), (0.2, -48), (0.5, 0), (1, 48), (4, 93)]),
+        .init(parameter: .hfGain, x: 205, y: 1385, r: 46, scale: gain),
+        .init(parameter: .hfFrequency, x: 395, y: 1385, r: 46, scale: [(1500, -120), (2500, 0), (4000, 38), (10000, 93), (16000, 120)]),
+        .init(parameter: .hmfGain, x: 205, y: 1500, r: 46, scale: gain),
+        .init(parameter: .hmfFrequency, x: 395, y: 1500, r: 46, scale: [(600, -90), (1000, -58), (1800, -22), (2500, 20), (4000, 58), (7000, 90)]),
+        .init(parameter: .hmfQ, x: 585, y: 1500, r: 46, scale: q),
+        .init(parameter: .lmfGain, x: 205, y: 1615, r: 46, scale: gain),
+        .init(parameter: .lmfFrequency, x: 395, y: 1615, r: 46, scale: [(200, -135), (400, -90), (700, -50), (1000, 0), (1500, 50), (2500, 90)]),
+        .init(parameter: .lmfQ, x: 585, y: 1615, r: 46, scale: q),
+        .init(parameter: .lfGain, x: 205, y: 1730, r: 46, scale: gain),
+        .init(parameter: .lfFrequency, x: 395, y: 1730, r: 46, scale: [(30, -90), (60, -55), (100, 0), (200, 50), (450, 90)]),
+        .init(parameter: .width, x: 410, y: 2022, r: 50, scale: [(-1, 118), (0, 0), (1, -118)])
     ]
 
     static let buttons: [CEPanelButtonSpec] = [
-        .init(parameter: .analog, x: 255, y: 188, w: 81, h: 47, label: "ANALOG"),
-        .init(parameter: .pad, x: 255, y: 252, w: 81, h: 47, label: "−20 dB"),
-        .init(parameter: .polarity, x: 255, y: 316, w: 81, h: 47, label: "Ø", look: .red),
-        .init(parameter: .filterSplit, x: 613, y: 334, w: 96, h: 47, label: "SPLIT"),
-        .init(parameter: .dynBypass, x: 330, y: 438, w: 94, h: 46, label: "BYP"),
-        .init(parameter: .dynPostEQ, x: 452, y: 438, w: 99, h: 46, label: "CH.OUT"),
-        .init(parameter: .compFast, x: 324, y: 813, w: 82, h: 53, label: "F.ATK"),
-        .init(parameter: .gateFast, x: 707, y: 767, w: 80, h: 49, label: "F.ATK"),
-        .init(parameter: .gateMode, x: 707, y: 831, w: 80, h: 53, label: "GATE"),
-        .init(parameter: .eqType, litValue: 0, x: 330, y: 946, w: 102, h: 42, label: "BROWN 02"),
-        .init(parameter: .eqType, litValue: 1, x: 452, y: 946, w: 103, h: 42, label: "BLACK 242"),
-        .init(parameter: .eqSolo, x: 591, y: 947, w: 62, h: 44, label: "", icon: "speaker.wave.2.fill"),
-        .init(parameter: .hfBell, x: 696, y: 1032, w: 83, h: 54, label: "BELL"),
-        .init(parameter: .lfBell, x: 696, y: 1412, w: 83, h: 54, label: "BELL"),
-        .init(parameter: .eqBypass, x: 405, y: 1501, w: 91, h: 43, label: "BYP"),
-        .init(parameter: .eqSidechain, x: 529, y: 1501, w: 101, h: 43, label: "DYN SC"),
-        .init(parameter: .meterInput, litValue: 1, x: 343, y: 1765, w: 84, h: 47, label: "IN"),
-        .init(parameter: .meterInput, litValue: 0, x: 444, y: 1765, w: 85, h: 47, label: "OUT"),
-        .init(parameter: .extraWide, x: 343, y: 1831, w: 84, h: 56, label: "EXTRA\nWIDE"),
-        .init(parameter: .widthFilter, x: 444, y: 1831, w: 85, h: 56, label: "FILTER")
+        .init(parameter: .analog, x: 112, y: 452, w: 160, h: 70, label: "ANALOG"),
+        .init(parameter: .pad, x: 304, y: 452, w: 160, h: 70, label: "−20 dB"),
+        .init(parameter: .polarity, x: 492, y: 452, w: 160, h: 70, label: "Ø", look: .red),
+        .init(parameter: .filterSplit, x: 682, y: 452, w: 160, h: 70, label: "SPLIT"),
+        .init(parameter: .dynBypass, x: 548, y: 568, w: 120, h: 60, label: "BYP"),
+        .init(parameter: .dynPostEQ, x: 690, y: 568, w: 140, h: 60, label: "CH.OUT"),
+        .init(parameter: .compFast, x: 682, y: 738, w: 130, h: 64, label: "F.ATK"),
+        .init(parameter: .gateFast, x: 682, y: 940, w: 130, h: 62, label: "F.ATK"),
+        .init(parameter: .gateMode, x: 682, y: 1030, w: 130, h: 62, label: "GATE"),
+        .init(parameter: .eqSolo, x: 588, y: 1168, w: 100, h: 50, label: "", icon: "speaker.wave.2.fill"),
+        .init(parameter: .eqType, litValue: 0, x: 330, y: 1240, w: 175, h: 56, label: "BROWN 02"),
+        .init(parameter: .eqType, litValue: 1, x: 530, y: 1240, w: 175, h: 56, label: "BLACK 242"),
+        .init(parameter: .hfBell, x: 690, y: 1385, w: 120, h: 58, label: "BELL"),
+        .init(parameter: .lfBell, x: 690, y: 1730, w: 120, h: 58, label: "BELL"),
+        .init(parameter: .eqBypass, x: 360, y: 1825, w: 140, h: 56, label: "BYP"),
+        .init(parameter: .eqSidechain, x: 540, y: 1825, w: 160, h: 56, label: "DYN SC"),
+        .init(parameter: .meterInput, litValue: 1, x: 340, y: 2140, w: 128, h: 60, label: "IN"),
+        .init(parameter: .meterInput, litValue: 0, x: 480, y: 2140, w: 128, h: 60, label: "OUT"),
+        .init(parameter: .extraWide, x: 340, y: 2222, w: 128, h: 70, label: "EXTRA\nWIDE"),
+        .init(parameter: .widthFilter, x: 480, y: 2222, w: 128, h: 70, label: "FILTER")
     ]
 
     static let amberLamp = Color(red: 1.0, green: 0.82, blue: 0.2)
-    static let lamps: [CEPanelLampSpec] = [
-        .init(parameter: .analog, x: 193, y: 189, color: amberLamp),
-        .init(parameter: .pad, x: 193, y: 252, color: Color(red: 0.55, green: 1.0, blue: 0.3)),
-        .init(parameter: .polarity, x: 193, y: 316, color: Color(red: 1.0, green: 0.15, blue: 0.1)),
-        .init(parameter: .filterSplit, x: 530, y: 334, color: amberLamp),
-        .init(parameter: .compFast, x: 258, y: 813, color: amberLamp),
-        .init(parameter: .gateFast, x: 637, y: 767, color: amberLamp),
-        .init(parameter: .gateMode, x: 637, y: 830, color: amberLamp),
-        .init(parameter: .hfBell, x: 627, y: 1031, color: amberLamp),
-        .init(parameter: .lfBell, x: 627, y: 1411, color: amberLamp)
-    ]
+    /// No separate lamps: on this panel every key lights itself.
+    static let lamps: [CEPanelLampSpec] = []
 
     /// Fader: printed tick rows (dB → y), the cap's centre follows them.
     static func faderY(for db: Float) -> CGFloat {
@@ -229,7 +230,7 @@ enum CEPanelLayout {
         return s.last!.0
     }
 
-    static let faderScale: [(Float, CGFloat)] = [(12, 1653), (6, 1685), (0, 1723), (-6, 1761), (-12, 1799), (-18, 1837), (-24, 1873), (-36, 1880), (-48, 1886)]
+    static let faderScale: [(Float, CGFloat)] = [(12, 1995), (6, 2037), (0, 2078), (-6, 2120), (-12, 2162), (-18, 2203), (-24, 2245), (-36, 2255), (-48, 2265)]
 }
 
 // MARK: Knob
@@ -254,7 +255,10 @@ private struct CEPanelKnob: View {
         let angle = CEPanelScale.angle(for: v, knob)
         let d = knob.r * 2
         Group {
-            if let cap = CEPanelArt.crop(x: knob.x, y: knob.y, r: knob.r) {
+            if LitKnobCap.exists("knobcap_consolee_\(knob.parameter)") {
+                // The cap from the art, under a fixed light: the sheen stays put as it turns.
+                LitKnobCap(name: "knobcap_consolee_\(knob.parameter)", diameter: d, restAngle: 0, angle: angle)
+            } else if let cap = CEPanelArt.crop(x: knob.x, y: knob.y, r: knob.r) {
                 Image(uiImage: cap).resizable().frame(width: d, height: d).clipShape(Circle())
                     .rotationEffect(.degrees(angle))
             } else {
@@ -320,7 +324,9 @@ enum CEPanelScale {
         let pts = k.scale.sorted { $0.0 < $1.0 }
         let log = k.parameter.spec.logarithmic
         if k.outDetent, value <= 0 { return k.scale[0].1 }
-        if k.outDetent, value < k.scale[1].0 { return k.scale[1].1 }
+        // Above OUT but under the lowest frequency, the pointer rests on that lowest mark,
+        // where the engine plays it.
+        if k.outDetent, let low = pts.first(where: { $0.0 > 0 }), value < low.0 { return low.1 }
         if value <= pts.first!.0 { return pts.first!.1 }
         if value >= pts.last!.0 { return pts.last!.1 }
         for i in 1..<pts.count where value <= pts[i].0 {
@@ -418,8 +424,9 @@ struct CEPanelLamp: View {
 private struct CEPanelLadder: View {
     let level: Float
     let clip: Bool
-    // Top → bottom, at the printed LED rows (y 1588 … 1798).
-    static let ys: [CGFloat] = [1588, 1616, 1639, 1661, 1683, 1707, 1730, 1753, 1775, 1798]
+    // Top → bottom, ten rows in the printed housing (y 1947 … 2176).
+    static let ys: [CGFloat] = (0..<10).map { 1947 + CGFloat($0) * 25.5 }
+    static let centre: CGFloat = 1947 + 4.5 * 25.5
     static let thresholds: [Float] = [0, -3, -6, -9, -12, -18, -24, -30, -40, -48]
     static let colors: [Color] = [Color(red: 1, green: 0.1, blue: 0.08), Color(red: 1, green: 0.45, blue: 0.08),
                                   Color(red: 1, green: 0.78, blue: 0.1), Color(red: 1, green: 0.85, blue: 0.12), Color(red: 0.95, green: 0.95, blue: 0.15)]
@@ -429,11 +436,11 @@ private struct CEPanelLadder: View {
         ZStack {
             ForEach(0..<10, id: \.self) { i in
                 let on = i == 0 ? (clip || level >= 0) : level >= Self.thresholds[i]
-                CEPanelLamp(on: on, color: Self.colors[i], radius: 9)
-                    .offset(y: Self.ys[i] - 1693)
+                CEPanelLamp(on: on, color: Self.colors[i], radius: 10.5)
+                    .offset(y: Self.ys[i] - Self.centre)
             }
         }
-        .frame(width: 24, height: 230)
+        .frame(width: 26, height: 260)
         .allowsHitTesting(false)
     }
 }
@@ -444,12 +451,12 @@ private struct CEPanelPeak: View {
         ZStack {
             RoundedRectangle(cornerRadius: 2).fill(Color(red: 0.06, green: 0.02, blue: 0.02))
             Text(value <= -60 ? "-∞" : String(format: "%.1f", value))
-                .font(.system(size: 25, weight: .bold, design: .monospaced)).italic()
+                .font(.system(size: 30, weight: .bold, design: .monospaced)).italic()
                 .foregroundStyle(Color(red: 1.0, green: 0.15, blue: 0.1))
                 .shadow(color: Color.red.opacity(0.8), radius: 3)
                 .minimumScaleFactor(0.5).lineLimit(1)
         }
-        .frame(width: 66, height: 34)
+        .frame(width: 80, height: 40)
         .allowsHitTesting(false)
     }
 }
@@ -464,9 +471,9 @@ private struct CEPanelFader: View {
         let y = CEPanelLayout.faderY(for: model.value(.outputGain))
         Group {
             if let cap = CEPanelArt.cap {
-                Image(uiImage: cap).resizable().frame(width: 48, height: 126)
+                Image(uiImage: cap).resizable().frame(width: 54, height: 104)
             } else {
-                RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.8)).frame(width: 48, height: 126)
+                RoundedRectangle(cornerRadius: 3).fill(Color(white: 0.8)).frame(width: 54, height: 104)
             }
         }
         .shadow(color: .black.opacity(0.7), radius: 4, x: 3, y: 5)
@@ -479,7 +486,7 @@ private struct CEPanelFader: View {
             }
             .onEnded { _ in startY = nil; model.endEditing() })
         .onTapGesture(count: 2) { model.reset(.outputGain) }
-        .position(x: 145, y: y)
+        .position(x: 140, y: y)
         .accessibilityLabel("Output fader")
         .accessibilityValue(StripParameter.outputGain.spec.formatted(model.value(.outputGain)))
     }

@@ -37,7 +37,11 @@ final class WaveFeed: @unchecked Sendable {
     static let size = 16384                       // power of two: 5 s at up to 192 kHz
     static let mask = size - 1
 
-    let on = AtomicInt(0)                        // 1 = the screen is showing; the audio thread fills ticks
+    /// How many screens show this feed (0 = none; the audio thread fills ticks while > 0). A
+    /// count, not a flag: when a module moves in the rack, or its full-size view opens or closes,
+    /// SwiftUI can show the new screen before the old one goes, and a flag the old screen
+    /// cleared last would stop the waveform while the new one is still on show.
+    let on = AtomicInt(0)
     let frame = AtomicInts(count: WaveFeed.size)     // timeline position of the tick's first output frame
     let clock = AtomicInts(count: WaveFeed.size)     // SongClock raw value of that position
     let frames = AtomicInts(count: WaveFeed.size)    // frames in the tick (tickFrames)
@@ -162,6 +166,8 @@ struct WaveLayers: OptionSet, Equatable {
 private final class WaveSeen {
     var written = -1
     var changed = Date.distantPast
+    /// This screen is counted in the feed's viewers.
+    var counted = false
 }
 
 // MARK: - The screen
@@ -183,11 +189,16 @@ struct PlateWaveScreen: View {
     /// The app: move playback to a frame of the file (tapping the CLIP CLOCK readout). nil in a DAW,
     /// whose transport Red Clip can't move.
     var onJump: ((Int) -> Void)?
+    /// The rack's Red Clip panel: a small glass seen from far away, so fewer, bigger things
+    /// (legend chips, the plot, CLIP CLOCK and its reset), in 116 units of height instead of 258.
+    var compact = false
     @Environment(\.scenePhase) private var phase
     @State private var visible = false
     @State private var seen = WaveSeen()
 
     static let H: CGFloat = 258
+    static let compactH: CGFloat = 116
+    private var unitH: CGFloat { compact ? Self.compactH : Self.H }
     static let side: CGFloat = 14
     static let headerY: CGFloat = 16, legendRowY: CGFloat = 33   // legendRowY: iPhone only
 
@@ -201,12 +212,26 @@ struct PlateWaveScreen: View {
     /// Rows for a glass `W` units wide.
     struct Rows {
         let narrow: Bool
+        var compact = false
         let L: CGFloat, R: CGFloat, top: CGFloat, bottom: CGFloat
         let rulerY: CGFloat, dividerY: CGFloat, readout1: CGFloat, readout2: CGFloat
+        var headerY: CGFloat = PlateWaveScreen.headerY
+        var legendY: CGFloat
         let seconds: Double                       // the window
-        init(W: CGFloat) {
+        init(W: CGFloat, compact c: Bool = false) {
+            if c {
+                // legend chips and status light / plot / CLIP CLOCK and reset
+                narrow = true; compact = true
+                L = 30; R = W - 16
+                headerY = 11; legendY = 11
+                top = 28; bottom = 90
+                rulerY = 0; dividerY = 96; readout1 = 106; readout2 = 106
+                seconds = 3
+                return
+            }
             let n = W < 600
             narrow = n
+            legendY = n ? PlateWaveScreen.legendRowY : PlateWaveScreen.headerY
             L = n ? 36 : 44; R = W - (n ? 26 : 30)        // room for the ceiling needle on the right
             top = n ? 48 : 40
             bottom = n ? 184 : 188
@@ -223,16 +248,16 @@ struct PlateWaveScreen: View {
 
     var body: some View {
         GeometryReader { geo in
-            let s = geo.size.height / Self.H
+            let s = geo.size.height / unitH
             let W = geo.size.width / s
-            let rows = Rows(W: W)
+            let rows = Rows(W: W, compact: compact)
             ZStack(alignment: .topLeading) {
                 TimelineView(.animation(minimumInterval: 1 / 30, paused: !live)) { tl in
                     Canvas { g, _ in
                         draw(g, W: W, rows: rows, now: tl.date)
                     }
                 }
-                .frame(width: W, height: Self.H)
+                .frame(width: W, height: unitH)
                 .accessibilityElement()
                 .accessibilityLabel("Waveform: original audio in grey, what the clipper takes off in red, final output in white, over the last \(Int(rows.seconds)) seconds")
                 scaleTarget(rows)
@@ -240,12 +265,18 @@ struct PlateWaveScreen: View {
                 jumpTarget(W, rows)
                 if isPlugin { resetButton(W, rows) }     // the app's figure is the whole file's
             }
-            .frame(width: W, height: Self.H, alignment: .topLeading)
+            .frame(width: W, height: unitH, alignment: .topLeading)
             .scaleEffect(s, anchor: .topLeading)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
-        .onAppear { visible = true; shared.wave.on.value = 1 }
-        .onDisappear { visible = false; shared.wave.on.value = 0 }
+        .onAppear {
+            visible = true
+            if !seen.counted { seen.counted = true; shared.wave.on.add(1) }
+        }
+        .onDisappear {
+            visible = false
+            if seen.counted { seen.counted = false; shared.wave.on.add(-1) }
+        }
     }
 
     // MARK: Legend chips (tap to show / hide a layer)
@@ -255,6 +286,7 @@ struct PlateWaveScreen: View {
         let chips: [(WaveLayers, Color, String)] = [(.input, Self.inputColor, "INPUT"),
                                                     (.clipped, Self.clipColor, "CLIPPED"),
                                                     (.output, Self.outputColor, "OUTPUT")]
+        let pad: CGFloat = r.compact ? 3 : 5
         return HStack(spacing: 4) {
             ForEach(chips, id: \.2) { chip in
                 let on = layers.contains(chip.0)
@@ -265,12 +297,12 @@ struct PlateWaveScreen: View {
                             .overlay(RoundedRectangle(cornerRadius: 1.5).stroke(chip.1, lineWidth: 1))
                             .frame(width: 7, height: 7)
                         Text(chip.2)
-                            .font(.system(size: 9.5, weight: .medium)).tracking(0.8)
+                            .font(.system(size: 9.5, weight: .medium)).tracking(r.compact ? 0.3 : 0.8)
                             .foregroundStyle(on ? Color(hex: 0xb3b9c2) : Color(hex: 0x5c6066))
                             .strikethrough(!on, color: Color(hex: 0x5c6066))
                     }
-                    .padding(.horizontal, 5)
-                    .frame(height: 24)
+                    .padding(.horizontal, pad)
+                    .frame(height: r.compact ? 20 : 24)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -282,7 +314,7 @@ struct PlateWaveScreen: View {
         .fixedSize()
         // leading edge where the old drawn legend began (chips carry 5 units of padding)
         .frame(width: 260, height: 24, alignment: .leading)
-        .position(x: (r.narrow ? Self.side - 5 : Self.side + 143) + 130, y: r.narrow ? Self.legendRowY : Self.headerY)
+        .position(x: (r.compact ? 4 : r.narrow ? Self.side - 5 : Self.side + 143) + 130, y: r.legendY)
     }
 
     /// The app: tapping the CLIP CLOCK readout moves playback to that sample.
@@ -326,7 +358,7 @@ struct PlateWaveScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Reset the Clip Clock")
-        .position(x: W - Self.side - 14, y: r.narrow ? r.readout2 : r.readout1)
+        .position(x: W - (r.compact ? 8 : Self.side) - 14, y: r.narrow ? r.readout2 : r.readout1)
     }
 
     // MARK: Drawing (every frame)
@@ -340,8 +372,8 @@ struct PlateWaveScreen: View {
     }
 
     /// The scale's labelled steps: the top, then 0 down to the floor.
-    static func scaleMarks(_ zoom: MeterZoom) -> [Float] {
-        let step: Float = zoom == .zoom2 ? 3 : 6
+    static func scaleMarks(_ zoom: MeterZoom, compact: Bool = false) -> [Float] {
+        let step: Float = (zoom == .zoom2 ? 3 : 6) * (compact ? 2 : 1)
         var marks: [Float] = [zoom.topDB]
         var db: Float = 0
         while db >= zoom.floorDB - 0.01 { marks.append(db); db -= step }
@@ -356,9 +388,9 @@ struct PlateWaveScreen: View {
         let flowing = now.timeIntervalSince(seen.changed) < 0.25
 
         // glass background, grid and scale
-        c.fill(Path(CGRect(x: 0, y: 0, width: W, height: Self.H)), with: .color(Color(hex: 0x0b0c0e)))
+        c.fill(Path(CGRect(x: 0, y: 0, width: W, height: unitH)), with: .color(Color(hex: 0x0b0c0e)))
         var grid = Path()
-        for db in Self.scaleMarks(zoom) {
+        for db in Self.scaleMarks(zoom, compact: r.compact) {
             let yy = Self.y(db, r, zoom)
             grid.move(to: CGPoint(x: r.L, y: yy)); grid.addLine(to: CGPoint(x: r.R, y: yy))
             let text = db > 0 ? String(format: "+%.0f", db) : (db == 0 ? "0" : "\u{2212}\(Int(-db))")
@@ -426,7 +458,7 @@ struct PlateWaveScreen: View {
 
         drawCeiling(c, r)
         drawMaxMarker(c, r, cols: cols, colW: colW, rate: rate)
-        drawRuler(c, r, cols: cols, rate: rate)
+        if !r.compact { drawRuler(c, r, cols: cols, rate: rate) }
         if !r.narrow {
             c.draw(Text("DOUBLE-TAP SCALE TO ZOOM").font(.system(size: 8.5, weight: .medium)).tracking(0.8)
                     .foregroundColor(Color(hex: 0x5c6066)),
@@ -512,7 +544,13 @@ struct PlateWaveScreen: View {
     }
 
     private func drawHeader(_ c: GraphicsContext, W: CGFloat, _ r: Rows, flowing: Bool) {
-        let y0 = Self.headerY
+        let y0 = r.headerY
+        if r.compact {
+            // the legend chips fill the row; the status is a light at its right end
+            let color = bypassed ? Self.ceilingColor : (flowing ? Self.clipColor : Self.labelColor)
+            c.fill(Path(ellipseIn: CGRect(x: W - 8 - 7, y: y0 - 3.5, width: 7, height: 7)), with: .color(color))
+            return
+        }
         // WAVEFORM tag
         let tag = CGRect(x: Self.side, y: y0 - 8.5, width: 76, height: 17)
         c.fill(Path(roundedRect: tag, cornerRadius: 3),
@@ -568,7 +606,11 @@ struct PlateWaveScreen: View {
                    at: CGPoint(x: x, y: y), anchor: .leading)
         }
 
-        if r.narrow {
+        if r.compact {
+            // one row: CLIP CLOCK (the reset sits at the right end)
+            let x = label("CLIP CLOCK", 8, r.readout1)
+            value(maxValue, x, r.readout1, size: 12)
+        } else if r.narrow {
             // two rows: time, PEAK, RMS / CLIP CLOCK
             let y1 = r.readout1, y2 = r.readout2
             value(time, Self.side, y1, size: 12.5)

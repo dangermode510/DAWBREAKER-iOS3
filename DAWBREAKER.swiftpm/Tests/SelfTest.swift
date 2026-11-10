@@ -242,7 +242,7 @@ enum SelfTest {
             var prismRefused = false
             do { try pz.load(prism, into: 0) } catch Rack.RackError.wrongZone { prismRefused = true } catch {}
             check(prismRefused, "R 500 SERIES: an Efx Rack bay must refuse PRISM EQ")
-            check(EffectCatalog.all.allSatisfy { Rack.isSeries500(.internalModule(typeID: $0.typeID)) }
+            check(EffectCatalog.loadable.allSatisfy { Rack.isSeries500(.internalModule(typeID: $0.typeID)) }
                   && Rack.isSeries500(.internalModule(typeID: ConsoleEStock.descriptor.typeID))
                   && Rack.isSeries500(.internalModule(typeID: RedClipStock.descriptor.typeID)),
                   "R 500 SERIES: every 500-series module, Console E and Red Clip must stay in the Efx Rack")

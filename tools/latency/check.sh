@@ -11,7 +11,7 @@ for f in Engine/DSPKit.swift Engine/FFTConvolver.swift Engine/AudioProcessor.swi
          Catalog/ParameterMap.swift Catalog/EffectCatalog.swift Catalog/Modules/ModuleBase.swift \
          Catalog/Modules/ApprovedModules.swift Catalog/Modules/DynamicsModules.swift Catalog/Modules/PitchModules.swift Engine/PitchCorrection.swift \
          Catalog/Modules/SpectralModules.swift Catalog/Modules/TimeModules.swift Catalog/Modules/ToneModules.swift \
-         Catalog/Modules/VisualModules.swift; do
+         Catalog/Modules/VisualModules.swift Catalog/Modules/FXKit.swift Catalog/Modules/FXKit2.swift Catalog/Modules/FXAmps.swift Catalog/Modules/FXDelay.swift Catalog/Modules/FXDrive.swift Catalog/Modules/FXFilters.swift Catalog/Modules/FXModulation.swift Catalog/Modules/FXModulation2.swift Catalog/Modules/FXReverb.swift Catalog/Modules/FXStrips.swift Catalog/Modules/ModuleClock.swift Catalog/Modules/ParameterDisplay.swift; do
   sed 's/^import Accelerate$//' "$APP/$f" > "$OUT/$(basename "$f")"
 done
 # Scales without the MusicalKey extension (MusicalKey lives in the project model).

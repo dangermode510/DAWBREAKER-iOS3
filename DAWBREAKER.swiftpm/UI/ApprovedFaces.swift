@@ -45,9 +45,18 @@ enum FaceSync {
 }
 struct FaceButton {
     let id: ParameterID; let x: CGFloat; let y: CGFloat; let w: CGFloat; let h: CGFloat; var value: Double = 1; var printedLit = false
+    /// The light colour, when the art doesn't print the key lit (a red BYPASS cap glows red).
+    var tint: LampTint? = nil
     /// A sync switch on a stepped parameter: lit when the value isn't 0 (FREE); a tap goes
     /// between 0 and this step.
     var onStep: Int? = nil
+    /// Lit while the parameter is OFF (a lit power key on a BYPASS parameter).
+    var invert = false
+    /// A key that steps a stepped parameter by this much each press (wrapping), never lit.
+    var stepBy: Int? = nil
+    /// A momentary TAP key: each press flips the parameter (the module times the presses); it
+    /// only travels, never stays lit.
+    var tap = false
 }
 /// A printed bat-lever toggle on a stepped parameter. The circle (nut, bat and ball) is cut
 /// out of the art and turned about its centre; `angles` is the turn for each step from the
@@ -55,32 +64,76 @@ struct FaceButton {
 /// the side it is pushed toward (left = first step).
 struct FaceToggle {
     let id: ParameterID; let x: CGFloat; let y: CGFloat; let r: CGFloat
-    let angles: [Double]
+    var angles: [Double] = []
     /// Soft edge of the cut-out, as a fraction of `r`, so the turned circle blends into the panel.
     var feather: CGFloat = 0.12
+    /// Instead of turning: where the lever sits for each step, along the line it throws on
+    /// (`axis`). A printed lever is flipped over its nut to the other end of the throw, and a
+    /// 3-position centre is the lever pointing straight out (FaceToggleLeverView).
+    var poses: [FaceTogglePose]? = nil
+    var axis: FaceAxis = .vertical
+    /// Which end of the line the printed lever points to: −1 up / left, +1 down / right.
+    var printedToward: Double = -1
+    /// One of a row of levers on the same stepped parameter (a radio row: SLOW / FAST / STOP):
+    /// this lever is thrown (its second pose) while the parameter is on this step, and a tap
+    /// selects it.
+    var radio: Int? = nil
 }
-struct FaceSlider { let id: ParameterID; let x: CGFloat; let y0: CGFloat; let y1: CGFloat; let capW: CGFloat; let capH: CGFloat; let printedY: CGFloat }
+enum FaceAxis { case vertical, horizontal }
+enum FaceTogglePose: Equatable {
+    /// As printed.
+    case printed
+    /// Thrown to the other end of its line (the printed lever mirrored over the nut).
+    case flipped
+    /// Centre of a 3-position switch: the lever points straight out of the panel.
+    case centre
+    /// A lever drawn over a printed straight-out one, leaning this way (degrees, 0 = up, clockwise).
+    case lean(Double)
+}
+struct FaceSlider { let id: ParameterID; let x: CGFloat; let y0: CGFloat; let y1: CGFloat; let capW: CGFloat; let capH: CGFloat; let printedY: CGFloat
+    /// While this stepped parameter is on this step the cap shows the module's readout (0…1)
+    /// instead (WAH in AUTO: the pedal is rocked by the envelope) and can't be dragged.
+    var follow: (id: ParameterID, step: Int)? = nil
+}
 struct FaceNeedle {
     enum Source { case gainReduction(maxDB: Double), outputVU, outputLevel(minDB: Double, maxDB: Double), pitch, pitchCents
         /// The module's own readout in dB on a VU law (OVER's DRIVE meter: how hard the stage is driven).
         case readoutVU
-        /// Eased on screen: a readout or a pitch. Level and GR already carry the meter's ballistics.
-        var eased: Bool {
-            switch self {
-            case .readoutVU, .pitch, .pitchCents: return true
-            case .gainReduction, .outputVU, .outputLevel: return false
-            }
-        }
-    }
+        /// Output in VU (0 VU = -18 dBFS sine, `VUBallistics`) on a scale whose top mark is
+        /// `top` VU (−20 … +3, … +6, … +10 scales).
+        case vu(top: Double)
+        /// The module's readout as a linear peak, in VU like `vu` (a PRE AMP's INPUT VU).
+        case readoutPeakVU(top: Double)
+        /// One channel's output (AUTO PAN's LEFT and RIGHT meters).
+        case channel(right: Bool, minDB: Double, maxDB: Double)
+        /// Gain reduction on a printed 20 · 10 · 7 · 5 · 3 · 1 · 0 scale (low = 0 dB end).
+        case gainReductionVU
+        /// Gain reduction on an ordinary VU scale whose top mark is `top` dB, as an LA-2A shows it
+        /// with METER at GR: 0 VU with no reduction, falling 1 dB on the scale per dB of reduction.
+        case gainReductionOnVU(top: Double)
+        /// The module's readout, linear from `lo` (low end) to `hi` (an LFO's phase, an envelope).
+        case readout(lo: Double, hi: Double) }
     let pivot: CGPoint; let low: CGPoint; let high: CGPoint; let source: Source; var color: Color = Color(red: 0.12, green: 0.1, blue: 0.08)
     /// The meter window (normalized): the needle is only drawn inside it.
     var clip: CGRect? = nil
+    /// Shown only while this stepped parameter is on this step (BLACK 76's METER GR / OUT keys).
+    var showWhen: (id: ParameterID, step: Int)? = nil
+    /// The printed scale, measured off the art: each labelled mark's value (in the source's
+    /// units, see `FaceNeedleView.reading`) and the needle angle that points at it (degrees,
+    /// clockwise from straight up, about `pivot`). Filled in by `NeedleScales`; when empty the
+    /// needle sweeps `low` … `high` by the source's law.
+    var marks: [(value: Double, degrees: Double)] = []
 }
 struct FacePointer { let y0: CGFloat; let y1: CGFloat; let x0: CGFloat; let x1: CGFloat; let lo: Double; let hi: Double }
 
 /// A printed mechanism that turns: tape-echo spools and rollers, REEL's two reels.
 struct FaceRotor {
-    enum Kind { case tapeEchoSpool, tapeEchoRoller, reelSupply, reelTakeUp }
+    enum Kind { case tapeEchoSpool, tapeEchoRoller, reelSupply, reelTakeUp
+        /// PHONOGRAPH's record at its RPM; TAPE CASSETTE's two hubs.
+        case phonoRecord, cassetteSupply, cassetteTakeUp
+        /// Spools and pinch roller whose speed is the module's readout (TAPE ECHO: tape speed,
+        /// 1 = the 375 ms speed); ROTARY SPEAKER's drum turning at the readout's horn Hz.
+        case readoutSpool, readoutRoller, rotaryDrum }
     let center: CGPoint; let r: CGFloat; let kind: Kind
 }
 
@@ -92,6 +145,21 @@ enum FaceExtra {
     case scope(CGRect)                                                  // SCOPE graticule
     case rotors([FaceRotor])
     case vinyl(image: String, center: CGPoint, r: CGFloat)              // REEL in VINYL mode
+    case modScope(CGRect)                                               // AM MODULATION's carrier screen
+    case lcdText(CGRect, tint: LampTint)                                // a readout over printed ghost digits
+    // The new lineup, part two (FaceExtras2.swift).
+    case lcdFormat(CGRect, tint: LampTint, format: String)              // the readout, formatted (DIGITAL DELAY's ms)
+    case algoLCD(CGRect, tint: LampTint, id: ParameterID)               // DIGITAL REVERB: algorithm name and decay
+    case paramText(CGRect, tint: LampTint, id: ParameterID)             // a stepped parameter's name (CONVEROOM's room)
+    case vowelLetter(CGRect, tint: LampTint)                            // FILTER FORMANT: the vowel sounding
+    case readoutKeys([CGRect], tint: LampTint)                          // keys lit by the readout (A E I O U)
+    case stepLEDs([CGPoint], d: CGFloat)                                // SLICER: the step playing
+    case fmScope(CGRect)                                                // FM MODULATION's screen
+    case reverseScope(CGRect)                                           // REVERSE: the play head running backwards
+    case reflectionScope(CGRect)                                        // DIRECT: the two reflections
+    case correlationBar(CGRect)                                         // STEREO IMAGER
+    case rotaryHorn(CGRect)                                             // ROTARY SPEAKER: the horn turning in its window
+    case shake(CGRect, amount: CGFloat)                                 // SPRING REVERB: the springs shaking
 }
 
 struct FaceLayout {
@@ -109,12 +177,16 @@ struct FaceLayout {
     /// Rate LEDs that blink with the module's LFO (its readout, −1 … 1), e.g. SWEEP.
     var lfoLamps: [CGPoint] = []
     var extras: [FaceExtra] = []
+    /// The new lineup: the same panel with everything lit (lit LED segments are cut from it).
+    var litImage: String? = nil
+    var ledArts: [FaceLEDArt] = []
+    var lampSpecs: [FaceLampSpec] = []
 
     static func n(_ px: CGFloat, _ py: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGPoint { CGPoint(x: px / w, y: py / h) }
 }
 
 enum ApprovedFaces {
-    static func layout(for typeID: String) -> FaceLayout? { all[typeID] ?? series500[typeID] }
+    static func layout(for typeID: String) -> FaceLayout? { (Series500Skin.enabled ? packFaces[typeID] : nil) ?? newLineup[typeID] ?? newLineup2[typeID] ?? all[typeID] ?? series500[typeID] }
 
     static let all: [String: FaceLayout] = {
         var m: [String: FaceLayout] = [:]
@@ -178,9 +250,9 @@ enum ApprovedFaces {
             knobs: [FaceKnob(id: "press.input", x: 0.493, y: 0.354, r: 0.167), FaceKnob(id: "press.output", x: 0.493, y: 0.545, r: 0.167),
                     FaceKnob(id: "press.attack", x: 0.267, y: 0.713, r: 0.073, printed: 0.62), FaceKnob(id: "press.release", x: 0.707, y: 0.713, r: 0.073),
                     FaceKnob(id: "press.mix", x: 0.493, y: 0.922, r: 0.087)],
-            buttons: [FaceButton(id: "press.ratio", x: 0.193, y: 0.827, w: 0.133, h: 0.037, value: 0), FaceButton(id: "press.ratio", x: 0.383, y: 0.827, w: 0.133, h: 0.037, value: 1, printedLit: true),
+            buttons: [FaceButton(id: "press.ratio", x: 0.193, y: 0.827, w: 0.133, h: 0.037, value: 0), FaceButton(id: "press.ratio", x: 0.383, y: 0.827, w: 0.133, h: 0.037, value: 1),
                       FaceButton(id: "press.ratio", x: 0.593, y: 0.827, w: 0.133, h: 0.037, value: 2), FaceButton(id: "press.ratio", x: 0.793, y: 0.827, w: 0.133, h: 0.037, value: 3)],
-            needles: [FaceNeedle(pivot: FaceLayout.n(166, 222, 300, 862), low: FaceLayout.n(190, 129, 300, 862), high: FaceLayout.n(61, 161, 300, 862), source: .gainReduction(maxDB: 20))])
+            needles: [FaceNeedle(pivot: FaceLayout.n(166, 222, 300, 862), low: FaceLayout.n(190, 129, 300, 862), high: FaceLayout.n(61, 161, 300, 862), source: .gainReductionVU)])
 
         m["danger.sibil"] = FaceLayout(image: "fxface_sibil", size: CGSize(width: 278, height: 862),
             knobs: [FaceKnob(id: "sibil.frequency", x: 0.665, y: 0.223, r: 0.158, printed: 0.38), FaceKnob(id: "sibil.threshold", x: 0.665, y: 0.47, r: 0.158, printed: 0.38),
@@ -256,6 +328,23 @@ enum ApprovedFaces {
         return m
     }()
 
+    /// Parameters whose value the panel already shows in its own window, so their knobs get no
+    /// second value tag: DIGITAL REVERB's algorithm and decay, CONVEROOM's room, DIGITAL DELAY's
+    /// TIME and DIGITAL DISTORTION's DRIVE (their LCDs).
+    static func shownOnPanel(_ layout: FaceLayout) -> Set<String> {
+        var ids = Set<String>()
+        for e in layout.extras {
+            switch e {
+            case .algoLCD(_, _, let id): ids.insert(id.rawValue); ids.insert("dr.decay")
+            case .paramText(_, _, let id): ids.insert(id.rawValue)
+            case .lcdFormat: ids.insert("dd.timel")
+            case .lcdText: ids.insert("dd.drive")
+            default: break
+            }
+        }
+        return ids
+    }
+
     /// Loads a face image from whichever bundle the build put it in.
     static func image(_ name: String) -> UIImage? {
         if let cached = cache[name] { return cached }
@@ -305,8 +394,11 @@ struct ApprovedFaceView: View {
         let size = CGSize(width: W, height: H)
         let meter = clock.meter(module: instanceID)
         let name = imageName
+        // Series500 faces draw their clean plate (the same art, no printed knob or lit lens under
+        // the rendered ones); every lookup below still uses the face's own name.
+        let art = Series500Skin.plate(for: name) ?? name
         ZStack(alignment: .topLeading) {
-            if let ui = ApprovedFaces.image(name) {
+            if let ui = ApprovedFaces.image(art) ?? ApprovedFaces.image(name) {
                 Image(uiImage: ui).resizable().frame(width: W, height: H)
                 // Moving mechanisms first, so knobs and keys sit above them.
                 ForEach(Array(layout.extras.enumerated()), id: \.offset) { _, e in
@@ -315,15 +407,23 @@ struct ApprovedFaceView: View {
                 ForEach(Array(layout.knobs.enumerated()), id: \.offset) { _, k in
                     if let spec = spec(k.id) {
                         FaceKnobView(knob: k, spec: spec, live: session.live(instance: instanceID, parameter: k.id), image: ui, size: size,
+                                     cap: FaceKnobCaps.cap(face: layout.image, knob: k.id),
+                                     s5: Series500Skin.knob(face: layout.image, id: k.id),
+                                     showsTag: !ApprovedFaces.shownOnPanel(layout).contains(k.id.rawValue),
                                      syncSpec: k.sync.flatMap { self.spec($0.id) },
                                      syncLive: session.live(instance: instanceID, parameter: k.sync?.id ?? k.id),
+                                     contextLive: session.live(instance: instanceID, parameter: ParameterDisplay.context(of: k.id) ?? k.id),
                                      set: { session.setParameter(instance: instanceID, k.id, value: $0) },
                                      setSync: { if let sid = k.sync?.id { session.setParameter(instance: instanceID, sid, value: $0) } },
                                      begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
                     }
                 }
                 ForEach(Array(layout.toggles.enumerated()), id: \.offset) { _, t in
-                    if let spec = spec(t.id) {
+                    if let spec = spec(t.id), t.poses != nil {
+                        FaceToggleLeverView(toggle: t, spec: spec, live: session.live(instance: instanceID, parameter: t.id), image: ui, size: size) { v in
+                            session.beginGesture(); session.setParameter(instance: instanceID, t.id, value: v); session.endGesture(label: spec.label)
+                        }
+                    } else if let spec = spec(t.id) {
                         FaceToggleView(toggle: t, spec: spec, live: session.live(instance: instanceID, parameter: t.id), image: ui, size: size) { v in
                             session.beginGesture(); session.setParameter(instance: instanceID, t.id, value: v); session.endGesture(label: spec.label)
                         }
@@ -331,7 +431,8 @@ struct ApprovedFaceView: View {
                 }
                 ForEach(Array(layout.sliders.enumerated()), id: \.offset) { _, s in
                     if let spec = spec(s.id) {
-                        FaceSliderView(slider: s, spec: spec, live: session.live(instance: instanceID, parameter: s.id), image: ui, size: size,
+                        FaceSliderView(slider: s, spec: spec, live: session.live(instance: instanceID, parameter: s.id),
+                                       followLive: session.live(instance: instanceID, parameter: s.follow?.id ?? s.id), meter: meter, image: ui, size: size,
                                        set: { session.setParameter(instance: instanceID, s.id, value: $0) },
                                        begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
                     }
@@ -342,12 +443,23 @@ struct ApprovedFaceView: View {
             }
             ForEach(Array(layout.buttons.enumerated()), id: \.offset) { _, b in
                 FaceButtonView(button: b, spec: spec(b.id), live: session.live(instance: instanceID, parameter: b.id),
-                               image: ApprovedFaces.image(name), imageName: name, size: size) { v in
+                               image: ApprovedFaces.image(art) ?? ApprovedFaces.image(name), imageName: name, size: size) { v in
                     session.beginGesture(); session.setParameter(instance: instanceID, b.id, value: v); session.endGesture(label: b.id.rawValue)
                 }
             }
-            ForEach(Array(layout.needles.enumerated()), id: \.offset) { _, n in
-                FaceNeedleView(needle: n, meter: meter, size: size)
+            ForEach(Array(NeedleScales.calibrated(layout.needles, face: layout.image).enumerated()), id: \.offset) { _, n in
+                if let gate = n.showWhen {
+                    FaceNeedleGate(needle: n, live: session.live(instance: instanceID, parameter: gate.id), meter: meter, size: size)
+                } else {
+                    FaceNeedleView(needle: n, meter: meter, size: size)
+                }
+            }
+            ForEach(Array(layout.ledArts.enumerated()), id: \.offset) { _, art in
+                FaceLEDArtView(art: art, instanceID: instanceID, lit: layout.litImage.flatMap { ApprovedFaces.image($0) }, meter: meter, size: size)
+            }
+            ForEach(Array(layout.lampSpecs.enumerated()), id: \.offset) { _, lamp in
+                FaceLampSpecView(lamp: lamp, instanceID: instanceID, meter: meter, size: size, image: ApprovedFaces.image(name), imageName: name,
+                                 s5: Series500Skin.lamp(face: layout.image, point: lamp.point))
             }
             if let p = layout.pointer { FacePointerView(pointer: p, meter: meter, size: size) }
             if let r = layout.ledColumn { FaceLEDColumn(rect: r, meter: meter, size: size) }
@@ -373,9 +485,20 @@ private struct FaceKnobView: View {
     @ObservedObject var live: ParameterLive
     let image: UIImage
     let size: CGSize
+    /// The knob's own photographed cap (FaceKnobCaps), drawn over the panel and turned; nil = the
+    /// printed cap is cut from the art and turned instead.
+    let cap: FaceKnobCap?
+    /// The Series500 3D knob registered on this printed knob (drawn instead of the cap).
+    let s5: Series500Knob?
+    /// False when the panel already shows this knob's value in its own window (an LCD or
+    /// a name display): one value on screen, never two.
+    let showsTag: Bool
     /// The SYNC key's parameter (FaceKnob.sync), watched so the knob switches role with it.
     let syncSpec: ParameterSpec?
     @ObservedObject var syncLive: ParameterLive
+    /// The control the readout depends on (ParameterDisplay.context: a SYNC key, a ROOM switch);
+    /// the knob's own parameter when there is none. Watched so the tag follows it.
+    @ObservedObject var contextLive: ParameterLive
     let set: (Double) -> Void
     let setSync: (Double) -> Void
     let begin: () -> Void
@@ -386,6 +509,11 @@ private struct FaceKnobView: View {
     private var stepSyncCount: Int? {
         guard case .steps? = knob.sync, let s = syncSpec, s.stepNames.count > 2, Int(syncLive.value.rounded()) != 0 else { return nil }
         return s.stepNames.count - 1
+    }
+    /// The tag: the note value while SYNC holds the knob, else the real value (ParameterDisplay).
+    private var valueText: String {
+        if let syncText { return syncText }
+        return spec.formatted(live.value, context: ParameterDisplay.context(of: spec.id) != nil ? contextLive.value : nil)
     }
     /// The note value shown on the knob while SYNC is lit.
     private var syncText: String? {
@@ -418,25 +546,52 @@ private struct FaceKnobView: View {
             }
             return (-135 + spec.normalized(live.value) * 270) - printedAngle
         }()
-        Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
-            .mask(Circle().frame(width: r * 2, height: r * 2).position(c))
-            .rotationEffect(.degrees(delta), anchor: UnitPoint(x: knob.x, y: knob.y))
-            // Motion: a stepped knob clicks into each detent with a little settle, always (finger,
-            // preset, undo, automation). A smooth knob follows the finger exactly, and glides with
-            // weight when something else moves it (double-tap to default, preset, undo, automation).
-            .animation(capMotion, value: delta)
-            .allowsHitTesting(false)
+        if let s5, let asset = Series500Registration.assets[s5.asset] {
+            // The rendered 3D knob: the frame for the pointer angle (never the image rotated),
+            // moved by the same springs as every face control.
+            let printedAngle = knob.angle ?? (-135 + knob.printed * 270)
+            let side = s5.s * size.width
+            Series500Sprite(asset: asset, side: side,
+                            position: Series500Sprite.knobPosition(angle: printedAngle + delta, frames: asset.frames))
+                .animation(capMotion, value: delta)
+                .shadow(color: .black.opacity(0.45), radius: side * 0.035, x: 0, y: side * 0.03)
+                .position(x: s5.x * size.width, y: s5.y * size.height)
+                .allowsHitTesting(false)
+        } else if let cap, LitKnobCap.exists(cap.image) {
+            // The real knob: its photographed cap (pointer straight up in the file) sits on the
+            // panel where the printed one was, turned to the value. The shadow stays put while
+            // the cap turns, as under a studio light.
+            let printedAngle = knob.angle ?? (-135 + knob.printed * 270)
+            let cr = cap.r * size.width
+            // The light on it stays put while the cap turns (LitKnobCap).
+            LitKnobCap(name: cap.image, diameter: cr * 2, restAngle: printedAngle, angle: printedAngle + delta,
+                       animation: capMotion, animationValue: delta)
+                .shadow(color: .black.opacity(0.55), radius: cr * 0.12, x: 0, y: cr * 0.10)
+                .position(x: cap.x * size.width, y: cap.y * size.height)
+                .allowsHitTesting(false)
+        } else {
+            Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
+                .mask(Circle().frame(width: r * 2, height: r * 2).position(c))
+                .rotationEffect(.degrees(delta), anchor: UnitPoint(x: knob.x, y: knob.y))
+                // Motion: a stepped knob clicks into each detent with a little settle, always (finger,
+                // preset, undo, automation). A smooth knob follows the finger exactly, and glides with
+                // weight when something else moves it (double-tap to default, preset, undo, automation).
+                .animation(capMotion, value: delta)
+                .allowsHitTesting(false)
+        }
         // The value: a small tag under the knob, a big one above it while it turns. At rest the tag
         // sits just below the name the face prints under the knob (FaceTagPlacement, measured from
         // the art), never on top of it.
         let tagFont = max(8, min(13, r * 0.42))
         let restY: CGFloat = {
-            guard let top = FaceTagPlacement.top[knob.id.rawValue] else { return c.y + r + max(7, r * 0.3) }
+            guard let top = FaceTagPlacement.top[knob.id.rawValue] ?? NewFaceTags.top[knob.id.rawValue] ?? NewFaceTags2.top[knob.id.rawValue] else { return c.y + r + max(7, r * 0.3) }
             return c.y + r * top + 2 + tagFont * 0.72
         }()
-        KnobValueTag(text: syncText ?? spec.formatted(live.value), active: turning, fontSize: tagFont)
-            .position(x: c.x, y: turning ? c.y - r - max(12, r * 0.5) : restY)
-        // A virtual knob: click / touch and slide up / down on the printed knob, Shift for fine,
+        if showsTag {
+            KnobValueTag(text: valueText, active: turning, fontSize: tagFont)
+                .position(x: c.x, y: turning ? c.y - r - max(12, r * 0.5) : restY)
+        }
+        // A virtual knob: vertical or circular drag round the printed knob, slow for fine,
         // double-tap for the default (KnobTurn). The art itself is unchanged.
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2.3), height: max(44, r * 2.3)).position(c)
             .knobTurn(value: turnValue, travel: 220, center: c,
@@ -457,7 +612,7 @@ private struct FaceKnobView: View {
                       },
                       onEnd: { turning = false; end() },
                       onDoubleTap: { begin(); set(spec.defaultValue); end() })
-            .accessibilityElement().accessibilityLabel(spec.label).accessibilityValue(syncText ?? spec.formatted(live.value))
+            .accessibilityElement().accessibilityLabel(spec.label).accessibilityValue(valueText)
     }
 
     /// The knob's 0…1 position on its arc (a printed-order selector: its place in that order).
@@ -478,7 +633,7 @@ private struct FaceKnobView: View {
     private var stopOrder: [Int]? { FaceKnob.printedOrder(knob, steps: spec.stepNames.count) }
 
     /// Stepped knobs always click into place; smooth ones glide unless the finger is on them.
-    private var capMotion: Animation? { isStepped ? FaceMotion.detent : (turning ? nil : FaceMotion.glide) }
+    private var capMotion: Animation? { isStepped ? FaceMotion.detent : (turning ? FaceMotion.heavy : FaceMotion.glide) }
     /// A selector, a synced note value or a detented knob: it moves in clicks.
     private var isStepped: Bool { spec.unit == .steps || stepSyncCount != nil || knob.detents != nil }
 }
@@ -489,6 +644,9 @@ enum FaceMotion {
     static let detent = Animation.interpolatingSpring(stiffness: 520, damping: 19)
     /// A smooth knob or fader moved by something other than the finger: a weighted glide.
     static let glide = Animation.interpolatingSpring(stiffness: 170, damping: 22)
+    /// A heavy cap under the finger: it trails the drag by a few milliseconds and settles, so
+    /// the knob reads as having mass rather than being painted on.
+    static let heavy = Animation.interactiveSpring(response: 0.12, dampingFraction: 0.88)
     /// A toggle lever snapping over centre.
     static let lever = Animation.interpolatingSpring(stiffness: 900, damping: 24)
 }
@@ -548,6 +706,9 @@ private struct FaceSliderView: View {
     let slider: FaceSlider
     let spec: ParameterSpec
     @ObservedObject var live: ParameterLive
+    /// The parameter `slider.follow` watches (the slider's own when it has none).
+    @ObservedObject var followLive: ParameterLive
+    @ObservedObject var meter: ModuleMeter
     let image: UIImage
     let size: CGSize
     let set: (Double) -> Void
@@ -556,7 +717,8 @@ private struct FaceSliderView: View {
     @State private var start: Double? = nil
 
     var body: some View {
-        let n = spec.normalized(live.value)
+        let following = slider.follow.map { Int(followLive.value.rounded()) == $0.step } ?? false
+        let n = following ? min(1, max(0, meter.readout)) : spec.normalized(live.value)
         let yNow = (slider.y1 - CGFloat(n) * (slider.y1 - slider.y0)) * size.height
         let printed = slider.printedY * size.height
         let capRect = CGRect(x: (slider.x - slider.capW / 2) * size.width, y: printed - slider.capH * size.height / 2, width: slider.capW * size.width, height: slider.capH * size.height)
@@ -569,6 +731,7 @@ private struct FaceSliderView: View {
             .allowsHitTesting(false)
         Rectangle().fill(Color.white.opacity(0.001)).frame(width: max(44, capRect.width * 1.6), height: (slider.y1 - slider.y0) * size.height + capRect.height)
             .position(x: capRect.midX, y: (slider.y0 + slider.y1) / 2 * size.height)
+            .allowsHitTesting(!following)
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     if start == nil { start = spec.normalized(live.value); begin() }
@@ -594,7 +757,9 @@ private struct FaceButtonView: View {
 
     var body: some View {
         let isStep = spec?.unit == .steps && button.onStep == nil
-        let on = button.onStep != nil ? Int(live.value.rounded()) != 0 : (isStep ? Int(live.value.rounded()) == Int(button.value) : live.value >= 0.5)
+        let lit = button.onStep != nil ? Int(live.value.rounded()) != 0 : (isStep ? Int(live.value.rounded()) == Int(button.value) : live.value >= 0.5)
+        let momentary = button.tap || button.stepBy != nil
+        let on = momentary ? false : (button.invert ? !lit : lit)
         let rect = CGRect(x: (button.x - button.w / 2) * size.width, y: (button.y - button.h / 2) * size.height, width: button.w * size.width, height: button.h * size.height)
         let corner = min(rect.width, rect.height) * 0.14
         // Key travel: the printed cap, pushed in while the finger is down.
@@ -621,58 +786,137 @@ private struct FaceButtonView: View {
                     // A press that ends on the key switches it (slide off to cancel, like a real key).
                     let slack = max(44, max(rect.width, rect.height))
                     guard abs(g.translation.width) < slack, abs(g.translation.height) < slack else { return }
-                    if let step = button.onStep { set(on ? 0 : Double(step)) } else { set(isStep ? button.value : (on ? 0 : 1)) }
+                    press(lit: lit, isStep: isStep)
                 })
             .accessibilityElement().accessibilityLabel(spec?.label ?? button.id.rawValue).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction {
-                if let step = button.onStep { set(on ? 0 : Double(step)) } else { set(isStep ? button.value : (on ? 0 : 1)) }
-            }
+            .accessibilityAction { press(lit: lit, isStep: isStep) }
+    }
+
+    private func press(lit: Bool, isStep: Bool) {
+        if let by = button.stepBy {
+            let n = max(1, spec?.stepNames.count ?? 1)
+            set(Double(((Int(live.value.rounded()) + by) % n + n) % n))
+        } else if button.tap {
+            set(live.value >= 0.5 ? 0 : 1)
+        } else if let step = button.onStep {
+            set(lit ? 0 : Double(step))
+        } else {
+            set(isStep ? button.value : (lit ? 0 : 1))
+        }
     }
 
     /// The key's lamp colour: what the art prints lit there, else incandescent amber.
     private var tint: LampTint {
+        if let t = button.tint { return t }
         guard button.printedLit, let image else { return .amber }
         let r = CGRect(x: button.x - button.w / 2, y: button.y - button.h / 2, width: button.w, height: button.h)
         return ApprovedFaces.lampTint(image: image, key: "\(imageName)#\(button.id.rawValue)#\(button.x)#\(button.y)", rect: r) ?? .amber
     }
 }
 
-/// Live needle from the pivot to the scale. Level and gain-reduction needles move with the
-/// meter's own ballistics (VU: IEC 60268-17; GR: instant attack, 30 dB/s release); a readout or
-/// pitch needle is eased over 0.3 s.
+/// A live needle. VU sources move like a real VU movement (`ModuleMeter`'s needles); the
+/// angle comes from the face's own printed scale (`FaceNeedle.marks`), so the needle points at
+/// the mark it reads.
 struct FaceNeedleView: View {
     let needle: FaceNeedle
     @ObservedObject var meter: ModuleMeter
     let size: CGSize
-    @State private var shown: Double = 0
 
     private func angle(_ p: CGPoint) -> Double {
         Double(atan2((p.x - needle.pivot.x) * size.width, -(p.y - needle.pivot.y) * size.height))
     }
 
-    var body: some View {
-        let t: Double = {
-            switch needle.source {
-            case .gainReduction(let maxDB): return min(1, max(0, meter.gainReductionDecibels / maxDB))
-            case .outputVU:
-                // AES17 RMS with VU ballistics, 0 VU = -18 dBFS, on the VU law.
-                return VUMeterView.deflection(forVU: meter.vuDecibels + 18)
-            case .outputLevel(let lo, let hi): return min(1, max(0, (meter.outputDecibels - lo) / (hi - lo)))
-            case .readoutVU:
-                // −20 … +3 VU scale: 0 VU at about two-thirds of the swing (linear in level).
-                return min(1, max(0, pow(10, meter.readout / 20) / pow(10, 3.0 / 20)))
-            case .pitch: return 0.5
-            case .pitchCents:
-                // Cents from the nearest note, −50…+50, against the module's A reference.
-                let hz = meter.detectedHz, ref = meter.referenceHz > 0 ? meter.referenceHz : 440
-                guard hz > 0 else { return 0.5 }
-                let midi = 69 + 12 * log2(hz / ref)
-                let cents = (midi - midi.rounded()) * 100
-                return min(1, max(0, (cents + 50) / 100))
+    /// How a printed scale spaces its marks: VU-law scales move with amplitude (voltage), a GR
+    /// scale on a VU movement with the gain, plain dB / linear scales evenly.
+    enum Law { case amplitude, gainAmplitude, linear }
+
+    /// What the needle reads, in the units of its printed scale, and how that scale is spaced.
+    /// Nil for needles that aren't level meters (pitch, LFO readouts).
+    var reading: (value: Double, law: Law)? {
+        switch needle.source {
+        case .vu, .outputVU: return (meter.vu, .amplitude)
+        case .readoutVU: return (meter.readoutDBNeedle, .amplitude)
+        case .readoutPeakVU: return (meter.readoutPeakVU, .amplitude)
+        case .gainReductionVU: return (meter.grNeedle, .gainAmplitude)
+        case .gainReductionOnVU: return (-meter.grNeedle, .amplitude)
+        case .gainReduction: return (meter.grNeedle, .linear)
+        case .outputLevel: return (meter.outputDecibels, .linear)
+        case .channel(let right, _, _): return ((right ? meter.rightDecibels : meter.leftDecibels), .linear)
+        case .readout, .pitch, .pitchCents: return nil
+        }
+    }
+
+    static func position(_ v: Double, law: Law) -> Double {
+        switch law {
+        case .amplitude: return pow(10, v / 20)
+        case .gainAmplitude: return pow(10, -v / 20)
+        case .linear: return v
+        }
+    }
+
+    /// The needle angle (radians) on a measured scale: between the two marks either side of
+    /// the reading, in the scale's own spacing; pinned at the end marks.
+    static func angle(reading v: Double, law: Law, marks: [(value: Double, degrees: Double)]) -> Double {
+        guard let first = marks.first, let last = marks.last else { return 0 }
+        let p = position(v, law: law)
+        var deg = first.degrees
+        let rising = position(last.value, law: law) > position(first.value, law: law)
+        for i in 0..<(marks.count - 1) {
+            let a = position(marks[i].value, law: law), b = position(marks[i + 1].value, law: law)
+            let lo = min(a, b), hi = max(a, b)
+            if p >= lo && p <= hi && hi > lo {
+                deg = marks[i].degrees + (marks[i + 1].degrees - marks[i].degrees) * (p - a) / (b - a)
+                return deg * Double.pi / 180
             }
+        }
+        // Outside the printed scale: rest on the nearer end mark.
+        let below = rising ? p < position(first.value, law: law) : p > position(first.value, law: law)
+        deg = below ? first.degrees : last.degrees
+        return deg * Double.pi / 180
+    }
+
+    /// 0 … 1 along `low` … `high` for needles without a measured scale.
+    private var fraction: Double {
+        switch needle.source {
+        case .gainReduction(let maxDB): return min(1, max(0, meter.grNeedle / maxDB))
+        case .outputVU: return FaceNeedleView.vuFraction(meter.vu, top: 3)
+        case .vu(let top): return FaceNeedleView.vuFraction(meter.vu, top: top)
+        case .readoutVU: return FaceNeedleView.vuFraction(meter.readoutDBNeedle, top: 3)
+        case .readoutPeakVU(let top): return FaceNeedleView.vuFraction(meter.readoutPeakVU, top: top)
+        case .outputLevel(let lo, let hi): return min(1, max(0, (meter.outputDecibels - lo) / (hi - lo)))
+        case .channel(let right, let lo, let hi):
+            return min(1, max(0, ((right ? meter.rightDecibels : meter.leftDecibels) - lo) / (hi - lo)))
+        case .readout(let lo, let hi):
+            return min(1, max(0, (meter.readout - lo) / (hi - lo)))
+        case .gainReductionVU:
+            // A VU law turned round: 0 dB at `low`, 20 dB at `high`.
+            return 1 - FaceNeedleView.vuFraction(-meter.grNeedle, top: 0)
+        case .gainReductionOnVU(let top): return FaceNeedleView.vuFraction(-meter.grNeedle, top: top)
+        case .pitch: return 0.5
+        case .pitchCents:
+            // Cents from the nearest note, −50…+50, against the module's A reference.
+            let hz = meter.detectedHz, ref = meter.referenceHz > 0 ? meter.referenceHz : 440
+            guard hz > 0 else { return 0.5 }
+            let midi = 69 + 12 * log2(hz / ref)
+            let cents = (midi - midi.rounded()) * 100
+            return min(1, max(0, (cents + 50) / 100))
+        }
+    }
+
+    /// A VU scale from its −20 mark (`low`) to its `top` mark (`high`), linear in amplitude.
+    static func vuFraction(_ vu: Double, top: Double) -> Double {
+        let f = (pow(10, vu / 20) - 0.1) / (pow(10, top / 20) - 0.1)
+        return min(1, max(0, f))
+    }
+
+    var body: some View {
+        let a: Double = {
+            if !needle.marks.isEmpty, let r = reading {
+                return FaceNeedleView.angle(reading: r.value, law: r.law, marks: needle.marks)
+            }
+            let a0 = angle(needle.low), a1 = angle(needle.high)
+            return a0 + (a1 - a0) * fraction
         }()
-        let a0 = angle(needle.low), a1 = angle(needle.high)
-        let a = a0 + (a1 - a0) * shown
         let pivot = CGPoint(x: needle.pivot.x * size.width, y: needle.pivot.y * size.height)
         let tipDist = hypot((needle.high.x - needle.pivot.x) * size.width, (needle.high.y - needle.pivot.y) * size.height) * 1.02
         Path { p in
@@ -683,9 +927,6 @@ struct FaceNeedleView: View {
         .shadow(color: .black.opacity(0.35), radius: 1, x: 1, y: 1)
         .mask(needleMask)
         .allowsHitTesting(false)
-        .animation(needle.source.eased ? .easeOut(duration: 0.3) : nil, value: shown)
-        .onAppear { shown = t }
-        .onChange(of: t) { shown = $0 }
     }
 }
 

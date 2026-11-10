@@ -32,7 +32,7 @@ func qs(_ buf: ClipBuffer, oneShot: Bool) -> QuickSamplerEngine {
 }
 func node(_ kind: TrackKind) -> ChannelNode { let n = ChannelNode(id: UUID(), kind: kind, maximumFrames: AudioEngine.maximumFrames); n.configureSmoothing(sampleRate: rate); return n }
 func slot(_ name: String) -> SlotNode {
-    let d = EffectCatalog.all.first { $0.displayName == name }!
+    let d = EffectCatalog.loadable.first { $0.displayName == name }!
     let p = d.make(); p.prepare(sampleRate: rate, maximumFrames: frames)
     let s = SlotNode(instanceID: UUID(), processor: p, correlated: d.dryWetIsCorrelated, maximumFrames: AudioEngine.maximumFrames)
     s.configureSmoothing(sampleRate: rate); return s

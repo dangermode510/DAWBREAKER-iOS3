@@ -12,6 +12,7 @@ case "$1" in --cpu) cpu="--cpu"; shift ;; esac
 case "$2" in --cpu) cpu="--cpu" ;; esac
 swiftc=${1:-${SWIFTC:-swiftc}}
 work=$(mktemp -d)
+sh "$(dirname "$0")/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"   # what ParameterDisplay reads from the modules
 cat > "$work/stubs.swift" <<'SWIFT'
 import Foundation
 final class RealtimeLock {
@@ -69,7 +70,7 @@ SWIFT
 # Scales without the MusicalKey extension (MusicalKey lives in the project model): PITCHLINE's keys.
 awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/Model/Scales.swift" > "$work/Scales.swift"
 "$swiftc" -O -wmo -swift-version 5 -module-name KitCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
-    "$app/Catalog/ParameterMap.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Tests/KitSelfTest.swift"
 if [ -n "$KIT_KEEP" ]; then cp "$work/check" "$KIT_KEEP"; fi

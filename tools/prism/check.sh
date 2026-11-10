@@ -8,6 +8,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${1:-swiftc}
 work=$(mktemp -d)
+sh "$(dirname "$0")/../paramdisplay/lift.sh" "$app" clock > "$work/paramdisplay.swift"   # what ParameterDisplay reads from the modules
 cat > "$work/stubs.swift" <<'SWIFT'
 import Foundation
 final class RealtimeLock {
@@ -46,7 +47,7 @@ for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)
 SWIFT
 "$swiftc" -O -swift-version 5 -module-name PrismCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$here/bench.swift" \
-    "$app/Catalog/ParameterMap.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/PrismEQDSP.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/PrismEQDSP.swift" \
     "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/PrismTools.swift" "$app/Tests/PrismToolsSelfTest.swift" "$app/Engine/Sidechain.swift" "$app/Tests/PrismLinearSelfTest.swift" "$app/Tests/PrismRangeSelfTest.swift" "$app/Tests/PrismProSelfTest.swift" \
     "$app/Model/DelayCompensation.swift" "$app/Tests/DelayCompensationSelfTest.swift"
 "$work/check"

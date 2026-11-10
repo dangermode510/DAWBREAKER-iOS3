@@ -142,7 +142,9 @@ struct ModuleFace500: View {
         case .dynamics: return Hardware.capRed
         case .eq: return Hardware.capBlue
         case .filter: return Color(red: 0.20, green: 0.60, blue: 0.62)
-        case .distortion, .ampsAndPedals: return Hardware.capAmber
+        case .distortion, .ampsAndPedals, .amps: return Hardware.capAmber
+        case .saturation: return Color(red: 0.80, green: 0.42, blue: 0.20)
+        case .channelStrip: return Color(red: 0.62, green: 0.62, blue: 0.66)
         case .delay: return Color(red: 0.55, green: 0.38, blue: 0.75)
         case .reverb: return Color(red: 0.30, green: 0.50, blue: 0.80)
         case .modulation: return Hardware.capGreen

@@ -9,9 +9,12 @@ import Foundation
 // the 74 reference names) lives in docs/STATUS.md as the implementation matrix; an entry
 // moves from that document into this file the day its DSP exists, never before.
 
-/// Audio-effect folders, in browser order (the standard functional grouping).
+/// Audio-effect folders. Pickers list them A to Z (Model/PluginFolders.swift); a folder with no
+/// listed module (AMPS AND PEDALS) is left out.
 enum EffectCategory: String, CaseIterable, Codable {
+    case amps = "AMPS"
     case ampsAndPedals = "AMPS AND PEDALS"
+    case channelStrip = "CHANNEL STRIP"
     case delay = "DELAY"
     case distortion = "DISTORTION"
     case dynamics = "DYNAMICS"
@@ -22,6 +25,7 @@ enum EffectCategory: String, CaseIterable, Codable {
     case modulation = "MODULATION"
     case pitch = "PITCH"
     case reverb = "REVERB"
+    case saturation = "SATURATION"
     case utility = "UTILITY"
 }
 
@@ -66,29 +70,73 @@ struct ProcessorDescriptor {
 }
 
 enum EffectCatalog {
-    /// Every loadable effect, in browser order.
-    static let all: [ProcessorDescriptor] = [
-        // AMPS AND PEDALS
-        AmpRoomModule.descriptor,
-        // DELAY
-        EchoModule.descriptor, TapeEchoModule.descriptor,
+    /// Every effect the module list offers, in browser order: the 500 RACK app's lineup.
+    static let all: [ProcessorDescriptor] = newLineup + original
+
+    /// Modules that left the list but still load, so saved songs and factory chains that use
+    /// them keep working: the new-lineup units the DAWBREAKER face was picked over (TAPE ECHO
+    /// unit → TAPE ECHO, OVERSCREAM → OVER, CRUSHER → CRUSH, CHANNEL STRIP → SCULPT, STUDIO →
+    /// SPACE, DIGITAL REVERB → PLATE, SPRING REVERB → SPRING), and the first-generation modules
+    /// the app's lineup no longer lists.
+    static let retired: [ProcessorDescriptor] = [
+        TapeEchoUnitModule.descriptor, OverscreamModule.descriptor, CrusherModule.descriptor, ChannelStripModule.descriptor,
+        StudioReverbModule.descriptor, DigitalReverbModule.descriptor, SpringReverbModule.descriptor,
+        AmpRoomModule.descriptor, EchoModule.descriptor, HeatModule.descriptor, HeritageModule.descriptor, FollowModule.descriptor,
+        VowelModule.descriptor, FieldModule.descriptor, EnsembleModule.descriptor, MotionModule.descriptor, SweepModule.descriptor,
+        FlangeModule.descriptor, PulseModule.descriptor, IRRoomModule.descriptor,
+    ]
+
+    /// Every loadable effect: the list plus `retired`.
+    static let loadable: [ProcessorDescriptor] = all + retired
+
+    /// The new lineup (the new faces), folder by folder.
+    static let newLineup: [ProcessorDescriptor] = [
+        // DYNAMICS
+        Black76Module.descriptor,
+        // AMPS
+        BritishTubeLeadModule.descriptor, CabinetModule.descriptor, FlexiAmpModule.descriptor, JazzAmpModule.descriptor,
+        ModernTubeLeadModule.descriptor, PreAmpModule.descriptor, SVTClassicModule.descriptor, ToneControlModule.descriptor,
+        // CHANNEL STRIP
+        EQCompModule.descriptor, ProgramEQModule.descriptor, SoundImprovedModule.descriptor,
+        // SATURATION
+        DigitalDistortionModule.descriptor, PhonographModule.descriptor, TapeCassetteModule.descriptor,
         // DISTORTION
-        EdgeModule.descriptor, HeatModule.descriptor, OverModule.descriptor, CrushModule.descriptor,
+        DistortionModule.descriptor, LoFiModule.descriptor, SatXModule.descriptor,
+        // MODULATION
+        AMModulationModule.descriptor, AutoPanModule.descriptor, ChorusModule.descriptor, Chorus1Module.descriptor, StringEnsembleModule.descriptor,
+        FlangerModule.descriptor, FMModulationModule.descriptor, MultiChorusModule.descriptor, OptoTremoloModule.descriptor,
+        PhazerModule.descriptor90, PhazerModule.descriptor10, RotarySpeakerModule.descriptor, PhazerModule.descriptorSmall,
+        SlicerModule.descriptor, TremoloModule.descriptor,
+        // DELAY
+        DigitalDelayModule.descriptor, ReverseModule.descriptor,
+        // FILTERS
+        AutoWahModule.descriptor, EnvFilterModule.descriptor, FilterCModule.descriptor, FilterFormantModule.descriptor, FilterMModule.descriptor,
+        FilterPhazerModule.descriptor, FilterRModule.descriptor, LFOFilterModule.descriptor, WahModule.descriptor,
+        // REVERB
+        AmbienceModule.descriptor, ConveroomModule.descriptor, DirectModule.descriptor, GatedReverbModule.descriptor,
+        HallReverbModule.descriptor, InverseModule.descriptor, RoomReverbModule.descriptor,
+        // IMAGING
+        StereoImagerModule.descriptor,
+    ]
+
+    /// The original DAWBREAKER 500-series modules kept in the lineup: every dynamics module,
+    /// PITCH, METERING and UTILITY, plus the ones whose DAWBREAKER face was picked over the new
+    /// lineup's (EDGE next to RED CLIP; OVER, CRUSH, SCULPT, TAPE ECHO, SPACE, PLATE and SPRING
+    /// in place of their `retired` counterparts).
+    static let original: [ProcessorDescriptor] = [
         // DYNAMICS
         PressModule.descriptor, GlueModule.descriptor, FastModule.descriptor, GlowModule.descriptor, BandPressModule.descriptor,
         BrickModule.descriptor, TransientModule.descriptor, SilenceModule.descriptor, SibilModule.descriptor, DeskModule.descriptor, MasterModule.descriptor,
         // EQ
-        SculptModule.descriptor, HeritageModule.descriptor,
-        // FILTER
-        FollowModule.descriptor, VowelModule.descriptor,
-        // IMAGING
-        FieldModule.descriptor,
-        // MODULATION
-        EnsembleModule.descriptor, MotionModule.descriptor, SweepModule.descriptor, FlangeModule.descriptor, PulseModule.descriptor,
+        SculptModule.descriptor,
+        // DISTORTION
+        EdgeModule.descriptor, OverModule.descriptor, CrushModule.descriptor,
+        // DELAY
+        TapeEchoModule.descriptor,
+        // REVERB
+        SpaceModule.descriptor, PlateModule.descriptor, SpringModule.descriptor,
         // PITCH
         TuneModule.descriptor, NoteModule.descriptor, ShiftModule.descriptor, VoxformModule.descriptor,
-        // REVERB
-        SpaceModule.descriptor, PlateModule.descriptor, SpringModule.descriptor, IRRoomModule.descriptor,
         // METERING
         TunerModule.descriptor, ScopeModule.descriptor,
         // UTILITY
@@ -97,7 +145,7 @@ enum EffectCatalog {
 
     static let byType: [String: ProcessorDescriptor] = {
         var map = [String: ProcessorDescriptor]()
-        for d in all { map[d.typeID] = d }
+        for d in loadable { map[d.typeID] = d }
         return map
     }()
 
@@ -105,10 +153,16 @@ enum EffectCatalog {
         byType[typeID]
     }
 
+    /// Modules that also show in a second folder: the strips with a compressor are listed
+    /// under DYNAMICS too.
+    static let alsoIn: [String: [EffectCategory]] = [
+        "danger.eqcomp": [.dynamics],
+    ]
+
     static func search(_ text: String, category: EffectCategory?) -> [ProcessorDescriptor] {
         let needle = text.trimmingCharacters(in: .whitespaces).lowercased()
         return all.filter { d in
-            if let category, d.category != category { return false }
+            if let category, d.category != category, !(alsoIn[d.typeID]?.contains(category) ?? false) { return false }
             if needle.isEmpty { return true }
             if d.displayName.lowercased().contains(needle) { return true }
             if d.subtitle.lowercased().contains(needle) { return true }

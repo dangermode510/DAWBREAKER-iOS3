@@ -735,7 +735,7 @@ final class ClipDSP: @unchecked Sendable {
         // ahead of it, so the input and clip copies are held back that many frames (inDelay /
         // overDelay) to line up with the output. The audio is not delayed.
         let feed = shared.wave
-        let tapOn = feed.on.value != 0
+        let tapOn = feed.on.value > 0
         let tapDelay = factor == 1 || tBypass > 0.5 ? 0 : (factor == 2 ? 4 : 5)
         let overLag = factor == 1 ? 0 : 2
         let onTimeline = timelineFrame >= 0

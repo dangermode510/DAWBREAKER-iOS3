@@ -53,12 +53,12 @@ func play(_ slots: [SlotNode], seconds: Double = 0.5) {
 
 // MARK: 1. Every plug-in: memory of one instance once it has played (heap + touched pages).
 print("Memory per plug-in instance (48 kHz, after playing; heap + pages touched):")
-var makers: [(String, () -> AudioProcessor, Bool)] = EffectCatalog.all.map { d in (d.displayName, d.make, d.dryWetIsCorrelated) }
+var makers: [(String, () -> AudioProcessor, Bool)] = EffectCatalog.loadable.map { d in (d.displayName, d.make, d.dryWetIsCorrelated) }
 makers.append(("PRISM EQ", { PrismEQProcessor() }, true))
 makers.append(("DOWNSHIFT", { DownshiftProcessor() }, true))
 var per: [(String, Int)] = []
 let warm = makeSlot(makers[0].1); play([warm], seconds: 0.1)       // the shared IR ROOM spaces and static tables first
-for d in EffectCatalog.all where d.displayName == "IR ROOM" { let s = makeSlot(d.make, correlated: d.dryWetIsCorrelated); play([s], seconds: 0.05) }
+for d in EffectCatalog.loadable where d.displayName == "IR ROOM" { let s = makeSlot(d.make, correlated: d.dryWetIsCorrelated); play([s], seconds: 0.05) }
 for (name, make, correlated) in makers {
     let n = 8
     let h0 = heap(), f0 = footprint()
@@ -70,14 +70,23 @@ for (name, make, correlated) in makers {
 }
 for (n, b) in per.sorted(by: { $0.1 > $1.1 }) { print("  " + n.padding(toLength: 16, withPad: " ", startingAt: 0) + kb(b).leftPad(12)) }
 // Plug-ins whose memory is their own sound (delay and reverb time) may hold up to 1 MB; the rest
-// under 128 KB. DOWNSHIFT records the last bars of the song to play them back at half speed (its
-// sound, sized by the tempo, never capped): its budget is that recording plus 64 KB.
-let timeBased: Set = ["ECHO", "TAPE ECHO", "SPACE", "IR ROOM", "PLATE", "SPRING", "AMP ROOM", "PRISM EQ"]
+// under 128 KB. A few hold seconds of audio on top (their longest time, in channel-seconds: two
+// channels of DIGITAL DELAY's 5.1 s; a reverse reader keeps twice its window): 1 MB plus that.
+// DOWNSHIFT records the last bars of the song to play them back at half speed (its sound, sized
+// by the tempo, never capped): its budget is that recording plus 64 KB.
+let timeBased: Set = ["ECHO", "TAPE ECHO", "SPACE", "IR ROOM", "PLATE", "SPRING", "AMP ROOM", "PRISM EQ",
+                      "AMBIENCE", "CONVEROOM", "GATED REVERB", "HALL REVERB", "ROOM REVERB", "STUDIO"]
+let heldSeconds: [String: Double] = ["DIGITAL DELAY": 2 * 5.1, "REVERSE": 2 * (2 * 4.1 + 0.05),
+                                     "INVERSE": 2 * (2 * 5.1 + 0.05), "DIGITAL REVERB": 2 * 2 + 0.05]
 let downshiftHistory = DownshiftMath.historyFrames(tempo: ModuleClock.tempo, beatsPerBar: 4, sampleRate: rate) * 2 * MemoryLayout<Float>.stride
-func budget(_ name: String) -> Int { name == "DOWNSHIFT" ? downshiftHistory + (64 << 10) : timeBased.contains(name) ? 1 << 20 : 128 << 10 }
+func budget(_ name: String) -> Int {
+    if name == "DOWNSHIFT" { return downshiftHistory + (64 << 10) }
+    if let s = heldSeconds[name] { return (1 << 20) + Int(s * rate) * MemoryLayout<Float>.stride }
+    return timeBased.contains(name) ? 1 << 20 : 128 << 10
+}
 let overBudget = per.filter { $0.1 > budget($0.0) }
 print("  (DOWNSHIFT's recording at \(Int(ModuleClock.tempo)) BPM: \(kb(downshiftHistory)))")
-check(overBudget.isEmpty, "every plug-in within budget (1 MB for delay / reverb time, 128 KB the rest)" + (overBudget.isEmpty ? "" : ": " + overBudget.map { "\($0.0) \(kb($0.1))" }.joined(separator: ", ")))
+check(overBudget.isEmpty, "every plug-in within budget (1 MB for delay / reverb time, plus the audio of the longest times; 128 KB the rest)" + (overBudget.isEmpty ? "" : ": " + overBudget.map { "\($0.0) \(kb($0.1))" }.joined(separator: ", ")))
 let irRoom = per.first { $0.0 == "IR ROOM" }!.1
 check(irRoom < 1 << 20, "IR ROOM shares its spaces' impulses: \(kb(irRoom)) per instance (was 9.9 MB)")
 

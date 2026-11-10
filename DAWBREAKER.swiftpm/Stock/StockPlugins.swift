@@ -215,9 +215,13 @@ struct Series500Entry {
         }
     }
 
-    /// By category folder, A to Z inside each.
+    /// By category folder, A to Z inside each. A module with a second folder
+    /// (`EffectCatalog.alsoIn`: EQ COMP under DYNAMICS too) is listed in both.
     static func folders(_ entries: [Series500Entry]) -> [PluginFolder<Series500Entry>] {
-        PluginFolders.group(entries, order: EffectCategory.allCases.map(\.rawValue), folder: { $0.category.rawValue }, name: \.displayName)
+        let seconds = entries.flatMap { e in
+            (EffectCatalog.alsoIn[e.typeID] ?? []).map { Series500Entry(typeID: e.typeID, displayName: e.displayName, subtitle: e.subtitle, category: $0, searchTags: e.searchTags) }
+        }
+        return PluginFolders.group(entries + seconds, order: EffectCategory.allCases.map(\.rawValue), folder: { $0.category.rawValue }, name: \.displayName)
     }
 }
 
