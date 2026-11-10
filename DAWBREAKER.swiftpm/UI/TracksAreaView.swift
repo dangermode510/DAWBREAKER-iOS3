@@ -32,18 +32,44 @@ struct TracksAreaView: View {
     @State private var trackRenameText = ""
     @State private var patchNameText = ""
 
-    /// The ruler column grows by Label Punch's own punch ruler while it is on (UI/PunchRuler.swift).
-    private var rulerHeight: CGFloat { RulerView.height(punch: session.project.transport.punchEnabled) }
+    /// The ruler column grows by Label Punch's own punch ruler while it is on (UI/PunchRuler.swift);
+    /// in the focus strip (Model/TrackFocus.swift › TracksAreaFit) it is the slim bar ruler alone.
+    private func rulerHeight(_ fit: TracksAreaFit) -> CGFloat {
+        fit.strip ? CGFloat(TracksAreaFit.stripRuler) : RulerView.height(punch: session.project.transport.punchEnabled)
+    }
+
+    /// Function buttons and ruler as they show with room to spare (both themes).
+    static func barsHeight(punch: Bool) -> CGFloat {
+        functionBarHeight(alt: ShellTheme.isAlternate) + RulerView.height(punch: punch)
+    }
 
     // The toolbar watches the session only. The headers and lanes below it watch the scroll in
     // whole pages (Model/Timeline.swift › ArrangePage) and the drag box (Model/GestureBox.swift):
     // a scroll step moves them as one piece (ArrangeShift) and redraws only the ruler, the grid
     // and the playhead; they are rebuilt only when the scroll crosses into another page.
+    //
+    // However many windows are open, the focused track stays in view (Logic Pro for iPad): the
+    // fit for the area's height (TracksAreaFit) shrinks the focused row, and with less room
+    // still turns the area into the focus strip (no function buttons, slim ruler, one row).
     var body: some View {
         let _ = session.structureVersion
-        VStack(spacing: 0) {
-            if ShellTheme.isAlternate { altToolbar } else { toolbar }
-            Watching(session.arrangeScroll.page) { Watching(session.gesture) { pagedArea } }
+        GeometryReader { geo in
+            let area = Double(geo.size.height)
+            let fit = session.tracksFit(area: area)
+            VStack(spacing: 0) {
+                if !fit.strip {
+                    Group { if ShellTheme.isAlternate { altToolbar } else { toolbar } }
+                        .transition(.folderDrop)
+                }
+                Watching(session.arrangeScroll.page) { Watching(session.gesture) { pagedArea(fit) } }
+            }
+            .motion(.dock, value: fit)
+            // The rows' height (track search, Select Track, the one-track view) and keeping the
+            // focused track in view whenever windows open, close or resize, or the focus moves.
+            .onAppear { layOut(area: area, fit: fit) }
+            .onChange(of: area) { layOut(area: $0, fit: session.tracksFit(area: $0)) }
+            .onChange(of: fit) { layOut(area: area, fit: $0) }
+            .onChange(of: session.selectedChannelID) { _ in keepFocusInView() }
         }
         .background(Hardware.surround)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
@@ -79,12 +105,27 @@ struct TracksAreaView: View {
         .onAppear { clock.wake() }
     }
 
-    @ViewBuilder private var pagedArea: some View {
+    /// The Tracks area laid out at `area` points with `fit`: the rows' part's height is stored
+    /// (Model/LiveBoxes.swift › ArrangeScroll) and the focused track scrolled into view.
+    private func layOut(area: Double, fit: TracksAreaFit) {
+        let box = session.arrangeScroll
+        box.areaHeight = area
+        box.rowsViewHeight = max(0, area - Double(fit.strip ? 0 : Self.functionBarHeight(alt: ShellTheme.isAlternate)) - Double(rulerHeight(fit)))
+        keepFocusInView()
+    }
+
+    /// Glides the rows so the focused track is in view, when it is not.
+    private func keepFocusInView() {
+        guard let y = session.focusedTrackScroll() else { return }
+        Motion.run(.dock) { session.scrollY = y }
+    }
+
+    @ViewBuilder private func pagedArea(_ fit: TracksAreaFit) -> some View {
         let _ = session.structureVersion
         GeometryReader { geo in
                 let headerWidth = CGFloat(session.headerWidth)
                 HStack(spacing: 0) {
-                    headers
+                    headers(fit)
                         .frame(width: headerWidth)
                         // Two fingers over the track headers scroll the tracks up / down too (Logic),
                         // and a pinch one above the other sets the track height; one-finger taps
@@ -92,7 +133,7 @@ struct TracksAreaView: View {
                         .overlay(TracksGestures(
                             pan: { _, dy in
                                 if dy != 0 { session.arrangeScroll.handMoved() }   // no clip drag starts mid-scroll
-                                scrollTracks(dy: dy, areaHeight: geo.size.height)
+                                scrollTracks(dy: dy, areaHeight: geo.size.height, fit: fit)
                             },
                             // A pinch over the track headers (any direction, fingers or trackpad)
                             // resizes every track evenly; over the lanes it zooms time (Logic).
@@ -102,12 +143,8 @@ struct TracksAreaView: View {
                             touchPinch: { on in session.touchPinchActive = on },
                             touchScroll: { on in session.touchScrollActive = on }))
                     HeaderWidthToggle()
-                    lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height))
+                    lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height), fit: fit)
                 }
-                // How tall the rows' part is: track search and Select Track scroll with it, and it
-                // tells a one-track view (Model/TrackFocus.swift).
-                .onAppear { session.arrangeScroll.rowsViewHeight = Double(geo.size.height - rulerHeight) }
-                .onChange(of: geo.size.height - rulerHeight) { session.arrangeScroll.rowsViewHeight = Double($0) }
             }
     }
 
@@ -212,6 +249,9 @@ struct TracksAreaView: View {
     static let toolbarHeight: CGFloat = 37
     static let toolbarIconSize: CGFloat = 15
     static let toolbarKeyWidth: CGFloat = 39
+    /// The Alternate theme's function buttons row.
+    static let altToolbarHeight: CGFloat = 60
+    static func functionBarHeight(alt: Bool) -> CGFloat { alt ? altToolbarHeight : toolbarHeight }
 
     // MARK: Alternate toolbar (UI/ShellTheme.swift)
 
@@ -224,7 +264,7 @@ struct TracksAreaView: View {
             altToolbarRow(compact: true)
             ScrollView(.horizontal, showsIndicators: false) { altToolbarRow(compact: true) }
         }
-        .frame(height: 60)
+        .frame(height: Self.altToolbarHeight)
         .background(Hardware.surround)
     }
 
@@ -289,7 +329,7 @@ struct TracksAreaView: View {
             ScaleSnapControls(alt: true, compact: compact)
         }
         .padding(.horizontal, compact ? 10 : 14)
-        .frame(height: 60)
+        .frame(height: Self.altToolbarHeight)
     }
 
     private var snapLabel: String { session.arrangementSnapReadout }
@@ -316,7 +356,7 @@ struct TracksAreaView: View {
 
     // MARK: Track headers
 
-    private var headers: some View {
+    private func headers(_ fit: TracksAreaFit) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 addTrackMenu {
@@ -328,10 +368,10 @@ struct TracksAreaView: View {
                 Spacer()
             }
             .padding(.horizontal, 12)
-            .frame(height: RulerView.baseHeight)
+            .frame(height: fit.strip ? CGFloat(TracksAreaFit.stripRuler) : RulerView.baseHeight)
             .background(BrushedMetal(dark: true))
             // Beside the punch ruler: Label Punch's state and menu, the same height.
-            if session.project.transport.punchEnabled {
+            if session.project.transport.punchEnabled && !fit.strip {
                 PunchRulerHeader().background(BrushedMetal(dark: true))
             }
             GeometryReader { geo in
@@ -340,7 +380,7 @@ struct TracksAreaView: View {
                     // numbers stay the tracks' own, like Logic.
                     let allTracks = session.project.tracks
                     let shown = shownRows
-                    ForEach(session.project.arrangeTracks) { track in
+                    ForEach(session.drawnArrangeTracks(fit)) { track in
                         Group {
                             if shown.contains(track.id) {
                                 TrackHeaderRow(track: track, index: allTracks.firstIndex { $0.id == track.id } ?? 0, live: session.live(track.id))
@@ -406,8 +446,8 @@ struct TracksAreaView: View {
             // Dragging a track to the top / bottom edge scrolls the tracks (edge auto-scroll).
             .background(GeometryReader { g in
                 Color.clear
-                    .onAppear { registerReorderHost(g.frame(in: .global), height: g.size.height + rulerHeight) }
-                    .onChange(of: g.frame(in: .global)) { f in registerReorderHost(f, height: g.size.height + rulerHeight) }
+                    .onAppear { registerReorderHost(g.frame(in: .global), height: g.size.height + rulerHeight(fit), ruler: rulerHeight(fit)) }
+                    .onChange(of: g.frame(in: .global)) { f in registerReorderHost(f, height: g.size.height + rulerHeight(fit), ruler: rulerHeight(fit)) }
             })
             // Library drops on the headers (Model/HeaderDrop.swift), each header its own cell
             // (it lights while a drag is over it): sounds open "Create new track with…" (Quick
@@ -484,7 +524,7 @@ struct TracksAreaView: View {
     /// included); nil below the last track.
     private func headerTrack(atY y: CGFloat) -> UUID? {
         var top: CGFloat = 0
-        for t in session.project.arrangeTracks {
+        for t in session.drawnArrangeTracks() {
             let bottom = top + CGFloat(t.laneHeight)
             if y >= top && y < bottom { return t.id }
             top = bottom + 2
@@ -494,10 +534,10 @@ struct TracksAreaView: View {
     }
 
     /// The Tracks area as a place to drag a track in: where it is on screen and how to scroll it.
-    private func registerReorderHost(_ frame: CGRect, height: CGFloat) {
+    private func registerReorderHost(_ frame: CGRect, height: CGFloat, ruler: CGFloat) {
         let box = session.trackReorder
         if let h = box.verticalHost, h.frame() == frame { return }
-        let s = session, ruler = rulerHeight
+        let s = session
         box.verticalHost = ReorderScrollHost(frame: { frame }, scrollBy: { [weak s] d in
             guard let s else { return 0 }
             // The same limits as a two-finger scroll (scrollTracks).
@@ -510,15 +550,15 @@ struct TracksAreaView: View {
     }
 
     /// Up / down through the tracks (lanes and headers scroll together), never past the last one.
-    private func scrollTracks(dy: CGFloat, areaHeight: CGFloat) {
+    private func scrollTracks(dy: CGFloat, areaHeight: CGFloat, fit: TracksAreaFit) {
         var rows = session.trackRows
-        rows.view = Double(areaHeight - rulerHeight)
+        rows.view = Double(areaHeight - rulerHeight(fit))
         session.scrollY = rows.clamped(session.scrollY - Double(dy))
     }
 
     // MARK: Ruler and lanes
 
-    private func lanes(size: CGSize) -> some View {
+    private func lanes(size: CGSize, fit: TracksAreaFit) -> some View {
         // One beat ↔ x mapping for the ruler, the grid, every region and the playhead
         // (Model/Timeline.swift), so they line up at every zoom.
         // The lanes are drawn from the page's start (`anchor`) and `pageWidth` wide, and moved by
@@ -551,10 +591,10 @@ struct TracksAreaView: View {
             VStack(spacing: 0) {
                 ArrangeLive(scroll: scroll) { live in
                     RulerView(map: live, beatsPerBar: bpb, width: size.width,
-                              loop: session.project.transport, height: RulerView.baseHeight)
+                              loop: session.project.transport, height: fit.strip ? CGFloat(TracksAreaFit.stripRuler) : RulerView.baseHeight)
                 }
-                // Label Punch's own ruler, its own row under the bar ruler.
-                if session.project.transport.punchEnabled {
+                // Label Punch's own ruler, its own row under the bar ruler (not in the focus strip).
+                if session.project.transport.punchEnabled && !fit.strip {
                     ArrangeLive(scroll: scroll) { live in
                         PunchRulerView(map: live, beatsPerBar: bpb, width: size.width, transport: session.project.transport)
                     }
@@ -567,7 +607,7 @@ struct TracksAreaView: View {
                     }
                     let shown = shownRows
                     VStack(spacing: 2) {
-                        ForEach(session.project.arrangeTracks) { track in
+                        ForEach(session.drawnArrangeTracks(fit)) { track in
                             Group {
                                 if shown.contains(track.id) {
                                     TrackLaneView(track: track, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb,
@@ -671,7 +711,7 @@ struct TracksAreaView: View {
                 // area on purpose (tracks + a screen of empty drop space); a flexible frame reports
                 // that taller size, the VStack then overflowed, got centred, and pushed the ruler
                 // (cycle band, bar numbers) up off the top of the screen (user's bug).
-                .frame(width: size.width, height: max(0, size.height - rulerHeight), alignment: .topLeading)
+                .frame(width: size.width, height: max(0, size.height - rulerHeight(fit)), alignment: .topLeading)
                 // Hit-testing too: lanes scrolled up (or the empty drop space below them) must
                 // never take taps meant for the ruler, the toolbar or the docks.
                 .clipped().contentShape(Rectangle()).dawMenuClip()
@@ -684,7 +724,7 @@ struct TracksAreaView: View {
                     if abs(dx) > 2, clock.transport.playing { session.arrangeFollowPause.scrolled() }   // scrolling pauses Catch for a moment
                     if dx != 0 || dy != 0 { session.arrangeScroll.handMoved() }   // clip drags under it are scrolls
                     session.scrollBeats = BeatMap.scrollAfterPan(start: session.scrollBeats, by: Double(dx) / ppb)
-                    scrollTracks(dy: dy, areaHeight: size.height)
+                    scrollTracks(dy: dy, areaHeight: size.height, fit: fit)
                 },
                 pinch: zoom,
                 pinchEnded: zoomEnded,

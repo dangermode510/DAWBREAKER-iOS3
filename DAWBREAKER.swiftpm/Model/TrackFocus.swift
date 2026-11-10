@@ -151,3 +151,44 @@ enum TrackSelectToggle {
         return (set, focus.flatMap { set.contains($0) ? $0 : nil } ?? id)
     }
 }
+
+/// How the Tracks area fits the height the open windows leave it (Logic Pro for iPad): however
+/// many windows stack up, the focused track stays in view.
+///
+///   full      the focused row fits under the function buttons and the ruler as it is.
+///   shrunk    it does not, but at least `keepBarsLane` of it does: everything stays, and the
+///             focused row (header and lane) shrinks to the room left.
+///   strip     less room than that: the function buttons step aside, the ruler slims to
+///             `stripRuler`, Label Punch's ruler hides, and the focused row takes the rest
+///             (never under `minimumLane`). The area is then one track tall and its icon opens
+///             Select Track.
+///
+/// Only the drawn height changes; the track keeps its own lane height for when there is room.
+struct TracksAreaFit: Equatable {
+    /// Function buttons and the punch ruler hidden, slim ruler.
+    var strip = false
+    /// The focused lane's drawn height while it is shrunk (nil: its own height).
+    var focusLane: Double? = nil
+
+    static let full = TracksAreaFit()
+    static let stripRuler = 28.0
+    static let minimumLane = LaneHeights.minHeight
+    /// The least focused lane worth keeping the function buttons and the full ruler for.
+    static let keepBarsLane = 44.0
+    /// The Tracks area's least height: the strip (ruler and one shortest row, with its 2 pt gap)
+    /// plus 2 pt to spare.
+    static let minimumArea = stripRuler + minimumLane + 4
+
+    /// `area`: the Tracks area's height; `bars`: function buttons + ruler as they show in full;
+    /// `lane`: the focused track's lane (nil: no focused track among the rows, nothing to keep);
+    /// `extra`: what goes with each row besides the lane (the 2 pt gap, the automation lane).
+    static func fit(area: Double, bars: Double, lane: Double?, extra: Double) -> TracksAreaFit {
+        guard let lane, area > 0 else { return .full }
+        let room = area - bars - extra
+        if room >= lane { return .full }
+        if room >= keepBarsLane { return TracksAreaFit(strip: false, focusLane: room) }
+        let stripRoom = area - stripRuler - extra
+        let drawn = min(lane, max(minimumLane, stripRoom))
+        return TracksAreaFit(strip: true, focusLane: drawn < lane ? drawn : nil)
+    }
+}

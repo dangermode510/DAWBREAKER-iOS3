@@ -2,7 +2,8 @@
 # Track focus on Linux (no Xcode), Model/TrackFocus.swift:
 #   rules  Tests/TrackFocusSelfTest.swift's pure checks (R TRACK FOCUS): search by number and
 #          name, rows in view, the one-track view (Select Track), the scroll that reveals a track,
-#          Select mode taps (the focus stays on the first track picked);
+#          Select mode taps (the focus stays on the first track picked), how the Tracks area fits
+#          the room the windows leave it (TracksAreaFit: full, focused row shrunk, focus strip);
 #   source the Select key is in both Tracks area toolbars, every header icon opens TrackIconMenu,
 #          new tracks are focused, the mixer scrolls to revealed tracks without watching the session;
 #   CPU    what a search keystroke, a reveal and the one-track test cost on a 1,000-track
@@ -23,9 +24,19 @@ n=$(grep -c "TrackIconMenu(track: track)" "$app/UI/TracksHeaderRow.swift" || tru
 grep -q "focusTrack(t.id)" "$app/Model/Session+Tracks.swift" || { echo "  FAIL new tracks must be focused (Session.addTrack / addInstrumentTrack)"; fail=1; }
 grep -q "trackReveal.\$serial" "$app/UI/MixerStripParts.swift" || { echo "  FAIL the mixer must scroll to a revealed track"; fail=1; }
 grep -q "TrackSearchKey()" "$app/UI/TracksAreaView.swift" || { echo "  FAIL track search key missing above the track headers"; fail=1; }
+grep -q "if !fit.strip {" "$app/UI/TracksAreaView.swift" || { echo "  FAIL the focus strip must hide the function buttons (both themes)"; fail=1; }
+n=$(grep -c "ForEach(session.drawnArrangeTracks(fit))" "$app/UI/TracksAreaView.swift" || true)
+[ "$n" -ge 2 ] || { echo "  FAIL headers and lanes must both draw the fitted rows (found $n)"; fail=1; }
+for f in Model/RegionSelection.swift Model/TrackReorder.swift Model/Session+TrackFocus.swift; do
+  grep -q "drawnArrangeTracks" "$app/$f" || { echo "  FAIL $f must lay rows out from drawnArrangeTracks"; fail=1; }
+done
+grep -q "tracksMinimum = CGFloat(TracksAreaFit.minimumArea)" "$app/Model/Session+Layout.swift" || { echo "  FAIL the docks must leave the Tracks area room for the focus strip"; fail=1; }
+grep -q "var velocityLaneOpen = false" "$app/Model/Session.swift" || { echo "  FAIL the piano roll's velocity lane must start closed"; fail=1; }
+grep -q "velocityLaneOpen = false } } }" "$app/Model/Session.swift" || { echo "  FAIL opening the editor must close the velocity lane"; fail=1; }
 
 {
   echo "import Foundation"
+  awk '/^enum LaneHeights /,/^}/' "$app/Model/Timeline.swift"
   sed '1,2d' "$app/Model/TrackFocus.swift"
   awk '/^enum TrackFocusSelfTest/,/^}/' "$app/Tests/TrackFocusSelfTest.swift"
 } > "$work/model.swift"
@@ -49,8 +60,10 @@ _ = pct(20) { TrackSearch.matches("tr", in: rows).count }
 let search = pct(200) { TrackSearch.matches("track 5", in: rows).count }
 let reveal = pct(2000) { TrackRows(heights: heights, view: 600).reveal(999, from: 0).map { Int($0) } ?? 0 }
 let single = pct(2000) { TrackRows(heights: heights, view: 70).showsSingle(at: 5000) ? 1 : 0 }
-print(String(format: "trackfocus CPU (1,000 tracks, every frame at 60 Hz): search %.3f %%, reveal %.4f %%, one-track test %.4f %% of a core", search, reveal, single))
-if !(search < 2 && reveal < 2 && single < 2) { failed.append("track focus work must stay under 2 % of a core even every frame on 1,000 tracks") } else { passed += 1 }
+var area = 64.0
+let fit = pct(20000) { area = area > 700 ? 64 : area + 1; return TracksAreaFit.fit(area: area, bars: 73, lane: 106, extra: 2).strip ? 1 : 0 }
+print(String(format: "trackfocus CPU (1,000 tracks, every frame at 60 Hz): search %.3f %%, reveal %.4f %%, one-track test %.4f %%, area fit %.5f %% of a core", search, reveal, single, fit))
+if !(search < 2 && reveal < 2 && single < 2 && fit < 2) { failed.append("track focus work must stay under 2 % of a core even every frame on 1,000 tracks") } else { passed += 1 }
 print("trackfocus: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)

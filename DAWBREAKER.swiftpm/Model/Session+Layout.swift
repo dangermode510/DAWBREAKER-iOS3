@@ -212,9 +212,10 @@ extension Session {
     // Editor and Mixer open at 564 pt; the B strip (MIDI FX · instrument ·
     // audio FX cards) is slim at 216 pt and keeps its size; Play Surfaces opens at 364 pt under
     // the buttons and drops to ~31 % of the screen when another window is open. When windows
-    // compete, the Tracks area gives way first, down to one track row; then the big windows
-    // share what is left in proportion. The B strip shrinks only if nothing else can.
-    static let tracksMinimum: CGFloat = 64
+    // compete, the Tracks area gives way first, down to the focus strip (the focused track's row
+    // under a slim ruler, Model/TrackFocus.swift › TracksAreaFit); then the big windows share
+    // what is left in proportion. The B strip shrinks only if nothing else can.
+    static let tracksMinimum = CGFloat(TracksAreaFit.minimumArea)
 
     /// A dock's drag bar (title, grip, ✕): slim, so the windows under it get the height.
     static let dockBarHeight: CGFloat = 24

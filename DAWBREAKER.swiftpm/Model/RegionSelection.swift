@@ -44,7 +44,7 @@ extension Session {
     /// Each track's lane top and height in the lanes' content space, in the order they are drawn
     /// (2 pt between lanes, an automation lane under each track when that view is on).
     func laneLayout() -> [(track: Track, top: Double, height: Double)] {
-        Session.laneLayout(tracks: project.arrangeTracks, automation: automationView ? automationLaneHeight : nil)
+        Session.laneLayout(tracks: drawnArrangeTracks(), automation: automationView ? automationLaneHeight : nil)
     }
 
     static func laneLayout(tracks: [Track], automation: Double?) -> [(track: Track, top: Double, height: Double)] {

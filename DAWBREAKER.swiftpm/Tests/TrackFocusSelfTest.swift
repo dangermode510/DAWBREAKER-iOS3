@@ -53,6 +53,31 @@ enum TrackFocusSelfTest {
         check(t.selected == [d] && t.focus == d, "R TRACK FOCUS: the last selected track stays selected")
         t = TrackSelectToggle.tap(c, selected: [], focus: nil, order: order)
         check(t.selected == [c] && t.focus == c, "R TRACK FOCUS: with nothing selected the first tap selects and focuses")
+
+        // Windows stacking up (TracksAreaFit): bars 73 pt (function buttons + ruler), a 106 pt
+        // focused lane, 2 pt between rows.
+        let bars = 73.0, lane = 106.0, gap = 2.0
+        check(TracksAreaFit.fit(area: 600, bars: bars, lane: lane, extra: gap) == .full, "R TRACK FOCUS: with room the Tracks area shows in full")
+        check(TracksAreaFit.fit(area: bars + lane + gap, bars: bars, lane: lane, extra: gap) == .full, "R TRACK FOCUS: a focused row that just fits is not shrunk")
+        let shrunk = TracksAreaFit.fit(area: 150, bars: bars, lane: lane, extra: gap)
+        check(!shrunk.strip && shrunk.focusLane == 150 - bars - gap, "R TRACK FOCUS: a little short, the focused row shrinks to the room left and the function buttons stay")
+        let strip = TracksAreaFit.fit(area: 90, bars: bars, lane: lane, extra: gap)
+        check(strip.strip && strip.focusLane == 90 - TracksAreaFit.stripRuler - gap, "R TRACK FOCUS: with less room the area becomes the focus strip, the focused row fills it")
+        let least = TracksAreaFit.fit(area: TracksAreaFit.minimumArea, bars: bars, lane: lane, extra: gap)
+        check(least.strip && (least.focusLane ?? 0) >= TracksAreaFit.minimumLane, "R TRACK FOCUS: at the Tracks area's least height the focused row is never under the shortest lane")
+        check(TracksAreaFit.stripRuler + (least.focusLane ?? 0) + gap <= TracksAreaFit.minimumArea, "R TRACK FOCUS: the strip fits the Tracks area's least height")
+        check(TracksAreaFit.fit(area: 90, bars: bars, lane: 40, extra: gap) == TracksAreaFit(strip: true, focusLane: nil), "R TRACK FOCUS: a short focused lane keeps its own height in the strip")
+        check(TracksAreaFit.fit(area: 90, bars: bars, lane: nil, extra: gap) == .full, "R TRACK FOCUS: with no focused track the area shows in full")
+        check(TracksAreaFit.fit(area: 0, bars: bars, lane: lane, extra: gap) == .full, "R TRACK FOCUS: before the area is laid out nothing changes")
+        var last = TracksAreaFit.full, steps = 0
+        for h in stride(from: 600.0, through: TracksAreaFit.minimumArea, by: -1) {
+            let f = TracksAreaFit.fit(area: h, bars: bars, lane: lane, extra: gap)
+            let drawn = f.focusLane ?? lane
+            if drawn + gap + (f.strip ? TracksAreaFit.stripRuler : bars) > h + 0.001 { steps = -1; break }
+            if f.strip != last.strip { steps += 1 }
+            last = f
+        }
+        check(steps == 1, "R TRACK FOCUS: closing in from a tall area, the focused row always fits and the strip starts once")
     }
 }
 
@@ -127,6 +152,37 @@ enum TrackFocusSelfTest {
               "R TRACK FOCUS: Select Track shows the picked track in the one row")
         s.arrangeScroll.rowsViewHeight = 2000
         check(!s.showsSingleTrack, "R TRACK FOCUS: a tall Tracks area shows the track menu, not Select Track")
+
+        // Windows stack up: the focused track's row is drawn shorter (its own height kept) and
+        // scrolled into view.
+        s.focusTrack(fourth)
+        let own = s.project.track(fourth)?.laneHeight ?? 0
+        let bars = Double(TracksAreaView.barsHeight(punch: s.project.transport.punchEnabled))
+        s.arrangeScroll.areaHeight = TracksAreaFit.minimumArea
+        s.arrangeScroll.rowsViewHeight = TracksAreaFit.minimumArea - TracksAreaFit.stripRuler
+        s.scrollY = 0
+        check(s.tracksFit.strip, "R TRACK FOCUS: with every window open the Tracks area is the focus strip")
+        check(s.drawnArrangeTracks().first { $0.id == fourth }?.laneHeight == TracksAreaFit.minimumArea - TracksAreaFit.stripRuler - 2 && s.project.track(fourth)?.laneHeight == own,
+              "R TRACK FOCUS: the focused row is drawn at the strip's height and keeps its own lane height")
+        check(s.drawnArrangeTracks().first { $0.id == first }?.laneHeight == s.project.track(first)?.laneHeight, "R TRACK FOCUS: only the focused row is shrunk")
+        if let y = s.focusedTrackScroll() { s.scrollY = y }
+        let i4 = s.project.arrangeTracks.firstIndex { $0.id == fourth } ?? 0
+        check(abs(s.scrollY - s.trackRows.top(i4)) < 0.5 && s.trackRows.shown(at: s.scrollY) == [i4],
+              "R TRACK FOCUS: the strip shows the focused track")
+        check(s.focusedTrackScroll() == nil, "R TRACK FOCUS: a focused track in view does not scroll again")
+        s.arrangeScroll.areaHeight = bars + own + 200
+        check(s.tracksFit == .full && s.drawnArrangeTracks().first { $0.id == fourth }?.laneHeight == own, "R TRACK FOCUS: with the windows closed the row is its own height again")
+        s.arrangeScroll.areaHeight = 0
+
+        // The piano roll opens with its velocity lane closed.
+        s.editorOpen = false
+        s.velocityLaneOpen = true
+        s.editorOpen = true
+        check(!s.velocityLaneOpen, "R VELOCITY LANE: opening the editor closes the piano roll's velocity lane")
+        s.velocityLaneOpen = true
+        s.editorOpen = true
+        check(s.velocityLaneOpen, "R VELOCITY LANE: the velocity lane opened in an open editor stays open")
+        s.editorOpen = false
 
         // A track inside a collapsed stack: picking it opens the stack.
         s.createTrackStack(.folder, from: [first, second])

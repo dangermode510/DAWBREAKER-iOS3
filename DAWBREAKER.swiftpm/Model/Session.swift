@@ -94,7 +94,9 @@ final class Session: ObservableObject {
     /// A controller move in progress: the undo step closes a moment after it stops.
     var midiGestureEnd: DispatchWorkItem? = nil
     /// The Editors pane (E): the Piano Roll Editor for the selected MIDI track.
-    @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow() } } }
+    /// Opening the Editors pane brings the piano roll up with its velocity lane closed (its
+    /// VELOCITY key opens it for as long as the pane stays open).
+    @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow(); velocityLaneOpen = false } } }
     /// The Mixer in the bottom pane of the Tracks Area (X toggles).
     @Published var mixerPaneOpen = false { didSet { if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow() } } }
     /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
@@ -247,8 +249,9 @@ final class Session: ObservableObject {
     /// The velocity window: one value shared by the piano roll's VEL, the Play Surface's VEL and
     /// the typing keyboard (C / V no longer change it).
     @Published var noteVelocity = 100
-    /// The piano roll's velocity lane (CPTP-style), under the notes.
-    @Published var velocityLaneOpen = true
+    /// The piano roll's velocity lane (CPTP-style), under the notes. Closed each time the
+    /// Editors pane opens.
+    @Published var velocityLaneOpen = false
     /// The velocity lane folded shut (its › key): only the lane's top row shows, the notes get the
     /// room. Kept on this iPad for every project, like the FX rack's float / dock.
     @Published var velocityLaneFolded: Bool = UserDefaults.standard.bool(forKey: Session.velocityLaneFoldedKey) {

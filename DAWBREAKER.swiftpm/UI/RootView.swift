@@ -101,8 +101,9 @@ struct RootView: View {
                     FaderDock().frame(width: side.fader).transition(.panel(from: .leading))
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.
-                // Docks share the column; Tracks keeps the rest (never less than 150 pt, so the
-                // arrangement stays visible with every window open). Double-tap a bar to close it.
+                // Docks share the column; Tracks keeps the rest, never less than the focus strip,
+                // so the focused track stays in view with every window open (Model/TrackFocus.swift
+                // › TracksAreaFit). Double-tap a bar to close it.
                 GeometryReader { geo in
                     // Logic's sizes and give-way order (Session.dockLayout).
                     let layout = session.dockLayout(column: geo.size.height)

@@ -10,7 +10,38 @@ extension Session {
     /// The Tracks area's rows as they are drawn now (Model/TrackFocus.swift › TrackRows).
     var trackRows: TrackRows {
         let extra = automationView ? automationLaneHeight + 2 : 0
-        return TrackRows(heights: project.arrangeTracks.map { $0.laneHeight + 2 + extra }, view: arrangeScroll.rowsViewHeight)
+        return TrackRows(heights: drawnArrangeTracks().map { $0.laneHeight + 2 + extra }, view: arrangeScroll.rowsViewHeight)
+    }
+
+    /// How the Tracks area fits `area` points with the focused track in view (Model/TrackFocus.swift
+    /// › TracksAreaFit): full, the focused row shrunk, or the one-track strip.
+    func tracksFit(area: Double) -> TracksAreaFit { tracksFit(area: area, rows: project.arrangeTracks) }
+
+    private func tracksFit(area: Double, rows: [Track]) -> TracksAreaFit {
+        let lane = selectedChannelID.flatMap { id in rows.first { $0.id == id }?.laneHeight }
+        let bars = Double(TracksAreaView.barsHeight(punch: project.transport.punchEnabled))
+        return TracksAreaFit.fit(area: area, bars: bars, lane: lane, extra: automationView ? automationLaneHeight + 4 : 2)
+    }
+
+    /// The fit for the Tracks area's height as last laid out.
+    var tracksFit: TracksAreaFit { tracksFit(area: arrangeScroll.areaHeight) }
+
+    /// The Tracks area's rows as drawn with `fit` (the one for the height as last laid out when
+    /// nil): the focused track's lane at its shrunk height. Every part of the Tracks area
+    /// (headers, lanes, scrolling, drag-select, track drags) lays its rows out from this.
+    func drawnArrangeTracks(_ fit: TracksAreaFit? = nil) -> [Track] {
+        var tracks = project.arrangeTracks
+        let fit = fit ?? tracksFit(area: arrangeScroll.areaHeight, rows: tracks)
+        if let h = fit.focusLane, let i = tracks.firstIndex(where: { $0.id == selectedChannelID }) { tracks[i].laneHeight = h }
+        return tracks
+    }
+
+    /// Windows opened, closed or resized, or the focus moved: the scroll that keeps the focused
+    /// track in view, moving as little as it can (to its top in a one-track view); nil when it is
+    /// in view or not among the rows. Never opens a stack (that is `revealTrack`'s job, an edit).
+    func focusedTrackScroll() -> Double? {
+        guard let id = selectedChannelID, let i = project.arrangeTracks.firstIndex(where: { $0.id == id }) else { return nil }
+        return trackRows.reveal(i, from: scrollY)
     }
 
     /// Only one track fits in the Tracks area (a dock fills most of the screen).

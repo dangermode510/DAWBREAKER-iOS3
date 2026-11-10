@@ -154,7 +154,7 @@ extension Session {
 
     /// The Tracks area's rows as they are on screen (header + automation lane), for a drag.
     func arrangeReorderRows(automationLaneHeight: Double) -> [TrackReorderPlan.Row] {
-        project.arrangeTracks.map { t in
+        drawnArrangeTracks().map { t in
             TrackReorderPlan.Row(id: t.id, parent: t.stackParentID,
                                  length: t.laneHeight + 2 + (automationView ? automationLaneHeight + 2 : 0))
         }
