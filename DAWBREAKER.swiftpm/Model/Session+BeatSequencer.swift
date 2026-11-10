@@ -13,8 +13,9 @@ import Foundation
 //   Make one     + › Step Sequencer (a kit's sounds as lanes); sounds dropped on the track headers ›
 //                Create new track with… › Sequencer Stack; an audio region's / track's menu ›
 //                Create Sequencer Stack. The arrangement never makes one: sounds there load as audio.
-//   Sounds       Library sounds or a folder dropped on the window add lanes; dropped ON a lane they
-//                replace its sound; FILES (toolbar, or a lane's menu) picks sounds in the Files app.
+//   Sounds       Library sounds or a folder dropped on the window add lanes; one dropped ON a lane
+//                (in the window, or on the lane's track header) replaces its sound and keeps its
+//                pattern; FILES (toolbar, or a lane's menu) picks sounds in the Files app.
 //                Files sounds are brought down from iCloud in the background first (FileLoading).
 //   KIT          swaps every kit lane's sound (a lane the kit has no sound for keeps its own).
 //   PATTERN      writes the kit lanes' notes from the pattern bank, and its swing.
@@ -22,6 +23,7 @@ import Foundation
 //                makes the pattern long enough to hold it.
 //   SWING        played by the lanes' regions (`Region.swing`), never written into the notes.
 //   HUMANIZE     written into the notes: random velocity and small timing moves.
+//   VELOCITY     the window's velocity lane (the picked lane's steps): drag to draw, RANDOMIZE.
 //
 // The stack is a normal Summing Stack (Model/TrackStacks.swift): collapse, mute / solo, Flatten,
 // Delete, Save Patch all work. A lane's notes are pads, so Scale Lock leaves them alone.
@@ -401,6 +403,25 @@ extension Session {
         }
     }
 
+    /// The velocity lane: drawn velocities (step → velocity) for a lane's lit steps. `live`: a drag
+    /// in progress (`commitSequencerGesture` lands it as one undo step).
+    func setSequencerVelocities(mainID: UUID, rowID: UUID, _ values: [Int: Int], live: Bool = false) {
+        guard !values.isEmpty else { return }
+        changeLaneNotes(mainID: mainID, rowID: rowID, label: "Step velocity", live: live) { notes, _, s in
+            BeatGrid.withVelocities(notes, values, count: s.steps)
+        }
+    }
+
+    /// The velocity lane's RANDOMIZE: every lit step of the lane gets a new velocity. One undo step.
+    func randomizeSequencerVelocities(mainID: UUID, rowID: UUID) {
+        let seed = UInt64.random(in: 1...UInt64.max)
+        changeLaneNotes(mainID: mainID, rowID: rowID, label: "Randomize velocity") { notes, _, s in
+            BeatGrid.randomVelocities(notes, count: s.steps, seed: seed)
+        }
+        let r = BeatGrid.randomVelocityRange
+        flash("\(project.track(rowID)?.name ?? "LANE") · VELOCITY \(r.lowerBound)–\(r.upperBound)")
+    }
+
     /// The end of a paint or repeat drag: everything it changed is one undo step.
     func commitSequencerGesture(_ label: String) {
         edit(label) { _ in }
@@ -696,7 +717,7 @@ extension Session {
         trackWindows.shownSequencer(focus: windowTrackID) { project.sequencerMainID(for: $0) }
     }
 
-    /// Opens the window; it starts 2 bars wide every time (stretch it for more steps), where
+    /// Opens the window; it starts 2 bars wide every time (stretch it for 4 bars), where
     /// this sequencer's window was last left. The sequencer takes the focus unless its main or
     /// one of its lanes has it, so the window opens among its own track's windows.
     func openSequencerWindow(_ mainID: UUID) {

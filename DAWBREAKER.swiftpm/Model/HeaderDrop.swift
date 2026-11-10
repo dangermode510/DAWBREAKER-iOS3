@@ -16,6 +16,8 @@ import Foundation
 //                               sound on a Quick Sampler track that is not a sequencer lane: its
 //                               sample swapped, clips and settings kept), Cancel. Nothing happens
 //                               until one is picked. A sound never replaces any other instrument.
+//   Lane header   ← one sound   a sequencer lane's header (like a Drum Machine Designer pad): the
+//                               lane plays the sound at once, its pattern kept (no menu).
 //   Track headers ← instrument  on a MIDI track (not a sequencer lane): replaces its instrument,
 //                               Quick Sampler or AUv3 or stock, keeping its clips. Elsewhere (an
 //                               audio track, a stack main, below the tracks): a new track with it.
@@ -61,6 +63,10 @@ extension Session {
             }
         case .sample:
             guard payload.fileURL != nil else { return }
+            if payload.sounds.count <= 1, let id = trackID, project.isSequencerRow(id) {
+                if replaceSequencerSound(payload, rowID: id) { focusTrack(id) }
+                return
+            }
             sampleDropChoice = SampleDropChoice(payload: payload, trackID: trackID, point: point)
         case .folder:
             drop(payload, onTrack: nil, atBeat: 0)

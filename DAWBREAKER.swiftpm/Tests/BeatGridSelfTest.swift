@@ -121,13 +121,42 @@ enum BeatGridSelfTest {
         check(BeatGrid.patternRegion(in: [region], at: 8)?.id == region.id && BeatGrid.patternRegion(in: [region], at: 30) == nil,
               "R SEQ GRID: a lane's pattern region is the one at the pattern start")
 
-        // The window's sideways view: one key size, more width shows more steps, then scrolling.
-        let two = BeatViewport(available: 32 * BeatViewport.keyWidth, scroll: 0)
-        check(two.visibleSteps == 0..<32 && two.stepsShown == 32, "R SEQ GRID: the window's first size shows 2 bars (32 steps)")
-        check(BeatViewport(available: 5000, scroll: 0).visibleSteps == 0..<64, "R SEQ GRID: a wide window shows all 64 steps")
-        let scrolled = two.scrolled(by: -16 * BeatViewport.keyWidth)
+        // The window's view, like Drum Machine Designer: 2 bars to start, 4 bars once stretched,
+        // the keys filling the width; while 2 bars show, two fingers move to bars 3–4.
+        let two = BeatViewport(available: BeatViewport.twoBarOpening, scroll: 0)
+        check(two.visibleSteps == 0..<32 && two.barsShown == 2 && two.keyWidth == BeatViewport.openKeyWidth,
+              "R SEQ GRID: the window's first size shows 2 bars (32 steps)")
+        let wider = BeatViewport(available: BeatViewport.fourBarMinimum - 20, scroll: 0)
+        check(wider.barsShown == 2 && wider.visibleSteps == 0..<32 && wider.keyWidth > two.keyWidth,
+              "R SEQ GRID: stretching short of 4 bars must grow the 2 bars' keys")
+        let four = BeatViewport(available: BeatViewport.fourBarMinimum, scroll: 0)
+        let huge = BeatViewport(available: 5000, scroll: 0)
+        check(four.barsShown == 4 && four.visibleSteps == 0..<64 && huge.visibleSteps == 0..<64 && abs(huge.keyWidth * 64 - 5000) < 0.01
+              && huge.scrolled(by: -500).scroll == 0,
+              "R SEQ GRID: stretched wide enough, all 4 bars must show with the keys filling the width (nothing to scroll)")
+        let narrow = BeatViewport(available: 100, scroll: 0)
+        check(narrow.keyWidth == BeatViewport.fourBarKeyWidth && narrow.barsShown == 2, "R SEQ GRID: keys never get smaller than the 4-bar size")
+        let scrolled = two.scrolled(by: -16 * two.keyWidth)
         check(scrolled.visibleSteps == 16..<48 && two.scrolled(by: -10_000).visibleSteps == 32..<64 && two.scrolled(by: 500).scroll == 0,
-              "R SEQ GRID: two fingers move a narrow window through the steps and stop at either end")
+              "R SEQ GRID: two fingers move the 2-bar view to bars 3–4 and stop at either end")
+        check(two.step(at: two.keyWidth * 3 + 1) == 3 && four.step(at: four.keyWidth * 40 + 1) == 40 && two.step(at: -1) == nil,
+              "R SEQ GRID: a touch finds its step at any key width")
+
+        // The velocity lane.
+        check(BeatGrid.velocity(fraction: 1) == 127 && BeatGrid.velocity(fraction: 0) == 1 && BeatGrid.velocity(fraction: 0.5) == 64
+              && BeatGrid.velocity(fraction: 3) == 127, "R SEQ VELOCITY: the lane's height maps to velocity 1 … 127")
+        let rolled = BeatGrid.withRepeats([note(2, vel: 100), note(5, vel: 90)], 2, repeats: 3, count: 32)
+        let drawn = BeatGrid.withVelocities(rolled, [2: 40, 5: 127, 9: 80], count: 32)
+        let drawnCells = BeatGrid.cells(drawn, count: 32)
+        check(drawnCells[2].step.velocity == 40 && drawn.filter { $0.startBeats < 3 * step }.allSatisfy { $0.velocity == 40 }
+              && drawnCells[5].step.velocity == 127 && !drawnCells[9].step.on && drawn.count == rolled.count,
+              "R SEQ VELOCITY: drawing sets every note of a lit step (its repeats too) and never lights a step")
+        let lits = [note(0), note(4), note(8), note(12)]
+        let randomA = BeatGrid.randomVelocities(lits, count: 16, seed: 7), randomB = BeatGrid.randomVelocities(lits, count: 16, seed: 7)
+        let range = BeatGrid.randomVelocityRange
+        check(randomA == randomB && randomA.allSatisfy { range.contains($0.velocity) } && Set(randomA.map(\.velocity)).count > 1
+              && lit(randomA, 16) == [0, 4, 8, 12] && randomA.map(\.startBeats) == lits.map(\.startBeats),
+              "R SEQ VELOCITY: RANDOMIZE gives the lit steps new velocities in range and keeps the pattern")
 
         // A step lit while playing is not previewed (the playhead plays it).
         check(BeatGrid.previewsAddedNotes(playing: false) && !BeatGrid.previewsAddedNotes(playing: true),

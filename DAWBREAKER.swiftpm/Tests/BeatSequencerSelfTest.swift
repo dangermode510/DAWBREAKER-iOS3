@@ -7,7 +7,7 @@ import Foundation
 // audio; Sequencer Stack makes a Summing Stack of Quick Sampler lanes; steps ARE the lane region's
 // notes (a note added or moved in the piano roll shows on the grid, and back); repeats, fills,
 // length 16 / 32 / 64, growing past the end, COPY, swing at playback, humanize, quantize; a sound
-// dropped on a lane replaces its sound; E opens the window for the main and the piano roll for a
+// dropped on a lane (or its track header) replaces its sound; the velocity lane; E opens the window for the main and the piano roll for a
 // lane; kits and patterns (R SEQ KITS); save / open; Flatten. Pure rules: R SEQ GRID.
 
 @MainActor extension SelfTest {
@@ -79,7 +79,7 @@ import Foundation
         }
         func litSteps(_ id: UUID) -> [Int] { cells(id).enumerated().filter { $0.element.step.on }.map(\.offset) }
         s.setSequencerSteps(mainID: main.id, rowID: kickID, steps: [0, 8], on: true, velocity: 110)
-        check(notes(kickID).map(\.startBeats).sorted() == [0, 2] && notes(kickID).allSatisfy { $0.velocity == 110 && $0.pitch == 24 },
+        check(notes(kickID).map(\.startBeats).sorted() == [0, 2] && notes(kickID).allSatisfy { $0.velocity == 110 && $0.pitch == NoteName.sampleRoot },
               "R SEQ STACK: lit steps must be notes in the lane's region")
         s.setSequencerSteps(mainID: main.id, rowID: snareID, steps: [4], on: true, velocity: 100, live: true)
         s.setSequencerSteps(mainID: main.id, rowID: snareID, steps: [12], on: true, velocity: 100, live: true)
@@ -92,7 +92,7 @@ import Foundation
         if let rid = s.project.track(kickID)?.regions.first?.id {
             s.edit("Piano roll edit") { p in
                 p.update(kickID) { t in t.update(region: rid) { r in
-                    r.notes.append(MidiNote(pitch: 24, startBeats: 3, lengthBeats: 0.25, velocity: 64))
+                    r.notes.append(MidiNote(pitch: NoteName.sampleRoot, startBeats: 3, lengthBeats: 0.25, velocity: 64))
                     if let i = r.notes.firstIndex(where: { $0.startBeats == 2 }) { r.notes[i].startBeats = 2.5 }
                 } }
             }
@@ -171,6 +171,22 @@ import Foundation
         s.quantizeSequencer(mainID: main.id)
         check(Set(notes(kickID).map(\.startBeats)) == Set(straight.map(\.startBeats)), "R SEQ HUMANIZE: QUANTIZE must put every step back on the grid")
 
+        // The velocity lane: drawn velocities (one undo step a drag), RANDOMIZE.
+        s.setSequencerVelocities(mainID: main.id, rowID: kickID, [0: 30, 1: 50], live: true)
+        s.setSequencerVelocities(mainID: main.id, rowID: kickID, [8: 70, 2: 99], live: true)
+        s.commitSequencerGesture("Step velocity")
+        check(cells(kickID)[0].step.velocity == 30 && cells(kickID)[1].step.velocity == 50 && cells(kickID)[8].step.velocity == 70
+              && litSteps(kickID) == [0, 1, 8], "R SEQ VELOCITY: the velocity lane must set the lit steps' velocities and light nothing")
+        s.undo()
+        check(cells(kickID)[0].step.velocity != 30 || cells(kickID)[8].step.velocity != 70, "R SEQ VELOCITY: a velocity drag must be one undo step")
+        let beforeRandom = notes(kickID)
+        s.randomizeSequencerVelocities(mainID: main.id, rowID: kickID)
+        check(litSteps(kickID) == [0, 1, 8] && notes(kickID).allSatisfy { BeatGrid.randomVelocityRange.contains($0.velocity) }
+              && Set(notes(kickID).map(\.startBeats)) == Set(beforeRandom.map(\.startBeats)),
+              "R SEQ VELOCITY: RANDOMIZE must give every lit step a new velocity and keep the pattern")
+        s.undo()
+        check(notes(kickID) == beforeRandom, "R SEQ VELOCITY: RANDOMIZE must be one undo step")
+
         // A sound dropped straight on a lane: that lane plays it; its steps stay.
         let oldState = s.project.track(snareID)?.instrument?.auState
         s.setSequencerSteps(mainID: main.id, rowID: snareID, steps: [4], on: true, velocity: 100)
@@ -191,6 +207,17 @@ import Foundation
         check(s.project.track(snareID).map(Session.laneRoot) == NoteName.sampleRoot && !notes(snareID).isEmpty && notes(snareID).allSatisfy { $0.pitch == NoteName.sampleRoot },
               "R SEQ DROP: a new sound on an older lane goes on C3 and its steps move with it")
         s.undo(); s.undo()
+        // One sound on a lane's track header (Tracks area): replaced at once, no menu, pattern kept.
+        let laneNotes = notes(snareID)
+        s.sampleDropChoice = nil
+        s.headerDrop(DragPayload(kind: .sample, fileURL: hat), onTrack: snareID, at: .zero)
+        check(s.sampleDropChoice == nil && s.project.track(snareID)?.name == "HAT 03" && notes(snareID) == laneNotes,
+              "R SEQ DROP: a sound on a lane's track header must replace its sound at once and keep its pattern")
+        s.undo()
+        s.headerDrop(two, onTrack: snareID, at: .zero)
+        check(s.sampleDropChoice != nil && s.project.track(snareID)?.name == "SNARE 02",
+              "R SEQ DROP: several sounds on a lane's header must still ask (Add to SEQ)")
+        s.sampleDropChoice = nil
         s.addSequencerRows(DragPayload(kind: .sample, fileURL: hat), to: main.id)
         rows = s.project.sequencerRows(main.id)
         check(rows.count == 3 && rows.last?.name == "HAT 03" && rows.last?.regions.first?.loopLengthBeats == 8,
@@ -209,12 +236,13 @@ import Foundation
         check(s.editorOpen && s.floatingSequencerID == nil, "R SEQ WINDOW: E on a lane must open the piano roll on its notes")
         s.editorOpen = false
         let g = BeatWindowGeometry.self
-        check(g.defaultFrame(in: CGSize(width: 1366, height: 900)).width == g.twoBarWidth
-              && g.twoBarWidth - g.chromeWidth == 32 * BeatViewport.keyWidth && g.fourBarWidth - g.chromeWidth == BeatViewport.contentWidth,
-              "R SEQ WINDOW: the window must open 2 bars wide at the key size, and 64 steps need twice the keys, never smaller ones")
-        let wide = g.dragged(CGRect(x: 0, y: 0, width: g.twoBarWidth, height: 500), handle: .right, by: CGSize(width: 3000, height: 0), in: CGSize(width: 4000, height: 900))
+        let keys = { (w: CGFloat) in BeatViewport(available: w - g.chromeWidth, scroll: 0) }
+        check(g.defaultFrame(in: CGSize(width: 1366, height: 900)).width == g.twoBarWidth && keys(g.twoBarWidth).barsShown == 2
+              && keys(g.fourBarWidth - 1).barsShown == 2 && keys(g.fourBarWidth).barsShown == 4 && keys(g.minimumSize.width).barsShown == 2,
+              "R SEQ WINDOW: the window must open on 2 bars and show 4 bars once stretched")
+        let wide = g.dragged(CGRect(x: 0, y: 0, width: g.twoBarWidth, height: 500), handle: .right, by: CGSize(width: 600, height: 0), in: CGSize(width: 1366, height: 900))
         let tiny = g.dragged(CGRect(x: 10, y: 10, width: 900, height: 500), handle: .corner, by: CGSize(width: -3000, height: -3000), in: CGSize(width: 1366, height: 900))
-        check(wide.width == g.fourBarWidth && tiny.size == g.minimumSize, "R SEQ WINDOW: stretching stops at 64 steps; shrinking stops at 16")
+        check(keys(wide.width).barsShown == 4 && tiny.size == g.minimumSize, "R SEQ WINDOW: stretching shows 4 bars; shrinking stops at 2 bars of the smallest keys")
         let keptFrame = s.sequencerDefaultFrame
         defer { s.sequencerDefaultFrame = keptFrame }
         s.setSequencerWindowFrame(main.id, CGRect(x: 40, y: 40, width: g.fourBarWidth, height: 500))
@@ -235,7 +263,7 @@ import Foundation
 
         // Scale Lock leaves the lanes' pads alone (E major has no C).
         s.setKey(root: 4, scaleID: "major", scaleLock: true)
-        check(notes(kickID).allSatisfy { $0.pitch == 24 } && s.scaleLockMask(for: kickID) == 0 && s.scaleLockMask(for: other.id) != 0,
+        check(notes(kickID).allSatisfy { $0.pitch == NoteName.sampleRoot } && s.scaleLockMask(for: kickID) == 0 && s.scaleLockMask(for: other.id) != 0,
               "R SEQ STACK: Scale Lock must not move a lane's notes")
         s.setKey(scaleLock: false)
 

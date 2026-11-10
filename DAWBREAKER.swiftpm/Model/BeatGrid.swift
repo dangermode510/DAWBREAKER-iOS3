@@ -191,45 +191,58 @@ struct BeatCell: Equatable {
     var start = 0.0
 }
 
-/// The window's sideways view of the steps. Keys keep one size (`keyWidth`) however the window
-/// is sized: wider shows more of them, narrower fewer, and two fingers (or a trackpad / mouse
-/// scroll) move the view sideways.
+/// The window's view of the steps, like Drum Machine Designer's: it shows 2 bars (32 steps) and,
+/// once the window is stretched wide enough for 64 keys of `fourBarKeyWidth`, all 4 bars. The keys
+/// stretch to fill the width shown. While 2 bars show, two fingers (or a trackpad / mouse scroll)
+/// move to bars 3–4.
 struct BeatViewport: Equatable {
-    static let keyWidth: CGFloat = 22
-    static var contentWidth: CGFloat { CGFloat(BeatSequencer.maxSteps) * keyWidth }
-    /// The grid's width on screen (never wider than all 64 keys).
+    /// A key's width when the window opens (2 bars).
+    static let openKeyWidth: CGFloat = 22
+    /// The narrowest key: 2 bars never get smaller keys; 4 bars show once 64 keys fit at this width.
+    static let fourBarKeyWidth: CGFloat = 13
+    /// 2 bars at their narrowest and at the opening size; 4 bars at their narrowest.
+    static let twoBarMinimum = CGFloat(2 * BeatSequencer.stepsPerBar) * fourBarKeyWidth
+    static let twoBarOpening = CGFloat(2 * BeatSequencer.stepsPerBar) * openKeyWidth
+    static let fourBarMinimum = CGFloat(BeatSequencer.maxSteps) * fourBarKeyWidth
+
+    /// The grid's width on screen.
     let width: CGFloat
     /// How far the view is scrolled from step 1 (points).
     let scroll: CGFloat
+    /// 2 or 4.
+    let barsShown: Int
+    /// One key's width (every key the same).
+    let keyWidth: CGFloat
 
     init(available: CGFloat, scroll: CGFloat) {
-        width = max(0, min(available, BeatViewport.contentWidth))
-        self.scroll = BeatViewport.clamped(scroll, width: width)
+        let a = max(0, available)
+        barsShown = a >= BeatViewport.fourBarMinimum - 0.5 ? 4 : 2
+        keyWidth = max(BeatViewport.fourBarKeyWidth, a / CGFloat(barsShown * BeatSequencer.stepsPerBar))
+        width = a
+        let content = CGFloat(BeatSequencer.maxSteps) * keyWidth
+        self.scroll = min(max(0, scroll), max(0, content - a))
     }
 
-    static func clamped(_ x: CGFloat, width: CGFloat) -> CGFloat {
-        min(max(0, x), max(0, contentWidth - width))
-    }
+    /// All 64 keys at this key width.
+    var contentWidth: CGFloat { CGFloat(BeatSequencer.maxSteps) * keyWidth }
 
     /// Two fingers moved `dx` sideways: the keys follow the fingers.
     func scrolled(by dx: CGFloat) -> BeatViewport { BeatViewport(available: width, scroll: scroll - dx) }
 
-    func x(ofStep i: Int) -> CGFloat { CGFloat(i) * BeatViewport.keyWidth - scroll }
+    func x(ofStep i: Int) -> CGFloat { CGFloat(i) * keyWidth - scroll }
 
     func step(at x: CGFloat) -> Int? {
-        guard x >= 0, x < width else { return nil }
-        let k = Int(((x + scroll) / BeatViewport.keyWidth).rounded(.down))
+        guard x >= 0, x < width, keyWidth > 0 else { return nil }
+        let k = Int(((x + scroll) / keyWidth).rounded(.down))
         return k >= 0 && k < BeatSequencer.maxSteps ? k : nil
     }
 
     var visibleSteps: Range<Int> {
-        let lo = max(0, Int((scroll / BeatViewport.keyWidth).rounded(.down)))
-        let hi = min(BeatSequencer.maxSteps, Int(((scroll + width) / BeatViewport.keyWidth).rounded(.up)))
+        guard keyWidth > 0 else { return 0..<0 }
+        let lo = max(0, Int((scroll / keyWidth).rounded(.down)))
+        let hi = min(BeatSequencer.maxSteps, Int(((scroll + width) / keyWidth - 1e-6).rounded(.up)))
         return lo..<max(lo, hi)
     }
-
-    /// How many whole steps fit across (the "16 / 32 / 64 STEPS SHOWN" readout).
-    var stepsShown: Int { Int((width / BeatViewport.keyWidth).rounded(.down)) }
 
     var barsText: String {
         let r = visibleSteps
@@ -348,6 +361,45 @@ enum BeatGrid {
         let r = start + Int((pull / max(pointsPerRepeat, 1)).rounded(.towardZero))
         return min(maxRepeats, max(1, r))
     }
+
+    // MARK: Velocity (the velocity lane)
+
+    /// A velocity from how high up the velocity lane a finger is (0 = bottom, 1 = top): 1 … 127.
+    static func velocity(fraction: Double) -> Int {
+        min(127, max(1, Int((min(1, max(0, fraction)) * 127).rounded())))
+    }
+
+    /// Lit steps take new velocities (step → velocity); every note of a step (its repeats, a chord)
+    /// takes its step's. Unlit steps have nothing to set.
+    static func withVelocities(_ notes: [MidiNote], _ values: [Int: Int], count: Int) -> [MidiNote] {
+        guard !values.isEmpty else { return notes }
+        let grid = cells(notes, count: count)
+        var set: [UUID: Int] = [:]
+        for (i, v) in values where grid.indices.contains(i) && grid[i].step.on {
+            for id in grid[i].noteIDs { set[id] = min(127, max(1, v)) }
+        }
+        guard !set.isEmpty else { return notes }
+        return notes.map { n in
+            guard let v = set[n.id] else { return n }
+            var m = n
+            m.velocity = v
+            return m
+        }
+    }
+
+    /// The velocity lane's RANDOMIZE: every lit step a new velocity in `range`. Seeded, so the
+    /// self-test can reproduce a press.
+    static func randomVelocities(_ notes: [MidiNote], count: Int, seed: UInt64, range: ClosedRange<Int> = randomVelocityRange) -> [MidiNote] {
+        var rng = BeatRandom(seed: seed)
+        var values: [Int: Int] = [:]
+        for (i, cell) in cells(notes, count: count).enumerated() where cell.step.on {
+            values[i] = range.lowerBound + min(range.count - 1, Int(rng.unit() * Double(range.count)))
+        }
+        return withVelocities(notes, values, count: count)
+    }
+
+    /// RANDOMIZE keeps every hit audible.
+    static let randomVelocityRange = 40...127
 
     /// The lane menu's fill: every `n`th step lit, every other step cleared. Lit steps keep their notes.
     static func filled(_ notes: [MidiNote], every n: Int, count: Int, velocity: Int, pitch: Int) -> [MidiNote] {

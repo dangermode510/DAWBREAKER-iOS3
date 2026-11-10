@@ -9,9 +9,11 @@ import SwiftUI
 // title bar to move it; drag its left, right or bottom edge, or the grip in its lower-right corner,
 // to resize it. It stays inside the workspace and never gets smaller than `minimumSize`.
 //
-//   resizing   it opens 2 bars wide (32 steps, `twoBarWidth`) every time. The keys never change size:
-//              stretching the window shows more steps, up to all 64 (`fourBarWidth`); shrinking it
-//              shows fewer and two fingers sideways (or a trackpad / mouse scroll) move through them.
+//   resizing   like Drum Machine Designer: it opens 2 bars wide (32 steps, `twoBarWidth`) every
+//              time. Stretch it and the 2 bars' keys grow; stretch it past `fourBarWidth` and it
+//              shows all 4 bars (64 steps), the keys filling the width. Never narrower than 2 bars
+//              at the smallest key (`minimumSize`). While 2 bars show, two fingers sideways (or a
+//              trackpad / mouse scroll) move to bars 3–4.
 //   COPY       (title bar) bars 1–2 also play in bars 3–4 and the pattern becomes 64 steps.
 //   ⤢          fills the workspace; again puts it back.
 //
@@ -28,34 +30,25 @@ enum BeatWindowGeometry {
     static let bottomMargin: CGFloat = 24
     /// Everything across the window that isn't keys: lane headers, the dice / ✕ column, the margins.
     static let chromeWidth: CGFloat = BeatSequencerView.headerWidth + BeatSequencerView.sideWidth + 2 * edge
-    /// One bar (16 steps) is the narrowest; 2 bars is where it opens; 4 bars shows every step.
-    static let oneBarWidth: CGFloat = chromeWidth + 16 * BeatViewport.keyWidth
-    static let twoBarWidth: CGFloat = chromeWidth + 32 * BeatViewport.keyWidth
-    static let fourBarWidth: CGFloat = chromeWidth + BeatViewport.contentWidth
-    static let minimumSize = CGSize(width: oneBarWidth, height: 300)
+    /// 2 bars at the opening key size; 4 bars from here on; 2 bars at the smallest key.
+    static let twoBarWidth: CGFloat = chromeWidth + BeatViewport.twoBarOpening
+    static let fourBarWidth: CGFloat = chromeWidth + BeatViewport.fourBarMinimum
+    static let minimumSize = CGSize(width: chromeWidth + BeatViewport.twoBarMinimum, height: 380)
 
     /// Where the window opens the first time: 2 bars wide (as much as fits), centred, near the bottom.
     static func defaultFrame(in bounds: CGSize) -> CGRect {
         let w = max(minimumSize.width, min(twoBarWidth, bounds.width))
-        let h = min(max(minimumSize.height, bounds.height * 0.7), 640)
+        let h = min(max(minimumSize.height, bounds.height * 0.75), 700)
         return clamp(CGRect(x: (bounds.width - w) / 2, y: bounds.height - h - 16, width: w, height: h), in: bounds)
     }
 
-    /// Inside the workspace, at least the minimum, never wider than every step needs.
+    /// Inside the workspace, at least the minimum.
     static func clamp(_ r: CGRect, in bounds: CGSize) -> CGRect {
-        var c = WindowFrames.clamp(r, in: bounds, minimum: minimumSize)
-        if c.width > fourBarWidth && c.width < bounds.width - 0.5 { c.size.width = fourBarWidth }
-        return c
+        WindowFrames.clamp(r, in: bounds, minimum: minimumSize)
     }
 
     static func dragged(_ r: CGRect, handle: WindowFrames.Handle, by d: CGSize, in bounds: CGSize) -> CGRect {
-        var out = WindowFrames.dragged(r, handle: handle, by: d, in: bounds, minimum: minimumSize)
-        // Wider than all 64 steps shows nothing more: the edge stops there.
-        if out.width > fourBarWidth {
-            if handle == .left { out.origin.x = out.maxX - fourBarWidth }
-            out.size.width = fourBarWidth
-        }
-        return out
+        WindowFrames.dragged(r, handle: handle, by: d, in: bounds, minimum: minimumSize)
     }
 }
 
@@ -165,8 +158,7 @@ private struct BeatSequencerWindow: View {
         }
         .padding(.horizontal, 12)
         .frame(height: G.titleHeight)
-        .background(paletteWatch.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.divider).frame(height: 1) }
+        .background(NeuBar(fill: paletteWatch.panel))
         .contentShape(Rectangle())
         .gesture(mover.gesture(.move))
         .accessibilityElement(children: .contain)
@@ -181,7 +173,7 @@ private struct BeatSequencerWindow: View {
             }
             .foregroundStyle(paletteWatch.textPrimary)
             .padding(.horizontal, 10).frame(minWidth: 40).frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 6).fill(paletteWatch.control))
+            .neuRaised(paletteWatch.control, corner: 7, depth: 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

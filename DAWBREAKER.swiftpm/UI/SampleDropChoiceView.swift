@@ -7,7 +7,8 @@ import SwiftUI
 // 2026-11-06):
 //   Quick Sampler     a new track, Quick Sampler in its instrument slot, mapped from C3 (one sound)
 //   Sequencer Stack   a new sequencer stack, one Quick Sampler track per sound, the Step Sequencer
-//   Add to SEQ n      on a sequencer stack's main or row: the sound(s) become more rows
+//   Add to SEQ n      on a sequencer stack's main, or several sounds on a row: more rows (one
+//                     sound on a row never asks: it replaces the row's sound, Model/HeaderDrop.swift)
 //   Replace Sound     one sound on a Quick Sampler track (not a sequencer lane): its sample
 //                     swapped, mapped from C3, clips and settings kept
 //   Cancel            nothing happens
