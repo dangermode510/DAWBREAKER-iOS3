@@ -63,9 +63,8 @@ struct MixerStripState: Equatable {
     /// Aux returns: which send feeds it, and its first plug-in.
     var busIndex: Int?
     var returnPlugin: String?
-    /// Aux returns in the project (a strip's sends need one each).
-    var busCount: Int
-    var sendModes: [SendMode]
+    /// The strip's first send slots (Logic's: any slot to any aux), in slot order.
+    var sends: [MixerSend]
     var automationMode: AutomationMode
     var mute: Bool
     var solo: Bool
@@ -79,8 +78,6 @@ struct MixerStripState: Equatable {
     var midiFX: [PluginSlotItem]
     var instrument: PluginSlotItem?
     var audioFX: [PluginSlotItem]
-    var midiFull: Bool
-    var audioFull: Bool
     var selected: Bool
     /// The focused track (the one selected, or the first picked of several): drawn brighter.
     var focused = false
@@ -102,9 +99,16 @@ struct MixerStripState: Equatable {
     var hasRecordKey: Bool { kind == .audio || kind == .midi }
     /// The clip tile (tracks that play regions).
     var hasClipTile: Bool { !isBus && !isMaster && stackKind == nil }
-    func sendMode(_ bus: Int) -> SendMode { SendMode.of(sendModes, bus: bus) }
-    /// The send has a return to go to.
-    func sendExists(_ bus: Int) -> Bool { bus < busCount }
+    /// Send slot `row` (nil = empty: the row offers the auxes to send to).
+    func send(_ row: Int) -> MixerSend? { sends.indices.contains(row) ? sends[row] : nil }
+}
+
+/// One send slot on a mixer strip: the aux it feeds (index in the project's auxes) and its mode.
+struct MixerSend: Equatable {
+    /// How many send slots a strip shows (every send is in Quick Track and Plug-ins › Sends).
+    static let rows = 2
+    var bus: Int
+    var mode: SendMode
 }
 
 /// One mixer's strips and what lines them up.

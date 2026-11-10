@@ -238,17 +238,14 @@ final class ProjectStore {
         guard p.formatVersion <= Project.currentFormatVersion else {
             throw NSError(domain: "DAWBREAKER", code: 1, userInfo: [NSLocalizedDescriptionKey: "This project was saved by a newer DAWBREAKER."])
         }
-        // Repair rule: every channel has exactly sixteen slots (eight Efx Rack bays + eight
-        // Quick Track Audio FX), whatever the file said. An older eight-slot rack moves its
-        // AUv3 effects to Quick Track and keeps its Danger Audio modules in their bays.
+        // Repair rule: every channel has its eight Efx Rack bays and at least eight Audio FX
+        // slots (any number more is kept: Audio FX have no limit). An older eight-slot rack moves
+        // its AUv3 effects to Audio FX and keeps its Danger Audio modules in their bays.
         func repair(_ t: inout Track) {
             if t.rack.slots.count <= Rack.slotCount {
                 t.rack.slots = Rack.migrated(fromOldSlots: t.rack.slots)
-            } else if t.rack.slots.count != Rack.totalSlots {
-                var slots = Array(t.rack.slots.prefix(Rack.totalSlots))
-                while slots.count < Rack.totalSlots { slots.append(nil) }
-                t.rack.slots = slots
             }
+            while t.rack.slots.count < Rack.totalSlots { t.rack.slots.append(nil) }
             // Only 500-series faces sit in the Efx Rack: anything else saved in a bay moves to
             // Quick Track Audio FX with its settings.
             t.rack.slots = Rack.rehomed(t.rack.slots)
@@ -276,11 +273,7 @@ final class ProjectStore {
             for i in t.rack.slots.indices {
                 if let c = t.rack.slots[i]?.source.auv3Component, PluginRegistry.isBreakBoss(c) { t.rack.slots[i] = nil }
             }
-            if t.midiRack.slots.count != MidiRack.slotCount {
-                var slots = Array(t.midiRack.slots.prefix(MidiRack.slotCount))
-                while slots.count < MidiRack.slotCount { slots.append(nil) }
-                t.midiRack.slots = slots
-            }
+            while t.midiRack.slots.count < MidiRack.slotCount { t.midiRack.slots.append(nil) }     // no upper limit
             // The same for MIDI FX: an internal module this build doesn't have leaves its slot empty.
             for i in t.midiRack.slots.indices {
                 if let s = t.midiRack.slots[i], let typeID = s.source.internalTypeID,

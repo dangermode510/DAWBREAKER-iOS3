@@ -101,7 +101,8 @@ import Foundation
               "R MIXER SLOTS: the moved chain is packed (the slots are the chain order)")
         // The engine's chain: Audio FX in slot order, then the Efx Rack (Rack.processingOrder).
         let played = s.engine.uiSnapshot?.allEntries.first { $0.node.id == t.id }?.loadedSlots.map(\.instanceID) ?? []
-        let wanted = Rack.processingOrder.compactMap { s.project.track(t.id)?.rack.slots[$0]?.instanceID }
+        let rack = s.project.track(t.id)?.rack ?? Rack()
+        let wanted = rack.processingOrder.compactMap { rack.slots[$0]?.instanceID }
         check(played.isEmpty || played == wanted, "R MIXER SLOTS: the engine must play the new order")
         s.undo()
         check(audioIDs() == before, "R MIXER SLOTS: a slot move must be one undo step")

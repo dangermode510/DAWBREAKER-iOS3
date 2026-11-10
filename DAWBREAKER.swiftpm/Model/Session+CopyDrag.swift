@@ -73,7 +73,7 @@ extension Session {
             }
         }
         if placed { flash("COPIED \(slot.displayName.uppercased()) → \(dest.name.uppercased())") }
-        else { flash(Rack.zone(for: slot.source) == .quick ? "\(dest.name.uppercased()): AUDIO FX IS FULL (8/8)" : "\(dest.name.uppercased()): EFX RACK IS FULL (8/8)") }
+        else { flash("\(dest.name.uppercased()): EFX RACK IS FULL (8/8)") }      // Audio FX have no limit
         return placed
     }
 
@@ -86,6 +86,7 @@ extension Session {
         var placed = false
         edit("Copy \(slot.displayName) to \(dest.name)") { p in
             p.update(to) { t in
+                t.midiRack.makeRoom()
                 guard let i = t.midiRack.firstEmptyIndex else { return }
                 var c = slot
                 c.instanceID = UUID()
@@ -93,7 +94,7 @@ extension Session {
                 placed = true
             }
         }
-        flash(placed ? "COPIED \(slot.displayName.uppercased()) → \(dest.name.uppercased())" : "\(dest.name.uppercased()): MIDI FX IS FULL (8/8)")
+        if placed { flash("COPIED \(slot.displayName.uppercased()) → \(dest.name.uppercased())") }
         return placed
     }
 

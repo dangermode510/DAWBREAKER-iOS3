@@ -10,12 +10,12 @@ import Foundation
 extension Rack {
     /// Slot indices of the loaded plug-ins in `zone`, in chain order.
     func loadedIndices(in zone: Zone) -> [Int] {
-        zone.range.filter { slots.indices.contains($0) && slots[$0] != nil }
+        range(zone).filter { slots[$0] != nil }
     }
 
     /// Moves the loaded plug-in at chain position `from` to chain position `to` in `zone`.
     mutating func moveLoaded(in zone: Zone, from: Int, to: Int) throws {
-        guard let out = PluginChainOrder.moved(slots, range: zone.range, from: from, to: to) else { throw RackError.badIndex }
+        guard let out = PluginChainOrder.moved(slots, range: range(zone), from: from, to: to) else { throw RackError.badIndex }
         slots = out
     }
 }

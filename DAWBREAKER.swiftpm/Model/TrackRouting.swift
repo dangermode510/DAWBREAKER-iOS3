@@ -302,7 +302,6 @@ extension Session {
     /// Bus › a free bus number: a new aux return on that bus, and the channel plays into it.
     func setOutputNewAux(_ channelID: UUID) {
         guard project.track(channelID) != nil, channelID != project.master.id else { return }
-        guard project.buses.count < ChannelNode.maxSends else { flash("EIGHT AUXES IS THE MAXIMUM"); return }
         let index = project.buses.count
         var aux = Track(name: "AUX \(index + 1)", kind: .bus)
         aux.color = TrackColor.allCases[(index + 4) % TrackColor.allCases.count]

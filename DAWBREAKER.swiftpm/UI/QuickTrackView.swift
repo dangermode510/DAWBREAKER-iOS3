@@ -225,7 +225,7 @@ private struct QuickChainRow: View {
                     ForEach(Array(channel.midiRack.loaded.enumerated()), id: \.element.instanceID) { k, m in
                         if midiSlots.indices.contains(k) { midiCard(m, position: k, slot: midiSlots[k], recordPoint: recordPoint) }
                     }
-                    if !channel.midiRack.isFull { QuickAddTile(title: "MIDI FX", kind: .midiEffect, channelID: id) }
+                    QuickAddTile(title: "MIDI FX", kind: .midiEffect, channelID: id)
                     QuickDivider()
                     if let inst = channel.instrument {
                         QuickCard(name: inst.displayName, tint: Hardware.capAmber, bypassed: inst.bypassed, editing: editing,
@@ -244,7 +244,7 @@ private struct QuickChainRow: View {
                 ForEach(Array(channel.rack.quickLoaded.enumerated()), id: \.element.instanceID) { k, s in
                     if audioSlots.indices.contains(k) { audioCard(s, position: k, slot: audioSlots[k]) }
                 }
-                if !channel.rack.quickIsFull { QuickAddTile(title: "Audio FX", kind: .audioEffect, channelID: id) }
+                QuickAddTile(title: "Audio FX", kind: .audioEffect, channelID: id)
                 if showMastering {
                     Button { session.openMastering() } label: {
                         VStack(spacing: 8) {
@@ -297,7 +297,7 @@ private struct QuickChainRow: View {
                       pasteKind: .midiEffect,
                       channelID: id,
                       grip: grip(.midiFX, at: k, box: midiReorder) { to in session.copyMidiEffect(from: id, at: i, toTrack: to) },
-                      addBefore: channel.midiRack.isFull ? nil : k,
+                      addBefore: k,
                       recordsHere: m.instanceID == recordPoint)
             // Record MIDI to Track Here: Logic's ▼ ▲ in the gap after the card (it moves with it).
             if m.instanceID == recordPoint { MidiRecordPointMarker(height: 104) }
@@ -319,7 +319,7 @@ private struct QuickChainRow: View {
                          pasteKind: .audioEffect,
                          channelID: id,
                          grip: grip(.audioFX, at: k, box: audioReorder) { to in session.copyAudioEffect(from: id, at: i, toTrack: to) },
-                         addBefore: channel.rack.quickIsFull ? nil : k)
+                         addBefore: k)
             .trackReorderRow(s.instanceID, axis: .horizontal, box: audioReorder)
             .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
     }

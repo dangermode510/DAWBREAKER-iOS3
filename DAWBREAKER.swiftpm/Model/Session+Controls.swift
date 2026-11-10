@@ -103,7 +103,7 @@ extension Session {
     }
 
     func setSend(_ channelID: UUID, index: Int, level: Double) {
-        guard index >= 0 && index < ChannelNode.maxSends, project.track(channelID)?.canHostPlugins != false else { return }
+        guard index >= 0 && index < project.buses.count, project.track(channelID)?.canHostPlugins != false else { return }
         learnTouched(.send(index), channel: channelID)
         let v = min(max(level, 0), 1)
         let wasOff = (project.track(channelID)?.sendLevels.count ?? 0) <= index || (project.track(channelID)?.sendLevels[index] ?? 0) <= 0
@@ -114,17 +114,17 @@ extension Session {
             while t.sendLevels.count <= index { t.sendLevels.append(0) }
             t.sendLevels[index] = v
         }
-        // A send turned on while plug-in delay compensation is working, or on an aux (the auxes'
-        // render order follows their sends): rebuild once, so the new path is delayed to match
-        // (Model/DelayCompensation.swift) and the receiving aux renders after this one.
-        if wasOff && v > 0 && (engine.compensationFrames > 0 || project.buses.contains { $0.id == channelID }) { engine.apply(project) }
+        // A send turned on: rebuild once, so the engine visits it (only sends that sound are
+        // visited), the new path is delayed to match (Model/DelayCompensation.swift) and, from an
+        // aux, the receiving aux renders after this one.
+        if wasOff && v > 0 { engine.apply(project) }
         let l = live(channelID)
         while l.sends.count <= index { l.sends.append(0) }
         l.sends[index] = v
         showReadout(channelID, "Send \(index + 1)" + (project.buses.indices.contains(index) ? " → \(project.buses[index].name)" : ""),
                     PanReadout.decibels(v <= 0.0001 ? -120 : 20 * log10(v)))
         latch(channelID, .send(index), v)
-        if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelSend(node, index: index, level: v)) }
+        if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelSend(node.latestBank, index: index, level: v)) }
     }
 
     // MARK: Automation

@@ -232,7 +232,7 @@ struct ConsoleStripView: View, Equatable {
             .modifier(ConsoleOffDim(live: param(ChannelConsole.offID)))
             // AUX 1 / AUX 2 (a Summing Stack's main sends like a track)
             if state.hasSends {
-                ForEach(0..<2, id: \.self) { (i: Int) in auxRow(i) }
+                ForEach(0..<MixerSend.rows, id: \.self) { (i: Int) in auxRow(i) }
             }
             Watching(live) {
                 HStack(spacing: 2) {
@@ -287,22 +287,29 @@ struct ConsoleStripView: View, Equatable {
         session.setParameter(instance: id, "desk.comp.thresh", value: -v * 40)
     }
 
-    /// One AUX send row (knob, mode ring or dash).
-    private func auxRow(_ i: Int) -> some View {
-        Watching(live) {
-            let level: Double = live.sends.count > i ? live.sends[i] : 0
-            HStack(spacing: 2) {
-                Text("AUX \(i + 1)").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
-                ColorKnob(value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 }, set: { session.setSend(id, index: i, level: $0) }),
-                          color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Aux \(i + 1)") }, defaultValue: 0,
-                          name: "Aux \(i + 1)")
-                if state.sendExists(i) {
+    /// One send slot row: the aux it feeds (any aux), its knob and mode ring; an empty slot
+    /// offers the auxes to send to.
+    @ViewBuilder private func auxRow(_ i: Int) -> some View {
+        if let send = state.send(i) {
+            let b = send.bus
+            Watching(live) {
+                let level: Double = live.sends.count > b ? live.sends[b] : 0
+                HStack(spacing: 2) {
+                    Text("BUS \(b + 1)").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving)
+                        .lineLimit(1).minimumScaleFactor(0.6).frame(width: 26, alignment: .leading)
+                    ColorKnob(value: Binding(get: { live.sends.count > b ? live.sends[b] : 0 }, set: { session.setSend(id, index: b, level: $0) }),
+                              color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") }, defaultValue: 0,
+                              name: "Send to Bus \(b + 1)")
                     // The send's mode ring (tap: Post Pan · Post Fader · Pre Fader).
-                    SendModeButton(channelID: id, bus: i, mode: state.sendMode(i), size: 10, hit: 20, dim: level <= 0)
-                } else {
-                    Text("—").font(.system(size: 6)).foregroundStyle(Analog.engraving)
+                    SendModeButton(channelID: id, bus: b, mode: send.mode, size: 10, hit: 20, dim: level <= 0)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+            }
+        } else {
+            SendAssignMenu(channelID: id) {
+                Text("+ SEND").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving)
+                    .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                    .contentShape(Rectangle())
             }
         }
     }

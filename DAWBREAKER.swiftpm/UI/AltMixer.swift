@@ -288,7 +288,7 @@ private struct AltStrip: View, Equatable {
             Menu {
                 Button { session.openRack(id) } label: { Label("Efx Rack (\(state.rackCount)/\(Rack.slotCount))", systemImage: "dial.medium") }
                 if state.supportsInstrument {
-                    Button { session.showMidiFX(id) } label: { Label("MIDI FX (\(state.midiCount)/\(MidiRack.slotCount))", systemImage: "arrow.triangle.branch") }
+                    Button { session.showMidiFX(id) } label: { Label("MIDI FX (\(state.midiCount))", systemImage: "arrow.triangle.branch") }
                 }
             } label: {
                 AltKeyFace(lit: state.rackOpen, width: 144, height: 36) {
@@ -299,11 +299,11 @@ private struct AltStrip: View, Equatable {
         }
     }
 
-    /// S1 / S2: the first two aux sends (all eight are in Plug-ins › Sends).
+    /// The first two send slots, each to any aux (every send is in Quick Track and Plug-ins › Sends).
     @ViewBuilder private var sends: some View {
         if state.hasSends {
             VStack(spacing: 6) {
-                ForEach(0..<2, id: \.self) { (i: Int) in sendRow(i) }
+                ForEach(0..<MixerSend.rows, id: \.self) { (i: Int) in sendRow(i) }
             }
         } else {
             // No sends (the master, a Folder Stack's main): the same space, so every strip lines up.
@@ -311,28 +311,37 @@ private struct AltStrip: View, Equatable {
         }
     }
 
-    private func sendRow(_ i: Int) -> some View {
-        let exists = state.sendExists(i)
-        return Watching(live) {
-            let level: Double = live.sends.count > i ? live.sends[i] : 0
-            HStack(spacing: 8) {
-                Text("S\(i + 1)").font(.system(size: 15, weight: .medium)).foregroundStyle(paletteWatch.textPrimary).frame(width: 26, alignment: .leading)
-                AltHSlider(value: level,
-                           onChange: { session.setSend(id, index: i, level: $0) },
-                           name: "Send \(i + 1)",
-                           onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send \(i + 1)") })
-                    .disabled(!exists)
-                    .opacity(exists ? 1 : 0.4)
-                // The send's mode ring: green Post Pan, blue Post Fader, blue with a line Pre
-                // Fader. Tap it for the mode menu.
-                if exists {
-                    SendModeButton(channelID: id, bus: i, mode: state.sendMode(i), size: 14, hit: 26, dim: level <= 0)
-                } else {
-                    Color.clear.frame(width: 26, height: 26)
+    /// One send slot row: the aux it feeds (any aux), its slider and mode ring; an empty slot
+    /// offers the auxes to send to.
+    @ViewBuilder private func sendRow(_ i: Int) -> some View {
+        if let send = state.send(i) {
+            let b = send.bus
+            Watching(live) {
+                let level: Double = live.sends.count > b ? live.sends[b] : 0
+                HStack(spacing: 8) {
+                    Text("B\(b + 1)").font(.system(size: 15, weight: .medium)).foregroundStyle(paletteWatch.textPrimary)
+                        .lineLimit(1).minimumScaleFactor(0.6).frame(width: 26, alignment: .leading)
+                    AltHSlider(value: level,
+                               onChange: { session.setSend(id, index: b, level: $0) },
+                               name: "Send to Bus \(b + 1)",
+                               onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") })
+                    // The send's mode ring: green Post Pan, blue Post Fader, blue with a line Pre
+                    // Fader. Tap it for the mode menu.
+                    SendModeButton(channelID: id, bus: b, mode: send.mode, size: 14, hit: 26, dim: level <= 0)
                 }
             }
+        } else {
+            SendAssignMenu(channelID: id) {
+                HStack(spacing: 8) {
+                    Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
+                    Text("Send").font(.system(size: 15, weight: .medium))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(paletteWatch.textSecondary)
+                .frame(height: 26)
+                .contentShape(Rectangle())
+            }
         }
-        .accessibilityHint(exists ? "" : "Add an aux return to use this send")
     }
 
     private func key(_ t: String, on: Bool, color: Color, name: String, action: @escaping () -> Void) -> some View {

@@ -14,17 +14,17 @@ import Foundation
 enum MixerSelfTest {
     /// A plain strip for the checks (and for tools/mixer/check.sh's timing).
     static func strip(_ name: String, kind: TrackKind = .audio, stack: TrackStackKind? = nil,
-                      audioFX: Int = 0, midiFX: Int = 0, busCount: Int = 2) -> MixerStripState {
+                      audioFX: Int = 0, midiFX: Int = 0, sends: [Int] = [3]) -> MixerStripState {
         let slot = { (n: Int) in (0..<n).map { PluginSlotItem(id: UUID(), name: "FX \($0)", bypassed: false) } }
         return MixerStripState(
             id: UUID(), kind: kind, name: name, color: .blue, icon: "waveform",
             stackKind: stack, stackCollapsed: false, stackTrackCount: stack == nil ? 0 : 2,
             busIndex: kind == .bus && stack == nil ? 0 : nil, returnPlugin: nil,
-            busCount: busCount, sendModes: Array(repeating: .postPan, count: busCount),
+            sends: sends.map { MixerSend(bus: $0, mode: .postPan) },
             automationMode: .read, mute: false, solo: false, armed: false, testSignalOn: false,
             monitorKey: .off, monitorHold: nil, rackCount: 0, midiCount: midiFX,
             midiFX: slot(midiFX), instrument: nil, audioFX: slot(audioFX),
-            midiFull: false, audioFull: false, selected: false, rackOpen: false, clip: nil)
+            selected: false, rackOpen: false, clip: nil)
     }
 
     static func run(_ check: (Bool, String) -> Void) {
@@ -63,7 +63,7 @@ enum MixerSelfTest {
         check(sum.hasSends && !sum.hasClipTile && !sum.hasRecordKey, "R MIXER: a Summing Stack's main has sends but no clip tile or R key")
         check(!sub.canHostPlugins && !sub.hasSends, "R MIXER: a Folder Stack's main hosts no plug-ins and has no sends")
         check(ret.hasSends && ret.isReturn && !sum.isReturn && !ret.hasClipTile, "R MIXER: an aux return has sends (an aux can feed another) but no clip tile")
-        check(a.sendMode(9) == .postPan && a.sendExists(1) && !a.sendExists(2), "R MIXER: sends past the returns default to Post Pan and do not exist")
+        check(a.send(0)?.bus == 3 && a.send(1) == nil, "R MIXER: a strip's send row shows the aux its send slot feeds (any aux), an empty row none")
 
         // Which strips are on screen.
         check(MixerViewport.visible(minX: 0, width: 500, lead: 6, pitch: 100, count: 50) == 0...6,

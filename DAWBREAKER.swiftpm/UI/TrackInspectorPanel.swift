@@ -274,7 +274,7 @@ struct TrackInspectorPanel: View {
                     // Commit Through This Effect: rendered up to and including that Audio FX.
                     if !track.rack.quickLoaded.isEmpty || !track.rack.efxLoaded.isEmpty {
                         Divider()
-                        ForEach(Rack.processingOrder.compactMap { track.rack.slots[$0] }, id: \.instanceID) { slot in
+                        ForEach(track.rack.processingOrder.compactMap { track.rack.slots[$0] }, id: \.instanceID) { slot in
                             Button { session.setFreezeThrough(track.id, instance: slot.instanceID) } label: {
                                 MenuCheckedRowLabel(checked: track.freezeThrough == slot.instanceID && through) { Text("Through \(slot.displayName)") }
                             }

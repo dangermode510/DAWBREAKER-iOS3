@@ -246,27 +246,29 @@ struct TestSignal: Codable, Equatable {
     var levelDecibels: Double = -18
 }
 
-// MARK: - The eight-slot rack
+// MARK: - The rack: eight Efx Rack bays, then as many Audio FX as the channel needs
 
 struct Rack: Codable, Equatable {
     // Two zones in one array, so every lookup by instance (parameters, presets, automation,
     // plug-in state) finds a module wherever it sits:
     //   0..<8   the Efx Rack: plug-ins with a 500-series face only (the Danger Audio modules,
-    //           Console E's and Red Clip's 500-series panels)
-    //   8..<16  Quick Track Audio FX: regular audio plug-ins (AUv3 effects, any stock plug-in
-    //           without a 500-series face), picked from the Quick Track area
-    // The SOUND runs Quick Track Audio FX first, then the Efx Rack (engine: `processingOrder`).
+    //           Console E's and Red Clip's 500-series panels). Eight bays: the one fixed limit.
+    //   8...    Audio FX: regular audio plug-ins (AUv3 effects, any stock plug-in without a
+    //           500-series face). No limit: a new slot is added whenever they are all taken.
+    // The SOUND runs the Audio FX first, then the Efx Rack (engine: `processingOrder`).
     static let slotCount = 8                       // Efx Rack bays (what RACK n/8 counts)
+    /// Audio FX slots a new channel starts with (more are added as they fill).
     static let quickCount = 8
     static let totalSlots = slotCount + quickCount
     static let efxRange = 0..<slotCount
-    static let quickRange = slotCount..<totalSlots
+    /// The Audio FX zone of a rack with `count` slots: everything after the bays.
+    static func quickRange(count: Int) -> Range<Int> { slotCount..<max(slotCount, count) }
+    var quickRange: Range<Int> { Rack.quickRange(count: slots.count) }
     /// Slot indices in the order the audio passes through them.
-    static let processingOrder: [Int] = Array(quickRange) + Array(efxRange)
+    var processingOrder: [Int] { Array(quickRange) + Array(Rack.efxRange) }
 
-    enum Zone { case quick, efx
-        var range: Range<Int> { self == .quick ? Rack.quickRange : Rack.efxRange }
-    }
+    enum Zone { case quick, efx }
+    func range(_ zone: Zone) -> Range<Int> { zone == .quick ? quickRange : Rack.efxRange }
     /// Where a plug-in lives: 500-series faces in the Efx Rack, every other audio plug-in in
     /// Quick Track Audio FX.
     static func zone(for source: PluginSource) -> Zone { isSeries500(source) ? .efx : .quick }
@@ -284,7 +286,7 @@ struct Rack: Codable, Equatable {
     }
     static func zone(ofIndex i: Int) -> Zone { i >= slotCount ? .quick : .efx }
 
-    /// Exactly sixteen positions, nil = empty. Never resized.
+    /// Eight bays, then the Audio FX (at least eight positions, nil = empty; grows as they fill).
     var slots: [RackSlot?] = Array(repeating: nil, count: Rack.totalSlots)
     var chainBypassed = false
     var chainPresetName: String = "DEFAULT"
@@ -296,9 +298,13 @@ struct Rack: Codable, Equatable {
     /// Every loaded module, both zones (automation targets, live values).
     var loaded: [RackSlot] { slots.compactMap { $0 } }
     var efxLoaded: [RackSlot] { Rack.efxRange.compactMap { slots.indices.contains($0) ? slots[$0] : nil } }
-    var quickLoaded: [RackSlot] { Rack.quickRange.compactMap { slots.indices.contains($0) ? slots[$0] : nil } }
-    var quickIsFull: Bool { quickLoaded.count >= Rack.quickCount }
-    func firstEmptyIndex(in zone: Zone) -> Int? { zone.range.first { slots.indices.contains($0) && slots[$0] == nil } }
+    var quickLoaded: [RackSlot] { quickRange.compactMap { slots[$0] } }
+    func firstEmptyIndex(in zone: Zone) -> Int? { range(zone).first { slots.indices.contains($0) && slots[$0] == nil } }
+    /// The Audio FX zone always has an empty slot to load into: one is added when all are taken.
+    mutating func makeQuickRoom() {
+        while slots.count < Rack.totalSlots { slots.append(nil) }
+        if firstEmptyIndex(in: .quick) == nil { slots.append(nil) }
+    }
 
     /// An older eight-slot rack (everything in one row): 500-series modules keep their bay,
     /// AUv3 effects (anything without a 500-series face) move to Quick Track Audio FX in order.
@@ -314,13 +320,16 @@ struct Rack: Codable, Equatable {
     }
 
     /// A slot saved in the other zone (a plug-in without a 500-series face in a bay) moves to
-    /// the first empty position of its own zone, keeping its state. With no room it stays put
-    /// (it still plays) rather than being thrown away.
+    /// the first empty position of its own zone, keeping its state (the Audio FX zone grows to
+    /// take it). With no bay free a 500-series module stays put (it still plays) rather than
+    /// being thrown away.
     static func rehomed(_ slots: [RackSlot?]) -> [RackSlot?] {
         var out = slots
         for i in out.indices {
             guard let s = out[i], zone(ofIndex: i) != zone(for: s.source) else { continue }
-            if let j = zone(for: s.source).range.first(where: { out.indices.contains($0) && out[$0] == nil }) {
+            let quick = zone(for: s.source) == .quick
+            if quick, !quickRange(count: out.count).contains(where: { out[$0] == nil }) { out.append(nil) }
+            if let j = (quick ? quickRange(count: out.count) : efxRange).first(where: { out[$0] == nil }) {
                 out[j] = s
                 out[i] = nil
             }
@@ -371,12 +380,14 @@ struct Rack: Codable, Equatable {
         return false
     }
 
-    /// Put the effect in the first empty slot; throws `.full` at eight.
+    /// Put the effect in the first empty slot. Audio FX always find one (the zone grows); the
+    /// Efx Rack throws `.full` at eight.
     /// Red Clip goes to the end of the chain instead, and anything added after it is placed
     /// in front of it, so the clipper stays last. (Dragging a module by hand still wins.)
     @discardableResult
     mutating func add(_ source: PluginSource) throws -> RackSlot {
         let zone = Rack.zone(for: source)
+        if zone == .quick { makeQuickRoom() }
         guard let i = firstEmptyIndex(in: zone) else { throw RackError.full }
         if zone == .quick { return try load(source, into: i) }
         if Rack.isLastInChain(source) {
@@ -423,9 +434,9 @@ struct Rack: Codable, Equatable {
         return nil
     }
 
-    /// A rack is valid when it has exactly eight positions and no instance ID repeats.
+    /// A rack is valid when it has at least its sixteen first positions and no instance ID repeats.
     var isValid: Bool {
-        guard slots.count == Rack.totalSlots else { return false }
+        guard slots.count >= Rack.totalSlots else { return false }
         let ids = loaded.map(\.instanceID)
         return Set(ids).count == ids.count
     }

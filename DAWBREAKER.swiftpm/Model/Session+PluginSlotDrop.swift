@@ -13,13 +13,13 @@ import Foundation
 extension Track {
     /// A fresh instance of `payload` (an Audio FX for Audio FX, a MIDI FX for MIDI FX) at chain
     /// position `position` (nil = after the last) of its section. False when the section is
-    /// full, the kinds don't match, or it is a 500-series module (those live in the Efx Rack).
+    /// the kinds don't match, or it is a 500-series module (those live in the Efx Rack).
     mutating func insertEffect(_ payload: FXClipboard, at position: Int?) -> Bool {
         switch payload {
         case .audio(var slot):
             guard canHostPlugins, Rack.zone(for: slot.source) == .quick else { return false }
             slot.instanceID = UUID()
-            guard let out = PluginChainOrder.inserted(rack.slots, range: Rack.quickRange, item: slot, at: position ?? Int.max) else { return false }
+            guard let out = PluginChainOrder.inserted(rack.slots, range: rack.quickRange, item: slot, at: position ?? Int.max) else { return false }
             rack.slots = out
             return true
         case .midi(var slot):
@@ -37,7 +37,7 @@ extension Track {
     mutating func removeEffect(_ section: PluginSlotDrop.Section, at position: Int) -> Bool {
         switch section {
         case .audioFX:
-            guard let r = PluginChainOrder.removed(rack.slots, range: Rack.quickRange, at: position) else { return false }
+            guard let r = PluginChainOrder.removed(rack.slots, range: rack.quickRange, at: position) else { return false }
             rack.slots = r.slots
         case .midiFX:
             guard let r = PluginChainOrder.removed(midiRack.slots, range: 0..<midiRack.slots.count, at: position) else { return false }
@@ -54,12 +54,9 @@ extension Track {
         }
     }
 
-    /// How many slots `section` holds, and what a slot held over it is told.
-    func slotDropVerdict(_ section: PluginSlotDrop.Section, sameTrack: Bool, copy: Bool) -> PluginSlotDrop.Verdict {
-        PluginSlotDrop.verdict(section: section, sameTrack: sameTrack, copy: copy, takesPlugins: canHostPlugins,
-                               takesMidi: supportsInstrument,
-                               loaded: section == .audioFX ? rack.quickLoaded.count : midiRack.loadedCount,
-                               capacity: section == .audioFX ? Rack.quickCount : MidiRack.slotCount)
+    /// What a slot held over `section` is told (no limit on Audio FX or MIDI FX).
+    func slotDropVerdict(_ section: PluginSlotDrop.Section) -> PluginSlotDrop.Verdict {
+        PluginSlotDrop.verdict(section: section, takesPlugins: canHostPlugins, takesMidi: supportsInstrument)
     }
 
     /// The section and chain position of the loaded plug-in `instanceID`, if this track has it.
@@ -83,7 +80,7 @@ extension Session {
             else { moveAudioFX(channelID: from, from: position, to: to) }
             return true
         }
-        if case .refuses(let why) = dest.slotDropVerdict(section, sameTrack: same, copy: copy) {
+        if case .refuses(let why) = dest.slotDropVerdict(section) {
             flash("\(dest.name.uppercased()): \(why)")
             return false
         }
@@ -136,7 +133,7 @@ extension Session {
         guard let id = selectedChannelID, let dest = project.track(id) else { flash("PICK A TRACK TO PASTE ONTO"); return false }
         if case .audio(let s) = payload, Rack.zone(for: s.source) == .efx { return pasteAudioEffect(channelID: id, at: nil) }
         let section: PluginSlotDrop.Section = payload.kind == .midiEffect ? .midiFX : .audioFX
-        if case .refuses(let why) = dest.slotDropVerdict(section, sameTrack: false, copy: true) {
+        if case .refuses(let why) = dest.slotDropVerdict(section) {
             flash("\(dest.name.uppercased()): \(why)"); return false
         }
         let after = focusedPluginSlot.flatMap { $0.track == id && $0.section == section ? $0.position + 1 : nil }

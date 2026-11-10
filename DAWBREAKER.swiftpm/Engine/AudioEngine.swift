@@ -1153,13 +1153,16 @@ final class AudioEngine {
         let offTracks = project.offTrackIDs
         // Solo (Logic's): the soloed channels and everything on their paths.
         let soloed = project.soloedChannels()
+        // Auxes have no limit: every channel's send bank holds one send per aux.
+        let auxCount = project.buses.count
 
         func node(for track: Track) -> ChannelEntry {
             // A node the audio thread is already using is only changed through the mailbox
             // (delivered between blocks). A brand-new node is not visible to the audio thread
             // yet, so it can be set directly.
             let existingNode = old?.channel(track.id)
-            let n = existingNode ?? ChannelNode(id: track.id, kind: track.kind, maximumFrames: maxFrames)
+            let n = existingNode ?? ChannelNode(id: track.id, kind: track.kind, maximumFrames: maxFrames,
+                                                sends: max(SendBank.minimumCapacity, auxCount))
             let isNew = existingNode == nil
             if isNew { n.configureSmoothing(sampleRate: sampleRate) }
             // Only load plug-ins needed for project playback: a deferred track keeps its plug-ins
@@ -1172,15 +1175,16 @@ final class AudioEngine {
             // Track stacks: a muted main mutes what is inside it (Model/TrackStacks.swift); a solo
             // keeps its whole path sounding (Project.soloedChannels).
             let muteSolo = (mute: project.stackMuteSolo(track).mute || off, solo: soloed.contains(track.id) && !off)
-            let sends = (0..<ChannelNode.maxSends).map { track.sendLevels.count > $0 ? track.sendLevels[$0] : 0 }
-            let modes = (0..<ChannelNode.maxSends).map { track.sendMode($0) }
+            let sends = (0..<auxCount).map { track.sendLevels.count > $0 ? track.sendLevels[$0] : 0 }
+            let modes = (0..<auxCount).map { track.sendMode($0) }
+            let bank = n.sendBank(forAuxes: auxCount, sampleRate: sampleRate)
             if isNew {
                 n.trim.set(Gain.linear(fromDecibels: track.inputTrimDecibels))
                 n.fader.set(Gain.linear(fromDecibels: track.faderDecibels))
                 n.pan.set(track.pan)
                 n.stereoPan = track.panMode == .stereoPan
                 n.stereoWidth.set(track.stereoWidth)
-                for i in 0..<ChannelNode.maxSends { n.sends[i].set(sends[i]); n.sendMode[i] = modes[i] }
+                for i in 0..<auxCount { bank.levels[i].set(sends[i]); bank.modes[i] = modes[i] }
                 n.mute = muteSolo.mute
                 n.solo = muteSolo.solo
                 if let tone = track.testSignal {
@@ -1196,8 +1200,8 @@ final class AudioEngine {
                 if a.stereoPan != (track.panMode == .stereoPan) || a.stereoWidth != track.stereoWidth {
                     post(.channelPanMode(n, stereo: track.panMode == .stereoPan, width: track.stereoWidth))
                 }
-                for i in 0..<ChannelNode.maxSends where a.sends[i] != sends[i] { post(.channelSend(n, index: i, level: sends[i])) }
-                for i in 0..<ChannelNode.maxSends where a.sendModes[i] != modes[i] { post(.channelSendMode(n, index: i, mode: modes[i])) }
+                for i in 0..<auxCount where (i < a.sends.count ? a.sends[i] : 0) != sends[i] { post(.channelSend(bank, index: i, level: sends[i])) }
+                for i in 0..<auxCount where (i < a.sendModes.count ? a.sendModes[i] : .postPan) != modes[i] { post(.channelSendMode(bank, index: i, mode: modes[i])) }
                 if a.mute != muteSolo.mute { post(.channelMute(n, muteSolo.mute)) }
                 if a.solo != muteSolo.solo { post(.channelSolo(n, muteSolo.solo)) }
                 if a.testSignal != track.testSignal {
@@ -1239,11 +1243,12 @@ final class AudioEngine {
             }
             n.appliedArticulationKey = articulationKey
 
-            // Quick Track Audio FX first, then the Efx Rack (Rack.processingOrder).
-            var newSlots: [SlotNode?] = Array(repeating: nil, count: Rack.totalSlots)
+            // The Audio FX first (any number), then the Efx Rack (Rack.processingOrder).
+            let order = track.rack.processingOrder
+            var newSlots: [SlotNode?] = Array(repeating: nil, count: order.count)
             var keyFeeds: [SidechainFeed?] = []
-            for (i, rackIndex) in Rack.processingOrder.enumerated() where !deferred {
-                guard track.rack.slots.indices.contains(rackIndex), let slot = track.rack.slots[rackIndex] else { continue }
+            for (i, rackIndex) in order.enumerated() where !deferred {
+                guard let slot = track.rack.slots[rackIndex] else { continue }
                 liveInstances.insert(slot.instanceID)
                 let effectiveBypass = slot.bypassed || track.rack.chainBypassed
                 let wantedType = AudioEngine.processorTypeID(for: slot.source)
@@ -1329,7 +1334,7 @@ final class AudioEngine {
                         feed = SidechainFeed(receiver: receiver, tap: inputKeyTap, sourceIndex: -1, inputSide: input.rawValue)
                     }
                     if let feed {
-                        if keyFeeds.isEmpty { keyFeeds = Array(repeating: nil, count: Rack.totalSlots) }
+                        if keyFeeds.isEmpty { keyFeeds = Array(repeating: nil, count: order.count) }
                         keyFeeds[i] = feed
                     }
                 }
@@ -1339,7 +1344,7 @@ final class AudioEngine {
             var midiStages: [MidiStage] = []
             // Record MIDI to Track Here: the stages up to and including the marked slot.
             var midiRecordStages = 0
-            for m in track.midiRack.slots.prefix(MidiRack.slotCount) where !deferred {
+            for m in track.midiRack.slots where !deferred {
                 guard let m else { continue }
                 if let component = m.source.auv3Component {
                     liveInstances.insert(m.instanceID)
@@ -1574,12 +1579,19 @@ final class AudioEngine {
         let nt = tracks.count
         let channelEntries = tracks + buses
         func rackLatency(_ e: ChannelEntry) -> Int { e.slots.reduce(0) { $0 + ($1.map { max(0, $0.processor.latencySamples) } ?? 0) } }
-        let sendSlots = min(project.buses.count, ChannelNode.maxSends)
+        let sendSlots = project.buses.count
         let allChannels = project.tracks + project.buses
+        // The sends that sound (turned up or automated): the only ones the audio thread visits,
+        // so a project with many auxes costs nothing for the sends that are off.
         let usedSends = allChannels.map { c -> [Int] in
             (0..<sendSlots).filter { k in
                 (k < c.sendLevels.count && c.sendLevels[k] > 0) || c.automation.contains { $0.target == .send(k) && !$0.points.isEmpty }
             }
+        }
+        for c in channelEntries.indices {
+            let bank = channelEntries[c].node.latestBank
+            if c < nt { tracks[c].sendBank = bank; tracks[c].sendBuses = usedSends[c] }
+            else { buses[c - nt].sendBank = bank; buses[c - nt].sendBuses = usedSends[c] }
         }
         let monitoredSet = Set(monitoredIndices)
         let live = allChannels.indices.map { i in i < nt && (monitoredSet.contains(i) || (allChannels[i].kind == .midi && allChannels[i].recordArmed)) }
@@ -1715,9 +1727,10 @@ final class AudioEngine {
         case channelPan(ChannelNode, value: Double)
         /// Pan Options: Stereo Pan (true) or Balance, and Stereo Pan's spread.
         case channelPanMode(ChannelNode, stereo: Bool, width: Double)
-        case channelSend(ChannelNode, index: Int, level: Double)
-        /// Where send `index` taps the channel (Post Pan / Post Fader / Pre Fader).
-        case channelSendMode(ChannelNode, index: Int, mode: SendMode)
+        /// A send's level / where it taps the channel (Post Pan / Post Fader / Pre Fader), into the
+        /// channel's newest send bank (`ChannelNode.latestBank`), so a bank on its way keeps it.
+        case channelSend(SendBank, index: Int, level: Double)
+        case channelSendMode(SendBank, index: Int, mode: SendMode)
         case console(ChannelNode, id: ParameterID, value: Double, active: Bool)
         case channelE(ChannelNode, active: Bool)
         case channelMute(ChannelNode, Bool)
@@ -1816,15 +1829,15 @@ final class AudioEngine {
         case let .channelPanMode(c, stereo, width):
             c.stereoPan = stereo
             c.stereoWidth.set(width)
-        case let .channelSend(c, index, level):
-            if index >= 0 && index < ChannelNode.maxSends { c.sends[index].set(level) }
+        case let .channelSend(b, index, level):
+            if index >= 0 && index < b.capacity { b.levels[index].set(level) }
         case let .console(c, id, value, active):
             c.console.setParameter(id, value: value)
             c.consoleActive = active
         case let .channelE(c, active):
             c.channelEActive = active
-        case let .channelSendMode(c, index, mode):
-            if index >= 0 && index < ChannelNode.maxSends { c.sendMode[index] = mode }
+        case let .channelSendMode(b, index, mode):
+            if index >= 0 && index < b.capacity { b.modes[index] = mode }
         case let .channelMute(c, on):
             c.mute = on
         case let .channelSolo(c, on):

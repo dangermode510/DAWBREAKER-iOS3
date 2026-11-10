@@ -28,7 +28,7 @@ and stacks it feeds, the master) while monitoring is heard. Model/InputMonitorin
 ## Per track (the channel strip, Logic's order; 2026-11-06)
 
 ```
-source -> INPUT TRIM -> AUDIO FX inserts (Quick Track Audio FX 1..8, then Efx Rack 1..8)
+source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number, then Efx Rack 1..8)
             |
             +--> PRE FADER sends   (blue ring with a line: no fader, no pan)
             |
@@ -69,7 +69,7 @@ While any channel is soloed, a channel sounds only when it is on a soloed path:
   the channels playing into it).
 Everything else is silenced, sends included. `Project.soloedChannels()`.
 
-## Auxes (up to eight)
+## Auxes (any number)
 
 ```
 sends + outputs routed in  ->  RACK (8 slots)  ->  the same strip as a track:
@@ -79,6 +79,13 @@ sends + outputs routed in  ->  RACK (8 slots)  ->  the same strip as a track:
 
 An aux can send to another aux (a reverb into a delay). It never sends to itself or back into
 an aux that feeds it; the receiving aux always renders after the sending one.
+
+There is no limit on auxes, sends, Audio FX or MIDI FX. Only the Efx Rack (500-series) has
+eight bays. Every send slot can feed any aux. Each channel keeps one send per aux in a
+`SendBank` the audio thread never resizes: when the project outgrows it the main thread makes
+a bigger one, the next snapshot carries it, and the node keeps every old bank so none is freed
+on the audio thread. The audio thread visits only the sends that are turned up or automated
+(`ChannelEntry.sendBuses`), so a hundred auxes cost nothing for the sends that are off.
 
 ## Summing
 

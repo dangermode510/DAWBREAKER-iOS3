@@ -53,7 +53,8 @@ import Foundation
         check(s.project.immersive.enabled, "R IMMERSIVE: redo must turn Immersive Mix back on")
 
         // A track feeding an aux is mixed there and placed with it.
-        if let index = s.addSendBus(name: "IMM AUX"), index < s.project.buses.count {
+        let index = s.addSendBus(name: "IMM AUX")
+        do {
             let aux = s.project.buses[index].id
             s.edit("Route to aux") { p in p.update(b) { $0.output = .bus(aux) } }
             check(!s.project.isImmersivePlaced(b), "R IMMERSIVE: a track that feeds an aux must not be placed itself")

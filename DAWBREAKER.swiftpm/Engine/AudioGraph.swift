@@ -238,8 +238,9 @@ final class ChannelNode {
         var pan = 0.0
         var stereoPan = false
         var stereoWidth = 1.0
-        var sends = [Double](repeating: 0, count: ChannelNode.maxSends)
-        var sendModes = [SendMode](repeating: .postPan, count: ChannelNode.maxSends)
+        /// Per aux (index = aux), as long as the project's aux list.
+        var sends: [Double] = []
+        var sendModes: [SendMode] = []
         var mute = false
         var solo = false
         var testSignal: TestSignal? = nil
@@ -253,13 +254,20 @@ final class ChannelNode {
     /// Pan, which places the left input at pan − width and the right at pan + width.
     var stereoPan = false
     var stereoWidth = SmoothedValue(1)
-    /// Aux sends, one per send bus (fixed capacity so the audio thread never resizes).
-    static let maxSends = 8
-    var sends = [SmoothedValue](repeating: SmoothedValue(0), count: ChannelNode.maxSends)
-    /// Where each send taps the channel (Logic's send modes): Post Pan (after the inserts,
+    /// Aux sends, one per aux (no limit on auxes): level `sends[k]` and mode `sendMode[k]` into
+    /// aux k. Where each send taps the channel (Logic's send modes): Post Pan (after the inserts,
     /// fader and pan), Post Fader (after the inserts and fader, before pan) or Pre Fader
     /// (straight after the inserts). Every mode is after the Audio FX inserts.
-    var sendMode = [SendMode](repeating: .postPan, count: ChannelNode.maxSends)
+    /// The bank never resizes on the audio thread: a project with more auxes than it holds gets
+    /// a bigger one from the main thread (`grow`), which the snapshot hands over (`adopt`).
+    private(set) var bank: SendBank
+    /// Main thread only: every bank this node has had, newest last. Keeping them here means a
+    /// bank the audio thread lets go of is never freed on the audio thread.
+    private(set) var banks: [SendBank]
+    var sends: UnsafeMutablePointer<SmoothedValue> { bank.levels }
+    var sendMode: UnsafeMutablePointer<SendMode> { bank.modes }
+    /// The sends the audio thread can use (the bank's size).
+    var sendCapacity: Int { bank.capacity }
     /// Post-Fader sends: the post-insert signal saved just before the fader (`keepFaderTap`),
     /// and the fader × mute/solo gain the block used on it (`tapGain`, or `tapGainRamp` sample
     /// by sample while the fader moves). Audio thread scratch, sized once here.
@@ -342,9 +350,11 @@ final class ChannelNode {
     /// Main thread only: the console values last sent to this node.
     var appliedConsole = ParameterValues()
 
-    init(id: UUID, kind: TrackKind, maximumFrames: Int) {
+    init(id: UUID, kind: TrackKind, maximumFrames: Int, sends: Int = SendBank.minimumCapacity) {
         self.id = id
         self.kind = kind
+        bank = SendBank(capacity: sends)
+        banks = [bank]
         left = SampleBuffer(capacity: maximumFrames)
         right = SampleBuffer(capacity: maximumFrames)
         tapLeft = SampleBuffer(capacity: maximumFrames)
@@ -357,6 +367,26 @@ final class ChannelNode {
     }
 
     deinit { midiOut.deallocate() }
+
+    /// Main thread: the bank for a project with `count` auxes. When the newest one is too small a
+    /// bigger one is made (at least double, so this is rare), starting at the values last sent
+    /// (`applied`), and kept in `banks`. The snapshot carries it to the audio thread (`adopt`).
+    func sendBank(forAuxes count: Int, sampleRate: Double) -> SendBank {
+        let latest = latestBank
+        guard latest.capacity < count else { return latest }
+        let b = SendBank(capacity: max(count, latest.capacity * 2))
+        b.configure(sampleRate: sampleRate)
+        for k in 0..<min(count, applied.sends.count) { b.levels[k].set(applied.sends[k]); b.levels[k].snap() }
+        for k in 0..<min(count, applied.sendModes.count) { b.modes[k] = applied.sendModes[k] }
+        banks.append(b)
+        return b
+    }
+
+    /// Main thread: the newest bank (what the next snapshot carries; mailbox sends go here).
+    var latestBank: SendBank { banks[banks.count - 1] }
+
+    /// Audio thread, before a snapshot's first block: play through the bank it carries.
+    @inline(__always) func adopt(_ b: SendBank) { if b !== bank { bank = b } }
 
     /// Audio thread. The events an instrument (AUv3 or built-in) gets this block: the Tune bend
     /// when it changed or playback starts (on all 16 channels), the articulation key when it changed or playback just
@@ -413,7 +443,7 @@ final class ChannelNode {
         fader.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         pan.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         stereoWidth.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
-        for i in 0..<ChannelNode.maxSends { sends[i].configure(smoothingSeconds: 0.02, sampleRate: sampleRate) }
+        bank.configure(sampleRate: sampleRate)
         audible.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
         testToneLevel.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
     }
@@ -821,9 +851,9 @@ final class ChannelNode {
 
     /// Audio thread, after the inserts and before `renderFaderAndPan`: when a Post-Fader send is
     /// turned up, keep the post-insert signal so it can be sent at the fader's level, unpanned.
-    @inline(__always) func keepFaderTap(frames: Int, sendCount: Int) {
+    @inline(__always) func keepFaderTap(frames: Int, sends list: [Int]) {
         var needed = false
-        for k in 0..<sendCount where sendMode[k] == .postFader && sendIsActive(k) { needed = true; break }
+        for k in list where sendMode[k] == .postFader && sendIsActive(k) { needed = true; break }
         faderTapNeeded = needed
         guard needed else { return }
         tapLeft.pointer.update(from: left.pointer, count: frames)
@@ -880,6 +910,33 @@ final class ChannelNode {
                 tr[i] += r[i] * g
             }
         }
+    }
+}
+
+/// A channel's aux sends: a level (smoothed) and a mode per aux, in memory the audio thread never
+/// resizes or frees (ChannelNode.sendBank(forAuxes:) makes a bigger one when the auxes outgrow it).
+final class SendBank {
+    /// What a new channel starts with; any number of auxes beyond it grows the bank.
+    static let minimumCapacity = 8
+    let capacity: Int
+    let levels: UnsafeMutablePointer<SmoothedValue>
+    let modes: UnsafeMutablePointer<SendMode>
+
+    init(capacity: Int) {
+        self.capacity = max(1, capacity)
+        levels = .allocate(capacity: self.capacity)
+        levels.initialize(repeating: SmoothedValue(0), count: self.capacity)
+        modes = .allocate(capacity: self.capacity)
+        modes.initialize(repeating: .postPan, count: self.capacity)
+    }
+
+    deinit {
+        levels.deinitialize(count: capacity); levels.deallocate()
+        modes.deinitialize(count: capacity); modes.deallocate()
+    }
+
+    func configure(sampleRate: Double) {
+        for k in 0..<capacity { levels[k].configure(smoothingSeconds: 0.02, sampleRate: sampleRate) }
     }
 }
 
@@ -966,7 +1023,7 @@ final class AutomationPlan {
             switch lanes[i].target {
             case .fader: node.fader.set(Gain.linear(fromDecibels: v))
             case .pan: node.pan.set(v)
-            case .send(let k): if k >= 0 && k < ChannelNode.maxSends { node.sends[k].set(v) }
+            case .send(let k): if k >= 0 && k < node.sendCapacity { node.sends[k].set(v) }
             case .slot(let s, let id): s.processor.setParameter(id, value: v)
             case .instrument(let inst, let id): inst.setAutomatedValue(id, v)
             case .unit(let u, let address): u.setAutomatedParameter(address, v)
@@ -1093,6 +1150,11 @@ struct ChannelEntry {
     /// output, and on each send (empty = none delayed).
     var compOutput: CompensationDelay? = nil
     var compSends: [CompensationDelay?] = []
+    /// The node's send bank for this snapshot (nil = the one it has). Adopted before the first block.
+    var sendBank: SendBank? = nil
+    /// The auxes this channel sends to (turned up, given a send slot or automated); nil = every
+    /// aux (a hand-built graph). Sends that are off cost nothing, however many auxes there are.
+    var sendBuses: [Int]? = nil
     /// A live track (never delayed by compensation): its live MIDI is recorded earlier by the
     /// mix's delay (`HostTiming.liveShiftBeats`); every other track's player gets no shift.
     var liveShift = false
@@ -1147,6 +1209,10 @@ final class GraphSnapshot {
     /// The tracks whose fronts run after every other track's, sources first: Internal MIDI In
     /// receivers and tracks with a slot keyed by another track (Engine/Sidechain.swift).
     let lateTracks: [Int]
+    /// Per channel (tracks then auxes): the auxes its sends play into (valid indexes only).
+    let sendLists: [[Int]]
+    /// Audio thread: the channels' send banks were taken over (before the first block).
+    private var banksAdopted = false
     /// Scratch for the delay-compensated connections.
     let compScratch: CompensationScratch
     /// Scratch for the thread that calls `render` (render workers bring their own).
@@ -1187,6 +1253,11 @@ final class GraphSnapshot {
         }
         let all = tracks + buses + [master]
         allEntries = all
+        let auxCount = buses.count
+        sendLists = (tracks + buses).map { e in
+            let room = min(auxCount, e.sendBank?.capacity ?? e.node.sendCapacity)
+            return (e.sendBuses ?? Array(0..<room)).filter { $0 >= 0 && $0 < room }
+        }
         anyInputMonitor = tracks.contains { $0.inputMonitor }
         var inputKey: SidechainTap? = nil
         for e in all { for case let f? in e.keyFeeds where f.inputSide >= 0 { inputKey = f.tap } }
@@ -1320,11 +1391,11 @@ final class GraphSnapshot {
         let n = e.node
         let nt = tracks.count
         let target = trackTargets[ci]
-        let sendCount = min(buses.count, ChannelNode.maxSends)
+        let list = sendLists[ci]
         let here = position[ci]
         n.setSoloMuted(soloActive)
-        for k in 0..<sendCount where n.sendMode[k] == .preFader && position[nt + k] > here { sendOut(e, k, frames) }
-        n.keepFaderTap(frames: frames, sendCount: sendCount)
+        for k in list where n.sendMode[k] == .preFader && position[nt + k] > here { sendOut(e, k, frames) }
+        n.keepFaderTap(frames: frames, sends: list)
         // Immersive: a channel that plays into the master is placed in the room instead.
         let placed = target == -1 ? immersive?.pans[ci] : nil
         n.panBypassed = placed != nil
@@ -1337,7 +1408,7 @@ final class GraphSnapshot {
             let into = target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node)
             if let d = e.compOutput { n.mix(into: into, delay: d, scratch: compScratch, frames: frames) } else { n.mix(into: into, frames: frames) }
         }
-        for k in 0..<sendCount where n.sendMode[k] != .preFader && position[nt + k] > here { sendOut(e, k, frames) }
+        for k in list where n.sendMode[k] != .preFader && position[nt + k] > here { sendOut(e, k, frames) }
     }
 
     /// Audio thread. One block, end to end. `midi` holds this block's incoming MIDI events,
@@ -1348,6 +1419,11 @@ final class GraphSnapshot {
                 inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>,
                 outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil,
                 monoMonitor: Bool = false, monitorInput: Bool = true, workers: RenderWorkers? = nil) {
+        if !banksAdopted {
+            // A project that outgrew a channel's send bank brings a bigger one (ChannelNode.sendBank).
+            for e in allEntries { if let b = e.sendBank { e.node.adopt(b) } }
+            banksAdopted = true
+        }
         let args = TrackBlockArgs(frames: frames, playing: playing, host: host, positionFrames: positionFrames,
                                   midi: midi, midiCount: midiCount, midiTarget: midiTarget, inputL: inputL, inputR: inputR,
                                   capture: capture, monitorInput: monitorInput)

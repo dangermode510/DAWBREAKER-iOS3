@@ -70,7 +70,7 @@ struct RackDrawerView: View {
     private func load(_ source: PluginSource) {
         let error: Rack.RackError? = session.loadEffect(source, channelID: channelID, into: browserSlot)
         if error == .full {
-            fullMessage = "AUDIO FX FULL — REPLACE OR REMOVE A MODULE"
+            fullMessage = "EFX RACK FULL (8/8) — REPLACE OR REMOVE A MODULE"
         } else if error == .wrongZone {
             fullMessage = "AUV3 EFFECTS GO IN QUICK TRACK › AUDIO FX (B) — THE EFX RACK HOLDS 500-SERIES FACES ONLY"
         } else if error == .unknownEffect {

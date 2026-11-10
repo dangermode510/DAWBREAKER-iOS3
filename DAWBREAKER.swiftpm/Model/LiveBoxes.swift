@@ -39,7 +39,7 @@ final class ChannelLive: ObservableObject {
         faderDecibels = track.faderDecibels
         pan = track.pan
         trimDecibels = track.inputTrimDecibels
-        sends = track.sendLevels + Array(repeating: 0, count: max(0, ChannelNode.maxSends - track.sendLevels.count))
+        sends = track.sendLevels
         mute = track.mute
         solo = track.solo
         armed = track.recordArmed
@@ -60,8 +60,7 @@ final class ChannelLive: ObservableObject {
         if faderDecibels != track.faderDecibels { faderDecibels = track.faderDecibels }
         if pan != track.pan { pan = track.pan }
         if trimDecibels != track.inputTrimDecibels { trimDecibels = track.inputTrimDecibels }
-        let s = track.sendLevels + Array(repeating: 0, count: max(0, ChannelNode.maxSends - track.sendLevels.count))
-        if sends != s { sends = s }
+        if sends != track.sendLevels { sends = track.sendLevels }
         if mute != track.mute { mute = track.mute }
         if solo != track.solo { solo = track.solo }
         if armed != track.recordArmed { armed = track.recordArmed }

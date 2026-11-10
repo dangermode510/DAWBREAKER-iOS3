@@ -5,8 +5,8 @@ import SwiftUI
 //
 // One row per aux return: its name (tap to rename), the selected channel's send level knob,
 // its mode (Post Pan · Post Fader · Pre Fader, with the rings), the return's own fader level and mute, and its AUDIO FX button — the return has
-// the same eight-slot rack as any track, so a reverb or delay goes on the aux and every
-// channel's send feeds it. "+ New Aux" makes another return (up to eight); "Send to new aux"
+// the same Audio FX and Efx Rack as any track, so a reverb or delay goes on the aux and every
+// channel's send feeds it. "+ New Aux" makes another return (no limit); "Send to new aux"
 // makes one and turns this channel's send up in one step, like Logic's send menu.
 
 struct SendsView: View {

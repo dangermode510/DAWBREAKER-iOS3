@@ -29,13 +29,20 @@ enum PluginChainOrder {
     }
 
     /// `slots` with `item` put in at position `at` among the loaded entries in `range` (clamped:
-    /// past the end = last), packed as in `moved`. nil: the range is full or not inside `slots`.
+    /// past the end = last), packed as in `moved`. A range that runs to the end of `slots` (Audio
+    /// FX, MIDI FX: no limit) grows by one when it is full. nil: a full range with an end (the
+    /// Efx Rack's bays), or a range not inside `slots`.
     static func inserted<T>(_ slots: [T?], range: Range<Int>, item: T, at: Int) -> [T?]? {
         guard range.lowerBound >= 0, range.upperBound <= slots.count else { return nil }
         var items = range.compactMap { slots[$0] }
-        guard items.count < range.count else { return nil }
+        var out = slots, room = range
+        if items.count >= range.count {
+            guard range.upperBound == slots.count else { return nil }
+            out.append(nil)
+            room = range.lowerBound..<out.count
+        }
         items.insert(item, at: min(max(0, at), items.count))
-        return packed(slots, range: range, items)
+        return packed(out, range: room, items)
     }
 
     /// `slots` without the loaded entry at position `at` in `range`, packed, and that entry.
@@ -88,13 +95,11 @@ enum PluginSlotDrop {
         return min(max(0, Int(k)), max(0, loaded))
     }
 
-    /// Whether a box takes the slot. `sameTrack` + no copy = a move inside the chain (never
-    /// refused for room); anything else needs a free slot there.
-    static func verdict(section: Section, sameTrack: Bool, copy: Bool, takesPlugins: Bool,
-                        takesMidi: Bool, loaded: Int, capacity: Int = 8) -> Verdict {
+    /// Whether a box takes the slot. Audio FX and MIDI FX have no limit, so only the kind of
+    /// channel can refuse it.
+    static func verdict(section: Section, takesPlugins: Bool, takesMidi: Bool) -> Verdict {
         guard takesPlugins else { return .refuses("NO PLUG-INS") }
         if section == .midiFX, !takesMidi { return .refuses("MIDI TRACKS ONLY") }
-        if !(sameTrack && !copy), loaded >= capacity { return .refuses("FULL") }
         return .accepts
     }
 

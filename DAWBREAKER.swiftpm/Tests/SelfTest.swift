@@ -217,8 +217,17 @@ enum SelfTest {
             var across = false
             do { try z.move(from: 0, to: Rack.slotCount) } catch Rack.RackError.wrongZone { across = true } catch {}
             check(across, "R QUICK FX: a module must never be dragged across zones")
-            check(Rack.processingOrder.first == Rack.slotCount && Rack.processingOrder.last == Rack.slotCount - 1 && Rack.processingOrder.count == Rack.totalSlots,
+            check(z.processingOrder.first == Rack.slotCount && z.processingOrder.last == Rack.slotCount - 1 && z.processingOrder.count == z.slots.count,
                   "R QUICK FX: the sound must pass Quick Track Audio FX first, then the Efx Rack")
+            // No limit on Audio FX: twenty load, the zone grows, they all play before the Efx Rack.
+            var many = Rack()
+            for _ in 0..<20 { _ = try? many.add(au) }
+            check(many.quickLoaded.count == 20 && many.isValid && many.processingOrder.count == many.slots.count
+                  && many.processingOrder.prefix(20).allSatisfy { many.slots[$0] != nil },
+                  "R QUICK FX: Audio FX must have no limit (twenty load, in order, before the Efx Rack)")
+            var midi = MidiRack()
+            for _ in 0..<12 { _ = try? midi.add(.internalModule(typeID: "danger.arp")) }
+            check(midi.loadedCount == 12, "R QUICK FX: MIDI FX must have no limit (twelve load)")
             // An old eight-slot rack: modules keep their bay, AUv3 effects move to Quick Track.
             var old: [RackSlot?] = Array(repeating: nil, count: 8)
             old[2] = z.slots[0]; old[5] = z.slots[Rack.slotCount]
@@ -2927,7 +2936,7 @@ enum SelfTest {
                   && s.project.track(b)?.midiRack.slots[0]?.instanceID != s.project.track(a)?.midiRack.slots[0]?.instanceID,
                   "R FX PASTE: a copied MIDI FX must paste into the other track's MIDI FX as a new instance")
             // Sends: the aux, level and mode travel together.
-            while s.project.buses.count < 2 { if s.addSendBus(name: "AUX") == nil { break } }
+            while s.project.buses.count < 2 { s.addSendBus(name: "AUX") }
             s.assignSend(a, slot: nil, toBus: 1)
             s.setSend(a, index: 1, level: 0.4)
             s.setSendMode(a, index: 1, .postFader)

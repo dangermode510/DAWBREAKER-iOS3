@@ -48,5 +48,30 @@ let solo = run(solo: true)
 check(near(solo.0, 0.5 + 0.25 + 0.125), "solo: track 0 and its auxes play; track 1 and its Pre Fader send are silent (\(solo))")
 let left = run(solo: true, pan: -1)
 check(near(left.0, 0.5 + 0.25 + 0.125) && near(left.1, 0), "Balance hard left: the left side stays at 0 dB (no boost), the right side and its Post Pan sends are silent (\(left))")
+// No limit on auxes: twenty auxes, a track made with the usual eight sends grows its bank (as the
+// engine does when the project outgrows it) and sends to aux 17; only that send is visited.
+do {
+    let t = node(.audio)
+    let auxes = (0..<20).map { _ in node(.bus) }
+    var e = entry(t, playing: true)
+    let bank = t.sendBank(forAuxes: 20, sampleRate: rate)
+    bank.levels[17].set(0.5); bank.levels[17].snap()
+    e.sendBank = bank
+    e.sendBuses = [17]
+    let n = 1 + auxes.count
+    let snap = GraphSnapshot(generation: 1, tracks: [e], buses: auxes.map { entry($0, playing: false) }, master: entry(node(.master), playing: false),
+                             maximumFrames: AudioEngine.maximumFrames, trackTargets: Array(repeating: -1, count: n), renderOrder: Array(0..<n),
+                             stackMains: Array(repeating: false, count: n))
+    let outL = UnsafeMutablePointer<Float>.allocate(capacity: frames), outR = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+    let inL = UnsafeMutablePointer<Float>.allocate(capacity: frames); inL.initialize(repeating: 0, count: frames)
+    let midi = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 1); midi.initialize(to: AUv3Unit.MIDIEventBytes())
+    var monitor = SmoothedValue(1)
+    var h = HostTiming(); h.tempo = 120; h.playing = true; h.sampleRate = rate; h.valid = true
+    snap.render(frames: frames, playing: true, host: h, positionFrames: 0, monitorLevel: &monitor, midi: midi, midiCount: 0, midiTarget: nil,
+                inputL: inL, inputR: inL, outL: outL, outR: outR)
+    check(t.sendCapacity >= 20 && t.banks.count == 2, "a channel's send bank grows past eight auxes (\(t.sendCapacity) sends)")
+    check(near(outL[frames - 1], 0.5 + 0.25), "a send to aux 18 of 20 reaches the master (\(outL[frames - 1]))")
+    check(snap.sendLists[0] == [17], "only the send that is turned up is visited")
+}
 print(failures == 0 ? "signal flow: all passed" : "signal flow: \(failures) failed")
 if failures > 0 { exit(1) }

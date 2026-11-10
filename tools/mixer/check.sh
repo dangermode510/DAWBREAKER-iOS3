@@ -84,17 +84,17 @@ for f in 0..<20 {
     strips.append(main)
     rows.append(MixerFolderRow(id: main.id, parent: nil, isMain: true, collapsed: false))
     for i in 0..<9 {
-        let s = MixerSelfTest.strip("T\(f)-\(i)", kind: i % 2 == 0 ? .audio : .midi, audioFX: i % 4, midiFX: i % 3, busCount: 8)
+        let s = MixerSelfTest.strip("T\(f)-\(i)", kind: i % 2 == 0 ? .audio : .midi, audioFX: i % 4, midiFX: i % 3, sends: [0, 1])
         strips.append(s)
         rows.append(MixerFolderRow(id: s.id, parent: main.id, isMain: false, collapsed: false))
     }
 }
 for _ in 0..<20 {
-    let s = MixerSelfTest.strip("A", audioFX: 2, busCount: 8)
+    let s = MixerSelfTest.strip("A", audioFX: 2, sends: [0, 1])
     strips.append(s)
     rows.append(MixerFolderRow(id: s.id, parent: nil, isMain: false, collapsed: false))
 }
-for _ in 0..<8 { strips.append(MixerSelfTest.strip("BUS", kind: .bus, audioFX: 1, busCount: 8)) }
+for _ in 0..<8 { strips.append(MixerSelfTest.strip("BUS", kind: .bus, audioFX: 1, sends: [0, 1])) }
 var last = MixerModel.layout(strips: strips, folderRows: rows).strips
 var sink = 0
 let start = DispatchTime.now().uptimeNanoseconds

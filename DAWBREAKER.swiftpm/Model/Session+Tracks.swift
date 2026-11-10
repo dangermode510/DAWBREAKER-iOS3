@@ -346,7 +346,7 @@ extension Session {
 extension Track {
     /// The Audio FX instances in the order the sound passes them (empty slots nil).
     var audioFXInOrder: [UUID?] {
-        Rack.processingOrder.map { rack.slots.indices.contains($0) ? rack.slots[$0]?.instanceID : nil }
+        rack.processingOrder.map { rack.slots[$0]?.instanceID }
     }
 
     /// Commit Through This Effect: the commit point's position in `audioFXInOrder` (nil = none,
@@ -364,7 +364,8 @@ extension Track {
     /// What the render holds, for the Inspector and menus: "Pre Fader", "Source Only" or
     /// "Through PRISM EQ".
     var freezeModeTitle: String {
-        guard let p = freezeCommitPosition, let i = Rack.processingOrder.indices.contains(p) ? Rack.processingOrder[p] : nil,
+        let order = rack.processingOrder
+        guard let p = freezeCommitPosition, let i = order.indices.contains(p) ? order[p] : nil,
               let slot = rack.slots[i] else { return freezeMode.rawValue }
         return "Through \(slot.displayName)"
     }
@@ -383,7 +384,8 @@ extension Track {
         // Commit Through: the Audio FX up to the commit point are in the render, the rest live.
         let commit = freezeCommitPosition
         if let commit {
-            let held = Rack.processingOrder.prefix(commit + 1), live = Rack.processingOrder.dropFirst(commit + 1)
+            let order = rack.processingOrder
+            let held = order.prefix(commit + 1), live = order.dropFirst(commit + 1)
             func slots(_ t: Track, _ idx: ArraySlice<Int>) -> [RackSlot?] { idx.map { t.rack.slots.indices.contains($0) ? fx(t.rack.slots[$0]) : nil } }
             if slots(self, held) != slots(after, held) { out.insert(.committedFX) }
             if slots(self, live) != slots(after, live) { out.insert(.audioFX) }

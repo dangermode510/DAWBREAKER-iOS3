@@ -15,7 +15,7 @@ func run(_ mode: SendMode, faderDB: Float, pan: Float, mute: Bool = false, soloE
         bus.left.clear(256); bus.right.clear(256)
         n.setSoloMuted(soloElsewhere)
         if n.sendMode[0] == .preFader { n.send(into: bus, index: 0, frames: 256) }
-        n.keepFaderTap(frames: 256, sendCount: 1)
+        n.keepFaderTap(frames: 256, sends: [0])
         n.renderFaderAndPan(frames: 256, soloActive: soloElsewhere)
         if n.sendMode[0] != .preFader { n.send(into: bus, index: 0, frames: 256) }
         out = (bus.left.pointer[255], bus.right.pointer[255])
@@ -35,7 +35,7 @@ n.configureSmoothing(sampleRate: 48000)
 n.sends[0].set(1); n.sends[0].snap(); n.sendMode[0] = .postFader; n.fader.set(0.25)
 for i in 0..<64 { n.left.pointer[i] = 1; n.right.pointer[i] = 1 }
 bus.left.clear(64); bus.right.clear(64)
-n.keepFaderTap(frames: 64, sendCount: 1); n.renderFaderAndPan(frames: 64, soloActive: false); n.send(into: bus, index: 0, frames: 64)
+n.keepFaderTap(frames: 64, sends: [0]); n.renderFaderAndPan(frames: 64, soloActive: false); n.send(into: bus, index: 0, frames: 64)
 var worst: Float = 0
 for i in 0..<64 { worst = max(worst, abs(bus.left.pointer[i] - n.left.pointer[i])) }
 check(n.tapGainRampUsed && worst < 1e-5 && bus.left.pointer[63] < bus.left.pointer[0], "ramp \(worst)")

@@ -96,7 +96,7 @@ final class MixerSlotDrag: ObservableObject {
             let loaded = hit.box.section == .audioFX ? t.rack.quickLoaded.count : t.midiRack.loadedCount
             spot = PluginSlotDrop.Spot(track: hit.box.track, section: hit.box.section,
                                        position: PluginSlotDrop.position(y: hit.y, metrics: hit.box.metrics, loaded: loaded))
-            let v = t.slotDropVerdict(hit.box.section, sameTrack: false, copy: true)
+            let v = t.slotDropVerdict(hit.box.section)
             if v != verdict { verdict = v }
         }
         if spot != target {

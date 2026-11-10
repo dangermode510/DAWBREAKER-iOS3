@@ -35,7 +35,7 @@ extension Session {
         guard kind != .instrument, kind != .audioEffect || Rack.zone(for: source) == .quick else {
             quickAdd(source, kind: kind, channelID: channelID); return
         }
-        var full = false
+        var refused = false
         edit("Add \(source.displayName)") { p in
             p.update(channelID) { t in
                 do {
@@ -46,10 +46,10 @@ extension Session {
                         let id = try t.rack.add(source).instanceID
                         if let k = t.rack.quickLoaded.firstIndex(where: { $0.instanceID == id }), k > position { try t.rack.moveLoaded(in: .quick, from: k, to: position) }
                     }
-                } catch { full = true }
+                } catch { refused = true }      // an effect that isn't one (no limit on how many)
             }
         }
-        if full { flash(kind == .midiEffect ? "MIDI FX IS FULL (8/8)" : "AUDIO FX IS FULL (8/8)"); return }
+        if refused { flash("\(source.displayName.uppercased()) CAN'T GO THERE"); return }
         noteRecent(source, kind: kind)
     }
 }

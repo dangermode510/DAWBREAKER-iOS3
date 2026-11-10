@@ -115,7 +115,7 @@ struct TrackStackPatch: Codable, Equatable {
     /// song's auxes. `parentID` is the stack the new main goes in (nil = top level).
     /// `newAuxes` go at the end of `project.buses`; `droppedSends` counts sends with no room.
     func instantiate(in project: Project, parentID: UUID?) -> (tracks: [Track], newAuxes: [Track], droppedSends: Int) {
-        // 1. Auxes: reuse a matching one, else add the saved one (eight at most).
+        // 1. Auxes: reuse a matching one, else add the saved one (no limit).
         var busMap: [Int: Int] = [:]          // saved index → index in the song
         var busIDMap: [UUID: UUID] = [:]      // saved aux id → aux id in the song
         var newAuxes: [Track] = []
@@ -124,7 +124,7 @@ struct TrackStackPatch: Codable, Equatable {
             if let i = project.buses.firstIndex(where: { TrackStackPatch.sameAux($0, aux.channel) }) {
                 busMap[aux.index] = i
                 busIDMap[aux.channel.id] = project.buses[i].id
-            } else if busCount < ChannelNode.maxSends {
+            } else {
                 var c = TrackStackPatch.freshInstances(aux.channel)
                 c.id = UUID()
                 busMap[aux.index] = busCount

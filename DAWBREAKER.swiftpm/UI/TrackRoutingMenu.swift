@@ -235,10 +235,9 @@ struct TrackRoutingMenu: View {
     private var newBusRow: some View {
         Button { session.setOutputNewAux(channelID) } label: {
             checkRow(checked: false) {
-                Text("Create New Bus").foregroundStyle(session.project.buses.count < ChannelNode.maxSends ? Hardware.capBlue : Hardware.textSecondary)
+                Text("Create New Bus").foregroundStyle(Hardware.capBlue)
             }
         }
-        .disabled(session.project.buses.count >= ChannelNode.maxSends)
     }
 
     private func panOptionsRow(_ track: Track) -> some View {

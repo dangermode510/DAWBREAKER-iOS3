@@ -70,7 +70,7 @@ extension Session {
     /// One send's mode on one channel (the send to bus `index`). One undo step; the engine
     /// takes it at the next block, no rebuild.
     func setSendMode(_ channelID: UUID, index: Int, _ mode: SendMode) {
-        guard index >= 0 && index < ChannelNode.maxSends, let t = project.track(channelID), t.sendMode(index) != mode else { return }
+        guard index >= 0 && index < project.buses.count, let t = project.track(channelID), t.sendMode(index) != mode else { return }
         edit("Send \(mode.title)") { p in
             p.update(channelID) { $0.setSendMode(index, mode) }
         }

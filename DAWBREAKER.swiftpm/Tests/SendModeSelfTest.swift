@@ -117,7 +117,7 @@ private final class SendTestGain: AudioProcessor {
         n.fader.set(0.25)                       // gliding from 1 to 0.25
         for i in 0..<64 { n.left.pointer[i] = 1; n.right.pointer[i] = 1 }
         bus.left.clear(64); bus.right.clear(64)
-        n.keepFaderTap(frames: 64, sendCount: 1)
+        n.keepFaderTap(frames: 64, sends: [0])
         n.renderFaderAndPan(frames: 64, soloActive: false)
         n.send(into: bus, index: 0, frames: 64)
         var worst: Float = 0
@@ -126,7 +126,7 @@ private final class SendTestGain: AudioProcessor {
               "R SEND MODES: a Post Fader send must follow a moving fader exactly (centre pan = the track's own level)")
         // No Post Fader send turned up: nothing is copied for it.
         n.sendMode[0] = .postPan
-        n.keepFaderTap(frames: 64, sendCount: 1)
+        n.keepFaderTap(frames: 64, sends: [0])
         check(!n.faderTapNeeded, "R SEND MODES: the Post Fader copy is only kept when a Post Fader send is turned up")
     }
 

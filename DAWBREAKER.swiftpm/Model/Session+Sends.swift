@@ -33,7 +33,7 @@ extension Session {
 
     /// Sends › Create New Bus: a new aux, fed by this slot, and Quick Track shows the aux.
     func sendToNewBus(_ channelID: UUID, slot: Int?) {
-        guard let bus = addSendBus(name: "AUX \(project.buses.count + 1)") else { return }
+        let bus = addSendBus(name: "AUX \(project.buses.count + 1)")
         assignSend(channelID, slot: slot, toBus: bus)
         quickAuxID = project.buses[bus].id
     }
@@ -52,10 +52,9 @@ extension Session {
         live(channelID).update(from: project.track(channelID)!)
     }
 
-    /// A new aux return (empty rack), returning its send index. Up to eight, like the engine.
+    /// A new aux return (empty rack), returning its send index. No limit on how many.
     @discardableResult
-    func addSendBus(name: String? = nil) -> Int? {
-        guard project.buses.count < ChannelNode.maxSends else { flash("EIGHT SENDS IS THE MAXIMUM"); return nil }
+    func addSendBus(name: String? = nil) -> Int {
         let index = project.buses.count
         var bus = Track(name: name ?? "SEND \(index + 1)", kind: .bus)
         bus.color = TrackColor.allCases[(index + 4) % TrackColor.allCases.count]
@@ -66,7 +65,7 @@ extension Session {
 
     /// Logic's "send to new aux": makes the return, turns this channel's send up to 0 dB-ish.
     func sendToNewAux(from channelID: UUID) {
-        guard let index = addSendBus() else { return }
+        let index = addSendBus()
         beginGesture(); setSend(channelID, index: index, level: 0.7); endGesture(label: "Send")
     }
 

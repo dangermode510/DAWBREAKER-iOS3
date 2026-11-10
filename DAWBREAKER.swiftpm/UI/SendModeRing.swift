@@ -125,3 +125,24 @@ struct SendModePicker: View {
         }
     }
 }
+
+/// An empty send slot on a mixer strip: tap for every aux this channel can feed (Bus n · name;
+/// any number of auxes, the ones that would feed back left out) or a new one. Logic's send menu.
+struct SendAssignMenu<Label: View>: View {
+    let channelID: UUID
+    @ViewBuilder let label: () -> Label
+    @SessionRef private var session: Session
+
+    var body: some View {
+        Menu {
+            let p = session.project
+            ForEach(Array(p.buses.enumerated()), id: \.element.id) { k, aux in
+                if !p.sendLoops(from: channelID, toBus: k) {
+                    Button("Bus \(k + 1) · \(aux.name.capitalized)") { session.assignSend(channelID, slot: nil, toBus: k) }
+                }
+            }
+            Button("New Aux") { session.sendToNewBus(channelID, slot: nil) }
+        } label: { label() }
+        .accessibilityLabel("Add a send")
+    }
+}

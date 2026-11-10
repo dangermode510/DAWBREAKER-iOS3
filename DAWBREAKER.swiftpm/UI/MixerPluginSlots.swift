@@ -78,7 +78,7 @@ struct MixerPluginSlots: View {
                 if let midiRows = rows.midi {
                     if state.supportsInstrument {
                         PluginSlotSection(channelID: state.id, kind: .midiFX, rowCount: midiRows, theme: theme, scale: scale,
-                                          items: state.midiFX, full: state.midiFull)
+                                          items: state.midiFX)
                         PluginInstrumentRow(channelID: state.id, instrument: state.instrument, theme: theme)
                     } else {
                         // A bus or the master: no MIDI FX or instrument, the same space kept.
@@ -86,7 +86,7 @@ struct MixerPluginSlots: View {
                     }
                 }
                 PluginSlotSection(channelID: state.id, kind: .audioFX, rowCount: rows.audio, theme: theme, scale: scale,
-                                  items: state.audioFX, full: state.audioFull)
+                                  items: state.audioFX)
             }
         }
         .frame(height: CGFloat(m.totalHeight(rows)), alignment: .top)
@@ -104,7 +104,6 @@ private struct PluginSlotSection: View {
     let theme: PluginSlotTheme
     let scale: CGFloat
     let items: [PluginSlotItem]
-    let full: Bool
     /// This section's own drag (the slots slide only inside their box).
     @StateObject private var reorder = TrackReorderBox()
     /// A slot dragged across strips: this box opens a gap for it, or lets its own slot sit still.
@@ -117,7 +116,7 @@ private struct PluginSlotSection: View {
         let rowsHeight = m.sectionHeight(rows: rowCount)
         VStack(spacing: CGFloat(m.gap)) {
             ForEach(Array(items.enumerated()), id: \.element.id) { k, item in
-                PluginSlotRow(channelID: channelID, kind: kind, item: item, position: k, count: items.count, full: full, theme: theme)
+                PluginSlotRow(channelID: channelID, kind: kind, item: item, position: k, count: items.count, theme: theme)
                     .pluginSlotGrip(PluginSlotGrip(box: reorder, scale: scale,
                                                    source: MixerSlotDrag.Source(track: channelID, section: section, position: k),
                                                    plan: { PluginSlotReorder.plan(ids: items.map(\.id), pitch: m.pitch, moving: k) }))
@@ -125,7 +124,7 @@ private struct PluginSlotSection: View {
                     .opacity(isCarriedAway(k) ? 0.45 : 1)
                     .offset(y: gap(at: k))
             }
-            PluginAddRow(channelID: channelID, kind: kind, full: full, theme: theme)
+            PluginAddRow(channelID: channelID, kind: kind, theme: theme)
                 .offset(y: gap(at: items.count))
             Spacer(minLength: 0)
         }
@@ -168,8 +167,6 @@ private struct PluginSlotRow: View {
     let item: PluginSlotItem
     let position: Int
     let count: Int
-    /// The section is full: nothing can be added before this slot.
-    let full: Bool
     let theme: PluginSlotTheme
     @SessionRef private var session: Session
     /// The plug-in menu the slot's menu opened: Replace… or Add Plug-in Before… (one popover).
@@ -233,7 +230,6 @@ private struct PluginSlotRow: View {
             Button { toggleBypass() } label: { Label(item.bypassed ? "Turn On" : "Bypass", systemImage: "power") }
             Button { session.select(channelID); pick = .replace } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") }
             Button { session.select(channelID); pick = .addBefore } label: { Label("Add Plug-in Before…", systemImage: "plus.square.on.square") }
-                .disabled(full)
             if kind == .midiFX {
                 MidiRecordPointButton(on: item.recordsHere) { session.toggleMidiRecordPoint(channelID: channelID, at: item.id) }
             }
@@ -306,12 +302,11 @@ private struct PluginSlotRow: View {
 }
 
 /// "+ MIDI FX" / "+ Audio FX" / "+ Instrument": the plug-in menu (Quick Track's), added at the
-/// end of the chain. A full chain says so instead.
+/// end of the chain (no limit on how many).
 private struct PluginAddRow: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     let kind: PluginSlotKind
-    let full: Bool
     let theme: PluginSlotTheme
     @SessionRef private var session: Session
     @State private var open = false
@@ -323,28 +318,26 @@ private struct PluginAddRow: View {
             open = true
         } label: {
             HStack(spacing: theme == .classic ? 3 : 6) {
-                if !full { Image(systemName: "plus").font(.system(size: theme.power * 0.75, weight: .semibold)) }
-                Text(full ? "\(kind.addTitle) FULL" : kind.addTitle).font(theme.font).lineLimit(1).minimumScaleFactor(0.6)
+                Image(systemName: "plus").font(.system(size: theme.power * 0.75, weight: .semibold))
+                Text(kind.addTitle).font(theme.font).lineLimit(1).minimumScaleFactor(0.6)
             }
-            .foregroundStyle(full ? Hardware.textSecondary : Hardware.textPrimary)
+            .foregroundStyle(Hardware.textPrimary)
             .frame(maxWidth: .infinity)
             .frame(height: CGFloat(m.row))
             .background(RoundedRectangle(cornerRadius: theme.corner).fill(Hardware.shade(0.12)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(full)
-        .accessibilityLabel(full ? "\(kind.addTitle) is full" : "Add \(kind.addTitle)")
+        .accessibilityLabel("Add \(kind.addTitle)")
         .dawContextMenu {
             if kind != .instrument {
                 Button {
                     if kind == .midiFX { _ = session.pasteMidiEffect(channelID: channelID, at: nil) }
                     else { _ = session.pasteAudioEffect(channelID: channelID, at: nil) }
                 } label: { Label(session.canPaste(kind.pluginKind) ? "Paste \(session.fxClipboard?.displayName ?? "")" : "Paste", systemImage: "doc.on.clipboard") }
-                .disabled(!session.canPaste(kind.pluginKind) || full)
+                .disabled(!session.canPaste(kind.pluginKind))
             }
             Button { session.select(channelID); open = true } label: { Label("Add \(kind.addTitle)…", systemImage: "plus") }
-                .disabled(full)
         }
         .popover(isPresented: $open) {
             QuickPluginMenu(kind: kind.pluginKind) { source in
@@ -403,7 +396,7 @@ private struct PluginInstrumentRow: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Instrument, \(inst.name)")
             } else {
-                PluginAddRow(channelID: channelID, kind: .instrument, full: false, theme: theme)
+                PluginAddRow(channelID: channelID, kind: .instrument, theme: theme)
             }
         }
         .padding(CGFloat(m.pad))

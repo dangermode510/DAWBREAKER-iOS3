@@ -31,7 +31,7 @@ extension Session {
             stackKind: t.stackKind, stackCollapsed: t.stackCollapsed,
             stackTrackCount: t.isStackMain ? p.stackDescendantIDs(of: t.id).count : 0,
             busIndex: busIndex, returnPlugin: busIndex == nil ? nil : t.rack.loaded.first?.displayName,
-            busCount: p.buses.count, sendModes: (0..<min(p.buses.count, 4)).map { t.sendMode($0) },
+            sends: t.sendSlots.filter { p.buses.indices.contains($0) }.prefix(MixerSend.rows).map { MixerSend(bus: $0, mode: t.sendMode($0)) },
             automationMode: t.automationMode, mute: t.mute, solo: t.solo, armed: t.recordArmed,
             testSignalOn: t.testSignal != nil,
             monitorKey: monitorKeyState(t), monitorHold: monitorHold,
@@ -41,7 +41,6 @@ extension Session {
             } : [],
             instrument: t.instrument.map { slot($0.instanceID, $0.displayName, $0.bypassed) },
             audioFX: t.rack.quickLoaded.map { slot($0.instanceID, $0.displayName, $0.bypassed) },
-            midiFull: t.midiRack.isFull, audioFull: t.rack.quickIsFull,
             selected: isTrackSelected(t.id), focused: isTrackFocused(t.id), rackOpen: openRackChannelID == t.id,
             clip: mixerClip(t))
     }

@@ -186,11 +186,11 @@ extension Session {
             return "\(source.displayName) → \(t.name) INSTRUMENT"
         case .midiEffect:
             guard t.supportsInstrument else { return "\(t.name) cannot hold MIDI FX" }
-            if loadMidiEffect(source, channelID: id, into: nil) == .full { return "\(t.name) MIDI FX is full (8/8)" }
+            loadMidiEffect(source, channelID: id, into: nil)
             return "\(source.displayName) → \(t.name) MIDI FX"
         case .audioEffect:
             let quick = Rack.zone(for: source) == .quick
-            if loadEffect(source, channelID: id, into: nil) == .full { return quick ? "\(t.name) QUICK TRACK AUDIO FX is full (8/8)" : "\(t.name) EFX RACK is full (8/8)" }
+            if loadEffect(source, channelID: id, into: nil) == .full { return "\(t.name) EFX RACK is full (8/8)" }
             return "\(source.displayName) → \(t.name) " + (quick ? "AUDIO FX" : "EFX RACK")
         }
     }
@@ -273,7 +273,7 @@ extension Session {
     func recallChain(_ chain: ChainPreset, channelID: UUID) {
         edit("Recall chain \(chain.name)") { p in p.update(channelID) { t in
             var r = chain.makeRack()
-            for i in Rack.quickRange where t.rack.slots.indices.contains(i) { r.slots[i] = t.rack.slots[i] }   // Quick Track FX stay
+            r.slots = Array(r.slots.prefix(Rack.slotCount)) + t.rack.slots[t.rack.quickRange]   // the Audio FX stay
             t.rack = r
         } }
     }

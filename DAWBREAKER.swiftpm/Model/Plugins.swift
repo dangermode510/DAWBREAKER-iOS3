@@ -130,6 +130,7 @@ extension InstrumentSlot {
 // slots: a MIDI effect is never an audio insert and never counts toward RACK n/8.
 
 struct MidiRack: Codable, Equatable {
+    /// MIDI FX slots a new channel starts with; no limit (a slot is added when they are all taken).
     static let slotCount = 8
     var slots: [MidiSlot?] = Array(repeating: nil, count: MidiRack.slotCount)
     /// Record MIDI to Track Here (Logic): the MIDI FX whose output the track records; the slots
@@ -140,8 +141,12 @@ struct MidiRack: Codable, Equatable {
 
     var loadedCount: Int { slots.compactMap { $0 }.count }
     var loaded: [MidiSlot] { slots.compactMap { $0 } }
-    var isFull: Bool { loadedCount >= MidiRack.slotCount }
     var firstEmptyIndex: Int? { slots.firstIndex { $0 == nil } }
+    /// There is always an empty slot to load into: one is added when all are taken.
+    mutating func makeRoom() {
+        while slots.count < MidiRack.slotCount { slots.append(nil) }
+        if firstEmptyIndex == nil { slots.append(nil) }
+    }
 
     @discardableResult
     mutating func load(_ source: PluginSource, into index: Int) throws -> MidiSlot {
@@ -156,8 +161,8 @@ struct MidiRack: Codable, Equatable {
 
     @discardableResult
     mutating func add(_ source: PluginSource) throws -> MidiSlot {
-        guard let i = firstEmptyIndex else { throw Rack.RackError.full }
-        return try load(source, into: i)
+        makeRoom()
+        return try load(source, into: firstEmptyIndex ?? slots.count - 1)
     }
 
     mutating func remove(at index: Int) throws {

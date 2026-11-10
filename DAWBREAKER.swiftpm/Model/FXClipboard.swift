@@ -121,7 +121,7 @@ extension Session {
             }
         }
         if placed { flash("PASTED \(copied.displayName.uppercased())") }
-        else { flash(zone == .quick ? "AUDIO FX IS FULL (8/8)" : "EFX RACK IS FULL (8/8)") }
+        else { flash("EFX RACK IS FULL (8/8)") }      // Audio FX have no limit
         return placed
     }
 
@@ -137,13 +137,14 @@ extension Session {
             p.update(channelID) { t in
                 var slot = copied
                 slot.instanceID = UUID()
+                t.midiRack.makeRoom()
                 if let i = index.flatMap({ t.midiRack.slots.indices.contains($0) ? $0 : nil }) ?? t.midiRack.firstEmptyIndex {
                     t.midiRack.slots[i] = slot
                     placed = true
                 }
             }
         }
-        flash(placed ? "PASTED \(copied.displayName.uppercased())" : "MIDI FX IS FULL (8/8)")
+        flash(placed ? "PASTED \(copied.displayName.uppercased())" : "NOTHING TO PASTE")
         return placed
     }
 
@@ -152,7 +153,7 @@ extension Session {
     @discardableResult
     func pasteSend(channelID: UUID, slot: Int?) -> Bool {
         guard case .send(let bus, let level, let mode) = fxClipboard else { flash("NOTHING TO PASTE: COPY A SEND FIRST"); return false }
-        guard bus >= 0, bus < project.buses.count, bus < ChannelNode.maxSends, project.track(channelID) != nil else {
+        guard bus >= 0, bus < project.buses.count, project.track(channelID) != nil else {
             flash("THAT AUX IS GONE"); return false
         }
         guard project.buses[bus].id != channelID else { flash("AN AUX CAN'T SEND TO ITSELF"); return false }
