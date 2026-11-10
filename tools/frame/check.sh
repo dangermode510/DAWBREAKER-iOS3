@@ -53,7 +53,7 @@ print("R RESTING TIMELINE / R FRAME WATCH: \(failed.isEmpty ? "pass" : "FAIL")")
 for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)
 SWIFT
-if "$swiftc" "$work/resting.swift" "$app/Model/Timeline.swift" "$app/Tests/TimelineSelfTest.swift" "$work/main.swift" -o "$work/rest" > "$work/build.log" 2>&1; then
+if "$swiftc" "$work/resting.swift" "$app/Model/Timeline.swift" "$app/Model/TwoFingerSession.swift" "$app/Tests/TimelineSelfTest.swift" "$work/main.swift" -o "$work/rest" > "$work/build.log" 2>&1; then
   if "$work/rest"; then ok; else bad "R RESTING TIMELINE / R FRAME WATCH"; fi
 else bad "rest rules do not build"; head -20 "$work/build.log"; fi
 

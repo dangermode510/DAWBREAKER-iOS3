@@ -25,6 +25,24 @@ enum TimelineSelfTest {
             check(MixerWarm.stepSeconds * Double(MixerWarm.eagerLimit) < 1.5 && MixerWarm.startDelaySeconds < 1,
                   "R MIXER WARM: a full mixer is warm within about a second and a half of opening")
         }
+        // R PINCH LIFT: a finger pinch ended by lifting one finger, then the other. The pinch
+        // recognizer then reports one touch, and finally none: that last report must still end
+        // the touch, or the trackpad pinch (which stands aside while fingers are down) stays off.
+        do {
+            let pair = [CGPoint(x: 100, y: 200), CGPoint(x: 200, y: 200)]
+            let wide = [CGPoint(x: 60, y: 200), CGPoint(x: 240, y: 200)]
+            var s = TwoFingerSession()
+            var all = s.report(.tracker, count: 2, points: pair)
+            all += s.pinch(touches: 2, began: true, live: true, scale: 1, points: { wide }) ?? []
+            all += s.report(.tracker, count: 1, points: [])
+            all += s.pinch(touches: 1, began: false, live: true, scale: 1.6, points: { [] }) ?? []
+            all += s.report(.tracker, count: 0, points: [])
+            let lift = s.pinch(touches: 0, began: false, live: false, scale: 1.6, points: { [] })
+            check(all.first == .fingers(true) && lift == [.fingers(false)] && !s.twoDown,
+                  "R PINCH LIFT: a pinch ended one finger at a time must end the touch (trackpad pinch back on)")
+            check(s.pinch(touches: 0, began: true, live: true, scale: 1, points: { [] }) == nil && !s.twoDown,
+                  "R PINCH LIFT: a trackpad pinch (no touches) is never taken for the fingers' pinch")
+        }
         // R METER PACE: meters redraw at most 60 a second, 30 while a scroll moves, spread over frames.
         do {
             check(MeterPace.every(clockHz: 120, scrolling: false) == 2 && MeterPace.every(clockHz: 120, scrolling: true) == 4

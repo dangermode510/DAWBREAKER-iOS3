@@ -206,11 +206,11 @@ struct TracksGestures: UIViewRepresentable {
             // A trackpad pinch has no touches: the SwiftUI MagnificationGesture on the lanes takes
             // it (around the pointer; Shift adds track height). A finger pinch is one more view of
             // the fingers: fingers side by side zoom time, one above the other track height.
-            guard let area, g.numberOfTouches >= 2 || session.holds(.pinch) else { return }
-            let live = g.state == .began || g.state == .changed
-            let points = live && g.numberOfTouches >= 2 ? [g.location(ofTouch: 0, in: area), g.location(ofTouch: 1, in: area)] : []
-            perform(session.report(.pinch, count: live ? g.numberOfTouches : 0, points: points,
-                                   spreadScale: g.state == .began ? max(g.scale, 0.0001) : 1))
+            guard let area, let events = session.pinch(touches: g.numberOfTouches, began: g.state == .began,
+                                                       live: g.state == .began || g.state == .changed, scale: g.scale,
+                                                       points: { [g.location(ofTouch: 0, in: area), g.location(ofTouch: 1, in: area)] })
+            else { return }
+            perform(events)
         }
     }
 }

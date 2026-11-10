@@ -1,6 +1,6 @@
 #!/bin/sh
-# The Tracks area's timeline rules on Linux (no Xcode): compiles Model/Timeline.swift and
-# Tests/TimelineSelfTest.swift. Usage: tools/timeline/check.sh [path/to/swiftc]
+# The Tracks area's timeline rules on Linux (no Xcode): compiles Model/Timeline.swift,
+# Model/TwoFingerSession.swift and Tests/TimelineSelfTest.swift. Usage: tools/timeline/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
@@ -14,5 +14,5 @@ print("timeline: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$app/Model/Timeline.swift" "$app/Tests/TimelineSelfTest.swift" "$work/main.swift" -o "$work/timeline"
+"$swiftc" -O "$app/Model/Timeline.swift" "$app/Model/TwoFingerSession.swift" "$app/Tests/TimelineSelfTest.swift" "$work/main.swift" -o "$work/timeline"
 "$work/timeline"
