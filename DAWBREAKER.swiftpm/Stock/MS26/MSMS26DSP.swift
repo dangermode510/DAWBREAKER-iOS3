@@ -222,7 +222,7 @@ enum OscWave: Int {
 
 /// Two small original wavetable shapes. They are generated once at launch and
 /// sampled with linear interpolation, keeping the per-sample cost tiny.
-private enum MS26WavetableBank {
+enum MS26WavetableBank {
     static let size = 256
 
     static let arc: [Double] = (0..<size).map { index in
@@ -241,41 +241,30 @@ private enum MS26WavetableBank {
         return clamp(fastTanh(value * 1.65), -1.0, 1.0)
     }
 
-    /// The same tables as plain memory, so reading them is cheap in unoptimised builds.
-    static let arcSamples = pointer(to: arc)
-    static let edgeSamples = pointer(to: edge)
+    /// The same tables as plain memory, read four voices at a time by `MS26WaveLanes`.
+    static let arcFloats = pointer(to: arc)
+    static let edgeFloats = pointer(to: edge)
 
-    private static func pointer(to table: [Double]) -> UnsafePointer<Double> {
-        let memory = UnsafeMutablePointer<Double>.allocate(capacity: table.count)   // kept for the app's lifetime
-        for index in 0..<table.count { memory[index] = table[index] }
+    private static func pointer(to table: [Double]) -> UnsafePointer<Float> {
+        let memory = UnsafeMutablePointer<Float>.allocate(capacity: table.count)   // kept for the app's lifetime
+        for index in 0..<table.count { memory[index] = Float(table[index]) }
         return UnsafePointer(memory)
-    }
-
-    @inline(__always)
-    static func sample(_ table: UnsafePointer<Double>, phase: Double) -> Double {
-        let position = phase * 256.0                 // phase is 0..<1: truncation is floor
-        let whole = Int(position)
-        let index0 = whole & 255
-        let index1 = (index0 + 1) & 255
-        let fraction = position - Double(whole)
-        return table[index0] + (table[index1] - table[index0]) * fraction
     }
 }
 
 /// Force the tiny tables to initialize before the realtime audio callback starts.
 func prewarmMS26Wavetables() {
-    _ = MS26WavetableBank.arcSamples[0]
-    _ = MS26WavetableBank.edgeSamples[0]
+    _ = MS26WavetableBank.arcFloats[0]
+    _ = MS26WavetableBank.edgeFloats[0]
 }
 
-// MARK: - Speed in Swift Playgrounds
+// MARK: - Helpers
 //
-// Swift Playgrounds builds the app without optimisation. In that build every call to a generic
-// standard-library function (min, max, abs, integer shifts, Array subscripts) is a slow
-// out-of-line call, and the voice makes dozens of them per sample. The helpers below give
-// exactly the same results as min / max / abs with plain comparisons, and the patch-bay path
-// reads its tables through pointers fetched once per block. bench/ checks on every change that
-// the voice still produces the same samples as 0.7.7, bit for bit.
+// The voice is split in two: `MS26Voice.controlTick` works out everything that moves slowly
+// (envelopes, LFO, glide, pitch, cutoff, the patch cords between control signals) once every 16
+// samples, and `MS26VoiceLanes` renders the audio four voices at a time from those values. The
+// helpers below give exactly the same results as min / max with plain comparisons, which stay
+// cheap in the unoptimised builds Swift Playgrounds makes.
 
 /// How far PWM AMOUNT at full moves the pulse width, either side of the PW knob. 0.9 (it was
 /// 0.45 up to 0.9.1): half the knob now sweeps PW 50% all the way to the 5% / 95% limits.
@@ -296,10 +285,6 @@ private func minD(_ x: Double, _ y: Double) -> Double { y < x ? y : x }
 @inline(__always)
 private func maxD(_ x: Double, _ y: Double) -> Double { y >= x ? y : x }
 
-/// Same result as `min(x, y)` for Int.
-@inline(__always)
-private func minI(_ x: Int, _ y: Int) -> Int { y < x ? y : x }
-
 @inline(__always)
 private func fastTanh(_ x: Double) -> Double {
     if x < -3.0 { return -1.0 }
@@ -309,8 +294,7 @@ private func fastTanh(_ x: Double) -> Double {
 }
 
 /// sin(2π · phase) for a phase in 0..<1, within 4e-6 of `sin` (about -108 dB) at a fraction of
-/// its cost: the phase is folded onto a quarter wave and an odd polynomial does the rest. The LFO
-/// runs it for every voice on every sample.
+/// its cost: the phase is folded onto a quarter wave and an odd polynomial does the rest.
 @inline(__always)
 private func sineOfCycle(_ phase: Double) -> Double {
     var u = 0.5 - phase                       // sin(2π·phase) = sin(2π·(0.5 - phase))
@@ -320,185 +304,83 @@ private func sineOfCycle(_ phase: Double) -> Double {
     return x * (1.0 + x2 * (-1.0 / 6.0 + x2 * (1.0 / 120.0 + x2 * (-1.0 / 5040.0 + x2 * (1.0 / 362_880.0)))))
 }
 
+/// 2^x within about 1e-7 (a few millionths of a cent) for x in -60...60, several times cheaper
+/// than `pow`: the control tick runs it for both oscillators and both cutoffs.
 @inline(__always)
-private func polyBLEP(_ t: Double, _ dt: Double) -> Double {
-    if t < dt {
-        let x = t / dt
-        return x + x - x * x - 1.0
-    }
-    if t > 1.0 - dt {
-        let x = (t - 1.0) / dt
-        return x * x + x + x + 1.0
-    }
-    return 0.0
+private func fastExp2(_ x: Double) -> Double {
+    let clamped = clamp(x, -60, 60)
+    var whole = Int(clamped)
+    if Double(whole) > clamped { whole -= 1 }
+    let f = (clamped - Double(whole)) * 0.693_147_180_559_945_3          // ln 2
+    let p = 1 + f * (1 + f * (0.5 + f * (1.0 / 6 + f * (1.0 / 24 + f * (1.0 / 120 + f * (1.0 / 720 + f * (1.0 / 5040 + f / 40320)))))))
+    return p * Double(bitPattern: UInt64(whole + 1023) << 52)
 }
 
-/// Rounds a corner (a sudden change of slope) over the two samples around it, the way polyBLEP
-/// rounds a jump. Without it the triangle's sharp corners fold high harmonics back down as a
-/// faint hiss on high notes.
+/// tan(x) for x in 0 ... 0.45π (a filter's cutoff up to 0.45 x the sample rate), within about
+/// 1e-8 relative, as sine over cosine polynomials: the control tick runs it for both filters.
 @inline(__always)
-private func polyBLAMP(_ t: Double, _ dt: Double) -> Double {
-    if t < dt {
-        let x = t / dt - 1.0
-        return -x * x * x / 3.0
-    }
-    if t > 1.0 - dt {
-        let x = (t - 1.0) / dt + 1.0
-        return x * x * x / 3.0
-    }
-    return 0.0
+private func fastTan(_ x: Double) -> Double {
+    let x2 = x * x
+    let sine = x * (1 + x2 * (-1.0 / 6 + x2 * (1.0 / 120 + x2 * (-1.0 / 5040 + x2 * (1.0 / 362_880 + x2 * (-1.0 / 39_916_800 + x2 / 6_227_020_800))))))
+    let cosine = 1 + x2 * (-0.5 + x2 * (1.0 / 24 + x2 * (-1.0 / 720 + x2 * (1.0 / 40320 + x2 * (-1.0 / 3_628_800 + x2 * (1.0 / 479_001_600 - x2 / 87_178_291_200))))))
+    return sine / cosine
 }
 
+/// One oscillator on its own, sample by sample: the same wave shapes the voices play four at a
+/// time (`MS26WaveLanes`), for the self-test and tools.
 struct Oscillator {
     var phase = 0.0
     var sampleRate = 44_100.0
     /// PW also shapes the saw and the wavetables (parameter `pwShapesAllWaves`).
     var shapesEveryWave = false
-    /// Phase step per sample: set by `tune(_:)` at the control rate, not worked out per sample.
     private var dt = 440.0 / 44_100.0
-    /// The wavetables, held here so a sample never goes through the tables' one-time setup check.
-    private let arcTable = MS26WavetableBank.arcSamples
-    private let edgeTable = MS26WavetableBank.edgeSamples
 
-    /// PW on a saw or wavetable: the first part of the cycle (up to PW) plays the first half of
-    /// the wave, the rest plays the second half. PW 50% is the plain wave, exactly; moving PW
-    /// (or PWM) squeezes one half and stretches the other, a pulse-width-style movement for
-    /// waves that have no pulse. Costs one comparison and one division per sample.
-    @inline(__always)
-    private func warped(_ phase: Double, _ pulseWidth: Double) -> Double {
-        if !shapesEveryWave || pulseWidth == 0.5 { return phase }
-        let pw = pulseWidth < 0.05 ? 0.05 : (pulseWidth > 0.95 ? 0.95 : pulseWidth)
-        return phase < pw ? phase * 0.5 / pw : 0.5 + (phase - pw) * 0.5 / (1.0 - pw)
-    }
+    mutating func restart() { phase = 0 }
 
-    /// Back to where a new oscillator starts (the sample rate stays).
-    mutating func restart() {
-        phase = 0
-    }
+    mutating func tune(_ freqHz: Double) { dt = clamp(freqHz / sampleRate, 0.000001, 0.5) }
 
-    /// The pitch for the next samples (the voice calls this on each control tick).
-    @inline(__always)
-    mutating func tune(_ freqHz: Double) {
-        dt = clamp(freqHz / sampleRate, 0.000001, 0.5)
-    }
-
-    @inline(__always)
     mutating func render(wave: OscWave, pulseWidth: Double) -> Double {
-        let dt = self.dt
         phase += dt
         if phase >= 1.0 { phase -= 1.0 }
-
-        switch wave {
-        case .saw:
-            var value = 2.0 * warped(phase, pulseWidth) - 1.0
-            value -= polyBLEP(phase, dt)
-            return value
-
-        case .square:
-            let pw = clamp(pulseWidth, 0.05, 0.95)
-            var value = phase < pw ? 1.0 : -1.0
-            value += polyBLEP(phase, dt)
-            var shifted = phase - pw
-            if shifted < 0.0 { shifted += 1.0 }
-            value -= polyBLEP(shifted, dt)
-            return value
-
-        case .triangle:
-            // Drawn directly: up from -1 to +1 over the first PW of the cycle, back down over the
-            // rest. PW 50% is the plain triangle; lower PW leans it toward a falling ramp, higher
-            // toward a rising ramp, always at the same level, and PWM moves it smoothly.
-            //
-            // (Before 0.8.4 it was a pulse wave run through a leaky integrator. Any PW away from
-            // 50% made that drift onto its limit and stick there, which is silence, and every new
-            // note started off-centre with a thump.)
-            let pw = clamp(pulseWidth, 0.05, 0.95)
-            let up = 1.0 / pw
-            let down = 1.0 / (1.0 - pw)
-            var value = phase < pw ? 2.0 * phase * up - 1.0 : 1.0 - 2.0 * (phase - pw) * down
-            var shifted = phase - pw
-            if shifted < 0.0 { shifted += 1.0 }
-            // The slope turns by 2 / (PW x (1 - PW)) at each corner; polyBLAMP rounds both.
-            value += up * down * dt * (polyBLAMP(phase, dt) - polyBLAMP(shifted, dt))
-            return value
-
-        case .arcTable:
-            return MS26WavetableBank.sample(arcTable, phase: warped(phase, pulseWidth))
-
-        case .edgeTable:
-            return MS26WavetableBank.sample(edgeTable, phase: warped(phase, pulseWidth))
-        }
+        let step = MS26Lanes(repeating: Float(dt))
+        let value = MS26WaveLanes.sample(wave, t: MS26Lanes(repeating: Float(phase)), dt: step, inverseDt: 1 / step,
+                                        pw: MS26Lanes(repeating: Float(clamp(pulseWidth, 0.05, 0.95))),
+                                        everyWave: shapesEveryWave)
+        return Double(value[0])
     }
 }
 
-struct MS26FilterStage {
-    var sampleRate = 44_100.0
-    var ic1 = 0.0
-    var ic2 = 0.0
+/// A filter's coefficients for the four-at-a-time state-variable filter, worked out again only
+/// when the cutoff or resonance moves.
+struct MS26FilterCoefficients {
+    private var cutoff = -1.0
+    private var resonance = -1.0
+    private(set) var g: Float = 0
+    private(set) var k: Float = 2
+    private(set) var a1: Float = 1
+    private(set) var a2: Float = 0
+    /// Into the filter's saturation, and back out of it.
+    private(set) var drive: Float = 1
+    private(set) var outputGain: Float = 1
 
-    // Coefficients are cached. In older builds tan() and the SVF coefficient
-    // math ran for every filter, voice and sample even when cutoff did not move.
-    private var cachedCutoff = -1.0
-    private var cachedResonance = -1.0
-    private var cachedA1 = 1.0
-    private var cachedA2 = 0.0
-    private var cachedG = 0.0
-    private var cachedK = 2.0
-    private var cachedOutputGain = 1.0
-
-    mutating func setSampleRate(_ value: Double) {
-        sampleRate = value
-        cachedCutoff = -1
-        cachedResonance = -1
-    }
+    mutating func restart() { self = MS26FilterCoefficients() }
 
     @inline(__always)
-    mutating func prepareCoefficients(cutoffHz: Double, resonance: Double) {
-        let cutoff = clamp(cutoffHz, 20.0, sampleRate * 0.45)
-        let res = clamp(resonance, 0.0, 0.995)
-        if (cutoff - cachedCutoff).magnitude < 0.0001 && (res - cachedResonance).magnitude < 0.000001 { return }
-        cachedCutoff = cutoff
-        cachedResonance = res
-        cachedG = tan(Double.pi * cutoff / sampleRate)
-        cachedK = 2.0 - 2.0 * res
-        cachedOutputGain = 1.0 / (1.0 + res * 0.5)
-        cachedA1 = 1.0 / (1.0 + cachedG * (cachedG + cachedK))
-        cachedA2 = cachedG * cachedA1
-    }
-
-    @inline(__always)
-    mutating func process(input: Double, cutoffHz: Double, resonance: Double, lowpass: Bool) -> Double {
-        prepareCoefficients(cutoffHz: cutoffHz, resonance: resonance)
-        return processPrepared(input: input, lowpass: lowpass)
-    }
-
-    @inline(__always)
-    mutating func processPrepared(input: Double, lowpass: Bool) -> Double {
-        let v1 = cachedA1 * ic1 + cachedA2 * (input - ic2)
-        let v2 = ic2 + cachedG * v1
-        let hp = input - cachedK * v1 - v2
-        let lp = v2
-        ic1 = v1
-        ic2 = lp
-        let output = lowpass ? lp : hp
-        return fastTanh(output * (1.0 + cachedResonance * 1.5)) * cachedOutputGain
-    }
-
-    mutating func reset() {
-        ic1 = 0.0
-        ic2 = 0.0
-    }
-
-    /// Back to exactly how a new filter starts (the sample rate stays).
-    mutating func restart() {
-        ic1 = 0.0
-        ic2 = 0.0
-        cachedCutoff = -1.0
-        cachedResonance = -1.0
-        cachedA1 = 1.0
-        cachedA2 = 0.0
-        cachedG = 0.0
-        cachedK = 2.0
-        cachedOutputGain = 1.0
+    mutating func update(cutoffHz: Double, resonance res: Double, sampleRate: Double) {
+        let hz = clamp(cutoffHz, 20.0, sampleRate * 0.45)
+        let r = clamp(res, 0.0, 0.995)
+        if (hz - cutoff).magnitude < 0.0001 && (r - resonance).magnitude < 0.000001 { return }
+        cutoff = hz
+        resonance = r
+        let gd = fastTan(Double.pi * hz / sampleRate)
+        let kd = 2.0 - 2.0 * r
+        let a1d = 1.0 / (1.0 + gd * (gd + kd))
+        g = Float(gd)
+        k = Float(kd)
+        a1 = Float(a1d)
+        a2 = Float(gd * a1d)
+        drive = Float(1.0 + r * 1.5)
+        outputGain = Float(1.0 / (1.0 + r * 0.5))
     }
 }
 
@@ -542,6 +424,10 @@ struct EnvelopeGenerator {
     /// Turning SUSTAIN while a note is held glides the level over ~5 ms instead of stepping
     /// (a step in the amp level is an audible click).
     private var sustainGlide = 1.0
+    /// What's left of the sustain fade / glide after one control stretch of `stretchFrames`.
+    private var stretchFrames = 0
+    private var sustainFadeStretch = 1.0
+    private var sustainGlideStretch = 0.0
 
     mutating func setSampleRate(_ value: Double) {
         sampleRate = value
@@ -571,6 +457,7 @@ struct EnvelopeGenerator {
         cachedSustainTime = sustainTime
         sustainFadeRate = sustainTime >= 29.5 ? 0 : 1.0 - exp(-4.6 / max(1.0, sustainTime * sampleRate))
         sustainGlide = 1.0 - exp(-1.0 / max(1.0, 0.005 * sampleRate))
+        stretchFrames = 0
     }
 
     /// Back to exactly how a new envelope starts. Its times and levels stay; the voice sets them
@@ -592,6 +479,7 @@ struct EnvelopeGenerator {
         cachedSustainTime = -1
         sustainFadeRate = 0
         sustainGlide = 1
+        stretchFrames = 0
     }
 
     mutating func noteOn() {
@@ -614,45 +502,106 @@ struct EnvelopeGenerator {
         refreshSustainFadeIfNeeded()
     }
 
+    /// Samples until something `distance` away is reached at `rate` per sample: at least 1, and
+    /// `limit + 1` when it is not reached within `limit`.
     @inline(__always)
-    mutating func render() -> Double {
-        if holdRemaining >= 0 {
-            holdRemaining -= 1
-            if holdRemaining <= 0 { holdRemaining = -1; stage = .release }
-        }
+    private static func samples(_ distance: Double, _ rate: Double, _ limit: Int) -> Int {
+        let need = distance / rate
+        if need <= 1 { return 1 }
+        if need >= Double(limit) { return need > Double(limit) ? limit + 1 : limit }
+        return Int(need.rounded(.up))
+    }
 
-        switch stage {
-        case .delay:
-            delayRemaining -= 1
-            level = 0
-            if delayRemaining <= 0 { stage = .attack }
-        case .attack:
-            level += attackRate
-            if level >= 1.0 { level = 1.0; stage = .decay }
-        case .decay:
-            level -= decayRate
-            if level <= sustain {
-                level = sustain
-                if loopEnabled || triggerMode { stage = .release }
-                else { stage = .sustain }
+    /// Moves the envelope on by `frames` samples, a stage at a time (the same steps that many
+    /// single samples take), and returns the level at the end.
+    mutating func advance(_ frames: Int) -> Double {
+        var left = frames
+        while left > 0 {
+            if holdRemaining >= 0 {
+                // The sample the hold runs out on already plays the release.
+                let until = holdRemaining <= 1 ? 1 : (holdRemaining >= Double(left + 1) ? left + 1 : Int(holdRemaining.rounded(.up)))
+                if until == 1 {
+                    holdRemaining = -1
+                    stage = .release
+                } else {
+                    let used = run(minI(left, until - 1))
+                    holdRemaining -= Double(used)
+                    left -= used
+                    continue
+                }
             }
-        case .sustain:
-            // SUS TIME: below HOLD the held level fades out, reaching 1% after that many seconds.
-            if sustainFadeRate > 0 { level -= level * sustainFadeRate } else { level += (sustain - level) * sustainGlide }
-            if loopEnabled { stage = .release }
-        case .release:
-            level -= releaseRate
-            if level <= 0.0 {
-                level = 0.0
-                if loopEnabled && gateHeld { stage = .attack }
-                else { stage = .idle }
-            }
-        case .idle:
-            level = 0.0
+            left -= run(left)
         }
         return level
     }
+
+    /// Up to `frames` samples of the current stage; returns how many it took (fewer when the
+    /// stage ends sooner).
+    @inline(__always)
+    private mutating func run(_ frames: Int) -> Int {
+        switch stage {
+        case .delay:
+            level = 0
+            let k = delayRemaining <= 1 ? 1 : (delayRemaining >= Double(frames + 1) ? frames + 1 : Int(delayRemaining.rounded(.up)))
+            if k <= frames {
+                delayRemaining -= Double(k)
+                stage = .attack
+                return k
+            }
+            delayRemaining -= Double(frames)
+            return frames
+        case .attack:
+            let k = Self.samples(1.0 - level, attackRate, frames)
+            if k <= frames {
+                level = 1.0
+                stage = .decay
+                return k
+            }
+            level += attackRate * Double(frames)
+            return frames
+        case .decay:
+            let k = Self.samples(level - sustain, decayRate, frames)
+            if k <= frames {
+                level = sustain
+                stage = loopEnabled || triggerMode ? .release : .sustain
+                return k
+            }
+            level -= decayRate * Double(frames)
+            return frames
+        case .sustain:
+            // SUS TIME: below HOLD the held level fades out, reaching 1% after that many seconds.
+            let count = loopEnabled ? 1 : frames
+            if count != stretchFrames {
+                stretchFrames = count
+                sustainFadeStretch = pow(1.0 - sustainFadeRate, Double(count))
+                sustainGlideStretch = pow(1.0 - sustainGlide, Double(count))
+            }
+            if sustainFadeRate > 0 {
+                level *= sustainFadeStretch
+            } else {
+                level = sustain + (level - sustain) * sustainGlideStretch
+            }
+            if loopEnabled { stage = .release }
+            return count
+        case .release:
+            let k = level <= 0 ? 1 : Self.samples(level, releaseRate, frames)
+            if k <= frames {
+                level = 0.0
+                stage = loopEnabled && gateHeld ? .attack : .idle
+                return k
+            }
+            level -= releaseRate * Double(frames)
+            return frames
+        case .idle:
+            level = 0.0
+            return frames
+        }
+    }
 }
+
+/// Same result as `min(x, y)` for Int.
+@inline(__always)
+private func minI(_ x: Int, _ y: Int) -> Int { y < x ? y : x }
 
 struct MS26Voice {
     static let maxPitchModSemitones = 24.0
@@ -666,8 +615,6 @@ struct MS26Voice {
     var sampleRate = 44_100.0
     var vco1 = Oscillator()
     var vco2 = Oscillator()
-    var hpf = MS26FilterStage()
-    var lpf = MS26FilterStage()
     var eg1 = EnvelopeGenerator()      // ENV 1 (AMP)
     var eg2 = EnvelopeGenerator()      // ENV 2 (MOD)
     var lfoPhase = 0.0
@@ -702,45 +649,33 @@ struct MS26Voice {
     var patch = Array(repeating: 0.0, count: 16)
     /// The patch cords this voice follows. Change it with `setRouting(_:)`.
     private(set) var routing = PanelRouting()
-    private var oscBNeededByCord = false
-    /// Bit n is 1 when input jack n has a cord in it. Checking one bit is much cheaper than
-    /// looking the jack up in the routing table, and most inputs are empty most of the time.
+    /// Bit n is 1 when input jack n has a cord in it.
     private var patchedInputs: UInt64 = 0
-    /// Bit n is 1 when output jack n feeds at least one cord. Outputs nobody listens to are
-    /// not computed or stored, which skips most of the per-sample patch-bay work.
-    private var usedOutputs: UInt64 = 0
-    // The same answers as the bits above, worked out once per cord change, so the per-sample
-    // path reads a plain Bool instead of shifting bits (slow in unoptimised builds).
+    /// The cords from OSC A, OSC B, NOISE and ESP OUT into PWM, DRIVE, AMP and PAN, which act on
+    /// every sample (`MS26VoiceLanes`). Every other cord acts on each control tick.
+    private var audioCords = MS26AudioCords()
     private var anyOutputUsed = false
-    private var usesAftertouchOut = false, usesEg1Out = false, usesEg1Reverse = false, usesEg2Out = false, usesEg2Reverse = false
-    private var usesEspAmp = false, usesEspBand = false, usesEspCV = false, usesEspEnvelope = false, usesEspTrigger = false
-    private var usesKeyboardCV = false, usesKeyboardTrigger = false, usesMgPulse = false, usesMgTriangle = false, usesOscAOut = false
-    private var usesPhones = false, usesPinkNoise = false, usesRandomOut = false, usesSeqCV = false, usesShOut = false
-    private var usesSignalOut = false, usesSwitch = false, usesVcaOut = false, usesVelocityOut = false, usesWheel = false
-    private var usesWhiteNoise = false
-    private var patchedPanIn = false, patchedVco12CV = false, patchedVco2CV = false
+    private var usesKeyboardCV = false, usesWheel = false, controlNoiseNeeded = false
+    private var patchedTrigger = false, patchedEg1Trigger = false, patchedPanIn = false
+    /// A cord takes OSC A, OSC B or NOISE into pitch, cutoff or resonance (or the old matrix takes
+    /// NOISE there): those sample the sound on every control tick, so this voice ticks every 8
+    /// samples and steps its filters there, the way the per-sample engine did.
+    private(set) var fineControl = false
     var routingActive = false
+    /// The control-rate value of every output jack, as of the last control tick.
     var outputs = Array(repeating: 0.0, count: MS26Jack.allCases.count)
     var mgShape = 0.5
     var fmMG = 0.0, fmEG = 0.0, hpfMG = 0.0, hpfEG = 0.0, lpfMG = 0.0, lpfEG = 0.0
     var vco1Noise = false, vco2Ring = false
     var legacyNoiseModActive = false
     var legacyPatchActive = false
-    var physicalNoiseOutputNeeded = false
-    var pinkNoiseOutputNeeded = false
     var keyboardGate = false
     var previousEG1Gate = false, previousEG2Gate = false
-    var previousSHClock = false
-    var sampleHeld = 0.0
-    var pink1 = 0.0, pink2 = 0.0, pink3 = 0.0
     var controlWheel = 0.0
-    var momentarySwitch = false
-    var espGain = 1.0, espLow = 40.0, espHigh = 8000.0, espAdjust = 0.0, espThreshold = 0.15
+    var espGain = 1.0, espThreshold = 0.15
     var espAttack = 0.006, espRelease = 0.18
     var espAttackCoeff = 0.003, espReleaseCoeff = 0.00012
-    var espHPF = MS26FilterStage(), espLPF = MS26FilterStage()
-    var espEnvelope = 0.0, espPitch = 0.0, espPrevious = 0.0
-    var espPeriod = 0
+    var espEnvelope = 0.0
 
     // 0.5.17 faceplate controls
     var extLevel = 0.0
@@ -764,18 +699,16 @@ struct MS26Voice {
     // FOLLOW listens to this voice's own sound, the way an MS-20 player patches the output back
     // into the ESP. It listens only while the note is held (`followListen` glides 0...1 over
     // ~5 ms), so nothing the follower drives can keep a note going after the key is let go.
-    private var followListen = 0.0
+    private var followListen: Float = 0
     private var followListenGlide = 1.0 - exp(-1.0 / (0.005 * 44_100.0))
     /// Last EXT IN sample (the voice's own sound through INPUT GAIN), fed back into the filter by
     /// the EXT IN knob one sample later.
-    private var followFeedback = 0.0
+    private var followFeedback: Float = 0
     /// GATE switch: 0 = waiting for the note's own first swell, 1 = above THRESHOLD,
     /// 2 = dipped below it (the next swell starts the envelopes again).
     private var restrikeStage = 0
     /// Loudest EXT IN sample since the meter last asked (INPUT LEVEL lamps).
     var followInputPeak = 0.0
-    /// -1 (left) ... +1 (right). Read by the host after each sample when PAN is patched.
-    var panPosition = 0.0
 
     // Expanded MS26 performance controls.
     var eg1Loop = false
@@ -787,16 +720,15 @@ struct MS26Voice {
     /// FOLLOW is in use (a cord from EXT IN or FOLLOW, the GATE switch, or EXT IN turned up).
     var espProcessingEnabled = false
 
-    // Expensive exponential pitch/filter transforms are updated at a reduced control rate.
-    // Oscillators and filters still render every sample.
-    private var controlCounter = 0
-    private var cachedHPFCutoff = 40.0
-    private var cachedLPFCutoff = 4_000.0
     private var cachedKeyTrackOctaves = 0.0
     /// 2^(tune / 12) for the last MASTER TUNE + bend + sequencer pitch: they rarely move, so the
     /// control tick reuses it instead of raising 2 to a power again.
     private var cachedTuneSemis = 0.0
     private var cachedTuneRatio = 1.0
+    /// GLIDE over one control stretch, for the PORTAMENTO time and stretch it was worked out for.
+    private var cachedGlideTime = -1.0
+    private var cachedGlideFrames = 0
+    private var cachedGlideStretch = 1.0
 
     // De-zipper: levels, cutoffs and resonance glide to new values over a few milliseconds
     // at control rate. A preset change or a fast knob move no longer jumps the filter or
@@ -804,7 +736,26 @@ struct MS26Voice {
     private var smHPF = 40.0, smLPF = 4_000.0, smHPk = 0.0, smLPk = 0.0
     private var smV1 = 0.8, smV2 = 0.7, smMaster = 0.8, smNoise = 0.0, smRing = 0.0
     private var smInit = 0.0, smDrive = 0.0
-    private var smoothK8 = 0.03, smoothK16 = 0.06
+    /// The smoothing step for one control stretch of `smoothFrames` (~5 ms time constant).
+    private var smoothFrames = 0
+    private var smoothStretch = 0.06
+
+    // The audio-rate state `MS26VoiceLanes` runs (lent to its lanes for each render call).
+    private var phase1: Float = 0, phase2: Float = 0
+    private var highState1: Float = 0, highState2: Float = 0, lowState1: Float = 0, lowState2: Float = 0
+    private var lastA: Float = 0, lastB: Float = 0
+    private var laneNoise: UInt32 = 0x9E37_79B9
+    // The controls as of the end of the last stretch: the next stretch glides on from them.
+    private var hpCoefficients = MS26FilterCoefficients(), lpCoefficients = MS26FilterCoefficients()
+    private var nowPWA: Float = 0.5, nowPWB: Float = 0.5, nowDrive: Float = 0, nowAmp: Float = 0, nowPan: Float = 0
+    private var nowHPG: Float = 0, nowHPA1: Float = 1, nowHPA2: Float = 0
+    private var nowLPG: Float = 0, nowLPA1: Float = 1, nowLPA2: Float = 0
+    /// False until the first stretch after a clean start: that one starts its controls where
+    /// they are (except AMP, which rises from silence).
+    private var primed = false
+    /// Steal fade (MS26VoiceBank): frames left of it and its length; -1 = not fading.
+    private(set) var fadeFrames = -1
+    private var fadeLength = 1
 
     // Performance MIDI state. These are intentionally not stored in presets.
     var midiVelocity = 1.0
@@ -815,10 +766,21 @@ struct MS26Voice {
     /// The voice has sounded since it last started clean. A voice that never rendered a sample
     /// can be reused at once; one that has needs a short fade-out (see MS26VoiceBank).
     private(set) var sounded = false
-    // What the noise source and VCO 2 need, apart from the gliding levels: worked out once per
-    // block in `prepareForRenderBlock`, not per sample.
+    /// The noise source plays (as VCO 1's wave, in the mixer, or through a cord): worked out
+    /// once per block in `prepareForRenderBlock`.
     private var noiseAlwaysNeeded = false
-    private var oscillator2AlwaysNeeded = false
+
+    /// Voices render four at a time only with others of the same shape (waves, PW mode and
+    /// control rate).
+    var laneShape: Int {
+        vco1Wave.rawValue | vco2Wave.rawValue << 4 | (vco1Noise ? 1 << 8 : 0) | (vco2Ring ? 1 << 9 : 0)
+            | (vco1.shapesEveryWave ? 1 << 10 : 0) | (controlStretch == MS26VoiceLanes.subBlock ? 0 : 1 << 11)
+    }
+
+    /// Samples per control tick: 8 when sampled sound moves pitch or a filter, else 16.
+    var controlStretch: Int {
+        (routingActive && fineControl) || legacyNoiseModActive ? MS26VoiceLanes.fineStretch : MS26VoiceLanes.subBlock
+    }
 
     /// Follow a new set of patch cords. Safe to call on the audio thread: it copies numbers into
     /// tables this voice already owns, so nothing is allocated or freed.
@@ -834,57 +796,35 @@ struct MS26Voice {
             }
         }
         patchedInputs = inputs
-        usedOutputs = used
-        oscBNeededByCord = used & ((1 as UInt64) << UInt64(MS26Jack.oscBOut.rawValue)) != 0
         anyOutputUsed = used != 0
-        usesAftertouchOut = uses(.aftertouchOut)
-        usesEg1Out = uses(.eg1Out)
-        usesEg1Reverse = uses(.eg1Reverse)
-        usesEg2Out = uses(.eg2Out)
-        usesEg2Reverse = uses(.eg2Reverse)
-        usesEspAmp = uses(.espAmp)
-        usesEspBand = uses(.espBand)
-        usesEspCV = uses(.espCV)
-        usesEspEnvelope = uses(.espEnvelope)
-        usesEspTrigger = uses(.espTrigger)
+        func uses(_ jack: MS26Jack) -> Bool { used & ((1 as UInt64) << UInt64(jack.rawValue)) != 0 }
         usesKeyboardCV = uses(.keyboardCV)
-        usesKeyboardTrigger = uses(.keyboardTrigger)
-        usesMgPulse = uses(.mgPulse)
-        usesMgTriangle = uses(.mgTriangle)
-        usesOscAOut = uses(.oscAOut)
-        usesPhones = uses(.phones)
-        usesPinkNoise = uses(.pinkNoise)
-        usesRandomOut = uses(.randomOut)
-        usesSeqCV = uses(.seqCV)
-        usesShOut = uses(.shOut)
-        usesSignalOut = uses(.signalOut)
-        usesSwitch = uses(.switch)
-        usesVcaOut = uses(.vcaOut)
-        usesVelocityOut = uses(.velocityOut)
         usesWheel = uses(.wheel)
-        usesWhiteNoise = uses(.whiteNoise)
+        controlNoiseNeeded = uses(.whiteNoise)
+        patchedTrigger = isPatched(.trigger)
+        patchedEg1Trigger = isPatched(.eg1Trigger)
         patchedPanIn = isPatched(.panIn)
-        patchedVco12CV = isPatched(.vco12CV)
-        patchedVco2CV = isPatched(.vco2CV)
-    }
-
-    @inline(__always)
-    private func uses(_ jack: MS26Jack) -> Bool {
-        usedOutputs & ((1 as UInt64) << UInt64(jack.rawValue)) != 0
+        audioCords.update(from: routing)
+        fineControl = false
+        for jack in [MS26Jack.pitchA, .pitchB, .hpf, .lpf, .hpRes, .lpRes] {
+            var slot = 0
+            while slot < PanelRouting.cordsPerInput {
+                let source = routing.sources[jack.rawValue * PanelRouting.cordsPerInput + slot]
+                if source < 0 { break }
+                if MS26AudioCords.isAudioSource(source) { fineControl = true }
+                slot += 1
+            }
+        }
     }
 
     /// Puts every moving part back where a brand-new voice starts (oscillator phases, filter
     /// memory, envelopes, LFO, noise, glide, smoothing), keeping the sample rate, knob values and
     /// cords. Allocates nothing, so the audio thread can reuse a voice for a new note instead of
     /// the screen building one. Follow it with `apply(parameters:)` and `setRouting(_:)`, as for
-    /// a new voice; the bench and self-test check the result is identical to a new voice.
+    /// a new voice; the self-test checks the result is identical to a new voice.
     mutating func restartClean() {
         vco1.restart()
         vco2.restart()
-        hpf.restart()
-        lpf.restart()
-        espHPF.restart()
-        espLPF.restart()
         eg1.restart()
         eg2.restart()
         lfoPhase = 0
@@ -899,33 +839,34 @@ struct MS26Voice {
         keyboardGate = false
         previousEG1Gate = false
         previousEG2Gate = false
-        previousSHClock = false
-        sampleHeld = 0
-        pink1 = 0
-        pink2 = 0
-        pink3 = 0
         espEnvelope = 0
-        espPitch = 0
-        espPrevious = 0
-        espPeriod = 0
         lfoFadeGain = 1
         randomHeld = 0
         followListen = 0
         followFeedback = 0
         restrikeStage = 0
         followInputPeak = 0
-        panPosition = 0
-        controlCounter = 0
-        vco1.tune(440)
-        vco2.tune(440)
-        cachedHPFCutoff = 40
-        cachedLPFCutoff = 4_000
         cachedKeyTrackOctaves = 0
         cachedTuneSemis = 0
         cachedTuneRatio = 1
+        cachedGlideTime = -1
+        cachedGlideFrames = 0
+        cachedGlideStretch = 1
         smHPF = 40; smLPF = 4_000; smHPk = 0; smLPk = 0
         smV1 = 0.8; smV2 = 0.7; smMaster = 0.8; smNoise = 0; smRing = 0
         smInit = 0; smDrive = 0
+        phase1 = 0; phase2 = 0
+        highState1 = 0; highState2 = 0; lowState1 = 0; lowState2 = 0
+        lastA = 0; lastB = 0
+        laneNoise = 0x9E37_79B9
+        hpCoefficients.restart()
+        lpCoefficients.restart()
+        nowPWA = 0.5; nowPWB = 0.5; nowDrive = 0; nowAmp = 0; nowPan = 0
+        nowHPG = 0; nowHPA1 = 1; nowHPA2 = 0
+        nowLPG = 0; nowLPA1 = 1; nowLPA2 = 0
+        primed = false
+        fadeFrames = -1
+        fadeLength = 1
         midiVelocity = 1
         active = false
         sounded = false
@@ -935,18 +876,15 @@ struct MS26Voice {
         sampleRate = value
         vco1.sampleRate = value
         vco2.sampleRate = value
-        hpf.setSampleRate(value)
-        lpf.setSampleRate(value)
         eg1.setSampleRate(value)
         eg2.setSampleRate(value)
-        espHPF.setSampleRate(value)
-        espLPF.setSampleRate(value)
-        controlCounter = 0
         lfoFadeStep = lfoFade > 0.001 ? 1.0 / (lfoFade * value) : 1.0
         // ~5 ms time constant.
-        smoothK8 = 1.0 - exp(-8.0 / max(1.0, 0.005 * value))
-        smoothK16 = 1.0 - exp(-16.0 / max(1.0, 0.005 * value))
+        smoothFrames = 0
         followListenGlide = 1.0 - exp(-1.0 / max(1.0, 0.005 * value))
+        cachedGlideTime = -1
+        hpCoefficients.restart()
+        lpCoefficients.restart()
     }
 
     /// Jump every smoothed value to its target (used while the voice is silent).
@@ -1019,8 +957,8 @@ struct MS26Voice {
         fmMG = Double(parameters[47]); fmEG = Double(parameters[48])
         hpfMG = Double(parameters[49]); hpfEG = Double(parameters[50])
         lpfMG = Double(parameters[51]); lpfEG = Double(parameters[52])
-        espGain = Double(parameters[53]); espLow = Double(parameters[54]); espHigh = Double(parameters[55])
-        espAdjust = Double(parameters[56]); espThreshold = Double(parameters[57])
+        espGain = Double(parameters[53])
+        espThreshold = Double(parameters[57])
         espAttack = max(0.001, Double(parameters[MS26ParamID.espAttack.rawValue]))
         espRelease = max(0.005, Double(parameters[MS26ParamID.espRelease.rawValue]))
         // Update smoothing coefficients outside the per-sample hot path.
@@ -1056,8 +994,7 @@ struct MS26Voice {
     }
 
     mutating func prepareForRenderBlock() {
-        noiseAlwaysNeeded = vco1Noise || noiseLevel > 0.0001 || legacyNoiseModActive || physicalNoiseOutputNeeded || pinkNoiseOutputNeeded
-        oscillator2AlwaysNeeded = vco2Level > 0.0001 || ringModDepth > 0.0001 || vco2Ring || (routingActive && oscBNeededByCord)
+        noiseAlwaysNeeded = vco1Noise || noiseLevel > 0.0001 || (routingActive && audioCords.usesNoise)
         eg1.loopEnabled = eg1Loop
         eg1.triggerMode = eg1TriggerMode
         eg2.snappy = eg2Snappy
@@ -1105,7 +1042,6 @@ struct MS26Voice {
             followFeedback = 0
         }
         keyboardGate = true
-        controlCounter = 0
         restrikeStage = 0
         startLFOCycleForNote()
         strikeEnvelopes()
@@ -1114,8 +1050,8 @@ struct MS26Voice {
 
     /// Starts ENV 1 and ENV 2 from where they are, unless a cord in their TRIG jack owns them.
     mutating private func strikeEnvelopes() {
-        if !isPatched(.trigger) { eg2.noteOn(); previousEG2Gate = true }
-        if !isPatched(.eg1Trigger) { eg1.noteOn(); previousEG1Gate = true }
+        if !patchedTrigger { eg2.noteOn(); previousEG2Gate = true }
+        if !patchedEg1Trigger { eg1.noteOn(); previousEG1Gate = true }
     }
 
     mutating func retuneWithoutRetrigger(freqHz: Double, velocity: Double = 1.0) {
@@ -1127,8 +1063,14 @@ struct MS26Voice {
 
     mutating func noteOff() {
         keyboardGate = false
-        if !isPatched(.trigger) { eg2.noteOff(); previousEG2Gate = false }
-        if !isPatched(.eg1Trigger) { eg1.noteOff(); previousEG1Gate = false }
+        if !patchedTrigger { eg2.noteOff(); previousEG2Gate = false }
+        if !patchedEg1Trigger { eg1.noteOff(); previousEG1Gate = false }
+    }
+
+    /// Hands the voice to a steal fade of `frames` samples (MS26VoiceBank).
+    mutating func beginFade(frames: Int) {
+        fadeFrames = frames
+        fadeLength = frames > 0 ? frames : 1
     }
 
     @inline(__always)
@@ -1145,11 +1087,6 @@ struct MS26Voice {
     }
 
     @inline(__always)
-    private func patchValue(source: Int, dest: Int) -> Double {
-        patch[source * 4 + dest]
-    }
-
-    @inline(__always)
     private func pwmModulation(source: Int, lfo: Double, envelope: Double) -> Double {
         switch source {
         case 1: return lfo
@@ -1158,8 +1095,8 @@ struct MS26Voice {
         }
     }
 
-    /// The control tick's pitch work shared by both render paths: the glided key frequency with
-    /// MASTER TUNE, bend and sequencer pitch on it, and KB TRACK's filter offset for that key.
+    /// The glided key frequency with MASTER TUNE, bend and sequencer pitch on it, and KB TRACK's
+    /// filter offset for that key.
     @inline(__always)
     mutating private func tunedFrequency(_ glidedFrequency: Double, bend: Double) -> Double {
         let semis = masterTuneSemis + bend + sequencePitchSemis
@@ -1171,38 +1108,43 @@ struct MS26Voice {
         return glidedFrequency * cachedTuneRatio
     }
 
+    /// GLIDE over `frames` samples: each sample moves 24 / (time x rate) of the way to the key.
     @inline(__always)
-    mutating private func glidedBaseFrequency() -> Double {
+    mutating private func glidedBaseFrequency(_ frames: Int) -> Double {
         if portamentoTime <= 0.001 {
             currentFreqHz = targetFreqHz
             return currentFreqHz
         }
         let amount = minD(1.0, 24.0 / maxD(1.0, portamentoTime * sampleRate))
-        currentFreqHz += (targetFreqHz - currentFreqHz) * amount
+        if cachedGlideTime != portamentoTime || cachedGlideFrames != frames {
+            cachedGlideTime = portamentoTime
+            cachedGlideFrames = frames
+            cachedGlideStretch = 1 - pow(1 - amount, Double(frames))
+        }
+        currentFreqHz += (targetFreqHz - currentFreqHz) * cachedGlideStretch
         return currentFreqHz
     }
 
-    /// LFO with the four printed shapes: sine, triangle (with the legacy skew), square, saw.
-    /// Returns (faded value, raw pulse).
+    /// The LFO `frames` samples on, with the four printed shapes: sine, triangle (with the legacy
+    /// skew), square, saw. Returns its value there, faded in by FADE.
     @inline(__always)
-    mutating private func advanceLFO() -> (Double, Double) {
+    mutating private func advanceLFO(_ frames: Int) -> Double {
+        lfoPhase += lfoRateHz / sampleRate * Double(frames)
+        if lfoPhase >= 1 {
+            lfoPhase -= floor(lfoPhase)
+            randomHeld = nextNoise()
+        }
+        if lfoFadeGain < 1 { lfoFadeGain = minD(1, lfoFadeGain + lfoFadeStep * Double(frames)) }
         let skew = clamp(mgShape, 0.005, 0.995)
         let ph = lfoPhase
-        var value: Double
+        let value: Double
         switch lfoWave {
         case 0: value = sineOfCycle(ph)
         case 2: value = ph < 0.5 ? 1.0 : -1.0
         case 3: value = 1.0 - 2.0 * ph
         default: value = ph < skew ? -1 + 2 * ph / skew : 1 - 2 * (ph - skew) / (1 - skew)
         }
-        let pulse = ph < skew ? 1.0 : -1.0
-        lfoPhase += lfoRateHz / sampleRate
-        if lfoPhase >= 1 {
-            lfoPhase -= floor(lfoPhase)
-            randomHeld = nextNoise()
-        }
-        if lfoFadeGain < 1 { lfoFadeGain = minD(1, lfoFadeGain + lfoFadeStep) }
-        return (value * lfoFadeGain, pulse)
+        return value * lfoFadeGain
     }
 
     @inline(__always)
@@ -1210,237 +1152,63 @@ struct MS26Voice {
         patchedInputs & ((1 as UInt64) << UInt64(jack.rawValue)) != 0
     }
 
+    /// What the cords in an input jack add up to at control rate: each source's latest value
+    /// times the cord's depth. Into an audio-rate destination (PWM, DRIVE, AMP, PAN) the cords
+    /// from audio-rate sources are left out: `MS26VoiceLanes` adds those on every sample.
     @inline(__always)
-    private func drive(_ signal: Double, amount: Double) -> Double {
-        if amount <= 0.001 { return signal }
-        return fastTanh(signal * (1.0 + amount * 6.0)) * (0.92 + 0.08 / (1.0 + amount))
+    private func cords(_ jack: MS26Jack) -> Double {
+        if patchedInputs & ((1 as UInt64) << UInt64(jack.rawValue)) == 0 { return 0 }
+        let row = jack.rawValue &* PanelRouting.cordsPerInput
+        let audioDestination = MS26AudioCords.isAudioDestination(jack.rawValue)
+        var sum = 0.0
+        var slot = 0
+        while slot < PanelRouting.cordsPerInput {
+            let source = routing.sources[row &+ slot]
+            if source < 0 { break }
+            if !audioDestination || !MS26AudioCords.isAudioSource(source) {
+                sum += outputs[source] * routing.amounts[row &+ slot]
+            }
+            slot &+= 1
+        }
+        return sum
     }
 
     @inline(__always)
-    mutating private func renderUnpatchedSample() -> Double {
-        let (lfo, _) = advanceLFO()
-
-        let noiseRaw = noiseAlwaysNeeded || smNoise > 0.0001 ? nextNoise() : 0.0
-
-        let gate = keyboardGate
-        if gate != previousEG2Gate {
-            if gate { eg2.noteOn() } else { eg2.noteOff() }
-            previousEG2Gate = gate
-        }
-        if gate != previousEG1Gate {
-            if gate { eg1.noteOn() } else { eg1.noteOff() }
-            previousEG1Gate = gate
-        }
-
-        let eg1Value = eg1.render()
-        let eg2Value = eg2.render()
-        let performancePitch = midiPitchBendSemis
-        let glidedFrequency = glidedBaseFrequency()
-        let total = clamp(lfo + sequenceMotion, -1, 1)
-        // MOD wheel: LFO vibrato, deeper as the wheel goes up.
-        let wheelVibrato = lfo * midiModWheel * (Self.modWheelVibratoSemitones / Self.maxPitchModSemitones)
-        let fm = total * fmMG + eg2Value * fmEG + wheelVibrato
-        let updateControl = controlCounter <= 0
-        if updateControl {
-            advanceSmoothing(smoothK16)
-            let tunedBase = tunedFrequency(glidedFrequency, bend: performancePitch)
-            let pitch = clamp(fm * Self.maxPitchModSemitones, -96, 96)
-            vco1.tune(tunedBase * pow(2, vco1Octave + pitch / 12))
-            vco2.tune(tunedBase * pow(2, vco2Octave + (pitch + vco2DetuneSemis) / 12))
-        }
-
-        let pwmA = clamp(vco1PulseWidth + pwmModulation(source: vco1PWMSource, lfo: lfo, envelope: eg2Value) * vco1PWMAmount * pwmAmountDepth, 0.05, 0.95)
-        let pwmBBase = vco2Wave.rawValue == 4 ? 0.15 : vco2PulseWidth
-        let pwmB = clamp(pwmBBase + pwmModulation(source: vco2PWMSource, lfo: lfo, envelope: eg2Value) * vco2PWMAmount * pwmAmountDepth, 0.05, 0.95)
-        let oscillator1 = vco1.render(wave: vco1Wave, pulseWidth: pwmA)
-        let oscillator2 = oscillator2AlwaysNeeded || smV2 > 0.0001 || smRing > 0.0001 ? vco2.render(wave: vco2Wave, pulseWidth: pwmB) : 0.0
-        let vco1Sample = vco1Noise ? noiseRaw : oscillator1
-        let vco2Sample = vco2Ring ? (oscillator1 >= 0 ? 1.0 : -1.0) * (oscillator2 >= 0 ? 1.0 : -1.0) : oscillator2
-        // (EXT IN feeds back only while FOLLOW runs, which always takes the patched path.)
-        let mixed = drive(smV1 * vco1Sample + smV2 * vco2Sample + smRing * oscillator1 * oscillator2 + noiseRaw * smNoise, amount: smDrive)
-
-        if updateControl {
-            // ENV AMT: ENV 2 opens the filter upward from the CUTOFF knob, like the MS-20. At
-            // rest (ENV 2 at 0) the filter sits exactly where the CUTOFF knob says.
-            let envelopeOctaves = eg2Value * Self.envelopeFilterOctaves
-            let hpMod = clamp(total * hpfMG * Self.maxFilterModOctaves + envelopeOctaves * hpfEG + cachedKeyTrackOctaves, -12, 12)
-            let lpMod = clamp(total * lpfMG * Self.maxFilterModOctaves + envelopeOctaves * lpfEG + cachedKeyTrackOctaves + midiAftertouch * 1.25 + sequenceFilterMod * 4.0, -12, 12)
-            cachedHPFCutoff = smHPF * pow(2, hpMod)
-            cachedLPFCutoff = smLPF * pow(2, lpMod)
-            hpf.prepareCoefficients(cutoffHz: cachedHPFCutoff, resonance: smHPk)
-            lpf.prepareCoefficients(cutoffHz: cachedLPFCutoff, resonance: smLPk)
-            controlCounter = 15
-        } else {
-            controlCounter -= 1
-        }
-
-        let afterHPF = hpf.processPrepared(input: mixed, lowpass: false)
-        let afterLPF = lpf.processPrepared(input: afterHPF, lowpass: true)
-        // ENV 1 is the amplifier contour, exactly as printed on the faceplate.
-        let amp = clamp(maxD(smInit, eg1Value), 0, 1)
-        let output = afterLPF * amp * smMaster * midiVelocity * 0.45
-        panPosition = 0
-        active = keyboardGate || amp > 0.0001
-        return output.isFinite ? clamp(output, -1, 1) : 0
+    private static func ramp(_ value: inout MS26Lanes, _ step: inout MS26Lanes, _ lane: Int,
+                             _ now: inout Float, _ target: Float, _ perSample: Float) {
+        value[lane] = now
+        step[lane] = (target - now) * perSample
+        now = target
     }
 
-    /// The patch-bay path: one sample, reading cords and jack outputs through `jacks`.
-    @inline(__always)
-    mutating private func renderPatchedSample(_ jacks: PatchTables) -> Double {
-        let (lfo, pulse) = advanceLFO()
-        let noiseRaw = noiseAlwaysNeeded || smNoise > 0.0001 ? nextNoise() : 0.0
+    /// One control stretch of `frames` samples (normally `MS26VoiceLanes.subBlock`): envelopes,
+    /// LFO, glide, patch cords, pitch and filters move on, and lane `lane` of `group` gets this
+    /// stretch's controls.
+    mutating func controlTick(_ frames: Int, _ group: inout MS26LaneGroup, _ lane: Int) {
+        let n = Double(frames)
+        if frames != smoothFrames {
+            smoothFrames = frames
+            smoothStretch = 1.0 - exp(-n / max(1.0, 0.005 * sampleRate))
+        }
+        advanceSmoothing(smoothStretch)
         let keyGate = keyboardGate
-        // Pitch, filter and slow CV work runs once every 8 samples (the control tick).
-        let updateControl = controlCounter <= 0
-        if updateControl { advanceSmoothing(smoothK8) }
-        // Patch-bay outputs. Each one is only worked out when a cord actually uses it.
-        if anyOutputUsed {
-            if usesMgTriangle { jacks.outputs[MS26Jack.mgTriangle.rawValue] = lfo }
-            if usesMgPulse { jacks.outputs[MS26Jack.mgPulse.rawValue] = pulse }
-            if usesWhiteNoise { jacks.outputs[MS26Jack.whiteNoise.rawValue] = noiseRaw }
-            if usesPinkNoise {
-                pink1 = 0.99765 * pink1 + noiseRaw * 0.099046
-                pink2 = 0.963 * pink2 + noiseRaw * 0.2965164
-                pink3 = 0.57 * pink3 + noiseRaw * 1.0526913
-                jacks.outputs[MS26Jack.pinkNoise.rawValue] = clamp((pink1 + pink2 + pink3 + noiseRaw * 0.1848) * 0.15, -1, 1)
-            }
-            if usesKeyboardTrigger { jacks.outputs[MS26Jack.keyboardTrigger.rawValue] = keyGate ? 1 : 0 }
-            if updateControl {
-                // Slow controls only change every 8 samples.
-                if usesWheel { jacks.outputs[MS26Jack.wheel.rawValue] = controlWheel }
-                if usesSwitch { jacks.outputs[MS26Jack.switch.rawValue] = momentarySwitch ? 1 : 0 }
-                // KB: keyboard position, +/-1 = +/-2 octaves around middle C.
-                if usesKeyboardCV { jacks.outputs[MS26Jack.keyboardCV.rawValue] = clamp(log2(maxD(1.0, currentFreqHz) / 261.625565) * 0.5, -2, 2) }
-                if usesSeqCV { jacks.outputs[MS26Jack.seqCV.rawValue] = clamp(sequencePitchSemis / 12.0, -1, 1) }
-                if usesVelocityOut { jacks.outputs[MS26Jack.velocityOut.rawValue] = midiVelocity }
-                if usesAftertouchOut { jacks.outputs[MS26Jack.aftertouchOut.rawValue] = midiAftertouch }
-                if usesRandomOut { jacks.outputs[MS26Jack.randomOut.rawValue] = randomHeld }
-            }
-        }
 
-        // ENV 2 TRIG and ENV 1 TRIG override the keyboard gate for their own envelope only.
-        let gate2 = jacks.input(MS26Jack.trigger.rawValue, keyGate ? 1 : 0) > 0.1
-        let gate1 = jacks.input(MS26Jack.eg1Trigger.rawValue, keyGate ? 1 : 0) > 0.1
-        if gate2 != previousEG2Gate {
-            if gate2 { eg2.noteOn() } else { eg2.noteOff() }
-            previousEG2Gate = gate2
-        }
-        if gate1 != previousEG1Gate {
-            if gate1 { eg1.noteOn() } else { eg1.noteOff() }
-            previousEG1Gate = gate1
-        }
-        let eg1Value = eg1.render()
-        let eg2Value = eg2.render()
-        if anyOutputUsed {
-            if usesEg1Out { jacks.outputs[MS26Jack.eg1Out.rawValue] = eg1Value }
-            if usesEg2Out { jacks.outputs[MS26Jack.eg2Out.rawValue] = eg2Value }
-            // The physical REV OUT jacks are positive inverted envelopes (+5V -> 0V).
-            if usesEg1Reverse { jacks.outputs[MS26Jack.eg1Reverse.rawValue] = 1.0 - eg1Value }
-            if usesEg2Reverse { jacks.outputs[MS26Jack.eg2Reverse.rawValue] = 1.0 - eg2Value }
-            if usesShOut {
-                let clock = jacks.input(MS26Jack.shClock.rawValue, 0) > 0.1
-                if clock && !previousSHClock { sampleHeld = jacks.input(MS26Jack.shIn.rawValue, 0) }
-                previousSHClock = clock
-                jacks.outputs[MS26Jack.shOut.rawValue] = sampleHeld
-            }
-            if usesVcaOut {
-                jacks.outputs[MS26Jack.vcaOut.rawValue] = jacks.input(MS26Jack.vcaIn.rawValue, 0) * clamp(jacks.input(MS26Jack.vcaControl.rawValue, eg1Value), 0, 1)
-            }
-        }
-
-        let performancePitch = midiPitchBendSemis
-        let glidedFrequency = glidedBaseFrequency()
-        @inline(__always) func legacyModulation(_ dest: Int) -> Double {
-            if !legacyPatchActive { return 0.0 }
-            return patchValue(source: 0, dest: dest) * eg1Value +
-                patchValue(source: 1, dest: dest) * lfo +
-                patchValue(source: 2, dest: dest) * noiseRaw +
-                patchValue(source: 3, dest: dest) * eg2Value
-        }
-        let total = jacks.input(MS26Jack.total.rawValue, clamp(lfo + sequenceMotion, -1, 1))
-        // MOD wheel vibrato, unless a cord takes the wheel somewhere else.
-        let wheelVibrato = usesWheel ? 0 : lfo * midiModWheel * (Self.modWheelVibratoSemitones / Self.maxPitchModSemitones)
-        let fm = total * fmMG + jacks.input(MS26Jack.frequency.rawValue, eg2Value) * fmEG + wheelVibrato
-        if updateControl {
-            let tunedBase = tunedFrequency(glidedFrequency, bend: performancePitch)
-            let cvBase = patchedVco12CV ? maxD(0.00001, jacks.input(MS26Jack.vco12CV.rawValue, 0)) * 261.625565 : tunedBase
-            let cv2 = patchedVco2CV ? maxD(0.00001, jacks.input(MS26Jack.vco2CV.rawValue, 0)) * 261.625565 : cvBase
-            let pitch1 = clamp((legacyModulation(0) + fm + jacks.input(MS26Jack.pitchA.rawValue, 0)) * Self.maxPitchModSemitones, -96, 96)
-            let pitch2 = clamp((legacyModulation(1) + fm + jacks.input(MS26Jack.pitchB.rawValue, 0)) * Self.maxPitchModSemitones + vco2DetuneSemis, -96, 96)
-            vco1.tune(cvBase * pow(2, vco1Octave + pitch1 / 12))
-            vco2.tune(cv2 * pow(2, vco2Octave + pitch2 / 12))
-        }
-        let cordPWM1 = jacks.input(MS26Jack.pwmA.rawValue, 0)
-        let cordPWM2 = jacks.input(MS26Jack.pwmB.rawValue, 0)
-        let pwmA = clamp(vco1PulseWidth + pwmModulation(source: vco1PWMSource, lfo: lfo, envelope: eg2Value) * vco1PWMAmount * pwmAmountDepth + cordPWM1 * 0.45, 0.05, 0.95)
-        let pwmBBase = vco2Wave.rawValue == 4 ? 0.15 : vco2PulseWidth
-        let pwmB = clamp(pwmBBase + pwmModulation(source: vco2PWMSource, lfo: lfo, envelope: eg2Value) * vco2PWMAmount * pwmAmountDepth + cordPWM2 * 0.45, 0.05, 0.95)
-        let oscillator1 = vco1.render(wave: vco1Wave, pulseWidth: pwmA)
-        let oscillator2 = oscillator2AlwaysNeeded || smV2 > 0.0001 || smRing > 0.0001 ? vco2.render(wave: vco2Wave, pulseWidth: pwmB) : 0.0
-        let vco1Sample = vco1Noise ? noiseRaw : oscillator1
-        let vco2Sample = vco2Ring ? (oscillator1 >= 0 ? 1.0 : -1.0) * (oscillator2 >= 0 ? 1.0 : -1.0) : oscillator2
-        // Feedback-style routes read the previous sample of an oscillator.
-        if usesOscAOut { jacks.outputs[MS26Jack.oscAOut.rawValue] = vco1Sample }
-        if oscBNeededByCord { jacks.outputs[MS26Jack.oscBOut.rawValue] = vco2Sample }
-        // EXT IN (mixer): the synth's own sound, through INPUT GAIN, back into the filter. It is
-        // 0 unless FOLLOW is running, and it fades out with FOLLOW's listening at note-off.
-        let external = jacks.input(MS26Jack.externalSignal.rawValue, followFeedback) * extLevel
-        let driveAmount = clamp(smDrive + jacks.input(MS26Jack.driveIn.rawValue, 0), 0, 1.5)
-        let mixed = drive(smV1 * vco1Sample + smV2 * vco2Sample + smRing * oscillator1 * oscillator2 + noiseRaw * smNoise + external, amount: driveAmount)
-        // ENV AMT always works: ENV 2 opens the filter upward from the CUTOFF knob. A cord in
-        // HP / LP CUTOFF adds its own movement on top (it used to switch ENV AMT off).
-        if updateControl {
-            let envelopeOctaves = eg2Value * Self.envelopeFilterOctaves
-            let hpMod = clamp((legacyModulation(2) + total * hpfMG + jacks.input(MS26Jack.hpf.rawValue, 0)) * Self.maxFilterModOctaves + envelopeOctaves * hpfEG + cachedKeyTrackOctaves, -12, 12)
-            let lpMod = clamp((legacyModulation(3) + total * lpfMG + jacks.input(MS26Jack.lpf.rawValue, 0)) * Self.maxFilterModOctaves + envelopeOctaves * lpfEG + cachedKeyTrackOctaves + midiAftertouch * 1.25 + sequenceFilterMod * 4.0, -12, 12)
-            cachedHPFCutoff = smHPF * pow(2, hpMod)
-            cachedLPFCutoff = smLPF * pow(2, lpMod)
-            hpf.prepareCoefficients(cutoffHz: cachedHPFCutoff, resonance: smHPk + jacks.input(MS26Jack.hpRes.rawValue, 0))
-            lpf.prepareCoefficients(cutoffHz: cachedLPFCutoff, resonance: smLPk + jacks.input(MS26Jack.lpRes.rawValue, 0))
-            controlCounter = 7
-        } else {
-            controlCounter -= 1
-        }
-        let afterHPF = hpf.processPrepared(input: mixed, lowpass: false)
-        let afterLPF = lpf.processPrepared(input: afterHPF, lowpass: true)
-        // ENV 1 (AMP) drives the amplifier; AMP on the patch router adds to it.
-        let amp = clamp(maxD(smInit, eg1Value) + jacks.input(MS26Jack.initialGain.rawValue, 0), 0, 1)
-        let output = afterLPF * amp * smMaster * midiVelocity * 0.45
-        panPosition = patchedPanIn ? clamp(jacks.input(MS26Jack.panIn.rawValue, 0), -1, 1) : 0
-        // Feedback routes read the previous sample of the output they feed.
-        if usesSignalOut { jacks.outputs[MS26Jack.signalOut.rawValue] = clamp(output, -1, 1) }
-        if usesPhones { jacks.outputs[MS26Jack.phones.rawValue] = clamp(output, -1, 1) }
+        // FOLLOW's GATE switch: while the key is held, each time the sound swells back past
+        // THRESHOLD, ENV 1 and ENV 2 start again. The note's own first swell doesn't count.
         if espProcessingEnabled {
-            // FOLLOW / EXT IN hear this note: after the filter and amplifier, before the volume
-            // knob. Only while the key (or pedal, or sequencer step) holds it: at note-off the
-            // listening fades out over ~5 ms and never comes back for this note, so FOLLOW can
-            // only let go. A cord from FOLLOW into AMP or ENV 1 TRIG, the GATE switch, or EXT IN
-            // feedback therefore cannot keep a note sounding after the key is let go.
-            followListen += ((keyboardGate ? 1.0 : 0.0) - followListen) * followListenGlide
-            if !keyboardGate && followListen < 0.000_001 { followListen = 0 }
-            let ownSound = afterLPF * amp * midiVelocity * followListen
-            let heard = ownSound.isFinite ? ownSound : 0
-            let espAmplified = fastTanh(jacks.input(MS26Jack.espIn.rawValue, heard) * espGain)
-            followFeedback = espAmplified
-            if espAmplified.magnitude > followInputPeak { followInputPeak = espAmplified.magnitude }
-            if usesEspAmp { jacks.outputs[MS26Jack.espAmp.rawValue] = espAmplified }
-            // SENSITIVITY scales how strongly the follower reacts to the input.
-            let followerTarget = espAmplified.magnitude * (0.25 + followSensitivity * 3.75)
-            let followerRate = followerTarget > espEnvelope ? espAttackCoeff : espReleaseCoeff
-            espEnvelope += (followerTarget - espEnvelope) * followerRate
-            // Settle exactly to 0 once the note has let go, so the voice can go quiet.
-            if followListen == 0 && espEnvelope < 0.000_01 { espEnvelope = 0 }
-            if usesEspEnvelope { jacks.outputs[MS26Jack.espEnvelope.rawValue] = clamp(espEnvelope, 0, 1.5) * followOutput }
-            let gateOpen = espEnvelope > espThreshold
-            if usesEspTrigger { jacks.outputs[MS26Jack.espTrigger.rawValue] = gateOpen ? 1 : 0 }
-            // GATE switch: while the key is held, each time the sound swells back past THRESHOLD,
-            // ENV 1 and ENV 2 start again (the MS-20's ESP trigger patched into the envelope
-            // trigger). The note's own first swell doesn't count, and letting go stops it.
-            if followGateOn && keyboardGate {
+            var listen = group.listen[lane]
+            var follow = group.follow[lane]
+            if !keyGate && listen < 0.000_001 { listen = 0 }
+            if listen == 0 && follow < 0.000_01 { follow = 0 }      // settle, so the voice can go quiet
+            group.listen[lane] = listen
+            group.follow[lane] = follow
+            let envelope = Double(follow)
+            let gateOpen = envelope > espThreshold
+            if followGateOn && keyGate {
                 if restrikeStage == 0 {
                     if gateOpen { restrikeStage = 1 }
                 } else if restrikeStage == 1 {
-                    if espEnvelope < espThreshold * 0.7 { restrikeStage = 2 }
+                    if envelope < espThreshold * 0.7 { restrikeStage = 2 }
                 } else if gateOpen {
                     restrikeStage = 1
                     startLFOCycleForNote()
@@ -1449,134 +1217,221 @@ struct MS26Voice {
             } else {
                 restrikeStage = 0
             }
-            // The band-pass and pitch tracker only run for cords that read them.
-            if usesEspBand || usesEspCV {
-                let espHighPassed = espHPF.process(input: espAmplified, cutoffHz: espLow, resonance: 0, lowpass: false)
-                let espFiltered = espLPF.process(input: espHighPassed, cutoffHz: maxD(espLow + 20, espHigh), resonance: 0, lowpass: true)
-                if usesEspBand { jacks.outputs[MS26Jack.espBand.rawValue] = espFiltered }
-                espPeriod = minI(espPeriod + 1, Int(sampleRate))
-                if espPrevious <= 0 && espFiltered > 0 && espPeriod > 0 {
-                    let hz = sampleRate / Double(espPeriod)
-                    if hz >= 30 && hz <= 4000 && espEnvelope > maxD(0.01, espThreshold) {
-                        espPitch += (hz / 261.625565 - espPitch) * 0.2
-                    }
-                    espPeriod = 0
-                }
-                espPrevious = espFiltered
-                if updateControl && usesEspCV { jacks.outputs[MS26Jack.espCV.rawValue] = espPitch * pow(2, espAdjust / 12) }
-            }
         } else {
-            followListen = 0
-            followFeedback = 0
+            group.listen[lane] = 0
+            group.feedback[lane] = 0
             restrikeStage = 0
-            if routingActive && updateControl {
-                jacks.outputs[MS26Jack.espAmp.rawValue] = 0
-                jacks.outputs[MS26Jack.espBand.rawValue] = 0
-                jacks.outputs[MS26Jack.espEnvelope.rawValue] = 0
-                jacks.outputs[MS26Jack.espTrigger.rawValue] = 0
-                jacks.outputs[MS26Jack.espCV.rawValue] = 0
+        }
+
+        // ENV 2 TRIG and ENV 1 TRIG override the keyboard gate for their own envelope only.
+        let gate2 = patchedTrigger ? cords(.trigger) > 0.1 : keyGate
+        let gate1 = patchedEg1Trigger ? cords(.eg1Trigger) > 0.1 : keyGate
+        if gate2 != previousEG2Gate {
+            if gate2 { eg2.noteOn() } else { eg2.noteOff() }
+            previousEG2Gate = gate2
+        }
+        if gate1 != previousEG1Gate {
+            if gate1 { eg1.noteOn() } else { eg1.noteOff() }
+            previousEG1Gate = gate1
+        }
+        let eg1Value = eg1.advance(frames)
+        let eg2Value = eg2.advance(frames)
+        let lfo = advanceLFO(frames)
+        let controlNoise = controlNoiseNeeded || legacyNoiseModActive ? nextNoise() : 0
+        let glidedFrequency = glidedBaseFrequency(frames)
+
+        // Patch-bay sources, as of the end of this stretch (written through one pointer, so the
+        // table is checked for shared memory once, not at every write).
+        if anyOutputUsed {
+            // KB: keyboard position, +/-1 = +/-2 octaves around middle C.
+            let keyboardCV = usesKeyboardCV ? clamp(log2(maxD(1.0, currentFreqHz) / 261.625565) * 0.5, -2, 2) : 0
+            let lastA = Double(group.lastA[lane]), lastB = Double(group.lastB[lane]), feedback = Double(group.feedback[lane])
+            let follow = espProcessingEnabled ? clamp(Double(group.follow[lane]), 0, 1.5) * followOutput : 0
+            let wheel = controlWheel, sequence = clamp(sequencePitchSemis / 12.0, -1, 1)
+            let velocity = midiVelocity, aftertouch = midiAftertouch, random = randomHeld
+            outputs.withUnsafeMutableBufferPointer { o in
+                o[MS26Jack.mgTriangle.rawValue] = lfo
+                o[MS26Jack.eg1Out.rawValue] = eg1Value
+                o[MS26Jack.eg2Out.rawValue] = eg2Value
+                o[MS26Jack.keyboardTrigger.rawValue] = keyGate ? 1 : 0
+                o[MS26Jack.wheel.rawValue] = wheel
+                o[MS26Jack.keyboardCV.rawValue] = keyboardCV
+                o[MS26Jack.seqCV.rawValue] = sequence
+                o[MS26Jack.velocityOut.rawValue] = velocity
+                o[MS26Jack.aftertouchOut.rawValue] = aftertouch
+                o[MS26Jack.randomOut.rawValue] = random
+                o[MS26Jack.whiteNoise.rawValue] = controlNoise
+                o[MS26Jack.oscAOut.rawValue] = lastA
+                o[MS26Jack.oscBOut.rawValue] = lastB
+                o[MS26Jack.espAmp.rawValue] = feedback
+                o[MS26Jack.espEnvelope.rawValue] = follow
             }
         }
-        active = keyboardGate || gate1 || gate2 || amp > 0.0001
-        return output.isFinite ? clamp(output, -1, 1) : 0
+
+        @inline(__always) func legacyModulation(_ dest: Int) -> Double {
+            if !legacyPatchActive { return 0.0 }
+            return patch[dest] * eg1Value + patch[4 + dest] * lfo + patch[8 + dest] * controlNoise + patch[12 + dest] * eg2Value
+        }
+        let total = clamp(lfo + sequenceMotion, -1, 1)
+        // MOD wheel vibrato, unless a cord takes the wheel somewhere else.
+        let wheelVibrato = usesWheel ? 0 : lfo * midiModWheel * (Self.modWheelVibratoSemitones / Self.maxPitchModSemitones)
+        let fm = total * fmMG + eg2Value * fmEG + wheelVibrato
+
+        // Pitch.
+        let tunedBase = tunedFrequency(glidedFrequency, bend: midiPitchBendSemis)
+        let pitch1 = clamp((legacyModulation(0) + fm + cords(.pitchA)) * Self.maxPitchModSemitones, -96, 96)
+        let pitch2 = clamp((legacyModulation(1) + fm + cords(.pitchB)) * Self.maxPitchModSemitones + vco2DetuneSemis, -96, 96)
+        let dt1 = Float(clamp(tunedBase * fastExp2(vco1Octave + pitch1 / 12) / sampleRate, 0.000001, 0.5))
+        let dt2 = Float(clamp(tunedBase * fastExp2(vco2Octave + pitch2 / 12) / sampleRate, 0.000001, 0.5))
+        group.dt1[lane] = dt1
+        group.dt2[lane] = dt2
+        group.inverseDt1[lane] = 1 / dt1
+        group.inverseDt2[lane] = 1 / dt2
+
+        // Filters. ENV AMT always works: ENV 2 opens the filter upward from the CUTOFF knob, like
+        // the MS-20; a cord in HP / LP CUTOFF adds its own movement on top.
+        let envelopeOctaves = eg2Value * Self.envelopeFilterOctaves
+        let hpMod = clamp((legacyModulation(2) + total * hpfMG + cords(.hpf)) * Self.maxFilterModOctaves + envelopeOctaves * hpfEG + cachedKeyTrackOctaves, -12, 12)
+        let lpMod = clamp((legacyModulation(3) + total * lpfMG + cords(.lpf)) * Self.maxFilterModOctaves + envelopeOctaves * lpfEG + cachedKeyTrackOctaves + midiAftertouch * 1.25 + sequenceFilterMod * 4.0, -12, 12)
+        hpCoefficients.update(cutoffHz: smHPF * fastExp2(hpMod), resonance: smHPk + cords(.hpRes), sampleRate: sampleRate)
+        lpCoefficients.update(cutoffHz: smLPF * fastExp2(lpMod), resonance: smLPk + cords(.lpRes), sampleRate: sampleRate)
+
+        // PWM, DRIVE, AMP (ENV 1 drives the amplifier; AMP on the patch router adds to it), PAN.
+        let pwA = vco1PulseWidth + pwmModulation(source: vco1PWMSource, lfo: lfo, envelope: eg2Value) * vco1PWMAmount * pwmAmountDepth + cords(.pwmA) * 0.45
+        let pwmBBase = vco2Wave.rawValue == 4 ? 0.15 : vco2PulseWidth
+        let pwB = pwmBBase + pwmModulation(source: vco2PWMSource, lfo: lfo, envelope: eg2Value) * vco2PWMAmount * pwmAmountDepth + cords(.pwmB) * 0.45
+        let drive = smDrive + cords(.driveIn)
+        let amp = maxD(smInit, eg1Value) + cords(.initialGain)
+        let pan = patchedPanIn ? cords(.panIn) : 0
+
+        if !primed {
+            // A clean start: begin every control where it is, except AMP, which rises from 0.
+            primed = true
+            nowPWA = Float(pwA); nowPWB = Float(pwB); nowDrive = Float(drive); nowPan = Float(pan)
+            nowHPG = hpCoefficients.g; nowHPA1 = hpCoefficients.a1; nowHPA2 = hpCoefficients.a2
+            nowLPG = lpCoefficients.g; nowLPA1 = lpCoefficients.a1; nowLPA2 = lpCoefficients.a2
+        }
+        if fineControl || legacyNoiseModActive {
+            // Sampled sound in the cutoff: step there, as the per-sample engine did.
+            nowHPG = hpCoefficients.g; nowHPA1 = hpCoefficients.a1; nowHPA2 = hpCoefficients.a2
+            nowLPG = lpCoefficients.g; nowLPA1 = lpCoefficients.a1; nowLPA2 = lpCoefficients.a2
+        }
+        let perSample = 1 / Float(frames)
+        let driveWas = nowDrive
+        Self.ramp(&group.pwA, &group.pwAStep, lane, &nowPWA, Float(pwA), perSample)
+        Self.ramp(&group.pwB, &group.pwBStep, lane, &nowPWB, Float(pwB), perSample)
+        Self.ramp(&group.drive, &group.driveStep, lane, &nowDrive, Float(drive), perSample)
+        Self.ramp(&group.amp, &group.ampStep, lane, &nowAmp, Float(amp), perSample)
+        Self.ramp(&group.pan, &group.panStep, lane, &nowPan, Float(pan), perSample)
+        Self.ramp(&group.hpG, &group.hpGStep, lane, &nowHPG, hpCoefficients.g, perSample)
+        Self.ramp(&group.hpA1, &group.hpA1Step, lane, &nowHPA1, hpCoefficients.a1, perSample)
+        Self.ramp(&group.hpA2, &group.hpA2Step, lane, &nowHPA2, hpCoefficients.a2, perSample)
+        Self.ramp(&group.lpG, &group.lpGStep, lane, &nowLPG, lpCoefficients.g, perSample)
+        Self.ramp(&group.lpA1, &group.lpA1Step, lane, &nowLPA1, lpCoefficients.a1, perSample)
+        Self.ramp(&group.lpA2, &group.lpA2Step, lane, &nowLPA2, lpCoefficients.a2, perSample)
+        group.hpK[lane] = hpCoefficients.k
+        group.hpDrive[lane] = hpCoefficients.drive
+        group.hpOut[lane] = hpCoefficients.outputGain
+        group.lpK[lane] = lpCoefficients.k
+        group.lpDrive[lane] = lpCoefficients.drive
+        group.lpOut[lane] = lpCoefficients.outputGain
+        group.level1[lane] = Float(smV1)
+        group.level2[lane] = Float(smV2)
+        group.ringLevel[lane] = Float(smRing)
+        group.noiseLevel[lane] = Float(smNoise)
+        group.gain[lane] = Float(smMaster * midiVelocity * 0.45)
+        if driveWas > 0.001 || nowDrive > 0.001 || audioCords.amounts[8] != 0 || audioCords.amounts[9] != 0
+            || audioCords.amounts[10] != 0 || audioCords.amounts[11] != 0 { group.driveOn = true }
+        if noiseAlwaysNeeded || smNoise > 0.0001 { group.noiseOn = true }
+
+        // FOLLOW / EXT IN: this note's own sound, after the filter and amplifier.
+        if espProcessingEnabled {
+            group.espOn = true
+            group.extLevel[lane] = Float(extLevel)
+            group.velocity[lane] = Float(midiVelocity)
+            group.listenTarget[lane] = keyGate ? 1 : 0
+            group.listenGlide[lane] = Float(followListenGlide)
+            group.espGain[lane] = Float(espGain)
+            // SENSITIVITY scales how strongly the follower reacts to the input.
+            group.followScale[lane] = Float(0.25 + followSensitivity * 3.75)
+            group.followAttack[lane] = Float(espAttackCoeff)
+            group.followRelease[lane] = Float(espReleaseCoeff)
+        } else {
+            group.extLevel[lane] = 0
+            group.listenTarget[lane] = 0
+        }
+
+        // Steal fade: a straight line down to silence over `fadeLength` samples.
+        if fadeFrames >= 0 {
+            group.fadeOn = true
+            let length = Float(fadeLength)
+            let was = Float(fadeFrames) / length
+            fadeFrames = fadeFrames > frames ? fadeFrames - frames : 0
+            group.fade[lane] = was
+            group.fadeStep[lane] = (Float(fadeFrames) / length - was) * perSample
+        } else {
+            group.fade[lane] = 1
+            group.fadeStep[lane] = 0
+        }
+        active = keyGate || gate1 || gate2 || clamp(amp, 0, 1) > 0.0001
     }
 
-    /// Renders frames `start..<end` and adds them into `left` / `right`.
-    ///
-    /// The host calls this once per voice per audio block instead of calling `renderSample()`
-    /// through a class property for every sample. That removes per-sample exclusivity checks
-    /// and reference counting, which dominate in the unoptimised builds Swift Playgrounds makes.
+    /// Lends this voice's audio-rate state and audio-rate cords to lane `lane` of `group`.
+    mutating func gather(into group: inout MS26LaneGroup, lane: Int) {
+        sounded = true
+        group.phase1[lane] = phase1
+        group.phase2[lane] = phase2
+        group.hp1[lane] = highState1
+        group.hp2[lane] = highState2
+        group.lp1[lane] = lowState1
+        group.lp2[lane] = lowState2
+        group.lastA[lane] = lastA
+        group.lastB[lane] = lastB
+        group.noise[lane] = laneNoise
+        group.feedback[lane] = followFeedback
+        group.listen[lane] = followListen
+        group.follow[lane] = Float(espEnvelope)
+        group.peak[lane] = Float(followInputPeak)
+        let a = audioCords.amounts
+        if routingActive && audioCords.any {
+            group.cordsOn = true
+            group.cords.pwmA.0[lane] = a[0]; group.cords.pwmA.1[lane] = a[1]; group.cords.pwmA.2[lane] = a[2]; group.cords.pwmA.3[lane] = a[3]
+            group.cords.pwmB.0[lane] = a[4]; group.cords.pwmB.1[lane] = a[5]; group.cords.pwmB.2[lane] = a[6]; group.cords.pwmB.3[lane] = a[7]
+            group.cords.drive.0[lane] = a[8]; group.cords.drive.1[lane] = a[9]; group.cords.drive.2[lane] = a[10]; group.cords.drive.3[lane] = a[11]
+            group.cords.amp.0[lane] = a[12]; group.cords.amp.1[lane] = a[13]; group.cords.amp.2[lane] = a[14]; group.cords.amp.3[lane] = a[15]
+            group.cords.pan.0[lane] = a[16]; group.cords.pan.1[lane] = a[17]; group.cords.pan.2[lane] = a[18]; group.cords.pan.3[lane] = a[19]
+        }
+    }
+
+    /// Takes this voice's audio-rate state back from lane `lane` of `group`.
+    mutating func scatter(from group: MS26LaneGroup, lane: Int) {
+        phase1 = group.phase1[lane]
+        phase2 = group.phase2[lane]
+        highState1 = group.hp1[lane]
+        highState2 = group.hp2[lane]
+        lowState1 = group.lp1[lane]
+        lowState2 = group.lp2[lane]
+        if !(highState1 + highState2 + lowState1 + lowState2).isFinite {
+            highState1 = 0; highState2 = 0; lowState1 = 0; lowState2 = 0
+        }
+        lastA = group.lastA[lane]
+        lastB = group.lastB[lane]
+        laneNoise = group.noise[lane]
+        followFeedback = group.feedback[lane]
+        followListen = group.listen[lane]
+        espEnvelope = Double(group.follow[lane])
+        followInputPeak = Double(group.peak[lane])
+    }
+
+    /// Renders frames `start..<end` of this voice alone and adds them into `left` / `right`.
+    /// (MS26VoiceBank renders its voices four at a time.)
     mutating func renderBlock(start: Int, end: Int, panPatched: Bool,
                               left: UnsafeMutablePointer<Double>, right: UnsafeMutablePointer<Double>) {
-        if end > start { sounded = true }
-        if !routingActive && !legacyPatchActive && !espProcessingEnabled {
-            var i = start
-            while i < end {
-                let sample = renderUnpatchedSample()
-                if panPatched {
-                    let pan = panPosition
-                    left[i] += sample * minD(1, 1 - pan)
-                    right[i] += sample * minD(1, 1 + pan)
-                } else {
-                    left[i] += sample
-                    right[i] += sample
-                }
-                i += 1
-            }
-            return
-        }
-        lendPatchTables { voice, jacks in
-            var i = start
-            while i < end {
-                let sample = voice.renderPatchedSample(jacks)
-                if panPatched {
-                    let pan = voice.panPosition
-                    left[i] += sample * minD(1, 1 - pan)
-                    right[i] += sample * minD(1, 1 + pan)
-                } else {
-                    left[i] += sample
-                    right[i] += sample
-                }
-                i += 1
+        withUnsafeMutablePointer(to: &self) { me in
+            var list = me
+            withUnsafePointer(to: &list) { voices in
+                MS26VoiceLanes.render(voices, count: 1, start: start, end: end, panPatched: panPatched, left: left, right: right)
             }
         }
-    }
-
-    /// One sample, for tests and tools. The engine renders whole blocks with `renderBlock`.
-    mutating func renderSample() -> Double {
-        if !routingActive && !legacyPatchActive && !espProcessingEnabled {
-            return renderUnpatchedSample()
-        }
-        var sample = 0.0
-        lendPatchTables { voice, jacks in sample = voice.renderPatchedSample(jacks) }
-        return sample
-    }
-
-    /// Lends the cord tables (jack outputs, cord sources, cord depths) to plain pointers while
-    /// `body` runs, then puts them back. Swapping arrays moves no memory and allocates nothing.
-    private mutating func lendPatchTables(_ body: (inout MS26Voice, PatchTables) -> Void) {
-        var outputTable: [Double] = []
-        var sourceTable: [Int] = []
-        var amountTable: [Double] = []
-        swap(&outputTable, &outputs)
-        swap(&sourceTable, &routing.sources)
-        swap(&amountTable, &routing.amounts)
-        outputTable.withUnsafeMutableBufferPointer { o in
-            sourceTable.withUnsafeBufferPointer { s in
-                amountTable.withUnsafeBufferPointer { a in
-                    if let out = o.baseAddress, let src = s.baseAddress, let amt = a.baseAddress {
-                        body(&self, PatchTables(outputs: out, sources: src, amounts: amt))
-                    }
-                }
-            }
-        }
-        swap(&outputTable, &outputs)
-        swap(&sourceTable, &routing.sources)
-        swap(&amountTable, &routing.amounts)
-    }
-}
-
-/// A voice's cord tables as plain pointers, valid while `MS26Voice.lendPatchTables` runs.
-private struct PatchTables {
-    let outputs: UnsafeMutablePointer<Double>
-    let sources: UnsafePointer<Int>
-    let amounts: UnsafePointer<Double>
-
-    /// What arrives at an input jack: every cord in it, each times its own depth, added
-    /// together, or `normal` (the hard-wired path) when no cord is plugged in.
-    @inline(__always)
-    func input(_ jack: Int, _ normal: Double) -> Double {
-        let row = jack &* PanelRouting.cordsPerInput
-        let first = sources[row]
-        if first < 0 { return normal }
-        var sum = outputs[first] * amounts[row]
-        var slot = 1
-        while slot < PanelRouting.cordsPerInput {
-            let source = sources[row &+ slot]
-            if source < 0 { break }
-            sum += outputs[source] * amounts[row &+ slot]
-            slot &+= 1
-        }
-        return sum
     }
 }

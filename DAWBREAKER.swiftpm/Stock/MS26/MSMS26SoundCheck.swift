@@ -67,13 +67,36 @@ enum MS26SoundCheck {
         let held = Int(take.hold * sampleRate)
         let total = pre + held + Int(take.tail * sampleRate)
         var output = [Double](repeating: 0, count: total)
-        for n in 0..<total {
-            if n == 0, pre > 0, let leadIn = take.leadInHz { voice.noteOn(freqHz: leadIn, velocity: 1) }
-            if held > 0 && n == pre { voice.noteOn(freqHz: take.noteHz, velocity: 1) }
-            if held > 0 && n == pre + held { voice.noteOff() }
-            output[n] = voice.renderSample()
+        if pre > 0, let leadIn = take.leadInHz { voice.noteOn(freqHz: leadIn, velocity: 1) }
+        guard held > 0 else {
+            play(&voice, into: &output, from: 0, count: total)
+            return output
         }
+        play(&voice, into: &output, from: 0, count: pre)
+        voice.noteOn(freqHz: take.noteHz, velocity: 1)
+        play(&voice, into: &output, from: pre, count: held)
+        voice.noteOff()
+        play(&voice, into: &output, from: pre + held, count: total - pre - held)
         return output
+    }
+
+    /// `count` samples of `voice` into `output` from `start`, in 256-frame blocks the way the
+    /// engine renders them.
+    static func play(_ voice: inout MS26Voice, into output: inout [Double], from start: Int, count: Int) {
+        let frames = 256
+        var left = [Double](repeating: 0, count: frames), right = left
+        var position = start
+        while position < start + count {
+            let n = min(frames, start + count - position)
+            for i in 0..<n { left[i] = 0; right[i] = 0 }
+            left.withUnsafeMutableBufferPointer { l in
+                right.withUnsafeMutableBufferPointer { r in
+                    voice.renderBlock(start: 0, end: n, panPatched: false, left: l.baseAddress!, right: r.baseAddress!)
+                }
+            }
+            for i in 0..<n { output[position + i] = left[i] }
+            position += n
+        }
     }
 
     // MARK: Measuring
@@ -481,18 +504,21 @@ enum MS26SoundCheck {
             var reused = MS26Voice()
             configure(&reused, used)
             reused.noteOn(freqHz: 220, velocity: 0.9)
-            for n in 0..<4000 {
-                if n == 3000 { reused.noteOff() }
-                _ = reused.renderSample()
-            }
+            var played = [Double](repeating: 0, count: 4000)
+            play(&reused, into: &played, from: 0, count: 3000)
+            reused.noteOff()
+            play(&reused, into: &played, from: 3000, count: 1000)
             reused.restartClean()
             configure(&reused, target)
             var fresh = MS26Voice()
             configure(&fresh, target)
             reused.noteOn(freqHz: 330, velocity: 0.7)
             fresh.noteOn(freqHz: 330, velocity: 0.7)
+            var again = [Double](repeating: 0, count: 4000), new = again
+            play(&reused, into: &again, from: 0, count: 4000)
+            play(&fresh, into: &new, from: 0, count: 4000)
             var largest = 0.0
-            for _ in 0..<4000 { largest = max(largest, (reused.renderSample() - fresh.renderSample()).magnitude) }
+            for n in 0..<4000 { largest = max(largest, (again[n] - new[n]).magnitude) }
             if largest > 0 { reuseDifferences += 1 }
         }
         expect(reuseDifferences == 0, "VOICES: a reused voice played \(reuseDifferences) of 4 patches differently from a new voice")

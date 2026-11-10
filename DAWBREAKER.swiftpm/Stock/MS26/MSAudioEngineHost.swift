@@ -959,11 +959,10 @@ final class AudioEngineHost: ObservableObject {
         playState.change { $0.controlWheel = value }
     }
 
+    /// The SWITCH key has no faceplate jack; pressing it only unmutes, as before.
     func setMomentarySwitch(_ on: Bool) {
-        playState.change {
-            $0.momentarySwitch = on
-            if on { $0.muted = false }
-        }
+        guard on else { return }
+        playState.change { $0.muted = false }
     }
 
     func setAftertouch(_ normalized: Double) {

@@ -19,7 +19,6 @@ struct MS26PlayControls: Equatable {
     var pitchBendSemis = 0.0
     var modWheel = 0.0
     var controlWheel = 0.0
-    var momentarySwitch = false
     var aftertouch = 0.0
     var eg1Loop = false
     var eg1Trigger = false
@@ -314,7 +313,8 @@ final class MS26PlayState {
 // MARK: - The voices (audio thread)
 
 /// The mono voice, the six poly voices and the short fade-outs of stolen voices. After `init`
-/// (main thread), only the render callback touches this.
+/// (main thread), only the render callback touches this. The voices render four at a time
+/// (`MS26VoiceLanes`): every sounding voice and every fading one, grouped by their wave shapes.
 final class MS26VoiceBank {
     static let polyphony = 6
     /// Voices that are fading out after being stolen or switched off: one per voice, so a chord
@@ -323,21 +323,25 @@ final class MS26VoiceBank {
     private static let fadeSlots = polyphony
     /// How long a stolen voice takes to fade out. Cutting it off in one sample was a click.
     static let stealFadeSeconds = 0.004
+    private static let poolSize = 1 + polyphony + fadeSlots
 
     private struct Slot {
-        var voice = MS26Voice()
+        /// Position of the slot's voice in `pool`.
+        var voice: Int
         var note = -1
         var age: UInt64 = 0
     }
 
-    private struct Fade {
-        var voice = MS26Voice()
-        var remaining = 0
-    }
-
-    private var mono = MS26Voice()
+    /// Every voice, in one block of memory. The mono voice, the slots and the fades hold
+    /// positions in it, so handing a voice to a fade swaps two numbers and moves no voice.
+    private let pool: UnsafeMutablePointer<MS26Voice>
+    private var mono = 0
     private var slots: [Slot]
-    private var fades: [Fade]
+    /// Positions in `pool` of the voices that fade out (`MS26Voice.fadeFrames` > 0 while they do).
+    private var fades: [Int]
+    /// This block's voices to render, and one group of up to four of them.
+    private let renderList: UnsafeMutablePointer<UnsafeMutablePointer<MS26Voice>>
+    private let group: UnsafeMutablePointer<UnsafeMutablePointer<MS26Voice>>
     /// The audio thread's copy of the player state.
     private let keys = MS26KeyTable()
     /// Strike counts already acted on.
@@ -348,9 +352,6 @@ final class MS26VoiceBank {
     private var age: UInt64 = 0
     private var sampleRate = 0.0
     private var fadeLength = 192
-    private let fadeLeft: UnsafeMutablePointer<Double>
-    private let fadeRight: UnsafeMutablePointer<Double>
-    private let maxFrames: Int
     /// Tests turn this off to measure what a steal sounded like before (an instant cut).
     var stealFadeEnabled = true
     /// Plug-in, set before each stretch: the DAW's tempo (0 = none) and song position in beats
@@ -359,24 +360,27 @@ final class MS26VoiceBank {
     var hostLFOBeat = Double.nan
 
     init(maxFrames: Int) {
-        self.maxFrames = maxFrames
-        // Separate voices (Array(repeating:) would share memory, and the first write on the
-        // audio thread would then have to copy it).
-        slots = (0..<Self.polyphony).map { _ in Slot() }
-        fades = (0..<Self.fadeSlots).map { _ in Fade() }
+        pool = .allocate(capacity: Self.poolSize)
+        // Separate voices, each with its own tables (one shared copy would have to be copied
+        // on the audio thread at the first write).
+        for index in 0..<Self.poolSize { (pool + index).initialize(to: MS26Voice()) }
+        slots = (0..<Self.polyphony).map { Slot(voice: 1 + $0) }
+        fades = (0..<Self.fadeSlots).map { 1 + Self.polyphony + $0 }
+        renderList = .allocate(capacity: Self.poolSize)
+        renderList.initialize(repeating: pool, count: Self.poolSize)
+        group = .allocate(capacity: MS26LaneGroup.width)
+        group.initialize(repeating: pool, count: MS26LaneGroup.width)
         keys.revision = .max          // differs from any real revision: the first block copies
         heard = .allocate(capacity: MS26KeyTable.noteCount)
         heard.initialize(repeating: 0, count: MS26KeyTable.noteCount)
-        fadeLeft = .allocate(capacity: maxFrames)
-        fadeLeft.initialize(repeating: 0, count: maxFrames)
-        fadeRight = .allocate(capacity: maxFrames)
-        fadeRight.initialize(repeating: 0, count: maxFrames)
     }
 
     deinit {
+        pool.deinitialize(count: Self.poolSize)
+        pool.deallocate()
+        renderList.deallocate()
+        group.deallocate()
         heard.deallocate()
-        fadeLeft.deallocate()
-        fadeRight.deallocate()
     }
 
     var isPolyphonic: Bool { polyphonic }
@@ -389,7 +393,7 @@ final class MS26VoiceBank {
         var sounding = 0
         var index = 0
         while index < slots.count {
-            if slots[index].note >= 0 || slots[index].voice.active { sounding += 1 }
+            if slots[index].note >= 0 || pool[slots[index].voice].active { sounding += 1 }
             index += 1
         }
         return 0.72 / (Double(sounding > 1 ? sounding : 1)).squareRoot()
@@ -398,12 +402,13 @@ final class MS26VoiceBank {
     /// What FOLLOW hears right now, for the INPUT LEVEL lamps: the loudest EXT IN sample of any
     /// voice since the last call (each voice's peak is cleared as it is read).
     func takeFollowInputPeak() -> Double {
-        var level = mono.followInputPeak
-        mono.followInputPeak = 0
+        var level = pool[mono].followInputPeak
+        pool[mono].followInputPeak = 0
         var index = 0
         while index < slots.count {
-            if slots[index].voice.followInputPeak > level { level = slots[index].voice.followInputPeak }
-            slots[index].voice.followInputPeak = 0
+            let voice = slots[index].voice
+            if pool[voice].followInputPeak > level { level = pool[voice].followInputPeak }
+            pool[voice].followInputPeak = 0
             index += 1
         }
         return level
@@ -411,11 +416,12 @@ final class MS26VoiceBank {
 
     /// FOLLOW envelope for the meter.
     var followLevel: Double {
-        guard polyphonic else { return mono.espEnvelope }
+        guard polyphonic else { return pool[mono].espEnvelope }
         var level = 0.0
         var index = 0
         while index < slots.count {
-            if slots[index].voice.active && slots[index].voice.espEnvelope > level { level = slots[index].voice.espEnvelope }
+            let voice = pool[slots[index].voice]
+            if voice.active && voice.espEnvelope > level { level = voice.espEnvelope }
             index += 1
         }
         return level
@@ -435,17 +441,17 @@ final class MS26VoiceBank {
             resetCount = controls.resetCount
             polyphonic = controls.polyphonic
             // Voices handed back by the fades carry older settings: give every voice the current ones.
-            prepare(&mono, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
+            prepare(mono, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
             var slot = 0
             while slot < slots.count {
-                prepare(&slots[slot].voice, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
+                prepare(slots[slot].voice, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
                 slot += 1
             }
         }
-        applyControls(to: &mono)
+        applyControls(to: mono)
         var index = 0
         while index < slots.count {
-            applyControls(to: &slots[index].voice)
+            applyControls(to: slots[index].voice)
             index += 1
         }
         if polyphonic {
@@ -460,20 +466,20 @@ final class MS26VoiceBank {
     func needsRendering(initialGainOn: Bool, flags: PanelRoutingFlags) -> Bool {
         var index = 0
         while index < fades.count {
-            if fades[index].remaining > 0 { return true }
+            if pool[fades[index]].fadeFrames > 0 { return true }
             index += 1
         }
         if polyphonic {
             index = 0
             while index < slots.count {
-                if slots[index].note >= 0 || slots[index].voice.active { return true }
+                if slots[index].note >= 0 || pool[slots[index].voice].active { return true }
                 index += 1
             }
             return false
         }
         // A silent mono voice can still make sound by itself: a drone or trigger cords. (FOLLOW
         // only hears notes that are playing, so it can't start one.)
-        return mono.active || initialGainOn || flags.canSoundWithoutKeys
+        return pool[mono].active || initialGainOn || flags.canSoundWithoutKeys
     }
 
     /// New knob values / cords for the voices that are about to render.
@@ -481,43 +487,73 @@ final class MS26VoiceBank {
         if polyphonic {
             var index = 0
             while index < slots.count {
-                if slots[index].note >= 0 || slots[index].voice.active {
-                    prepare(&slots[index].voice, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
+                if slots[index].note >= 0 || pool[slots[index].voice].active {
+                    prepare(slots[index].voice, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
                 }
                 index += 1
             }
         } else {
-            prepare(&mono, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
+            prepare(mono, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
         }
         var index = 0
         while index < fades.count {
-            if fades[index].remaining > 0 { fades[index].voice.prepareForRenderBlock() }
+            if pool[fades[index]].fadeFrames > 0 { pool[fades[index]].prepareForRenderBlock() }
             index += 1
         }
     }
 
     /// Keeps the silent mono voice up to date, so its next note starts with the latest knobs.
     func prepareIdle(parameters: [Float]?, routing: PanelRouting?, flags: PanelRoutingFlags, espNeeded: Bool) {
-        prepare(&mono, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
+        prepare(mono, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
     }
 
-    /// Adds frames `start..<end` of every sounding voice (and fading stolen voices) into the mix.
+    /// Adds frames `start..<end` of every sounding voice (and fading stolen voices) into the mix,
+    /// four voices of the same wave shapes at a time.
     func render(start: Int, end: Int, panPatched: Bool,
                 left: UnsafeMutablePointer<Double>, right: UnsafeMutablePointer<Double>) {
         guard end > start else { return }
+        var count = 0
         if polyphonic {
             var index = 0
             while index < slots.count {
-                if slots[index].note >= 0 || slots[index].voice.active {
-                    slots[index].voice.renderBlock(start: start, end: end, panPatched: panPatched,
-                                                   left: left, right: right)
+                if slots[index].note >= 0 || pool[slots[index].voice].active {
+                    renderList[count] = pool + slots[index].voice
+                    count += 1
                 }
                 index += 1
             }
         } else {
-            mono.renderBlock(start: start, end: end, panPatched: panPatched, left: left, right: right)
+            renderList[count] = pool + mono
+            count += 1
         }
-        renderFades(start: start, end: end, panPatched: panPatched, left: left, right: right)
+        var index = 0
+        while index < fades.count {
+            if pool[fades[index]].fadeFrames > 0 {
+                renderList[count] = pool + fades[index]
+                count += 1
+            }
+            index += 1
+        }
+        var taken: UInt32 = 0
+        var first = 0
+        while first < count {
+            if taken & (1 << UInt32(first)) == 0 {
+                let shape = renderList[first].pointee.laneShape
+                var members = 0
+                var next = first
+                while next < count && members < MS26LaneGroup.width {
+                    if taken & (1 << UInt32(next)) == 0 && renderList[next].pointee.laneShape == shape {
+                        group[members] = renderList[next]
+                        members += 1
+                        taken |= 1 << UInt32(next)
+                    }
+                    next += 1
+                }
+                MS26VoiceLanes.render(group, count: members, start: start, end: end, panPatched: panPatched,
+                                      left: left, right: right)
+            }
+            first += 1
+        }
     }
 
     // MARK: Notes
@@ -535,16 +571,16 @@ final class MS26VoiceBank {
             if top != currentNote {
                 // A new top note: restart the envelopes, or slide into the open ones.
                 if currentNote >= 0 && !keys.controls.retrigger {
-                    mono.retuneWithoutRetrigger(freqHz: frequency, velocity: velocity)
+                    pool[mono].retuneWithoutRetrigger(freqHz: frequency, velocity: velocity)
                 } else {
-                    mono.noteOn(freqHz: frequency, velocity: velocity)
+                    pool[mono].noteOn(freqHz: frequency, velocity: velocity)
                 }
             } else if keys.strikes[top] != heard[top] && keys.controls.retrigger {
-                mono.noteOn(freqHz: frequency, velocity: velocity)   // the same top key struck again
+                pool[mono].noteOn(freqHz: frequency, velocity: velocity)   // the same top key struck again
             }
             currentNote = top
         } else if currentNote >= 0 {
-            mono.noteOff()
+            pool[mono].noteOff()
             currentNote = -1
         }
     }
@@ -555,7 +591,7 @@ final class MS26VoiceBank {
         while index < slots.count {
             let note = slots[index].note
             if note >= 0 && keys.velocity[note] == 0 {
-                slots[index].voice.noteOff()
+                pool[slots[index].voice].noteOff()
                 slots[index].note = -1
             }
             index += 1
@@ -577,7 +613,7 @@ final class MS26VoiceBank {
         var index = 0
         while index < slots.count {
             if slots[index].note == note {
-                slots[index].voice.noteOn(freqHz: frequency, velocity: level)
+                pool[slots[index].voice].noteOn(freqHz: frequency, velocity: level)
                 age &+= 1
                 slots[index].age = age
                 return
@@ -589,7 +625,7 @@ final class MS26VoiceBank {
         var chosen = -1
         index = 0
         while index < slots.count && chosen < 0 {
-            if slots[index].note < 0 && !slots[index].voice.active { chosen = index }
+            if slots[index].note < 0 && !pool[slots[index].voice].active { chosen = index }
             index += 1
         }
         index = 0
@@ -610,9 +646,10 @@ final class MS26VoiceBank {
         fadeOut(&slots[chosen].voice)
 
         // Start clean, exactly like a brand-new voice, with the current knobs and cords.
-        slots[chosen].voice.restartClean()
-        prepare(&slots[chosen].voice, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
-        slots[chosen].voice.noteOn(freqHz: frequency, velocity: level)
+        let voice = slots[chosen].voice
+        pool[voice].restartClean()
+        prepare(voice, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)
+        pool[voice].noteOn(freqHz: frequency, velocity: level)
         age &+= 1
         slots[chosen].note = note
         slots[chosen].age = age
@@ -627,12 +664,12 @@ final class MS26VoiceBank {
     /// POLY / MONO switch: every voice lets go; the ones still sounding fade out.
     private func letGoOfEverything() {
         fadeOut(&mono)
-        mono.noteOff()
+        pool[mono].noteOff()
         currentNote = -1
         var index = 0
         while index < slots.count {
             fadeOut(&slots[index].voice)
-            slots[index].voice.noteOff()
+            pool[slots[index].voice].noteOff()
             slots[index].note = -1
             index += 1
         }
@@ -644,47 +681,22 @@ final class MS26VoiceBank {
         var best = 0
         var index = 0
         while index < fades.count {
-            if fades[index].remaining <= 0 { return index }
-            if fades[index].remaining < fades[best].remaining { best = index }
+            if pool[fades[index]].fadeFrames <= 0 { return index }
+            if pool[fades[index]].fadeFrames < pool[fades[best]].fadeFrames { best = index }
             index += 1
         }
         return best   // all busy: reuse the one closest to silence
     }
 
-    /// Moves a sounding voice into a fade slot (no memory moves or allocations: a swap) and
-    /// hands back a cleaned voice. A voice that has not rendered a sample since it started (a
+    /// Hands a sounding voice to a fade slot (swapping two pool positions) and gives back a
+    /// cleaned voice in its place. A voice that has not rendered a sample since it started (a
     /// note stolen in the block it was struck) has made no sound: nothing to fade.
-    private func fadeOut(_ voice: inout MS26Voice) {
-        guard stealFadeEnabled, voice.active, voice.sounded else { return }
+    private func fadeOut(_ voice: inout Int) {
+        guard stealFadeEnabled, pool[voice].active, pool[voice].sounded else { return }
         let fade = freeFadeSlot()
-        swap(&voice, &fades[fade].voice)
-        fades[fade].remaining = fadeLength
-        voice.restartClean()
-    }
-
-    private func renderFades(start: Int, end: Int, panPatched: Bool,
-                             left: UnsafeMutablePointer<Double>, right: UnsafeMutablePointer<Double>) {
-        let length = Double(fadeLength)
-        var index = 0
-        while index < fades.count {
-            var remaining = fades[index].remaining
-            if remaining > 0 {
-                var i = start
-                while i < end { fadeLeft[i] = 0; fadeRight[i] = 0; i += 1 }
-                fades[index].voice.renderBlock(start: start, end: end, panPatched: panPatched,
-                                               left: fadeLeft, right: fadeRight)
-                i = start
-                while i < end {
-                    let gain = remaining > 0 ? Double(remaining) / length : 0
-                    left[i] += fadeLeft[i] * gain
-                    right[i] += fadeRight[i] * gain
-                    if remaining > 0 { remaining -= 1 }
-                    i += 1
-                }
-                fades[index].remaining = remaining
-            }
-            index += 1
-        }
+        swap(&voice, &fades[fade])
+        pool[fades[fade]].beginFade(frames: fadeLength)
+        pool[voice].restartClean()
     }
 
     // MARK: Voice settings
@@ -693,45 +705,41 @@ final class MS26VoiceBank {
         sampleRate = rate
         fadeLength = Int((Self.stealFadeSeconds * rate).rounded())
         if fadeLength < 1 { fadeLength = 1 }
-        mono.setSampleRate(rate)
         var index = 0
-        while index < slots.count { slots[index].voice.setSampleRate(rate); index += 1 }
+        while index < Self.poolSize { pool[index].setSampleRate(rate); index += 1 }
         index = 0
-        while index < fades.count { fades[index].voice.setSampleRate(rate); fades[index].remaining = 0; index += 1 }
+        while index < fades.count { pool[fades[index]].beginFade(frames: 0); index += 1 }
     }
 
-    private func applyControls(to voice: inout MS26Voice) {
+    private func applyControls(to voice: Int) {
         let controls = keys.controls
-        voice.midiPitchBendSemis = controls.pitchBendSemis
-        voice.midiModWheel = controls.modWheel
-        voice.controlWheel = controls.controlWheel
-        voice.momentarySwitch = controls.momentarySwitch
-        voice.midiAftertouch = controls.aftertouch
-        voice.eg1Loop = controls.eg1Loop
-        voice.eg1TriggerMode = controls.eg1Trigger
-        voice.eg2Snappy = controls.eg2Snappy
-        voice.sequencePitchSemis = controls.sequencePitchSemis
-        voice.sequenceFilterMod = controls.sequenceFilterMod
-        voice.sequenceMotion = controls.sequenceMotion
+        pool[voice].midiPitchBendSemis = controls.pitchBendSemis
+        pool[voice].midiModWheel = controls.modWheel
+        pool[voice].controlWheel = controls.controlWheel
+        pool[voice].midiAftertouch = controls.aftertouch
+        pool[voice].eg1Loop = controls.eg1Loop
+        pool[voice].eg1TriggerMode = controls.eg1Trigger
+        pool[voice].eg2Snappy = controls.eg2Snappy
+        pool[voice].sequencePitchSemis = controls.sequencePitchSemis
+        pool[voice].sequenceFilterMod = controls.sequenceFilterMod
+        pool[voice].sequenceMotion = controls.sequenceMotion
     }
 
-    private func prepare(_ voice: inout MS26Voice, parameters: [Float]?, routing: PanelRouting?,
+    private func prepare(_ voice: Int, parameters: [Float]?, routing: PanelRouting?,
                          flags: PanelRoutingFlags, espNeeded: Bool) {
-        if let parameters { voice.apply(parameters: parameters) }
-        if let routing { voice.setRouting(routing) }
-        voice.routingActive = flags.hasPatches
-        voice.espProcessingEnabled = espNeeded
-        voice.physicalNoiseOutputNeeded = flags.whiteNoise || flags.pinkNoise
-        voice.pinkNoiseOutputNeeded = flags.pinkNoise
-        applyControls(to: &voice)
-        voice.setLFOClock(tempo: hostLFOTempo > 0 ? hostLFOTempo : keys.controls.lfoTempo, beat: hostLFOBeat)
-        voice.prepareForRenderBlock()
+        if let parameters { pool[voice].apply(parameters: parameters) }
+        if let routing { pool[voice].setRouting(routing) }
+        pool[voice].routingActive = flags.hasPatches
+        pool[voice].espProcessingEnabled = espNeeded
+        applyControls(to: voice)
+        pool[voice].setLFOClock(tempo: hostLFOTempo > 0 ? hostLFOTempo : keys.controls.lfoTempo, beat: hostLFOBeat)
+        pool[voice].prepareForRenderBlock()
     }
 
     // MARK: Tests
 
     /// For the self-test and bench: the slots' notes (-1 = free) and whether each voice sounds.
-    var slotSummary: [(note: Int, active: Bool)] { slots.map { ($0.note, $0.voice.active) } }
-    var monoActive: Bool { mono.active }
-    var fadesActive: Int { fades.filter { $0.remaining > 0 }.count }
+    var slotSummary: [(note: Int, active: Bool)] { slots.map { ($0.note, pool[$0.voice].active) } }
+    var monoActive: Bool { pool[mono].active }
+    var fadesActive: Int { fades.filter { pool[$0].fadeFrames > 0 }.count }
 }

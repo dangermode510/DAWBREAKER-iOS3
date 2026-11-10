@@ -357,7 +357,7 @@ exit(failed ? 1 : 0)
 SWIFT
 cp "$app/Resources/MS26/MS26Layout.json" "$work/ms26/"
 "$swiftc" -O -wmo -swift-version 5 -module-name MS26CPU -o "$work/ms26cpu" "$work/ms26/main.swift" "$work/ms26/panel.swift" \
-    "$work/ms26/presets.swift" "$work/ms26/lock.swift" "$work/ms26/MSMS26VoiceBank.swift" "$M/MSMS26DSP.swift" \
+    "$work/ms26/presets.swift" "$work/ms26/lock.swift" "$work/ms26/MSMS26VoiceBank.swift" "$M/MSMS26DSP.swift" "$M/MSMS26VoiceLanes.swift" \
     "$M"/MSFactoryPresets*.swift "$M/MSRouterSetupsMultiCord.swift"
 (cd "$work/ms26" && "$work/ms26cpu") || status=1
 exit $status
