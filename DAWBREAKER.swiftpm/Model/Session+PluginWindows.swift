@@ -42,10 +42,8 @@ extension Session {
         focusOwner(ofPlugin: instanceID)
         // The window shows the running instance: if its track's plug-ins were left unloaded
         // (Only Load Plug-ins Needed for Playback, or a frozen track), load them now, or a
-        // built-in like PRISM EQ would open on "NOT LOADED".
-        if let owner = project.allChannels.first(where: { c in
-            c.rack.slot(withInstance: instanceID) != nil || c.instrument?.instanceID == instanceID
-        })?.id, engine.deferredPluginTracks.contains(owner) {
+        // built-in like PRISM EQ would open on "NOT LOADED". MIDI FX, instrument or Audio FX alike.
+        if let owner = pluginPlace(instanceID)?.channelID, engine.deferredPluginTracks.contains(owner) {
             engine.deferredPluginTracks.remove(owner)
             engine.apply(project)
             structureVersion += 1

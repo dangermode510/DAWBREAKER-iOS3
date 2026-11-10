@@ -13,8 +13,10 @@ import UIKit
 // Quick Track Audio FX are the regular audio plug-ins (AUv3 effects, any stock plug-in without a 500-series face);
 // only plug-ins with a 500-series face (Console E and Red Clip included) live in the Efx Rack, opened from the Mixer or the EFX RACK key here.
 // The sound runs Quick Track Audio FX first, then the Efx Rack.
-// Drag a card's header (power key and name) sideways to move it: the other cards slide over and
-// the plug-in moves to that place in the chain (ChainUnitGrip, shared with the FX rack's unit bar).
+// Tap a card's header (or anywhere on the card off its controls) to open the plug-in's window; drag
+// the header sideways to move it: the other cards slide over and the plug-in moves to that place
+// in the chain (ChainUnitGrip, shared with the FX rack's unit bar). Same for MIDI FX, instrument
+// and Audio FX cards (one QuickCard).
 
 struct QuickTrackArea: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -688,8 +690,11 @@ private struct QuickCard: View {
                 Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            // The header (power, name, the space after it) is the card's handle: drag it sideways.
+            // The header (power, name, the space after it): tap it to open the plug-in, drag it
+            // sideways to move the card. The tap sits on the header itself because the drag's
+            // touch-down grip claims the touch before the card's own tap below can see it.
             .contentShape(Rectangle())
+            .onTapGesture { onOpen() }
             .chainUnitGrip(grip)
             if specs.isEmpty {
                 // Nothing to turn yet (an AUv3 still loading, or a plug-in with no parameters).
