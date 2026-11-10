@@ -292,31 +292,28 @@ extension View {
 
 // MARK: Folders
 
-/// The clip a dropping folder draws inside: its own box, plus a little room at the sides and
-/// bottom for the soft plates' shadows. The top edge is exact, so the contents come out from
-/// under the header and never draw over it.
-struct FolderDropClip: Shape {
-    func path(in r: CGRect) -> Path {
-        let s = CGFloat(MotionSpec.folderSpill)
-        return Path(CGRect(x: r.minX - s, y: r.minY, width: r.width + 2 * s, height: r.height + s))
-    }
-}
-
 /// A folder's contents: dropped down while `open`, slid back up while closed. Toggle `open`
-/// inside `Motion.run(.folder)` so the rows below glide with it. Closed, it is 0 pt tall and
-/// draws nothing.
+/// inside `Motion.run(.folder)` so the rows below glide with it. It draws inside its own box,
+/// plus a little room at the sides and bottom for the soft plates' shadows; the top edge is
+/// exact, so the contents come out from under the header and never draw over it. Closed, it is
+/// 0 pt tall and draws nothing.
 struct DropDown<Content: View>: View {
     let open: Bool
     var alignment: HorizontalAlignment = .center
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        let spill = CGFloat(MotionSpec.folderSpill)
         VStack(alignment: alignment, spacing: 0) {
             if open {
                 content().transition(.folderDrop)
             }
         }
-        .clipShape(FolderDropClip())
+        // A plain rectangular clip (the layer's own bounds, never a mask drawn again offscreen
+        // every frame a strip scrolls), reaching `spill` past the sides and bottom.
+        .padding([.horizontal, .bottom], spill)
+        .clipped()
+        .padding([.horizontal, .bottom], -spill)
         // Touches follow the clip too: rows still sliding in never take a tap meant for the
         // rows below.
         .contentShape(Rectangle())

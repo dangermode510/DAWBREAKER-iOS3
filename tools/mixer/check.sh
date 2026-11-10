@@ -4,7 +4,10 @@
 # strips on screen), then times what the mixer does on every session change for a 200-track
 # project (build the layout, count the strips to redraw) as percent of one core at 60 Hz, and
 # checks the source rules that keep the mixer fast: strips never watch the session, no shadows
-# or per-strip geometry readers, the clip tile draws peaks not samples.
+# or per-strip geometry readers, the clip tile draws peaks not samples. Then flings a 108-strip
+# mixer end to end in both themes (R MIXER SCROLL): how many strips change per frame (only the
+# ones at the screen's edges, never a redraw of the rest), none built mid-scroll once warm, and
+# the scroll path's own time per frame.
 # Usage: tools/mixer/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -29,6 +32,24 @@ if awk '/^struct ClipTile/,/^}/' "$app/UI/MixerStripParts.swift" | grep -n "\.sa
 fi
 if ! grep -q "\.equatable()" "$app/UI/MixerView.swift" || ! grep -q "\.equatable()" "$app/UI/AltMixer.swift"; then
   echo "  FAIL the mixers must draw their strips with .equatable()"; fail=1
+fi
+# A scroll never redraws a strip: the row never watches what is on screen, the box never
+# publishes, each strip's meters go through a MeterGate (its own cell's flag), and strips get the
+# live meter (swapping a strip's meter rebuilt the whole strip each time it came into view).
+if awk '/^final class MixerViewportBox/,/^}/' "$app/UI/MixerStripParts.swift" | grep -n "@Published"; then
+  echo "  FAIL MixerViewportBox publishes (a scroll would redraw every strip)"; fail=1
+fi
+if grep -n "@ObservedObject.*MixerViewportBox\|viewport\.shows\|ChannelMeter\.resting" "$app/UI/MixerStripParts.swift"; then
+  echo "  FAIL a strip watches the viewport or gets a swapped meter (use MixerStripCell / MeterGate)"; fail=1
+fi
+grep -q "strip(s, clock.meter(s.id))" "$app/UI/MixerStripParts.swift" || { echo "  FAIL strips must get their live meter (MeterGate rests it off screen)"; fail=1; }
+for spec in "ConsoleStrip:3" "AltMixer:1" "AltConsoleE:1"; do
+  f=${spec%%:*}; want=${spec##*:}
+  n=$(grep -c "MeterGate(meter)" "$app/UI/$f.swift" || true)
+  [ "$n" -ge "$want" ] || { echo "  FAIL UI/$f.swift: strip meter leaves must sit in a MeterGate ($n of $want)"; fail=1; }
+done
+if awk '/^struct DropDown/,/^}/' "$app/UI/Motion.swift" | grep -n "FolderDropClip\|clipShape"; then
+  echo "  FAIL DropDown clips with a shape (a mask per strip, composited again every scroll frame): use .clipped()"; fail=1
 fi
 
 {
@@ -88,6 +109,50 @@ let seconds = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9
 let pct = seconds / 10 * 100
 print(String(format: "mixer CPU: %d strips, layout + redraw count on every change at 60 Hz: %.3f %% of one core (sink %d)", strips.count, pct, sink))
 if pct > 2 { print("  FAIL over 2 % of a core"); failed.append("cpu") }
+
+// Scroll: 100 tracks + 8 returns, Classic (strip pitch 123.5 pt, 1,100 pt on screen) and Alternate
+// (164 pt, 1,000 pt), flung end to end and back at 3,000 and 12,000 pt/s, one report per 120 Hz
+// frame. Counted per frame: strips whose own boxes change (meters live / resting, built) and
+// strips built mid-scroll; timed: the scroll path's own work (MixerScrollPlan) per frame.
+func fling(_ name: String, pitch: Double, screen: Double, speed: Double, warm: Bool) -> (maxTouched: Int, builds: Int, frames: Int, usPerFrame: Double) {
+    let count = 108
+    var plan = MixerScrollPlan()
+    let first = MixerWarm.firstBuilt(viewportWidth: screen, stripWidth: pitch, count: count)
+    _ = plan.configure(built: (0..<count).map { $0 < first }, lead: 6, pitch: pitch)
+    _ = plan.scrolled(minX: 0, width: screen)
+    if warm { while plan.warmNext() != nil {} }
+    let end = Double(count) * pitch + 12 - screen
+    let step = speed / 120
+    var x = 0.0, dir = 1.0, maxTouched = 0, builds = 0, frames = 0
+    let t0 = DispatchTime.now().uptimeNanoseconds
+    for _ in 0..<40 {   // 20 round trips
+        while true {
+            x += dir * step
+            if x >= end { x = end } else if x <= 0 { x = 0 }
+            let c = plan.scrolled(minX: x, width: screen)
+            maxTouched = max(maxTouched, c.meterOn.count + c.meterOff.count)
+            builds += c.build.count
+            frames += 1
+            if x == end || x == 0 { break }
+        }
+        dir = -dir
+    }
+    let us = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1000 / Double(frames)
+    return (maxTouched, builds, frames, us)
+}
+for (name, pitch, screen) in [("Classic", 123.5, 1100.0), ("Alternate", 164.0, 1000.0)] {
+    for speed in [3000.0, 12000.0] {
+        let w = fling(name, pitch: pitch, screen: screen, speed: speed, warm: true)
+        let cold = fling(name, pitch: pitch, screen: screen, speed: speed, warm: false)
+        let cap = Int((speed / 120 / pitch).rounded(.up)) * 2 + 2
+        print(String(format: "mixer scroll %@ %.0f pt/s, 108 strips: %d frames, ≤ %d strips' meters change a frame, %d built mid-scroll warm (%d cold, first pass only), %.2f µs a frame (%.4f %% of a 120 Hz frame)",
+                     name, speed, w.frames, w.maxTouched, w.builds, cold.builds, w.usPerFrame, w.usPerFrame / 8333 * 100))
+        if w.builds != 0 { print("  FAIL a warm mixer built a strip mid-scroll"); failed.append("warm") }
+        if w.maxTouched > cap { print("  FAIL \(w.maxTouched) strips changed in one frame (most \(cap))"); failed.append("touched") }
+        if cold.builds > 108 { print("  FAIL a strip was built twice"); failed.append("twice") }
+        if w.usPerFrame > 8333 * 0.02 { print("  FAIL the scroll path takes over 2 % of a frame"); failed.append("frame") }
+    }
+}
 if !failed.isEmpty { exit(1) }
 SWIFT
 "$swiftc" -O "$work/types.swift" "$app/Model/PluginSlotRules.swift" "$app/Model/MixerModel.swift" \

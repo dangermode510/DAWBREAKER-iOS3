@@ -14,6 +14,8 @@ import Foundation
 //
 // Meters run only on strips in view (plus one each side): `MixerViewport.visible` from the
 // scroll position, so a mixer built ahead of time (MixerWarm) never redraws off-screen meters.
+// A scroll never redraws a strip: `MixerScrollPlan` says which strips' meters go live or rest
+// and which strips still need building, and only those strips' own small boxes change.
 // Foundation only: tools/mixer/check.sh runs these rules and their timings on Linux.
 
 /// One plug-in in a strip's slot list.
@@ -150,5 +152,120 @@ enum MixerViewport {
         let last = Int(((minX + width - lead) / pitch).rounded(.up)) + margin
         let lo = max(0, first), hi = min(count - 1, last)
         return lo <= hi ? lo...hi : nil
+    }
+}
+
+/// What a scroll of the mixer's row changes, strip by strip (UI/MixerStripParts.swift applies it
+/// to each strip's own box, so nothing else in the row redraws): which strips' meters go live or
+/// rest, and which strips must be built now (MixerWarm: on screen and not built yet). Before the
+/// first scroll report every strip counts as on screen.
+struct MixerScrollPlan {
+    struct Change: Equatable {
+        var meterOn: [Int] = []
+        var meterOff: [Int] = []
+        var build: [Int] = []
+        var isEmpty: Bool { meterOn.isEmpty && meterOff.isEmpty && build.isEmpty }
+        /// Strips whose boxes change (each one redraws only its own meters or placeholder).
+        var touched: Int { meterOn.count + meterOff.count + build.count }
+    }
+
+    private(set) var built: [Bool] = []
+    private(set) var shown: ClosedRange<Int>? = nil
+    /// Whether the last scroll report has come in (before it, every strip is live).
+    private(set) var reported = false
+    private var lead = 0.0, pitch = 1.0
+    private var last: (minX: Double, width: Double)? = nil
+
+    var count: Int { built.count }
+    func isLive(_ i: Int) -> Bool { !reported || (shown?.contains(i) ?? false) }
+
+    /// The row's strips (whether each is built), the space before the first and a strip's pitch.
+    /// Returns the strips on screen that must be built now; whether each strip is live is then
+    /// `isLive` (strips may have moved, so the caller sets every strip's meters from it).
+    mutating func configure(built: [Bool], lead: Double, pitch: Double) -> [Int] {
+        self.built = built
+        self.lead = lead; self.pitch = pitch
+        if let l = last { shown = MixerViewport.visible(minX: l.minX, width: l.width, lead: lead, pitch: pitch, count: built.count) }
+        guard reported, let r = shown else { return [] }
+        var build: [Int] = []
+        for i in r where !self.built[i] { self.built[i] = true; build.append(i) }
+        return build
+    }
+
+    /// The scroll view moved: only the strips at the edges of the screen change.
+    mutating func scrolled(minX: Double, width: Double) -> Change {
+        last = (minX, width)
+        let r = MixerViewport.visible(minX: minX, width: width, lead: lead, pitch: pitch, count: count)
+        guard !reported || r != shown else { return Change() }
+        var c = Change()
+        if !reported {
+            // First report: every strip was live; the ones off screen rest from now on.
+            reported = true
+            shown = r
+            for i in 0..<count where !(r?.contains(i) ?? false) { c.meterOff.append(i) }
+        } else {
+            let old = shown
+            shown = r
+            for i in MixerScrollPlan.span(old, r) {
+                let was = old?.contains(i) ?? false, now = r?.contains(i) ?? false
+                if was != now { now ? c.meterOn.append(i) : c.meterOff.append(i) }
+            }
+        }
+        if let r { for i in r where !built[i] { built[i] = true; c.build.append(i) } }
+        return c
+    }
+
+    /// The next strip to build ahead of time: the unbuilt one nearest the screen, nil when all are.
+    mutating func warmNext() -> Int? {
+        let around = shown.map { ($0.lowerBound + $0.upperBound) / 2 } ?? 0
+        guard let i = MixerWarm.next(built: built, around: around) else { return nil }
+        built[i] = true
+        return i
+    }
+
+    /// Every index in either range (the only strips a scroll can change).
+    private static func span(_ a: ClosedRange<Int>?, _ b: ClosedRange<Int>?) -> Range<Int> {
+        let lo = min(a?.lowerBound ?? .max, b?.lowerBound ?? .max), hi = max(a?.upperBound ?? -1, b?.upperBound ?? -1)
+        return lo <= hi ? lo..<(hi + 1) : 0..<0
+    }
+}
+
+// MARK: - Mixer warm-up (no strip is ever built mid-scroll)
+//
+// A channel strip is a big view (plug-in slots, sends, a Console E section full of knobs).
+// Built lazily, each strip was made the moment it scrolled into sight, and making one takes
+// longer than a frame: a sideways scroll stuttered every time a new strip came in. A mixer of
+// up to `eagerLimit` strips (a 100-track session with its returns) builds every strip ahead of
+// time: the ones on screen at once, then the rest one at a time while nothing scrolls (one
+// every `stepSeconds`, nearest the screen first), so by the time a strip is scrolled to it
+// already exists and the scroll only moves pictures. A strip scrolled to before its turn is
+// built at once (never an empty place on screen). Bigger mixers stay lazy. Pure (R MIXER WARM).
+enum MixerWarm {
+    /// Most strips built ahead of time; above this the mixer builds strips as they come into sight.
+    static let eagerLimit = 128
+    /// One more strip is built this often until all are (about every third frame at 120 Hz).
+    static let stepSeconds = 0.025
+    /// Wait this long after the mixer opens before building the rest (its slide-in stays smooth).
+    static let startDelaySeconds = 0.45
+
+    static func eager(count: Int) -> Bool { count <= eagerLimit }
+
+    /// Strips built straight away: the ones that fit on screen, plus one either side.
+    static func firstBuilt(viewportWidth: Double, stripWidth: Double, count: Int) -> Int {
+        guard stripWidth > 0, viewportWidth.isFinite else { return count }
+        return min(count, max(1, Int((viewportWidth / stripWidth).rounded(.up)) + 2))
+    }
+
+    /// The next strip to build: the unbuilt one nearest `around` (the left one on a tie), nil
+    /// when every strip is built.
+    static func next(built: [Bool], around: Int) -> Int? {
+        guard !built.isEmpty else { return nil }
+        let c = min(max(around, 0), built.count - 1)
+        for d in 0..<built.count {
+            if c - d >= 0, !built[c - d] { return c - d }
+            if c + d < built.count, !built[c + d] { return c + d }
+            if c - d < 0 && c + d >= built.count { break }
+        }
+        return nil
     }
 }

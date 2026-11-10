@@ -13,18 +13,6 @@ import CoreGraphics
 
 enum TimelineSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
-        // R MIXER WARM: small mixers build every strip ahead of time, on-screen ones first.
-        do {
-            check(MixerWarm.eager(count: 12) && MixerWarm.eager(count: MixerWarm.eagerLimit) && !MixerWarm.eager(count: MixerWarm.eagerLimit + 1),
-                  "R MIXER WARM: up to \(MixerWarm.eagerLimit) strips are built ahead of time, bigger mixers stay lazy")
-            check(MixerWarm.firstBuilt(viewportWidth: 1000, stripWidth: 164, count: 20) == 9
-                  && MixerWarm.firstBuilt(viewportWidth: 1000, stripWidth: 164, count: 4) == 4
-                  && MixerWarm.firstBuilt(viewportWidth: 0, stripWidth: 164, count: 4) == 2
-                  && MixerWarm.firstBuilt(viewportWidth: 1000, stripWidth: 0, count: 7) == 7,
-                  "R MIXER WARM: the strips on screen (plus one either side) are built at once, never more than there are")
-            check(MixerWarm.stepSeconds * Double(MixerWarm.eagerLimit) < 1.5 && MixerWarm.startDelaySeconds < 1,
-                  "R MIXER WARM: a full mixer is warm within about a second and a half of opening")
-        }
         // R PINCH LIFT: a finger pinch ended by lifting one finger, then the other. The pinch
         // recognizer then reports one touch, and finally none: that last report must still end
         // the touch, or the trackpad pinch (which stands aside while fingers are down) stays off.
@@ -43,12 +31,15 @@ enum TimelineSelfTest {
             check(s.pinch(touches: 0, began: true, live: true, scale: 1, points: { [] }) == nil && !s.twoDown,
                   "R PINCH LIFT: a trackpad pinch (no touches) is never taken for the fingers' pinch")
         }
-        // R METER PACE: meters redraw at most 60 a second, 30 while a scroll moves, spread over frames.
+        // R METER PACE: meters redraw at most 60 a second, 30 while a scroll moves (the mixer's
+        // own scroll keeps the full pace), spread over frames.
         do {
             check(MeterPace.every(clockHz: 120, scrolling: false) == 2 && MeterPace.every(clockHz: 120, scrolling: true) == 4
                   && MeterPace.every(clockHz: 60, scrolling: false) == 1 && MeterPace.every(clockHz: 60, scrolling: true) == 2
                   && MeterPace.every(clockHz: 30, scrolling: true) == 1,
                   "R METER PACE: 120 Hz clock shows meters every 2nd tick (4th while scrolling); 60 Hz every tick (2nd while scrolling)")
+            check(!MeterPace.slows(.mixer) && !MeterPace.slows(nil) && MeterPace.slows(.tracks) && MeterPace.slows(.windows),
+                  "R METER PACE: the mixer's meters keep the full pace while the mixer scrolls; other scrolls and window moves slow them")
             var spread = true, each = true
             for every in 1...4 {
                 var perFrame = [Int](repeating: 0, count: every)

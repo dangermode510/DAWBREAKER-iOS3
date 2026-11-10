@@ -212,8 +212,9 @@ private struct PluginSlotRow: View {
         }
         .padding(.horizontal, theme == .classic ? 2 : 4)
         .frame(height: CGFloat(m.row))
+        // Everything sits inside the padding, so the rounded fill needs no clip layer (one per
+        // slot on every strip, composited again each frame the mixer scrolls).
         .background(RoundedRectangle(cornerRadius: theme.corner).fill(item.bypassed ? Hardware.shade(0.3) : kind.tint))
-        .clipShape(RoundedRectangle(cornerRadius: theme.corner))
         .contentShape(Rectangle())
         .onTapGesture {
             session.focusPluginSlot(item.id, channelID: channelID)

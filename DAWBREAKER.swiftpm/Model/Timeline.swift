@@ -240,9 +240,9 @@ enum HeaderFit {
 // The display clock runs at the screen's rate (120 Hz on ProMotion), but a meter redrawn that
 // often costs the main thread a SwiftUI update for every meter on screen, every frame: with the
 // mixer open that was enough to make scrolls drop every other frame. Meters keep their ballistics
-// every tick but are SHOWN at most 60 times a second, 30 while a scroll view moves, and each
-// meter takes its turn on a different frame (its phase), so the redraws are spread evenly
-// instead of landing together. Pure, checked by the self-test (R METER PACE).
+// every tick but are SHOWN at most 60 times a second, 30 while a scroll view other than the
+// mixer moves (MeterPace.slows), and each meter takes its turn on a different frame (its
+// phase), so the redraws are spread evenly instead of landing together. Pure, checked by the self-test (R METER PACE).
 enum MeterPace {
     /// Redraws a second at most: resting and while a scroll moves.
     static let restingHz = 60
@@ -263,6 +263,11 @@ enum MeterPace {
     static func scrolling(now: Double, lastMove: Double) -> Bool {
         now - lastMove < scrollQuietSeconds && now >= lastMove
     }
+
+    /// Whether what is moving slows the meters. The mixer doesn't: only the strips on screen
+    /// have live meters there (MixerScrollPlan) and a scroll redraws no strip, so its meters
+    /// keep the full pace while it scrolls.
+    static func slows(_ moving: FrameArea?) -> Bool { moving != nil && moving != .mixer }
 }
 
 /// When any scroll view last moved (the Tracks area, the piano roll, the mixer, the Library) and
@@ -353,31 +358,5 @@ struct FrameTally: Equatable {
     /// Areas with frames, worst first.
     var ranked: [FrameArea] {
         FrameArea.allCases.filter { dropShare($0) != nil }.sorted { (dropShare($0) ?? 0) > (dropShare($1) ?? 0) }
-    }
-}
-
-// MARK: - Mixer warm-up (no strip is ever built mid-scroll)
-//
-// A channel strip is a big view (plug-in slots, sends, a Console E section full of knobs).
-// Built lazily, each strip was made the moment it scrolled into sight, and making one takes
-// longer than a frame: a sideways scroll stuttered every time a new strip came in. A mixer of
-// up to `eagerLimit` strips now builds every strip ahead of time: the ones on screen at once,
-// then the rest one at a time in the background (one every `stepSeconds`), so by the time a
-// strip is scrolled to it already exists and the scroll only moves pictures. Bigger mixers stay
-// lazy (building hundreds of strips up front would cost more than it saves). Pure (R MIXER WARM).
-enum MixerWarm {
-    /// Most strips built ahead of time; above this the mixer builds strips as they come into sight.
-    static let eagerLimit = 24
-    /// One more strip is built this often until all are (about every third frame at 120 Hz).
-    static let stepSeconds = 0.025
-    /// Wait this long after the mixer opens before building the rest (its slide-in stays smooth).
-    static let startDelaySeconds = 0.45
-
-    static func eager(count: Int) -> Bool { count <= eagerLimit }
-
-    /// Strips built straight away: the ones that fit on screen, plus one either side.
-    static func firstBuilt(viewportWidth: Double, stripWidth: Double, count: Int) -> Int {
-        guard stripWidth > 0, viewportWidth.isFinite else { return count }
-        return min(count, max(1, Int((viewportWidth / stripWidth).rounded(.up)) + 2))
     }
 }

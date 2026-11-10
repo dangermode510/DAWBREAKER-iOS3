@@ -166,11 +166,12 @@ final class DisplayClock: ObservableObject {
             engine.ensureRunning()
         }
         var anyActive = false
-        // Meters are shown at the meter pace (60 a second, 30 while a scroll moves), each on
-        // its own turn, so a scroll keeps every frame while music plays (MeterPace).
+        // Meters are shown at the meter pace (60 a second, 30 while a scroll other than the
+        // mixer's moves), each on its own turn, so a scroll keeps every frame while music plays
+        // (MeterPace).
         frame &+= 1
         let clockHz = Int(reducedRate ? Self.screenHz / 2 : Self.screenHz)
-        let every = idling ? 1 : MeterPace.every(clockHz: clockHz, scrolling: ScrollMotion.isMoving)
+        let every = idling ? 1 : MeterPace.every(clockHz: clockHz, scrolling: MeterPace.slows(moving))
         for (id, t) in engine.publishedChannels {
             let m = meter(id)
             m.apply(t, dt: dt, fresh: fresh, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))

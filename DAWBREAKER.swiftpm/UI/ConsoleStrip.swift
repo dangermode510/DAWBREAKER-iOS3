@@ -270,10 +270,10 @@ struct ConsoleStripView: View, Equatable {
                 }
             }
             Watching(off) {
-                Watching(compIn) { ConsoleGRLamp(label: "COMP", on: off.value <= 0.5 && compIn.value >= 0.5, meter: meter) }
+                Watching(compIn) { MeterGate(meter) { ConsoleGRLamp(label: "COMP", on: off.value <= 0.5 && compIn.value >= 0.5, meter: $0) } }
             }
             Watching(off) {
-                Watching(gateIn) { ConsoleGRLamp(label: "GATE", on: off.value <= 0.5 && gateIn.value >= 0.5, meter: meter) }
+                Watching(gateIn) { MeterGate(meter) { ConsoleGRLamp(label: "GATE", on: off.value <= 0.5 && gateIn.value >= 0.5, meter: $0) } }
             }
             Button { showDynamics = true } label: {
                 Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 22, height: 18)
@@ -446,7 +446,7 @@ struct MeteredStripFader: View {
             let w = geo.size.width, h = geo.size.height
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 3).fill(Hardware.shade(0.88))
-                StripFaderMeters(meter: meter, tint: tint)
+                MeterGate(meter) { StripFaderMeters(meter: $0, tint: tint) }
                 IvoryCap(width: min(30, w * 0.4), height: Self.capHeight)
                     .position(x: w / 2, y: Self.y(forDecibels: decibels, height: h))
             }

@@ -6,52 +6,92 @@ import SwiftUI
 //
 // MixerStripScroller: the row of strips (scrolls both ways, one axis at a time), each with its
 // folder rail, built ahead of time (MixerWarm), movable by its name plate, a Shift-drop target,
-// and with live meters only while on screen (MixerViewportBox). MixerMasterScroll: the master's
+// and with live meters only while on screen (MixerViewportBox). A scroll redraws no strip: it
+// changes only the cells of the strips coming into or leaving the screen (MixerStripCell). MixerMasterScroll: the master's
 // own up / down scroll beside it. ClipTile, the strip menu and its prompts.
 // Nothing here watches the session: the mixer view builds a `MixerLayout` (Model/MixerModel.swift)
 // and each strip redraws only when its own state changes.
 
-/// Which strips are on screen (Model/MixerModel.swift › MixerViewport), published only when
-/// that set changes, never per scroll step.
-final class MixerViewportBox: ObservableObject {
-    @Published private(set) var shown: ClosedRange<Int>? = nil
-    private var lead = 0.0, pitch = 1.0, count = 0
-    private var last: (minX: Double, width: Double)? = nil
+/// One strip's place in the mixer's row: whether the strip is built yet (MixerWarm) and whether
+/// its meters are live (on screen). Each strip watches only its own cell, so a scroll that
+/// brings a strip in or out changes that strip's cell and redraws nothing else.
+final class MixerStripCell: ObservableObject {
+    @Published private(set) var built: Bool
+    /// What this strip's meter leaves watch (MeterGate, UI/MeterLeaves.swift).
+    let meters = MeterShownFlag()
+    init(built: Bool) { self.built = built }
+    func build() { if !built { built = true } }
+}
 
-    func configure(lead: Double, pitch: Double, count: Int) {
-        guard lead != self.lead || pitch != self.pitch || count != self.count else { return }
-        self.lead = lead; self.pitch = pitch; self.count = count
-        if let l = last { update(minX: l.minX, width: l.width) }
+/// The mixer row's strips and what is on screen (Model/MixerModel.swift › MixerScrollPlan).
+/// Never publishes: a scroll step changes only the cells of the strips at the screen's edges.
+final class MixerViewportBox: ObservableObject {
+    private var plan = MixerScrollPlan()
+    private var ids: [UUID] = []
+    private var cells: [UUID: MixerStripCell] = [:]
+    private var eager = true
+    private var lead = 0.0, pitch = 0.0
+
+    /// The strip's cell (made the first time it is asked for: built at once in a lazy row or
+    /// among the first strips on screen, else built later by `warmNext`).
+    func cell(_ id: UUID, index: Int, firstBuilt: Int) -> MixerStripCell {
+        if let c = cells[id] { return c }
+        let c = MixerStripCell(built: !eager || index < firstBuilt)
+        cells[id] = c
+        return c
+    }
+
+    /// The row as drawn. Called while the row's body is built, so it changes no cell there; the
+    /// cells follow on the next turn of the main loop.
+    func configure(ids: [UUID], eager: Bool, lead: Double, pitch: Double) {
+        guard ids != self.ids || eager != self.eager || lead != self.lead || pitch != self.pitch else { return }
+        self.ids = ids
+        self.eager = eager
+        self.lead = lead; self.pitch = pitch
+        let kept = Set(ids)
+        cells = cells.filter { kept.contains($0.key) }
+        DispatchQueue.main.async { [weak self] in self?.sync() }
+    }
+
+    private func sync() {
+        // Every strip has its cell from here on (a lazy row makes them as strips come into sight).
+        for id in ids where cells[id] == nil { cells[id] = MixerStripCell(built: !eager) }
+        let built = ids.map { cells[$0]?.built ?? !eager }
+        for i in plan.configure(built: built, lead: lead, pitch: pitch) { cells[ids[i]]?.build() }
+        for (i, id) in ids.enumerated() { cells[id]?.meters.set(plan.isLive(i)) }
     }
 
     /// The scroll view's offset and width (UI/AxisLockedScroll.swift).
     func scrolled(minX: Double, width: Double) {
-        last = (minX, width)
-        update(minX: minX, width: width)
+        let c = plan.scrolled(minX: minX, width: width)
+        guard !c.isEmpty else { return }
+        for i in c.meterOn where i < ids.count { cells[ids[i]]?.meters.set(true) }
+        for i in c.meterOff where i < ids.count { cells[ids[i]]?.meters.set(false) }
+        for i in c.build where i < ids.count { cells[ids[i]]?.build() }
     }
 
-    private func update(minX: Double, width: Double) {
-        let r = MixerViewport.visible(minX: minX, width: width, lead: lead, pitch: pitch, count: count)
-        if r != shown { shown = r }
+    /// Builds the next strip ahead of time; false once every strip is built.
+    func warmNext() -> Bool {
+        guard eager, let i = plan.warmNext() else { return false }
+        if i < ids.count { cells[ids[i]]?.build() }
+        return true
     }
-
-    /// Before the first scroll report every strip counts as shown.
-    func shows(_ i: Int) -> Bool { shown?.contains(i) ?? true }
 }
 
-extension ChannelMeter {
-    /// A meter that never moves: what an off-screen strip's meters watch.
-    static let resting = ChannelMeter()
-}
-
-/// Hands a strip its live meter while it is on screen and the resting one when it is not, so
-/// strips scrolled away cost nothing per frame.
-private struct MixerMeterGate<Content: View>: View {
-    @ObservedObject var viewport: MixerViewportBox
-    let index: Int
-    let meter: ChannelMeter
-    let content: (ChannelMeter) -> Content
-    var body: some View { content(viewport.shows(index) ? meter : ChannelMeter.resting) }
+/// A strip, or the empty place it holds until it is built (MixerWarm). Its meters are live
+/// only while it is on screen (the cell's MeterShownFlag, read by every MeterGate inside).
+private struct MixerStripSlot<Strip: View>: View {
+    @ObservedObject var cell: MixerStripCell
+    let width: CGFloat
+    let placeholderHeight: CGFloat
+    let strip: () -> Strip
+    var body: some View {
+        if cell.built {
+            strip().environment(\.meterShown, cell.meters)
+        } else {
+            Color.clear.frame(width: width, height: placeholderHeight)
+        }
+    }
 }
 
 /// The folder rail's sizes in one theme.
@@ -87,8 +127,7 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
     let empty: () -> Empty
     @EnvironmentObject private var clock: DisplayClock      // never publishes (meters only)
     @SessionRef private var session: Session
-    /// Strips built so far (MixerWarm: every strip exists before it is scrolled to).
-    @State private var built = 0
+    /// Each strip's cell (built yet, meters live), changed by the scroll and MixerWarm; never publishes.
     @StateObject private var viewport = MixerViewportBox()
 
     init(layout: MixerLayout, stripWidth: CGFloat, spacing: CGFloat, alignment: VerticalAlignment, rail: MixerRailStyle,
@@ -113,10 +152,10 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
                 ScrollView([.horizontal, .vertical], showsIndicators: true) {
                     // A 2-D ScrollView centres content smaller than itself; the min frame pins the
                     // first strip to the left edge (and the strips to the top) instead.
-                    row
+                    row(viewportWidth: geo.size.width)
                         .padding(MixerSpacing.edge)
                         .frame(minWidth: geo.size.width, minHeight: geo.size.height, alignment: .topLeading)
-                        .modifier(MixerWarmup(count: count, viewportWidth: geo.size.width, stripWidth: stripWidth + spacing, built: $built))
+                        .modifier(MixerWarmup(count: count, viewport: viewport))
                         // Up / down or left / right, never diagonal; reports what is on screen.
                         .scrollLockedToOneAxis(viewport: viewport)
                         // Dragging a strip to the mixer's left / right edge scrolls it.
@@ -131,8 +170,6 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
                 .onAppear { reveal(session.selectedChannelID, proxy, animated: false) }
             }
         }
-        .onAppear { configureViewport() }
-        .onChange(of: count) { _ in configureViewport() }
     }
 
     private func reveal(_ id: UUID?, _ proxy: ScrollViewProxy, animated: Bool) {
@@ -142,8 +179,10 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
         }
     }
 
-    private var row: some View {
+    private func row(viewportWidth: CGFloat) -> some View {
         let eager = MixerWarm.eager(count: layout.strips.count)
+        let first = MixerWarm.firstBuilt(viewportWidth: Double(viewportWidth), stripWidth: Double(stripWidth + spacing), count: layout.strips.count)
+        viewport.configure(ids: layout.strips.map(\.id), eager: eager, lead: Double(MixerSpacing.edge), pitch: Double(stripWidth + spacing))
         var colors: [UUID: TrackColor] = [:]
         for s in layout.strips { colors[s.id] = s.color }
         return MixerStripRow(eager: eager, alignment: alignment, spacing: spacing) {
@@ -152,12 +191,9 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
                     // The folder bands over the strip (every strip the same height).
                     MixerFolderRail(bands: layout.bands[s.id] ?? [], depth: layout.depth, width: stripWidth,
                                     level: rail.level, gap: rail.gap, bridge: rail.bridge, inset: rail.inset, colors: colors)
-                    if !eager || i < built {
-                        MixerMeterGate(viewport: viewport, index: i, meter: clock.meter(s.id)) { m in strip(s, m) }
-                    } else {
-                        // Built in a moment (MixerWarm); holds the strip's place until then.
-                        Color.clear.frame(width: stripWidth, height: placeholderHeight)
-                    }
+                    // Built ahead of time (MixerWarm), or holding its place until then.
+                    MixerStripSlot(cell: viewport.cell(s.id, index: i, firstBuilt: first), width: stripWidth,
+                                   placeholderHeight: placeholderHeight) { strip(s, clock.meter(s.id)) }
                 }
                 // Hold a track's name plate, then drag sideways: it moves (Logic). Returns aren't
                 // in the track order.
@@ -168,10 +204,6 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
             }
             if layout.strips.isEmpty { empty() }
         }
-    }
-
-    private func configureViewport() {
-        viewport.configure(lead: Double(MixerSpacing.edge), pitch: Double(stripWidth + spacing), count: layout.strips.count)
     }
 }
 

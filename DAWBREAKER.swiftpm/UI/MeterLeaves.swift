@@ -8,6 +8,56 @@ import SwiftUI
 // the master, the Fader dock or a track header takes the meter as a plain `let` and hands it
 // down. A strip full of knobs, plug-in slots and keys then never rebuilds while music plays.
 
+// In the mixer only the strips on screen have live meters: each leaf there sits in a MeterGate,
+// which hands it the resting meter while its strip is off screen. The gate reads its strip's
+// MeterShownFlag from the environment (the mixer sets one per strip, MixerStripCell); anywhere
+// else the flag is `always` and the gate hands the live meter straight through.
+
+extension ChannelMeter {
+    /// A meter that never moves: what an off-screen strip's meters watch.
+    static let resting = ChannelMeter()
+}
+
+/// Whether the meters of one mixer strip are live (its strip is on screen). Changed only when
+/// the strip comes into or leaves the screen.
+final class MeterShownFlag: ObservableObject {
+    @Published private(set) var on = true
+    func set(_ v: Bool) { if v != on { on = v } }
+    /// Outside the mixer's row every meter is live.
+    static let always = MeterShownFlag()
+}
+
+private struct MeterShownKey: EnvironmentKey { static let defaultValue = MeterShownFlag.always }
+
+extension EnvironmentValues {
+    /// The flag of the mixer strip a meter leaf is on (`MeterShownFlag.always` elsewhere).
+    var meterShown: MeterShownFlag {
+        get { self[MeterShownKey.self] }
+        set { self[MeterShownKey.self] = newValue }
+    }
+}
+
+/// Hands `content` the live meter while its strip is on screen and the resting one while it is
+/// not, so strips scrolled away cost nothing per frame and a strip scrolled in moves at once.
+/// Only the gate and its leaf redraw when the strip comes or goes; the strip itself never does.
+struct MeterGate<Content: View>: View {
+    @Environment(\.meterShown) private var flag
+    let meter: ChannelMeter
+    @ViewBuilder let content: (ChannelMeter) -> Content
+    init(_ meter: ChannelMeter, @ViewBuilder content: @escaping (ChannelMeter) -> Content) {
+        self.meter = meter
+        self.content = content
+    }
+    var body: some View { MeterGateBody(flag: flag, meter: meter, content: content) }
+}
+
+private struct MeterGateBody<Content: View>: View {
+    @ObservedObject var flag: MeterShownFlag
+    let meter: ChannelMeter
+    let content: (ChannelMeter) -> Content
+    var body: some View { content(flag.on ? meter : ChannelMeter.resting) }
+}
+
 /// One side of a channel meter (or the louder of the two).
 enum MeterSide { case left, right, louder }
 

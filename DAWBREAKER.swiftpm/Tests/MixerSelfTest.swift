@@ -6,7 +6,8 @@ import Foundation
 // R MIXER: a strip redraws only when its own state changes (selecting another track redraws the
 // two strips whose selection changed, a rename redraws one, the same project redraws none, a
 // reorder redraws none); the layout's slot rows, track count and what each kind of strip has;
-// which strips are on screen for a scroll position (meters run only there).
+// which strips are on screen for a scroll position (meters run only there). R MIXER WARM / R MIXER
+// SCROLL: strips built ahead of time, and a scroll changing only the strips at the screen's edges.
 // Pure enough to run on Linux: tools/mixer/check.sh (which also times it).
 // The same rules through a Session: Tests/MixerSessionSelfTest.swift.
 
@@ -76,5 +77,51 @@ enum MixerSelfTest {
               && MixerViewport.visible(minX: 0, width: 0, lead: 6, pitch: 100, count: 9) == nil
               && MixerViewport.visible(minX: .nan, width: 500, lead: 6, pitch: 100, count: 9) == nil,
               "R MIXER: no strips, no width or no scroll position means no live strips")
+
+        // R MIXER WARM: a 100-track mixer builds every strip ahead of time, nearest the screen first.
+        check(MixerWarm.eager(count: 12) && MixerWarm.eager(count: 108) && MixerWarm.eager(count: MixerWarm.eagerLimit)
+              && !MixerWarm.eager(count: MixerWarm.eagerLimit + 1),
+              "R MIXER WARM: up to \(MixerWarm.eagerLimit) strips (100 tracks and their returns) are built ahead of time, bigger mixers stay lazy")
+        check(MixerWarm.firstBuilt(viewportWidth: 1000, stripWidth: 164, count: 20) == 9
+              && MixerWarm.firstBuilt(viewportWidth: 1000, stripWidth: 164, count: 4) == 4
+              && MixerWarm.firstBuilt(viewportWidth: 0, stripWidth: 164, count: 4) == 2
+              && MixerWarm.firstBuilt(viewportWidth: 1000, stripWidth: 0, count: 7) == 7,
+              "R MIXER WARM: the strips on screen (plus one either side) are built at once, never more than there are")
+        check(MixerWarm.stepSeconds * Double(MixerWarm.eagerLimit) < 3.5 && MixerWarm.startDelaySeconds < 1,
+              "R MIXER WARM: a full mixer is warm within about three and a half seconds of opening")
+        check(MixerWarm.next(built: [true, false, true, false, false], around: 2) == 1
+              && MixerWarm.next(built: [true, true, true, false], around: 0) == 3
+              && MixerWarm.next(built: [false, true], around: 9) == 0
+              && MixerWarm.next(built: [true, true], around: 1) == nil && MixerWarm.next(built: [], around: 0) == nil,
+              "R MIXER WARM: the next strip built is the unbuilt one nearest the screen; none once all are built")
+
+        // R MIXER SCROLL: a scroll changes only the strips at the screen's edges and never leaves
+        // an empty place on screen.
+        do {
+            var plan = MixerScrollPlan()
+            _ = plan.configure(built: Array(repeating: false, count: 50).enumerated().map { $0.offset < 7 }, lead: 6, pitch: 100)
+            check((0..<50).allSatisfy { plan.isLive($0) }, "R MIXER SCROLL: before the first scroll report every strip's meters are live")
+            let first = plan.scrolled(minX: 0, width: 500)
+            check(first.meterOff == Array(7..<50) && first.meterOn.isEmpty && first.build.isEmpty,
+                  "R MIXER SCROLL: the first report rests every strip off screen and builds none already built")
+            let step = plan.scrolled(minX: 2, width: 500)
+            check(step.isEmpty, "R MIXER SCROLL: a scroll step inside the same strips changes nothing")
+            let edge = plan.scrolled(minX: 30, width: 500)
+            check(edge.meterOn == [7] && edge.meterOff == [] && edge.build == [7],
+                  "R MIXER SCROLL: a strip coming in goes live and, not built yet, is built at once (got \(edge))")
+            let jump = plan.scrolled(minX: 4000, width: 500)
+            check(jump.meterOff == Array(0...7) && jump.meterOn == Array(38...46) && jump.build == Array(38...46),
+                  "R MIXER SCROLL: a jump rests the strips left behind and builds the ones arrived at (got \(jump))")
+            check((38...46).allSatisfy { plan.built[$0] && plan.isLive($0) } && !plan.isLive(0),
+                  "R MIXER SCROLL: every strip on screen is built and live")
+            check(plan.warmNext() == 37 && plan.warmNext() == 47 && plan.warmNext() == 36,
+                  "R MIXER SCROLL: warming builds outwards from the screen")
+            var warmed = 3
+            while plan.warmNext() != nil { warmed += 1 }
+            check(warmed == 50 - 7 - 1 - 9 && plan.built.allSatisfy { $0 }, "R MIXER SCROLL: warming builds every strip once")
+            check(plan.scrolled(minX: 0, width: 500).build.isEmpty, "R MIXER SCROLL: once warm, a scroll builds nothing")
+            let moved = plan.configure(built: Array(repeating: true, count: 51), lead: 6, pitch: 100)
+            check(moved.isEmpty && plan.count == 51, "R MIXER SCROLL: a new track on a warm mixer builds nothing else")
+        }
     }
 }

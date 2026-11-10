@@ -194,7 +194,7 @@ private struct AltStrip: View, Equatable {
                     AltFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(id, decibels: $0) }),
                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") }, name: "\(state.name) volume")
                 }
-                AltSegmentMeter(meter: meter)
+                MeterGate(meter) { AltSegmentMeter(meter: $0) }
             }
             .frame(maxHeight: .infinity)
             Watching(live) { AltLevelText(text: StripLevel.text(live.faderDecibels) + " dB") }

@@ -1,7 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - Mixer row: every strip built before it is scrolled to (MixerWarm, Model/Timeline.swift)
+// MARK: - Mixer row: every strip built before it is scrolled to (MixerWarm, Model/MixerModel.swift)
+// Which strips are built is each strip's own cell (MixerStripCell, UI/MixerStripParts.swift).
 
 /// The mixer's row of strips: a plain HStack for a mixer of up to `MixerWarm.eagerLimit` strips
 /// (every strip exists, so a scroll never builds one), a lazy one above that.
@@ -20,23 +21,20 @@ struct MixerStripRow<Content: View>: View {
     }
 }
 
-/// How many strips of an eager mixer row are built so far. The ones on screen are built at once;
-/// the rest follow one by one in the background, a little after the mixer opens. A strip that
-/// isn't built yet holds its exact place with an empty frame of its width.
+/// Builds the rest of an eager mixer row's strips in the background, a little after the mixer
+/// opens: one every `MixerWarm.stepSeconds`, nearest the screen first, never while a scroll or a
+/// window move is under way (the strips on screen are built at once by the scroll itself).
 struct MixerWarmup: ViewModifier {
     let count: Int
-    let viewportWidth: CGFloat
-    let stripWidth: CGFloat
-    @Binding var built: Int
+    let viewport: MixerViewportBox
 
     func body(content: Content) -> some View {
         content
             .task(id: count) {
-                built = max(built, MixerWarm.firstBuilt(viewportWidth: Double(viewportWidth), stripWidth: Double(stripWidth), count: count))
-                guard MixerWarm.eager(count: count), built < count else { return }
+                guard MixerWarm.eager(count: count) else { return }
                 try? await Task.sleep(nanoseconds: UInt64(MixerWarm.startDelaySeconds * 1_000_000_000))
-                while built < count && !Task.isCancelled {
-                    built += 1
+                while !Task.isCancelled {
+                    if !ScrollMotion.isMoving && !viewport.warmNext() { return }
                     try? await Task.sleep(nanoseconds: UInt64(MixerWarm.stepSeconds * 1_000_000_000))
                 }
             }

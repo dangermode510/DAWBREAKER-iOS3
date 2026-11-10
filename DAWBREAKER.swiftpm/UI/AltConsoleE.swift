@@ -70,7 +70,7 @@ struct AltConsoleESection: View {
                         AltCESwitch(channelID: channelID, live: ce(.dynBypass), parameter: .dynBypass, title: "DYN IN", tint: AltShell.playGreen, inverted: true, width: 62)
                         AltCESwitch(channelID: channelID, live: ce(.dynPostEQ), parameter: .dynPostEQ, title: "POST EQ", tint: paletteWatch.accent, width: 62)
                     }
-                    AltGRMeters(meter: meter)
+                    MeterGate(meter) { AltGRMeters(meter: $0) }
                     subhead("COMP")
                     HStack(spacing: 2) {
                         AltCEKnob(channelID: channelID, live: ce(.compThreshold), parameter: .compThreshold, color: paletteWatch.control, caption: "THR")
