@@ -205,7 +205,7 @@ private struct AltStrip: View, Equatable {
         .padding(.horizontal, 10).padding(.vertical, 10)
         .frame(width: AltMixerView.stripWidth)
         .overlay(alignment: .trailing) { Rectangle().fill(paletteWatch.divider).frame(width: 1) }
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(state.selected ? paletteWatch.accent : Color.clear, lineWidth: 2).padding(1).allowsHitTesting(false))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(FocusInk.edge(selected: state.selected, focused: state.focused, accent: paletteWatch.accent), lineWidth: 2).padding(1).allowsHitTesting(false))
         .contentShape(Rectangle())
         .onTapGesture { session.clickStrip(id) }   // Shift-click: several tracks
         .accessibilityAddTraits(state.selected ? .isSelected : [])

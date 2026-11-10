@@ -45,8 +45,7 @@ extension Session {
             guard project.track(trackID)?.kind == .midi else { flash("MIDI REGIONS GO ON SOFTWARE INSTRUMENT TRACKS"); return nil }
             return trackID
         }
-        addTrack(kind: .midi)
-        return project.tracks.last?.id
+        return addTrack(kind: .midi)
     }
 
     /// On a track that can't hold MIDI (an audio track, a bus, a stack's main): a new Software

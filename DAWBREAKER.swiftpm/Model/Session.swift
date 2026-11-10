@@ -176,6 +176,14 @@ final class Session: ObservableObject {
     @Published var selectedTrackIDs: Set<UUID> = []
     /// Where a Shift-tap range on the track headers starts: the last header tapped plainly.
     var trackSelectionAnchor: UUID? = nil
+    /// Select mode (the Select key in the Tracks area's function buttons): taps add tracks and
+    /// regions to the selection or take them out (Model/TrackFocus.swift).
+    @Published var trackSelectMode = false
+    /// Track search's panel above the track headers is open.
+    @Published var trackSearchOpen = false
+    /// A track to bring into view (new, searched, picked from Select Track): the mixer scrolls to
+    /// it. Its own box, so asking redraws nothing else.
+    let trackReveal = TrackRevealBox()
     /// Show Patches: the Browser page to open (read once by the Browser panel, then cleared).
     @Published var browserRequestedPage: String? = nil
     /// The audio editor's own state (tool, selection, zoom, clipboard): Model/AudioEditing.swift.

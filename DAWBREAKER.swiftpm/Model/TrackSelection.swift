@@ -5,7 +5,9 @@ import Foundation
 //
 //   Tap a header            selects that track only (and starts a Shift range there).
 //   Shift-tap a header      selects every track from the last tapped one to this one
-//                           (Track 1, then Shift-tap Track 5: tracks 1 to 5).
+//                           (Track 1, then Shift-tap Track 5: tracks 1 to 5); the track the
+//                           range started from stays focused (Model/TrackFocus.swift).
+//   Select mode tap         adds or takes out one track (the Select key, Model/TrackFocus.swift).
 //   Shift-tap a selected    takes just that track out of the selection.
 //   Right-click / hold      the track menu acts on every selected track: Name, Color, and
 //                           Icon › · Duplicate · Duplicate with Content · Create Summing Stack ·
@@ -41,15 +43,15 @@ extension Session {
         select(id)
     }
 
-    /// A tap on a track header: Shift adds a range or takes a selected track out; a plain tap
-    /// selects that track alone.
+    /// A tap on a track header: Shift adds a range or takes a selected track out; in Select mode
+    /// a tap adds or takes out that one track (Model/TrackFocus.swift); a plain tap selects that
+    /// track alone.
     func tapTrackHeader(_ id: UUID) {
         // Picking tracks ends an automation point selection (Delete then acts on the track).
         if !selectedAutomationPoints.isEmpty { selectedAutomationPoints = [] }
         if shiftHeld { shiftTapTrackHeader(id); return }
-        selectedTrackIDs = []
-        trackSelectionAnchor = id
-        selectTrackFromHeader(id)
+        if trackSelectMode { toggleTrackInSelection(id); return }
+        focusTrack(id, reveal: false)
     }
 
     func shiftTapTrackHeader(_ id: UUID) {
@@ -70,14 +72,15 @@ extension Session {
             let range = Array(shown[min(a, b)...max(a, b)])
             trackSelectionAnchor = anchor
             selectedTrackIDs = range.count > 1 ? Set(range) : []
-            select(id)
+            // The first track picked (where the range started) keeps the focus.
+            select(anchor)
         }
         selectRegionsOfSelectedTracks()
         if selectedTrackIDs.count > 1 { flash("\(selectedTrackIDs.count) TRACKS SELECTED") }
     }
 
     /// Select Regions on Track Selection: the regions on every selected track.
-    private func selectRegionsOfSelectedTracks() {
+    func selectRegionsOfSelectedTracks() {
         guard AppSettings.shared.selectRegionsOnTrackSelection else { return }
         let ids = project.tracks.filter { isTrackSelected($0.id) }.flatMap { $0.sortedRegions.map(\.id) }
         guard let first = ids.first else { selectedRegionIDs = []; selectedRegionID = nil; return }

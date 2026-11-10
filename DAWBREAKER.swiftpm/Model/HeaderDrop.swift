@@ -76,7 +76,7 @@ extension Session {
         track.color = .green
         track.instrument = slot
         edit("Sample to Keyboard") { $0.tracks.append(track) }
-        select(track.id)
+        focusTrack(track.id)
         flash("\(name.uppercased()) → QUICK SAMPLER · \(QSPatch.noteName(QSPatch.defaultRootKey))")
         return track.id
     }

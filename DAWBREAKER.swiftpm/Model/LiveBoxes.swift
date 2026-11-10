@@ -132,6 +132,17 @@ final class ArrangeScroll: ObservableObject {
     private(set) var lastHandMoveAt: TimeInterval = 0
     func handMoved() { handMoves &+= 1; lastHandMoveAt = ProcessInfo.processInfo.systemUptime }
     var secondsSinceHandMove: Double { ProcessInfo.processInfo.systemUptime - lastHandMoveAt }
+    /// The height of the part of the Tracks area that shows rows (under the ruler), set by the
+    /// Tracks area when it is laid out. Not published.
+    var rowsViewHeight: Double = 0
+}
+
+/// A track to bring into view (Model/TrackFocus.swift): the mixer's strip row watches `serial`
+/// with onReceive (it never redraws for it) and scrolls to `id`.
+final class TrackRevealBox: ObservableObject {
+    @Published private(set) var serial = 0
+    private(set) var id: UUID? = nil
+    func request(_ id: UUID) { self.id = id; serial &+= 1 }
 }
 
 /// The Tracks area's scroll rounded to pages (Model/Timeline.swift › ArrangePage). Published

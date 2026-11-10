@@ -1,0 +1,153 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Track focus, Select mode, track search, Select Track (Logic Pro for iPad's track selection)
+//
+//   Focus            the selected track the Inspector, the plug-in window and the editors act on
+//                    (`Session.selectedChannelID`). With several tracks selected the FIRST one
+//                    picked keeps the focus: a Shift range keeps it on the track it started from,
+//                    Select mode keeps it on the first track tapped. Headers and mixer strips draw
+//                    the focused track brighter than the other selected ones.
+//   New tracks       a new audio / MIDI / instrument track is selected and focused on its own and
+//                    scrolled into view in the Tracks area and the open mixer.
+//   Select mode      the Select key in the Tracks area's function buttons: while it is lit, a tap
+//                    on a header (or mixer strip) adds that track to the selection or takes it
+//                    out, and a tap on a region does the same for regions.
+//   Track search     the magnifying glass above the track headers: type a name or a number, tap
+//                    a result (or Return for the first): that track alone is selected (with its
+//                    regions), a collapsed stack holding it opens, and the Tracks area and the
+//                    mixer scroll so it is in view.
+//   Select Track     when the Tracks area shows only one track (a dock such as the mixer fills
+//                    most of the screen), tapping that track's icon lists every track instead of
+//                    the track menu; the pick is selected and shown in that one row.
+//
+// The rules below are pure (tools/trackfocus/check.sh runs them on Linux); the Session side is
+// in Model/Session+TrackFocus.swift.
+
+/// Track search: by number (exact first, then numbers that start with what was typed) or by name
+/// (names that start with it first, then names that contain it, case and accents ignored).
+enum TrackSearch {
+    struct Row: Equatable {
+        let id: UUID
+        let number: Int
+        let name: String
+    }
+
+    static func matches(_ query: String, in rows: [Row]) -> [UUID] {
+        let q = fold(query)
+        guard !q.isEmpty else { return rows.map(\.id) }
+        var exact: [UUID] = [], numberStart: [UUID] = [], nameStart: [UUID] = [], nameIn: [UUID] = []
+        let digits = q.allSatisfy { $0 >= 48 && $0 <= 57 }
+        for r in rows {
+            if digits {
+                let n = Array(String(r.number).utf8)
+                if n == q { exact.append(r.id); continue }
+                if n.starts(with: q) { numberStart.append(r.id); continue }
+            }
+            let name = fold(r.name)
+            if name.starts(with: q) { nameStart.append(r.id) }
+            else if contains(name, q) { nameIn.append(r.id) }
+        }
+        return exact + numberStart + nameStart + nameIn
+    }
+
+    /// Bytes to compare: trimmed, lower case, accents taken off. Pure Swift for ASCII and
+    /// Latin-1 letters (Foundation's folding only for anything rarer), so a keystroke on a
+    /// 1,000-track project stays well inside a frame.
+    private static func fold(_ s: String) -> [UInt8] {
+        var b: [UInt8] = []
+        b.reserveCapacity(s.utf8.count)
+        for u in s.unicodeScalars {
+            let v = u.value
+            if v < 128 { b.append(v >= 65 && v <= 90 ? UInt8(v + 32) : UInt8(v)) }
+            else if v >= 0xC0 && v <= 0xFF { b.append(contentsOf: latin1[Int(v - 0xC0)].utf8) }
+            else { b.append(contentsOf: String(u).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).utf8) }
+        }
+        while let l = b.last, l == 32 || l == 9 { b.removeLast() }
+        let lead = b.prefix { $0 == 32 || $0 == 9 }.count
+        if lead > 0 { b.removeFirst(lead) }
+        return b
+    }
+
+    /// U+00C0 … U+00FF without accents, lower case.
+    private static let latin1: [String] = [
+        "a", "a", "a", "a", "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i", "i",
+        "d", "n", "o", "o", "o", "o", "o", "\u{D7}", "o", "u", "u", "u", "u", "y", "th", "ss",
+        "a", "a", "a", "a", "a", "a", "ae", "c", "e", "e", "e", "e", "i", "i", "i", "i",
+        "d", "n", "o", "o", "o", "o", "o", "\u{F7}", "o", "u", "u", "u", "u", "y", "th", "y"]
+
+    private static func contains(_ hay: [UInt8], _ needle: [UInt8]) -> Bool {
+        guard needle.count <= hay.count else { return false }
+        for i in 0...(hay.count - needle.count) where hay[i] == needle[0] {
+            if hay[i..<(i + needle.count)].elementsEqual(needle) { return true }
+        }
+        return false
+    }
+}
+
+/// Where the Tracks area's rows sit: each row's height in order (lane, the 2 pt gap and its
+/// automation lane), the scroll (points from the top of the first row) and the height of the
+/// part that shows rows (the area under the ruler).
+struct TrackRows: Equatable {
+    var heights: [Double]
+    var view: Double
+
+    var total: Double { heights.reduce(0, +) }
+    func top(_ index: Int) -> Double { heights.prefix(index).reduce(0, +) }
+
+    /// The furthest the rows scroll: the last row stays 40 pt up from the bottom.
+    var maxScroll: Double { max(0, total - view + 40) }
+
+    func clamped(_ y: Double) -> Double { min(max(0, y), maxScroll) }
+
+    /// The rows at least half in view at scroll `y`.
+    func shown(at y: Double) -> [Int] {
+        var out: [Int] = []
+        var top = 0.0
+        for (i, h) in heights.enumerated() {
+            let seen = min(top + h, y + view) - max(top, y)
+            if h > 0 && seen >= h / 2 { out.append(i) }
+            top += h
+        }
+        return out
+    }
+
+    /// Only one track fits on screen (with more than one in the project): its icon opens the
+    /// Select Track menu.
+    func showsSingle(at y: Double) -> Bool {
+        guard heights.count > 1, view > 0 else { return false }
+        return shown(at: y).count <= 1
+    }
+
+    /// The scroll that brings row `index` into view, moving as little as possible; nil when it is
+    /// in view already. A row that cannot fit (or a view of one row) goes to the top.
+    func reveal(_ index: Int, from y: Double) -> Double? {
+        guard heights.indices.contains(index), view > 0 else { return nil }
+        let top = top(index), bottom = top + heights[index]
+        let next: Double
+        if showsSingle(at: y) || heights[index] >= view { next = top }
+        else if top < y { next = top }
+        else if bottom > y + view { next = bottom - view }
+        else { return nil }
+        let c = clamped(next)
+        return abs(c - y) < 0.5 ? nil : c
+    }
+}
+
+/// Select mode taps: a tap adds the track to the selection or takes it out. The focus stays on
+/// the first track picked; taking the focused track out moves the focus to the first one left
+/// (in track order). The last selected track can't be taken out (one track is always selected).
+enum TrackSelectToggle {
+    static func tap(_ id: UUID, selected: Set<UUID>, focus: UUID?, order: [UUID]) -> (selected: Set<UUID>, focus: UUID?) {
+        var set = selected
+        if set.isEmpty, let f = focus { set = [f] }
+        if set.contains(id) {
+            guard set.count > 1 else { return (set, id) }
+            set.remove(id)
+            let f = focus.flatMap { set.contains($0) ? $0 : nil } ?? order.first { set.contains($0) }
+            return (set, f)
+        }
+        set.insert(id)
+        return (set, focus.flatMap { set.contains($0) ? $0 : nil } ?? id)
+    }
+}

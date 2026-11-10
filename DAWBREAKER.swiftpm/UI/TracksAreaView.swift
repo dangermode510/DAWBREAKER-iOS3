@@ -102,6 +102,10 @@ struct TracksAreaView: View {
                     HeaderWidthToggle()
                     lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height))
                 }
+                // How tall the rows' part is: track search and Select Track scroll with it, and it
+                // tells a one-track view (Model/TrackFocus.swift).
+                .onAppear { session.arrangeScroll.rowsViewHeight = Double(geo.size.height - rulerHeight) }
+                .onChange(of: geo.size.height - rulerHeight) { session.arrangeScroll.rowsViewHeight = Double($0) }
             }
     }
 
@@ -128,9 +132,12 @@ struct TracksAreaView: View {
                 iconKey("point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView) { session.automationView.toggle() }
             }
             Spacer()
-            // Tool matrix: select · trim · loop · scissors · stretch
+            // Select (Logic's function buttons): taps add tracks and regions to the selection.
+            iconKey(Self.selectKeyIcon, lit: session.trackSelectMode) { session.toggleTrackSelectMode() }
+                .accessibilityLabel("Select")
+            // Tool matrix: pointer · paint · trim · loop · scissors · stretch
             HStack(spacing: 2) {
-                iconKey("rectangle.dashed", lit: session.trackTool == .pointer && session.tracksTool == .pointer) {
+                iconKey("cursorarrow", lit: session.trackTool == .pointer && session.tracksTool == .pointer) {
                     session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
                 }
                 // Paint: a region on every snap step a drag passes (tap again for the Pointer).
@@ -206,7 +213,7 @@ struct TracksAreaView: View {
 
     // MARK: Alternate toolbar (UI/ShellTheme.swift)
 
-    /// No window title (the keys take that room): header size, regions, automation · Pointer, Pencil, Paint, Trim, Loop, Scissors, Stretch,
+    /// No window title (the keys take that room): header size, regions, automation · Select · Pointer, Pencil, Paint, Trim, Loop, Scissors, Stretch,
     /// Text · Snap · the file menu · Follow · zoom · Snap to Scale, key, Map to White, Reject Out. Every key of the Classic toolbar is here
     /// (2026-11-04). When the window is too narrow for the row it scrolls sideways.
     private var altToolbar: some View {
@@ -230,6 +237,8 @@ struct TracksAreaView: View {
                 AltIconKey(icon: "point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, width: k, height: 40, name: "Automation") { session.automationView.toggle() }
             }
             AltRule()
+            // Select (Logic's function buttons): taps add tracks and regions to the selection.
+            AltIconKey(icon: Self.selectKeyIcon, lit: session.trackSelectMode, width: k, height: 40, name: "Select") { session.toggleTrackSelectMode() }
             HStack(spacing: 4) {
                 AltIconKey(icon: "cursorarrow", lit: session.tracksTool == .pointer && session.trackTool == .pointer, width: k, height: 40, name: "Pointer") {
                     session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
@@ -283,6 +292,10 @@ struct TracksAreaView: View {
 
     private var snapLabel: String { session.arrangementSnapReadout }
 
+    /// The Select key's glyph (both themes): Logic's dashed square.
+    private static let selectKeyIcon = "rectangle.dashed"
+
+
     private func iconKey(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             GlyphKey(icon: icon, lit: lit, width: TracksAreaView.toolbarKeyWidth, height: TracksAreaView.toolbarHeight, iconSize: TracksAreaView.toolbarIconSize)
@@ -308,6 +321,8 @@ struct TracksAreaView: View {
                     Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary).frame(width: 28, height: 28)
                 }
                 Button { session.leftPanel = .browser } label: { Image(systemName: "music.note.list").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary) }.buttonStyle(.plain)
+                // Find a track by name or number (UI/TrackFocusViews.swift).
+                TrackSearchKey()
                 Spacer()
             }
             .padding(.horizontal, 12)
@@ -446,14 +461,13 @@ struct TracksAreaView: View {
     /// Worked out from the scroll's page (ArrangePage), so it changes only when the page does;
     /// the window reaches a page further down to cover every scroll inside the page.
     private var shownRows: Set<UUID> {
-        let extra = session.automationView ? automationLaneHeight + 2 : 0
         let screen = Double(UIScreen.main.bounds.height)
         let pageTop = session.arrangeScroll.page.value.anchorY
         let lo = pageTop - screen, hi = pageTop + ArrangePage.quantum + 2 * screen
         var top = 0.0
         var out = Set<UUID>()
-        for t in session.project.arrangeTracks {
-            let bottom = top + t.laneHeight + 2 + extra
+        for (t, h) in zip(session.project.arrangeTracks, session.trackRows.heights) {
+            let bottom = top + h
             if bottom >= lo && top <= hi { out.insert(t.id) }
             top = bottom
         }
@@ -483,19 +497,19 @@ struct TracksAreaView: View {
         box.verticalHost = ReorderScrollHost(frame: { frame }, scrollBy: { [weak s] d in
             guard let s else { return 0 }
             // The same limits as a two-finger scroll (scrollTracks).
-            let extra = s.automationView ? automationLaneHeight + 2 : 0
-            let maxY = max(0, s.project.arrangeTracks.reduce(0) { $0 + $1.laneHeight + 2 + extra } - Double(height - ruler) + 40)
+            var rows = s.trackRows
+            rows.view = Double(height - ruler)
             let old = s.scrollY
-            s.scrollY = min(max(0, old + d), maxY)
+            s.scrollY = rows.clamped(old + d)
             return s.scrollY - old
         })
     }
 
     /// Up / down through the tracks (lanes and headers scroll together), never past the last one.
     private func scrollTracks(dy: CGFloat, areaHeight: CGFloat) {
-        let extra = session.automationView ? automationLaneHeight + 2 : 0
-        let maxY = max(0, session.project.arrangeTracks.reduce(0) { $0 + $1.laneHeight + 2 + extra } - Double(areaHeight - rulerHeight) + 40)
-        session.scrollY = min(max(0, session.scrollY - Double(dy)), maxY)
+        var rows = session.trackRows
+        rows.view = Double(areaHeight - rulerHeight)
+        session.scrollY = rows.clamped(session.scrollY - Double(dy))
     }
 
     // MARK: Ruler and lanes

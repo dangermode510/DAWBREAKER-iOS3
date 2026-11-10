@@ -215,9 +215,10 @@ struct RegionView: View {
                 stepMoveOrCopy(g)
             }
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(TrackLaneView.space)).onEnded { e in
-                session.selectTrackForRegion(track.id)
-                // Shift-click adds the region to the selection or takes it out.
-                if session.shiftHeld, session.trackTool == .pointer, session.activeTool(.tracks) == .pointer {
+                // Select mode keeps the track selection (and its focus) while regions are picked.
+                if !session.trackSelectMode { session.selectTrackForRegion(track.id) }
+                // Shift-click (or a tap in Select mode) adds the region to the selection or takes it out.
+                if session.shiftHeld || session.trackSelectMode, session.trackTool == .pointer, session.activeTool(.tracks) == .pointer {
                     session.toggleRegionInSelection(region.id)
                 } else {
                     session.selectRegionStack(region.id, trackID: track.id)

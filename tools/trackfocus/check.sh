@@ -1,0 +1,60 @@
+#!/bin/sh
+# Track focus on Linux (no Xcode), Model/TrackFocus.swift:
+#   rules  Tests/TrackFocusSelfTest.swift's pure checks (R TRACK FOCUS): search by number and
+#          name, rows in view, the one-track view (Select Track), the scroll that reveals a track,
+#          Select mode taps (the focus stays on the first track picked);
+#   source the Select key is in both Tracks area toolbars, every header icon opens TrackIconMenu,
+#          new tracks are focused, the mixer scrolls to revealed tracks without watching the session;
+#   CPU    what a search keystroke, a reveal and the one-track test cost on a 1,000-track
+#          project, percent of one core if done every frame at 60 Hz; against the 2 % limit.
+# Usage: tools/trackfocus/check.sh [path/to/swiftc]   (Swift 6.0.3 works)
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+app="$here/../../DAWBREAKER.swiftpm"
+swiftc=${1:-${SWIFTC:-swiftc}}
+work=$(mktemp -d)
+fail=0
+
+# Source rules.
+n=$(grep -c "Self.selectKeyIcon" "$app/UI/TracksAreaView.swift" || true)
+[ "$n" -ge 2 ] || { echo "  FAIL the Select key must be in the Classic and the Alternate toolbar"; fail=1; }
+n=$(grep -c "TrackIconMenu(track: track)" "$app/UI/TracksHeaderRow.swift" || true)
+[ "$n" -ge 3 ] || { echo "  FAIL every header layout's icon must open TrackIconMenu (found $n)"; fail=1; }
+grep -q "focusTrack(t.id)" "$app/Model/Session+Tracks.swift" || { echo "  FAIL new tracks must be focused (Session.addTrack / addInstrumentTrack)"; fail=1; }
+grep -q "trackReveal.\$serial" "$app/UI/MixerStripParts.swift" || { echo "  FAIL the mixer must scroll to a revealed track"; fail=1; }
+grep -q "TrackSearchKey()" "$app/UI/TracksAreaView.swift" || { echo "  FAIL track search key missing above the track headers"; fail=1; }
+
+{
+  echo "import Foundation"
+  sed '1,2d' "$app/Model/TrackFocus.swift"
+  awk '/^enum TrackFocusSelfTest/,/^}/' "$app/Tests/TrackFocusSelfTest.swift"
+} > "$work/model.swift"
+cat > "$work/main.swift" <<'SWIFT'
+import Foundation
+var passed = 0, failed: [String] = []
+TrackFocusSelfTest.run { ok, m in if ok { passed += 1 } else { failed.append(m) } }
+
+// CPU: 1,000 tracks.
+let rows = (0..<1000).map { TrackSearch.Row(id: UUID(), number: $0 + 1, name: "TRACK \($0 + 1) Café") }
+let heights = (0..<1000).map { _ in 106.0 }
+func pct(_ runs: Int, _ body: () -> Int) -> Double {
+    var sink = 0
+    let t0 = DispatchTime.now().uptimeNanoseconds
+    for _ in 0..<runs { sink &+= body() }
+    let secs = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e9 / Double(runs)
+    if sink == -1 { print("?") }
+    return secs * 60 * 100
+}
+_ = pct(20) { TrackSearch.matches("tr", in: rows).count }
+let search = pct(200) { TrackSearch.matches("track 5", in: rows).count }
+let reveal = pct(2000) { TrackRows(heights: heights, view: 600).reveal(999, from: 0).map { Int($0) } ?? 0 }
+let single = pct(2000) { TrackRows(heights: heights, view: 70).showsSingle(at: 5000) ? 1 : 0 }
+print(String(format: "trackfocus CPU (1,000 tracks, every frame at 60 Hz): search %.3f %%, reveal %.4f %%, one-track test %.4f %% of a core", search, reveal, single))
+if !(search < 2 && reveal < 2 && single < 2) { failed.append("track focus work must stay under 2 % of a core even every frame on 1,000 tracks") } else { passed += 1 }
+print("trackfocus: \(passed) passed, \(failed.count) failed")
+for f in failed { print("  FAIL " + f) }
+exit(failed.isEmpty ? 0 : 1)
+SWIFT
+"$swiftc" -O "$work/model.swift" "$work/main.swift" -o "$work/trackfocus" 2>&1 | grep -v warning || true
+"$work/trackfocus" || fail=1
+exit $fail

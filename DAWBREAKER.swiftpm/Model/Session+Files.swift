@@ -104,21 +104,26 @@ extension Session {
         let length = clip.lengthBeats(tempo: project.tempo)
         let region = Region(kind: .audio, name: clip.name, startBeats: snapBeat(atBeat), lengthBeats: max(Region.minimumLengthBeats, length),
                             audioClipID: clip.id)
+        let newTrack = newImportTrack(onto: trackID, name: clip.name.uppercased(), regions: [region])
         edit("Import \(clip.name)") { p in
             p.audioClips.append(clip)
-            if let trackID, let t = p.track(trackID), t.kind == .audio {
-                p.update(trackID) { $0.regions.append(region) }
-            } else {
-                var track = Track(name: clip.name.uppercased(), kind: .audio)
-                track.color = TrackColor.allCases[p.tracks.count % TrackColor.allCases.count]
-                track.regions = [region]
-                p.tracks.append(track)
-            }
+            if let newTrack { p.tracks.append(newTrack) } else if let trackID { p.update(trackID) { $0.regions.append(region) } }
         }
+        if let newTrack { focusTrack(newTrack.id) }
         selectedRegionID = region.id
         growSong(to: region.endBeats)
         flash("\(clip.name.uppercased()) IMPORTED")
         processNewAudio(regionIDs: [region.id])      // Settings › Project › Flex
+    }
+
+    /// The new audio track an import makes (holding `regions`), or nil when `trackID` is an
+    /// audio track the regions go onto.
+    private func newImportTrack(onto trackID: UUID?, name: String, regions: [Region]) -> Track? {
+        if let trackID, project.track(trackID)?.kind == .audio { return nil }
+        var track = Track(name: name, kind: .audio)
+        track.color = TrackColor.allCases[project.tracks.count % TrackColor.allCases.count]
+        track.regions = regions
+        return track
     }
 
     /// Copies an audio file into the project's Audio folder and describes it (the caller has
@@ -157,17 +162,12 @@ extension Session {
         guard !clips.isEmpty else { return 0 }
         let regions = Session.endToEnd(clips.map { ($0.id, $0.name, max(Region.minimumLengthBeats, $0.lengthBeats(tempo: project.tempo))) },
                                        from: snapBeat(atBeat))
+        let newTrack = newImportTrack(onto: trackID, name: newTrackName, regions: regions)
         edit("Import \(newTrackName)") { p in
             p.audioClips.append(contentsOf: clips)
-            if let trackID, let t = p.track(trackID), t.kind == .audio {
-                p.update(trackID) { $0.regions.append(contentsOf: regions) }
-            } else {
-                var track = Track(name: newTrackName, kind: .audio)
-                track.color = TrackColor.allCases[p.tracks.count % TrackColor.allCases.count]
-                track.regions = regions
-                p.tracks.append(track)
-            }
+            if let newTrack { p.tracks.append(newTrack) } else if let trackID { p.update(trackID) { $0.regions.append(contentsOf: regions) } }
         }
+        if let newTrack { focusTrack(newTrack.id) }
         selectedRegionID = regions.first?.id
         if let end = regions.last?.endBeats { growSong(to: end) }
         flash("\(clips.count) SOUND\(clips.count == 1 ? "" : "S") FROM \(newTrackName) PLACED")

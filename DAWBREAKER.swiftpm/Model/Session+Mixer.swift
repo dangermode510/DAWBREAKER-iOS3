@@ -40,7 +40,7 @@ extension Session {
             instrument: t.instrument.map { slot($0.instanceID, $0.displayName, $0.bypassed) },
             audioFX: t.rack.quickLoaded.map { slot($0.instanceID, $0.displayName, $0.bypassed) },
             midiFull: t.midiRack.isFull, audioFull: t.rack.quickIsFull,
-            selected: isTrackSelected(t.id), rackOpen: openRackChannelID == t.id,
+            selected: isTrackSelected(t.id), focused: isTrackFocused(t.id), rackOpen: openRackChannelID == t.id,
             clip: mixerClip(t))
     }
 

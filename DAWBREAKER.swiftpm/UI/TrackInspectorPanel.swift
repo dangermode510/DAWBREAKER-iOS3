@@ -47,7 +47,10 @@ struct TrackInspectorPanel: View {
     }
 
     private var header: some View {
-        let name = session.selectedChannelID.flatMap { session.project.track($0)?.name } ?? "—"
+        // Several tracks selected: the Inspector edits only the focused one (the first picked).
+        let focused = session.selectedChannelID.flatMap { session.project.track($0)?.name } ?? "—"
+        let many = session.selectedTrackIDs.count
+        let name = many > 1 ? "\(focused) · focused of \(many) selected" : focused
         return HStack(spacing: 10) {
             Button { session.inspectorOpen = false } label: {
                 Image(systemName: "arrow.up.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
@@ -227,7 +230,7 @@ struct TrackInspectorPanel: View {
         }
         row("Freeze") {
             if track.kind == .audio || track.kind == .midi {
-                Button { session.toggleFreeze(track.id) } label: {
+                Button { session.toggleFreeze(track.id, alone: true) } label: {
                     HStack(spacing: 6) {
                         Text("❄").font(.system(size: 14, weight: .semibold))
                         Text(track.frozenClipID != nil ? "Frozen" : "Off").font(.system(size: 15)).lineLimit(1)

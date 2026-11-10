@@ -1,0 +1,77 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Session: track focus, Select mode, track search, Select Track (Model/TrackFocus.swift)
+
+extension Session {
+    /// The focused track: the one selected track, or the first picked of several.
+    func isTrackFocused(_ id: UUID) -> Bool { selectedChannelID == id }
+
+    /// The Tracks area's rows as they are drawn now (Model/TrackFocus.swift › TrackRows).
+    var trackRows: TrackRows {
+        let extra = automationView ? automationLaneHeight + 2 : 0
+        return TrackRows(heights: project.arrangeTracks.map { $0.laneHeight + 2 + extra }, view: arrangeScroll.rowsViewHeight)
+    }
+
+    /// Only one track fits in the Tracks area (a dock fills most of the screen).
+    var showsSingleTrack: Bool { trackRows.showsSingle(at: scrollY) }
+
+    /// The track's number in the headers (its place in the track list, stacks included).
+    func trackNumber(_ id: UUID) -> Int { (project.tracks.firstIndex { $0.id == id } ?? 0) + 1 }
+
+    /// Selects `id` alone (with its regions when Select Regions on Track Selection is on), makes
+    /// it the focus and the start of the next Shift range, and brings it into view.
+    func focusTrack(_ id: UUID, reveal: Bool = true) {
+        guard project.track(id) != nil else { return }
+        if !selectedAutomationPoints.isEmpty { selectedAutomationPoints = [] }
+        selectedTrackIDs = []
+        trackSelectionAnchor = id
+        selectTrackFromHeader(id)
+        if reveal { revealTrack(id) }
+    }
+
+    /// Select mode: a tap adds the track to the selection or takes it out; the focus stays on
+    /// the first track picked.
+    func toggleTrackInSelection(_ id: UUID) {
+        let order = project.tracks.map(\.id)
+        let next = TrackSelectToggle.tap(id, selected: selectedTrackIDs, focus: selectedChannelID, order: order)
+        selectedTrackIDs = next.selected.count > 1 ? next.selected : []
+        if !(trackSelectionAnchor.map(next.selected.contains) ?? false) { trackSelectionAnchor = next.focus }
+        if next.focus != selectedChannelID { select(next.focus) }
+        selectRegionsOfSelectedTracks()
+        if selectedTrackIDs.count > 1 { flash("\(selectedTrackIDs.count) TRACKS SELECTED") }
+    }
+
+    /// The Select key: Select mode on or off (the selection stays either way).
+    func toggleTrackSelectMode() {
+        trackSelectMode.toggle()
+        flash(trackSelectMode ? "SELECT: TAP TRACKS OR REGIONS TO ADD OR REMOVE" : "SELECT OFF")
+    }
+
+    /// Brings a track into view: a collapsed stack holding it opens (one undo step), the Tracks
+    /// area scrolls as little as it can (to the top in a one-track view), the mixer scrolls to
+    /// its strip.
+    func revealTrack(_ id: UUID) {
+        let closed = project.stackAncestorIDs(of: id).filter { project.track($0)?.stackCollapsed == true }
+        if !closed.isEmpty {
+            edit("Expand stack") { p in for m in closed { p.update(m) { $0.stackCollapsed = false } } }
+        }
+        if let i = project.arrangeTracks.firstIndex(where: { $0.id == id }), let y = trackRows.reveal(i, from: scrollY) {
+            arrangeScroll.handMoved()          // a clip drag can't start under a moving view
+            scrollY = y
+        }
+        trackReveal.request(id)
+    }
+
+    /// Track search results, best first (Model/TrackFocus.swift › TrackSearch).
+    func trackSearchResults(_ query: String) -> [Track] {
+        let rows = project.tracks.enumerated().map { TrackSearch.Row(id: $1.id, number: $0 + 1, name: $1.name) }
+        return TrackSearch.matches(query, in: rows).compactMap { project.track($0) }
+    }
+
+    /// A pick from track search or the Select Track menu.
+    func pickTrack(_ id: UUID) {
+        trackSearchOpen = false
+        focusTrack(id)
+    }
+}

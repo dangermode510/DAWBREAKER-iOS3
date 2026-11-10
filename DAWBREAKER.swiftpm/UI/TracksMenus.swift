@@ -141,6 +141,10 @@ struct TrackMenu: View {
         let ids = session.menuTracks(for: track.id)
         let many = ids.count > 1
         Text(many ? "\(ids.count) Tracks" : track.name)
+        // One track in view (a dock fills the screen): pick which track the row shows.
+        if session.showsSingleTrack {
+            Menu { SelectTrackMenuItems() } label: { Label("Select Track", systemImage: "list.number") }
+        }
         // Rename sits in the menu itself: right-click / touch and hold a track header › Rename….
         Button { session.renameTrackRequest = track.id } label: {
             Label(many ? "Name \(ids.count) Tracks…" : "Rename…", systemImage: "character.cursor.ibeam")

@@ -13,29 +13,30 @@ extension Session {
     /// A new MIDI track holding this instrument (dropped from the Browser or picked from +).
     @discardableResult
     func addInstrumentTrack(_ source: PluginSource) -> UUID {
-        let n = project.tracks.count + 1
         var t = Track(name: source.displayName.uppercased(), kind: .midi)
         t.color = .green
         t.instrument = InstrumentSlot(source: source)
         edit("Add \(source.displayName)") { $0.tracks.append(t) }
-        select(t.id)
+        focusTrack(t.id)
         return t.id
     }
 
-    func addTrack(kind: TrackKind) {
-        edit("Add track") { p in
-            let n = p.tracks.count + 1
-            var t = Track(name: kind == .midi ? "MIDI \(n)" : "AUDIO \(n)", kind: kind)
-            t.color = kind == .midi ? .green : .blue          // audio blue, MIDI green by default
-            p.tracks.append(t)
-        }
+    /// A new audio or MIDI track at the bottom, selected and focused on its own and brought into
+    /// view (Tracks area and mixer), like Logic (Model/TrackFocus.swift).
+    @discardableResult
+    func addTrack(kind: TrackKind) -> UUID {
+        let n = project.tracks.count + 1
+        var t = Track(name: kind == .midi ? "MIDI \(n)" : "AUDIO \(n)", kind: kind)
+        t.color = kind == .midi ? .green : .blue          // audio blue, MIDI green by default
+        edit("Add track") { $0.tracks.append(t) }
+        focusTrack(t.id)
+        return t.id
     }
 
     /// New Software Instrument: a MIDI track, selected, with Quick Track open on its
     /// Instrument slot so the instrument can be picked right away.
     func addSoftwareInstrumentTrack() {
         addTrack(kind: .midi)
-        if let t = project.tracks.last { select(t.id) }
         pluginTab = 0
         if !pluginAreaOpen { pluginAreaOpen = true }
     }
@@ -112,9 +113,9 @@ extension Session {
     /// The ❄ key on a header, the track menu's Freeze / Unfreeze, the Inspector's Freeze key.
     /// Pressed on a track inside a multi-selection it acts on every selected track (Logic): a
     /// frozen track's key unfreezes the frozen ones, an unfrozen track's key freezes the rest,
-    /// one after another.
-    func toggleFreeze(_ trackID: UUID) {
-        let group = menuTracks(for: trackID).compactMap { id in
+    /// one after another. `alone`: the Inspector's key, which edits only the focused track.
+    func toggleFreeze(_ trackID: UUID, alone: Bool = false) {
+        let group = (alone ? [trackID] : menuTracks(for: trackID)).compactMap { id in
             project.track(id).map { FreezePlan.Candidate(id: id, frozen: $0.frozenClipID != nil, freezable: $0.kind == .audio || $0.kind == .midi) }
         }
         let plan = FreezePlan.targets(pressed: trackID, group: group)

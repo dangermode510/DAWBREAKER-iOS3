@@ -18,6 +18,7 @@ struct TrackHeaderRow: View {
 
     var body: some View {
         let selected = session.isTrackSelected(track.id)
+        let focused = session.isTrackFocused(track.id)
         HStack(spacing: 0) {
             // Inside a stack: a bracket in each stack's colour, outermost first (Logic's indent).
             ForEach(Array(stackBrackets.enumerated()), id: \.offset) { _, color in
@@ -31,9 +32,10 @@ struct TrackHeaderRow: View {
             }
             .frame(width: expanded && !ShellTheme.isAlternate ? 46 : 0)
             .clipped()
-            if ShellTheme.isAlternate { altBody(selected: selected) } else if expanded { expandedBody } else { compactBody }
+            if ShellTheme.isAlternate { altBody(selected: selected, focused: focused) } else if expanded { expandedBody } else { compactBody }
         }
-        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(selected && !ShellTheme.isAlternate ? Hardware.accent : Color.clear, lineWidth: 2))
+        // The focused track's edge is full accent, the other selected tracks' a dimmer one.
+        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(ShellTheme.isAlternate ? Color.clear : FocusInk.edge(selected: selected, focused: focused, accent: Hardware.accent), lineWidth: 2))
         .contentShape(Rectangle())
         // Tap: this track; Shift-tap: a range of tracks, or a selected one out (TrackSelection).
         .onTapGesture { session.tapTrackHeader(track.id) }
@@ -51,7 +53,9 @@ struct TrackHeaderRow: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         if showsPower { powerLight(22) }
-                        Image(systemName: trackIcon).font(.system(size: 13, weight: .bold)).foregroundStyle(track.color.color).opacity(dim)
+                        TrackIconMenu(track: track) {
+                            Image(systemName: trackIcon).font(.system(size: 13, weight: .bold)).foregroundStyle(track.color.color).opacity(dim)
+                        }
                         Text(live.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1).opacity(dim)
                     }
                     HStack(spacing: 4) {
@@ -157,15 +161,16 @@ struct TrackHeaderRow: View {
 
     // MARK: Alternate (UI/ShellTheme.swift): icon, name, M S R, volume, pan, FX
 
-    private func altBody(selected: Bool) -> some View {
+    private func altBody(selected: Bool, focused: Bool) -> some View {
         let wide = session.headerWidth >= 300
         // Narrow header with five keys (M S I R ❄): 24 pt keys and closer spacing, so the keys
         // and the name both fit beside the icon (every row the same, so the keys line up).
         let tight = !wide && keyCount >= 5
         let k: CGFloat = tight ? 24 : 26
         return HStack(spacing: tight ? 6 : 8) {
-            // The selected track: an accent bar on the leading edge and a lifted row.
-            Rectangle().fill(selected ? Hardware.accent : Color.clear).frame(width: 4)
+            // The selected track: an accent bar on the leading edge and a lifted row (dimmer on
+            // the selected tracks that are not the focused one).
+            Rectangle().fill(FocusInk.edge(selected: selected, focused: focused, accent: Hardware.accent)).frame(width: 4)
             altIconColumn(wide: wide)
             Text(live.name).font(.system(size: 17, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                 .lineLimit(1).minimumScaleFactor(0.75)
@@ -219,7 +224,7 @@ struct TrackHeaderRow: View {
         }
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(selected ? Hardware.control.opacity(0.55) : Hardware.panel)
+        .background(selected ? Hardware.control.opacity(focused ? 0.55 : 0.3) : Hardware.panel)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
         .clipped().contentShape(Rectangle())
     }
@@ -229,20 +234,28 @@ struct TrackHeaderRow: View {
     /// icon in the same 30 pt column when the row is tall enough, and takes the icon's place when
     /// it is not; every row's name and keys stay where they were.
     @ViewBuilder private func altIconColumn(wide: Bool) -> some View {
-        let icon = Image(systemName: AltTrackIcon.name(track)).foregroundStyle(Hardware.textPrimary).opacity(dim)
         if !showsPower {
-            icon.font(.system(size: 20, weight: .regular)).frame(width: 30)
+            icon(20).frame(width: 30)
         } else if wide {
             powerLight(24)
-            icon.font(.system(size: 20, weight: .regular)).frame(width: 30)
+            icon(20).frame(width: 30)
         } else if track.laneHeight >= 56 {
             VStack(spacing: 4) {
-                icon.font(.system(size: 17, weight: .regular))
+                icon(17)
                 powerLight(20)
             }
             .frame(width: 30)
         } else {
             powerLight(22).frame(width: 30)
+        }
+    }
+
+    /// Alternate: the icon opens the track menu, or Select Track in a one-track view
+    /// (UI/TrackFocusViews.swift).
+    private func icon(_ size: CGFloat) -> some View {
+        TrackIconMenu(track: track) {
+            Image(systemName: AltTrackIcon.name(track)).font(.system(size: size, weight: .regular))
+                .foregroundStyle(Hardware.textPrimary).opacity(dim)
         }
     }
 
@@ -323,9 +336,11 @@ struct TrackHeaderRow: View {
                     }
                     HStack(spacing: 3) {
                         // Type well: waveform for audio, notes for MIDI, in the track colour.
-                        Image(systemName: trackIcon).font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(track.color.color).frame(width: 34, height: 26)
-                            .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.surround))
+                        TrackIconMenu(track: track) {
+                            Image(systemName: trackIcon).font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(track.color.color).frame(width: 34, height: 26)
+                                .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.surround))
+                        }
                         if session.headerWidth >= 150 {
                             // Five keys (M S I R ❄) fit the narrow header at 22 pt; every row uses
                             // the same size so the keys line up down the column.

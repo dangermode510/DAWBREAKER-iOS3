@@ -78,6 +78,8 @@ struct MixerStripState: Equatable {
     var midiFull: Bool
     var audioFull: Bool
     var selected: Bool
+    /// The focused track (the one selected, or the first picked of several): drawn brighter.
+    var focused = false
     var rackOpen: Bool
     var clip: MixerClipPreview?
 

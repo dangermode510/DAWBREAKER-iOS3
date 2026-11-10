@@ -101,7 +101,7 @@ struct ConsoleStripView: View, Equatable {
         .padding(6)
         .frame(width: ConsoleStripView.naturalWidth)
         .background(DAWPlatinumPlate(corner: 2))
-        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(state.selected ? Hardware.accent : .clear, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(FocusInk.edge(selected: state.selected, focused: state.focused, accent: Hardware.accent), lineWidth: 2))
         .accessibilityAddTraits(state.selected ? .isSelected : [])
         .onTapGesture { session.clickStrip(id) }   // Shift-click: several tracks
         .mixerStripPrompts($stripPrompt, state: state)

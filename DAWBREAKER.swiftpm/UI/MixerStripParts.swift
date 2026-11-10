@@ -1,4 +1,5 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Combine
 import SwiftUI
 
 // MARK: - What both mixers share (Classic UI/MixerView.swift, Alternate UI/AltMixer.swift)
@@ -108,22 +109,37 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
     var body: some View {
         let count = layout.strips.count
         GeometryReader { geo in
-            ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                // A 2-D ScrollView centres content smaller than itself; the min frame pins the
-                // first strip to the left edge (and the strips to the top) instead.
-                row
-                    .padding(MixerSpacing.edge)
-                    .frame(minWidth: geo.size.width, minHeight: geo.size.height, alignment: .topLeading)
-                    .modifier(MixerWarmup(count: count, viewportWidth: geo.size.width, stripWidth: stripWidth + spacing, built: $built))
-                    // Up / down or left / right, never diagonal; reports what is on screen.
-                    .scrollLockedToOneAxis(viewport: viewport)
-                    // Dragging a strip to the mixer's left / right edge scrolls it.
-                    .mixerReorderScrollHost(session.trackReorder, scale: scale)
+            ScrollViewReader { proxy in
+                ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                    // A 2-D ScrollView centres content smaller than itself; the min frame pins the
+                    // first strip to the left edge (and the strips to the top) instead.
+                    row
+                        .padding(MixerSpacing.edge)
+                        .frame(minWidth: geo.size.width, minHeight: geo.size.height, alignment: .topLeading)
+                        .modifier(MixerWarmup(count: count, viewportWidth: geo.size.width, stripWidth: stripWidth + spacing, built: $built))
+                        // Up / down or left / right, never diagonal; reports what is on screen.
+                        .scrollLockedToOneAxis(viewport: viewport)
+                        // Dragging a strip to the mixer's left / right edge scrolls it.
+                        .mixerReorderScrollHost(session.trackReorder, scale: scale)
+                }
+                .scrollHeldDuringTrackReorder(session.trackReorder)
+                // A new, searched or picked track: its strip scrolls into view (Model/TrackFocus.swift).
+                // Read with onReceive, so asking never redraws the row; scrolled on the next turn
+                // of the main loop, after a new track's strip is in the row.
+                .onReceive(session.trackReveal.$serial.dropFirst()) { _ in reveal(session.trackReveal.id, proxy, animated: true) }
+                // The mixer opens on the focused track's strip.
+                .onAppear { reveal(session.selectedChannelID, proxy, animated: false) }
             }
-            .scrollHeldDuringTrackReorder(session.trackReorder)
         }
         .onAppear { configureViewport() }
         .onChange(of: count) { _ in configureViewport() }
+    }
+
+    private func reveal(_ id: UUID?, _ proxy: ScrollViewProxy, animated: Bool) {
+        guard let id else { return }
+        DispatchQueue.main.async {
+            if animated { Motion.run(.panel) { proxy.scrollTo(id) } } else { proxy.scrollTo(id) }
+        }
     }
 
     private var row: some View {
