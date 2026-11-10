@@ -49,8 +49,15 @@ extension Session {
         let before = project
         if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
            let index = c.rack.slot(withInstance: instance)?.index {
-            if c.rack.slots[index]?.auState != data {
+            let old = c.rack.slots[index]?.auState
+            if old != data {
                 project.update(c.id) { $0.rack.slots[index]?.auState = data }
+                // A choice that changes the plug-in's delay (PITCHLINE's MODE or STYLE): the engine
+                // re-reads it, so delay compensation and Low Latency Mode follow at once.
+                if let modes = (engine.stockInstance(for: instance)?.audioProcessor as? KitEffectProcessor)?.dsp as? KitLatencyModes,
+                   modes.latencyParameters.contains(where: { KitState.decoded(old)?.values[$0] != KitState.decoded(data)?.values[$0] }) {
+                    engine.apply(project)
+                }
             }
             for (id, v) in changes { latch(c.id, .parameter(instance: instance, id: id), v) }
         } else if let t = project.tracks.first(where: { $0.instrument?.instanceID == instance }) {

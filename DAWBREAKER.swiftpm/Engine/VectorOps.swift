@@ -81,6 +81,27 @@ enum VectorOps {
         #endif
     }
 
+    /// `Σ a[i]·b[i]` (FORMANT's prediction filters and their analysis).
+    @inline(__always) static func dot(_ a: UnsafePointer<Float>, _ b: UnsafePointer<Float>, count n: Int) -> Float {
+        guard n > 0 else { return 0 }
+        #if canImport(Accelerate)
+        var s: Float = 0
+        vDSP_dotpr(a, 1, b, 1, &s, vDSP_Length(n))
+        return s
+        #else
+        var acc = SIMD8<Float>(repeating: 0)
+        var i = 0
+        let ra = UnsafeRawPointer(a), rb = UnsafeRawPointer(b)
+        while i + 8 <= n {
+            acc += ra.loadUnaligned(fromByteOffset: i * 4, as: SIMD8<Float>.self) * rb.loadUnaligned(fromByteOffset: i * 4, as: SIMD8<Float>.self)
+            i += 8
+        }
+        var s = acc.sum()
+        while i < n { s += a[i] * b[i]; i += 1 }
+        return s
+        #endif
+    }
+
     /// `Σ x[i]²`
     @inline(__always) static func sumOfSquares(_ x: UnsafePointer<Float>, count n: Int) -> Float {
         guard n > 0 else { return 0 }

@@ -200,34 +200,6 @@ final class PulseModule: ModuleBase {
     override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = Float(currentStep) }
 }
 
-/// Granular pitch shifter: two grains reading a delay line at a sweeping rate, crossfaded.
-struct GrainShifter {
-    let line = DelayLine()
-    private var phase: Float = 0
-    private var grain: Float = 2048
-    private var ratio: Float = 1
-    private let grainSeconds: Double
-    init(grainSeconds: Double = 0.04) { self.grainSeconds = grainSeconds }
-    mutating func prepare(sampleRate: Double) { line.prepare(maxSeconds: 0.1, sampleRate: sampleRate); grain = Float(sampleRate * grainSeconds) }
-    mutating func set(semitones: Float) { ratio = powf(2, semitones / 12) }
-    mutating func reset() { line.reset(); phase = 0 }
-    /// Average delay: the two read heads sit half a grain apart and swap at the crossfade, so
-    /// the output is half a grain (plus the one-sample read) behind the input.
-    var latency: Int { Int(grain / 2) + 1 }
-    @inline(__always) mutating func process(_ x: Float) -> Float {
-        line.push(x)
-        // The read head moves at (1 - ratio): behind the write head for up-shifts, sawtooth.
-        phase += (1 - ratio)
-        if phase >= grain { phase -= grain } else if phase < 0 { phase += grain }
-        let d1 = phase + 2, d2 = phase + 2 + grain / 2
-        let a = line.read(d1 > grain ? d1 - grain : d1), c = line.read(d2 > grain ? d2 - grain : d2)
-        // Raised-cosine crossfade. Each tap must be silent where its read point wraps (tap a
-        // at phase 0, tap c at half a grain), so a's weight is w and c's is 1 − w.
-        let w = Float(0.5 - 0.5 * cosf(2 * .pi * (phase / grain)))
-        return a * w + c * (1 - w)
-    }
-}
-
 final class NoteModule: ModuleBase {
     enum I { static let semitones = 0, cents = 1, mix = 2 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(

@@ -14,15 +14,16 @@ enum KitSelfTest {
     static let rate = 48_000.0
     static let block = 128
 
-    /// Runs `seconds` of `signal` through an effect with `values`; returns (left, right).
-    static func runEffect(_ dsp: KitEffectDSP, _ index: KitIndex, _ set: [String: Double] = [:], seconds: Double,
+    /// Runs `seconds` of `signal` through an effect with `values` (at `sampleRate`, 48 kHz unless
+    /// given); returns (left, right).
+    static func runEffect(_ dsp: KitEffectDSP, _ index: KitIndex, _ set: [String: Double] = [:], seconds: Double, sampleRate: Double = rate,
                           change: (seconds: Double, values: [String: Double])? = nil,
                           signal: (Int) -> (Float, Float)) -> ([Float], [Float]) {
         var values = index.defaults
         for (k, v) in set { values[index[k]] = v }
         let mailbox = KitMailbox(values: values)
-        dsp.prepare(sampleRate: rate, maximumFrames: block)
-        let total = Int(seconds * rate)
+        dsp.prepare(sampleRate: sampleRate, maximumFrames: block)
+        let total = Int(seconds * sampleRate)
         var outL = [Float](), outR = [Float]()
         outL.reserveCapacity(total); outR.reserveCapacity(total)
         let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
@@ -30,7 +31,7 @@ enum KitSelfTest {
         var n = 0
         while n < total {
             let frames = min(block, total - n)
-            if let change, n <= Int(change.seconds * rate), n + frames > Int(change.seconds * rate) {
+            if let change, n <= Int(change.seconds * sampleRate), n + frames > Int(change.seconds * sampleRate) {
                 for (k, v) in change.values { values[index[k]] = v }
                 mailbox.publish(values)
             }
@@ -502,6 +503,18 @@ enum KitSelfTest {
             }
             out.append((name, Date().timeIntervalSince(t0) / seconds * 100))
         }
+        // PITCHLINE at 192 kHz: four times the samples of 48 kHz, every mode.
+        for mode in 0..<PitchLine.modes.count {
+            let name = "PITCHLINE \(["LIVE", "LOW", "HQ"][mode]) 192k"
+            guard only == nil || only == name || only == "PITCHLINE 192k" else { continue }
+            let t0 = Date()
+            _ = runEffect(PitchLineDSP.inMode(mode), PitchLine.ix, seconds: seconds, sampleRate: 192_000) { _ in
+                rng = rng &* 1_664_525 &+ 1_013_904_223
+                let x = Float(Int32(bitPattern: rng)) / Float(Int32.max) * 0.3
+                return (x, x)
+            }
+            out.append((name, Date().timeIntervalSince(t0) / seconds * 100))
+        }
         if only == nil || only == "ANALYZER" {
             // A face's live spectrum: 60 frames a second, each a 2048-sample FFT into 160 bands.
             var a = KitAnalyzer(bins: 160, sampleRate: 48_000)
@@ -560,15 +573,17 @@ enum KitSelfTest {
          ("QUADPRESS", { QuadPressDSP() }, QuadPress.ix), ("HALO", { HaloDSP() }, Halo.ix),
          ("TAPGRID", { TapGridDSP() }, TapGrid.ix), ("OFFSET", { OffsetDSP() }, Offset.ix),
          ("MANGLE", { MangleDSP() }, Mangle.ix), ("FINISHER", { FinisherDSP() }, Finisher.ix),
-         ("PITCHLINE", { PitchLineDSP() }, PitchLine.ix)]
+         ("PITCHLINE", { PitchLineDSP() }, PitchLine.ix),
+         ("PITCHLINE LOW", { PitchLineDSP.inMode(1) }, PitchLine.ix), ("PITCHLINE HQ", { PitchLineDSP.inMode(2) }, PitchLine.ix),
+         ("PITCHLINE CLASSIC", { PitchLineDSP.inMode(0, classic: true) }, PitchLine.ix)]
     }
 
     /// The pitch of the last half second of a signal (the shared tracker), in Hz (0 = none).
-    static func pitchOf(_ x: [Float]) -> Float {
+    static func pitchOf(_ x: [Float], sampleRate: Double = rate) -> Float {
         var t = PitchTracker()
-        t.prepare(sampleRate: rate)
+        t.prepare(sampleRate: sampleRate)
         var sum: Float = 0, n: Float = 0
-        let start = max(0, x.count - Int(rate / 2))
+        let start = max(0, x.count - Int(sampleRate / 2))
         for i in start..<x.count {
             t.push(x[i])
             if (i - start) % 512 == 511 && t.hz > 0 && t.confidence > 0.5 { sum += t.hz; n += 1 }
@@ -642,12 +657,151 @@ enum KitSelfTest {
         var wild = base
         wild["pitchline.humanize"] = 100; wild["pitchline.flex"] = 50; wild["pitchline.vibrato"] = 50; wild["pitchline.transpose"] = -7
         let (w, _) = runEffect(PitchLineDSP(), ix, wild, seconds: 1, signal: vib)
-        check(sane(w, limit: 2), "R KIT: PITCHLINE HUMANIZE with every knob moved stays in bounds")
+        check(sane(w, limit: 2), "R KIT: PITCHLINE HUMANIZE with every knob moved stays in bounds (peak \(w.map(abs).max() ?? 0))")
         let history = PitchLineDSP()
         _ = runEffect(history, ix, base, seconds: 0.5, signal: sine(445, 0.4))
         let records = history.history.read(20)
         check(history.history.written > 50 && records.last.map { $0.sung > 69 && $0.sung < 70 && $0.target == 69 } == true,
               "R KIT: PITCHLINE's screen gets the sung pitch and its note (\(records.last.map { "\($0.sung) → \($0.target)" } ?? "none"))")
+        pitchLineModes(check)
+        pitchLineStyles(check)
+    }
+
+    /// A sung vowel at `f0`: harmonics up to 8 kHz shaped by two formants (`formants` Hz).
+    static func vowel(_ f0: Double, formants: (Double, Double) = (800, 1200), amp: Float = 0.3) -> (Int) -> (Float, Float) {
+        let count = Int(8000 / f0)
+        let gains: [Double] = (1...count).map { k in
+            let f = Double(k) * f0
+            return 1 / (1 + pow((f - formants.0) / 150, 2)) + 0.5 / (1 + pow((f - formants.1) / 200, 2)) + 0.02
+        }
+        let norm = Float(1 / gains.reduce(0, +))
+        return { i in
+            let t = 2 * Double.pi * f0 * Double(i) / rate
+            var s = 0.0
+            for k in 0..<count { s += gains[k] * sin(Double(k + 1) * t) }
+            let x = Float(s) * norm * amp * 4
+            return (x, x)
+        }
+    }
+
+    /// Where a signal's sound sits: the power-weighted mean frequency of its last half second
+    /// (every 2 Hz bin up to 8 kHz, so no harmonic falls between bins), and the share above 3 kHz.
+    static func spectrum(_ x: [Float]) -> (centroid: Double, top: Double) {
+        let n = Int(rate / 2), start = max(0, x.count - n)
+        let windowed: [Double] = (start..<x.count).map { i in
+            Double(x[i]) * (0.5 - 0.5 * cos(2 * Double.pi * Double(i - start) / Double(n)))
+        }
+        var weighted = 0.0, total = 0.0, high = 0.0
+        for f in stride(from: 2.0, through: 8000, by: rate / Double(n)) {
+            // Goertzel: one bin's power.
+            let c = 2 * cos(2 * Double.pi * f / rate)
+            var s1 = 0.0, s2 = 0.0
+            for v in windowed { let s0 = v + c * s1 - s2; s2 = s1; s1 = s0 }
+            let p = s1 * s1 + s2 * s2 - c * s1 * s2
+            weighted += f * p; total += p
+            if f >= 3000 { high += p }
+        }
+        return (total > 0 ? weighted / total : 0, total > 0 ? high / total : 0)
+    }
+
+    /// PITCHLINE's STYLE and FORMANT: FORMANT on keeps a vowel's colour through a correction,
+    /// FORMANT SHIFT moves the colour without moving the note, CLASSIC is LIVE in every MODE,
+    /// ignores FLEX TUNE and is brighter.
+    static func pitchLineStyles(_ check: (Bool, String) -> Void) {
+        let ix = PitchLine.ix
+        let chromatic = Double(MusicScale.all.firstIndex { $0.id == "chromatic" } ?? 12)
+        let base: [String: Double] = ["pitchline.scale": chromatic, "pitchline.speed": 0, "pitchline.songkey": 0]
+        func run(_ dsp: PitchLineDSP, _ set: [String: Double], _ signal: @escaping (Int) -> (Float, Float)) -> [Float] {
+            var all = base
+            for (k, v) in set { all[k] = v }
+            return runEffect(dsp, ix, all, seconds: 1.5, signal: signal).0
+        }
+        // 225 Hz is 39 cents sharp of A3: pulled to 220 with and without FORMANT.
+        let sung = vowel(225)
+        let dry = spectrum(run(PitchLineDSP(), ["pitchline.mix": 0], sung)).centroid
+        for on in [0.0, 1.0] {
+            let o = run(PitchLineDSP(), ["pitchline.formanton": on], sung)
+            let hz = pitchOf(o)
+            check(abs(cents(hz, 220)) < 6 && sane(o, limit: 2),
+                  "R KIT: PITCHLINE FORMANT \(on > 0 ? "on" : "off") pulls a sharp vowel to 220 Hz (\(hz) Hz, peak \(o.map(abs).max() ?? 0))")
+        }
+        // A fifth up and down, every MODE: FORMANT on keeps the vowel's colour (and its
+        // loudness) far closer to the singer's than off.
+        let level = rms(run(PitchLineDSP(), ["pitchline.mix": 0], sung)[36_000...])
+        for mode in 0..<PitchLine.modes.count {
+            for fifth in [7.0, -7.0] {
+                let o = run(PitchLineDSP.inMode(mode), ["pitchline.transpose": fifth, "pitchline.amount": 0], sung)
+                let kept = spectrum(o).centroid, loud = rms(o[36_000...]) / level
+                let moved = spectrum(run(PitchLineDSP.inMode(mode), ["pitchline.transpose": fifth, "pitchline.amount": 0, "pitchline.formanton": 0], sung)).centroid
+                check(abs(kept - dry) < abs(moved - dry) * 0.6 && loud > 0.7 && loud < 1.4 && sane(o, limit: 2),
+                      "R KIT: PITCHLINE \(PitchLine.modes[mode]) FORMANT keeps the timbre \(fifth > 0 ? "a fifth up" : "a fifth down") (sung \(Int(dry)) Hz, kept \(Int(kept)) Hz, without \(Int(moved)) Hz, level \(loud))")
+            }
+        }
+        // FORMANT SHIFT: ±12 moves the colour, the note stays.
+        for (shift, up) in [(12.0, true), (-12.0, false)] {
+            let o = run(PitchLineDSP(), ["pitchline.formant": shift, "pitchline.amount": 0], sung)
+            let c = spectrum(o).centroid, hz = pitchOf(o)
+            check((up ? c > dry * 1.25 : c < dry * 0.8) && abs(cents(hz, 225)) < 6 && sane(o, limit: 2),
+                  "R KIT: PITCHLINE FORMANT SHIFT \(Int(shift)) moves the colour (\(Int(dry)) → \(Int(c)) Hz) and keeps the note (\(hz) Hz)")
+        }
+        // CLASSIC: LIVE latency whatever MODE says, no FLEX TUNE, brighter, still in tune.
+        for mode in 0..<PitchLine.modes.count {
+            let d = PitchLineDSP.inMode(mode, classic: true)
+            d.prepare(sampleRate: rate, maximumFrames: block)
+            check(d.latencySamples == PitchLine.latency(mode: 0, sampleRate: rate),
+                  "R KIT: PITCHLINE CLASSIC with MODE \(PitchLine.modes[mode]) runs LIVE (\(d.latencySamples) samples)")
+        }
+        let flexed = pitchOf(run(PitchLineDSP.inMode(0, classic: true), ["pitchline.flex": 100], sine(445, 0.4)))
+        check(abs(cents(flexed, 440)) < 4, "R KIT: PITCHLINE CLASSIC hard-tunes past FLEX TUNE (\(flexed) Hz)")
+        let modern = spectrum(run(PitchLineDSP(), ["pitchline.formanton": 0], sung)).top
+        let classic = spectrum(run(PitchLineDSP.inMode(0, classic: true), [:], sung)).top
+        check(classic > modern * 1.15, "R KIT: PITCHLINE CLASSIC is brighter (top share \(classic) vs \(modern))")
+    }
+
+    /// PITCHLINE's MODEs at every sample rate from 44.1 to 192 kHz: the delay each reports is the
+    /// delay its sound really has (an impulse, wet and dry lined up), LIVE stays under 1 ms, each
+    /// mode corrects a sharp A, and the tracker hears a bass voice at 192 kHz.
+    static func pitchLineModes(_ check: (Bool, String) -> Void) {
+        let ix = PitchLine.ix
+        let chromatic = Double(MusicScale.all.firstIndex { $0.id == "chromatic" } ?? 12)
+        let base: [String: Double] = ["pitchline.scale": chromatic, "pitchline.speed": 0, "pitchline.songkey": 0]
+        for sr in [44_100.0, 48_000, 88_200, 96_000, 176_400, 192_000] {
+            for mode in 0..<PitchLine.modes.count {
+                let dsp = PitchLineDSP.inMode(mode)
+                dsp.prepare(sampleRate: sr, maximumFrames: block)
+                let lat = dsp.latencySamples
+                let at = 2000
+                var set = base
+                set["pitchline.amount"] = 0
+                set["pitchline.mix"] = 50
+                // FORMANT levels the voice to the singer's loudness: an impulse is no voice
+                // (the timbre tests below cover FORMANT in every mode).
+                set["pitchline.formanton"] = 0
+                let (o, _) = runEffect(dsp, ix, set, seconds: Double(at + lat + 200) / sr, sampleRate: sr) { i in i == at ? (1, 1) : (0, 0) }
+                let peak = o.indices.max { abs(o[$0]) < abs(o[$1]) } ?? 0
+                let ms = Double(lat) / sr * 1000
+                let measured = peak - at
+                // Wet and dry land on the same sample: one impulse of full height.
+                check(measured == lat && abs(o[peak] - 1) < 0.02,
+                      "R KIT: PITCHLINE \(PitchLine.modes[mode]) at \(sr / 1000) kHz: reports \(lat) samples (\(String(format: "%.2f", ms)) ms), sound arrives \(measured) later, height \(o[peak])")
+                if mode == 0 { check(ms < 1, "R KIT: PITCHLINE LIVE stays under 1 ms at \(sr / 1000) kHz (\(String(format: "%.3f", ms)) ms)") }
+            }
+        }
+        for mode in 0..<PitchLine.modes.count {
+            let (o, _) = runEffect(PitchLineDSP.inMode(mode), ix, base, seconds: 1.5, signal: sine(445, 0.4))
+            let hz = pitchOf(o)
+            check(abs(cents(hz, 440)) < 4, "R KIT: PITCHLINE \(PitchLine.modes[mode]) pulls a sharp A to 440 Hz (\(hz) Hz)")
+        }
+        let hi = 192_000.0
+        let tone: (Double) -> (Int) -> (Float, Float) = { hz in { i in let s = Float(0.4 * sin(2 * Double.pi * hz * Double(i) / hi)); return (s, s) } }
+        let (fixed, _) = runEffect(PitchLineDSP.inMode(0), ix, base, seconds: 1.5, sampleRate: hi, signal: tone(445))
+        let f = pitchOf(fixed, sampleRate: hi)
+        check(abs(cents(f, 440)) < 4, "R KIT: PITCHLINE LIVE at 192 kHz pulls a sharp A to 440 Hz (\(f) Hz)")
+        var bass = base
+        bass["pitchline.voice"] = 4; bass["pitchline.amount"] = 0
+        let (low, _) = runEffect(PitchLineDSP.inMode(0), ix, bass, seconds: 1.5, sampleRate: hi, signal: tone(82.4))
+        let b = pitchOf(low, sampleRate: hi)
+        check(abs(cents(b, 82.4)) < 5, "R KIT: PITCHLINE BASS at 192 kHz hears an 82 Hz voice (\(b) Hz)")
     }
 
     /// The spread of pitch (cents, 10th to 90th percentile) across a signal's last second.

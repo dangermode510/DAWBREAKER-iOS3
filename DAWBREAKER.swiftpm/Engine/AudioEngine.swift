@@ -1306,6 +1306,13 @@ final class AudioEngine {
                     tune.latencyChoice = Int((slot.parameters["tune.latency"] ?? 0).rounded())
                     tune.lowLatencyWanted = lowLatencyChannels.contains(track.id)
                 }
+                // PITCHLINE's MODE and STYLE: the saved choices pick the path, and so the delay, before it is read.
+                if let modes = (sn.processor as? KitEffectProcessor)?.dsp as? KitLatencyModes {
+                    let saved = KitState.decoded(slot.auState)?.values
+                    modes.setLatencyValues(modes.latencyParameters.map { id in
+                        saved?[id] ?? slot.stockDescriptor?.automation?.spec(ParameterID(id))?.defaultValue ?? 0
+                    })
+                }
                 // Low Latency Mode: over the limit on the monitored path = bypassed while monitoring
                 // (the project keeps the slot as it was; the rack says why it is out).
                 let latencyBypass = lowLatencyChannels.contains(track.id)

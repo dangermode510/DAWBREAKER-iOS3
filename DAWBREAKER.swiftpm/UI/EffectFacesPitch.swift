@@ -3,11 +3,13 @@ import SwiftUI
 
 // MARK: - PITCHLINE's face (crimson)
 //
-// Header · the PITCH screen (the last four seconds: the waveform, the notes of the key as rows,
+// Header (STYLE keys: MODERN, CLASSIC; MODE keys: LIVE, LOW LATENCY, HIGH QUALITY, dimmed in
+// CLASSIC, which always runs LIVE; the status line starts with the delay at the session's sample rate) · the PITCH screen (the last four seconds: the waveform, the notes of the key as rows,
 // the pitch that was sung and the pitch that comes out, the note it is pulled to; redrawn 60
 // times a second from the DSP's decision history, about 190 points a second) · KEY (key, scale,
 // SONG KEY, and an octave of piano keys: lit = in the key, tap = leave that note alone, the
-// note being sung glows) and VOICE · the correction knobs. Neumorphic like every stock face,
+// note being sung glows) and VOICE · the correction knobs and FORMANT (keep the timbre, shift
+// it; FLEX TUNE and FORMANT are MODERN only and dim in CLASSIC). Neumorphic like every stock face,
 // following the shell's palette; the screen is dark glass in every theme.
 
 extension FaceAccent {
@@ -35,7 +37,15 @@ private struct PitchLineFace: View {
 
     var body: some View {
         VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("PITCHLINE", "Live pitch correction · 0.5 ms", status: status, lamp: feed.picture.targetNow >= 0)
+            FaceHeader("PITCHLINE", "Pitch correction", status: status, lamp: feed.picture.targetNow >= 0) {
+                HStack(spacing: 10) {
+                    // STYLE: MODERN (clean, every mode) · CLASSIC (hard tune, always LIVE).
+                    FaceKeys("pitchline.style", height: 30, fontSize: 10.5, look: .solid).frame(width: 190)
+                    // MODE: LIVE (under 1 ms) · LOW LATENCY · HIGH QUALITY.
+                    FaceKeys("pitchline.mode", height: 30, fontSize: 10.5, look: .solid).frame(width: 340)
+                        .modernOnly(classic)
+                }
+            }
             PitchLineScreen(picture: feed.picture)
                 .frame(height: 240)
             HStack(spacing: KitFaceLayout.gap) {
@@ -76,6 +86,7 @@ private struct PitchLineFace: View {
                     HStack(alignment: .top, spacing: 6) {
                         KitFaceKnob("pitchline.humanize", size: 70, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
                         KitFaceKnob("pitchline.flex", size: 70, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
+                            .modernOnly(classic)
                         KitFaceKnob("pitchline.vibrato", size: 70, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
                     }
                     FaceDivider()
@@ -84,10 +95,26 @@ private struct PitchLineFace: View {
                         KitFaceKnob("pitchline.transpose", size: 70, top: true, format: .semitones, labelSize: 10.5).frame(maxWidth: .infinity)
                         KitFaceKnob("pitchline.mix", size: 70, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
                     }
+                    FaceDivider()
+                    formant
                 }
             }
             .frame(maxHeight: .infinity)
         }
+    }
+
+    private var classic: Bool { face.index("pitchline.style") == 1 }
+
+    /// FORMANT: on = the singer's formants stay put while the pitch moves (keeps the timbre);
+    /// SHIFT moves them on their own, down for a bigger voice, up for a smaller one.
+    private var formant: some View {
+        VStack(spacing: 8) {
+            FaceLatch("pitchline.formanton", title: "FORMANT", width: 104)
+            KitFaceKnob("pitchline.formant", size: 58, label: "SHIFT", top: true, format: .semitones, labelSize: 10.5)
+                .opacity(face.on("pitchline.formanton") ? 1 : 0.45)
+        }
+        .frame(width: 112)
+        .modernOnly(classic)
     }
 
     private var status: String {
@@ -99,10 +126,14 @@ private struct PitchLineFace: View {
             let scale = MusicScale.all[min(max(face.index("pitchline.scale"), 0), MusicScale.all.count - 1)]
             key = "\(NoteName.letters[min(max(face.index("pitchline.root"), 0), 11)]) \(scale.name.uppercased())"
         }
-        guard p.sungNow > 0 else { return "\(key)  ·  LISTENING" }
+        let mode = PitchLine.path(mode: face.index("pitchline.mode"), classic: classic)
+        let rate = instance.sampleRate
+        let ms = Double(PitchLine.latency(mode: mode, sampleRate: rate)) / rate * 1000
+        let delay = (ms < 10 ? String(format: "%.2f ms", ms) : String(format: "%.0f ms", ms)) + (classic ? " CLASSIC" : "")
+        guard p.sungNow > 0 else { return "\(delay)  ·  \(key)  ·  LISTENING" }
         let nearest = Int(p.sungNow.rounded())
         let off = Int(((p.sungNow - Float(nearest)) * 100).rounded())
-        return "\(key)  ·  \(NoteName.of(nearest)) \(off >= 0 ? "+" : "")\(off) ct"
+        return "\(delay)  ·  \(key)  ·  \(NoteName.of(nearest)) \(off >= 0 ? "+" : "")\(off) ct"
     }
 
     private func voiceKey(_ i: Int) -> some View {
@@ -119,6 +150,13 @@ private struct PitchLineFace: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Voice \(PitchLine.voices[i].lowercased())")
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+private extension View {
+    /// FLEX TUNE, FORMANT and the slower MODEs belong to MODERN: dimmed and out of reach in CLASSIC.
+    func modernOnly(_ classic: Bool) -> some View {
+        opacity(classic ? 0.35 : 1).disabled(classic)
     }
 }
 
@@ -202,7 +240,7 @@ struct PitchLinePicture: Equatable {
     var sung: [Float] = []
     var out: [Float] = []
     var targets: [Float] = []
-    /// Min / max pairs of the sound out, oldest first, `PitchLineFeed.columnSamples` each.
+    /// Min / max pairs of the sound out, oldest first, one per half decision.
     var wave: [Float] = []
     /// The pitch at the middle of the screen (eased toward the singing).
     var centre: Float = 64
@@ -227,13 +265,16 @@ final class PitchLineFeed: ObservableObject {
     private var column = 0
     private var lo: Float = 0, hi: Float = 0, inColumn = 0
     private var centre: Float = 64
-    /// Decisions shown: four seconds at 48 kHz (256 samples each).
+    /// Decisions shown: four seconds (one decision every 5.3 ms at every rate).
     static let records = 750
-    static let columnSamples = 128
-    static var columnCount: Int { records * PitchCorrector.hopSize / columnSamples }
+    /// Waveform columns across the screen: two per decision.
+    static let columnCount = records * 2
+    /// Samples per waveform column (128 at 48 kHz: the screen spans four seconds at every rate).
+    private let columnSamples: Int
 
     init(_ instance: KitInstance) {
         self.instance = instance
+        columnSamples = max(1, Int((instance.sampleRate * 128 / 48_000).rounded()))
         columns = [Float](repeating: 0, count: PitchLineFeed.columnCount * 2)
         let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
@@ -250,7 +291,7 @@ final class PitchLineFeed: ObservableObject {
         for x in fresh {
             if inColumn == 0 { lo = x; hi = x } else { lo = min(lo, x); hi = max(hi, x) }
             inColumn += 1
-            if inColumn == PitchLineFeed.columnSamples {
+            if inColumn == columnSamples {
                 columns[2 * column] = lo; columns[2 * column + 1] = hi
                 column = (column + 1) % PitchLineFeed.columnCount
                 inColumn = 0

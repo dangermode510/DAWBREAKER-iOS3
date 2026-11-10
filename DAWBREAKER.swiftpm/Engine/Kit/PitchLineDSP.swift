@@ -4,25 +4,44 @@ import Foundation
 // MARK: - PITCHLINE: live pitch correction (stock Audio FX)
 //
 // The voice is tracked and pulled to the nearest note of the key (Engine/PitchCorrection.swift,
-// the same decisions TUNE makes) through the low-latency period shifter: about 0.5 ms behind at
-// any buffer size, so a singer can record through it. On top of TUNE: VOICE (the range looked
-// in: soprano … bass, instrument), HUMANIZE (held notes corrected more gently), FLEX TUNE (only a
-// voice already near the note is corrected), KEEP VIBRATO (correct the slow pitch centre, let
-// the wobble ride), DETUNE (the note grid's reference, ±50 cents), TRANSPOSE (whole semitones
-// after the correction) and per-note bypass (a voice nearest a bypassed note is left as sung).
+// the same decisions TUNE makes) in one of three MODEs: LIVE (the period shifter, about 0.5 ms at
+// every rate from 44.1 to 192 kHz and any buffer size: sing and perform through it), LOW LATENCY
+// (short grains, about 8 ms) and HIGH QUALITY (long grains after a look-ahead, for the mix).
+// On top of TUNE: VOICE (the range looked in: soprano … bass, instrument), HUMANIZE (held notes
+// corrected more gently), FLEX TUNE (only a voice already near the note is corrected), KEEP
+// VIBRATO (correct the slow pitch centre, let the wobble ride), DETUNE (the note grid's
+// reference, ±50 cents), TRANSPOSE (whole semitones after the correction) and per-note bypass
+// (a voice nearest a bypassed note is left as sung).
 // Note-by-note editing of recordings is the NOTES page (Editors/TuneNoteEditorView.swift),
 // opened from the plug-in window's bar.
 //
-// The face's screen reads `PitchLineDSP.history`: one record per 256-sample decision (sung pitch,
-// the pitch that comes out, the note it is pulled to), about 190 a second at 48 kHz.
+// The face's screen reads `PitchLineDSP.history`: one record per decision (sung pitch, the pitch
+// that comes out, the note it is pulled to), about 190 a second at every rate.
 
 enum PitchLine {
     /// VOICE: the range the voice is looked for in. A narrower range means fewer octave
     /// mistakes (and less work); INSTRUMENT is the widest, 40 Hz to 1.2 kHz.
     static let voices = ["SOPRANO", "ALTO", "TENOR", "BARITONE", "BASS", "INSTRUMENT"]
     static let voiceHz: [(low: Float, high: Float)] = [(220, 1200), (150, 900), (110, 700), (80, 500), (60, 400), (40, 1200)]
+    /// MODE: LIVE (the period shifter, about 0.5 ms at every rate: sing and perform through it),
+    /// LOW LATENCY (16 ms grains, about 8 ms: smoother on big moves, for studio work) and HIGH
+    /// QUALITY (40 ms grains after a 45 ms look-ahead, so each correction lands on the audio it was
+    /// heard in, not after it: for mixing and bouncing; delay compensation hides the wait).
+    static let modes = ["LIVE", "LOW LATENCY", "HIGH QUALITY"]
+    static let lowGrainSeconds = 0.016, highGrainSeconds = 0.04
+    /// STYLE: MODERN (clean and transparent: the formants stay the singer's, FORMANT SHIFT, FLEX
+    /// TUNE and every MODE) or CLASSIC (the hard-tuned sound: formants ride with the pitch, a
+    /// little brighter, note changes twice as fast, always LIVE; no FLEX TUNE, no FORMANT).
+    static let styles = ["MODERN", "CLASSIC"]
+    /// The tracker's answer describes audio about 40 ms old (its window is 53 ms, plus a hop):
+    /// HIGH QUALITY delays the audio it shifts by this much so the two line up.
+    static let lookAheadSeconds = 0.045
     static let params: [KitParam] = {
         var p: [KitParam] = [
+            .steps("pitchline.mode", "MODE", modes, 0, auto: false),
+            .steps("pitchline.style", "STYLE", styles, 0, auto: false),
+            .toggle("pitchline.formanton", "FORMANT", on: true),
+            .knob("pitchline.formant", "FORMANT SHIFT", -12, 12, 0),
             .steps("pitchline.root", "KEY", NoteName.letters, 0),
             .steps("pitchline.scale", "SCALE", MusicScale.all.map(\.name), 0),
             .toggle("pitchline.songkey", "SONG KEY", on: true),
@@ -45,7 +64,22 @@ enum PitchLine {
     static let voice = ix["pitchline.voice"], humanize = ix["pitchline.humanize"], flex = ix["pitchline.flex"]
     static let speed = ix["pitchline.speed"], amount = ix["pitchline.amount"], vibrato = ix["pitchline.vibrato"]
     static let detune = ix["pitchline.detune"], transpose = ix["pitchline.transpose"], mix = ix["pitchline.mix"]
-    static let bypass0 = ix["pitchline.bypass0"]
+    static let bypass0 = ix["pitchline.bypass0"], mode = ix["pitchline.mode"], style = ix["pitchline.style"]
+    static let formantOn = ix["pitchline.formanton"], formant = ix["pitchline.formant"]
+
+    /// The path that plays: CLASSIC is always LIVE.
+    static func path(mode: Int, classic: Bool) -> Int { classic ? 0 : min(max(mode, 0), modes.count - 1) }
+
+    /// The delay a MODE adds at a sample rate, in samples (what delay compensation is told).
+    static func latency(mode: Int, sampleRate: Double) -> Int {
+        switch mode {
+        case 1: return GrainShifter.latency(grainSeconds: lowGrainSeconds, sampleRate: sampleRate)
+        case 2: return lookAhead(sampleRate) + GrainShifter.latency(grainSeconds: highGrainSeconds, sampleRate: sampleRate)
+        default: return PeriodShifter.baseDelay(sampleRate) - 1
+        }
+    }
+
+    static func lookAhead(_ sampleRate: Double) -> Int { Int((sampleRate * lookAheadSeconds).rounded()) }
 
     /// Meters for the face (KitMailbox.meters).
     enum Meter {
@@ -67,7 +101,7 @@ enum PitchLine {
     }
 }
 
-/// The decisions as the face's screen draws them: one record per 256-sample hop. Written by the
+/// The decisions as the face's screen draws them: one record per decision (about 5.3 ms). Written by the
 /// audio thread, read by the face (whole words, no lock: a torn record only draws one point off).
 final class PitchHistoryRing {
     static let size = 1024
@@ -102,30 +136,85 @@ final class PitchHistoryRing {
     }
 }
 
-final class PitchLineDSP: KitEffectDSP, SongKeyFollower {
+/// A kit effect whose delay depends on its parameters (PITCHLINE's MODE and STYLE). The engine
+/// writes the saved values before it reads `latencySamples` on every graph apply, so delay
+/// compensation and the path that plays always agree (main thread, whole-word writes).
+protocol KitLatencyModes: AnyObject {
+    /// The parameters that set the delay, in the plug-in's saved state.
+    var latencyParameters: [String] { get }
+    /// Their saved values, in that order.
+    func setLatencyValues(_ values: [Double])
+}
+
+final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     private var corrector = PitchCorrector()
-    private var shifter = PeriodShifter()
+    /// LIVE.
+    private var live = PeriodShifter()
+    /// LOW LATENCY and HIGH QUALITY.
+    private var lowL = GrainShifter(grainSeconds: PitchLine.lowGrainSeconds), lowR = GrainShifter(grainSeconds: PitchLine.lowGrainSeconds)
+    private var highL = GrainShifter(grainSeconds: PitchLine.highGrainSeconds), highR = GrainShifter(grainSeconds: PitchLine.highGrainSeconds)
+    /// HIGH QUALITY's look-ahead: the audio waits here while the tracker hears it.
+    private let aheadL = DelayLine(), aheadR = DelayLine()
+    /// MODERN with FORMANT on: the formants come off before the shifter and go back after it.
+    private let formants = FormantLPC()
+    /// CLASSIC's brightness: a gentle high shelf on the corrected sound (+2 dB above ~3 kHz).
+    private var shelfL: Float = 0, shelfR: Float = 0, shelfCoef: Float = 0
+    /// MIX: the input, delayed by exactly the path's latency.
     private let dryL = DelayLine(), dryR = DelayLine()
     let history = PitchHistoryRing()
     /// Set by the engine from the project's key (SONG KEY on); whole-word write.
     var songMask: UInt16 = 0
+    /// Set by the engine from the saved MODE and STYLE before it reads the latency.
+    private(set) var latencyMode = 0
+    private(set) var classic = false
+    let latencyParameters = ["pitchline.mode", "pitchline.style"]
+    func setLatencyValues(_ values: [Double]) {
+        if values.count > 0 { latencyMode = Int(values[0].rounded()) }
+        if values.count > 1 { classic = values[1] >= 0.5 }
+    }
+    /// The path the last block played (a change starts the new one clean).
+    private var playing = -1
+    private var sampleRate: Double = 48_000
     private var lastSpeed = -1.0
     private var lastVoice = -1
     private var blockPeak: Float = 0
 
-    /// The period shifter's resting delay (about 0.5 ms), the same at every buffer size.
-    var latencySamples: Int { shifter.baseDelay - 1 }
-
-    func prepare(sampleRate: Double, maximumFrames: Int) {
-        corrector.prepare(sampleRate: sampleRate)
-        shifter.prepare(sampleRate: sampleRate)
-        dryL.prepare(maxSeconds: 0.01, sampleRate: sampleRate); dryR.prepare(maxSeconds: 0.01, sampleRate: sampleRate)
-        lastSpeed = -1; lastVoice = -1
+    /// A PITCHLINE set to a MODE and STYLE (the self-test and CPU table; the engine writes the
+    /// saved ones).
+    static func inMode(_ mode: Int, classic: Bool = false) -> PitchLineDSP {
+        let d = PitchLineDSP()
+        d.setLatencyValues([Double(mode), classic ? 1 : 0])
+        return d
     }
 
-    func reset() { corrector.reset(); shifter.reset(); dryL.reset(); dryR.reset() }
+    private var path: Int { PitchLine.path(mode: latencyMode, classic: classic) }
+    var latencySamples: Int { PitchLine.latency(mode: path, sampleRate: sampleRate) }
+
+    func prepare(sampleRate: Double, maximumFrames: Int) {
+        self.sampleRate = sampleRate
+        corrector.prepare(sampleRate: sampleRate)
+        live.prepare(sampleRate: sampleRate)
+        lowL.prepare(sampleRate: sampleRate); lowR.prepare(sampleRate: sampleRate)
+        highL.prepare(sampleRate: sampleRate); highR.prepare(sampleRate: sampleRate)
+        aheadL.prepare(maxSeconds: PitchLine.lookAheadSeconds + 0.005, sampleRate: sampleRate)
+        aheadR.prepare(maxSeconds: PitchLine.lookAheadSeconds + 0.005, sampleRate: sampleRate)
+        formants.prepare(sampleRate: sampleRate)
+        shelfCoef = Float(1 - exp(-2 * Double.pi * 3000 / sampleRate))
+        dryL.prepare(maxSeconds: 0.1, sampleRate: sampleRate); dryR.prepare(maxSeconds: 0.1, sampleRate: sampleRate)
+        lastSpeed = -1; lastVoice = -1; playing = -1
+    }
+
+    func reset() {
+        corrector.reset(); clearPaths()
+    }
+
+    private func clearPaths() {
+        live.reset(); lowL.reset(); lowR.reset(); highL.reset(); highR.reset(); aheadL.reset(); aheadR.reset()
+        formants.reset(); shelfL = 0; shelfR = 0; dryL.reset(); dryR.reset()
+    }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
+        let classic = self.classic
         corrector.mask = PitchLine.mask(v, songMask: songMask)
         var bypass: UInt16 = 0
         for n in 0..<12 where v.on(PitchLine.bypass0 + n) { bypass |= 1 << UInt16(n) }
@@ -133,7 +222,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower {
         corrector.amount = v.f(PitchLine.amount) / 100
         corrector.keepVibrato = v.f(PitchLine.vibrato) / 100
         corrector.humanize = v.f(PitchLine.humanize) / 100
-        corrector.flex = v.f(PitchLine.flex) / 100
+        corrector.flex = classic ? 0 : v.f(PitchLine.flex) / 100
         let voice = min(max(v.int(PitchLine.voice), 0), PitchLine.voices.count - 1)
         if voice != lastVoice {
             lastVoice = voice
@@ -141,27 +230,74 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower {
         }
         corrector.detune = v.f(PitchLine.detune) / 100
         corrector.transpose = Float(v.int(PitchLine.transpose))
-        if v[PitchLine.speed] != lastSpeed { lastSpeed = v[PitchLine.speed]; corrector.setSpeed(milliseconds: lastSpeed) }
+        // CLASSIC: note changes twice as fast.
+        let speed = v[PitchLine.speed] * (classic ? 0.5 : 1)
+        if speed != lastSpeed { lastSpeed = speed; corrector.setSpeed(milliseconds: speed) }
         let mix = v.f(PitchLine.mix) / 100
-        let dryDelay = shifter.baseDelay          // read(d) after push is d − 1 back: the shifter's delay
-        shifter.set(semitones: corrector.shift)   // TRANSPOSE moves even before the first decision
+        let path = self.path
+        let formant = !classic && v.on(PitchLine.formantOn)
+        if path != playing {
+            // A new path starts clean (the old one's delay lines hold another delay).
+            clearPaths()
+            playing = path
+        }
+        let latency = PitchLine.latency(mode: path, sampleRate: sampleRate)
+        let dryDelay = latency + 1                // readInt(d) after push is d − 1 back
+        let ahead = PitchLine.lookAhead(sampleRate) + 1
+        if formant {
+            formants.factor = powf(2, v.f(PitchLine.formant) / 12)
+            // The colouring waits as long as the shifter does (not the look-ahead: the analysis
+            // already hears the delayed sound).
+            let shifterDelay = path == 2 ? latency - PitchLine.lookAhead(sampleRate) : latency
+            formants.colourDelay = shifterDelay
+        }
+        setShift(path)                            // TRANSPOSE moves even before the first decision
         var top: Float = 0
         for i in 0..<block.frames {
             let l = block.left[i], r = block.right[i]
             let a = max(abs(l), abs(r))
             if a > top { top = a }
             if corrector.push((l + r) * 0.5) {
-                shifter.set(semitones: corrector.shift)
+                setShift(path)
                 let sung = corrector.sung
                 history.write(.init(sung: sung, out: sung > 0 ? sung + corrector.shift : 0, target: Float(corrector.target)))
             }
-            let (wl, wr) = shifter.process(l, r, period: corrector.period)
+            // The sound going into the shifter (HIGH QUALITY: after the look-ahead).
+            var inL = l, inR = r
+            if path == 2 {
+                aheadL.push(l); aheadR.push(r)
+                inL = aheadL.readInt(ahead); inR = aheadR.readInt(ahead)
+            }
+            if formant {
+                formants.analyse((inL + inR) * 0.5)
+                (inL, inR) = formants.whiten(inL, inR)
+            }
+            var wl: Float, wr: Float
+            switch path {
+            case 1: wl = lowL.process(inL); wr = lowR.process(inR)
+            case 2: wl = highL.process(inL); wr = highR.process(inR)
+            default: (wl, wr) = live.process(inL, inR, period: corrector.period)
+            }
+            if formant { (wl, wr) = formants.color(wl, wr) }
+            if classic {
+                shelfL += (wl - shelfL) * shelfCoef; shelfR += (wr - shelfR) * shelfCoef
+                wl += (wl - shelfL) * 0.26; wr += (wr - shelfR) * 0.26
+            }
             dryL.push(l); dryR.push(r)
             let dl = dryL.readInt(dryDelay), dr = dryR.readInt(dryDelay)
             block.left[i] = dl + (wl - dl) * mix
             block.right[i] = dr + (wr - dr) * mix
         }
         blockPeak = top
+    }
+
+    @inline(__always) private func setShift(_ path: Int) {
+        let s = corrector.shift
+        switch path {
+        case 1: lowL.set(semitones: s); lowR.set(semitones: s)
+        case 2: highL.set(semitones: s); highR.set(semitones: s)
+        default: live.set(semitones: s)
+        }
     }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {

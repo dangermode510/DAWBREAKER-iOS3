@@ -239,12 +239,14 @@ enum KitEffects {
 
     static let pitchLine: KitDefinition = {
         let d = KitDefinition(typeID: "danger.pitchline", name: "PITCHLINE",
-                              subtitle: "Live pitch correction · 0.5 ms · note editing", kind: .audioEffect, category: .pitch,
+                              subtitle: "Pitch correction · Live under 1 ms · note editing", kind: .audioEffect, category: .pitch,
                               tags: ["pitch correction", "autotune", "auto tune", "tune", "vocal", "hard tune", "humanize", "flex tune",
-                                     "vibrato", "melody", "notes", "soprano", "alto", "tenor", "baritone", "bass", "key", "scale"],
+                                     "vibrato", "melody", "notes", "formant", "timbre", "modern", "classic", "robot", "live", "low latency", "high quality", "soprano", "alto", "tenor", "baritone", "bass", "key", "scale"],
                               params: PitchLine.params,
                               sections: [KitSection("KEY", [.stepKnob("pitchline.root"), .stepKnob("pitchline.scale"), .toggle("pitchline.songkey")]
                                                     + (0..<12).map { KitControl.toggle("pitchline.bypass\($0)") }),
+                                         KitSection("MODE", [.keys("pitchline.mode"), .keys("pitchline.style")]),
+                                         KitSection("FORMANT", [.toggle("pitchline.formanton"), .knob("pitchline.formant")]),
                                          KitSection("VOICE", [.keys("pitchline.voice")]),
                                          KitSection("CORRECTION", [.big("pitchline.speed"), .knob("pitchline.amount"), .knob("pitchline.humanize"),
                                                                    .knob("pitchline.flex"), .knob("pitchline.vibrato")]),
