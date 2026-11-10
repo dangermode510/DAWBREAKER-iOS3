@@ -207,6 +207,15 @@ enum MirrorEQ {
         return d
     }
 
+    /// The curve the plug-in plays for its values (in parameter order) and its learned spectra:
+    /// flat while ON is off or nothing is learned.
+    static func curve(values v: [Double], extras: KitExtras) -> [Double] {
+        guard v.count == ix.count, v[ix["mirror.on"]] >= 0.5 else { return [Double](repeating: 0, count: bands) }
+        return curve(reference: extras.numbers["reference"] ?? [], current: extras.numbers["current"] ?? [],
+                     amount: v[ix["mirror.amount"]], smoothing: v[ix["mirror.smooth"]], range: v[ix["mirror.range"]],
+                     low: v[ix["mirror.lowcut"]], high: v[ix["mirror.highcut"]])
+    }
+
     static func kernel(curve: [Double], sampleRate: Double) -> KitKernel {
         let h = KitFIRDesign.linearPhase(taps: KitLinearPhase.taps, sampleRate: sampleRate) { hz in
             pow(10, KitEQGrid.lookup(curve, hz: hz) / 20)

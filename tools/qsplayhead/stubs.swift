@@ -32,13 +32,10 @@ final class HostClockBox {
     var beatsPerBar: Double = 4
     var sampleRate: Double = 48000
 }
-enum Gain {
-    static func linear(fromDecibels dB: Double) -> Double { dB <= -120 ? 0 : pow(10, dB / 20) }
-    static func linear(fromDecibels dB: Float) -> Float { dB <= -120 ? 0 : powf(10, dB / 20) }
-}
 final class RealtimeLock {
     private let l = NSLock()
     func withLock<T>(_ body: () throws -> T) rethrows -> T { l.lock(); defer { l.unlock() }; return try body() }
     func tryLock() -> Bool { l.try() }
     func unlock() { l.unlock() }
 }
+enum PanReadout { static func text(_ v: Double) -> String { String(v) } }

@@ -154,7 +154,7 @@ extension Session {
                 }
                 if learnRange(id, a) == nil { return "\(track.name) · \(pid.rawValue.uppercased()) (PLUG-IN REMOVED)" }
             }
-            return "\(track.name) · \(a.label(in: track))"
+            return "\(track.name) · \(automationLabel(a, in: track))"
         }
     }
 
@@ -188,6 +188,7 @@ extension Session {
             if let inst = track.instrument, inst.instanceID == instance, let s = inst.automationSpec(id) { return .spec(s) }
             if channelHolding(instance: instance) == channel, let h = engine.stockInstance(for: instance) as? StockHostControl,
                let s = h.hostSpec(id) { return .spec(s) }
+            if channelHolding(instance: instance) == channel, let s = auv3ControlSpec(instance, id) { return .spec(s) }
             return nil
         }
     }
@@ -216,6 +217,7 @@ extension Session {
             if let f = track.midiRack.slot(withInstance: instance), let s = f.slot.midiDescriptor?.spec(id) { return f.slot.parameters[id] ?? s.defaultValue }
             if let inst = track.instrument, inst.instanceID == instance, let v = inst.baseValue(id) { return v }
             if let h = engine.stockInstance(for: instance) as? StockHostControl { return MainActor.assumeIsolated { h.hostValue(id) } }
+            if let a = AUv3Parameter.address(of: id) { return auv3Unit(instance)?.parameterValue(a) }
             return nil
         }
     }

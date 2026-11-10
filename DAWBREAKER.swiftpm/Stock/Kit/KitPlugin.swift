@@ -110,7 +110,7 @@ final class KitDefinition {
     func values(from state: KitState?) -> [Double] {
         var saved = state?.values ?? [:]
         migrate?(&saved)
-        return params.map { p in p.spec.clamped(saved[p.spec.id.rawValue] ?? p.spec.defaultValue) }
+        return index.values(from: saved)
     }
 
     func state(values: [Double], extras: KitExtras) -> KitState {

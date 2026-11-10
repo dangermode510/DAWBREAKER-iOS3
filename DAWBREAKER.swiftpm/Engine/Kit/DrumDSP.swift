@@ -168,14 +168,16 @@ struct KitDrumCore {
             bp.set(cutoff: 2500 + h.tone * 7000, resonance: 0.1, sampleRate: sr)
             hp.set(cutoff: 900, resonance: 0, sampleRate: sr)
         case .clap:
-            ampNoise = 1; noiseDecay = 0.08 + h.decay * 0.5
+            // SNAP past its middle adds the hands' crack on the attack (the default adds none).
+            ampNoise = 1; noiseDecay = 0.08 + h.decay * 0.5; ampClick = max(0, h.snap - 0.4) * 1.2
             bp.set(cutoff: (900 + h.tone * 1800) * h.tune, resonance: 0.45, sampleRate: sr)
             hp.set(cutoff: 500, resonance: 0, sampleRate: sr)
         case .rim:
             ampModes = 1; ampClick = 0.6 * h.snap + 0.2
             modeCount = 2
-            mode(0, hz: 1700 * h.tune, decay: 0.02 + h.decay * 0.06, gain: 1)
-            mode(1, hz: 480 * h.tune, decay: 0.02 + h.decay * 0.04, gain: 0.6)
+            // TONE: the ring of the rim (high mode) against the shell (low mode); 50 % is the classic balance.
+            mode(0, hz: 1700 * h.tune, decay: 0.02 + h.decay * 0.06, gain: 0.5 + h.tone)
+            mode(1, hz: 480 * h.tune, decay: 0.02 + h.decay * 0.04, gain: 0.6 * (1.5 - h.tone))
         case .synthHatClosed, .synthHatOpen:
             ampMetal = 1 - h.snap * 0.6; ampNoise = 0.2 + h.snap * 0.8
             let d: Float = h.kind == .synthHatClosed ? 0.02 + h.decay * 0.12 : 0.15 + h.decay * 1.2
@@ -191,7 +193,7 @@ struct KitDrumCore {
             setMetal(390 * h.tune, decay: 0.4 + h.decay * 3, band: 6000 + h.tone * 5000, high: 3500)
             noiseDecay = metalDecay * 0.7
         case .cowbell:
-            ampMetal = 1
+            ampMetal = 1; ampClick = max(0, h.snap - 0.4) * 0.8     // SNAP past its middle: a stick click
             metalHz[0] = 540 * h.tune; metalHz[1] = 800 * h.tune
             for k in 2..<8 { metalHz[k] = 0 }
             metalDecay = 0.05 + h.decay * 0.5
@@ -406,7 +408,7 @@ enum KitRoomKit {
     ]
 
     static let params: [KitParam] = {
-        var p = KitCommon.params("kitroom", voices: 24, maxVoices: 32)
+        var p = KitCommon.params("kitroom", voices: 24, maxVoices: 32, bends: false, glides: false)
         p += [
             .steps("kitroom.style", "STYLE", styles, 0),
             .knob("kitroom.snares", "SNARE WIRES", 0, 100, 70, .percent),
@@ -504,7 +506,7 @@ enum Pulse {
         ("PERC", [54, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 75, 76], .perc)
     ]
     static let params: [KitParam] = {
-        var p = KitCommon.params("pulse", voices: 24, maxVoices: 32)
+        var p = KitCommon.params("pulse", voices: 24, maxVoices: 32, bends: false, glides: false)
         p += [
             .knob("pulse.drive", "DRIVE", 0, 100, 15, .percent),
             .knob("pulse.crush", "CRUSH", 0, 100, 0, .percent),

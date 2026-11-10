@@ -80,6 +80,10 @@ struct KitIndex {
     }
     func lookup(_ id: String) -> Int? { map[id] }
     var defaults: [Double] { params.map(\.spec.defaultValue) }
+    /// The values a saved state holds, in parameter order: missing ones at their default, every one in range.
+    func values(from saved: [String: Double]) -> [Double] {
+        params.map { p in p.spec.clamped(saved[p.spec.id.rawValue] ?? p.spec.defaultValue) }
+    }
 }
 
 // MARK: DSP protocols

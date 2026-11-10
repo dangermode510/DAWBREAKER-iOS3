@@ -31,8 +31,8 @@ struct AutomationHeaderCell: View {
                     // Shift-click (or ⌥-click) another parameter: the curve shown is copied onto it.
                     // The 3D panner's lanes only in an immersive project, on a channel placed in the room.
                     let placed = session.project.isImmersivePlaced(track.id)
-                    ForEach(Array(track.automationTargets.filter { placed || !$0.isImmersive }.enumerated()), id: \.offset) { _, t in
-                        Button(t.label(in: track) + (track.lane(for: t) != nil ? "  •" : "")) { session.pickAutomationTarget(trackID: track.id, t) }
+                    ForEach(Array(session.automationTargets(track).filter { placed || !$0.isImmersive }.enumerated()), id: \.offset) { _, t in
+                        Button(session.automationLabel(t, in: track) + (track.lane(for: t) != nil ? "  •" : "")) { session.pickAutomationTarget(trackID: track.id, t) }
                     }
                     Divider()
                     AutomationCopyMenu(track: track, from: target)
@@ -40,7 +40,7 @@ struct AutomationHeaderCell: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "waveform.path").font(.system(size: 9, weight: .semibold))
-                        Text(target.label(in: track)).font(.system(size: 10, weight: .medium)).lineLimit(1)
+                        Text(session.automationLabel(target, in: track)).font(.system(size: 10, weight: .medium)).lineLimit(1)
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 7))
                     }
                     .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 6).frame(height: 20)
@@ -353,10 +353,10 @@ struct AutomationCopyMenu: View {
 
     @ViewBuilder private var gestureBody: some View {
         let placed = session.project.isImmersivePlaced(track.id)
-        let others = track.automationTargets.filter { $0 != from && (placed || !$0.isImmersive) }
+        let others = session.automationTargets(track).filter { $0 != from && (placed || !$0.isImmersive) }
         Menu {
             ForEach(Array(others.enumerated()), id: \.offset) { _, t in
-                Button(t.label(in: track) + (track.lane(for: t) != nil ? "  •" : "")) {
+                Button(session.automationLabel(t, in: track) + (track.lane(for: t) != nil ? "  •" : "")) {
                     session.copyAutomation(trackID: track.id, from: from, to: t)
                 }
             }

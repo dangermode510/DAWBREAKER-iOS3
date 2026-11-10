@@ -46,32 +46,6 @@ final class StockTouchCoalescer {
     }
 }
 
-enum StockStateWriter {
-    /// The plug-in's saved state with one automatable parameter set (nil: not one of these).
-    static func write(typeID: String, _ id: ParameterID, _ value: Double, into data: Data?) -> Data? {
-        switch typeID {
-        case PrismEQStock.descriptor.typeID:
-            guard let i = PrismParam.index(of: id) else { return nil }
-            var p = PrismEQStock.patch(from: data)
-            PrismParam.set(i, value, in: &p)
-            return PrismEQStock.encode(p)
-        case DownshiftStock.descriptor.typeID:
-            guard let i = DownshiftParam.index(of: id), i < DownshiftParam.count else { return nil }
-            var values = [Double](repeating: .nan, count: DownshiftParam.count)
-            values[i] = DownshiftParam.specs[i].clamped(value)
-            let p = values.withUnsafeBufferPointer { DownshiftParam.applying(pointer: $0.baseAddress!, to: DownshiftStock.patch(from: data)) }
-            return DownshiftStock.encode(p)
-        case QuickSamplerStock.typeID:
-            guard let a = QSAuto.byID[id.rawValue], let spec = QuickSamplerStock.specs.first(where: { $0.id == id }) else { return nil }
-            var p = QuickSamplerStock.patch(from: data)
-            a.set(spec.clamped(value), in: &p)
-            return QuickSamplerStock.encode(p)
-        default:
-            return nil
-        }
-    }
-}
-
 // MARK: Red Clip and Console E (faces that keep their own state)
 
 extension RedClipInstance: StockHostControl {

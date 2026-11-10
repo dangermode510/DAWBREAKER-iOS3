@@ -579,6 +579,11 @@ final class AudioEngine {
         if dropped { pluginStateChanged?() }
     }
 
+    /// The AUv3s hosted in these rack slots (a frozen track's lanes drive only the ones still live).
+    static func auv3Units(in slots: [SlotNode?]) -> Set<ObjectIdentifier> {
+        Set(slots.compactMap { ($0?.processor as? AUv3EffectProcessor)?.unit }.map(ObjectIdentifier.init))
+    }
+
     /// Main thread. Writes every loaded AUv3's current state into the project (before save).
     func collectPluginStates(into project: inout Project) {
         func visit(_ t: inout Track) {
@@ -1436,7 +1441,8 @@ final class AudioEngine {
                     case .pan: target = .pan
                     case .send(let k): target = .send(k)
                     case .parameter(let instance, let id):
-                        if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { target = .slot(sn, id) }
+                        if let address = AUv3Parameter.address(of: id), let u = units[instance] { target = .unit(u, address) }
+                        else if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { target = .slot(sn, id) }
                         else if let inst = track.instrument, inst.instanceID == instance,
                                 let si = stockInstances[instance]?.instrument as? StockAutomatedInstrument { target = .instrument(si, id.rawValue) }
                         else { target = nil }
@@ -1490,10 +1496,12 @@ final class AudioEngine {
                     var live = newSlots
                     for i in 0...min(through, live.count - 1) { live[i] = nil }
                     let liveNodes = Set(live.compactMap { $0.map(ObjectIdentifier.init) })
+                    let liveUnits = AudioEngine.auv3Units(in: live)
                     let liveLanes = autoLanes.filter { lane in
                         switch lane.target {
                         case .instrument: return false
                         case .slot(let sn, _), .dryWet(let sn): return liveNodes.contains(ObjectIdentifier(sn))
+                        case .unit(let u, _): return liveUnits.contains(ObjectIdentifier(u))
                         default: return true
                         }
                     }
@@ -1506,7 +1514,15 @@ final class AudioEngine {
                     return committed
                 }
                 if track.freezeMode == .sourceOnly {
-                    let liveLanes = autoLanes.filter { if case .instrument = $0.target { return false }; return true }
+                    // The instrument and MIDI FX are in the render; the Audio FX (AUv3s too) play live.
+                    let liveUnits = AudioEngine.auv3Units(in: newSlots)
+                    let liveLanes = autoLanes.filter { lane in
+                        switch lane.target {
+                        case .instrument: return false
+                        case .unit(let u, _): return liveUnits.contains(ObjectIdentifier(u))
+                        default: return true
+                        }
+                    }
                     var sourceFrozen = ChannelEntry(node: n, slots: newSlots, midiStages: [], instrument: nil, stockInstrument: nil,
                                                     inputMonitor: false, automation: liveLanes.isEmpty ? nil : AutomationPlan(lanes: liveLanes), player: nil, plan: nil, preview: nil, regions: [frozenPlay])
                     sourceFrozen.keyTap = taps[track.id]
@@ -1514,7 +1530,7 @@ final class AudioEngine {
                     return sourceFrozen
                 }
                 let mixLanes = autoLanes.filter { lane in
-                    switch lane.target { case .slot, .dryWet, .instrument: return false; default: return true }
+                    switch lane.target { case .slot, .dryWet, .instrument, .unit: return false; default: return true }
                 }
                 var frozenEntry = ChannelEntry(node: n, slots: Array(repeating: nil, count: Rack.totalSlots), midiStages: [], instrument: nil, stockInstrument: nil,
                                                inputMonitor: false, automation: mixLanes.isEmpty ? nil : AutomationPlan(lanes: mixLanes),

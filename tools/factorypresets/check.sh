@@ -36,5 +36,5 @@ awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/
     "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/PrismTools.swift" \
     "$app/Engine/DownshiftDSP.swift" "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/WavePeaks.swift" \
-    "$app/Model/StockFactoryPresets.swift" "$app/Tests/StockFactoryPresetsSelfTest.swift"
+    "$app/Engine/StockStateWriter.swift" "$app/Model/StockFactoryPresets.swift" "$app/Tests/StockFactoryPresetsSelfTest.swift"
 "$work/check"

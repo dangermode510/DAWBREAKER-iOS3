@@ -1,0 +1,58 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - One control of a stock plug-in whose state the song keeps
+//
+// PRISM EQ, DOWNSHIFT, Quick Sampler and every kit plug-in (TRUEPHASE EQ … HORNLINE, PITCHLINE)
+// keep their whole state in the slot's `auState`. The host's own controls (Quick Track cards,
+// the generic list, Learn MIDI) move one of their parameters by writing a new state here, which
+// the session stores in the slot and hands to the instance (`projectStateChanged`), so the face,
+// the sound, undo and save all follow. Pure (state + one value → state): run on Linux with the
+// real DSP by tools/plugindsp/check.sh (Tests/PluginDSPSelfTest.swift, R PLUGIN DSP).
+
+enum StockStateWriter {
+    /// The plug-in's saved state with one parameter set (nil: not one of these plug-ins, or not
+    /// one of its parameters).
+    static func write(typeID: String, _ id: ParameterID, _ value: Double, into data: Data?) -> Data? {
+        guard value.isFinite else { return nil }
+        switch typeID {
+        case PrismEQProcessor.stockTypeID:
+            guard let i = PrismParam.index(of: id) else { return nil }
+            var p = PrismPatch.decoded(data)
+            PrismParam.set(i, value, in: &p)
+            return p.encodedSorted()
+        case DownshiftProcessor.stockTypeID:
+            guard let i = DownshiftParam.index(of: id), i < DownshiftParam.count else { return nil }
+            var values = [Double](repeating: .nan, count: DownshiftParam.count)
+            values[i] = DownshiftParam.specs[i].clamped(value)
+            let p = values.withUnsafeBufferPointer { DownshiftParam.applying(pointer: $0.baseAddress!, to: DownshiftPatch.decoded(data)) }
+            return p.encoded()
+        case QuickSamplerEngine.stockTypeID:
+            guard let a = QSAuto.byID[id.rawValue] else { return nil }
+            var p = QSPatch.decoded(data)
+            a.set(a.spec.clamped(value), in: &p)
+            p.sanitize()            // as the face keeps it (SAMPLE START stays before SAMPLE END)
+            return p.encodedSorted()
+        default:
+            // A kit plug-in: its values by ID; extras (samples, curves) and the other values stay.
+            guard let index = KitParamCatalog.byType[typeID], let i = index.lookup(id.rawValue) else { return nil }
+            var state = KitState.decoded(data) ?? KitState()
+            state.values[id.rawValue] = index.params[i].spec.clamped(value)
+            return state.encoded()
+        }
+    }
+}
+
+/// Every kit plug-in's parameter map by type. The plug-ins' definitions (Stock/Kit/) are built
+/// from the same lists; R KIT checks they match.
+enum KitParamCatalog {
+    static let byType: [String: KitIndex] = [
+        "danger.truephase": TruePhaseEQ.params, "danger.mirror": MirrorEQ.params, "danger.quadpress": QuadPress.params,
+        "danger.halo": Halo.params, "danger.tapgrid": TapGrid.params, "danger.offset": Offset.params,
+        "danger.mangle": Mangle.params, "danger.finisher": Finisher.params, "danger.pitchline": PitchLine.params,
+        "danger.spectra": Spectra.params, "danger.grain": Grain.params, "danger.volt": Volt.params, "danger.vector": Vector.params,
+        "danger.vault": Vault.params, "danger.kitroom": KitRoomKit.params, "danger.pulse": Pulse.params,
+        "danger.subline": Subline.params, "danger.grand": Grand.params, "danger.chamber": Chamber.params,
+        "danger.hornline": Hornline.params,
+    ].mapValues(KitIndex.init)
+}

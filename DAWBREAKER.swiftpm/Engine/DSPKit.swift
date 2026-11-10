@@ -167,7 +167,9 @@ final class DelayLine {
 /// with one of these per instance. Seeded from the system generator when made (main thread).
 struct AudioRandom: RandomNumberGenerator {
     private var state: UInt64
-    init() { state = UInt64.random(in: 1...UInt64.max) }
+    /// Self-tests only: every new generator starts here, so a render repeats sample for sample.
+    static var fixedSeed: UInt64? = nil
+    init() { state = AudioRandom.fixedSeed ?? UInt64.random(in: 1...UInt64.max) }
     init(seed: UInt64) { state = seed == 0 ? 0x9E37_79B9_7F4A_7C15 : seed }
     @inline(__always) mutating func next() -> UInt64 {
         state ^= state >> 12; state ^= state << 25; state ^= state >> 27

@@ -151,7 +151,7 @@ final class SublineSynth: KitPolySynth<SublineVoice> {
 
 enum Grand {
     static let partials = 16
-    static let params: [KitParam] = KitCommon.params("grand", voices: 32, maxVoices: 48, bend: 2) + [
+    static let params: [KitParam] = KitCommon.params("grand", voices: 32, maxVoices: 48, bend: 2, glides: false) + [
         .knob("grand.tone", "TONE", 0, 100, 50, .percent),
         .knob("grand.hammer", "HAMMER", 0, 100, 50, .percent),
         .knob("grand.dynamics", "DYNAMICS", 0, 100, 70, .percent),

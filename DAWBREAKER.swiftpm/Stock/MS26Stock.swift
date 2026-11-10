@@ -50,11 +50,16 @@ final class MS26Instance: StockInstance {
     }
 }
 
-/// The engine-side driver: MIDI events in, MS26's render out.
-final class MS26Synth: StockInstrument {
+/// The engine-side driver: MIDI events in, MS26's render out. Automation lanes reach it as
+/// parameter events at the head of the next render, the way a DAW automates its AUv3.
+final class MS26Synth: StockInstrument, StockAutomatedInstrument {
     private let engine: AudioEngineHost
     private let events: UnsafeMutablePointer<AURenderEvent>
     private let eventCapacity = 512
+    /// Audio thread: lane values waiting for the next render (index, host value).
+    private let automation: UnsafeMutablePointer<(index: Int, value: AUValue)>
+    private let automationCapacity = 64
+    private var automationCount = 0
     private let outputList: UnsafeMutableAudioBufferListPointer
     private var clock: HostClockBox?
     private var sampleTime: Double = 0
@@ -63,11 +68,14 @@ final class MS26Synth: StockInstrument {
         self.engine = engine
         events = .allocate(capacity: eventCapacity)
         events.initialize(repeating: AURenderEvent(), count: eventCapacity)
+        automation = .allocate(capacity: automationCapacity)
+        automation.initialize(repeating: (0, 0), count: automationCapacity)
         outputList = AudioBufferList.allocate(maximumBuffers: 2)
     }
 
     deinit {
         events.deallocate()
+        automation.deallocate()
         free(outputList.unsafeMutablePointer)
     }
 
@@ -98,8 +106,21 @@ final class MS26Synth: StockInstrument {
 
     func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int) {
         let n = block.frames
-        // Build the AURenderEvent chain the host path expects, in preallocated storage.
-        let count = min(midiCount, eventCapacity)
+        // Build the AURenderEvent chain the host path expects, in preallocated storage:
+        // automation first (it sets the knobs this block plays with), then the MIDI.
+        let lanes = min(automationCount, eventCapacity)
+        for i in 0..<lanes {
+            var ev = AURenderEvent()
+            ev.parameter.eventType = .parameter
+            ev.parameter.eventSampleTime = AUEventSampleTime(sampleTime)
+            ev.parameter.rampDurationSampleFrames = 0
+            ev.parameter.parameterAddress = AUParameterAddress(automation[i].index)
+            ev.parameter.value = automation[i].value
+            ev.parameter.next = nil
+            events[i] = ev
+        }
+        automationCount = 0
+        let count = min(midiCount, eventCapacity - lanes)
         for i in 0..<count {
             let e = midi[i]
             var ev = AURenderEvent()
@@ -109,10 +130,11 @@ final class MS26Synth: StockInstrument {
             ev.MIDI.length = UInt16(e.length)
             ev.MIDI.data = (e.b0, e.b1, e.b2)
             ev.MIDI.next = nil
-            events[i] = ev
+            events[lanes + i] = ev
         }
-        if count > 1 {
-            for i in 0..<(count - 1) { events[i].MIDI.next = events + i + 1 }
+        let total = lanes + count
+        if total > 1 {
+            for i in 0..<(total - 1) { events[i].head.next = events + i + 1 }
         }
         outputList[0].mData = UnsafeMutableRawPointer(block.left)
         outputList[0].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
@@ -121,11 +143,19 @@ final class MS26Synth: StockInstrument {
         outputList[1].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
         outputList[1].mNumberChannels = 1
         _ = engine.renderForHost(frameCount: n, output: outputList.unsafeMutablePointer, sampleTime: sampleTime,
-                                 events: count > 0 ? UnsafePointer(events) : nil)
+                                 events: total > 0 ? UnsafePointer(events) : nil)
         sampleTime += Double(n)
     }
 
     func allNotesOff() { engine.releaseHeldNotes() }
+
+    /// Audio thread, before `render`: a lane's value ("ms26.N", in host values). The panel's
+    /// knob follows on the main thread.
+    func setAutomatedValue(_ id: String, _ value: Double) {
+        guard value.isFinite, automationCount < automationCapacity, let i = MS26Stock.index(of: ParameterID(id)) else { return }
+        automation[automationCount] = (i, AUValue(value))
+        automationCount += 1
+    }
 }
 
 enum MS26Stock {

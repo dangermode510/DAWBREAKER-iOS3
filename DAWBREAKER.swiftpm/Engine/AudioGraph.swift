@@ -917,6 +917,8 @@ final class CompensationScratch {
 /// node or slot to drive. Built on the main thread; `last` is audio-thread scratch.
 final class AutomationPlan {
     enum Target { case fader, pan, send(Int), slot(SlotNode, ParameterID), dryWet(SlotNode), instrument(StockAutomatedInstrument, String)
+        /// A hosted AUv3's parameter (instrument, Audio FX or MIDI FX) by address.
+        case unit(AUv3Unit, UInt64)
         /// The 3D panner (immersive projects): the channel's `ImmersivePanNode`.
         case immersive(ImmersivePanNode, ImmersiveAxis) }
     struct Lane {
@@ -951,6 +953,7 @@ final class AutomationPlan {
             case .send(let k): if k >= 0 && k < ChannelNode.maxSends { node.sends[k].set(v) }
             case .slot(let s, let id): s.processor.setParameter(id, value: v)
             case .instrument(let inst, let id): inst.setAutomatedValue(id, v)
+            case .unit(let u, let address): u.setAutomatedParameter(address, v)
             case .dryWet(let s): s.dryWet.set(v)
             case .immersive(let pan, let axis): pan.target.set(axis, v)
             }

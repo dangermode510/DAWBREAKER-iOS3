@@ -149,7 +149,7 @@ private struct GrandFace: View {
             FacePlate(padding: 10) {
                 HStack(spacing: 16) {
                     FaceTitle("VOICE", size: 22).frame(width: 110, alignment: .leading)
-                    FaceVoiceControls("grand", legato: .keys, knob: 62, volume: 70, top: true, voicesUnit: "voices", spacing: 16)
+                    FaceVoiceControls("grand", legato: .keys, knob: 62, volume: 70, top: true, voicesUnit: "voices", spacing: 16, glide: false)
                 }
             }
             .frame(height: 112)

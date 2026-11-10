@@ -368,7 +368,7 @@ final class PrismEQInstance: StockInstance, StockProjectState {
 
 enum PrismEQStock {
     static let descriptor = StockDescriptor(
-        typeID: "danger.prismeq",
+        typeID: PrismEQProcessor.stockTypeID,
         displayName: "PRISM EQ",
         subtitle: "Parametric EQ · 24 bands, dynamic + spectral, natural / linear phase, EQ match, sketch, analyzer",
         kind: .audioEffect,
@@ -388,8 +388,5 @@ enum PrismEQStock {
     /// One encoding everywhere, so the project's copy and the instance's compare equal.
     static func encode(_ patch: PrismPatch) -> Data? { patch.encodedSorted() }
 
-    static func patch(from data: Data?) -> PrismPatch {
-        guard let data, let p = try? JSONDecoder().decode(PrismPatch.self, from: data) else { return PrismPatch() }
-        return p
-    }
+    static func patch(from data: Data?) -> PrismPatch { PrismPatch.decoded(data) }
 }

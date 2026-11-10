@@ -332,6 +332,69 @@ enum QSAuto: Int, CaseIterable {
     }
 }
 
+extension QSAuto {
+    /// Quick Sampler's automatable knobs (ranges and units as the face shows them).
+    static let specs: [ParameterSpec] = allCases.map { a in
+        func spec(_ label: String, _ lo: Double, _ hi: Double, _ d: Double, _ unit: ParameterUnit, log: Bool = false) -> ParameterSpec {
+            ParameterSpec(id: ParameterID(a.id), label: label, minimum: lo, maximum: hi, defaultValue: d, unit: unit, taper: log ? .logarithmic : .linear)
+        }
+        switch a {
+        case .start: return spec("SAMPLE START", 0, 1, 0, .none)
+        case .end: return spec("SAMPLE END", 0, 1, 1, .none)
+        case .rootCents: return spec("ROOT TUNE", -50, 50, 0, .none)
+        case .loopCrossfade: return spec("LOOP X-FADE", 0, 0.5, 0, .none)
+        case .coarse: return spec("COARSE", -24, 24, 0, .none)
+        case .fine: return spec("FINE", -50, 50, 0, .none)
+        case .glide: return spec("GLIDE", 0, 5, 0, .none)
+        case .pitchEnvDepth: return spec("PITCH ENV DEPTH", -48, 48, 0, .none)
+        case .pitchEnvTime: return spec("PITCH ENV TIME", 0.001, 5, 0.1, .none, log: true)
+        case .filterOn: return ParameterSpec.toggle(ParameterID(a.id), label: "FILTER")
+        case .cutoff: return spec("CUTOFF", 20, 20_000, 20_000, .hertz, log: true)
+        case .resonance: return spec("RESONANCE", 0, 1, 0, .none)
+        case .drive: return spec("DRIVE", 0, 1, 0, .none)
+        case .filterKeyTracking: return spec("FILTER KEY TRACK", 0, 1, 0, .none)
+        case .filterEnvDepth: return spec("FILTER ENV DEPTH", -1, 1, 0, .none)
+        case .filterAttack: return spec("FILTER ATTACK", 0, 10, 0.001, .none)
+        case .filterDecay: return spec("FILTER DECAY", 0.001, 10, 0.4, .none, log: true)
+        case .filterSustain: return spec("FILTER SUSTAIN", 0, 1, 0, .none)
+        case .filterRelease: return spec("FILTER RELEASE", 0.001, 10, 0.3, .none, log: true)
+        case .volume: return spec("VOLUME", -60, 12, 0, .decibels)
+        case .pan: return spec("PAN", -1, 1, 0, .pan)
+        case .velocitySensitivity: return spec("VELOCITY", 0, 1, 0.75, .none)
+        case .ampAttack: return spec("AMP ATTACK", 0, 10, 0.0005, .none)
+        case .ampDecay: return spec("AMP DECAY", 0.001, 10, 0.3, .none, log: true)
+        case .ampSustain: return spec("AMP SUSTAIN", 0, 1, 1, .none)
+        case .ampRelease: return spec("AMP RELEASE", 0.001, 10, 0.08, .none, log: true)
+        case .lfo1Rate: return spec("LFO 1 RATE", 0.05, 40, 2, .none, log: true)
+        case .lfo1Amount: return spec("LFO 1 AMOUNT", -1, 1, 0, .none)
+        case .lfo2Rate: return spec("LFO 2 RATE", 0.05, 40, 0.5, .none, log: true)
+        case .lfo2Amount: return spec("LFO 2 AMOUNT", -1, 1, 0, .none)
+        case .mod1Amount: return spec("MOD 1 AMOUNT", -1, 1, 0, .none)
+        case .mod2Amount: return spec("MOD 2 AMOUNT", -1, 1, 0, .none)
+        case .mod3Amount: return spec("MOD 3 AMOUNT", -1, 1, 0, .none)
+        case .mod4Amount: return spec("MOD 4 AMOUNT", -1, 1, 0, .none)
+        }
+    }
+
+    /// This knob's range, label and unit.
+    var spec: ParameterSpec { QSAuto.specs[rawValue] }
+}
+
+extension QSPatch {
+    /// A saved state (nil or unreadable: a fresh sampler).
+    static func decoded(_ data: Data?) -> QSPatch {
+        guard let data, let p = try? JSONDecoder().decode(QSPatch.self, from: data) else { return QSPatch() }
+        return p
+    }
+
+    /// One encoding everywhere, so saved copies compare equal.
+    func encodedSorted() -> Data? {
+        let e = JSONEncoder()
+        e.outputFormatting = .sortedKeys
+        return try? e.encode(self)
+    }
+}
+
 // MARK: - What the audio thread reads
 
 /// The patch as plain numbers, region positions already in frames of the playing buffer.
@@ -623,6 +686,8 @@ final class QSPlayheads {
 
 /// The engine-side instrument: MIDI in, stereo out.
 final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
+    /// The stock catalog's type (Stock/QuickSamplerStock.swift).
+    static let stockTypeID = "danger.quicksampler"
     static let maxVoices = 32
     private static let spareVoices = 8
     private static let controlInterval = 16

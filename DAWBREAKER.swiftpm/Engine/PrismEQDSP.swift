@@ -180,6 +180,12 @@ struct PrismPatch: Codable, Equatable {
 
     init() {}
 
+    /// A saved state (nil or unreadable: a fresh, flat EQ).
+    static func decoded(_ data: Data?) -> PrismPatch {
+        guard let data, let p = try? JSONDecoder().decode(PrismPatch.self, from: data) else { return PrismPatch() }
+        return p
+    }
+
     /// One encoding everywhere (sorted keys), so the project's copy and the instance's compare equal.
     func encodedSorted() -> Data? {
         let e = JSONEncoder()
@@ -1235,7 +1241,9 @@ final class PrismAnalyzerTap {
 // MARK: - The processor
 
 final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
-    let typeID = "danger.prismeq"
+    /// The stock catalog's type (Stock/PrismEQStock.swift).
+    static let stockTypeID = "danger.prismeq"
+    let typeID = PrismEQProcessor.stockTypeID
     let mailbox = PrismMailbox()
     let tap = PrismAnalyzerTap()
 

@@ -9,16 +9,6 @@ import Foundation
 // sample kept). Run on Linux by tools/factorypresets/check.sh.
 
 extension SelfTest {
-    /// Every kit plug-in's parameters by type (the Linux check has no KitDefinition).
-    static let kitParamsByType: [String: [KitParam]] = [
-        "danger.truephase": TruePhaseEQ.params, "danger.mirror": MirrorEQ.params, "danger.quadpress": QuadPress.params,
-        "danger.halo": Halo.params, "danger.tapgrid": TapGrid.params, "danger.offset": Offset.params,
-        "danger.mangle": Mangle.params, "danger.finisher": Finisher.params, "danger.pitchline": PitchLine.params, "danger.spectra": Spectra.params,
-        "danger.grain": Grain.params, "danger.volt": Volt.params, "danger.vector": Vector.params, "danger.vault": Vault.params,
-        "danger.kitroom": KitRoomKit.params, "danger.pulse": Pulse.params, "danger.subline": Subline.params,
-        "danger.grand": Grand.params, "danger.chamber": Chamber.params, "danger.hornline": Hornline.params,
-    ]
-
     static func stockFactoryPresetRegressions(_ check: (Bool, String) -> Void) {
         let all = StockFactoryPresets.all
         let qsSpecs = QSAuto.allCases.map { a in ParameterSpec(id: ParameterID(a.id), label: a.key, minimum: -1e9, maximum: 1e9, defaultValue: 0, unit: .none) }
@@ -32,7 +22,7 @@ extension SelfTest {
                 case "danger.prismeq": spec = prismExtras.contains(id) ? .toggle(ParameterID(id), label: id) : PrismParam.spec(ParameterID(id))
                 case "danger.downshift": spec = DownshiftParam.spec(ParameterID(id))
                 case "danger.quicksampler": spec = QSAuto.byID[id] != nil ? qsSpecs.first { $0.id.rawValue == id } : nil
-                default: spec = kitParamsByType[p.typeID]?.first { $0.spec.id.rawValue == id }?.spec
+                default: spec = KitParamCatalog.byType[p.typeID]?.params.first { $0.spec.id.rawValue == id }?.spec
                 }
                 if id == "prismeq.character" { if !(0...2).contains(v) { bad.append("\(p.name) \(id)") }; continue }
                 guard let spec else { bad.append("\(p.name): \(id) is not a parameter"); continue }
@@ -41,7 +31,7 @@ extension SelfTest {
         }
         check(bad.isEmpty, "R FACTORY PRESETS: every value is a real parameter in range" + (bad.isEmpty ? "" : " — " + bad.prefix(6).joined(separator: "; ")))
         let types = Set(all.map(\.typeID))
-        let expected = Set(kitParamsByType.keys).union(["danger.prismeq", "danger.downshift", "danger.quicksampler"])
+        let expected = Set(KitParamCatalog.byType.keys).union(["danger.prismeq", "danger.downshift", "danger.quicksampler"])
         check(types == expected, "R FACTORY PRESETS: every stock plug-in without presets of its own has some (missing \(expected.subtracting(types).sorted()))")
         check(Set(all.map(\.id)).count == all.count, "R FACTORY PRESETS: names are unique per plug-in")
         check(types.allSatisfy { t in StockFactoryPresets.presets(for: t).count >= 3 }, "R FACTORY PRESETS: at least three presets each")
@@ -71,7 +61,7 @@ extension SelfTest {
                   "R FACTORY PRESETS: Quick Sampler keeps its sample and resets the knobs a preset doesn't name")
         }
         // Kit plug-ins: defaults under the preset, extras (samples, curves) kept.
-        if let hall = all.first(where: { $0.name == "Concert Hall" }), let params = kitParamsByType["danger.halo"] {
+        if let hall = all.first(where: { $0.name == "Concert Hall" }), let params = KitParamCatalog.byType["danger.halo"]?.params {
             let defaults = Dictionary(params.map { ($0.spec.id.rawValue, $0.spec.defaultValue) }, uniquingKeysWith: { a, _ in a })
             var cur = KitState(); cur.values = ["halo.freeze": 1, "halo.mix": 90]; cur.extras.strings["x"] = "kept"
             let s = StockFactoryPresets.kitState(hall, defaults: defaults, current: cur)

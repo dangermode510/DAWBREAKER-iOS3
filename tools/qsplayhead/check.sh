@@ -10,5 +10,5 @@ APP="$here/../../DAWBREAKER.swiftpm"
 SWIFTC=${SWIFTC:-swiftc}
 OUT=$(mktemp -d)
 { echo "import Foundation"; awk '/^struct QSWaveWindow/{on=1} on{print} on&&/^}$/{exit}' "$APP/UI/QuickSamplerFace.swift"; } > "$OUT/window.swift"
-"$SWIFTC" -O "$APP/Engine/QuickSamplerDSP.swift" "$APP/Engine/NoteName.swift" "$APP/Engine/WavePeaks.swift" "$here/stubs.swift" "$OUT/window.swift" "$here/main.swift" -o "$OUT/qsplayhead"
+"$SWIFTC" -O "$APP/Engine/QuickSamplerDSP.swift" "$APP/Catalog/ParameterMap.swift" "$APP/Engine/NoteName.swift" "$APP/Engine/WavePeaks.swift" "$here/stubs.swift" "$OUT/window.swift" "$here/main.swift" -o "$OUT/qsplayhead"
 "$OUT/qsplayhead"

@@ -27,6 +27,11 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
+        "AUv3 controls reach the sound: load an AUv3 effect (e.g. a delay) in Quick Track Audio FX, play audio, turn a knob on its card: the sound changes and the plug-in's own window shows the new value; open its window › Controls: the same knob there changes the sound too",
+        "AUv3 automation: on that track pick LATCH, press Play and turn the card's knob: a lane appears named after the plug-in and the knob (not au.12); switch to READ and play again: the sound follows the lane; the lane menu lists the AUv3's controls",
+        "AUv3 Learn MIDI: ⌘L, turn the AUv3's card knob, then turn a knob on a MIDI controller: the controller now moves that AUv3 control and the sound",
+        "MS26 automation: on an MS26 track pick LATCH, play a held note, turn CUTOFF on its Quick Track card: a lane appears; READ and play: the cutoff follows the lane and the MS26 panel's knob moves with it",
+        "Kit plug-in cards: load MANGLE, HALO and PITCHLINE, play audio, turn each card knob: every one changes the sound (they did nothing before) and keeps its value after closing and reopening the song",
         "Alternate theme speed: Settings › App › Appearance › Alternate, open the Mixer with 20+ tracks and the Console E section open, press Play: the meters, VU needles and the top bar's position move smoothly with no skipping, the DSP lamp stays where Classic has it, and scrolling the mixer sideways stays smooth; the ladders, VUs, clip lamps and position look exactly as before",
         "BreakBoss stays gone: on a plain MIDI track press E: the Editor shows only the Piano Roll (no tab bar); BREAKBOSS and the old STEP SEQUENCER MIDI FX are gone from the Library, Quick Track (B) and the MIDI FX lists; an old project that had a BreakBoss track opens with its MIDI regions and an empty Instrument slot",
         "Step Sequencer: + › Step Sequencer (drum kit): SEQ n appears with a lane per kit sound and the pop-up window opens 2 bars (32 steps) wide; stretch the window: more steps show up to 64, the keys keep their size; shrink it: two fingers sideways (or a trackpad / mouse scroll) move through the steps; STEPS 16 / 32 / 64 change the length; tap keys to light them, drag along a lane to paint, pull DOWN on a key with a finger, trackpad or mouse: the key splits into 2 … 8 note repeats, push up for fewer; tap ROLL on a lane: the same notes open in the piano roll, move one there and the grid follows; drop a Library sound on a lane: that lane plays it; drop a file from the Files app on a lane, or tap FILES: sounds load (iCloud ones download first, the app keeps responding); PATTERN fills the kit lanes, SWING plays the off 16ths late (the piano roll stays on the grid), HUMANIZE moves velocity and timing a little, QUANTIZE puts timing back; while playing, lighting a step is silent until the playhead reaches it",
@@ -479,6 +484,7 @@ enum SelfTest {
         MIDIKeyboardSelfTest.run(check)
         TrackPlaybackSelfTest.run(check)
         PluginControlsSelfTest.run(check)
+        pluginControlsDSPRegressions(check)
         stockFactoryPresetRegressions(check)
         DeviceRouteSelfTest.run(check)
         MixerFolderSelfTest.run(check)
@@ -2963,6 +2969,9 @@ extension SelfTest {
               "R KIT: every kit plug-in is in the stock catalog once")
         check(KitInstruments.all.count == 11 && KitInstruments.all.allSatisfy { $0.kind == .instrument && $0.makeSynth != nil },
               "R KIT: the eleven kit instruments are instruments")
+        check(defs.allSatisfy { d in KitParamCatalog.byType[d.typeID]?.params.map(\.spec.id) == d.params.map(\.spec.id) }
+              && KitParamCatalog.byType.count == defs.count,
+              "R KIT: the host's controls know every kit plug-in's parameters (Engine/StockStateWriter.swift)")
         for d in KitEffects.all {
             let src = PluginSource.internalModule(typeID: d.typeID)
             check(d.kind == .audioEffect && !Rack.isSeries500(src) && Rack.zone(for: src) == .quick && Session.opensWindowOnLoad(src),

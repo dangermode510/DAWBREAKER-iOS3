@@ -1322,9 +1322,11 @@ struct FaceVoiceControls: View {
     var inside: Bool
     var voicesUnit: String
     var spacing: CGFloat
+    /// False for instruments whose sound cannot glide (GRAND): no GLIDE knob.
+    var glide: Bool
 
     init(_ prefix: String, legato: FaceLegatoLook = .latch, menus: Bool = false, knob: CGFloat = 40, volume: CGFloat = 60,
-         top: Bool = false, inside: Bool = false, voicesUnit: String = "", spacing: CGFloat = 10) {
+         top: Bool = false, inside: Bool = false, voicesUnit: String = "", spacing: CGFloat = 10, glide: Bool = true) {
         self.prefix = prefix
         self.legato = legato
         self.menus = menus
@@ -1334,6 +1336,7 @@ struct FaceVoiceControls: View {
         self.inside = inside
         self.voicesUnit = voicesUnit
         self.spacing = spacing
+        self.glide = glide
     }
 
     var body: some View {
@@ -1347,7 +1350,7 @@ struct FaceVoiceControls: View {
                 KitFaceKnob("\(prefix).voices", size: knob, label: "VOICES", top: top, inside: inside, format: .count(voicesUnit))
                 KitFaceKnob("\(prefix).bend", size: knob, label: "BEND RANGE", top: top, inside: inside, format: .count("st"))
             }
-            KitFaceKnob("\(prefix).glide", size: knob, label: "GLIDE", top: top, inside: inside)
+            if glide { KitFaceKnob("\(prefix).glide", size: knob, label: "GLIDE", top: top, inside: inside) }
             if menus || legato != .latch { FaceDivider() }
             legatoView
             FaceDivider()

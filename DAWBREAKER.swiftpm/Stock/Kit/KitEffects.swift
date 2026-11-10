@@ -89,13 +89,7 @@ enum KitEffects {
                     }
                 }
             }
-            let v = inst.playingValues
-            let ix = MirrorEQ.ix
-            let ref = inst.model.extras.numbers["reference"] ?? [], cur = inst.model.extras.numbers["current"] ?? []
-            let on = v[ix["mirror.on"]] >= 0.5
-            let curve = on ? MirrorEQ.curve(reference: ref, current: cur, amount: v[ix["mirror.amount"]], smoothing: v[ix["mirror.smooth"]],
-                                            range: v[ix["mirror.range"]], low: v[ix["mirror.lowcut"]], high: v[ix["mirror.highcut"]])
-                           : [Double](repeating: 0, count: MirrorEQ.bands)
+            let curve = MirrorEQ.curve(values: inst.playingValues, extras: inst.model.extras)
             inst.cache["curve"] = curve
             let rate = inst.sampleRate
             inst.design(curve.map { String(format: "%.3f", $0) }.joined(separator: ",") + "@\(rate)") { MirrorEQ.kernel(curve: curve, sampleRate: rate) }

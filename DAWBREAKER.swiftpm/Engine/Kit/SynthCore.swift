@@ -62,10 +62,14 @@ struct KitCommon {
         volume = ix["\(prefix).volume"]
     }
 
-    static func params(_ prefix: String, voices: Int = 16, maxVoices: Int = 32, bend: Double = 2, mono: Bool = false) -> [KitParam] {
+    /// `bends` / `glides` false: the instrument's sound ignores the pitch wheel / glide (drum kits;
+    /// a piano's strings cannot glide). The parameters stay (saved states keep their slots) but
+    /// no card, list or automation lane offers them.
+    static func params(_ prefix: String, voices: Int = 16, maxVoices: Int = 32, bend: Double = 2, mono: Bool = false,
+                       bends: Bool = true, glides: Bool = true) -> [KitParam] {
         [.count("\(prefix).voices", "VOICES", 1, maxVoices, voices),
-         .knob("\(prefix).bend", "BEND RANGE", 0, 24, bend),
-         .knob("\(prefix).glide", "GLIDE", 0, 2000, 0, .milliseconds),
+         .knob("\(prefix).bend", "BEND RANGE", 0, 24, bend, auto: bends),
+         .knob("\(prefix).glide", "GLIDE", 0, 2000, 0, .milliseconds, auto: glides),
          .toggle("\(prefix).mono", "LEGATO", on: mono),
          .knob("\(prefix).volume", "VOLUME", -40, 12, 0, .decibels)]
     }

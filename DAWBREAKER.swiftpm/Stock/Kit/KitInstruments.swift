@@ -13,8 +13,9 @@ enum KitInstruments {
 
     // MARK: Shared sections
 
-    static func voice(_ p: String) -> KitSection {
-        KitSection("VOICE", [.knob("\(p).voices"), .knob("\(p).bend"), .knob("\(p).glide"), .toggle("\(p).mono"), .big("\(p).volume")])
+    static func voice(_ p: String, glide: Bool = true) -> KitSection {
+        KitSection("VOICE", [.knob("\(p).voices"), .knob("\(p).bend")] + (glide ? [.knob("\(p).glide")] : [])
+                   + [.toggle("\(p).mono"), .big("\(p).volume")])
     }
 
     static func adsr(_ title: String, _ p: String, _ a: String, _ d: String, _ s: String, _ r: String, extra: [KitControl] = []) -> KitSection {
@@ -269,7 +270,7 @@ enum KitInstruments {
                            [KitSection("TONE", [.big("grand.tone"), .knob("grand.hammer"), .knob("grand.lid"), .knob("grand.stretch"), .knob("grand.unison")]),
                             KitSection("PLAYING", [.knob("grand.dynamics"), .knob("grand.sustain"), .knob("grand.release"), .knob("grand.noise")]),
                             KitSection("SPACE", [.knob("grand.width"), .big("grand.room")]),
-                            voice("grand")],
+                            voice("grand", glide: false)],
                            folder: .keyboards, accent: Color(red: 0.90, green: 0.76, blue: 0.45)) { GrandSynth() }
         d.face = { InstrumentFaces.grand($0) }
         return d

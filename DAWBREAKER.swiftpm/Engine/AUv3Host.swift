@@ -49,11 +49,13 @@ final class AUv3Unit {
     private let lock = RealtimeLock()
     private var renderBlock: AURenderBlock?
     private var scheduleMIDI: AUScheduleMIDIEventBlock?
+    private var scheduleParameter: AUScheduleParameterBlock?
     private var sharedReady = false
     // Audio thread's cached view.
     private var cachedReady = false
     private var cachedRender: AURenderBlock?
     private var cachedScheduleMIDI: AUScheduleMIDIEventBlock?
+    private var cachedScheduleParameter: AUScheduleParameterBlock?
 
     // Preallocated I/O for the render call.
     private let inL: SampleBuffer
@@ -149,6 +151,7 @@ final class AUv3Unit {
     private func installBlocks(_ unit: AUAudioUnit) {
         let render = unit.renderBlock
         let schedule = unit.scheduleMIDIEventBlock
+        let scheduleParameter = unit.scheduleParameterBlock
         // Pull block for effects: hands the unit the input we copied before the call.
         let inLp = inL.pointer, inRp = inR.pointer
         let pull: AURenderPullInputBlock = { [unowned self] _, _, frameCount, _, inputData in
@@ -180,6 +183,7 @@ final class AUv3Unit {
         lock.withLock {
             renderBlock = render
             scheduleMIDI = schedule
+            self.scheduleParameter = scheduleParameter
             pullInput = pull
             sharedReady = true
         }
@@ -304,6 +308,7 @@ final class AUv3Unit {
                 cachedReady = true
                 cachedRender = renderBlock
                 cachedScheduleMIDI = scheduleMIDI
+                cachedScheduleParameter = scheduleParameter
             }
             lock.unlock()
         }
@@ -322,6 +327,14 @@ final class AUv3Unit {
             let p = raw.baseAddress!.assumingMemoryBound(to: UInt8.self)
             schedule(AUEventSampleTimeImmediate + AUEventSampleTime(sampleOffset), 0, length, p)
         }
+    }
+
+    /// An automation lane's value for one parameter, at the start of the next render (the way
+    /// any DAW automates an AUv3: its own render applies it, sample-accurate, no main thread).
+    @inline(__always) func setAutomatedParameter(_ address: UInt64, _ value: Double) {
+        refreshCache()
+        guard cachedReady, value.isFinite, let schedule = cachedScheduleParameter else { return }
+        schedule(AUEventSampleTimeImmediate, 0, AUParameterAddress(address), AUValue(value))
     }
 
     /// Effect: process `block` in place. Instrument / MIDI processor: write into `block`.
@@ -390,7 +403,8 @@ final class AUv3EffectProcessor: AudioProcessor {
 
     func prepare(sampleRate: Double, maximumFrames: Int) {}   // loaded by AudioEngine.loadUnit
     func reset() { unit.audioUnit?.reset() }
-    func setParameter(_ id: ParameterID, value: Double) {}     // AUv3 parameters live in the unit's own UI
+    /// AUv3 parameters ("au.<address>") are automated through `AutomationPlan.Target.unit`.
+    func setParameter(_ id: ParameterID, value: Double) {}
 
     func process(_ block: StereoBlock) {
         unit.render(block, withInput: true)

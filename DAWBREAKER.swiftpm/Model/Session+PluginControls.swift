@@ -120,6 +120,41 @@ extension Session {
 
     // MARK: Values
 
+    /// An AUv3 control's range (Learn MIDI), nil when it is not one of the loaded plug-in's parameters.
+    func auv3ControlSpec(_ instance: UUID, _ id: ParameterID) -> ParameterSpec? {
+        guard AUv3Parameter.address(of: id) != nil else { return nil }
+        return auv3Controls(instance)?.specs.first { $0.id == id }
+    }
+
+    // MARK: Automation lanes
+
+    /// Every target the track's lanes can drive: the track's own (Model/Automation.swift) plus
+    /// the controls of plug-ins whose parameters the host reaches here (AUv3s, MS26, Red Clip,
+    /// Console E), which their lanes play back (AudioEngine's automation plan).
+    func automationTargets(_ track: Track) -> [AutomationTarget] {
+        var out = track.automationTargets
+        var have = Set(out)
+        var instances = track.midiRack.loaded.map(\.instanceID) + track.rack.loaded.map(\.instanceID)
+        if let inst = track.instrument { instances.insert(inst.instanceID, at: 0) }
+        for instance in instances {
+            for spec in pluginControlSpecs(instance) {
+                let t = AutomationTarget.parameter(instance: instance, id: spec.id)
+                if have.insert(t).inserted { out.append(t) }
+            }
+        }
+        return out
+    }
+
+    /// A lane's name: the plug-in and its control, for host-reached controls too ("au.12" → "DELAY · TIME").
+    func automationLabel(_ target: AutomationTarget, in track: Track) -> String {
+        let label = target.label(in: track)
+        guard case .parameter(let instance, let id) = target, label == id.rawValue,
+              let spec = pluginControlSpecs(instance).first(where: { $0.id == id }) else { return label }
+        let name = track.instrument?.instanceID == instance ? track.instrument?.displayName
+            : track.rack.slot(withInstance: instance)?.slot.displayName ?? track.midiRack.slot(withInstance: instance)?.slot.displayName
+        return (name.map { $0 + " · " } ?? "") + spec.label
+    }
+
     /// A plug-in control's value now, in its own units (nil: not a plug-in control here).
     func pluginControlValue(_ instance: UUID, _ id: ParameterID) -> Double? {
         if let a = AUv3Parameter.address(of: id) { return auv3Unit(instance)?.parameterValue(a) }
@@ -165,8 +200,12 @@ extension Session {
         guard !frozenRefuses(instance: instance) else { return }      // a frozen track's render holds it
         if let a = AUv3Parameter.address(of: id) {
             guard let u = auv3Unit(instance) else { return }
+            learnTouched(.parameter(instance: instance, id: id), instance: instance)
             u.setParameterValue(a, value)                  // its view and the control bar's readout follow
-            if let v = u.parameterValue(a) { controlLive(instance, id).value = v }
+            if let v = u.parameterValue(a) {
+                controlLive(instance, id).value = v
+                latch(channel, .parameter(instance: instance, id: id), v)     // LATCH writes it; the lane plays it back
+            }
             return
         }
         guard let track = project.track(channel) else { return }
@@ -197,7 +236,7 @@ extension Session {
     private func stockStateWritten(_ channel: UUID, instance: UUID, id: ParameterID, value: Double, data: Data, spec: ParameterSpec?) {
         (engine.stockInstance(for: instance) as? StockProjectState)?.projectStateChanged(data)
         if let spec, let track = project.track(channel) {
-            readout.show(title: "\(track.name) · \(AutomationTarget.parameter(instance: instance, id: id).label(in: track))", value: spec.formatted(value))
+            readout.show(title: "\(track.name) · \(automationLabel(.parameter(instance: instance, id: id), in: track))", value: spec.formatted(value))
         }
         latch(channel, .parameter(instance: instance, id: id), value)
     }
