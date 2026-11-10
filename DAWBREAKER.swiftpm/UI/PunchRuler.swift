@@ -6,7 +6,8 @@ import SwiftUI
 // While Label Punch is on, a second ruler opens right under the bar ruler (its own row: the
 // Tracks area's ruler column grows by `PunchRulerView.height`, the track headers get a matching
 // row, nothing is drawn over the cycle or the bar numbers). It uses the same beat ↔ x map as the
-// bar ruler, the grid and the regions (Model/Timeline.swift), so its bar lines sit on theirs.
+// bar ruler, the grid and the regions (Model/Timeline.swift). The row is the cycle row's twin:
+// the same height, the same plain rail and the same band (LocatorBandLayer), only red.
 //
 //   Band       the punch range is the cycle band in red: the same band, grips and press
 //              (Model/CycleRuler.swift › LocatorPress). Drag the band to move both locators
@@ -17,12 +18,12 @@ import SwiftUI
 //              trackpad scroll or two fingers never move it. A tap changes nothing.
 //   Lines      while the band is dragged, red locator lines run down through the lanes where
 //              it will land (the cycle's are amber).
-//   Run-up     the stretch played before punch in, shaded: with Cycle on, from the cycle start
+//   Run-up     the stretch played before punch in, a faint grey strip: with Cycle on, from the cycle start
 //              (the wider loop gives the run-up on every lap); with Cycle off, the Run-Up
 //              setting (1, 2, 4 or 8 bars; From Playhead shades nothing).
 //   Live       while a take runs, the band shows where it is: dim in the run-up, bright while
 //              recording, faded once released (playback carries on). Only the band reads the
-//              song position, so the ruler's bar lines never redraw per frame.
+//              song position.
 
 struct PunchRulerView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -40,47 +41,31 @@ struct PunchRulerView: View {
     /// The trackpad / mouse pointer is over one of the band's ends (resize pointer, grips lit).
     @State private var hoverEnd = false
 
-    /// The punch ruler's row height.
-    static let height: CGFloat = 30
-    /// The band's inset from the row's top and bottom (the cycle band's: 2 pt each side).
-    static let bandInset: CGFloat = 2
+    /// The punch ruler's row height: the cycle row's, so the band is the cycle band's size.
+    static var height: CGFloat { RulerView.cycleRowHeight }
     /// How far from an end a press still grabs it (the cycle's reach).
     static let grabSlop: CGFloat = CGFloat(CycleRange.grabSlop)
 
     // Only the band, its run-up and the header watch the drag box: a drag step never rebuilds
-    // this row's bar lines (or anything in the lanes).
+    // the row (or anything in the lanes).
     var body: some View {
         let h = PunchRulerView.height
         let px0 = map.x(transport.punchInBeats)
         let px1 = map.x(transport.punchOutBeats)
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Hardware.rail)
-            Rectangle().fill(Hardware.ledRed.opacity(0.05))
-            // Bar lines, on the same x as the grid's and the bar ruler's.
-            Canvas { context, size in
-                let barStep = beatsPerBar * Double(RulerBars.step(pointsPerBar: map.pointsPerBeat * beatsPerBar))
-                var bars = Path()
-                for b in map.lines(step: barStep, width: size.width) {
-                    bars.addRect(CGRect(x: map.x(b) - 0.5, y: 0, width: 1, height: size.height))
-                }
-                context.fill(bars, with: .color(Hardware.textSecondary.opacity(0.22)))
-                // The divider from the bar ruler above.
-                context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: 1)), with: .color(Color.black.opacity(0.35)))
-            }
-            .frame(width: width, height: h)
-            .allowsHitTesting(false)
             PunchRunUpLayer(drag: session.loopDrag, map: map, width: width, height: h,
                             beatsPerBar: beatsPerBar, transport: transport)
                 .allowsHitTesting(false)
             // The band: the cycle's band in red, its shade following the take.
             TransportReader(clock.position) { t in
-                PunchBand(drag: session.loopDrag, map: map, width: width, height: h - PunchRulerView.bandInset * 2,
+                PunchBand(drag: session.loopDrag, map: map, width: width, height: LocatorBandLayer.bandHeight(row: h),
                           transport: transport, lit: press?.moved == true || hoverEnd,
                           phase: PunchPhase.of(recording: t.recording, playing: t.playing, position: t.positionBeats,
                                                punchIn: transport.punchInBeats, punchOut: transport.punchOutBeats))
                     .equatable()
             }
-            .offset(y: PunchRulerView.bandInset)
+            .offset(y: LocatorBandLayer.inset)
             .allowsHitTesting(false)
         }
         .frame(width: width, height: h, alignment: .topLeading)
@@ -112,7 +97,7 @@ struct PunchRulerView: View {
     /// The band's opacity for the take's phase.
     static func bandOpacity(_ phase: PunchPhase) -> Double {
         switch phase {
-        case .idle: return 0.85
+        case .idle: return 1
         case .runUp: return 0.6
         case .punching: return 1
         case .released: return 0.35
@@ -181,7 +166,7 @@ struct PunchBand: View, Equatable {
     }
 }
 
-/// The run-up shading before punch in (and its caption where it has room). Watches the drag box
+/// The run-up before punch in: a faint grey strip, no caption. Watches the drag box
 /// so it follows the cycle start and punch in while either is dragged.
 struct PunchRunUpLayer: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -193,28 +178,14 @@ struct PunchRunUpLayer: View {
     let transport: TransportState
 
     var body: some View {
-        let live: TransportState = drag.applied(to: transport)
-        let h: CGFloat = height
-        let runUp = zone(live)
         ZStack(alignment: .topLeading) {
-            if let r = runUp {
-                let rx0 = map.x(r.from), rx1 = map.x(r.to)
-                RulerBand(x0: rx0, x1: rx1, width: width, minWidth: 0, grip: 0, gripShade: 0, corner: 2,
-                          height: h - 14, fill: Hardware.textSecondary.opacity(0.16))
-                    .offset(y: 7)
-                // Its caption only where it has room (left of the punch band).
-                let room: CGFloat = map.x(drag.shownPunch(transport).start) - max(rx0, 0) - 8
-                if room >= 52 {
-                    Text(live.loopEnabled ? "RUN-UP (CYCLE)" : "RUN-UP")
-                        .font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
-                        .lineLimit(1).fixedSize()
-                        .frame(width: room, height: h, alignment: .center)
-                        .clipped()
-                        .offset(x: max(rx0, 0) + 4)
-                }
+            if let r = zone(drag.applied(to: transport)) {
+                RulerBand(x0: map.x(r.from), x1: map.x(r.to), width: width, minWidth: 0, grip: 0, gripShade: 0, corner: 2,
+                          height: height - 8, fill: Hardware.textSecondary.opacity(0.12))
+                    .offset(y: 4)
             }
         }
-        .frame(width: width, height: h, alignment: .topLeading)
+        .frame(width: width, height: height, alignment: .topLeading)
     }
 
     /// The run-up stretch to shade (From Playhead with Cycle off has no fixed run-up: nil).
@@ -251,7 +222,7 @@ struct PunchRulerHeader: View {
                     Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
                 }
                 .foregroundStyle(Hardware.textSecondary)
-                .frame(height: PunchRulerView.height - 6)
+                .frame(height: PunchRulerView.height)
                 .contentShape(Rectangle())
             }
             .accessibilityLabel("Label Punch options")

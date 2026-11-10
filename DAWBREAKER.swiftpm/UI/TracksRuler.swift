@@ -109,10 +109,10 @@ struct RulerView: View {
             // locator, an empty stretch to draw a new one; a tap turns Cycle on or off
             // (Model/CycleRuler.swift). One gesture for the whole ruler (below), none on the band.
             // Its own small view watching the drag box: a drag step redraws the band alone.
-            LocatorBandLayer(drag: session.loopDrag, which: .cycle, map: map, width: width, height: cycleH - 4,
+            LocatorBandLayer(drag: session.loopDrag, which: .cycle, map: map, width: width, height: LocatorBandLayer.bandHeight(row: cycleH),
                              transport: loop, lit: (press?.inCycleRow == true && press?.loc.moved == true) || hoverEnd,
                              fill: Hardware.capAmber, offFill: Hardware.capAmber.opacity(0.28))
-                .offset(y: 2)
+                .offset(y: LocatorBandLayer.inset)
                 .allowsHitTesting(false)
         }
         // Exactly the lanes' width, drawn from the left edge. Without the fixed width a cycle or
@@ -251,6 +251,10 @@ struct LocatorBandLayer: View {
     let fill: Color
     /// The cycle's colour while Cycle is off (nil: always `fill`).
     var offFill: Color? = nil
+
+    /// The band's inset from its row's top and bottom (cycle row and punch row alike).
+    static let inset: CGFloat = 2
+    static func bandHeight(row: CGFloat) -> CGFloat { row - inset * 2 }
 
     /// How a released band settles onto the snap.
     static let settle = Animation.easeOut(duration: 0.12)

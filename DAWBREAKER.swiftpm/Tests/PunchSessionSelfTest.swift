@@ -29,8 +29,8 @@ import Foundation
         check(tr.punchInBeats == PunchRange.defaultIn && tr.punchOutBeats == PunchRange.defaultOut, "R PUNCH: the locators must start at bar 2 – bar 4")
         check(RulerView.height(punch: true) == RulerView.baseHeight + PunchRulerView.height && RulerView.height(punch: false) == RulerView.baseHeight,
               "R PUNCH: the ruler column must grow by the punch ruler (its own row under the bar ruler, nothing drawn over the cycle or bar numbers)")
-        check(PunchRulerView.grabSlop == CGFloat(CycleRange.grabSlop) && PunchRulerView.bandInset * 2 < PunchRulerView.height,
-              "R PUNCH: the punch band must take presses as far from its ends as the cycle band does and fit inside its row")
+        check(PunchRulerView.grabSlop == CGFloat(CycleRange.grabSlop) && PunchRulerView.height == RulerView.cycleRowHeight,
+              "R PUNCH: the punch band must take presses as far from its ends as the cycle band does and its row must be the cycle row's height (the same band)")
         s.undo()
         check(!s.punchOn, "R PUNCH: undo must turn Label Punch back off")
         s.togglePunch()
