@@ -41,6 +41,13 @@ import Foundation
             check(back.instrument != nil, "R AUDIO TRACK: a software instrument track keeps its instrument")
         }
 
+        // The I key (Input Monitoring) on every audio track's header, before R, like Logic's.
+        check(Session.defaultHeaderButtons.contains(.input), "R AUDIO TRACK: track headers show the I key by default")
+        let oldList = [Session.HeaderButton.mute.rawValue, Session.HeaderButton.record.rawValue]
+        check(FreezeHeaderDefault.migrate(saved: oldList, migrated: false, freeze: Session.HeaderButton.input.rawValue).names?.contains(Session.HeaderButton.input.rawValue) == true
+              && FreezeHeaderDefault.migrate(saved: oldList, migrated: true, freeze: Session.HeaderButton.input.rawValue).names == oldList,
+              "R AUDIO TRACK: a header list saved before the I key was a default gets it once; hidden again later, it stays hidden")
+
         // The Input.
         s.setAudioInput(vox, .left)
         check(track(vox)?.audioInput == .left, "R AUDIO TRACK: Input 1 is set on the track")

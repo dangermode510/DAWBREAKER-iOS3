@@ -82,21 +82,22 @@ extension Session {
 
     static func loadHeaderButtons() -> Set<HeaderButton> {
         let d = UserDefaults.standard
-        // A list saved before Freeze was a default gets ❄ once (FreezeHeaderDefault).
-        let m = FreezeHeaderDefault.migrate(saved: d.stringArray(forKey: headerKey), migrated: d.bool(forKey: FreezeHeaderDefault.migratedKey),
-                                            freeze: HeaderButton.freeze.rawValue)
-        if m.mark {
-            d.set(true, forKey: FreezeHeaderDefault.migratedKey)
-            if let names = m.names { d.set(names, forKey: headerKey) }
+        // A list saved before a key was a default gets it once (FreezeHeaderDefault.migrate):
+        // ❄ Freeze, the power light (Track On/Off, Model/TrackPower.swift) and the I key (Input
+        // Monitoring, on every audio track like Logic's). After that a list without it stays so.
+        var names = d.stringArray(forKey: headerKey)
+        let once: [(key: String, button: HeaderButton)] = [(FreezeHeaderDefault.migratedKey, .freeze),
+                                                           (PowerHeaderDefault.migratedKey, .power),
+                                                           (InputHeaderDefault.migratedKey, .input)]
+        for step in once {
+            let m = FreezeHeaderDefault.migrate(saved: names, migrated: d.bool(forKey: step.key), freeze: step.button.rawValue)
+            names = m.names
+            if m.mark {
+                d.set(true, forKey: step.key)
+                if let names { d.set(names, forKey: headerKey) }
+            }
         }
-        // The same once for the power light (Track On/Off, Model/TrackPower.swift).
-        let pm = FreezeHeaderDefault.migrate(saved: m.names, migrated: d.bool(forKey: PowerHeaderDefault.migratedKey),
-                                             freeze: HeaderButton.power.rawValue)
-        if pm.mark {
-            d.set(true, forKey: PowerHeaderDefault.migratedKey)
-            if let names = pm.names { d.set(names, forKey: headerKey) }
-        }
-        guard let raw = pm.names else { return defaultHeaderButtons }
+        guard let raw = names else { return defaultHeaderButtons }
         return Set(raw.compactMap(HeaderButton.init(rawValue:)))
     }
 

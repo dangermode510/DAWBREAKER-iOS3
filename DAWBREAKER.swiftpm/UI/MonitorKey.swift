@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - The I key (input monitoring), on track headers and mixer strips in both themes
 //
-// Lit amber = I is ON (monitoring whether armed or not). A softer amber = AUTO and armed
+// Lit yellow = I is ON (monitoring whether armed or not), like Logic's; a softer yellow = AUTO and armed
 // (monitoring because the track is record-enabled). Grey with an outline = it wants to monitor
 // but feedback protection is holding it (the iPad speaker, or a howl: a tap then lets it back).
 // Unlit = not monitoring. Tap: ON ↔ AUTO. Rules in Model/InputMonitoring.swift.
@@ -13,8 +13,8 @@ enum MonitorKeyLook {
 
     static func color(_ s: InputMonitoring.KeyState) -> Color {
         switch s {
-        case .on, .off: return Analog.vocalAmber
-        case .auto: return Analog.vocalAmber.opacity(0.55)
+        case .on, .off: return Hardware.ledYellow
+        case .auto: return Hardware.ledYellow.opacity(0.55)
         case .held: return Color(white: 0.45)
         }
     }

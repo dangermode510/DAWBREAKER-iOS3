@@ -58,3 +58,8 @@ extension Project {
 enum PowerHeaderDefault {
     static let migratedKey = "trackheader.power.default"
 }
+
+/// The I key (Input Monitoring) added once to a header list saved before it was a default.
+enum InputHeaderDefault {
+    static let migratedKey = "trackheader.input.default"
+}
