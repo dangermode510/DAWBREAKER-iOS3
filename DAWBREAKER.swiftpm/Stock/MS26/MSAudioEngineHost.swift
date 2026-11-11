@@ -203,6 +203,7 @@ final class AudioEngineHost: ObservableObject {
     private var lastNoteTriggeredStart: TimeInterval = 0
     private var performanceTimer: Timer?
     private var previousProcessCPUTime = 0.0
+    private var previousRenderNanos: UInt64 = 0
     private var previousCPUWallTime = 0.0
 
     // MARK: - Start up
@@ -473,6 +474,7 @@ final class AudioEngineHost: ObservableObject {
 
     private func startPerformanceMonitor() {
         previousProcessCPUTime = Self.processCPUTime()
+        previousRenderNanos = plugin.renderNanos.pointee
         previousCPUWallTime = ProcessInfo.processInfo.systemUptime
         memoryMegabytes = Self.processMemoryMegabytes()
         performanceTimer?.invalidate()
@@ -486,17 +488,30 @@ final class AudioEngineHost: ObservableObject {
 
     private func sampleSystemPerformance() {
         let now = ProcessInfo.processInfo.systemUptime
-        let cpu = Self.processCPUTime()
         let wallDelta = max(0.001, now - previousCPUWallTime)
-        let cpuDelta = max(0.0, cpu - previousProcessCPUTime)
-        let newCPU = min(999.0, (cpuDelta / wallDelta) * 100.0)
-        // Only publish when the shown whole number changes, so nothing redraws for nothing.
-        if Int(newCPU.rounded()) != Int(cpuPercent.rounded()) { cpuPercent = newCPU }
+        // Built into a host the process is the whole host, so the plug-in shows only its own
+        // audio work (time in renderForHost, % of one core). The standalone app shows its process.
+        let newCPU: Double
+        if isPlugin {
+            let nanos = plugin.renderNanos.pointee
+            newCPU = Double(nanos &- previousRenderNanos) / 1e9 / wallDelta * 100
+            previousRenderNanos = nanos
+        } else {
+            let cpu = Self.processCPUTime()
+            newCPU = min(999.0, max(0.0, cpu - previousProcessCPUTime) / wallDelta * 100.0)
+            previousProcessCPUTime = cpu
+        }
+        // Only publish when the shown figure changes, so nothing redraws for nothing.
+        if Self.cpuText(newCPU) != Self.cpuText(cpuPercent) { cpuPercent = newCPU }
         if !cpuSampled { cpuSampled = true }
         let newMemory = Self.processMemoryMegabytes()
         if Int(newMemory.rounded()) != Int(memoryMegabytes.rounded()) { memoryMegabytes = newMemory }
         previousCPUWallTime = now
-        previousProcessCPUTime = cpu
+    }
+
+    /// The CPU readout's text: two decimals under 1 % (a plug-in's own share is that small).
+    static func cpuText(_ percent: Double) -> String {
+        percent < 1 ? String(format: "%.2f%%", percent) : "\(Int(percent.rounded()))%"
     }
 
     private static func processCPUTime() -> Double {
@@ -1392,12 +1407,8 @@ final class AudioEngineHost: ObservableObject {
                 if frame < fade { g *= Double(fade - frame) / fadeD }
                 else if frame < fade * 2 { g *= Double(frame - fade) / fadeD }
             }
-            var l = mixLeft[frame] * g
-            var r = mixRight[frame] * g
-            l = l < -1.0 ? -1.0 : (l > 1.0 ? 1.0 : l)
-            r = r < -1.0 ? -1.0 : (r > 1.0 ? 1.0 : r)
-            let fl = Float(l)
-            let fr = Float(r)
+            let fl = Float(Self.softKnee(mixLeft[frame] * g))
+            let fr = Float(Self.softKnee(mixRight[frame] * g))
             primary[frame] = fl
             secondary?[frame] = fr
             if fl > peakL { peakL = fl } else if -fl > peakL { peakL = -fl }
@@ -1409,6 +1420,18 @@ final class AudioEngineHost: ObservableObject {
         // OUTPUT meter shows what actually leaves the instrument (after the monitor level).
         let meterScale: Float = hosting == .plugin ? 1 : monitor
         meter.write(left: peakL * meterScale, right: peakR * meterScale)
+    }
+
+    /// The output's ceiling: unchanged up to 0.9, then rounded off toward 1 (never past it), so
+    /// a hard-played patch at OUTPUT 10 never clips with a hard edge.
+    @inline(__always)
+    static func softKnee(_ x: Double) -> Double {
+        let size = x < 0 ? -x : x
+        guard size > 0.9 else { return x }
+        let over = (size - 0.9) * 10
+        let e = exp(-2 * over)
+        let rounded = 0.9 + 0.1 * (1 - e) / (1 + e)
+        return x < 0 ? -rounded : rounded
     }
 
     private static func clear(_ outputData: UnsafeMutablePointer<AudioBufferList>, _ frameCount: AVAudioFrameCount) {
@@ -1668,6 +1691,8 @@ final class AudioEngineHost: ObservableObject {
                        sampleTime: Double, events: UnsafePointer<AURenderEvent>?) -> AUAudioUnitStatus {
         let buffers = UnsafeMutableAudioBufferListPointer(output)
         guard frameCount > 0, let firstData = buffers.first?.mData else { return noErr }
+        let started = DispatchTime.now().uptimeNanoseconds
+        defer { plugin.renderNanos.pointee &+= DispatchTime.now().uptimeNanoseconds &- started }
         let left = firstData.assumingMemoryBound(to: Float.self)
         let right: UnsafeMutablePointer<Float>? = buffers.count > 1 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
         let scratch = plugin
@@ -1958,6 +1983,8 @@ final class MS26PluginScratch {
     var sampleRate = 48_000.0
     var musicalContext: AUHostMusicalContextBlock?
     var transportState: AUHostTransportStateBlock?
+    /// Nanoseconds the audio thread spent in `renderForHost` (written there, read by the CPU readout).
+    let renderNanos = UnsafeMutablePointer<UInt64>.allocate(capacity: 1)
 
     init(parameterCount: Int) {
         pending.initialize(repeating: 0, count: Self.messageCapacity)
@@ -1973,6 +2000,7 @@ final class MS26PluginScratch {
         stepB.initialize(repeating: 0, count: 12)
         stepC.initialize(repeating: 0, count: 12)
         gates.initialize(repeating: true, count: 12)
+        renderNanos.initialize(to: 0)
     }
 
     func deallocate() {
@@ -1986,5 +2014,6 @@ final class MS26PluginScratch {
         stepB.deallocate()
         stepC.deallocate()
         gates.deallocate()
+        renderNanos.deallocate()
     }
 }

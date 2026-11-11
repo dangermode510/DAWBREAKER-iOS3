@@ -11,7 +11,7 @@ import UIKit
 // way a real panel's would under a ceiling light. Leaning the screen back (the Magic Keyboard
 // hinge, or closing it flat) lays the cords down on the panel and pulls their shadows in;
 // standing it up lets them hang and throws the shadows long. Move or bump the iPad and the
-// cords wiggle, lagging behind like real weighted cords. Settings > Motion turns it off.
+// cords wiggle, lagging behind like real weighted cords. Off by default; Settings > Motion turns it on.
 //
 // Speed and battery: one motion reader for the whole app (and one for the plug-in), 30 times
 // a second (15 in Low Power Mode), only while a faceplate is on screen and the app or the
@@ -37,11 +37,12 @@ struct MS26TiltState: Equatable {
 
 final class MS26Tilt {
     static let shared = MS26Tilt()
-    static let storageKey = "MS26.TiltMotion.v1"
+    /// v2: off by default (v1 was on by default), so every iPad starts with tilt off.
+    static let storageKey = "MS26.TiltMotion.v2"
 
-    /// The setting (on unless turned off in Settings). Reduce Motion also turns it off.
+    /// The setting (off unless turned on in Settings). Reduce Motion also turns it off.
     static var isEnabled: Bool {
-        (UserDefaults.standard.object(forKey: storageKey) as? Bool ?? true) && !UIAccessibility.isReduceMotionEnabled
+        (UserDefaults.standard.object(forKey: storageKey) as? Bool ?? false) && !UIAccessibility.isReduceMotionEnabled
     }
 
     /// The latest smoothed state; `changes` sends it whenever it moves enough to see.

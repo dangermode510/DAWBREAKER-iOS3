@@ -538,7 +538,7 @@ private struct CPUReadout: View {
         ZStack(alignment: .leading) {
             RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.025, green: 0.023, blue: 0.020).opacity(0.98))
             VStack(alignment: .leading, spacing: 5) {
-                Text("CPU \(Int(engine.cpuPercent.rounded()))%")
+                Text("CPU " + AudioEngineHost.cpuText(engine.cpuPercent))
                     .font(.system(size: 12 * MS26TextSize.scale(textSize), weight: .black, design: .monospaced))
                     .foregroundStyle(MS26Palette.cream)
                     .lineLimit(1)

@@ -160,6 +160,12 @@ enum MS26SelfTest {
         expect(AudioEngineHost.initValues()[MS26ParamID.extLevel.rawValue] == 0, "INIT has EXT IN up (it would feed back)")
         expect(AudioEngineHost.initValues()[MS26ParamID.masterVolume.rawValue] == 1 && MS26MIDILearn.output.defaultValue == 1,
                "INIT / a new MS26 doesn't start with OUTPUT at 10")
+        expect(factory.allSatisfy { $0.values[MS26ParamID.masterVolume.rawValue] == 1 },
+               "a factory patch doesn't have OUTPUT at 10")
+        expect(AudioEngineHost.softKnee(0.5) == 0.5 && AudioEngineHost.softKnee(0.9) == 0.9
+               && AudioEngineHost.softKnee(1.1) > 0.95 && AudioEngineHost.softKnee(1.1) < 1
+               && AudioEngineHost.softKnee(-4) > -1 && AudioEngineHost.softKnee(1.0) < AudioEngineHost.softKnee(1.05),
+               "the output ceiling doesn't round peaks off under 1")
         // 0.8.2: PW on every wave. INIT has it; an older preset gets it only where it changes
         // nothing (a saw with PW off-centre, PWM, or a cord in PWM A keeps the old rule).
         expect(AudioEngineHost.initValues()[MS26ParamID.pwShapesAllWaves.rawValue] == 1, "INIT doesn't have PW on every wave")

@@ -49,7 +49,7 @@ struct MS26SettingsPanel: View {
     @AppStorage(MS26Faceplate.storageKey) private var faceplate = MS26Faceplate.original
     @AppStorage(MS26TextSize.storageKey) private var textSize = MS26TextSize.standard
     @AppStorage(MS26Help.secondsKey) private var helpSeconds = MS26Help.defaultSeconds
-    @AppStorage(MS26Tilt.storageKey) private var tiltEnabled = true
+    @AppStorage(MS26Tilt.storageKey) private var tiltEnabled = false
     @AccessibilityFocusState private var titleFocused: Bool
     /// The panel's own reading text follows the iPad's Dynamic Type (not Settings > Text size,
     /// which is for the faceplate).
@@ -363,13 +363,13 @@ struct MS26SettingsPanel: View {
 
     private var performanceSection: some View {
         MS26SettingsSection(title: "PERFORMANCE", skin: skin) {
-            // The engine's own readouts: MS26's process (in a host, the plug-in's own process,
-            // not the host's). "—" until there is a reading.
-            metric("CPU", engine.cpuSampled ? "\(Int(engine.cpuPercent.rounded()))%" : "—")
+            // The engine's own readouts: the standalone app's process; built into a host, MS26's
+            // own audio work (% of one core). "—" until there is a reading.
+            metric("CPU", engine.cpuSampled ? AudioEngineHost.cpuText(engine.cpuPercent) : "—")
             metric("MEMORY", engine.memoryMegabytes > 0 ? "\(Int(engine.memoryMegabytes.rounded())) MB" : "—")
 
             if engine.isPlugin {
-                reading("MS26's own CPU and memory. The host sets the buffer (and so the latency).")
+                reading("CPU is MS26's own sound work, as a share of one core. MEMORY is the whole app's. The host sets the buffer (and so the latency).")
             } else {
                 metric("ACTUAL I/O BUFFER",
                        "\(engine.actualBufferFrames) frames · \(String(format: "%.1f", engine.actualBufferMilliseconds)) ms")

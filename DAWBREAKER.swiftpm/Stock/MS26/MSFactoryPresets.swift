@@ -80,7 +80,6 @@ struct MS26FactorySound {
     var pitchEnv: Float = 0
     var glide: Float = 0
 
-    var volume: Float = 0.72
     var sequence: MS26SequencerSnapshot?
     /// Made for 0.8.2's PW, which shapes every wave (saw and wavetables too). The TRAP and R&B
     /// banks are; the ANALOG and WEST COAST recipes keep exactly the sound they were made with.
@@ -111,7 +110,7 @@ struct MS26FactorySound {
         set(.lfoRate, lfoRate); set(.lfoWave, lfoShape); set(.lfoFade, lfoFade); set(.lfoRetrig, lfoRetrig)
         set(.fmMG, vibrato); set(.fmEG, pitchEnv)
         set(.portamento, glide)
-        set(.masterVolume, volume)
+        set(.masterVolume, 1)          // every factory patch plays with OUTPUT at 10
         set(.mgShape, 0.5)
         set(.espLow, 50); set(.espHigh, 5000); set(.espThreshold, 0.15)
         set(.espAttack, 0.006); set(.espRelease, 0.18)
@@ -350,7 +349,6 @@ enum MS26FactoryBank {
         s.octaveA = -1; s.octaveB = -1; s.levelB = 0.4
         s.cutoff = 600; s.resonance = 0.25; s.envAmount = 0.45; s.keyTrack = 0.2
         s.amp = Env(0.002, 0.4, 0.85, 0.12); s.mod = Env(0.002, 0.28, 0.1, 0.15)
-        s.volume = 0.8
         return s
     }
     static var leadBase: MS26FactorySound {
@@ -358,14 +356,12 @@ enum MS26FactoryBank {
         s.cutoff = 3200; s.resonance = 0.3; s.envAmount = 0.35; s.keyTrack = 0.5
         s.amp = Env(0.006, 0.5, 0.85, 0.22); s.mod = Env(0.01, 0.6, 0.4, 0.3)
         s.vibrato = 0.008; s.lfoRate = 5.5; s.lfoFade = 0.5; s.glide = 0.05
-        s.volume = 0.66
         return s
     }
     static var pluckBase: MS26FactorySound {
         var s = MS26FactorySound()
         s.cutoff = 900; s.resonance = 0.3; s.envAmount = 0.6; s.keyTrack = 0.5
         s.amp = Env(0.001, 0.35, 0.0, 0.25); s.mod = Env(0.001, 0.15, 0.0, 0.15)
-        s.volume = 0.74
         return s
     }
     static var keysBase: MS26FactorySound {
@@ -373,7 +369,6 @@ enum MS26FactoryBank {
         s.waveA = tri; s.waveB = tri; s.octaveB = 1; s.levelB = 0.3; s.tuneB = 0.03
         s.cutoff = 2400; s.resonance = 0.12; s.envAmount = 0.3; s.keyTrack = 0.6
         s.amp = Env(0.004, 1.2, 0.45, 0.6); s.mod = Env(0.003, 0.8, 0.2, 0.5)
-        s.volume = 0.7
         return s
     }
     static var padBase: MS26FactorySound {
@@ -382,7 +377,6 @@ enum MS26FactoryBank {
         s.cutoff = 1800; s.resonance = 0.18; s.envAmount = 0.25; s.keyTrack = 0.3
         s.amp = Env(0.9, 1.5, 0.85, 2.5); s.mod = Env(1.2, 2.0, 0.5, 2.5)
         s.lfoRate = 0.4; s.lfoShape = sine
-        s.volume = 0.6
         return s
     }
     static var brassBase: MS26FactorySound {
@@ -391,7 +385,6 @@ enum MS26FactoryBank {
         s.cutoff = 1200; s.resonance = 0.15; s.envAmount = 0.5; s.keyTrack = 0.4
         s.amp = Env(0.05, 0.6, 0.8, 0.25); s.mod = Env(0.07, 0.5, 0.35, 0.3)
         s.vibrato = 0.005; s.lfoRate = 5; s.lfoFade = 0.8
-        s.volume = 0.64
         return s
     }
     static var motionBase: MS26FactorySound {
@@ -399,7 +392,6 @@ enum MS26FactoryBank {
         s.cutoff = 1400; s.resonance = 0.45; s.envAmount = 0.5
         s.amp = Env(0.002, 0.3, 0.6, 0.15); s.mod = Env(0.002, 0.18, 0.1, 0.12)
         s.lfoRate = 3
-        s.volume = 0.7
         return s
     }
     static var droneBase: MS26FactorySound {
@@ -408,7 +400,6 @@ enum MS26FactoryBank {
         s.cutoff = 900; s.resonance = 0.35; s.envAmount = 0.2
         s.amp = Env(1.5, 2, 1, 4); s.mod = Env(2.5, 3, 0.6, 4)
         s.lfoRate = 0.2; s.lfoShape = sine
-        s.volume = 0.6
         return s
     }
     static var percBase: MS26FactorySound {
@@ -416,7 +407,6 @@ enum MS26FactoryBank {
         s.levelB = 0
         s.cutoff = 1200; s.resonance = 0.2; s.envAmount = 0.6
         s.amp = Env(0.001, 0.18, 0.0, 0.12); s.mod = Env(0.001, 0.06, 0.0, 0.06)
-        s.volume = 0.8
         return s
     }
     static var fxBase: MS26FactorySound {
@@ -424,7 +414,6 @@ enum MS26FactoryBank {
         s.cutoff = 2500; s.resonance = 0.6; s.envAmount = 0.5
         s.amp = Env(0.01, 1.5, 0.7, 1.5); s.mod = Env(0.5, 2, 0.3, 2)
         s.lfoRate = 7
-        s.volume = 0.62
         return s
     }
     static var subBase: MS26FactorySound {
@@ -432,7 +421,6 @@ enum MS26FactoryBank {
         s.waveA = tri; s.octaveA = -2; s.octaveB = -1; s.levelB = 0.2; s.tuneB = 0.04
         s.cutoff = 320; s.resonance = 0.1; s.envAmount = 0.2; s.keyTrack = 0.1
         s.amp = Env(0.003, 0.6, 0.9, 0.18); s.mod = Env(0.003, 0.3, 0.2, 0.2)
-        s.volume = 0.85
         return s
     }
     static var glideBase: MS26FactorySound {
@@ -441,7 +429,6 @@ enum MS26FactoryBank {
         s.cutoff = 2800; s.resonance = 0.25; s.envAmount = 0.3; s.keyTrack = 0.4
         s.amp = Env(0.01, 0.6, 0.9, 0.3); s.mod = Env(0.02, 0.6, 0.5, 0.3)
         s.glide = 0.2; s.vibrato = 0.01; s.lfoRate = 5.2; s.lfoFade = 0.6; s.lfoShape = sine
-        s.volume = 0.64
         return s
     }
     static var whistleBase: MS26FactorySound {
@@ -450,7 +437,6 @@ enum MS26FactoryBank {
         s.cutoff = 9000; s.resonance = 0.05; s.envAmount = 0.05; s.keyTrack = 0.5
         s.amp = Env(0.02, 0.5, 1, 0.25); s.mod = Env(0.02, 0.5, 0.5, 0.3)
         s.glide = 0.12; s.vibrato = 0.012; s.lfoRate = 5.6; s.lfoFade = 0.5; s.lfoShape = sine
-        s.volume = 0.6
         return s
     }
     static var bellBase: MS26FactorySound {
@@ -458,7 +444,6 @@ enum MS26FactoryBank {
         s.waveA = arc; s.waveB = tri; s.octaveA = 1; s.octaveB = 2; s.tuneB = 0; s.ring = 0.3; s.levelB = 0.35
         s.cutoff = 7000; s.resonance = 0.1; s.envAmount = 0.2; s.keyTrack = 0.6
         s.amp = Env(0.001, 2.5, 0.0, 2.0); s.mod = Env(0.001, 1.2, 0.0, 1.0); s.ampHold = 30
-        s.volume = 0.6
         return s
     }
     static var chordBase: MS26FactorySound {
@@ -466,7 +451,6 @@ enum MS26FactoryBank {
         s.waveA = saw; s.waveB = saw; s.tuneB = 7; s.levelB = 0.65
         s.cutoff = 2200; s.resonance = 0.2; s.envAmount = 0.4; s.keyTrack = 0.4
         s.amp = Env(0.005, 0.7, 0.5, 0.4); s.mod = Env(0.003, 0.4, 0.2, 0.3)
-        s.volume = 0.62
         return s
     }
     static var funkBase: MS26FactorySound {
@@ -475,7 +459,6 @@ enum MS26FactoryBank {
         s.cutoff = 500; s.resonance = 0.55; s.envAmount = 0.6; s.keyTrack = 0.3
         s.amp = Env(0.002, 0.3, 0.7, 0.1); s.mod = Env(0.002, 0.16, 0.05, 0.1)
         s.glide = 0.03
-        s.volume = 0.76
         return s
     }
 
@@ -1266,7 +1249,6 @@ enum MS26FactoryBank {
         s.cutoff = 260; s.resonance = 0.05; s.envAmount = 0.15; s.keyTrack = 0.15; s.drive = 0.3
         s.amp = Env(0.001, 1.8, 0.0, 0.35); s.mod = Env(0.001, 0.07, 0.0, 0.05)
         s.pitchEnv = 0.04; s.glide = 0.08
-        s.volume = 0.86
         return modern(s)
     }
     static var trapLeadBase: MS26FactorySound {
@@ -1276,7 +1258,6 @@ enum MS26FactoryBank {
         s.cutoff = 2600; s.resonance = 0.22; s.envAmount = 0.3; s.keyTrack = 0.5
         s.amp = Env(0.004, 0.6, 0.85, 0.28); s.mod = Env(0.01, 0.5, 0.4, 0.3)
         s.lfoRate = 4.8; s.lfoShape = triangle; s.vibrato = 0.006; s.lfoFade = 0.4; s.glide = 0.06
-        s.volume = 0.64
         return modern(s)
     }
     static var trapBellBase: MS26FactorySound {
@@ -1285,7 +1266,6 @@ enum MS26FactoryBank {
         s.pwA = 0.5; s.pwmA = 0.45; s.pwmSourceA = 2
         s.cutoff = 6500; s.resonance = 0.1; s.envAmount = 0.2; s.keyTrack = 0.6
         s.amp = Env(0.001, 2.2, 0.0, 1.8); s.mod = Env(0.001, 0.5, 0.0, 0.6)
-        s.volume = 0.6
         return modern(s)
     }
     static var trapPadBase: MS26FactorySound {
@@ -1295,7 +1275,6 @@ enum MS26FactoryBank {
         s.cutoff = 1100; s.resonance = 0.18; s.envAmount = 0.2; s.keyTrack = 0.3
         s.amp = Env(1.2, 1.5, 0.85, 2.8); s.mod = Env(1.5, 2.0, 0.5, 2.5)
         s.lfoRate = 0.25; s.lfoShape = sine
-        s.volume = 0.58
         return modern(s)
     }
     static var trapPluckBase: MS26FactorySound {
@@ -1304,7 +1283,6 @@ enum MS26FactoryBank {
         s.pwA = 0.25; s.pwmA = 0.5; s.pwmSourceA = 2
         s.cutoff = 900; s.resonance = 0.32; s.envAmount = 0.6; s.keyTrack = 0.5
         s.amp = Env(0.001, 0.4, 0.0, 0.3); s.mod = Env(0.001, 0.18, 0.0, 0.2)
-        s.volume = 0.72
         return modern(s)
     }
 
@@ -1315,7 +1293,6 @@ enum MS26FactoryBank {
         s.cutoff = 2600; s.resonance = 0.1; s.envAmount = 0.3; s.keyTrack = 0.6
         s.amp = Env(0.003, 1.4, 0.4, 0.7); s.mod = Env(0.002, 0.7, 0.15, 0.5)
         s.lfoRate = 4.5; s.lfoShape = sine
-        s.volume = 0.68
         return modern(s)
     }
     static var rnbPadBase: MS26FactorySound {
@@ -1325,7 +1302,6 @@ enum MS26FactoryBank {
         s.cutoff = 1600; s.resonance = 0.12; s.envAmount = 0.25; s.keyTrack = 0.35
         s.amp = Env(0.7, 1.6, 0.8, 2.2); s.mod = Env(0.9, 1.8, 0.45, 2.0)
         s.lfoRate = 0.35; s.lfoShape = sine
-        s.volume = 0.6
         return modern(s)
     }
     static var rnbBassBase: MS26FactorySound {
@@ -1335,7 +1311,6 @@ enum MS26FactoryBank {
         s.cutoff = 520; s.resonance = 0.2; s.envAmount = 0.4; s.keyTrack = 0.2
         s.amp = Env(0.003, 0.5, 0.8, 0.14); s.mod = Env(0.002, 0.25, 0.1, 0.15)
         s.glide = 0.04
-        s.volume = 0.8
         return modern(s)
     }
     static var rnbLeadBase: MS26FactorySound {
@@ -1345,7 +1320,6 @@ enum MS26FactoryBank {
         s.cutoff = 2200; s.resonance = 0.15; s.envAmount = 0.25; s.keyTrack = 0.5
         s.amp = Env(0.02, 0.6, 0.9, 0.35); s.mod = Env(0.03, 0.6, 0.5, 0.35)
         s.glide = 0.14; s.vibrato = 0.009; s.lfoRate = 5.2; s.lfoFade = 0.7; s.lfoShape = sine
-        s.volume = 0.62
         return modern(s)
     }
     static var rnbPluckBase: MS26FactorySound {
@@ -1354,7 +1328,6 @@ enum MS26FactoryBank {
         s.pwA = 0.38; s.pwmA = 0.35; s.pwmSourceA = 2
         s.cutoff = 1500; s.resonance = 0.18; s.envAmount = 0.5; s.keyTrack = 0.55
         s.amp = Env(0.001, 0.7, 0.0, 0.45); s.mod = Env(0.001, 0.3, 0.0, 0.3)
-        s.volume = 0.7
         return modern(s)
     }
 
