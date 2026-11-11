@@ -92,11 +92,5 @@ enum PluginWindowSelfTest {
         // Faces scale uniformly, never above 1.
         check(L.faceScale(for: CGSize(width: 2000, height: 2000)) == 1 && abs(L.faceScale(for: CGSize(width: 380, height: 420)) - 0.5) < 1e-9,
               "R PLUG-IN WINDOWS: a face is scaled down to fit a small window (both axes alike), never blown up")
-
-        // The three-finger swipe.
-        check(L.swipe(translation: CGSize(width: -5, height: 90)) == .down && L.swipe(translation: CGSize(width: 10, height: -120)) == nil,
-              "R PLUG-IN WINDOWS: three fingers down shows / hides; three fingers up does nothing (iPadOS closes the app with it)")
-        check(L.swipe(translation: CGSize(width: 0, height: -30)) == nil && L.swipe(translation: CGSize(width: 200, height: -80)) == nil,
-              "R PLUG-IN WINDOWS: a short or sideways three-finger swipe does nothing (sideways is iPadOS undo / redo)")
     }
 }

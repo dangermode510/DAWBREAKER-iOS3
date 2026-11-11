@@ -201,7 +201,7 @@ struct RootView: View {
             .overlay { NoteExpressionLayer() }
             // Plug-in windows (2026-11-08, UI/FloatingPluginWindows.swift): every plug-in in its
             // own floating window, tiled side by side, tucked to the screen's edges (and back)
-            // by a three-finger swipe down. Intentional overlays (windows over the workspace), listed
+            // by HIDE. Intentional overlays (windows over the workspace), listed
             // in docs/STATUS.md. Above the rack, so a plug-in opened from the rack shows over it.
             .overlay { FloatingPluginLayer() }
             // Get Started's card (UI/GetStartedViews.swift): docked here in the column, above the
@@ -265,9 +265,6 @@ struct RootView: View {
         // The pointer takes the picked tool's shape (UI/ToolCursor.swift): a background view
         // that hooks the window's pointer, drawing nothing and taking no touches.
         .background(ToolCursorHost(session: session))
-        // Three fingers down on the screen shows / hides the plug-in windows; three fingers up
-        // is left to iPadOS (a recognizer on the window; draws nothing, takes no touches).
-        .background(PluginWindowSwipeHost(session: session))
         // Export Mix (UI/ExportMixWindow.swift): WAV first, MP3, the other formats; its card has
         // the same scrim as every modal card.
         .overlay {

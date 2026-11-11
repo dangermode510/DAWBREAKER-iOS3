@@ -5,7 +5,7 @@ import Foundation
 // MARK: - Self-test: plug-in windows through a Session, R PLUG-IN WINDOWS
 //
 // Every plug-in opens in its own floating window; several stay open side by side; Quick Track
-// stays in the dock; TILE, tuck (three-finger swipe down / HIDE) and bring back (swipe down again)
+// stays in the dock; TILE, tuck (HIDE) and bring back (a tab)
 // keep each window's place. Every track keeps its own windows (plug-ins, FX rack, Step
 // Sequencer): only the focused track's show, each back where it was left (R TRACK WINDOWS).
 // The pure rules: Tests/PluginWindowSelfTest.swift and Tests/TrackWindowsSelfTest.swift (also on Linux).
@@ -61,15 +61,14 @@ import Foundation
         check(s.pluginWindowLayout(in: ws).frames[a1] == layout.frames[a1], "R PLUG-IN WINDOWS: TILE puts it back in its grid cell")
         s.setPluginWindowFrame(a1, moved)
 
-        // Three fingers down hides (tucks), down again shows: the same places.
+        // HIDE tucks, a tab shows: the same places.
         let before = s.pluginWindowLayout(in: ws).frames
-        s.pluginWindowSwipe(.down)
-        check(s.pluginWindowsTucked && s.shownPluginWindows.count == 3, "R PLUG-IN WINDOWS: three fingers down hides every window (they stay open)")
-        s.pluginWindowSwipe(.down)
+        s.tuckPluginWindows()
+        check(s.pluginWindowsTucked && s.shownPluginWindows.count == 3, "R PLUG-IN WINDOWS: HIDE tucks every window (they stay open)")
+        s.showPluginWindows()
         check(!s.pluginWindowsTucked && s.pluginWindowLayout(in: ws).frames == before,
-              "R PLUG-IN WINDOWS: three fingers down again brings every window back exactly where it was")
-        s.togglePluginWindowsTucked()
-        check(s.pluginWindowsTucked, "R PLUG-IN WINDOWS: the tuck toggle tucks")
+              "R PLUG-IN WINDOWS: a tab brings every window back exactly where it was")
+        s.tuckPluginWindows()
         s.openPluginWindow(a2)
         check(!s.pluginWindowsTucked, "R PLUG-IN WINDOWS: opening a plug-in brings the tucked windows back with it")
 

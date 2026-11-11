@@ -16,9 +16,9 @@ import Foundation
 //             right (signal order). A cell never grows past `maximumCell`; the grid sits
 //             centred across and on the bottom of the workspace, so the top of the arrangement
 //             stays in view when only a few windows are open.
-//   side      Swipe down with three fingers (or the ⇤⇥ key on a window's bar) tucks
-//             every window into a slim tab on the screen's edge: MIDI FX and instruments on the
-//             left, Audio FX on the right. Swipe down (or a tab) brings them back exactly
+//   side      HIDE (the ⇤⇥ key on a window's bar) tucks every window into a slim tab on the
+//             screen's edge: MIDI FX and instruments on the left, Audio FX on the right.
+//             A tab (or Shift-V) brings them back exactly
 //             where they were. The tabs are the only thing left on screen; they stack down the
 //             edge in the same order as the grid.
 //
@@ -168,22 +168,6 @@ enum PluginWindowLayout {
     static func faceScale(for size: CGSize) -> CGFloat {
         guard size.width > 0, size.height > 0 else { return 1 }
         return min(1, size.width / faceReference.width, size.height / faceReference.height)
-    }
-
-    // MARK: Three-finger swipe
-
-    /// Distance a three-finger swipe must travel (points) before it counts.
-    static let swipeDistance: CGFloat = 60
-
-    /// Only one swipe is ours: three fingers DOWN shows / hides the plug-in windows. Three
-    /// fingers up is left alone on purpose (iPadOS uses it to close the app / go Home).
-    enum Swipe: Equatable { case down }
-
-    /// A finished three-finger swipe: down shows / hides the windows; up and mostly sideways
-    /// swipes are not ours (iPadOS uses them for Home and undo / redo).
-    static func swipe(translation t: CGSize) -> Swipe? {
-        guard t.height >= swipeDistance, t.height > abs(t.width) * 1.5 else { return nil }
-        return .down
     }
 }
 

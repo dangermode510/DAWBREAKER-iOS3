@@ -1,6 +1,6 @@
 #!/bin/sh
 # Plug-in windows' rules on Linux (no Xcode): compiles Model/PluginWindowLayout.swift (the grid,
-# the order, the side tabs, face scaling, the three-finger swipe) and Tests/PluginWindowSelfTest.swift.
+# the order, the side tabs, face scaling) and Tests/PluginWindowSelfTest.swift.
 # Usage: tools/pluginwindows/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)

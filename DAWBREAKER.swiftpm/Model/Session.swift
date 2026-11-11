@@ -760,7 +760,7 @@ final class Session: ObservableObject {
     /// ⤢ in a plug-in window's bar: the front plug-in covers the whole screen; ⤡ puts it back
     /// in its window. (One place at a time: an AUv3's own view can only be shown once.)
     @Published var pluginWindowFullScreen = false
-    /// Every plug-in window tucked into a tab on the screen's edge (three-finger swipe down, which also brings them back).
+    /// Every plug-in window tucked into a tab on the screen's edge (HIDE; a tab or Shift-V brings them back).
     @Published var pluginWindowsTucked = false { didSet { if !pluginWindowsTucked { pluginTabsHidden = false } } }
     /// Shift-V cleared the screen down to the arrangement: tucked windows draw no tabs either
     /// (Model/Session+ArrangementOnly.swift). Showing the windows again brings the tabs back.

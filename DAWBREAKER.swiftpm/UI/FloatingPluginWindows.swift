@@ -1,6 +1,5 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
-import UIKit
 
 // MARK: - Plug-in windows: floating, tiling, tucked to the sides (2026-11-08)
 //
@@ -13,11 +12,8 @@ import UIKit
 //   bar      ▦ TILE puts every window back in the grid · HIDE tucks every window to the sides ·
 //            ⤢ fills the screen with this plug-in · ✕ closes this window (nothing is unloaded).
 //   tucked   Each window is a slim tab on the screen's edge (MIDI FX and instruments left,
-//            Audio FX right); tap one, swipe down with three fingers (Shift-V hides them with every other window) and they
-//            come back where they were. A tucked window draws nothing but its tab.
-//   swipe    Three fingers down on the screen shows / hides them (no three-finger up: iPadOS
-//            closes the app with it)
-//            (PluginWindowSwipeHost below). See docs/STATUS.md for the trackpad.
+//            Audio FX right); tap one and they come back where they were (Shift-V hides them
+//            with every other window). A tucked window draws nothing but its tab.
 //
 // Only the focused track's windows show; another track's wait, put away, until it is focused
 // again (Model/Session+TrackWindows.swift).
@@ -294,58 +290,6 @@ struct PluginPowerKey: View {
         .buttonStyle(.plain)
         .fixedSize()
         .accessibilityLabel(on ? "Turn the plug-in off" : "Turn the plug-in on")
-    }
-}
-
-// MARK: - Three-finger swipe (on the screen)
-
-/// Puts one three-finger pan on the app's window: swipe DOWN shows / hides the plug-in windows
-/// (tucks them to the sides or brings them back). Swipe up does nothing in the app: iPadOS
-/// closes the app with it. It never takes touches from anything (simultaneous,
-/// cancels nothing); one- and two-finger gestures never reach it. iPadOS keeps three-finger
-/// TRACKPAD swipes for itself (Home, App Switcher, switching apps) and sends apps none, so
-/// on a trackpad the same jobs are the HIDE key / tabs (and Shift-V, which hides every window).
-struct PluginWindowSwipeHost: UIViewRepresentable {
-    let session: Session
-
-    func makeUIView(context: Context) -> HostView {
-        let v = HostView()
-        v.isUserInteractionEnabled = false
-        v.backgroundColor = .clear
-        v.session = session
-        return v
-    }
-    func updateUIView(_ v: HostView, context: Context) { v.session = session }
-
-    final class HostView: UIView, UIGestureRecognizerDelegate {
-        weak var session: Session?
-        private weak var pan: UIPanGestureRecognizer?
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard let w = window, pan?.view !== w else { return }
-            if let old = pan, let v = old.view { v.removeGestureRecognizer(old) }
-            let p = UIPanGestureRecognizer(target: self, action: #selector(swiped(_:)))
-            p.minimumNumberOfTouches = 3
-            p.maximumNumberOfTouches = 3
-            p.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
-            p.cancelsTouchesInView = false
-            p.delaysTouchesBegan = false
-            p.delaysTouchesEnded = false
-            p.delegate = self
-            w.addGestureRecognizer(p)
-            pan = p
-        }
-
-        func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }
-
-        @objc private func swiped(_ g: UIPanGestureRecognizer) {
-            guard g.state == .ended, let session else { return }
-            let t = g.translation(in: g.view)
-            if let s = PluginWindowLayout.swipe(translation: CGSize(width: t.x, height: t.y)) {
-                session.pluginWindowSwipe(s)
-            }
-        }
     }
 }
 

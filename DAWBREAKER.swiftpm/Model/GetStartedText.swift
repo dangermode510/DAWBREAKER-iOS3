@@ -177,7 +177,7 @@ enum GetStartedText {
           text: "Plug-ins (B) shows the selected track's chain as cards, left to right: MIDI FX, the instrument, Audio FX, then the Efx Rack and the sends. + on a card picks a plug-in. Tap a card's name row to open the plug-in in its own window. Hold and drag a card to reorder; Shift-drag copies it to another track.",
           spot: .pluginsWindow, panels: .plugins, keys: "B"),
         S(id: "plugins.windows", chapter: .plugins, title: "Plug-in windows",
-          text: "Each plug-in opens in its own window. Move it by the title bar, resize it from the edges, make it full screen with ⤢. Only the focused track's windows show, so moving to another track swaps them. Three fingers down tucks every window to the edges of the screen and back.",
+          text: "Each plug-in opens in its own window. Move it by the title bar, resize it from the edges, make it full screen with ⤢. Only the focused track's windows show, so moving to another track swaps them. HIDE tucks every window to the edges of the screen; tap a tab to bring them back.",
           spot: .pluginsWindow, panels: .plugins, keys: "⌘W"),
         S(id: "plugins.library", chapter: .plugins, title: "The Library",
           text: "Everything you can load: Instruments, Audio Effects and MIDI Effects (stock and AUv3), the 500-series modules, Plug-in Presets, your Patches and Track Stack Patches, Loops, Samples, Sample Folders and Favorites. Search finds anything by name or kind. Tap an item to load it on the selected track, or drag it onto a track.",
