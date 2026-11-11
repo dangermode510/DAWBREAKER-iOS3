@@ -119,6 +119,21 @@ struct NoteGrid: View {
         }
     }
 
+    /// A tap on a note (RollGeometry.noteTap): the Pencil removes it; the Pointer selects and
+    /// plays it (it never deletes, however often it is tapped). Ends the gesture.
+    private func tapNote(_ id: UUID) {
+        guard let n = region.notes.first(where: { $0.id == id }) else { session.endGesture(label: "Select"); return }
+        session.selectedNoteIDs = [n.id]
+        switch RollGeometry.noteTap(tool: session.activeTool(.pianoRoll)) {
+        case .delete:
+            session.endGesture(label: "Select")
+            session.deleteSelectedNotes(regionID: region.id, trackID: track.id)
+        case let .select(audition):
+            if audition { session.auditionBriefly([(pitch: n.pitch, velocity: n.velocity)], trackID: track.id, seconds: 0.15) }
+            session.endGesture(label: "Select")
+        }
+    }
+
     private func endPaint() { paintStroke = nil; paintNotes = [:]; paintBefore = [] }
 
     /// Ghost notes: other regions on this track and the other MIDI tracks picked in the Ghost
@@ -275,13 +290,11 @@ struct NoteGrid: View {
         return out
     }
 
-    @State private var lastTapTime: TimeInterval = 0
     @State private var lastMarqueeTap: TimeInterval = 0
     /// A note drag: each grabbed note's copy id (used while Shift is down) and where the notes
     /// were last dragged to (Model/CopyDrag.swift, `NoteCopyDrag`).
     @State private var copyIDs: [UUID: UUID] = [:]
     @State private var lastMoved: [UUID: MidiNote] = [:]
-    @State private var lastTapNote: UUID? = nil
     /// The note the finger came down on (a tap acts on it, not on the whole selection).
     @State private var pressedNote: UUID? = nil
     /// Shift was held when the touch began: a tap toggles that note in or out of the
@@ -381,6 +394,7 @@ struct NoteGrid: View {
                             drag = .done
                             return
                         }
+                        pressedNote = n.id
                         let s = region.startBeats + n.startBeats - region.offsetBeats
                         let headX = x(forBeat: s)
                         let tailX = x(forBeat: s + n.lengthBeats)
@@ -398,7 +412,6 @@ struct NoteGrid: View {
                                 if shiftAtStart { ids.insert(n.id) } else { ids = [n.id] }
                                 session.selectedNoteIDs = ids
                             }
-                            pressedNote = n.id
                             var originals: [UUID: MidiNote] = [:]
                             for m in region.notes where ids.contains(m.id) { originals[m.id] = m }
                             // Shift-drag (or ⌥-drag) copies: decided by the key when the drag ends.
@@ -567,24 +580,19 @@ struct NoteGrid: View {
                         // Shift-tap: that note in or out of the selection, the rest kept.
                         if selectionAtStart.contains(id) { session.selectedNoteIDs = selectionAtStart.subtracting([id]) }
                         else { session.selectedNoteIDs = selectionAtStart.union([id]) }
-                        lastTapNote = nil
                         session.endGesture(label: "Select")
-                    } else if let id = pressedNote ?? ids.first, let n = region.notes.first(where: { $0.id == id }) {
-                        // A tap on a note: select; a second tap within 0.35 s deletes it.
-                        let now = Date().timeIntervalSinceReferenceDate
-                        if lastTapNote == n.id && now - lastTapTime < 0.35 {
-                            session.selectedNoteIDs = [n.id]
-                            session.deleteSelectedNotes(regionID: region.id, trackID: track.id)
-                            lastTapNote = nil
-                        } else {
-                            session.selectedNoteIDs = [n.id]
-                            lastTapNote = n.id; lastTapTime = now
-                            session.auditionBriefly([(pitch: n.pitch, velocity: n.velocity)], trackID: track.id, seconds: 0.15)
-                        }
-                        session.endGesture(label: "Select")
+                    } else if let id = pressedNote ?? ids.first {
+                        tapNote(id)
                     }
                 case .resize, .trimStart:
-                    session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in }
+                    // The Pencil on an existing note's end: a tap still removes it (a note the
+                    // Pencil just drew has no pressedNote, so drawing it never removes it).
+                    if !moved, let id = pressedNote, session.activeTool(.pianoRoll) == .pencil {
+                        session.cancelGesture()          // a tap trims nothing
+                        tapNote(id)
+                    } else {
+                        session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in }
+                    }
                 case .lasso:
                     if moved, let l = lassoRect {
                         var picked = Set<UUID>()

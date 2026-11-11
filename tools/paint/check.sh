@@ -1,6 +1,7 @@
 #!/bin/sh
 # Paint tool, the pure rules, on Linux (no Xcode): compiles Model/PaintStroke.swift and
 # Tests/PaintStrokeSelfTest.swift, runs them, then times a long stroke (CPU).
+# Also R ROLL TAP (RollGeometry.noteTap: Pencil tap removes a note, only the Pointer plays one, the Pointer never deletes).
 # Usage: tools/paint/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -33,3 +34,22 @@ if !failed.isEmpty || ms / 1000 > 2 { exit(1) }
 SWIFT
 "$swiftc" -O "$app/Model/PaintStroke.swift" "$app/Tests/PaintStrokeSelfTest.swift" "$work/main.swift" -o "$work/paint"
 "$work/paint"
+
+# R ROLL TAP: a tap on a note with the Pencil removes it; only the Pointer plays a tapped note
+# (RollGeometry.noteTap, Editors/RollKeyboard.swift; EditTool from Model/Regions.swift).
+{ echo "import Foundation"
+  awk '/^enum EditTool/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum RollGeometry/,/^}/' "$app/Editors/RollKeyboard.swift"
+  cat <<'SWIFT'
+var bad: [String] = []
+if RollGeometry.noteTap(tool: .pencil) != .delete { bad.append("a Pencil tap on a note must remove it") }
+if RollGeometry.noteTap(tool: .pointer) != .select(audition: true) { bad.append("a Pointer tap must select and play the note, never delete it") }
+if EditTool.allCases.contains(where: { $0 != .pencil && RollGeometry.noteTap(tool: $0) == .delete }) { bad.append("only the Pencil may remove a tapped note") }
+if EditTool.allCases.contains(where: { $0 != .pointer && RollGeometry.noteTap(tool: $0) == .select(audition: true) }) { bad.append("only the Pointer may play a tapped note") }
+for b in bad { print("  FAIL R ROLL TAP: " + b) }
+print("roll note taps: \(4 - bad.count) passed, \(bad.count) failed")
+if !bad.isEmpty { exit(1) }
+SWIFT
+} > "$work/rolltap.swift"
+"$swiftc" -O "$work/rolltap.swift" -o "$work/rolltap"
+"$work/rolltap"

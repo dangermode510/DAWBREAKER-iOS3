@@ -86,6 +86,14 @@ final class NoteAudition {
 // MARK: - Rows ↔ pitches (shared by the grid and the keyboard column; checked by the self-test)
 
 enum RollGeometry {
+    /// What a tap (no drag) on a note does. Pencil: the tap takes the note away again (draw a
+    /// note with one tap, remove it with the next). Pointer: selects it and plays it, however
+    /// often it is tapped (the Pointer never deletes). Only the Pointer plays a tapped note.
+    enum NoteTap: Equatable { case select(audition: Bool), delete }
+    static func noteTap(tool: EditTool) -> NoteTap {
+        tool == .pencil ? .delete : .select(audition: tool == .pointer)
+    }
+
     /// C♯, D♯, F♯, G♯ and A♯ (a bit per pitch class: no array is made per row drawn).
     @inline(__always) static func isBlackKey(_ pitch: Int) -> Bool { (0b0101_0100_1010 >> (((pitch % 12) + 12) % 12)) & 1 == 1 }
 

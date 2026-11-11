@@ -1518,6 +1518,8 @@ enum SelfTest {
         // Notes have no grabbers (2026-11-04): the Pointer trims from either end of any note.
         check(RollGeometry.trimZone(width: 60) == 10 && RollGeometry.trimZone(width: 12) == 4 && RollGeometry.trimZone(width: -5) == 0,
               "R ROLL TRIM: every note must trim from both ends, the zone never more than a third of the note")
+        check(RollGeometry.noteTap(tool: .pencil) == .delete && RollGeometry.noteTap(tool: .pointer) == .select(audition: true),
+              "R ROLL TAP: a Pencil tap on a note must remove it; a Pointer tap must select and play it, never delete")
         check(VelocityLane.value(forY: 8, height: 160, pad: 8) == 127 && VelocityLane.value(forY: 152, height: 160, pad: 8) == 0,
               "R VELOCITY: the lane's top is 127 and its bottom 0")
         s.isolateRollMarquee(MarqueeRange(tracks: [], start: 0.5, end: 1.5), regionID: mr.id, trackID: mt.id, contentOffset: 0)
