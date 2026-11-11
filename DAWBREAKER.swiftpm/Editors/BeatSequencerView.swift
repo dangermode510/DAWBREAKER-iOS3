@@ -404,7 +404,7 @@ struct BeatSequencerView: View {
     private func ruler(settings s: BeatSequencer, rows: [Track], view: BeatViewport, paint: BeatPaint) -> some View {
         let tr = session.project.transport
         let span = BeatGrid.auditionSpan(cycleOn: tr.loopEnabled, cycleStart: tr.loopStartBeats, cycleEnd: tr.loopEndBeats,
-                                         songEnd: Double(session.project.lengthBars) * session.beatsPerBar)
+                                         songEnd: session.project.songEndBeats)
         let hint = view.barsShown == 4 ? "SHRINK THE WINDOW FOR 2 BARS"
             : (view.contentWidth > view.width + 0.5 ? "STRETCH THE WINDOW FOR 4 BARS · 2 FINGERS SIDEWAYS FOR BARS 3–4" : "STRETCH THE WINDOW FOR 4 BARS")
         return HStack(spacing: 0) {

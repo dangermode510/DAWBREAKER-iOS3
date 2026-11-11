@@ -50,7 +50,7 @@ extension Project {
         guard t.kind == .midi, let mainID = t.stackParentID, windows.sequencers.contains(mainID),
               let main = track(mainID), main.stackKind == .summing, let s = main.sequencer else { return t.regions }
         let span = BeatGrid.auditionSpan(cycleOn: transport.loopEnabled, cycleStart: transport.loopStartBeats,
-                                         cycleEnd: transport.loopEndBeats, songEnd: Double(lengthBars) * timeSignature.beatsPerBar)
+                                         cycleEnd: transport.loopEndBeats, songEnd: songEndBeats)
         return [BeatGrid.auditionRegion(id: t.id, name: t.name, notes: Project.lanePattern(t, settings: s), settings: s,
                                         start: span.start, end: span.end)]
     }

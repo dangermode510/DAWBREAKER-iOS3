@@ -33,6 +33,8 @@ struct Project: Codable, Equatable {
     var audioClips: [AudioClip] = []
     /// Song length shown on the ruler, bars. Grows as regions are placed.
     var lengthBars: Int = 32
+    /// The song's end in beats (lengthBars whole bars).
+    var songEndBeats: Double { Double(lengthBars * max(timeSignature.beatsPerBar, 1)) }
     /// Settings › Project Settings (Model/Settings.swift): saved with the song.
     var settings: ProjectSettings = ProjectSettings()
     /// Immersive mixing (Model/Immersive.swift): off = a stereo mix.
