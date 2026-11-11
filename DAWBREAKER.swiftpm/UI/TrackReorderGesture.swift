@@ -89,6 +89,9 @@ final class TrackReorderBox: ObservableObject {
         copying ? offsets.filter { motion.moving.contains($0.key) } : offsets
     }
 
+    /// The dragged unit's place among its siblings while a drag runs.
+    var movingIndex: Int? { active ? plan?.movingIndex : nil }
+
     func begin(_ plan: TrackReorderPlan, axis: ReorderAxis, scale: CGFloat = 1) {
         self.plan = plan
         travel = 0; scrolled = 0; self.scale = scale

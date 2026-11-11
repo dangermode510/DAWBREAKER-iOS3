@@ -76,6 +76,18 @@ import Foundation
         if let plan = RackUnitReorder.plan(ids: cards, widths: widths, moving: 2) {
             check(RackUnitReorder.landing(plan, before: plan.before(-10_000)) == 0, "R QUICK TRACK REORDER: dragged to the front lands first")
         } else { check(false, "R QUICK TRACK REORDER: a card drag needs a plan (last card)") }
+        // Logic's hold-and-drag: the section folds to tiles, the dragged one stays under the finger.
+        for k in 0..<3 {
+            if let f = QuickCardMetrics.fold(controls: [3, 0, 3], marks: [false, true, false], moving: k) {
+                let tiles = [false, true, false].map { QuickCardMetrics.tilePitch(recordMark: $0) }
+                check(f.width == widths.reduce(0, +) + QuickCardMetrics.recordMark + QuickCardMetrics.spacing - QuickCardMetrics.spacing
+                      && f.pad >= 0 && f.pad + tiles.reduce(0, +) - QuickCardMetrics.spacing <= f.width + 0.001,
+                      "R QUICK TRACK REORDER: folded tiles fit in the section's open width (the row never jumps)")
+                check(abs(f.shift) < 0.001, "R QUICK TRACK REORDER: the dragged tile \(k) folds under the finger")
+            } else { check(false, "R QUICK TRACK REORDER: a fold for card \(k)") }
+        }
+        check(QuickCardMetrics.fold(controls: [3], marks: [false], moving: 1) == nil, "R QUICK TRACK REORDER: no fold for a missing card")
+        check(QuickCardMetrics.hold > 0 && QuickCardMetrics.hold < 0.5, "R QUICK TRACK REORDER: a header is held before it drags, and moves before the menu opens")
     }
 
     static func pluginSlotSessionRegressions(_ check: (Bool, String) -> Void) {

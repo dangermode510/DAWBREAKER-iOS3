@@ -133,6 +133,43 @@ enum QuickCardMetrics {
     static func pitch(controls: Int, recordMark mark: Bool = false) -> Double {
         width(controls: controls) + spacing + (mark ? recordMark + spacing : 0)
     }
+
+    // Logic's hold-and-drag: while a card is dragged, every card of its section (MIDI FX or
+    // Audio FX) folds to a name tile, so the whole section fits under the finger.
+
+    /// A folded card's width.
+    static let tileWidth: Double = 120
+
+    /// Seconds a card's header is held before it can be dragged (the card menu opens at 0.5).
+    static let hold: Double = 0.3
+
+    /// A folded card's room in the row (gap, and the record mark with its gap).
+    static func tilePitch(recordMark mark: Bool = false) -> Double {
+        tileWidth + spacing + (mark ? recordMark + spacing : 0)
+    }
+
+    /// Where the folded tiles sit while card `moving` is dragged. The section keeps its open
+    /// width (the row never shrinks, so its scroll never jumps); the tiles are pushed in by
+    /// `pad` so the dragged tile sits where its card was, as far as the section allows.
+    /// `shift`: how far the dragged tile's middle is from the finger's start (added to the drag).
+    struct Fold: Equatable {
+        let pad: Double
+        let width: Double
+        let shift: Double
+    }
+
+    /// `controls` and `marks` per card in chain order (nil: no such card).
+    static func fold(controls: [Int], marks: [Bool], moving k: Int) -> Fold? {
+        guard controls.indices.contains(k), controls.count == marks.count else { return nil }
+        let open = controls.indices.map { pitch(controls: controls[$0], recordMark: marks[$0]) }
+        let tiles = marks.map { tilePitch(recordMark: $0) }
+        let width = open.reduce(0, +) - spacing
+        let tilesWidth = tiles.reduce(0, +) - spacing
+        let openMiddle = open[..<k].reduce(0, +) + self.width(controls: controls[k]) / 2
+        let tileMiddle = tiles[..<k].reduce(0, +) + tileWidth / 2
+        let pad = min(max(openMiddle - tileMiddle, 0), max(width - tilesWidth, 0))
+        return Fold(pad: pad, width: width, shift: openMiddle - (pad + tileMiddle))
+    }
 }
 
 /// How many rows each section of the strips in one mixer has. A row is a slot or the + row.

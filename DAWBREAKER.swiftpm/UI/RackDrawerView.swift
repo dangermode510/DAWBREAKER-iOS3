@@ -314,15 +314,21 @@ extension View {
     }
 }
 
-/// Drag a plug-in to a new place in its chain: the FX rack's unit bar (hold still a moment
-/// first, `hold` 0.3 s) and a Quick Track card's header (`hold` 0: touch, click or trackpad
-/// click and drag straight away). From the touch on (rack: once the hold lands) the row's scroll
-/// stops taking the finger (TrackReorderHold), so a sideways drag moves the plug-in, never the row.
+/// Drag a plug-in to a new place in its chain, Logic's way: hold still a moment (`hold`, touch
+/// or trackpad click-and-hold, iPad's stand-in for Force Click), then drag. Used by the FX rack's
+/// unit bar and a Quick Track card's header. Once the hold lands the row's scroll stops taking
+/// the finger (TrackReorderHold), so a sideways drag moves the plug-in, never the row.
 struct ChainUnitGrip: ViewModifier {
     let box: TrackReorderBox
     /// Seconds the finger must rest before the drag may start (0 = at once).
     var hold: Double = 0.3
+    /// The unit lifts as soon as the hold lands (the rack). Off (Quick Track): it lifts once it
+    /// moves, so a hold kept still still opens the card's menu, as in Logic.
+    var liftsOnHold = true
     let plan: () -> TrackReorderPlan?
+    /// Added to the finger's travel: how far the dragged unit's middle moves away from the
+    /// finger when the drag begins (Quick Track's cards fold to tiles, QuickCardMetrics.fold).
+    var shift: () -> Double = { 0 }
     /// Where it was let go: its place among the others (the chain move puts it there).
     let onDrop: (Int) -> Void
     /// Shift-drag let go outside the row, over another track: true when it was copied there.
@@ -330,6 +336,7 @@ struct ChainUnitGrip: ViewModifier {
     /// The copy key (Shift): while it is down the other units stay put (a copy, not a move).
     let copyKey: CopyKeyLive
     @State private var active: TrackReorderPlan? = nil
+    @State private var shifted = 0.0
     @State private var held = false
     @State private var lifted = false
     @State private var finger: CGPoint? = nil
@@ -345,20 +352,19 @@ struct ChainUnitGrip: ViewModifier {
                     if !held {
                         held = true
                         TrackReorderHold.begin()          // the row's scroll lets go of the finger
-                        // The rack's hold lifts the unit now; a header lifts once it moves (so a
-                        // tap or a held-still touch still opens the card or its menu).
-                        if hold > 0 { lift() }
+                        if liftsOnHold { lift() }
                     }
                     guard let drag = dragValue else { return }
                     finger = drag.location
                     if active == nil {
                         guard let p = plan() else { return }
                         active = p
+                        shifted = shift()
                         lift()
                         box.begin(p, axis: .horizontal)
                     }
                     box.copying = copyKey.held
-                    box.move(travel: Double(drag.translation.width), finger: drag.location)
+                    box.move(travel: Double(drag.translation.width) + shifted, finger: drag.location)
                 }
                 .onEnded { _ in finish(commit: true) })
             .onReceive(copyKey.$held) { on in if active != nil { box.copying = on } }

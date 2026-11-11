@@ -34,6 +34,28 @@ for d in stride(from: -900.0, through: 900, by: 37) {
 check(RackUnitReorder.plan(ids: cards, widths: [1, 2], moving: 0) == nil, "one width per card")
 check(RackUnitReorder.plan(ids: cards, widths: widths, moving: 4) == nil, "no plan for a missing card")
 
+// Logic's hold-and-drag: the section folds to tiles that keep its open width, the dragged
+// tile under the finger (no shift), wherever it is in the row.
+for n in 1...12 { for k in 0..<n {
+    let controls = (0..<n).map { ($0 * 7) % 5 }
+    let marks = (0..<n).map { $0 == n / 2 }
+    guard let f = QuickCardMetrics.fold(controls: controls, marks: marks, moving: k) else { check(false, "fold \(k)/\(n)"); continue }
+    let open = (0..<n).map { QuickCardMetrics.pitch(controls: controls[$0], recordMark: marks[$0]) }
+    let tiles = marks.map { QuickCardMetrics.tilePitch(recordMark: $0) }
+    check(abs(f.width - (open.reduce(0, +) - QuickCardMetrics.spacing)) < 0.001, "fold keeps the open width \(k)/\(n)")
+    check(f.pad >= 0 && f.pad + tiles.reduce(0, +) - QuickCardMetrics.spacing <= f.width + 0.001, "tiles fit \(k)/\(n)")
+    let openMiddle = open[..<k].reduce(0, +) + QuickCardMetrics.width(controls: controls[k]) / 2
+    let tileMiddle = f.pad + tiles[..<k].reduce(0, +) + QuickCardMetrics.tileWidth / 2
+    check(abs(openMiddle - (tileMiddle + f.shift)) < 0.001, "shift puts the tile's middle where the card's was \(k)/\(n)")
+    check(abs(f.shift) < 0.001, "the dragged tile folds under the finger \(k)/\(n)")
+} }
+check(QuickCardMetrics.fold(controls: [3], marks: [false, true], moving: 0) == nil, "one mark per card")
+check(QuickCardMetrics.fold(controls: [3], marks: [false], moving: 1) == nil, "no fold for a missing card")
+// Folded tiles: one width, so the plan is even.
+let tilePlan = RackUnitReorder.plan(ids: cards, widths: cards.map { _ in QuickCardMetrics.tilePitch() }, moving: 0)!
+check(RackUnitReorder.landing(tilePlan, before: tilePlan.before(QuickCardMetrics.tilePitch() * 0.8)) == 1, "a tile dragged past the next tile's middle lands second")
+check(QuickCardMetrics.hold > 0 && QuickCardMetrics.hold < 0.5, "hold before drag, shorter than the menu's")
+
 // The chain move itself (Audio FX zone 8..<16).
 var rack: [String?] = Array(repeating: nil, count: 16)
 rack[8] = "A"; rack[9] = "B"; rack[10] = "C"

@@ -13,10 +13,11 @@ import UIKit
 // Quick Track Audio FX are the regular audio plug-ins (AUv3 effects, any stock plug-in without a 500-series face);
 // only plug-ins with a 500-series face (Console E and Red Clip included) live in the Efx Rack, opened from the Mixer or the EFX RACK key here.
 // The sound runs Quick Track Audio FX first, then the Efx Rack.
-// Tap a card's header (or anywhere on the card off its controls) to open the plug-in's window; drag
-// the header sideways to move it: the other cards slide over and the plug-in moves to that place
-// in the chain (ChainUnitGrip, shared with the FX rack's unit bar). Same for MIDI FX, instrument
-// and Audio FX cards (one QuickCard).
+// Tap a card's header (or anywhere on the card off its controls) to open the plug-in's window.
+// Hold the header a moment (touch or trackpad click-and-hold, Logic's Force Click on iPad), then
+// drag sideways to move it: the section's cards fold to name tiles, the others slide over and the
+// plug-in moves to that place in the chain (ChainUnitGrip, shared with the FX rack's unit bar).
+// Held still, the card's menu opens. Same for MIDI FX, instrument and Audio FX cards (one QuickCard).
 
 struct QuickTrackArea: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -224,13 +225,17 @@ private struct QuickChainRow: View {
                     let recordPoint = channel.midiRack.recordPoint
                     // By instance, so a card that moves in the chain slides as itself.
                     let midiSlots = channel.midiRack.loadedIndices()
-                    ForEach(Array(channel.midiRack.loaded.enumerated()), id: \.element.instanceID) { k, m in
-                        if midiSlots.indices.contains(k) { midiCard(m, position: k, slot: midiSlots[k], recordPoint: recordPoint) }
+                    if !midiSlots.isEmpty {
+                        foldingSection(.midiFX, box: midiReorder) {
+                            ForEach(Array(channel.midiRack.loaded.enumerated()), id: \.element.instanceID) { k, m in
+                                if midiSlots.indices.contains(k) { midiCard(m, position: k, slot: midiSlots[k], recordPoint: recordPoint) }
+                            }
+                        }
                     }
                     QuickAddTile(title: "MIDI FX", kind: .midiEffect, channelID: id)
                     QuickDivider()
                     if let inst = channel.instrument {
-                        QuickCard(name: inst.displayName, tint: Hardware.capAmber, bypassed: inst.bypassed, editing: editing,
+                        QuickCard(name: inst.displayName, tint: Hardware.capAmber, bypassed: inst.bypassed, editing: editing, dimmed: anyFolded,
                                   instance: inst.instanceID, specs: session.quickControlSpecs(inst.instanceID), caption: inst.source.companyName,
                                   onOpen: { session.openPluginWindow(inst.instanceID) },
                                   onBypass: { session.setInstrumentBypass(channelID: id, !inst.bypassed) },
@@ -243,8 +248,12 @@ private struct QuickChainRow: View {
                     QuickDivider()
                 }
                 let audioSlots = channel.rack.loadedIndices(in: .quick)
-                ForEach(Array(channel.rack.quickLoaded.enumerated()), id: \.element.instanceID) { k, s in
-                    if audioSlots.indices.contains(k) { audioCard(s, position: k, slot: audioSlots[k]) }
+                if !audioSlots.isEmpty {
+                    foldingSection(.audioFX, box: audioReorder) {
+                        ForEach(Array(channel.rack.quickLoaded.enumerated()), id: \.element.instanceID) { k, s in
+                            if audioSlots.indices.contains(k) { audioCard(s, position: k, slot: audioSlots[k]) }
+                        }
+                    }
                 }
                 QuickAddTile(title: "Audio FX", kind: .audioEffect, channelID: id)
                 if showMastering {
@@ -290,6 +299,7 @@ private struct QuickChainRow: View {
         let id = channel.id
         return HStack(spacing: CGFloat(QuickCardMetrics.spacing)) {
             QuickCard(name: m.displayName, tint: Hardware.capGreen, bypassed: m.bypassed, editing: editing,
+                      folded: midiReorder.active, dimmed: audioReorder.active,
                       instance: m.instanceID, specs: session.quickControlSpecs(m.instanceID), caption: m.source.companyName,
                       onOpen: { session.openPluginWindow(m.instanceID) },
                       onBypass: { session.setMidiBypass(channelID: id, at: i, !m.bypassed) },
@@ -312,6 +322,7 @@ private struct QuickChainRow: View {
     private func audioCard(_ s: RackSlot, position k: Int, slot i: Int) -> some View {
         let id = channel.id
         return QuickCard(name: s.displayName, tint: Hardware.capBlue, bypassed: s.bypassed, editing: editing,
+                         folded: audioReorder.active, dimmed: midiReorder.active,
                          instance: s.instanceID, specs: session.quickControlSpecs(s.instanceID), caption: s.source.companyName,
                          onOpen: { session.openPluginWindow(s.instanceID) },
                          onBypass: { session.setBypass(channelID: id, at: i, !s.bypassed) },
@@ -332,8 +343,9 @@ private struct QuickChainRow: View {
     private func grip(_ section: PluginSlotDrop.Section, at position: Int, box: TrackReorderBox,
                       copyToTrack: @escaping (UUID) -> Void) -> ChainUnitGrip {
         let id = channel.id
-        return ChainUnitGrip(box: box, hold: 0,
+        return ChainUnitGrip(box: box, hold: QuickCardMetrics.hold, liftsOnHold: false,
                              plan: { reorderPlan(section, moving: position) },
+                             shift: { fold(section, moving: position)?.shift ?? 0 },
                              onDrop: { landing in
                                  let spot = PluginSlotDrop.Spot(track: id, section: section,
                                                                 position: PluginSlotDrop.insertAt(from: position, landing: landing))
@@ -349,13 +361,41 @@ private struct QuickChainRow: View {
                              copyKey: session.copyKey)
     }
 
-    /// The section's cards as they are on screen (each card's width with its gap, the record mark
-    /// riding with its MIDI FX).
-    private func reorderPlan(_ section: PluginSlotDrop.Section, moving: Int) -> TrackReorderPlan? {
+    /// A section's plug-ins in chain order, and which carries the record mark.
+    private func sectionCards(_ section: PluginSlotDrop.Section) -> (ids: [UUID], marks: [Bool]) {
         let mark = channel.midiRack.recordPoint
         let ids: [UUID] = section == .midiFX ? channel.midiRack.loaded.map(\.instanceID) : channel.rack.quickLoaded.map(\.instanceID)
-        let widths = ids.map { QuickCardMetrics.pitch(controls: session.quickControlSpecs($0).count, recordMark: section == .midiFX && $0 == mark) }
-        return RackUnitReorder.plan(ids: ids, widths: widths, moving: moving)
+        return (ids, ids.map { section == .midiFX && $0 == mark })
+    }
+
+    /// The section's cards as they are while one is dragged: folded tiles, each with its gap
+    /// (the record mark riding with its MIDI FX).
+    private func reorderPlan(_ section: PluginSlotDrop.Section, moving: Int) -> TrackReorderPlan? {
+        let cards = sectionCards(section)
+        return RackUnitReorder.plan(ids: cards.ids, widths: cards.marks.map { QuickCardMetrics.tilePitch(recordMark: $0) }, moving: moving)
+    }
+
+    /// Where the folded tiles sit while card `moving` of `section` is dragged.
+    private func fold(_ section: PluginSlotDrop.Section, moving: Int) -> QuickCardMetrics.Fold? {
+        let cards = sectionCards(section)
+        return QuickCardMetrics.fold(controls: cards.ids.map { session.quickControlSpecs($0).count }, marks: cards.marks, moving: moving)
+    }
+
+    /// Something in the row is being dragged: the instrument and the other section dim.
+    private var anyFolded: Bool { midiReorder.active || audioReorder.active }
+
+    /// A section's cards: open, side by side; while one is dragged, folded to tiles that keep
+    /// the section's open width (the row never jumps) with the dragged tile under the finger.
+    @ViewBuilder
+    private func foldingSection<Cards: View>(_ section: PluginSlotDrop.Section, box: TrackReorderBox,
+                                             @ViewBuilder cards: () -> Cards) -> some View {
+        let folding: QuickCardMetrics.Fold? = box.movingIndex.flatMap { fold(section, moving: $0) }
+        let pad = CGFloat(folding?.pad ?? 0)
+        let width: CGFloat? = folding.map { CGFloat($0.width) }
+        HStack(spacing: CGFloat(QuickCardMetrics.spacing)) { cards() }
+            .padding(.leading, pad)
+            .frame(width: width, alignment: .leading)
+            .animation(.spring(response: 0.3, dampingFraction: 0.86), value: box.active)
     }
 
     /// Changes whenever a card is added, removed or bypassed, so the row animates.
@@ -649,6 +689,10 @@ private struct QuickCard: View {
     let tint: Color
     let bypassed: Bool
     let editing: Bool
+    /// Its section is being reordered: folded to a name tile (Logic's hold-and-drag).
+    var folded = false
+    /// Another section is being reordered: it stands back.
+    var dimmed = false
     let instance: UUID
     let specs: [ParameterSpec]
     let caption: String
@@ -696,7 +740,10 @@ private struct QuickCard: View {
             .contentShape(Rectangle())
             .onTapGesture { onOpen() }
             .chainUnitGrip(grip)
-            if specs.isEmpty {
+            if folded {
+                // Folded: the header alone (it keeps the finger's drag, so it never leaves).
+                EmptyView()
+            } else if specs.isEmpty {
                 // Nothing to turn yet (an AUv3 still loading, or a plug-in with no parameters).
                 Text(caption).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
                 Text("Tap to open").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary.opacity(0.8))
@@ -710,9 +757,9 @@ private struct QuickCard: View {
             }
         }
         .padding(10)
-        .frame(width: CGFloat(QuickCardMetrics.width(controls: specs.count)), height: 96, alignment: .topLeading)
+        .frame(width: CGFloat(folded ? QuickCardMetrics.tileWidth : QuickCardMetrics.width(controls: specs.count)), height: 96, alignment: .topLeading)
         .modifier(QuickCardLook(tint: tint, bypassed: bypassed))
-        .opacity(bypassed ? 0.65 : 1)
+        .opacity((bypassed ? 0.65 : 1) * (dimmed ? 0.4 : 1))
         .overlay(alignment: .topTrailing) {
             if editing {
                 Button(action: onRemove) {

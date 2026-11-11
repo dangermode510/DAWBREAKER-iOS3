@@ -16,6 +16,13 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 
 Checks before this push (Linux, Swift 6.0.3): all 62 `tools/*/check.sh` and `tools/drumkits/check.py` (15/15) pass; get started 92/92 with a new R GET STARTED line for the closed-window steps; kit 255/255. CPU check: every plug-in under 2 % except the two 500-series amps that were already over before this change (BRITISH TUBE LEAD 2.27 %, MODERN TUBE LEAD 3.02 %); 1,000 plug-ins on 1,000 tracks: 9.07 % of one core.
 
+## Quick Track cards: tap to open, hold and drag to move, like Logic (2026-11-11)
+
+- **Tap a card's name to open it.** Tapping the name row of a MIDI FX, instrument or Audio FX card in Quick Track (B) opens that plug-in's window.
+- **Hold, then drag to move.** Hold the name row for a moment (touch, or click and hold on a trackpad: the iPad's version of Force Click), then drag sideways. While you drag, every card in that section folds into a small name tile so the whole section fits on screen; the dragged tile stays under your finger, the others slide aside, and the cards open back up where you let go. The instrument and the other section dim while you drag. Shift-drag still copies.
+- **Hold without moving for the menu.** Copy, Show Details, Replace…, Add Plug-in Before… and Show Presets, as before.
+- **The row scrolls from anywhere.** A quick sideways swipe over the card names now scrolls the row instead of grabbing a card.
+
 ## iPad builds compile again (2026-11-10)
 
 - **Builds were failing since the 500-series rack sync.** A Red Clip self-test still used a meter function the sync renamed, so no build after it reached TestFlight. The test now checks the LED meter scale through the current function. This build is the first to carry everything from the afternoon, including tapping a MIDI FX or Audio FX card's name in Quick Track to open it.
