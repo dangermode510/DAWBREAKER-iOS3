@@ -25,8 +25,9 @@ enum PitchLine {
     static let voiceHz: [(low: Float, high: Float)] = [(220, 1200), (150, 900), (110, 700), (80, 500), (60, 400), (40, 1200)]
     /// MODE: LIVE (the period shifter, about 0.5 ms at every rate: sing and perform through it),
     /// LOW LATENCY (16 ms grains, about 8 ms: smoother on big moves, for studio work) and HIGH
-    /// QUALITY (40 ms grains after a 45 ms look-ahead, so each correction lands on the audio it was
-    /// heard in, not after it: for mixing and bouncing; delay compensation hides the wait).
+    /// QUALITY (40 ms grains after a 25 ms look-ahead: the time the tracker takes to hear a new
+    /// note, 12–28 ms by voice range, so each correction lands on the audio it was heard in, not
+    /// after it and not before it: for mixing and bouncing; delay compensation hides the wait).
     static let modes = ["LIVE", "LOW LATENCY", "HIGH QUALITY"]
     static let lowGrainSeconds = 0.016, highGrainSeconds = 0.04
     /// STYLE: MODERN (clean and transparent: the formants stay the singer's, FORMANT SHIFT, FLEX
@@ -35,7 +36,7 @@ enum PitchLine {
     static let styles = ["MODERN", "CLASSIC"]
     /// The tracker's answer describes audio about 40 ms old (its window is 53 ms, plus a hop):
     /// HIGH QUALITY delays the audio it shifts by this much so the two line up.
-    static let lookAheadSeconds = 0.045
+    static let lookAheadSeconds = 0.025
     static let params: [KitParam] = {
         var p: [KitParam] = [
             .steps("pitchline.mode", "MODE", modes, 0, auto: false),

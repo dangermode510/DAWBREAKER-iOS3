@@ -3,8 +3,8 @@ import Foundation
 
 // MARK: - Live pitch correction: the parts TUNE (500-series) and PITCHLINE (stock Audio FX) share
 //
-//   PitchTracker     YIN, finds the sung pitch every 256 analysis samples (about 10.7 ms), the
-//                    same at every sample rate from 44.1 to 192 kHz.
+//   PitchTracker     YIN on the newest samples, a reading every 5.3 ms, the same at every
+//                    sample rate from 44.1 to 192 kHz.
 //   PitchCorrector   the decisions: which note of the key the voice is nearest, how far to pull
 //                    it (AMOUNT, FLEX TUNE), how fast (SPEED, HUMANIZE), around a slow pitch centre
 //                    (KEEP VIBRATO), with a reference offset (DETUNE), notes left alone, and a
@@ -38,10 +38,11 @@ struct PitchCorrector {
     /// Added after the correction, in semitones (TRANSPOSE).
     var transpose: Float = 0
     /// 0…1: HUMANIZE. Held notes are corrected more slowly the longer they last (up to five
-    /// times SPEED after a quarter of a second), so short notes snap and long ones breathe.
+    /// times SPEED plus 120 ms after a quarter of a second), so short notes snap and long ones
+    /// breathe, on hard tune too.
     var humanize: Float = 0
     /// 0…1: FLEX TUNE. 0 corrects every distance; higher only corrects a voice already close to
-    /// the note (inside a window from 50 cents down to 5), fading out over the same width again,
+    /// the note (inside a window from 50 cents down to 5, on a curve), fading out over the same width again,
     /// so deliberate bends and scoops are left as sung.
     var flex: Float = 0
     /// Per-hop glide toward the target (0 = hard tune, the note snaps at once).
@@ -88,6 +89,22 @@ struct PitchCorrector {
     /// The pitches the voice is looked for in (a voice range), in Hz.
     mutating func setRange(low: Float, high: Float) { tracker.setRange(low: low, high: high) }
 
+    /// Semitones past the half-way point between two notes before the target changes.
+    static let hysteresis: Float = 0.12
+
+    /// The note of the scale nearest a pitch (MIDI with cents), measured from the pitch itself
+    /// (rounding first sent a voice 0.6 semitone under D, in C major, to C). Halfway: the lower.
+    @inline(__always) static func nearest(_ p: Float, mask: UInt16) -> Int {
+        let r = max(0, min(127, Int(p.rounded())))
+        guard mask != 0, mask & 0xFFF != 0xFFF else { return r }
+        var best = r, bestD = Float.greatestFiniteMagnitude
+        for q in max(0, r - 7)...min(127, r + 7) where mask & (1 << UInt16(q % 12)) != 0 {
+            let d = abs(Float(q) - p)
+            if d < bestD { bestD = d; best = q }
+        }
+        return best
+    }
+
     @inline(__always) private static func glide(_ hops: Double) -> Float { hops < 0.5 ? 0 : Float(exp(-1 / hops)) }
 
     /// The shift to play now, in semitones (correction + TRANSPOSE).
@@ -114,7 +131,13 @@ struct PitchCorrector {
             period = Float(sampleRate) / tracker.hz
             // Vibrato kept: the note is chosen, and the distance measured, from the slow centre.
             let heard = midi + keepVibrato * (centre - midi) - detune
-            let nearest = MusicScale.snap(max(0, min(127, Int(heard.rounded()))), mask: mask)
+            var nearest = PitchCorrector.nearest(heard, mask: mask)
+            // Hysteresis: a voice right between two notes stays on the one it was on until it is
+            // 12 cents past the half-way point (no warble flipping between notes at the edge).
+            if target >= 0, nearest != target, mask & (1 << UInt16(target % 12)) != 0,
+               abs(heard - Float(target)) < abs(heard - Float(nearest)) + 2 * PitchCorrector.hysteresis {
+                nearest = target
+            }
             if bypass & (1 << UInt16(nearest % 12)) != 0 {
                 target = -1; held = 0
             } else {
@@ -123,8 +146,11 @@ struct PitchCorrector {
                 let distance = Float(nearest) - heard
                 var weight = amount
                 if flex > 0 {
-                    // FLEX TUNE: full correction inside the window, none at twice its width.
-                    let window = 0.5 - 0.45 * flex
+                    // FLEX TUNE: full correction inside the window, none at twice its width. The
+                    // window narrows on a curve (50 cents at 0, 30 at 25 %, 16 at 50 %, 5 at 100 %)
+                    // so the whole knob is heard, not only its top half.
+                    let open = 1 - flex
+                    let window = 0.05 + 0.45 * open * open
                     let off = abs(distance)
                     if off > window { weight *= max(0, 1 - (off - window) / window) }
                 }
@@ -134,10 +160,15 @@ struct PitchCorrector {
             voiced = false; sung = 0; target = -1; period = 0; held = 0
         }
         var c = coef
-        if humanize > 0 && held > 0 && speedHops > 0 {
-            // HUMANIZE: the glide stretches as the note is held (a quarter of a second to full).
+        if humanize > 0 && held > 0 {
+            // HUMANIZE: short notes take SPEED, held notes ease off to a slower speed over a quarter
+            // of a second (up to five times SPEED plus 120 ms), so a sustain keeps its natural
+            // movement. It works on hard tune too: the note still snaps, the sustain relaxes.
             let heldSeconds = Double(held * hopSize) / sampleRate
-            c = PitchCorrector.glide(speedHops * (1 + 4 * Double(humanize) * min(1, heldSeconds / 0.25)))
+            let ramp = Double(humanize) * min(1, heldSeconds / 0.25)
+            // The added slowness grows with the square of the knob, so it builds evenly to the top.
+            let relaxedHops = 0.12 * sampleRate / Double(hopSize)
+            c = PitchCorrector.glide(speedHops * (1 + 4 * ramp) + relaxedHops * ramp * ramp)
         }
         correction = goal + c * (correction - goal)
     }
@@ -147,7 +178,10 @@ struct PitchCorrector {
 ///
 /// The input is averaged down to an analysis rate near 24 kHz (pairs at 44.1 / 48 kHz, fours at
 /// 88.2 / 96, eights at 176.4 / 192), so the window, the hop and the lowest pitch found are the
-/// same at every sample rate. YIN in two passes, every 256 analysis samples (about 10.7 ms):
+/// same at every sample rate. YIN in two passes, every 128 analysis samples (about 5.3 ms, one
+/// reading per correction decision), always on the NEWEST samples of the window (each compared
+/// with the samples one period before), integrated over a little more than the longest period
+/// of the voice range (8 ms for a soprano, 27 ms for the full 40 Hz range):
 ///   1. coarse: the cumulative-mean-normalised difference at quarter rate (12 kHz) over lags for
 ///      40 Hz (a bass's low E, 41.2 Hz) to 1,200 Hz picks the period and the confidence;
 ///   2. fine: the plain difference d(τ) at half rate (24 kHz) around twice that lag, its minimum,
@@ -172,14 +206,17 @@ struct PitchTracker {
     private(set) var confidence: Float = 0
     /// Half-rate samples analysed (the coarse pass reads half as many).
     static let windowSize = 1280
+    /// Analysis samples between readings: 128 (about 5.3 ms), one fresh reading per correction decision.
+    static let analysisHop = 128
     /// Quarter-rate integration window and the widest lags: 1,200 Hz … 40 Hz at 12 kHz.
     static let coarseN = 320
     static let minLag = 10, maxLag = 300
     /// The lags searched (a voice range narrows them: fewer octave mistakes, less work).
     private var lowLag = PitchTracker.minLag, highLag = PitchTracker.maxLag
     private var rangeHz: (low: Float, high: Float) = (40, 1200)
-    /// Half-rate integration window for the fine pass.
-    static let fineN = 640
+    /// The coarse and fine integration windows in use (quarter and half rate; the fine one is
+    /// always twice the coarse, the same span of time).
+    private var coarseLen = PitchTracker.coarseN
 
     mutating func prepare(sampleRate: Double) {
         decimation = PitchTracker.decimation(sampleRate)
@@ -198,6 +235,9 @@ struct PitchTracker {
         let quarterRate = Float(halfRate / 2)
         lowLag = max(PitchTracker.minLag, min(PitchTracker.maxLag - 1, Int((quarterRate / max(high, 1)).rounded(.down))))
         highLag = max(lowLag + 1, min(PitchTracker.maxLag, Int((quarterRate / max(low, 1)).rounded(.up))))
+        // Integrate over a little more than the longest period looked for: a high voice is heard
+        // in 8 ms, a bass in about 20 ms, the full 40 Hz range in 27 ms.
+        coarseLen = min(PitchTracker.coarseN, max(96, highLag + highLag / 4))
     }
 
     mutating func reset() { fill = 0; hop = 0; hz = 0; confidence = 0; acc = 0; accCount = 0 }
@@ -221,7 +261,7 @@ struct PitchTracker {
         ringPos += 1; if ringPos >= size { ringPos = 0 }
         if fill < size { fill += 1 }
         hop += 1
-        if hop >= 256 && fill == size {
+        if hop >= PitchTracker.analysisHop && fill == size {
             hop = 0
             // Unroll the ring into the linear window once per hop.
             for i in 0..<size { var k = ringPos + i; if k >= size { k -= size }; window[i] = ring[k] }
@@ -230,20 +270,32 @@ struct PitchTracker {
     }
 
     private mutating func analyse() {
-        let qn = PitchTracker.coarseN, minLag = lowLag, maxLag = highLag
+        let qn = coarseLen, minLag = lowLag, maxLag = highLag
         for j in 0..<(PitchTracker.windowSize / 2) { quarter[j] = (window[2 * j] + window[2 * j + 1]) * 0.5 }
         var energy: Float = 0
-        for i in 0..<qn { energy += quarter[i] * quarter[i] }
+        for i in (PitchTracker.windowSize / 2 - qn)..<(PitchTracker.windowSize / 2) { energy += quarter[i] * quarter[i] }
         guard energy > 1e-5 * Float(qn) else { hz = 0; confidence = 0; return }
         // Coarse: YIN's cumulative mean normalised difference.
         var running: Float = 0
         diff[0] = 1
         var bestLag = 0
         var bestValue: Float = 1
+        // The newest `qn` samples against those `tau` before them: the decision hears the voice as
+        // it is now (comparing the oldest part of the window heard every change ~50 ms late).
+        let qEnd = PitchTracker.windowSize / 2 - qn
         quarter.withUnsafeBufferPointer { q in
+            // d(τ) = Σa² + Σb(τ)² − 2·Σa·b(τ): the cross term eight lanes at a time
+            // (VectorOps.dot), the shifted energy carried from one lag to the next.
+            guard let base = q.baseAddress else { return }
+            let a = base + qEnd
+            let ea = Double(VectorOps.dot(a, a, count: qn))
+            var eb = Double(VectorOps.dot(a - 1, a - 1, count: qn))
             for tau in 1...maxLag {
-                var d: Float = 0
-                for i in 0..<qn { let e = q[i] - q[i + tau]; d += e * e }
+                if tau > 1 {
+                    let enter = Double(q[qEnd - tau]), leave = Double(q[qEnd - tau + qn])
+                    eb += enter * enter - leave * leave
+                }
+                let d = Float(max(0, ea + eb - 2 * Double(VectorOps.dot(a, a - tau, count: qn))))
                 running += d
                 let cmnd = running > 0 ? d * Float(tau) / running : 1
                 diff[tau] = cmnd
@@ -261,11 +313,11 @@ struct PitchTracker {
         }
         // Fine: the plain difference at half rate around twice the coarse lag (±3 samples, wider
         // when the minimum sits on an edge), then a parabola through the minimum and its neighbours.
-        let fn = PitchTracker.fineN, top = PitchTracker.windowSize - fn - 1
+        let fn = 2 * coarseLen, fEnd = PitchTracker.windowSize - fn, top = fEnd - 1
         func fine(_ tau: Int) -> Float {
             window.withUnsafeBufferPointer { w in
                 var d: Float = 0
-                for i in 0..<fn { let e = w[i] - w[i + tau]; d += e * e }
+                for i in fEnd..<(fEnd + fn) { let e = w[i] - w[i - tau]; d += e * e }
                 return d
             }
         }

@@ -665,6 +665,67 @@ enum KitSelfTest {
               "R KIT: PITCHLINE's screen gets the sung pitch and its note (\(records.last.map { "\($0.sung) → \($0.target)" } ?? "none"))")
         pitchLineModes(check)
         pitchLineStyles(check)
+        pitchLineDecisions(check)
+    }
+
+    /// The correction's decisions: the tracker hears a new note on the newest samples (quickly,
+    /// sooner for a narrow voice range), the scale note is the nearest to the pitch itself, a
+    /// voice on the edge between notes does not flip, HUMANIZE relaxes held notes on hard tune,
+    /// and FLEX TUNE is heard across the whole knob.
+    static func pitchLineDecisions(_ check: (Bool, String) -> Void) {
+        for (name, low, high, limit) in [("INSTRUMENT", Float(40), Float(1200), 32.0), ("ALTO", 150, 900, 16)] {
+            var t = PitchTracker()
+            t.prepare(sampleRate: rate)
+            t.setRange(low: low, high: high)
+            var phase = 0.0, heard = -1
+            let step = Int(0.5 * rate)
+            for i in 0..<Int(rate) {
+                phase += 2 * Double.pi * (i < step ? 440 : 493.88) / rate
+                t.push(Float(0.4 * sin(phase)))
+                if i >= step, heard < 0, t.hz > 0, abs(cents(t.hz, 493.88)) < 15 { heard = i - step }
+            }
+            let ms = Double(heard) / rate * 1000
+            check(heard >= 0 && ms < limit, "R KIT: PITCHLINE's tracker (\(name)) hears a new note in \(String(format: "%.1f", ms)) ms (under \(Int(limit)))")
+        }
+        let cMajor: UInt16 = 0b1010_1011_0101
+        check(PitchCorrector.nearest(61.4, mask: cMajor) == 62 && PitchCorrector.nearest(60.9, mask: cMajor) == 60
+              && PitchCorrector.nearest(64.6, mask: cMajor) == 65 && PitchCorrector.nearest(69.2, mask: 0xFFF) == 69,
+              "R KIT: PITCHLINE pulls to the scale note nearest the sung pitch (61.4 in C major → D, not C)")
+        // A voice wavering on the edge between A and B♭ (±8 cents round 69.5) stays on one note.
+        var c = PitchCorrector()
+        c.prepare(sampleRate: rate)
+        c.setSpeed(milliseconds: 0)
+        var p2 = 0.0, targets = Set<Int>()
+        for i in 0..<Int(rate) {
+            let midi = 69.5 + 0.08 * sin(2 * Double.pi * 5 * Double(i) / rate)
+            p2 += 2 * Double.pi * 440 * pow(2, (midi - 69) / 12) / rate
+            if c.push(Float(0.4 * sin(p2))), i > Int(0.3 * rate), c.target >= 0 { targets.insert(c.target) }
+        }
+        check(targets.count == 1, "R KIT: PITCHLINE a voice on the edge between two notes stays on one (\(targets.sorted()))")
+        // HUMANIZE on hard tune: a held note with vibrato keeps more of it.
+        let ix = PitchLine.ix
+        let chromatic = Double(MusicScale.all.firstIndex { $0.id == "chromatic" } ?? 12)
+        let wobble: (Int) -> (Float, Float) = { i in
+            let t = Double(i) / rate
+            let a = log(2.0) * 30 / 1200
+            let ph = 2 * Double.pi * 442 * t - 2 * Double.pi * 442 * a / (2 * Double.pi * 5.5) * cos(2 * Double.pi * 5.5 * t)
+            let s = Float(0.4 * sin(ph))
+            return (s, s)
+        }
+        func spread(_ set: [String: Double]) -> Float {
+            var all: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.voice": 1]
+            for (k, v) in set { all[k] = v }
+            return depth(runEffect(PitchLineDSP(), ix, all, seconds: 2, signal: wobble).0)
+        }
+        let hard = spread([:]), human = spread(["pitchline.humanize": 100])
+        check(human > hard * 2, "R KIT: PITCHLINE HUMANIZE lets a held note breathe on hard tune (\(human) vs \(hard) cents)")
+        // FLEX TUNE at 50 %: a voice 30 cents off is mostly left, at 25 % mostly corrected.
+        func sharpBy30(_ flex: Double) -> Float {
+            let all: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.flex": flex]
+            return cents(pitchOf(runEffect(PitchLineDSP(), ix, all, seconds: 1.5, signal: sine(447.7, 0.4)).0), 440)
+        }
+        let f25 = sharpBy30(25), f50 = sharpBy30(50)
+        check(f25 < 15 && f50 > 15, "R KIT: PITCHLINE FLEX TUNE is heard across the knob (30 cents sharp: \(f25) at 25 %, \(f50) at 50 %)")
     }
 
     /// A sung vowel at `f0`: harmonics up to 8 kHz shaped by two formants (`formants` Hz).
