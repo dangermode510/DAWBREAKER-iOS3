@@ -52,5 +52,11 @@ n=$(grep -c 'session.auditionAdded(' "$roll" || true)
 grep -q 'guard previewsAddedNotes else' "$app/Model/Session+BeatSequencer.swift" ||
   { echo "FAIL R SEQ PREVIEW: a lit step must use previewsAddedNotes"; exit 1; }
 echo "piano roll draw preview: silent while playing (pencil, paint, stamp)"
+# R SEQ DELETE: Delete with a sequencer in hand never removes it (Session.deleteSelection).
+awk '/func deleteSelection/,/^    }$/' "$app/Model/Session+Notes.swift" | grep -q 'if let mainID = sequencerSparedByDelete' ||
+  { echo "FAIL R SEQ DELETE: deleteSelection must spare a sequencer in hand before deleting regions or tracks"; exit 1; }
+awk '/func deleteSelection/,/^    }$/' "$app/Model/Session+Notes.swift" | awk '/sequencerSparedByDelete/{f=1} /deleteSelectedRegions\(\); return \}$/ && !f {bad=1} END{exit bad}' ||
+  { echo "FAIL R SEQ DELETE: the sequencer check must come before any region or track delete"; exit 1; }
+echo "Delete spares a step sequencer in hand"
 "$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Tests/BeatGridSelfTest.swift" "$work/main.swift" -o "$work/seq"
 "$work/seq"

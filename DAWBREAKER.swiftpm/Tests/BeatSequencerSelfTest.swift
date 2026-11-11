@@ -259,6 +259,20 @@ import Foundation
             check(onLane && away && s.floatingSequencerID == main.id,
                   "R TRACK WINDOWS: the Step Sequencer window shows with its main or a lane focused, hides on another track and comes back")
         }
+        // Delete with the sequencer in hand never removes it, a lane or a lane's pattern.
+        s.openSequencerWindow(main.id)
+        s.select(kickID)
+        let tracksBefore = s.project.tracks.map(\.id), kickBefore = s.project.track(kickID)?.regions
+        s.selectedRegionIDs = Set(kickBefore?.map(\.id) ?? [])
+        s.deleteSelection(atBeat: 0)
+        s.selectedRegionIDs = []
+        s.deleteSelection(atBeat: 0)
+        s.select(main.id)
+        s.selectedTrackIDs = [main.id, kickID]
+        s.deleteSelection(atBeat: 0)
+        s.selectedTrackIDs = []
+        check(s.project.tracks.map(\.id) == tracksBefore && s.project.track(kickID)?.regions == kickBefore,
+              "R SEQ DELETE: Delete with a sequencer or its lane selected must never remove the sequencer, a lane or its pattern")
         s.closeSequencerWindow()
 
         // Scale Lock leaves the lanes' pads alone (E major has no C).

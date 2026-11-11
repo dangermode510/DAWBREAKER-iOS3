@@ -197,12 +197,28 @@ extension Session {
         selectedNoteIDs = Set(pasted.map(\.id))
     }
 
+    /// The step sequencer Delete must leave alone: the focused track is its main, or one of its
+    /// lanes while its window is showing.
+    var sequencerSparedByDelete: UUID? {
+        guard let id = selectedChannelID, let main = project.sequencerMainID(for: id) else { return nil }
+        return id == main || floatingSequencerID == main ? main : nil
+    }
+
     /// Delete: whatever is selected — notes in the open editor, else the selected region, else the track.
     func deleteSelection(atBeat: Double) {
         if editorOpen, let id = selectedChannelID, !selectedNoteIDs.isEmpty, let r = editingRegion(for: id, atBeat: atBeat) {
             deleteSelectedNotes(regionID: r.id, trackID: id); return
         }
         if !selectedAutomationPoints.isEmpty { deleteSelectedAutomationPoints(); return }
+        // A step sequencer in hand (its window showing, or its main focused): Delete never removes
+        // it, a lane or a lane's pattern region. Regions picked on other tracks still go.
+        if let mainID = sequencerSparedByDelete {
+            let kept = Set(project.withStackContents([mainID]))
+            selectedRegionIDs = selectedRegionIDs.filter { rid in !project.tracks.contains { kept.contains($0.id) && $0.region(rid) != nil } }
+            if !selectedRegionIDs.isEmpty { deleteSelectedRegions(); return }
+            flash("DELETE KEEPS THE STEP SEQUENCER · REMOVE A LANE FROM ITS MENU")
+            return
+        }
         if !selectedRegionIDs.isEmpty { deleteSelectedRegions(); return }
         if let rid = selectedRegionID, let t = project.tracks.first(where: { $0.region(rid) != nil }) {
             deleteRegion(rid, trackID: t.id); flash("REGION DELETED"); return
