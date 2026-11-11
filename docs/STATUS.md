@@ -33,6 +33,14 @@ Checks before this push (Linux, Swift 6.0.3): 63 of 64 `tools/*/check.sh` and `t
 
 Checks before this push (Linux, Swift 6.0.3): all 64 `tools/*/check.sh` pass except the CPU check's two 500-series amps that were already over 2 % before this change (BRITISH TUBE LEAD 2.39 %, MODERN TUBE LEAD 3.25 %); new `tools/audiotrack/check.sh` 21/21 (picking each track's Input: 0.13 % of one core for 200 monitoring tracks; an Autoselect pass 0.3 µs); mixer 37/37 with new R AUDIO TRACK lines; plug-in slots 61/61; 1,000 plug-ins on 1,000 tracks: 9.95 % of one core. New on-device self-test lines: R AUDIO TRACK (Settings › SELF-TEST).
 
+## Mixer: Console E starts folded, no hover flashes under a trackpad scroll (2026-11-11)
+
+- **Console E starts folded.** On the Alternate mixer the Console E section now starts folded on every strip, so strips are less than half as tall and only the fader section shows. Tap CONSOLE E on any strip to open it on all strips, as before. The setting is still kept on the iPad, and every iPad starts with it folded once after this update.
+- **No hover flashes while a trackpad scrolls.** During a two-finger trackpad scroll the pointer stays still and the strips slide under it. Every key, switch and slot that passed under the pointer used to light up and fade out, one after another, for the whole scroll. A finger on the glass has no pointer, so touch scrolls never paid for this. The mixer's strips and master column no longer show pointer hover effects (iPadOS 17 and later). Clicks and touches work as before.
+- **Checks.** tools/mixer/check.sh checks that both mixer scroll views have no hover effects and that Console E starts folded.
+- **Regression and CPU.** 62 of the 63 tools/*/check.sh scripts pass, and so does tools/drumkits/check.py. The mixer check passes, with the 228-strip layout bench at 1.90 % of a core. tools/cpu/check.sh still fails on 500-series amp presets that arrived with the 500 Rack sync: BRITISH TUBE LEAD, MODERN TUBE LEAD and FLEXI AMP are over the 2 % limit. This change touches no audio code. The perf bench reads 100 tracks' regions at 0.15 % of a core, and the multicore bench gives 2.5x.
+- **Not checked yet.** Hover effects and trackpad scrolling cannot run on Linux. Settings › General › Smoothness (Mixer Scroll) shows the frame drops on the iPad.
+
 ## Get Started steps clear the screen as intended (2026-11-11)
 
 - Tour steps that show the tracks themselves (adding a track, track headers, the track menu and the other Tracks Area steps) now close the Library, Inspector, editors, mixer and plug-in windows while they show, so the part being explained is in view. Before, these steps left whatever windows were open on screen. The layout from before the tour still comes back when it ends.

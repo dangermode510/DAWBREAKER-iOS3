@@ -17,7 +17,8 @@ struct AltMixerView: View {
     /// Tracks or Returns (the aux buses), kept on this iPad.
     @AppStorage("DAWBREAKER.AltMixerTab.v1") private var tab = "Tracks"
     /// The Console E channel section shown or folded away on every strip (kept on this iPad).
-    @AppStorage(AltStrip.consoleKey) private var consoleOpen = true
+    /// Folded away until it is opened: a strip without it is less than half as tall.
+    @AppStorage(AltStrip.consoleKey) private var consoleOpen = false
 
     static let stripWidth: CGFloat = 164
     /// The folder bands over the strips (UI/MixerFolderRail.swift).
@@ -105,7 +106,8 @@ struct AltMixerView: View {
 private struct AltStrip: View, Equatable {
     /// M S I R share the strip's width: 4 × 32 + 3 × 4 = 140 of its 144 pt inside.
     static let keyWidth: CGFloat = 32
-    static let consoleKey = "DAWBREAKER.AltMixerConsoleE.v1"
+    /// v2: starts folded (v1 started open), so every iPad starts with it folded once.
+    static let consoleKey = "DAWBREAKER.AltMixerConsoleE.v2"
     /// With the Console E section open the strip is taller and the mixer scrolls up / down.
     static func minimumHeight(console: Bool) -> CGFloat { console ? 1590 : 710 }   // +30: the GR meters
 

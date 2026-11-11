@@ -80,6 +80,15 @@ extension View {
         if #available(iOS 16.4, *) { scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical]) } else { self }
     }
 
+    /// Put on a scroll view's content full of keys: no pointer hover effects inside. With a
+    /// trackpad the pointer stays put while two fingers scroll, so every key, switch and knob that
+    /// slides under it would light up and fade again, one after another, all through the scroll
+    /// (a finger on the glass has no pointer, so touch scrolls never paid for this).
+    /// iPadOS 17 and later.
+    @ViewBuilder func noPointerHover() -> some View {
+        if #available(iOS 17.0, *) { hoverEffectDisabled() } else { self }
+    }
+
     /// Put on the content of a `ScrollView([.horizontal, .vertical])`: each scroll moves on one axis only.
     /// `viewport`: told which part of the content is on screen as it scrolls (the mixer's meters).
     func scrollLockedToOneAxis(viewport: MixerViewportBox? = nil) -> some View {

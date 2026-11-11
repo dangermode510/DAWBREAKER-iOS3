@@ -180,6 +180,9 @@ SWIFT
 n=$(grep -c "\.bouncesOnlyWhereItScrolls()" "$app/UI/MixerStripParts.swift" || true)
 [ "$n" -ge 2 ] || { echo "  FAIL the mixer's strip row and master scroll must bounce only where they scroll ($n of 2)"; fail=1; }
 grep -q "guard let self, !self.clamping else { return }" "$app/UI/AxisLockedScroll.swift" || { echo "  FAIL the axis lock must skip the KVO its own clamp causes"; fail=1; }
+n=$(grep -c "\.noPointerHover()" "$app/UI/MixerStripParts.swift" || true)
+[ "$n" -ge 2 ] || { echo "  FAIL the strip row and master scroll must have no pointer hover effects ($n of 2)"; fail=1; }
+grep -q "AltStrip.consoleKey) private var consoleOpen = false" "$app/UI/AltMixer.swift" || { echo "  FAIL Console E on the Alternate strips must start folded"; fail=1; }
 
 [ "$fail" = 0 ] || { echo "mixer: source rules failed"; exit 1; }
 echo "mixer: source rules passed"

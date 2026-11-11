@@ -158,6 +158,8 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
                         .modifier(MixerWarmup(count: count, viewport: viewport))
                         // Up / down or left / right, never diagonal; reports what is on screen.
                         .scrollLockedToOneAxis(viewport: viewport)
+                        // Strips slide under a still trackpad pointer: no hover effects on them.
+                        .noPointerHover()
                         // Dragging a strip to the mixer's left / right edge scrolls it.
                         .mixerReorderScrollHost(session.trackReorder, scale: scale)
                 }
@@ -233,6 +235,7 @@ struct MixerMasterScroll<Master: View>: View {
             .padding(MixerSpacing.edge)
             .stillWhileKnobsTurn()
             .reportsScrollMotion()
+            .noPointerHover()
         }
         .bouncesOnlyWhereItScrolls()
     }
