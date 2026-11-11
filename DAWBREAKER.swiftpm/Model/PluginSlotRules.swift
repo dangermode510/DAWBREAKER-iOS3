@@ -174,15 +174,22 @@ enum QuickCardMetrics {
 
 /// How many rows each section of the strips in one mixer has. A row is a slot or the + row.
 struct PluginSlotRows: Equatable {
-    /// MIDI FX rows; nil = no strip in this mixer takes MIDI FX (no MIDI FX or instrument
-    /// section at all).
+    /// MIDI FX rows; nil = no strip in this mixer takes MIDI FX (no MIDI FX section at all).
     var midi: Int?
     var audio: Int
+    /// Some strip here is an audio track: its Input slot sits where a software instrument
+    /// track's Instrument slot does (Logic's Input / Instrument slot), above the Audio FX.
+    var input = false
 
-    /// One channel's needs: its loaded MIDI FX (nil when it takes no instrument) and Audio FX.
+    /// The Instrument / Input row: on every strip whenever a strip here has either.
+    var sourceRow: Bool { midi != nil || input }
+
+    /// One channel's needs: its loaded MIDI FX (nil when it takes no instrument), Audio FX, and
+    /// whether it has an Input slot (audio tracks).
     struct Channel: Equatable {
         var midiLoaded: Int?
         var audioLoaded: Int
+        var input = false
     }
 
     /// The rows every strip gets: the most loaded slots of any strip in the section, plus the
@@ -191,7 +198,7 @@ struct PluginSlotRows: Equatable {
         let midiCounts = channels.compactMap(\.midiLoaded)
         let midi: Int? = midiCounts.isEmpty ? nil : (midiCounts.max() ?? 0) + 1
         let audio = (channels.map(\.audioLoaded).max() ?? 0) + 1
-        return PluginSlotRows(midi: midi, audio: audio)
+        return PluginSlotRows(midi: midi, audio: audio, input: channels.contains { $0.input })
     }
 }
 
@@ -211,12 +218,16 @@ struct PluginSlotMetrics: Equatable {
         return Double(n) * row + Double(n - 1) * gap + 2 * pad
     }
 
-    /// The whole stack: MIDI FX box, the instrument row, the Audio FX box.
+    /// The whole stack: MIDI FX box, the Instrument / Input row, the Audio FX box.
     func totalHeight(_ rows: PluginSlotRows) -> Double {
         var h = sectionHeight(rows: rows.audio)
-        if let m = rows.midi { h += sectionHeight(rows: m) + sectionGap + (row + 2 * pad) + sectionGap }
+        if let m = rows.midi { h += sectionHeight(rows: m) + sectionGap }
+        if rows.sourceRow { h += sourceRowHeight + sectionGap }
         return h
     }
+
+    /// The Instrument / Input row's box.
+    var sourceRowHeight: Double { row + 2 * pad }
 
     /// How far one slot travels per place while it is dragged (a row and its gap).
     var pitch: Double { row + gap }

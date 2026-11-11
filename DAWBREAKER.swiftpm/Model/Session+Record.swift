@@ -252,25 +252,29 @@ extension Session {
         let ring = engine.recordRing
         // A pass ended and the next began between two ticks (Label Punch over a cycle): the old
         // take gets the ring's frames up to where the new pass starts, then closes.
-        if let w = audioWriter, w.pass != t.recordPass {
+        if let w = audioTake, w.pass != t.recordPass {
             let due = PunchPasses.framesToDrain(writerPass: w.pass, publishedPass: t.recordPass, passStartTotal: t.recordPassStartTotal,
                                                 pushedTotal: t.recordPushedTotal, drained: ring.drainedTotal).frames
             ring.drain(chunk: 8192, limit: due) { l, r, n in w.append(l, r, count: n) }
             finishAudioTake()
         }
-        if t.recordingAudio && audioWriter == nil {
-            let id = UUID()
-            // Settings › App › Recording › File Type and Bit Depth.
+        if t.recordingAudio && audioTake == nil {
+            // Settings › App › Recording › File Type and Bit Depth. One file per Input the armed
+            // audio tracks record (Model/AudioTrackInput.swift): Input 1-2 stereo, 1 or 2 mono.
             let app = AppSettings.shared
             let depth = app.recordingBitDepth.available(for: app.recordingFileType) ? app.recordingBitDepth : .b24
-            let url = store.audioFolder.appendingPathComponent("\(id.uuidString).\(app.recordingFileType.fileExtension)")
-            audioWriter = RecordingWriter(url: url, sampleRate: t.sampleRate, startFrame: t.recordStartFrames,
-                                          bitDepth: depth.rawValue, isFloat: depth.isFloat)
-            audioWriter?.pass = t.recordPass
+            var inputs = Set(project.tracks.filter { $0.kind == .audio && $0.recordArmed }.map(\.audioInput))
+            if inputs.isEmpty { inputs = [.stereo] }
+            audioTake = TakeWriters(inputs: inputs) { side in
+                let url = store.audioFolder.appendingPathComponent("\(UUID().uuidString).\(app.recordingFileType.fileExtension)")
+                return RecordingWriter(url: url, sampleRate: t.sampleRate, startFrame: t.recordStartFrames, channels: side == .stereo ? 2 : 1,
+                                       bitDepth: depth.rawValue, isFloat: depth.isFloat)
+            }
+            audioTake?.pass = t.recordPass
             // Anything older than this pass (a pass already closed) is not part of the new take.
             ring.discard(upTo: t.recordPassStartTotal)
         }
-        if let w = audioWriter {
+        if let w = audioTake {
             // Only up to what the published state covers: frames written after it may already
             // belong to the next pass.
             let due = PunchPasses.framesToDrain(writerPass: w.pass, publishedPass: t.recordPass, passStartTotal: t.recordPassStartTotal,
@@ -281,14 +285,28 @@ extension Session {
     }
 
     private func finishAudioTake() {
-        guard let w = audioWriter else { return }
-        audioWriter = nil
-        w.finish()
-        guard w.framesWritten > Int64(w.sampleRate * 0.05) else { try? FileManager.default.removeItem(at: w.url); return }
-        let clipID = UUID(uuidString: w.url.deletingPathExtension().lastPathComponent) ?? UUID()
+        guard let take = audioTake else { return }
+        audioTake = nil
+        take.finish()
+        let w = take.any
+        guard w.framesWritten > Int64(w.sampleRate * 0.05) else {
+            for f in take.files.values { try? FileManager.default.removeItem(at: f.url) }
+            return
+        }
+        // Every file of the take is a clip with the same name (TAKE n): Input 1-2, Input 1, Input 2.
         let takeNumber = project.audioClips.count + 1
-        let clip = AudioClip(id: clipID, name: "TAKE \(takeNumber)", fileName: w.url.lastPathComponent,
-                             sampleRate: w.sampleRate, frames: w.framesWritten, channels: 2)
+        var clips: [InputChannels: AudioClip] = [:]
+        for (side, f) in take.files {
+            let clipID = UUID(uuidString: f.url.deletingPathExtension().lastPathComponent) ?? UUID()
+            clips[side] = AudioClip(id: clipID, name: "TAKE \(takeNumber)", fileName: f.url.lastPathComponent,
+                                    sampleRate: f.sampleRate, frames: f.framesWritten, channels: f.channels)
+        }
+        let used = Set(project.tracks.filter { $0.kind == .audio && $0.recordArmed }.map { take.file(for: $0.audioInput).url })
+        for f in take.files.values where !used.contains(f.url) {
+            try? FileManager.default.removeItem(at: f.url)
+            clips = clips.filter { $0.value.fileName != f.url.lastPathComponent }
+        }
+        guard let clip = clips[.stereo] ?? clips.values.first else { return }
         let startBeat = Double(w.startFrame) / w.sampleRate * project.tempo / 60
         let length = clip.lengthBeats(tempo: project.tempo)
         // Cycle takes (with or without Label Punch): each pass after the first is packed with the
@@ -299,9 +317,11 @@ extension Session {
         var made: [UUID: UUID] = [:]
         let earlier = punchTakeRegions
         edit("Record \(clip.name)") { p in
-            p.audioClips.append(clip)
+            p.audioClips.append(contentsOf: clips.values.sorted { $0.channels > $1.channels })
             for i in p.tracks.indices where p.tracks[i].kind == .audio && p.tracks[i].recordArmed {
-                let region = Region(kind: .audio, name: clip.name, startBeats: startBeat, lengthBeats: max(Region.minimumLengthBeats, length), audioClipID: clip.id)
+                let file = take.file(for: p.tracks[i].audioInput).url.lastPathComponent
+                let clipID = clips.values.first { $0.fileName == file }?.id ?? clip.id
+                let region = Region(kind: .audio, name: clip.name, startBeats: startBeat, lengthBeats: max(Region.minimumLengthBeats, length), audioClipID: clipID)
                 let trackID = p.tracks[i].id
                 if punching, let prevID = earlier[trackID], let k = p.tracks[i].regions.firstIndex(where: { $0.id == prevID }) {
                     var folder = Region.takeFolder(packing: [p.tracks[i].regions[k], region])

@@ -17,10 +17,14 @@ final class ProjectStore {
     /// Imported audio lives here, one file per AudioClip (copied in on import).
     let audioFolder: URL
     private var autosaveWork: DispatchWorkItem?
+    /// The app's own store: new tracks pick up this iPad's Set as Default for New patches. A
+    /// self-test's throwaway store doesn't (its checks expect empty new tracks), unless it asks.
+    var usesAppDefaults = false
 
     convenience init() {
         self.init(root: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory()))
+        usesAppDefaults = true
     }
 
     /// The self-test uses a throwaway folder so it never touches real projects or autosaves.
@@ -188,6 +192,14 @@ final class ProjectStore {
 
     func deletePatch(named name: String) {
         try? FileManager.default.removeItem(at: patchURL(name))
+    }
+
+    /// Rename: the patch is written under the new name, then the old file goes.
+    func renamePatch(_ patch: ChannelStripSetting, to name: String) throws {
+        var renamed = patch
+        renamed.name = name
+        try savePatch(renamed)
+        if patchURL(name) != patchURL(patch.name) { deletePatch(named: patch.name) }
     }
 
     // MARK: Track stack patches (a whole Folder / Summing Stack, .dbstack)

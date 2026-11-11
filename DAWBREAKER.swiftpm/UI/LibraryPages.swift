@@ -5,10 +5,12 @@ import UniformTypeIdentifiers
 
 // MARK: - Library pages: Audio Patches, Loops, Samples, Plug-in Presets, Favorites
 //
-// There are no factory audio patches, loops or samples in DAWBREAKER yet, so these pages hold
-// what you bring in from Files (IMPORT FROM FILES) and what you save yourself:
-//   Audio Patches    every audio patch you saved, plus .dbpatch / .dbstack / .dbchain /
-//                    .dbpreset files imported from Files (Share / Save to Files… sends them out)
+// There are no factory loops or samples in DAWBREAKER yet, so those pages hold what you bring
+// in from Files (IMPORT FROM FILES) and what you save yourself:
+//   Audio Patches    your audio patches (saved, or .dbpatch / .dbstack / .dbchain / .dbpreset
+//                    files imported from Files), then the factory audio patches by folder
+//                    (Vocals, Drums, Bass, Guitar & Keys). Tap: onto the selected tracks; hold:
+//                    Logic's patch menu (PatchMenuItems), Set as Default for New › Audio Track
 //   Loops, Samples   audio files or whole folders copied in from Files (Model/LibraryFavorites.swift);
 //                    tap to hear, drag onto a track, an editor or a header to add
 //   Plug-in Presets  one folder per plug-in that has presets: built-in factory presets, every
@@ -66,17 +68,170 @@ struct LibraryImportBar: View {
 // MARK: Audio Patches
 
 struct AudioPatchesPage: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var picking = false
+    /// Factory folders dropped open.
+    @State private var open: Set<String> = []
 
     var body: some View {
         VStack(spacing: 0) {
-            LibraryImportBar(note: "No factory audio patches yet. Your saved audio patches, and patch, chain and preset files imported from Files.") { picking = true }
-            SavedPatchesView(instrument: false)
+            LibraryImportBar(note: "Your audio patches and the factory ones. Tap to load onto the selected tracks; hold for New Track with Patch, Set as Default for New and more.") { picking = true }
+            PatchTargetLine()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    sectionTitle("YOUR AUDIO PATCHES")
+                    SavedPatchRows(instrument: false)
+                    sectionTitle("FACTORY")
+                    ForEach(FactoryChains.audioPatchFolders, id: \.self) { folder in
+                        let chains = FactoryChains.chains(in: folder)
+                        Button { Motion.run(.page) { if open.contains(folder) { open.remove(folder) } else { open.insert(folder) } } } label: {
+                            LibraryFolderHeader(title: folder.capitalized, icon: "folder", count: chains.count, open: open.contains(folder))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, LibraryLook.inset).padding(.vertical, 4)
+                        if open.contains(folder) {
+                            ForEach(chains) { chain in
+                                PatchRow(patch: chain.audioPatch, ref: PatchDefaults.factory(chain.id),
+                                         favoriteID: LibraryFavorites.factoryAudioPatchID(chain.id), subtitle: chain.notes)
+                            }
+                        }
+                    }
+                }
+                .padding(.bottom, 12)
+                .reportsScrollMotion(.library)
+            }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { session.importLibraryFiles(urls) }
         }
+    }
+
+    private func sectionTitle(_ t: String) -> some View {
+        Text(t).font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.textSecondary)
+            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+    }
+}
+
+/// "Tap to load onto AUDIO 2" over a patch list.
+struct PatchTargetLine: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let targets = session.selectedTrackList.compactMap { session.project.track($0) }
+        Text(targets.isEmpty ? "Select a track to load onto"
+             : targets.count == 1 ? "Tap to load onto \(targets[0].name)" : "Tap to load onto \(targets.count) selected tracks")
+            .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
+    }
+}
+
+/// Your saved patches of one kind (instrument or audio), each a PatchRow; Rename asks for a name.
+struct SavedPatchRows: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let instrument: Bool
+    @EnvironmentObject var session: Session
+    /// Share / Save to Files… (the patch file).
+    @State private var shareURL: URL? = nil
+    @State private var renaming: ChannelStripSetting? = nil
+    @State private var newName = ""
+
+    var body: some View {
+        let patches = session.savedPatches.filter { $0.isInstrumentPatch == instrument }
+        VStack(spacing: 0) {
+            if patches.isEmpty {
+                LibraryEmptyNote(icon: instrument ? "pianokeys" : "waveform", title: "No saved \(instrument ? "instrument" : "audio") patches yet",
+                                 detail: "Hold a patch › Save Patch for Selected Track…, Track menu › Save Patch, or a mixer strip's menu › Save Patch")
+                    .dawContextMenu { saveForSelected }
+            }
+            ForEach(patches, id: \.name) { patch in
+                PatchRow(patch: patch, ref: PatchDefaults.user(patch.name), favoriteID: LibraryFavorites.patchID(patch.name),
+                         subtitle: patch.summary,
+                         onRename: { newName = patch.name; renaming = patch },
+                         onShare: { shareURL = session.store.patchFileURL(patch.name) })
+            }
+        }
+        .libraryShareSheet($shareURL)
+        .alert("Rename Patch", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Patch name", text: $newName)
+            Button("Rename") { if let p = renaming { session.renameChannelPatch(p, to: newName) }; renaming = nil }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        }
+    }
+
+    @ViewBuilder private var saveForSelected: some View {
+        Button { session.savePatchTracksRequest = session.selectedTrackList } label: {
+            Label("Save Patch for Selected Track…", systemImage: "square.and.arrow.down")
+        }
+        .disabled(session.selectedTrackList.isEmpty)
+    }
+}
+
+/// One patch in a Library list: tap loads it onto the selected tracks (Replace Patch); the
+/// default for new tracks wears DEFAULT; hold for Logic's patch menu.
+struct PatchRow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let patch: ChannelStripSetting
+    /// Its PatchDefaults reference ("factory:<id>" or "user:<name>").
+    let ref: String
+    let favoriteID: String
+    let subtitle: String
+    var onRename: (() -> Void)? = nil
+    var onShare: (() -> Void)? = nil
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let _ = session.patchListVersion
+        let isDefault = session.defaultPatchRef(for: Session.trackKind(for: patch)) == ref
+        Button { session.loadPatchOntoSelectedTracks(patch) } label: {
+            LibraryItemRow(icon: patch.isInstrumentPatch ? "pianokeys" : "waveform", title: patch.name, subtitle: subtitle) {
+                if isDefault {
+                    Text("DEFAULT").font(Hardware.label(8)).kerning(1).foregroundStyle(Hardware.onAccent)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.accent))
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .dawContextMenu {
+            PatchMenuItems(patch: patch, ref: ref, favoriteID: favoriteID, onRename: onRename, onShare: onShare)
+        }
+        .accessibilityHint(isDefault ? "Default for new tracks. Tap to load onto the selected tracks." : "Tap to load onto the selected tracks.")
+    }
+}
+
+/// Logic's patch menu (a factory or saved patch, in its page, search or Favorites):
+/// New Track with Patch · Replace Patch · Set as Default for New › Audio Track (Software
+/// Instrument Track) · Rename · Share · Delete · Favorites · Save Patch for Selected Track…
+struct PatchMenuItems: View {
+    let patch: ChannelStripSetting
+    let ref: String
+    let favoriteID: String
+    var onRename: (() -> Void)? = nil
+    var onShare: (() -> Void)? = nil
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let kind = Session.trackKind(for: patch)
+        let isDefault = session.defaultPatchRef(for: kind) == ref
+        Button { session.newTrack(with: patch) } label: { Label("New Track with Patch", systemImage: "plus.rectangle.on.rectangle") }
+        Button { session.loadPatchOntoSelectedTracks(patch) } label: { Label("Replace Patch", systemImage: "arrow.triangle.2.circlepath") }
+        Menu {
+            Button { session.setDefaultPatch(isDefault ? "" : ref, for: kind) } label: {
+                let title = kind == .audio ? "Audio Track" : "Software Instrument Track"
+                if isDefault { Label(title, systemImage: "checkmark") } else { Text(title) }
+            }
+        } label: { Label("Set as Default for New", systemImage: "star.square") }
+        if let onRename { Button { onRename() } label: { Label("Rename", systemImage: "pencil") } }
+        if let onShare { Button { onShare() } label: { Label("Share / Save to Files…", systemImage: "square.and.arrow.up") } }
+        if PatchDefaults.userName(ref) != nil {
+            Button(role: .destructive) { session.deleteChannelPatch(patch) } label: { Label("Delete", systemImage: "trash") }
+        }
+        FavoriteMenuButton(id: favoriteID)
+        Button { session.savePatchTracksRequest = session.selectedTrackList } label: {
+            Label("Save Patch for Selected Track…", systemImage: "square.and.arrow.down")
+        }
+        .disabled(session.selectedTrackList.isEmpty)
     }
 }
 

@@ -259,7 +259,7 @@ struct ArrangementMenu: View {
 struct NewTrackMenuItems: View {
     @EnvironmentObject var session: Session
     var body: some View {
-        Button("Audio Track") { session.addTrack(kind: .audio) }
+        Button { session.addTrack(kind: .audio) } label: { Text("Audio Track"); Text(session.newAudioTrackSubtitle) }
         Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
         Button("Step Sequencer") { session.createDrumSequencer() }
         Button("Aux") { session.addSendBus() }

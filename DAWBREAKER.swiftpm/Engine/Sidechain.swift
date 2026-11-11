@@ -45,15 +45,14 @@ struct SidechainFeed {
     let tap: SidechainTap
     /// The source in the snapshot's channel list (tracks then buses), −1 = not a channel there.
     let sourceIndex: Int
-    /// A key from the device input: `SidechainInput.rawValue` (0 Input 1-2, 1 Input 1 alone,
+    /// A key from the device input: `InputChannels.rawValue` (0 Input 1-2, 1 Input 1 alone,
     /// 2 Input 2 alone); −1 = a channel's key.
     var inputSide = -1
 
     /// Audio thread: hand the key to the slot's processor for the coming block (Input 1 or 2
     /// alone is heard in both sides).
     @inline(__always) func deliver() {
-        let l = inputSide == 2 ? tap.right.pointer : tap.left.pointer
-        let r = inputSide == 1 ? tap.left.pointer : tap.right.pointer
+        let (l, r) = InputChannels.sides(inputSide, left: tap.left.pointer, right: tap.right.pointer)
         receiver.setSidechain(left: UnsafePointer(l), right: UnsafePointer(r), frames: tap.frames)
     }
 }

@@ -94,7 +94,7 @@ import Foundation
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-MS-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
-        let t = Track(name: "SLOTS", kind: .audio)
+        let t = Track(name: "SLOTS", kind: .midi)
         s.edit("MS track") { $0.tracks.append(t) }
         let prism = PluginSource.internalModule(typeID: PrismEQStock.descriptor.typeID)
         let down = PluginSource.internalModule(typeID: DownshiftProcessor.stockTypeID)

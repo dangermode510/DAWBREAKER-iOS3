@@ -224,7 +224,7 @@ extension Session {
     }
 
     /// The device input a slot keys from (nil = none, or a channel's key).
-    func sidechainInput(instance: UUID) -> SidechainInput? {
+    func sidechainInput(instance: UUID) -> InputChannels? {
         project.allChannels.lazy.compactMap { $0.rack.slot(withInstance: instance)?.slot.sidechainInput }.first
     }
 
@@ -236,11 +236,11 @@ extension Session {
 
     /// Picks the device input a slot keys from (Input 1-2, 1 or 2). One undo step; the commit
     /// turns the input on (asking for the microphone the first time, Session+Monitoring).
-    func setSidechainInput(instance: UUID, _ input: SidechainInput) {
+    func setSidechainInput(instance: UUID, _ input: InputChannels) {
         setSidechain(instance: instance, source: nil, input: input, name: input.title)
     }
 
-    private func setSidechain(instance: UUID, source: UUID?, input: SidechainInput?, name: String?) {
+    private func setSidechain(instance: UUID, source: UUID?, input: InputChannels?, name: String?) {
         guard let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
               let index = c.rack.slot(withInstance: instance)?.index, source != c.id else { return }
         edit(name.map { "Sidechain from \($0)" } ?? "Sidechain off") { p in
@@ -282,7 +282,7 @@ extension Session {
 
     @discardableResult
     func loadMidiEffect(_ source: PluginSource, channelID: UUID, into index: Int?) -> Rack.RackError? {
-        if refusePlugins(on: channelID) { return nil }     // a Folder Stack's main
+        if refuseMidiFX(on: channelID) { return nil }      // a Folder Stack's main, an audio track
         var error: Rack.RackError?
         edit("Load MIDI FX \(source.displayName)") { p in
             p.update(channelID) { t in

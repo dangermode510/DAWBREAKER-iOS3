@@ -268,10 +268,13 @@ struct LibrarySearchView: View {
             if ref.kind == .instrument {
                 Button { session.libraryNewAUv3Track(with: ref) } label: { Label("New Track with This Preset", systemImage: "plus.rectangle.on.rectangle") }
             }
-        case .channelPatch, .stackPatch, .chain, .ms26Preset, .redClipPreset, .consoleEPreset, .stockPreset:
+        case .channelPatch(let patch):
+            // Logic's patch menu (it has Favorites in it).
+            PatchMenuItems(patch: patch, ref: item.patchRef ?? "", favoriteID: item.id)
+        case .stackPatch, .chain, .ms26Preset, .redClipPreset, .consoleEPreset, .stockPreset:
             Button("Load") { use(item) }
         }
-        FavoriteMenuButton(id: item.id)
+        if item.patchRef == nil { FavoriteMenuButton(id: item.id) }
     }
 }
 

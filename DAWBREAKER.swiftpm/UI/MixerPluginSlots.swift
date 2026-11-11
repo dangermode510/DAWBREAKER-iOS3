@@ -79,10 +79,20 @@ struct MixerPluginSlots: View {
                     if state.supportsInstrument {
                         PluginSlotSection(channelID: state.id, kind: .midiFX, rowCount: midiRows, theme: theme, scale: scale,
                                           items: state.midiFX)
-                        PluginInstrumentRow(channelID: state.id, instrument: state.instrument, theme: theme)
                     } else {
-                        // A bus or the master: no MIDI FX or instrument, the same space kept.
-                        Color.clear.frame(height: CGFloat(m.sectionHeight(rows: midiRows) + m.sectionGap + m.row + 2 * m.pad))
+                        // An audio track, a bus or the master: no MIDI FX, the same space kept.
+                        Color.clear.frame(height: CGFloat(m.sectionHeight(rows: midiRows)))
+                    }
+                }
+                if rows.sourceRow {
+                    // Logic's Instrument / Input slot: the instrument on a software instrument
+                    // track, the Input on an audio track, the same space kept on the others.
+                    if state.supportsInstrument {
+                        PluginInstrumentRow(channelID: state.id, instrument: state.instrument, theme: theme)
+                    } else if let input = state.input {
+                        PluginInputRow(channelID: state.id, input: input, theme: theme)
+                    } else {
+                        Color.clear.frame(height: CGFloat(m.sourceRowHeight))
                     }
                 }
                 PluginSlotSection(channelID: state.id, kind: .audioFX, rowCount: rows.audio, theme: theme, scale: scale,
@@ -233,7 +243,7 @@ private struct PluginSlotRow: View {
             if kind == .midiFX {
                 MidiRecordPointButton(on: item.recordsHere) { session.toggleMidiRecordPoint(channelID: channelID, at: item.id) }
             }
-            if kind == .audioFX, session.project.track(channelID)?.supportsInstrument == true {
+            if kind == .audioFX, session.project.track(channelID)?.kind.isTrack == true {
                 // Freeze the track through this plug-in; the ones after it stay live (Model/TrackFreeze.swift).
                 Button { session.commitThrough(channelID: channelID, instance: item.id) } label: {
                     Label("Commit Through This Effect", systemImage: "snowflake")
@@ -400,7 +410,42 @@ private struct PluginInstrumentRow: View {
             }
         }
         .padding(CGFloat(m.pad))
-        .frame(height: CGFloat(m.row + 2 * m.pad))
+        .frame(height: CGFloat(m.sourceRowHeight))
+        .background(RoundedRectangle(cornerRadius: theme.boxCorner).fill(Hardware.shade(0.18)))
+    }
+}
+
+/// An audio strip's Input slot: the track's Input (Input 1-2 / 1 / 2); tap for the Input panel
+/// (device, Autoselect, Input Monitoring: UI/AudioTrackInputMenu.swift).
+private struct PluginInputRow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let channelID: UUID
+    let input: InputChannels
+    let theme: PluginSlotTheme
+    @SessionRef private var session: Session
+    @State private var open = false
+
+    var body: some View {
+        let m = theme.metrics
+        HStack(spacing: theme == .classic ? 3 : 6) {
+            Image(systemName: "mic").font(.system(size: theme.power * 0.7, weight: .semibold))
+                .frame(width: theme.power + 4)
+            Text(input.title).font(theme.font).lineLimit(1).minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity)
+            Color.clear.frame(width: theme.power)
+        }
+        .foregroundStyle(Hardware.textPrimary)
+        .padding(.horizontal, theme == .classic ? 2 : 4)
+        .frame(height: CGFloat(m.row))
+        .background(RoundedRectangle(cornerRadius: theme.corner).fill(Hardware.shade(0.32)))
+        .contentShape(Rectangle())
+        .onTapGesture { open = true }
+        .audioTrackInputPopover($open, trackID: channelID, session: session)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Input, \(input.title)")
+        .accessibilityAddTraits(.isButton)
+        .padding(CGFloat(m.pad))
+        .frame(height: CGFloat(m.sourceRowHeight))
         .background(RoundedRectangle(cornerRadius: theme.boxCorner).fill(Hardware.shade(0.18)))
     }
 }

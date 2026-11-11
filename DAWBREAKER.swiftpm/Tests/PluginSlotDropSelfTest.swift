@@ -15,7 +15,8 @@ import Foundation
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SD-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
-        let a = Track(name: "A", kind: .audio), b = Track(name: "B", kind: .audio)
+        // Software instrument tracks: they hold MIDI FX and Audio FX (an audio track holds Audio FX only).
+        let a = Track(name: "A", kind: .midi), b = Track(name: "B", kind: .midi)
         let aux = Track(name: "AUX", kind: .bus)
         s.edit("SD tracks") { p in p.tracks.append(contentsOf: [a, b]); p.buses.append(aux) }
         let prism = PluginSource.internalModule(typeID: PrismEQStock.descriptor.typeID)

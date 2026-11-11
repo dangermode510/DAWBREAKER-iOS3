@@ -552,8 +552,9 @@ final class ChannelNode {
             left.clear(frames)
             right.clear(frames)
             if hearsInput {
-                l.update(from: inputL, count: frames)
-                r.update(from: inputR, count: frames)
+                let (inL, inR) = InputChannels.sides(entry.inputSide, left: inputL, right: inputR)
+                l.update(from: inL, count: frames)
+                r.update(from: inR, count: frames)
             }
             guard playing else { return }
             let blockStart = positionFrames
@@ -1113,6 +1114,8 @@ struct ChannelEntry {
     /// Audio tracks: monitoring (I on, or AUTO and armed), so the device input plays through
     /// this track (Model/InputMonitoring.swift).
     let inputMonitor: Bool
+    /// Its Input (`InputChannels.rawValue`): Input 1-2, or Input 1 / Input 2 heard in both sides.
+    var inputSide = 0
     /// READ / LATCH automation for this track (nil when OFF or there are no lanes).
     let automation: AutomationPlan?
     let player: MidiTrackPlayer?

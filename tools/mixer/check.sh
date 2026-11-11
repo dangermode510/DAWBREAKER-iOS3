@@ -155,7 +155,7 @@ for (name, pitch, screen) in [("Classic", 123.5, 1100.0), ("Alternate", 164.0, 1
 }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/types.swift" "$app/Model/PluginSlotRules.swift" "$app/Model/MixerModel.swift" \
+"$swiftc" -O "$work/types.swift" "$app/Model/AudioTrackInput.swift" "$app/Model/PluginSlotRules.swift" "$app/Model/MixerModel.swift" \
   "$app/Tests/MixerSelfTest.swift" "$work/main.swift" -o "$work/mixer"
 "$work/mixer"
 # Trackpad two-finger scroll (R MIXER SCROLL): the first small step decides the axis from its

@@ -39,7 +39,7 @@ awk '/^extension Session \{/{exit}
   "$A/Catalog/EffectCatalog.swift" "$A/Catalog/ParameterMap.swift" "$A/Model/Scales.swift" "$A/Model/Immersive.swift" \
   "$A/Model/PunchRecording.swift" "$A/Model/MIDIInputRouting.swift" \
   "$A/Engine/AudioGraph.swift" "$A/Engine/VectorOps.swift" "$A/Engine/Telemetry.swift" "$A/Engine/AudioProcessor.swift" \
-  "$A/Engine/PreviewSynth.swift" "$A/Engine/Sidechain.swift" "$A/Engine/ImmersiveBus.swift" "$A/Engine/Tuning.swift" \
+  "$A/Engine/PreviewSynth.swift" "$A/Engine/Sidechain.swift" "$A/Model/AudioTrackInput.swift" "$A/Engine/ImmersiveBus.swift" "$A/Engine/Tuning.swift" \
   "$A/Engine/DSPKit.swift" "$A/Engine/BinauralRenderer.swift" "$A/Engine/Flashback.swift" "$A/Engine/ImmersiveLoudnessMeter.swift" \
   "$A/Engine/WavePeaks.swift" "$A/Engine/ClipMemory.swift" "$A/Engine/ClipPrefetch.swift" "$A/Engine/QuickSamplerDSP.swift" "$A/Engine/NoteName.swift" "$A/Engine/PrismEQDSP.swift" "$A/Engine/PrismLinearPhase.swift" "$A/Engine/PrismSpectral.swift" "$A/Engine/DownshiftDSP.swift" "$A/Engine/DSPClock.swift"
 "$W/memcheck"

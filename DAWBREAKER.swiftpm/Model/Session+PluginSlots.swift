@@ -32,11 +32,7 @@ extension MidiRack {
 extension Session {
     /// The rows every strip of a mixer showing `channelIDs` gets (Model/PluginSlotRules.swift).
     func pluginSlotRows(for channelIDs: [UUID]) -> PluginSlotRows {
-        PluginSlotRows.uniform(channelIDs.compactMap { id in
-            guard let t = project.track(id), t.canHostPlugins else { return nil }
-            return PluginSlotRows.Channel(midiLoaded: t.supportsInstrument ? t.midiRack.loadedCount : nil,
-                                          audioLoaded: t.rack.quickLoaded.count)
-        })
+        PluginSlotRows.uniform(channelIDs.compactMap { project.track($0) }.map(mixerStrip).filter(\.canHostPlugins).map(MixerModel.slotNeeds))
     }
 
     /// A strip's Audio FX slot dragged from chain position `from` to `to`.

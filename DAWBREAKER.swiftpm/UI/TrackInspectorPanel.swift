@@ -100,11 +100,20 @@ struct TrackInspectorPanel: View {
                 .background(RoundedRectangle(cornerRadius: 5).fill(track.kind == .midi ? Hardware.capGreen : track.color.color))
         }
         row("Default Region Type") { value(track.kind == .midi ? "MIDI" : "Audio") }
-        row("MIDI Input") { midiInputDevice(track) }
-        row("Internal MIDI In") { internalMidiIn(track) }
-        row("MIDI In Channel") { midiInputChannel(track) }
-        row("MIDI Out Channel") { midiOutChannel(track) }
-        row("Record MIDI") { midiRecordPoint(track) }
+        if track.kind == .audio {
+            // The Input panel: device, Autoselect, Input 1-2 / 1 / 2, Input Monitoring.
+            row("Input") {
+                InspectorInputKey(trackID: track.id) { text in AnyView(pickerKey(text, lit: false)) }
+            }
+        }
+        if track.kind != .audio {
+            // An audio track has no MIDI rows (like Logic's): its Input row is above.
+            row("MIDI Input") { midiInputDevice(track) }
+            row("Internal MIDI In") { internalMidiIn(track) }
+            row("MIDI In Channel") { midiInputChannel(track) }
+            row("MIDI Out Channel") { midiOutChannel(track) }
+            row("Record MIDI") { midiRecordPoint(track) }
+        }
         row("Delay") {
             playbackRow(track) { pb in
                 InspectorValueKey(value: Int(pb.delayMs.rounded()), range: -500...500, defaultValue: 0,
@@ -457,6 +466,22 @@ struct InputAnalysisReadout: View {
                 .padding(.horizontal, 12).frame(minHeight: 46)
             }
         }
+    }
+}
+
+/// Track Inspector › Input (audio tracks): "iPad Microphone · Input 1"; tap for the Input panel.
+private struct InspectorInputKey: View {
+    let trackID: UUID
+    let face: (String) -> AnyView
+    @EnvironmentObject var session: Session
+    @State private var open = false
+
+    var body: some View {
+        let _ = session.settingsVersion
+        let input = session.project.track(trackID).map { session.inputSummary($0) }
+        Button { open = true } label: { face(input.map { "\($0.device) · \($0.channels)" } ?? "—") }
+            .buttonStyle(.plain)
+            .audioTrackInputPopover($open, trackID: trackID, session: session)
     }
 }
 

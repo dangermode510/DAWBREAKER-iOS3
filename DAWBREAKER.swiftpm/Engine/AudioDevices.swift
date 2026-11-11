@@ -4,9 +4,12 @@ import UIKit
 
 // MARK: - Audio devices (Settings › App › Audio › Devices)
 //
-//   Autoselect Audio Devices  on: iOS uses the device connected last (input and output).
-//                             off: the input picked in the list is kept, and asked for again
-//                             whenever a device comes or goes.
+//   Autoselect Audio Devices  on (auto-detect): the input follows what is plugged in, by
+//                             `InputAutoPick` (Model/AudioTrackInput.swift): a USB mic or interface
+//                             plugged in now, else the wired one in use, else the iPad Microphone;
+//                             a Bluetooth mic only when nothing else is there. Output: iOS.
+//                             off: the input picked in the list (or a track's Input menu) is kept,
+//                             and asked for again whenever a device comes or goes.
 //   Input / Output            what is in use now. iOS routes output itself; the output row opens
 //                             the system route picker (AirPlay / Bluetooth / wired).
 //   iPad Microphone           which built-in microphone and pattern (Front - Stereo, Back - Mono…),
@@ -16,19 +19,35 @@ import UIKit
 // All of these act on the shared audio session and only on the main thread.
 
 enum AudioDevices {
-    struct Port: Identifiable, Equatable { let id: String; let name: String }
     struct MicOption: Identifiable, Equatable { let id: String; let label: String }
 
     static var session: AVAudioSession { AVAudioSession.sharedInstance() }
 
-    /// Inputs iOS offers right now (needs the input to be on: the play-and-record session).
-    static func inputs() -> [Port] {
-        (session.availableInputs ?? []).map { Port(id: $0.uid, name: $0.portName) }
+    /// Inputs iOS offers right now (needs the input to be on: the play-and-record session): the
+    /// iPad Microphone, class-compliant USB mics and interfaces, wired and Bluetooth headsets.
+    static func inputs() -> [InputPortInfo] {
+        (session.availableInputs ?? []).map { InputPortInfo(uid: $0.uid, name: $0.portName, kind: kind(of: $0.portType)) }
     }
+
+    private static func kind(of type: AVAudioSession.Port) -> InputPortKind {
+        switch type {
+        case .builtInMic: return .builtIn
+        case .bluetoothHFP, .bluetoothLE, .bluetoothA2DP: return .bluetooth
+        default: return .wired      // USB audio, line in, headset mic, Thunderbolt, AVB, car audio
+        }
+    }
+
+    static var currentInputUID: String? { session.currentRoute.inputs.first?.uid }
 
     static var currentInputName: String {
         session.currentRoute.inputs.first?.portName ?? "Input off"
     }
+
+    /// Channels of the input in use (1 = a mono mic; 0 = the input is off).
+    static var inputChannels: Int { session.currentRoute.inputs.isEmpty ? 0 : max(0, session.inputNumberOfChannels) }
+
+    /// Inputs seen at the last pass: what is new at the next one was just plugged in.
+    private static var seenInputs: Set<String> = []
 
     static var currentOutputName: String {
         session.currentRoute.outputs.map(\.portName).joined(separator: " + ").nonEmpty ?? "None"
@@ -37,17 +56,22 @@ enum AudioDevices {
     /// Hardware output channels (2 on the iPad's speaker, more on a multi-channel interface).
     static var outputChannels: Int { max(2, session.outputNumberOfChannels) }
 
-    /// Applies Autoselect / the picked input. Main thread.
+    /// Applies Autoselect (auto-detect) or the picked input; called at start, from Settings, from a
+    /// track's Input menu and on every route change (a device plugged in or pulled out). Main thread.
     static func applyInput(autoselect: Bool, uid: String) {
+        let ports = inputs()
+        let arrived = Set(ports.map(\.uid)).subtracting(seenInputs)
+        seenInputs = Set(ports.map(\.uid))
+        let wanted: String?
         if autoselect || uid.isEmpty {
-            try? session.setPreferredInput(nil)
-            return
+            wanted = InputAutoPick.choose(ports, arrived: arrived, current: currentInputUID)
+        } else {
+            wanted = uid
         }
         // Asked only when it isn't already the input: asking again posts another route change.
-        guard session.currentRoute.inputs.first?.uid != uid else { return }
-        if let port = session.availableInputs?.first(where: { $0.uid == uid }) {
-            try? session.setPreferredInput(port)
-        }
+        guard let wanted, currentInputUID != wanted,
+              let port = session.availableInputs?.first(where: { $0.uid == wanted }) else { return }
+        try? session.setPreferredInput(port)
     }
 
     private static var builtInMic: AVAudioSessionPortDescription? {

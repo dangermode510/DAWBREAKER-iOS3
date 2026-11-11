@@ -505,6 +505,7 @@ enum SelfTest {
         punchRegressions(check)
         pluginWindowRegressions(check)
         monitorRegressions(check)
+        audioTrackRegressions(check)
         mixerRegressions(check)
         trackFocusRegressions(check)
         keyFocusRegressions(check)

@@ -218,4 +218,12 @@ extension Session {
         flash("SELECT A TRACK WHICH CAN HOST PLUG-INS")
         return true
     }
+
+    /// MIDI FX go on software instrument tracks only (an audio track holds Audio FX only).
+    func refuseMidiFX(on channelID: UUID) -> Bool {
+        if refusePlugins(on: channelID) { return true }
+        guard project.track(channelID)?.supportsInstrument == false else { return false }
+        flash("MIDI FX GO ON SOFTWARE INSTRUMENT TRACKS")
+        return true
+    }
 }

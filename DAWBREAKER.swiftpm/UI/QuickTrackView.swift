@@ -246,6 +246,10 @@ private struct QuickChainRow: View {
                         QuickAddTile(title: "Instrument", kind: .instrument, channelID: id)
                     }
                     QuickDivider()
+                } else if channel.kind == .audio && channel.stackKind == nil {
+                    // An audio track holds Audio FX only (like Logic's): its Input comes first.
+                    QuickInputCard(track: channel)
+                    QuickDivider()
                 }
                 let audioSlots = channel.rack.loadedIndices(in: .quick)
                 if !audioSlots.isEmpty {
@@ -409,6 +413,42 @@ private struct QuickTileLook: ViewModifier {
     var lit = false
     func body(content: Content) -> some View {
         if ShellTheme.isAlternate { content.quickPlate(lit: lit) } else { content }
+    }
+}
+
+/// An audio track's Input card: the device in use and the track's Input 1-2 / 1 / 2, and the
+/// Input Monitoring state. Tap for the Input panel (UI/AudioTrackInputMenu.swift).
+private struct QuickInputCard: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let track: Track
+    @EnvironmentObject var session: Session
+    @State private var open = false
+
+    var body: some View {
+        let _ = session.settingsVersion       // a device plugged in or pulled out
+        let input = session.inputSummary(track)
+        Button { open = true } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "mic").font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.capBlue)
+                    Text("Input").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                }
+                Text(input.device).font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                    .lineLimit(2).minimumScaleFactor(0.7)
+                Text(input.channels).font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.capBlue)
+                Spacer(minLength: 0)
+                Text("Monitoring: \(track.monitor.rawValue)").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+            }
+            .padding(10)
+            .frame(width: 140, height: 104, alignment: .topLeading)
+            .modifier(QuickTileLook(lit: open))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Input, \(input.device), \(input.channels)")
+        .audioTrackInputPopover($open, trackID: track.id, session: session)
     }
 }
 
@@ -794,7 +834,7 @@ private struct QuickCard: View {
             if let recordsHere, let channelID {
                 MidiRecordPointButton(on: recordsHere) { session.toggleMidiRecordPoint(channelID: channelID, at: instance) }
             }
-            if pasteKind == .audioEffect, let channelID, session.project.track(channelID)?.supportsInstrument == true {
+            if pasteKind == .audioEffect, let channelID, session.project.track(channelID)?.kind.isTrack == true {
                 // Freeze the track through this plug-in; the ones after it stay live (Model/TrackFreeze.swift).
                 Button { session.commitThrough(channelID: channelID, instance: instance) } label: {
                     Label("Commit Through This Effect", systemImage: "snowflake")

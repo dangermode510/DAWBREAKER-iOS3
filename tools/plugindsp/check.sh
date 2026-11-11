@@ -43,6 +43,6 @@ awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/VectorOps.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app"/Engine/Kit/*.swift \
     "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/PrismTools.swift" \
-    "$app/Engine/Sidechain.swift" "$app/Engine/DownshiftDSP.swift" "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/WavePeaks.swift" \
+    "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" "$app/Engine/DownshiftDSP.swift" "$app/Engine/QuickSamplerDSP.swift" "$app/Engine/WavePeaks.swift" \
     "$app/Engine/StockStateWriter.swift" "$app/Tests/KitSelfTest.swift" "$app/Tests/PluginDSPSelfTest.swift"
 "$work/check"

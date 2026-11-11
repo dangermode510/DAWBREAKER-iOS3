@@ -182,10 +182,12 @@ extension Session {
         }
         routeWatch = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification,
                                                             object: nil, queue: .main) { [weak self] _ in
-            // Autoselect off: the picked input is asked for again when devices come and go.
+            // A device came or went: Autoselect picks the input again (a USB mic plugged in is
+            // taken at once, the iPad Microphone when it is pulled out); off, the picked input
+            // is asked for again.
             guard let self else { return }
             let app = AppSettings.shared
-            if !app.autoselectAudioDevices { AudioDevices.applyInput(autoselect: false, uid: app.preferredInputUID) }
+            AudioDevices.applyInput(autoselect: app.autoselectAudioDevices, uid: app.preferredInputUID)
             // Headphones in or out, a mic or interface plugged: feedback protection, the
             // buffer and the take offset follow the new route (Model/Session+Monitoring.swift).
             // The engine restarts the device for the route first, so this waits a moment.

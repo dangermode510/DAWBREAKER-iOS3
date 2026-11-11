@@ -61,6 +61,15 @@ enum MixerSelfTest {
         check(a.hasSends && a.hasMonitorKey && a.hasRecordKey && a.hasClipTile && a.canHostPlugins, "R MIXER: an audio strip has sends, I, R, a clip tile and plug-ins")
         check(!b.hasMonitorKey && b.hasRecordKey && b.supportsInstrument, "R MIXER: a MIDI strip has R and an instrument but no I key")
         check(sum.hasSends && !sum.hasClipTile && !sum.hasRecordKey, "R MIXER: a Summing Stack's main has sends but no clip tile or R key")
+        // R AUDIO TRACK: an audio strip holds Audio FX only; its Input slot sits where an Instrument slot would.
+        var vox = strip("VOX"); vox.input = .left
+        let inputRows = MixerModel.layout(strips: [vox, ret], folderRows: []).slotRows
+        check(!vox.supportsInstrument && inputRows.midi == nil && inputRows.input && inputRows.sourceRow,
+              "R AUDIO TRACK: an audio strip has no MIDI FX or instrument, and every strip gets its Input row")
+        let pm = PluginSlotMetrics.classic
+        check(pm.totalHeight(inputRows) == pm.sectionHeight(rows: inputRows.audio) + pm.sourceRowHeight + pm.sectionGap
+              && pm.totalHeight(PluginSlotRows(midi: 2, audio: 3)) == pm.sectionHeight(rows: 3) + pm.sectionHeight(rows: 2) + pm.sourceRowHeight + 2 * pm.sectionGap,
+              "R AUDIO TRACK: the slot stack is MIDI FX, the Instrument / Input row, then Audio FX")
         check(!sub.canHostPlugins && !sub.hasSends, "R MIXER: a Folder Stack's main hosts no plug-ins and has no sends")
         check(ret.hasSends && ret.isReturn && !sum.isReturn && !ret.hasClipTile, "R MIXER: an aux return has sends (an aux can feed another) but no clip tile")
         check(a.send(0)?.bus == 3 && a.send(1) == nil, "R MIXER: a strip's send row shows the aux its send slot feeds (any aux), an empty row none")

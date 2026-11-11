@@ -478,7 +478,7 @@ struct TracksAreaView: View {
     /// + / Add Track: audio, MIDI, the master track, stock and AUv3 instruments.
     private func addTrackMenu<L: View>(@ViewBuilder label: () -> L) -> some View {
         Menu {
-            Button { session.addTrack(kind: .audio) } label: { Label("Audio track", systemImage: "waveform") }
+            Button { session.addTrack(kind: .audio) } label: { Text("Audio track"); Text(session.newAudioTrackSubtitle) }
             Button { session.addTrack(kind: .midi) } label: { Label("MIDI track (preview synth)", systemImage: "pianokeys") }
             Button { session.createDrumSequencer() } label: { Label("Step Sequencer (drum kit)", systemImage: "square.grid.4x3.fill") }
             Button { session.showMasterTrack.toggle() } label: {

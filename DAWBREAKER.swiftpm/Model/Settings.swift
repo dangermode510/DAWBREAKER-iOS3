@@ -405,6 +405,10 @@ final class AppSettings: ObservableObject {
     @Published var microphoneOrientation: String { didSet { save("microphoneOrientation", microphoneOrientation) } }
     /// 0 … 1.
     @Published var inputGain: Double { didSet { save("inputGain", inputGain) } }
+    /// Library › a patch's menu › Set as Default for New (Model/AudioTrackInput.swift › PatchDefaults):
+    /// what every new audio / software instrument track starts with ("" = nothing).
+    @Published var defaultAudioPatch: String { didSet { save("defaultAudioPatch", defaultAudioPatch) } }
+    @Published var defaultInstrumentPatch: String { didSet { save("defaultInstrumentPatch", defaultInstrumentPatch) } }
     // Audio › General
     @Published var softwareMonitoring: Bool { didSet { save("softwareMonitoring", softwareMonitoring) } }
     // Audio › Input Monitoring (Model/InputMonitoring.swift)
@@ -482,6 +486,8 @@ final class AppSettings: ObservableObject {
         preferredInputUID = string("preferredInputUID", "")
         microphoneOrientation = string("microphoneOrientation", "")
         inputGain = min(max(double("inputGain", 1), 0), 1)
+        defaultAudioPatch = string("defaultAudioPatch", "")
+        defaultInstrumentPatch = string("defaultInstrumentPatch", "")
         softwareMonitoring = bool("softwareMonitoring", true)
         monitorThroughSpeaker = bool("monitorThroughSpeaker", false)
         feedbackProtection = bool("feedbackProtection", true)

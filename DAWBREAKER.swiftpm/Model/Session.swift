@@ -486,7 +486,8 @@ final class Session: ObservableObject {
 
     // MARK: Recording state (Model/Session+Record.swift)
 
-    var audioWriter: RecordingWriter?
+    /// The audio take being written: one file per Input the armed audio tracks record.
+    var audioTake: TakeWriters?
     /// Label Punch or Cycle: the region each armed audio track got from this take's first pass;
     /// later passes (laps) are packed with it into a take folder (track → region).
     var punchTakeRegions: [UUID: UUID] = [:]

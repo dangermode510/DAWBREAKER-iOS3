@@ -58,6 +58,7 @@ final class LibraryFavorites: ObservableObject {
     }
 
     static func patchID(_ name: String) -> String { "patch." + name }
+    static func factoryAudioPatchID(_ id: String) -> String { "audiopatch.factory." + id }
     static func stackPatchID(_ name: String) -> String { "stackpatch." + name }
     static func chainID(_ name: String) -> String { "chain.user." + name }
     static func presetID(_ p: PluginPreset) -> String { "preset." + p.id }

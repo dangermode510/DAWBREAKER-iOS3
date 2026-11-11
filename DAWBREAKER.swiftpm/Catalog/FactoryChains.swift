@@ -235,4 +235,20 @@ enum FactoryChains {
     ]
 
     static func chains(in folder: String) -> [FactoryChain] { all.filter { $0.folder == folder } }
+
+    /// Library › Audio Patches › Factory: the chains made for a track (the mix bus, master and
+    /// send chains stay Efx Rack chains only).
+    static let audioPatchFolders = ["VOCALS", "DRUMS", "BASS", "GUITAR & KEYS"]
+    static var audioPatchChains: [FactoryChain] { all.filter { audioPatchFolders.contains($0.folder) } }
+    static func chain(id: String) -> FactoryChain? { all.first { $0.id == id } }
+}
+
+extension FactoryChain {
+    /// This chain as a factory audio patch: an audio track's strip with the chain in its Efx Rack,
+    /// Input Monitoring Auto and Input 1-2 (what a new audio track has).
+    var audioPatch: ChannelStripSetting {
+        var t = Track(name: name, kind: .audio)
+        t.rack = preset.makeRack()
+        return ChannelStripSetting(name: name, track: t)
+    }
 }

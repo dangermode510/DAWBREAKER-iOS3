@@ -22,6 +22,11 @@ struct ChannelStripSetting: Codable, Equatable {
     var rack: Rack
     var console: ParameterValues
     var inputTrimDecibels: Double
+    /// Audio patches (saved from an audio track): its Input Monitoring and Input, so a patch set
+    /// as the default for new audio tracks comes up ready to hear the mic. nil in patches saved
+    /// before 2026-11-11 and in instrument patches (the track keeps what it has).
+    var monitor: MonitorMode? = nil
+    var audioInput: InputChannels? = nil
 
     init(name: String, track t: Track) {
         self.name = name
@@ -30,10 +35,29 @@ struct ChannelStripSetting: Codable, Equatable {
         rack = t.rack
         console = t.console
         inputTrimDecibels = t.inputTrimDecibels
+        if t.kind == .audio {
+            monitor = t.monitor
+            audioInput = t.audioInput
+        }
+    }
+
+    /// An instrument patch (it holds an instrument): it makes a Software Instrument track.
+    var isInstrumentPatch: Bool { instrument != nil }
+
+    /// What it holds, for Library rows: "MS26 · 3 Audio FX · 1 MIDI FX", "2 Audio FX · Monitoring ON".
+    var summary: String {
+        var parts: [String] = []
+        if let i = instrument { parts.append(i.displayName) }
+        let fx = rack.loaded.count, midi = midiRack.loadedCount
+        if fx > 0 { parts.append("\(fx) Audio FX") }
+        if midi > 0 { parts.append("\(midi) MIDI FX") }
+        if let m = monitor, !isInstrumentPatch { parts.append("Monitoring \(m.rawValue)") }
+        return parts.isEmpty ? "Channel settings" : parts.joined(separator: " · ")
     }
 
     /// Writes this setting onto `t` with fresh instance IDs, so the two strips never share a
-    /// plug-in. Instruments and MIDI FX only land on tracks that take them.
+    /// plug-in. Instruments and MIDI FX only land on tracks that take them; Input Monitoring and
+    /// the Input only on audio tracks.
     func apply(to t: inout Track) {
         var r = rack
         for i in r.slots.indices { r.slots[i]?.instanceID = UUID() }
@@ -45,10 +69,14 @@ struct ChannelStripSetting: Codable, Equatable {
             var m = midiRack
             m.renewInstances()
             t.midiRack = m
-            if var inst = instrument, t.kind == .midi || t.instrument != nil {
+            if var inst = instrument {
                 inst.instanceID = UUID()
                 t.instrument = inst
             }
+        }
+        if t.kind == .audio {
+            if let monitor { t.monitor = monitor }
+            if let audioInput { t.audioInput = audioInput }
         }
     }
 }
@@ -104,6 +132,10 @@ extension Session {
 
     func deleteChannelPatch(_ patch: ChannelStripSetting) {
         store.deletePatch(named: patch.name)
+        // A default for new tracks that was this patch is cleared (Model/Session+PatchDefaults.swift).
+        let app = AppSettings.shared
+        app.defaultAudioPatch = PatchDefaults.deleted(app.defaultAudioPatch, name: patch.name)
+        app.defaultInstrumentPatch = PatchDefaults.deleted(app.defaultInstrumentPatch, name: patch.name)
         patchListVersion += 1
         flash("DELETED PATCH \(patch.name.uppercased())")
     }

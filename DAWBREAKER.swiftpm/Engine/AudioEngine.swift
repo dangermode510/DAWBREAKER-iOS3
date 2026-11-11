@@ -630,7 +630,10 @@ final class AudioEngine {
         let session = AVAudioSession.sharedInstance()
         do {
             if inputEnabled {
-                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+                // .allowBluetooth lists Bluetooth headset mics as inputs; Autoselect takes one only
+                // when nothing else is there (Model/AudioTrackInput.swift › InputAutoPick), so
+                // playback to earbuds stays A2DP.
+                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
             } else {
                 try session.setCategory(.playback, mode: .default, options: [])
             }
@@ -1559,6 +1562,7 @@ final class AudioEngine {
                                      inputMonitor: InputMonitoring.wantsInput(isAudio: track.kind == .audio, mode: track.monitor, armed: track.recordArmed,
                                                                               frozen: false, softwareMonitoring: softwareMonitoring), automation: automation, player: player, plan: plan, preview: preview, regions: plays)
             entry.midiRecordStages = midiRecordStages
+            entry.inputSide = track.audioInput.rawValue
             entry.keyTap = taps[track.id]
             entry.keyFeeds = keyFeeds
             return entry

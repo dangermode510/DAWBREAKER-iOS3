@@ -31,7 +31,7 @@ extension Session {
     /// Add Plug-in Before…: `source` goes in at chain position `position` of its section (the
     /// slot the menu was opened on moves down one). A 500-series module goes to the Efx Rack.
     func addPlugin(_ source: PluginSource, kind: PluginKind, channelID: UUID, before position: Int) {
-        if refusePlugins(on: channelID) { return }
+        if kind == .midiEffect ? refuseMidiFX(on: channelID) : refusePlugins(on: channelID) { return }
         guard kind != .instrument, kind != .audioEffect || Rack.zone(for: source) == .quick else {
             quickAdd(source, kind: kind, channelID: channelID); return
         }

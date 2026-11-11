@@ -22,12 +22,15 @@ extension Session {
     }
 
     /// A new audio or MIDI track at the bottom, selected and focused on its own and brought into
-    /// view (Tracks area and mixer), like Logic (Model/TrackFocus.swift).
+    /// view (Tracks area and mixer), like Logic (Model/TrackFocus.swift). It starts with `patch`,
+    /// else the patch set as the default for new tracks of its kind (Library › a patch's menu ›
+    /// Set as Default for New, Model/Session+PatchDefaults.swift), else empty.
     @discardableResult
-    func addTrack(kind: TrackKind) -> UUID {
+    func addTrack(kind: TrackKind, patch: ChannelStripSetting? = nil, name: String? = nil) -> UUID {
         let n = project.tracks.count + 1
-        var t = Track(name: kind == .midi ? "MIDI \(n)" : "AUDIO \(n)", kind: kind)
+        var t = Track(name: name ?? (kind == .midi ? "MIDI \(n)" : "AUDIO \(n)"), kind: kind)
         t.color = kind == .midi ? .green : .blue          // audio blue, MIDI green by default
+        if let p = patch ?? defaultPatch(for: kind) { p.apply(to: &t) }
         edit("Add track") { $0.tracks.append(t) }
         focusTrack(t.id)
         return t.id
@@ -258,7 +261,7 @@ extension Session {
     /// Mode): the track freezes through `instance`; everything up to and including it is
     /// rendered, the Audio FX after it stay live. A track already frozen is frozen again this way.
     func commitThrough(channelID: UUID, instance: UUID) {
-        guard let t = project.track(channelID), t.kind == .audio || t.kind == .midi,
+        guard let t = project.track(channelID), t.kind.isTrack,
               t.rack.slot(withInstance: instance) != nil else { return }
         if t.frozenClipID != nil { unfreeze(channelID) }
         setFreezeThrough(channelID, instance: instance)

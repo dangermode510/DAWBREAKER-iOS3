@@ -370,6 +370,17 @@ struct BrowserPanel: View {
             default: return nil
             }
         }
+        /// The patch page for a track of `kind` when `current` is a patch page (nil: not a patch
+        /// page, or no patches for that kind of track).
+        static func patchPage(_ current: Page, for kind: TrackKind) -> Page? {
+            let audio: Set<Page> = [.audioPatches, .yourAudioPatches], instrument: Set<Page> = [.instrumentPatches, .yourInstrumentPatches]
+            guard audio.contains(current) || instrument.contains(current) else { return nil }
+            switch kind {
+            case .audio: return audio.contains(current) ? current : .audioPatches
+            case .midi: return instrument.contains(current) ? current : .instrumentPatches
+            case .bus, .master: return nil
+            }
+        }
         /// The search results group listed first while searching from this page.
         var searchGroup: LibraryItem.Group? {
             switch self {
@@ -415,6 +426,13 @@ struct BrowserPanel: View {
         .onChange(of: registry.lastScan) { _ in LibraryIndex.shared.refreshPlugins(registry) }
         .onChange(of: session.patchListVersion) { _ in LibraryIndex.shared.refreshSaved(session: session) }
         .onChange(of: page) { p in if p != .sampleFolders { folderStart = nil } }
+        // On a patch page, picking another kind of track turns to its patches (Logic: an audio
+        // track's Library is Audio Patches, a software instrument track's Instrument Patches).
+        .onChange(of: session.selectedChannelID) { id in
+            guard let p = page, let kind = id.flatMap({ session.project.track($0)?.kind }),
+                  let next = Page.patchPage(p, for: kind), next != p else { return }
+            Motion.run(.page) { page = next }
+        }
     }
 
     /// The results, in place of the page while something is typed.
@@ -757,56 +775,21 @@ struct BrowserPanel: View {
 
 /// The patches you saved (channel strips: instrument, MIDI FX, Audio FX, console), split like
 /// Logic's Library: instrument patches (with an instrument) and audio patches (without). Tap
-/// one to load it onto every selected track; swipe or hold for Delete.
+/// one to load it onto every selected track; hold for Logic's patch menu (UI/LibraryPages.swift ›
+/// PatchMenuItems).
 struct SavedPatchesView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let instrument: Bool
     @EnvironmentObject var session: Session
-    /// Share / Save to Files… (the patch file).
-    @State private var shareURL: URL? = nil
 
-    var body: some View { list.libraryShareSheet($shareURL) }
-
-    @ViewBuilder private var list: some View {
-        let patches = session.savedPatches.filter { ($0.instrument != nil) == instrument }
-        let targets = session.selectedTrackList.compactMap { session.project.track($0) }
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(targets.isEmpty ? "Select a track to load onto"
-                 : targets.count == 1 ? "Tap to load onto \(targets[0].name)" : "Tap to load onto \(targets.count) selected tracks")
-                .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
-            if patches.isEmpty {
-                LibraryEmptyNote(icon: instrument ? "pianokeys" : "waveform", title: "No saved \(instrument ? "instrument" : "audio") patches yet",
-                                 detail: "Track menu › Save Patch, or a mixer strip's menu › Save Patch")
-            } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(patches, id: \.name) { patch in
-                            Button { session.loadPatchOntoSelectedTracks(patch) } label: {
-                                LibraryItemRow(icon: instrument ? "pianokeys" : "waveform", title: patch.name, subtitle: summary(patch))
-                            }
-                            .buttonStyle(.plain)
-                            .dawContextMenu {
-                                Button { session.loadPatchOntoSelectedTracks(patch) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }
-                                Button { shareURL = session.store.patchFileURL(patch.name) } label: { Label("Share / Save to Files…", systemImage: "square.and.arrow.up") }
-                                FavoriteMenuButton(id: LibraryFavorites.patchID(patch.name))
-                                Button(role: .destructive) { session.deleteChannelPatch(patch) } label: { Label("Delete Patch", systemImage: "trash") }
-                            }
-                        }
-                    }
+            PatchTargetLine()
+            ScrollView {
+                SavedPatchRows(instrument: instrument)
                     .reportsScrollMotion(.library)
-                }
             }
         }
-    }
-
-    /// "MS26 · 3 Audio FX · 1 MIDI FX"
-    private func summary(_ p: ChannelStripSetting) -> String {
-        var parts: [String] = []
-        if let i = p.instrument { parts.append(i.displayName) }
-        let fx = p.rack.loaded.count, midi = p.midiRack.loadedCount
-        if fx > 0 { parts.append("\(fx) Audio FX") }
-        if midi > 0 { parts.append("\(midi) MIDI FX") }
-        return parts.isEmpty ? "Channel settings" : parts.joined(separator: " · ")
     }
 }
 

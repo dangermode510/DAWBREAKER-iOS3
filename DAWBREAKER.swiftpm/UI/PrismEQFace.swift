@@ -528,7 +528,7 @@ private struct PrismSidechainMenu: View {
                 Button("None") { session.setSidechainSource(instance: instanceID, nil) }
                 Divider()
                 // The device input (mic or interface), as Logic lists its inputs.
-                ForEach(SidechainInput.allCases, id: \.self) { i in
+                ForEach(InputChannels.allCases, id: \.self) { i in
                     Button(i.title) { session.setSidechainInput(instance: instanceID, i) }
                 }
                 let choices = session.sidechainChoices(instance: instanceID)

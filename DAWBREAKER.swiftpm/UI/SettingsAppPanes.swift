@@ -144,7 +144,7 @@ struct AppAudioPane: View {
     }
 
     @ViewBuilder private var devices: some View {
-        SettingsSection(footer: "When on, DAWBREAKER selects the last connected audio devices.") {
+        SettingsSection(footer: "When on, DAWBREAKER picks the input by itself: a USB mic or interface as soon as it is plugged in, the iPad Microphone when it is pulled out (a Bluetooth mic only when nothing else is connected). Picking an input here or in a track's Input menu turns it off.") {
             SettingsRow(title: "Autoselect Audio Devices", last: true) { SettingsSwitch(isOn: session.appBinding(\.autoselectAudioDevices, devices: true)) }
         }
         SettingsSection(footer: session.engine.inputEnabled ? nil : "The input is off. Turn it on to list the inputs and the microphone choices (iOS asks for microphone access once).") {
@@ -157,10 +157,9 @@ struct AppAudioPane: View {
                     Text(AudioDevices.currentInputName).font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
                 } else {
                     let ports = AudioDevices.inputs()
-                    let current = ports.first { $0.id == app.preferredInputUID } ?? ports.first { $0.name == AudioDevices.currentInputName }
-                    SettingsChoice(options: ports.map(\.id), selected: current?.id ?? "", label: { id in ports.first { $0.id == id }?.name ?? AudioDevices.currentInputName }) { id in
-                        app.preferredInputUID = id
-                        session.appSettingsChanged(devices: true)
+                    let current = ports.first { $0.uid == app.preferredInputUID } ?? ports.first { $0.uid == AudioDevices.currentInputUID }
+                    SettingsChoice(options: ports.map(\.uid), selected: current?.uid ?? "", label: { id in ports.first { $0.uid == id }?.name ?? AudioDevices.currentInputName }) { id in
+                        session.pickInputDevice(id)
                     }
                 }
             }

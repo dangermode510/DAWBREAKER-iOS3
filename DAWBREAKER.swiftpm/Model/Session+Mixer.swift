@@ -42,7 +42,8 @@ extension Session {
             instrument: t.instrument.map { slot($0.instanceID, $0.displayName, $0.bypassed) },
             audioFX: t.rack.quickLoaded.map { slot($0.instanceID, $0.displayName, $0.bypassed) },
             selected: isTrackSelected(t.id), focused: isTrackFocused(t.id), rackOpen: openRackChannelID == t.id,
-            clip: mixerClip(t))
+            clip: mixerClip(t),
+            input: t.kind == .audio && t.stackKind == nil ? t.audioInput : nil)
     }
 
     /// The clip tile: the selected region when it is on this track, else the track's last one.

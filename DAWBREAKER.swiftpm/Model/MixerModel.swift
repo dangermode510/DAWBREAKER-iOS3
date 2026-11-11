@@ -83,6 +83,8 @@ struct MixerStripState: Equatable {
     var focused = false
     var rackOpen: Bool
     var clip: MixerClipPreview?
+    /// Audio tracks: the Input slot's choice (Input 1-2 / 1 / 2); nil on every other strip.
+    var input: InputChannels? = nil
 
     var isBus: Bool { kind == .bus }
     /// An aux return (stack mains are buses too, but sit among the tracks).
@@ -91,12 +93,12 @@ struct MixerStripState: Equatable {
     var isStackMain: Bool { stackKind != nil }
     /// A Folder Stack's main hosts no plug-ins (Model/TrackStacks.swift).
     var canHostPlugins: Bool { stackKind != .folder }
-    var supportsInstrument: Bool { kind == .audio || kind == .midi }
+    var supportsInstrument: Bool { kind.takesInstrument }
     /// Strips with AUX / S1 S2 send rows: tracks, a Summing Stack's main and aux returns (an aux
     /// can feed another, like Logic's). Not the master or a Folder Stack's main.
     var hasSends: Bool { !isMaster && stackKind != .folder }
     var hasMonitorKey: Bool { kind == .audio && stackKind == nil }
-    var hasRecordKey: Bool { kind == .audio || kind == .midi }
+    var hasRecordKey: Bool { kind.isTrack }
     /// The clip tile (tracks that play regions).
     var hasClipTile: Bool { !isBus && !isMaster && stackKind == nil }
     /// Send slot `row` (nil = empty: the row offers the auxes to send to).
@@ -127,11 +129,15 @@ enum MixerModel {
     /// The layout of `strips` (tracks first, then any returns) with the project's folder rows.
     static func layout(strips: [MixerStripState], folderRows: [MixerFolderRow]) -> MixerLayout {
         let folders = MixerFolders.layout(folderRows)
-        let rows = PluginSlotRows.uniform(strips.filter(\.canHostPlugins).map {
-            PluginSlotRows.Channel(midiLoaded: $0.supportsInstrument ? $0.midiFX.count : nil, audioLoaded: $0.audioFX.count)
-        })
+        let rows = PluginSlotRows.uniform(strips.filter(\.canHostPlugins).map(slotNeeds))
         let tracks = strips.firstIndex { $0.isReturn } ?? strips.count
         return MixerLayout(strips: strips, bands: folders.bands, depth: folders.depth, slotRows: rows, trackCount: tracks)
+    }
+
+    /// What one strip asks of the slot rows: its MIDI FX (strips that take an instrument), its
+    /// Audio FX, and an Input slot (audio tracks).
+    static func slotNeeds(_ s: MixerStripState) -> PluginSlotRows.Channel {
+        PluginSlotRows.Channel(midiLoaded: s.supportsInstrument ? s.midiFX.count : nil, audioLoaded: s.audioFX.count, input: s.input != nil)
     }
 
     /// How many strips redraw going from `old` to `new`: strips that are new or whose state

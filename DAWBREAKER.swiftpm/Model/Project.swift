@@ -123,6 +123,12 @@ struct TransportState: Codable, Equatable {
 
 enum TrackKind: String, Codable {
     case audio, midi, bus, master
+
+    /// MIDI FX and an instrument go on software instrument (MIDI) tracks only. An audio track
+    /// holds Audio FX only, like Logic's (Model/AudioTrackInput.swift); buses and the master too.
+    var takesInstrument: Bool { self == .midi }
+    /// An audio or software instrument track (plays regions, records, freezes); not an aux or the master.
+    var isTrack: Bool { self == .audio || self == .midi }
 }
 
 enum MonitorMode: String, Codable, CaseIterable {
@@ -150,6 +156,9 @@ struct Track: Codable, Equatable, Identifiable {
     var solo = false
     var recordArmed = false
     var monitor: MonitorMode = .auto
+    /// Audio tracks: the Input, which side(s) of the device input the track hears and records
+    /// (Model/AudioTrackInput.swift).
+    var audioInput: InputChannels = .stereo
     var sendLevels: [Double] = [0, 0, 0] // 0…1 linear, one per send bus (index = bus order)
     /// Where each send taps the channel strip, index = bus order like `sendLevels` (Logic's
     /// send modes, Model/SendModes.swift). Missing = Post Pan (what POST always was).
@@ -237,8 +246,8 @@ struct Track: Codable, Equatable, Identifiable {
         if kind != .master { self.console = ChannelConsole.newChannel }
     }
 
-    /// Instruments and MIDI FX make sense on tracks, not on buses or the master.
-    var supportsInstrument: Bool { kind == .audio || kind == .midi }
+    /// MIDI FX and an instrument: software instrument tracks only (`TrackKind.takesInstrument`).
+    var supportsInstrument: Bool { kind.takesInstrument }
 }
 
 struct TestSignal: Codable, Equatable {
@@ -442,13 +451,6 @@ struct Rack: Codable, Equatable {
     }
 }
 
-/// A sidechain key from the device input (Logic's Side Chain › Input choices): the stereo
-/// pair, or one side of it heard in both ears.
-enum SidechainInput: Int, Codable, CaseIterable {
-    case stereo = 0, left, right
-    var title: String { ["Input 1-2", "Input 1", "Input 2"][rawValue] }
-}
-
 /// One loaded module. `instanceID` is stable for the life of the module in this track: it is
 /// what the engine keys DSP state by, what "Commit through this effect" will point at, and
 /// what makes two PRESS modules on one track different things.
@@ -463,7 +465,7 @@ struct RackSlot: Codable, Equatable, Identifiable {
     /// Sidechain source (a track or aux) the slot keys from, when its processor takes one (PRISM EQ: Engine/Sidechain.swift).
     var sidechainSource: UUID? = nil
     /// Or the device input (mic or interface) it keys from: Logic's Input choices. Never both.
-    var sidechainInput: SidechainInput? = nil
+    var sidechainInput: InputChannels? = nil
     /// A/B compare: the other setting bank. nil until the user touches B.
     var alternateParameters: ParameterValues? = nil
     /// `AUAudioUnit.fullState` for AUv3 inserts, so they reopen where they were.
@@ -539,8 +541,13 @@ extension Track {
         }
         // Older projects: every send that is turned up becomes a Send slot.
         sendSlots = try c.decodeIfPresent([Int].self, forKey: .sendSlots) ?? levels.indices.filter { levels[$0] > 0 }
-        midiRack = try c.decodeIfPresent(MidiRack.self, forKey: .midiRack) ?? MidiRack()
-        instrument = try c.decodeIfPresent(InstrumentSlot.self, forKey: .instrument)
+        audioInput = (try? c.decodeIfPresent(InputChannels.self, forKey: .audioInput)) ?? .stereo
+        // Audio tracks hold Audio FX only. Songs saved before 2026-11-11 could keep MIDI FX or an
+        // instrument on one (they never played: only MIDI tracks get notes), so they are left out.
+        if kind.takesInstrument {
+            midiRack = try c.decodeIfPresent(MidiRack.self, forKey: .midiRack) ?? MidiRack()
+            instrument = try c.decodeIfPresent(InstrumentSlot.self, forKey: .instrument)
+        }
         rack = try c.decodeIfPresent(Rack.self, forKey: .rack) ?? Rack()
         regions = try c.decodeIfPresent([Region].self, forKey: .regions) ?? []
         laneHeight = try c.decodeIfPresent(Double.self, forKey: .laneHeight) ?? d.laneHeight

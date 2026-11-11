@@ -537,7 +537,7 @@ private struct ModuleFrame<Content: View>: View {
                 Menu {
                     if !slot.source.isExternal { Button("Reset to defaults", action: onReset) }
                     // Freeze the track through this plug-in; the ones after it stay live (Model/TrackFreeze.swift).
-                    if let channel = session.pluginPlace(slot.instanceID)?.channelID, session.project.track(channel)?.supportsInstrument == true {
+                    if let channel = session.pluginPlace(slot.instanceID)?.channelID, session.project.track(channel)?.kind.isTrack == true {
                         Button("Commit Through This Effect") { session.commitThrough(channelID: channel, instance: slot.instanceID) }
                     }
                     Divider()

@@ -203,13 +203,13 @@ extension Session {
     }
 
     /// Show Patches: the Library opens on your saved patches for the track's kind (track stack
-    /// patches for a stack main, instrument patches for a software instrument track, audio
-    /// patches otherwise); tapping one there loads it onto every selected track (a track stack
+    /// patches for a stack main, instrument patches for a software instrument track, Audio
+    /// Patches (yours, then factory) otherwise); tapping one there loads it onto every selected track (a track stack
     /// patch comes in as a new stack below the selection).
     func showPatches(for id: UUID) {
         let t = project.track(id)
         browserRequestedPage = t?.isStackMain == true ? "Your Track Stack Patches"
-            : t?.kind == .midi ? "Your Instrument Patches" : "Your Audio Patches"
+            : t?.kind == .midi ? "Your Instrument Patches" : "Audio Patches"
         browserOpen = true
     }
 

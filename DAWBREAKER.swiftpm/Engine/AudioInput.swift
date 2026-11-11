@@ -117,8 +117,8 @@ final class InputRing {
 final class RecordingWriter {
     let url: URL
     let startFrame: Int64
-    /// The engine's record pass this file holds (a Label Punch take writes one file per pass).
-    var pass: UInt32 = 0
+    /// 2 = stereo (Input 1-2), 1 = mono (a track recording Input 1 or Input 2).
+    let channels: Int
     private var file: AVAudioFile?
     private(set) var framesWritten: Int64 = 0
     private let buffer: AVAudioPCMBuffer
@@ -126,32 +126,66 @@ final class RecordingWriter {
 
     /// Settings › App › Recording › File Type and Bit Depth pick the file (the URL's extension
     /// matches the type: .wav, .aif, .caf). AIFF is big-endian integer; WAVE and CAF can hold float.
-    init?(url: URL, sampleRate: Double, startFrame: Int64, bitDepth: Int = 24, isFloat: Bool = false) {
+    init?(url: URL, sampleRate: Double, startFrame: Int64, channels: Int = 2, bitDepth: Int = 24, isFloat: Bool = false) {
         self.url = url
         self.startFrame = startFrame
         self.sampleRate = sampleRate
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
+        self.channels = channels == 1 ? 1 : 2
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: AVAudioChannelCount(self.channels)),
               let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else { return nil }
         buffer = buf
         let aiff = ["aif", "aiff"].contains(url.pathExtension.lowercased())
         let float = isFloat && !aiff
         do {
             file = try AVAudioFile(forWriting: url, settings: [
-                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: self.channels,
                 AVLinearPCMBitDepthKey: float ? 32 : bitDepth, AVLinearPCMIsFloatKey: float,
                 AVLinearPCMIsBigEndianKey: aiff, AVLinearPCMIsNonInterleaved: false
             ])
         } catch { return nil }
     }
 
+    /// A mono file keeps `l` only (the caller hands it the side it records).
     func append(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, count: Int) {
         guard let file, count > 0, let data = buffer.floatChannelData else { return }
         let n = min(count, Int(buffer.frameCapacity))
-        for i in 0..<n { data[0][i] = l[i]; data[1][i] = r[i] }
+        data[0].update(from: l, count: n)
+        if channels == 2 { data[1].update(from: r, count: n) }
         buffer.frameLength = AVAudioFrameCount(n)
         try? file.write(from: buffer)
         framesWritten += Int64(n)
     }
 
     func finish() { file = nil }
+}
+
+/// One audio take: a file for each Input the armed audio tracks record (Input 1-2 stereo, Input 1
+/// or Input 2 mono), all written from the same device input at the same time. Main thread.
+final class TakeWriters {
+    /// The engine's record pass this take holds (a Label Punch take writes one per pass).
+    var pass: UInt32 = 0
+    private(set) var files: [InputChannels: RecordingWriter]
+
+    /// `make` opens the file for one Input (nil when it can't be created: that Input is left out).
+    init?(inputs: Set<InputChannels>, make: (InputChannels) -> RecordingWriter?) {
+        var f: [InputChannels: RecordingWriter] = [:]
+        for side in inputs { if let w = make(side) { f[side] = w } }
+        guard !f.isEmpty else { return nil }
+        files = f
+    }
+
+    /// The first file (they all start at the same frame, at the same rate, with the same length).
+    var any: RecordingWriter { files.values.first! }
+
+    func append(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, count: Int) {
+        for (side, w) in files {
+            let (a, b) = InputChannels.sides(side.rawValue, left: l, right: r)
+            w.append(a, b, count: count)
+        }
+    }
+
+    func finish() { for w in files.values { w.finish() } }
+
+    /// The file a track recording `side` gets (a track armed after the take began: any file).
+    func file(for side: InputChannels) -> RecordingWriter { files[side] ?? files[.stereo] ?? any }
 }

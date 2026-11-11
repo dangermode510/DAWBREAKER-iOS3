@@ -62,6 +62,14 @@ struct LibraryItem: Identifiable {
         case stockPreset(StockFactoryPreset)
     }
 
+    /// A patch (a factory audio patch or one you saved): its Set as Default for New reference
+    /// (Model/AudioTrackInput.swift › PatchDefaults); nil for every other item.
+    var patchRef: String? {
+        guard case .channelPatch(let patch) = action else { return nil }
+        let factory = LibraryFavorites.factoryAudioPatchID("")
+        return id.hasPrefix(factory) ? PatchDefaults.factory(String(id.dropFirst(factory.count))) : PatchDefaults.user(patch.name)
+    }
+
     let id: String
     let group: Group
     let title: String
@@ -427,6 +435,12 @@ final class LibraryIndex: ObservableObject {
                                      keywords: [p.style, "drum pattern", "beat", "groove"] + (DrumKitLibrary.isVintage(style: p.style) ? ["vintage", "live drummer"] : []),
                                      action: .pattern(p.name)))
         }
+        // Library › Audio Patches › Factory: the track chains as audio patches.
+        for chain in FactoryChains.audioPatchChains {
+            items.append(LibraryItem(id: LibraryFavorites.factoryAudioPatchID(chain.id), group: .patches, title: chain.name,
+                                     subtitle: "Audio patch · factory · \(chain.folder.capitalized)", icon: "waveform",
+                                     keywords: [chain.folder, chain.notes, "audio patch", "patch", "factory"], action: .channelPatch(chain.audioPatch)))
+        }
         for chain in FactoryChains.all {
             items.append(LibraryItem(id: "chain.factory." + chain.id, group: .presets, title: chain.name,
                                      subtitle: "Efx Rack chain · \(chain.folder.capitalized)", icon: "rectangle.stack",
@@ -456,14 +470,9 @@ final class LibraryIndex: ObservableObject {
     static func savedItems(patches: [ChannelStripSetting], stacks: [TrackStackPatch], chains: [ChainPreset]) -> [LibraryItem] {
         var items: [LibraryItem] = []
         for patch in patches {
-            let instrument = patch.instrument != nil
-            var parts: [String] = [instrument ? "Instrument patch" : "Audio patch"]
-            if let i = patch.instrument { parts.append(i.displayName) }
-            let fx = patch.rack.loaded.count, midi = patch.midiRack.loadedCount
-            if fx > 0 { parts.append("\(fx) Audio FX") }
-            if midi > 0 { parts.append("\(midi) MIDI FX") }
+            let instrument = patch.isInstrumentPatch
             items.append(LibraryItem(id: LibraryFavorites.patchID(patch.name), group: .patches, title: patch.name,
-                                     subtitle: parts.joined(separator: " · "), icon: instrument ? "pianokeys" : "waveform",
+                                     subtitle: (instrument ? "Instrument patch · " : "Audio patch · ") + patch.summary, icon: instrument ? "pianokeys" : "waveform",
                                      keywords: ["patch", "your patches", "channel strip"], action: .channelPatch(patch)))
         }
         for patch in stacks {
