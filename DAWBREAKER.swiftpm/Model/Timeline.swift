@@ -212,17 +212,28 @@ enum ClipSlice {
     }
 }
 
-/// Track heights in the Tracks area. A vertical zoom scales every track by the same factor (the
-/// factor held back so none goes past the limits), so they all resize evenly and keep their
-/// sizes relative to each other.
+/// Track heights in the Tracks area: ONE height for every track (audio, software instrument,
+/// stacks, sequencer lanes, master), kept on the project (`Project.laneHeight`). A vertical zoom
+/// changes that one height, so every header and lane grows and shrinks together.
 enum LaneHeights {
     static let minHeight = 32.0
     static let maxHeight = 200.0
-    static func scaled(_ heights: [Double], by factor: Double) -> [Double] {
-        guard let lo = heights.min(), let hi = heights.max(), lo > 0, factor > 0, factor.isFinite else { return heights }
-        // The factor that keeps the shortest track ≥ min and the tallest ≤ max.
-        let f = min(max(factor, min(1, minHeight / lo)), max(1, maxHeight / hi))
-        return heights.map { min(max($0 * f, minHeight), maxHeight) }
+    static let standard = 104.0
+
+    /// The shared height after a vertical zoom by `factor`, kept within the limits.
+    static func zoomed(_ height: Double, by factor: Double) -> Double {
+        guard factor > 0, factor.isFinite else { return height }
+        return min(max(height * factor, minHeight), maxHeight)
+    }
+
+    /// The shared height for a song saved when each track kept its own: the height most of its
+    /// tracks had (the first such on a tie), else the standard height.
+    static func shared(_ heights: [Double]) -> Double {
+        var count: [Double: Int] = [:]
+        for h in heights { count[h, default: 0] += 1 }
+        let top = count.values.max() ?? 0
+        guard let h = heights.first(where: { count[$0] == top }), h > 0 else { return standard }
+        return min(max(h, minHeight), maxHeight)
     }
 }
 

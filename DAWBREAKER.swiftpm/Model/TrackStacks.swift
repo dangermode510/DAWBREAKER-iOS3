@@ -143,7 +143,6 @@ extension Session {
         main.stackKind = kind
         main.stackParentID = shared
         main.color = kind == .folder ? .violet : first.color
-        main.laneHeight = first.laneHeight
         main.icon = kind == .folder ? "folder" : "sum"
         let mainID = main.id
         let topIDs = Set(tops.map(\.id))

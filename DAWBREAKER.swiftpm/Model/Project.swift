@@ -19,7 +19,12 @@ struct Project: Codable, Equatable {
     var tempo: Double = 120
     var timeSignature: TimeSignature = TimeSignature()
     var key: MusicalKey = MusicalKey()
-    var tracks: [Track] = []
+    /// Every track, as it is drawn: a track added, pasted, duplicated or opened takes the
+    /// shared height (`laneHeight`) here, the one place, so no track type is sized apart.
+    var tracks: [Track] = [] { didSet { stampLaneHeights() } }
+    /// The one height of every track header and lane in the Tracks area (LaneHeights,
+    /// Model/Timeline.swift): a vertical zoom changes it, every row follows.
+    var laneHeight: Double = LaneHeights.standard { didSet { stampLaneHeights() } }
     var buses: [Track] = []
     var master: Track = Track(name: "MASTER", kind: .master)
     var transport: TransportState = TransportState()
@@ -174,8 +179,9 @@ struct Track: Codable, Equatable, Identifiable {
     var rack: Rack = Rack()
     /// The track's regions on the Tracks Area (ARRANGE).
     var regions: [Region] = []
-    /// Lane height on the Tracks Area, points (pinch vertically to change).
-    var laneHeight: Double = 104
+    /// Lane height on the Tracks Area, points: always the project's shared height
+    /// (`Project.laneHeight`, set by the project; a vertical zoom changes it for every track).
+    var laneHeight: Double = LaneHeights.standard
     var color: TrackColor = .amber
     /// Change Icon: an SF Symbol shown in place of the ♫ in the track header (nil = the default).
     var icon: String? = nil
@@ -624,6 +630,8 @@ extension Project {
         timeSignature = try c.decodeIfPresent(TimeSignature.self, forKey: .timeSignature) ?? d.timeSignature
         key = try c.decodeIfPresent(MusicalKey.self, forKey: .key) ?? d.key
         tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
+        // Songs saved when each track kept its own height open with the one most tracks had.
+        laneHeight = try c.decodeIfPresent(Double.self, forKey: .laneHeight) ?? LaneHeights.shared(tracks.map(\.laneHeight))
         buses = try c.decodeIfPresent([Track].self, forKey: .buses) ?? []
         master = try c.decodeIfPresent(Track.self, forKey: .master) ?? d.master
         transport = try c.decodeIfPresent(TransportState.self, forKey: .transport) ?? d.transport
@@ -637,5 +645,12 @@ extension Project {
         windows = (try? c.decodeIfPresent(TrackWindows.self, forKey: .windows)) ?? TrackWindows()
         quickControls = (try? c.decodeIfPresent(QuickControlPicks.self, forKey: .quickControls)) ?? QuickControlPicks()
         songTranspose = ((try? c.decodeIfPresent(Int.self, forKey: .songTranspose)) ?? nil).map { max(-48, min(48, $0)) } ?? 0
+        stampLaneHeights()
+    }
+
+    /// Every track and the master at the shared height (cheap when they already are).
+    mutating func stampLaneHeights() {
+        for i in tracks.indices where tracks[i].laneHeight != laneHeight { tracks[i].laneHeight = laneHeight }
+        if master.laneHeight != laneHeight { master.laneHeight = laneHeight }
     }
 }

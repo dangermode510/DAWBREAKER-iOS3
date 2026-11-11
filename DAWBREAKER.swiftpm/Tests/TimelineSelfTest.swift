@@ -289,17 +289,15 @@ enum TimelineSelfTest {
                   "R SMOOTH SCROLL: never a page before bar 1")
         }
 
-        // Vertical zoom resizes every track evenly; headers shrink to fit their rows.
+        // Vertical zoom resizes the one height every track shares; headers shrink to fit their rows.
         do {
-            let h = [80.0, 104, 64]
-            let up = LaneHeights.scaled(h, by: 1.25)
-            check(abs(up[0] / up[1] - 80.0 / 104) < 1e-9 && abs(up[2] / up[0] - 64.0 / 80) < 1e-9,
-                  "R LANE HEIGHTS: a vertical zoom scales every track by the same factor")
-            let big = LaneHeights.scaled(h, by: 10)
-            check(big.max()! <= LaneHeights.maxHeight + 1e-9 && abs(big[0] / big[1] - 80.0 / 104) < 1e-9,
-                  "R LANE HEIGHTS: zooming past the limit stops evenly (sizes stay relative)")
-            let small = LaneHeights.scaled(h, by: 0.1)
-            check(small.min()! >= LaneHeights.minHeight - 1e-9, "R LANE HEIGHTS: never shorter than the minimum")
+            check(LaneHeights.zoomed(80, by: 1.25) == 100, "R LANE HEIGHTS: a vertical zoom scales the shared track height")
+            check(LaneHeights.zoomed(104, by: 10) == LaneHeights.maxHeight && LaneHeights.zoomed(104, by: 0.1) == LaneHeights.minHeight,
+                  "R LANE HEIGHTS: zooming stops at the limits")
+            check(LaneHeights.zoomed(90, by: .nan) == 90 && LaneHeights.zoomed(90, by: 0) == 90, "R LANE HEIGHTS: a bad factor changes nothing")
+            check(LaneHeights.shared([60, 104, 60, 80]) == 60 && LaneHeights.shared([80, 104]) == 80 && LaneHeights.shared([]) == LaneHeights.standard
+                  && LaneHeights.shared([500]) == LaneHeights.maxHeight,
+                  "R LANE HEIGHTS: a song saved with mixed heights opens at the height most of its tracks had")
             check(HeaderFit.scale(rowHeight: 120, design: 84) == 1 && abs(HeaderFit.scale(rowHeight: 42, design: 84) - 0.5) < 1e-9,
                   "R LANE HEIGHTS: a header shorter than its controls scales them down to fit")
         }

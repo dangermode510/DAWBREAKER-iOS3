@@ -41,6 +41,17 @@ import Foundation
             check(back.instrument != nil, "R AUDIO TRACK: a software instrument track keeps its instrument")
         }
 
+        // One height for every track: a vertical zoom resizes audio and software instrument
+        // headers together, and a track added later comes in at that height.
+        let keysRow = s.addTrack(kind: .midi)
+        s.scaleLaneHeights(by: 0.5)
+        let later = s.addTrack(kind: .audio)
+        let heights = Set(s.project.tracks.map(\.laneHeight) + [s.project.master.laneHeight])
+        check(heights == [s.project.laneHeight] && s.project.laneHeight == LaneHeights.zoomed(LaneHeights.standard, by: 0.5)
+              && track(later)?.laneHeight == track(keysRow)?.laneHeight,
+              "R AUDIO TRACK: audio track headers resize with every other track header, one shared height (got \(heights.sorted()))")
+        s.scaleLaneHeights(by: 2)
+
         // The I key (Input Monitoring) on every audio track's header, before R, like Logic's.
         check(Session.defaultHeaderButtons.contains(.input), "R AUDIO TRACK: track headers show the I key by default")
         let oldList = [Session.HeaderButton.mute.rawValue, Session.HeaderButton.record.rawValue]

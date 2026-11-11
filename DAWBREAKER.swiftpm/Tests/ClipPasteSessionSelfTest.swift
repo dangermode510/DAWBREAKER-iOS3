@@ -17,8 +17,8 @@ import Foundation
         var mr = Region(kind: .midi, name: "Keys", startBeats: 4, lengthBeats: 4)
         mr.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1, velocity: 100)]
         a1.regions = [ar]; m1.regions = [mr]
-        a1.laneHeight = 60; m1.laneHeight = 120; a2.laneHeight = 40; m2.laneHeight = 60
-        s.edit("Self-test clip paste") { $0.tracks.append(contentsOf: [a1, m1, a2, m2]) }
+        s.edit("Self-test clip paste") { $0.laneHeight = 60; $0.tracks.append(contentsOf: [a1, m1, a2, m2]) }
+        check(s.project.tracks.allSatisfy { $0.laneHeight == 60 }, "R CLIP PASTE: every track, audio or MIDI, is drawn at the one shared height")
         s.automationView = false
 
         // Copy the audio clip, pick the other audio track, Paste: it lands there at the playhead.
@@ -56,18 +56,17 @@ import Foundation
         check(s.project.track(a2.id)?.regions.contains { $0.startBeats == 20 } == true && s.project.track(m2.id)?.regions.contains { $0.startBeats == 24 } == true,
               "R CLIP PASTE: a multi-track paste must keep spacing in time and across tracks from the selected track")
 
-        // Shift-drag across lanes of different heights: the finger's lane, not rows of the source height.
-        // AUD1 0–60, MID1 62–182, AUD2 184–224, MID2 226–286.
-        check(s.laneRows(from: a1.id, y: 190) == 2, "R CLIP PASTE: a drag from AUD1 to y 190 must land on AUD2 (past the tall MIDI lane)")
-        check(s.laneShift(from: a1.id, y: 190) == 184, "R CLIP PASTE: the dragged copy must be drawn sitting in AUD2's lane")
+        // Shift-drag across lanes: the finger's lane. AUD1 0–60, MID1 62–122, AUD2 124–184, MID2 186–246.
+        check(s.laneRows(from: a1.id, y: 150) == 2, "R CLIP PASTE: a drag from AUD1 to y 150 must land on AUD2 (past the MIDI lane)")
+        check(s.laneShift(from: a1.id, y: 150) == 124, "R CLIP PASTE: the dragged copy must be drawn sitting in AUD2's lane")
         check(s.laneShift(from: a1.id, y: 900) == nil, "R CLIP PASTE: below the last lane the copy must follow the finger")
-        s.copyRegion(ar.id, fromTrack: a1.id, rows: s.laneRows(from: a1.id, y: 190), toBeat: 28)
+        s.copyRegion(ar.id, fromTrack: a1.id, rows: s.laneRows(from: a1.id, y: 150), toBeat: 28)
         check(s.project.track(a2.id)?.regions.contains { $0.startBeats == 28 } == true, "R CLIP PASTE: Shift-drag must copy an audio clip onto the audio track under the finger")
-        // And back up: a clip on AUD2 dragged up past the tall MIDI lane lands on AUD1.
-        check(s.laneRows(from: a2.id, y: -150) == -2 && s.laneShift(from: a2.id, y: -150) == -184,
-              "R CLIP PASTE: a drag up from AUD2 past the tall MIDI lane must land on AUD1, drawn in its lane")
+        // And back up: a clip on AUD2 dragged up past the MIDI lane lands on AUD1.
+        check(s.laneRows(from: a2.id, y: -100) == -2 && s.laneShift(from: a2.id, y: -100) == -124,
+              "R CLIP PASTE: a drag up from AUD2 past the MIDI lane must land on AUD1, drawn in its lane")
         if let up = s.project.track(a2.id)?.regions.first(where: { $0.startBeats == 28 }) {
-            s.copyRegion(up.id, fromTrack: a2.id, rows: s.laneRows(from: a2.id, y: -150), toBeat: 32)
+            s.copyRegion(up.id, fromTrack: a2.id, rows: s.laneRows(from: a2.id, y: -100), toBeat: 32)
         }
         check(s.project.track(a1.id)?.regions.contains { $0.startBeats == 32 } == true, "R CLIP PASTE: Shift-drag up must copy a clip onto the track above")
         let n = s.project.tracks.flatMap(\.regions).count

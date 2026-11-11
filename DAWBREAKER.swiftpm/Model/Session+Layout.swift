@@ -311,14 +311,13 @@ extension Session {
         return !wasExpanded
     }
 
-    /// Vertical zoom (a pinch over the track headers, or up / down over the lanes): every track
-    /// grows or shrinks by the same factor, headers and lanes together, keeping their sizes
-    /// relative to each other (LaneHeights, Model/Timeline.swift).
+    /// Vertical zoom (a pinch over the track headers, or up / down over the lanes): the one
+    /// height every track shares grows or shrinks, headers and lanes of every track type together
+    /// (LaneHeights, Model/Timeline.swift).
     func scaleLaneHeights(by factor: Double) {
-        let now = project.tracks.map(\.laneHeight)
-        let next = LaneHeights.scaled(now, by: factor)
-        guard next != now else { return }
-        for i in project.tracks.indices { project.tracks[i].laneHeight = next[i] }
+        let next = LaneHeights.zoomed(project.laneHeight, by: factor)
+        guard next != project.laneHeight else { return }
+        project.laneHeight = next
         structureVersion += 1
     }
 }

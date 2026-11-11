@@ -113,7 +113,6 @@ extension Session {
         t.stackParentID = mainID
         t.icon = "square.grid.3x3.fill"
         t.color = TrackColor.allCases[colorIndex % TrackColor.allCases.count]
-        t.laneHeight = 64
         t.seqLane = BeatLane(pad: pad, sound: sound.uppercased(), pattern: [])
         return t
     }
@@ -151,7 +150,6 @@ extension Session {
         main.stackKind = .summing
         main.icon = "square.grid.4x3.fill"
         main.color = .orange
-        main.laneHeight = 80
         main.sequencer = BeatSequencer(steps: 32)
         return main
     }
