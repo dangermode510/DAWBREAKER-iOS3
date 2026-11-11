@@ -216,7 +216,8 @@ import Foundation
             p.update(snareID) { t in
                 var old = QuickSamplerStock.patch(from: t.instrument?.auState); old.rootKey = 24
                 t.instrument?.auState = QuickSamplerStock.encode(old)
-                t.seqLane?.pattern = t.seqLane?.pattern?.map { n in var m = n; m.pitch = 24; return m }
+                let pattern = t.seqLane?.pattern?.map { n in var m = n; m.pitch = 24; return m }
+                t.seqLane?.pattern = pattern
             }
         }
         _ = s.replaceSequencerSound(DragPayload(kind: .sample, fileURL: hat), rowID: snareID)
