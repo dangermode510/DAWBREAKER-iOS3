@@ -302,7 +302,9 @@ struct AltTopBar: View {
             transport(compact: compact)
             AltRule()
             // The position; while a value changes (pan, volume, a knob) it shows that value.
-            ControlBarReadout(readout: session.readout) {
+            // Precision Dark (full bar): the value shows in its own HUD slot, the position stays.
+            let hudSlot = !compact && paletteWatch.hud
+            ControlBarReadout(readout: session.readout, keepsPosition: hudSlot) {
                 if live {
                     TransportReader(clock.position) { t in positionText(t) }
                 } else {
@@ -319,8 +321,10 @@ struct AltTopBar: View {
                     songTimeText(clock.position.value)
                 }
             }
-            // Precision Dark: the master's analyser, vector scope and correlation (full bar only).
-            if !compact && paletteWatch.hud {
+            // Precision Dark: the value being changed in its fixed HUD slot, then the master's
+            // analyser, vector scope and correlation (full bar only).
+            if hudSlot {
+                PrecisionHUDSlot(readout: session.readout)
                 AltRule()
                 PrecisionTelemetry(live: live)
             }

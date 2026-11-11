@@ -648,13 +648,15 @@ struct TapTempoPanel: View {
 struct ControlBarReadout<Position: View>: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var readout: ReadoutLive
+    /// true: the value shows in a slot of its own beside the display (Precision Dark's HUD slot),
+    /// so the position stays.
+    var keepsPosition = false
     @ViewBuilder let position: () -> Position
 
     var body: some View {
         // The display keeps its size, so nothing in the bar moves; its contents hide and the
-        // value shows alone in the middle, letter-spaced like Logic's. Precision Dark keeps the
-        // position here and floats the value on its HUD tooltip instead (PrecisionHUDTip).
-        let showing = readout.title != nil && !paletteWatch.hud
+        // value shows alone in the middle, letter-spaced like Logic's.
+        let showing = readout.title != nil && !keepsPosition
         position()
             .opacity(showing ? 0 : 1)
             .allowsHitTesting(!showing)

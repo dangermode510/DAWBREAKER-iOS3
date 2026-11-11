@@ -205,10 +205,6 @@ struct RootView: View {
             // by HIDE. Intentional overlays (windows over the workspace), listed
             // in docs/STATUS.md. Above the rack, so a plug-in opened from the rack shows over it.
             .overlay { FloatingPluginLayer() }
-            // Precision Dark's HUD tooltip (UI/PrecisionShell.swift): the value being changed,
-            // floating at the top of the workspace. Intentional overlay, never takes a touch,
-            // listed in docs/STATUS.md. Draws nothing in Classic and Alternate.
-            .overlay(alignment: .top) { PrecisionHUDTip(readout: session.readout) }
             // Get Started's card (UI/GetStartedViews.swift): docked here in the column, above the
             // bottom bar, taking its own height while the tour runs (no overlay).
             GetStartedDock(guide: session.getStarted)

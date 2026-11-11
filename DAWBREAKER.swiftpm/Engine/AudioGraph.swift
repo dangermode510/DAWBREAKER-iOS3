@@ -987,8 +987,54 @@ final class CompensationScratch {
 /// One channel and the rack it had when the snapshot was built. The node is shared between
 /// snapshots (so its smoothers and meters carry on); the slot array belongs to the snapshot
 /// (so a reorder on the main thread never changes an array the audio thread is reading).
-/// A track's automation as the audio thread reads it: sorted beats and values per lane, with the
-/// node or slot to drive. Built on the main thread; `last` is audio-thread scratch.
+/// The shape of an automation segment (the bend Logic calls a curve), shared by the lane
+/// drawing, `AutomationLane.value(atBeat:)` and playback, so what you see is what plays.
+///
+/// Each segment is a quadratic bezier from its first point to the next. Its control point sits
+/// on the diagonal through the segment's box: `curve` 0 puts it in the middle (a straight
+/// line), +1 at the top-left corner (the value moves early, then settles: convex), -1 at the
+/// bottom-right (it holds, then moves late: concave). Pure maths, no allocation (audio thread).
+enum AutomationCurve {
+    /// The control point, as fractions of the segment's time (x) and of its change in value (y).
+    @inline(__always) static func control(_ curve: Double) -> (x: Double, y: Double) {
+        let k = min(1, max(-1, curve.isFinite ? curve : 0))
+        return (0.5 - 0.5 * k, 0.5 + 0.5 * k)
+    }
+
+    /// How far (0 … 1) the value has moved at `x` (0 … 1) of the way through the segment.
+    @inline(__always) static func shaped(_ x: Double, _ curve: Double) -> Double {
+        let x = min(1, max(0, x))
+        let c = control(curve)
+        // x(t) = 2(1 - t)t·cx + t²  →  (1 - 2cx)t² + 2cx·t - x = 0, the root in 0 … 1.
+        let a = 1 - 2 * c.x
+        let t: Double
+        if abs(a) < 1e-9 { t = x } else { t = (-c.x + max(0, c.x * c.x + a * x).squareRoot()) / a }
+        let u = min(1, max(0, t))
+        return 2 * (1 - u) * u * c.y + u * u
+    }
+
+    /// The value between two points at `x` (0 … 1) of the way through the segment.
+    @inline(__always) static func value(from a: Double, to b: Double, at x: Double, curve: Double) -> Double {
+        a + (b - a) * shaped(x, curve)
+    }
+
+    /// The segment's handle: the curve's point halfway along the bezier (t = 0.5), as fractions
+    /// of the segment's time and change. A straight segment's handle is its middle.
+    static func handle(_ curve: Double) -> (x: Double, y: Double) {
+        let c = control(curve)
+        return (0.25 + 0.5 * c.x, 0.25 + 0.5 * c.y)
+    }
+
+    /// A handle drag: the curve after the pointer moved `up` (in fractions of the lane's height,
+    /// up positive) from where the drag started at `start`. Up bends the line upward on a
+    /// rising or a falling segment alike; the result stays in -1 … 1.
+    static func bent(start: Double, up: Double, rising: Bool) -> Double {
+        min(1, max(-1, start + 2 * up * (rising ? 1 : -1)))
+    }
+}
+
+/// A track's automation as the audio thread reads it: sorted beats, values and segment curves
+/// per lane, with the node or slot to drive. Built on the main thread; `last` is audio-thread scratch.
 final class AutomationPlan {
     enum Target { case fader, pan, send(Int), slot(SlotNode, ParameterID), dryWet(SlotNode), instrument(StockAutomatedInstrument, String)
         /// A hosted AUv3's parameter (instrument, Audio FX or MIDI FX) by address.
@@ -999,6 +1045,8 @@ final class AutomationPlan {
         let target: Target
         let beats: [Double]
         let values: [Double]
+        /// Each point's curve: the bend of the segment from it to the next (AutomationCurve).
+        var curves: [Double] = []
         var last: Double = .nan
     }
     var lanes: [Lane]
@@ -1012,7 +1060,9 @@ final class AutomationPlan {
         var lo = 0, hi = beats.count - 1
         while hi - lo > 1 { let mid = (lo + hi) / 2; if beats[mid] <= b { lo = mid } else { hi = mid } }
         let t = (b - beats[lo]) / max(beats[hi] - beats[lo], 1e-9)
-        return values[lo] + (values[hi] - values[lo]) * t
+        let curve = lo < lane.curves.count ? lane.curves[lo] : 0
+        return curve == 0 ? values[lo] + (values[hi] - values[lo]) * t
+                          : AutomationCurve.value(from: values[lo], to: values[hi], at: t, curve: curve)
     }
 
     /// Audio thread. Applies every lane at `beat` (only values that changed).

@@ -71,6 +71,20 @@ struct AutomationPoint: Codable, Equatable, Identifiable {
     var id: UUID = UUID()
     var beat: Double
     var value: Double
+    /// The bend of the segment from this point to the next, -1 … 1 (0 = straight). Drag the
+    /// segment's handle in the lane to bend it; playback follows the curve (AutomationCurve).
+    var curve: Double = 0
+}
+
+extension AutomationPoint {
+    /// Songs saved before curves existed have no `curve`: their segments stay straight.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        beat = try c.decode(Double.self, forKey: .beat)
+        value = try c.decode(Double.self, forKey: .value)
+        curve = try c.decodeIfPresent(Double.self, forKey: .curve) ?? 0
+    }
 }
 
 struct AutomationLane: Codable, Equatable, Identifiable {
@@ -81,7 +95,8 @@ struct AutomationLane: Codable, Equatable, Identifiable {
 
     var sorted: [AutomationPoint] { points.sorted { $0.beat < $1.beat } }
 
-    /// Linear interpolation; flat before the first and after the last point.
+    /// Along each segment's curve (straight when its curve is 0); flat before the first and
+    /// after the last point. The same maths playback uses (AutomationPlan).
     func value(atBeat b: Double) -> Double? {
         let pts = sorted
         guard let first = pts.first else { return nil }
@@ -91,7 +106,7 @@ struct AutomationLane: Codable, Equatable, Identifiable {
         while hi - lo > 1 { let mid = (lo + hi) / 2; if pts[mid].beat <= b { lo = mid } else { hi = mid } }
         let a = pts[lo], c = pts[hi]
         let t = (b - a.beat) / max(c.beat - a.beat, 1e-9)
-        return a.value + (c.value - a.value) * t
+        return AutomationCurve.value(from: a.value, to: c.value, at: t, curve: a.curve)
     }
 
     /// Writes a point at `beat`, replacing any within a 64th of it.
@@ -227,6 +242,20 @@ extension Session {
         if commit { edit("Draw automation", change) } else { liveEdit(change) }
     }
 
+    /// Bends the segment that starts at `pointID` (live while the handle is dragged, one undo
+    /// step at the end; 0 makes it straight again).
+    func setAutomationCurve(trackID: UUID, target: AutomationTarget, pointID: UUID, curve: Double, commit: Bool) {
+        let k = min(1, max(-1, curve))
+        let change: (inout Project) -> Void = { p in
+            p.update(trackID) { t in
+                guard let i = t.automation.firstIndex(where: { $0.target == target }),
+                      let j = t.automation[i].points.firstIndex(where: { $0.id == pointID }) else { return }
+                t.automation[i].points[j].curve = k
+            }
+        }
+        if commit { edit(k == 0 ? "Straighten automation curve" : "Bend automation curve", change) } else { liveEdit(change) }
+    }
+
     /// Delete: every selected automation point, on every track and lane.
     func deleteSelectedAutomationPoints() {
         let ids = selectedAutomationPoints
@@ -243,5 +272,53 @@ extension Session {
         }
         selectedAutomationPoints = []
         flash(ids.count == 1 ? "AUTOMATION POINT DELETED" : "\(ids.count) AUTOMATION POINTS DELETED")
+    }
+}
+
+// MARK: - Self-test (R AUTOMATION CURVE)
+
+enum AutomationCurveSelfTest {
+    static func failures() -> [String] {
+        var f: [String] = []
+        // Straight at 0; the ends always land on the points; a bend never overshoots.
+        for x in stride(from: 0.0, through: 1.0, by: 0.125) where abs(AutomationCurve.shaped(x, 0) - x) > 1e-9 { f.append("curve 0 must be the straight line (x \(x))") }
+        for k in [-1.0, -0.5, 0.3, 1] {
+            if abs(AutomationCurve.shaped(0, k)) > 1e-9 || abs(AutomationCurve.shaped(1, k) - 1) > 1e-9 { f.append("a bent segment must start and end on its points (curve \(k))") }
+            var last = -1.0
+            for i in 0...64 {
+                let v = AutomationCurve.shaped(Double(i) / 64, k)
+                if v < last - 1e-9 || v < -1e-9 || v > 1 + 1e-9 { f.append("a bent segment must move one way only, inside its points (curve \(k))"); break }
+                last = v
+            }
+        }
+        // +1 moves early (convex), -1 late (concave), and they mirror each other.
+        let up = AutomationCurve.shaped(0.5, 1), down = AutomationCurve.shaped(0.5, -1)
+        if !(up > 0.85) || !(down < 0.15) { f.append("full bends must be strong (mid \(up) / \(down))") }
+        if abs(up + down - 1) > 1e-9 { f.append("+1 and -1 must mirror each other") }
+        // The handle sits on the curve that plays.
+        for k in [-0.8, 0, 0.6] {
+            let hnd = AutomationCurve.handle(k)
+            if abs(AutomationCurve.shaped(hnd.x, k) - hnd.y) > 1e-6 { f.append("the handle must sit on the curve (curve \(k))") }
+        }
+        // Dragging the handle up bends the line up on rising and falling segments; it stays in range.
+        if !(AutomationCurve.bent(start: 0, up: 0.2, rising: true) > 0) || !(AutomationCurve.bent(start: 0, up: 0.2, rising: false) < 0) { f.append("dragging a handle up must bow the line up") }
+        if AutomationCurve.bent(start: 0.9, up: 5, rising: true) != 1 || AutomationCurve.bent(start: -0.9, up: 5, rising: false) != -1 { f.append("a bend stays within -1 … 1") }
+        // A lane plays its curve: halfway through a bent segment from 0 to 1.
+        let lane = AutomationLane(target: .volume, points: [AutomationPoint(beat: 0, value: 0, curve: 1), AutomationPoint(beat: 4, value: 1)])
+        if let v = lane.value(atBeat: 2), abs(v - AutomationCurve.shaped(0.5, 1)) > 1e-9 { f.append("the lane must follow the bend (got \(v))") }
+        if lane.value(atBeat: 0) != 0 || lane.value(atBeat: 4) != 1 || lane.value(atBeat: 9) != 1 { f.append("the lane's ends stay on its points") }
+        // Songs saved before curves open with straight segments; curves save and load.
+        let old = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","beat":2,"value":0.5}"#
+        if let p = try? JSONDecoder().decode(AutomationPoint.self, from: Data(old.utf8)) {
+            if p.curve != 0 || p.beat != 2 || p.value != 0.5 { f.append("an old point must open straight") }
+        } else { f.append("an old point (no curve) must open") }
+        let bent = AutomationPoint(beat: 1, value: 0.2, curve: -0.4)
+        if let d = try? JSONEncoder().encode(bent), let back = try? JSONDecoder().decode(AutomationPoint.self, from: d) {
+            if back != bent { f.append("a curve must save and load") }
+        } else { f.append("a bent point must encode") }
+        // Moving or copying points keeps their bends.
+        if AutomationEdit.moved([bent], dBeat: 1, dValue: 0.1, range: 0...1).first?.curve != -0.4 { f.append("moving a point keeps its bend") }
+        if AutomationCopy.converted([bent], from: 0...1, to: -60...6).first?.curve != -0.4 { f.append("Copy Curve To keeps the bends") }
+        return f
     }
 }

@@ -6,7 +6,8 @@
 #   3. the removed Glass theme stays removed: no system glass or material panes anywhere in the
 #      shell, no Glass views; Library pages use the shared rounded folder header;
 #   4. Precision Dark stays the Alternate layout drawn another way: faces keep the soft look,
-#      no view-modifier shadows, the telemetry rests, the master tap only copies while listened to.
+#      no view-modifier shadows, the telemetry rests, the master tap only copies while listened to,
+#      and the value being changed has its own fixed HUD slot in the top bar (no overlay).
 # Usage: tools/theme/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -74,8 +75,11 @@ grep -q "RestingTimeline(minimumInterval: 1.0 / 30.0" UI/PrecisionShell.swift &&
 grep -q "guard listening else { return }" Engine/Telemetry.swift && ok || bad "the master tap copies only while the telemetry is shown"
 n=$(grep -c "MasterScope.shared.write" Engine/AudioGraph.swift || true)
 [ "$n" -eq 2 ] && ok || bad "the master tap is written once per block on both master paths (found $n)"
-grep -q "PrecisionHUDTip(readout: session.readout)" UI/RootView.swift && ok || bad "the HUD tooltip floats over the workspace"
-grep -q "allowsHitTesting(false)" UI/PrecisionShell.swift && ok || bad "the HUD tooltip never takes a touch"
+# The value being changed has a fixed slot in the top bar: no overlay anywhere.
+grep -q "PrecisionHUDSlot(readout: session.readout)" UI/AltShell.swift && ok || bad "the HUD value readout is a slot in the top bar"
+grep -rq "PrecisionHUDSlot\|PrecisionHUDTip" UI/RootView.swift && bad "no HUD readout floats over the workspace" || ok
+grep -q "\.overlay" UI/PrecisionShell.swift && bad "UI/PrecisionShell.swift draws nothing over anything (no .overlay)" || ok
+grep -q "ControlBarReadout(readout: session.readout, keepsPosition: hudSlot)" UI/AltShell.swift && ok || bad "with the HUD slot the position stays in its display"
 
 echo "theme: $pass passed, $fail failed"
 rm -rf "$work"

@@ -17,8 +17,9 @@ import SwiftUI
 //                         value arc (UI/VirtualKnob.swift); faders and sends glow along their
 //                         travel; lit keys glow in their own colour.
 //   HUD                   hairline grids in the Tracks area and the ruler, monospaced numeric
-//                         readouts, uppercase mono window titles, and a translucent floating
-//                         tooltip for the value being changed (`PrecisionHUDTip`, `KnobValueTag`).
+//                         readouts, uppercase mono window titles, and a fixed HUD readout slot in
+//                         the top bar for the value being changed (`PrecisionHUDSlot`), on a
+//                         translucent plate (`PrecisionHUDPlate`, also the turning knob's tag).
 //   Neon on matte         amber, cyan, magenta and emerald as functional colours: the accent
 //                         (cyan / amber / emerald by palette), meters (emerald, amber, magenta
 //                         over 0 dB), the analyser (cyan), the vector scope (emerald), the
@@ -136,10 +137,11 @@ struct PrecisionGlow<S: Shape>: View {
     }
 }
 
-// MARK: - The HUD plate (tooltips)
+// MARK: - The HUD plate and readout slot
 
 /// The translucent heads-up plate: the slate popover let through at 72 %, a hairline in the
-/// accent and four corner ticks, like an aerospace display. A background of its own frame.
+/// accent and four corner ticks, like an aerospace display. Always the background of its own
+/// view's frame (the HUD slot, a turning knob's value tag).
 struct PrecisionHUDPlate: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var corner: CGFloat = 4
@@ -169,38 +171,37 @@ struct PrecisionCornerTicks: Shape {
     }
 }
 
-/// The floating tooltip for the value being changed (a fader, a knob, pan, a send): the
-/// parameter's name and its value on the HUD plate, under the top bar, for as long as the top
-/// bar's readout would show it. Precision Dark only; the position stays in the top bar.
-/// An intentional overlay: it floats over the top of the workspace, never takes a touch, and is
-/// listed in docs/STATUS.md.
-struct PrecisionHUDTip: View {
+/// The HUD readout slot in the top bar: the value being changed (a fader, a knob, pan, a send)
+/// shows here, its parameter's name over its value on the translucent HUD plate, for as long as
+/// the Classic display would show it; otherwise the slot rests on a dim "— —". A fixed box of
+/// its own in the bar (Precision Dark, full bar only): nothing floats over anything, nothing in
+/// the bar moves, and the position stays in its own display.
+struct PrecisionHUDSlot: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var readout: ReadoutLive
 
+    static let width: CGFloat = 156
+    static let height: CGFloat = 44
+
     var body: some View {
-        ZStack {
-            if paletteWatch.hud, let title = readout.title {
-                HStack(spacing: 10) {
-                    Text(title.uppercased())
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced)).kerning(1.2)
-                        .foregroundStyle(paletteWatch.textSecondary)
-                        .lineLimit(1)
-                    Text(readout.value)
-                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(paletteWatch.accent)
-                        .lineLimit(1)
-                }
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(PrecisionHUDPlate())
-                .padding(.top, 8)
-                .transition(.opacity)
-            }
+        let title = readout.title
+        VStack(alignment: .leading, spacing: 2) {
+            Text((title ?? "VALUE").uppercased())
+                .font(.system(size: 8, weight: .semibold, design: .monospaced)).kerning(1)
+                .foregroundStyle(paletteWatch.textSecondary)
+                .lineLimit(1).truncationMode(.head)
+            Text(title == nil ? "— —" : readout.value)
+                .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                .foregroundStyle(title == nil ? paletteWatch.textSecondary.opacity(0.5) : paletteWatch.accent)
+                .lineLimit(1).minimumScaleFactor(0.6)
         }
-        .animation(.easeOut(duration: 0.15), value: readout.title)
+        .padding(.horizontal, 9)
+        .frame(width: PrecisionHUDSlot.width, height: PrecisionHUDSlot.height, alignment: .leading)
+        .background(PrecisionHUDPlate())
+        .animation(.easeOut(duration: 0.15), value: title)
         .allowsHitTesting(false)
-        // The top bar's readout already speaks the value.
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(title.map { "\($0) \(readout.value)" } ?? "No value changing")
     }
 }
 

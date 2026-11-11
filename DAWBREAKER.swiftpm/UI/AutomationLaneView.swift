@@ -11,6 +11,11 @@ import SwiftUI
 // UI/Trackpad.swift). Shift-click another parameter in the lane's parameter menu copies the curve
 // onto it (Model/CopyDrag.swift). LATCH writes whatever you
 // touch on the mixer or a module while the transport plays.
+//
+// Bezier curves: every segment between two points has a small diamond handle on the curve,
+// halfway along it. Drag the handle up or down to bend the segment (convex or concave, a
+// quadratic bezier, Engine/AudioGraph.swift › AutomationCurve); double-click it to make the
+// segment straight again. Playback follows the curve exactly as drawn.
 
 let automationLaneHeight: Double = 64
 
@@ -80,6 +85,8 @@ struct AutomationLaneView: View {
         /// point is in it); `copy` = the copy key (Shift / ⌥) is down now, so the drawing shows
         /// outlines instead of moving the points; `wasSelected` = the point was already picked.
         case point(grab: AutomationPoint, originals: [AutomationPoint], copy: Bool, wasSelected: Bool)
+        /// Down on a segment's curve handle: the drag bends the segment that starts at `from`.
+        case bend(from: AutomationPoint, rising: Bool)
         /// Down on empty lane: a click adds a point, a drag draws.
         case empty
         /// Drawing: the last beat written.
@@ -89,6 +96,8 @@ struct AutomationLaneView: View {
     }
     @State private var drag: LaneDrag = .none
     @State private var lastTap: (UUID, TimeInterval)? = nil
+    /// The last click on a curve handle (a second one within 0.35 s straightens the segment).
+    @State private var lastHandleTap: (UUID, TimeInterval)? = nil
     /// Shift-drag: where the copies will land (beats, value), drawn as outlines until release.
     @State private var copyOffset: (beat: Double, value: Double)? = nil
     /// The last step of a point drag (the drawing follows Shift going down or up mid-drag).
@@ -129,6 +138,23 @@ struct AutomationLaneView: View {
         pts.last { abs(x($0.beat) - p.x) < 10 && abs(y($0.value, h) - p.y) < 10 }
     }
 
+    /// Where the handle of the segment from `a` to `b` sits on screen (on the curve, halfway).
+    private func handlePoint(_ a: AutomationPoint, _ b: AutomationPoint, _ h: CGFloat) -> CGPoint {
+        let f = AutomationCurve.handle(a.curve)
+        let x0 = x(a.beat), x1 = x(b.beat), y0 = y(a.value, h), y1 = y(b.value, h)
+        return CGPoint(x: x0 + CGFloat(f.x) * (x1 - x0), y: y0 + CGFloat(f.y) * (y1 - y0))
+    }
+
+    /// The segment whose handle is under `p` (its first point), if the segment is wide enough to bend.
+    private func handle(at p: CGPoint, _ pts: [AutomationPoint], _ h: CGFloat) -> AutomationPoint? {
+        guard pts.count > 1 else { return nil }
+        for i in 0..<(pts.count - 1) where x(pts[i + 1].beat) - x(pts[i].beat) >= 24 {
+            let c = handlePoint(pts[i], pts[i + 1], h)
+            if abs(c.x - p.x) < 9 && abs(c.y - p.y) < 9 { return pts[i] }
+        }
+        return nil
+    }
+
     /// Two fingers are on the screen (a scroll or zoom), so the pointer edit stands aside.
     private var twoFingers: Bool {
         session.touchScrollActive || session.touchPinchActive || session.audioEditor.twoFingers
@@ -151,15 +177,40 @@ struct AutomationLaneView: View {
                     ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: yy)); $0.addLine(to: CGPoint(x: size.width, y: yy)) },
                                with: .color(color.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 } else {
+                    // Each segment is a quadratic bezier (straight when its curve is 0), the same
+                    // curve playback follows (AutomationCurve).
                     var path = Path()
+                    var handles = Path()
                     path.move(to: CGPoint(x: 0, y: y(pts[0].value, h)))
-                    for p in pts { path.addLine(to: CGPoint(x: x(p.beat), y: y(p.value, h))) }
+                    path.addLine(to: CGPoint(x: x(pts[0].beat), y: y(pts[0].value, h)))
+                    for i in 1..<pts.count {
+                        let a = pts[i - 1], b = pts[i]
+                        let end = CGPoint(x: x(b.beat), y: y(b.value, h))
+                        if a.curve == 0 {
+                            path.addLine(to: end)
+                        } else {
+                            let c = AutomationCurve.control(a.curve)
+                            let x0 = x(a.beat), y0 = y(a.value, h)
+                            path.addQuadCurve(to: end, control: CGPoint(x: x0 + CGFloat(c.x) * (end.x - x0), y: y0 + CGFloat(c.y) * (end.y - y0)))
+                        }
+                        if end.x - x(a.beat) >= 24 {
+                            let m = handlePoint(a, b, h)
+                            handles.move(to: CGPoint(x: m.x, y: m.y - 4))
+                            handles.addLine(to: CGPoint(x: m.x + 4, y: m.y))
+                            handles.addLine(to: CGPoint(x: m.x, y: m.y + 4))
+                            handles.addLine(to: CGPoint(x: m.x - 4, y: m.y))
+                            handles.closeSubpath()
+                        }
+                    }
                     path.addLine(to: CGPoint(x: size.width, y: y(pts[pts.count - 1].value, h)))
                     var fill = path
                     fill.addLine(to: CGPoint(x: size.width, y: h)); fill.addLine(to: CGPoint(x: 0, y: h)); fill.closeSubpath()
                     ctx.fill(fill, with: .color(color.opacity(hud ? 0.10 : 0.18)))
                     // Precision Dark: the curve glows like a vector graph.
                     if hud { PrecisionHUD.glow(ctx, path, color, width: 1.5) } else { ctx.stroke(path, with: .color(color), lineWidth: 1.5) }
+                    // The curve handles: hollow diamonds on each segment.
+                    ctx.fill(handles, with: .color(Color.black.opacity(0.45)))
+                    ctx.stroke(handles, with: .color(color), lineWidth: 1.2)
                     for p in pts {
                         let r = CGRect(x: x(p.beat) - 5, y: y(p.value, h) - 5, width: 10, height: 10)
                         let on = picked.contains(p.id)
@@ -204,6 +255,7 @@ struct AutomationLaneView: View {
             // A scroll or zoom took over: put back whatever the pointer had started.
             if case .draw = drag { session.cancelLiveEdit() }
             if case .point(_, _, let copy, _) = drag, !copy { session.cancelLiveEdit() }
+            if case .bend = drag { session.cancelLiveEdit() }
             copyOffset = nil
             lastPointDrag = nil
             drag = .done
@@ -218,6 +270,8 @@ struct AutomationLaneView: View {
                 let sel = session.selectedAutomationPoints
                 let group = pts.filter { sel.contains($0.id) }
                 drag = .point(grab: hit, originals: group.isEmpty ? [hit] : group, copy: false, wasSelected: wasSelected)
+            } else if let seg = handle(at: g.startLocation, pts, h), let i = pts.firstIndex(where: { $0.id == seg.id }), i + 1 < pts.count {
+                drag = .bend(from: seg, rising: pts[i + 1].value >= seg.value)
             } else {
                 drag = .empty
             }
@@ -225,6 +279,11 @@ struct AutomationLaneView: View {
             guard moved else { return }
             lastPointDrag = (h, g.translation)
             stepPoints(translation: g.translation, h: h)
+        case let .bend(from, rising):
+            guard moved else { return }
+            let up = Double(-g.translation.height / max(h - 2 * pad, 1))
+            session.setAutomationCurve(trackID: track.id, target: target, pointID: from.id,
+                                       curve: AutomationCurve.bent(start: from.curve, up: up, rising: rising), commit: false)
         case .empty:
             guard moved else { return }
             // Drag on empty lane: draw. The first point goes where the drag began.
@@ -296,6 +355,19 @@ struct AutomationLaneView: View {
                 session.selectedAutomationPoints.remove(grab.id)
                 lastTap = nil
             } else { lastTap = (grab.id, now) }
+        case let .bend(from, rising):
+            if moved {
+                let up = Double(-g.translation.height / max(h - 2 * pad, 1))
+                session.setAutomationCurve(trackID: track.id, target: target, pointID: from.id,
+                                           curve: AutomationCurve.bent(start: from.curve, up: up, rising: rising), commit: true)
+                return
+            }
+            // A double-click on a handle makes the segment straight again.
+            let now = Date().timeIntervalSinceReferenceDate
+            if let (lastID, t) = lastHandleTap, lastID == from.id, now - t < 0.35 {
+                session.setAutomationCurve(trackID: track.id, target: target, pointID: from.id, curve: 0, commit: true)
+                lastHandleTap = nil
+            } else { lastHandleTap = (from.id, now) }
         case .empty:
             // A click on empty lane: with points picked it deselects them; otherwise it adds a point.
             if !session.selectedAutomationPoints.isEmpty, !session.shiftHeld { session.selectedAutomationPoints = []; return }

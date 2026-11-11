@@ -16,7 +16,7 @@ import SwiftUI
 //               display (UI/PrecisionShell.swift). Charcoal, obsidian and slate surfaces
 //               (#121212 … #1E1E1E), flat vector keys with hairline edges and glowing lit
 //               rings, knobs and VUs as glowing arcs, hairline grids, monospaced readouts, a
-//               translucent HUD tooltip for the value being changed, the master's live
+//               translucent HUD slot in the top bar for the value being changed, the master's live
 //               analyser and vector scope in the top bar, and neon functional colours
 //               (amber, cyan, magenta, emerald) on the matte greys.
 //

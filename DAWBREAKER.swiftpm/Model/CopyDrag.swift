@@ -60,13 +60,13 @@ final class TrackDropTargets {
 }
 
 /// Automation curves from one parameter onto another: each value keeps its place in its range
-/// (the top of one range is the top of the other), the beats stay, every point gets a new id.
+/// (the top of one range is the top of the other), the beats and bends stay, every point gets a new id.
 enum AutomationCopy {
     static func converted(_ points: [AutomationPoint], from a: ClosedRange<Double>, to b: ClosedRange<Double>) -> [AutomationPoint] {
         let span = a.upperBound - a.lowerBound
         return points.sorted { $0.beat < $1.beat }.map { p in
             let t = span > 0 ? min(1, max(0, (p.value - a.lowerBound) / span)) : 0
-            return AutomationPoint(beat: p.beat, value: b.lowerBound + t * (b.upperBound - b.lowerBound))
+            return AutomationPoint(beat: p.beat, value: b.lowerBound + t * (b.upperBound - b.lowerBound), curve: p.curve)
         }
     }
 }

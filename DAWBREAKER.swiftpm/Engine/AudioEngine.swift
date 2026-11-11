@@ -1477,7 +1477,7 @@ final class AudioEngine {
                     case .immersive(let axis):
                         target = panFor[track.id].map { .immersive($0, axis) }
                     }
-                    if let target { autoLanes.append(AutomationPlan.Lane(target: target, beats: pts.map(\.beat), values: pts.map(\.value))) }
+                    if let target { autoLanes.append(AutomationPlan.Lane(target: target, beats: pts.map(\.beat), values: pts.map(\.value), curves: pts.map(\.curve))) }
                 }
             }
             let automation: AutomationPlan? = autoLanes.isEmpty ? nil : AutomationPlan(lanes: autoLanes)
