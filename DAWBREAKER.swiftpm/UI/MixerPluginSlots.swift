@@ -10,7 +10,7 @@ import UIKit
 // then the picked slot: ⌘C copies it, ⌘V pastes after it); touch and hold, then drag up or down
 // to move it in its chain (the slots it passes slide over to make room, one undo step), or onto
 // the same kind of box on another strip to move it there (Shift or ⌥ at release: copy it,
-// UI/MixerSlotDrag.swift); touch and hold without moving for its menu (Open, Bypass, Replace…,
+// UI/MixerSlotDrag.swift); two-finger tap or right-click for its menu (Open, Bypass, Replace…,
 // Add Plug-in Before…, on MIDI FX Record MIDI to Track Here, Move Up / Move Down, Copy, Paste,
 // Remove). The MIDI FX slot the track records from wears the amber record mark (in the row, beside
 // the grabber). Every row is a fixed-height box inside its section, so nothing is drawn over

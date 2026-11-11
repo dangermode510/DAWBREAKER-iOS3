@@ -383,7 +383,7 @@ struct AutomationLaneView: View {
     }
 }
 
-/// The automation lane's menu (right-click, Control-click, two-finger click, touch-and-hold).
+/// The automation lane's menu (right-click, Control-click, two-finger click / tap).
 struct AutomationLaneMenu: View {
     let track: Track
     let target: AutomationTarget

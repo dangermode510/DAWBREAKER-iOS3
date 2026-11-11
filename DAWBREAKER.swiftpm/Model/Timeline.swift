@@ -127,9 +127,8 @@ enum ScrollEditRule {
 /// How a press may start a clip drag (move, copy, trim, stretch, loop, fade, cut, box) in the
 /// Tracks area: with a trackpad or mouse only a click held down and dragged; with Apple Pencil a
 /// press and drag; with a finger only a touch held still for a moment first (touch, hold, then
-/// drag). A finger that slides off at once is a swipe, never a clip drag. The hold is shorter than
-/// the touch-and-hold that opens the clip's menu (0.5 s), so hold-then-move drags and hold-still
-/// opens the menu.
+/// drag). A finger that slides off at once is a swipe, never a clip drag. A finger held still opens
+/// no menu (a two-finger tap or right-click does, Model/ContextMenuTouch.swift).
 enum EditDragRule {
     enum Kind { case finger, pencil, pointer }
     /// How long a finger must stay down (and still) before it can drag a clip.

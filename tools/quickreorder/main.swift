@@ -54,7 +54,7 @@ check(QuickCardMetrics.fold(controls: [3], marks: [false], moving: 1) == nil, "n
 // Folded tiles: one width, so the plan is even.
 let tilePlan = RackUnitReorder.plan(ids: cards, widths: cards.map { _ in QuickCardMetrics.tilePitch() }, moving: 0)!
 check(RackUnitReorder.landing(tilePlan, before: tilePlan.before(QuickCardMetrics.tilePitch() * 0.8)) == 1, "a tile dragged past the next tile's middle lands second")
-check(QuickCardMetrics.hold > 0 && QuickCardMetrics.hold < 0.5, "hold before drag, shorter than the menu's")
+check(QuickCardMetrics.hold > 0 && QuickCardMetrics.hold < 0.5, "hold before drag stays short")
 
 // The chain move itself (Audio FX zone 8..<16).
 var rack: [String?] = Array(repeating: nil, count: 16)

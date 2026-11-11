@@ -7,7 +7,9 @@ import UIKit
 // Touch and hold a track header (Tracks area) or a mixer strip's name plate for a moment, then
 // drag: the track lifts and follows the finger, the tracks it passes slide over to make room,
 // and letting go puts it there (one undo step; Model/TrackReorder.swift). Holding still without
-// dragging still opens the track menu, as before. No overlay: the rows themselves move. The
+// dragging does nothing (menus open on a two-finger tap or right-click, Model/ContextMenuTouch.swift),
+// and a press that lands on a fader, slider or knob in the header is that control's alone: the
+// track never lifts or moves under it (HoldDragRule). No overlay: the rows themselves move. The
 // mixer's strips and the Tracks area use the same plan and the same project order, so moving a
 // track in one moves it in the other.
 
@@ -191,6 +193,8 @@ private struct TrackReorderHandle: ViewModifier {
     @State private var started = false
     /// The hold has landed; the scroll around a mixer strip keeps still from here (TrackReorderHold).
     @State private var held = false
+    /// This press landed on a control (a header fader or knob): it never moves the track.
+    @State private var refused = false
     /// Where the finger is (window points), for a Shift-drag let go over another track.
     @State private var finger: CGPoint? = nil
     @GestureState private var pressing = false
@@ -201,7 +205,12 @@ private struct TrackReorderHandle: ViewModifier {
                 .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .global))
                 .updating($pressing) { _, state, _ in state = true }
                 .onChanged { value in
-                    guard case .second(true, let dragValue) = value else { return }
+                    guard case .second(true, let dragValue) = value, !refused else { return }
+                    if !started, !HoldDragRule.mayLift(controlHeld: KnobTurnActivity.isTurning) {
+                        refused = true
+                        releaseHold()
+                        return
+                    }
                     if !held {
                         // Before the finger moves: the mixer's scroll must not take the drag.
                         held = true
@@ -224,16 +233,25 @@ private struct TrackReorderHandle: ViewModifier {
             // Shift down / up mid-drag: the other rows stay put / make room again.
             .onReceive(session.copyKey.$held) { on in if started { session.trackReorder.copying = on } }
             // A touch taken away (a sheet, a second finger's scroll) never sends its end.
-            .onChange(of: pressing) { on in if !on, started || held { finish(commit: false) } }
+            .onChange(of: pressing) { on in
+                guard !on else { return }
+                refused = false
+                if started || held { finish(commit: false) }
+            }
             // A strip the lazy mixer lets go of mid-hold must not leave the scroll switched off.
-            .onDisappear { if held { held = false; if axis == .horizontal { TrackReorderHold.end() } } }
+            .onDisappear { releaseHold() }
+    }
+
+    /// The hold is over: a mixer's scroll may take the finger again.
+    private func releaseHold() {
+        guard held else { return }
+        held = false
+        if axis == .horizontal { TrackReorderHold.end() }
     }
 
     private func finish(commit: Bool) {
-        if held {
-            held = false
-            if axis == .horizontal { TrackReorderHold.end() }
-        }
+        refused = false
+        releaseHold()
         let at = finger
         finger = nil
         // Shift still down when it is let go: the channel strip setting is copied onto the

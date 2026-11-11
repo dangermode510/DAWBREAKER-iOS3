@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Follow Tempo, Stretch Mode and slicing: the region menu's edits
 //
-// The audio region menu (right-click / two-finger tap / touch-and-hold on the waveform, in the
+// The audio region menu (right-click / two-finger tap on the waveform, in the
 // Tracks area and the audio editor; UI/AudioAnalysisMenu.swift) has FL Studio's audio-clip
 // items, each one undo step through `Session.edit`:
 //

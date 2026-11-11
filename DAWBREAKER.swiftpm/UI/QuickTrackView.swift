@@ -17,7 +17,7 @@ import UIKit
 // Hold the header a moment (touch or trackpad click-and-hold, Logic's Force Click on iPad), then
 // drag sideways to move it: the section's cards fold to name tiles, the others slide over and the
 // plug-in moves to that place in the chain (ChainUnitGrip, shared with the FX rack's unit bar).
-// Held still, the card's menu opens. Same for MIDI FX, instrument and Audio FX cards (one QuickCard).
+// A two-finger tap or right-click opens the card's menu (held still, nothing opens). Same for MIDI FX, instrument and Audio FX cards (one QuickCard).
 
 struct QuickTrackArea: View {
     @PaletteWatch() private var paletteWatch: ColorPalette

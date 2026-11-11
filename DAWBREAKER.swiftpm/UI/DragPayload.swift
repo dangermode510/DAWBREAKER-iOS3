@@ -20,9 +20,9 @@ import UniformTypeIdentifiers
 //   Editor
 //   Editor with no track  a new track.
 //
-// Starting a drag closes any open app-drawn menu (`DragPayload.dragBegan`): touch-and-hold on a
-// row opens its menu first, and that menu's tap-outside catcher must never sit over the drop
-// targets while the drag is on its way to them.
+// Starting a drag closes any open app-drawn menu (`DragPayload.dragBegan`): a menu left open
+// (a two-finger tap or right-click just before) must never leave its tap-outside catcher over the
+// drop targets while the drag is on its way to them.
 
 struct DragPayload: Codable {
     enum Kind: String, Codable { case plugin, sample, folder }

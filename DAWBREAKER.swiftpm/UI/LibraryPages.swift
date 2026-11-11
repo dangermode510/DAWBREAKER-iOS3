@@ -141,7 +141,7 @@ struct SavedPatchRows: View {
         VStack(spacing: 0) {
             if patches.isEmpty {
                 LibraryEmptyNote(icon: instrument ? "pianokeys" : "waveform", title: "No saved \(instrument ? "instrument" : "audio") patches yet",
-                                 detail: "Hold a patch › Save Patch for Selected Track…, Track menu › Save Patch, or a mixer strip's menu › Save Patch")
+                                 detail: "Two-finger tap a patch › Save Patch for Selected Track…, Track menu › Save Patch, or a mixer strip's menu › Save Patch")
                     .dawContextMenu { saveForSelected }
             }
             ForEach(patches, id: \.name) { patch in
@@ -168,7 +168,7 @@ struct SavedPatchRows: View {
 }
 
 /// One patch in a Library list: tap loads it onto the selected tracks (Replace Patch); the
-/// default for new tracks wears DEFAULT; hold for Logic's patch menu.
+/// default for new tracks wears DEFAULT; two-finger tap or right-click for Logic's patch menu.
 struct PatchRow: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let patch: ChannelStripSetting

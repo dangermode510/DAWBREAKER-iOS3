@@ -365,7 +365,7 @@ struct AltTopBar: View {
         .frame(height: 62)
     }
 
-    /// ‹ Project name: tap for Projects; hold for the project menu.
+    /// ‹ Project name: tap for Projects; two-finger tap or right-click for the project menu.
     private var projectButton: some View {
         Menu {
             ProjectMenuItems(history: history, showOpen: $showOpen)
@@ -706,7 +706,6 @@ struct AltHSlider: View {
     var valueText: (Double) -> String = { String(format: "%.0f %%", $0 * 100) }
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
-    @State private var start: Double? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -728,13 +727,7 @@ struct AltHSlider: View {
             }
             .frame(height: geo.size.height)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 1)
-                .onChanged { g in
-                    if start == nil { start = value; onBegin() }
-                    onChange(min(1, max(0, (start ?? 0) + Double(g.translation.width / run))))
-                }
-                .onEnded { _ in start = nil; onEnd() })
-            .onTapGesture(count: 2) { onBegin(); onChange(defaultValue); onEnd() }
+            .sliderDrag(position: value, run: run, defaultPosition: defaultValue, onBegin: onBegin, onChange: onChange, onEnd: onEnd)
         }
         .frame(height: 28)
         .accessibilityElement()

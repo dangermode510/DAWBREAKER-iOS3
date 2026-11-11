@@ -356,7 +356,7 @@ enum StripLevel {
 }
 
 /// A name plate or foot: hold, then drag sideways to move the track (the mixer is drawn scaled,
-/// so the drag is converted back to strip widths); right-click / hold still for the strip menu.
+/// so the drag is converted back to strip widths); right-click / two-finger tap for the strip menu.
 /// Returns aren't in the track list, so holding theirs does nothing.
 private struct StripHandle: ViewModifier {
     let id: UUID

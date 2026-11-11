@@ -39,8 +39,8 @@ struct TrackHeaderRow: View {
         .contentShape(Rectangle())
         // Tap: this track; Shift-tap: a range of tracks, or a selected one out (TrackSelection).
         .onTapGesture { session.tapTrackHeader(track.id) }
-        // Right-click, two-finger click / tap, or touch-and-hold: Logic's track menu, on every
-        // selected track.
+        // Two-finger tap, right-click or two-finger trackpad click: Logic's track menu, on every
+        // selected track. One finger held on a header never opens it.
         .dawContextMenu { TrackMenu(track: track) }
     }
 
@@ -408,24 +408,18 @@ struct HorizontalFader: View {
     @Binding var decibels: Double
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
-    @State private var start: Double? = nil
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
             let capW: CGFloat = 26
-            let pos = CGFloat(LongFader.position(forDecibels: decibels))
+            let pos = LongFader.position(forDecibels: decibels)
             ZStack(alignment: .leading) {
                 Capsule().fill(Hardware.edge).frame(height: 7).padding(.horizontal, capW / 2)
-                IvoryCap(width: capW, height: 30, horizontal: true).offset(x: (w - capW) * pos)
+                IvoryCap(width: capW, height: 30, horizontal: true).offset(x: (w - capW) * CGFloat(pos))
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 1)
-                .onChanged { g in
-                    if start == nil { start = LongFader.position(forDecibels: decibels); onBegin() }
-                    decibels = LongFader.decibels(forPosition: min(1, max(0, (start ?? 0) + Double(g.translation.width / max(w - capW, 1)))))
-                }
-                .onEnded { _ in start = nil; onEnd() })
-            .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
+            .sliderDrag(position: pos, run: w - capW, defaultPosition: LongFader.position(forDecibels: 0), onBegin: onBegin,
+                        onChange: { decibels = LongFader.decibels(forPosition: $0) }, onEnd: onEnd)
         }
     }
 }

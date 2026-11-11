@@ -616,7 +616,7 @@ private struct AELane: View {
                             tempo: session.project.tempo, sampleRate: session.engine.sampleRate,
                             markers: session.sliceMarkerBeats(for: r))
             .frame(width: max(2, x1 - x0), height: height)
-            // Right-click / touch-and-hold on the region: Tempo Detect, Pitch Detection, Key
+            // Right-click / two-finger tap on the region: Tempo Detect, Pitch Detection, Key
             // Detect, tempo matching, Stem Separation, MIDI Extraction (UI/AudioAnalysisMenu.swift).
             // Before the offset, so the menu's area is where the region is drawn.
             .dawContextMenu { AudioAnalysisMenuItems(regionID: r.id, trackID: track.id) }

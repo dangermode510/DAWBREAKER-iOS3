@@ -225,7 +225,7 @@ enum TimelineSelfTest {
             check(!EditDragRule.mayStart(kind: .finger, heldFor: 2, swiped: true), "R DRAG START: a finger swipe never turns into a clip drag later")
             check(EditDragRule.isSwipe(heldFor: 0.1, moved: 20) && !EditDragRule.isSwipe(heldFor: 0.1, moved: 4)
                   && !EditDragRule.isSwipe(heldFor: 0.4, moved: 40), "R DRAG START: only a move past the slop before the hold is a swipe")
-            check(EditDragRule.fingerHoldSeconds < 0.5, "R DRAG START: the hold to drag is shorter than the hold that opens the clip menu")
+            check(EditDragRule.fingerHoldSeconds < 0.5, "R DRAG START: the hold to drag a clip stays short")
             check(!EditDragRule.mayStart(kind: .finger, heldFor: 3, swiped: false, multiTouched: true),
                   "R DRAG START: a two-finger scroll whose first finger lifts first never drags the clip under the other")
             check(!EditDragRule.mayStart(kind: .pointer, heldFor: 0, swiped: false, sinceHandScroll: 0.1)

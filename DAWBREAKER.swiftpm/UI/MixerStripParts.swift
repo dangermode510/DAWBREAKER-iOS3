@@ -329,7 +329,7 @@ enum MixerStripPrompt: Identifiable, Equatable {
     var id: Self { self }
 }
 
-/// Right-click / touch-and-hold on a mixer strip's name plate or level window. Built only when
+/// Right-click / two-finger tap on a mixer strip's name plate or level window. Built only when
 /// the menu opens, so it may read the session.
 struct MixerStripMenu: View {
     let channelID: UUID

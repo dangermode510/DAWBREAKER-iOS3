@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Mixer strip context menu (2026-11-03: Logic for iPad's channel-strip menu)
 //
-// Right-click or touch-and-hold a mixer strip's name plate (top) or its level window (bottom):
+// Right-click or two-finger tap a mixer strip's name plate (top) or its level window (bottom):
 //   Rename
 //   Copy Channel Strip Setting · Paste Channel Strip Setting · Save Patch · Load Patch ›
 //   Switch Off (On) All Effect Plug-ins · Remove Inactive Plug-ins · Remove All Effect

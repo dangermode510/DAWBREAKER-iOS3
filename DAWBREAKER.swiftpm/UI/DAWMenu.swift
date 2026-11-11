@@ -1,6 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 // MARK: - App-drawn menus (the call, 2026-11-03: "Build app-drawn menus")
 //
@@ -15,8 +16,9 @@ import UIKit
 //   content is the same Buttons, Labels, Toggles, Dividers, Sections and nested Menus as
 //   before; inside the panel they are styled as rows (DAWMenuRowStyle) and a nested Menu
 //   becomes a submenu row.
-//   `.dawContextMenu { … }` replaces `.contextMenu { … }`: touch-and-hold (one finger, 0.5 s)
-//   or a secondary click (right-click, two-finger trackpad click) opens it at the finger.
+//   `.dawContextMenu { … }` replaces `.contextMenu { … }`: a two-finger tap on the screen, a
+//   secondary click (right-click, two-finger trackpad click / tap) or a Control-click opens it
+//   at the pointer. One finger held on the screen never does (Model/ContextMenuTouch.swift).
 //
 // Where it draws
 //   Every `.paletteScene()` root (the app window, each sheet, popover and full-screen cover)
@@ -314,11 +316,16 @@ struct Menu<MenuLabel: View, Content: View>: View {
         .accessibilityAddTraits(open ? .isSelected : [])
     }
 
-    /// Outside a panel: the label; tap opens (or runs primaryAction; then hold opens).
-    private var trigger: some View {
+    /// Outside a panel: the label; tap opens. With a primaryAction a tap runs it and the menu
+    /// opens like every context menu (two-finger tap, right-click, Control-click), never on a
+    /// one-finger hold.
+    @ViewBuilder private var trigger: some View {
+        if primaryAction != nil { triggerButton.dawContextMenu { content } } else { triggerButton }
+    }
+
+    private var triggerButton: some View {
         Button { if let primaryAction { primaryAction() } else { open() } } label: { label }
             .buttonStyle(DAWMenuTriggerStyle())
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in if primaryAction != nil { open() } })
             // The label's place and UIKit host, read when it opens (never measured as it scrolls).
             .background(PlaceProbe(key: "menu") { [box] probe in box.place(probe) }.allowsHitTesting(false).accessibilityHidden(true))
             .popover(isPresented: $fallbackOpen) {
@@ -646,7 +653,7 @@ struct DAWMenuOverlay: View {
 }
 
 /// Installed by `.paletteScene()`: one presenter per hosted hierarchy, its overlay, and the
-/// touch-and-hold / secondary-click recognisers for context menus.
+/// two-finger-tap / secondary-click recognisers for context menus.
 struct DAWMenuHost: ViewModifier {
     @StateObject private var presenter = DAWMenuPresenter()
 
@@ -662,8 +669,8 @@ struct DAWMenuHost: ViewModifier {
 // MARK: - Context menus
 
 extension View {
-    /// The app-drawn context menu: touch-and-hold, a secondary click (right-click, two-finger
-    /// click / tap) or a Control-click opens it at the pointer.
+    /// The app-drawn context menu: a two-finger tap on the screen, a secondary click
+    /// (right-click, two-finger trackpad click / tap) or a Control-click opens it at the pointer.
     func dawContextMenu<Items: View>(@ViewBuilder _ items: @escaping () -> Items) -> some View {
         modifier(DAWContextMenu(items: items))
     }
@@ -773,15 +780,15 @@ func dawHostingRoot(of view: UIView) -> UIView? {
     return outermost?.viewIfLoaded
 }
 
-/// Touch-and-hold menus stand aside while something else owns the held finger (a track being
-/// dragged to a new place, UI/TrackReorderGesture.swift). Main thread only.
+/// Context menus stand aside while something else owns the finger (a track being dragged to a
+/// new place, UI/TrackReorderGesture.swift). Main thread only.
 enum DAWMenuHold {
     static var suppressed = false
 }
 
-/// Touch-and-hold (one finger, 0.5 s, still) and secondary click on the hosting root view.
-/// They only begin over a registered context-menu area, never block other gestures, and
-/// cancel the touch once the menu opens (like the system menu did).
+/// Two-finger tap (screen), secondary click and Control-click (trackpad / mouse) on the hosting
+/// root view. They only begin over a registered context-menu area and never block other gestures.
+/// One finger held still opens nothing (Model/ContextMenuTouch.swift).
 private struct DAWMenuGestureBridge: UIViewRepresentable {
     let presenter: DAWMenuPresenter
 
@@ -823,12 +830,8 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
             if let old = attachedTo { for r in recognizers { old.removeGestureRecognizer(r) } }
             recognizers.removeAll()
             let root: UIView = window
-            let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
-            hold.minimumPressDuration = 0.5
-            hold.allowableMovement = 10
-            hold.numberOfTouchesRequired = 1
-            hold.cancelsTouchesInView = true
-            hold.delegate = self
+            let tap = TwoFingerTapRecognizer(target: self, action: #selector(clicked(_:)))
+            tap.delegate = self
             let click = UITapGestureRecognizer(target: self, action: #selector(clicked(_:)))
             click.buttonMaskRequired = .secondary
             click.cancelsTouchesInView = true
@@ -836,34 +839,15 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
             // Control-click with the trackpad / mouse: the same menu as a secondary click.
             let ctrlClick = ControlClickRecognizer(target: self, action: #selector(clicked(_:)))
             ctrlClick.delegate = self
-            root.addGestureRecognizer(hold)
+            root.addGestureRecognizer(tap)
             root.addGestureRecognizer(click)
             root.addGestureRecognizer(ctrlClick)
-            recognizers = [hold, click, ctrlClick]
+            recognizers = [tap, click, ctrlClick]
             attachedTo = root
         }
 
-        private var holdStart: CGPoint = .zero
-
-        @objc func held(_ g: UILongPressGestureRecognizer) {
-            let p = g.location(in: self)
-            switch g.state {
-            case .began:
-                holdStart = p
-                presenter?.openContextMenu(at: p, covering: covering(g))
-            case .changed:
-                // Moving on after the menu opened is a drag (a plug-in or sample being
-                // dragged out): the menu gets out of the way, like the system menu did.
-                if hypot(p.x - holdStart.x, p.y - holdStart.y) > 14 { presenter?.close() }
-            case .cancelled:
-                // The system took the touch over (a drag lifted): the menu gets out of the way.
-                presenter?.close()
-            default: break
-            }
-        }
-
         @objc func clicked(_ g: UIGestureRecognizer) {
-            // A secondary click opens on release (a tap); a Control-click as the button goes down.
+            // A two-finger tap and a secondary click open on release; a Control-click as the button goes down.
             guard g is ControlClickRecognizer ? g.state == .began : g.state == .ended else { return }
             presenter?.openContextMenu(at: g.location(in: self), covering: covering(g))
         }
@@ -900,6 +884,70 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
         return p
     }
     func updateUIView(_ p: Probe, context: Context) { p.presenter = presenter }
+}
+
+/// A two-finger tap on the screen (fingers only; the trackpad's two-finger tap arrives as a
+/// secondary click). Discrete: recognised when the last finger lifts, read by `TwoFingerTap`.
+/// Never cancels or delays the touches, so a two-finger scroll or pinch that starts the same way
+/// goes on untouched.
+private final class TwoFingerTapRecognizer: UIGestureRecognizer {
+    private var tap = TwoFingerTap()
+    private var landedAt: [ObjectIdentifier: CGPoint] = [:]
+    /// Where the fingers were (window points) when the last one lifted: the menu opens there.
+    private var tappedAt: CGPoint? = nil
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func reset() {
+        super.reset()
+        tap = TwoFingerTap()
+        landedAt = [:]
+        tappedAt = nil
+    }
+
+    override func location(in view: UIView?) -> CGPoint {
+        guard let p = tappedAt else { return super.location(in: view) }
+        return view?.convert(p, from: nil) ?? p
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        for t in touches { landedAt[ObjectIdentifier(t)] = t.location(in: nil) }
+        tap.landed(touches.count, at: event.timestamp)
+        if tap.verdict == .failed { state = .failed }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesMoved(touches, with: event)
+        for t in touches {
+            guard let a = landedAt[ObjectIdentifier(t)] else { continue }
+            let p = t.location(in: nil)
+            tap.moved(Double(hypot(p.x - a.x, p.y - a.y)), at: event.timestamp)
+        }
+        if tap.verdict == .failed { state = .failed }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesEnded(touches, with: event)
+        if tappedAt == nil { tappedAt = super.location(in: nil) }
+        switch tap.lifted(touches.count, at: event.timestamp) {
+        case .tapped: state = .ended
+        case .failed: state = .failed
+        case .pending: break
+        }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesCancelled(touches, with: event)
+        tap.cancel()
+        state = .failed
+    }
 }
 
 // MARK: - Self-test
@@ -966,7 +1014,7 @@ enum DAWMenuSelfTest {
         p.unregister(rackArea)
         p.unregister(region)
         if p.area(at: CGPoint(x: 150, y: 30))?.frame.width != 800 { f.append("MENUS: a removed area must stop answering") }
-        if !p.openContextMenu(at: CGPoint(x: 150, y: 30)) || !p.isOpen { f.append("MENUS: touch-and-hold over an area must open its menu") }
+        if !p.openContextMenu(at: CGPoint(x: 150, y: 30)) || !p.isOpen { f.append("MENUS: a two-finger tap or right-click over an area must open its menu") }
         p.close()
         return f
     }

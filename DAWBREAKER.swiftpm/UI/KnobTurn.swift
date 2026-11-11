@@ -166,8 +166,9 @@ struct KnobTurn {
     }
 }
 
-/// While any knob turns, scroll views that hold knobs keep still (UI/KnobScrollGuard.swift
-/// listens), so the content never slides under the finger mid-turn.
+/// While any knob turns (or a slider is pressed, `SliderDrag`), scroll views that hold knobs keep
+/// still (UI/KnobScrollGuard.swift listens), so the content never slides under the finger mid-turn,
+/// and a track header never lifts its track to move it (HoldDragRule, UI/TrackReorderGesture.swift).
 enum KnobTurnActivity {
     static let began = Notification.Name("DAWBREAKER.KnobTurn.began")
     static let ended = Notification.Name("DAWBREAKER.KnobTurn.ended")
@@ -361,5 +362,49 @@ extension View {
         modifier(KnobTurnModifier(value: value, travel: travel, sweep: sweep, center: center, highPriority: highPriority,
                                   minimumDistance: minimumDistance,
                                   onBegin: onBegin, onChange: onChange, onEnd: onEnd, onDoubleTap: onDoubleTap))
+    }
+}
+
+/// The drag of a short straight slider (track header volume, sends, velocity): `position` 0…1 is
+/// moved by the finger's travel over `run` points; double-tap sets `defaultPosition`. Like a knob,
+/// it holds the finger from the moment it lands (KnobTurnActivity), so the track header around it
+/// never lifts the track and a scroll around it keeps still.
+struct SliderDrag: ViewModifier {
+    let position: Double
+    let run: CGFloat
+    var defaultPosition: Double
+    var onBegin: () -> Void
+    let onChange: (Double) -> Void
+    var onEnd: () -> Void
+    @State private var start: Double? = nil
+    @State private var holding = false
+    @GestureState private var down = false
+
+    func body(content: Content) -> some View {
+        content
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { g in
+                    if start == nil { start = position; onBegin() }
+                    onChange(min(1, max(0, (start ?? 0) + Double(g.translation.width / max(run, 1)))))
+                }
+                .onEnded { _ in start = nil; onEnd() })
+            .onTapGesture(count: 2) { onBegin(); onChange(defaultPosition); onEnd() }
+            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($down) { _, state, _ in state = true })
+            .onChange(of: down) { on in hold(on) }
+            .onDisappear { hold(false) }
+    }
+
+    private func hold(_ on: Bool) {
+        guard on != holding else { return }
+        holding = on
+        if on { KnobTurnActivity.begin() } else { KnobTurnActivity.end() }
+    }
+}
+
+extension View {
+    func sliderDrag(position: Double, run: CGFloat, defaultPosition: Double, onBegin: @escaping () -> Void = {},
+                    onChange: @escaping (Double) -> Void, onEnd: @escaping () -> Void = {}) -> some View {
+        modifier(SliderDrag(position: position, run: run, defaultPosition: defaultPosition,
+                            onBegin: onBegin, onChange: onChange, onEnd: onEnd))
     }
 }

@@ -162,7 +162,7 @@ struct RegionView: View {
             }
             .opacity(track.frozenClipID != nil ? 0.7 : 1)
             .frame(width: sw, height: h)
-            // Right-click, two-finger click / tap, or touch-and-hold: Logic's region menu. Set
+            // Two-finger tap, right-click or two-finger trackpad click: Logic's region menu. Set
             // before the offset so the menu's area sits where the region is drawn (after it, the
             // area stayed at the lane's left edge and the lane's menu opened instead).
             .dawContextMenu { RegionMenu(track: track, region: region, onRename: onRename) }

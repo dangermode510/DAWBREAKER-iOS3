@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - The Cycle key's menu (right-click, two-finger tap or touch and hold)
+// MARK: - The Cycle key's menu (right-click or two-finger tap)
 //
 // Label Punch: ticked while on. Turning it on opens the punch ruler under the bar ruler
 // (UI/PunchRuler.swift) with its own punch in / punch out locators; the yellow cycle is left as

@@ -62,7 +62,7 @@ enum SelfTest {
         "Settings › App › Automation: Always / Never / Ask while dragging a region with volume automation under it (Ask shows the question; Move Automation is its own undo step)",
         "Settings › App › View: Region Color As Track Color hides region colours (colouring a region colours the track); Grid Lines Foreground draws the grid over regions without blocking taps; Display as Percent shows velocity in %",
         "Settings › App › General: Run in Background off, switch apps (audio stops), come back (audio restarts); Select Regions on Track Selection / Select Track on Region Selection behave as named",
-        "Menus (app-drawn): open the track menu over a red clip, the region menu, Color › (a colour), the snap menu and Audio Editor › Functions; panels are the palette's popover colour, the current choice has a checkmark and accent edge, ‹ goes back, Esc and tapping outside close; touch-and-hold and right-click both open context menus; dragging a plug-in out of the browser still works",
+        "Menus (app-drawn): open the track menu over a red clip, the region menu, Color › (a colour), the snap menu and Audio Editor › Functions; panels are the palette's popover colour, the current choice has a checkmark and accent edge, ‹ goes back, Esc and tapping outside close; a two-finger tap and a right-click both open context menus, a one-finger hold opens none; dragging a plug-in out of the browser still works",
         "Colour palette: Settings › Appearance › Color Palette, cycle Studio Black / Graphite / Midnight Blue during playback; audio never drops, faders stay put, armed / muted / soloed / selected tracks stay so, the open picker recolours too; relaunch and open another project, the choice is kept",
         "Colour palette: Browser beside Mixer, New Track, a nested track menu over a red clip, the docked Audio Editor and the rack above the Mixer show no stale pale panel or old accent in any palette (already-open and newly opened windows)",
         "Colour palette: in Settings switch every palette with the keyboard shown and hidden; the app recolours in place and never goes blank; scroll Settings top to bottom, no label overlaps, the three preview cards are flat with outlines matching their content",
@@ -88,7 +88,7 @@ enum SelfTest {
         "Marquee: click plays just the section; double-click cuts it out. Fade: drag in from an audio region's edge and hear it",
         "Drag-select (Pointer): click-drag, trackpad drag or one-finger drag on empty lane space (or the empty area under the tracks, even with no tracks) draws a box and selects every region it touches, live; Shift adds; click empty space clears; two-finger scroll never draws a box",
         "Drag-select then: drag one of the selected regions → all move (across tracks when all fit); ⌥-drag copies all; trim an edge → all trim; right-click › Cut / Copy / Paste / Delete and the Delete key act on all; ⌘Z undoes each in one step",
-        "Right-click / two-finger click / touch-and-hold: region menu on clips, track menu on headers, Paste / new track on empty space",
+        "Right-click / two-finger click / two-finger tap on the screen (never a one-finger hold): region menu on clips, track menu on headers, Paste / new track on empty space",
         "Clips onto another track: pick a clip, ⌘C (or touch-and-hold › Copy); tap another track of the same kind (audio or MIDI), ⌘V (or touch-and-hold its empty lane › Paste) → the copy lands there at the playhead; on a track of the other kind it says so and nothing moves. Shift-drag a clip up / down onto a taller or shorter lane → the copy sits in the lane under the finger and lands there",
         "Space plays / pauses on every screen (Projects, plug-in full screen, Settings, mixer…); Cycle on → restarts at the cycle start; Return → 1 1 1 1",
         "Mixer: every strip is as wide as an effect slot and readable; drag the mixer shorter and it scrolls up and down (master too); B strip: Track/Sends/Output tabs always on top, cards never cut",
@@ -2070,6 +2070,8 @@ enum SelfTest {
             // scrolls: the lanes behind it take nothing there, and everything again once it goes.
             // Presses, holds and right-clicks in a window stay with it; Shift-V (Tests/WindowIsolationSelfTest.swift).
             WindowIsolationSelfTest.run(check)
+            // Menus open on a two-finger tap or right-click only; header controls never lift the track.
+            ContextMenuTouchSelfTest.run(check)
             let liveShields = GestureShields.frames          // a rack restored at launch must not count here
             GestureShields.frames = [:]
             let rack = UUID()

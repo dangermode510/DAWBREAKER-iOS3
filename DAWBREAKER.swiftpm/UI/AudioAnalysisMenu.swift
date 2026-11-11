@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - Audio region menu: analysis, stems and MIDI extraction
 //
 // The same items in the Tracks area's region menu and the audio editor's region menu
-// (right-click, two-finger click / tap, or touch-and-hold on an audio region):
+// (right-click, two-finger click / tap on an audio region):
 //
 //   Fit to Tempo · Follow Tempo / Tempo Sync · Stretch Mode ›   FL Studio's clip items, always first
 //   Slicing › Detect Transients / Slice at Transients /  slice markers, chops, warp to the grid

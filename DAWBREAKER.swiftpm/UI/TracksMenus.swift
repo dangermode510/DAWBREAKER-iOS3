@@ -63,7 +63,7 @@ struct RegionMenu: View {
             }
             .disabled(joinCount < 2)
         } label: { Label("Bounce and Join", systemImage: "square.stack.3d.down.right") }
-        // Rename sits in the menu itself (there is no Text tool): right-click / touch and hold
+        // Rename sits in the menu itself (there is no Text tool): right-click / two-finger tap
         // a MIDI or audio clip › Rename….
         Button { onRename(region) } label: { Label("Rename…", systemImage: "character.cursor.ibeam") }
         Menu {
@@ -145,7 +145,7 @@ struct TrackMenu: View {
         if session.showsSingleTrack {
             Menu { SelectTrackMenuItems() } label: { Label("Select Track", systemImage: "list.number") }
         }
-        // Rename sits in the menu itself: right-click / touch and hold a track header › Rename….
+        // Rename sits in the menu itself: right-click / two-finger tap a track header › Rename….
         Button { session.renameTrackRequest = track.id } label: {
             Label(many ? "Name \(ids.count) Tracks…" : "Rename…", systemImage: "character.cursor.ibeam")
         }
