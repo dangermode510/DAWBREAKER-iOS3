@@ -218,8 +218,10 @@ final class KitModel: ObservableObject {
 
 // MARK: Instance
 
-final class KitInstance: StockInstance, StockProjectState {
+final class KitInstance: StockInstance, StockProjectState, StockNotesPage {
     let definition: KitDefinition
+    /// The face's NOTES key (PITCHLINE): set by the engine, nil where the plug-in has none.
+    var openNotes: (() -> Void)?
     let model: KitModel
     let mailbox: KitMailbox
     private(set) var processor: KitEffectProcessor?

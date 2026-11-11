@@ -373,6 +373,8 @@ final class Session: ObservableObject {
         engine.stockStateEdited = { [weak self] instance, data, phase, label, changes in
             self?.stockStateEdited(instance: instance, data: data, phase: phase, label: label, changes: changes)
         }
+        engine.notesPageTypeIDs = Session.notesPageTypeIDs
+        engine.notesPageOpened = { [weak self] instance in self?.openNotesPage(instance) }
         engine.pluginControlTouched = { [weak self] instance, id in
             self?.learnTouched(.parameter(instance: instance, id: id), instance: instance)
             self?.refreshControlLives(instance, only: [id])

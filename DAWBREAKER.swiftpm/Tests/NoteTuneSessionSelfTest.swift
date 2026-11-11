@@ -78,5 +78,19 @@ import Foundation
         check(!s.tuneNotesPages.contains(id), "R NOTE TUNE PAGE: FACE goes back to the face")
         check(Session.notesPageTypeIDs == [Session.tuneTypeID, KitEffects.pitchLine.typeID] && StockCatalog.descriptor(for: KitEffects.pitchLine.typeID)?.category == .pitch,
               "R NOTE TUNE PAGE: PITCHLINE (a stock Audio FX under Pitch) has the NOTES page too")
+        // PITCHLINE's face has its own NOTES key: the engine wires it to this page's switch.
+        var singer = Track(name: "Singer", kind: .audio)
+        if let slot = try? singer.rack.add(typeID: KitEffects.pitchLine.typeID) {
+            s.edit("Self-test PITCHLINE") { $0.tracks.append(singer) }
+            let face = s.engine.stockInstance(for: slot.instanceID) as? KitInstance
+            check(face?.openNotes != nil && s.isPitchLine(slot.instanceID) && !s.isTune(slot.instanceID),
+                  "R NOTE TUNE PAGE: PITCHLINE's face carries a NOTES key")
+            face?.openNotes?()
+            face?.openNotes?()
+            check(s.tuneNotesPages.contains(slot.instanceID), "R NOTE TUNE PAGE: the face's NOTES key opens the page (and keeps it open)")
+            s.toggleTuneNotes(slot.instanceID)
+        } else {
+            check(false, "R NOTE TUNE PAGE: PITCHLINE must load onto an audio track")
+        }
     }
 }

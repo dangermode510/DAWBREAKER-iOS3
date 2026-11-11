@@ -76,12 +76,20 @@ extension Session {
     /// The slot instance is TUNE (it has a LATENCY choice).
     func isTune(_ instanceID: UUID) -> Bool { slotTypeID(instanceID) == Session.tuneTypeID }
 
+    /// The slot instance is PITCHLINE (its NOTES page wears PITCHLINE's crimson).
+    func isPitchLine(_ instanceID: UUID) -> Bool { slotTypeID(instanceID) == KitEffects.pitchLine.typeID }
+
     /// The slot instance has a NOTES page (TUNE, PITCHLINE).
     func hasNotesPage(_ instanceID: UUID) -> Bool { slotTypeID(instanceID).map(Session.notesPageTypeIDs.contains) ?? false }
 
     /// NOTES ⇄ FACE on TUNE's or PITCHLINE's window.
     func toggleTuneNotes(_ instanceID: UUID) {
         if tuneNotesPages.contains(instanceID) { tuneNotesPages.remove(instanceID) } else { tuneNotesPages.insert(instanceID) }
+    }
+
+    /// The face's NOTES key: the window shows the NOTES page (FACE on the bar goes back).
+    func openNotesPage(_ instanceID: UUID) {
+        tuneNotesPages.insert(instanceID)
     }
 
     /// TUNE's LATENCY choice (0 AUTO, 1 LOW, 2 STUDIO).

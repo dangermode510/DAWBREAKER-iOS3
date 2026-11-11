@@ -29,6 +29,12 @@ protocol StockInstance: AnyObject {
     var parameterReadout: ((String, String) -> Void)? { get set }
 }
 
+/// A stock plug-in with a NOTES page (PITCHLINE): its face has its own NOTES key, which the
+/// engine wires to the window's NOTES ⇄ FACE switch when the instance is made.
+protocol StockNotesPage: AnyObject {
+    var openNotes: (() -> Void)? { get set }
+}
+
 /// Stock faces report every value they write, including whole-patch loads (preset, undo,
 /// restore) that touch every control at once. This passes on a change only when one control
 /// (or a linked pair, e.g. Red Clip's LINK) moved in the same run-loop turn, so a preset

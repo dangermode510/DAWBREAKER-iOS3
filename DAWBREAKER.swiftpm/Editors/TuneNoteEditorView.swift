@@ -9,18 +9,24 @@ import SwiftUI
 // line it actually followed drawn through it (scoops, drift and vibrato). A note moved off its
 // pitch or time leaves a faint outline where it was.
 //
-//   Tools      PITCH · TIME   drag a note up / down for pitch (snapped to semitones, or the key's
-//                             scale, while SNAP is on), sideways to move it in time; drag its
-//                             right edge to make it longer or shorter. Double-tap: onto the
-//                             nearest note. Drag on empty space to select with a box.
-//              DRIFT          drag a note up for more of its slow wander, down to straighten it
-//              VIBRATO        up for deeper vibrato, down to flatten it
-//              FORMANT        up for a smaller, brighter voice, down for a bigger, darker one
-//              LEVEL          up louder, down quieter
+//   Tools      SELECT         tap a note to pick it, drag a box round several; nothing changes
+//              PITCH · TIME   drag a note up / down for pitch (snapped to semitones, or the key's
+//                             scale, while SNAP is on), sideways to move it in time; drag either
+//                             edge to make it longer or shorter. Double-tap: onto the nearest note.
+//              TIME           sideways only: drag the middle to move, an edge to stretch (the
+//                             neighbours give or take the time). Double-tap: back to its own time.
+//              DRIFT          drag a note up for more of its slow wander, down to straighten it.
+//                             Double-tap: dead straight ⇄ as sung.
+//              VIBRATO        up for deeper vibrato, down to flatten it. Double-tap: none ⇄ as sung.
+//              FORMANT        up for a smaller, brighter voice, down for a bigger, darker one.
+//                             Double-tap: back to the singer's own.
+//              LEVEL          up louder, down quieter. Double-tap: back to 0 dB.
 //              SPLIT          tap a note where it should be cut in two
+//              Every tool but SELECT and SPLIT drags a box on empty space.
 //   Knobs      The selected notes' pitch, drift, vibrato, formant, level and length.
-//   Keys       SNAP · CORRECT (centre and straighten, by amounts) · QUANTIZE (to the grid) ·
-//              JOIN · RESET · A/B (hear the recording as it was) · DETECT AGAIN.
+//   Keys       UNDO · REDO · SNAP · CORRECT (centre and straighten, by amounts) · QUANTIZE (to
+//              the grid) · JOIN · RESET · A/B (hear the recording as it was) · DETECT AGAIN.
+// PITCHLINE's NOTES page wears PITCHLINE's crimson; TUNE's keeps the shell's accent.
 //
 // Two fingers (or the trackpad) scroll; pinch zooms time sideways and the rows up and down.
 // Drags change the screen live and commit one undo step when the finger lifts; the engine then
@@ -33,11 +39,14 @@ struct NoteRef: Hashable {
 }
 
 enum NoteTool: String, CaseIterable, Identifiable {
-    case main = "PITCH · TIME", drift = "DRIFT", vibrato = "VIBRATO", formant = "FORMANT", level = "LEVEL", split = "SPLIT"
+    case select = "SELECT", main = "PITCH · TIME", time = "TIME", drift = "DRIFT", vibrato = "VIBRATO", formant = "FORMANT",
+         level = "LEVEL", split = "SPLIT"
     var id: String { rawValue }
     var symbol: String {
         switch self {
+        case .select: return "cursorarrow"
         case .main: return "arrow.up.and.down.and.arrow.left.and.right"
+        case .time: return "arrow.left.and.right"
         case .drift: return "point.topleft.down.to.point.bottomright.curvepath"
         case .vibrato: return "water.waves"
         case .formant: return "person.wave.2"
@@ -99,6 +108,13 @@ struct TuneNoteEditorView: View {
 
     private var channel: Track? { session.noteTuneChannel(instanceID) }
 
+    /// PITCHLINE's crimson on its own NOTES page; the shell's accent on TUNE's.
+    private var accent: Color {
+        session.isPitchLine(instanceID) ? FaceAccent.pitchLine.color(paletteWatch) : paletteWatch.accent
+    }
+    /// Writing on an accent fill.
+    private var accentInk: Color { session.isPitchLine(instanceID) ? Color.white : paletteWatch.accentInk }
+
     var body: some View { Watching(session.gesture) { page } }
 
     private var page: some View {
@@ -148,6 +164,9 @@ struct TuneNoteEditorView: View {
     private var toolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
+                key("", icon: "arrow.uturn.backward", on: false, label: "Undo") { session.undo() }
+                key("", icon: "arrow.uturn.forward", on: false, label: "Redo") { session.redo() }
+                divider
                 ForEach(NoteTool.allCases) { t in
                     key(t.rawValue, icon: t.symbol, on: tool == t, label: "\(t.rawValue) tool") { tool = t }
                 }
@@ -170,7 +189,7 @@ struct TuneNoteEditorView: View {
                     Motion.run(.folder) { quantizeOpen.toggle(); if quantizeOpen { correctOpen = false } }
                 }
                 key("JOIN", icon: "link", on: false, label: "Join the selected notes") { join() }
-                key("RESET", icon: "arrow.uturn.backward", on: false, label: "Take every edit off the selected notes") { resetSelected() }
+                key("RESET", icon: "arrow.counterclockwise", on: false, label: "Take every edit off the selected notes") { resetSelected() }
                 divider
                 if let channel {
                     let bypassed = session.noteTuneBypassed(trackID: channel.id)
@@ -201,7 +220,7 @@ struct TuneNoteEditorView: View {
             Image(systemName: icon).font(.system(size: 11, weight: .bold))
             if !title.isEmpty { Text(title).font(.system(size: 10, weight: .bold)).kerning(0.4).lineLimit(1) }
         }
-        .foregroundStyle(on ? paletteWatch.accent : paletteWatch.textPrimary)
+        .foregroundStyle(on ? accent : paletteWatch.textPrimary)
         .padding(.horizontal, 9).frame(minWidth: 32).frame(height: 28)
         .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.well, corner: 6, depth: 2)
         .contentShape(Rectangle())
@@ -222,10 +241,10 @@ struct TuneNoteEditorView: View {
                 Text("CORRECT PITCH").font(Hardware.label(10)).foregroundStyle(paletteWatch.textSecondary)
                 VirtualKnob(normalized: correctCentre, onChange: { correctCentre = $0 }, label: "CENTRE",
                             valueText: "\(Int((correctCentre * 100).rounded())) %", cap: paletteWatch.control,
-                            fill: paletteWatch.accent, diameter: 30, defaultNormalized: 1)
+                            fill: accent, diameter: 30, defaultNormalized: 1)
                 VirtualKnob(normalized: correctStraighten, onChange: { correctStraighten = $0 }, label: "STRAIGHTEN",
                             valueText: "\(Int((correctStraighten * 100).rounded())) %", cap: paletteWatch.control,
-                            fill: paletteWatch.accent, diameter: 30, defaultNormalized: 0.5)
+                            fill: accent, diameter: 30, defaultNormalized: 0.5)
                 Text(snap == .scale ? "TO THE KEY'S SCALE" : "TO THE NEAREST SEMITONE")
                     .font(.system(size: 9, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
                 key("APPLY", icon: "checkmark", on: false, label: "Correct the selected notes (all notes when none are selected)") { correct() }
@@ -245,7 +264,7 @@ struct TuneNoteEditorView: View {
                 } label: { keyFace("GRID \(gridName(quantizeGrid))", icon: "squareshape.split.3x3", on: false) }
                 VirtualKnob(normalized: quantizeStrength, onChange: { quantizeStrength = $0 }, label: "STRENGTH",
                             valueText: "\(Int((quantizeStrength * 100).rounded())) %", cap: paletteWatch.control,
-                            fill: paletteWatch.accent, diameter: 30, defaultNormalized: 1)
+                            fill: accent, diameter: 30, defaultNormalized: 1)
                 key("APPLY", icon: "checkmark", on: false, label: "Quantize the selected notes (all notes when none are selected)") { quantize() }
                 Spacer()
             }
@@ -430,7 +449,7 @@ struct TuneNoteEditorView: View {
             let inScale = mask & (1 << UInt16(pc)) != 0
             let r = CGRect(x: 0, y: yy, width: size.width, height: CGFloat(rowHeight))
             if black { ctx.fill(Path(r), with: .color(Color.black.opacity(pal.isLight ? 0.06 : 0.22))) }
-            if inScale && snap == .scale { ctx.fill(Path(r), with: .color(pal.accent.opacity(0.06))) }
+            if inScale && snap == .scale { ctx.fill(Path(r), with: .color(accent.opacity(0.06))) }
             if pc == 0 {
                 ctx.fill(Path(CGRect(x: 0, y: yy + CGFloat(rowHeight) - 0.5, width: size.width, height: 0.5)),
                          with: .color(pal.textSecondary.opacity(0.35)))
@@ -458,7 +477,7 @@ struct TuneNoteEditorView: View {
             let label = Text(r.name.uppercased()).font(.system(size: 9, weight: .bold)).foregroundColor(pal.textSecondary)
             ctx.draw(label, at: CGPoint(x: max(x0, 0) + 4, y: 3), anchor: .topLeading)
             if let id = r.audioClipID, session.analyzingClipIDs.contains(id) {
-                let t = Text("FINDING NOTES…").font(.system(size: 10, weight: .bold)).foregroundColor(pal.accent)
+                let t = Text("FINDING NOTES…").font(.system(size: 10, weight: .bold)).foregroundColor(accent)
                 ctx.draw(t, at: CGPoint(x: max(x0, 0) + 4, y: 16), anchor: .topLeading)
             }
         }
@@ -479,7 +498,7 @@ struct TuneNoteEditorView: View {
                         .path(in: CGRect(x: ox0, y: oy - CGFloat(rowHeight) / 2, width: ox1 - ox0, height: CGFloat(rowHeight)))
                     layer.stroke(ghost, with: .color(pal.textSecondary.opacity(0.45)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
                 }
-                let fill = selected ? pal.accent : (edited ? Hardware.amber : color)
+                let fill = selected ? accent : (edited ? Hardware.amber : color)
                 let body = blob(it, rect: r)
                 layer.fill(body, with: .color(fill.opacity(selected ? 0.85 : 0.65)))
                 layer.stroke(body, with: .color(fill), lineWidth: selected ? 1.5 : 1)
@@ -488,7 +507,7 @@ struct TuneNoteEditorView: View {
                 if r.width > 40 && rowHeight >= 10 {
                     let name = Text(NoteTuneDoc.name(Int(it.note.targetPitch.rounded())))
                         .font(.system(size: max(7, min(10, CGFloat(rowHeight) * 0.6)), weight: .bold))
-                        .foregroundColor(selected ? pal.accentInk : Color.black.opacity(0.75))
+                        .foregroundColor(selected ? accentInk : Color.black.opacity(0.75))
                     layer.draw(name, at: CGPoint(x: max(r.minX, band.minX) + 4, y: r.midY), anchor: .leading)
                 }
             }
@@ -596,7 +615,7 @@ struct TuneNoteEditorView: View {
     // MARK: Gestures on the notes
 
     struct NoteDrag {
-        enum Mode { case undecided, pitch, time, length, value, marquee, split }
+        enum Mode { case undecided, pitch, time, length, lengthStart, value, marquee, split }
         var mode: Mode
         var item: NoteItem?
         /// The notes being changed and their values when the drag began.
@@ -619,8 +638,11 @@ struct TuneNoteEditorView: View {
                     if session.shiftHeld { selection.insert(it.ref) } else { selection = [it.ref] }
                 }
                 let mode: NoteDrag.Mode
+                let edge = edgeAt(p, of: it)
                 switch tool {
-                case .main: mode = p.x > rect(it).maxX - 10 && rect(it).width > 24 ? .length : .undecided
+                case .select: mode = .marquee
+                case .main: mode = edge ?? .undecided
+                case .time: mode = edge ?? .time
                 case .split: mode = .split
                 default: mode = .value
                 }
@@ -644,6 +666,7 @@ struct TuneNoteEditorView: View {
         case .pitch: applyPitch(d, dy: dy, live: true)
         case .time: applyTime(d, dx: dx, live: true)
         case .length: applyLength(d, dx: dx, live: true)
+        case .lengthStart: applyLengthStart(d, dx: dx, live: true)
         case .value: applyValue(d, dy: dy, live: true)
         case .undecided, .split: break
         }
@@ -656,7 +679,13 @@ struct TuneNoteEditorView: View {
         let tapped = hypot(dx, dy) < 6
         switch d.mode {
         case .marquee:
-            if tapped { if !session.shiftHeld { selection.removeAll() }; return }
+            if tapped {
+                // SELECT: a tap on a note picks it (with Shift it was added when the touch began).
+                if let it = d.item {
+                    if !session.shiftHeld { selection = [it.ref] }
+                } else if !session.shiftHeld { selection.removeAll() }
+                return
+            }
             let box = CGRect(x: min(d.origin.x, g.location.x), y: min(d.origin.y, g.location.y), width: abs(dx), height: abs(dy))
             let inside = Set(items.filter { rect($0).intersects(box) }.map(\.ref))
             if session.shiftHeld { selection.formUnion(inside) } else { selection = inside }
@@ -668,17 +697,14 @@ struct TuneNoteEditorView: View {
             let f = (sec - n.targetStart) / max(n.targetEnd - n.targetStart, 1e-9)
             let at = n.start + min(max(f, 0), 1) * n.duration
             session.editNotes(clipID: it.ref.clipID, "Split Note") { doc in _ = doc.split(it.ref.noteID, at: at) }
-        case .undecided, .length, .value, .pitch, .time:
+        case .undecided, .length, .lengthStart, .value, .pitch, .time:
             if tapped, let it = d.item {
-                if d.mode == .undecided || d.mode == .length || d.mode == .value {
-                    if let last = lastTap, last.ref == it.ref, Date().timeIntervalSince(last.at) < 0.35 {
-                        // Double-tap: onto the nearest note.
-                        snapSelected([it.ref])
-                        lastTap = nil
-                    } else {
-                        lastTap = (it.ref, Date())
-                        if !session.shiftHeld { selection = [it.ref] }
-                    }
+                if let last = lastTap, last.ref == it.ref, Date().timeIntervalSince(last.at) < 0.35 {
+                    doubleTapped(it.ref)
+                    lastTap = nil
+                } else {
+                    lastTap = (it.ref, Date())
+                    if !session.shiftHeld { selection = [it.ref] }
                 }
                 session.cancelLiveEdit()
                 return
@@ -687,9 +713,38 @@ struct TuneNoteEditorView: View {
             case .pitch: applyPitch(d, dy: dy, live: false)
             case .time: applyTime(d, dx: dx, live: false)
             case .length: applyLength(d, dx: dx, live: false)
+            case .lengthStart: applyLengthStart(d, dx: dx, live: false)
             case .value: applyValue(d, dy: dy, live: false)
             default: break
             }
+        }
+    }
+
+    /// A touch on a note's left or right edge (10 pt; notes over 24 pt wide): stretch from there.
+    private func edgeAt(_ p: CGPoint, of it: NoteItem) -> NoteDrag.Mode? {
+        let r = rect(it)
+        guard r.width > 24 else { return nil }
+        if p.x > r.maxX - 10 { return .length }
+        if p.x < r.minX + 10 { return .lengthStart }
+        return nil
+    }
+
+    /// Each tool's double-tap on a note (and the other selected notes with it).
+    private func doubleTapped(_ ref: NoteRef) {
+        let refs = selection.contains(ref) ? selection : [ref]
+        let byClip = grouped(refs)
+        switch tool {
+        case .select, .split: return
+        case .main: snapSelected(refs)
+        case .time: session.editNotes(byClip, "Note Time") { doc, _, ids in doc.update(ids) { $0.move = 0; $0.stretch = 1 } }
+        case .drift:
+            let straight = currentNotes([ref])[ref].map { $0.drift > 0.5 } ?? true
+            session.editNotes(byClip, "Note Drift") { doc, _, ids in doc.update(ids) { $0.drift = straight ? 0 : 1 } }
+        case .vibrato:
+            let flat = currentNotes([ref])[ref].map { $0.vibrato > 0.5 } ?? true
+            session.editNotes(byClip, "Note Vibrato") { doc, _, ids in doc.update(ids) { $0.vibrato = flat ? 0 : 1 } }
+        case .formant: session.editNotes(byClip, "Note Formant") { doc, _, ids in doc.update(ids) { $0.formant = 0 } }
+        case .level: session.editNotes(byClip, "Note Level") { doc, _, ids in doc.update(ids) { $0.gain = 0 } }
         }
     }
 
@@ -745,6 +800,20 @@ struct TuneNoteEditorView: View {
         let newEnd = it.map.second(atContentBeat: b)
         let factor = max(TunedNote.minimumSeconds, newEnd - s0.targetStart) / max(s0.targetEnd - s0.targetStart, 1e-6)
         write(d, "Note Length", live: live) { s, n in n.stretch = s.stretch * factor }
+    }
+
+    /// The left edge: the note starts earlier or later and its end stays where it is.
+    private func applyLengthStart(_ d: NoteDrag, dx: CGFloat, live: Bool) {
+        guard let it = d.item, let s0 = d.start[it.ref] else { return }
+        let b = it.map.contentBeat(s0.targetStart) + Double(dx) / pointsPerBeat
+        let latest = s0.targetEnd - TunedNote.minimumSeconds
+        let newStart = min(it.map.second(atContentBeat: b), latest)
+        let dSec = newStart - s0.targetStart
+        let factor = (s0.targetEnd - newStart) / max(s0.targetEnd - s0.targetStart, 1e-6)
+        write(d, "Note Length", live: live) { s, n in
+            n.move = s.move + dSec
+            n.stretch = s.stretch * factor
+        }
     }
 
     private func applyValue(_ d: NoteDrag, dy: CGFloat, live: Bool) {
@@ -823,7 +892,7 @@ struct TuneNoteEditorView: View {
                     .font(Hardware.label(10)).foregroundStyle(paletteWatch.textPrimary)
                 if let f = first {
                     Text("\(NoteTuneDoc.name(Int(f.targetPitch.rounded()))) \(cents(f.targetPitch))")
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(paletteWatch.accent)
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(accent)
                 } else {
                     Text("Tap a note, or drag a box round several").font(.system(size: 10)).foregroundStyle(paletteWatch.textSecondary)
                 }
@@ -877,7 +946,7 @@ struct TuneNoteEditorView: View {
             let d = NoteDrag(mode: .value, item: nil, start: start, origin: .zero)
             write(d, label, live: !knobStart.isEmpty) { s, n in set(s, value, &n) }
         }, label: title, valueText: on ? text(value) : "—", cap: paletteWatch.control,
-           fill: on ? paletteWatch.accent : paletteWatch.textDisabled, diameter: 32,
+           fill: on ? accent : paletteWatch.textDisabled, diameter: 32,
            origin: lo < 0 && hi > 0 ? (0 - lo) / (hi - lo) : 0,
            defaultNormalized: (defaultValue - lo) / (hi - lo),
            onBegin: { if on { knobStart = currentNotes(selection) } },

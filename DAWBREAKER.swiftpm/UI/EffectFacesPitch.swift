@@ -44,6 +44,7 @@ private struct PitchLineFace: View {
                     // MODE: LIVE (under 1 ms) · LOW LATENCY · HIGH QUALITY.
                     FaceKeys("pitchline.mode", height: 30, fontSize: 10.5, look: .solid).frame(width: 340)
                         .modernOnly(classic)
+                    if let open = instance.openNotes { notesKey(open) }
                 }
             }
             PitchLineScreen(picture: feed.picture)
@@ -134,6 +135,24 @@ private struct PitchLineFace: View {
         let nearest = Int(p.sungNow.rounded())
         let off = Int(((p.sungNow - Float(nearest)) * 100).rounded())
         return "\(delay)  ·  \(key)  ·  \(NoteName.of(nearest)) \(off >= 0 ? "+" : "")\(off) ct"
+    }
+
+    /// NOTES: the track's recordings as notes on PITCHLINE's own piano roll (FACE on the window
+    /// bar comes back here).
+    private func notesKey(_ open: @escaping () -> Void) -> some View {
+        Button(action: open) {
+            HStack(spacing: 5) {
+                Image(systemName: "pianokeys").font(.system(size: 11, weight: .bold))
+                Text("NOTES").font(.system(size: 10.5, weight: .bold))
+            }
+            .foregroundStyle(Color.white)
+            .frame(width: 96, height: 30)
+            .faceKey(on: true, accent: accent, look: .solid)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Notes")
+        .accessibilityHint("Opens the note editor for this track's recordings")
     }
 
     private func voiceKey(_ i: Int) -> some View {
