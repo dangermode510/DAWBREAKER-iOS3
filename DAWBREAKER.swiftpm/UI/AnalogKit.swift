@@ -61,7 +61,7 @@ struct IlluminatedKey: View {
     @PaletteWatch() private var palette: ColorPalette
     var body: some View {
         ZStack {
-            NeuSurface(style: lit ? .inset : .raised, fill: lit ? litColor : palette.control, corner: 5, depth: 1.5)
+            NeuSurface(style: lit ? .lit : .raised, fill: lit ? litColor : palette.control, corner: 5, depth: 1.5)
             Text(title).font(.system(size: height * 0.5, weight: .semibold))
                 .foregroundStyle(lit ? .white : palette.textPrimary)
         }

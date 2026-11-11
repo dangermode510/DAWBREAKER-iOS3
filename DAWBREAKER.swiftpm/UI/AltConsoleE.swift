@@ -203,7 +203,7 @@ struct AltGRMeters: View {
             Text(name).font(.system(size: 8, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
                 .frame(width: Self.labelWidth, alignment: .leading)
             bar(gr)
-            Text(Self.text(gr)).font(.system(size: 9, weight: .semibold).monospacedDigit())
+            Text(Self.text(gr)).font(PrecisionHUD.digits(9, .semibold))
                 .foregroundStyle(gr >= 0.05 ? AltShell.meterAmber : paletteWatch.textSecondary)
                 .lineLimit(1)
                 .frame(width: Self.readoutWidth, alignment: .trailing)

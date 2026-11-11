@@ -69,6 +69,7 @@ enum SelfTest {
         "Colour palette: dB scales, waveforms, selected rows, keyboard focus ring and disabled controls readable in every palette; device Light/Dark switch keeps the chosen palette",
         "Soft surfaces: in Classic and in Alternate Dark / Grey / White, keys, bars, strips, fader caps and meter wells look raised or pressed in with no outline boxes; lit keys look pressed; plug-in faces and 500-series units look exactly as before; nothing overlaps or shifts; scrolling 100 tracks and the Mixer stays smooth",
         "Classic colours: Settings › Appearance › Colors, pick Grey then White with Classic on; the theme stays Classic and its bars, strips, keys, transport and fader scales redraw light with dark text and glyphs; plug-in faces and 500-series units stay dark; Dark brings back the old Classic",
+        "Precision Dark: Settings › Appearance › Theme › Precision Dark; every window redraws in charcoal (#121212 to #1E1E1E) with hairline-edged flat keys, lit keys glowing in their colour, uppercase mono window titles, monospaced position / tempo / meter numbers, hairline grid in the Tracks area with the bars in the accent, knobs as vector rings with a glowing arc, faders and sends glowing along their travel, VUs as glowing arcs, meters emerald / amber / magenta; play something: the top bar's analyser (cyan), vector scope (emerald) and correlation (amber, magenta when out of phase) move, and stop moving a second after the song stops; move a fader or knob: the value floats on a translucent HUD plate under the top bar (no touches taken) while the position stays in the bar; the tone cards are replaced by a note and the Color Palette picks cyan / amber / emerald; open a stock plug-in and a 500-series unit: their faces look exactly as in Alternate; two-finger scrolling in the Tracks area and mixer is as smooth as Alternate (Settings › General › Smoothness)",
         "FX rack window: open the floating EFX rack in Classic and Alternate (every tone); its title bar, keys, chain preset box, Close key and resize grip are soft, the units and their faces look exactly as before",
         "Library pages (Alternate): open every Library page (Instruments, Audio Effects, MIDI Effects, Samples, Sample Folders, Loops, Instrument Patches, Patches, Audio Patches, Track Stack Patches, Plug-in Presets, Favorites, the three AUv3 pages) and search: each has the big title with ‹ back, the rounded search field, and every folder or group header is a rounded soft plate; Classic pages look as before",
         "Inspector and Quick Track (Alternate): the Inspector page has the Library's look (rounded section headers, rows on a soft plate); Quick Track's tabs, pencil, Automation, ⋯, plug-in cards, + tiles and Efx Rack tile are soft raised keys and plates; bypass, remove, Shift-drag copy and the menus still work",
@@ -388,9 +389,13 @@ enum SelfTest {
         // App-drawn menus: pages, back, close, innermost context area under the finger.
         let menuFailures = DAWMenuSelfTest.failures()
         check(menuFailures.isEmpty, menuFailures.joined(separator: "; "))
-        // Shell theme (Settings › App › Appearance): Classic / Alternate, saved, independent of the palette.
+        // Shell theme (Settings › App › Appearance): Classic / Alternate / Precision Dark, saved, independent of the palette.
         let themeFailures = ShellThemeSelfTest.failures()
         check(themeFailures.isEmpty, themeFailures.joined(separator: "; "))
+        // R PRECISION DARK: its charcoal palette and neon, the master tap, the vector scope and
+        // correlation maths (UI/PrecisionShell.swift).
+        let precisionFailures = PrecisionSelfTest.failures()
+        check(precisionFailures.isEmpty, "R PRECISION DARK: " + precisionFailures.joined(separator: "; "))
         // R MOTION: open / close motion (UI/Motion.swift): timings, curves, Reduce Motion.
         let motionFailures = MotionSelfTest.failures()
         check(motionFailures.isEmpty, "R MOTION: " + motionFailures.joined(separator: "; "))

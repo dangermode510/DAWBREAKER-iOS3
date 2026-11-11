@@ -13,6 +13,10 @@ import UIKit
 //
 // Plug-in faces (the 500-series, the stock plug-ins, PRISM EQ, the gear faces) keep their own
 // art and use only `KnobTurn`, so every knob in the app turns the same way.
+//
+// Precision Dark (UI/PrecisionShell.swift), shell knobs only: a vector ring (a hairline track,
+// the value as a glowing arc), a flat matte cap with a hairline edge and a neon pointer dot.
+// Same frame, same marks; a knob on a plug-in face keeps this file's flat look.
 
 /// A fragment of the knob's 270° circle, between two 0…1 positions.
 struct KnobArc: Shape {
@@ -72,21 +76,53 @@ struct VirtualKnobDial: View {
     static func frame(_ diameter: CGFloat) -> CGFloat { diameter + 8 }
 
     var body: some View {
+        if paletteWatch.hud && !onFace { vector } else { flat }
+    }
+
+    /// Precision Dark: the vector ring.
+    private var vector: some View {
+        let d = diameter
+        let ring = max(2, d * 0.06)
+        let capD = d - ring * 2 - max(4, d * 0.12)
+        return ZStack {
+            marks(d)
+            KnobArc(from: 0, to: 1)
+                .stroke(PrecisionHUD.edge, style: StrokeStyle(lineWidth: 1, lineCap: .round))
+                .frame(width: d - ring, height: d - ring)
+            PrecisionGlow(shape: KnobArc(from: origin, to: normalized), color: fill, width: ring * 0.75)
+                .frame(width: d - ring, height: d - ring)
+            Circle().fill(pal.control)
+                .overlay(Circle().strokeBorder(turning ? fill : PrecisionHUD.edge, lineWidth: 1))
+                .frame(width: capD, height: capD)
+            Circle().fill(fill)
+                .frame(width: max(3, d * 0.1), height: max(3, d * 0.1))
+                .offset(y: -capD * 0.3)
+                .rotationEffect(.degrees(KnobTurn.angle(normalized)))
+        }
+        .frame(width: VirtualKnobDial.frame(d), height: VirtualKnobDial.frame(d))
+        .accessibilityHidden(true)
+    }
+
+    /// Scale marks round the ring (static): ends and centre longer.
+    private func marks(_ d: CGFloat) -> some View {
+        ForEach(0..<max(ticks, 2), id: \.self) { i in
+            let t = Double(i) / Double(max(ticks, 2) - 1)
+            let major = i == 0 || i == max(ticks, 2) - 1 || abs(t - 0.5) < 1e-6
+            Rectangle()
+                .fill(pal.textSecondary.opacity(major ? 0.95 : 0.6))
+                .frame(width: 1, height: major ? 3.5 : 2.5)
+                .offset(y: -(d / 2 + 0.5 + (major ? 1.75 : 1.25)))
+                .rotationEffect(.degrees(KnobTurn.angle(t)))
+        }
+    }
+
+    private var flat: some View {
         let d = diameter
         let ring = max(2.5, d * 0.09)
         let capD = d - ring * 2 - max(3, d * 0.08)
         let capLight = VirtualKnobStyle.luminance(cap) > 0.55
-        ZStack {
-            // Scale marks round the ring (static): ends and centre longer.
-            ForEach(0..<max(ticks, 2), id: \.self) { i in
-                let t = Double(i) / Double(max(ticks, 2) - 1)
-                let major = i == 0 || i == max(ticks, 2) - 1 || abs(t - 0.5) < 1e-6
-                Rectangle()
-                    .fill(pal.textSecondary.opacity(major ? 0.95 : 0.6))
-                    .frame(width: 1, height: major ? 3.5 : 2.5)
-                    .offset(y: -(d / 2 + 0.5 + (major ? 1.75 : 1.25)))
-                    .rotationEffect(.degrees(KnobTurn.angle(t)))
-            }
+        return ZStack {
+            marks(d)
             // The track: the whole range of values.
             KnobArc(from: 0, to: 1)
                 .stroke(pal.well, style: StrokeStyle(lineWidth: ring, lineCap: .round))

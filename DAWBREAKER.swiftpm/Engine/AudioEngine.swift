@@ -82,7 +82,8 @@ final class AudioEngine {
     private var stagingTransport = TransportTelemetry()
     private var stagingFresh = false
 
-    private(set) var sampleRate: Double = 48000
+    /// The device rate; the Precision Dark telemetry reads it from `MasterScope` too.
+    private(set) var sampleRate: Double = 48000 { didSet { MasterScope.shared.sampleRate = sampleRate } }
     private(set) var health = EngineHealth()
     private var overruns = 0
     // DSP load: render time ÷ the buffer's duration, measured on the audio thread every

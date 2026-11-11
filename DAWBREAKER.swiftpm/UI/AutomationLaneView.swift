@@ -142,6 +142,7 @@ struct AutomationLaneView: View {
             let h = geo.size.height
             let pts = lane?.sorted ?? []
             let picked = session.selectedAutomationPoints
+            let hud = PrecisionHUD.isOn
             Canvas { ctx, size in
                 ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color.black.opacity(0.25)))
                 let color = track.automationMode == .off ? Hardware.textSecondary : track.color.color
@@ -156,8 +157,9 @@ struct AutomationLaneView: View {
                     path.addLine(to: CGPoint(x: size.width, y: y(pts[pts.count - 1].value, h)))
                     var fill = path
                     fill.addLine(to: CGPoint(x: size.width, y: h)); fill.addLine(to: CGPoint(x: 0, y: h)); fill.closeSubpath()
-                    ctx.fill(fill, with: .color(color.opacity(0.18)))
-                    ctx.stroke(path, with: .color(color), lineWidth: 1.5)
+                    ctx.fill(fill, with: .color(color.opacity(hud ? 0.10 : 0.18)))
+                    // Precision Dark: the curve glows like a vector graph.
+                    if hud { PrecisionHUD.glow(ctx, path, color, width: 1.5) } else { ctx.stroke(path, with: .color(color), lineWidth: 1.5) }
                     for p in pts {
                         let r = CGRect(x: x(p.beat) - 5, y: y(p.value, h) - 5, width: 10, height: 10)
                         let on = picked.contains(p.id)

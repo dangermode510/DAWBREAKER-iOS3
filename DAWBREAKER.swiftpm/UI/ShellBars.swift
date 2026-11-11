@@ -265,7 +265,7 @@ struct TransportCap: View {
     static let width: CGFloat = 44
     var body: some View {
         // A soft key (UI/Neumorphism.swift): raised off, pressed in and filled when lit.
-        NeuSurface(style: lit ? .inset : .raised, fill: lit ? (dimmed ? tint.darker(0.3) : tint) : paletteWatch.control, corner: 7)
+        NeuSurface(style: lit ? .lit : .raised, fill: lit ? (dimmed ? tint.darker(0.3) : tint) : paletteWatch.control, corner: 7)
             .frame(width: TransportCap.width, height: 46)
     }
 }
@@ -652,8 +652,9 @@ struct ControlBarReadout<Position: View>: View {
 
     var body: some View {
         // The display keeps its size, so nothing in the bar moves; its contents hide and the
-        // value shows alone in the middle, letter-spaced like Logic's.
-        let showing = readout.title != nil
+        // value shows alone in the middle, letter-spaced like Logic's. Precision Dark keeps the
+        // position here and floats the value on its HUD tooltip instead (PrecisionHUDTip).
+        let showing = readout.title != nil && !paletteWatch.hud
         position()
             .opacity(showing ? 0 : 1)
             .allowsHitTesting(!showing)

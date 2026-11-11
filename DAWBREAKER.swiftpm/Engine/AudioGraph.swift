@@ -1490,6 +1490,7 @@ final class GraphSnapshot {
             m.left.pointer.update(from: imm.bus.out[0], count: frames)
             m.right.pointer.update(from: imm.bus.out[1], count: frames)
             m.meterOnly(frames: frames)
+            if capture == nil { MasterScope.shared.write(m.left.pointer, m.right.pointer, frames: frames) }
             return
         }
 
@@ -1503,6 +1504,9 @@ final class GraphSnapshot {
             if peak > m.telemetry.truePeak { m.telemetry.truePeak = peak }
         }
         m.telemetry.dspTicks &+= DSPClock.now() &- masterStarted
+        // The Precision Dark telemetry (top bar): what the master sends out, post fader. Live
+        // playback only; a bounce or freeze (capture) never shows there. Nothing while unwatched.
+        if capture == nil { MasterScope.shared.write(m.left.pointer, m.right.pointer, frames: frames) }
 
         // A plug-in that blows up (NaN / infinity) must not reach the speakers as noise or
         // stick the device: anything non-finite leaves as silence.

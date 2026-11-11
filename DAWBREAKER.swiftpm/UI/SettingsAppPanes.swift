@@ -784,7 +784,7 @@ struct AppViewPane: View {
 
 // MARK: - App Settings › Appearance (2026-11-04)
 //
-// The shell theme (Classic or Alternate) and the colour palette. The theme changes the shape of
+// The shell theme (Classic, Alternate or Precision Dark) and the colour palette. The theme changes the shape of
 // the shell (top bar, view bar, mixer, tracks toolbar, piano roll header, browser); the palette
 // changes its colours. The two are independent: every palette works with either theme.
 

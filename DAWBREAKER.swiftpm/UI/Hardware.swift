@@ -500,7 +500,7 @@ struct SquareSwitch: View {
                             .fill(isOn ? onColor : pal.control)
                             .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
                     } else {
-                        NeuSurface(style: isOn ? .inset : .raised, fill: isOn ? onColor : pal.control, corner: 4, depth: 1.5)
+                        NeuSurface(style: isOn ? .lit : .raised, fill: isOn ? onColor : pal.control, corner: 4, depth: 1.5)
                     }
                 }
         }
@@ -626,7 +626,7 @@ struct ConsoleKeyCap: View {
     var iconSize: CGFloat = 17
     var body: some View {
         ZStack {
-            NeuSurface(style: lit ? .inset : .raised, fill: lit ? tint : paletteWatch.control, corner: 7)
+            NeuSurface(style: lit ? .lit : .raised, fill: lit ? tint : paletteWatch.control, corner: 7)
             Image(systemName: icon).font(.system(size: iconSize, weight: .bold))
                 .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.textPrimary)
         }
@@ -673,6 +673,7 @@ extension GlyphKey where Glyph == AnyView {
 /// touches.
 struct KnobValueTag: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.pluginFace) private var onFace
     static let alwaysKey = "DAWBREAKER.KnobValuesAlways.v1"
     let text: String
     let active: Bool
@@ -680,7 +681,19 @@ struct KnobValueTag: View {
     @AppStorage(KnobValueTag.alwaysKey) private var always = true
 
     var body: some View {
-        if active || always {
+        if active && paletteWatch.hud && !onFace {
+            // Precision Dark: the turning value floats on the translucent HUD plate.
+            let size = fontSize * 1.35
+            Text(text)
+                .font(.system(size: size, weight: .semibold, design: .monospaced))
+                .lineLimit(1)
+                .foregroundStyle(paletteWatch.accent)
+                .padding(.horizontal, size * 0.5).padding(.vertical, size * 0.2)
+                .background(PrecisionHUDPlate(corner: size * 0.25))
+                .fixedSize()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        } else if active || always {
             let size = active ? fontSize * 1.35 : fontSize
             Text(text)
                 .font(.system(size: size, weight: .bold, design: .monospaced))

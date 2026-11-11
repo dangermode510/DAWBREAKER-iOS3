@@ -19,10 +19,11 @@ enum AltShell {
     static let brandOrange = Color(red: 1.0, green: 0.36, blue: 0.13)
     /// Play key fill (fixed, like Record red).
     static let playGreen = Color(red: 0.22, green: 0.82, blue: 0.36)
-    /// Meter segments: mint to -6, amber to 0, red above (fixed thresholds).
-    static let meterMint = Color(red: 0.36, green: 0.89, blue: 0.62)
-    static let meterAmber = Color(red: 0.98, green: 0.68, blue: 0.20)
-    static let meterRed = Color(red: 0.96, green: 0.27, blue: 0.22)
+    /// Meter segments: mint to -6, amber to 0, red above (fixed thresholds). Precision Dark:
+    /// emerald, amber, magenta (UI/PrecisionShell.swift).
+    static var meterMint: Color { PrecisionHUD.isOn ? PrecisionHUD.meter(.low) : Color(red: 0.36, green: 0.89, blue: 0.62) }
+    static var meterAmber: Color { PrecisionHUD.isOn ? PrecisionHUD.meter(.high) : Color(red: 0.98, green: 0.68, blue: 0.20) }
+    static var meterRed: Color { PrecisionHUD.isOn ? PrecisionHUD.meter(.over) : Color(red: 0.96, green: 0.27, blue: 0.22) }
     /// The VU needle.
     static let needle = Color(red: 1.0, green: 0.42, blue: 0.18)
     /// The send sliders' fill.
@@ -165,7 +166,7 @@ struct AltSegmented: View {
                 let on = o == selected
                 Button { pick(o) } label: {
                     Text(o).font(.system(size: 16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
-                        .foregroundStyle(on ? Color.white : paletteWatch.textPrimary)
+                        .foregroundStyle(on ? (paletteWatch.hud ? paletteWatch.accentInk : Color.white) : paletteWatch.textPrimary)
                         .frame(width: segmentWidth, height: height)
                         .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: AltShell.corner)
                         .contentShape(Rectangle())
@@ -204,8 +205,15 @@ struct AltWindowTitle: View {
     var icon: String? = nil
     var body: some View {
         HStack(spacing: 10) {
-            if let icon { Image(systemName: icon).font(.system(size: 20, weight: .medium)) }
-            Text(title).font(.system(size: 26, weight: .bold)).lineLimit(1).fixedSize()
+            if paletteWatch.hud {
+                // Precision Dark: an accent index bar and the title in uppercase mono, like a HUD.
+                Capsule().fill(paletteWatch.accent).frame(width: 3, height: 20)
+                if let icon { Image(systemName: icon).font(.system(size: 17, weight: .regular)).foregroundStyle(paletteWatch.accent) }
+                Text(title.uppercased()).font(.system(size: 20, weight: .semibold, design: .monospaced)).kerning(2.5).lineLimit(1).fixedSize()
+            } else {
+                if let icon { Image(systemName: icon).font(.system(size: 20, weight: .medium)) }
+                Text(title).font(.system(size: 26, weight: .bold)).lineLimit(1).fixedSize()
+            }
         }
         .foregroundStyle(paletteWatch.textPrimary)
         .accessibilityAddTraits(.isHeader)
@@ -269,7 +277,7 @@ struct AltTopBar: View {
     /// The position (BAR.BEAT.SIXTEENTH) in the bar's big digits.
     private func positionText(_ t: TransportTelemetry) -> some View {
         Text(ShellTopBarLCD.altPosition(beats: t.positionBeats, beatsPerBar: t.beatsPerBar))
-            .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+            .font(PrecisionHUD.digits(28, .bold, otherwise: .rounded))
             .foregroundStyle(paletteWatch.textPrimary)
             .lineLimit(1).fixedSize()
             .frame(minWidth: 118)
@@ -278,7 +286,7 @@ struct AltTopBar: View {
     /// The song time (mm:ss).
     private func songTimeText(_ t: TransportTelemetry) -> some View {
         Text(ShellTopBarLCD.time(seconds: t.positionSeconds))
-            .font(.system(size: 16, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textSecondary)
+            .font(PrecisionHUD.digits(16)).foregroundStyle(paletteWatch.textSecondary)
             .lineLimit(1).fixedSize()
             .accessibilityLabel("Song time")
     }
@@ -311,11 +319,16 @@ struct AltTopBar: View {
                     songTimeText(clock.position.value)
                 }
             }
+            // Precision Dark: the master's analyser, vector scope and correlation (full bar only).
+            if !compact && paletteWatch.hud {
+                AltRule()
+                PrecisionTelemetry(live: live)
+            }
             AltRule()
             AltTempoReadout()
             AltRule()
             Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)")
-                .font(.system(size: 17, weight: .medium)).foregroundStyle(paletteWatch.textPrimary).fixedSize()
+                .font(PrecisionHUD.digits(17)).foregroundStyle(paletteWatch.textPrimary).fixedSize()
                 .accessibilityLabel("Time signature")
             AltRule()
             AltKeyMenu(face: false)
@@ -519,7 +532,7 @@ struct AltTempoReadout: View {
     var body: some View {
         let t = session.project.tempo
         Text("\(Session.tempoText(t)) BPM")
-            .font(.system(size: 17, weight: .medium).monospacedDigit())
+            .font(PrecisionHUD.digits(17))
             .foregroundStyle(dragStart == nil ? paletteWatch.textPrimary : paletteWatch.accent)
             .lineLimit(1).fixedSize()
             .frame(height: 44)
@@ -623,13 +636,20 @@ struct AltFader: View {
             let h = geo.size.height
             let travel = max(1, h - AltFader.capHeight)
             let pos = CGFloat(LongFader.position(forDecibels: decibels))
+            let hud = paletteWatch.hud
             ZStack(alignment: .top) {
                 NeuCapsule(style: .inset, fill: paletteWatch.well)
-                    .frame(width: 8)
+                    .frame(width: hud ? 4 : 8)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity)
+                if hud {
+                    // Precision Dark: the travel below the cap glows in the accent.
+                    AltFaderTravel(length: max(0, h - 6 - (travel * (1 - pos) + AltFader.capHeight / 2)), color: paletteWatch.accent)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 6)
+                }
                 NeuSurface(style: .raised, fill: paletteWatch.control, corner: 9)
-                    .overlay(Capsule().fill(paletteWatch.textPrimary).frame(width: AltFader.capWidth * 0.56, height: 3))
+                    .overlay(Capsule().fill(hud ? paletteWatch.accent : paletteWatch.textPrimary).frame(width: AltFader.capWidth * 0.56, height: hud ? 2 : 3))
                     .frame(width: AltFader.capWidth, height: AltFader.capHeight)
                     .offset(y: travel * (1 - pos))
             }
@@ -653,6 +673,22 @@ struct AltFader: View {
     }
 }
 
+/// Precision Dark: a fader's or slider's travel as a glowing line (a faint halo under a thin
+/// bright core, two fills: no shadow pass).
+private struct AltFaderTravel: View {
+    let length: CGFloat
+    let color: Color
+    var horizontal = false
+
+    var body: some View {
+        ZStack {
+            Capsule().fill(color.opacity(0.22)).frame(width: horizontal ? length : 7, height: horizontal ? 7 : length)
+            Capsule().fill(color).frame(width: horizontal ? length : 2, height: horizontal ? 2 : length)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 /// A short horizontal slider (sends, track volume): a slot filled in `fill` up to the value
 /// and a round thumb. 0…1; double-tap for `defaultValue`.
 struct AltHSlider: View {
@@ -673,10 +709,16 @@ struct AltHSlider: View {
             let w = geo.size.width
             let run = max(1, w - thumb)
             let v = CGFloat(min(max(value, 0), 1))
+            let hud = paletteWatch.hud
             ZStack(alignment: .leading) {
-                NeuCapsule(style: .inset, fill: paletteWatch.well, depth: 1).frame(height: 6)
-                Capsule().fill(fill).frame(width: thumb / 2 + run * v, height: 5)
+                NeuCapsule(style: .inset, fill: paletteWatch.well, depth: 1).frame(height: hud ? 4 : 6)
+                if hud {
+                    AltFaderTravel(length: thumb / 2 + run * v, color: fill, horizontal: true)
+                } else {
+                    Capsule().fill(fill).frame(width: thumb / 2 + run * v, height: 5)
+                }
                 NeuCircle(style: .raised, fill: paletteWatch.control, depth: 1.5)
+                    .overlay { if hud { Circle().strokeBorder(fill, lineWidth: 1.5) } }
                     .frame(width: thumb, height: thumb)
                     .offset(x: run * v)
             }
@@ -720,7 +762,7 @@ struct AltSegmentMeter: View {
                     let n = AltMeterScale.marks.count
                     ForEach(Array(AltMeterScale.marks.enumerated()), id: \.offset) { i, m in
                         Text("\(Int(m))")
-                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .font(PrecisionHUD.digits(11))
                             .foregroundStyle(paletteWatch.textPrimary)
                             .fixedSize()
                             .position(x: geo.size.width / 2, y: geo.size.height * CGFloat(i) / CGFloat(n - 1))
@@ -856,14 +898,14 @@ struct AltArcVU: View {
                 .accessibilityHidden(true)
                 ForEach(AltArcVU.marks, id: \.self) { m in
                     Text(m > 0 ? "+\(Int(m))" : "\(Int(m))")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .font(PrecisionHUD.digits(11, .semibold))
                         .foregroundStyle(paletteWatch.textPrimary)
                         .fixedSize()
                         .position(AltArcVU.point(g, degrees: AltArcVU.angle(m), r: 1.1))
                         .accessibilityHidden(true)
                 }
                 // Drawn in the same order as before: arc, marks, needle, caption.
-                AltVUNeedle(meter: meter, caption: caption)
+                AltVUNeedle(meter: meter, caption: caption, hud: paletteWatch.hud)
                 Text(caption).font(.system(size: 20, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary)
                     .position(x: 18, y: 18)
                     .accessibilityHidden(true)
@@ -877,16 +919,35 @@ struct AltArcVU: View {
 private struct AltVUNeedle: View {
     @ObservedObject var meter: ChannelMeter
     let caption: String
+    /// Precision Dark: a glowing arc along the scale up to the level, and a short tip.
+    var hud = false
 
     var body: some View {
         let level = caption == "L" ? meter.vuLeftDecibels : caption == "R" ? meter.vuRightDecibels : meter.vuDecibels
+        let hud = self.hud
         Canvas { ctx, size in
             let g = AltArcVU.geometry(size)
             let deg = AltArcVU.angle(level)
-            var p = Path()
-            p.move(to: AltArcVU.point(g, degrees: deg, r: 0.25))
-            p.addLine(to: AltArcVU.point(g, degrees: deg, r: 1.0))
-            ctx.stroke(p, with: .color(AltShell.needle), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            if hud {
+                let start = -AltArcVU.sweep / 2
+                var arc = Path()
+                let steps = 24
+                for i in 0...steps {
+                    let p = AltArcVU.point(g, degrees: start + (deg - start) * Double(i) / Double(steps), r: 0.8)
+                    if i == 0 { arc.move(to: p) } else { arc.addLine(to: p) }
+                }
+                let color = AltShell.meterColor(decibels: level)
+                PrecisionHUD.glow(ctx, arc, color, width: 2)
+                var tip = Path()
+                tip.move(to: AltArcVU.point(g, degrees: deg, r: 0.72))
+                tip.addLine(to: AltArcVU.point(g, degrees: deg, r: 1.0))
+                ctx.stroke(tip, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            } else {
+                var p = Path()
+                p.move(to: AltArcVU.point(g, degrees: deg, r: 0.25))
+                p.addLine(to: AltArcVU.point(g, degrees: deg, r: 1.0))
+                ctx.stroke(p, with: .color(AltShell.needle), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            }
         }
         .accessibilityElement()
         .accessibilityLabel("Meter \(caption)")

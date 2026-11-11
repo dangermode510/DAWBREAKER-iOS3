@@ -85,7 +85,7 @@ enum GetStartedText {
           text: "With a hardware keyboard, musical typing turns the letter keys into a piano for the selected track. While it is on, plain letters play notes instead of running shortcuts.",
           spot: .typing, panels: .closed, keys: "⌘T"),
         S(id: "screen.settings", chapter: .screen, title: "Settings",
-          text: "App Settings (audio devices, latency, MIDI, appearance, the keyboard shortcut list and the self-test) and Project Settings (tempo, metronome, recording) are here. Appearance picks the Classic or Alternate look and its colours.",
+          text: "App Settings (audio devices, latency, MIDI, appearance, the keyboard shortcut list and the self-test) and Project Settings (tempo, metronome, recording) are here. Appearance picks the Classic, Alternate or Precision Dark look and its colours.",
           spot: .settings, panels: .closed, keys: "⌘,"),
         S(id: "screen.bottombar", chapter: .screen, title: "The bottom bar",
           text: "Left: Library, Inspector and Fader. Middle: Editors, Plug-ins and Mixer. Right: Play Surfaces. Each key opens or closes its window and stays lit while it is open. Every one has a key on the keyboard too.",

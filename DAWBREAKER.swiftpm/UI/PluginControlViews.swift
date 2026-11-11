@@ -66,7 +66,7 @@ private struct PluginControlBody: View {
                         .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.textPrimary)
                         .frame(width: 40, height: 24)
                         .background {
-                            if ShellTheme.isAlternate { NeuSurface(style: on ? .inset : .raised, fill: on ? tint : paletteWatch.control, corner: 6, depth: 1.5) }
+                            if ShellTheme.isAlternate { NeuSurface(style: on ? .lit : .raised, fill: on ? tint : paletteWatch.control, corner: 6, depth: 1.5) }
                             else { RoundedRectangle(cornerRadius: 5).fill(on ? tint : Hardware.panelLight) }
                         }
                 }

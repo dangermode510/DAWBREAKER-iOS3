@@ -1,10 +1,12 @@
 #!/bin/sh
-# Shell themes (Classic / Alternate) and the Library look, on Linux (no Xcode):
+# Shell themes (Classic / Alternate / Precision Dark) and the Library look, on Linux (no Xcode):
 #   1. every Swift file this area touches parses (swiftc -parse);
 #   2. the ShellTheme enum, lifted out of UI/ShellTheme.swift, runs its rules (IDs, order, a
 #      saved Glass theme from older builds opens as Alternate);
 #   3. the removed Glass theme stays removed: no system glass or material panes anywhere in the
-#      shell, no Glass views; Library pages use the shared rounded folder header.
+#      shell, no Glass views; Library pages use the shared rounded folder header;
+#   4. Precision Dark stays the Alternate layout drawn another way: faces keep the soft look,
+#      no view-modifier shadows, the telemetry rests, the master tap only copies while listened to.
 # Usage: tools/theme/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,7 +18,7 @@ ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
 # 1. Syntax
-for f in UI/LibraryLook.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/Palette.swift UI/EffectBrowserView.swift \
+for f in UI/LibraryLook.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
          UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift \
          UI/MS26PatchesView.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift Tests/SelfTest.swift; do
   if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
@@ -31,14 +33,18 @@ cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 func check(_ c: Bool, _ m: String) { if c { passed += 1 } else { failed.append(m) } }
-check(ShellTheme.allCases == [.classic, .alternate], "picker order Classic, Alternate")
-check(ShellTheme.resolve("alternate") == .alternate && ShellTheme.resolve("classic") == .classic, "IDs round-trip")
+check(ShellTheme.allCases == [.classic, .alternate, .precision], "picker order Classic, Alternate, Precision Dark")
+check(ShellTheme.resolve("alternate") == .alternate && ShellTheme.resolve("classic") == .classic && ShellTheme.resolve("precision") == .precision, "IDs round-trip")
+check(ShellTheme.precision.name == "Precision Dark", "Precision Dark is named in the picker")
 check(ShellTheme.resolve("glass") == .alternate, "a saved Glass theme opens as Alternate")
 check(ShellTheme.resolve(nil) == .classic && ShellTheme.resolve("liquid") == .classic, "unknown IDs are Classic")
 ShellTheme.current = .alternate
 check(ShellTheme.isAlternate, "Alternate uses the Alternate layout")
+check(!ShellTheme.isPrecision, "Alternate is not Precision Dark")
+ShellTheme.current = .precision
+check(ShellTheme.isAlternate && ShellTheme.isPrecision, "Precision Dark draws the Alternate layout")
 ShellTheme.current = .classic
-check(!ShellTheme.isAlternate, "Classic is not Alternate")
+check(!ShellTheme.isAlternate && !ShellTheme.isPrecision, "Classic is not Alternate")
 print("theme rules: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
@@ -59,6 +65,17 @@ grep -q "LibraryChip(" UI/MS26PatchesView.swift && grep -q "LibraryChip(" UI/Eff
 # Every soft surface draws through the one shared shape (no copies of the shadow recipe).
 drops=$(grep -c "^ *\.shadow(\.drop" UI/Neumorphism.swift || true)
 [ "$drops" -eq 2 ] && ok || bad "one raised shadow recipe in UI/Neumorphism.swift (found $drops .drop shadows)"
+
+# 4. Precision Dark
+grep -q "if paletteWatch.hud && !onFace { vector } else { soft }" UI/Neumorphism.swift && ok || bad "soft surfaces on a plug-in face must keep the soft look in Precision Dark"
+grep -q "if paletteWatch.hud && !onFace { vector } else { flat }" UI/VirtualKnob.swift && ok || bad "knobs on a plug-in face must keep their look in Precision Dark"
+grep -q "\.shadow(" UI/PrecisionShell.swift && bad "UI/PrecisionShell.swift must not use shadows (glows are two strokes)" || ok
+grep -q "RestingTimeline(minimumInterval: 1.0 / 30.0" UI/PrecisionShell.swift && ok || bad "the telemetry draws at most 30 a second and rests"
+grep -q "guard listening else { return }" Engine/Telemetry.swift && ok || bad "the master tap copies only while the telemetry is shown"
+n=$(grep -c "MasterScope.shared.write" Engine/AudioGraph.swift || true)
+[ "$n" -eq 2 ] && ok || bad "the master tap is written once per block on both master paths (found $n)"
+grep -q "PrecisionHUDTip(readout: session.readout)" UI/RootView.swift && ok || bad "the HUD tooltip floats over the workspace"
+grep -q "allowsHitTesting(false)" UI/PrecisionShell.swift && ok || bad "the HUD tooltip never takes a touch"
 
 echo "theme: $pass passed, $fail failed"
 rm -rf "$work"

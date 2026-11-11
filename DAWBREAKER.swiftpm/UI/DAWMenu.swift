@@ -527,7 +527,8 @@ struct DAWMenuPanel: View {
             }
         }
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.popover))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.highlight, lineWidth: 1))
+        // Precision Dark: a hairline in the accent, like a HUD panel.
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.hud ? palette.accent.opacity(0.4) : palette.highlight, lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .shadow(color: .black.opacity(0.55), radius: 16, x: 2, y: 8)
         .background {

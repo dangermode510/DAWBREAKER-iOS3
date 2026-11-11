@@ -265,3 +265,62 @@ struct EngineHealth: Equatable {
     var running = false
     var statusText = "Audio stopped"
 }
+
+// MARK: - The master's sound for the Precision Dark telemetry (top bar analyser and vector scope)
+
+/// The newest `size` frames of the master output, left and right kept apart (the vector scope
+/// needs both sides). One writer (the audio thread, after the master fader, only while a
+/// telemetry view is listening), readers on the main thread copy out what they need. A torn
+/// read shows as one odd frame on screen, never in the sound. Costs one copy per block while
+/// listening and nothing otherwise.
+final class MasterScope {
+    static let shared = MasterScope()
+    static let size = 4096
+
+    /// Set by the telemetry view while it is on screen (main thread writes, audio thread reads).
+    var listening = false
+    /// The device rate, for the analyser's frequency axis (AudioEngine sets it).
+    var sampleRate: Double = 48_000
+    private let left: UnsafeMutablePointer<Float>
+    private let right: UnsafeMutablePointer<Float>
+    private var w = 0
+    /// Frames written since launch (audio thread writes one word, readers compare it).
+    private(set) var written = 0
+
+    init() {
+        left = .allocate(capacity: MasterScope.size)
+        right = .allocate(capacity: MasterScope.size)
+        left.initialize(repeating: 0, count: MasterScope.size)
+        right.initialize(repeating: 0, count: MasterScope.size)
+    }
+    deinit { left.deallocate(); right.deallocate() }
+
+    /// Audio thread: the master's block, post fader. Does nothing while nobody listens.
+    @inline(__always) func write(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, frames: Int) {
+        guard listening else { return }
+        var j = w
+        for i in 0..<frames {
+            left[j] = l[i]
+            right[j] = r[i]
+            j += 1
+            if j >= MasterScope.size { j = 0 }
+        }
+        w = j
+        written &+= frames
+    }
+
+    /// Main thread: the newest `count` frames, oldest first, into the two arrays (reused, so a
+    /// frame of drawing allocates nothing once they have grown).
+    func read(_ count: Int, left l: inout [Float], right r: inout [Float]) {
+        let n = min(max(count, 0), MasterScope.size)
+        if l.count != n { l = [Float](repeating: 0, count: n) }
+        if r.count != n { r = [Float](repeating: 0, count: n) }
+        let end = w
+        for i in 0..<n {
+            var j = end - n + i
+            if j < 0 { j += MasterScope.size }
+            l[i] = left[j]
+            r[i] = right[j]
+        }
+    }
+}

@@ -16,7 +16,12 @@ import SwiftUI
 // a few points past the edge as paint only: they take no space, never move a neighbour and
 // never take touches.
 //
-// Plug-in faces (500-series, the stock plug-ins, PRISM EQ, the gear faces) never use these.
+// Precision Dark (UI/PrecisionShell.swift) draws the same surfaces as flat vector hardware:
+// one fill, a crisp 1 pt hairline edge and a short soft drop; a lit key glows in its own
+// colour; wells are flat with a hairline. Same shapes, same frames, same single pass.
+//
+// Plug-in faces (500-series, the stock plug-ins, PRISM EQ, the gear faces) never change: inside
+// a face (`.pluginFace()`) the soft look is drawn in every theme.
 
 enum Neu {
     /// How far a raised key stands out (points of shadow offset).
@@ -40,10 +45,12 @@ enum Neu {
     }
 }
 
-/// How a soft surface sits: out of the surface or pressed into it.
+/// How a soft surface sits: out of the surface, pressed into it, or a lit key (pressed in and
+/// filled with its colour; Precision Dark makes it glow).
 enum NeuStyle {
     case raised
     case inset
+    case lit
 }
 
 /// One soft rounded surface. Use it as a `.background` (see `neuRaised` / `neuInset`).
@@ -77,9 +84,11 @@ struct NeuCapsule: View {
 }
 
 /// The one drawing every soft surface shares: raised = two drop shadows inside the fill and a
-/// light rim; inset = two inner shadows. Shape-style shadows only (never the view modifier).
+/// light rim; inset and lit = two inner shadows. Precision Dark: the flat vector recipe.
+/// Shape-style shadows only (never the view modifier).
 private struct NeuShape<S: InsettableShape>: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.pluginFace) private var onFace
     let shape: S
     let style: NeuStyle
     let fill: Color
@@ -87,6 +96,10 @@ private struct NeuShape<S: InsettableShape>: View {
     var rim = true
 
     var body: some View {
+        if paletteWatch.hud && !onFace { vector } else { soft }
+    }
+
+    @ViewBuilder private var soft: some View {
         let p = paletteWatch
         let blur = depth * 1.6
         switch style {
@@ -96,11 +109,30 @@ private struct NeuShape<S: InsettableShape>: View {
                     .shadow(.drop(color: Neu.dark(p), radius: blur, x: depth, y: depth))
                     .shadow(.drop(color: Neu.light(p), radius: blur, x: -depth, y: -depth)))
                 .overlay { if rim { shape.strokeBorder(Neu.rim(p), lineWidth: 1) } }
-        case .inset:
+        case .inset, .lit:
             shape
                 .fill(fill
                     .shadow(.inner(color: Neu.dark(p), radius: blur, x: depth, y: depth))
                     .shadow(.inner(color: Neu.light(p), radius: blur, x: -depth * 0.8, y: -depth * 0.8)))
+        }
+    }
+
+    /// Precision Dark: flat vector hardware. Raised = fill, hairline edge, a short soft drop;
+    /// inset = flat well with a hairline; lit = the key's colour glowing past its edge.
+    @ViewBuilder private var vector: some View {
+        switch style {
+        case .raised:
+            shape
+                .fill(fill.shadow(.drop(color: Color.black.opacity(0.55), radius: depth * 1.2, x: 0, y: depth * 0.6)))
+                .overlay { if rim { shape.strokeBorder(PrecisionHUD.edge, lineWidth: 1) } }
+        case .inset:
+            shape
+                .fill(fill)
+                .overlay { shape.strokeBorder(PrecisionHUD.hairline, lineWidth: 1) }
+        case .lit:
+            shape
+                .fill(fill.shadow(.drop(color: fill.opacity(0.55), radius: depth * 2.4, x: 0, y: 0)))
+                .overlay { shape.strokeBorder(Color.white.opacity(0.35), lineWidth: 1) }
         }
     }
 }
@@ -111,6 +143,15 @@ struct NeuBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var fill: Color
     var body: some View {
+        if paletteWatch.hud {
+            // Precision Dark: the flat bar with one hairline along its foot.
+            fill.overlay(alignment: .bottom) { Rectangle().fill(PrecisionHUD.edge).frame(height: 1) }
+        } else {
+            soft
+        }
+    }
+
+    private var soft: some View {
         let p = paletteWatch
         return fill
             .overlay(alignment: .top) {
@@ -135,6 +176,6 @@ extension View {
 
     /// Raised when off, pressed in (and filled) when on: the app's key.
     func neuKey(on: Bool, fill: Color, onFill: Color, corner: CGFloat = 8, depth: CGFloat = Neu.depth) -> some View {
-        background(NeuSurface(style: on ? .inset : .raised, fill: on ? onFill : fill, corner: corner, depth: depth))
+        background(NeuSurface(style: on ? .lit : .raised, fill: on ? onFill : fill, corner: corner, depth: depth))
     }
 }

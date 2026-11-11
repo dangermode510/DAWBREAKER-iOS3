@@ -100,7 +100,7 @@ struct RulerView: View {
             .frame(width: width, height: height)
             .allowsHitTesting(false)
             ForEach(numbered, id: \.self) { b in
-                Text("\(Int((b / beatsPerBar).rounded()) + 1)").font(.system(size: 11, weight: .medium))
+                Text("\(Int((b / beatsPerBar).rounded()) + 1)").font(PrecisionHUD.digits(11))
                     .foregroundStyle(Hardware.textPrimary).fixedSize()
                     .offset(x: map.x(b) + 4, y: numbersY + 2)
                     .allowsHitTesting(false)
@@ -335,6 +335,7 @@ struct GridView: View {
     let beatsPerBar: Double
 
     var body: some View {
+        let hud = paletteWatch.hud, accent = paletteWatch.accent
         Canvas { context, size in
             // Before bar 1 (only after a zoom near the song start): shaded, no lines.
             if map.startBeat < 0 {
@@ -354,9 +355,16 @@ struct GridView: View {
                 else if BeatMap.lands(b, on: 1) { beats.move(to: CGPoint(x: x, y: 0)); beats.addLine(to: CGPoint(x: x, y: size.height)) }
                 else { fine.move(to: CGPoint(x: x, y: 0)); fine.addLine(to: CGPoint(x: x, y: size.height)) }
             }
-            context.stroke(fine, with: .color(Hardware.textSecondary.opacity(0.13)), lineWidth: 0.6)
-            context.stroke(beats, with: .color(Hardware.textSecondary.opacity(0.28)), lineWidth: 0.6)
-            context.stroke(bars, with: .color(Hardware.textSecondary.opacity(0.6)), lineWidth: 1)
+            if hud {
+                // Precision Dark: HUD hairlines, the bars in the accent.
+                context.stroke(fine, with: .color(Color.white.opacity(0.045)), lineWidth: 0.5)
+                context.stroke(beats, with: .color(Color.white.opacity(0.09)), lineWidth: 0.5)
+                context.stroke(bars, with: .color(accent.opacity(0.3)), lineWidth: 0.5)
+            } else {
+                context.stroke(fine, with: .color(Hardware.textSecondary.opacity(0.13)), lineWidth: 0.6)
+                context.stroke(beats, with: .color(Hardware.textSecondary.opacity(0.28)), lineWidth: 0.6)
+                context.stroke(bars, with: .color(Hardware.textSecondary.opacity(0.6)), lineWidth: 1)
+            }
         }
     }
 }

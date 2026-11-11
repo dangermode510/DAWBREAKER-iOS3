@@ -145,6 +145,9 @@ struct ColorPalette: Equatable {
     var textPrimaryRGB: PaletteRGB = ColorPalette.darkTextPrimaryRGB
     var textSecondaryRGB: PaletteRGB = ColorPalette.darkTextSecondaryRGB
     var accentInkRGB: PaletteRGB = ColorPalette.darkAccentInkRGB
+    /// Precision Dark's surfaces (UI/PrecisionShell.swift): hairline edges are light lines on
+    /// the charcoal instead of black seams.
+    var hud = false
 
     // Text on the dark palettes.
     static let darkTextPrimaryRGB = PaletteRGB(hex: 0xF3F4F6)
@@ -183,6 +186,23 @@ struct ColorPalette: Equatable {
         }
     }
 
+    /// The palette the shell draws in for a theme: Precision Dark always has its own charcoal
+    /// surfaces (the tone does not apply) with the palette's neon accent; Classic and Alternate
+    /// draw the palette in the tone.
+    static func shell(_ id: PaletteID, tone: AltTone, theme: ShellTheme) -> ColorPalette {
+        theme == .precision ? precision(id) : make(id, tone: tone)
+    }
+
+    /// Precision Dark: deep charcoal canvas (#121212), obsidian panels (#181818), slate
+    /// popovers and keys (#1E1E1E), a near-black well, and the palette's neon accent (Studio
+    /// Black cyan, Graphite amber, Midnight Blue emerald).
+    static func precision(_ id: PaletteID) -> ColorPalette {
+        ColorPalette(id: id, canvasRGB: .init(hex: 0x121212), panelRGB: .init(hex: 0x181818), popoverRGB: .init(hex: 0x1E1E1E),
+                     controlRGB: .init(hex: 0x1E1E1E), wellRGB: .init(hex: 0x0C0C0C), accentRGB: PrecisionHUD.accentRGB(id),
+                     tone: .dark, textPrimaryRGB: .init(hex: 0xE8EAED), textSecondaryRGB: .init(hex: 0x9EA3AB),
+                     accentInkRGB: .init(hex: 0x0A0B0D), hud: true)
+    }
+
     static func make(_ id: PaletteID) -> ColorPalette {
         switch id {
         case .studioBlack:
@@ -200,7 +220,7 @@ struct ColorPalette: Equatable {
     static let all: [ColorPalette] = PaletteID.allCases.map { ColorPalette.make($0) }
 
     /// The palette every token reads. Written only by `PaletteStore` on the main thread.
-    static var current: ColorPalette = make(PaletteStore.loadSavedID(), tone: AltTone.loadSaved())
+    static var current: ColorPalette = shell(PaletteStore.loadSavedID(), tone: AltTone.loadSaved(), theme: ShellTheme.loadSaved())
 
     /// The dark palette the plug-in faces read (500-series, Quick Sampler, the stock faces):
     /// the same in every theme and tone, so a light shell never restyles a face.
@@ -237,7 +257,7 @@ struct ColorPalette: Equatable {
     var barTop: Color { panelRGB.mixed(with: controlRGB, 0.25).color }
     var barBottom: Color { canvasRGB.mixed(with: panelRGB, 0.4).color }
     /// Hairline between surfaces.
-    var divider: Color { Color.black.opacity(isLight ? 0.16 : 0.55) }
+    var divider: Color { hud ? Color.white.opacity(0.10) : Color.black.opacity(isLight ? 0.16 : 0.55) }
     /// The single restrained upper-left highlight on raised controls.
     var highlight: Color { Color.white.opacity(isLight ? 0.55 : 0.10) }
     /// A faint wash over a surface (hover, a drag in progress, an inactive capsule): white on
@@ -265,9 +285,9 @@ final class PaletteStore: ObservableObject {
     static let shared = PaletteStore()
 
     @Published private(set) var paletteID: PaletteID
-    /// The shell's look (Settings › App Settings › Appearance › Theme): Classic or Alternate (UI/ShellTheme.swift).
+    /// The shell's look (Settings › App Settings › Appearance › Theme): Classic, Alternate or Precision Dark (UI/ShellTheme.swift).
     @Published private(set) var theme: ShellTheme
-    /// The Alternate theme's colours: Dark, Grey or White (Classic ignores it).
+    /// The shell's tone: Dark, Grey or White (Classic and Alternate; Precision Dark is always its own charcoal).
     @Published private(set) var altTone: AltTone
     var palette: ColorPalette { ColorPalette.current }
 
@@ -281,7 +301,7 @@ final class PaletteStore: ObservableObject {
         paletteID = savedID
         theme = savedTheme
         altTone = savedTone
-        ColorPalette.current = ColorPalette.make(savedID, tone: savedTone)
+        ColorPalette.current = ColorPalette.shell(savedID, tone: savedTone, theme: savedTheme)
         ColorPalette.face = ColorPalette.make(savedID)
         ShellTheme.current = savedTheme
         // Another window (scene) or a Settings change made elsewhere: follow it.
@@ -304,9 +324,10 @@ final class PaletteStore: ObservableObject {
     }
 
     private func applyTheme(_ t: ShellTheme, save: Bool) {
-        // The token first, then publish, so every re-evaluated body reads the new theme. The
-        // colours stay: both themes draw the picked tone.
+        // The tokens first, then publish, so every re-evaluated body reads the new theme.
+        // Classic and Alternate draw the picked tone; Precision Dark its own charcoal.
         ShellTheme.current = t
+        ColorPalette.current = ColorPalette.shell(paletteID, tone: altTone, theme: t)
         if save { UserDefaults.standard.set(t.rawValue, forKey: ShellTheme.storageKey) }
         theme = t
         PaletteStore.applyToWindows()
@@ -319,7 +340,7 @@ final class PaletteStore: ObservableObject {
     }
 
     private func applyTone(_ t: AltTone, save: Bool) {
-        ColorPalette.current = ColorPalette.make(paletteID, tone: t)
+        ColorPalette.current = ColorPalette.shell(paletteID, tone: t, theme: theme)
         if save { UserDefaults.standard.set(t.rawValue, forKey: AltTone.storageKey) }
         altTone = t
         PaletteStore.applyToWindows()
@@ -338,7 +359,7 @@ final class PaletteStore: ObservableObject {
 
     private func apply(_ id: PaletteID, save: Bool) {
         // Tokens first, then publish, so every body re-evaluated by the publish reads the new colours.
-        ColorPalette.current = ColorPalette.make(id, tone: altTone)
+        ColorPalette.current = ColorPalette.shell(id, tone: altTone, theme: theme)
         ColorPalette.face = ColorPalette.make(id)
         if save { UserDefaults.standard.set(id.rawValue, forKey: PaletteStore.storageKey) }
         paletteID = id
@@ -483,7 +504,7 @@ struct PaletteRaised: View {
 
     var body: some View {
         if let lit {
-            NeuSurface(style: .inset, fill: lit, corner: corner, depth: 1.5)
+            NeuSurface(style: .lit, fill: lit, corner: corner, depth: 1.5)
         } else {
             NeuSurface(style: pressed ? .inset : .raised, fill: pressed ? palette.controlPressed : palette.control, corner: corner, depth: 1.5)
         }
@@ -552,7 +573,9 @@ struct ColorPalettePicker: View {
             // Three equal cards in one row, at their full height: never squeezed by the sheet.
             HStack(alignment: .top, spacing: 10) { cards }
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Changes every window at once. Track and region colours stay as the project sets them.")
+            Text(store.theme == .precision
+                 ? "In Precision Dark the palette picks the neon accent: Studio Black cyan, Graphite amber, Midnight Blue emerald. Track and region colours stay as the project sets them."
+                 : "Changes every window at once. Track and region colours stay as the project sets them.")
                 .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -561,7 +584,9 @@ struct ColorPalettePicker: View {
     }
 
     @ViewBuilder private var cards: some View {
-        ForEach(ColorPalette.all, id: \.id) { candidate in
+        // Precision Dark: the same three, drawn as that theme shows them (the palette picks its neon accent).
+        let candidates = store.theme == .precision ? PaletteID.allCases.map { ColorPalette.precision($0) } : ColorPalette.all
+        ForEach(candidates, id: \.id) { candidate in
             PalettePreviewCard(candidate: candidate, selected: store.paletteID == candidate.id, current: store.palette) {
                 store.select(candidate.id)
             }
@@ -721,6 +746,27 @@ enum PaletteSelfTest {
         if !(ColorPalette.make(.studioBlack, tone: .grey).canvasRGB.luminance < ColorPalette.make(.studioBlack, tone: .white).canvasRGB.luminance) { f.append("Palette: Grey must be darker than White") }
         // Faces never follow the tone: `face` is always the dark palette.
         if ColorPalette.face.isLight { f.append("Palette: plug-in faces must always read the dark palette") }
+        // Precision Dark: its own charcoal in every tone, surfaces #121212 … #1E1E1E, a neon
+        // accent per palette, readable text, light hairlines.
+        for id in PaletteID.allCases {
+            let p = ColorPalette.precision(id)
+            for tone in AltTone.allCases where ColorPalette.shell(id, tone: tone, theme: .precision) != p {
+                f.append("Palette: Precision Dark must ignore the \(tone.name) tone")
+            }
+            if ColorPalette.shell(id, tone: .white, theme: .alternate) != ColorPalette.make(id, tone: .white) { f.append("Palette: Alternate must keep the tone") }
+            if p.isLight || !p.hud { f.append("Palette: Precision Dark \(id.name) must be dark with hairline edges") }
+            for (name, s) in [("canvas", p.canvasRGB), ("panel", p.panelRGB), ("popover", p.popoverRGB), ("control", p.controlRGB)] {
+                if s.luminance < PaletteRGB(hex: 0x121212).luminance - 1e-9 || s.luminance > PaletteRGB(hex: 0x1E1E1E).luminance + 1e-9 {
+                    f.append("Palette: Precision Dark \(name) must sit between #121212 and #1E1E1E")
+                }
+            }
+            for (name, s) in [("canvas", p.canvasRGB), ("panel", p.panelRGB), ("popover", p.popoverRGB), ("control", p.controlRGB), ("well", p.wellRGB)] {
+                if PaletteRGB.contrast(p.textPrimaryRGB, s) < 7 { f.append("Palette: Precision Dark primary text below 7:1 on \(name)") }
+                if PaletteRGB.contrast(p.textSecondaryRGB, s) < 4.5 { f.append("Palette: Precision Dark secondary text below 4.5:1 on \(name)") }
+            }
+            if PaletteRGB.contrast(p.accentInkRGB, p.accentRGB) < 7 { f.append("Palette: Precision Dark \(id.name) accent ink below 7:1") }
+            if PaletteRGB.contrast(p.accentRGB, p.canvasRGB) < 7 { f.append("Palette: Precision Dark \(id.name) accent must pop (7:1 on the canvas)") }
+        }
         return f
     }
 }

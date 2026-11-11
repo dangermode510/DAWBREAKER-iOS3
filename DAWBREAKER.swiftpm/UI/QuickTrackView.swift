@@ -144,7 +144,7 @@ private struct QuickTrackHeader: View {
                         .foregroundStyle(editing ? Hardware.onAccent : Hardware.textPrimary)
                         .frame(width: alt ? 40 : 36, height: alt ? 32 : 28)
                         .background {
-                            if alt { NeuSurface(style: editing ? .inset : .raised, fill: editing ? Hardware.accent : paletteWatch.control, corner: AltShell.corner, depth: 2) }
+                            if alt { NeuSurface(style: editing ? .lit : .raised, fill: editing ? Hardware.accent : paletteWatch.control, corner: AltShell.corner, depth: 2) }
                             else { RoundedRectangle(cornerRadius: 6).fill(editing ? Hardware.accent : Hardware.panelLight) }
                         }
                 }.buttonStyle(.plain)

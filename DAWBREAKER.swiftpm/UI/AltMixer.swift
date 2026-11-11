@@ -364,7 +364,7 @@ private struct AltLevelText: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(.system(size: 20, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textPrimary)
+            .font(PrecisionHUD.digits(20)).foregroundStyle(paletteWatch.textPrimary)
             .lineLimit(1).minimumScaleFactor(0.7)
             .frame(height: 28)
     }
