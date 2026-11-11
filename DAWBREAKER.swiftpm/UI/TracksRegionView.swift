@@ -317,7 +317,7 @@ struct RegionView: View {
     /// Puts the region (and a dragged group) back where the drag found it and clears the drag.
     private func takeBackDrag(from start: CGPoint) {
         session.cancelLiveEdit()
-        if case .marquee = dragMode { session.tracksMarquee = nil }
+        if case .marquee = dragMode { session.tracksMarquee = nil; RubberBandDrag.ended(session) }
         dragMode = .none
         dragStartBeat = nil
         stretchOriginal = nil
@@ -470,9 +470,12 @@ struct RegionView: View {
                 case .copy, .move:
                     stepMoveOrCopy(g)
                 case .marquee:
-                    let a = map.beat(at: g.startLocation.x)
-                    session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, y: Double(g.location.y),
-                                                                  a: a, b: beatAtFinger)
+                    // The lane's space is the lanes' content space moved down to this lane; past
+                    // an edge the lanes scroll (RubberBandDrag).
+                    let top = CGFloat(session.laneLayout().first { $0.track.id == track.id }?.top ?? 0)
+                    RubberBandDrag.follow(session, kind: .marquee, lane: track.id,
+                                          start: CGPoint(x: g.startLocation.x, y: g.startLocation.y + top),
+                                          at: CGPoint(x: g.location.x, y: g.location.y + top))
                 case .fadeIn:
                     session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: false)
                 case .fadeOut:
@@ -536,7 +539,8 @@ struct RegionView: View {
                     session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: true)
                 case .fadeOut:
                     session.setFade(region.id, trackID: track.id, fadeOut: region.endBeats - session.snapBeat(beatAtFinger), commit: true)
-                case .marquee, .none: break
+                case .marquee: RubberBandDrag.ended(session)
+                case .none: break
                 }
                 dragMode = .none
                 dragStartBeat = nil

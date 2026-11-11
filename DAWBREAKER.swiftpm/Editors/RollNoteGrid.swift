@@ -20,13 +20,19 @@ struct NoteGrid: View {
     /// a trim, a new Pencil note, a cut, a box) is taken back, and nothing else edits until every
     /// finger has lifted.
     let twoFingers: Bool
+    /// Scrolls the roll by (dx, dy) points (x right / y down): a drag-select at an edge
+    /// (UI/EdgeScroller.swift).
+    let edgeScroll: (Double, Double) -> Void
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
     private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(grab: UUID, originals: [UUID: MidiNote]),
-                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(origin: CGPoint), marquee(origin: CGPoint), stamp, paint, done }
+                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(beat: Double, row: Double), marquee(beat: Double), stamp, paint, done }
     @State private var drag: Drag = .none
-    @State private var lassoRect: CGRect? = nil
+    /// Where the finger is during a drag-select box or Marquee (grid points, past the edges too).
+    /// Its start is kept in song terms (beat, row), so the roll can scroll under the finger at an
+    /// edge and the box keeps growing.
+    @State private var selectFinger: CGPoint? = nil
     /// Stamp Chord: where the chord would go (root row, song beat on the snap), shown as outlines
     /// under the finger while it is down or under the pointer while it hovers; nil = nothing shown.
     @State private var stampAt: (root: Int, beat: Double)? = nil
@@ -54,6 +60,46 @@ struct NoteGrid: View {
     private func y(forPitch p: Int) -> CGFloat { CGFloat((scrollRows - Double(p)) * rowH) + rulerHeight }
     private func pitch(forY y: CGFloat) -> Int { RollGeometry.pitch(forY: Double(y - rulerHeight), scrollRows: scrollRows, rowHeight: rowH) }
     private func snap(_ b: Double) -> Double { (b / step).rounded(.down) * step }
+    /// Rows as a continuous position (pitch p's row top is p), for a box kept while the roll scrolls.
+    private func row(forY y: CGFloat) -> Double { scrollRows - Double(y - rulerHeight) / rowH }
+    private func y(forRow r: Double) -> CGFloat { CGFloat((scrollRows - r) * rowH) + rulerHeight }
+
+    /// The drag-select box on screen: from where it began (song terms, at the current scroll) to the finger.
+    private var lassoRect: CGRect? {
+        guard case let .lasso(b, r) = drag, let f = selectFinger else { return nil }
+        let o = CGPoint(x: x(forBeat: b), y: y(forRow: r))
+        return CGRect(x: min(o.x, f.x), y: min(o.y, f.y), width: abs(f.x - o.x), height: abs(f.y - o.y))
+    }
+
+    /// The Marquee from where it began to the finger: every note overlapping it is selected.
+    private func marqueeStep() {
+        guard case let .marquee(origin) = drag, let f = selectFinger else { return }
+        let at = beat(forX: f.x)
+        let m = MarqueeRange(tracks: [], start: max(0, snap(min(origin, at))), end: snap(max(origin, at)) + step)
+        session.rollMarquee = m
+        let hit = Set(region.notes.filter { n in
+            let s = region.startBeats + n.startBeats - region.offsetBeats
+            return s < m.end && s + n.lengthBeats > m.start
+        }.map(\.id))
+        // Only a real change publishes (the whole app watches the session).
+        if hit != session.selectedNoteIDs { session.selectedNoteIDs = hit }
+    }
+
+    /// A drag-select step: the finger at `p`. At an edge it is heading towards, the roll scrolls
+    /// that way (the Marquee only sideways: it spans every pitch).
+    private func followSelect(_ p: CGPoint) {
+        selectFinger = p
+        let heading: CGSize
+        switch drag {
+        case let .lasso(b, r): heading = CGSize(width: p.x - x(forBeat: b), height: p.y - y(forRow: r))
+        case let .marquee(b): heading = CGSize(width: p.x - x(forBeat: b), height: 0)
+        default: return
+        }
+        let scroll = edgeScroll
+        EdgeScroller.shared.follow(finger: p, heading: heading,
+                                   view: CGRect(x: 0, y: rulerHeight, width: size.width, height: max(0, size.height - rulerHeight)),
+                                   scroll: scroll)
+    }
 
     /// Stamp Chord: the root row and snapped song beat under a point, or nil outside the region.
     private func stampSpot(_ pt: CGPoint) -> (root: Int, beat: Double)? {
@@ -259,12 +305,14 @@ struct NoteGrid: View {
             }
         }
         .clipped().contentShape(Rectangle()).dawMenuClip()
+        // The roll scrolled under a Marquee held at an edge: it grows to the beat now under the finger.
+        .onChange(of: scrollBeats) { _ in marqueeStep() }
         .onChange(of: twoFingers) { on in
             if on { takeBack(); return }
             // Every finger is up. If the touch was cancelled rather than ended, its end never
             // arrives: clear the take-back here (after any end that is still on its way).
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                if takenBack, !twoFingers { takenBack = false; drag = .none; lassoRect = nil }
+                if takenBack, !twoFingers { takenBack = false; drag = .none; selectFinger = nil }
             }
         }
         // A drag cut short by the window closing never ends: no note is left hanging.
@@ -327,7 +375,8 @@ struct NoteGrid: View {
         takenBack = true
         stopAudition()
         drag = .done
-        lassoRect = nil
+        selectFinger = nil
+        EdgeScroller.shared.stop()
         stampAt = nil
         endPaint()
         copyIDs = [:]; lastMoved = [:]
@@ -382,7 +431,7 @@ struct NoteGrid: View {
                         drag = .paint
                         paintTo(g.startLocation)
                     } else if tool == .marquee {
-                        drag = .marquee(origin: g.startLocation)
+                        drag = .marquee(beat: beat(forX: g.startLocation.x))
                     } else if let n = note(at: g.startLocation) {
                         if tool == .scissors {
                             // Scissors: cut the note where it was touched (on the snap). On a
@@ -433,7 +482,7 @@ struct NoteGrid: View {
                         session.auditionAdded([(pitch: p, velocity: velocity)], trackID: track.id, seconds: 0.15)
                         drag = .resize(grab: n.id, originals: [n.id: n])
                     } else {
-                        drag = .lasso(origin: g.startLocation)
+                        drag = .lasso(beat: beat(forX: g.startLocation.x), row: row(forY: g.startLocation.y))
                     }
                 case let .move(_, originals):
                     // Nothing changes until the drag really moves (a tap stays a tap).
@@ -496,21 +545,11 @@ struct NoteGrid: View {
                             notes[i].lengthBeats = t.length
                         }
                     }
-                case let .lasso(origin):
-                    lassoRect = CGRect(x: min(origin.x, g.location.x), y: min(origin.y, g.location.y),
-                                       width: abs(g.translation.width), height: abs(g.translation.height))
-                case let .marquee(origin):
-                    let a = snap(beat(forX: min(origin.x, g.location.x)))
-                    let b = snap(beat(forX: max(origin.x, g.location.x))) + step
-                    let m = MarqueeRange(tracks: [], start: max(0, a), end: b)
-                    session.rollMarquee = m
-                    // Every note that overlaps the range is selected.
-                    let hit = Set(region.notes.filter { n in
-                        let s = region.startBeats + n.startBeats - region.offsetBeats
-                        return s < m.end && s + n.lengthBeats > m.start
-                    }.map(\.id))
-                    // Only a real change publishes (the whole app watches the session).
-                    if hit != session.selectedNoteIDs { session.selectedNoteIDs = hit }
+                case .lasso:
+                    followSelect(g.location)
+                case .marquee:
+                    followSelect(g.location)
+                    marqueeStep()
                 case .stamp:
                     stampAt = stampSpot(g.location)
                 case .paint:
@@ -521,11 +560,12 @@ struct NoteGrid: View {
             }
             .onEnded { g in
                 stopAudition()
+                EdgeScroller.shared.stop()
                 if takenBack || twoFingers {
                     // The touch became a two-finger scroll / zoom: no tap, no locate, no edit.
                     if !takenBack { takeBack() }
                     takenBack = false
-                    drag = .none; lassoRect = nil; stampAt = nil; copyIDs = [:]; lastMoved = [:]
+                    drag = .none; selectFinger = nil; stampAt = nil; copyIDs = [:]; lastMoved = [:]
                     return
                 }
                 // A scroll's drag (nothing was pressed, nothing started): no tap, no edit.
@@ -616,7 +656,7 @@ struct NoteGrid: View {
                     }
                 }
                 drag = .none
-                lassoRect = nil
+                selectFinger = nil
                 copyIDs = [:]; lastMoved = [:]
             }
     }

@@ -126,37 +126,26 @@ final class MixerEdgeScroll {
     var finger: CGPoint = .zero
     private weak var session: Session?
     private var onScroll: () -> Void = {}
-    private var link: CADisplayLink? = nil
-    private var lastTick: CFTimeInterval = 0
+    private let link = FrameLink()
 
     func start(session: Session, onScroll: @escaping () -> Void) {
         stop()
         self.session = session
         self.onScroll = onScroll
-        let l = CADisplayLink(target: LinkTarget(self), selector: #selector(LinkTarget.tick(_:)))
-        l.add(to: .main, forMode: .common)
-        link = l; lastTick = 0
+        link.start { [weak self] dt in self?.tick(dt) }
     }
 
     func stop() {
-        link?.invalidate(); link = nil
+        link.stop()
         onScroll = {}
     }
 
-    fileprivate func tick(_ l: CADisplayLink) {
-        let dt = lastTick == 0 ? 0 : min(0.05, l.timestamp - lastTick)
-        lastTick = l.timestamp
+    private func tick(_ dt: Double) {
         guard dt > 0, let host = session?.trackReorder.horizontalHost else { return }
         let f = host.frame()
         let v = ReorderAutoScroll.speed(finger: Double(finger.x), lo: Double(f.minX), hi: Double(f.maxX))
         guard v != 0, host.scrollBy(v * dt) != 0 else { return }
         onScroll()
-    }
-
-    private final class LinkTarget: NSObject {
-        weak var owner: MixerEdgeScroll?
-        init(_ owner: MixerEdgeScroll) { self.owner = owner }
-        @objc func tick(_ l: CADisplayLink) { if let owner { owner.tick(l) } else { l.invalidate() } }
     }
 }
 

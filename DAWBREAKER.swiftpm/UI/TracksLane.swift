@@ -28,7 +28,8 @@ struct TrackLaneView: View {
     /// region it touches, on any track); Pencil draws a new region as long as the drag; Paint
     /// paints a region on every snap step the finger passes;
     /// Marquee selects a time range (across the tracks the finger passes). The drag reads the
-    /// lanes' content space: x matches this lane's, y runs down across all the lanes.
+    /// lanes' content space: x matches this lane's, y runs down across all the lanes. The box
+    /// and the Marquee scroll the lanes when the finger reaches an edge (RubberBandDrag).
     private var emptyLaneDrag: some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
             .onChanged { g in
@@ -37,7 +38,7 @@ struct TrackLaneView: View {
                 let a = beat(at: g.startLocation.x), b = beat(at: g.location.x)
                 switch session.activeTool(.tracks) {
                 case .pointer:
-                    RubberBandDrag.changed(g, session: session, startBeat: startBeat, pointsPerBeat: pointsPerBeat)
+                    RubberBandDrag.changed(g, session: session, kind: .box, lane: track.id)
                 case .pencil:
                     let s = session.snapBeat(min(a, b)), e = max(session.snapBeat(max(a, b)), s + session.arrangementSnapBeats)
                     pencilPreview = (s, e)
@@ -50,9 +51,7 @@ struct TrackLaneView: View {
                     paintStroke?.paint(from: paintLastBeat, to: b)
                     paintLastBeat = b
                 case .marquee:
-                    session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id,
-                                                                  y: Double(g.location.y) - (session.laneLayout().first { $0.track.id == track.id }?.top ?? 0),
-                                                                  a: a, b: b)
+                    RubberBandDrag.changed(g, session: session, kind: .marquee, lane: track.id)
                 default: break
                 }
             }
@@ -70,18 +69,6 @@ struct TrackLaneView: View {
     static func regionPainter(track: Track, step: Double) -> PaintStroke.RegionPainter {
         PaintStroke.RegionPainter(step: max(Region.minimumLengthBeats, step),
                                   existing: track.regions.map { (start: $0.startBeats, end: $0.endBeats) })
-    }
-
-    /// A Marquee range from beat `a` to `b`, on the track the drag began on and every track the
-    /// finger has passed (rows by the lane height).
-    /// `y`: the finger, in points from the top of `trackID`'s lane (negative above it).
-    static func marquee(session: Session, from trackID: UUID, y: Double, a: Double, b: Double) -> MarqueeRange {
-        let tracks = session.project.arrangeTracks
-        let i0 = tracks.firstIndex { $0.id == trackID } ?? 0
-        let rows = session.laneRows(from: trackID, y: y)
-        let lo = max(0, min(i0, i0 + rows)), hi = min(tracks.count - 1, max(i0, i0 + rows))
-        let ids = lo <= hi ? tracks[lo...hi].map(\.id) : [trackID]
-        return MarqueeRange(tracks: ids, start: max(0, session.snapBeat(min(a, b))), end: session.snapBeat(max(a, b)))
     }
 
     /// The Marquee band on this lane: click to play just that section, double-click to split
@@ -229,29 +216,90 @@ struct StackLaneBand: View {
     }
 }
 
-/// Pointer drag-select on empty lane space (lanes and the space under the last track share it).
+/// Drag-select on the lanes: the Pointer's box on empty lane space (lanes and the space under
+/// the last track share it) and the Marquee (on empty space or started on a clip). Held in song
+/// terms (Session.laneSelect), so at an edge of the lanes they scroll that way, sideways and up
+/// / down, and the box or the Marquee keeps growing under a finger that holds still there
+/// (Model/EdgeScroll.swift, UI/EdgeScroller.swift).
 enum RubberBandDrag {
     static let space = "tracksLanesContent"
 
-    static func changed(_ g: DragGesture.Value, session: Session, startBeat: Double, pointsPerBeat: Double) {
+    /// A drag step on empty lane space (`g` in the lanes' content space). Two fingers, or a
+    /// trackpad / mouse scroll (nothing pressed), make it a scroll: no box, selection put back.
+    static func changed(_ g: DragGesture.Value, session: Session, kind: LaneSelect.Kind, lane: UUID?) {
         if session.rubberBandCancelled { return }
         if session.touchScrollActive || !PressDown.isDown {
-            // Two fingers, or a trackpad / mouse scroll (nothing pressed): a scroll, not a selection.
-            if let base = session.rubberBandBase { session.cancelRubberBand(restoring: base) }
+            cancel(session)
             session.rubberBandCancelled = true
             return
         }
-        if session.rubberBandBase == nil {
-            let current = session.selectedRegionIDs.isEmpty ? Set(session.selectedRegionID.map { [$0] } ?? []) : session.selectedRegionIDs
-            session.rubberBandBase = session.shiftHeld ? current : []
+        follow(session, kind: kind, lane: lane, start: g.startLocation, at: g.location)
+    }
+
+    /// The finger is at `at` (lanes' content space) in a drag-select that began at `start`.
+    static func follow(_ session: Session, kind: LaneSelect.Kind, lane: UUID?, start: CGPoint, at: CGPoint) {
+        let box = session.arrangeScroll
+        let finger = CGPoint(x: Double(at.x) - box.page.value.shiftX(beats: box.beats), y: Double(at.y) - box.y)
+        if var s = session.laneSelect, s.pressAt == PressDown.downAt {
+            s.finger = finger
+            session.laneSelect = s
+        } else {
+            if kind == .box {
+                let current = session.selectedRegionIDs.isEmpty ? Set(session.selectedRegionID.map { [$0] } ?? []) : session.selectedRegionIDs
+                session.rubberBandBase = session.shiftHeld ? current : []
+            }
+            session.laneSelect = LaneSelect(kind: kind, lane: lane,
+                                            startBeat: max(0, box.page.value.anchorBeat + Double(start.x) / box.pointsPerBeat),
+                                            startY: Double(start.y), finger: finger, pressAt: PressDown.downAt)
         }
-        let band = RubberBand(startBeat: max(0, startBeat + Double(g.startLocation.x) / pointsPerBeat),
-                              endBeat: max(0, startBeat + Double(g.location.x) / pointsPerBeat),
-                              startY: Double(g.startLocation.y), endY: Double(g.location.y))
-        session.updateRubberBand(band, keeping: session.rubberBandBase ?? [])
+        apply(session)
+        guard let s = session.laneSelect else { return }
+        EdgeScroller.shared.follow(finger: finger, heading: s.heading(beats: box.beats, y: box.y, pointsPerBeat: box.pointsPerBeat),
+                                   view: CGRect(x: 0, y: 0, width: box.lanesViewWidth, height: box.rowsViewHeight)) { dx, dy in
+            scroll(session, dx: dx, dy: dy)
+        }
+    }
+
+    /// The edge scroll's step: the lanes move (rows never past the last track, time never before
+    /// bar 1) and the selection grows to the song point now under the finger.
+    private static func scroll(_ session: Session, dx: Double, dy: Double) {
+        guard session.laneSelect != nil, !session.rubberBandCancelled else { EdgeScroller.shared.stop(); return }
+        if dx != 0 {
+            session.arrangeFollowPause.scrolled()          // Follow holds off while the lanes move
+            session.scrollBeats += dx / session.arrangeScroll.pointsPerBeat
+        }
+        if dy != 0 { session.scrollY = session.trackRows.clamped(session.scrollY + dy) }
+        apply(session)
+    }
+
+    /// Draws the box (and selects what it touches) or sets the Marquee, from where the drag
+    /// began to the song point under the finger.
+    private static func apply(_ session: Session) {
+        guard let s = session.laneSelect else { return }
+        let box = session.arrangeScroll
+        let end = s.end(beats: box.beats, y: box.y, pointsPerBeat: box.pointsPerBeat)
+        switch s.kind {
+        case .box:
+            session.updateRubberBand(RubberBand(startBeat: s.startBeat, endBeat: end.beat, startY: s.startY, endY: end.y),
+                                     keeping: session.rubberBandBase ?? [])
+        case .marquee:
+            guard let lane = s.lane else { return }
+            let top = session.laneLayout().first { $0.track.id == lane }?.top ?? 0
+            session.tracksMarquee = session.marqueeRange(from: lane, y: end.y - top, a: s.startBeat, b: end.beat)
+        }
+    }
+
+    /// Two fingers took over: no box, the selection as it was (a Marquee just goes).
+    private static func cancel(_ session: Session) {
+        EdgeScroller.shared.stop()
+        if let base = session.rubberBandBase { session.cancelRubberBand(restoring: base) }
+        if session.laneSelect?.kind == .marquee { session.tracksMarquee = nil }
+        session.laneSelect = nil
     }
 
     static func ended(_ session: Session) {
+        EdgeScroller.shared.stop()
+        session.laneSelect = nil
         session.endRubberBand()
         session.rubberBandBase = nil
         session.rubberBandCancelled = false

@@ -6,7 +6,8 @@ import CoreGraphics
 //
 //   Drag-select   with the Pointer, click-drag (mouse, trackpad) or one-finger drag (touch) on
 //                 empty lane space draws a box; every region it touches is selected, live, as
-//                 the box grows. Shift-drag adds to the regions already selected.
+//                 the box grows. Shift-drag adds to the regions already selected. Past an edge
+//                 of the lanes they scroll that way and the box keeps growing (Model/EdgeScroll.swift).
 //   Group edits   drag one region of the selection and they all move together (across tracks
 //                 too, when every one lands on a track of its kind); Shift-drag copies them all;
 //                 trim one edge and every selected region's same edge moves by as much.
@@ -78,6 +79,18 @@ extension Session {
         let j = i + laneRows(from: trackID, y: y)
         guard lanes.indices.contains(j) else { return nil }
         return lanes[j].top - lanes[i].top
+    }
+
+    /// A Marquee range from beat `a` to `b`, on the track the drag began on and every track the
+    /// finger has passed (rows by the lane height).
+    /// `y`: the finger, in points from the top of `trackID`'s lane (negative above it).
+    func marqueeRange(from trackID: UUID, y: Double, a: Double, b: Double) -> MarqueeRange {
+        let tracks = project.arrangeTracks
+        let i0 = tracks.firstIndex { $0.id == trackID } ?? 0
+        let rows = laneRows(from: trackID, y: y)
+        let lo = max(0, min(i0, i0 + rows)), hi = min(tracks.count - 1, max(i0, i0 + rows))
+        let ids = lo <= hi ? tracks[lo...hi].map(\.id) : [trackID]
+        return MarqueeRange(tracks: ids, start: max(0, snapBeat(min(a, b))), end: snapBeat(max(a, b)))
     }
 
     /// The regions a box touches: on a lane the box overlaps, and overlapping its time span.

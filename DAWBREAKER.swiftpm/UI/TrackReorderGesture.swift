@@ -76,8 +76,7 @@ final class TrackReorderBox: ObservableObject {
     private var scrolled: Double = 0
     private var finger: CGPoint = .zero
     private var scale: CGFloat = 1
-    private var link: CADisplayLink? = nil
-    private var lastTick: CFTimeInterval = 0
+    private let link = FrameLink()
     private var delta: Double { travel + scrolled }
     /// Shift (the copy key) is down: the drag will copy, not move (Model/CopyDrag.swift), so
     /// only the dragged row follows the finger and the others stay where they are.
@@ -98,10 +97,7 @@ final class TrackReorderBox: ObservableObject {
         copying = false
         motion.set(plan.offsets(0), moving: Set(plan.units[plan.movingIndex].ids), axis: axis)
         active = true
-        let l = CADisplayLink(target: LinkTarget(self), selector: #selector(LinkTarget.tick(_:)))
-        l.add(to: .main, forMode: .common)
-        link = l
-        lastTick = 0
+        link.start { [weak self] dt in self?.tick(dt) }
     }
 
     /// The finger moved: `travel` in content units, `finger` in window points.
@@ -112,10 +108,8 @@ final class TrackReorderBox: ObservableObject {
         motion.set(shown(plan.offsets(delta)), moving: motion.moving, axis: motion.axis)
     }
 
-    fileprivate func tick(_ l: CADisplayLink) {
+    private func tick(_ dt: Double) {
         guard let plan, let host = motion.axis == .vertical ? verticalHost : horizontalHost else { return }
-        let dt = lastTick == 0 ? 0 : min(0.05, l.timestamp - lastTick)
-        lastTick = l.timestamp
         let f = host.frame()
         let v = motion.axis == .vertical
             ? ReorderAutoScroll.speed(finger: Double(finger.y), lo: Double(f.minY), hi: Double(f.maxY))
@@ -136,17 +130,10 @@ final class TrackReorderBox: ObservableObject {
     }
 
     func cancel() {
-        link?.invalidate(); link = nil
+        link.stop()
         plan = nil; travel = 0; scrolled = 0; copying = false
         motion.set([:], moving: [], axis: motion.axis)
         if active { active = false }
-    }
-
-    /// CADisplayLink keeps its target strongly; this keeps the box out of that cycle.
-    private final class LinkTarget: NSObject {
-        weak var box: TrackReorderBox?
-        init(_ box: TrackReorderBox) { self.box = box }
-        @objc func tick(_ l: CADisplayLink) { if let box { box.tick(l) } else { l.invalidate() } }
     }
 }
 

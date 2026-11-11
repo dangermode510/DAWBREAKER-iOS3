@@ -25,7 +25,6 @@ struct TracksAreaView: View {
     /// The trackpad pinch's last scale, so each change applies only its own step.
     @State private var trackpadScale: CGFloat? = nil
     /// The lanes' width, for the zoom keys (they zoom around the playhead or the middle).
-    @State private var laneWidth: CGFloat = 0
     @State private var renameTarget: (region: UUID, track: UUID, name: String)? = nil
     @State private var renameText = ""
     @State private var showRename = false
@@ -352,7 +351,7 @@ struct TracksAreaView: View {
     /// (`ZoomKeyAnchor`), so the regions you are looking at stay where they are.
     private func zoom(by factor: Double) {
         let box = session.arrangeScroll
-        let w = Double(max(laneWidth, 1))
+        let w = max(box.lanesViewWidth, 1)
         let at = ZoomKeyAnchor.x(scroll: box.beats, pointsPerBeat: box.pointsPerBeat, width: w, playhead: clock.transport.positionBeats)
         box.set(ZoomLock.once(box.map, scale: factor, at: at, width: w))
     }
@@ -523,6 +522,8 @@ struct TracksAreaView: View {
         }
         if let id = session.selectedChannelID { out.insert(id) }
         out.formUnion(session.gesture.liftedLanes)
+        // The lane a drag-select began on holds its drag while the lanes scroll it off screen.
+        if let id = session.laneSelect?.lane { out.insert(id) }
         return out
     }
 
@@ -673,7 +674,7 @@ struct TracksAreaView: View {
                             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
                                 .onChanged { g in
                                     guard session.activeTool(.tracks) == .pointer else { return }
-                                    RubberBandDrag.changed(g, session: session, startBeat: anchor, pointsPerBeat: ppb)
+                                    RubberBandDrag.changed(g, session: session, kind: .box, lane: nil)
                                 }
                                 .onEnded { _ in RubberBandDrag.ended(session) })
                             .simultaneousGesture(TapGesture().onEnded {
@@ -746,8 +747,8 @@ struct TracksAreaView: View {
         .contentShape(Rectangle())
         // The playhead's drag reads this space (x from the lanes' left edge).
         .coordinateSpace(name: PlayheadView.space)
-        .onAppear { laneWidth = size.width }
-        .onChange(of: size.width) { w in laneWidth = w }
+        .onAppear { session.arrangeScroll.lanesViewWidth = Double(size.width) }
+        .onChange(of: size.width) { w in session.arrangeScroll.lanesViewWidth = Double(w) }
         // Trackpad / touchpad pinch: spread to zoom in, pinch to zoom out, around the pointer
         // (Shift: track height too). Touch-screen pinches stay with TracksGestures, which reads the
         // finger angle; this one skips while a touch pinch is running so they never double up.

@@ -13,6 +13,48 @@ import CoreGraphics
 
 enum TimelineSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
+        // R EDGE SCROLL: a drag-select at an edge of the Tracks area or the piano roll scrolls
+        // that way (Model/EdgeScroll.swift), faster the further past, only towards the edge
+        // the drag is heading for, and never in the middle of the view.
+        do {
+            let view = CGRect(x: 0, y: 0, width: 1000, height: 600)
+            let mid = EdgeScroll.step(finger: CGPoint(x: 500, y: 300), heading: CGSize(width: 50, height: 50), view: view, dt: 1)
+            check(mid == .zero, "R EDGE SCROLL: a finger in the middle of the view must not scroll it")
+            let right = EdgeScroll.step(finger: CGPoint(x: 995, y: 300), heading: CGSize(width: 300, height: 0), view: view, dt: 1)
+            let farRight = EdgeScroll.step(finger: CGPoint(x: 1150, y: 300), heading: CGSize(width: 450, height: 0), view: view, dt: 1)
+            check(right.width > 0 && right.height == 0 && farRight.width > right.width,
+                  "R EDGE SCROLL: at the right edge it scrolls right, faster further past the edge")
+            let left = EdgeScroll.step(finger: CGPoint(x: -40, y: 300), heading: CGSize(width: -200, height: 0), view: view, dt: 1)
+            let up = EdgeScroll.step(finger: CGPoint(x: 500, y: 3), heading: CGSize(width: 0, height: -120), view: view, dt: 1)
+            let down = EdgeScroll.step(finger: CGPoint(x: 500, y: 640), heading: CGSize(width: 0, height: 120), view: view, dt: 1)
+            check(left.width < 0 && up.height < 0 && down.height > 0,
+                  "R EDGE SCROLL: left, up and down edges scroll that way")
+            let corner = EdgeScroll.step(finger: CGPoint(x: 1010, y: 610), heading: CGSize(width: 80, height: 80), view: view, dt: 1)
+            check(corner.width > 0 && corner.height > 0, "R EDGE SCROLL: a corner scrolls both ways at once")
+            let away = EdgeScroll.step(finger: CGPoint(x: 990, y: 300), heading: CGSize(width: -60, height: 0), view: view, dt: 1)
+            check(away == .zero, "R EDGE SCROLL: a box started at an edge and dragged away from it must not scroll that edge")
+            let cap = EdgeScroll.speed(5000, heading: 1, lo: 0, hi: 1000)
+            check(cap == EdgeScroll.fastest && EdgeScroll.speed(1000 - EdgeScroll.zone + 0.01, heading: 1, lo: 0, hi: 1000) < 2 * EdgeScroll.slowest,
+                  "R EDGE SCROLL: speed starts slow at the zone and tops out at the fastest")
+            check(EdgeScroll.speed(5, heading: -1, lo: 0, hi: 0) == 0, "R EDGE SCROLL: an unlaid view never scrolls")
+            let half = EdgeScroll.step(finger: CGPoint(x: 1100, y: 0), heading: CGSize(width: 1, height: 0), view: view, dt: 0.5)
+            let whole = EdgeScroll.step(finger: CGPoint(x: 1100, y: 0), heading: CGSize(width: 1, height: 0), view: view, dt: 1)
+            check(abs(Double(whole.width) - 2 * Double(half.width)) < 1e-9, "R EDGE SCROLL: distance is speed × frame time")
+        }
+        // R LANE SELECT: the Tracks area's drag-select keeps its start in song terms, so the box
+        // grows to the song point under a still finger while the lanes scroll.
+        do {
+            var s = LaneSelect(kind: .box, lane: nil, startBeat: 8, startY: 100, finger: CGPoint(x: 960, y: 400), pressAt: 1)
+            let before = s.end(beats: 4, y: 0, pointsPerBeat: 24)
+            let after = s.end(beats: 12, y: 200, pointsPerBeat: 24)
+            check(before.beat == 44 && before.y == 400 && after.beat == 52 && after.y == 600,
+                  "R LANE SELECT: the box's end follows the scroll under a finger that holds still")
+            check(s.heading(beats: 4, y: 0, pointsPerBeat: 24) == CGSize(width: 864, height: 300)
+                  && s.heading(beats: 40, y: 0, pointsPerBeat: 24).width > 0,
+                  "R LANE SELECT: the drag keeps heading the way it went while the lanes scroll on")
+            s.finger = CGPoint(x: -30, y: 10)
+            check(s.end(beats: 0, y: 0, pointsPerBeat: 24).beat == 0, "R LANE SELECT: never before bar 1")
+        }
         // R PINCH LIFT: a finger pinch ended by lifting one finger, then the other. The pinch
         // recognizer then reports one touch, and finally none: that last report must still end
         // the touch, or the trackpad pinch (which stands aside while fingers are down) stays off.

@@ -78,7 +78,12 @@ struct PianoRollView: View {
                             .padding(.top, rulerHeight)
                         NoteGrid(track: track, region: region, scrollBeats: scrollBeats, scrollRows: scrollRows, velocity: velocity,
                                  snapStep: snapStep, lineStep: lineStep, rulerHeight: rulerHeight,
-                                 size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height), twoFingers: twoFingers)
+                                 size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height), twoFingers: twoFingers,
+                                 // A drag-select at an edge moves the view the other way from a hand scroll.
+                                 edgeScroll: { dx, dy in
+                                     if dx != 0 { session.rollFollowPause.scrolled() }   // Follow holds off while it moves
+                                     pan(dx: -dx, dy: -dy, geo)
+                                 })
                             // Vertical scroll bar: the whole MIDI range, lowest note to highest.
                             .overlay(alignment: .trailing) {
                                 RollScrollBar(scrollRows: $scrollRows, visibleRows: visibleRows(geo))
@@ -105,12 +110,7 @@ struct PianoRollView: View {
                     // them stay under them; the grid and Line / Cell snap follow the zoom.
                     .overlay(RollGestures(onPinch: { scale, horizontal, anchor in
                         zoom(scale, horizontal: horizontal, at: anchor, geo)
-                    }, onPan: { dx, dy in
-                        ScrollMotion.moved(.pianoRoll)
-                        if abs(dx) > 2, clock.transport.playing { session.rollFollowPause.scrolled() }   // scrolling pauses Follow for a moment
-                        scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
-                        scrollRows = RollGeometry.clampedScrollRows(scrollRows + Double(dy) / session.editorRowHeight,
-                                                                    visibleRows: visibleRows(geo))
+                    }, onPan: { dx, dy in pan(dx: Double(dx), dy: Double(dy), geo)
                     }, onTouchHold: { p in session.showTouchToolBubble(.pianoRoll, at: p) },
                        onTwoFingers: { on in twoFingers = on }, pinchOwner: pinchOwner,
                        onOptionScroll: { session.optionScrolled() }))
@@ -303,6 +303,15 @@ struct PianoRollView: View {
     }
 
     /// How many note rows the grid shows.
+    /// Moves the view the way a hand scroll of (dx, dy) points does (content follows the fingers),
+    /// never before bar 1 nor past the lowest / highest note.
+    private func pan(dx: Double, dy: Double, _ geo: GeometryProxy) {
+        ScrollMotion.moved(.pianoRoll)
+        if abs(dx) > 2, clock.transport.playing { session.rollFollowPause.scrolled() }   // scrolling pauses Follow for a moment
+        scrollBeats = max(0, scrollBeats - dx / session.editorPointsPerBeat)
+        scrollRows = RollGeometry.clampedScrollRows(scrollRows + dy / session.editorRowHeight, visibleRows: visibleRows(geo))
+    }
+
     private func visibleRows(_ geo: GeometryProxy) -> Double { max(1, Double(geo.size.height - rulerHeight) / session.editorRowHeight) }
 
     // MARK: Header

@@ -134,6 +134,9 @@ final class ArrangeScroll: ObservableObject {
     /// The height of the part of the Tracks area that shows rows (under the ruler), set by the
     /// Tracks area when it is laid out. Not published.
     var rowsViewHeight: Double = 0
+    /// The width of the lanes' visible part (right of the track headers), set by the Tracks area
+    /// when it is laid out: the zoom keys' anchor and the drag-select's edges. Not published.
+    var lanesViewWidth: Double = 0
     /// The whole Tracks area's height (function buttons, ruler and rows), set with
     /// `rowsViewHeight`; it decides how the focused track is kept in view (TracksAreaFit). Not
     /// published.
