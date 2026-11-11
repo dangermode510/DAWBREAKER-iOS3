@@ -77,6 +77,8 @@ enum GetStartedSelfTest {
         check(steps.allSatisfy { $0.panels.map { $0.allowed == $0 } ?? true }, "R GET STARTED: no step asks for the Library and the Inspector at once")
         check(steps.first { $0.id == "editors.open" }?.panels == .editor && steps.first { $0.id == "mixer.open" }?.panels == .mixer,
               "R GET STARTED: the Editors and Mixer steps open their windows")
+        check(steps.first { $0.id == "tracks.add" }?.panels == .closed && steps.first { $0.id == "tracks.headers" }?.panels == .closed,
+              "R GET STARTED: the Tracks steps close every window so the tracks show (an empty set, not nil)")
 
         // The ring.
         let space = CGSize(width: 1000, height: 700)

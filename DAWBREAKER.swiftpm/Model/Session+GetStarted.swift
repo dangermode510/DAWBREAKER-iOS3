@@ -117,7 +117,7 @@ extension Session {
 
     /// Which windows are open now, in the tour's terms.
     var getStartedPanels: TourPanels {
-        var p = TourPanels.none
+        var p = TourPanels.closed
         if browserOpen { p.insert(.library) }
         if inspectorOpen { p.insert(.inspector) }
         if faderDockOpen { p.insert(.fader) }

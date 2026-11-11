@@ -58,7 +58,8 @@ struct TourPanels: OptionSet, Hashable, Codable {
     static let plugins = TourPanels(rawValue: 1 << 4)
     static let mixer = TourPanels(rawValue: 1 << 5)
     static let playSurface = TourPanels(rawValue: 1 << 6)
-    static let none: TourPanels = []
+    /// Every window closed (not `.none`, which an optional `panels` would read as nil).
+    static let closed: TourPanels = []
 
     /// Library and Inspector share one place on the left: asking for both shows the Library.
     var allowed: TourPanels { contains(.library) ? subtracting(.inspector) : self }

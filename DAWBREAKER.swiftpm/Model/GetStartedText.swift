@@ -54,10 +54,10 @@ enum GetStartedText {
     private static let welcome: [TourStep] = [
         S(id: "welcome.hello", chapter: .welcome, title: "Welcome to DAWBREAKER",
           text: "This walkthrough shows you around: the screen, how to record, edit and mix, and every stock instrument and effect. It takes a few minutes; you can stop at any time and pick it up again from Settings › General › Get Started or the project menu (tap the project name).",
-          panels: .none),
+          panels: .closed),
         S(id: "welcome.how", chapter: .welcome, title: "How this guide works",
           text: "Next and Back step through. The part of the screen each step talks about gets a ring, and the windows it needs open by themselves. Try it does the thing for you (it can be undone with ⌘Z). Use the chapter menu at the top left of this card to jump ahead. When you finish or tap End, your windows go back the way they were.",
-          panels: .none)
+          panels: .closed)
     ]
 
     // MARK: The screen
@@ -65,31 +65,31 @@ enum GetStartedText {
     private static let screen: [TourStep] = [
         S(id: "screen.layout", chapter: .screen, title: "The workspace",
           text: "The control bar runs along the top, the Tracks area fills the middle, and the bottom bar opens everything else. Windows stack under the Tracks area like Logic Pro: Editors, Plug-ins and the Mixer, each with its own drag bar. The Library, Inspector and Fader slide in from the left.",
-          spot: .tracksArea, panels: .none),
+          spot: .tracksArea, panels: .closed),
         S(id: "screen.projects", chapter: .screen, title: "Project name and All Projects",
           text: "Tap ‹ or the name to save and go to the Projects page. Hold the name for the project menu: Save, New Project, All Projects, Export Mix, Immersive, Undo and Redo.",
-          spot: .projects, panels: .none, keys: "⌘N · ⌘O"),
+          spot: .projects, panels: .closed, keys: "⌘N · ⌘O"),
         S(id: "screen.undo", chapter: .screen, title: "Undo and Redo",
           text: "Every edit can be undone, including plug-in knob moves and preset loads. The keys grey out when there is nothing to undo or redo.",
-          spot: .undo, panels: .none, keys: "⌘Z · Shift-⌘Z"),
+          spot: .undo, panels: .closed, keys: "⌘Z · Shift-⌘Z"),
         S(id: "screen.transport", chapter: .screen, title: "Transport",
           text: "Back a bar, go to the beginning, stop, play, record, Capture, forward a bar and Cycle. Space plays and stops from anywhere; Return goes to the beginning; , and . move a bar (with Shift, eight bars).",
-          spot: .transport, panels: .none, keys: "Space · Return · , ."),
+          spot: .transport, panels: .closed, keys: "Space · Return · , ."),
         S(id: "screen.display", chapter: .screen, title: "The display",
           text: "Bars and beats, the song time, the tempo, the time signature and the key. Drag the tempo left or right to change it, or tap it for Tap Tempo. Tap the key to pick the project's key and scale; Scale Lock and Snap to Scale follow it. While you move any control the display shows its value.",
-          spot: .display, panels: .none),
+          spot: .display, panels: .closed),
         S(id: "screen.metronome", chapter: .screen, title: "Metronome and count-in",
           text: "Tap for the click; hold for the count-in length and the metronome options. A small lamp shows the count-in is on.",
-          spot: .metronome, panels: .none, keys: "K · Shift-K"),
+          spot: .metronome, panels: .closed, keys: "K · Shift-K"),
         S(id: "screen.typing", chapter: .screen, title: "Musical typing",
           text: "With a hardware keyboard, musical typing turns the letter keys into a piano for the selected track. While it is on, plain letters play notes instead of running shortcuts.",
-          spot: .typing, panels: .none, keys: "⌘T"),
+          spot: .typing, panels: .closed, keys: "⌘T"),
         S(id: "screen.settings", chapter: .screen, title: "Settings",
           text: "App Settings (audio devices, latency, MIDI, appearance, the keyboard shortcut list and the self-test) and Project Settings (tempo, metronome, recording) are here. Appearance picks the Classic or Alternate look and its colours.",
-          spot: .settings, panels: .none, keys: "⌘,"),
+          spot: .settings, panels: .closed, keys: "⌘,"),
         S(id: "screen.bottombar", chapter: .screen, title: "The bottom bar",
           text: "Left: Library, Inspector and Fader. Middle: Editors, Plug-ins and Mixer. Right: Play Surfaces. Each key opens or closes its window and stays lit while it is open. Every one has a key on the keyboard too.",
-          spot: .editorsKey, panels: .none, keys: "Y · I · V · E · B · X · P")
+          spot: .editorsKey, panels: .closed, keys: "Y · I · V · E · B · X · P")
     ]
 
     // MARK: Tracks
@@ -97,34 +97,34 @@ enum GetStartedText {
     private static let tracks: [TourStep] = [
         S(id: "tracks.add", chapter: .tracks, title: "Add a track",
           text: "+ adds an Audio Track (for microphones and audio files), a Software Instrument (a MIDI track that plays an instrument), a Step Sequencer (a drum machine with a lane per sound) or an Aux (a return for sends). New tracks appear at the bottom, selected.",
-          spot: .addTrack, panels: .none, tryIt: .newInstrumentTrack),
+          spot: .addTrack, panels: .closed, tryIt: .newInstrumentTrack),
         S(id: "tracks.headers", chapter: .tracks, title: "Track headers",
           text: "Tap a header to select the track. The green light turns a track off completely (no CPU), then Mute, Solo, Record Enable, Input Monitoring and Freeze. Touch and hold, then drag to move a track; pinch to change the height of every track. Two fingers up or down over the headers move the focus a track at a time.",
-          spot: .trackHeaders, panels: .none, keys: "M · S · ↑ ↓"),
+          spot: .trackHeaders, panels: .closed, keys: "M · S · ↑ ↓"),
         S(id: "tracks.menu", chapter: .tracks, title: "The track menu",
           text: "Hold a header for its menu: rename, colour, duplicate, delete, Turn Track Off, Freeze, Save Patch, and Create Folder Stack or Summing Stack from the selected tracks. A Folder Stack groups tracks; a Summing Stack also mixes them into one channel that can take effects and sends.",
-          spot: .trackHeaders, panels: .none),
+          spot: .trackHeaders, panels: .closed),
         S(id: "tracks.functions", chapter: .tracks, title: "Function buttons",
           text: "The row over the tracks: header size, regions or automation view, Select (taps add tracks and regions to the selection), then the tools: Pointer, Pencil, Paint, Trim, Loop, Scissors and Stretch. Then the file menu, Snap, Snap to Scale and Follow Playhead.",
-          spot: .functionButtons, panels: .none),
+          spot: .functionButtons, panels: .closed),
         S(id: "tracks.pie", chapter: .tracks, title: "The tool pie",
           text: "Hold ⌥ (Option) and the tool pie opens at the pointer; let go over a tool and it becomes the ⌘ tool, used while ⌘ is held. Without a keyboard, touch and hold with two fingers to open it and pick the main tool.",
-          spot: .functionButtons, panels: .none, keys: "⌥"),
+          spot: .functionButtons, panels: .closed, keys: "⌥"),
         S(id: "tracks.regions", chapter: .tracks, title: "Regions",
           text: "Drag a region to move it, drag its edges to trim, Shift-drag to copy (Shift let go first moves it instead). Loop repeats it, Scissors splits it, Stretch fits it to a new length. Hold a region for its menu: rename, take folders, quantize, Bounce in Place and more.",
-          spot: .tracksArea, panels: .none, keys: "⌘X · ⌘C · ⌘V · Delete"),
+          spot: .tracksArea, panels: .closed, keys: "⌘X · ⌘C · ⌘V · Delete"),
         S(id: "tracks.ruler", chapter: .tracks, title: "Ruler, Cycle and Label Punch",
           text: "Drag the ruler to move the playhead. Tap the cycle row to turn Cycle on; drag its ends to set the loop, drag the middle to move it. Label Punch (Shift-C, or hold the Cycle key) adds a red row under the bar numbers: recording only happens between its ends.",
-          spot: .ruler, panels: .none, keys: "C · Shift-C"),
+          spot: .ruler, panels: .closed, keys: "C · Shift-C"),
         S(id: "tracks.zoom", chapter: .tracks, title: "Zoom and scroll",
           text: "Pinch sideways over the lanes to zoom in time; two fingers (or a trackpad) scroll. The snap follows the zoom when it is set to Line. Shift-V hides every window to show only the arrangement; press it again to bring them back.",
-          spot: .tracksArea, panels: .none, keys: "Shift-V"),
+          spot: .tracksArea, panels: .closed, keys: "Shift-V"),
         S(id: "tracks.automation", chapter: .tracks, title: "Automation",
           text: "The automation key shows a lane under each track. Pick a parameter (volume, pan, sends or any plug-in knob), then draw points with the Pencil, or set the track to LATCH, play and move the control. READ plays the lane back.",
-          spot: .functionButtons, panels: .none),
+          spot: .functionButtons, panels: .closed),
         S(id: "tracks.freeze", chapter: .tracks, title: "Freeze",
           text: "❄ in a header renders the track to audio so its plug-ins stop using CPU; tap again to unfreeze and edit it. With several tracks selected, ❄ freezes them all.",
-          spot: .trackHeaders, panels: .none)
+          spot: .trackHeaders, panels: .closed)
     ]
 
     // MARK: Recording
@@ -132,16 +132,16 @@ enum GetStartedText {
     private static let recording: [TourStep] = [
         S(id: "recording.arm", chapter: .recording, title: "Arm and record",
           text: "Turn on Record Enable (R) in a track's header, then press Record. Audio tracks record the input; MIDI tracks record a keyboard, Play Surfaces or musical typing. The count-in, if on, plays first.",
-          spot: .record, panels: .none, keys: "R"),
+          spot: .record, panels: .closed, keys: "R"),
         S(id: "recording.monitor", chapter: .recording, title: "Hearing yourself",
           text: "Input Monitoring (I in the header) lets you hear the input through the track's effects. Low Latency Mode keeps the delay short while you monitor by bypassing slow plug-ins. If a microphone howls, monitoring mutes and asks before turning back on.",
-          spot: .trackHeaders, panels: .none),
+          spot: .trackHeaders, panels: .closed),
         S(id: "recording.cycle", chapter: .recording, title: "Recording in a cycle",
           text: "With Cycle on, every pass is its own take. Audio passes and MIDI passes are packed into a take folder: hold the region to pick a take, step through them, delete one or flatten the folder.",
-          spot: .cycle, panels: .none, keys: "C"),
+          spot: .cycle, panels: .closed, keys: "C"),
         S(id: "recording.capture", chapter: .recording, title: "Capture",
           text: "Played something great without recording? Capture keeps what you just played, MIDI and audio, and turns it into a region. It lights up when there is something to capture.",
-          spot: .capture, panels: .none, keys: "Shift-R"),
+          spot: .capture, panels: .closed, keys: "Shift-R"),
         S(id: "recording.playsurface", chapter: .recording, title: "Play Surfaces",
           text: "An on-screen keyboard for the selected MIDI track. Its Scale Lock row keeps every note in the project's key: Map to Whites puts the scale on the white keys, Reject Out mutes notes outside it. A MIDI keyboard plugged in works the same way.",
           spot: .playSurfaceWindow, panels: .playSurface, keys: "P")
@@ -164,10 +164,10 @@ enum GetStartedText {
           spot: .editorWindow, panels: .editor),
         S(id: "editors.sequencer", chapter: .editors, title: "Step Sequencer",
           text: "+ › Step Sequencer makes a drum machine: one lane per sound, each lane its own track inside a stack. Tap pads to light steps, drag along a lane to paint, pull down on a pad for 2 to 8 repeats. The window opens on 2 bars; stretch it wider for all 4. Drop a sound from the Library on a lane's track header (or the lane) to swap it, keeping the pattern. ROLL opens a lane in the Piano Roll.",
-          spot: .tracksArea, panels: .none, tryIt: .newStepSequencer),
+          spot: .tracksArea, panels: .closed, tryIt: .newStepSequencer),
         S(id: "editors.sequencer2", chapter: .editors, title: "Patterns, swing and velocity",
           text: "STEPS sets 16, 32 or 64 steps. PATTERN fills the lanes with a beat for the kit, SWING plays the off-beat sixteenths late, HUMANIZE adds small changes to timing and velocity, QUANTIZE puts them back on the grid. The velocity lane under the pads shows the picked lane's velocities: drag to draw them, RANDOMIZE gives every lit step a new one. E on the sequencer's main track opens and closes its window.",
-          spot: .tracksArea, panels: .none, keys: "E")
+          spot: .tracksArea, panels: .closed, keys: "E")
     ]
 
     // MARK: Plug-ins and Library
@@ -244,10 +244,10 @@ enum GetStartedText {
           spot: .editorWindow, panels: [.editor, .mixer], keys: "Shift-← →"),
         S(id: "windows.learn", chapter: .windows, title: "MIDI controllers",
           text: "⌘L starts Learn MIDI: move a control on screen, then a knob or fader on your controller, and they are linked. ⌘L again ends it. Settings › MIDI lists the connected keyboards and controllers.",
-          spot: .settings, panels: .none, keys: "⌘L"),
+          spot: .settings, panels: .closed, keys: "⌘L"),
         S(id: "windows.shortcuts", chapter: .windows, title: "Every shortcut",
           text: "Settings › General › Keyboard Shortcuts lists every key command, grouped by what it does.",
-          spot: .settings, panels: .none, keys: "⌘,")
+          spot: .settings, panels: .closed, keys: "⌘,")
     ]
 
     // MARK: Projects and export
@@ -255,13 +255,13 @@ enum GetStartedText {
     private static let finish: [TourStep] = [
         S(id: "finish.projects", chapter: .finish, title: "Projects",
           text: "The Projects page shows every song as a tape. Open, dub, rename, duplicate or delete a tape, or start a NEW TAPE. Projects save as you work; Shift-⌘S saves now.",
-          spot: .projects, panels: .none, keys: "Shift-⌘S"),
+          spot: .projects, panels: .closed, keys: "Shift-⌘S"),
         S(id: "finish.export", chapter: .finish, title: "Export Mix",
           text: "Project menu › Export Mix renders the song to WAV, MP3 and other formats, then opens the share sheet. Immersive mixes have their own panner and export from the same menu.",
-          spot: .projects, panels: .none),
+          spot: .projects, panels: .closed),
         S(id: "finish.done", chapter: .finish, title: "You're ready",
           text: "That's the tour. Bring it back any time from Settings › General › Get Started or the project menu, and check Settings › General › This Build for what is new in each version. Now make something.",
-          spot: .settings, panels: .none)
+          spot: .settings, panels: .closed)
     ]
 
     // MARK: Stock plug-ins (typeID → how to use it)
