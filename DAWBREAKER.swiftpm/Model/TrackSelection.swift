@@ -149,8 +149,9 @@ extension Session {
         guard !all.isEmpty else { return }
         var newID: [UUID: UUID] = [:]
         var copies: [Track] = []
+        let live = projectWithLiveStates()      // the copies sound like the originals do now
         for id in all {
-            guard let t = project.tracks.first(where: { $0.id == id }) else { continue }
+            guard let t = live.tracks.first(where: { $0.id == id }) else { continue }
             var c = Session.duplicated(t, withContent: withContent)
             newID[id] = c.id
             if let p = t.stackParentID, let np = newID[p] { c.stackParentID = np }

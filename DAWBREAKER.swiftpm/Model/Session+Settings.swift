@@ -18,7 +18,6 @@ extension Session {
         guard s != project.settings else { return }
         project.settings = s
         settingsVersion += 1
-        store.scheduleAutosave(project)
         applySettingsToEngine()
         // Pre Fader frozen tracks keep their plug-ins unloaded either way (nothing of them plays).
         if !s.onlyLoadNeededPlugins, engine.deferredPluginTracks != frozenUnloadedTracks(project) {
@@ -36,7 +35,6 @@ extension Session {
         change(&a)
         guard a != t.articulation else { return }
         project.update(trackID) { $0.articulation = a }
-        store.scheduleAutosave(project)
         engine.apply(project)
         structureVersion += 1
         settingsVersion += 1
@@ -114,7 +112,6 @@ extension Session {
         project.tempo = t
         engine.apply(project)
         structureVersion += 1
-        store.scheduleAutosave(project)
     }
 
     /// Only load plug-ins needed for project playback: on open, tracks with nothing to play
@@ -173,7 +170,11 @@ extension Session {
         engine.midiInput.onArticulationKey = { [weak self] note in self?.pickArticulation(note) }
         backgroundWatch = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
                                                                  object: nil, queue: .main) { [weak self] _ in
-            guard let self, !AppSettings.shared.runInBackground, !self.takeInProgress else { return }
+            guard let self else { return }
+            // Leaving the screen may be the last thing the app does: the song and every plug-in
+            // state go to disk first (Model/Session+Files.swift).
+            self.appLeaving()
+            guard !AppSettings.shared.runInBackground, !self.takeInProgress else { return }
             self.engine.suspendForBackground()
         }
         foregroundWatch = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,

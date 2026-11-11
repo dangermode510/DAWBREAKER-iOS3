@@ -259,7 +259,7 @@ extension Session {
     }
 
     func saveChain(channelID: UUID, name: String) {
-        guard let t = project.track(channelID) else { return }
+        guard let t = projectWithLiveStates().track(channelID) else { return }
         let preset = ChainPreset(name: name, rack: t.rack)
         do {
             try store.saveChain(preset)

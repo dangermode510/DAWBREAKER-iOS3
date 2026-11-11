@@ -365,7 +365,7 @@ extension Session {
             default: break
             }
         }
-        if changed { structureVersion += 1; engine.apply(project); store.scheduleAutosave(project) }
+        if changed { structureVersion += 1; engine.apply(project) }
     }
 
     private func closeOpenRecordNotes(atBeat: Double?) {
@@ -377,7 +377,7 @@ extension Session {
             writeRecordedNote(trackID: id, pitch: pitch, start: open.0, end: end, velocity: open.1)
         }
         openRecordNotes.removeAll()
-        structureVersion += 1; engine.apply(project); store.scheduleAutosave(project)
+        structureVersion += 1; engine.apply(project)
     }
 
     private func writeRecordedNote(trackID: UUID, pitch: Int, start: Double, end: Double, velocity: Int) {

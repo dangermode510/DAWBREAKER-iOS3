@@ -16,41 +16,175 @@ extension Session {
 
     /// Saves the project on screen (if it has anything in it) and loads `url` onto the deck.
     func load(projectAt url: URL) {
-        if !project.tracks.isEmpty { save() }
         stop()
         open(url)
-        engine.post(.returnToStart)
+    }
+
+    /// The song with everything it is set to right now: every plug-in's live state (AUv3
+    /// fullState, stock faces, plug-ins out of the graph) and where it was left.
+    func songToWrite() -> Project {
+        var p = project
+        engine.collectPluginStates(into: &p)
+        p.view = currentProjectView()
+        return p
     }
 
     func save() {
-        engine.collectPluginStates(into: &project)
+        let p = songToWrite()
         do {
-            try store.save(project)
+            try store.save(p)
+            project = p
+            lastWritten = p
+            autosave.wrote()
             lastSaveError = nil
         } catch {
             lastSaveError = error.localizedDescription
         }
     }
 
+    /// Before another song takes the deck (open, new, the Projects page), the one on it is saved
+    /// when it holds anything or already has a file, so leaving it never loses a setting.
+    func saveBeforeLeaving() {
+        guard !project.tracks.isEmpty || FileManager.default.fileExists(atPath: store.url(for: project).path) else { return }
+        save()
+    }
+
+    /// Opens a saved song (the one on the deck is saved first), or its newer autosave.
     func open(_ url: URL) {
+        saveBeforeLeaving()
         do {
-            startSong(try store.load(url))
+            startSong(try store.loadLatest(url))
         } catch {
             lastSaveError = error.localizedDescription
         }
     }
 
-    func newProject() { startSong(Project.new()) }
+    /// A new empty song (the one on the deck is saved first).
+    func newProject() {
+        saveBeforeLeaving()
+        startSong(Project.new())
+    }
 
     /// `p` becomes the song on the deck (opened, recovered or new): no undo history, its own
-    /// track windows where they were left, the first track focused.
+    /// track windows where they were left, and the view it was left in (else the first track
+    /// focused, the playhead at the start).
     private func startSong(_ p: Project) {
         history.clear()
         selectedNoteIDs = []
         deferPlugins(for: p)
         commit(p)
+        engine.forgetHeldPluginStates()
+        lastWritten = p
         takeTrackWindows(of: p)
-        select(p.tracks.first?.id)
+        restoreProjectView(p.view?.pruned(to: p))
+    }
+
+    // MARK: Where the song was left (Model/ProjectRecall.swift)
+
+    func currentProjectView() -> ProjectViewState {
+        var v = ProjectViewState()
+        v.tracksPointsPerBeat = arrangeScroll.pointsPerBeat
+        v.tracksScrollBeats = arrangeScroll.beats
+        v.tracksScrollY = arrangeScroll.y
+        v.playheadBeats = playheadBeats
+        v.focusedTrackID = selectedChannelID
+        v.automationView = automationView
+        v.automationLanes = automationTarget
+        v.metronomeOn = metronomeOn
+        v.arrangeSnap = arrangeSnap
+        v.editorSnap = editorSnap
+        v.editorPointsPerBeat = editorPointsPerBeat
+        v.editorRowHeight = editorRowHeight
+        v.followArrange = followArrange
+        v.followRoll = followRoll
+        v.ghostNotesOn = ghostNotesOn
+        v.showMasterTrack = showMasterTrack
+        v.noteVelocity = noteVelocity
+        v.editorOpen = editorOpen
+        v.mixerOpen = mixerPaneOpen
+        v.pluginAreaOpen = pluginAreaOpen
+        v.inspectorOpen = inspectorOpen
+        v.browserOpen = browserOpen
+        v.editorHeight = editorHeight
+        v.mixerHeight = mixerHeight
+        v.pluginHeight = pluginHeight
+        return v
+    }
+
+    /// Puts the song's view back; nil (a new song, or one saved before views were kept) focuses
+    /// the first track with the playhead at the start and leaves the rest as it is.
+    func restoreProjectView(_ saved: ProjectViewState?) {
+        guard let v = saved else {
+            select(project.tracks.first?.id)
+            engine.post(.returnToStart)
+            return
+        }
+        let zoom = min(max(v.tracksPointsPerBeat, ZoomLock.minPointsPerBeat), ZoomLock.maxPointsPerBeat)
+        arrangeScroll.set(BeatMap(startBeat: v.tracksScrollBeats, pointsPerBeat: zoom))
+        if arrangeScroll.y != v.tracksScrollY { arrangeScroll.y = v.tracksScrollY }
+        automationView = v.automationView
+        automationTarget = v.automationLanes
+        if metronomeOn != v.metronomeOn { metronomeOn = v.metronomeOn; engine.setMetronome(v.metronomeOn) }
+        arrangeSnap = v.arrangeSnap
+        editorSnap = v.editorSnap
+        editorPointsPerBeat = v.editorPointsPerBeat
+        editorRowHeight = v.editorRowHeight
+        followArrange = v.followArrange
+        followRoll = v.followRoll
+        ghostNotesOn = v.ghostNotesOn
+        showMasterTrack = v.showMasterTrack
+        noteVelocity = v.noteVelocity
+        editorHeight = v.editorHeight
+        mixerHeight = v.mixerHeight
+        pluginHeight = v.pluginHeight
+        editorOpen = v.editorOpen
+        mixerPaneOpen = v.mixerOpen
+        pluginAreaOpen = v.pluginAreaOpen
+        inspectorOpen = v.inspectorOpen
+        browserOpen = v.browserOpen && !v.inspectorOpen
+        select(v.focusedTrackID ?? project.tracks.first?.id)
+        engine.post(.locate(beats: v.playheadBeats))
+    }
+
+    // MARK: Autosave and the app leaving the screen
+
+    /// Any change to the song arms one autosave (`AutosaveRule`); more changes before it is due ride along.
+    func projectChanged() {
+        if autosave.changed() { armAutosave() }
+    }
+
+    /// A plug-in moved on its own face or by its own preset menu: its state is not in the song
+    /// until it is collected, so an autosave is armed for it too.
+    func pluginStateTouched() {
+        if autosave.changed(plugin: true) { armAutosave() }
+    }
+
+    private func armAutosave() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + AutosaveRule.delay) { [weak self] in self?.autosaveDue() }
+    }
+
+    private func autosaveDue() {
+        switch autosave.due(dragging: gestureBefore != nil || liveEditBase != nil, songChanged: project != lastWritten,
+                            playing: isTransportPlaying) {
+        case .wait: armAutosave()
+        case .nothing: break
+        case .write: writeAutosave(wait: false)
+        }
+    }
+
+    /// Writes the autosave with every live plug-in state now (`wait`: before returning).
+    func writeAutosave(wait: Bool) {
+        lastWritten = project
+        autosave.wrote()
+        store.writeAutosave(songToWrite(), wait: wait)
+    }
+
+    /// The app went to the background or is closing: the song is saved to its file (as when
+    /// another song is opened) and its autosave written, every plug-in's state included, so
+    /// reopening or recovering it brings back everything.
+    func appLeaving() {
+        saveBeforeLeaving()
+        if project != lastWritten { writeAutosave(wait: true) }
     }
 
     /// Deletes a saved project: its file, its autosave and every cached deck tape of it.
@@ -63,15 +197,13 @@ extension Session {
         let doomedID = (try? store.load(url))?.id
         let isOpen = store.url(for: project).standardizedFileURL == target
         if isOpen {
-            store.cancelAutosave()
             tapeDeck.eject()
             stop()
             store.deleteProject(url, id: doomedID ?? project.id)
             if let next = store.listProjects().first(where: { $0.standardizedFileURL != target }) {
-                open(next)
-                engine.post(.returnToStart)
+                startSong((try? store.loadLatest(next)) ?? Project.new())
             } else {
-                newProject()                  // Project.new() is named "Untitled"
+                startSong(Project.new())      // Project.new() is named "Untitled"
                 save()
             }
         } else {
@@ -81,13 +213,19 @@ extension Session {
         return store.url(for: project)
     }
 
+    /// Recover: the autosave's song, with every plug-in state and the view it held.
     func acceptRecovery() {
         guard let p = recoveryOffer else { return }
         recoveryOffer = nil
         startSong(p)
     }
 
-    func declineRecovery() { recoveryOffer = nil }
+    /// Start fresh: that autosave is put aside (kept, never offered or opened again).
+    func declineRecovery() {
+        guard let p = recoveryOffer else { return }
+        recoveryOffer = nil
+        store.setAsideAutosave(of: p.id)
+    }
 
     // MARK: Importing audio
 

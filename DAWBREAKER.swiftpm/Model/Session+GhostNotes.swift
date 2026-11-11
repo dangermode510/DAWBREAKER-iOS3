@@ -35,6 +35,5 @@ extension Session {
         // into it so finishing the gesture does not put the old one back.
         liveEditBase?[keyPath: field] = value
         gestureBefore?[keyPath: field] = value
-        store.scheduleAutosave(project)
     }
 }

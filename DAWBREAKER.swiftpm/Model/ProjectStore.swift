@@ -4,9 +4,11 @@ import Foundation
 // MARK: - Files: save, load, autosave, recovery
 //
 // Projects live in the app's Documents folder (visible in Files as "On My iPad › DAWBREAKER")
-// as `<name>.dawbreaker`, JSON inside. Autosave writes `Autosave/<id>.dawbreaker` a second
-// after the last edit, to a temporary file first and then an atomic rename, so a crash mid-
-// write never leaves a half project. On launch the newest autosave is offered as recovery.
+// as `<name>.dawbreaker`, JSON inside. Autosave writes `Autosave/<id>.dawbreaker` shortly
+// after an edit (Session+Files: every plug-in's live state and the song's view go in too), to
+// a temporary file first and then an atomic rename, so a crash mid-write never leaves a half
+// project. On launch the newest autosave is offered as recovery; opening a song whose autosave
+// is newer than its file opens the autosave (the work since the last save).
 
 final class ProjectStore {
     let documents: URL
@@ -16,7 +18,8 @@ final class ProjectStore {
     let patchesFolder: URL
     /// Imported audio lives here, one file per AudioClip (copied in on import).
     let audioFolder: URL
-    private var autosaveWork: DispatchWorkItem?
+    /// Autosaves are written here, in order, off the main thread.
+    private let autosaveQueue = DispatchQueue(label: "DAWBREAKER.autosave", qos: .utility)
     /// The app's own store: new tracks pick up this iPad's Set as Default for New patches. A
     /// self-test's throwaway store doesn't (its checks expect empty new tracks), unless it asks.
     var usesAppDefaults = false
@@ -64,19 +67,16 @@ final class ProjectStore {
 
     func delete(_ url: URL) { try? FileManager.default.removeItem(at: url) }
 
-    /// Deletes a project for good: its file and its autosave, so the recovery prompt never
-    /// brings it back. Audio takes stay in the Audio folder (other projects can use them).
+    /// Deletes a project for good: its file and its autosaves, so the recovery prompt never
+    /// brings it back (an autosave still being written lands first). Audio takes stay in the
+    /// Audio folder (other projects can use them).
     func deleteProject(_ url: URL, id: UUID?) {
+        autosaveQueue.sync {}
         try? FileManager.default.removeItem(at: url)
         if let id {
-            try? FileManager.default.removeItem(at: autosaveFolder.appendingPathComponent("\(id.uuidString).dawbreaker"))
+            try? FileManager.default.removeItem(at: autosaveURL(for: id))
+            try? FileManager.default.removeItem(at: setAsideURL(for: id))
         }
-    }
-
-    /// Drops an autosave that has not been written yet (the project it holds is being deleted).
-    func cancelAutosave() {
-        autosaveWork?.cancel()
-        autosaveWork = nil
     }
 
     /// Renames the project inside the file and the file itself.
@@ -122,15 +122,23 @@ final class ProjectStore {
 
     // MARK: Autosave
 
-    func scheduleAutosave(_ project: Project) {
-        autosaveWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            let target = self.autosaveFolder.appendingPathComponent("\(project.id.uuidString).dawbreaker")
-            try? self.write(project, to: target)
-        }
-        autosaveWork = work
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.0, execute: work)
+    func autosaveURL(for id: UUID) -> URL { autosaveFolder.appendingPathComponent("\(id.uuidString).dawbreaker") }
+    /// Where a recovery turned down (Start fresh) is kept: never offered again, never deleted.
+    private func setAsideURL(for id: UUID) -> URL { autosaveFolder.appendingPathComponent("\(id.uuidString).declined") }
+
+    /// Writes `project` (already holding its plug-ins' live states) as its autosave, off the
+    /// main thread; `wait` (the app going to the background) returns once it is on disk.
+    func writeAutosave(_ project: Project, wait: Bool = false) {
+        let target = autosaveURL(for: project.id)
+        let work: () -> Void = { [weak self] in _ = try? self?.write(project, to: target) }
+        if wait { autosaveQueue.sync(execute: work) } else { autosaveQueue.async(execute: work) }
+    }
+
+    /// An autosave that holds work newer than its project's own saved file (or a song never saved).
+    private func holdsNewerWork(_ autosave: URL, than saved: URL) -> Bool {
+        guard let autoDate = modified(autosave) else { return false }
+        guard let savedDate = modified(saved) else { return true }
+        return autoDate > savedDate
     }
 
     /// The newest autosave, if any, for the recovery prompt.
@@ -139,15 +147,31 @@ final class ProjectStore {
         let sorted = items.filter { $0.pathExtension == "dawbreaker" }
             .sorted { (modified($0) ?? .distantPast) > (modified($1) ?? .distantPast) }
         for url in sorted {
-            guard let p = try? load(url) else { continue }
-            // Only offer it when it holds work newer than the project's own saved file.
-            let saved = self.url(for: p)
-            if let savedDate = modified(saved), let autoDate = modified(url), savedDate >= autoDate {
-                continue
-            }
+            guard let p = try? load(url), holdsNewerWork(url, than: self.url(for: p)) else { continue }
             return (url, p)
         }
         return nil
+    }
+
+    /// The song at `url` as it was last left: its file, or its autosave when that is newer (the
+    /// app was closed or stopped before a save), so nothing set since the last save is lost.
+    func loadLatest(_ url: URL) throws -> Project {
+        let saved = try load(url)
+        let auto = autosaveURL(for: saved.id)
+        if holdsNewerWork(auto, than: url), var newer = try? load(auto) {
+            newer.name = saved.name          // a rename since then is the file's
+            return newer
+        }
+        return saved
+    }
+
+    /// Start fresh on the recovery prompt: that autosave is put aside (kept, not offered again,
+    /// not opened in place of its song's file).
+    func setAsideAutosave(of id: UUID) {
+        autosaveQueue.sync {}
+        let from = autosaveURL(for: id), to = setAsideURL(for: id)
+        try? FileManager.default.removeItem(at: to)
+        try? FileManager.default.moveItem(at: from, to: to)
     }
 
     // MARK: Chains

@@ -37,7 +37,8 @@ final class Session: ObservableObject {
     /// The project value. Not published on its own: continuous moves (a fader drag) change
     /// it without redrawing anything but the control's own box. Structural edits bump
     /// `structureVersion`, which is what views that lay out tracks and racks watch.
-    var project: Project   // set only by Session (Model/Session*.swift)
+    /// Every change arms an autosave (Model/Session+Files.swift › projectChanged).
+    var project: Project { didSet { projectChanged() } }   // set only by Session (Model/Session*.swift)
     @Published var structureVersion = 0   // set only by Session (Model/Session*.swift)
     @Published var selectedChannelID: UUID? { didSet { if let id = selectedChannelID { windowTrackID = id } } }
     /// The track whose windows show (Model/Session+TrackWindows.swift): the focused track, kept
@@ -306,6 +307,10 @@ final class Session: ObservableObject {
     var transposeAuditionPress = 0
     @Published var recoveryOffer: Project?   // set only by Session (Model/Session*.swift)
     @Published var lastSaveError: String?   // set only by Session (Model/Session*.swift)
+    /// When the next autosave is due (Model/ProjectRecall.swift › AutosaveRule) and the song as
+    /// it was last written (saved, autosaved or opened), so an unchanged song is not written again.
+    var autosave = AutosaveRule()
+    var lastWritten: Project?
 
     private var channelLives: [UUID: ChannelLive] = [:]
     var parameterLives: [ParameterKey: ParameterLive] = [:]
@@ -348,6 +353,7 @@ final class Session: ObservableObject {
         }
         engine.pluginParameterReadout = { [weak self] instance, name, value in
             self?.readoutForPluginFace(instance: instance, name: name, value: value)
+            self?.pluginStateTouched()
         }
         // Follow Tempo: a stretch finished rendering; play it (no undo step) and redraw its waveform.
         engine.flex.onReady = { [weak self] in
@@ -378,9 +384,11 @@ final class Session: ObservableObject {
         engine.pluginControlTouched = { [weak self] instance, id in
             self?.learnTouched(.parameter(instance: instance, id: id), instance: instance)
             self?.refreshControlLives(instance, only: [id])
+            self?.pluginStateTouched()
         }
         engine.pluginParametersMoved = { [weak self] instance, addresses in
             self?.refreshControlLives(instance, only: addresses.map { Set($0.map(AUv3Parameter.id)) })
+            self?.pluginStateTouched()
         }
         engine.midiInput.controlRouter.deliver = { [weak self] events in self?.midiControlEvents(events) }
         engine.apply(project)
@@ -580,7 +588,6 @@ final class Session: ObservableObject {
         engine.apply(project)
         syncInputMonitoring()
         syncImmersive()
-        store.scheduleAutosave(newProject)
         rebuildLives()
         structureVersion += 1
         pushMIDITarget()
@@ -623,6 +630,7 @@ final class Session: ObservableObject {
         p.ghostHiddenTrackIDs = project.ghostHiddenTrackIDs
         p.windows = project.windows
         p.quickControls = project.quickControls
+        p.view = project.view
         restorePresetLoadStates(label: label, from: project, to: p)
         commit(p)
     }

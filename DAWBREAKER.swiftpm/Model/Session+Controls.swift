@@ -21,10 +21,7 @@ extension Session {
         commitLatchedAutomation()
         guard let before = gestureBefore else { return }
         gestureBefore = nil
-        if before != project {
-            history.push(before, label: label)
-            store.scheduleAutosave(project)
-        }
+        if before != project { history.push(before, label: label) }
     }
 
     /// A one-finger edit that turned into a two-finger scroll or zoom (the piano roll): put the
@@ -71,10 +68,7 @@ extension Session {
         case .ended:
             endGesture(label: label)
         case .discrete:
-            if gestureBefore == nil && before != project {
-                history.push(before, label: label)
-                store.scheduleAutosave(project)
-            }
+            if gestureBefore == nil && before != project { history.push(before, label: label) }
         case .began, .changed:
             break
         }
@@ -174,7 +168,6 @@ extension Session {
         guard automationDirty else { return }
         automationDirty = false
         engine.apply(project)
-        store.scheduleAutosave(project)
     }
 
     func addAutomationPoint(trackID: UUID, target: AutomationTarget, beat: Double, value: Double) {

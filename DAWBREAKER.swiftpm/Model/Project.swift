@@ -55,6 +55,9 @@ struct Project: Codable, Equatable {
     /// Quick Track cards whose controls were picked by hand, by plug-in (Model/PluginControls.swift).
     /// View state like `windows`: saved with the song, never an undo step.
     var quickControls: QuickControlPicks = QuickControlPicks()
+    /// Where the song was left: zoom, scroll, playhead, focus, lanes shown, panes
+    /// (Model/ProjectRecall.swift). nil = never captured (songs saved before 2026-11-11).
+    var view: ProjectViewState? = nil
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
@@ -647,6 +650,7 @@ extension Project {
         windows = (try? c.decodeIfPresent(TrackWindows.self, forKey: .windows)) ?? TrackWindows()
         quickControls = (try? c.decodeIfPresent(QuickControlPicks.self, forKey: .quickControls)) ?? QuickControlPicks()
         songTranspose = ((try? c.decodeIfPresent(Int.self, forKey: .songTranspose)) ?? nil).map { max(-48, min(48, $0)) } ?? 0
+        view = (try? c.decodeIfPresent(ProjectViewState.self, forKey: .view)) ?? nil
         stampLaneHeights()
     }
 

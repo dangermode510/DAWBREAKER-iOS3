@@ -510,6 +510,7 @@ enum SelfTest {
         auv3PresetRegressions(check)
         punchRegressions(check)
         pluginWindowRegressions(check)
+        projectRecallRegressions(check)
         monitorRegressions(check)
         audioTrackRegressions(check)
         mixerRegressions(check)

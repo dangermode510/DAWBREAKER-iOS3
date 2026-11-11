@@ -127,6 +127,10 @@ final class AudioEngine {
     private var units: [UUID: AUv3Unit] = [:]
     /// Built-in stock plug-ins by slot instance (main thread owns the dictionary).
     private var stockInstances: [UUID: StockInstance] = [:]
+    /// Plug-ins taken out of the graph while their slot stays in the song (Track Off, a freeze
+    /// that unloads them, a deferred track): what they were set to when they went, so the next
+    /// load and the next save carry it (`PluginHold`).
+    private var held = PluginHold()
     /// The clock built-in instruments read (written on the audio thread before each render).
     let hostClock = HostClockBox()
     /// Imported audio, decoded at the engine's rate (main thread loads; snapshots hold buffers).
@@ -535,7 +539,7 @@ final class AudioEngine {
     private func stockInstance(for instanceID: UUID, descriptor: StockDescriptor, savedState: Data?) -> StockInstance {
         if let i = stockInstances[instanceID] { return i }
         let i = descriptor.make()
-        if let savedState { i.restore(savedState) }
+        if let state = held.take(instanceID, slotState: savedState) { i.restore(state) }
         i.parameterReadout = { [weak self] name, value in self?.pluginParameterReadout?(instanceID, name, value) }
         if let p = i as? StockProjectState {
             p.stateEdited = { [weak self] data, phase, label, changes in self?.stockStateEdited?(instanceID, data, phase, label, changes) }
@@ -557,6 +561,7 @@ final class AudioEngine {
 
     private func unit(for instanceID: UUID, component: AUv3Component, kind: PluginKind, savedState: Data?) -> AUv3Unit {
         if let u = units[instanceID], u.component == component { return u }
+        let state = held.take(instanceID, slotState: savedState)
         let u = AUv3Unit(component: component, kind: kind, maximumFrames: AudioEngine.maximumFrames)
         // Register the unit BEFORE loading it, and only rebuild on a finished load (ready /
         // missing / failed), on the next run-loop turn. Loading reports `.loading` at once; when
@@ -570,7 +575,7 @@ final class AudioEngine {
         u.parameterChanged = { [weak self] name, value in self?.pluginParameterReadout?(instanceID, name, value) }
         u.parametersMoved = { [weak self] moved in self?.pluginParametersMoved?(instanceID, moved) }
         let installed = pluginRegistry?.isInstalled(component) ?? true
-        u.load(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames, savedState: savedState, installed: installed)
+        u.load(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames, savedState: state, installed: installed)
         return u
     }
 
@@ -592,25 +597,31 @@ final class AudioEngine {
         Set(slots.compactMap { ($0?.processor as? AUv3EffectProcessor)?.unit }.map(ObjectIdentifier.init))
     }
 
-    /// Main thread. Writes every loaded AUv3's current state into the project (before save).
+    /// Main thread. Another song took the deck: the old song's held plug-in states go.
+    func forgetHeldPluginStates() { held = PluginHold() }
+
+    /// Main thread. A plug-in's state as it is now: the running AUv3 or stock instance, else
+    /// what it was set to when it was taken out of the graph, else the slot's saved copy.
+    private func liveState(_ instanceID: UUID, external: Bool, saved: Data?) -> Data? {
+        if external, let u = units[instanceID] { return u.currentStateData() ?? saved }
+        if !external, let i = stockInstances[instanceID] { return i.stateData() ?? saved }
+        return held.peek(instanceID, slotState: saved) ?? saved
+    }
+
+    /// Main thread. Writes every plug-in's current state into the project (save, autosave, copy,
+    /// presets, patches): AUv3s, stock plug-ins, and the ones out of the graph right now.
     func collectPluginStates(into project: inout Project) {
         func visit(_ t: inout Track) {
             for i in t.rack.slots.indices {
-                if let slot = t.rack.slots[i], slot.source.isExternal, let u = units[slot.instanceID] {
-                    t.rack.slots[i]?.auState = u.currentStateData() ?? slot.auState
-                } else if let slot = t.rack.slots[i], let inst = stockInstances[slot.instanceID] {
-                    t.rack.slots[i]?.auState = inst.stateData() ?? slot.auState
-                }
+                guard let slot = t.rack.slots[i], slot.source.isExternal || slot.isStock else { continue }
+                t.rack.slots[i]?.auState = liveState(slot.instanceID, external: slot.source.isExternal, saved: slot.auState)
             }
             for i in t.midiRack.slots.indices {
-                if let m = t.midiRack.slots[i], let u = units[m.instanceID] {
-                    t.midiRack.slots[i]?.auState = u.currentStateData() ?? m.auState
-                }
+                guard let m = t.midiRack.slots[i], m.source.isExternal else { continue }
+                t.midiRack.slots[i]?.auState = liveState(m.instanceID, external: true, saved: m.auState)
             }
-            if let inst = t.instrument, let u = units[inst.instanceID] {
-                t.instrument?.auState = u.currentStateData() ?? inst.auState
-            } else if let inst = t.instrument, let si = stockInstances[inst.instanceID] {
-                t.instrument?.auState = si.stateData() ?? inst.auState
+            if let inst = t.instrument {
+                t.instrument?.auState = liveState(inst.instanceID, external: inst.source.isExternal, saved: inst.auState)
             }
         }
         for i in project.tracks.indices { visit(&project.tracks[i]) }
@@ -1703,8 +1714,15 @@ final class AudioEngine {
         }
         // Units for slots that no longer exist are dropped from the dictionary; the retired
         // snapshot still holds them until the audio thread has let go.
-        for id in units.keys where !liveInstances.contains(id) { units[id] = nil }
-        for id in stockInstances.keys where !liveInstances.contains(id) { stockInstances[id] = nil }
+        // What each one was set to is held for its next load and the next save.
+        for (id, u) in units where !liveInstances.contains(id) {
+            held.keep(id, state: u.currentStateData(), slotState: project.pluginSlotState(id))
+            units[id] = nil
+        }
+        for (id, i) in stockInstances where !liveInstances.contains(id) {
+            held.keep(id, state: i.stateData(), slotState: project.pluginSlotState(id))
+            stockInstances[id] = nil
+        }
         for id in midiProcessors.keys where !liveMidiProcessors.contains(id) { midiProcessors[id] = nil }
         drainRetired()
         health.snapshotGeneration = generation

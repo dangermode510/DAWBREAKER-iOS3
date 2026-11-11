@@ -98,7 +98,7 @@ struct ProjectsView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             session.stop()
-            if !session.project.tracks.isEmpty { session.save() }
+            session.saveBeforeLeaving()
             reload()
             loadedURL = session.store.url(for: session.project)
             deck.threadCurrent()
@@ -751,7 +751,6 @@ struct ProjectsView: View {
     private func newTape() {
         guard !deck.isThreading else { return }
         deck.stop(rewind: true)
-        if !session.project.tracks.isEmpty { session.save() }
         session.newProject()
         var n = 1
         let existing = Set(summaries.map { $0.name.lowercased() })
