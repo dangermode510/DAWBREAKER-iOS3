@@ -4,19 +4,23 @@ import Foundation
 // MARK: - The Step Sequencer, the pure part (2026-11-09 rebuild)
 //
 // A step sequencer is a Summing Stack (Model/Session+BeatSequencer.swift): its main (SEQ n) carries
-// `BeatSequencer` (length, where the pattern sits, swing, humanize, kit, pattern); every subtrack is
-// one LANE, a Quick Sampler track (one shot, its sound on C3) with one MIDI region at the pattern start.
+// `BeatSequencer` (length, swing, humanize, kit, pattern, where PIANO ROLL puts clips next); every
+// subtrack is one LANE, a Quick Sampler track (one shot, its sound on C3).
 //
-// The NOTES ARE THE STEPS. Nothing else stores them: the grid reads a lane's region notes
-// (`cells`) and every grid edit writes notes (`withStep`, `withRepeats`, fills, humanize …). So the
-// same region opens in the app's own piano roll and anything changed there shows on the grid at once.
+// The NOTES ARE THE STEPS, kept in the lane itself (`BeatLane.pattern`), not in a clip: the grid
+// reads them (`cells`) and every grid edit writes them (`withStep`, `withRepeats`, fills, humanize …).
+// The sequencer makes no MIDI clips on its own. While its window is open the lanes play the
+// pattern on a loop (`auditionRegion`: through the cycle when Cycle is on, else from bar 1 to the
+// song's end) instead of their clips. PIANO ROLL turns the pattern into clips (`clip`), one per
+// lane with steps, placed by `placeBeat`: the cycle's start, then each next press right after the
+// last clips, until the cycle moves (then the new cycle's start, and on from there).
 //
 //   step i          a note starting from a quarter step early to three quarters late of i × 1/16
 //   note repeats    shorter notes starting inside the same step (pull DOWN on a lit step: 2 … 8)
 //   swing           not written into the notes: the region's `swing` delays every off 16th when it
 //                   plays (`GrooveSwing.warp`), so the piano roll keeps the notes on the grid
 //   humanize        written into the notes: small random moves in velocity and timing
-//   length          16, 32 or 64 steps (1, 2 or 4 bars of 16ths); the region loops the pattern
+//   length          16, 32 or 64 steps (1, 2 or 4 bars of 16ths)
 //
 // Only Foundation, Region and MidiNote are used here, so tools/beatseq/check.sh compiles it on Linux.
 
@@ -102,8 +106,13 @@ struct DrumKit: Decodable, Equatable, Identifiable {
 struct BeatSequencer: Codable, Equatable {
     /// Pattern length in 1/16 steps: 16, 32 or 64.
     var steps = 32
-    /// The song beat the lanes' pattern regions start on (kept on a bar line).
+    /// Songs from before 2026-11-11 kept a lane's steps in a region starting here: such a lane
+    /// shows that region's notes until its pattern is first edited (`Session.lanePattern`).
     var patternStartBeat = 0.0
+    /// Where the next PIANO ROLL clips go (right after the last ones), and the cycle they were
+    /// placed in (a different cycle sends the next ones to its start). nil = none placed yet.
+    var nextPlaceBeat: Double? = nil
+    var placedCycle: [Double]? = nil
     /// SWING: every off 16th plays late by this fraction of a step (0 … 0.5) while on.
     var swing = 0.25
     var swingOn = false
@@ -124,7 +133,7 @@ struct BeatSequencer: Codable, Equatable {
         self.patternStartBeat = max(0, patternStartBeat)
     }
 
-    private enum CodingKeys: String, CodingKey { case steps, patternStartBeat, swing, swingOn, humanize, kitID, patternName }
+    private enum CodingKeys: String, CodingKey { case steps, patternStartBeat, swing, swingOn, humanize, kitID, patternName, nextPlaceBeat, placedCycle }
     /// Projects from before the 2026-11-09 rebuild saved a length in bars (1, 2 or 4).
     private enum LegacyKeys: String, CodingKey { case bars }
 
@@ -145,6 +154,8 @@ struct BeatSequencer: Codable, Equatable {
         humanize = min(1, max(0, (try? c.decodeIfPresent(Double.self, forKey: .humanize)) ?? 0.35))
         kitID = (try? c.decodeIfPresent(String.self, forKey: .kitID)) ?? nil
         patternName = (try? c.decodeIfPresent(String.self, forKey: .patternName)) ?? nil
+        nextPlaceBeat = (try? c.decodeIfPresent(Double.self, forKey: .nextPlaceBeat)) ?? nil
+        placedCycle = (try? c.decodeIfPresent([Double].self, forKey: .placedCycle)) ?? nil
     }
 
     func encode(to encoder: Encoder) throws {
@@ -156,6 +167,8 @@ struct BeatSequencer: Codable, Equatable {
         try c.encode(humanize, forKey: .humanize)
         try c.encodeIfPresent(kitID, forKey: .kitID)
         try c.encodeIfPresent(patternName, forKey: .patternName)
+        try c.encodeIfPresent(nextPlaceBeat, forKey: .nextPlaceBeat)
+        try c.encodeIfPresent(placedCycle, forKey: .placedCycle)
     }
 
     /// 16, 32 or 64: the nearest length that holds `s` steps.
@@ -168,10 +181,12 @@ struct BeatSequencer: Codable, Equatable {
 }
 
 /// On a lane's track (`Track.seqLane`): the kit pad it is (a kit swaps its sound; a pattern fills
-/// it) and its sound's name. nil pad = a sound of your own.
+/// it), its sound's name and its steps as notes (pattern beats from step 1). nil pad = a sound of
+/// your own; nil pattern = a lane from before 2026-11-11 (its steps are in a region).
 struct BeatLane: Codable, Equatable {
     var pad: DrumPad? = nil
     var sound: String? = nil
+    var pattern: [MidiNote]? = nil
 }
 
 /// What the grid shows for one step, read from the lane's notes.
@@ -563,39 +578,44 @@ enum BeatGrid {
         return holding.first { abs($0.startBeats - beat) < eps } ?? holding.first
     }
 
-    /// A new lane region at the pattern start: looping the pattern, four bars long (or the
-    /// pattern, if longer), never running into the lane's next region.
-    static func newRegion(name: String, settings s: BeatSequencer, beatsPerBar: Double, nextRegionStart: Double?) -> Region {
+    /// The live pattern while the window is open: looping from `start` to `end` (song beats), at
+    /// the sequencer's swing. Never saved: the engine plays it in place of the lane's clips.
+    /// `id` stays the same from one edit to the next (the lane's), so the engine keeps its place.
+    static func auditionRegion(id: UUID, name: String, notes: [MidiNote], settings s: BeatSequencer, start: Double, end: Double) -> Region {
         let pattern = max(s.patternLengthBeats, 1.0 / 64)
-        var length = (max(4 * beatsPerBar, pattern) / pattern).rounded(.up) * pattern
-        if let next = nextRegionStart, next > s.patternStartBeat { length = min(length, next - s.patternStartBeat) }
-        var r = Region(kind: .midi, name: name, startBeats: s.patternStartBeat, lengthBeats: max(length, 1.0 / 64),
+        var r = Region(id: id, kind: .midi, name: name, startBeats: max(0, start), lengthBeats: max(end - start, pattern),
                        looped: true, loopLengthBeats: pattern)
+        r.notes = trimmed(notes, count: s.steps)
         r.swing = s.activeSwing
         return r
     }
 
-    /// The region loops the pattern from its first beat, is at least one pattern long and plays
-    /// the sequencer's swing.
-    static func fitted(_ region: Region, settings s: BeatSequencer, nextRegionStart: Double?) -> Region {
-        var r = region
-        r.looped = true
-        r.offsetBeats = 0
-        r.loopLengthBeats = s.patternLengthBeats
+    /// Where the live pattern loops: through the cycle while Cycle is on, else from bar 1 to the song's end.
+    static func auditionSpan(cycleOn: Bool, cycleStart: Double, cycleEnd: Double, songEnd: Double) -> (start: Double, end: Double) {
+        if cycleOn && cycleEnd > cycleStart + eps { return (max(0, cycleStart), cycleEnd) }
+        return (0, max(songEnd, 4))
+    }
+
+    /// PIANO ROLL: one lane's pattern as a clip at `beat`, one pattern long, at the sequencer's swing.
+    static func clip(name: String, notes: [MidiNote], settings s: BeatSequencer, at beat: Double) -> Region {
+        var r = Region(kind: .midi, name: name, startBeats: max(0, beat), lengthBeats: max(s.patternLengthBeats, 1.0 / 64))
+        r.notes = trimmed(notes, count: s.steps)
         r.swing = s.activeSwing
-        var length = max(r.lengthBeats, s.patternLengthBeats)
-        if let next = nextRegionStart, next > r.startBeats { length = min(length, next - r.startBeats) }
-        r.lengthBeats = max(length, 1.0 / 64)
         return r
     }
 
-    /// Where the song is in the pattern, in steps (fractional), or nil (the ruler's red line).
-    static func position(songBeat: Double, steps: Int, region r: Region) -> Double? {
-        guard songBeat >= r.startBeats - eps, songBeat < r.endBeats - eps else { return nil }
-        let p = r.looped ? max(r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats, 1.0 / 64) : Double.infinity
-        let rel = p.isFinite ? (songBeat - r.startBeats).truncatingRemainder(dividingBy: p) : songBeat - r.startBeats
-        let at = rel / step
-        return at < Double(steps) ? at : nil
+    /// Where PIANO ROLL's clips land: the cycle's start the first time and whenever the cycle has
+    /// moved since the last clips; otherwise right after the last clips.
+    static func placeBeat(cycleStart: Double, cycleEnd: Double, placedCycle: [Double]?, next: Double?) -> Double {
+        if let next, let c = placedCycle, c.count == 2, abs(c[0] - cycleStart) < eps, abs(c[1] - cycleEnd) < eps { return next }
+        return max(0, cycleStart)
+    }
+
+    /// Where the song is in the looping pattern, in steps (fractional), or nil (the ruler's line).
+    static func position(songBeat: Double, start: Double, end: Double, steps: Int) -> Double? {
+        guard songBeat >= start - eps, songBeat < end - eps else { return nil }
+        let p = max(Double(steps) * step, 1.0 / 64)
+        return (songBeat - start).truncatingRemainder(dividingBy: p) / step
     }
 
     /// The bar line at or before `beat`.

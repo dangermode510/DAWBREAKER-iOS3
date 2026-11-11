@@ -108,18 +108,32 @@ enum BeatGridSelfTest {
         check(BeatGrid.swingFraction(mpcPercent: 50) == 0 && abs(BeatGrid.swingFraction(mpcPercent: 66) - 0.32) < 1e-9,
               "R SEQ GRID: a pattern's MPC swing becomes SWING")
 
-        // Regions.
-        var settings = BeatSequencer(steps: 32, patternStartBeat: 8)
+        // No clips until PIANO ROLL: the open window plays the pattern on a loop; PIANO ROLL makes clips.
+        var settings = BeatSequencer(steps: 32)
         settings.swingOn = true
-        let region = BeatGrid.newRegion(name: "KICK", settings: settings, beatsPerBar: 4, nextRegionStart: nil)
-        check(region.startBeats == 8 && region.looped && region.loopLengthBeats == 8 && region.lengthBeats == 16 && region.swing == settings.swing,
-              "R SEQ GRID: a lane's region starts on the pattern's bar, loops the pattern and plays the swing")
-        settings.steps = 64
-        let grown = BeatGrid.fitted(region, settings: settings, nextRegionStart: 20)
-        check(grown.loopLengthBeats == 16 && grown.lengthBeats == 12, "R SEQ GRID: a longer pattern loops longer but never runs into the next region")
-        check(BeatGrid.position(songBeat: 10, steps: 32, region: region) == 8, "R SEQ GRID: the ruler follows the song through the pattern")
-        check(BeatGrid.patternRegion(in: [region], at: 8)?.id == region.id && BeatGrid.patternRegion(in: [region], at: 30) == nil,
-              "R SEQ GRID: a lane's pattern region is the one at the pattern start")
+        let laneID = UUID()
+        let loop = BeatGrid.auditionRegion(id: laneID, name: "KICK", notes: [note(0), note(40)], settings: settings, start: 16, end: 32)
+        check(loop.id == laneID && loop.startBeats == 16 && loop.lengthBeats == 16 && loop.looped && loop.loopLengthBeats == 8
+              && loop.notes.count == 1 && loop.swing == settings.swing,
+              "R SEQ GRID: the open window's loop plays the pattern from the cycle's start to its end, at the swing, steps past the length dropped")
+        check(BeatGrid.auditionSpan(cycleOn: true, cycleStart: 16, cycleEnd: 32, songEnd: 128) == (16, 32)
+              && BeatGrid.auditionSpan(cycleOn: false, cycleStart: 16, cycleEnd: 32, songEnd: 128) == (0, 128)
+              && BeatGrid.auditionSpan(cycleOn: true, cycleStart: 8, cycleEnd: 8, songEnd: 128) == (0, 128),
+              "R SEQ GRID: the loop runs through the cycle while Cycle is on, else from bar 1 to the song's end")
+        check(BeatGrid.position(songBeat: 26, start: 16, end: 32, steps: 32) == 8 && BeatGrid.position(songBeat: 40, start: 16, end: 32, steps: 32) == nil,
+              "R SEQ GRID: the ruler follows the song through the looping pattern")
+        let clip = BeatGrid.clip(name: "KICK", notes: [note(0), note(12)], settings: settings, at: 24)
+        check(clip.startBeats == 24 && clip.lengthBeats == 8 && !clip.looped && clip.notes.count == 2 && clip.swing == settings.swing,
+              "R SEQ PLACE: PIANO ROLL makes a clip one pattern long with the pattern's notes and swing")
+        let first = BeatGrid.placeBeat(cycleStart: 16, cycleEnd: 32, placedCycle: nil, next: nil)
+        let second = BeatGrid.placeBeat(cycleStart: 16, cycleEnd: 32, placedCycle: [16, 32], next: 24)
+        let newCycle = BeatGrid.placeBeat(cycleStart: 64, cycleEnd: 80, placedCycle: [16, 32], next: 32)
+        let afterMove = BeatGrid.placeBeat(cycleStart: 64, cycleEnd: 80, placedCycle: [64, 80], next: 72)
+        check(first == 16 && second == 24 && newCycle == 64 && afterMove == 72,
+              "R SEQ PLACE: clips land at the cycle's start, then right after the last ones, and at a moved cycle's start, then on from there")
+        let oldRegion = Region(kind: .midi, name: "KICK", startBeats: 8, lengthBeats: 16, looped: true, loopLengthBeats: 8)
+        check(BeatGrid.patternRegion(in: [oldRegion], at: 8)?.id == oldRegion.id && BeatGrid.patternRegion(in: [oldRegion], at: 30) == nil,
+              "R SEQ GRID: an old lane's steps are read from its region at the old pattern start")
 
         // The window's view, like Drum Machine Designer: 2 bars to start, 4 bars once stretched,
         // the keys filling the width; while 2 bars show, two fingers move to bars 3–4.
@@ -170,9 +184,14 @@ enum BeatGridSelfTest {
         var saved = BeatSequencer(steps: 16)
         saved.swingOn = true
         saved.patternName = "P"
+        saved.nextPlaceBeat = 24
+        saved.placedCycle = [16, 32]
         let round = (try? JSONEncoder().encode(saved)).flatMap { try? JSONDecoder().decode(BeatSequencer.self, from: $0) }
         check(round == saved, "R SEQ GRID: the sequencer's settings survive save and open")
         let lane = try? JSONDecoder().decode(BeatLane.self, from: Data(#"{"steps":[],"pad":0,"sound":"KICK 1"}"#.utf8))
-        check(lane?.pad == .kick && lane?.sound == "KICK 1", "R SEQ GRID: an old lane keeps its kit pad and sound name")
+        check(lane?.pad == .kick && lane?.sound == "KICK 1" && lane?.pattern == nil, "R SEQ GRID: an old lane keeps its kit pad and sound name")
+        let kept = BeatLane(pad: .snare, sound: "S", pattern: [note(4)])
+        let laneBack = (try? JSONEncoder().encode(kept)).flatMap { try? JSONDecoder().decode(BeatLane.self, from: $0) }
+        check(laneBack == kept, "R SEQ GRID: a lane's pattern survives save and open")
     }
 }

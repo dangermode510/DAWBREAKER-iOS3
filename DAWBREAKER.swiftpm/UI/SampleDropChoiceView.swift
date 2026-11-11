@@ -50,7 +50,7 @@ struct SampleDropChoiceView: View {
                 icon: "square.grid.4x3.fill", accent: many && stack == nil) {
                 let payload = choice.payload
                 session.sampleDropChoice = nil
-                session.createSequencerStack(payload, atBeat: session.playheadBeats)
+                session.createSequencerStack(payload)
             }
             if let stack {
                 row("Add to \(stack.name)", detail: many ? "A new row and track for each sound" : "A new row and track in this stack",

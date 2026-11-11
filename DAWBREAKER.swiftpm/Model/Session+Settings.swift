@@ -127,7 +127,7 @@ extension Session {
             guard t.kind == .audio || t.kind == .midi, t.id != first else { return false }
             // Pre Fader freeze: nothing of the plug-ins plays. Source Only keeps its Audio FX live.
             if t.frozenClipID != nil && t.freezeUnloadsPlugins { return true }
-            return !t.recordArmed && t.monitor != .on && !t.regions.contains { !$0.muted }
+            return !t.recordArmed && t.monitor != .on && !p.playedRegions(t).contains { !$0.muted }
         }.map(\.id))
     }
 

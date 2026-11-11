@@ -559,17 +559,22 @@ final class Session: ObservableObject {
         if wide { structureVersion += 1 } else { gesture.touched() }
     }
 
+    /// A deferred track that now has something to play (a region, an arm, a sequencer lane's
+    /// pattern while its window is open) loads its plug-ins.
+    func loadNeededDeferredPlugins() {
+        guard !engine.deferredPluginTracks.isEmpty else { return }
+        let needed = project.tracks.filter { t in
+            engine.deferredPluginTracks.contains(t.id) && (t.frozenClipID == nil || !t.freezeUnloadsPlugins)
+                && (t.recordArmed || t.monitor == .on || project.playedRegions(t).contains { !$0.muted })
+        }.map(\.id)
+        engine.deferredPluginTracks.subtract(needed)
+    }
+
     func commit(_ newProject: Project) {
         project = newProject
         prunePlayers()
         applySettingsToEngine()
-        // A deferred track that now has something to play (a region, an arm) loads its plug-ins.
-        if !engine.deferredPluginTracks.isEmpty {
-            let needed = project.tracks.filter { t in
-                engine.deferredPluginTracks.contains(t.id) && (t.frozenClipID == nil || !t.freezeUnloadsPlugins) && (t.recordArmed || t.monitor == .on || t.regions.contains { !$0.muted })
-            }.map(\.id)
-            engine.deferredPluginTracks.subtract(needed)
-        }
+        loadNeededDeferredPlugins()
         engine.apply(project)
         syncInputMonitoring()
         syncImmersive()

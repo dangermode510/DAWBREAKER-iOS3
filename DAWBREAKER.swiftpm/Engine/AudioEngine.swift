@@ -1397,7 +1397,9 @@ final class AudioEngine {
                                         buffer: buffer, contentFrames: Int64(buffer.frames),
                                         startBeats: 0, offsetBeats: 0, lengthBeats: lengthBeats, fadeInFrames: 0, fadeOutFrames: 0)
             }
-            for region in track.regions.sorted(by: { $0.startBeats < $1.startBeats }) where !region.muted {
+            // A sequencer lane with its window open plays its pattern on a loop instead of its clips.
+            let trackRegions = project.playedRegions(track)
+            for region in trackRegions.sorted(by: { $0.startBeats < $1.startBeats }) where !region.muted {
                 let buffer = region.kind == .audio ? regionBuffer(region, project: project) : nil
                 if region.kind == .audio && buffer == nil { continue }
                 if let buffer { nextRegionPlayBuffers[region.id] = buffer }
@@ -1414,7 +1416,7 @@ final class AudioEngine {
             }
 
             // Muted audio regions keep their stretch ready (and drawn) for when they come back.
-            for region in track.regions where region.muted && region.kind == .audio {
+            for region in trackRegions where region.muted && region.kind == .audio {
                 if let buffer = regionBuffer(region, project: project) { nextRegionPlayBuffers[region.id] = buffer }
             }
 
@@ -1437,11 +1439,11 @@ final class AudioEngine {
                 p.shape = shape
                 // Unchanged regions keep their plan: no rebuild on every edit elsewhere in a big
                 // project, and the player keeps its place (a new plan makes it search again).
-                if let cached = midiPlanCache[track.id], cached.regions == track.regions, cached.shape == shape {
+                if let cached = midiPlanCache[track.id], cached.regions == trackRegions, cached.shape == shape {
                     plan = cached.plan
                 } else {
-                    let built = MidiPlan.build(regions: track.regions, shape: shape)
-                    midiPlanCache[track.id] = (track.regions, shape, built)
+                    let built = MidiPlan.build(regions: trackRegions, shape: shape)
+                    midiPlanCache[track.id] = (trackRegions, shape, built)
                     plan = built
                 }
                 player = p
