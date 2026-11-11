@@ -24,7 +24,9 @@ import UIKit
 //    the app's own screen, the touch belongs to that presentation.
 // The windows' own scroll views (the rack bay, Settings pages, menus) scroll as before; only the
 // lanes behind them keep still. Docked windows (Editor, Plug-ins, Mixer, Play Surfaces) never
-// overlap the lanes, so the lanes' own bounds already keep their scrolling apart.
+// overlap the lanes, so the lanes' own bounds already keep their scrolling apart; the mixer is
+// also fenced (`fencesLaneScrolls`, LaneFences) so a two-finger or trackpad scroll over it can
+// never reach a lane recognizer, whatever bounds SwiftUI gives the lanes' views.
 
 // The rule itself (pure, also checked on Linux): Model/GestureShieldRule.swift.
 
@@ -98,22 +100,52 @@ private struct GestureShieldModifier: ViewModifier {
         let id = fixedID ?? ownID
         content
             .environment(\.gestureShieldLayer, id)
-            .background(GestureShieldMark(active: active, id: id))
+            .background(GestureShieldMark(active: active, id: id, set: GestureShields.set))
+    }
+}
+
+/// Docked windows that scroll themselves (the mixer): the lanes' window-level two-finger and
+/// trackpad recognizers never take a scroll over them, whatever the lanes' own bounds say. Unlike
+/// a shield, the docked window stays part of the workspace (its menus, key focus and selection
+/// work as before); only the lanes' scrolls keep out. Main thread only; never published.
+enum LaneFences {
+    static var frames: [UUID: CGRect] = [:]
+
+    static func set(_ id: UUID, _ frame: CGRect?) {
+        if let frame, frame.width > 0, frame.height > 0 { frames[id] = frame } else { frames[id] = nil }
+    }
+
+    /// `p` (window coordinates) is over a fenced dock.
+    static func fences(_ p: CGPoint) -> Bool { GestureShieldRule.blocks(p, shields: Array(frames.values)) }
+}
+
+extension View {
+    /// Put on a docked window with its own scroll views (the mixer): two-finger and trackpad
+    /// scrolls over it scroll it alone, never the Tracks area or an editor beside it.
+    func fencesLaneScrolls() -> some View { modifier(LaneFenceModifier()) }
+}
+
+private struct LaneFenceModifier: ViewModifier {
+    @State private var id = UUID()
+    func body(content: Content) -> some View {
+        content.background(GestureShieldMark(active: true, id: id, set: LaneFences.set))
     }
 }
 
 private struct GestureShieldMark: View {
     let active: Bool
     let id: UUID
+    /// Where the frame goes (GestureShields or LaneFences).
+    let set: (UUID, CGRect?) -> Void
 
     var body: some View {
         GeometryReader { g in
             let f = g.frame(in: .global)
             Color.clear
-                .onAppear { GestureShields.set(id, active ? f : nil) }
-                .onChange(of: f) { nf in GestureShields.set(id, active ? nf : nil) }
-                .onChange(of: active) { on in GestureShields.set(id, on ? f : nil) }
-                .onDisappear { GestureShields.set(id, nil) }
+                .onAppear { set(id, active ? f : nil) }
+                .onChange(of: f) { nf in set(id, active ? nf : nil) }
+                .onChange(of: active) { on in set(id, on ? f : nil) }
+                .onDisappear { set(id, nil) }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

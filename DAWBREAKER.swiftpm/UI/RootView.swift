@@ -168,6 +168,8 @@ struct RootView: View {
                                 Group { if ShellTheme.isAlternate { AltMixerView() } else { MixerView() } }.frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
                             .keyFocusArea(.mixer)
+                            // Its scrolls are its own: lanes beside it never take them.
+                            .fencesLaneScrolls()
                             .tourSpot(.mixerWindow)
                             .transition(.dockWindow)
                             .zIndex(3)

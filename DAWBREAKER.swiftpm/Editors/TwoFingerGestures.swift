@@ -302,6 +302,7 @@ struct RollGestures: UIViewRepresentable {
             if s.clipsToBounds, !s.bounds.contains(s.convert(inWindow, from: window)) { return false }
             v = s.superview
         }
-        return window.bounds.contains(inWindow) && !GestureShields.blocks(inWindow, in: window, except: except, area: area)
+        return window.bounds.contains(inWindow) && !LaneFences.fences(inWindow)
+            && !GestureShields.blocks(inWindow, in: window, except: except, area: area)
     }
 }
