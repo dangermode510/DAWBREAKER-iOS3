@@ -202,7 +202,7 @@ struct ShortcutLayer: View {
         // MIDI); a plug-in goes on the selected track after its picked slot or at the end.
         case "Cut (clips, or notes in the editor)":
             if let (rid, tid) = editingRegion, !session.selectedNoteIDs.isEmpty {
-                session.copySelectedNotes(regionID: rid, trackID: tid); session.deleteSelectedNotes(regionID: rid, trackID: tid)
+                session.copySelectedNotes(regionID: rid, trackID: tid); session.deleteSelectedNotes(trackID: tid)
             } else if let id = audioEditorTrack, audioEditorPicked { session.audioCut(id) }
             else if let (rid, tid) = pickedClip { session.cutRegion(rid, trackID: tid) }
             else { session.flash("PICK A CLIP OR NOTES TO CUT") }
@@ -229,8 +229,7 @@ struct ShortcutLayer: View {
                     session.flash("OPEN THE PIANO ROLL (E) TO PASTE NOTES")
                 } else { session.flash("NOTHING TO PASTE") }
             }
-        case "Delete selection" where audioEditorTrack != nil && (!session.audioEditor.selection.isEmpty || session.audioEditor.range != nil):
-            session.audioDelete(audioEditorTrack!)
+        // Delete: the selection of the window with the key focus only (Model/KeyFocus.swift › DeleteScope).
         case "Delete selection": session.deleteSelection(atBeat: clock.transport.positionBeats)
         // Arrow keys: the job of the window with the key focus (Model/Session+KeyFocus.swift).
         case "Next key focus window (Tracks, Editor, Mixer)": session.cycleKeyFocus()

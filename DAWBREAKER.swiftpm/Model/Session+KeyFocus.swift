@@ -11,7 +11,15 @@ enum ArrowKey: Equatable { case up, down, left, right }
 
 extension Session {
     /// The windows that can take the key focus now, top to bottom.
-    var keyFocusAreas: [KeyFocusArea] { KeyFocusArea.open(editor: editorOpen, mixer: mixerPaneOpen) }
+    var keyFocusAreas: [KeyFocusArea] {
+        var full: KeyFocusArea?
+        switch fullScreenDock {
+        case .editor: full = .editor
+        case .mixer: full = .mixer
+        default: full = nil
+        }
+        return KeyFocusArea.open(editor: editorOpen, mixer: mixerPaneOpen, full: full)
+    }
 
     /// The window that has the key focus (the Tracks area when the picked one is closed).
     var keyFocus: KeyFocusArea { KeyFocusArea.effective(keyFocusPick, open: keyFocusAreas) }

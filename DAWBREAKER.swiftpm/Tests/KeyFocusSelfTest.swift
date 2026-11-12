@@ -52,6 +52,14 @@ enum KeyFocusSelfTest {
         check(ArrowStep.extremes(chord, highest: true) == [top, lone] && ArrowStep.extremes(chord, highest: false) == [low, lone],
               "R KEY FOCUS: Option-↑ / ↓ select the highest / lowest note of each chord")
 
+        // Delete follows the key focus (DeleteScope).
+        check(DeleteScope.of(.editor, editorShowsAudio: false) == .notes && DeleteScope.of(.editor, editorShowsAudio: true) == .audioEditor
+              && DeleteScope.of(.tracks, editorShowsAudio: true) == .tracksArea && DeleteScope.of(.mixer, editorShowsAudio: false) == .strips,
+              "R KEY FOCUS: Delete acts on the focused window only (piano roll notes, audio editor, Tracks area clips, mixer strips)")
+        check(K.open(editor: true, mixer: true, full: .editor) == [.editor] && K.effective(.tracks, open: [.editor]) == .editor
+              && K.open(editor: false, mixer: true, full: .editor) == [.tracks, .mixer],
+              "R KEY FOCUS: a full-screen window is the only one with the focus")
+
         // Set Nudge Value.
         check(NudgeValue.snap.beats(snap: 0.25, beatsPerBar: 4) == 0.25 && NudgeValue.tick.beats(snap: 1, beatsPerBar: 4) == 1.0 / 960
               && NudgeValue.bar.beats(snap: 1, beatsPerBar: 3) == 3 && NudgeValue.sixteenth.beats(snap: 1, beatsPerBar: 4) == 0.25,
@@ -133,6 +141,37 @@ enum KeyFocusSelfTest {
         s.mixerPaneOpen = false
         check(s.keyFocus == .tracks, "R KEY FOCUS: closing the focused window hands the focus to the Tracks area")
         s.editorOpen = false
+
+        // Delete follows the key focus: the piano roll takes notes and never the clip; a click
+        // back in the Tracks area takes the clip; the mixer takes its strip, never a clip.
+        s.select(two)
+        s.editorOpen = true
+        s.selectedRegionID = rid; s.selectedRegionIDs = [rid]
+        let held = s.project.track(two)?.region(rid)?.notes ?? []
+        let trackCount = s.project.tracks.count
+        s.selectedNoteIDs = Set(held.prefix(2).map(\.id))
+        s.deleteSelection(atBeat: 0)
+        check(held.count == 3 && s.project.track(two)?.region(rid)?.notes.map(\.id) == [held[2].id],
+              "R KEY FOCUS: Delete in the piano roll removes the selected notes (a chord) and keeps the clip")
+        s.selectedNoteIDs = []
+        s.deleteSelection(atBeat: 0)
+        check(s.project.track(two)?.region(rid) != nil && s.project.tracks.count == trackCount,
+              "R KEY FOCUS: Delete in the piano roll with no notes picked never removes a clip or a track")
+        s.setKeyFocus(.tracks)
+        s.deleteSelection(atBeat: 0)
+        check(s.project.track(two)?.region(rid) == nil && s.project.tracks.count == trackCount,
+              "R KEY FOCUS: after a click back in the Tracks area, Delete removes the picked clip")
+        s.setKeyFocus(.editor)
+        check(s.keyFocus == .editor, "R KEY FOCUS: a click back in the piano roll gives it the focus again")
+        s.editorOpen = false
+        s.mixerPaneOpen = true
+        s.select(one)
+        s.selectedRegionIDs = Set(regions.dropFirst())
+        s.deleteSelection(atBeat: 0)
+        check(s.project.track(one) == nil && s.project.track(two)?.regions.count == 1,
+              "R KEY FOCUS: Delete in the mixer removes the selected strip's track, never a clip")
+        s.selectedRegionIDs = []
+        s.mixerPaneOpen = false
 
         let keys = ShortcutTable.all.filter { KeyHost.input(for: $0.key) == "\t" || KeyHost.repeatable($0) }
         check(keys.contains { $0.name.hasPrefix("Next key focus") } && keys.contains { $0.name.hasPrefix("Left:") } && keys.contains { $0.name.hasPrefix("Right:") },

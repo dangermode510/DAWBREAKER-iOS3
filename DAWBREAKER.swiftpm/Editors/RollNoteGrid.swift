@@ -174,7 +174,7 @@ struct NoteGrid: View {
         switch RollGeometry.noteTap(tool: session.activeTool(.pianoRoll)) {
         case .delete:
             session.endGesture(label: "Select")
-            session.deleteSelectedNotes(regionID: region.id, trackID: track.id)
+            session.deleteSelectedNotes(trackID: track.id)
         case let .select(audition):
             if audition { session.auditionBriefly([(pitch: n.pitch, velocity: n.velocity)], trackID: track.id, seconds: NoteVelocity.auditionSeconds) }
             session.endGesture(label: "Select")

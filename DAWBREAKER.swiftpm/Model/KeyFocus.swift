@@ -31,14 +31,18 @@ enum KeyFocusArea: String, CaseIterable, Equatable {
         }
     }
 
-    /// The windows that can take the focus now, top to bottom on screen (Tab's order).
-    static func open(editor: Bool, mixer: Bool) -> [KeyFocusArea] {
-        [.tracks] + (editor ? [.editor] : []) + (mixer ? [.mixer] : [])
+    /// The windows that can take the focus now, top to bottom on screen (Tab's order). A window
+    /// filling the screen (`full`) is the only one showing, so it is the only one.
+    static func open(editor: Bool, mixer: Bool, full: KeyFocusArea? = nil) -> [KeyFocusArea] {
+        let all: [KeyFocusArea] = [.tracks] + (editor ? [.editor] : []) + (mixer ? [.mixer] : [])
+        if let full, all.contains(full) { return [full] }
+        return all
     }
 
-    /// The window that has the focus: the picked one while it is open, else the Tracks area.
+    /// The window that has the focus: the picked one while it is open, else the Tracks area
+    /// (else the one window showing).
     static func effective(_ picked: KeyFocusArea, open: [KeyFocusArea]) -> KeyFocusArea {
-        open.contains(picked) ? picked : .tracks
+        open.contains(picked) ? picked : (open.first ?? .tracks)
     }
 
     /// The window a touch at `p` lands in (screen points; `frames` is where each window sits).
@@ -51,6 +55,28 @@ enum KeyFocusArea: String, CaseIterable, Equatable {
     static func cycled(from current: KeyFocusArea, open: [KeyFocusArea], back: Bool = false) -> KeyFocusArea {
         guard let i = open.firstIndex(of: current), open.count > 1 else { return open.first ?? .tracks }
         return open[(i + (back ? open.count - 1 : 1)) % open.count]
+    }
+}
+
+/// What the Delete key removes: only the selection of the window with the key focus (Logic,
+/// 2026-11-12). With the piano roll in focus Delete never takes a clip; clips go only after a
+/// click back in the Tracks area; the mixer's Delete takes its selected strips, never a clip.
+enum DeleteScope: Equatable {
+    /// Piano roll: the selected notes (a chord is its notes), else picked automation points.
+    case notes
+    /// Audio editor: its picked regions or range.
+    case audioEditor
+    /// Tracks area: picked automation points, else the picked clips, else the selected tracks.
+    case tracksArea
+    /// Mixer: the tracks of the selected channel strips.
+    case strips
+
+    static func of(_ focus: KeyFocusArea, editorShowsAudio: Bool) -> DeleteScope {
+        switch focus {
+        case .tracks: return .tracksArea
+        case .editor: return editorShowsAudio ? .audioEditor : .notes
+        case .mixer: return .strips
+        }
     }
 }
 

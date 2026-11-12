@@ -420,7 +420,7 @@ struct PianoRollView: View {
             altIcon("plus.magnifyingglass", on: false, name: "Zoom in") { zoomKey(1.25) }
             if let region {
                 altIcon("trash", on: false, name: "Delete selected notes") {
-                    session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID)
+                    session.selectedRegionID = region.id; session.deleteSelectedNotes(trackID: trackID)
                 }
             }
         }
@@ -541,7 +541,7 @@ struct PianoRollView: View {
                 small("plus.magnifyingglass") { zoomKey(1.25) }
             }
             if let region {
-                small("trash") { session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID) }
+                small("trash") { session.selectedRegionID = region.id; session.deleteSelectedNotes(trackID: trackID) }
             }
         }
         .padding(.horizontal, 10).frame(height: 40)

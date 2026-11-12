@@ -167,10 +167,12 @@ extension Session {
         selectedNoteIDs = Set(project.track(trackID)?.region(regionID)?.notes.map(\.id) ?? [])
     }
 
-    func deleteSelectedNotes(regionID: UUID, trackID: UUID) {
+    /// Deletes the selected notes (a chord is its notes) wherever they sit on the track, as one
+    /// undo step. Never a region.
+    func deleteSelectedNotes(trackID: UUID) {
         let ids = selectedNoteIDs
         guard !ids.isEmpty else { return }
-        edit("Delete notes") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.removeAll { ids.contains($0.id) } } } }
+        edit("Delete notes") { $0.update(trackID) { t in for i in t.regions.indices { t.regions[i].notes.removeAll { ids.contains($0.id) } } } }
         selectedNoteIDs = []
     }
 
@@ -195,6 +197,8 @@ extension Session {
         selectedNoteIDs = Set(pasted.map(\.id))
     }
 
+    static let sequencerKeptByDelete = "DELETE KEEPS THE STEP SEQUENCER · REMOVE A LANE FROM ITS MENU"
+
     /// The step sequencer Delete must leave alone: the focused track is its main, or one of its
     /// lanes while its window is showing.
     var sequencerSparedByDelete: UUID? {
@@ -202,26 +206,50 @@ extension Session {
         return id == main || floatingSequencerID == main ? main : nil
     }
 
-    /// Delete: whatever is selected — notes in the open editor, else the selected region, else the track.
+    /// Delete: only the selection of the window with the key focus (Model/KeyFocus.swift ›
+    /// DeleteScope). The piano roll takes notes and never a clip; the Tracks area takes clips
+    /// (and tracks); the mixer takes its selected strips.
     func deleteSelection(atBeat: Double) {
-        if editorOpen, let id = selectedChannelID, !selectedNoteIDs.isEmpty, let r = editingRegion(for: id, atBeat: atBeat) {
-            deleteSelectedNotes(regionID: r.id, trackID: id); return
+        let editorTrack = editorTrackID
+        let showsAudio = editorTrack.flatMap { project.track($0)?.kind } == .audio
+        switch DeleteScope.of(keyFocus, editorShowsAudio: showsAudio) {
+        case .notes:
+            if let id = editorTrack, !selectedNoteIDs.isEmpty { deleteSelectedNotes(trackID: id) }
+            else if !selectedAutomationPoints.isEmpty { deleteSelectedAutomationPoints() }
+            else { flash("NO NOTES SELECTED · CLICK THE TRACKS AREA TO DELETE CLIPS") }
+        case .audioEditor:
+            if let id = editorTrack { audioDelete(id) }
+        case .tracksArea:
+            deleteInTracksArea()
+        case .strips:
+            deleteSelectedTracks()
         }
+    }
+
+    /// The Tracks area's Delete: picked automation points, else the picked clips, else the
+    /// selected tracks. A step sequencer in hand (its window showing, or its main focused) is
+    /// never removed, nor a lane or a lane's pattern region; clips picked on other tracks still go.
+    private func deleteInTracksArea() {
         if !selectedAutomationPoints.isEmpty { deleteSelectedAutomationPoints(); return }
-        // A step sequencer in hand (its window showing, or its main focused): Delete never removes
-        // it, a lane or a lane's pattern region. Regions picked on other tracks still go.
         if let mainID = sequencerSparedByDelete {
             let kept = Set(project.withStackContents([mainID]))
             selectedRegionIDs = selectedRegionIDs.filter { rid in !project.tracks.contains { kept.contains($0.id) && $0.region(rid) != nil } }
             if !selectedRegionIDs.isEmpty { deleteSelectedRegions(); return }
-            flash("DELETE KEEPS THE STEP SEQUENCER · REMOVE A LANE FROM ITS MENU")
+            flash(Self.sequencerKeptByDelete)
             return
         }
         if !selectedRegionIDs.isEmpty { deleteSelectedRegions(); return }
         if let rid = selectedRegionID, let t = project.tracks.first(where: { $0.region(rid) != nil }) {
             deleteRegion(rid, trackID: t.id); flash("REGION DELETED"); return
         }
-        // Several tracks selected: all of them go, as one undo step, as the track menu's Delete (a stack main takes its stack; the master stays).
+        deleteSelectedTracks()
+    }
+
+    /// The selected tracks go (the mixer's Delete, and the Tracks area's with no clip picked):
+    /// several as one undo step, as the track menu's Delete (a stack main takes its stack); the
+    /// master and buses stay, and so does a step sequencer in hand.
+    private func deleteSelectedTracks() {
+        if sequencerSparedByDelete != nil { flash(Self.sequencerKeptByDelete); return }
         let picked = selectedTrackList.filter { project.track($0)?.kind != .master }
         if selectedTrackIDs.count > 1, !picked.isEmpty { deleteTracks(picked); return }
         if let id = selectedChannelID, project.track(id) != nil, project.track(id)?.kind != .master, project.track(id)?.kind != .bus {

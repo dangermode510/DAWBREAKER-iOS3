@@ -46,5 +46,10 @@ rule UI/KeyFocusViews.swift 'state = .failed' "the touch probe must never take a
 rule UI/KeyFocusViews.swift 'allowsHitTesting(false)' "the focus border must take no touches"
 rule Model/Session+KeyFocus.swift 'Up / down never move a fader' "↑ / ↓ in the mixer must never move a fader"
 rule Editors/PianoRollView.swift 'Set Nudge Value' "the note menu must have Set Nudge Value"
+rule UI/Shortcuts.swift 'case "Delete selection": session.deleteSelection(' "Delete must go only through the key focus (no editor case ahead of it)"
+rule Model/Session+Notes.swift 'switch DeleteScope.of(keyFocus' "Delete must act on the focused window's selection only"
+if awk '/func deleteSelection/,/^    }$/' "$app/Model/Session+Notes.swift" | awk '/case .notes:/{f=1} /case .audioEditor:/{f=0} f && /Region|deleteInTracksArea|deleteSelectedTracks/{bad=1} END{exit !bad}'; then
+  echo "  FAIL Delete in the piano roll must never remove a clip or a track"; fail=1
+fi
 [ $fail -eq 0 ] && echo "key focus sources: ok"
 exit $fail
