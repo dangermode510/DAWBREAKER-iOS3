@@ -30,7 +30,7 @@ struct TrackInspectorPanel: View {
                             }
                         }
                         section("Channel strip (fader)", open: $session.inspectorFaderOpen) {
-                            TrackInspectorView(channelID: id).frame(height: 420)
+                            TrackInspectorView(channelID: id)
                         }
                     }
                     .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 10).padding(.top, 6)
@@ -77,7 +77,7 @@ struct TrackInspectorPanel: View {
             if editingName {
                 TextField("Name", text: $nameDraft, onCommit: { session.rename(track.id, nameDraft); editingName = false })
                     .textFieldStyle(.plain).multilineTextAlignment(.trailing)
-                    .font(.system(size: 15)).foregroundStyle(Hardware.textPrimary).frame(width: 150)
+                    .font(.system(size: 15)).foregroundStyle(Hardware.textPrimary).frame(minWidth: 60, maxWidth: 150)
             } else {
                 Button { nameDraft = track.name; editingName = true } label: {
                     Text(track.name).font(.system(size: 15)).foregroundStyle(Hardware.textPrimary)
@@ -400,11 +400,22 @@ struct TrackInspectorPanel: View {
         }
     }
 
+    /// Label left, control right; when the Inspector is too narrow for both on one line the
+    /// control drops under its label, so no row lays out wider than the panel.
     private func row<Content: View>(_ label: String, @ViewBuilder trailing: () -> Content) -> some View {
-        HStack {
-            Text(label).font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
-            Spacer()
-            trailing()
+        let control = trailing()
+        let title = Text(label).font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
+        return ViewThatFits(in: .horizontal) {
+            HStack {
+                title
+                Spacer()
+                control
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                title
+                control
+            }
+            .padding(.vertical, 8)
         }
         .padding(.horizontal, 12).frame(minHeight: 46)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 12) }

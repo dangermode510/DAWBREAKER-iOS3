@@ -21,7 +21,7 @@ bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 # 1. Syntax
 for f in UI/LibraryLook.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
          UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift \
-         UI/MS26PatchesView.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift Tests/SelfTest.swift; do
+         UI/MS26PatchesView.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift UI/MixerView.swift Tests/SelfTest.swift; do
   if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
 done
 
@@ -66,6 +66,16 @@ grep -q "LibraryChip(" UI/MS26PatchesView.swift && grep -q "LibraryChip(" UI/Eff
 # Every soft surface draws through the one shared shape (no copies of the shadow recipe).
 drops=$(grep -c "^ *\.shadow(\.drop" UI/Neumorphism.swift || true)
 [ "$drops" -eq 2 ] && ok || bad "one raised shadow recipe in UI/Neumorphism.swift (found $drops .drop shadows)"
+# The Track Inspector fits its panel at every width: no fixed-width body or fixed-height channel
+# strip (a 320 pt body centred the whole Inspector and cut it off on both sides), rows and the
+# MONITOR row fall back to a stacked layout when narrow.
+awk '/private struct InspectorBody: View/,/private func pushTone/' UI/MixerView.swift > "$work/inspbody.swift"
+grep -q "\.frame(width:" "$work/inspbody.swift" && bad "the Inspector's channel strip body must not have a fixed width" || ok
+grep -q "frame(maxWidth: .infinity, alignment: .leading)" "$work/inspbody.swift" && ok || bad "the Inspector's channel strip body takes the panel width"
+grep -q "ViewThatFits(in: .horizontal)" "$work/inspbody.swift" && ok || bad "the MONITOR row stacks when the Inspector is narrow"
+grep -q "TrackInspectorView(channelID: id).frame(" UI/TrackInspectorPanel.swift && bad "the Inspector's channel strip has no fixed frame" || ok
+grep -q "frame(width: 150)" UI/TrackInspectorPanel.swift && bad "the Inspector's Name field must not be fixed at 150 pt" || ok
+awk '/private func row<Content: View>/,/^    }$/' UI/TrackInspectorPanel.swift | grep -q "ViewThatFits(in: .horizontal)" && ok || bad "Inspector rows stack their control under the label when narrow"
 
 # 4. Precision Dark
 grep -q "if paletteWatch.hud && !onFace { vector } else { soft }" UI/Neumorphism.swift && ok || bad "soft surfaces on a plug-in face must keep the soft look in Precision Dark"

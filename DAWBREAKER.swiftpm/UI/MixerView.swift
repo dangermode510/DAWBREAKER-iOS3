@@ -134,25 +134,17 @@ struct TrackInspectorView: View {
                         .padding(6)
                         .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.glass))
                 }
-                HStack(spacing: 18) {
-                    HardwareKnob(
-                        value: Binding(get: { live.trimDecibels }, set: { session.setTrim(channelID, decibels: $0) }),
-                        spec: TrackInspectorView.trimSpec, cap: Hardware.capBlack, diameter: 40,
-                        onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Input trim") }
-                    )
-                    VStack(alignment: .leading, spacing: 4) {
-                        EngravedLabel(text: "MONITOR", size: 8)
-                        HStack(spacing: 3) {
-                            ForEach(MonitorMode.allCases, id: \.self) { mode in
-                                SquareSwitch(title: mode.rawValue, isOn: live.monitor == mode, onColor: Hardware.capGreen, width: 40) {
-                                    session.setMonitor(channelID, mode)
-                                }
-                            }
-                        }
-                        Text("AUTO hears the input while the track is armed; ON always; OFF never. The input plays through the track's plug-ins, sends and fader.")
-                            .font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                // Knob beside the MONITOR keys when the panel is wide enough, above them when
+                // it is narrow (the note wraps under both): the body never lays out wider than
+                // the Inspector it sits in.
+                VStack(alignment: .leading, spacing: 6) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 18) { trimKnob; monitorKeys }
+                        VStack(alignment: .leading, spacing: 10) { trimKnob; monitorKeys }
                     }
+                    Text("AUTO hears the input while the track is armed; ON always; OFF never. The input plays through the track's plug-ins, sends and fader.")
+                        .font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Divider().background(Hardware.hairline)
                 VStack(alignment: .leading, spacing: 6) {
@@ -166,6 +158,7 @@ struct TrackInspectorView: View {
                     }
                     Text("A labelled sine for checking the signal path before recording exists. It is not a sound source for your mix and is saved as a test signal, nothing else.")
                         .font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 18) {
                         HardwareKnob(value: Binding(get: { toneHz }, set: { toneHz = $0; pushTone() }), spec: TrackInspectorView.hzSpec, cap: Hardware.capAmber, diameter: 34,
                                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Test signal") })
@@ -182,9 +175,32 @@ struct TrackInspectorView: View {
                     }
                 }
             }
-            .padding(16)
-            .frame(width: 320)
+            .padding(.horizontal, 12).padding(.vertical, 16)
+            // Takes the Inspector's width (no fixed width: a fixed 320 pt body made the whole
+            // Inspector lay out wider than its panel, centred and cut off on both sides).
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Hardware.panel)
+        }
+
+        private var trimKnob: some View {
+            HardwareKnob(
+                value: Binding(get: { live.trimDecibels }, set: { session.setTrim(channelID, decibels: $0) }),
+                spec: TrackInspectorView.trimSpec, cap: Hardware.capBlack, diameter: 40,
+                onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Input trim") }
+            )
+        }
+
+        private var monitorKeys: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                EngravedLabel(text: "MONITOR", size: 8)
+                HStack(spacing: 3) {
+                    ForEach(MonitorMode.allCases, id: \.self) { mode in
+                        SquareSwitch(title: mode.rawValue, isOn: live.monitor == mode, onColor: Hardware.capGreen, width: 40) {
+                            session.setMonitor(channelID, mode)
+                        }
+                    }
+                }
+            }
         }
 
         private func pushTone() {
