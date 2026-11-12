@@ -120,16 +120,19 @@ struct PluginHold {
 }
 
 extension Project {
-    /// The saved state of the plug-in instance `id`, wherever it sits (nil when it has none or
-    /// is gone).
-    func pluginSlotState(_ id: UUID) -> Data? {
+    /// The plug-in instance `id` wherever it sits: where it comes from and its saved state (nil
+    /// when it is gone).
+    func pluginSlot(_ id: UUID) -> (source: PluginSource, auState: Data?)? {
         for c in allChannels {
-            if let i = c.instrument, i.instanceID == id { return i.auState }
-            if let s = c.rack.slot(withInstance: id) { return s.slot.auState }
-            if let s = c.midiRack.slot(withInstance: id) { return s.slot.auState }
+            if let i = c.instrument, i.instanceID == id { return (i.source, i.auState) }
+            if let s = c.rack.slot(withInstance: id) { return (s.slot.source, s.slot.auState) }
+            if let s = c.midiRack.slot(withInstance: id) { return (s.slot.source, s.slot.auState) }
         }
         return nil
     }
+
+    /// The saved state of the plug-in instance `id` (nil when it has none or is gone).
+    func pluginSlotState(_ id: UUID) -> Data? { pluginSlot(id)?.auState }
 }
 
 // MARK: - When to autosave
@@ -140,6 +143,8 @@ extension Project {
 /// when neither the song nor a plug-in changed since the last write.
 struct AutosaveRule {
     static let delay: Double = 1.5
+    /// How often an open AUv3 window's state is autosaved (its own view reports nothing).
+    static let externalWindowSeconds: Double = 10
     private(set) var armed = false
     /// A plug-in moved on its own face (AUv3 or stock): the song value didn't change, its state did.
     private(set) var pluginsTouched = false

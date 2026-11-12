@@ -35,6 +35,7 @@ extension Session {
             try store.save(p)
             project = p
             lastWritten = p
+            lastSongOnDisk = p
             autosave.wrote()
             lastSaveError = nil
         } catch {
@@ -75,6 +76,7 @@ extension Session {
         commit(p)
         engine.forgetHeldPluginStates()
         lastWritten = p
+        lastSongOnDisk = p
         takeTrackWindows(of: p)
         restoreProjectView(p.view?.pruned(to: p))
     }
@@ -159,6 +161,20 @@ extension Session {
         if autosave.changed(plugin: true) { armAutosave() }
     }
 
+    /// An AUv3 window is open: every `AutosaveRule.externalWindowSeconds` its state is autosaved
+    /// (only if it changed is a song write cheap; playback waits for the stop, like automation).
+    func watchExternalPluginWindows() {
+        let external = trackWindows.plugins.contains { project.pluginSlot($0)?.source.isExternal == true }
+        if external, externalWindowWatch == nil {
+            externalWindowWatch = Timer.scheduledTimer(withTimeInterval: AutosaveRule.externalWindowSeconds, repeats: true) { [weak self] _ in
+                self?.pluginStateTouched()
+            }
+        } else if !external, let watch = externalWindowWatch {
+            watch.invalidate()
+            externalWindowWatch = nil
+        }
+    }
+
     private func armAutosave() {
         DispatchQueue.main.asyncAfter(deadline: .now() + AutosaveRule.delay) { [weak self] in self?.autosaveDue() }
     }
@@ -176,7 +192,10 @@ extension Session {
     func writeAutosave(wait: Bool) {
         lastWritten = project
         autosave.wrote()
-        store.writeAutosave(songToWrite(), wait: wait)
+        let p = songToWrite()
+        guard p != lastSongOnDisk else { return }
+        lastSongOnDisk = p
+        store.writeAutosave(p, wait: wait)
     }
 
     /// The app went to the background or is closing: the song is saved to its file (as when
@@ -184,7 +203,7 @@ extension Session {
     /// reopening or recovering it brings back everything.
     func appLeaving() {
         saveBeforeLeaving()
-        if project != lastWritten { writeAutosave(wait: true) }
+        writeAutosave(wait: true)
     }
 
     /// Deletes a saved project: its file, its autosave and every cached deck tape of it.

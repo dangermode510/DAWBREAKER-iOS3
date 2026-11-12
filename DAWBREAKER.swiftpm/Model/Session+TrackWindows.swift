@@ -29,6 +29,7 @@ extension Session {
     func trackWindowsChanged() {
         let sequencersBefore = project.windows.sequencers
         changeViewState(\.windows, trackWindows)
+        watchExternalPluginWindows()
         // An open Step Sequencer window plays its lanes' pattern in place of their clips
         // (`Project.playedRegions`): opening or closing one changes what the engine plays.
         if project.windows.sequencers != sequencersBefore {

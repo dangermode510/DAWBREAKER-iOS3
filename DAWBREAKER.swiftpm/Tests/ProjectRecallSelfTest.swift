@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(AudioToolbox)
+import AudioToolbox
+#endif
 
 // MARK: - Self-test: a song comes back with everything (Model/ProjectRecall.swift), R PROJECT RECALL
 //
@@ -9,7 +12,9 @@ import Foundation
 // song, opens it in a second session, recovers its autosave in a third, and checks every
 // setting came back: faders, pans, sends, mutes, solos, routing, automation, 500-series and
 // stock plug-in settings moved on their own faces, a plug-in switched off with its track,
-// and the view.
+// and the view. `auv3RecallRegressions` does the same with an external AUv3 (Apple's AUDelay,
+// on every iPad): set on its own parameter tree the way its own view sets it, saved, reopened
+// and recovered, its full state written verbatim.
 
 enum ProjectRecallSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
@@ -191,6 +196,78 @@ enum ProjectRecallSelfTest {
         s.setPan(t.id, -0.25)
         s.appLeaving()
         check((try? s.store.load(url))?.track(t.id)?.pan == -0.25, "R PROJECT RECALL: leaving the app saves the song")
+
+        auv3RecallRegressions(check)
+    }
+
+    /// An external AUv3 comes back as it was set on its own view: after a save and reopen, and
+    /// after a recovery. Apple's AUDelay is on every iPad, so the check never depends on an app.
+    static func auv3RecallRegressions(_ check: (Bool, String) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-AUV3RECALL-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func session() -> Session { Session(engine: AudioEngine(), store: ProjectStore(root: folder)) }
+        /// Lets the AUv3 finish loading (it answers on the main queue): at most five seconds.
+        func ready(_ s: Session, _ id: UUID) -> AUv3Unit? {
+            let until = Date().addingTimeInterval(5)
+            while Date() < until {
+                if let u = s.engine.unit(for: id) {
+                    switch u.state {
+                    case .ready: return u
+                    case .missing, .failed: return nil
+                    default: break
+                    }
+                }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
+            return nil
+        }
+        let delay = AUv3Component(type: kAudioUnitType_Effect, subType: kAudioUnitSubType_Delay, manufacturer: kAudioUnitManufacturer_Apple,
+                                  name: "AUDelay", manufacturerName: "Apple")
+        let s = session()
+        s.renameProject("RECALL AUV3")
+        let track = Track(name: "AUV3", kind: .audio)
+        s.edit("AUv3 track") { $0.tracks.append(track) }
+        s.select(track.id)
+        guard s.loadEffect(.auv3(delay), channelID: track.id, into: nil) == nil,
+              let id = s.project.track(track.id)?.rack.quickLoaded.first?.instanceID,
+              let unit = ready(s, id), let tree = unit.audioUnit?.parameterTree,
+              let param = tree.allParameters.first(where: { $0.maxValue > $0.minValue && $0.flags.contains(.flag_IsWritable) }) else {
+            check(false, "R PROJECT RECALL AUV3: Apple's AUDelay must load as an Audio FX with a writable parameter"); return
+        }
+        // Set on the plug-in's own parameter tree, as its own view does: the host is not asked.
+        func ownView(_ u: AUv3Unit, _ fraction: Float) -> AUValue {
+            guard let p = u.audioUnit?.parameterTree?.parameter(withAddress: param.address) else { return .nan }
+            p.setValue(p.minValue + (p.maxValue - p.minValue) * fraction, originator: nil)
+            return p.value
+        }
+        func value(_ s: Session) -> AUValue? {
+            guard let u = ready(s, id) else { return nil }
+            return u.audioUnit?.parameterTree?.parameter(withAddress: param.address)?.value
+        }
+        s.openPluginWindow(id)
+        let watching = s.externalWindowWatch != nil
+        s.closePluginWindow(id)
+        check(watching && s.externalWindowWatch == nil,
+              "R PROJECT RECALL AUV3: while an AUv3's window is open its state is autosaved every few seconds, and only then")
+        let first = ownView(unit, 0.71)
+        s.save()
+        let url = s.store.url(for: s.project)
+        let saved = (try? s.store.load(url))?.track(track.id)?.rack.slot(withInstance: id)?.slot.auState
+        let plist = saved.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? NSDictionary }
+        check(plist != nil && plist == (unit.audioUnit?.fullState as NSDictionary?),
+              "R PROJECT RECALL AUV3: the song holds the AUv3's full state exactly as the plug-in reports it")
+        let s2 = session()
+        s2.open(url)
+        s2.select(track.id)
+        check(value(s2) == first, "R PROJECT RECALL AUV3: an AUv3 set on its own view comes back that way when the song opens")
+
+        Thread.sleep(forTimeInterval: 0.05)     // the autosave must be newer than the file
+        let second = ownView(unit, 0.23)
+        s.writeAutosave(wait: true)
+        let s3 = session()
+        s3.acceptRecovery()
+        s3.select(track.id)
+        check(value(s3) == second, "R PROJECT RECALL AUV3: a recovered song brings the AUv3 back as it was set after the last save")
     }
 }
 #endif

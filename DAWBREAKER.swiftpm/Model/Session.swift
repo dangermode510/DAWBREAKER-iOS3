@@ -311,6 +311,12 @@ final class Session: ObservableObject {
     /// it was last written (saved, autosaved or opened), so an unchanged song is not written again.
     var autosave = AutosaveRule()
     var lastWritten: Project?
+    /// The last song written to disk with its plug-in states and view: an autosave that would
+    /// write the same again (an open AUv3 window that changed nothing) is skipped.
+    var lastSongOnDisk: Project?
+    /// While an AUv3's window is open: its own view can change state no parameter reports (a
+    /// preset or sample picked inside it), so an autosave is asked for every few seconds.
+    var externalWindowWatch: Timer?
 
     private var channelLives: [UUID: ChannelLive] = [:]
     var parameterLives: [ParameterKey: ParameterLive] = [:]

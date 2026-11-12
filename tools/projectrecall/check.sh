@@ -58,6 +58,8 @@ rule Engine/AudioEngine.swift 'held.keep(id, state: i.stateData()' "a stock plug
 rule Model/TrackSelection.swift 'let live = projectWithLiveStates()' "duplicated tracks must copy the plug-ins as they are now"
 rule Model/Session+Rack.swift 'projectWithLiveStates().track(channelID)' "a saved chain must hold the plug-ins as they are now"
 rule Tests/SelfTest.swift 'projectRecallRegressions(check)' "R PROJECT RECALL must run in the self-test"
+rule Tests/ProjectRecallSelfTest.swift 'auv3RecallRegressions(check)' "R PROJECT RECALL must round-trip an external AUv3"
+rule Model/Session+TrackWindows.swift 'watchExternalPluginWindows()' "an open AUv3 window must keep its state autosaved"
 none 'scheduleAutosave(' "autosave is armed in one place (Session.projectChanged), not per call site"
 [ $fail -eq 0 ] && echo "project recall sources: ok"
 exit $fail
