@@ -32,7 +32,9 @@ struct ProjectViewState: Codable, Equatable {
     var followRoll = true
     var ghostNotesOn = true
     var showMasterTrack = false
-    var noteVelocity = 100
+    /// New-note velocity (`Session.noteVelocity`). Saved under its own key since the hard default;
+    /// an older song's `noteVelocity` is read through `NoteVelocity.restored(legacy:)`.
+    var newNoteVelocity = NoteVelocity.newNotes
     var editorOpen = false
     var mixerOpen = false
     var pluginAreaOpen = false
@@ -66,7 +68,8 @@ struct ProjectViewState: Codable, Equatable {
         followRoll = read(.followRoll, d.followRoll)
         ghostNotesOn = read(.ghostNotesOn, d.ghostNotesOn)
         showMasterTrack = read(.showMasterTrack, d.showMasterTrack)
-        noteVelocity = max(1, min(127, read(.noteVelocity, d.noteVelocity)))
+        let legacy = try? decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Int.self, forKey: .noteVelocity)
+        newNoteVelocity = NoteVelocity.clamped(read(.newNoteVelocity, legacy.map(NoteVelocity.restored) ?? d.newNoteVelocity))
         editorOpen = read(.editorOpen, d.editorOpen)
         mixerOpen = read(.mixerOpen, d.mixerOpen)
         pluginAreaOpen = read(.pluginAreaOpen, d.pluginAreaOpen)
@@ -76,6 +79,9 @@ struct ProjectViewState: Codable, Equatable {
         mixerHeight = read(.mixerHeight, d.mixerHeight)
         pluginHeight = read(.pluginHeight, d.pluginHeight)
     }
+
+    /// Keys older saves used that this build reads but no longer writes.
+    private enum LegacyKeys: String, CodingKey { case noteVelocity }
 
     /// Only the tracks still in `project` keep a lane pick or the focus (a song edited elsewhere).
     func pruned(to project: Project) -> ProjectViewState {

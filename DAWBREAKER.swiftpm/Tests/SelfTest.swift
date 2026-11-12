@@ -495,6 +495,7 @@ enum SelfTest {
         InternalMIDISelfTest.run(check)
         MIDIKeyboardSelfTest.run(check)
         TrackPlaybackSelfTest.run(check)
+        VelocityParitySelfTest.run(check)
         PluginControlsSelfTest.run(check)
         pluginControlsDSPRegressions(check)
         stockFactoryPresetRegressions(check)

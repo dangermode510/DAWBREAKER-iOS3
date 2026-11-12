@@ -101,7 +101,7 @@ extension Session {
         v.followRoll = followRoll
         v.ghostNotesOn = ghostNotesOn
         v.showMasterTrack = showMasterTrack
-        v.noteVelocity = noteVelocity
+        v.newNoteVelocity = noteVelocity
         v.editorOpen = editorOpen
         v.mixerOpen = mixerPaneOpen
         v.pluginAreaOpen = pluginAreaOpen
@@ -135,7 +135,7 @@ extension Session {
         followRoll = v.followRoll
         ghostNotesOn = v.ghostNotesOn
         showMasterTrack = v.showMasterTrack
-        noteVelocity = v.noteVelocity
+        noteVelocity = NoteVelocity.clamped(v.newNoteVelocity)
         editorHeight = v.editorHeight
         mixerHeight = v.mixerHeight
         pluginHeight = v.pluginHeight

@@ -327,7 +327,7 @@ struct BeatSequencerView: View {
 
     private var velocityMenu: some View {
         Menu {
-            ForEach([127, 110, 100, 80, 64, 40], id: \.self) { v in
+            ForEach(NoteVelocity.menu, id: \.self) { v in
                 Button { session.noteVelocity = v } label: {
                     if session.noteVelocity == v { MenuCheckedLabel("New steps: \(MIDIValueDisplay.current.text(v))") } else { Text("New steps: \(MIDIValueDisplay.current.text(v))") }
                 }

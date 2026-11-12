@@ -176,7 +176,7 @@ struct NoteGrid: View {
             session.endGesture(label: "Select")
             session.deleteSelectedNotes(regionID: region.id, trackID: track.id)
         case let .select(audition):
-            if audition { session.auditionBriefly([(pitch: n.pitch, velocity: n.velocity)], trackID: track.id, seconds: 0.15) }
+            if audition { session.auditionBriefly([(pitch: n.pitch, velocity: n.velocity)], trackID: track.id, seconds: NoteVelocity.auditionSeconds) }
             session.endGesture(label: "Select")
         }
     }
@@ -480,7 +480,7 @@ struct NoteGrid: View {
                         let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength, velocity: velocity)
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { $0.append(n) }
                         session.selectedNoteIDs = [n.id]
-                        session.auditionAdded([(pitch: p, velocity: velocity)], trackID: track.id, seconds: 0.15)
+                        session.auditionAdded([(pitch: p, velocity: velocity)], trackID: track.id, seconds: NoteVelocity.auditionSeconds)
                         drag = .resize(grab: n.id, originals: [n.id: n])
                     } else {
                         drag = .lasso(beat: beat(forX: g.startLocation.x), row: row(forY: g.startLocation.y))

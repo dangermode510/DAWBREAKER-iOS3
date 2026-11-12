@@ -366,7 +366,7 @@ struct PianoRollView: View {
             altTools
             AltRule(height: 26)
             Menu {
-                ForEach([127, 110, 100, 80, 64, 40], id: \.self) { v in
+                ForEach(NoteVelocity.menu, id: \.self) { v in
                     Button { session.noteVelocity = v } label: {
                         if session.noteVelocity == v { MenuCheckedLabel("New notes: \(MIDIValueDisplay.current.text(v))") } else { Text("New notes: \(MIDIValueDisplay.current.text(v))") }
                     }
@@ -402,7 +402,7 @@ struct PianoRollView: View {
                 Text("Vel").font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textSecondary)
                 AltHSlider(value: Double(session.noteVelocity - 1) / 126,
                            onChange: { session.noteVelocity = max(1, min(127, Int(($0 * 126).rounded()) + 1)) },
-                           fill: VelocityLane.red, defaultValue: 99.0 / 126, thumb: 14, name: "New note velocity",
+                           fill: VelocityLane.red, defaultValue: Double(NoteVelocity.newNotes - 1) / 126, thumb: 14, name: "New note velocity",
                            valueText: { MIDIValueDisplay.current.text(Int(($0 * 126).rounded()) + 1) })
                     .frame(width: compact ? 60 : 80, height: 28)
                 Text(MIDIValueDisplay.current.text(session.noteVelocity)).font(.system(size: 11).monospacedDigit()).foregroundStyle(Hardware.textPrimary)

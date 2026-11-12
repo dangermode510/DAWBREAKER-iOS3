@@ -113,7 +113,7 @@ extension Session {
         guard let next = ArrowStep.onTimeline(notes.map { (id: $0.id, start: $0.startBeats) }, picked: selectedNoteIDs, at: local, forward: forward),
               let note = notes.first(where: { $0.id == next }) else { return }
         selectedNoteIDs = [next]
-        auditionBriefly([(pitch: note.pitch, velocity: note.velocity)], trackID: trackID, seconds: Session.transposeAuditionSeconds)
+        auditionBriefly([(pitch: note.pitch, velocity: note.velocity)], trackID: trackID, seconds: NoteVelocity.auditionSeconds)
     }
 
     /// ⌥↑ / ⌥↓: the highest (lowest) note of each chord in the selection, or in the region when

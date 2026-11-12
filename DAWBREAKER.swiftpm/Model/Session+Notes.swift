@@ -120,14 +120,12 @@ extension Session {
         let press = transposeAuditionPress
         transposeAudition.play(moved.map { (pitch: $0.pitch, velocity: $0.velocity) },
                                on: { auditionNoteOn($0, velocity: $1, trackID: trackID) }, off: { auditionNoteOff($0, trackID: trackID) })
-        DispatchQueue.main.asyncAfter(deadline: .now() + Session.transposeAuditionSeconds) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + NoteVelocity.auditionSeconds) { [weak self] in
             guard let self, self.transposeAuditionPress == press else { return }
             self.transposeAudition.stop { self.auditionNoteOff($0, trackID: trackID) }
         }
     }
 
-    /// How long an arrow-key transpose sounds (long enough to hear a sampler's attack).
-    static let transposeAuditionSeconds = 0.3
 
     // MARK: Piano roll auditions
 

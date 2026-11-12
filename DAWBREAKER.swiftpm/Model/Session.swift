@@ -269,7 +269,7 @@ final class Session: ObservableObject {
     @Published var selectedNoteIDs: Set<UUID> = []
     /// The velocity window: one value shared by the piano roll's VEL, the Play Surface's VEL and
     /// the typing keyboard (C / V no longer change it).
-    @Published var noteVelocity = 100
+    @Published var noteVelocity = NoteVelocity.newNotes
     /// The piano roll's velocity lane (CPTP-style), always under the notes. Folded (its fold
     /// arrow, its only control for this): only the lane's top row shows and the notes get the
     /// room. It folds each time the Editors pane opens.

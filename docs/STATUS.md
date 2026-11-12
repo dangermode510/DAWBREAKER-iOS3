@@ -22,6 +22,16 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - **To look at on the next build.** In an automation lane with the Pointer: drag a box over several points, then drag one of them to move them all; drag a box off the right edge; click empty space. Then switch to the Pencil and click and draw. Repeat in the audio editor's automation view.
 
 
+## Drawn notes start at full velocity and sound like played ones (2026-11-12)
+
+- **New notes start at 127.** Notes drawn, painted or stamped in the piano roll, lit sequencer steps and the Play Surface / typing keys now start at velocity 127 (was 100). The New notes menu (Alternate theme) and the Step Sequencer's VEL menu offer 127, 121, 110, 100, 80, 64 and 40; the Vel slider resets to 127 with a double-tap.
+- **Older songs.** A song saved with the old untouched 100 opens at 127. A velocity picked by hand stays as it was.
+- **Drawn and played notes match.** A note drawn or set in the velocity lane and a key played at the same velocity reach the instrument with exactly the same velocity value, checked at every velocity from 1 to 127 for regions, live keys and piano roll previews. The softer sound came from the 100 default and from the preview cutting off after 0.15 s.
+- **Longer preview.** A note drawn, tapped or transposed in the piano roll now sounds for 0.3 s, long enough to hear a sampler's or pad's attack.
+- **Checks.** New tools/velocity/check.sh and the R VELOCITY self-test lines; one new R PROJECT RECALL line for older songs.
+- **Regression and CPU.** All 72 tools/*/check.sh scripts pass except tools/cpu/check.sh, which fails only on BRITISH TUBE LEAD and MODERN TUBE LEAD, 500-series amps over budget from before. A hard-hit dense MIDI track takes 0.001 % of one core in the player. The piano roll and menu changes compile only in the iPad build.
+- **To look at on the next build.** Start a fresh Codemagic build from main. Draw a note and play the same key on the Play Surface at 127; they should sound the same. Run Settings > SELF-TEST and check the R VELOCITY lines.
+
 ## iPad build fix for the audio workgroup and denormal calls (2026-11-12)
 
 - **The iPad build compiles again.** Build 56 stopped on 12 errors in the multi-core and denormal code: the iPadOS SDK does not let Swift call Apple's audio workgroup functions or read and set the processor's floating-point mode. Those calls now go through one small file (Engine/RealtimeCalls.swift) that looks them up once at start-up and calls them directly from then on, with no lock and no memory allocated on the audio threads. The render workers still join the audio device's workgroup and every render thread still turns denormals off, exactly as intended.
