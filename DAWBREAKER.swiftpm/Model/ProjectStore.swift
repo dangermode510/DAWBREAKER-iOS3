@@ -185,7 +185,9 @@ final class ProjectStore {
         let items = (try? FileManager.default.contentsOfDirectory(at: chainsFolder, includingPropertiesForKeys: nil)) ?? []
         return items.filter { $0.pathExtension == "dbchain" }.compactMap { url in
             guard let data = try? Data(contentsOf: url) else { return nil }
-            return try? ProjectStore.decoder.decode(ChainPreset.self, from: data)
+            guard var chain = try? ProjectStore.decoder.decode(ChainPreset.self, from: data) else { return nil }
+            chain.slots = RetiredModules.replaced(chain.slots)
+            return chain
         }.sorted { $0.name < $1.name }
     }
 
@@ -211,6 +213,7 @@ final class ProjectStore {
             guard var patch = try? ProjectStore.decoder.decode(ChannelStripSetting.self, from: data) else { return nil }
             patch.instrument = patch.instrument.map { BuiltInApps.builtIn($0) }
             BuiltInApps.builtIn(&patch.rack)
+            patch.rack.slots = RetiredModules.replaced(patch.rack.slots)
             return patch
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -286,6 +289,8 @@ final class ProjectStore {
             // Only 500-series faces sit in the Efx Rack: anything else saved in a bay moves to
             // Quick Track Audio FX with its settings.
             t.rack.slots = Rack.rehomed(t.rack.slots)
+            // A module removed from the app opens as its replacement (Catalog/RetiredModules.swift).
+            RetiredModules.replaced(&t)
             // Drop internal modules whose effect no longer exists rather than loading a
             // pass-through. AUv3 slots stay: a missing plug-in is shown as MISSING.
             for i in t.rack.slots.indices {

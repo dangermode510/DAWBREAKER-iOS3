@@ -189,42 +189,6 @@ final class BritishTubeLeadModule: TubeAmpModule {
     }
 }
 
-// MARK: MODERN TUBE LEAD — inspired by the American dual-rectifier high-gain head
-//
-// Four cascaded stages, the scooped modern stack, 6L6-style power. VINTAGE / MODERN is the
-// channel voicing: MODERN has more gain, a tighter low end (bigger coupling high-pass), more
-// presence and a deeper scoop. RECTIFIER picks the supply: silicon (tight) or tube (sag).
-
-final class ModernTubeLeadModule: TubeAmpModule {
-    enum I { static let gain = 0, treble = 1, middle = 2, bass = 3, presence = 4, master = 5, mode = 6, rectifier = 7, bypass = 8 }
-    override var bypassIndex: Int? { I.bypass }
-    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.modernlead", displayName: "MODERN TUBE LEAD", subtitle: "Inspired by the American dual-rectifier head",
-        category: .amps, searchTags: ["amp", "guitar", "modern", "rectifier", "high gain", "metal", "6l6", "tube", "mesa-style"],
-        parameters: [.dial("mtl.gain", "GAIN", 6.5), .dial("mtl.treble", "TREBLE", 6), .dial("mtl.middle", "MIDDLE", 4),
-                     .dial("mtl.bass", "BASS", 5), .dial("mtl.presence", "PRESENCE", 5), .dial("mtl.master", "MASTER", 5),
-                     .steps("mtl.mode", label: "MODE", names: ["MODERN", "VINTAGE"], defaultIndex: 0),
-                     .steps("mtl.rectifier", label: "RECTIFIER", names: ["SILICON", "TUBE"], defaultIndex: 0), .bypass("mtl.bypass")],
-        dryWetIsCorrelated: false, make: { ModernTubeLeadModule(descriptor: ModernTubeLeadModule.descriptor) })
-    override func update() {
-        var v = AmpVoice()
-        let modern = step(I.mode) == 0
-        v.stages = 4
-        v.stageGain = modern ? (16, 32, 14, 6) : (14, 22, 10, 4)
-        v.couplingHz = modern ? (30, 180, 250, 300) : (20, 90, 140, 160)
-        v.millerHz = (14000, 9000, 7500, 7000)
-        v.stack = ToneStack.modern
-        v.brightDB = modern ? 4 : 6
-        v.powerDrive = 2.6
-        v.sag = step(I.rectifier) == 1 ? 0.65 : 0.15
-        v.presenceHz = modern ? 4200 : 3200
-        v.resonanceDB = modern ? 4 : 2
-        v.transformerLowHz = modern ? 70 : 55
-        apply(v, inputDB: 0, gain: tenths(p(I.gain)), bass: tenths(p(I.bass)), mid: tenths(p(I.middle)) * (modern ? 0.85 : 1),
-              treble: tenths(p(I.treble)), presence: tenths(p(I.presence)), master: tenths(p(I.master)), outputDB: -16)
-    }
-}
-
 // MARK: FLEXI AMP — a multi-voiced custom amp (CLEAN / CRUNCH / LEAD)
 //
 // One amp, three preamp voicings on the VOICE keys: CLEAN is one stage into the American

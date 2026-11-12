@@ -124,19 +124,21 @@ enum BuiltInApps {
     }
 
     private static func isKnownModule(_ typeID: String) -> Bool {
-        EffectCatalog.descriptor(for: typeID) != nil || Rack.series500StockTypeIDs.contains(typeID)
+        EffectCatalog.descriptor(for: RetiredModules.current(typeID)) != nil || Rack.series500StockTypeIDs.contains(typeID)
     }
 
     /// A 500 RACK app module as an Efx Rack bay.
     private static func rackSlot(_ m: AppStateConvert.RackModule) -> RackSlot {
-        var params = ParameterValues()
+        var params = m.parameters          // a removed module's values, for its replacement to carry
         if let d = EffectCatalog.descriptor(for: m.typeID) {
+            params = [:]
             for spec in d.parameters { params[spec.id] = spec.clamped(m.parameters[spec.id] ?? spec.defaultValue) }
         }
         var s = RackSlot(source: .internalModule(typeID: m.typeID), parameters: params)
         s.dryWet = m.dryWet
         s.bypassed = m.bypassed
         s.auState = m.stockState
-        return s
+        // A module removed from DAWBREAKER comes in as its replacement (Catalog/RetiredModules.swift).
+        return RetiredModules.replaced(s)
     }
 }

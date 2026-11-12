@@ -321,25 +321,6 @@ extension ApprovedFaces {
             lampSpecs: [
                 FaceLampSpec(point: P(289, 1163), d: 0.0536, source: .active("lofi.bypass"))])
 
-        m["danger.modernlead"] = FaceLayout(image: "fxface_n_moderntube",
-            size: size,
-            knobs: [
-                FaceKnob(id: "mtl.gain", x: 0.2751, y: 0.5215, r: 0.1005, angle: 0),
-                FaceKnob(id: "mtl.treble", x: 0.6866, y: 0.5215, r: 0.1005, angle: 0),
-                FaceKnob(id: "mtl.middle", x: 0.2751, y: 0.6491, r: 0.1005, angle: 0),
-                FaceKnob(id: "mtl.bass", x: 0.6866, y: 0.6475, r: 0.1005, angle: 0),
-                FaceKnob(id: "mtl.presence", x: 0.2751, y: 0.7751, r: 0.1005, angle: 0),
-                FaceKnob(id: "mtl.master", x: 0.6866, y: 0.7751, r: 0.1005, angle: 0)],
-            buttons: [
-                FaceButton(id: "mtl.bypass", x: 0.3301, y: 0.8907, w: 0.2871, h: 0.0439, tint: .bypassRed)],
-            toggles: [
-                FaceToggle(id: "mtl.mode", x: 0.2799, y: 0.3987, r: 0.0861, feather: 0.14, poses: [.printed, .flipped], axis: .vertical, printedToward: 1),
-                FaceToggle(id: "mtl.rectifier", x: 0.7177, y: 0.3987, r: 0.0718, feather: 0.14, poses: [.lean(180), .lean(0)], axis: .vertical)],
-            needles: [
-                FaceNeedle(pivot: P(205, 385), low: P(85, 315), high: P(322, 315), source: .vu(top: 3), clip: R(57, 281, 350, 389))],
-            lampSpecs: [
-                FaceLampSpec(point: P(285, 1117), d: 0.0942, source: .active("mtl.bypass"))])
-
         m["danger.overscream"] = FaceLayout(image: "fxface_n_overscream",
             size: size,
             knobs: [
@@ -591,12 +572,6 @@ enum NewFaceTags {
         "lofi.rate": 1.375,
         "lofi.tone": 1.18,
         "lofi.wow": 1.375,
-        "mtl.bass": 1.881,
-        "mtl.gain": 1.905,
-        "mtl.master": 1.857,
-        "mtl.middle": 1.81,
-        "mtl.presence": 1.857,
-        "mtl.treble": 1.881,
         "os.drive": 1.646,
         "os.level": 1.683,
         "os.tone": 1.683,

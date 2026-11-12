@@ -57,7 +57,8 @@ enum PluginPresetStore {
         return items.filter { $0.pathExtension == PluginPreset.fileExtension }.compactMap { url in
             guard let data = try? Data(contentsOf: url) else { return nil }
             // A preset saved from a built-in app's AUv3 lists as the built-in plug-in's.
-            return (try? JSONDecoder().decode(PluginPreset.self, from: data)).flatMap { BuiltInApps.builtIn($0) }
+            // One for a module removed from the app lists as its replacement's (Catalog/RetiredModules.swift).
+            return (try? JSONDecoder().decode(PluginPreset.self, from: data)).flatMap { BuiltInApps.builtIn($0) }.map(RetiredModules.replaced)
         }.sorted {
             let a = ($0.pluginName.lowercased(), $0.name.lowercased()), b = ($1.pluginName.lowercased(), $1.name.lowercased())
             return a < b

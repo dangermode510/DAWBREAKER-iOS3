@@ -95,7 +95,7 @@ enum EffectCatalog {
         Black76Module.descriptor,
         // AMPS
         BritishTubeLeadModule.descriptor, CabinetModule.descriptor, FlexiAmpModule.descriptor, JazzAmpModule.descriptor,
-        ModernTubeLeadModule.descriptor, PreAmpModule.descriptor, SVTClassicModule.descriptor, ToneControlModule.descriptor,
+        PreAmpModule.descriptor, SVTClassicModule.descriptor, ToneControlModule.descriptor,
         // CHANNEL STRIP
         EQCompModule.descriptor, ProgramEQModule.descriptor, SoundImprovedModule.descriptor,
         // SATURATION
