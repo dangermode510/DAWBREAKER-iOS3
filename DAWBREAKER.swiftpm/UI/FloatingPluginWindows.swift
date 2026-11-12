@@ -56,9 +56,8 @@ struct FloatingPluginLayer: View {
                         FloatingPluginWindow(instanceID: id, kind: kind, frame: f, bounds: geo.size,
                                              front: id == shown.last)
                             // Rises into place on open (UI/Motion.swift); slides off to its side
-                            // (where its tab goes) on close or tuck.
-                            .transition(.asymmetric(insertion: .floatingWindow,
-                                                    removal: Motion.reduced ? .opacity : .move(edge: kind.side == .left ? .leading : .trailing).combined(with: .opacity)))
+                            // (where its tab goes) on close, tuck or hide.
+                            .transition(.popUpWindow(edge: kind.side == .left ? .leading : .trailing))
                     }
                 }
             }
@@ -68,7 +67,6 @@ struct FloatingPluginLayer: View {
         .motion(.window, value: session.openPluginWindows)
         .motion(.window, value: session.windowTrackID)
         .motion(.window, value: session.pluginWindowFrames)
-        .motion(.window, value: session.editorTilesWindows)
     }
 }
 
@@ -97,7 +95,7 @@ private struct FloatingPluginWindow: View {
     private typealias L = PluginWindowLayout
 
     var body: some View {
-        FloatingWindowFrame(frame: frame, tile: session.editorTile(.plugin(instanceID)),
+        FloatingWindowFrame(frame: frame,
                             handles: WindowHandles(titleHeight: L.titleHeight, edge: L.edge, bottom: L.edge, grip: .mark, name: "plug-in"),
                             dragged: { L.dragged($0, handle: $1, by: $2, in: bounds) },
                             began: { session.bringPluginWindowToFront(instanceID) },

@@ -176,14 +176,19 @@ import Foundation
         s.mixerPaneOpen = true
         s.browserOpen = true
         s.playSurfaceOpen = true
-        s.editorOpen = true
         let rackBefore = s.floatingRackID
+        // E: the editor opens and the pop-up windows slide off to the edges, still open.
+        s.editorOpen = true
+        check(s.popUpsHidden && s.shownPluginWindows == [m] && s.floatingRackID == rackBefore && !s.pluginWindowsTucked,
+              "R PLUG-IN WINDOWS: opening the editor hides the pop-up windows without closing them")
+        s.togglePopUpWindows()
+        check(!s.popUpsHidden && s.editorOpen && s.pluginWindowLayout(in: CGSize(width: 1366, height: 860)).frames[m] != nil,
+              "R PLUG-IN WINDOWS: Shift-V brings them back over the open editor as floating windows")
         s.togglePopUpWindows()
         check(s.popUpsHidden && s.hasPluginWindows && s.shownPluginWindows == [m] && s.openRackChannelID == t.id && s.floatingRackID == rackBefore,
               "R PLUG-IN WINDOWS: Shift-V hides the pop-up windows without closing them")
         check(s.mixerPaneOpen && s.browserOpen && s.playSurfaceOpen && s.editorOpen && s.pluginAreaOpen,
               "R PLUG-IN WINDOWS: Shift-V never touches the editor, mixer, Plug-ins dock, Library or Play Surfaces")
-        check(s.editorTiles.isEmpty, "R PLUG-IN WINDOWS: hidden pop-up windows take no room above the editor")
         s.togglePopUpWindows()
         check(!s.popUpsHidden && s.shownPluginWindows == [m] && s.openRackChannelID == t.id && s.mixerPaneOpen && s.editorOpen,
               "R PLUG-IN WINDOWS: Shift-V again brings the pop-up windows back as they were")
@@ -194,43 +199,28 @@ import Foundation
         s.closeRack()
         s.togglePopUpWindows()
         check(!s.popUpsHidden && s.mixerPaneOpen && s.editorOpen, "R PLUG-IN WINDOWS: with no pop-up window open Shift-V changes nothing")
+        // Quick Track goes with the pop-ups: Shift-V and E slide it down, Shift-V brings it back.
+        s.pluginAreaOpen = true
+        s.togglePopUpWindows()
+        check(s.pluginAreaOpen && !s.popUpsHidden, "R PLUG-IN WINDOWS: with no pop-up window open Shift-V leaves Quick Track open")
+        s.openPluginWindow(m)
+        s.togglePopUpWindows()
+        check(s.popUpsHidden && !s.pluginAreaOpen && s.mixerPaneOpen && s.editorOpen,
+              "R PLUG-IN WINDOWS: Shift-V hides Quick Track with the pop-up windows, nothing else")
+        s.togglePopUpWindows()
+        check(!s.popUpsHidden && s.pluginAreaOpen && s.pluginDockContent == .quickTrack,
+              "R PLUG-IN WINDOWS: Shift-V again brings Quick Track back with the pop-up windows")
+        s.editorOpen = false
+        s.editorOpen = true
+        check(s.popUpsHidden && !s.pluginAreaOpen, "R PLUG-IN WINDOWS: opening the editor slides Quick Track down with the pop-up windows")
+        s.togglePluginArea()
+        s.togglePluginArea()
+        s.togglePopUpWindows()
+        check(!s.popUpsHidden && !s.pluginAreaOpen, "R PLUG-IN WINDOWS: Quick Track closed by hand stays closed when Shift-V brings the pop-ups back")
+        s.closeAllPluginWindows()
         s.editorOpen = false
         s.closeRack()
         s.mixerPaneOpen = false; s.browserOpen = false; s.playSurfaceOpen = false; s.pluginAreaOpen = true
-        s.closeAllPluginWindows()
-
-        // E opens the piano roll: the open windows tile above it, under the Tracks area's
-        // focus strip, and go back where they were when it closes.
-        s.setWorkspace(size: CGSize(width: 1366, height: 880))
-        s.setWorkspace(column: CGRect(x: 320, y: 0, width: 1046, height: 880))
-        s.pluginAreaOpen = false
-        s.select(t.id)
-        s.openPluginWindow(m)
-        s.openPluginWindow(a1)
-        check(s.editorTiles.isEmpty && s.editorTileReserve == 0, "R EDITOR TILES: with the editor closed the windows float where they were")
-        s.editorOpen = true
-        let tiles = s.editorTiles
-        let band = s.editorTileBand()
-        if let tm = tiles[.plugin(m)], let ta = tiles[.plugin(a1)] {
-            check(band.contains(tm) && band.contains(ta) && !tm.intersects(ta), "R EDITOR TILES: the piano roll's windows tile above it, side by side")
-            check(band.minY >= s.workspaceColumn.minY + Session.tracksMinimum && band.minX == s.workspaceColumn.minX,
-                  "R EDITOR TILES: the tiles leave the focus strip and the side panels clear")
-            let editor = s.dockLayout(column: s.workspaceColumn.height)[.editor] ?? 0
-            check(abs(band.maxY + Session.dockBarHeight + editor - s.workspaceColumn.maxY) < 0.5,
-                  "R EDITOR TILES: the tiles end at the editor's bar; the editor keeps the column's full width below them")
-            check(band.height >= s.editorTileReserve - 0.5, "R EDITOR TILES: the docks leave the tiles the room they need")
-            check(s.tracksVisibleHeight(400) == Double(Session.tracksMinimum), "R EDITOR TILES: the Tracks area shows its focus strip above the tiles")
-        } else { check(false, "R EDITOR TILES: every open window must get a tile with the editor open") }
-        s.mixerPaneOpen = true
-        let crowded = s.editorTileBand()
-        check(crowded.height >= s.editorTileReserve - 0.5 && (s.dockLayout(column: s.workspaceColumn.height)[.mixer] ?? 0) > 0,
-              "R EDITOR TILES: with the Mixer open too the editor and Mixer shrink so the tiles still fit")
-        s.mixerPaneOpen = false
-        s.tuckPluginWindows()
-        check(s.editorTiles.isEmpty, "R EDITOR TILES: tucked windows take no tile")
-        s.showPluginWindows()
-        s.editorOpen = false
-        check(s.editorTiles.isEmpty && s.tracksVisibleHeight(400) == 400, "R EDITOR TILES: closing the editor lets the windows and the Tracks area go back")
         s.closeAllPluginWindows()
 
         // A removed plug-in's window goes.

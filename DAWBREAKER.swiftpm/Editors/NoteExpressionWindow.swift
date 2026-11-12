@@ -34,14 +34,13 @@ struct NoteExpressionLayer: View {
     var body: some View {
         GeometryReader { geo in
             if session.expressionOpen && !session.popUpsHidden {
-                // Rises into place and sinks away (UI/Motion.swift).
+                // Rises into place; slides off to the screen edge on close or hide (UI/Motion.swift).
                 NoteExpressionWindow(session: session, scope: scope, bounds: geo.size)
-                    .transition(.floatingWindow)
+                    .transition(.popUpWindow(edge: .trailing))
             }
         }
         .motion(.window, value: session.expressionOpen)
         .motion(.window, value: session.popUpsHidden)
-        .motion(.window, value: session.editorTilesWindows)
     }
 
     /// "4 selected notes" / "All 12 notes", from the notes as they were when the window opened.
@@ -68,7 +67,7 @@ struct NoteExpressionWindow: View {
     }
 
     var body: some View {
-        FloatingWindowFrame(frame: saved, tile: session.editorTile(.expression),
+        FloatingWindowFrame(frame: saved,
                             handles: WindowHandles(titleHeight: G.titleHeight, edge: G.edge, bottom: G.edge,
                                                    grip: .soft, name: "Strum and Expression"),
                             dragged: { G.dragged($0, handle: $1, by: $2, in: bounds) },

@@ -1851,13 +1851,16 @@ enum SelfTest {
         check(offCount.isNone && s.countIn == CountIn(bars: 4, beats: 0) && CountIn.barChoices.map(\.bars) == [1, 2, 3, 4],
               "R COUNT IN: None, 1–4 bars or 1/4 … 16/4; tapping off and on keeps the length")
         s.setCountIn(.none)
-        check(KeyHost.transportNames.contains("Record"), "R KEYS: R must start recording (with its count-in) while the Play Surface is open")
-        check(KeyHost.transportNames.contains("Cycle Mode") && ShortcutTable.all.contains { $0.name == "Cycle Mode" && $0.isPlainLetter }
-              && !"awsedftgyhujkol;'zx".contains("c"),
-              "R KEYS: C must toggle Cycle while the Play Surface or musical typing is open (C is never a typing note)")
-        check(KeyHost.liveWithPlaySurface.contains("Delete selection") && KeyHost.liveWithPlaySurface.isSuperset(of: KeyHost.transportNames)
-              && ShortcutTable.all.contains { $0.name == "Delete selection" && KeyHost.input(for: $0.key) == "\u{8}" && !$0.isPlainLetter },
-              "R KEYS: Delete must still delete the selection while the Play Surface is open")
+        // While the typing keyboard plays notes (Play Surface, TYPING) only its own keys stand aside.
+        func live(_ name: String) -> Bool { ShortcutTable.all.contains { $0.name == name && !$0.isTypingKey } }
+        check(live("Record") && live("Cycle Mode") && live("Play / Stop") && live("Go to Beginning") && live("Delete selection"),
+              "R KEYS: Space, Return, R, C and Delete work while the Play Surface or typing keyboard is on")
+        check(live("Pop-up Windows (hide; again brings them back)") && live("Inspector (selected track)") && live("Plug-in area (track quick access)")
+              && live("Mute (selected track)") && live("Undo") && live("Next key focus window (Tracks, Editor, Mixer)"),
+              "R KEYS: Shift-V, I, B, M, ⌘Z and Tab work while the Play Surface or typing keyboard is on")
+        check(ShortcutTable.all.filter(\.isTypingKey).allSatisfy { s in s.modifiers.isEmpty && Shortcut.typingKeys.contains(Character(s.key.character.lowercased())) }
+              && Shortcut.typingKeys == Set("asdfghjkl;'wetyuozx"),
+              "R KEYS: only the typing keyboard's own keys (notes and Z / X octave) stand aside while it plays")
 
         // Fader dock pan ring: centred = no arc; hard left / right = the knob's full ±135°.
         check(PanArc.sweepDegrees(pan: 0) == 0 && PanArc.sweepDegrees(pan: -1) == -135 && PanArc.sweepDegrees(pan: 0.5) == 67.5 && PanArc.sweepDegrees(pan: 3) == 135,
@@ -2749,7 +2752,7 @@ enum SelfTest {
         s.setTempo(tempoBefore)
 
         // P always opens / closes the Play Surface, even while musical typing owns the letters.
-        check(KeyHost.transportNames.contains("Play Surfaces (Keyboard)") && ShortcutTable.all.contains { $0.name == "Play Surfaces (Keyboard)" },
+        check(ShortcutTable.all.contains { $0.name == "Play Surfaces (Keyboard)" && !$0.isTypingKey },
               "R KEYS: P must stay the Play Surface key while the Play Surface / typing is on")
 
         // Zoom grid: finer lines as you zoom in, down to 1/128 note; trims land on the grid.

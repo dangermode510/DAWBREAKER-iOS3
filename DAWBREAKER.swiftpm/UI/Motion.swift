@@ -193,6 +193,13 @@ extension AnyTransition {
             removal: .offset(y: MotionSpec.windowSink).combined(with: .opacity))
     }
 
+    /// A pop-up window (plug-in, FX rack, Step Sequencer, Strum & Expression): rises into place
+    /// on open; on close or hide (E, Shift-V) slides off to its side of the screen.
+    static func popUpWindow(edge: Edge) -> AnyTransition {
+        .asymmetric(insertion: .floatingWindow,
+                    removal: Motion.reduced ? .opacity : .move(edge: edge).combined(with: .opacity))
+    }
+
     /// A modal card on its scrim: the scrim fades, the card slides up (and down on close).
     /// The card reads the phase through `ModalCardLift` (`.modalCardLift()`).
     static var modalCard: AnyTransition {

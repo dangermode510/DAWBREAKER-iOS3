@@ -3,7 +3,7 @@ import SwiftUI
 /// Play Surfaces (P): an on-screen keyboard for the selected MIDI track. Notes go into the
 /// MIDI input ring like a hardware keyboard's, so Scale Lock (with its key / scale menu and the
 /// Map to Whites and Reject Out options), recording and the MIDI FX chain all apply — and the track's instrument is what sounds. While it is open, the hardware
-/// keyboard is a piano too (KeyHost) and every shortcut stands aside.
+/// keyboard is a piano too (KeyHost): its note keys and Z / X play, every other shortcut still works.
 struct PlaySurfaceView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session

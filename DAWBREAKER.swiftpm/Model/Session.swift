@@ -65,11 +65,6 @@ final class Session: ObservableObject {
     /// bar; every other window keeps its open/closed state and size, and comes back as it was
     /// when the grabber is tapped again.
     @Published var maximizedDock: Dock? = nil
-    /// The workspace the floating windows sit in (side panels and centre column) and the centre
-    /// column inside it (Tracks area and docks), as laid out; the windows tiled above the editor
-    /// use them (Model/Session+EditorTiles.swift). Set by RootView when they change.
-    @Published var workspaceSize: CGSize = .zero
-    @Published var workspaceColumn: CGRect = .zero
 
     // MARK: Quick Track (B) and clipboards (Model/Session+QuickTrack.swift)
 
@@ -116,15 +111,16 @@ final class Session: ObservableObject {
     var midiGestureEnd: DispatchWorkItem? = nil
     /// The Editors pane (E): the Piano Roll Editor for the selected MIDI track.
     /// Opening the Editors pane brings the piano roll up with its velocity lane folded (its
-    /// fold arrow unfolds it for as long as the pane stays open).
-    @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .editor; velocityLaneFolded = true } } }
+    /// fold arrow unfolds it for as long as the pane stays open), and the pop-up windows slide
+    /// off to the screen's edges so it is in full view (Shift-V brings them back, still floating).
+    @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .editor; hidePopUpWindows(); velocityLaneFolded = true } } }
     /// The Mixer in the bottom pane of the Tracks Area (X toggles).
     @Published var mixerPaneOpen = false { didSet { if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .mixer } } }
     /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
     /// The plug-in area (MIDI FX | instrument | Audio FX cards) at the bottom when no editor, mixer or play surface is open.
     @Published var pluginAreaOpen = false {
         didSet {
-            if pluginAreaOpen && !oldValue { exitFullScreenForNewWindow() }
+            if pluginAreaOpen && !oldValue { exitFullScreenForNewWindow(); quickTrackHiddenWithPopUps = false }
             // Hiding the Plug-ins window hides the Efx Rack docked in it too, so no RACK key
             // stays lit for a rack nobody can see.
             // A floating rack is its own window: hiding the dock leaves it open.
@@ -798,7 +794,10 @@ final class Session: ObservableObject {
     /// Shift-V hid every pop-up window (plug-in windows and tabs, floating FX rack, Step
     /// Sequencer, Strum & Expression); they stay open (Model/Session+PopUpWindows.swift).
     /// Opening a pop-up window brings them all back.
-    @Published var popUpsHidden = false
+    @Published var popUpsHidden = false { didSet { if !popUpsHidden { quickTrackHiddenWithPopUps = false } } }
+    /// Hiding the pop-ups (E or Shift-V) also slid the Quick Track window down; Shift-V
+    /// bringing the pop-ups back reopens it. Opening the Plug-ins dock any other way forgets it.
+    var quickTrackHiddenWithPopUps = false
     /// When each window was opened (the grid's order breaks ties with it).
     var pluginWindowOpenOrder: [UUID: Int] = [:]
     var pluginWindowOpenCounter = 0

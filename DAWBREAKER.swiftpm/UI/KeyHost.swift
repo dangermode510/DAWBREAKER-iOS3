@@ -9,11 +9,11 @@ import UIKit
 // first responder whenever nothing else (a text field) has the keyboard, and:
 //   • publishes the ShortcutTable as UIKeyCommands (reliable on iPadOS, unlike hidden buttons);
 //   • while the Play Surface is open, or the editor's TYPING is on for a MIDI track, turns
-//     letter keys into notes (key down = note on, key up = note off) and suspends every
-//     plain-letter shortcut, so typing a melody never toggles the mixer.
+//     its keys into notes (key down = note on, key up = note off); only those keys' shortcuts
+//     stand aside (Shortcut.typingKeys), every other shortcut keeps working.
 //
 //   A S D F G H J K L ; '   white keys from C          W E   T Y U   O   black keys
-//   (P always opens / closes the Play Surface and C always toggles Cycle, so neither is a note)
+//   (P, R, C, B, I, M, V, Shift-V, Space, Return, Delete, arrows and ⌘ keys are never notes)
 //   Z / X  octave down / up     (velocity: the VEL slider in the piano roll header)
 
 struct KeyHost: UIViewRepresentable {
@@ -33,7 +33,6 @@ struct KeyHost: UIViewRepresentable {
         v.perform = perform
         v.session = session
         v.typingActive = session.typingOwnsKeys
-        v.suspendAll = session.playSurfaceOpen
         v.reclaimIfNeeded()
     }
 
@@ -48,7 +47,6 @@ struct KeyHost: UIViewRepresentable {
                 session?.flash(typingActive ? "TYPING KEYBOARD ON — A S D F… PLAY NOTES" : "TYPING KEYBOARD OFF")
             }
         }
-        var suspendAll = false { didSet { if suspendAll != oldValue { refreshKeyCommands() } } }
 
         /// UIKit caches a responder's key commands; letting go of first responder and taking it
         /// back makes it ask again, so letters stop being shortcuts the moment typing turns on.
@@ -115,10 +113,9 @@ struct KeyHost: UIViewRepresentable {
 
         override var keyCommands: [UIKeyCommand]? {
             var out: [UIKeyCommand] = []
-            // Space (play/stop), Return (to start) and Delete always work, even while the Play
-            // Surface has suspended every other shortcut.
-            for s in ShortcutTable.all where !(typingActive && s.isPlainLetter && !KeyHost.transportNames.contains(s.name))
-                && (!suspendAll || KeyHost.liveWithPlaySurface.contains(s.name)) {
+            // While the typing keyboard plays notes only its own keys stand aside; every other
+            // shortcut always works.
+            for s in ShortcutTable.all where !(typingActive && s.isTypingKey) {
                 guard let input = KeyHost.input(for: s.key) else { continue }
                 var flags: UIKeyModifierFlags = []
                 if s.modifiers.contains(.command) { flags.insert(.command) }
@@ -135,7 +132,7 @@ struct KeyHost: UIViewRepresentable {
 
         @objc private func fire(_ cmd: UIKeyCommand) {
             guard let s = ShortcutTable.all.first(where: { $0.name == cmd.title }) else { return }
-            if typingActive && s.isPlainLetter { return }     // a stale cached command: that letter is a note now
+            if typingActive && s.isTypingKey { return }     // a stale cached command: that key is a note now
             fireOnce(s, source: .keyCommand)
         }
 
@@ -208,8 +205,7 @@ struct KeyHost: UIViewRepresentable {
             guard let s = ShortcutTable.all.first(where: { sc in
                 KeyHost.input(for: sc.key)?.lowercased() == input && sc.modifiers == mods
             }) else { return }
-            if typingActive && s.isPlainLetter && !KeyHost.transportNames.contains(s.name) { return }   // piano keys now (P stays the Play Surface key)
-            if suspendAll && !KeyHost.liveWithPlaySurface.contains(s.name) { return }
+            if typingActive && s.isTypingKey { return }   // a typing note now
             fireOnce(s, source: .gameController)
         }
 
@@ -297,16 +293,6 @@ struct KeyHost: UIViewRepresentable {
 
     /// Compares characters, not KeyEquivalent values: KeyEquivalent is only Equatable on
     /// iOS 17+, and the app supports iOS 16.
-    /// Always live, even while the Play Surface or musical typing owns the letter keys:
-    /// Space, Return, R (record, with its count-in), C (Cycle) and P (the Play Surface itself, so
-    /// P always opens AND closes it). R and C are not typing notes, so they stay transport keys.
-    static let transportNames: Set<String> = ["Play / Stop", "Go to Beginning", "Record", "Cycle Mode", "Play Surfaces (Keyboard)"]
-
-    /// Live while the Play Surface is open: the transport keys plus Delete, so whatever is
-    /// selected (notes, clips, automation points, tracks) can still be deleted with the keyboard
-    /// on screen. Delete is never a typing note, so it can't clash with musical typing.
-    static let liveWithPlaySurface: Set<String> = transportNames.union(["Delete selection"])
-
     /// HID usage → the same input string the shortcut table uses (letters lower-case).
     static let gcInput: [Int: String] = {
         var m: [Int: String] = [:]

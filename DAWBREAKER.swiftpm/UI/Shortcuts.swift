@@ -30,13 +30,15 @@ struct Shortcut: Identifiable {
         self.notBuiltUntil = notBuiltUntil
     }
 
-    /// Plain letters are piano keys while musical typing is on, so those stand aside then.
-    /// Only unmodified letters and the typing keyboard's punctuation stand aside for musical typing;
-    /// arrows, Space, Return, Delete and every Cmd shortcut keep working in the piano roll.
-    var isPlainLetter: Bool {
-        guard modifiers.isEmpty else { return false }
-        let c = key.character
-        return c.isLetter || c == ";" || c == "'"
+    /// The keys the typing keyboard plays while it owns the letters (Play Surface open, or the
+    /// piano roll's TYPING on): A S D F G H J K L ; ' white keys, W E T Y U O black keys, Z / X
+    /// octave (UI/KeyHost.swift). Only these stand aside then; every other shortcut (P, R, C, B,
+    /// I, M, V, Shift-V, Space, Return, Delete, arrows, every ⌘ key) keeps working.
+    static let typingKeys: Set<Character> = ["a", "s", "d", "f", "g", "h", "j", "k", "l", ";", "'",
+                                             "w", "e", "t", "y", "u", "o", "z", "x"]
+
+    var isTypingKey: Bool {
+        modifiers.isEmpty && Self.typingKeys.contains(Character(key.character.lowercased()))
     }
 }
 
@@ -150,14 +152,14 @@ struct ShortcutLayer: View {
         }
         // A Freeze / Bounce / Join renders in the background; keys wait until it is done.
         if session.renderJob != nil { return }
-        // The ⌘S window is open: only the transport, ⌘S (Accept) and ⌘W (close) get through, so
-        // an Undo or a note edit can't land in the middle of its preview.
+        // The ⌘S window is open: the transport and the window keys (E, P, X, Shift-V…) still
+        // work, ⌘S accepts, ⌘W closes it; edits (Undo, note and clip edits) wait, so none can
+        // land in the middle of its preview.
         if session.expressionOpen {
             switch s.name {
-            case "Play / Stop", "Go to Beginning": break
             case "Strum & Expression (piano roll)": session.acceptExpression(); return
             case "Close Window": session.cancelExpression(); return
-            default: return
+            default: if s.group != .transport { return }
             }
         }
         if let when = s.notBuiltUntil {

@@ -48,16 +48,15 @@ struct FloatingRackLayer: View {
     var body: some View {
         GeometryReader { geo in
             if let id = session.floatingRackID, !session.popUpsHidden {
-                // Rises into place and sinks away (UI/Motion.swift). Each track's rack is its own
+                // Rises into place; slides off to the screen edge on close or hide (UI/Motion.swift). Each track's rack is its own
                 // window: focusing another track swaps one for the other.
                 FloatingRackWindow(channelID: id, bounds: geo.size)
                     .id(id)
-                    .transition(.floatingWindow)
+                    .transition(.popUpWindow(edge: .trailing))
             }
         }
         .motion(.window, value: session.floatingRackID)
         .motion(.window, value: session.popUpsHidden)
-        .motion(.window, value: session.editorTilesWindows)
     }
 }
 
@@ -74,7 +73,7 @@ private struct FloatingRackWindow: View {
     }
 
     var body: some View {
-        FloatingWindowFrame(frame: saved, tile: session.editorTile(.rack(channelID)),
+        FloatingWindowFrame(frame: saved,
                             handles: WindowHandles(titleHeight: FloatingRackGeometry.titleHeight, edge: FloatingRackGeometry.edge,
                                                    bottom: FloatingRackGeometry.edge, grip: .soft, name: "rack"),
                             dragged: { FloatingRackGeometry.dragged($0, handle: $1, by: $2, in: bounds) },

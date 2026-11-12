@@ -9,7 +9,9 @@ import Foundation
 // exactly as they were. Nothing else changes: the Editor (piano roll / audio editor), the Mixer,
 // the Plug-ins dock, Library, Inspector, Fader, Play Surfaces and Settings stay as they are.
 // Hidden windows stay open and loaded (Strum & Expression keeps its changes); opening a pop-up
-// window while they are hidden brings them all back. Pure (no Session) so
+// window while they are hidden brings them all back. Opening the piano roll or audio editor (E)
+// hides them the same way, so the editor is in full view; Shift-V brings them back over it as
+// ordinary floating windows (moved and resized as usual). Pure (no Session) so
 // tools/windowisolation/check.sh runs it on Linux; Model/Session+PopUpWindows.swift applies it.
 
 enum PopUpWindows {
