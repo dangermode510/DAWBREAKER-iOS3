@@ -99,6 +99,7 @@ extension Session {
         v.editorRowHeight = editorRowHeight
         v.followArrange = followArrange
         v.followRoll = followRoll
+        v.followAudio = audioEditor.follow
         v.ghostNotesOn = ghostNotesOn
         v.showMasterTrack = showMasterTrack
         v.newNoteVelocity = noteVelocity
@@ -133,6 +134,7 @@ extension Session {
         editorRowHeight = v.editorRowHeight
         followArrange = v.followArrange
         followRoll = v.followRoll
+        if audioEditor.follow != v.followAudio { audioEditor.follow = v.followAudio }
         ghostNotesOn = v.ghostNotesOn
         showMasterTrack = v.showMasterTrack
         noteVelocity = NoteVelocity.clamped(v.newNoteVelocity)

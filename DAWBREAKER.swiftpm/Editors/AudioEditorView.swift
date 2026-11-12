@@ -21,6 +21,7 @@ import UniformTypeIdentifiers
 // Hold ⌘ (or touch and hold with two fingers) for the tool pie: the tool picked there becomes
 // the pointer (Pointer = Trim, Marquee = Select mode, Scissors = Split), shaped like the tool.
 //   Snap            the editor's own grid (Line follows the zoom: 1/16 → 1/32 as you zoom in)
+//   →|              Follow Playhead: pages with the playhead while playing (saved with the song)
 //   …               zoom, waveform zoom, follow playhead, amplitude scale
 //   ═               editor full screen (tap again to bring every window back)
 // Select mode:      ⬚ Select (tap to leave) · Selection ▾ · Functions ▾ · Cut · Copy · Paste · Delete
@@ -109,6 +110,10 @@ struct AudioEditorView: View {
             if model.selectMode { selectRow } else { toolRow }
             Spacer(minLength: 4)
             snapMenu
+            // Follow Playhead (Logic's Catch): the editor pages with the playhead while playing.
+            key("arrow.right.to.line", lit: model.follow) { model.follow.toggle() }
+                .accessibilityLabel("Follow playhead")
+                .accessibilityValue(model.follow ? "On" : "Off")
             moreMenu
             Button { session.toggleMaximize(.editor) } label: {
                 VStack(spacing: 3) { Capsule().frame(width: 20, height: 2); Capsule().frame(width: 20, height: 2) }

@@ -30,6 +30,8 @@ struct ProjectViewState: Codable, Equatable {
     var editorRowHeight: Double = 16
     var followArrange = true
     var followRoll = true
+    /// The audio editor's Follow Playhead key (`AudioEditorModel.follow`).
+    var followAudio = true
     var ghostNotesOn = true
     var showMasterTrack = false
     /// New-note velocity (`Session.noteVelocity`). Saved under its own key since the hard default;
@@ -66,6 +68,7 @@ struct ProjectViewState: Codable, Equatable {
         editorRowHeight = read(.editorRowHeight, d.editorRowHeight)
         followArrange = read(.followArrange, d.followArrange)
         followRoll = read(.followRoll, d.followRoll)
+        followAudio = read(.followAudio, d.followAudio)
         ghostNotesOn = read(.ghostNotesOn, d.ghostNotesOn)
         showMasterTrack = read(.showMasterTrack, d.showMasterTrack)
         let legacy = try? decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Int.self, forKey: .noteVelocity)

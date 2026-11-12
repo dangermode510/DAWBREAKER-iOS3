@@ -256,6 +256,7 @@ struct NoteGrid: View {
                 // zooms at the cost of what is in view, not of every note in it).
                 let selected = session.selectedNoteIDs
                 let base = track.color.color
+                var trimBands = Path()
                 for n in region.notes {
                     let s = region.startBeats + n.startBeats - region.offsetBeats
                     let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
@@ -265,9 +266,16 @@ struct NoteGrid: View {
                     let fill = sel ? Hardware.accent : base.opacity(0.45 + 0.55 * v)
                     let shape = Path(roundedRect: r, cornerRadius: 2)
                     ctx.fill(shape, with: .color(fill))
+                    // The trim areas: a faint band inside each end, drawn as part of the note
+                    // (its own colour, never past its edge), collected into one path below.
+                    if RollGeometry.showsTrimBands(width: Double(r.width)) {
+                        let z = CGFloat(RollGeometry.trimZone(width: Double(r.width)))
+                        trimBands.addRect(CGRect(x: r.minX, y: r.minY, width: z, height: r.height))
+                        trimBands.addRect(CGRect(x: r.maxX - z, y: r.minY, width: z, height: r.height))
+                    }
                     ctx.stroke(shape, with: .color(.black.opacity(0.6)), lineWidth: 0.8)
-                    // No grabber drawn on a note (2026-11-04): the Pointer trims at either end by itself.
                 }
+                ctx.fill(trimBands, with: .color(.black.opacity(0.16)))
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
                 if let at = stampAt {
                     let len = StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar)
@@ -309,10 +317,14 @@ struct NoteGrid: View {
                 if let n = note(at: p), !session.selectedNoteIDs.contains(n.id) { session.selectedNoteIDs = [n.id] }
             }
             // Stamp Chord with a trackpad / mouse: the chord follows the pointer before the click.
+            // Over a note's trim area (Pointer or Pencil) the pointer turns into |↔|.
             .onContinuousHover(coordinateSpace: .local) { phase in
                 guard case .none = drag else { return }
-                if case .active(let p) = phase, session.activeTool(.pianoRoll) == .stamp { stampAt = stampSpot(p) }
+                let tool = session.activeTool(.pianoRoll)
+                if case .active(let p) = phase, tool == .stamp { stampAt = stampSpot(p) }
                 else if stampAt != nil { stampAt = nil }
+                if case .active(let p) = phase, tool == .pointer || tool == .pencil { ToolCursor.setResizePointer(trimGrab(at: p) != nil) }
+                else { ToolCursor.setResizePointer(false) }
             }
         }
         .clipped().contentShape(Rectangle()).dawMenuClip()
@@ -327,7 +339,20 @@ struct NoteGrid: View {
             }
         }
         // A drag cut short by the window closing never ends: no note is left hanging.
-        .onDisappear { stopAudition() }
+        .onDisappear { stopAudition(); ToolCursor.setResizePointer(false) }
+    }
+
+    /// The part of note `n` at grid x `px`: its start trim area, its end trim area or its body.
+    private func grab(_ n: MidiNote, atX px: CGFloat) -> RollGeometry.NoteGrab {
+        let s = region.startBeats + n.startBeats - region.offsetBeats
+        return RollGeometry.noteGrab(x: Double(px), headX: Double(x(forBeat: s)), tailX: Double(x(forBeat: s + n.lengthBeats)))
+    }
+
+    /// The trim area under `pt` (nil = no note there, or its body).
+    private func trimGrab(at pt: CGPoint) -> RollGeometry.NoteGrab? {
+        guard pt.y >= rulerHeight, let n = note(at: pt) else { return nil }
+        let g = grab(n, atX: pt.x)
+        return g == .body ? nil : g
     }
 
     private func note(at pt: CGPoint) -> MidiNote? {
@@ -455,15 +480,12 @@ struct NoteGrid: View {
                             return
                         }
                         pressedNote = n.id
-                        let s = region.startBeats + n.startBeats - region.offsetBeats
-                        let headX = x(forBeat: s)
-                        let tailX = x(forBeat: s + n.lengthBeats)
-                        let zone = RollGeometry.trimZone(width: Double(tailX - headX))
-                        if Double(g.startLocation.x) > Double(tailX) - zone {
-                            // Tail: length. A selected note takes every selected note with it (Logic).
+                        let part = grab(n, atX: g.startLocation.x)
+                        if part == .tail {
+                            // End trim area: length. A selected note takes every selected note with it (Logic).
                             drag = .resize(grab: n.id, originals: grabbedSelection(n))
-                        } else if Double(g.startLocation.x) < Double(headX) + zone {
-                            // Head (wide notes only, so the middle still moves): trim the start, end kept.
+                        } else if part == .head {
+                            // Start trim area: trim the start, end kept; every selected note's start with it.
                             drag = .trimStart(grab: n.id, originals: grabbedSelection(n))
                         } else {
                             var ids = session.selectedNoteIDs

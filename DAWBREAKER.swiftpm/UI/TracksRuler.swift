@@ -128,7 +128,7 @@ struct RulerView: View {
         .onChange(of: pressing) { on in if !on { cancelled() } }
         // Trackpad / mouse: over a loop point the pointer turns into the resize pointer and the
         // grips light, so it is clear a click and drag there moves that end (as in Logic).
-        .onDisappear { ToolCursor.setRulerResize(false) }
+        .onDisappear { ToolCursor.setResizePointer(false) }
         .onContinuousHover { phase in
             var over = false
             if case .active(let p) = phase, p.y < cycleH {
@@ -137,7 +137,7 @@ struct RulerView: View {
                 switch g { case .start, .end: over = true; default: over = false }
             }
             if over != hoverEnd { hoverEnd = over }
-            if press == nil { ToolCursor.setRulerResize(over) }
+            if press == nil { ToolCursor.setResizePointer(over) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Bar ruler")
@@ -173,7 +173,7 @@ struct RulerView: View {
         if p.inCycleRow {
             // Nothing changes until the press moves: a tap only turns Cycle on or off.
             guard p.loc.moved else { return }
-            if p.loc.holdsEnd { ToolCursor.setRulerResize(true) }
+            if p.loc.holdsEnd { ToolCursor.setResizePointer(true) }
             // Measured from the cycle as it was when the press began: moving the band keeps its
             // length exactly, an end moves only that end. The band glides under the finger; the
             // cycle (and the engine) lands on the snap.
@@ -194,7 +194,7 @@ struct RulerView: View {
     private func cancelled() {
         guard let p = press else { return }
         press = nil
-        ToolCursor.setRulerResize(hoverEnd)
+        ToolCursor.setResizePointer(hoverEnd)
         if p.inCycleRow {
             if p.loc.scroll { session.restoreLoop(loop, commit: true) }
             else if p.loc.moved { commitDrag() }
@@ -215,7 +215,7 @@ struct RulerView: View {
     private func ended(_ g: DragGesture.Value) {
         defer {
             press = nil
-            ToolCursor.setRulerResize(hoverEnd)
+            ToolCursor.setResizePointer(hoverEnd)
         }
         guard let p = press else { return }
         if p.inCycleRow {

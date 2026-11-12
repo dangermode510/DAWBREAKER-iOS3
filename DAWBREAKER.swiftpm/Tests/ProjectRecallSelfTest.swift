@@ -24,11 +24,11 @@ enum ProjectRecallSelfTest {
         v.tracksPointsPerBeat = 61; v.tracksScrollBeats = 12; v.tracksScrollY = 140; v.playheadBeats = 33.5
         v.focusedTrackID = UUID(); v.automationView = true; v.automationLanes = [UUID(): .pan, UUID(): .send(1)]
         v.metronomeOn = true; v.arrangeSnap = .bar; v.editorSnap = .line; v.editorPointsPerBeat = 90; v.editorRowHeight = 22
-        v.followArrange = false; v.followRoll = false; v.ghostNotesOn = false; v.showMasterTrack = true; v.newNoteVelocity = 77
+        v.followArrange = false; v.followRoll = false; v.followAudio = false; v.ghostNotesOn = false; v.showMasterTrack = true; v.newNoteVelocity = 77
         v.editorOpen = true; v.mixerOpen = true; v.pluginAreaOpen = true; v.inspectorOpen = true; v.browserOpen = true
         v.editorHeight = 400; v.mixerHeight = 380; v.pluginHeight = 250
         let back = (try? JSONEncoder().encode(v)).flatMap { try? JSONDecoder().decode(ProjectViewState.self, from: $0) }
-        check(back == v, "R PROJECT RECALL: the song's view (zoom, scroll, playhead, focus, lanes, click, snaps, panes) is saved and read back whole")
+        check(back == v, "R PROJECT RECALL: the song's view (zoom, scroll, playhead, focus, lanes, click, snaps, Follow keys, panes) is saved and read back whole")
         let partial = #"{"metronomeOn":true,"playheadBeats":-4}"#.data(using: .utf8).flatMap { try? JSONDecoder().decode(ProjectViewState.self, from: $0) }
         var expect = ProjectViewState(); expect.metronomeOn = true
         check(partial == expect, "R PROJECT RECALL: a view missing fields opens with their defaults (and never a playhead before bar 1)")

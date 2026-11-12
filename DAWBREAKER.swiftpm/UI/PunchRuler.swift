@@ -86,9 +86,9 @@ struct PunchRulerView: View {
                 switch g { case .start, .end: over = true; default: over = false }
             }
             if over != hoverEnd { hoverEnd = over }
-            if press == nil { ToolCursor.setRulerResize(over) }
+            if press == nil { ToolCursor.setResizePointer(over) }
         }
-        .onDisappear { ToolCursor.setRulerResize(false) }
+        .onDisappear { ToolCursor.setResizePointer(false) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Punch ruler")
         .accessibilityValue(session.punchLabel)
@@ -123,7 +123,7 @@ struct PunchRulerView: View {
         }
         if p != press { press = p }
         guard !p.scroll, p.moved else { return }
-        if p.holdsEnd { ToolCursor.setRulerResize(true) }
+        if p.holdsEnd { ToolCursor.setResizePointer(true) }
         let r = p.spans(beat: Double(map.beat(at: g.location.x)), minLength: session.cycleMinimumBeats,
                         snap: { session.snapBeat($0) })
         session.setPunchRange(punchIn: r.snapped.start, punchOut: r.snapped.end, commit: false, snapped: true, shown: r.shown)
@@ -139,7 +139,7 @@ struct PunchRulerView: View {
         } else {
             session.restorePunch()
         }
-        ToolCursor.setRulerResize(hoverEnd)
+        ToolCursor.setResizePointer(hoverEnd)
     }
 }
 

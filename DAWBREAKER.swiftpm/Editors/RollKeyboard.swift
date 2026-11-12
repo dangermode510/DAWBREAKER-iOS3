@@ -117,9 +117,27 @@ enum RollGeometry {
     static func pitch(forY y: Double, scrollRows: Double, rowHeight: Double) -> Int {
         Int((scrollRows - y / rowHeight).rounded(.up))
     }
-    /// The Pointer trims a note when it grabs within this many points of either end: 10 pt, or a
-    /// third of a short note, so the middle third of every note still moves it.
-    static func trimZone(width: Double) -> Double { min(10, max(0, width) / 3) }
+    /// The trim area inside each end of a note: 16 pt (a fingertip, 2026-11-12; was 10 pt and
+    /// too thin to hit with a finger), or a third of a short note, so the middle third of every
+    /// note still moves it. Drawn as a faint band inside the note (`showsTrimBands`).
+    static let trimZoneMax = 16.0
+    static func trimZone(width: Double) -> Double { min(trimZoneMax, max(0, width) / 3) }
+
+    /// Which part of a note a press or the pointer is over: its start trim area, its end trim
+    /// area or the body (move). `headX` / `tailX` are the note's drawn ends, `x` the press, all in
+    /// the grid's points. Each area is at most a third of the note, so even a tiny note trims
+    /// from both ends and keeps a middle to move it by.
+    enum NoteGrab: Equatable { case head, tail, body }
+    static func noteGrab(x: Double, headX: Double, tailX: Double) -> NoteGrab {
+        let zone = trimZone(width: tailX - headX)
+        if x > tailX - zone { return .tail }
+        if x < headX + zone { return .head }
+        return .body
+    }
+    /// A note this wide (points) or wider shows its trim bands; narrower ones are all trim area
+    /// and edge, so a band would only cover the note's colour.
+    static let trimBandMinWidth = 18.0
+    static func showsTrimBands(width: Double) -> Bool { width >= trimBandMinWidth }
 
     /// A trimmed note's length: its end rounded to the nearest grid line, at least one step.
     static func trimmedLength(start: Double, end: Double, grid: Double) -> Double {

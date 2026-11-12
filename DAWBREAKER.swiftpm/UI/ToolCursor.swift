@@ -45,15 +45,15 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         self.window = window
     }
 
-    /// The pointer is over a loop point (a cycle end, a punch locator) or dragging one: it shows
-    /// the resize pointer (|↔|), as Logic does, whatever the tool.
-    private(set) static var rulerResize = false
-    static func setRulerResize(_ on: Bool) {
-        guard on != rulerResize else { return }
-        rulerResize = on
+    /// The pointer is over a loop point (a cycle end, a punch locator) or dragging one, or over a
+    /// piano roll note's trim area: it shows the resize pointer (|↔|), as Logic does, whatever the tool.
+    private(set) static var resizePointer = false
+    static func setResizePointer(_ on: Bool) {
+        guard on != resizePointer else { return }
+        resizePointer = on
         refresh()
     }
-    private static let rulerResizeID = "rulerResize" as NSString
+    private static let resizePointerID = "resizePointer" as NSString
 
     /// The tool, the window or ⌘ changed: the pointer re-reads its shape.
     static func refresh() {
@@ -72,14 +72,14 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
 
     func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest,
                             defaultRegion: UIPointerRegion) -> UIPointerRegion? {
-        if ToolCursor.rulerResize { return UIPointerRegion(rect: defaultRegion.rect, identifier: ToolCursor.rulerResizeID) }
+        if ToolCursor.resizePointer { return UIPointerRegion(rect: defaultRegion.rect, identifier: ToolCursor.resizePointerID) }
         guard let t = shownTool else { return nil }
         // The identifier changes with the tool, so a change of tool asks for a new style.
         return UIPointerRegion(rect: defaultRegion.rect, identifier: t.rawValue as NSString)
     }
 
     func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
-        if (region.identifier as? NSString) == ToolCursor.rulerResizeID {
+        if (region.identifier as? NSString) == ToolCursor.resizePointerID {
             return UIPointerStyle(shape: .path(ToolCursorShape.resizePath()), constrainedAxes: [])
         }
         guard let t = shownTool, let path = ToolCursorShape.path(t) else { return nil }

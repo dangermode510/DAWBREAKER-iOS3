@@ -1521,9 +1521,14 @@ enum SelfTest {
         let gs2 = RollGeometry.groupStart(start: 1, length: 0.5, delta: 1, minLength: 0.25)
         check(gs.start == 1.5 && gs.length == 1.5 && gs2.start == 1.25 && gs2.length == 0.25 && RollGeometry.trimmedStart(start: 1.13, end: 2, grid: 0.25) == 1.25,
               "R ROLL: trimming one selected note's start must move every selected note's start by the same amount with its end kept")
-        // Notes have no grabbers (2026-11-04): the Pointer trims from either end of any note.
-        check(RollGeometry.trimZone(width: 60) == 10 && RollGeometry.trimZone(width: 12) == 4 && RollGeometry.trimZone(width: -5) == 0,
-              "R ROLL TRIM: every note must trim from both ends, the zone never more than a third of the note")
+        // Every note has a trim area inside each end (2026-11-12: 16 pt, drawn as a faint band): Pointer and Pencil trim there.
+        check(RollGeometry.trimZone(width: 60) == 16 && RollGeometry.trimZone(width: 12) == 4 && RollGeometry.trimZone(width: -5) == 0,
+              "R ROLL TRIM: every note must trim from both ends, a fingertip (16 pt) wide, never more than a third of the note")
+        check(RollGeometry.noteGrab(x: 105, headX: 100, tailX: 200) == .head && RollGeometry.noteGrab(x: 195, headX: 100, tailX: 200) == .tail
+              && RollGeometry.noteGrab(x: 150, headX: 100, tailX: 200) == .body && RollGeometry.noteGrab(x: 105, headX: 100, tailX: 106) == .tail && RollGeometry.noteGrab(x: 101, headX: 100, tailX: 106) == .head,
+              "R ROLL TRIM: a press inside a note's start / end trim area trims that end, the middle moves it, a tiny note trims from both ends")
+        check(RollGeometry.showsTrimBands(width: 40) && !RollGeometry.showsTrimBands(width: 12),
+              "R ROLL TRIM: notes wide enough show their trim areas as bands inside the note")
         check(RollGeometry.noteTap(tool: .pencil) == .delete && RollGeometry.noteTap(tool: .pointer) == .select(audition: true),
               "R ROLL TAP: a Pencil tap on a note must remove it; a Pointer tap must select and play it, never delete")
         check(VelocityLane.value(forY: 8, height: 160, pad: 8) == 127 && VelocityLane.value(forY: 152, height: 160, pad: 8) == 0,

@@ -2,6 +2,7 @@
 # Paint tool, the pure rules, on Linux (no Xcode): compiles Model/PaintStroke.swift and
 # Tests/PaintStrokeSelfTest.swift, runs them, then times a long stroke (CPU).
 # Also R ROLL TAP (RollGeometry.noteTap: Pencil tap removes a note, only the Pointer plays one, the Pointer never deletes).
+# And R ROLL TRIM (RollGeometry.trimZone / noteGrab: a trim area inside each end of every note).
 # Usage: tools/paint/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -53,3 +54,40 @@ SWIFT
 } > "$work/rolltap.swift"
 "$swiftc" -O "$work/rolltap.swift" -o "$work/rolltap"
 "$work/rolltap"
+
+# R ROLL TRIM: every note has a trim area inside its start and end (a fingertip wide, at most a
+# third of the note, so a tiny note still trims from both ends), wide notes draw their bands
+# (RollGeometry.trimZone / noteGrab / showsTrimBands, Editors/RollKeyboard.swift).
+{ echo "import Foundation"
+  awk '/^enum EditTool/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum RollGeometry/,/^}/' "$app/Editors/RollKeyboard.swift"
+  cat <<'SWIFT'
+var bad: [String] = []
+func expect(_ ok: Bool, _ msg: String) { if !ok { bad.append(msg) } }
+expect(RollGeometry.trimZone(width: 60) == 16 && RollGeometry.trimZone(width: 12) == 4 && RollGeometry.trimZone(width: -5) == 0,
+       "the trim area must be 16 pt, at most a third of the note, never negative")
+expect(RollGeometry.noteGrab(x: 101, headX: 100, tailX: 200) == .head && RollGeometry.noteGrab(x: 115, headX: 100, tailX: 200) == .head,
+       "a press inside the first 16 pt must trim the start")
+expect(RollGeometry.noteGrab(x: 199, headX: 100, tailX: 200) == .tail && RollGeometry.noteGrab(x: 185, headX: 100, tailX: 200) == .tail,
+       "a press inside the last 16 pt must trim the end")
+expect(RollGeometry.noteGrab(x: 150, headX: 100, tailX: 200) == .body && RollGeometry.noteGrab(x: 117, headX: 100, tailX: 200) == .body,
+       "the middle of a note must move it")
+expect(RollGeometry.noteGrab(x: 105, headX: 100, tailX: 106) == .tail && RollGeometry.noteGrab(x: 101, headX: 100, tailX: 106) == .head, "a tiny note must still trim from both ends")
+// Every note width 3 … 400 pt: head, body and tail areas meet in order and the body keeps a third.
+for w in stride(from: 3.0, through: 400, by: 1) {
+    let z = RollGeometry.trimZone(width: w)
+    if z > w / 3 + 1e-9 || RollGeometry.noteGrab(x: w / 2, headX: 0, tailX: w) != .body { bad.append("width \(w): the middle third must move the note"); break }
+}
+expect(RollGeometry.showsTrimBands(width: 40) && !RollGeometry.showsTrimBands(width: 12), "wide notes show their trim bands, tiny ones don't")
+// CPU: the hover test runs on every pointer move (UI thread).
+let t0 = Date(); var n = 0
+for i in 0..<2_000_000 { if RollGeometry.noteGrab(x: Double(i % 300), headX: 100, tailX: 200) == .tail { n += 1 } }
+let ns = Date().timeIntervalSince(t0) / 2_000_000 * 1e9
+if ns > 200 { bad.append("noteGrab took \(ns) ns a call (budget 200 ns)") }
+for b in bad { print("  FAIL R ROLL TRIM: " + b) }
+print("roll trim areas: \(bad.isEmpty ? "all" : "some") passed, \(bad.count) failed (noteGrab \(String(format: "%.1f", ns)) ns a call, \(n) tails)")
+if !bad.isEmpty { exit(1) }
+SWIFT
+} > "$work/rolltrim.swift"
+"$swiftc" -O "$work/rolltrim.swift" -o "$work/rolltrim"
+"$work/rolltrim"
