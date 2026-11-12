@@ -625,6 +625,10 @@ final class ClipDSP: @unchecked Sendable {
         }
     }
 
+    /// A host rendering offline may set this (0 / 1 / 2 = 1x / 2x / 4x) to use that oversampling
+    /// whatever the OVERSAMPLING switch says; -1 follows the switch. Render thread only.
+    var oversamplingOverride = -1
+
     /// Process one block. Inputs may alias each other (mono files pass the same pointer twice).
     /// `gliding` has one bit per Param (bit = rawValue) for controls the host is ramping right
     /// now. Those move in a straight line from where they are to this block's target, sample by
@@ -641,7 +645,7 @@ final class ClipDSP: @unchecked Sendable {
                  outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, frames: Int,
                  gliding: UInt32 = 0) {
         let p = shared.params
-        let osIdx = Int(p[Param.oversampling.rawValue].rounded()).clamped(0, 2)
+        let osIdx = (oversamplingOverride >= 0 ? oversamplingOverride : Int(p[Param.oversampling.rawValue].rounded())).clamped(0, 2)
         if osIdx != curOS { configureOversampling(osIdx) }
         let box = Int(p[Param.boxTone.rawValue].rounded()).clamped(0, 2)
         if box != curBox { configureBox(box) }

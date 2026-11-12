@@ -320,7 +320,7 @@ struct AppAudioPane: View {
     /// (a track's source, instrument and plug-ins; an aux's or the master's plug-ins and fader).
     @ViewBuilder private func dspByTrackRows(_ h: EngineHealth) -> some View {
         let rows: [EngineHealth.ChannelDSP] = h.heaviestChannels
-        SettingsSection(header: "DSP by Track", footer: "The channels taking the most DSP time over the last second, as a share of each buffer's time like DSP Load. A track counts its regions or instrument and its plug-ins; an aux or the Stereo Out counts its plug-ins and fader.") {
+        SettingsSection(header: "DSP by Track", footer: "The channels taking the most DSP time over the last second, as a share of each buffer's time like DSP Load, and PEAK, the slowest single buffer in that second (a click comes from one late buffer, so the peak matters as much as the average). A track counts its regions or instrument and its plug-ins; an aux or the Stereo Out counts its plug-ins and fader.") {
             if rows.isEmpty {
                 statusRow("Nothing Measurable", "under 0.05 %", last: true)
             } else {
@@ -332,7 +332,7 @@ struct AppAudioPane: View {
     }
 
     private func dspRow(_ row: EngineHealth.ChannelDSP, last: Bool) -> some View {
-        let value: String = String(format: "%.2f %%", row.load * 100)
+        let value: String = String(format: "%.2f %%  ·  PEAK %.2f %%", row.load * 100, row.peak * 100)
         return statusRow(dspChannelName(row.id), value, last: last)
     }
 

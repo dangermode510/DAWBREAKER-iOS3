@@ -80,7 +80,15 @@ final class RedClipProcessor: AudioProcessor {
     }
 
     /// Red Clip's oversampling adds latency the DAW compensates (0 / 4 / 5 frames at 1x / 2x / 4x).
-    var latencySamples: Int { ClipDSP.latencyFrames(oversampling: shared[.oversampling]) }
+    var latencySamples: Int { ClipDSP.latencyFrames(oversampling: Float(oversampling)) }
+
+    /// While playing: the OVERSAMPLING switch (1x / 2x / 4x = 0 / 1 / 2). A bounce, freeze or
+    /// export (`RenderContext.offline`) always renders at 4x, the cleanest clipping, since there
+    /// is no deadline to meet; the switch itself is left as set.
+    private var oversampling: Int {
+        RenderContext.offline ? RedClipProcessor.offlineOversampling : Int(shared[.oversampling].rounded())
+    }
+    static let offlineOversampling = 2
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         dsp = ClipDSP(sampleRate: sampleRate, shared: shared)
@@ -100,6 +108,7 @@ final class RedClipProcessor: AudioProcessor {
 
     func process(_ block: StereoBlock) {
         guard let dsp, shared.power.value != 0 else { return }   // POWER off: dry passes untouched
+        dsp.oversamplingOverride = RenderContext.offline ? RedClipProcessor.offlineOversampling : -1
         let l = block.left, r = block.right
         dsp.process(inL: UnsafePointer(l), inR: UnsafePointer(r), outL: l, outR: r, frames: block.frames, gliding: 0)
         var pl = peakL, pr = peakR

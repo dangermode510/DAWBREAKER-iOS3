@@ -1022,6 +1022,8 @@ final class AudioEngine {
         health.bufferFrames = frames
         health.bufferMilliseconds = session.ioBufferDuration * 1000
         renderWorkers?.setBuffer(seconds: session.ioBufferDuration)
+        // The render workers join the device's audio workgroup (Engine/RenderWorkers.swift).
+        renderWorkers?.setWorkgroup(avEngine.isRunning ? avEngine.outputNode.auAudioUnit.osWorkgroup : nil)
         health.renderCores = useAllCores ? 1 + (renderWorkers?.workerCount ?? 0) : 1
         health.renderSpread = isSpreading
         health.requestedBufferFrames = monitoringBufferFrames ?? preferredBufferFrames
@@ -1039,6 +1041,8 @@ final class AudioEngine {
     /// Main thread: DSP by Track's running sums (channel → ticks) since the list was last worked
     /// out, and the engine clock (frames rendered) at that moment.
     private var dspTicksSinceRefresh: [UUID: UInt64] = [:]
+    /// The same channels' slowest single block since then (ticks).
+    private var dspPeakSinceRefresh: [UUID: UInt64] = [:]
     private var dspRefreshClockFrames: Int64 = 0
 
     /// Main thread. Every half second of audio or more: each channel's share of the buffer's time
@@ -1047,19 +1051,26 @@ final class AudioEngine {
         let now = publishedTransport.clockFrames
         let span = now - dspRefreshClockFrames
         guard sampleRate > 0 else { return }
-        if span < 0 { dspRefreshClockFrames = now; dspTicksSinceRefresh.removeAll(keepingCapacity: true); return }
+        if span < 0 { dspRefreshClockFrames = now; clearDSPByTrack(); return }
         guard Double(span) >= sampleRate / 2 else { return }
         let seconds = Double(span) / sampleRate
+        let buffer = max(1e-4, health.bufferMilliseconds / 1000)
         var loads: [EngineHealth.ChannelDSP] = []
         loads.reserveCapacity(dspTicksSinceRefresh.count)
         for (id, ticks) in dspTicksSinceRefresh {
             let load = Double(ticks) * ticksToSeconds / seconds
-            if load >= 0.0005 { loads.append(EngineHealth.ChannelDSP(id: id, load: load)) }
+            let peak = Double(dspPeakSinceRefresh[id] ?? 0) * ticksToSeconds / buffer
+            if load >= 0.0005 { loads.append(EngineHealth.ChannelDSP(id: id, load: load, peak: max(load, peak))) }
         }
         loads.sort { $0.load > $1.load }
         health.heaviestChannels = Array(loads.prefix(8))
-        dspTicksSinceRefresh.removeAll(keepingCapacity: true)
+        clearDSPByTrack()
         dspRefreshClockFrames = now
+    }
+
+    private func clearDSPByTrack() {
+        dspTicksSinceRefresh.removeAll(keepingCapacity: true)
+        dspPeakSinceRefresh.removeAll(keepingCapacity: true)
     }
 
     // MARK: Building and applying a graph
@@ -1277,7 +1288,7 @@ final class AudioEngine {
                 let existing = old?.slot(slot.instanceID)
                 let sn: SlotNode
                 var reused = false
-                if let existing, existing.processor.typeID == wantedType, !existing.latencyIsStale {
+                if let existing, existing.processor.typeID == wantedType, !existing.isStale {
                     sn = existing
                     reused = true
                     // Only what changed goes through the mailbox (undo, preset recall, A/B,
@@ -1287,9 +1298,9 @@ final class AudioEngine {
                     }
                     if sn.appliedDryWet != slot.dryWet { post(.dryWet(slot: sn, value: slot.dryWet)) }
                 } else if let existing, existing.processor.typeID == wantedType {
-                    // Same processor, new latency (an AUv3 just finished loading): a fresh
-                    // node around the same DSP, so the dry delay matches without touching
-                    // anything the audio thread holds.
+                    // Same processor, new latency or tail (an AUv3 just finished loading): a
+                    // fresh node around the same DSP, so the dry delay and the sleep wait match
+                    // without touching anything the audio thread holds.
                     sn = SlotNode(instanceID: slot.instanceID, processor: existing.processor, correlated: existing.correlated, maximumFrames: maxFrames)
                     sn.configureSmoothing(sampleRate: sampleRate)
                     sn.dryWet.set(slot.dryWet); sn.dryWet.snap()
@@ -1960,6 +1971,7 @@ final class AudioEngine {
     private func render(frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>, hostTime: UInt64) {
         let started = DSPClock.now()
         defer { measureLoad(started: started, frames: frameCount) }
+        DenormalGuard.flushToZero()
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
         guard buffers.count >= 2,
               let outL = buffers[0].mData?.assumingMemoryBound(to: Float.self),
@@ -2151,7 +2163,11 @@ final class AudioEngine {
         let resumeBeats = Double(positionFrames) / sampleRate * tempo / 60
         offlineRenderActive = true
         avEngine.pause()
-        if let renderProject { apply(renderProject) }
+        // Offline from here (the device is paused): plug-ins that render better without a
+        // deadline (RED CLIP's 4x oversampling) report that path's latency, so the graph is
+        // applied again to compensate it. `finish` puts the live path back.
+        RenderContext.offline = true
+        if let renderProject { apply(renderProject) } else if let p = lastAppliedProject { applyInternal(p, rebuildingAll: false) }
         // Follow Tempo stretches and note-edit renders still running: wait for them, so the render hears the audio
         // on the grid, not the unstretched clip (Engine/FlexCache.swift).
         waitForFlex { [weak self] in
@@ -2183,7 +2199,8 @@ final class AudioEngine {
         let finish: (Bool) -> Void = { [weak self] ok in
             guard let self else { completion(ok); return }
             self.enqueue(.stop)
-            if let liveProject { self.apply(liveProject) }
+            RenderContext.offline = false
+            if let liveProject { self.apply(liveProject) } else if let p = self.lastAppliedProject { self.applyInternal(p, rebuildingAll: false) }
             self.enqueue(.locate(beats: resumeBeats))
             if wasPlaying { self.enqueue(.play) }
             self.offlineRenderActive = false
@@ -2222,10 +2239,8 @@ final class AudioEngine {
         let skip: Int64 = trackID.map { id in preRack ? 0 : Int64(uiSnapshot?.rackLatency(of: id, through: through) ?? 0) } ?? Int64(compensationFrames)
         progress(0)
         renderQueue.async { [self] in
-            // No realtime deadline here: processors do helper-thread work inline (PRISM EQ's
-            // LINEAR PHASE designs every change on time).
-            RenderContext.offline = true
-            defer { RenderContext.offline = false }
+            // No realtime deadline here (`RenderContext.offline`, set in runOffline): processors
+            // do helper-thread work inline (PRISM EQ's LINEAR PHASE designs every change on time).
             let mixL = UnsafeMutablePointer<Float>.allocate(capacity: block), mixR = UnsafeMutablePointer<Float>.allocate(capacity: block)
             var done: Int64 = 0
             var lastPercent = -1
@@ -2280,6 +2295,7 @@ final class AudioEngine {
     func renderOffline(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil,
                        freeRetired: Bool = true) {
         immersiveBus.deviceOutCount = 0          // offline: outputs 1-2 (and the export's writer) only
+        DenormalGuard.flushToZero()
         var offset = 0
         while offset < frames {
             adoptPendingSnapshot()
@@ -2594,6 +2610,7 @@ final class AudioEngine {
                 staged.clipped = staged.clipped || fresh.clipped
                 staged.active = staged.active || fresh.active
                 staged.dspTicks &+= fresh.dspTicks
+                staged.dspPeakTicks = max(staged.dspPeakTicks, fresh.dspPeakTicks)
                 stagingChannels[ci] = staged
             }
             c.telemetry.clearForNextPeriod()
@@ -2667,7 +2684,11 @@ final class AudioEngine {
         guard stagingFresh else { return false }
         for (i, id) in stagingChannelIDs.enumerated() where i < stagingChannels.count {
             publishedChannels[id] = stagingChannels[i]
-            if stagingChannels[i].dspTicks > 0 { dspTicksSinceRefresh[id, default: 0] &+= stagingChannels[i].dspTicks }
+            let staged = stagingChannels[i]
+            if staged.dspTicks > 0 {
+                dspTicksSinceRefresh[id, default: 0] &+= staged.dspTicks
+                dspPeakSinceRefresh[id] = max(dspPeakSinceRefresh[id] ?? 0, staged.dspPeakTicks)
+            }
             stagingChannels[i].clearForNextPeriod()
         }
         for (i, id) in stagingModuleIDs.enumerated() where i < stagingModules.count {

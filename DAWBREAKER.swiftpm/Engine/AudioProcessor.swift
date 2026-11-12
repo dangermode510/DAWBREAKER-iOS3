@@ -49,7 +49,8 @@ protocol AudioProcessor: AnyObject {
     /// True (the default) when the rack may skip this module while it is asleep: its input and
     /// output have both been silent (below −120 dB) for two seconds. Silence in then means
     /// silence out, so skipping costs nothing; any input wakes it on that block. Hosted AUv3
-    /// plug-ins say false (they may make sound by themselves, from the transport or a timer).
+    /// audio effects sleep too, after their reported tail; music effects (they take MIDI) say
+    /// false, since they may make sound by themselves.
     var sleepsWhenSilent: Bool { get }
 
     /// The longest silence it can put out while it still holds sound (a delay's longest
@@ -73,8 +74,11 @@ protocol SidechainReceiver: AnyObject {
 /// Facts about the render in progress that a processor may need.
 enum RenderContext {
     /// True while an offline render (bounce, freeze, export) runs: there is no realtime deadline,
-    /// so work a processor would normally hand to a helper thread can be done inline, on time.
-    /// Set by the engine on its render queue before the first block and cleared after the last.
+    /// so work a processor would normally hand to a helper thread can be done inline, on time,
+    /// and a plug-in may use its best quality (RED CLIP renders at 4x oversampling whatever its
+    /// OVERSAMPLING switch says; its `latencySamples` follows, so delay compensation does too).
+    /// Set by the engine on the main thread once the device has paused and before the graph is
+    /// applied for the render; cleared after the last block, before the live graph is applied.
     static var offline = false
 }
 

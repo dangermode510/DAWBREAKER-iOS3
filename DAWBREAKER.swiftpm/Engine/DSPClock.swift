@@ -34,6 +34,29 @@ enum DSPClock {
     }()
 }
 
+// MARK: - Denormals off on the render threads
+//
+// A filter, reverb or delay tail decaying toward silence passes through "denormal" numbers
+// (below about 1e-38) before it reaches zero; on many chips each such number is far slower to
+// compute than a normal one, so a quiet tail can cost more than loud audio. Every render
+// thread (the audio device's, the render workers, an offline render) turns on the processor's
+// flush-to-zero mode at the start of its work, as desktop hosts do: those values become 0,
+// which is 700 dB below anything audible. Reading and writing the mode is two instructions
+// and never calls the system, so it is safe on a realtime thread.
+enum DenormalGuard {
+    @inline(__always) static func flushToZero() {
+        #if canImport(Darwin) && arch(arm64)
+        var env = fenv_t()
+        fegetenv(&env)
+        let flushBit: UInt64 = 1 << 24       // FPCR.FZ
+        if UInt64(env.__fpcr) & flushBit == 0 {
+            env.__fpcr |= flushBit
+            fesetenv(&env)
+        }
+        #endif
+    }
+}
+
 // MARK: - The multi-core switch (Settings › Audio › General › Use All CPU Cores)
 //
 // The other cores join only when the mix needs them: waking them every buffer for a light mix

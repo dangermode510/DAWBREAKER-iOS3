@@ -38,10 +38,19 @@ struct ChannelTelemetry {
     /// DSP by Track: clock ticks (DSPClock) this channel's own processing took since the last
     /// publish: a track's source, plug-ins and instrument; an aux's or the master's rack and fader.
     var dspTicks: UInt64 = 0
+    /// DSP by Track's peak: the most ticks one block of this channel took this period (a
+    /// plug-in that does its heavy work every few blocks shows here, not in the average).
+    var dspPeakTicks: UInt64 = 0
     /// The master only: the highest true (inter-sample) peak this period, linear (TruePeakMeter).
     var truePeak: Float = 0
     /// A pre-fader sample hit or passed ±1.0 (the PRE meter point's clip light).
     var preClipped = false
+
+    /// One block of this channel's own processing took `ticks` (DSPClock).
+    @inline(__always) mutating func addDSP(_ ticks: UInt64) {
+        dspTicks &+= ticks
+        if ticks > dspPeakTicks { dspPeakTicks = ticks }
+    }
 
     @inline(__always) mutating func accumulatePre(_ l: Float, _ r: Float) {
         let al = abs(l), ar = abs(r)
@@ -71,6 +80,7 @@ struct ChannelTelemetry {
         sumSquaresLeft = 0; sumSquaresRight = 0
         prePeakLeft = 0; prePeakRight = 0; consoleGR = 0; compGR = 0; gateGR = 0
         dspTicks = 0
+        dspPeakTicks = 0
         truePeak = 0; preClipped = false
     }
 
@@ -256,6 +266,8 @@ struct EngineHealth: Equatable {
     struct ChannelDSP: Equatable {
         let id: UUID
         let load: Double
+        /// The slowest single block over the same stretch, as a share of one buffer's time.
+        let peak: Double
     }
     var snapshotGeneration: Int = 0
     /// Cores the mix renders on (1 = the audio thread alone; Engine/RenderWorkers.swift).

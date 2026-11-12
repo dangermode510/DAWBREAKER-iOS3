@@ -3,12 +3,19 @@
 # (Catalog/Modules, Catalog/EffectCatalog.swift), IR ROOM / RESTORE's convolver
 # (Engine/FFTConvolver.swift, with tools/cpu/vdsp_shim.swift standing in for Accelerate), PRISM EQ
 # and DOWNSHIFT, then times each on noise: percent of one core at 48 kHz, 256-frame blocks.
-# Usage: SWIFTC=path/to/swiftc tools/cpu/check.sh   (fails when anything is over 2 %)
+# Every row also shows PEAK: the 99th-percentile single block as a share of one block's time.
+# Usage: SWIFTC=path/to/swiftc tools/cpu/check.sh   (fails when anything averages over 2 % or
+# peaks over 5 % of a block)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${SWIFTC:-swiftc}
 work=$(mktemp -d)
+# The budget every plug-in is held to: its average share of one core, and its slowest blocks
+# (99th percentile) as a share of one block's time.
+cat > "$work/budget.swift" <<'SWIFT'
+enum CPUBudget { static let average = 2.0, peak = 5.0 }
+SWIFT
 cat > "$work/stubs.swift" <<'SWIFT'
 import Foundation
 final class RealtimeLock {
@@ -64,20 +71,21 @@ do {
     print(String(format: "R CPU: IR ROOM convolver matches direct convolution (worst error %.2e)", worst))
     if worst > 1e-3 { over.append("IR ROOM convolver wrong") }
 }
-print("CPU (% of one core, 48 kHz, 256-frame blocks, noise in):")
-func report(_ name: String, _ pct: Double) {
-    print(name.padding(toLength: 16, withPad: " ", startingAt: 0) + String(format: "%7.3f %%", pct))
-    if pct > 2 { over.append(name) }
+print("CPU (% of one core, 48 kHz, 256-frame blocks, noise in; PEAK = 99th-percentile block, % of its time):")
+func report(_ name: String, _ cost: BlockCost) {
+    print(name.padding(toLength: 16, withPad: " ", startingAt: 0) + String(format: "%7.3f %%   PEAK %6.2f %%", cost.average, cost.peak))
+    if cost.average > CPUBudget.average { over.append(name) }
+    if cost.peak > CPUBudget.peak { over.append(name + " PEAK") }
 }
 for d in EffectCatalog.loadable where only == nil || only == d.displayName {
-    report(d.displayName, EffectBench.percent(d.make))
+    report(d.displayName, EffectBench.cost(d.make))
 }
 // TUNE's low-latency path (LATENCY LOW, or AUTO while monitoring with Low Latency Mode).
-if only == nil || only == "TUNE" { report("TUNE (LOW)", EffectBench.percent({ TuneModule(descriptor: TuneModule.descriptor) }, setup: { ($0 as? TuneModule)?.latencyChoice = 1 })) }
-if only == nil || only == "PRISM EQ" { report("PRISM EQ", EffectBench.percent({ PrismEQProcessor() })) }
-if only == nil || only == "DOWNSHIFT" { report("DOWNSHIFT", EffectBench.percent({ DownshiftProcessor() })) }
+if only == nil || only == "TUNE" { report("TUNE (LOW)", EffectBench.cost({ TuneModule(descriptor: TuneModule.descriptor) }, setup: { ($0 as? TuneModule)?.latencyChoice = 1 })) }
+if only == nil || only == "PRISM EQ" { report("PRISM EQ", EffectBench.cost({ PrismEQProcessor() })) }
+if only == nil || only == "DOWNSHIFT" { report("DOWNSHIFT", EffectBench.cost({ DownshiftProcessor() })) }
 if only == nil || only == "THOUSAND" { thousand() }
-if !over.isEmpty { print("OVER 2 %: " + over.joined(separator: ", ")) }
+if !over.isEmpty { print("OVER BUDGET (2 % average, \(CPUBudget.peak) % peak block): " + over.joined(separator: ", ")) }
 let failed = !over.isEmpty
 if failed { exit(1) }
 
@@ -160,9 +168,45 @@ func lateEcho() {
     }
     print(String(format: "R CPU: a 2-second echo after the sleep wait is still heard (peak %.3f)", heard))
     if heard < 0.05 { over.append("LATE ECHO: sleep cut a 2-second echo (peak \(heard))") }
+    tailFollowsLoad()
+}
+
+/// A hosted effect reports its tail only once it has loaded (AUv3Unit.tailSeconds): the slot it
+/// was built in then counts as stale, so the engine builds a fresh one with the new sleep wait,
+/// and that one sleeps after two seconds plus the tail, not before.
+func tailFollowsLoad() {
+    final class Loading: AudioProcessor {
+        let typeID = "test.loading"
+        var tail = 30.0
+        var latencySamples: Int { 0 }
+        var silentTailSeconds: Double { tail }
+        func prepare(sampleRate: Double, maximumFrames: Int) {}
+        func reset() {}
+        func setParameter(_ id: ParameterID, value: Double) {}
+        func process(_ block: StereoBlock) {}
+        func publishTelemetry(into slot: inout ModuleTelemetry) {}
+    }
+    let frames = EffectBench.frames, rate = EffectBench.rate
+    let p = Loading()
+    let built = SlotNode(instanceID: UUID(), processor: p, correlated: false, maximumFrames: frames)
+    built.configureSmoothing(sampleRate: rate)
+    let freshBefore = !built.isStale
+    p.tail = 5                                     // loaded: reports a 5-second tail
+    let staleAfter = built.isStale
+    let fresh = SlotNode(instanceID: UUID(), processor: p, correlated: false, maximumFrames: frames)
+    fresh.configureSmoothing(sampleRate: rate)
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+    func silence(seconds: Double) { for _ in 0..<Int(seconds * rate) / frames { for i in 0..<frames { l[i] = 0; r[i] = 0 }; fresh.process(StereoBlock(left: l, right: r, frames: frames)) } }
+    silence(seconds: 6.5)
+    let awakeInTail = !fresh.isAsleep
+    silence(seconds: 1)
+    let asleepAfter = fresh.isAsleep
+    let ok = freshBefore && staleAfter && !fresh.isStale && awakeInTail && asleepAfter
+    print("R CPU: a hosted effect's tail rebuilds its slot and sets its sleep (2 s + 5 s tail): \(ok ? "pass" : "FAIL")")
+    if !ok { over.append("TAIL: slot sleep wait did not follow the reported tail") }
 }
 SWIFT
-"$swiftc" -O -wmo -swift-version 5 -module-name CPUCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
+"$swiftc" -O -wmo -swift-version 5 -module-name CPUCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/budget.swift" \
     "$here/bench.swift" "$here/vdsp_shim.swift" "$work/FFTConvolver.swift" "$work/SpectralModules.swift" "$work/key.swift" "$work/slot.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" "$app/Engine/VectorOps.swift" \
     "$app/Engine/Telemetry.swift" "$app/Model/Scales.swift" "$app/Catalog/Modules/ModuleBase.swift" \
@@ -180,20 +224,25 @@ rc="$app/Stock/RedClip"
 for f in RCSharedMemory RCClipDSP RCSongOverview; do sed 's/^import Atomics$/import Foundation/' "$rc/$f.swift" > "$work/$f.swift"; done
 { echo "import Foundation"; awk '/^final class ClipClockState/,/^}/' "$rc/RCClipClock.swift"
   awk '/^final class WaveFeed/,/^}/' "$rc/RCWaveScreen.swift"; awk '/^struct WaveTicks/,/^}/' "$rc/RCWaveScreen.swift"; } > "$work/rcextra.swift"
+# The block-cost helper alone (bench.swift's EffectBench needs the modules).
+awk '/^struct BlockCost/,/^}/' "$here/bench.swift" > "$work/blockcost.swift"
 mkdir -p "$work/stockmain"; cat > "$work/stockmain/main.swift" <<'SWIFT'
 import Foundation
 let rate = 48_000.0, frames = 256
 let only = ProcessInfo.processInfo.environment["CPU_ONLY"]
 var over: [String] = []
-/// Percent of one core `run` takes per 256-frame block of noise (best of three 4 s runs).
-func percent(_ make: () -> (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>) -> Void) -> Double {
+/// Average and peak block of `run` per 256-frame block of noise (best of three 4 s runs).
+func percent(_ make: () -> (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>) -> Void) -> BlockCost {
     let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
     var rng: UInt32 = 1
-    var best = Double.infinity
+    var best = Double.infinity, bestPeak = Double.infinity
+    var nanos: [UInt64] = []
     for _ in 0..<3 {
         let run = make()
         var spent: UInt64 = 0
         let blocks = Int(4 * rate) / frames
+        nanos.removeAll(keepingCapacity: true)
+        nanos.reserveCapacity(blocks)
         for b in 0..<(blocks + 100) {
             for i in 0..<frames {
                 rng = rng &* 1_664_525 &+ 1_013_904_223
@@ -201,15 +250,17 @@ func percent(_ make: () -> (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Fl
             }
             let t0 = DispatchTime.now().uptimeNanoseconds
             run(l, r)
-            if b >= 100 { spent += DispatchTime.now().uptimeNanoseconds - t0 }
+            if b >= 100 { let t = DispatchTime.now().uptimeNanoseconds - t0; spent += t; nanos.append(t) }
         }
         best = min(best, Double(spent) / 1e9 / (Double(blocks * frames) / rate) * 100)
+        bestPeak = min(bestPeak, BlockCost.peak(&nanos, frames: frames, rate: rate))
     }
-    return best
+    return BlockCost(average: best, peak: bestPeak)
 }
-func report(_ name: String, _ pct: Double) {
-    print(name.padding(toLength: 16, withPad: " ", startingAt: 0) + String(format: "%7.3f %%", pct))
-    if pct > 2 { over.append(name) }
+func report(_ name: String, _ cost: BlockCost) {
+    print(name.padding(toLength: 16, withPad: " ", startingAt: 0) + String(format: "%7.3f %%   PEAK %6.2f %%", cost.average, cost.peak))
+    if cost.average > CPUBudget.average { over.append(name) }
+    if cost.peak > CPUBudget.peak { over.append(name + " PEAK") }
 }
 if only == nil || only == "CONSOLE E" {
     report("CONSOLE E", percent {
@@ -222,6 +273,30 @@ if only == nil || only == "CONSOLE E" {
         return { l, r in for i in 0..<frames { let o = dsp.process(left: l[i], right: r[i]); l[i] = o.0; r[i] = o.1 }; dsp.resetMeters() }
     })
 }
+// A bounce renders RED CLIP at 4x whatever the switch says (`oversamplingOverride`, set by
+// the DAW's processor while RenderContext.offline): the same samples as the switch on 4x.
+if only == nil || only == "RED CLIP" {
+    func run(switchAt os: Float, override: Int) -> [Float] {
+        let shared = SharedState()
+        shared[.oversampling] = os
+        shared[.driveDB] = 9
+        let dsp = ClipDSP(sampleRate: rate, shared: shared)
+        dsp.songTime = -1; dsp.timelineFrame = -1
+        dsp.oversamplingOverride = override
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+        var out: [Float] = []
+        for b in 0..<40 {
+            for i in 0..<frames { let x = sinf(Float(b * frames + i) * 0.031) * 0.9; l[i] = x; r[i] = x * 0.8 }
+            dsp.process(inL: UnsafePointer(l), inR: UnsafePointer(r), outL: l, outR: r, frames: frames, gliding: 0)
+            out.append(contentsOf: UnsafeBufferPointer(start: l, count: frames))
+        }
+        return out
+    }
+    let bounced = run(switchAt: 0, override: 2), fourX = run(switchAt: 2, override: -1), oneX = run(switchAt: 0, override: -1)
+    let same = bounced == fourX, differs = bounced != oneX
+    print("R CPU: RED CLIP bounces at 4x with the switch on 1x (same samples as 4x: \(same), unlike 1x: \(differs))")
+    if !(same && differs) { over.append("RED CLIP offline 4x") }
+}
 for os in 0...2 where only == nil || only == "RED CLIP" {
     report("RED CLIP \(1 << os)x", percent {
         let shared = SharedState()
@@ -232,10 +307,10 @@ for os in 0...2 where only == nil || only == "RED CLIP" {
         return { l, r in dsp.process(inL: UnsafePointer(l), inR: UnsafePointer(r), outL: l, outR: r, frames: frames, gliding: 0) }
     })
 }
-if !over.isEmpty { print("OVER 2 %: " + over.joined(separator: ", ")) }
+if !over.isEmpty { print("OVER BUDGET: " + over.joined(separator: ", ")) }
 exit(over.isEmpty ? 0 : 1)
 SWIFT
-"$swiftc" -O -wmo -swift-version 5 -module-name StockCPU -o "$work/stock" "$work/stockmain/main.swift" "$here/atomics_shim.swift" \
+"$swiftc" -O -wmo -swift-version 5 -module-name StockCPU -o "$work/stock" "$work/stockmain/main.swift" "$here/atomics_shim.swift" "$work/budget.swift" "$work/blockcost.swift" \
     "$work/RCSharedMemory.swift" "$work/RCClipDSP.swift" "$work/RCSongOverview.swift" "$work/rcextra.swift" \
     "$app/Stock/ConsoleE/CEChannelStripDSP.swift" "$app/Stock/ConsoleE/CEConsoleParameters.swift"
 "$work/stock" || status=1
@@ -292,24 +367,37 @@ func makeBank() -> (MS26VoiceBank, MS26PlayState) {
     return (MS26VoiceBank(maxFrames: frames), play)
 }
 
-/// Percent of one core: the chord held for 3 s (best of three runs).
-func percent(_ p: Patch) -> Double {
-    var best = Double.infinity, energy = 0.0
+var failed = false
+/// Percent of one core and peak block: the chord held for 3 s (best of three runs). `notes`
+/// false: nothing played (the synth idling on a track).
+func cost(_ p: Patch, notes: Bool = true) -> BlockCost {
+    var best = Double.infinity, bestPeak = Double.infinity, energy = 0.0
+    var nanos: [UInt64] = []
     for _ in 0..<3 {
         let (bank, play) = makeBank()
-        for n in chord { play.press(n, velocity: 100) }
+        if notes { for n in chord { play.press(n, velocity: 100) } }
         var spent: UInt64 = 0
         let blocks = Int(3 * rate) / frames
+        nanos.removeAll(keepingCapacity: true)
+        nanos.reserveCapacity(blocks)
         for b in 0..<blocks {
             let t0 = DispatchTime.now().uptimeNanoseconds
             render(bank, play, p, first: b == 0)
-            spent += DispatchTime.now().uptimeNanoseconds - t0
+            let t = DispatchTime.now().uptimeNanoseconds - t0
+            spent += t
+            if b > 0 { nanos.append(t) }        // the first block sets the patch up
             for i in 0..<frames { energy += l[i] * l[i] }
         }
         best = min(best, Double(spent) / 1e9 / 3 * 100)
+        bestPeak = min(bestPeak, BlockCost.peak(&nanos, frames: frames, rate: rate))
     }
-    if energy < 1 { print("FAIL MS26 bench made no sound"); exit(1) }
-    return best
+    if notes && energy < 1 { print("FAIL MS26 bench made no sound"); exit(1) }
+    if !notes && energy > 0 { print("FAIL MS26 idle bench made sound"); exit(1) }
+    return BlockCost(average: best, peak: bestPeak)
+}
+func report(_ name: String, _ c: BlockCost) {
+    print(("MS26 " + name).padding(toLength: 22, withPad: " ", startingAt: 0) + String(format: "%7.3f %%   PEAK %6.2f %%", c.average, c.peak))
+    if c.average > CPUBudget.average || c.peak > CPUBudget.peak { failed = true }
 }
 
 var initValues = [Float](repeating: 0, count: MS26ParamID.totalParameterCount)
@@ -324,7 +412,6 @@ initValues[MS26ParamID.pwShapesAllWaves.rawValue] = 1
 initValues[MS26ParamID.eg1Attack.rawValue] = 0.005; initValues[MS26ParamID.eg1Decay.rawValue] = 0.3
 initValues[MS26ParamID.eg1Sustain.rawValue] = 1; initValues[MS26ParamID.eg1Release.rawValue] = 0.2
 
-var failed = false
 // Chord over release tails: all six tails fade (no voice cut off in one sample).
 do {
     let factory = MS26FactoryBank.makeAll()
@@ -343,20 +430,20 @@ do {
     print("R MS26 STEAL FADES: \(ok ? "pass" : "FAIL") (\(tails) of \(MS26VoiceBank.polyphony) release tails fading; \(stolenFadesAtStart) fades left from unheard stolen notes)")
     if !ok || stolenFadesAtStart != 0 { failed = true }
 }
-print("MS26 (% of one core, 8-note chord in POLY, 48 kHz, 256-frame blocks):")
+print("MS26 (% of one core, 8-note chord in POLY, 48 kHz, 256-frame blocks; PEAK = 99th-percentile block):")
 var cases: [(String, Patch)] = [("INIT", Patch(initValues, []))]
 let factory = MS26FactoryBank.makeAll()
 let heavy = ProcessInfo.processInfo.environment["MS26_PRESETS"].map { $0.components(separatedBy: ",") } ?? ["Silk Chords", "Choir Glow", "Clock Drift"]
 for name in heavy { if let f = factory.first(where: { $0.name == name }) { cases.append((name, Patch(f.values, f.cables ?? []))) } }
-for (name, patch) in cases {
-    let pct = percent(patch)
-    print(("MS26 " + name).padding(toLength: 22, withPad: " ", startingAt: 0) + String(format: "%7.3f %%", pct))
-    if pct > 2 { failed = true }
-}
+for (name, patch) in cases { report(name, cost(patch)) }
+// Nothing played: no voice renders (the bank's own sleep), so idling costs next to nothing.
+let idle = cost(cases[0].1, notes: false)
+report("INIT idle", idle)
+if idle.average > 0.02 { print("FAIL MS26 idle costs \(idle.average) % (no voice should render)"); failed = true }
 exit(failed ? 1 : 0)
 SWIFT
 cp "$app/Resources/MS26/MS26Layout.json" "$work/ms26/"
-"$swiftc" -O -wmo -swift-version 5 -module-name MS26CPU -o "$work/ms26cpu" "$work/ms26/main.swift" "$work/ms26/panel.swift" \
+"$swiftc" -O -wmo -swift-version 5 -module-name MS26CPU -o "$work/ms26cpu" "$work/ms26/main.swift" "$work/ms26/panel.swift" "$work/budget.swift" "$work/blockcost.swift" \
     "$work/ms26/presets.swift" "$work/ms26/lock.swift" "$work/ms26/MSMS26VoiceBank.swift" "$M/MSMS26DSP.swift" "$M/MSMS26VoiceLanes.swift" \
     "$M"/MSFactoryPresets*.swift "$M/MSRouterSetupsMultiCord.swift"
 (cd "$work/ms26" && "$work/ms26cpu") || status=1

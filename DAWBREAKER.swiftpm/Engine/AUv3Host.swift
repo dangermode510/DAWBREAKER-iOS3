@@ -37,6 +37,11 @@ final class AUv3Unit {
     /// Main-thread readable state; the audio thread uses the cached copy below.
     private(set) var state: State = .loading
     private(set) var latencySamples = 0
+    /// How long the unit may stay silent while it still holds sound (a delay between echoes),
+    /// from its reported `tailTime`. Many plug-ins report 0 even with long delays, so at least
+    /// `minimumTail`; an unloaded unit or an endless tail counts as `maximumTail`.
+    private(set) var tailSeconds = AUv3Unit.maximumTail
+    static let minimumTail = 5.0, maximumTail = 30.0
     var stateChanged: ((State) -> Void)?
     /// Main thread. A parameter of the unit changed (its own view, MIDI, presets): its name and
     /// value text, for the control bar's readout.
@@ -138,6 +143,8 @@ final class AUv3Unit {
                 try unit.allocateRenderResources()
                 self.audioUnit = unit
                 self.latencySamples = Int((unit.latency * sampleRate).rounded())
+                let tail = unit.tailTime
+                self.tailSeconds = tail.isFinite ? min(AUv3Unit.maximumTail, max(AUv3Unit.minimumTail, tail)) : AUv3Unit.maximumTail
                 self.installBlocks(unit)
                 self.observeParameters(unit)
                 self.setState(.ready)
@@ -398,8 +405,12 @@ final class AUv3EffectProcessor: AudioProcessor {
     }
 
     var latencySamples: Int { unit.latencySamples }
-    /// A hosted plug-in may sound with no input (its own sequencer or generator): never skipped.
-    var sleepsWhenSilent: Bool { false }
+    /// A plain audio effect sleeps like the built-in ones once its input and output have been
+    /// silent for two seconds plus its tail (`AUv3Unit.tailSeconds`); any input wakes it on that
+    /// block. Music effects take MIDI and may sound with no audio in (as may anything with its
+    /// own sequencer), so they are never skipped.
+    var sleepsWhenSilent: Bool { unit.component.type == kAudioUnitType_Effect }
+    var silentTailSeconds: Double { unit.tailSeconds }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {}   // loaded by AudioEngine.loadUnit
     func reset() { unit.audioUnit?.reset() }

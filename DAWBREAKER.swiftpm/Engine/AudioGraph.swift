@@ -111,16 +111,25 @@ final class SlotNode {
         self.maximumFrames = maximumFrames
     }
 
-    /// True when the processor now reports a different latency than this node's dry path
-    /// was built for (an AUv3 that finished loading). The engine then builds a fresh
-    /// SlotNode around the same processor; the delay line is never swapped under the
-    /// audio thread.
-    var latencyIsStale: Bool { dryDelayL.delay != max(0, processor.latencySamples) }
+    /// True when the processor now reports a different latency, or a different silent tail,
+    /// than this node was built for (an AUv3 that finished loading). The engine then builds a
+    /// fresh SlotNode around the same processor; the delay line and the sleep wait are never
+    /// changed under the audio thread.
+    var isStale: Bool {
+        dryDelayL.delay != max(0, processor.latencySamples) || (canSleep && sleepAfter != SlotNode.sleepWait(processor, sleepRate))
+    }
+    private var sleepRate = 48_000.0
 
     func configureSmoothing(sampleRate: Double) {
         dryWet.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
         inCircuit.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
-        sleepAfter = Int(sampleRate * (2 + max(0, processor.silentTailSeconds)))
+        sleepRate = sampleRate
+        sleepAfter = SlotNode.sleepWait(processor, sampleRate)
+    }
+
+    /// Frames of silence in and out before the module sleeps: two seconds plus its silent tail.
+    private static func sleepWait(_ processor: AudioProcessor, _ sampleRate: Double) -> Int {
+        Int(sampleRate * (2 + max(0, processor.silentTailSeconds)))
     }
 
     func setBypassed(_ bypassed: Bool) {
@@ -1366,7 +1375,7 @@ final class GraphSnapshot {
         let t = tracks[ti]
         let n = t.node
         let frames = a.frames
-        defer { n.telemetry.dspTicks &+= DSPClock.now() &- started }
+        defer { n.telemetry.addDSP(DSPClock.now() &- started) }
         if t.off {
             // Switched off: no MIDI out for tracks that take this one's, and its buffers are
             // cleared once (nothing mixes them on; a sidechain key from it hears silence). After
@@ -1518,7 +1527,7 @@ final class GraphSnapshot {
                 b.node.renderRack(slots: b.slots, keys: b.keyFeeds, frames: frames, scratch: scratch)
                 if let tap = b.keyTap { tap.capture(b.node.left.pointer, b.node.right.pointer, frames: frames) }
                 renderStripTail(b, at: ci, frames: frames, soloActive: soloActive, master: m)
-                b.node.telemetry.dspTicks &+= DSPClock.now() &- busStarted
+                b.node.telemetry.addDSP(DSPClock.now() &- busStarted)
                 continue
             }
             let t = tracks[ci]
@@ -1553,7 +1562,7 @@ final class GraphSnapshot {
             let peak = tp.process(ml, mr, frames: frames, samplePeak: sample)
             if peak > m.telemetry.truePeak { m.telemetry.truePeak = peak }
         }
-        m.telemetry.dspTicks &+= DSPClock.now() &- masterStarted
+        m.telemetry.addDSP(DSPClock.now() &- masterStarted)
         // The Precision Dark telemetry (top bar): what the master sends out, post fader. Live
         // playback only; a bounce or freeze (capture) never shows there. Nothing while unwatched.
         if capture == nil { MasterScope.shared.write(m.left.pointer, m.right.pointer, frames: frames) }
