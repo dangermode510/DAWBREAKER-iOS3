@@ -99,11 +99,12 @@ do {
     let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 64)
     let input = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 4)
     var onAt: [Int] = [], lengths: [Int] = [], started: [UInt8: Int] = [:]
-    for k in 0..<4000 {
+    // A note every 12 blocks (64 ms), 6 blocks long: 333 notes, then 24 quiet blocks so the last
+    // pushed starts and releases (up to 60 ms, about 11 blocks, late) all come out.
+    for k in 0..<(333 * 12 + 24) {
         var c = 0
-        // A note every 12 blocks (64 ms), 6 blocks long.
-        if k % 12 == 0 { input[0] = ev(10, 0x90, UInt8(60 + k / 12 % 2), 100); c = 1 }
-        if k % 12 == 6 { input[0] = ev(10, 0x80, UInt8(60 + k / 12 % 2), 0); c = 1 }
+        if k < 333 * 12 && k % 12 == 0 { input[0] = ev(10, 0x90, UInt8(60 + k / 12 % 2), 100); c = 1 }
+        if k < 333 * 12 && k % 12 == 6 { input[0] = ev(10, 0x80, UInt8(60 + k / 12 % 2), 0); c = 1 }
         let n = m.process(frames: frames, host: host(block: k, recording: false), input: input, inputCount: c, output: out, capacity: 64)
         for j in 0..<n {
             let at = k * frames + Int(out[j].sampleOffset)
