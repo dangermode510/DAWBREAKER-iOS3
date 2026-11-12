@@ -231,7 +231,7 @@ enum PluginDSPSelfTest {
     static var rigs: [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
-                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline"]
+                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DANGER FLUX": Flux.typeID]
         let instrumentTypes = ["VOLT": "danger.volt", "VECTOR": "danger.vector", "SPECTRA": "danger.spectra", "GRAIN": "danger.grain",
                                "VAULT": "danger.vault", "KITROOM": "danger.kitroom", "PULSE": "danger.pulse", "SUBLINE": "danger.subline",
                                "GRAND": "danger.grand", "CHAMBER": "danger.chamber", "HORNLINE": "danger.hornline"]
@@ -248,6 +248,10 @@ enum PluginDSPSelfTest {
         let bases: [String: KitState] = [
             "MIRROR EQ": mirror, "TAPGRID": state(tapValues),
             "MANGLE": state(["mangle.envamt": 60, "mangle.lfoamt": 60, "mangle.lfosync": 0]),
+            // DANGER FLUX with all eight pedals on, so every pedal's knobs are in the sound, and short
+            // delay times so the feedback repeats land inside the test.
+            "DANGER FLUX": state(Dictionary(uniqueKeysWithValues: Flux.onIndex.map { (Flux.params[$0].spec.id.rawValue, 1.0) })
+                .merging(["flux.delay.timeL": 90, "flux.delay.timeR": 120]) { $1 }),
             "GRAIN": state(["grain.end": 0.15]),
             "VECTOR": state(["vector.src4": 1, "vector.dst4": 1, "vector.amt4": 60, "vector.motion": 1]),
         ]

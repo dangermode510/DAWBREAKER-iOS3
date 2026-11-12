@@ -547,6 +547,7 @@ enum SelfTest {
         TapeReelSelfTest.run(check)
         DownshiftSelfTest.run(check)
         KitSelfTest.run(check)
+        FluxSelfTest.run(check)
         kitRegistryRegressions(check)
         TimelineSelfTest.run(check)
         CycleSelfTest.run(check)

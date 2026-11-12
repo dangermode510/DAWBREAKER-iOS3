@@ -7,10 +7,11 @@ import SwiftUI
 // Each is a regular stock Audio FX (Quick Track's Audio FX slots, its own window), never
 // 500-series. TRUEPHASE EQ, MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift);
 // QUADPRESS, HALO, TAPGRID and MANGLE draw theirs in UI/EffectFacesMore.swift, PITCHLINE in
-// UI/EffectFacesPitch.swift. Only OFFSET still uses KitFace (with its display).
+// UI/EffectFacesPitch.swift, DANGER FLUX in UI/FluxFace.swift (definition in Stock/Kit/FluxStock.swift). Only OFFSET
+// still uses KitFace (with its display).
 
 enum KitEffects {
-    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine]
+    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, flux]
 
     // MARK: TRUEPHASE EQ
 

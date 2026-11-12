@@ -575,7 +575,8 @@ enum KitSelfTest {
          ("MANGLE", { MangleDSP() }, Mangle.ix), ("FINISHER", { FinisherDSP() }, Finisher.ix),
          ("PITCHLINE", { PitchLineDSP() }, PitchLine.ix),
          ("PITCHLINE LOW", { PitchLineDSP.inMode(1) }, PitchLine.ix), ("PITCHLINE HQ", { PitchLineDSP.inMode(2) }, PitchLine.ix),
-         ("PITCHLINE CLASSIC", { PitchLineDSP.inMode(0, classic: true) }, PitchLine.ix)]
+         ("PITCHLINE CLASSIC", { PitchLineDSP.inMode(0, classic: true) }, PitchLine.ix),
+         ("DANGER FLUX", { FluxDSP() }, Flux.ix)]
     }
 
     /// The pitch of the last half second of a signal (the shared tracker), in Hz (0 = none).
