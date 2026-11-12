@@ -17,7 +17,8 @@ import SwiftUI
 //   EQ      HF (gain, frequency, BELL), HMF and LMF (gain, frequency, Q), LF (gain, frequency,
 //           BELL); EQ IN, BLACK (the 242 curves) or BROWN
 //   OUT     output, width
-// Knobs are the shared virtual knob (ColorKnob) on Console E's own tapers; double-tap = default.
+// Knobs are the shared virtual knob (ColorKnob) on Console E's own tapers (ConsoleEKnobTaper: the LPF
+// turns high to low, OUT fully left); double-tap = default.
 // Each touch is one undo step. Switches are flat keys lit in the section's colour.
 
 struct AltConsoleESection: View {
@@ -266,12 +267,12 @@ private struct AltCEKnob: View {
         let spec = parameter.spec
         let centred = spec.minValue < 0 && spec.maxValue > 0
         VStack(spacing: 1) {
-            ColorKnob(value: Binding(get: { spec.normalized(Float(live.value)) },
-                                     set: { session.setParameter(instance: channelID, ConsoleEStock.channelID(parameter), value: Double(spec.denormalized($0))) }),
+            ColorKnob(value: Binding(get: { ConsoleEKnobTaper.position(Float(live.value), for: parameter) },
+                                     set: { session.setParameter(instance: channelID, ConsoleEStock.channelID(parameter), value: Double(ConsoleEKnobTaper.value(at: $0, for: parameter))) }),
                       color: color, size: AltConsoleESection.knob, bipolar: centred,
                       onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: spec.name) },
-                      defaultValue: spec.normalized(spec.defaultValue), name: spec.name,
-                      format: { ConsoleEStock.text(parameter, spec.denormalized($0)) })
+                      defaultValue: ConsoleEKnobTaper.position(spec.defaultValue, for: parameter), name: spec.name,
+                      format: { ConsoleEStock.text(parameter, ConsoleEKnobTaper.value(at: $0, for: parameter)) })
             Text(caption).font(.system(size: 8, weight: .semibold)).foregroundStyle(paletteWatch.textSecondary).lineLimit(1)
         }
         .frame(width: 42)

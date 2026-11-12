@@ -555,6 +555,7 @@ enum SelfTest {
         CycleSelfTest.run(check)
         LibrarySearchSelfTest.run(check)
         PluginFoldersSelfTest.run(check)
+        ConsoleEKnobTaperSelfTest.run(check)
         SpliceSoundsSelfTest.run(check)
         MS26BuiltInSelfTest.run(check)
         do {
