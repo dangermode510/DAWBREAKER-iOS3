@@ -36,6 +36,8 @@ enum PrecisionHUD {
     static let cyanRGB = PaletteRGB(hex: 0x00E5FF)
     static let magentaRGB = PaletteRGB(hex: 0xFF2BD6)
     static let emeraldRGB = PaletteRGB(hex: 0x00E68A)
+    /// The Red palette's accent in Precision Dark (bright enough for dark ink at 7:1).
+    static let redRGB = PaletteRGB(hex: 0xFF7272)
 
     static var amber: Color { amberRGB.color }
     static var cyan: Color { cyanRGB.color }
@@ -51,6 +53,7 @@ enum PrecisionHUD {
         case .studioBlack: return cyanRGB
         case .graphite: return amberRGB
         case .midnightBlue: return emeraldRGB
+        case .red: return redRGB
         }
     }
 

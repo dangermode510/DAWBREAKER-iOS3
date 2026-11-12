@@ -4,7 +4,7 @@ import UIKit
 
 // MARK: - Color palettes (Settings › Appearance › Color Palette)
 //
-// One source of truth for the app's surface colours. Three palettes, each a full set of
+// One source of truth for the app's surface colours. Four palettes (Studio Black, Graphite, Midnight Blue, Red), each a full set of
 // semantic roles: canvas (the workspace behind everything), panel (strips, docks, bars),
 // popover (menus, sheets, floating windows), control (raised keys, caps, rows), recessed well
 // (timeline lanes, meter slots, LCDs) and accent (navigation, selection, focus). Text is shared.
@@ -32,6 +32,7 @@ enum PaletteID: String, CaseIterable, Identifiable, Codable {
     case studioBlack
     case graphite
     case midnightBlue
+    case red
 
     var id: String { rawValue }
 
@@ -40,6 +41,7 @@ enum PaletteID: String, CaseIterable, Identifiable, Codable {
         case .studioBlack: return "Studio Black"
         case .graphite: return "Graphite"
         case .midnightBlue: return "Midnight Blue"
+        case .red: return "Red"
         }
     }
 
@@ -48,6 +50,7 @@ enum PaletteID: String, CaseIterable, Identifiable, Codable {
         case .studioBlack: return "Darkest. Black timeline, charcoal strips, blue accent."
         case .graphite: return "Lighter neutral charcoal with an ember accent."
         case .midnightBlue: return "Ink navy, blue-grey panels, seafoam accent."
+        case .red: return "Oxblood panels, warm dark reds, red accent."
         }
     }
 
@@ -169,6 +172,7 @@ struct ColorPalette: Equatable {
             case .studioBlack: accent = 0x1665D0
             case .graphite: accent = 0xB84A12
             case .midnightBlue: accent = 0x0E7A68
+            case .red: accent = 0xC62828
             }
             return ColorPalette(id: id, canvasRGB: .init(hex: 0xEEEFF2), panelRGB: .init(hex: 0xFFFFFF), popoverRGB: .init(hex: 0xFFFFFF),
                                 controlRGB: .init(hex: 0xE2E4E9), wellRGB: .init(hex: 0xE7E9ED), accentRGB: .init(hex: accent),
@@ -179,6 +183,7 @@ struct ColorPalette: Equatable {
             case .studioBlack: accent = 0x0B4A9E
             case .graphite: accent = 0x8A3208
             case .midnightBlue: accent = 0x07584B
+            case .red: accent = 0x9E1B1B
             }
             return ColorPalette(id: id, canvasRGB: .init(hex: 0xB4B8BF), panelRGB: .init(hex: 0xC6C9CE), popoverRGB: .init(hex: 0xD3D6DA),
                                 controlRGB: .init(hex: 0xA9ADB5), wellRGB: .init(hex: 0xA1A5AD), accentRGB: .init(hex: accent),
@@ -195,7 +200,7 @@ struct ColorPalette: Equatable {
 
     /// Precision Dark: deep charcoal canvas (#121212), obsidian panels (#181818), slate
     /// popovers and keys (#1E1E1E), a near-black well, and the palette's neon accent (Studio
-    /// Black cyan, Graphite amber, Midnight Blue emerald).
+    /// Black cyan, Graphite amber, Midnight Blue emerald, Red a bright red).
     static func precision(_ id: PaletteID) -> ColorPalette {
         ColorPalette(id: id, canvasRGB: .init(hex: 0x121212), panelRGB: .init(hex: 0x181818), popoverRGB: .init(hex: 0x1E1E1E),
                      controlRGB: .init(hex: 0x1E1E1E), wellRGB: .init(hex: 0x0C0C0C), accentRGB: PrecisionHUD.accentRGB(id),
@@ -214,6 +219,11 @@ struct ColorPalette: Equatable {
         case .midnightBlue:
             return ColorPalette(id: id, canvasRGB: .init(hex: 0x0D1423), panelRGB: .init(hex: 0x182235), popoverRGB: .init(hex: 0x202D44),
                                 controlRGB: .init(hex: 0x2C3C56), wellRGB: .init(hex: 0x080E18), accentRGB: .init(hex: 0x64D9C3))
+        case .red:
+            // Red: near-black oxblood canvas, warm dark red panels and keys, a bright red accent
+            // (dark ink on it at 7:1).
+            return ColorPalette(id: id, canvasRGB: .init(hex: 0x140C0D), panelRGB: .init(hex: 0x241517), popoverRGB: .init(hex: 0x2E1B1E),
+                                controlRGB: .init(hex: 0x3A2226), wellRGB: .init(hex: 0x0A0607), accentRGB: .init(hex: 0xFF7272))
         }
     }
 
@@ -570,11 +580,11 @@ struct ColorPalettePicker: View {
             Text("APPEARANCE").font(Hardware.label(9)).kerning(0.8).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Color Palette").font(.system(size: 15, weight: .semibold)).foregroundStyle(p.textPrimary)
-            // Three equal cards in one row, at their full height: never squeezed by the sheet.
+            // Four equal cards in one row, at their full height: never squeezed by the sheet.
             HStack(alignment: .top, spacing: 10) { cards }
                 .fixedSize(horizontal: false, vertical: true)
             Text(store.theme == .precision
-                 ? "In Precision Dark the palette picks the neon accent: Studio Black cyan, Graphite amber, Midnight Blue emerald. Track and region colours stay as the project sets them."
+                 ? "In Precision Dark the palette picks the neon accent: Studio Black cyan, Graphite amber, Midnight Blue emerald, Red a bright red. Track and region colours stay as the project sets them."
                  : "Changes every window at once. Track and region colours stay as the project sets them.")
                 .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -697,6 +707,9 @@ enum PaletteSelfTest {
         if sb.canvasRGB != PaletteRGB(hex: 0x0E0E10) || sb.accentRGB != PaletteRGB(hex: 0x4DA3FF) { f.append("Palette: Studio Black tokens differ from the spec") }
         if gr.panelRGB != PaletteRGB(hex: 0x333337) || gr.accentRGB != PaletteRGB(hex: 0xFF9A60) { f.append("Palette: Graphite tokens differ from the spec") }
         if mb.wellRGB != PaletteRGB(hex: 0x080E18) || mb.accentRGB != PaletteRGB(hex: 0x64D9C3) { f.append("Palette: Midnight Blue tokens differ from the spec") }
+        let rd = ColorPalette.make(.red)
+        if rd.canvasRGB != PaletteRGB(hex: 0x140C0D) || rd.accentRGB != PaletteRGB(hex: 0xFF7272) { f.append("Palette: Red tokens differ from the spec") }
+        if PaletteID.resolve("red") != .red || PaletteID.allCases.last != .red { f.append("Palette: Red must be a choice (last in the picker) and round-trip") }
         if PaletteID.resolve(nil) != .studioBlack || PaletteID.resolve("sepia") != .studioBlack { f.append("Palette: an unknown or missing ID must fall back to Studio Black") }
         if PaletteID.resolve("graphite") != .graphite { f.append("Palette: stable IDs must round-trip") }
         for p in ColorPalette.all {
