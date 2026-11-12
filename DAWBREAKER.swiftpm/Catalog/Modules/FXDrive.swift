@@ -212,8 +212,10 @@ final class TapeCassetteModule: FXModule {
         inG.target = dbToLin(p(I.input))
         drive.target = 0.6 + tenths(p(I.saturation)) * 3.4
         outG.target = dbToLin(p(I.output))
-        wowD.target = tenths(p(I.wow)) * 0.003 * Float(fs)
-        flutD.target = tenths(p(I.flutter)) * 0.0004 * Float(fs)
+        // WOW and FLUTTER bend on the dial (low numbers stay a healthy deck, 10 is a chewed tape):
+        // about 105 cents peak to peak of slow wow and 85 of flutter at 10 (35 and 45 before).
+        wowD.target = TapeWobble.dial(p(I.wow)) * 0.009 * Float(fs)
+        flutD.target = TapeWobble.dial(p(I.flutter)) * 0.0008 * Float(fs)
         hiss.target = tenths(p(I.noise)) * dbToLin(hissDB + 20)
     }
     // TYPE changes glide: the tape top end moves over ~50 ms and the headroom per sample,
@@ -430,8 +432,9 @@ final class LoFiModule: FXModule {
         wow.set(rateHz: 0.5, sampleRate: fs)
         drive.target = 1 + tenths(p(I.drive)) * 5
         outG.target = dbToLin(p(I.output))
-        wowD.target = tenths(p(I.wow)) * 0.004 * Float(fs)
-        flutD.target = tenths(p(I.flutter)) * 0.0005 * Float(fs)
+        // Same bend as TAPE CASSETTE: about 110 cents of wow and 70 of flutter at 10 (36 and 34 before).
+        wowD.target = TapeWobble.dial(p(I.wow)) * 0.012 * Float(fs)
+        flutD.target = TapeWobble.dial(p(I.flutter)) * 0.001 * Float(fs)
         hiss.target = tenths(p(I.noise)) * 0.03
         mono.target = on(I.mono) ? 1 : 0
         mix.target = on(I.lofiIn) ? 1 : 0

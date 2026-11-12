@@ -305,6 +305,10 @@ final class RepeatModule: MidiModuleBase {
 }
 
 // MARK: GROOVE (randomizer)
+//
+// TIMING pushes each note later by a random 0 … TIMING ms. Late notes wait in a fixed queue
+// across blocks (a 60 ms push is many blocks long), and a note's release waits as long as its
+// start did, so every note keeps its length. VELOCITY, CHANCE and PITCH ± act on the start.
 
 final class GrooveModule: MidiModuleBase {
     enum I { static let timing = 0, velocity = 1, chance = 2, pitch = 3 }
@@ -313,27 +317,55 @@ final class GrooveModule: MidiModuleBase {
         parameters: [.ms("groove.timing", "TIMING", 0, 60, 8, log: false), .pct("groove.velocity", "VELOCITY", 15), .pct("groove.chance", "CHANCE", 100), .num("groove.pitch", "PITCH ±", 0, 12, 0)],
         make: { GrooveModule(descriptor: GrooveModule.descriptor) })
     private var map = [Int16](repeating: -1, count: 128)     // played pitch → sounded pitch (or -1 = dropped)
+    private var push = [Int64](repeating: 0, count: 128)     // played pitch → how late its start went out
+    private struct Late { var at: Int64 = 0; var b0: UInt8 = 0; var b1: UInt8 = 0; var b2: UInt8 = 0 }
+    private static let queueSize = 256
+    private var late = [Late](repeating: Late(), count: GrooveModule.queueSize)
+    private var lateCount = 0
+    private var absFrame: Int64 = 0
     private var rng = AudioRandom()
+    override func reset() { lateCount = 0; for i in map.indices { map[i] = -1 } }
+    /// Holds an event until `at` (frames on this module's clock); when the queue is full it goes out now.
+    private func hold(_ at: Int64, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, now: Int, _ output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, _ capacity: Int, _ frames: Int) {
+        if at < absFrame + Int64(frames) { emit(output, &n, capacity: capacity, frame: Int(at - absFrame), b0, b1, b2); return }
+        guard lateCount < GrooveModule.queueSize else { emit(output, &n, capacity: capacity, frame: now, b0, b1, b2); return }
+        late[lateCount] = Late(at: at, b0: b0, b1: b1, b2: b2)
+        lateCount += 1
+    }
     override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
                           output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
-        let jitter = Int(Double(p(I.timing)) / 1000 * sampleRate)
+        // Notes pushed late in earlier blocks whose time has come.
+        let end = absFrame + Int64(frames)
+        var k = 0
+        while k < lateCount {
+            if late[k].at < end {
+                let e = late[k]
+                emit(output, &n, capacity: capacity, frame: Int(max(0, e.at - absFrame)), e.b0, e.b1, e.b2)
+                lateCount -= 1
+                late[k] = late[lateCount]
+            } else { k += 1 }
+        }
+        let jitter = Int64(Double(p(I.timing)) / 1000 * sampleRate)
         for i in 0..<inputCount {
             let e = input[i]
-            var f = Int(e.sampleOffset)
+            let f = Int(e.sampleOffset)
+            let at = absFrame + Int64(f)
             if isNoteOn(e) {
                 if Float.random(in: 0..<100, using: &rng) >= p(I.chance) { map[Int(e.b1)] = -1; continue }
-                f = min(frames - 1, f + Int.random(in: 0...max(0, jitter), using: &rng))
+                let d = jitter > 0 ? Int64.random(in: 0...jitter, using: &rng) : 0
                 let v = max(1, min(127, Int(e.b2) + Int(Float.random(in: -1...1, using: &rng) * p(I.velocity) / 100 * 64)))
                 let shift = step(I.pitch) > 0 ? Int.random(in: -step(I.pitch)...step(I.pitch), using: &rng) : 0
                 let pitch = max(0, min(127, Int(e.b1) + shift))
                 map[Int(e.b1)] = Int16(pitch)
-                emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), UInt8(v))
+                push[Int(e.b1)] = d
+                hold(at + d, 0x90 | (e.b0 & 0x0F), UInt8(pitch), UInt8(v), now: f, output, &n, capacity, frames)
             } else if isNoteOff(e) {
                 let m = map[Int(e.b1)]
-                if m >= 0 { emit(output, &n, capacity: capacity, frame: f, 0x80, UInt8(m), 0); map[Int(e.b1)] = -1 }
+                if m >= 0 { hold(at + push[Int(e.b1)], 0x80 | (e.b0 & 0x0F), UInt8(m), 0, now: f, output, &n, capacity, frames); map[Int(e.b1)] = -1 }
             } else { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2) }
         }
+        absFrame = end
         return n
     }
 }

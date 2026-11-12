@@ -127,8 +127,8 @@ enum ParameterDisplay {
         l["dd.clip"] = { _, v, _ in db(-24 + t(v) * 24) }                  // clip ceiling
         l["dd.bits"] = { _, v, _ in String(format: "%.1f bit", v) }
         l["tc.saturation"] = { _, v, _ in gain(0.6 + t(v) * 3.4) }
-        l["tc.wow"] = { _, v, _ in "±" + ms(t(v) * 3) }
-        l["tc.flutter"] = { _, v, _ in "±" + ms(t(v) * 0.4) }
+        l["tc.wow"] = { _, v, _ in "±" + ms(TapeWobble.dial(v) * 9) }
+        l["tc.flutter"] = { _, v, _ in "±" + ms(TapeWobble.dial(v) * 0.8) }
         l["phono.wobble"] = { _, v, _ in "±" + ms(t(v) * 2.2) }
         l["crush.bits"] = { _, v, _ in String(format: "%.1f bit", v) }
         l["crush.drive"] = { _, v, _ in gain(1 + t(v) * t(v) * 15) }
@@ -139,8 +139,8 @@ enum ParameterDisplay {
         l["lofi.bits"] = { _, v, _ in String(format: "%.1f bit", v) }
         l["lofi.tone"] = { _, v, _ in hz(2500 * pow(7, t(v))) }
         l["lofi.drive"] = { _, v, _ in gain(1 + t(v) * 5) }
-        l["lofi.wow"] = { _, v, _ in "±" + ms(t(v) * 4) }
-        l["lofi.flutter"] = { _, v, _ in "±" + ms(t(v) * 0.5) }
+        l["lofi.wow"] = { _, v, _ in "±" + ms(TapeWobble.dial(v) * 12) }
+        l["lofi.flutter"] = { _, v, _ in "±" + ms(TapeWobble.dial(v) * 1) }
         l["os.drive"] = { _, v, _ in gain(1 + (51_000 + t(v) * t(v) * 500_000) / 4_700) }
         l["os.level"] = { _, v, _ in db(-30 + t(v) * 30 + 20 * log10(1.8)) }
         l["satx.low"] = { _, v, _ in gain(1 + t(v) * t(v) * 15) }
@@ -318,4 +318,12 @@ enum ParameterDisplay {
         if f > 0.85 { return v[i + 1] }
         return String(format: "%@–%@ %.0f%%", v[i], v[i + 1], f * 100)
     }
+}
+
+/// The WOW / FLUTTER dials of TAPE CASSETTE and LO-FI (the DSP and the readout): 0 … 10 → 0 … 1 on
+/// a 1.5-power curve, so the first half of the dial stays close to a real transport and the top
+/// half goes seasick.
+enum TapeWobble {
+    @inline(__always) static func dial(_ x: Double) -> Double { let t = min(1, max(0, x / 10)); return t * t.squareRoot() }
+    @inline(__always) static func dial(_ x: Float) -> Float { Float(dial(Double(x))) }
 }

@@ -92,6 +92,32 @@ do {
     check(RemapModule.mapped(120, add: 0, scale: 200) == 127 && RemapModule.mapped(10, add: -20, scale: 100) == 0, "REMAP: results stay 0…127")
 }
 
+// GROOVE: TIMING reaches its whole 0 … 60 ms (it used to stop at the end of the block, about
+// 5 ms), and every note keeps its length.
+do {
+    let m = module(GrooveModule.descriptor, ["groove.timing": 60, "groove.velocity": 0])
+    let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 64)
+    let input = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 4)
+    var onAt: [Int] = [], lengths: [Int] = [], started: [UInt8: Int] = [:]
+    for k in 0..<4000 {
+        var c = 0
+        // A note every 12 blocks (64 ms), 6 blocks long.
+        if k % 12 == 0 { input[0] = ev(10, 0x90, UInt8(60 + k / 12 % 2), 100); c = 1 }
+        if k % 12 == 6 { input[0] = ev(10, 0x80, UInt8(60 + k / 12 % 2), 0); c = 1 }
+        let n = m.process(frames: frames, host: host(block: k, recording: false), input: input, inputCount: c, output: out, capacity: 64)
+        for j in 0..<n {
+            let at = k * frames + Int(out[j].sampleOffset)
+            if out[j].b0 & 0xF0 == 0x90 { onAt.append(at - (k / 12 * 12 * frames + 10)); started[out[j].b1] = at }
+            else if let s = started[out[j].b1] { lengths.append(at - s) }
+        }
+    }
+    let ms = onAt.map { Double($0) / rate * 1000 }
+    let latest = ms.max() ?? 0, mean = ms.reduce(0, +) / Double(max(1, ms.count))
+    check(ms.count == 333 && latest > 50 && latest <= 60.01 && mean > 22 && mean < 38,
+          String(format: "GROOVE: TIMING 60 ms pushes notes 0 … 60 ms late (latest %.1f ms, mean %.1f ms, %d notes)", latest, mean, ms.count))
+    check(lengths.count == ms.count && lengths.allSatisfy { $0 == 6 * frames }, "GROOVE: every pushed note keeps its length (\(Set(lengths)))")
+}
+
 // CPU: each MIDI FX on a busy stream — an 8-note chord on every beat (off on the next), a CC
 // every 64 frames — 256-frame blocks at 48 kHz, one minute of audio.
 let blocks = Int(rate * 60) / frames

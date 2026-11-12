@@ -272,13 +272,14 @@ struct GrandVoice: KitVoice {
         let gl = pan.0 * 1.41 * 0.32, gr = pan.1 * 1.41 * 0.32
         let dt = 1 / sr
         var peak: Float = 0
-        // The hammer's thump: the first 20 ms only.
-        let thumpFrames = mech > 0 && t < 0.02 ? min(n, Int((0.02 - t) * sr) + 1) : 0
+        // The hammer's thump: the first 30 ms, eight times the level and half again as long as it
+        // was (MECHANICS at 100 % changed the attack by 0.1 dB).
+        let thumpFrames = mech > 0 && t < 0.03 ? min(n, Int((0.03 - t) * sr) + 1) : 0
         for i in 0..<n {
             var y = acc[i][0] + acc[i][1] + acc[i][2] + acc[i][3]
             if i < thumpFrames {
                 let tt = t + Float(i) * dt
-                y += thump.process(noise.white(), .bandpass) * mech * vel * 0.4 * max(0, 1 - tt / 0.02)
+                y += thump.process(noise.white(), .bandpass) * mech * vel * 3.2 * max(0, 1 - tt / 0.03)
             }
             let o = lidLP.process(y, .lowpass)
             peak = max(peak, abs(o))
@@ -433,7 +434,8 @@ struct ChamberVoice: KitVoice {
         let vibDepth = v.f(Chamber.vibrato) / 100 * 0.35
         let dyn = v.int(Chamber.dynSource) == 1 ? max(c.mod, 0.05) : vel
         let bodyAmt = v.f(Chamber.body) / 100
-        let bowAmt = v.f(Chamber.bow) / 100 * 0.5
+        // Three times the bow noise it had (at 100 % it moved the sound by under 1 dB).
+        let bowAmt = v.f(Chamber.bow) / 100 * 1.5
         // FULL: the odd players double an octave down on low notes.
         let low = v.int(Chamber.section) == 4 && note < 60
         let subMask = SIMD8<Float>(0, 1, 0, 1, 0, 1, 0, 1)

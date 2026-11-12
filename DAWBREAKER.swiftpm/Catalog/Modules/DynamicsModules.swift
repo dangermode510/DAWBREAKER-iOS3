@@ -161,7 +161,8 @@ final class TransientModule: ModuleBase {
             let f = fast.process(x), sl = slow.process(x)
             let diff = linToDb(f + 1e-6) - linToDb(sl + 1e-6)   // + on attacks, − in the tail
             var g: Float = 0
-            if diff > 0 { g = diff * a * 0.5 } else { g = -diff * s * 0.5 }
+            // SUSTAIN works on the tail at full strength (it was half, about 1 dB at ±100 % on a mix).
+            if diff > 0 { g = diff * a * 0.5 } else { g = -diff * s }
             if -g > worst { worst = -g }
             let lin = dbToLin(max(-24, min(24, g))) * out
             b.left[i] *= lin; b.right[i] *= lin
@@ -226,7 +227,9 @@ final class MasterModule: ModuleBase {
     private var air = DAWStereoBiquad()
     override func setup() { glue.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames); limiter.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames) }
     override func update() {
-        glue.setParameter("glue.threshold", value: Double(-2 - p(I.glue) * 1.8)); glue.setParameter("glue.ratio", value: 2)
+        // GLUE pulls the threshold down to −24 dB and the ratio up from 2:1 to 4:1 (it stopped at
+        // −20 dB and 2:1, under 1 dB of change from 0 to 10).
+        glue.setParameter("glue.threshold", value: Double(-2 - p(I.glue) * 2.2)); glue.setParameter("glue.ratio", value: Double(2 + p(I.glue) * 0.2))
         glue.setParameter("glue.attack", value: 10); glue.setParameter("glue.release", value: 0.6); glue.setParameter("glue.makeup", value: Double(p(I.glue) * 0.6))
         limiter.setParameter("brick.ceiling", value: Double(p(I.ceiling))); limiter.setParameter("brick.gain", value: Double(p(I.loudness))); limiter.setParameter("brick.release", value: 120)
         air.set(.highShelf, frequency: 12000, q: 0.6, gainDB: Double(p(I.air)), sampleRate: sampleRate)

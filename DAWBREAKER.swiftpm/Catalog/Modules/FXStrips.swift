@@ -358,7 +358,8 @@ final class SoundImprovedModule: FXModule {
             let la = loAmt.next()
             // Exciter: rectified high band, re-filtered, makes new upper harmonics.
             let ex = excite.next()
-            let gL = excHP.l.process(abs(hiL) * 1.5 - 0.0), gR = excHP.r.process(abs(hiR) * 1.5)
+            // Five times the harmonics it made before (MODE ON at full PROCESS changed the top by 0.3 dB).
+            let gL = excHP.l.process(abs(hiL) * 7.5), gR = excHP.r.process(abs(hiR) * 7.5)
             let pl = lo2L * (1 + la * 0.6) + mi2L + hiL * hiGain + gL * ex
             let pr = lo2R * (1 + la * 0.6) + mi2R + hiR * hiGain + gR * ex
             let m = procMix.next(), go = outG.next()
