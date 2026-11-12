@@ -282,6 +282,7 @@ enum GetStartedText {
         "danger.grand": "A modelled grand piano: hammer hardness, lid, string stretch and the ROOM it sits in. DYNAMICS sets how much velocity changes the tone.",
         "danger.chamber": "A string ensemble. Pick a SECTION, set how many players and how wide they sit. The EXPRESSION source picks what drives the dynamics; keyswitches change articulation while you play.",
         "danger.hornline": "Brass and saxophones with falls, doits and scoops. Pick the INSTRUMENT and players, then breath, growl and the mute. Keyswitches pick the articulation.",
+        "danger.chop": "Import a song or a loop, or drop one from the Library. It is split into VOCALS, MELODY, BASS and DRUMS in the background, its BPM and key are found, and FIND chops it onto 32 pads played from C3 up. Turn stems on and off while you play, move the key with KEY SHIFT, lock it to the song with SYNC, and switch to KEYS to play one pad across the keyboard. Each pad has its own LEVEL, FILTER, ATTACK, RELEASE, PITCH, REVERSE and OUTPUT.",
         // MIDI FX
         "danger.arpstock": "The stock ARPEGGIATOR: hold a chord and it plays the notes one at a time, locked to the song. Tap a RATE, pick the ORDER, spread it over OCTAVES, set the GATE length, and LATCH keeps it going after you let go while the song plays.",
         "danger.arp": "Hold a chord and it plays the notes one at a time. RATE syncs to the tempo, MODE picks the order, OCTAVES spreads it up the keyboard, LATCH keeps it going after you let go.",

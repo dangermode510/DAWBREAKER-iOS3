@@ -31,13 +31,14 @@ done
 # 3. (generated) the catalogs' stock plug-ins, straight from the sources
 cd "$app"
 ids() { sed 's/.*"\(danger\.[a-z0-9]*\)".*/"\1"/' | sort -u | tr '\n' ',' ; }
-inst=$( { grep -o 'instrument("danger\.[a-z0-9]*"' Stock/Kit/KitInstruments.swift; echo '"danger.ms26"'; echo '"danger.breakboss"'; echo '"danger.quicksampler"'; } | ids)
+inst=$( { grep -o 'instrument("danger\.[a-z0-9]*"' Stock/Kit/KitInstruments.swift; echo '"danger.ms26"'; echo '"danger.breakboss"'; echo '"danger.quicksampler"'; echo '"danger.chop"'; } | ids)
 fx=$( { grep -o 'typeID: "danger\.[a-z0-9]*"' Stock/Kit/KitEffects.swift; echo '"danger.prismeq"'; echo '"danger.downshift"'; echo '"danger.fluxrack"'; } | ids)
 midi=$(grep -o 'typeID: "danger\.[a-z0-9]*"' Catalog/Modules/MidiModules.swift | ids)
 cats=$(awk '/^enum EffectCategory/,/^}/' Catalog/EffectCatalog.swift | grep -o '= "[A-Z ]*"' | sed 's/= //' | tr '\n' ',')
 grep -q 'static let stockTypeID = "danger.prismeq"' Engine/PrismEQDSP.swift && ok || bad "PRISM EQ's type ID moved: update this check"
 grep -q 'static let stockTypeID = "danger.downshift"' Engine/DownshiftDSP.swift && ok || bad "DOWNSHIFT's type ID moved: update this check"
 grep -q 'static let typeID = "danger.fluxrack"' Engine/Kit/FluxParams.swift && ok || bad "DANGER FLUX's type ID moved: update this check"
+grep -q 'static let typeID = "danger.chop"' Engine/Kit/ChopParams.swift && ok || bad "DANGER CHOP's type ID moved: update this check"
 grep -q 'static let stockTypeID = "danger.quicksampler"' Engine/QuickSamplerDSP.swift && ok || bad "Quick Sampler's type ID moved: update this check"
 grep -q 'typeID: "danger.ms26"' Stock/MS26Stock.swift && ok || bad "MS26's type ID moved: update this check"
 grep -q 'static let typeID = "danger.breakboss"' Stock/BreaKingStock.swift && ok || bad "BreaKing's type ID moved: update this check"

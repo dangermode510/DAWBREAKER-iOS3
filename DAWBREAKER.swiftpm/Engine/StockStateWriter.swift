@@ -53,6 +53,6 @@ enum KitParamCatalog {
         "danger.spectra": Spectra.params, "danger.grain": Grain.params, "danger.volt": Volt.params, "danger.vector": Vector.params,
         "danger.vault": Vault.params, "danger.kitroom": KitRoomKit.params, "danger.pulse": Pulse.params,
         "danger.subline": Subline.params, "danger.grand": Grand.params, "danger.chamber": Chamber.params,
-        "danger.hornline": Hornline.params, Flux.typeID: Flux.params,
+        "danger.hornline": Hornline.params, Flux.typeID: Flux.params, Chop.typeID: Chop.params,
     ].mapValues(KitIndex.init)
 }

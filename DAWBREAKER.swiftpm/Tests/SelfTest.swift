@@ -549,6 +549,7 @@ enum SelfTest {
         DownshiftSelfTest.run(check)
         KitSelfTest.run(check)
         FluxSelfTest.run(check)
+        ChopSelfTest.run(check)
         kitRegistryRegressions(check)
         TimelineSelfTest.run(check)
         CycleSelfTest.run(check)
@@ -3013,8 +3014,8 @@ extension SelfTest {
         let ids = defs.map(\.typeID)
         check(Set(ids).count == ids.count && ids.allSatisfy { id in StockCatalog.all.filter { $0.typeID == id }.count == 1 },
               "R KIT: every kit plug-in is in the stock catalog once")
-        check(KitInstruments.all.count == 11 && KitInstruments.all.allSatisfy { $0.kind == .instrument && $0.makeSynth != nil },
-              "R KIT: the eleven kit instruments are instruments")
+        check(KitInstruments.all.count == 12 && KitInstruments.all.allSatisfy { $0.kind == .instrument && $0.makeSynth != nil },
+              "R KIT: the twelve kit instruments are instruments")
         check(defs.allSatisfy { d in KitParamCatalog.byType[d.typeID]?.params.map(\.spec.id) == d.params.map(\.spec.id) }
               && KitParamCatalog.byType.count == defs.count,
               "R KIT: the host's controls know every kit plug-in's parameters (Engine/StockStateWriter.swift)")

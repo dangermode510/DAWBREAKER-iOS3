@@ -228,6 +228,45 @@ enum PluginDSPSelfTest {
         }
     }
 
+    /// DANGER CHOP on a made-up four-second song: four stems (tones at 880, 440 and 110 Hz and a
+    /// click every 0.3 s) and a mix that is their sum plus a 220 Hz tone (a split never sums back
+    /// exactly), so STEMS is heard on its own. Pads 1, 5 and 8 (the test's C3, E3 and G3) hold
+    /// 0.8 s chops, longer than their keys, so PLAY, CHOKE and VOICES all change what is heard.
+    static let chopSong: ChopSource = {
+        let n = Int(4 * rate)
+        var stems: [[Float]] = [880.0, 440.0, 110.0].map { hz in (0..<n).map { Float(0.15 * sin(2 * Double.pi * hz * Double($0) / rate)) } }
+        stems.append((0..<n).map { i in i % 14_400 < 64 ? Float(0.5 * (1 - Double(i % 14_400) / 64)) : 0 })
+        var mix = (0..<n).map { Float(0.1 * sin(2 * Double.pi * 220 * Double($0) / rate)) }
+        for st in stems { for i in 0..<n { mix[i] += st[i] } }
+        return ChopSource(mix: KitSampleData(left: mix, right: mix, name: "mix"),
+                          stems: stems.map { KitSampleData(left: $0, right: $0, name: "stem") })!
+    }()
+
+    static func chop() -> Rig {
+        var base = KitState()
+        for (pad, start) in [(0, 0.05), (4, 0.3), (7, 0.55)] {
+            base.values[Chop.padID(pad, .start)] = start
+            base.values[Chop.padID(pad, .end)] = start + 0.2
+        }
+        let index = Chop.ix
+        let song = chopSong
+        return Rig(name: "DANGER CHOP", typeID: Chop.typeID, params: index.params.filter(\.automatable).map(\.spec), base: base.encoded(), seconds: 1.0,
+                   current: { state, id in index.lookup(id.rawValue).map { kitValues(index, state)[$0] } }) { state, auto in
+            let mailbox = KitMailbox(values: kitValues(index, state))
+            let dsp = ChopSynth()
+            let host = KitSynthHost(index: index, dsp: dsp, mailbox: mailbox)
+            let clock = HostClockBox()
+            clock.sampleRate = rate
+            host.prepare(sampleRate: rate, maximumFrames: block, clock: clock)
+            dsp.take(song)
+            if let (id, v) = auto {
+                mailbox.setAutomated(index.params.map { $0.spec.id == id })
+                host.setAutomatedValue(id.rawValue, v)
+            }
+            return instrument(1.0) { host.render($0, midi: $1, midiCount: $2) }
+        }
+    }
+
     static var rigs: [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
@@ -259,7 +298,7 @@ enum PluginDSPSelfTest {
             "TRUEPHASE EQ": { dsp, v, _ in dsp.take(TruePhaseEQ.kernel(v, sampleRate: rate)) },
             "MIRROR EQ": { dsp, v, x in dsp.take(MirrorEQ.kernel(curve: MirrorEQ.curve(values: v, extras: x), sampleRate: rate)) },
         ]
-        var out = [prism(), downshift(), quickSampler()]
+        var out = [prism(), downshift(), quickSampler(), chop()]
         for (name, make, _) in KitSelfTest.allEffects {
             if let t = effectTypes[name] { out.append(kitEffect(name, t, base: bases[name], design: designs[name], make)) }
         }

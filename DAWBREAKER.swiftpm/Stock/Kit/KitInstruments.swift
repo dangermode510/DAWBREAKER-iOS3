@@ -9,7 +9,7 @@ import SwiftUI
 // Their sections still describe the controls for the generic views (automation, MIDI Learn).
 
 enum KitInstruments {
-    static let all: [KitDefinition] = [spectra, grain, volt, vector, vault, kitRoom, pulse, subline, grand, chamber, hornline]
+    static let all: [KitDefinition] = [spectra, grain, volt, vector, vault, kitRoom, pulse, subline, grand, chamber, hornline, chop]
 
     // MARK: Shared sections
 

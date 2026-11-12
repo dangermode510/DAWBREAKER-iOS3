@@ -20,7 +20,7 @@ sed 's/^import Atomics$//' "$A/Engine/RenderWorkers.swift" > "$W/RenderWorkers.s
 { echo "import Foundation"; awk '/^enum TrackKind/,/^}/; /^struct TestSignal/,/^}/' "$A/Model/Project.swift"
   awk '/^final class ClipBuffer/,/^}/; /^struct RegionPlay/,/^}/' "$A/Engine/AudioClips.swift"; } > "$W/model.swift"
 { echo "import Foundation"; awk '/^struct MusicalKey/,/^}/' "$A/Model/Project.swift"; } > "$W/key.swift"
-{ echo "import Foundation"; awk '/^protocol StockInstrument/,/^}/; /^protocol StockAutomatedInstrument/,/^}/; /^final class HostClockBox/,/^}/' "$A/Stock/StockPlugins.swift"; } > "$W/stockp.swift"
+{ echo "import Foundation"; awk '/^protocol StockInstrument/,/^}/; /^protocol StockAutomatedInstrument/,/^}/; /^final class HostClockBox/,/^}/' "$A/Stock/StockPlugins.swift"; awk '/^protocol StockMultiOutput/,/^}/' "$A/Engine/KitCore.swift"; } > "$W/stockp.swift"
 { echo "import Foundation"; awk '/^enum InstrumentScale/,/^}/; /^struct TuningSettings/,/^}/' "$A/Model/Settings.swift"; } > "$W/tuneset.swift"
 { echo "import Foundation"; awk '/^enum SendMode:/,/^}/' "$A/Model/SendModes.swift"; } > "$W/SendModes.swift"
 awk '/^extension Region \{/{exit} {print}' "$A/Model/MidiControls.swift" > "$W/MidiControls.swift"

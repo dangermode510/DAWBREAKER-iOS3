@@ -69,5 +69,18 @@ extension SelfTest {
                   && s.values.count == params.count && s.extras.strings["x"] == "kept",
                   "R FACTORY PRESETS: a kit preset sets every knob (its own or the default) and keeps the plug-in's extras")
         }
+        // DANGER CHOP: a preset changes how the pads play, never the chops or the sound's set-up.
+        if let acapella = all.first(where: { $0.typeID == Chop.typeID && $0.name == "Acapella" }) {
+            let defaults = Dictionary(Chop.params.map { ($0.spec.id.rawValue, $0.spec.defaultValue) }, uniquingKeysWith: { a, _ in a })
+            var cur = KitState()
+            cur.values = [Chop.padID(0, .start): 0.25, Chop.padID(0, .end): 0.5, Chop.padID(3, .pitch): 7,
+                          "chop.key": -3, "chop.bpm": 92, "chop.play": 2, "chop.vocals": 40]
+            cur.extras.strings["file"] = "song.wav"
+            let s = StockFactoryPresets.kitState(acapella, defaults: defaults, current: cur)
+            check(s.values[Chop.padID(0, .start)] == 0.25 && s.values[Chop.padID(0, .end)] == 0.5 && s.values[Chop.padID(3, .pitch)] == 7
+                  && s.values["chop.key"] == -3 && s.values["chop.bpm"] == 92 && s.extras.strings["file"] == "song.wav"
+                  && s.values["chop.drumsOn"] == 0 && s.values["chop.play"] == 0 && s.values["chop.vocals"] == 100,
+                  "R FACTORY PRESETS: DANGER CHOP presets keep the sound, its chops and pad settings, and reset the rest")
+        }
     }
 }

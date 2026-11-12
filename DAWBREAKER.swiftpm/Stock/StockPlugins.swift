@@ -120,6 +120,9 @@ struct StockDescriptor {
     var automation: StockAutomation? = nil
     /// Instruments only: the folder it is listed under (Synthesizer, Sampler, Drums …).
     var instrumentCategory: InstrumentCategory? = nil
+    /// Instruments with extra outputs (DANGER CHOP): the aux each one plays into, from the saved
+    /// state (aux IDs as text, "" = not routed). The engine adds output i into that aux.
+    var auxOutputs: ((Data?) -> [String])? = nil
 
     /// The category folder every plug-in list puts it in (Model/PluginFolders.swift):
     /// "SYNTHESIZER" … for instruments, "EQ", "DYNAMICS" … for Audio FX.

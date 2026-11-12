@@ -1095,6 +1095,15 @@ final class AudioEngine {
     }
 
     private var rebuildProcessorsOnNextApply = false
+
+    /// Extra outputs routed to auxes: output i → the aux whose ID `routes[i]` holds (outputs with
+    /// no route, or a route to an aux that is gone, play nowhere).
+    static func auxOuts(_ routes: [String], outputs: Int, buses: [Track]) -> [ChannelEntry.AuxOut] {
+        routes.prefix(outputs).enumerated().compactMap { i, id in
+            guard !id.isEmpty, let k = buses.firstIndex(where: { $0.id.uuidString == id }) else { return nil }
+            return ChannelEntry.AuxOut(output: i, bus: k)
+        }
+    }
     /// Main thread: the sidechain taps of the last snapshot, by source channel (reused by ID).
     private var sidechainTaps: [UUID: SidechainTap] = [:]
     /// The device input as a sidechain key (Input 1-2 / 1 / 2), filled before every block while a slot listens.
@@ -1402,6 +1411,9 @@ final class AudioEngine {
 
             var instrument: AUv3Unit? = nil
             var stockInstrument: StockInstrument? = nil
+            // A built-in instrument's extra outputs (DANGER CHOP's OUT 2 … OUT 5) and the auxes they feed.
+            var multiOut: StockMultiOutput? = nil
+            var multiOutBuses: [ChannelEntry.AuxOut] = []
             if !deferred, let inst = track.instrument {
                 if let component = inst.source.auv3Component {
                     liveInstances.insert(inst.instanceID)
@@ -1414,6 +1426,10 @@ final class AudioEngine {
                     if wasNew { si.instrument?.prepare(sampleRate: sampleRate, maximumFrames: maxFrames, clock: hostClock) }
                     stockInstrument = si.instrument
                     instrumentIDs[n.id] = inst.instanceID
+                    if let routes = stock.auxOutputs?(inst.auState), let m = si.instrument as? StockMultiOutput {
+                        multiOutBuses = AudioEngine.auxOuts(routes, outputs: m.auxOutputCount, buses: project.buses)
+                        if !multiOutBuses.isEmpty { multiOut = m }
+                    }
                 }
             }
 
@@ -1596,6 +1612,10 @@ final class AudioEngine {
                                                                               frozen: false, softwareMonitoring: softwareMonitoring), automation: automation, player: player, plan: plan, preview: preview, regions: plays)
             entry.midiRecordStages = midiRecordStages
             entry.inputSide = track.audioInput.rawValue
+            if instrumentOn, let multiOut {
+                entry.multiOut = multiOut
+                entry.multiOutBuses = multiOutBuses
+            }
             entry.keyTap = taps[track.id]
             entry.keyFeeds = keyFeeds
             return entry

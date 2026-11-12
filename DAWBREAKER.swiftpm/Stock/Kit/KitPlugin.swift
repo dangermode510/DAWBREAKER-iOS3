@@ -77,6 +77,8 @@ final class KitDefinition {
     var accent: Color = Hardware.amber
     /// The plug-in's own face (UI/InstrumentFaces*.swift); nil draws the shared KitFace.
     var face: (@MainActor (KitInstance) -> AnyView)?
+    /// Instruments with extra outputs (KitAuxOutputs): the aux each one plays into, from the extras.
+    var auxRoutes: ((KitExtras) -> [String])?
     /// Fills in values a state saved by an older version lacks (new knobs that took over part
     /// of an old one's job), before missing ones fall back to their defaults.
     var migrate: ((inout [String: Double]) -> Void)?
@@ -120,7 +122,7 @@ final class KitDefinition {
     }
 
     var descriptor: StockDescriptor {
-        StockDescriptor(
+        var d = StockDescriptor(
             typeID: typeID, displayName: name, subtitle: subtitle, kind: kind, category: category, searchTags: tags,
             make: { [unowned self] in KitInstance(self) },
             automation: StockAutomation(
@@ -133,6 +135,8 @@ final class KitDefinition {
             ),
             instrumentCategory: instrumentCategory
         )
+        if let routes = auxRoutes { d.auxOutputs = { routes(KitState.decoded($0)?.extras ?? KitExtras()) } }
+        return d
     }
 }
 

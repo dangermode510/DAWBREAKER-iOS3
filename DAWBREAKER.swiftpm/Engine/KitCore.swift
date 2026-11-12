@@ -131,6 +131,21 @@ extension KitSynthDSP {
     func meter(_ out: UnsafeMutablePointer<Float>) {}
 }
 
+/// A kit instrument with extra stereo outputs (DANGER CHOP's OUT 2 … OUT 5). The host clears
+/// them before every block; the DSP adds into them alongside the main output.
+protocol KitAuxOutputs: AnyObject {
+    var auxCount: Int { get }
+    func auxLeft(_ i: Int) -> UnsafeMutablePointer<Float>
+    func auxRight(_ i: Int) -> UnsafeMutablePointer<Float>
+}
+
+/// A built-in instrument's extra stereo outputs as the engine reads them: after the instrument
+/// renders, the graph adds output `i` into the aux it is routed to (Engine/AudioGraph.swift).
+protocol StockMultiOutput: AnyObject {
+    var auxOutputCount: Int { get }
+    func auxOutput(_ i: Int) -> (left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>)
+}
+
 // MARK: Mailbox
 
 final class KitMailbox {
@@ -336,10 +351,12 @@ final class KitEffectProcessor: AudioProcessor {
 }
 
 /// A kit instrument as the engine drives it.
-final class KitSynthHost: StockInstrument, StockAutomatedInstrument {
+final class KitSynthHost: StockInstrument, StockAutomatedInstrument, StockMultiOutput {
     let dsp: KitSynthDSP
     let mailbox: KitMailbox
     private let index: KitIndex
+    /// The DSP's extra outputs, when it has any (found once, never on the audio thread).
+    private let aux: KitAuxOutputs?
     private var panic = false
     /// Sleep: frames in a row with no MIDI and silent output; after two seconds the instrument
     /// is skipped (its output is silence) until the next MIDI message or face note.
@@ -351,6 +368,13 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument {
         self.index = index
         self.dsp = dsp
         self.mailbox = mailbox
+        aux = dsp as? KitAuxOutputs
+    }
+
+    var auxOutputCount: Int { aux?.auxCount ?? 0 }
+    func auxOutput(_ i: Int) -> (left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>) {
+        guard let aux, i >= 0, i < aux.auxCount else { preconditionFailure("no extra output \(i)") }
+        return (aux.auxLeft(i), aux.auxRight(i))
     }
 
     func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox) {
@@ -362,6 +386,9 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument {
     func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int) {
         let n = block.frames
         for i in 0..<n { block.left[i] = 0; block.right[i] = 0 }
+        if let aux {
+            for k in 0..<aux.auxCount { VectorOps.clear(aux.auxLeft(k), count: n); VectorOps.clear(aux.auxRight(k), count: n) }
+        }
         let dsp = self.dsp
         let v = mailbox.pull { dsp.take($0) }
         if panic { panic = false; dsp.allNotesOff() }
@@ -388,7 +415,11 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument {
         mailbox.scope.write(block.left, block.right, frames: n)
         dsp.meter(mailbox.meters)
         let floor: Float = 1e-6
-        if !heard && VectorOps.isSilent(block.left, block.right, count: n, floor: floor) {
+        var silent = VectorOps.isSilent(block.left, block.right, count: n, floor: floor)
+        if silent, let aux {
+            for k in 0..<aux.auxCount where !VectorOps.isSilent(aux.auxLeft(k), aux.auxRight(k), count: n, floor: floor) { silent = false; break }
+        }
+        if !heard && silent {
             quietFrames = min(quietFrames + n, Int.max / 2)
         } else {
             quietFrames = 0
