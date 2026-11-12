@@ -31,7 +31,7 @@ import Darwin
 
 final class AudioEngineHost: ObservableObject {
     /// How MS26 runs: as its own app (iOS audio, its own sequencer clock), or as an AUv3 plug-in
-    /// inside a host (Logic Pro, Cubasis, GarageBand, AUM...), which owns the audio and calls
+    /// inside a plug-in host, which owns the audio and calls
     /// `renderForHost` from its own audio thread. See "Plug-in (AUv3)" at the end of this class.
     enum Hosting { case standalone, plugin }
     let hosting: Hosting
@@ -1444,7 +1444,7 @@ final class AudioEngineHost: ObservableObject {
 
     // MARK: - Plug-in (AUv3)
     //
-    // Inside Logic Pro, Cubasis, GarageBand or AUM the host owns the audio. MS26AudioUnit (in the
+    // Inside a plug-in host the host owns the audio. MS26AudioUnit (in the
     // AUv3 folder, built on GitHub; Swift Playgrounds can't build plug-ins) calls `renderForHost`
     // on the host's audio thread with that buffer's MIDI and automation. The rules are the same
     // as the app's render callback: never wait, never allocate. What the screen has to show

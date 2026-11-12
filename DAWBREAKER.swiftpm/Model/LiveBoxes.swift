@@ -84,7 +84,7 @@ final class ParameterLive: ObservableObject {
     init(value: Double) { self.value = value }
 }
 
-/// The control-bar display's "what just changed" line (Logic): title + value, cleared about
+/// The control-bar display's "what just changed" line: title + value, cleared about
 /// 1.5 s after the last change. Main thread.
 final class ReadoutLive: ObservableObject {
     @Published private(set) var title: String? = nil

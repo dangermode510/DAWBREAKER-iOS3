@@ -55,7 +55,7 @@ struct KeyboardColumn: View {
     }
 }
 
-// MARK: - Hearing a move (Logic: notes dragged to a new pitch play again there)
+// MARK: - Hearing a move (notes dragged to a new pitch play again there)
 
 /// The notes a piano-roll move is sounding. Each new pitch stops what is playing and starts the
 /// moved notes (one note, several, a chord) at their new pitches, each at its own velocity; the
@@ -152,13 +152,13 @@ enum RollGeometry {
         let snapped = grid > 0 ? (start / grid).rounded() * grid : start
         return max(0, min(snapped, end - g))
     }
-    /// Logic's group length edit: every selected note gets longer or shorter by the same amount
+    /// The group length edit: every selected note gets longer or shorter by the same amount
     /// as the note being dragged (`delta` beats). A note already shorter than `minLength` is
     /// never lengthened by a shrink; no note goes below that floor otherwise.
     static func groupLength(_ length: Double, delta: Double, minLength: Double) -> Double {
         max(min(length, minLength), length + delta)
     }
-    /// Logic's group start trim: every selected note's start moves by the same `delta` beats with
+    /// The group start trim: every selected note's start moves by the same `delta` beats with
     /// its end kept where it was; a start never passes `minLength` before the end or goes below 0.
     static func groupStart(start: Double, length: Double, delta: Double, minLength: Double) -> (start: Double, length: Double) {
         let end = start + length
@@ -166,7 +166,7 @@ enum RollGeometry {
         let s = max(0, min(start + delta, end - floor))
         return (s, end - s)
     }
-    /// Logic's group velocity edit: every note keeps its distance from the others; each moves by
+    /// The group velocity edit: every note keeps its distance from the others; each moves by
     /// `delta` from where it was when the edit started, held inside 1…127.
     static func offsetVelocity(_ v: Int, by delta: Int) -> Int { max(1, min(127, v + delta)) }
 }

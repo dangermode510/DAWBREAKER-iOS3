@@ -114,7 +114,7 @@ extension Session {
             }
         }
         // Every transposed note plays at its new pitch on its own track (a chord is heard as a
-        // chord), as in Logic. The next press stops these first, so a run of presses walks.
+        // chord). The next press stops these first, so a run of presses walks.
         let moved = (project.track(trackID)?.region(regionID)?.notes ?? []).filter { ids.contains($0.id) }
         transposeAuditionPress += 1
         let press = transposeAuditionPress
@@ -272,7 +272,7 @@ extension Session {
         }
     }
 
-    /// Logic's group velocity edit (the lane, Velocity…): every note in `origin` (id → its velocity
+    /// The group velocity edit (the lane, Velocity…): every note in `origin` (id → its velocity
     /// when the edit started) moves by `delta`, held inside 1…127, so the notes keep their
     /// differences. Live while dragging; one undo step on commit.
     func offsetVelocities(regionID: UUID, trackID: UUID, from origin: [UUID: Int], by delta: Int, commit: Bool) {

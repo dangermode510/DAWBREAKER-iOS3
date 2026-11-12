@@ -64,7 +64,7 @@ enum GetStartedText {
 
     private static let screen: [TourStep] = [
         S(id: "screen.layout", chapter: .screen, title: "The workspace",
-          text: "The control bar runs along the top, the Tracks area fills the middle, and the bottom bar opens everything else. Windows stack under the Tracks area like Logic Pro: Editors, Plug-ins and the Mixer, each with its own drag bar. The Library, Inspector and Fader slide in from the left.",
+          text: "The control bar runs along the top, the Tracks area fills the middle, and the bottom bar opens everything else. Windows stack under the Tracks area: Editors, Plug-ins and the Mixer, each with its own drag bar. The Library, Inspector and Fader slide in from the left.",
           spot: .tracksArea, panels: .closed),
         S(id: "screen.projects", chapter: .screen, title: "Project name and All Projects",
           text: "Tap ‹ or the name to save and go to the Projects page. Two-finger tap or right-click the name for the project menu: Save, New Project, All Projects, Export Mix, Immersive, Undo and Redo.",

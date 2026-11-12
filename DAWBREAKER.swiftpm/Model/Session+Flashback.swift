@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Session: Flashback Capture (Shift-R, Logic's Capture Recording)
+// MARK: - Session: Flashback Capture (Shift-R, capture the last performance)
 //
 // The engine keeps what was just played while no take records it (Engine/Flashback.swift).
 // Shift-R, or the Capture key beside Record (also on the Record button's menu), turns the last
@@ -278,7 +278,7 @@ extension Session {
             }
             if !pieces.isEmpty { plays.append(pieces) }
         }
-        // Everything looked at is taken (silence is never stored, like Logic).
+        // Everything looked at is taken (silence is never stored).
         ring.capturedThrough = max(ring.capturedThrough, passes.map(\.to).max() ?? 0)
         guard !plays.isEmpty else { return false }
         writeCapturedAudio(plays, sampleRate: sampleRate, tracks: targets, adaptTempo: adaptTempo)

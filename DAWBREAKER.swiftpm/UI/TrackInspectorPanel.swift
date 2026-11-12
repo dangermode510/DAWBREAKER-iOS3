@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Inspector (I): Logic's left-panel track inspector, General and More sections. Every row
+/// The Inspector (I): the left-panel track inspector, General and More sections. Every row
 /// edits the project; the playback rows (Delay, Transpose, Velocity, limits, No Transpose,
 /// No Reset) shape how a MIDI track's notes play (Model/TrackPlayback.swift).
 struct TrackInspectorPanel: View {
@@ -107,7 +107,7 @@ struct TrackInspectorPanel: View {
             }
         }
         if track.kind != .audio {
-            // An audio track has no MIDI rows (like Logic's): its Input row is above.
+            // An audio track has no MIDI rows: its Input row is above.
             row("MIDI Input") { midiInputDevice(track) }
             row("Internal MIDI In") { internalMidiIn(track) }
             row("MIDI In Channel") { midiInputChannel(track) }
@@ -204,7 +204,7 @@ struct TrackInspectorPanel: View {
         }
     }
 
-    /// Record MIDI (Logic's Record MIDI to Track Here, Model/Session+MidiRecordPoint.swift): the
+    /// Record MIDI (Record MIDI to Track Here, Model/Session+MidiRecordPoint.swift): the
     /// track records at its input, or what one of its MIDI FX puts out.
     @ViewBuilder
     private func midiRecordPoint(_ track: Track) -> some View {
@@ -269,7 +269,7 @@ struct TrackInspectorPanel: View {
                                    setHigh: { v, live in session.setTrackPlayback(track.id, "Velocity Limit", live: live) { $0.setVelocityLimit(high: v) } })
             }
         }
-        // Logic's Freeze Mode (Model/TrackFreeze.swift): Pre Fader or Source Only, locked while
+        // The Freeze Mode (Model/TrackFreeze.swift): Pre Fader or Source Only, locked while
         // frozen; the Freeze row's ❄ key freezes / unfreezes (the header key does the same).
         row("Freeze Mode") {
             if track.kind == .audio || track.kind == .midi {

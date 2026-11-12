@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Send modes: where a send taps the channel strip (2026-11-06, Logic's order)
+// MARK: - Send modes: where a send taps the channel strip (2026-11-06)
 //
 // Signal flow on a channel strip:
 //   1. Audio FX inserts, top to bottom (Quick Track Audio FX, then the Efx Rack).
@@ -21,7 +21,7 @@ enum SendMode: String, Codable, CaseIterable, Equatable {
     /// The mode of the send to bus `bus` in a channel's list (Post Pan when never set).
     static func of(_ modes: [SendMode], bus: Int) -> SendMode { modes.indices.contains(bus) ? modes[bus] : .postPan }
 
-    /// Logic's names, in Logic's menu order.
+    /// The names, in the menu order.
     var title: String {
         switch self {
         case .postPan: return "Post Pan"
@@ -48,7 +48,7 @@ enum SendMode: String, Codable, CaseIterable, Equatable {
         }
     }
 
-    /// Menu order: Logic lists Post Pan, Post Fader, Pre Fader.
+    /// Menu order: Post Pan, Post Fader, Pre Fader.
     static let menuOrder: [SendMode] = [.postPan, .postFader, .preFader]
 }
 

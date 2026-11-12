@@ -4,7 +4,7 @@ import Foundation
 // MARK: - Follow Tempo, Stretch Mode and slicing: the region menu's edits
 //
 // The audio region menu (right-click / two-finger tap on the waveform, in the
-// Tracks area and the audio editor; UI/AudioAnalysisMenu.swift) has FL Studio's audio-clip
+// Tracks area and the audio editor; UI/AudioAnalysisMenu.swift) has the audio-clip
 // items, each one undo step through `Session.edit`:
 //
 //   Follow Tempo          on: the region's beats become beats of its audio (source tempo = the
@@ -135,7 +135,7 @@ extension Session {
         flash(on ? "FOLLOW TEMPO ON — LOCKED TO THE GRID" : "FOLLOW TEMPO OFF — PLAYS AT ITS OWN SPEED")
     }
 
-    /// FL Studio's Fit to Tempo: detect the clip's tempo, then follow the project from it.
+    /// Fit to Tempo: detect the clip's tempo, then follow the project from it.
     func fitToTempo(regionID: UUID, trackID: UUID) {
         guard flexAllowed() else { return }
         guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else {
@@ -234,7 +234,7 @@ extension Session {
 
     // MARK: Slicing
 
-    /// Slice at Transients: one region per hit (FL's Chop / Logic's Slice at Transient Markers).
+    /// Slice at Transients: one region per hit (chop at transient markers).
     func sliceAtTransients(regionID: UUID, trackID: UUID) {
         withTransients(regionID: regionID, trackID: trackID) { [weak self] seconds in
             guard let self, let r = self.project.track(trackID)?.region(regionID) else { return }

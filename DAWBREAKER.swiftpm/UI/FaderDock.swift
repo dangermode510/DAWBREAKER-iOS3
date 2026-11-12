@@ -46,7 +46,7 @@ struct FaderDock: View {
         var body: some View {
             VStack(spacing: 8) {
                 // Options: the channel's routing (Output, Bus, Pan Options, Sub Master Fader,
-                // Remove Output Assignment), Logic Pro for iPad's channel strip menu.
+                // Remove Output Assignment), the channel strip menu.
                 Button { showRouting = true } label: {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 16)).foregroundStyle(showRouting ? Hardware.capBlue : Hardware.textPrimary).frame(width: 40, height: 30)
                         .background(RoundedRectangle(cornerRadius: 3).fill(showRouting ? Hardware.panelLight : Hardware.shade(0.4)))
@@ -77,7 +77,7 @@ struct FaderDock: View {
                               color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 34,
                               onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
                               name: "Pan", arc: PanArc.green, format: { PanReadout.text($0 * 2 - 1) })
-                        // Logic's pan ring: the knob's own value arc, green, from the top (centre) to
+                        // The pan ring: the knob's own value arc, green, from the top (centre) to
                         // the pan position (it used to be a ring laid over the knob).
                     PanValueText(pan: live.pan, size: 8)
                 }
@@ -166,7 +166,7 @@ struct DockFader: View {
     }
 }
 
-/// The green ring of a pan knob (Logic for iPad): the Fader dock's pan knob draws its value arc
+/// The green ring of a pan knob: the Fader dock's pan knob draws its value arc
 /// in this green, from 12 o'clock (centre) round to where the pan points, left or right, so how
 /// far it is panned reads at a glance. It is the knob's own arc (UI/VirtualKnob.swift).
 enum PanArc {

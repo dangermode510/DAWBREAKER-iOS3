@@ -1,5 +1,5 @@
 #!/bin/sh
-# Audio tracks like Logic's on Linux (no Xcode): compiles Model/AudioTrackInput.swift (the Input's
+# Audio tracks on Linux (no Xcode): compiles Model/AudioTrackInput.swift (the Input's
 # sides, what a device offers, Autoselect's pick when devices come and go, default-patch
 # references) with Tests/AudioTrackSelfTest.swift, then times the Input's side pick on the audio
 # thread (once per monitoring track per block) and an Autoselect pass (main thread, per route change).

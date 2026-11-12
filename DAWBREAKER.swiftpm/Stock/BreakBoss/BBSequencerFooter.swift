@@ -215,7 +215,7 @@ extension SequencerView {
         .padding(.horizontal, 12).frame(width: width, height: 40).background(box(lit: false))
     }
 
-    /// SNAP TO SCALE (FL Studio's scales): on / off, the key, the scale, and fitting a track's notes.
+    /// SNAP TO SCALE: on / off, the key, the scale, and fitting a track's notes.
     func scaleItems(_ pad: Int?) -> [BBMenuItem] {
         var items: [BBMenuItem] = [
             BBMenuItem.item(controller.snapToScale ? "Snap to scale: ON" : "Snap to scale: OFF", icon: "tuningfork",

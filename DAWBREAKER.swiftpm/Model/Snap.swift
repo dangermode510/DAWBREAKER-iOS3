@@ -3,19 +3,19 @@ import Foundation
 
 // MARK: - Snap values
 //
-// The full FL Studio-style snap list, shared by the arrangement and the piano roll.
-// A "step" is a sixteenth note (¼ beat in 4/4), as in FL's step sequencer.
+// The full snap list, shared by the arrangement and the piano roll.
+// A "step" is a sixteenth note (¼ beat in 4/4), as in a step sequencer.
 //   Main   piano roll only: follow the arrangement's snap
-//   Line   the grid line the current zoom draws (adaptive, Logic's Smart snap: pinch or
+//   Line   the grid line the current zoom draws (adaptive, the Smart snap: pinch or
 //          trackpad-spread and it walks Bar → 1/2 → 1/4 → 1/8 → 1/16 → … → 1/128 beat;
-//          zoomed further out than one bar per line it stays on Bar, as Logic does)
+//          zoomed further out than one bar per line it stays on Bar)
 //   Cell   half of that line (adaptive, finer)
 //   None   free placement (1/960-beat ticks)
 //   1/6 step … Bar, plus 2 and 4 bars for long arrangement moves.
 
-/// The grid that follows the zoom (Logic-style): the finest division whose lines are still at
+/// The grid that follows the zoom: the finest division whose lines are still at
 /// least `minimumSpacing` points apart, from 4 bars down to 1/128 of a BEAT (user's call:
-/// four times finer than Logic's 1/128 note).
+/// four times finer than the 1/128 note).
 enum ZoomGrid {
     static let finest = 1.0 / 128         // beats
     static let minimumSpacing = 14.0      // points between grid lines
@@ -43,7 +43,7 @@ enum ZoomAnchor {
     }
 }
 
-/// The zoom keys (the magnifiers in the Tracks toolbar and the piano roll), like Logic: they zoom
+/// The zoom keys (the magnifiers in the Tracks toolbar and the piano roll): they zoom
 /// around the playhead when it is on screen, else around the middle of the view, so what you are
 /// looking at stays put. A pinch or ⌥-scroll zooms around the fingers / pointer instead
 /// (`ZoomAnchor`), and nothing slides the view afterwards: every region and note stays locked to
@@ -74,7 +74,7 @@ final class FollowPause {
 }
 
 /// Catch Playhead (the →| key in the Tracks toolbar, the piano roll and the audio editor), like
-/// Logic: while playing the view keeps the playhead in sight; stopped, it brings the playhead into
+/// While playing the view keeps the playhead in sight; stopped, it brings the playhead into
 /// view whenever the playhead is moved (Go to Start, rewind, a tap on the ruler), but a hand
 /// scroll while stopped is never pulled back; turning the key on catches the playhead at once.
 /// Each follower keeps one of these (not observed: a position tick must not redraw anything).

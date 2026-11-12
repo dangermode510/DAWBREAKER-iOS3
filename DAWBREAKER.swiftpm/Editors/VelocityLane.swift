@@ -19,7 +19,7 @@ struct VelocityLane: View {
     @State private var ramp = false
     @State private var rampStart: CGPoint? = nil
     @State private var rampNow: CGPoint? = nil
-    /// Draw on a SELECTED note's stem with more than one note selected: Logic's group edit. The
+    /// Draw on a SELECTED note's stem with more than one note selected: a group edit. The
     /// selected notes' velocities when the finger went down, and the grabbed note's.
     @State private var groupOrigin: [UUID: Int]? = nil
     @State private var groupGrab = 0
@@ -146,7 +146,7 @@ struct VelocityLane: View {
                     if !drawStarted {
                         drawStarted = true
                         // A selected note's stem under the finger, with others selected too: every
-                        // selected note moves by the same amount, keeping their differences (Logic).
+                        // selected note moves by the same amount, keeping their differences.
                         let at = contentBeat(forX: g.startLocation.x)
                         let sel = session.selectedNoteIDs
                         if sel.count > 1,

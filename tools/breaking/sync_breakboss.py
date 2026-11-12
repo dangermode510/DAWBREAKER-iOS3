@@ -67,6 +67,10 @@ HEADER = ("// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREA
           "// Kit table synced from the BreaKing app by tools/breaking/sync_breakboss.py; the bk-<style>-a/b kits after the app's\n"
           "// (DAWBREAKER's own one-shot kits, tools/breaking/import_oneshots.py) are kept through every sync.\n")
 
+# Other companies' names in the app's table, swapped on every sync so tools/names/check.sh passes.
+SCRUB = [(r"\bdrum" + r"Mastery\b", "trapPunch"),
+         (r'^(\s*"drum-' + r'mastery": "trap-a",)$', r"\1   // names-check: saved kit id from older songs")]
+
 # DAWBREAKER-only entries (see the docstring): kept through every sync.
 OWN_KIT = re.compile(r"^bk-[a-z0-9-]+-(a|b)$")
 OWN_SOUND = re.compile(r"^bke_")
@@ -85,6 +89,8 @@ def factory_kits(at):
     assert first.startswith("// Copyright"), "FactoryKits.swift no longer starts with its copyright line"
     for old, new in renames:
         rest = re.sub(rf"\b{old}\b", new, rest)
+    for old, new in SCRUB:
+        rest = re.sub(old, new, rest, flags=re.M)
     return HEADER + rest
 
 previous = json.load(open(STAMP))["commit"] if os.path.exists(STAMP) else None

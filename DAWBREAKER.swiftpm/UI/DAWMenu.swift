@@ -148,7 +148,7 @@ final class DAWMenuPresenter: ObservableObject {
 
     func unregister(_ id: UUID) { areas[id] = nil }
 
-    /// Views that act when a context menu opens over them (`.onDAWContextMenuOpen`): Logic
+    /// Views that act when a context menu opens over them (`.onDAWContextMenuOpen`):
     /// selects the region, note or point under a right-click before its menu shows.
     struct OpenHook {
         var place: () -> CGRect?
@@ -749,7 +749,7 @@ extension View {
     }
 
     /// Runs `action` (with the point in this view's space) just before a context menu opens over
-    /// this view, so the item under the pointer can be selected first, as in Logic.
+    /// this view, so the item under the pointer can be selected first.
     func onDAWContextMenuOpen(_ action: @escaping (CGPoint) -> Void) -> some View {
         modifier(DAWContextMenuOpenHook(action: action))
     }

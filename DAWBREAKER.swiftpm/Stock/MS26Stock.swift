@@ -196,10 +196,10 @@ enum MS26Stock {
     static let descriptor = StockDescriptor(
         typeID: "danger.ms26",
         displayName: "MS26",
-        subtitle: "MS-20-style analog synthesizer",
+        subtitle: "Semi-modular analog synthesizer",
         kind: .instrument,
         category: nil,
-        searchTags: ["synth", "analog", "ms-20", "ms20", "bass", "lead", "patch", "sequencer"],
+        searchTags: ["synth", "analog", "semi-modular", "bass", "lead", "patch", "sequencer"],
         make: { MS26Instance() },
         instrumentCategory: .synthesizer
     )

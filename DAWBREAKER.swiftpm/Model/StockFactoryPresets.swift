@@ -414,7 +414,7 @@ enum StockFactoryPresets {
             ("Fingered Round", ["subline.style": 0, "subline.tone": 45, "subline.pickup": 35]),
             ("Picked Bright", ["subline.style": 1, "subline.tone": 70, "subline.pickup": 60, "subline.amp": 30]),
             ("Slap Funk", ["subline.style": 2, "subline.tone": 75, "subline.noise": 40]),
-            ("Muted Motown", ["subline.style": 3, "subline.tone": 35, "subline.sustain": 40]),
+            ("Muted Sixties Soul", ["subline.style": 3, "subline.tone": 35, "subline.sustain": 40]),
             ("Upright Jazz", ["subline.style": 4, "subline.tone": 40, "subline.noise": 45, "subline.sustain": 80]),
             ("Driven Rock", ["subline.style": 1, "subline.amp": 75, "subline.tone": 60]),
         ])

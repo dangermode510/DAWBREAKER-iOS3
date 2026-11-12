@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Reordering tracks (hold a track header or a mixer strip's name, then drag)
 //
-// Logic Pro for iPad: touch and hold a track, drag it up / down in the Tracks area (or sideways
+// Touch and hold a track, drag it up / down in the Tracks area (or sideways
 // in the mixer) and the other tracks make room; let go and the track sits there, in both views.
 // A track moves among its own siblings: a top-level track or stack among the top level (a stack
 // takes its subtracks with it), a subtrack inside its own stack. One undo step per move.

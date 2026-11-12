@@ -7,7 +7,7 @@ import UIKit
 
 /// Where every key is, and which key a finger is on.
 ///
-/// 37 keys from C to C, three octaves, like the MS-20: 22 white keys of equal width, drawn
+/// 37 keys from C to C, three octaves: 22 white keys of equal width, drawn
 /// straight (no perspective). The black keys sit where they do on a piano: C♯ and D♯ split
 /// C–E into five equal parts, F♯ G♯ A♯ split F–B into seven, so each group is symmetric and
 /// every octave is the same. Positions are in white-key widths from the left edge of the keys
@@ -105,7 +105,7 @@ struct MS26KeybedGeometry {
 ///
 /// The keybed used to be a row of separate SwiftUI buttons. Each key grabbed the finger that
 /// landed on it and kept it, so sliding across the keys held one note instead of playing a run.
-/// This works the way Logic's and Zenology's keyboards do:
+/// This works the way on-screen synth keyboards usually do:
 /// - every finger is tracked on its own (chords, two-hand play)
 /// - sliding plays every key the finger crosses (glissando), releasing the one it leaves
 /// - a key held by two fingers only stops when both lift

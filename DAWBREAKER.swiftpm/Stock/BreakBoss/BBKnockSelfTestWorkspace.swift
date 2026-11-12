@@ -348,7 +348,7 @@ extension KnockSelfTest {
         let back = PatternEdit.repeatStep(rolled, pad: Pad.hat.rawValue, cellStart: step * 2, cell: step, count: 1, like: hatHit)
         check(back.events.count == one.events.count, "note repeat: pulling back up to 1 leaves one hit")
         check(PatternEdit.repeatCounts(cell: step) == [1, 2, 3, 4, 6, 8], "note repeat: the counts a pull steps through")
-        // Snap to scale (FL's list).
+        // Snap to scale (the scale list).
         let minor = BBMusicScale.named("Minor (Aeolian)")
         check(BBMusicScale.all.count == 23 && minor.steps == [0, 2, 3, 5, 7, 8, 10], "scales: FL list and C minor")
         check(minor.snap(61, root: 0) == 60 && minor.snap(64, root: 0) == 63 && minor.snap(66, root: 0) == 65, "scales: snap to nearest (ties go down)")
@@ -429,7 +429,7 @@ extension KnockSelfTest {
         e.setParam(.followDAW, 0)
         e.setParam(.tempoSync, 0)
         e.setTempo(120)
-        e.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        e.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         var rp = PatternData(name: "REC", lengthTicks: bar, events: [GrooveEvent(tick: 0, pad: Int8(Pad.kick.rawValue), velocity: 1)])
         e.patternHandoff.publish(PatternSet([rp] + Array(repeating: rp, count: Pad.count - 1)))
         renderBlock(e)
@@ -460,7 +460,7 @@ extension KnockSelfTest {
         let m = KnockEngine()
         m.prepare(sampleRate: 48_000, maxFrames: 256)
         m.setParam(.playMode, 1); m.setParam(.followDAW, 0); m.setParam(.tempoSync, 0); m.setTempo(120)
-        m.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        m.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         m.patternHandoff.publish(PatternSet(Array(repeating: PatternData(name: "E", lengthTicks: bar, events: []), count: Pad.count)))
         renderBlock(m)
         m.send(KEvent(kind: .loopPad, a: 0))
@@ -476,7 +476,7 @@ extension KnockSelfTest {
         let mo = KnockEngine()
         mo.prepare(sampleRate: 48_000, maxFrames: 256)
         mo.setParam(.playMode, 1); mo.setParam(.followDAW, 0); mo.setParam(.tempoSync, 0); mo.setTempo(120)
-        mo.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        mo.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         var loopsMO = Array(repeating: PatternData(name: "E", lengthTicks: bar, events: []), count: Pad.count)
         loopsMO[0] = PatternData(name: "M", lengthTicks: bar, events: [GrooveEvent(tick: 0, pad: Int8(Pad.kick.rawValue), velocity: 1),
                                                                        GrooveEvent(tick: PatternData.ppq, pad: Int8(Pad.snare.rawValue), velocity: 0.5)])
@@ -589,7 +589,7 @@ extension KnockSelfTest {
         let en = KnockEngine()
         en.prepare(sampleRate: 48_000, maxFrames: 256)
         en.setParam(.playMode, 1); en.setParam(.followDAW, 0); en.setParam(.tempoSync, 0); en.setTempo(240)
-        en.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        en.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         var sure = GrooveEvent(tick: 0, pad: kick, velocity: 1)
         var maybe = GrooveEvent(tick: 48, pad: snare, velocity: 1); maybe.chance = 0.05
         sure.chance = 1
@@ -609,7 +609,7 @@ extension KnockSelfTest {
         let e = KnockEngine()
         e.prepare(sampleRate: 48_000, maxFrames: 256)
         e.setParam(.playMode, 1); e.setParam(.followDAW, 0); e.setParam(.tempoSync, 0); e.setTempo(120)
-        e.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        e.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         var loops = Array(repeating: PatternData(name: "E", lengthTicks: bar, events: []), count: Pad.count)
         loops[0] = PatternData(name: "C", lengthTicks: bar, events: [GrooveEvent(tick: 0, pad: Int8(Pad.kick.rawValue), velocity: 1)])
         e.patternHandoff.publish(PatternSet(loops))
@@ -645,7 +645,7 @@ extension KnockSelfTest {
         let mo = KnockEngine()
         mo.prepare(sampleRate: 48_000, maxFrames: 256)
         mo.setParam(.playMode, 1); mo.setParam(.followDAW, 0); mo.setParam(.tempoSync, 0); mo.setTempo(120)
-        mo.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        mo.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         var lp = Array(repeating: PatternData(name: "E", lengthTicks: bar, events: []), count: Pad.count)
         lp[0] = PatternData(name: "P", lengthTicks: bar, events: [GrooveEvent(tick: 0, pad: Int8(Pad.snare.rawValue), velocity: 0.8, semis: 3)])
         mo.patternHandoff.publish(PatternSet(lp))

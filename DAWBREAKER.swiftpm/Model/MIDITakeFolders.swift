@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - MIDI take folders (Logic's Create Take Folders for MIDI)
+// MARK: - MIDI take folders (Create Take Folders for MIDI)
 //
 // A MIDI take folder is one MIDI region holding several takes, each a full set of notes and
 // controller moves (one per cycle pass of a recording or a Flashback Capture). The active take
@@ -29,7 +29,7 @@ extension Region {
     var takeCount: Int { isMIDITakeFolder ? midiTakes.count : takes.count }
 
     /// A MIDI take folder from takes timed in content beats from the folder's content start
-    /// (`startBeats - offsetBeats`). The last take is active, like Logic (the newest pass plays).
+    /// (`startBeats - offsetBeats`). The last take is active (the newest pass plays).
     static func midiTakeFolder(name: String, startBeats: Double, lengthBeats: Double, offsetBeats: Double = 0,
                                takes: [MidiRegionTake]) -> Region {
         var r = Region(kind: .midi, name: name, startBeats: startBeats, lengthBeats: lengthBeats)

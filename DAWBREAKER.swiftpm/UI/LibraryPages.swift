@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 //   Audio Patches    your audio patches (saved, or .dbpatch / .dbstack / .dbchain / .dbpreset
 //                    files imported from Files), then the factory audio patches by folder
 //                    (Vocals, Drums, Bass, Guitar & Keys). Tap: onto the selected tracks; hold:
-//                    Logic's patch menu (PatchMenuItems), Set as Default for New › Audio Track
+//                    The patch menu (PatchMenuItems), Set as Default for New › Audio Track
 //   Loops, Samples   audio files or whole folders copied in from Files (Model/LibraryFavorites.swift);
 //                    tap to hear, drag onto a track, an editor or a header to add
 //   Plug-in Presets  one folder per plug-in that has presets: built-in factory presets, every
@@ -168,7 +168,7 @@ struct SavedPatchRows: View {
 }
 
 /// One patch in a Library list: tap loads it onto the selected tracks (Replace Patch); the
-/// default for new tracks wears DEFAULT; two-finger tap or right-click for Logic's patch menu.
+/// default for new tracks wears DEFAULT; two-finger tap or right-click for the patch menu.
 struct PatchRow: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let patch: ChannelStripSetting
@@ -200,7 +200,7 @@ struct PatchRow: View {
     }
 }
 
-/// Logic's patch menu (a factory or saved patch, in its page, search or Favorites):
+/// The patch menu (a factory or saved patch, in its page, search or Favorites):
 /// New Track with Patch · Replace Patch · Set as Default for New › Audio Track (Software
 /// Instrument Track) · Rename · Share · Delete · Favorites · Save Patch for Selected Track…
 struct PatchMenuItems: View {

@@ -24,7 +24,7 @@ check(FreezeLock.blocking([.console], mode: .preFader) == .console, "Pre Fader: 
 check(FreezeLock.message(track: "BASS", part: .arm) == "UNFREEZE BASS TO RECORD", "arming says how to record")
 check(FreezeLock.message(track: "BASS", part: .regions).contains("FROZEN"), "an edit says the track is frozen")
 check(FreezeMode.preFader.rendersSourceOnly == false && FreezeMode.sourceOnly.rendersSourceOnly, "Source Only renders before the rack")
-check(FreezeMode(rawValue: "Pre Fader") == .preFader && FreezeMode(rawValue: "Source Only") == .sourceOnly, "mode names are Logic's")
+check(FreezeMode(rawValue: "Pre Fader") == .preFader && FreezeMode(rawValue: "Source Only") == .sourceOnly, "mode names read Pre Fader / Source Only")
 
 // MARK: Commit Through This Effect
 

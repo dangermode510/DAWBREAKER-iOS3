@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - The I key (input monitoring), on track headers and mixer strips in both themes
 //
-// Lit yellow = I is ON (monitoring whether armed or not), like Logic's; a softer yellow = AUTO and armed
+// Lit yellow = I is ON (monitoring whether armed or not); a softer yellow = AUTO and armed
 // (monitoring because the track is record-enabled). Grey with an outline = it wants to monitor
 // but feedback protection is holding it (the iPad speaker, or a howl: a tap then lets it back).
 // Unlit = not monitoring. Tap: ON ↔ AUTO. Rules in Model/InputMonitoring.swift.

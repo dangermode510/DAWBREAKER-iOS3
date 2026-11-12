@@ -21,7 +21,7 @@ final class Black76Module: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.black76", displayName: "BLACK 76", subtitle: "Inspired by the classic FET limiting amplifier",
-        category: .dynamics, searchTags: ["compressor", "limiter", "fet", "1176-style", "vocal", "drums", "bass", "fast"],
+        category: .dynamics, searchTags: ["compressor", "limiter", "fet", "vocal", "drums", "bass", "fast"],
         parameters: [.db("b76.input", "INPUT", -12, 36, 0), .db("b76.output", "OUTPUT", -24, 12, 0),
                      .ms("b76.attack", "ATTACK", 0.02, 0.8, 0.12), .ms("b76.release", "RELEASE", 50, 1100, 250),
                      .steps("b76.ratio", label: "RATIO", names: ["4", "8", "12", "20"], defaultIndex: 0),
@@ -245,7 +245,7 @@ final class ProgramEQModule: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.programeq", displayName: "PROGRAM EQ", subtitle: "Inspired by the classic passive tube program EQ",
-        category: .channelStrip, searchTags: ["eq", "pultec-style", "passive", "tube", "low end", "air", "mastering"],
+        category: .channelStrip, searchTags: ["eq", "passive", "tube", "low end", "air", "mastering"],
         parameters: [.steps("peq.lowfreq", label: "LOW FREQ", names: ["20", "30", "60", "100"], defaultIndex: 2),
                      .dial("peq.lowboost", "LOW BOOST", 0), .dial("peq.lowatten", "LOW ATTEN", 0),
                      .steps("peq.highfreq", label: "HIGH FREQ", names: ["5k", "10k", "20k"], defaultIndex: 1),
@@ -302,7 +302,7 @@ final class SoundImprovedModule: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.soundimproved", displayName: "SOUND IMPROVED", subtitle: "Sonic maximizer and exciter",
-        category: .channelStrip, searchTags: ["exciter", "enhancer", "maximizer", "clarity", "bbe-style", "aphex-style", "presence"],
+        category: .channelStrip, searchTags: ["exciter", "enhancer", "maximizer", "clarity", "presence"],
         parameters: [.dial("si.process", "PROCESS", 4), .dial("si.locontour", "LO CONTOUR", 3), .dial("si.tune", "TUNE", 5),
                      .db("si.output", "OUTPUT", -12, 12, 0), .steps("si.mode", label: "MODE", names: ["OFF", "ON"], defaultIndex: 0),
                      .toggle("si.in", label: "PROCESS IN", defaultOn: true), .bypass("si.bypass")],

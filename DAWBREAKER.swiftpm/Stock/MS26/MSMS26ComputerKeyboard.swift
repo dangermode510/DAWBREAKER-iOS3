@@ -6,7 +6,7 @@ import UIKit
 // MARK: - Typing keys (pure logic, checked by MS26SelfTest)
 
 /// The iPad's typing keyboard (Magic Keyboard, Smart Keyboard, any Bluetooth keyboard) as a
-/// music keyboard, laid out like GarageBand's and Logic's Musical Typing:
+/// music keyboard, laid out as the usual computer-keyboard piano:
 ///
 ///         W E   T Y U   O P
 ///        A S D F G H J K L ; '      a semitone per key, A = the lowest C on the screen keys

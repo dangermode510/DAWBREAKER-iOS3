@@ -184,7 +184,7 @@ enum FlashbackSelfTest {
         ones.withUnsafeBufferPointer { o in aring.push(o.baseAddress!, o.baseAddress!, count: 10, songFrame: 10, playing: true, clock: 130) }
         check(aring.layout().segments.count == 3, "R FLASHBACK: input skipped (a take recorded it) starts a new stretch")
 
-        // Which audio (Logic's audio rules): only playback, at least 4 s of it, at most the last minute,
+        // Which audio (audio rules): only playback, at least 4 s of it, at most the last minute,
         // each play its own pass, each cycle pass its own lap.
         typealias Seg = FlashbackAudioRing.Segment
         let f4 = Int64(4 * 48000)

@@ -192,7 +192,7 @@ extension KnockSelfTest {
     /// a gross slowdown (the simulator's core is shared and noisier than an iPad's).
     static func checkAudioCPU() {
         guard let preset = PatternBank.all.max(by: { $0.pattern.events.count < $1.pattern.events.count }) else { return }
-        let kit = kitBuffers(KitLibrary.drumMastery)
+        let kit = kitBuffers(KitLibrary.trapPunch)
         let loops = GrooveGenerator.loops(fromMain: preset.pattern, style: preset.grooveStyle, seed: PatternPreset.seed(preset.name))
         var l = [Float](repeating: 0, count: 128), r = l
         var report: [String] = []
@@ -263,7 +263,7 @@ extension KnockSelfTest {
     }
 
     static func checkEveryPatternAudible() {
-        let kit = kitBuffers(KitLibrary.drumMastery)
+        let kit = kitBuffers(KitLibrary.trapPunch)
         var l = [Float](repeating: 0, count: 512), r = l
         func block(_ e: KnockEngine) -> Float {
             l.withUnsafeMutableBufferPointer { lp in

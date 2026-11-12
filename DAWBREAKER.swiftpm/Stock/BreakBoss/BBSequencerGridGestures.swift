@@ -279,7 +279,7 @@ extension SequencerView {
         return g.translation.height > 6 && g.translation.height > abs(g.translation.width) * 1.3
     }
 
-    /// Hold a step and pull down (Logic's Drum Machine Designer note repeat): the further down, the
+    /// Hold a step and pull down (Drum Machine Designer note repeat): the further down, the
     /// more even hits share the step, and its slot shows a light for each.
     func startRepeat(pad: Int, like: GrooveEvent, fromPaint: Bool) {
         let c = max(1, cellTicks)
@@ -322,7 +322,7 @@ extension SequencerView {
         return noteRect(e, w: w, L)
     }
 
-    /// The piano roll plays the note being placed or moved, like FL Studio and Logic (Tyrone, Oct 25):
+    /// The piano roll plays the note being placed or moved:
     /// once per new note or pitch, never again while the finger holds it there. Not while RECORD
     /// runs (the engine would write the preview into the pattern).
     func hearNote(pad: Int, semis: Float, tick: Int32) {

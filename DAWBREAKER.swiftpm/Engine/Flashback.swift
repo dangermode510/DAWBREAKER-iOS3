@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Flashback Capture (Shift-R, like Logic's Capture Recording)
+// MARK: - Flashback Capture (Shift-R, capture the last performance)
 //
 // While no take is recording, everything played is kept in two rolling histories:
 //   • MIDI: every MIDI track's player keeps the live notes and controller moves it received
@@ -10,12 +10,12 @@ import Foundation
 //   • Audio: while the transport plays and the input is on, the engine copies every input block
 //     into one `FlashbackAudioRing` (64 s), marking where the song position jumped (play,
 //     locate, cycle wrap) so each stretch of input knows where it was heard and which cycle
-//     pass it belongs to. Nothing is buffered while stopped (Logic: audio needs playback).
+//     pass it belongs to. Nothing is buffered while stopped (audio needs playback).
 // Both are fixed-size and allocated off the audio thread; the audio thread only try-locks,
 // copies and moves on (it never waits, never allocates). Shift-R (or Capture as Recording on
 // the Capture key beside Record) turns the last performance into regions: `Session.captureRecording`.
 //
-// What counts as "the last performance", Logic's rules:
+// What counts as "the last performance":
 //   • MIDI played while the transport ran: everything since that play started, placed exactly
 //     where it was heard. With Cycle on, every cycle pass that received MIDI is its own take
 //     (the session packs them into a take folder); a pass with nothing played makes no take.
@@ -227,11 +227,11 @@ enum FlashbackCapture {
     /// While stopped, a pause of this many bars (or more) hides what came before it: the notes stay
     /// in the region, before its visible start (drag the left edge to show them).
     static let stoppedHiddenBars = 1.5
-    /// One tick (Logic's 960 per quarter note): a note's length with stop-mode timing off.
+    /// One tick (960 per quarter note): a note's length with stop-mode timing off.
     static let tickBeats = 1.0 / 960
     /// Audio quieter than this is silence (−54 dBFS).
     static let silenceLevel: Float = 0.002
-    /// Audio needs at least this much playback and keeps at most this much input, like Logic.
+    /// Audio needs at least this much playback and keeps at most this much input.
     static let audioMinimumSeconds = 4.0
     static let audioMaximumSeconds = 60.0
     /// A captured audio region starts this much before the first signal and ends this much after

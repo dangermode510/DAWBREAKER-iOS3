@@ -56,7 +56,7 @@ struct RulerView: View {
         let numbersY = cycleH
         let x0 = map.x(loop.loopStartBeats)
         let x1 = map.x(loop.loopEndBeats)
-        // Bar numbers every 1, 2, 4, 8, 16… bars (Logic's steps when zoomed out: 1, 17, 33…),
+        // Bar numbers every 1, 2, 4, 8, 16… bars (steps when zoomed out: 1, 17, 33…),
         // counted from bar 1 so they never jump as the area scrolls.
         let barStep = RulerBars.step(pointsPerBar: Double(ppb) * beatsPerBar)
         let numbered = map.lines(step: beatsPerBar * Double(barStep), width: width + 40)
@@ -105,7 +105,7 @@ struct RulerView: View {
                     .offset(x: map.x(b) + 4, y: numbersY + 2)
                     .allowsHitTesting(false)
             }
-            // Cycle bar (Logic's yellow band): drag the body to move it, an end to move that
+            // Cycle bar (yellow band): drag the body to move it, an end to move that
             // locator, an empty stretch to draw a new one; a tap turns Cycle on or off
             // (Model/CycleRuler.swift). One gesture for the whole ruler (below), none on the band.
             // Its own small view watching the drag box: a drag step redraws the band alone.
@@ -127,7 +127,7 @@ struct RulerView: View {
             .onEnded { g in ended(g) })
         .onChange(of: pressing) { on in if !on { cancelled() } }
         // Trackpad / mouse: over a loop point the pointer turns into the resize pointer and the
-        // grips light, so it is clear a click and drag there moves that end (as in Logic).
+        // grips light, so it is clear a click and drag there moves that end.
         .onDisappear { ToolCursor.setResizePointer(false) }
         .onContinuousHover { phase in
             var over = false
@@ -342,7 +342,7 @@ struct GridView: View {
                 context.fill(Path(CGRect(x: 0, y: 0, width: max(0, min(size.width, map.x(0))), height: size.height)),
                              with: .color(Color.black.opacity(0.12)))
             }
-            // Lines at the zoom's grid (Logic-style: finer as you zoom in, down to 1/128 beat);
+            // Lines at the zoom's grid (finer as you zoom in, down to 1/128 beat);
             // bars strongest, beats medium, finer lines faint. Each line is a whole multiple of
             // the step, centred on its exact x, the same x the ruler's tick has.
             // One path per kind of line, each stroked once (a frame of scrolling draws three
@@ -370,7 +370,7 @@ struct GridView: View {
 }
 
 /// The playhead. Grab its head in the ruler (or the line itself) and drag: it follows the finger,
-/// mouse or trackpad pointer exactly, every frame, with no snapping (a scrub, as in Logic); the
+/// mouse or trackpad pointer exactly, every frame, with no snapping (a scrub); the
 /// ruler's bar-number row scrubs it too. While dragging it is drawn from the drag itself, not
 /// from the engine, so it never lags or jumps.
 struct PlayheadView: View {

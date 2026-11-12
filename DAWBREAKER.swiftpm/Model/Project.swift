@@ -48,7 +48,7 @@ struct Project: Codable, Equatable {
     /// Every track's open windows and where they were left (Model/TrackWindows.swift). A view
     /// choice saved with the song, never an undo step.
     var windows: TrackWindows = TrackWindows()
-    /// Song Transpose (Logic's global transposition, Settings › Project › Tuning): semitones every
+    /// Song Transpose (global transposition, Settings › Project › Tuning): semitones every
     /// MIDI track plays at, except tracks with No Transpose and Step Sequencer rows
     /// (Model/TrackPlayback.swift). An undo step.
     var songTranspose: Int = 0
@@ -135,7 +135,7 @@ enum TrackKind: String, Codable {
     case audio, midi, bus, master
 
     /// MIDI FX and an instrument go on software instrument (MIDI) tracks only. An audio track
-    /// holds Audio FX only, like Logic's (Model/AudioTrackInput.swift); buses and the master too.
+    /// holds Audio FX only (Model/AudioTrackInput.swift); buses and the master too.
     var takesInstrument: Bool { self == .midi }
     /// An audio or software instrument track (plays regions, records, freezes); not an aux or the master.
     var isTrack: Bool { self == .audio || self == .midi }
@@ -170,7 +170,7 @@ struct Track: Codable, Equatable, Identifiable {
     /// (Model/AudioTrackInput.swift).
     var audioInput: InputChannels = .stereo
     var sendLevels: [Double] = [0, 0, 0] // 0…1 linear, one per send bus (index = bus order)
-    /// Where each send taps the channel strip, index = bus order like `sendLevels` (Logic's
+    /// Where each send taps the channel strip, index = bus order like `sendLevels` (
     /// send modes, Model/SendModes.swift). Missing = Post Pan (what POST always was).
     var sendModes: [SendMode] = []
     /// Quick Track › Sends: which aux each Send slot feeds, in order (Send 1, Send 2 …), by bus
@@ -475,7 +475,7 @@ struct RackSlot: Codable, Equatable, Identifiable {
     var modulePresetName: String? = nil
     /// Sidechain source (a track or aux) the slot keys from, when its processor takes one (PRISM EQ: Engine/Sidechain.swift).
     var sidechainSource: UUID? = nil
-    /// Or the device input (mic or interface) it keys from: Logic's Input choices. Never both.
+    /// Or the device input (mic or interface) it keys from: the Input choices. Never both.
     var sidechainInput: InputChannels? = nil
     /// A/B compare: the other setting bank. nil until the user touches B.
     var alternateParameters: ParameterValues? = nil

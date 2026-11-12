@@ -9,7 +9,7 @@ enum LibrarySearchSelfTest {
 
         // Folding: case, accents and file-name separators don't matter.
         check(R.fold("808_Kick-Hard.WAV") == "808 kick hard wav", "R LIBRARY SEARCH: file names must fold to plain lower-case words")
-        check(R.fold("Café  Rhodes") == "cafe rhodes", "R LIBRARY SEARCH: accents and double spaces must not matter")
+        check(R.fold("Café  Keys") == "cafe keys", "R LIBRARY SEARCH: accents and double spaces must not matter")
         check(R.terms("   ").isEmpty, "R LIBRARY SEARCH: spaces alone are no search")
         check(R.terms("Kick 808") == ["kick", "808"], "R LIBRARY SEARCH: each typed word is its own term")
 

@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Fails when any other company's or product's name (forbidden.txt) appears in the repository.
+
+Every tracked text file is read. Skipped: licence texts (their copyright notices must stay),
+lines holding "Copyright" (licence attributions the licences require), lines marked
+"names-check:" (a saved id older songs still load by, never shown), and the stock-sound
+old-file-name lookup table (keys only, never shown). Usage: tools/names/check.sh
+"""
+import os, re, subprocess, sys
+
+here = os.path.dirname(os.path.abspath(__file__))
+root = os.path.abspath(os.path.join(here, "..", ".."))
+SKIP_FILES = re.compile(r"(LICENSE[^/]*$|/sample_names\.json$|^tools/names/)")
+SKIP_LINE = re.compile(r"Copyright|names-check:")
+
+def patterns():
+    out = []
+    for raw in open(os.path.join(here, "forbidden.txt"), encoding="utf-8"):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        flags = re.IGNORECASE
+        if line.startswith("case:"):
+            line, flags = line[5:], 0
+        out.append((line, re.compile(r"(?<![A-Za-z0-9])(?:" + line + r")(?![A-Za-z0-9])", flags)))
+    return out
+
+def main():
+    pats = patterns()
+    files = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True).stdout.split("\n")
+    hits = 0
+    for rel in files:
+        if not rel or SKIP_FILES.search(rel):
+            continue
+        try:
+            text = open(os.path.join(root, rel), encoding="utf-8").read()
+        except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
+            continue  # images, audio, model weights
+        if "\0" in text:
+            continue
+        for n, line in enumerate(text.split("\n"), 1):
+            if SKIP_LINE.search(line):
+                continue
+            for word, rx in pats:
+                m = rx.search(line)
+                if m:
+                    hits += 1
+                    if hits <= 200:
+                        print(f"  {rel}:{n}: {m.group(0)!r}  {line.strip()[:140]}")
+                    break
+    if hits:
+        print(f"names: FAILED, {hits} line(s) name another company or product")
+        sys.exit(1)
+    print(f"names: {len(files) - 1} files, {len(pats)} names, none found")
+
+main()

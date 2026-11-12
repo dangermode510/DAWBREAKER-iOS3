@@ -37,7 +37,7 @@ struct PluginWindowView: View {
                 Spacer()
                 if stock == nil && module == nil && midiModule == nil { PluginStateBadge(unit: unit) }
                 if unit?.state == .ready && !session.auv3WithoutView.contains(instanceID) {
-                    // Logic's View: the plug-in's own Editor or the host's generic Controls.
+                    // The View: the plug-in's own Editor or the host's generic Controls.
                     let controls = session.pluginControlsView.contains(instanceID)
                     Button { session.togglePluginControlsView(instanceID) } label: {
                         HStack(spacing: 5) {

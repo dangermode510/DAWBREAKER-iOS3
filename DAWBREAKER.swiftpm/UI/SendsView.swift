@@ -1,13 +1,13 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - Sends (Plug-ins dock → Sends tab), Logic-style
+// MARK: - Sends (Plug-ins dock → Sends tab)
 //
 // One row per aux return: its name (tap to rename), the selected channel's send level knob,
 // its mode (Post Pan · Post Fader · Pre Fader, with the rings), the return's own fader level and mute, and its AUDIO FX button — the return has
 // the same Audio FX and Efx Rack as any track, so a reverb or delay goes on the aux and every
 // channel's send feeds it. "+ New Aux" makes another return (no limit); "Send to new aux"
-// makes one and turns this channel's send up in one step, like Logic's send menu.
+// makes one and turns this channel's send up in one step, like the send menu.
 
 struct SendsView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette

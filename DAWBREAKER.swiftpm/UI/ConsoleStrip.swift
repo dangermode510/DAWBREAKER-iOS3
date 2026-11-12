@@ -60,7 +60,7 @@ struct ConsoleStripView: View, Equatable {
                 .contentShape(Rectangle())
                 .modifier(StripHandle(id: id, prompt: $stripPrompt))
             tile
-            // Logic's plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift).
+            // The plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift).
             MixerPluginSlots(state: state, rows: slotRows, theme: .classic, scale: ConsoleStripView.mixerScale)
             rackKey
             // Collapse / expand the channel section (trim → automation mode) on every strip, and
@@ -92,7 +92,7 @@ struct ConsoleStripView: View, Equatable {
                                   onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
             }
             .frame(width: 84, height: ConsoleStripView.faderHeight(collapsed: collapsed))
-            // The strip's foot (Logic's name plate is at the bottom): moves the track, same menu.
+            // The strip's foot (name plate is at the bottom): moves the track, same menu.
             Watching(live) { ValueWindow(text: StripLevel.text(live.faderDecibels), width: 70) }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())

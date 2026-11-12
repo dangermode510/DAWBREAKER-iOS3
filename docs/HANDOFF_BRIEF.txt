@@ -58,8 +58,8 @@ ONE FILE / 53 PAGES / WORKING PRODUCT SPECIFICATION
  working vertical slice before expanding the catalog.
 
  I want a full production workstation: recording, arranging, sampling, beat creation, MIDI editing,
- mixing, instruments and effects. The main console should feel like a real SSL-inspired desk, and the
- stock effect faces should have the tactile, varied hardware character of the MixBox references. Use
+ mixing, instruments and effects. The main console should feel like a real British-console-inspired desk, and the
+ stock effect faces should have the tactile, varied hardware character of the reference images. Use
  original Danger Audio assets and processor implementations. Treat reference product/module
  names as requested catalog identifiers and functional targets; they do not imply access to
  third-party source code, licensed models or DSP. Do not claim exact hardware emulation without
@@ -1431,7 +1431,7 @@ RETAINED VISUAL/ STUDY
                                                REQUIREMENTS: PAGES 1-6                      01 07
                                                                                                 / / 22
                                                                                                     28
-Preferred plugin direction / Vocal rack                                  MIXBOX-INSPIRED HARDWARE CHARACTER
+Preferred plugin direction / Vocal rack                                  HARDWARE-INSPIRED CHARACTER    
 
 
 
@@ -1443,7 +1443,7 @@ RETAINED VISUAL/ STUDY
                                                REQUIREMENTS: PAGES 1-6                             02 08
                                                                                                        / / 22
                                                                                                            28
-Console & dynamics / Rack expansion                                      MIXBOX-INSPIRED HARDWARE CHARACTER
+Console & dynamics / Rack expansion                                      HARDWARE-INSPIRED CHARACTER    
 
 
 
@@ -1455,7 +1455,7 @@ RETAINED VISUAL/ STUDY
                                                REQUIREMENTS: PAGES 1-6                             03 09
                                                                                                        / / 22
                                                                                                            28
-Filters & drive / Rack expansion                                         MIXBOX-INSPIRED HARDWARE CHARACTER
+Filters & drive / Rack expansion                                         HARDWARE-INSPIRED CHARACTER    
 
 
 
@@ -1467,7 +1467,7 @@ RETAINED VISUAL/ STUDY
                                                REQUIREMENTS: PAGES 1-6                             04 10
                                                                                                        / / 22
                                                                                                            28
-Reverb & modulation / Rack expansion                                     MIXBOX-INSPIRED HARDWARE CHARACTER
+Reverb & modulation / Rack expansion                                     HARDWARE-INSPIRED CHARACTER    
 
 
 
@@ -1958,26 +1958,6 @@ CONTROL LANGUAGE                                                                
 Aligned channel strips, engraved scales, square switches and warm metering.                              These are faceplate concepts and a proposed feature set. Plugin names,
 Plugin families share an enclosure system while using task-specific displays.                            controls, numerical displays and exact layouts need final design and
                                                                                                          engineering review.
-
-
-
-
-PRIMARY COVERAGE REFERENCES
-
-Apple / Logic Pro for iPad instruments
-https://support.apple.com/en-am/guide/logicpro-ipad/lpip8542e976/ipados
-
-
-Apple / Logic Pro for iPad effects
-https://support.apple.com/en-is/guide/logicpro-ipad/lpip3cfe3b1e/ipados
-
-
-Image-Line / FL Studio instrument catalog
-https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/generator_plugins.htm
-
-
-Image-Line / FL Studio effects catalog
-https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/effects_plugins.htm
 
 
 

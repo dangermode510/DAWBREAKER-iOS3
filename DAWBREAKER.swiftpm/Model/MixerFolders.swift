@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Track stacks as folders in the mixer (Logic Pro for iPad)
+// MARK: - Track stacks as folders in the mixer
 //
 // Every track stack in the Tracks area (Folder Stack, Summing Stack, a sequencer stack, the
 // Drum Buss) is a folder in the mixer too. The main's strip comes first with a disclosure arrow

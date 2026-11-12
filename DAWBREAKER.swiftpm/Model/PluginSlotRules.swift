@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Mixer plug-in slots: the pure rules (UI/MixerPluginSlots.swift draws them)
 //
-// Every mixer strip (Classic and Alternate) lists its chain as Logic's channel strip does:
+// Every mixer strip (Classic and Alternate) lists its chain as the channel strip does:
 //   MIDI FX   green slots, then "+ MIDI FX"            (tracks that take an instrument)
 //   Instrument one amber slot, or "+ Instrument"
 //   Audio FX  blue slots, then "+ Audio FX"            (the regular Audio FX inserts)
@@ -62,7 +62,7 @@ enum PluginChainOrder {
     }
 }
 
-// MARK: - Dragging a slot onto another strip (Logic's channel strip drag)
+// MARK: - Dragging a slot onto another strip (channel strip drag)
 //
 // Hold a slot, then drag it: inside its own box it slides up or down (the move above); over the
 // same kind of box on another strip it goes in there, between the slots nearest the finger.
@@ -134,7 +134,7 @@ enum QuickCardMetrics {
         width(controls: controls) + spacing + (mark ? recordMark + spacing : 0)
     }
 
-    // Logic's hold-and-drag: while a card is dragged, every card of its section (MIDI FX or
+    // The hold-and-drag: while a card is dragged, every card of its section (MIDI FX or
     // Audio FX) folds to a name tile, so the whole section fits under the finger.
 
     /// A folded card's width.
@@ -178,7 +178,7 @@ struct PluginSlotRows: Equatable {
     var midi: Int?
     var audio: Int
     /// Some strip here is an audio track: its Input slot sits where a software instrument
-    /// track's Instrument slot does (Logic's Input / Instrument slot), above the Audio FX.
+    /// track's Instrument slot does (Input / Instrument slot), above the Audio FX.
     var input = false
 
     /// The Instrument / Input row: on every strip whenever a strip here has either.

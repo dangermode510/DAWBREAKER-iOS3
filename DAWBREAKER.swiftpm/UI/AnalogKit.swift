@@ -285,7 +285,7 @@ struct SnapMenuItems: View {
 }
 
 
-// MARK: - Pan readout (Logic's scale: −64 … +63, shown as L / C / R)
+// MARK: - Pan readout (scale: −64 … +63, shown as L / C / R)
 
 enum PanReadout {
     /// `pan` −1 … 1 → "L64" … "C" … "R63".
@@ -295,14 +295,14 @@ enum PanReadout {
         return v < 0 ? "L\(min(64, -v))" : "R\(min(63, v))"
     }
 
-    /// The control bar's pan value (Logic): −64 … 0 … +63, signed.
+    /// The control bar's pan value: −64 … 0 … +63, signed.
     static func signed(_ pan: Double) -> String {
         let v = Int((max(-1, min(1, pan)) * 64).rounded())
         if v == 0 { return "0" }
         return v < 0 ? "-\(min(64, -v))" : "+\(min(63, v))"
     }
 
-    /// The control bar's level value (Logic): "-1.0 dB", "+0.4 dB", "0.0 dB", "-∞ dB".
+    /// The control bar's level value: "-1.0 dB", "+0.4 dB", "0.0 dB", "-∞ dB".
     static func decibels(_ db: Double) -> String {
         if db <= -119 { return "-∞ dB" }
         if abs(db) < 0.05 { return "0.0 dB" }

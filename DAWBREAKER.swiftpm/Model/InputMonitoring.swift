@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Input monitoring: the pure rules
 //
-// Logic's input monitoring on audio tracks, with
+// The input monitoring on audio tracks, with
 // ultra-low-latency effects recording (2026-11-06):
 //
 //   I key (MonitorMode)   ON   = the track always plays its input (armed or not).
@@ -20,7 +20,7 @@ import Foundation
 //   Low Latency Mode      While anything monitors: the I/O buffer drops to 64 samples (your own
 //                         buffer comes back when monitoring stops), and every plug-in on the
 //                         monitored path (the track, the auxes / stacks it feeds, the master) whose
-//                         latency is over the limit (5 ms) is bypassed, Logic-style.
+//                         latency is over the limit (5 ms) is bypassed.
 //   Recording latency     Takes are moved earlier by the round trip iOS reports (input latency +
 //                         output latency + two I/O buffers), plus an optional offset, so what you
 //                         played against what you heard lands on the grid.
@@ -165,7 +165,7 @@ struct FeedbackDetector {
 // MARK: - Low Latency Mode
 
 enum LowLatency {
-    /// Logic's default limit.
+    /// The default limit.
     static let defaultLimitMilliseconds = 5.0
     /// The I/O buffer while something monitors (the smallest the engine offers).
     static let monitoringBufferFrames = 64

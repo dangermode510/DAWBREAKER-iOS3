@@ -267,7 +267,7 @@ final class AUv3Unit {
         }
     }
 
-    /// Main thread. The parameters the plug-in names for a host's overview (Logic's plug-in
+    /// Main thread. The parameters the plug-in names for a host's overview (plug-in
     /// cards), most important first; empty when it names none.
     func overviewAddresses(count: Int) -> [UInt64] {
         audioUnit?.parametersForOverview(withCount: count).map(\.uint64Value) ?? []

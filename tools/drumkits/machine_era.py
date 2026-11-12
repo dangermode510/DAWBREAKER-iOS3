@@ -2,7 +2,7 @@
 """Synthesizes the DRUM MACHINE ERA kits' sounds (no samples: every sound is made from oscillators and noise).
 
 Each kit gets its era's machine character: an 808-style boom and SP-style 12-bit grit for new jack swing,
-Linn-style punch and gated snare for the 80s pop kits, a clean digital machine for Y2K R&B, a cheap
+80s-machine punch and gated snare for the 80s pop kits, a clean digital machine for Y2K R&B, a cheap
 8-bit home keyboard for digital dancehall and a deep house-machine kick for kwaito. Pitched sounds
 (kicks, toms) are tuned to C. Files are 48 kHz 16-bit stereo, peak -1 dBFS, named dm_<kit>_<kind>.wav.
 
@@ -34,8 +34,8 @@ MACHINES = {
                 "snare": dict(tone=(200, 360), noise=0.6, decay=0.13, hp=1500),
                 "clap": dict(decay=0.15, bp=1400), "rim": dict(f=(1900, 900), decay=0.025),
                 "hat": dict(decay=0.035), "openhat": dict(decay=0.25), "cymbal": dict(decay=1.1)},
-    # 80s pop: Linn-style punch, big gated snare, tuned toms, long crash.
-    "linn": {"bits": 12, "hold": 1, "drive": 1.8,
+    # 80s pop: 80s-machine punch, big gated snare, tuned toms, long crash.
+    "eighties": {"bits": 12, "hold": 1, "drive": 1.8,
              "kick": dict(f=C[2], sweep=3.6, decay=0.24, click=0.5),
              "snare": dict(tone=(190, 290), noise=0.85, decay=0.42, hp=700, gate=0.30),
              "clap": dict(decay=0.22, bp=1000), "rim": dict(f=(1600, 760), decay=0.03),
@@ -43,7 +43,7 @@ MACHINES = {
              "tomlow": dict(f=C[3], sweep=1.5, decay=0.45), "tomhigh": dict(f=C[4], sweep=1.5, decay=0.38),
              "cymbal": dict(decay=1.6)},
     # Digital dancehall: cheap home-keyboard machine, 8-bit, square tones.
-    "casio": {"bits": 8, "hold": 2, "drive": 2.2, "square": True,
+    "toybox": {"bits": 8, "hold": 2, "drive": 2.2, "square": True,
               "kick": dict(f=C[2], sweep=2.0, decay=0.2, click=0.2),
               "snare": dict(tone=(220, 440), noise=0.5, decay=0.12, hp=1200),
               "clap": dict(decay=0.12, bp=1300), "rim": dict(f=(1500, 750), decay=0.04),
@@ -61,10 +61,10 @@ KITS = {
     "new-jack-89":       ("sp808",   ["kick", "snare", "clap", "hat", "openhat"]),
     "swingbeat-91":      ("sp808",   ["kick", "snare", "clap", "hat", "openhat"]),
     "y2k-rnb":           ("digital", ["kick", "snare", "clap", "rim", "hat", "openhat"]),
-    "gated-85":          ("linn",    ["kick", "snare", "clap", "hat", "openhat", "tomlow", "tomhigh", "cymbal"]),
-    "synth-anthem-84":   ("linn",    ["kick", "snare", "clap", "hat", "openhat", "tomlow", "tomhigh", "cymbal"]),
-    "mall-music-86":     ("linn",    ["kick", "snare", "clap", "hat", "openhat", "tomlow", "tomhigh", "cymbal"]),
-    "digital-riddim-85": ("casio",   ["kick", "snare", "clap", "hat"]),
+    "gated-85":          ("eighties",    ["kick", "snare", "clap", "hat", "openhat", "tomlow", "tomhigh", "cymbal"]),
+    "synth-anthem-84":   ("eighties",    ["kick", "snare", "clap", "hat", "openhat", "tomlow", "tomhigh", "cymbal"]),
+    "mall-music-86":     ("eighties",    ["kick", "snare", "clap", "hat", "openhat", "tomlow", "tomhigh", "cymbal"]),
+    "digital-riddim-85": ("toybox",   ["kick", "snare", "clap", "hat"]),
     "kwaito-99":         ("house",   ["kick", "snare", "clap", "hat", "openhat"]),
 }
 # Small per-kit differences so two kits on one machine don't sound alike.

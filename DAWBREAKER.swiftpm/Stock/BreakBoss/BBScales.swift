@@ -2,7 +2,7 @@
 // Built-in stock plug-in: ported from BreakBoss. Renamed types: see Stock/BreakBoss/PORT_NOTES.md.
 import Foundation
 
-// MARK: - SNAP TO SCALE (FL Studio's scale list)
+// MARK: - SNAP TO SCALE (scale list)
 //
 // The piano roll can snap notes to a key and scale so the 808 (or any channel) stays in key.
 // Pitches are worked out from the channel's real note: the kit's 808 root (bassHz) plus the
@@ -13,7 +13,7 @@ struct BBMusicScale: Equatable {
     /// Semitones above the root.
     let steps: [Int]
 
-    /// FL Studio's piano roll scales, in its menu order.
+    /// The piano roll scales, in menu order.
     static let all: [BBMusicScale] = [
         BBMusicScale(name: "Major (Ionian)", steps: [0, 2, 4, 5, 7, 9, 11]),
         BBMusicScale(name: "Dorian", steps: [0, 2, 3, 5, 7, 9, 10]),

@@ -50,9 +50,9 @@ enum InternalMIDISelfTest {
 
         // MIDI Input / MIDI In Channel (Model/MIDIInputRouting.swift) are saved too.
         var keyed = Track(name: "K", kind: .midi)
-        keyed.midiInputDevice = "KeyStep 37"; keyed.midiInputChannel = 10
+        keyed.midiInputDevice = "Keys 37"; keyed.midiInputChannel = 10
         if let data = try? JSONEncoder().encode(keyed), let back = try? JSONDecoder().decode(Track.self, from: data) {
-            check(back.midiInputDevice == "KeyStep 37" && back.midiInputChannel == 10, "R MIDI KEYBOARDS: a track's MIDI Input and MIDI In Channel are saved")
+            check(back.midiInputDevice == "Keys 37" && back.midiInputChannel == 10, "R MIDI KEYBOARDS: a track's MIDI Input and MIDI In Channel are saved")
         } else {
             check(false, "R MIDI KEYBOARDS: a track with an input device must save and open")
         }

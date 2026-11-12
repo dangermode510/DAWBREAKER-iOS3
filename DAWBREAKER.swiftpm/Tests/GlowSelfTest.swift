@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Self-test: GLOW (LA-2A style optical compressor)
+// MARK: - Self-test: GLOW (optical compressor)
 //
 // A 1 kHz sine through the real module in 128-frame blocks at 48 kHz. COMP must be a gentle
 // ratio (about 3:1), LIMIT a steep one (10:1 or more), the cell must take hold in ~10 ms and

@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Track On/Off (the power light on every track header, as in Logic)
+// MARK: - Track On/Off (the power light on every track header)
 //
 // A track switched off is taken out of the engine altogether: no regions, instrument, MIDI FX,
 // Audio FX, automation, input monitoring or sends run, and its plug-ins are unloaded (their
@@ -22,7 +22,7 @@ enum TrackPowerPlan {
 
     /// The pressed track decides the direction: a press on a track that is on switches it off,
     /// one that is off switches it on. Pressed on a track inside a multi-selection it acts on
-    /// every selected track (Logic): each one that is not already that way is switched.
+    /// every selected track: each one that is not already that way is switched.
     /// `group` = the pressed track alone, or the selection it sits in (Session.menuTracks).
     static func targets(pressed: UUID, group: [Candidate]) -> (ids: [UUID], off: Bool) {
         guard let p = group.first(where: { $0.id == pressed }) else { return ([], false) }
@@ -52,8 +52,8 @@ extension Project {
     }
 }
 
-/// Configure Track Header: the power light is one of the default keys (every header shows it,
-/// as in Logic). Header lists saved before it existed get it once; switching it off in
+/// Configure Track Header: the power light is one of the default keys (every header shows it).
+/// Header lists saved before it existed get it once; switching it off in
 /// Configure Track Header afterwards sticks.
 enum PowerHeaderDefault {
     static let migratedKey = "trackheader.power.default"

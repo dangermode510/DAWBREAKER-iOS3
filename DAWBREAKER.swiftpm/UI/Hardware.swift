@@ -272,7 +272,7 @@ struct MachinedKnob: View {
 // MARK: - Long fader
 
 /// The console fader: an ivory cap on a dark slot, dB scale beside it. Drag moves the cap;
-/// double-tap returns to 0 dB. Travel is the SSL-style curve: 0 dB sits at ~75 % of the
+/// double-tap returns to 0 dB. Travel is the console-style curve: 0 dB sits at ~75 % of the
 /// slot, +6 at the top, -inf at the bottom.
 struct LongFader: View {
     @PaletteWatch() private var paletteWatch: ColorPalette

@@ -3,7 +3,7 @@ import Foundation
 import Accelerate
 import CoreML
 
-// MARK: - AI stem separation (Meta's HTDemucs 6-stem, on the Neural Engine)
+// MARK: - AI stem separation (HTDemucs 6-stem, on the Neural Engine)
 //
 // HTDemucs (Rouard, Massa & Défossez, ICASSP 2023; MIT licence, Copyright Meta Platforms) is a
 // hybrid transformer: one branch works on the spectrogram, one on the waveform, and a cross-

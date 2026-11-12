@@ -341,7 +341,7 @@ struct MenuView: View {
 
     private var midiPage: some View {
         VStack(alignment: .leading, spacing: 16) {
-            group("MIDI CONTROLLER (MPC AND OTHER PAD CONTROLLERS)") {
+            group("MIDI CONTROLLER (PAD CONTROLLERS)") {
                 ForEach(MIDIPadMap.allCases, id: \.self) { map in
                     option(map.title.uppercased(), selected: controller.midiMap == map) { controller.setMIDIMap(map) }
                 }
@@ -364,7 +364,7 @@ struct MenuView: View {
                     }
                 }
                 ForEach(0..<Pad.count, id: \.self) { pad in learnRow(pad) }
-                caption("On an MPC, pick the same pad note setting on the MPC (Classic MPC or Chromatic C1), or tap Learn next to a pad here and hit the MPC pad you want for it. MPC pads A01–A12 line up with pads 1–12, bottom-left first. This only changes live playing; MIDI files and MIDI export keep notes 36–47.")
+                caption("On a pad controller, pick the same pad note setting on the controller (Classic Pads or Chromatic C1), or tap Learn next to a pad here and hit the controller pad you want for it. Pads A01–A12 line up with pads 1–12, bottom-left first. This only changes live playing; MIDI files and MIDI export keep notes 36–47.")
             }
             group("MIDI") {
                 noteRow("36 – 47", "Pads 1 – 12, in order (with the standard pad notes above). ONE-SHOT plays a full strike regardless of note length. LOOP plays a rhythm while the key is held; release stops it. Last-held note takes priority.")
@@ -396,7 +396,7 @@ struct MenuView: View {
                 }
             } else {
                 group("MIDI OUT") {
-                    caption("BreaKing's notes stay inside BreaKing and never play other apps. To record BreaKing's MIDI, load it as a plug-in in Logic: the plug-in sends MIDI only to Logic.")
+                    caption("BreaKing's notes stay inside BreaKing and never play other apps. To record BreaKing's MIDI, load it as a plug-in in a host app: the plug-in sends MIDI only to that host.")
                 }
             }
         }

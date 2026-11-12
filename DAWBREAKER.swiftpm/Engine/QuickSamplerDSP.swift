@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Quick Sampler: the patch and the voice engine
 //
-// Danger Audio's stock one-sample instrument, laid out like Logic's Quick Sampler:
+// Danger Audio's stock one-sample instrument, laid out like the Quick Sampler:
 //
 //   Classic    the sample plays while the key is held (loop it with Loop), released by the
 //              amp envelope.

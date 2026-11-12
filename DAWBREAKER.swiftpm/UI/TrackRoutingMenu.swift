@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Track routing menu (the sliders button at the top of the Fader window)
 //
-// Logic Pro for iPad's channel strip Options › Output page, for the selected channel:
+// The channel strip Options › Output page, for the selected channel:
 //
 //   [Search]
 //   ✓ Output        Stereo Output ›     (‹ Output: ✓ Stereo Output)
@@ -287,7 +287,7 @@ struct TrackRoutingMenu: View {
 
     // MARK: Helpers
 
-    /// A row with Logic's leading checkmark column (empty when unchecked, so titles line up).
+    /// A row with the leading checkmark column (empty when unchecked, so titles line up).
     private func checkRow<Title: View>(checked: Bool, @ViewBuilder title: () -> Title) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold))
@@ -301,7 +301,7 @@ struct TrackRoutingMenu: View {
         .accessibilityAddTraits(checked ? .isSelected : [])
     }
 
-    /// Channel names are stored in capitals (SUM 3, AUX 1); the menu shows them like Logic (Sum 3).
+    /// Channel names are stored in capitals (SUM 3, AUX 1); the menu shows them (Sum 3).
     private func display(_ name: String) -> String { name.capitalized }
 
     private func matches(_ text: String) -> Bool {

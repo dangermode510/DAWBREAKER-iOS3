@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Send mode ring and pickers (Model/SendModes.swift)
 //
-// The ring is how a send shows its mode everywhere (Logic's colours):
+// The ring is how a send shows its mode everywhere:
 //   Post Pan    green ring
 //   Post Fader  blue ring
 //   Pre Fader   blue ring with a line through it
@@ -127,7 +127,7 @@ struct SendModePicker: View {
 }
 
 /// An empty send slot on a mixer strip: tap for every aux this channel can feed (Bus n · name;
-/// any number of auxes, the ones that would feed back left out) or a new one. Logic's send menu.
+/// any number of auxes, the ones that would feed back left out) or a new one. The send menu.
 struct SendAssignMenu<Label: View>: View {
     let channelID: UUID
     @ViewBuilder let label: () -> Label

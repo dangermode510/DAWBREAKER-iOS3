@@ -1,0 +1,108 @@
+# Names of other companies and their products that must never appear in DAWBREAKER:
+# code, comments, UI text, presets, kits, docs, tools, the site. One regex per line, matched as a
+# whole word. Lines starting with "case:" are case-sensitive (the word is also an ordinary word).
+# Danger Audio and its own apps (MS26, Red Clip, Console E, 500 RACK, BreaKing, J37 Tape, CPTP)
+# are not listed. Apple platform names (iPad, Core ML, Apple Lossless, …) stay.
+toneflx
+sonix
+kxvi
+drum ?mastery
+drummastery
+case:Logic
+case:LOGIC
+logic ?pro
+logicpro
+fl ?studio
+image-line
+fruity
+ableton
+garage ?band
+pro ?tools
+cubase
+cubasis
+bitwig
+case:Reaper
+studio one
+bandlab
+audiokit
+fabfilter
+waves audio
+universal audio
+uad
+izotope
+soundtoys
+slate digital
+plugin alliance
+antares
+auto-?tune
+melodyne
+celemony
+valhalla
+case:Splice
+cymatics
+loopmasters
+kshmr
+moog
+minimoog
+korg
+roland
+akai
+mpc
+mpk
+yamaha
+casio
+linn
+linndrum
+oberheim
+arturia
+keystep
+launchpad
+novation
+elektron
+native instruments
+kontakt
+maschine
+rhodes
+wurlitzer
+wurli
+clavinet
+mellotron
+hammond
+juno
+omnisphere
+zenology
+ms-?20
+case:SSL
+neve
+la-?2a
+la-?3a
+1176-style
+pultec
+dbx
+case:EMT
+lexicon
+leslie
+marshall
+ampeg
+space[- ]echo
+small stone
+fairchild
+teletronix
+eventide
+h3000
+mu-?tron
+tube[- ]?screamer
+ts-?9
+phase 90
+jc-?120
+aphex
+bbe
+mixbox
+ik multimedia
+spotify
+motown
+soundcloud
+youtube
+tiktok
+meta's
+case:Meta Platforms

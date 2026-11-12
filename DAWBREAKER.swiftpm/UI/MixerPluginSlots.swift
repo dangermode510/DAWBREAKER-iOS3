@@ -4,7 +4,7 @@ import UIKit
 
 // MARK: - The plug-in slots on a mixer strip (both themes; rules in Model/PluginSlotRules.swift)
 //
-// Logic's channel strip: a MIDI FX box (green slots, "+ MIDI FX"), the instrument slot (amber,
+// The channel strip: a MIDI FX box (green slots, "+ MIDI FX"), the instrument slot (amber,
 // or "+ Instrument"), an Audio FX box (blue slots, "+ Audio FX"). Each slot: power (bypass),
 // the plug-in's name, and the up / down grabber. Tap a slot to open the plug-in's window (it is
 // then the picked slot: ⌘C copies it, ⌘V pastes after it); touch and hold, then drag up or down
@@ -85,7 +85,7 @@ struct MixerPluginSlots: View {
                     }
                 }
                 if rows.sourceRow {
-                    // Logic's Instrument / Input slot: the instrument on a software instrument
+                    // The Instrument / Input slot: the instrument on a software instrument
                     // track, the Input on an audio track, the same space kept on the others.
                     if state.supportsInstrument {
                         PluginInstrumentRow(channelID: state.id, instrument: state.instrument, theme: theme)
@@ -208,7 +208,7 @@ private struct PluginSlotRow: View {
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity)
             if item.recordsHere {
-                // Record MIDI to Track Here: the take is what this slot puts out (amber, as in Logic).
+                // Record MIDI to Track Here: the take is what this slot puts out (amber).
                 MidiRecordPointGlyph(size: theme.power * 0.7)
             }
             // The grabber: hold the slot, then drag up or down.
@@ -234,7 +234,7 @@ private struct PluginSlotRow: View {
                     .disabled(!session.canPaste(kind.pluginKind))
                 Button(role: .destructive) { remove() } label: { Label("Remove", systemImage: "minus.circle") }
             }
-            // Show Details opens the plug-in (Logic's wording on MIDI FX); Show Presets lists its presets.
+            // Show Details opens the plug-in; Show Presets lists its presets.
             Button { session.openPluginWindow(item.id) } label: { Label(kind == .midiFX ? "Show Details" : "Open", systemImage: "macwindow") }
             ShowPresetsMenu(instanceID: item.id)
             Button { toggleBypass() } label: { Label(item.bypassed ? "Turn On" : "Bypass", systemImage: "power") }
@@ -561,7 +561,7 @@ struct MidiRecordPointGlyph: View {
     }
 }
 
-/// Logic's record point between two plug-in cards (Quick Track): a ▼ above and a ▲ below the gap
+/// The record point between two plug-in cards (Quick Track): a ▼ above and a ▲ below the gap
 /// after the MIDI FX the track records from. Its own narrow column in the row, never over a card.
 struct MidiRecordPointMarker: View {
     var height: CGFloat

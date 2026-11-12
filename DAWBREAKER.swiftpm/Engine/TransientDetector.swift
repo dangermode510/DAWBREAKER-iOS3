@@ -3,8 +3,8 @@ import Foundation
 
 // MARK: - Transient detection (slice markers)
 //
-// Finds the sharp jumps in level that start drum hits, plucks and syllables, the way Ableton's
-// warp markers, Pro Tools' Elastic Audio analysis and FL Studio's slicer do:
+// Finds the sharp jumps in level that start drum hits, plucks and syllables, the way warp-marker
+// and slicer analysis does:
 //
 //   1. Spectra of the mono mix in short windows (23 ms, hop 5.8 ms), log-compressed.
 //   2. The detection function: spectral flux, how much each bin rose against the window

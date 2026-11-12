@@ -123,10 +123,10 @@ enum ConsoleEStock {
     static let descriptor = StockDescriptor(
         typeID: "danger.consolee",
         displayName: "CONSOLE E",
-        subtitle: "SSL E-style channel strip · EQ, gate, compressor",
+        subtitle: "British console channel strip · EQ, gate, compressor",
         kind: .audioEffect,
         category: .dynamics,
-        searchTags: ["ssl", "channel strip", "console", "eq", "compressor", "gate", "strip", "e series"],
+        searchTags: ["british", "channel strip", "console", "eq", "compressor", "gate", "strip", "e series"],
         make: { MainActor.assumeIsolated { ConsoleEInstance() } }
     )
 

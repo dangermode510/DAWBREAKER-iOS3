@@ -94,7 +94,7 @@ extension KnockSelfTest {
         engine.setParam(.followDAW, 1)
         engine.setParam(.tempoSync, 1)
         engine.setParam(.playMode, 1)
-        engine.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        engine.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         engine.patternHandoff.publish(PatternSet(GrooveGenerator.loops(style: .trap, seed: 1)))
         var l = [Float](repeating: 0, count: 512), r = [Float](repeating: 0, count: 512)
         var beat = 0.0
@@ -141,7 +141,7 @@ extension KnockSelfTest {
     static func checkSilence() {
         let engine = KnockEngine()
         engine.prepare(sampleRate: 48_000, maxFrames: 512)
-        engine.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        engine.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         var l = [Float](repeating: 1, count: 512), r = [Float](repeating: 1, count: 512)
         var maxOut: Float = 0
         for _ in 0..<600 {
@@ -166,7 +166,7 @@ extension KnockSelfTest {
         let cueEngine = KnockEngine()
         cueEngine.prepare(sampleRate: 48_000, maxFrames: 512)
         cueEngine.setParam(.followDAW, 0)
-        cueEngine.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        cueEngine.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         var cueLoops = GrooveGenerator.loops(style: .trap, seed: 1)
         cueLoops[3] = PatternData(name: "EMPTY", lengthTicks: cueLoops[3].lengthTicks, events: [])
         cueEngine.patternHandoff.publish(PatternSet(cueLoops))
@@ -258,7 +258,7 @@ extension KnockSelfTest {
             e.setParam(.followDAW, 0)
             e.setParam(.tempoSync, 0)
             e.setTempo(120)
-            e.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+            e.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
             let bar = PatternEdit.barTicks
             let p = PatternData(name: "GLIDE", lengthTicks: bar, events: [GrooveEvent(tick: 0, pad: Int8(Pad.kick.rawValue), velocity: 1)])
             e.patternHandoff.publish(PatternSet(Array(repeating: p, count: Pad.count)))
@@ -319,7 +319,7 @@ extension KnockSelfTest {
         e.prepare(sampleRate: 48_000, maxFrames: 256)
         e.setParam(.playMode, 1)
         e.setParam(.followDAW, 0)
-        e.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        e.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         e.patternHandoff.publish(PatternSet(GrooveGenerator.loops(style: .trap, seed: 1)))
         e.receiveMIDI(status: 0x90, data1: 36, data2: 100, time: 0)
         renderBlock(e)
@@ -467,7 +467,7 @@ extension KnockSelfTest {
         let e = KnockEngine()
         e.prepare(sampleRate: 48_000, maxFrames: 256)
         e.setParam(.playMode, 0)
-        e.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        e.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         renderBlock(e)
         func hits(_ note: UInt8) -> [UInt32] {
             let before = (0..<Pad.count).map { e.padHits[$0] }
@@ -479,14 +479,14 @@ extension KnockSelfTest {
         }
         func onlyPad(_ d: [UInt32], _ pad: Int) -> Bool { d.enumerated().allSatisfy { $0.offset == pad ? $0.element > 0 : $0.element == 0 } }
         check(onlyPad(hits(36), 0) && onlyPad(hits(47), 11), "MIDI map: standard notes 36-47 by default")
-        // MPC Classic, sent the way the controller sends it.
+        // Classic Pads, sent the way the controller sends it.
         e.send(KEvent(kind: .mapNote, a: -1))
-        for (pad, note) in MIDIPadMap.mpcClassicNotes.enumerated() { e.send(KEvent(kind: .mapNote, a: Int32(note), value: Double(pad))) }
+        for (pad, note) in MIDIPadMap.classicPadNotes.enumerated() { e.send(KEvent(kind: .mapNote, a: Int32(note), value: Double(pad))) }
         renderBlock(e)
-        for (pad, note) in MIDIPadMap.mpcClassicNotes.enumerated() {
-            check(onlyPad(hits(UInt8(note)), pad), "MIDI map: MPC Classic note \(note) plays pad \(pad + 1)")
+        for (pad, note) in MIDIPadMap.classicPadNotes.enumerated() {
+            check(onlyPad(hits(UInt8(note)), pad), "MIDI map: Classic Pads note \(note) plays pad \(pad + 1)")
         }
-        check(hits(39).allSatisfy { $0 == 0 } && hits(41).allSatisfy { $0 == 0 }, "MIDI map: notes not on an MPC pad play nothing")
+        check(hits(39).allSatisfy { $0 == 0 } && hits(41).allSatisfy { $0 == 0 }, "MIDI map: notes not on a mapped pad play nothing")
         let bass808 = hits(60)
         check(bass808[Pad.bass808.rawValue] > 0 && bass808.enumerated().allSatisfy { $0.offset == Pad.bass808.rawValue || $0.element == 0 },
               "MIDI map: the chromatic 808 still plays on notes the map doesn't use")
@@ -494,9 +494,9 @@ extension KnockSelfTest {
         check(learned[2] == 36 && learned[0] == -1 && learned.count == Pad.count, "MIDI learn moves a note to the new pad only")
         check(MIDIPadMap.clean([200, -5]) == [-1, -1] + Array(repeating: -1, count: Pad.count - 2), "MIDI map cleans bad notes")
         var saved = KnockState()
-        saved.midiMap = .mpcClassic
+        saved.midiMap = .classicPads
         let round = try? JSONDecoder().decode(KnockState.self, from: JSONEncoder().encode(saved))
-        check(round?.midiMap == .mpcClassic, "MIDI map is saved with the session / AUv3 project")
+        check(round?.midiMap == .classicPads, "MIDI map is saved with the session / AUv3 project")
         let old = try? JSONDecoder().decode(KnockState.self, from: JSONEncoder().encode(KnockState()))
         check(old != nil && old?.midiMap == nil, "sessions without a MIDI map still load (standard map)")
         check(e.lastNoteOn.pointee & 0x7F == 60 && e.lastNoteOn.pointee >> 8 > 0, "MIDI learn sees the last note played")
@@ -543,7 +543,7 @@ extension KnockSelfTest {
         let e = KnockEngine()
         e.prepare(sampleRate: 48_000, maxFrames: 256)
         e.setParam(.playMode, 0)
-        e.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        e.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         for _ in 0..<20 { renderBlock(e) }
         var m = MeterSnapshot()
         _ = e.meters.copy(into: &m)
@@ -555,14 +555,14 @@ extension KnockSelfTest {
         check(m.status.count == SharedMeters.statusCount && m.padHits.count == Pad.count, "meters: the copy keeps its sizes")
     }
 
-    /// An Akai MPK Mini (Plus) out of the box: pads send notes 36-43 (bank A) and 44-51 (bank B)
+    /// A small pad controller out of the box: pads send notes 36-43 (bank A) and 44-51 (bank B)
     /// on channel 10. With MIDI OUT on in the multi-out layout (pad 10 owns channel 10) they
     /// still play pads 1-12 in ONE-SHOT, and record into the pattern when RECORD is armed.
     static func checkMPKMiniPads() {
         let e = KnockEngine()
         e.prepare(sampleRate: 48_000, maxFrames: 256)
         e.setParam(.playMode, 0); e.setParam(.followDAW, 0); e.setParam(.tempoSync, 0); e.setTempo(120)
-        e.kitHandoff.publish(kitBuffers(KitLibrary.drumMastery))
+        e.kitHandoff.publish(kitBuffers(KitLibrary.trapPunch))
         for p in 0..<Pad.count { e.send(KEvent(kind: .midiOut, a: Int32(p), value: Double(KnockController.defaultMIDIOutChannels[p] * 128 + KnockController.defaultMIDIOutNotes[p]))) }
         e.send(KEvent(kind: .midiOut, a: -1, value: 1))
         renderBlock(e)
@@ -578,14 +578,14 @@ extension KnockSelfTest {
         }
         func onlyPad(_ d: [UInt32], _ pad: Int) -> Bool { d.enumerated().allSatisfy { $0.offset == pad ? $0.element > 0 : $0.element == 0 } }
         for pad in 0..<Pad.count {
-            check(onlyPad(hits(UInt8(36 + pad), host: false), pad), "MPK Mini: pad note \(36 + pad) on channel 10 plays BB pad \(pad + 1)")
-            check(onlyPad(hits(UInt8(36 + pad), host: true), pad), "MPK Mini via the AUv3 host: note \(36 + pad) plays BB pad \(pad + 1)")
+            check(onlyPad(hits(UInt8(36 + pad), host: false), pad), "Pad controller: pad note \(36 + pad) on channel 10 plays BB pad \(pad + 1)")
+            check(onlyPad(hits(UInt8(36 + pad), host: true), pad), "Pad controller via the AUv3 host: note \(36 + pad) plays BB pad \(pad + 1)")
         }
         // Bank B pads 5-8 (notes 48-51) are the 808 range: they play the 808 only, never pad 10 pitched.
         for note in 48...51 {
-            check(onlyPad(hits(UInt8(note), host: true), Pad.bass808.rawValue), "MPK Mini via the AUv3 host: bank B note \(note) plays only the 808")
+            check(onlyPad(hits(UInt8(note), host: true), Pad.bass808.rawValue), "Pad controller via the AUv3 host: bank B note \(note) plays only the 808")
         }
-        // A program that sends MPC notes (A01-A08, B01-B04), learned with LEARN ALL 12 pads in a row:
+        // A program that sends classic pad notes (A01-A08, B01-B04), learned with LEARN ALL 12 pads in a row:
         // every controller pad plays exactly one pad, its own, with MIDI OUT on (pad 10 owns channel 10).
         let mpcNotes = [37, 36, 42, 82, 40, 38, 46, 44, 48, 47, 45, 43]
         var learnedAll = MIDIPadMap.standardNotes
@@ -609,7 +609,7 @@ extension KnockSelfTest {
         renderBlock(e)
         check(onlyPad(hits(38, host: true), Pad.snare.rawValue), "One-channel MIDI OUT layout: GM note 38 on channel 10 plays back the snare")
         // ONE TRACK (the plug-in's default): every pad on channel 1, notes 36-47, the 808 chromatic on 48-84.
-        // A Logic track holding the whole kit plays each row's own pad back; the MPK on channel 10 still plays its pads.
+        // A host track holding the whole kit plays each row's own pad back; the pad controller on channel 10 still plays its pads.
         for p in 0..<Pad.count {
             e.send(KEvent(kind: .midiOut, a: Int32(p), value: Double(KnockController.oneTrackMIDIOutChannels[p] * 128 + KnockController.defaultMIDIOutNotes[p])))
         }
@@ -624,7 +624,7 @@ extension KnockSelfTest {
         }
         for pad in 0..<Pad.count {
             check(onlyPad(trackHits(UInt8(36 + pad)), pad), "ONE TRACK MIDI OUT: note \(36 + pad) on channel 1 plays back BB pad \(pad + 1)")
-            check(onlyPad(hits(UInt8(36 + pad), host: true), pad), "ONE TRACK MIDI OUT: MPK note \(36 + pad) on channel 10 still plays BB pad \(pad + 1)")
+            check(onlyPad(hits(UInt8(36 + pad), host: true), pad), "ONE TRACK MIDI OUT: pad controller note \(36 + pad) on channel 10 still plays BB pad \(pad + 1)")
         }
         check(onlyPad(trackHits(64), Pad.bass808.rawValue), "ONE TRACK MIDI OUT: note 64 on channel 1 plays the 808")
         for _ in 0..<40 { renderBlock(e) }            // earlier hits' note offs are gone
@@ -649,7 +649,7 @@ extension KnockSelfTest {
         e.receiveMIDI(status: 0x99, data1: 37, data2: 100, time: 0)
         renderBlock(e)
         let rec = e.collectRecorded()
-        check(rec.count == 1 && Int(rec[0].pad) == Pad.snare.rawValue && rec[0].semis == 0, "MPK Mini: a pad hit records into the pattern while RECORD is on")
+        check(rec.count == 1 && Int(rec[0].pad) == Pad.snare.rawValue && rec[0].semis == 0, "Pad controller: a pad hit records into the pattern while RECORD is on")
         e.send(KEvent(kind: .recordArm, a: 0))
         e.send(KEvent(kind: .stop))
         renderBlock(e)

@@ -5,7 +5,7 @@ import CoreGraphics
 import Foundation
 import UIKit
 
-// MARK: - Session: window layout (side panels, docks and their Logic-style sizes, full screen, header width, scrolling)
+// MARK: - Session: window layout (side panels, docks and their standard sizes, full screen, header width, scrolling)
 
 extension Session {
     // MARK: Left side panels (Library / Inspector / Fader)
@@ -39,7 +39,7 @@ extension Session {
     /// Widths for the open left-side panels. Each keeps its own width, but together they never
     /// exceed 45 % of the screen: if they would, all shrink in proportion (not below a minimum).
     ///
-    /// `sharedSlot` (the Alternate theme, Logic Pro for iPad's way): Library and Inspector are
+    /// `sharedSlot` (the Alternate theme): Library and Inspector are
     /// two pages of ONE slot with one width (`browserWidth`). The slot's width comes back as
     /// `browser` whichever page shows and `inspector` is 0, so switching pages never moves or
     /// resizes anything else on screen.
@@ -92,7 +92,7 @@ extension Session {
     /// V: the fader (channel strip) section of the Inspector.
     func toggleFader() { faderDockOpen.toggle() }
 
-    // MARK: Docks: shared borders (Logic-style docking)
+    // MARK: Docks: shared borders (standard docking)
 
     //
     // The lower docks stack under the Tracks area in a fixed order. Each drag bar is the border
@@ -109,7 +109,7 @@ extension Session {
         return d
     }
 
-    /// Opening another window while one is full screen brings the layout back (Logic).
+    /// Opening another window while one is full screen brings the layout back.
     func exitFullScreenForNewWindow() { if maximizedDock != nil { maximizedDock = nil } }
 
     func toggleMaximize(_ d: Dock) {
@@ -149,11 +149,11 @@ extension Session {
         editorOpen.toggle()
     }
 
-    // MARK: Docks: Logic-style sizes (measured from Logic Pro for iPad on a 13-inch iPad)
+    // MARK: Docks: standard sizes (for a 13-inch iPad)
 
-    /// Quick Track (B) is one size (Logic): header + one row of plug-in cards. It has no drag
+    /// Quick Track (B) is one size: header + one row of plug-in cards. It has no drag
     /// bar; swipe its header down to hide it.
-    static let quickTrackHeight = 216.0   // Logic's B strip, measured
+    static let quickTrackHeight = 216.0   // the B strip, measured
 
     /// Docks with a drag bar above them (Quick Track has none; the docked rack does).
     func hasDragBar(_ d: Dock) -> Bool { !(d == .plugins && pluginDockContent == .quickTrack) }
@@ -255,7 +255,7 @@ extension Session {
     }
 
     /// Play Surfaces (under the buttons): its own height alone, at most ~31 % of the screen
-    /// while another window is open (Logic: 364 pt alone, 316 pt with the Mixer).
+    /// while another window is open (364 pt alone, 316 pt with the Mixer).
     func playSurfaceHeight(screen: CGFloat) -> CGFloat {
         let h = CGFloat(playHeight)
         return openDocks.isEmpty ? min(h, screen * 0.5) : min(h, screen * 0.31)
@@ -288,7 +288,7 @@ extension Session {
         set { if newValue != arrangeScroll.y { arrangeScroll.y = newValue } }
     }
 
-    /// The track header has two fixed sizes, like Logic for iPad: wide (the full channel header)
+    /// The track header has two fixed sizes: wide (the full channel header)
     /// and narrow (number, name, icon, M S I R). Tap the divider, or flick it, to switch.
     static let headerExpandedWidth: Double = 560
 

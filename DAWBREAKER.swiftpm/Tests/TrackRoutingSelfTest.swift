@@ -104,7 +104,7 @@ import Foundation
         } else { check(false, "R ROUTING: the project must save and open") }
     }
 
-    /// Logic's signal flow beyond one strip: an aux sends to another aux (the receiving aux
+    /// The signal flow beyond one strip: an aux sends to another aux (the receiving aux
     /// renders after it), a send that would loop is refused, and a solo keeps its whole path
     /// sounding (the auxes it feeds, and what is routed into a soloed aux) and nothing else.
     static func signalFlowRegressions(_ check: (Bool, String) -> Void) {

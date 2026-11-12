@@ -110,7 +110,7 @@ struct AudioEditorView: View {
             if model.selectMode { selectRow } else { toolRow }
             Spacer(minLength: 4)
             snapMenu
-            // Follow Playhead (Logic's Catch): the editor pages with the playhead while playing.
+            // Follow Playhead (Catch): the editor pages with the playhead while playing.
             key("arrow.right.to.line", lit: model.follow) { model.follow.toggle() }
                 .accessibilityLabel("Follow playhead")
                 .accessibilityValue(model.follow ? "On" : "Off")
@@ -627,7 +627,7 @@ private struct AELane: View {
             // Detect, tempo matching, Stem Separation, MIDI Extraction (UI/AudioAnalysisMenu.swift).
             // Before the offset, so the menu's area is where the region is drawn.
             .dawContextMenu { AudioAnalysisMenuItems(regionID: r.id, trackID: track.id) }
-            // Right-click / Control-click on a region that isn't selected selects it first (Logic).
+            // Right-click / Control-click on a region that isn't selected selects it first.
             .onDAWContextMenuOpen { _ in if !model.selection.contains(r.id) { pick(r) } }
             .offset(x: x0)
     }
@@ -846,7 +846,7 @@ private struct AELane: View {
             session.audioSplit(track.id, at: beat(p.x))
             return
         }
-        // Shift-click adds the region to the selection or takes it out (Logic).
+        // Shift-click adds the region to the selection or takes it out.
         if session.shiftHeld, let r = hit { toggle(r); return }
         pick(hit)
         if hit == nil { session.locate(beats: beat(p.x)) }

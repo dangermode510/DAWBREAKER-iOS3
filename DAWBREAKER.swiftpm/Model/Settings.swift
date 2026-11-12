@@ -12,7 +12,7 @@ import Foundation
 //                     audio, selection links, audio devices, recording format, MIDI ports,
 //                     articulation switches, automation and view preferences, export options.
 //
-// Project settings are changed with `Session.updateSettings` (no undo step, like Logic; undo of
+// Project settings are changed with `Session.updateSettings` (no undo step; undo of
 // other edits keeps them). App settings change through `Session.appSettingsChanged()` after the
 // value is written, so the engine, MIDI and the Tracks area pick them up at once.
 
@@ -81,7 +81,7 @@ enum FlexMode: String, Codable, CaseIterable, Identifiable {
 
 /// Settings › Project › Smart Tempo › Project Tempo Mode: Keep leaves the tempo alone; Adapt
 /// changes the project tempo to a performance's own tempo (Flashback Capture of MIDI played while
-/// stopped, or the first capture in an empty project), like Logic's Smart Tempo Adapt.
+/// stopped, or the first capture in an empty project), like the Smart Tempo Adapt.
 enum ProjectTempoMode: String, Codable, CaseIterable, Identifiable {
     case keep = "Keep"
     case adapt = "Adapt"
@@ -160,7 +160,7 @@ struct MetronomeSettings: Codable, Equatable {
     var volume: Int = 81
     /// Which output pair the click plays on: 0 = Output 1-2, 1 = Output 3-4 …
     var outputPair: Int = 0
-    // When the metronome key is on, it clicks (the top bar's metronome menu, Logic's choices):
+    // When the metronome key is on, it clicks (the top bar's metronome menu):
     /// Simple Mode: one sound per beat (the downbeat accented); Group and Division stay silent.
     var simpleMode = false
     /// Click While Recording.
@@ -419,7 +419,7 @@ final class AppSettings: ObservableObject {
     /// Low Latency Mode: 64-sample buffer while monitoring, plug-ins over the limit on the
     /// monitored path bypassed.
     @Published var lowLatencyMode: Bool { didSet { save("lowLatencyMode", lowLatencyMode) } }
-    /// Low Latency Mode's limit, ms (Logic's default 5).
+    /// Low Latency Mode's limit, ms (default 5).
     @Published var lowLatencyLimitMilliseconds: Double { didSet { save("lowLatencyLimitMilliseconds", lowLatencyLimitMilliseconds) } }
     /// Plug-in Delay Compensation (Model/DelayCompensation.swift): delay the rest of the mix so
     /// plug-ins with latency (LINEAR PHASE, look-ahead) stay in time.
@@ -436,7 +436,7 @@ final class AppSettings: ObservableObject {
     @Published var overlapCycleOn: MIDIOverlapMode { didSet { save("overlapCycleOn", overlapCycleOn.rawValue) } }
     @Published var overlapCycleOff: MIDIOverlapMode { didSet { save("overlapCycleOff", overlapCycleOff.rawValue) } }
     /// Flashback Capture MIDI in Stop Mode: notes played while stopped keep their timing (on), or
-    /// all land on the playhead one tick long (off), like Logic.
+    /// all land on the playhead one tick long (off).
     @Published var flashbackStopModeTiming: Bool { didSet { save("flashbackStopModeTiming", flashbackStopModeTiming) } }
     /// Record Automation with MIDI Regions: volume, pan and plug-in moves made while MIDI is
     /// recorded (or played and then Flashback Captured) are written as the track's automation.

@@ -10,8 +10,8 @@ import Foundation
 // many, triggers fed from more than one place. Open the expanded PATCH ROUTER on any of them to
 // see the patch, then turn the MOD AMOUNT knobs to play with it.
 //
-// Ideas drawn from the MS-20's patch-bay tricks (audio-rate filter FM, S&H, trigger games), the
-// layered, motion-heavy textures Omnisphere is known for and ZENOLOGY's analog-modelled classics.
+// Ideas drawn from semi-modular patch-bay tricks (audio-rate filter FM, S&H, trigger games),
+// layered, motion-heavy textures and analog-modelled classics.
 // Made for PW on every wave, like TRAP and R&B.
 
 extension MS26FactoryBank {

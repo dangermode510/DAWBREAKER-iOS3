@@ -4,7 +4,7 @@ import Foundation
 import CoreGraphics
 #endif
 
-// MARK: - Drag-select past the edge scrolls the view (Logic)
+// MARK: - Drag-select past the edge scrolls the view
 //
 // A drag-select (the Pointer's box, the Marquee) in the Tracks area or the piano roll that runs
 // to an edge of the view scrolls the view that way, sideways and up / down, while the box keeps

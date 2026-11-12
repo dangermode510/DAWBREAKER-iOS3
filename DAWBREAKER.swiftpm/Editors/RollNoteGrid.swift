@@ -312,7 +312,7 @@ struct NoteGrid: View {
                 placeMove(originals: originals, moved: lastMoved, commit: false)
             }
             // Right-click / Control-click on a note that isn't selected selects it first, so the
-            // menu works on that note (Logic).
+            // menu works on that note.
             .onDAWContextMenuOpen { p in
                 if let n = note(at: p), !session.selectedNoteIDs.contains(n.id) { session.selectedNoteIDs = [n.id] }
             }
@@ -365,7 +365,7 @@ struct NoteGrid: View {
     }
 
     /// The notes a length / start drag works on: the whole selection when the grabbed note is in
-    /// it, else just that note (which becomes the selection, like Logic).
+    /// it, else just that note (which becomes the selection).
     private func grabbedSelection(_ n: MidiNote) -> [UUID: MidiNote] {
         var ids = session.selectedNoteIDs
         if !ids.contains(n.id) { ids = [n.id]; session.selectedNoteIDs = ids }
@@ -388,7 +388,7 @@ struct NoteGrid: View {
     @State private var takenBack = false
     /// Something (finger, Pencil, click) was down when this drag began; false = a trackpad scroll.
     @State private var pressedAtStart = true
-    /// Notes sounding while a move is dragged up / down (Logic retriggers them at each new pitch).
+    /// Notes sounding while a move is dragged up / down (they retrigger at each new pitch).
     @State private var audition = NoteAudition()
     /// The pitches the move last played, so a sideways drag (or, with Scale Lock, a drag that
     /// snaps back onto the same scale notes) never retriggers.
@@ -482,7 +482,7 @@ struct NoteGrid: View {
                         pressedNote = n.id
                         let part = grab(n, atX: g.startLocation.x)
                         if part == .tail {
-                            // End trim area: length. A selected note takes every selected note with it (Logic).
+                            // End trim area: length. A selected note takes every selected note with it.
                             drag = .resize(grab: n.id, originals: grabbedSelection(n))
                         } else if part == .head {
                             // Start trim area: trim the start, end kept; every selected note's start with it.
@@ -548,7 +548,7 @@ struct NoteGrid: View {
                 case let .resize(grab, originals):
                     // Trim: the dragged note's END lands on the grid (the snap, or the zoom's line),
                     // never shorter than one grid step; every other selected note changes length by
-                    // the same amount, like Logic.
+                    // the same amount.
                     guard let original = originals[grab] else { break }
                     let dBeats = Double(g.translation.width) / ppb
                     let newLength = RollGeometry.trimmedLength(start: original.startBeats, end: original.endBeats + dBeats, grid: step)

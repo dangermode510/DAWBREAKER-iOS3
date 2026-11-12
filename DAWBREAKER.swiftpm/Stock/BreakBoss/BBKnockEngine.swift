@@ -459,7 +459,7 @@ final class KnockEngine {
     /// controller), which keeps the normal pad map and LOOP launching.
     private func outRoute(channel: Int, note: Int) -> (pad: Int, semis: Int)? {
         guard midiOutOn, channel >= 0, channel < 16 else { return nil }
-        // A pad controller on the GM drum channel (an MPK Mini's pads send on channel 10 out of
+        // A pad controller on the GM drum channel (small pad controllers send on channel 10 out of
         // the box): in the multi-out layout channel 10 plays exactly like the standalone app, so
         // every controller pad plays the one pad the live map (or MIDI learn) gives its note, the
         // 808 range plays the 808, and nothing else plays, even though channel 10 also belongs to

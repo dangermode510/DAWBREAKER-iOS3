@@ -1,24 +1,19 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Splice sounds (pure)
+// MARK: - Tempo and key from sound file names (pure)
 //
-// Splice has no public API, so DAWBREAKER works with what the Splice app leaves on the iPad.
-// Splice's mobile app saves downloads to Files › On My iPad › Splice › Samples; the user adds
-// that folder as a Sample Folder (Library › Sample Folders) and the sounds list, preview and
-// drag like any other. Sounds shared from Splice with Share › DAWBREAKER land in
-// Documents/Samples/Opened (Model/Session+SharedAudio.swift).
-//
-// Splice writes the tempo and key into the file name ("PL_RNB_88_guitar_loop_C#min.wav",
-// "KSHMR_808_02_(F).wav", "Hip Hop Loop 90 BPM Am.wav"). `info(name:)` reads them, so:
+// Sample packs and download apps often write the tempo and key into a sound's file name
+// ("DA_RNB_88_guitar_loop_C#min.wav", "BK_808_02_(F).wav", "Hip Hop Loop 90 BPM Am.wav").
+// `info(name:)` reads them, so:
 //   - Sample Folder rows and Library search show "88 BPM · C# MIN";
 //   - a clip imported from one gets them as its detected tempo / key, so Smart Tempo,
 //     Fit to Tempo and Key Detect use the name's values at once instead of guessing.
-// Only files under a "Splice" folder or the Opened folder are read this way
-// (`readsName`): other sound folders keep the detectors' own answers.
-// Checks: Tests/SpliceSoundsSelfTest.swift (R SPLICE), tools/splice/check.sh on Linux.
+// Every sound of the user's (Sample Folders, Files, Share › DAWBREAKER into Documents/Samples/Opened,
+// Model/Session+SharedAudio.swift) is read this way; the app's own stock sounds are not (`readsName`).
+// Checks: Tests/SoundNameTagsSelfTest.swift (R NAME TAGS), tools/nametags/check.sh on Linux.
 
-enum SpliceSounds {
+enum SoundNameTags {
     struct Info: Equatable {
         /// Tempo from the name (40 … 300), only for loops.
         var tempo: Int? = nil
@@ -32,7 +27,7 @@ enum SpliceSounds {
         var tag: String {
             var parts: [String] = []
             if let tempo { parts.append("\(tempo) BPM") }
-            if let keyRoot { parts.append("\(SpliceSounds.noteNames[keyRoot]) \(minor ? "MIN" : "MAJ")") }
+            if let keyRoot { parts.append("\(SoundNameTags.noteNames[keyRoot]) \(minor ? "MIN" : "MAJ")") }
             return parts.joined(separator: " · ")
         }
         var isEmpty: Bool { tempo == nil && keyRoot == nil }
@@ -42,36 +37,19 @@ enum SpliceSounds {
     /// Where sounds opened from other apps (Share › DAWBREAKER) are copied, inside Library › Samples.
     static let openedFolderName = "Opened"
 
-    // MARK: Where a sound lives
+    // MARK: Which sounds are read
 
-    /// The Splice app's own folder, or one inside it ("Splice", "Splice/Samples", "Splice/Samples/packs/…").
-    static func isSplice(_ url: URL) -> Bool {
-        url.standardizedFileURL.pathComponents.contains { $0.caseInsensitiveCompare("Splice") == .orderedSame }
+    /// The user's own sounds carry their tempo / key in the name; the app's bundled stock sounds don't.
+    static func readsName(_ url: URL, bundlePath: String = appBundlePath) -> Bool {
+        let path = url.standardizedFileURL.path
+        return !(path == bundlePath || path.hasPrefix(bundlePath + "/"))
     }
-
-    /// The folder to show as "Splice Samples": Splice/Samples, or Splice itself.
-    static func isSpliceRoot(_ url: URL) -> Bool {
-        let parts = url.standardizedFileURL.pathComponents
-        guard let last = parts.last else { return false }
-        if last.caseInsensitiveCompare("Splice") == .orderedSame { return true }
-        return parts.count >= 2 && last.caseInsensitiveCompare("Samples") == .orderedSame
-            && parts[parts.count - 2].caseInsensitiveCompare("Splice") == .orderedSame
-    }
-
-    /// The name a Sample Folder shows: "Splice Samples" for Splice's own folder, else its name.
-    static func displayName(_ url: URL) -> String {
-        isSpliceRoot(url) ? "Splice Samples" : url.lastPathComponent
-    }
-
-    /// File names here carry Splice's tempo / key (Splice's folder, or sounds opened from another app).
-    static func readsName(_ url: URL) -> Bool {
-        if isSplice(url) { return true }
-        return url.deletingLastPathComponent().pathComponents.contains(openedFolderName)
-    }
+    /// The app's own folder (stock sounds live inside it), worked out once.
+    static let appBundlePath = URL(fileURLWithPath: Bundle.main.bundlePath).standardizedFileURL.path
 
     // MARK: Reading a name
 
-    /// Tempo and key from a Splice-style file name (with or without its extension).
+    /// Tempo and key from a file name (with or without its extension).
     static func info(name raw: String) -> Info {
         let name = stripExtension(raw)
         let lower = name.lowercased()

@@ -9,7 +9,7 @@ enum PatternEdit {
     static let maxBars = 16
 
     /// Channel menu "Fill every …": replaces the channel's hits with one every `every` ticks
-    /// across the whole pattern (FL's "fill each N steps"). The 808 holds until the next hit.
+    /// across the whole pattern ("fill each N steps"). The 808 holds until the next hit.
     static func fill(_ pattern: PatternData, pad: Int, every: Int32, velocity: Float) -> PatternData {
         guard every > 0 else { return pattern }
         var p = pattern
@@ -151,7 +151,7 @@ enum PatternEdit {
         return p
     }
 
-    // MARK: Drum roll (FL Studio-style) operations
+    // MARK: Drum roll operations
 
     /// Default length of a drawn 808 note when none is given (two 16ths).
     static let default808Length = PatternData.stepTicks * 2
@@ -300,7 +300,7 @@ enum PatternEdit {
         return (p, newKeys)
     }
 
-    /// FL's Ctrl+B: copies the notes right after themselves (whole beats), adding bars up to 16.
+    /// Ctrl+B: copies the notes right after themselves (whole beats), adding bars up to 16.
     static func duplicate(_ pattern: PatternData, _ keys: Set<NoteKey>) -> (PatternData, Set<NoteKey>) {
         var p = pattern
         let picked = p.events.filter { keys.contains(NoteKey($0)) }

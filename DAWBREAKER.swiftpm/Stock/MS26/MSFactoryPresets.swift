@@ -1615,7 +1615,7 @@ enum MS26FactoryBank {
         list.append(make(b, "Neo Soul Bass", .velocityBite, depth: 0.5) {
             $0.cutoff = 600; $0.resonance = 0.25
         })
-        list.append(make(b, "Round Moog", .keyBright, depth: 0.4) {
+        list.append(make(b, "Round Ladder", .keyBright, depth: 0.4) {
             $0.waveA = square; $0.pwA = 0.4; $0.pwmA = 0.15; $0.cutoff = 450; $0.drive = 0.15
         })
         list.append(make(b, "Slap Synth", .velocityBite, depth: 0.8) {

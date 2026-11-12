@@ -120,13 +120,13 @@ final class PhazerModule: FXModule {
 
     static let descriptor90: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.phazer90", displayName: "PHAZER 90", subtitle: "Inspired by the classic orange phaser",
-        category: .modulation, searchTags: ["phaser", "phase 90", "orange", "swirl", "modulation"],
+        category: .modulation, searchTags: ["phaser", "orange", "swirl", "modulation"],
         parameters: [.dial("p90.speed", "SPEED", 4), .steps("p90.script", label: "SCRIPT", names: ["SCRIPT", "BLOCK"], defaultIndex: 0),
                      .toggle("p90.in", label: "EFFECT IN", defaultOn: true), .dial("p90.output", "OUTPUT", 5), .bypass("p90.bypass")],
         dryWetIsCorrelated: true, make: { PhazerModule(model: .p90, descriptor: PhazerModule.descriptor90) })
     static let descriptorSmall: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.smallphazer", displayName: "SMALL PHAZER", subtitle: "Inspired by the little two-knob phaser",
-        category: .modulation, searchTags: ["phaser", "small stone", "swirl", "modulation"],
+        category: .modulation, searchTags: ["phaser", "swirl", "modulation"],
         parameters: [.hz("sp.rate", "RATE", 0.1, 10, 0.8), .db("sp.output", "OUTPUT", -60, 12, 0),
                      .steps("sp.color", label: "COLOR", names: ["I", "II"], defaultIndex: 0), .toggle("sp.in", label: "EFFECT IN", defaultOn: true),
                      .bypass("sp.bypass")],
@@ -275,7 +275,7 @@ final class RotarySpeakerModule: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.rotary", displayName: "ROTARY SPEAKER", subtitle: "Inspired by the classic rotating speaker cabinet",
-        category: .modulation, searchTags: ["leslie", "rotary", "organ", "chorale", "tremolo", "doppler"],
+        category: .modulation, searchTags: ["rotary", "organ", "chorale", "tremolo", "doppler"],
         parameters: [.dial("rot.slow", "SLOW SPEED", 4), .dial("rot.fast", "FAST SPEED", 6), .dial("rot.accel", "ACCEL", 5),
                      .num("rot.balance", "BALANCE", -1, 1, 0), .steps("rot.speed", label: "SPEED", names: ["SLOW", "FAST", "STOP"], defaultIndex: 0),
                      .toggle("rot.drive", label: "DRIVE"), .bypass("rot.bypass")],

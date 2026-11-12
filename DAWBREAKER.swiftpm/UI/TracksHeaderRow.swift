@@ -20,7 +20,7 @@ struct TrackHeaderRow: View {
         let selected = session.isTrackSelected(track.id)
         let focused = session.isTrackFocused(track.id)
         HStack(spacing: 0) {
-            // Inside a stack: a bracket in each stack's colour, outermost first (Logic's indent).
+            // Inside a stack: a bracket in each stack's colour, outermost first (indent).
             ForEach(Array(stackBrackets.enumerated()), id: \.offset) { _, color in
                 Rectangle().fill(color.color).frame(width: 6)
                     .overlay(alignment: .trailing) { Rectangle().fill(Hardware.shade(0.35)).frame(width: 1) }
@@ -39,7 +39,7 @@ struct TrackHeaderRow: View {
         .contentShape(Rectangle())
         // Tap: this track; Shift-tap: a range of tracks, or a selected one out (TrackSelection).
         .onTapGesture { session.tapTrackHeader(track.id) }
-        // Two-finger tap, right-click or two-finger trackpad click: Logic's track menu, on every
+        // Two-finger tap, right-click or two-finger trackpad click: the track menu, on every
         // selected track. One finger held on a header never opens it.
         .dawContextMenu { TrackMenu(track: track) }
     }
@@ -265,7 +265,7 @@ struct TrackHeaderRow: View {
 
     // MARK: Track On/Off (Model/TrackPower.swift)
 
-    /// Configure Track Header › Track On/Off is ticked (every header shows the light, as in Logic).
+    /// Configure Track Header › Track On/Off is ticked (every header shows the light).
     private var showsPower: Bool { session.headerButtons.contains(.power) }
 
     /// The keys in the M S I R ❄ row (the power light sits beside the name, not in that row).
@@ -466,7 +466,7 @@ struct AltSwitchKey: View {
     }
 }
 
-/// Logic's global Solo button, in the Tracks area's header bar beside + (both themes): lit
+/// The global Solo button, in the Tracks area's header bar beside + (both themes): lit
 /// amber while any track, bus or the master is soloed; a tap turns solo off everywhere (one
 /// undo step). With nothing soloed it is dim and does nothing.
 struct SoloAllKey: View {

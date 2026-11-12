@@ -4,7 +4,7 @@ import CoreGraphics
 #endif
 import Foundation
 
-// MARK: - Key focus: which window the arrow keys work in (Logic style, 2026-11-10)
+// MARK: - Key focus: which window the arrow keys work in
 //
 // The Tracks area, the Editors pane and the Mixer can each have the key focus; the one that has
 // it wears a thin grey border (only while two or more are open, so there is a choice). A touch in
@@ -58,7 +58,7 @@ enum KeyFocusArea: String, CaseIterable, Equatable {
     }
 }
 
-/// What the Delete key removes: only the selection of the window with the key focus (Logic,
+/// What the Delete key removes: only the selection of the window with the key focus (
 /// 2026-11-12). With the piano roll in focus Delete never takes a clip; clips go only after a
 /// click back in the Tracks area; the mixer's Delete takes its selected strips, never a clip.
 enum DeleteScope: Equatable {
@@ -145,7 +145,7 @@ enum NudgeValue: String, CaseIterable, Equatable {
         }
     }
 
-    /// One tick: Logic's 960 per quarter note.
+    /// One tick: The 960 per quarter note.
     static let tickBeats = 1.0 / 960
 
     /// The step in beats; `snap` is the roll's Snap (or grid line with Snap off).

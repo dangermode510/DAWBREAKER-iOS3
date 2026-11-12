@@ -81,7 +81,7 @@ enum SelfTest {
         "Playhead and track meters move after 5 s stopped, then Space",
         "Docks: Tracks · Editor · Plug-ins · Mixer · buttons · Play Surfaces; all open together, each resizes, the arrangement stays visible",
         "Launch opens on the Projects page (tapes); Start fresh after a recovery prompt goes there too",
-        "E, P, B, X open and close at Logic's sizes and slide in from the bottom; Play Surfaces stays under the buttons",
+        "E, P, B, X open and close at the sizes and slide in from the bottom; Play Surfaces stays under the buttons",
         "Piano roll: drag a note (or a selection) by its body to move it on the snap; drag empty grid to select; tap adds a note under the finger",
         "Tools: hold ⌘ over the Tracks area / piano roll → bubble by the pointer; pick Marquee, Pencil, Scissors, Fade; ⌘-drag uses it; let go → Pointer",
         "Tools by touch: two fingers held still → bubble; the pick stays on until Pointer is picked",
@@ -553,7 +553,7 @@ enum SelfTest {
         LibrarySearchSelfTest.run(check)
         PluginFoldersSelfTest.run(check)
         ConsoleEKnobTaperSelfTest.run(check)
-        SpliceSoundsSelfTest.run(check)
+        SoundNameTagsSelfTest.run(check)
         MS26BuiltInSelfTest.run(check)
         BuiltInAppsSelfTest.run(check)
         RetiredModulesSelfTest.run(check)
@@ -1215,7 +1215,7 @@ enum SelfTest {
         }
         check(Session.clampSide(2000, minimum: 220, others: 64, total: 1366) <= 1366 * Session.leftSideMaxFraction - 64,
               "R LAYOUT: dragging the Library wider must stop at the 45 % limit")
-        // Alternate theme (Logic's way): Library and Inspector are two pages of one slot with one
+        // Alternate theme: Library and Inspector are two pages of one slot with one
         // width, so switching pages never moves the Tracks area; dragging its border sets both.
         s.browserWidth = 320; s.inspectorWidth = 200
         s.browserOpen = true
@@ -1246,21 +1246,21 @@ enum SelfTest {
         check(!s.hasDragBar(.plugins) && s.hasDragBar(.mixer), "R QUICK TRACK: Quick Track must have no drag bar (swipe its header down to hide it)")
         s.editorOpen = false; s.pluginAreaOpen = false; s.mixerPaneOpen = false
 
-        // Logic's sizes (13-inch iPad, centre column ≈ 830 pt).
+        // The sizes (13-inch iPad, centre column ≈ 830 pt).
         s.editorHeight = 564; s.pluginHeight = 216; s.mixerHeight = 564; s.playHeight = 364
         s.mixerPaneOpen = true
-        check(s.dockLayout(column: 830)[.mixer] == 564, "R LOGIC: the Mixer alone must open at 564 pt")
-        check(s.playSurfaceHeight(screen: 1024) <= 318, "R LOGIC: Play Surfaces must drop to ~316 pt while the Mixer is open")
+        check(s.dockLayout(column: 830)[.mixer] == 564, "R DOCK SIZES: the Mixer alone must open at 564 pt")
+        check(s.playSurfaceHeight(screen: 1024) <= 318, "R DOCK SIZES: Play Surfaces must drop to ~316 pt while the Mixer is open")
         s.editorOpen = true
         let em = s.dockLayout(column: 830)
         let emRoom = 830 - Session.tracksMinimum - 2 * Session.dockBarHeight
         check(abs((em[.editor] ?? 0) - (em[.mixer] ?? 0)) < 0.5 && abs((em[.editor] ?? 0) + (em[.mixer] ?? 0) - emRoom) < 0.5,
-              "R LOGIC: Editor + Mixer must share the room equally once the Tracks area is down to one row")
+              "R DOCK SIZES: Editor + Mixer must share the room equally once the Tracks area is down to one row")
         s.editorOpen = false; s.pluginAreaOpen = true
         let bm = s.dockLayout(column: 830)
-        check(bm[.plugins] == 216 && (bm[.mixer] ?? 0) < 564, "R LOGIC: Quick Track must stay one size (216 pt) and the Mixer give way")
+        check(bm[.plugins] == 216 && (bm[.mixer] ?? 0) < 564, "R DOCK SIZES: Quick Track must stay one size (216 pt) and the Mixer give way")
         s.pluginAreaOpen = false; s.mixerPaneOpen = false
-        check(s.playSurfaceHeight(screen: 1024) == 364, "R LOGIC: Play Surfaces alone must open at 364 pt")
+        check(s.playSurfaceHeight(screen: 1024) == 364, "R DOCK SIZES: Play Surfaces alone must open at 364 pt")
 
         // Glyph keys (2026-11-04): slim bars, but every key still fills its bar's height to touch.
         check(ViewBar.iconSize >= 21 && TracksAreaView.toolbarHeight <= 37 && TracksAreaView.toolbarIconSize >= 15
@@ -1511,7 +1511,7 @@ enum SelfTest {
         s.rampVelocities(regionID: mr.id, trackID: mt.id, from: 0, 20, to: 1, 120)
         let rNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
         check(rNotes.map(\.velocity) == [20, 120], "R VELOCITY: Ramp must slope the notes from the start value to the end value (got \(rNotes.map(\.velocity)))")
-        // Group edits (Logic): several selected notes move velocity together, keeping their differences.
+        // Group edits: several selected notes move velocity together, keeping their differences.
         s.offsetVelocities(regionID: mr.id, trackID: mt.id, from: Dictionary(uniqueKeysWithValues: rNotes.map { ($0.id, $0.velocity) }), by: 20, commit: true)
         let gNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
         check(gNotes.map(\.velocity) == [40, 127], "R VELOCITY: a group velocity edit must move every selected note by the same amount, held in 1…127 (got \(gNotes.map(\.velocity)))")
@@ -1694,7 +1694,7 @@ enum SelfTest {
                   "R CATCH: moving the playhead while stopped must bring it into view, once")
         }
 
-        // Hold and drag a track to a new place (Tracks area / mixer), like Logic.
+        // Hold and drag a track to a new place (Tracks area / mixer).
         do {
             let a = UUID(), b = UUID(), c = UUID(), d = UUID(), s1 = UUID(), s2 = UUID()
             // Rows on screen: A, B, Stack S (with S1, S2 under it), D; each 50 tall.
@@ -1847,9 +1847,9 @@ enum SelfTest {
         check(abs(ConsoleStripView.naturalWidth * ConsoleStripView.mixerScale - RackDrawerView.emptySlotWidth) < 0.01 && ConsoleStripView.mixerScale >= 1,
               "R LAYOUT: a mixer strip must be exactly as wide as an effect slot, never shrunk")
 
-        // Pan readouts (Logic's L64 … C … R63) and count-in lengths; R records with the Play Surface open.
+        // Pan readouts (L64 … C … R63) and count-in lengths; R records with the Play Surface open.
         check(PanReadout.text(0) == "C" && PanReadout.text(-1) == "L64" && PanReadout.text(1) == "R63" && PanReadout.text(0.5) == "R32" && PanReadout.text(-0.25) == "L16",
-              "R PAN: pan knobs must read L / C / R values like Logic")
+              "R PAN: pan knobs must read L / C / R values")
         s.setCountIn(CountIn(bars: 4, beats: 0))
         s.countInOn = false
         let offCount = s.countIn
@@ -2022,9 +2022,9 @@ enum SelfTest {
                 if let b = s.project.buses.last?.id { s.removeSendBus(b) }
             }
         }
-        // Quick Track menus: MIDI FX use Logic's names; recents are newest first.
-        check(QuickPluginMenu.logicName(.velocityProcessor) == "Velocity Processor" && QuickPluginMenu.logicName(.arpeggiator) == "Arpeggiator",
-              "R QUICK TRACK: MIDI FX must be listed by Logic's names")
+        // Quick Track menus: MIDI FX use the names; recents are newest first.
+        check(QuickPluginMenu.standardName(.velocityProcessor) == "Velocity Processor" && QuickPluginMenu.standardName(.arpeggiator) == "Arpeggiator",
+              "R QUICK TRACK: MIDI FX must be listed by their full names")
         check(MidiEffectCatalog.all.count >= 7, "R MIDI FX: the stock Arpeggiator, Chord Trigger, Modulator, Note Repeater, Randomizer, Transposer and Velocity Processor must be there")
 
         // Follow Playhead: turn the page only when the playhead runs off the view.
@@ -2178,7 +2178,7 @@ enum SelfTest {
               && ScrollAxisLock.axis(for: .zero, velocity: CGPoint(x: 5, y: 5)) == nil
               && ScrollAxisLock.axis(for: CGPoint(x: 30, y: 2), velocity: CGPoint(x: 0, y: 900)) == .horizontal,
               "R MIXER SCROLL: a trackpad scroll's first small step decides its axis from its speed (the content never waits); travel past 3 pt decides by travel")
-        // Piano roll: notes dragged to a new pitch play again there (Logic), a chord as a chord.
+        // Piano roll: notes dragged to a new pitch play again there, a chord as a chord.
         do {
             var log: [String] = []
             let a = NoteAudition()
@@ -2423,12 +2423,12 @@ enum SelfTest {
                     check(accepted != beforeStrum && label == "Strum / Expression" && undone == beforeStrum,
                           "R EXPRESSION WINDOW: Accept must keep the notes as one undo step (got \(label))")
                     NoteExpressionSelfTest.run(check)
-                    // Control bar readout: pan shows the track, Pan and Logic's value.
+                    // Control bar readout: pan shows the track, Pan and the value.
                     s.setPan(tid, 0.5)
                     check((s.readout.title ?? "").contains("Pan") && s.readout.value == "+32", "R READOUT: the control bar must show the value being changed (pan +32)")
                     check(PanReadout.signed(-0.84375) == "-54" && PanReadout.signed(0) == "0" && PanReadout.signed(1) == "+63"
                           && PanReadout.decibels(-1) == "-1.0 dB" && PanReadout.decibels(0.4) == "+0.4 dB" && PanReadout.decibels(0) == "0.0 dB" && PanReadout.decibels(-120) == "-∞ dB",
-                          "R READOUT: values must read like Logic's (pan -54 / 0 / +63, -1.0 dB)")
+                          "R READOUT: values must read as pan -54 / 0 / +63 and -1.0 dB")
                     s.setPan(tid, 0)
                     // Everything else the user moves shows too: fader volume, mute, sends' master MONITOR.
                     let fader0 = s.project.track(tid)?.faderDecibels ?? 0
@@ -2606,7 +2606,7 @@ enum SelfTest {
                           && !AudioEngine.EngineMessage.monitorLevel(0.5).isTransport && !AudioEngine.EngineMessage.monitorMono(true).isTransport,
                           "R RENDER: only transport moves may be held back while Freeze / Bounce / Join render")
                     check(!s.engine.offlineRenderActive && s.renderJob == nil, "R RENDER: no background render may be left running")
-                    // Track header divider: two fixed sizes, tap or flick (Logic for iPad).
+                    // Track header divider: two fixed sizes, tap or flick.
                     let hadWidth = s.headerWidth
                     s.setHeaderExpanded(true); let wide = s.headerWidth
                     s.toggleHeaderWidth(); let narrow = s.headerWidth
@@ -2655,7 +2655,7 @@ enum SelfTest {
         check(AudioEngine.defaultBufferFrames == 128 && AudioEngine.bufferFrameChoices.contains(128),
               "R LATENCY: the audio buffer must default to 128 frames")
         do {
-            // Balance (Logic's stereo balancer): 0 dB on both sides at the centre, the near side
+            // Balance (stereo balancer): 0 dB on both sides at the centre, the near side
             // stays at 0 dB as it turns, the far side fades; never a boost.
             let c = ChannelNode.balanceGains(0), r = ChannelNode.balanceGains(0.5), hard = ChannelNode.balanceGains(-1)
             check(c.0 == 1 && c.1 == 1 && r.1 == 1 && r.0 < 1 && r.0 > 0.3 && hard.0 == 1 && abs(hard.1) < 1e-6,
@@ -2766,7 +2766,7 @@ enum SelfTest {
               && ZoomGrid.lineBeats(pointsPerBeat: 900, beatsPerBar: 4) == 1.0 / 64 && ZoomGrid.lineBeats(pointsPerBeat: 2000, beatsPerBar: 4) == 1.0 / 128
               && ZoomGrid.label(1.0 / 32, beatsPerBar: 4) == "1/128" && ZoomGrid.label(ZoomGrid.finest, beatsPerBar: 4) == "1/128 beat",
               "R GRID: the grid must get finer with zoom, down to 1/128 of a beat")
-        // Snap follows zoom (Logic's Smart snap): pinch / trackpad-spread walks the Line snap
+        // Snap follows zoom (Smart snap): pinch / trackpad-spread walks the Line snap
         // and its readout Bar → 1/2 → 1/4 → 1/8 → 1/16 → 1/32 → 1/64 → 1/128 → 1/128 beat,
         // never coarser than a bar; the ruler numbers bars 1, 2, 4, 8, 16… apart.
         do {
@@ -2777,7 +2777,7 @@ enum SelfTest {
             let bpb = s.beatsPerBar
             if bpb == 4 {
                 check(readouts == ["Bar", "Bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128", "1/128 beat"],
-                      "R SNAP ZOOM: the Snap readout must follow the zoom like Logic (got \(readouts))")
+                      "R SNAP ZOOM: the Snap readout must follow the zoom (got \(readouts))")
             }
             s.pointsPerBeat = 2
             check(s.arrangementSnapBeats == bpb && s.snapBeat(bpb * 1.4) == bpb, "R SNAP ZOOM: zoomed right out, Line snap must stop at one bar")
@@ -2833,7 +2833,7 @@ enum SelfTest {
         check(!s.pluginAreaOpen && s.openPluginWindows.last == win, "R DOCKS: a plug-in window must float, leaving the docks as they were")
         s.closePluginWindow(win)
 
-        // Trackpad and mouse (UI/Trackpad.swift, Logic Pro for iPad's rules).
+        // Trackpad and mouse (UI/Trackpad.swift).
         do {
             check(Trackpad.scrollDelta(CGPoint(x: 0, y: 30), command: true) == CGPoint(x: 30, y: 0)
                   && Trackpad.scrollDelta(CGPoint(x: 12, y: 0), command: true) == CGPoint(x: 0, y: 12)
@@ -2941,7 +2941,7 @@ enum SelfTest {
             }
         }
 
-        // Copy / Paste a plug-in or a send onto another track (Logic's Quick Track Copy · Paste).
+        // Copy / Paste a plug-in or a send onto another track (Quick Track Copy · Paste).
         do {
             s.addTrack(kind: .midi); s.addTrack(kind: .midi)
             let a = s.project.tracks[s.project.tracks.count - 2].id, b = s.project.tracks[s.project.tracks.count - 1].id

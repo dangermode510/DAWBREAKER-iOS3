@@ -2,7 +2,7 @@
 import Foundation
 import CoreML
 
-// MARK: - AI note detection (Spotify's Basic Pitch, on the Neural Engine)
+// MARK: - AI note detection (Basic Pitch, on the Neural Engine)
 //
 // Basic Pitch (Bittner et al., ICASSP 2022; Apache 2.0, Copyright 2022 Spotify AB) is a small
 // neural network (~17 k parameters, 270 KB) trained on piano, guitar, voice and mixed

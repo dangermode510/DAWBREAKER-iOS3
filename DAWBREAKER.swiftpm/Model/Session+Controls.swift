@@ -309,7 +309,7 @@ extension Session {
         }
     }
 
-    // MARK: Control bar readout (Logic): the value being changed shows in the top display
+    // MARK: Control bar readout: the value being changed shows in the top display
 
     func flash(_ message: String) {
         transientMessage = message

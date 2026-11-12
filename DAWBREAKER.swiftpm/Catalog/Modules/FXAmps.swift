@@ -169,7 +169,7 @@ final class BritishTubeLeadModule: TubeAmpModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.britishlead", displayName: "BRITISH TUBE LEAD", subtitle: "Inspired by the classic British lead head",
-        category: .amps, searchTags: ["amp", "guitar", "british", "lead", "high gain", "el34", "tube", "marshall-style"],
+        category: .amps, searchTags: ["amp", "guitar", "british", "lead", "high gain", "el34", "tube", "british-style"],
         parameters: [.dial("btl.gain", "GAIN", 6), .dial("btl.treble", "TREBLE", 6), .dial("btl.middle", "MIDDLE", 5),
                      .dial("btl.bass", "BASS", 5), .dial("btl.presence", "PRESENCE", 5), .dial("btl.master", "MASTER", 5),
                      .steps("btl.input", label: "INPUT", names: ["LOW", "HIGH"], defaultIndex: 1),
@@ -395,7 +395,7 @@ final class JazzAmpModule: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.jazzamp", displayName: "JAZZ AMP 120", subtitle: "Inspired by the 2×12 solid-state chorus combo",
-        category: .amps, searchTags: ["amp", "guitar", "clean", "chorus", "jazz", "solid state", "stereo", "vibrato", "jc-style"],
+        category: .amps, searchTags: ["amp", "guitar", "clean", "chorus", "jazz", "solid state", "stereo", "vibrato"],
         parameters: [.dial("jazz.volume", "VOLUME", 5), .dial("jazz.treble", "TREBLE", 5), .dial("jazz.middle", "MIDDLE", 5),
                      .dial("jazz.bass", "BASS", 5), .dial("jazz.rate", "CHORUS RATE", 3), .dial("jazz.depth", "CHORUS DEPTH", 5),
                      .dial("jazz.reverb", "REVERB", 2), .toggle("jazz.bright", label: "BRIGHT"),
@@ -507,7 +507,7 @@ final class SVTClassicModule: FXModule {
     override var latencySamples: Int { Oversampler2x.latency }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.svt", displayName: "SVT CLASSIC", subtitle: "Inspired by the classic all-tube bass head and 8×10",
-        category: .amps, searchTags: ["bass", "amp", "tube", "8x10", "ampeg-style", "svt"],
+        category: .amps, searchTags: ["bass", "amp", "tube", "8x10"],
         parameters: [.dial("svt.gain", "GAIN", 4), .dial("svt.bass", "BASS", 5),
                      .steps("svt.midfreq", label: "MID FREQ", names: ["220", "450", "800", "1.6k", "3k"], defaultIndex: 1),
                      .db("svt.midlevel", "MID LEVEL", -10, 10, 0), .dial("svt.treble", "TREBLE", 5), .dial("svt.master", "MASTER", 5),

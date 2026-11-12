@@ -4,7 +4,7 @@ import CoreGraphics
 #endif
 import Foundation
 
-// MARK: - Every track keeps its own windows (Logic style, 2026-11-10)
+// MARK: - Every track keeps its own windows
 //
 // Plug-in windows (MIDI FX, instrument, Audio FX), the floating FX rack and the Step Sequencer
 // window belong to the track they were opened on. Only the focused track's windows show:

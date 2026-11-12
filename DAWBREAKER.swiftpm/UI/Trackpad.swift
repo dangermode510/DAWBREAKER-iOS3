@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
-// MARK: - Trackpad and mouse (Logic Pro for iPad's rules, 2026-11-05)
+// MARK: - Trackpad and mouse
 //
 // One set of rules for every window (Tracks area, automation lanes, piano roll, audio editor,
 // mixer, rack):
@@ -11,7 +11,7 @@ import UIKit.UIGestureRecognizerSubclass
 //   Click                      select / deselect (regions, notes, automation points, tracks,
 //                              strips); play keys and pads on a Play Surface.
 //   Control-click, two-finger  the item's menu (UI/DAWMenu.swift). The item under the pointer
-//   click / tap                is selected first when it isn't already, like Logic.
+//   click / tap                is selected first when it isn't already.
 //   Drag                       move regions, notes and points, draw automation, turn knobs and
 //                              faders.
 //   Two-finger scroll          up / down or sideways, one axis at a time (never diagonal).

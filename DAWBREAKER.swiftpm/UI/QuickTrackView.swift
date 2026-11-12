@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Quick Track (B) — Logic for iPad's Plug-ins area, 1:1
+// MARK: - Quick Track (B) — the Plug-ins area, 1:1
 //
 // One size, no drag bar. Header: Track / Channel name, the Track · Sends · Output tabs, the
 // pencil (edit: ✕ on every card), Automation, ⋯. Swipe the header down to hide it.
@@ -14,7 +14,7 @@ import UIKit
 // only plug-ins with a 500-series face (Console E and Red Clip included) live in the Efx Rack, opened from the Mixer or the EFX RACK key here.
 // The sound runs Quick Track Audio FX first, then the Efx Rack.
 // Tap a card's header (or anywhere on the card off its controls) to open the plug-in's window.
-// Hold the header a moment (touch or trackpad click-and-hold, Logic's Force Click on iPad), then
+// Hold the header a moment (touch or trackpad click-and-hold, the Force Click on iPad), then
 // drag sideways to move it: the section's cards fold to name tiles, the others slide over and the
 // plug-in moves to that place in the chain (ChainUnitGrip, shared with the FX rack's unit bar).
 // A two-finger tap or right-click opens the card's menu (held still, nothing opens). Same for MIDI FX, instrument and Audio FX cards (one QuickCard).
@@ -34,7 +34,7 @@ struct QuickTrackArea: View {
                 } else if session.pluginTab == 2 {
                     QuickChainRow(channel: session.project.master, editing: editing, showMastering: true)
                 } else if let id = session.selectedChannelID, let t = session.project.track(id), !t.canHostPlugins {
-                    // A Folder Stack's main (Logic's own words).
+                    // A Folder Stack's main (own words).
                     Text("Select a track which can host plug-ins.").font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let id = session.selectedChannelID, let t = session.project.track(id) {
@@ -247,7 +247,7 @@ private struct QuickChainRow: View {
                     }
                     QuickDivider()
                 } else if channel.kind == .audio && channel.stackKind == nil {
-                    // An audio track holds Audio FX only (like Logic's): its Input comes first.
+                    // An audio track holds Audio FX only: its Input comes first.
                     QuickInputCard(track: channel)
                     QuickDivider()
                 }
@@ -315,7 +315,7 @@ private struct QuickChainRow: View {
                       grip: grip(.midiFX, at: k, box: midiReorder) { to in session.copyMidiEffect(from: id, at: i, toTrack: to) },
                       addBefore: k,
                       recordsHere: m.instanceID == recordPoint)
-            // Record MIDI to Track Here: Logic's ▼ ▲ in the gap after the card (it moves with it).
+            // Record MIDI to Track Here: The ▼ ▲ in the gap after the card (it moves with it).
             if m.instanceID == recordPoint { MidiRecordPointMarker(height: 104) }
         }
         .trackReorderRow(m.instanceID, axis: .horizontal, box: midiReorder)
@@ -658,13 +658,13 @@ struct QuickPluginMenu: View {
         }
     }
 
-    /// Danger Audio's own: MIDI FX by Logic's names (ARP = Arpeggiator …), stock instruments.
+    /// Danger Audio's own: MIDI FX by their full names (ARP = Arpeggiator …), stock instruments.
     /// Audio FX: stock plug-ins that are not 500-series (PRISM EQ); picking one loads it into
     /// this track's Audio FX and opens it. The 500-series modules stay in the Efx Rack.
     private var dangerItems: [Item] {
         switch kind {
         case .midiEffect:
-            return MidiEffectCatalog.all.map { Item(name: QuickPluginMenu.logicName($0.category), detail: $0.displayName, source: .internalModule(typeID: $0.typeID)) }
+            return MidiEffectCatalog.all.map { Item(name: QuickPluginMenu.standardName($0.category), detail: $0.displayName, source: .internalModule(typeID: $0.typeID)) }
         case .instrument, .audioEffect:
             // Search results show the category folder each one lives in.
             return stockFolders.flatMap { f in f.items.map {
@@ -673,7 +673,7 @@ struct QuickPluginMenu: View {
         }
     }
 
-    static func logicName(_ c: MidiEffectCategory) -> String {
+    static func standardName(_ c: MidiEffectCategory) -> String {
         c.rawValue.lowercased().split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
 
@@ -723,7 +723,7 @@ struct QuickPluginMenu: View {
     }
 }
 
-// MARK: A plug-in card (Logic's compact card: power, name, a few controls)
+// MARK: A plug-in card (compact card: power, name, a few controls)
 
 private struct QuickCard: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -731,7 +731,7 @@ private struct QuickCard: View {
     let tint: Color
     let bypassed: Bool
     let editing: Bool
-    /// Its section is being reordered: folded to a name tile (Logic's hold-and-drag).
+    /// Its section is being reordered: folded to a name tile (hold-and-drag).
     var folded = false
     /// Another section is being reordered: it stands back.
     var dimmed = false
@@ -790,7 +790,7 @@ private struct QuickCard: View {
                 Text(caption).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
                 Text("Tap to open").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary.opacity(0.8))
             } else {
-                // Logic's plug-in card: a few of the plug-in's controls, live (the name opens it).
+                // The plug-in card: a few of the plug-in's controls, live (the name opens it).
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(specs, id: \.id) { spec in
                         PluginControlCell(instance: instance, spec: spec, tint: tint)
@@ -817,7 +817,7 @@ private struct QuickCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .onTapGesture { onOpen() }
         .dawContextMenu {
-            // Logic's row across the top: Copy · Paste · Remove.
+            // The row across the top: Copy · Paste · Remove.
             ControlGroup {
                 if let onCopy { Button { onCopy() } label: { Label("Copy", systemImage: "doc.on.doc") } }
                 if let onPaste, let pasteKind {
@@ -826,7 +826,7 @@ private struct QuickCard: View {
                 }
                 Button(role: .destructive) { onRemove() } label: { Label("Remove", systemImage: "minus.circle") }
             }
-            // Show Details opens the plug-in (Logic's wording on MIDI FX); Show Presets lists its presets.
+            // Show Details opens the plug-in; Show Presets lists its presets.
             Button { onOpen() } label: { Label(recordsHere != nil ? "Show Details" : "Open", systemImage: "macwindow") }
             ShowPresetsMenu(instanceID: instance)
             if let onBypass { Button { onBypass() } label: { Label(bypassed ? "Turn On" : "Bypass", systemImage: "power") } }

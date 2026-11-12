@@ -145,7 +145,7 @@ extension Track {
     }
 }
 
-// MARK: - Point editing with the pointer (Logic Pro for iPad's trackpad rules, UI/Trackpad.swift)
+// MARK: - Point editing with the pointer (trackpad rules, UI/Trackpad.swift)
 //
 //   Click a point             selects it (only it). Click empty lane: adds a point there.
 //   Shift-click a point       adds it to the selection or takes it out.

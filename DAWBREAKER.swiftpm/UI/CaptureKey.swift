@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - The Capture key (Flashback Capture, Shift-R), beside Record in every transport
 //
-// Logic's Capture Recording key: a square frame with the record dot inside. Grey while there
+// The Capture Recording key: a square frame with the record dot inside. Grey while there
 // is nothing to capture; red as soon as a performance has been caught (`Session.flashbackLive`,
 // checked 4 times a second). Pressing it drops the performance onto the track as a new region
 // where it was played (Model/Session+Flashback.swift). Only this key watches the box.

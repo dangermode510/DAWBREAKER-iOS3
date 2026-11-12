@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Track stack patches (Logic's "save a track stack as a patch")
+// MARK: - Track stack patches ("save a track stack as a patch")
 //
 // Track stack patches (2026-11-05). A Folder Stack or a
 // Summing Stack saves as ONE patch (`<name>.dbstack` in the Patches folder) and loads back from
@@ -20,7 +20,7 @@ import Foundation
 //   routing           outputs inside the stack (a subtrack playing into a Summing main of the
 //                     same stack) and outputs to a saved aux keep pointing at the new copies
 //
-// Not in a patch (they belong to the song, as in Logic): regions, automation, freeze renders,
+// Not in a patch (they belong to the song): regions, automation, freeze renders,
 // record arm, solo, the test signal. An output to a channel outside the stack goes back to its
 // default (the stack main / Stereo Out).
 //

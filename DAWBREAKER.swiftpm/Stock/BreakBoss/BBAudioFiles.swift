@@ -123,7 +123,7 @@ enum SampleLoader {
         let channels = Int(format.channelCount)
         let left = Array(UnsafeBufferPointer(start: data[0], count: n))
         let right = channels > 1 ? Array(UnsafeBufferPointer(start: data[1], count: n)) : left
-        // MP3, AAC and 24-bit sources are converted to 32 bit on loading (as in FL's sampler readout)
+        // MP3, AAC and 24-bit sources are converted to 32 bit on loading (as the sampler readout shows)
         var bits = file.fileFormat.settings[AVLinearPCMBitDepthKey] as? Int ?? 0
         // Apple Lossless (the stock sounds) keeps its source's bit depth in the format flags (1 = 16-bit).
         let stream = file.fileFormat.streamDescription.pointee

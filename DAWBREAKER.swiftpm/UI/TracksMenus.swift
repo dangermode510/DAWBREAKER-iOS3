@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// MARK: - Context menus (Logic Pro for iPad's, with what DAWBREAKER can do today)
+// MARK: - Context menus (what DAWBREAKER can do today)
 
 /// A region's menu: Cut · Copy · Delete across the top; for audio, Fit to Tempo, Follow Tempo,
 /// Stretch Mode and Slicing next; then Loop, Split, Bounce, Name, Mute, Audio Analysis ›, Edit,
@@ -26,7 +26,7 @@ struct RegionMenu: View {
                 else { session.deleteRegion(region.id, trackID: track.id) }
             } label: { Label("Delete", systemImage: "trash") }
         }
-        // Audio: FL Studio's clip items right under Cut / Copy, where a right-click on the
+        // Audio: the clip items right under Cut / Copy, where a right-click on the
         // waveform lands (2026-11-05: they were buried mid-menu, below the fold).
         if region.kind == .audio {
             AudioFlexMenuItems(regionID: region.id, trackID: track.id)
@@ -135,7 +135,7 @@ struct TrackMenu: View {
     let track: Track
     @EnvironmentObject var session: Session
 
-    /// Logic for iPad's track menu (the screenshot, 2026-11-04). With several tracks
+    /// The track menu (the screenshot, 2026-11-04). With several tracks
     /// selected every item acts on all of them (Model/TrackSelection.swift).
     var body: some View {
         let ids = session.menuTracks(for: track.id)
@@ -218,7 +218,7 @@ struct ArrangementMenu: View {
     private var onAudioTrack: Bool { trackID.flatMap { session.project.track($0) }?.kind == .audio }
 
     var body: some View {
-        // Logic's empty-area menu: create regions, select.
+        // The empty-area menu: create regions, select.
         Group {
             // On an audio track the region goes on a new Software Instrument track right below.
             Button { session.createMidiRegion(trackID: trackID, atBeat: beat) } label: {

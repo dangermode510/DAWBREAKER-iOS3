@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Several tracks at once (2026-11-04: Logic for iPad's track selection)
+// MARK: - Several tracks at once (2026-11-04)
 //
 //   Tap a header            selects that track only (and starts a Shift range there).
 //   Shift-tap a header      selects every track from the last tapped one to this one
@@ -91,7 +91,7 @@ extension Session {
     // MARK: The track menu, on every selected track
 
     /// Track menu › Rename…: one track takes the name; several take it numbered
-    /// (NAME 1, NAME 2 …), like Logic.
+    /// (NAME 1, NAME 2 …).
     func renameTracks(_ ids: [UUID], _ name: String) {
         let n = name.trimmingCharacters(in: .whitespaces).uppercased()
         guard !n.isEmpty, !ids.isEmpty else { return }

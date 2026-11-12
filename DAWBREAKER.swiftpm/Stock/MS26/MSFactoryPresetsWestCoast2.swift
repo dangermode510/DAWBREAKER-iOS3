@@ -5,7 +5,7 @@ import Foundation
 // MARK: - WEST COAST, the second ten of every category (1.0)
 //
 // G-funk and West Coast palette: portamento sine-ish whistles, round mono subs, talk-box style
-// leads, Rhodes-like keys and bouncy funk bass, each one patched through the Patch Router (about
+// leads, electric-piano keys and bouncy funk bass, each one patched through the Patch Router (about
 // half on the MULTI CORD setups). Same recipe rules as FactoryPresets.swift.
 
 extension MS26FactoryBank {
@@ -122,7 +122,7 @@ extension MS26FactoryBank {
     static func westKeys2() -> [MS26FactorySound] {
         let b = keysBase
         var list: [MS26FactorySound] = []
-        list.append(make(b, "Laid Back Rhodes", .velocityFM, depth: 0.4) {
+        list.append(make(b, "Laid Back EP", .velocityFM, depth: 0.4) {
             $0.waveB = tri; $0.octaveB = 1; $0.cutoff = 2200
         })
         list.append(make(b, "Pacific Tines", .bellStack, depth: 0.35) {
@@ -137,7 +137,7 @@ extension MS26FactoryBank {
         list.append(make(b, "Lowdown Wurly", .driveStack, depth: 0.4) {
             $0.waveA = square; $0.pwA = 0.38; $0.drive = 0.25; $0.cutoff = 1800; $0.amp = Env(0.002, 1, 0.35, 0.4)
         })
-        list.append(make(b, "Warm Clavinet", .velocityWeb, depth: 0.5) {
+        list.append(make(b, "Warm Funk Keys", .velocityWeb, depth: 0.5) {
             $0.waveA = square; $0.pwA = 0.15; $0.levelB = 0.1; $0.cutoff = 1700; $0.resonance = 0.25
             $0.amp = Env(0.001, 0.45, 0.15, 0.12)
         })
@@ -317,7 +317,7 @@ extension MS26FactoryBank {
         list.append(make(b, "Slide Funk", .stackedSweep, depth: 0.7) {
             $0.waveA = saw; $0.glide = 0.08; $0.resonance = 0.6
         })
-        list.append(make(b, "Mutron Bass", .envelopeMult, depth: 0.7) {
+        list.append(make(b, "Envelope Funk Bass", .envelopeMult, depth: 0.7) {
             $0.resonance = 0.7; $0.mod = Env(0.002, 0.25, 0.1, 0.1)
         })
         list.append(make(b, "Fat Pocket", .detuneCloud, depth: 0.4) {

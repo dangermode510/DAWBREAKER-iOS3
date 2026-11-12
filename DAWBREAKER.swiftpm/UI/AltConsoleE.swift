@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - The Alternate mixer's channel section: a digital Console E strip
 //
 // 2026-11-04: tracks keep Console E's look, with the HP / LP knobs, comp and gate: a digital
-// SSL-style channel strip that works like one too, built on Console E's code.
+// British console-style channel strip that works like one too, built on Console E's code.
 //
 // Every control here is a parameter of the channel's own built-in Console E strip
 // (ChannelNode.channelE: Console E's ChannelStripDSP, see Stock/ConsoleEStock.swift), so it is

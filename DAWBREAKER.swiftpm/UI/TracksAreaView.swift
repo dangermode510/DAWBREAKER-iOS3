@@ -47,7 +47,7 @@ struct TracksAreaView: View {
     // a scroll step moves them as one piece (ArrangeShift) and redraws only the ruler, the grid
     // and the playhead; they are rebuilt only when the scroll crosses into another page.
     //
-    // However many windows are open, the focused track stays in view (Logic Pro for iPad): the
+    // However many windows are open, the focused track stays in view: the
     // fit for the area's height (TracksAreaFit) shrinks the focused row, and with less room
     // still turns the area into the focus strip (no function buttons, slim ruler, one row).
     var body: some View {
@@ -129,14 +129,14 @@ struct TracksAreaView: View {
                         .frame(width: headerWidth)
                         .tourSpot(.trackHeaders)
                         // Two fingers up / down over the track headers (glass or trackpad) move the
-                        // focus a track at a time, not the rows (Logic Pro for iPad): the next
+                        // focus a track at a time, not the rows: the next
                         // track's row comes into view and its windows replace the last one's
                         // (Model/TrackFocus.swift › HeaderFocusScroll). The lanes keep the ordinary
                         // scroll. A pinch sets the track height; one-finger taps and drags on the
                         // headers are untouched.
                         .overlay(TracksGestures(
                             // A pinch over the track headers (any direction, fingers or trackpad)
-                            // resizes every track evenly; over the lanes it zooms time (Logic).
+                            // resizes every track evenly; over the lanes it zooms time.
                             pinch: { scale, _, _ in
                                 if scale != 1 { session.scaleLaneHeights(by: Double(scale)) }
                             },
@@ -173,7 +173,7 @@ struct TracksAreaView: View {
                 iconKey("point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView) { session.automationView.toggle() }
             }
             Spacer()
-            // Select (Logic's function buttons): taps add tracks and regions to the selection.
+            // Select (function buttons): taps add tracks and regions to the selection.
             iconKey(Self.selectKeyIcon, lit: session.trackSelectMode) { session.toggleTrackSelectMode() }
                 .accessibilityLabel("Select")
             // Tool matrix: pointer · paint · trim · loop · scissors · stretch
@@ -223,7 +223,7 @@ struct TracksAreaView: View {
                 }
             } label: {
                 // Line (the default) reads out what the zoom has made it, live while you pinch
-                // or spread on the trackpad: Bar, 1/2, 1/4, 1/8, 1/16 … (Logic's Smart snap).
+                // or spread on the trackpad: Bar, 1/2, 1/4, 1/8, 1/16 … (Smart snap).
                 // Fixed width so the readout changing never shifts the keys beside it.
                 VStack(spacing: 0) {
                     Text("Snap").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
@@ -281,7 +281,7 @@ struct TracksAreaView: View {
                 AltIconKey(icon: "point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, width: k, height: 40, name: "Automation") { session.automationView.toggle() }
             }
             AltRule()
-            // Select (Logic's function buttons): taps add tracks and regions to the selection.
+            // Select (function buttons): taps add tracks and regions to the selection.
             AltIconKey(icon: Self.selectKeyIcon, lit: session.trackSelectMode, width: k, height: 40, name: "Select") { session.toggleTrackSelectMode() }
             HStack(spacing: 4) {
                 AltIconKey(icon: "cursorarrow", lit: session.tracksTool == .pointer && session.trackTool == .pointer, width: k, height: 40, name: "Pointer") {
@@ -336,7 +336,7 @@ struct TracksAreaView: View {
 
     private var snapLabel: String { session.arrangementSnapReadout }
 
-    /// The Select key's glyph (both themes): Logic's dashed square.
+    /// The Select key's glyph (both themes): a dashed square.
     private static let selectKeyIcon = "rectangle.dashed"
 
 
@@ -368,7 +368,7 @@ struct TracksAreaView: View {
                 Button { session.leftPanel = .browser } label: { Image(systemName: "music.note.list").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary) }.buttonStyle(.plain)
                 // Find a track by name or number (UI/TrackFocusViews.swift).
                 TrackSearchKey()
-                // Solo off on every track; lit while anything is soloed (Logic's global Solo).
+                // Solo off on every track; lit while anything is soloed (global Solo).
                 SoloAllKey(anySolo: session.anySolo, height: fit.strip ? 22 : 26) { session.clearAllSolos() }
                 Spacer()
             }
@@ -382,7 +382,7 @@ struct TracksAreaView: View {
             GeometryReader { geo in
                 VStack(spacing: 2) {
                     // A collapsed stack hides its subtracks (Model/TrackStacks.swift); the
-                    // numbers stay the tracks' own, like Logic.
+                    // numbers stay the tracks' own.
                     let allTracks = session.project.tracks
                     let shown = shownRows
                     ForEach(session.drawnArrangeTracks(fit)) { track in
@@ -395,7 +395,7 @@ struct TracksAreaView: View {
                         }
                             .frame(height: track.laneHeight)
                             .modifier(DropCellRing(on: headerDropTarget == track.id))
-                            // Touch and hold, then drag up / down: the track moves (Logic).
+                            // Touch and hold, then drag up / down: the track moves.
                             .trackReorderHandle(track.id, axis: .vertical) { session.arrangeReorderRows(automationLaneHeight: automationLaneHeight) }
                             // A Shift-dragged plug-in or channel strip let go here lands on this track.
                             .trackDropTarget(track.id, in: session.trackTargets)
@@ -414,7 +414,7 @@ struct TracksAreaView: View {
                         }
                     }
                     // Stereo Out: the master channel as a track (added from +), for its fader,
-                    // mute and master automation, like Logic's master track.
+                    // mute and master automation, like the master track.
                     if session.showMasterTrack {
                         let master = session.project.master
                         TrackHeaderRow(track: master, index: session.project.tracks.count, live: session.live(master.id))
@@ -711,7 +711,7 @@ struct TracksAreaView: View {
                             .allowsHitTesting(false)
                     }
                     // While the cycle (or Label Punch) band is dragged, its two locators run down
-                    // through the lanes as thin lines where it will land, as in Logic; they take no touches and go when the drag ends.
+                    // through the lanes as thin lines where it will land; they take no touches and go when the drag ends.
                     // The view watches only the drag box, so the lanes never redraw for it.
                     ArrangeLive(scroll: scroll) { live in LocatorLines(drag: session.loopDrag, map: live) }
                         .allowsHitTesting(false)
@@ -805,7 +805,7 @@ private struct ArrangeFollower: View {
     }
 }
 
-/// The divider between the track headers and the lanes. Like Logic for iPad it has no free
+/// The divider between the track headers and the lanes. It has no free
 /// drag: a tap, or a quick drag right / left, switches the headers between their two fixed
 /// sizes (wide and narrow).
 private struct HeaderWidthToggle: View {

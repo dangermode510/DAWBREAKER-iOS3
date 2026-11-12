@@ -50,7 +50,7 @@ struct DAWBREAKERApp: App {
                 .paletteScene()
                 .statusBarHidden(true)
                 .persistentSystemOverlays(.hidden)
-                // A sound shared from Splice, Files or another app (Share › DAWBREAKER):
+                // A sound shared from Files or another app (Share › DAWBREAKER):
                 // into Library › Samples › Opened and onto the Tracks area at the playhead.
                 .onOpenURL { url in core.session.openSharedAudio(url) }
         }

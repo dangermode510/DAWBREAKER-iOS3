@@ -177,7 +177,7 @@ final class DigitalReverbModule: ReverbBase {
         (0.3, 0.5, 0.6, 0.9), (0.8, 0.2, 0.9, 0.3), (0.8, 0.25, 0.9, 0.3), (1.0, 0.25, 0.85, 0)]
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.digireverb", displayName: "DIGITAL REVERB", subtitle: "Inspired by the classic digital studio reverbs",
-        category: .reverb, searchTags: ["reverb", "hall", "plate", "gated", "non-lin", "reverse", "lexicon-style"],
+        category: .reverb, searchTags: ["reverb", "hall", "plate", "gated", "non-lin", "reverse", "digital"],
         parameters: [.steps("dr.algorithm", label: "ALGORITHM", names: DigitalReverbModule.algorithms, defaultIndex: 3),
                      .num("dr.decay", "DECAY", 0.2, 16, 2.4), .ms("dr.predelay", "PRE DELAY", 0, 320, 20, log: false),
                      .pct("dr.diffusion", "DIFFUSION", 75), .hz("dr.modrate", "MOD RATE", 0.1, 10, 0.8), .pct("dr.moddepth", "MOD DEPTH", 30),

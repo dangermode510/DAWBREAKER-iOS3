@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 // MARK: - Quick Sampler's face (the plug-in window)
 //
-// Laid out like Logic's Quick Sampler, in the app's flat palette:
+// Laid out like the Quick Sampler, in the app's flat palette:
 //
 //   Classic · One Shot · Slice · Recorder        sample name ⌄        Snap  Zero Crossing ⌄
 //   ┌ waveform: start / end markers, fade handles (top corners), loop band, slice markers ┐

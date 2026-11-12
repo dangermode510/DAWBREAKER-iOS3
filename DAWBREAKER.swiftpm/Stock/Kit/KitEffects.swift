@@ -240,7 +240,7 @@ enum KitEffects {
     static let pitchLine: KitDefinition = {
         let d = KitDefinition(typeID: "danger.pitchline", name: "PITCHLINE",
                               subtitle: "Pitch correction · Live under 1 ms · note editing", kind: .audioEffect, category: .pitch,
-                              tags: ["pitch correction", "autotune", "auto tune", "tune", "vocal", "hard tune", "humanize", "flex tune",
+                              tags: ["pitch correction", "tune", "vocal", "hard tune", "humanize", "flex tune",
                                      "vibrato", "melody", "notes", "formant", "timbre", "modern", "classic", "robot", "live", "low latency", "high quality", "soprano", "alto", "tenor", "baritone", "bass", "key", "scale"],
                               params: PitchLine.params,
                               sections: [KitSection("KEY", [.stepKnob("pitchline.root"), .stepKnob("pitchline.scale"), .toggle("pitchline.songkey")]

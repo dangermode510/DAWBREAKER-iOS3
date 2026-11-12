@@ -296,10 +296,10 @@ extension Session {
         }
         var clip = AudioClip(id: clipID, name: url.deletingPathExtension().lastPathComponent, fileName: fileName,
                              sampleRate: info.sampleRate, frames: info.frames, channels: info.channels)
-        // A Splice sound's name says its tempo and key: they become the clip's detected values,
-        // so Smart Tempo, Fit to Tempo and Key Detect use them as they are (Model/SpliceSounds.swift).
-        if SpliceSounds.readsName(url) {
-            let named = SpliceSounds.info(name: url.lastPathComponent)
+        // A sound whose name says its tempo and key: they become the clip's detected values,
+        // so Smart Tempo, Fit to Tempo and Key Detect use them as they are (Model/SoundNameTags.swift).
+        if SoundNameTags.readsName(url) {
+            let named = SoundNameTags.info(name: url.lastPathComponent)
             if let tempo = named.tempo { clip.detectedTempo = Double(tempo) }
             if let root = named.keyRoot { clip.detectedKey = MusicalKey(root: root, minor: named.minor) }
         }

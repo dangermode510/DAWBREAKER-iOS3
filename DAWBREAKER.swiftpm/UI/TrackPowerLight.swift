@@ -43,7 +43,7 @@ struct TrackPowerLight: View {
     }
 }
 
-/// How much of a header or lane shows while its track is off (Logic greys a switched-off track).
+/// How much of a header or lane shows while its track is off (a switched-off track is greyed).
 enum TrackPowerDim {
     static let opacity: Double = 0.42
     static func of(_ off: Bool) -> Double { off ? opacity : 1 }

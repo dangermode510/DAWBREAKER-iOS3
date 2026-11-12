@@ -8,16 +8,16 @@ import Foundation
 // sound). Every one is patched: about half use the first 20 router setups, half the MULTI CORD
 // setups that stack cords in one jack or split one source to many.
 //
-// The ideas behind them come from classic semi-modular and workstation sound design: the MS-20's
-// screaming high-pass/low-pass pair, audio-rate filter FM and ring mod; Jupiter, Juno and SH
-// style brass, strings and basses as heard through Roland's ZENOLOGY; and the slow, layered,
-// always-moving pads and textures Omnisphere is known for. The recipes themselves are original.
+// The ideas behind them come from classic semi-modular and workstation sound design: a semi-modular's
+// screaming high-pass/low-pass pair, audio-rate filter FM and ring mod; classic poly-synth
+// brass, strings and basses; and slow, layered,
+// always-moving pads and textures. The recipes themselves are original.
 
 extension MS26FactoryBank {
     static func analogBass2() -> [MS26FactorySound] {
         let b = bassBase
         var list: [MS26FactorySound] = []
-        // MS-20 style: both filters pinched together, the low-pass screaming.
+        // Both filters pinched together, the low-pass screaming.
         list.append(make(b, "Twin Peak Bass", .stackedSweep, depth: 0.9) {
             $0.waveA = saw; $0.waveB = square; $0.pwB = 0.35; $0.cutoff = 420; $0.resonance = 0.62
             $0.highpass = 120; $0.highpassRes = 0.35; $0.drive = 0.3
@@ -66,7 +66,7 @@ extension MS26FactoryBank {
     static func analogLeads2() -> [MS26FactorySound] {
         let b = leadBase
         var list: [MS26FactorySound] = []
-        // MS-20 lead: high-pass ringing over a driven low-pass.
+        // Semi-modular lead: high-pass ringing over a driven low-pass.
         list.append(make(b, "Scream Line", .resonanceStack, depth: 0.9) {
             $0.waveA = saw; $0.waveB = square; $0.tuneB = 12; $0.levelB = 0.25
             $0.cutoff = 2200; $0.resonance = 0.66; $0.highpass = 260; $0.highpassRes = 0.4; $0.drive = 0.4
@@ -150,7 +150,7 @@ extension MS26FactoryBank {
         list.append(make(b, "Tine Signal", .velocityFM, depth: 0.5) {
             $0.waveA = tri; $0.waveB = tri; $0.tuneB = 12; $0.levelB = 0.2; $0.cutoff = 2800
         })
-        list.append(make(b, "Juno Room", .pwmQuad, depth: 0.6) {
+        list.append(make(b, "Poly Room", .pwmQuad, depth: 0.6) {
             $0.waveA = square; $0.waveB = square; $0.octaveB = 0; $0.tuneB = 0.08; $0.levelB = 0.5
             $0.cutoff = 1900; $0.lfoRate = 0.6
         })
@@ -188,12 +188,12 @@ extension MS26FactoryBank {
     static func analogPads2() -> [MS26FactorySound] {
         let b = padBase
         var list: [MS26FactorySound] = []
-        // Omnisphere style: slow, layered, never sitting still.
+        // Slow, layered, never sitting still.
         list.append(make(b, "Evolving Glass", .evolver, depth: 0.8) {
             $0.waveA = arc; $0.waveB = saw; $0.octaveB = 1; $0.tuneB = 0.08; $0.levelB = 0.4; $0.cutoff = 1500
             $0.lfoRate = 0.15; $0.amp = Env(1.6, 2, 0.9, 3.5)
         })
-        list.append(make(b, "Jupiter Strings", .pwmChorus, depth: 0.8) {
+        list.append(make(b, "Poly Strings", .pwmChorus, depth: 0.8) {
             $0.waveA = saw; $0.waveB = square; $0.tuneB = 0.1; $0.pwmB = 0.3; $0.cutoff = 2100; $0.resonance = 0.1
             $0.amp = Env(0.6, 1.2, 0.9, 1.8)
         })
@@ -231,7 +231,7 @@ extension MS26FactoryBank {
     static func analogBrass2() -> [MS26FactorySound] {
         let b = brassBase
         var list: [MS26FactorySound] = []
-        // Jupiter / OB style brass: the swell is ENV 2, the bite is velocity.
+        // Classic poly brass: the swell is ENV 2, the bite is velocity.
         list.append(make(b, "Swell Section", .stackedSweep, depth: 0.7) {
             $0.cutoff = 900; $0.mod = Env(0.12, 0.6, 0.4, 0.3)
         })

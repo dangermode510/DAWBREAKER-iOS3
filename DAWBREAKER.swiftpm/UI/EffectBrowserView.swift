@@ -329,7 +329,7 @@ struct BrowserPanel: View {
     @State private var page: Page? = nil
     @State private var query = ""
 
-    /// Logic's Browser: a list of sections, each opening a page (UI/LibraryPages.swift holds
+    /// The Browser: a list of sections, each opening a page (UI/LibraryPages.swift holds
     /// Audio Patches, Loops, Samples, Plug-in Presets and Favorites).
     enum Page: String, Identifiable {
         case instrumentPatches = "Instrument Patches", audioPatches = "Audio Patches", loops = "Loops", samples = "Samples"
@@ -430,7 +430,7 @@ struct BrowserPanel: View {
         .onChange(of: registry.lastScan) { _ in LibraryIndex.shared.refreshPlugins(registry) }
         .onChange(of: session.patchListVersion) { _ in LibraryIndex.shared.refreshSaved(session: session) }
         .onChange(of: page) { p in if p != .sampleFolders { folderStart = nil } }
-        // On a patch page, picking another kind of track turns to its patches (Logic: an audio
+        // On a patch page, picking another kind of track turns to its patches (an audio
         // track's Library is Audio Patches, a software instrument track's Instrument Patches).
         .onChange(of: session.selectedChannelID) { id in
             guard let p = page, let kind = id.flatMap({ session.project.track($0)?.kind }),
@@ -778,8 +778,8 @@ struct BrowserPanel: View {
 // MARK: - Your saved patches (Track menu › Show Patches, Save Patch; mixer strip › Save Patch)
 
 /// The patches you saved (channel strips: instrument, MIDI FX, Audio FX, console), split like
-/// Logic's Library: instrument patches (with an instrument) and audio patches (without). Tap
-/// one to load it onto every selected track; hold for Logic's patch menu (UI/LibraryPages.swift ›
+/// The Library: instrument patches (with an instrument) and audio patches (without). Tap
+/// one to load it onto every selected track; hold for the patch menu (UI/LibraryPages.swift ›
 /// PatchMenuItems).
 struct SavedPatchesView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette

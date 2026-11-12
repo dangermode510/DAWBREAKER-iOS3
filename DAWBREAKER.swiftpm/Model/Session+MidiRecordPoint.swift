@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Session: Logic's MIDI FX slot menu (Record MIDI to Track Here, Add Plug-in Before…)
+// MARK: - Session: The MIDI FX slot menu (Record MIDI to Track Here, Add Plug-in Before…)
 //
 // Record MIDI to Track Here (`MidiRack.recordAfter`): the track records what that MIDI FX puts
 // out (an arpeggio, the chord a key triggers) instead of the keys played. The MIDI FX above the

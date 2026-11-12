@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Track stacks (Logic's Folder Stack and Summing Stack)
+// MARK: - Track stacks (Folder Stack and Summing Stack)
 //
 //   A stack is a main track followed by its subtracks. The main is a `.bus` channel that sits
 //   in `Project.tracks` (so it has a header, a lane, a mixer strip and automation); each
@@ -22,7 +22,7 @@ import Foundation
 enum TrackStackKind: String, Codable, CaseIterable {
     case folder, summing
     var title: String { self == .folder ? "Folder Stack" : "Summing Stack" }
-    /// New mains are named like Logic's: SUB 1 (folder), SUM 1 (summing).
+    /// New mains are named: SUB 1 (folder), SUM 1 (summing).
     var namePrefix: String { self == .folder ? "SUB" : "SUM" }
 }
 

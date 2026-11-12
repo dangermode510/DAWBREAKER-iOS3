@@ -25,7 +25,7 @@ struct PatternPreset: Decodable, Equatable {
     let style: String
     let name: String
     let bpm: Double
-    /// MPC-style swing percent (50 = straight).
+    /// Swing percent (50 = straight).
     let swing: Double
     let glide: Bool
     let lanes: [String: String]

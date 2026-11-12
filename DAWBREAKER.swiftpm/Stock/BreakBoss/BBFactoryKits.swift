@@ -17,10 +17,10 @@ trap-a|TRAP A|modernTrap|trapAtlanta|140|601|32.7|modern|TRAP|TRAP
 trap-b|TRAP B|modernTrap|trapAtlanta|140|602|32.7|modern|TRAP|TRAP
 alt-trap-a|ALT TRAP A|modernTrap|trapAtlanta|155|603|32.7|modern|TRAP|ALT TRAP
 alt-trap-b|ALT TRAP B|modernTrap|trapAtlanta|155|604|32.7|modern|TRAP|ALT TRAP
-drill-a|DRILL A|drumMastery|trapMemphis|140|605|32.7|modern|TRAP|DRILL
-drill-b|DRILL B|drumMastery|trapMemphis|140|606|32.7|modern|TRAP|DRILL
-uk-drill-a|UK DRILL A|drumMastery|trapMemphis|142|607|32.7|modern|TRAP|UK DRILL
-uk-drill-b|UK DRILL B|drumMastery|trapMemphis|142|608|32.7|modern|TRAP|UK DRILL
+drill-a|DRILL A|trapPunch|trapMemphis|140|605|32.7|modern|TRAP|DRILL
+drill-b|DRILL B|trapPunch|trapMemphis|140|606|32.7|modern|TRAP|DRILL
+uk-drill-a|UK DRILL A|trapPunch|trapMemphis|142|607|32.7|modern|TRAP|UK DRILL
+uk-drill-b|UK DRILL B|trapPunch|trapMemphis|142|608|32.7|modern|TRAP|UK DRILL
 ny-drill-a|NY DRILL A|modernTrap|trapMemphis|144|609|32.7|modern|TRAP|NY DRILL
 ny-drill-b|NY DRILL B|modernTrap|trapMemphis|144|610|32.7|modern|TRAP|NY DRILL
 detroit-2026-a|DETROIT 2026 A|modernTrap|trapAtlanta|96|611|32.7|modern|TRAP|DETROIT 2026
@@ -60,8 +60,8 @@ bankhead-bounce|BANKHEAD BOUNCE|modernTrap|trapAtlanta|142|1002|32.7|modern|TRAP
 motion-808|MOTION 808|modernTrap|trapAtlanta|142|1003|32.7|modern|TRAP|ATL TRAP
 synth-riot|SYNTH RIOT|modernTrap|trapAtlanta|160|1004|32.7|modern|TRAP|RAGE
 mosh-pit|MOSH PIT|modernTrap|trapAtlanta|160|1005|32.7|modern|TRAP|RAGE
-northside-fog|NORTHSIDE FOG|drumMastery|trapToronto|138|1006|32.7|modern|TRAP|TORONTO TRAP
-yorkville|YORKVILLE|drumMastery|trapToronto|138|1007|32.7|modern|TRAP|TORONTO TRAP
+northside-fog|NORTHSIDE FOG|trapPunch|trapToronto|138|1006|32.7|modern|TRAP|TORONTO TRAP
+yorkville|YORKVILLE|trapPunch|trapToronto|138|1007|32.7|modern|TRAP|TORONTO TRAP
 houston-candy|HOUSTON CANDY|modernTrap|trapAtlanta|72|1008|32.7|modern|TRAP|HOUSTON TRAP
 crenshaw-clap|CRENSHAW CLAP|westBounce|westBounce|98|1009|65.41|modern|WEST COAST|RATCHET
 slauson-slide|SLAUSON SLIDE|westBounce|westBounce|98|1010|65.41|modern|WEST COAST|RATCHET
@@ -115,8 +115,8 @@ cypher-circle|CYPHER CIRCLE|funkBreak|boomBap|90|1057|32.7|modern|BREAKS|MODERN 
 b-boy-battle|B-BOY BATTLE|funkBreak|funkBreak|112|1058|65.41|modern|BREAKS|B-BOY BREAKS
 headspin|HEADSPIN|funkBreak|funkBreak|112|1059|32.7|modern|BREAKS|B-BOY BREAKS
 cardboard-floor|CARDBOARD FLOOR|funkBreak|funkBreak|112|1060|32.7|modern|BREAKS|B-BOY BREAKS
-footwork-juke|FOOTWORK JUKE|drumMastery|trap|160|1061|32.7|modern|BREAKS|FOOTWORK
-chi-tracks|CHI TRACKS|drumMastery|trap|160|1062|32.7|modern|BREAKS|FOOTWORK
+footwork-juke|FOOTWORK JUKE|trapPunch|trap|160|1061|32.7|modern|BREAKS|FOOTWORK
+chi-tracks|CHI TRACKS|trapPunch|trap|160|1062|32.7|modern|BREAKS|FOOTWORK
 neon-club|NEON CLUB|west90s|pop|124|1063|32.7|modern|POP|DANCE POP
 peak-hour|PEAK HOUR|west90s|pop|124|1064|32.7|modern|POP|DANCE POP
 glitter-ball|GLITTER BALL|west90s|pop|124|1065|32.7|modern|POP|DANCE POP
@@ -145,8 +145,8 @@ soweto-shuffle|SOWETO SHUFFLE|modernTrap|amapiano|113|1087|32.7|modern|WORLD|AMA
 pretoria-groove|PRETORIA GROOVE|modernTrap|amapiano|113|1088|65.41|modern|WORLD|AMAPIANO
 joburg-deep|JOBURG DEEP|modernTrap|amapiano|122|1089|65.41|modern|WORLD|AFRO HOUSE
 desert-house|DESERT HOUSE|modernTrap|amapiano|122|1090|32.7|modern|WORLD|AFRO HOUSE
-durban-gqom|DURBAN GQOM|drumMastery|amapiano|126|1091|32.7|modern|WORLD|GQOM
-taxi-rank|TAXI RANK|drumMastery|amapiano|126|1092|32.7|modern|WORLD|GQOM
+durban-gqom|DURBAN GQOM|trapPunch|amapiano|126|1091|32.7|modern|WORLD|GQOM
+taxi-rank|TAXI RANK|trapPunch|amapiano|126|1092|32.7|modern|WORLD|GQOM
 perreo|PERREO|baySlap|latin|92|1093|65.41|modern|WORLD|REGGAETON
 dembow-heat|DEMBOW HEAT|baySlap|latin|92|1094|32.7|modern|WORLD|REGGAETON
 san-juan-nights|SAN JUAN NIGHTS|baySlap|latin|92|1095|32.7|modern|WORLD|REGGAETON
@@ -157,9 +157,9 @@ rio-tambor|RIO TAMBOR|modernTrap|latin|130|1099|32.7|modern|WORLD|BAILE FUNK
 calle-trap|CALLE TRAP|modernTrap|trap|140|1100|32.7|modern|WORLD|LATIN TRAP
 afroswing-ldn|AFROSWING LDN|westBounce|afrobeats|102|1101|32.7|modern|WORLD|AFROSWING
 peckham|PECKHAM|westBounce|afrobeats|102|1102|32.7|modern|WORLD|AFROSWING
-orange-mound|ORANGE MOUND|drumMastery|trapMemphis|140|1103|32.7|vintage|TRAP|MEMPHIS TAPE
-north-memphis-tape|NORTH MEMPHIS TAPE|drumMastery|trapMemphis|140|1104|32.7|vintage|TRAP|MEMPHIS TAPE
-basement-cassette|BASEMENT CASSETTE|drumMastery|trapMemphis|140|1105|32.7|vintage|TRAP|MEMPHIS TAPE
+orange-mound|ORANGE MOUND|trapPunch|trapMemphis|140|1103|32.7|vintage|TRAP|MEMPHIS TAPE
+north-memphis-tape|NORTH MEMPHIS TAPE|trapPunch|trapMemphis|140|1104|32.7|vintage|TRAP|MEMPHIS TAPE
+basement-cassette|BASEMENT CASSETTE|trapPunch|trapMemphis|140|1105|32.7|vintage|TRAP|MEMPHIS TAPE
 crunk-stomp|CRUNK STOMP|modernTrap|trapAtlanta|78|1106|32.7|vintage|TRAP|CRUNK
 bleacher-rattle|BLEACHER RATTLE|modernTrap|trapAtlanta|78|1107|32.7|vintage|TRAP|CRUNK
 snap-music|SNAP MUSIC|westBounce|trapAtlanta|76|1108|32.7|vintage|TRAP|SNAP
@@ -267,17 +267,17 @@ vapor-trail|VAPOR TRAIL|modernTrap|trap|70|1209|32.7|texture|TRAP|CLOUD RAP
 plugg-bells|PLUGG BELLS|modernTrap|trap|150|1210|65.41|texture|TRAP|PLUGG
 pluggnb-dreams|PLUGGNB DREAMS|modernTrap|trap|150|1211|32.7|texture|TRAP|PLUGG
 midnight-plugg|MIDNIGHT PLUGG|modernTrap|trap|150|1212|32.7|texture|TRAP|PLUGG
-drift-phonk|DRIFT PHONK|drumMastery|trapMemphis|130|1213|32.7|texture|TRAP|PHONK
-chrome-drift|CHROME DRIFT|drumMastery|trapMemphis|130|1214|32.7|texture|TRAP|PHONK
-basement-phonk|BASEMENT PHONK|drumMastery|trapMemphis|130|1215|32.7|texture|TRAP|PHONK
-haunted-house|HAUNTED HOUSE|drumMastery|trapMemphis|140|1216|32.7|texture|TRAP|DARK TRAP
-black-candle|BLACK CANDLE|drumMastery|trapMemphis|140|1217|32.7|texture|TRAP|DARK TRAP
+drift-phonk|DRIFT PHONK|trapPunch|trapMemphis|130|1213|32.7|texture|TRAP|PHONK
+chrome-drift|CHROME DRIFT|trapPunch|trapMemphis|130|1214|32.7|texture|TRAP|PHONK
+basement-phonk|BASEMENT PHONK|trapPunch|trapMemphis|130|1215|32.7|texture|TRAP|PHONK
+haunted-house|HAUNTED HOUSE|trapPunch|trapMemphis|140|1216|32.7|texture|TRAP|DARK TRAP
+black-candle|BLACK CANDLE|trapPunch|trapMemphis|140|1217|32.7|texture|TRAP|DARK TRAP
 digicore|DIGICORE|modernTrap|trap|160|1218|65.41|texture|TRAP|DIGICORE
 glitch-rage|GLITCH RAGE|modernTrap|trap|160|1219|32.7|texture|TRAP|DIGICORE
 bitcrush-riot|BITCRUSH RIOT|modernTrap|trap|160|1220|65.41|texture|TRAP|DIGICORE
-aurora-808|AURORA 808|drumMastery|trapToronto|130|1221|32.7|texture|TRAP|AMBIENT TRAP
-night-sky|NIGHT SKY|drumMastery|trapToronto|130|1222|32.7|texture|TRAP|AMBIENT TRAP
-ice-palace|ICE PALACE|drumMastery|trapToronto|130|1223|32.7|texture|TRAP|AMBIENT TRAP
+aurora-808|AURORA 808|trapPunch|trapToronto|130|1221|32.7|texture|TRAP|AMBIENT TRAP
+night-sky|NIGHT SKY|trapPunch|trapToronto|130|1222|32.7|texture|TRAP|AMBIENT TRAP
+ice-palace|ICE PALACE|trapPunch|trapToronto|130|1223|32.7|texture|TRAP|AMBIENT TRAP
 witch-house|WITCH HOUSE|looseBreak|experimental|70|1224|32.7|texture|TRAP|WITCH HOUSE
 occult-tape|OCCULT TAPE|looseBreak|experimental|70|1225|32.7|texture|TRAP|WITCH HOUSE
 tape-warp-trap|TAPE WARP TRAP|modernTrap|trap|140|1226|32.7|texture|TRAP|LO-FI TRAP
@@ -371,7 +371,7 @@ digital-cumbia|DIGITAL CUMBIA|neoSoul|latin|100|1313|32.7|texture|WORLD|DIGITAL 
 tropical-haze|TROPICAL HAZE|neoSoul|latin|100|1314|65.41|texture|WORLD|DIGITAL CUMBIA
 afro-glitch|AFRO GLITCH|baySlap|afrobeats|104|1315|32.7|texture|WORLD|AFRO GLITCH
 lagos-static|LAGOS STATIC|baySlap|afrobeats|104|1316|32.7|texture|WORLD|AFRO GLITCH
-dark-gqom|DARK GQOM|drumMastery|amapiano|126|1317|65.41|texture|WORLD|DARK GQOM
+dark-gqom|DARK GQOM|trapPunch|amapiano|126|1317|65.41|texture|WORLD|DARK GQOM
 bossa-lo-fi|BOSSA LO-FI|neoSoul|latin|90|1318|65.41|texture|WORLD|LATIN LO-FI
 havana-tape|HAVANA TAPE|neoSoul|latin|90|1319|65.41|texture|WORLD|LATIN LO-FI
 desert-ritual|DESERT RITUAL|looseBreak|experimental|90|1320|32.7|texture|WORLD|ETHNO AMBIENT
@@ -453,8 +453,8 @@ castro-valley|CASTRO VALLEY|westBounce|westBounce|102|1395|32.7|modern|WEST COAS
 san-mateo|SAN MATEO|westBounce|westBounce|102|1396|32.7|modern|WEST COAST|BAY AREA
 bk-atl-a|BK ATL A|modernTrap|trapAtlanta|140|2001|32.7|modern|TRAP|BK ATL
 bk-atl-b|BK ATL B|modernTrap|trapAtlanta|140|2002|32.7|modern|TRAP|BK ATL
-bk-memphis-a|BK MEMPHIS A|drumMastery|trapMemphis|140|2003|32.7|modern|TRAP|BK MEMPHIS
-bk-memphis-b|BK MEMPHIS B|drumMastery|trapMemphis|140|2004|32.7|modern|TRAP|BK MEMPHIS
+bk-memphis-a|BK MEMPHIS A|trapPunch|trapMemphis|140|2003|32.7|modern|TRAP|BK MEMPHIS
+bk-memphis-b|BK MEMPHIS B|trapPunch|trapMemphis|140|2004|32.7|modern|TRAP|BK MEMPHIS
 bk-toronto-a|BK TORONTO A|modernTrap|trapToronto|136|2005|32.7|modern|TRAP|BK TORONTO
 bk-toronto-b|BK TORONTO B|modernTrap|trapToronto|136|2006|32.7|modern|TRAP|BK TORONTO
 bk-new-wave-a|BK NEW WAVE A|modernTrap|trapAtlanta|150|2007|32.7|modern|TRAP|BK NEW WAVE
@@ -499,7 +499,7 @@ bk-unique-b|BK UNIQUE B|looseBreak|experimental|130|2028|32.7|texture|TRAP|BK UN
         "detroit": "detroit-2026-a",
         "dirty-soul": "neo-soul-a",
         "drill-nights": "drill-a",
-        "drum-mastery": "trap-a",
+        "drum-mastery": "trap-a",   // names-check: saved kit id from older songs
         "funk-break": "70s-soul-a",
         "g-80s-funk-a": "70s-soul-a",
         "g-80s-funk-b": "70s-soul-a",

@@ -8,7 +8,7 @@ import UIKit
 // MARK: - Session: sends, aux returns, the test signal and the master's monitoring
 
 extension Session {
-    // MARK: Sends and aux returns (Logic-style)
+    // MARK: Sends and aux returns
 
     /// Send slot `slot` (nil = a new slot at the end) feeds aux `bus`. Moving a slot to another
     /// aux carries its level across.
@@ -63,7 +63,7 @@ extension Session {
         return index
     }
 
-    /// Logic's "send to new aux": makes the return, turns this channel's send up to 0 dB-ish.
+    /// The "send to new aux": makes the return, turns this channel's send up to 0 dB-ish.
     func sendToNewAux(from channelID: UUID) {
         let index = addSendBus()
         beginGesture(); setSend(channelID, index: index, level: 0.7); endGesture(label: "Send")

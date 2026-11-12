@@ -11,7 +11,7 @@ import Foundation
 //   stock faces with own state    `StockHostControl.hostSpecs` (Red Clip, Console E, MS26)
 //   AUv3                          the plug-in's own parameter tree, read into `AUv3Parameter`s
 //
-// A Quick Track card shows a few of them (Logic's plug-in cards): those the plug-in names for
+// A Quick Track card shows a few of them (plug-in cards): those the plug-in names for
 // an overview first (AUv3 `parametersForOverview`), then the plug-in's own order, skipping
 // read-only meters; a card's choices can be changed from its menu and are saved with the
 // song. An AUv3 with no view of its own gets every parameter as generic controls in its

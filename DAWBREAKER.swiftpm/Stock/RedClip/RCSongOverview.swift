@@ -14,7 +14,7 @@ import Foundation
 // The output leaves the oversampling filters a few samples after the clip stage, so each summary
 // carries both delays and every layer is filed under the frame its audio came from.
 //
-// Live as the knobs turn (like FabFilter's displays): every bin also keeps the untouched input's
+// Live as the knobs turn (like a live analyser): every bin also keeps the untouched input's
 // extremes, and SongModel runs those through the same curves the DSP uses (Input, Drive, Red,
 // the clipper, Broil, Wet / Dry, Output, Unity) with the current settings. Each of those stages
 // works sample by sample and keeps the order of levels, so a bin's loudest input sample is also

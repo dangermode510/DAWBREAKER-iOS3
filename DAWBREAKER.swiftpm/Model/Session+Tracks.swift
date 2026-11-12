@@ -22,7 +22,7 @@ extension Session {
     }
 
     /// A new audio or MIDI track at the bottom, selected and focused on its own and brought into
-    /// view (Tracks area and mixer), like Logic (Model/TrackFocus.swift). It starts with `patch`,
+    /// view (Tracks area and mixer) (Model/TrackFocus.swift). It starts with `patch`,
     /// else the patch set as the default for new tracks of its kind (Library › a patch's menu ›
     /// Set as Default for New, Model/Session+PatchDefaults.swift), else empty.
     @discardableResult
@@ -72,10 +72,10 @@ extension Session {
                                        "slider.vertical.3", "bolt", "flame", "sparkles", "star", "heart", "moon", "sun.max", "cloud",
                                        "hifispeaker", "radio", "tv", "gamecontroller", "person", "person.2", "hand.raised", "music.note.list"]
 
-    /// Configure Track Header: which buttons every track header shows (Logic's list).
+    /// Configure Track Header: which buttons every track header shows (list).
     enum HeaderButton: String, CaseIterable, Codable { case power = "Track On/Off", mute = "Mute", solo = "Solo", record = "Record Enable", input = "Input Monitoring", freeze = "Freeze" }
 
-    /// Every header shows the power light (Track On/Off) and ❄ (Freeze) by default, as in Logic.
+    /// Every header shows the power light (Track On/Off) and ❄ (Freeze) by default.
     static let defaultHeaderButtons: Set<HeaderButton> = [.power, .mute, .solo, .record, .input, .freeze]
 
     static let headerKey = "trackheader.buttons"
@@ -84,7 +84,7 @@ extension Session {
         let d = UserDefaults.standard
         // A list saved before a key was a default gets it once (FreezeHeaderDefault.migrate):
         // ❄ Freeze, the power light (Track On/Off, Model/TrackPower.swift) and the I key (Input
-        // Monitoring, on every audio track like Logic's). After that a list without it stays so.
+        // Monitoring, on every audio track). After that a list without it stays so.
         var names = d.stringArray(forKey: headerKey)
         let once: [(key: String, button: HeaderButton)] = [(FreezeHeaderDefault.migratedKey, .freeze),
                                                            (PowerHeaderDefault.migratedKey, .power),
@@ -115,7 +115,7 @@ extension Session {
     }
 
     /// The ❄ key on a header, the track menu's Freeze / Unfreeze, the Inspector's Freeze key.
-    /// Pressed on a track inside a multi-selection it acts on every selected track (Logic): a
+    /// Pressed on a track inside a multi-selection it acts on every selected track: a
     /// frozen track's key unfreezes the frozen ones, an unfrozen track's key freezes the rest,
     /// one after another. `alone`: the Inspector's key, which edits only the focused track.
     func toggleFreeze(_ trackID: UUID, alone: Bool = false) {
@@ -218,7 +218,7 @@ extension Session {
     // MARK: Track On/Off (Model/TrackPower.swift)
 
     /// The power light on a header, or the track menu's Track On / Off. Pressed on a track inside
-    /// a multi-selection it acts on every selected track (Logic). Off: the track is taken out of
+    /// a multi-selection it acts on every selected track. Off: the track is taken out of
     /// the engine (silent, plug-ins unloaded, record arm released); on: everything loads again as
     /// it was. One undo step.
     func toggleTrackPower(_ trackID: UUID) {
@@ -314,7 +314,7 @@ extension Session {
         showReadout(channelID, "Solo", on ? "ON" : "OFF")
     }
 
-    /// Any channel soloed: the Tracks area's Solo All key lights (Logic's global Solo button).
+    /// Any channel soloed: the Tracks area's Solo All key lights (global Solo button).
     var anySolo: Bool { project.allChannels.contains { $0.solo } }
 
     /// Solo off on every track, bus and the master in one undo step (Solo All key, Ctrl-Opt-Cmd-S).

@@ -6,7 +6,7 @@ import SwiftUI
 // The same items in the Tracks area's region menu and the audio editor's region menu
 // (right-click, two-finger click / tap on an audio region):
 //
-//   Fit to Tempo · Follow Tempo / Tempo Sync · Stretch Mode ›   FL Studio's clip items, always first
+//   Fit to Tempo · Follow Tempo / Tempo Sync · Stretch Mode ›   clip items, always first
 //   Slicing › Detect Transients / Slice at Transients /  slice markers, chops, warp to the grid
 //             Slice to Grid / Quantize Slices to Grid / Clear …   (Model/FlexTimeEdits.swift)
 //   Tempo Detect · Pitch Detection · Key Detect          what the clip is (labelled on the region)
@@ -24,7 +24,7 @@ struct AudioAnalysisMenuItems: View {
     @EnvironmentObject var session: Session
 
     var body: some View {
-        // FL Studio's audio-clip items first: Fit to Tempo, Follow Tempo, Stretch Mode, Slicing.
+        // Audio-clip items first: Fit to Tempo, Follow Tempo, Stretch Mode, Slicing.
         AudioFlexMenuItems(regionID: regionID, trackID: trackID)
         Divider()
         AudioDetectionMenuItems(regionID: regionID, trackID: trackID)
@@ -113,7 +113,7 @@ struct StemSeparationMenuItems: View {
 }
 
 /// Follow Tempo, Fit to Tempo, Stretch Mode and Slicing (Model/FlexTimeEdits.swift): the waveform's
-/// right-click menu, FL Studio style, in the Tracks area and the audio editor.
+/// right-click menu, in the Tracks area and the audio editor.
 struct AudioFlexMenuItems: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let regionID: UUID

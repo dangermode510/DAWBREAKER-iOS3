@@ -10,7 +10,7 @@ import Foundation
 // app goes to the background and autosaves shortly after any change (`AutosaveRule`).
 // Checks: R PROJECT RECALL (Tests/ProjectRecallSelfTest.swift), tools/projectrecall/check.sh.
 
-/// Where the song was left (Logic keeps these with the song): Tracks area zoom and scroll, the
+/// Where the song was left (kept with the song): Tracks area zoom and scroll, the
 /// playhead, the focused track, the automation lanes shown, the click, snaps, the piano roll's
 /// zoom and which panes were open. View state: never an undo step; captured into every save and
 /// autosave, put back when the song opens or is recovered.

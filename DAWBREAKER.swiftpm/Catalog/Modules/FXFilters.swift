@@ -96,7 +96,7 @@ final class EnvFilterModule: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.envfilter", displayName: "ENV FILTER", subtitle: "Inspired by the classic envelope filters",
-        category: .filter, searchTags: ["envelope filter", "auto filter", "funk", "synth", "mutron-style"],
+        category: .filter, searchTags: ["envelope filter", "auto filter", "funk", "synth"],
         parameters: [.dial("ef.sens", "SENSITIVITY", 5), .ms("ef.attack", "ATTACK", 0.1, 30, 3), .ms("ef.release", "RELEASE", 10, 3000, 200),
                      .hz("ef.cutoff", "CUTOFF", 20, 20000, 300), .dial("ef.res", "RESONANCE", 5), .dial("ef.depth", "DEPTH", 6),
                      .steps("ef.mode", label: "MODE", names: ["LP", "BP", "HP"], defaultIndex: 0),
@@ -148,7 +148,7 @@ final class FilterCModule: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.filterc", displayName: "FILTER C", subtitle: "Inspired by the classic two-pole synth filters",
-        category: .filter, searchTags: ["filter", "lowpass", "synth", "resonance", "12 db", "24 db", "sem-style"],
+        category: .filter, searchTags: ["filter", "lowpass", "synth", "resonance", "12 db", "24 db"],
         parameters: [.hz("fc.cutoff", "CUTOFF", 20, 20000, 2000), .dial("fc.res", "RESONANCE", 3), .dial("fc.drive", "DRIVE", 2),
                      .pct("fc.keytrack", "KEY TRACK", 0), .num("fc.env", "ENV AMOUNT", -10, 10, 0), .db("fc.output", "OUTPUT", -10, 10, 0),
                      .steps("fc.slope", label: "SLOPE", names: ["12 dB", "24 dB"], defaultIndex: 0), .bypass("fc.bypass")],
@@ -252,7 +252,7 @@ final class FilterMModule: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.filterm", displayName: "FILTER M", subtitle: "Inspired by the classic transistor-ladder filter",
-        category: .filter, searchTags: ["ladder", "moog-style", "lowpass", "synth", "filter", "24 db"],
+        category: .filter, searchTags: ["ladder", "lowpass", "synth", "filter", "24 db"],
         parameters: [.hz("fm2.cutoff", "CUTOFF", 20, 20000, 1500), .dial("fm2.emphasis", "EMPHASIS", 3), .dial("fm2.contour", "CONTOUR", 0),
                      .dial("fm2.drive", "DRIVE", 2), .pct("fm2.keytrack", "KEY TRACK", 0), .db("fm2.output", "OUTPUT", -60, 6, 0),
                      .steps("fm2.poles", label: "POLES", names: ["6", "12", "18", "24"], defaultIndex: 3), .bypass("fm2.bypass")],
@@ -363,7 +363,7 @@ final class FilterRModule: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.filterr", displayName: "FILTER R", subtitle: "Inspired by the classic four-pole synth filters",
-        category: .filter, searchTags: ["filter", "lowpass", "highpass", "synth", "resonance", "juno-style"],
+        category: .filter, searchTags: ["filter", "lowpass", "highpass", "synth", "resonance", "poly-synth"],
         parameters: [.hz("fr.cutoff", "CUTOFF", 20, 20000, 2000), .dial("fr.res", "RESONANCE", 3), .num("fr.env", "ENV AMOUNT", -10, 10, 0),
                      .pct("fr.keytrack", "KEY TRACK", 0), .hz("fr.highpass", "HIGH PASS", 20, 1000, 20), .db("fr.output", "OUTPUT", -60, 6, 0),
                      .steps("fr.slope", label: "12 / 24 dB", names: ["12 dB", "24 dB"], defaultIndex: 1),

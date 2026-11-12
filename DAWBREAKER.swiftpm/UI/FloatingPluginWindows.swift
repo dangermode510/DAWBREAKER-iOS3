@@ -173,7 +173,7 @@ private struct FloatingPluginWindow: View {
                 if session.isTune(instanceID) { TuneLatencyMenu(instanceID: instanceID) }
             }
             if session.auv3Unit(instanceID) != nil && !session.auv3WithoutView.contains(instanceID) {
-                // Logic's View: the plug-in's own Editor or the host's generic Controls.
+                // The View: the plug-in's own Editor or the host's generic Controls.
                 let controls = session.pluginControlsView.contains(instanceID)
                 barKey(icon: controls ? "rectangle.on.rectangle" : "slider.vertical.3", title: controls ? "EDITOR" : "CONTROLS",
                        label: controls ? "Show the plug-in's own view" : "Show every parameter as controls", wide: wide) {

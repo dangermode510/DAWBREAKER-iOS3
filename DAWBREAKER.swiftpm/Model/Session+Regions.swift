@@ -18,7 +18,7 @@ extension Session {
     /// Arrangement snap size in beats (Main is not offered there, so it acts like Line).
     var arrangementSnapBeats: Double { arrangeSnap.beats(beatsPerBar: beatsPerBar, lineBeats: arrangementLineBeats) }
 
-    /// The arrangement's Snap readout: Line / Cell show what the zoom has made them (Logic-style).
+    /// The arrangement's Snap readout: Line / Cell show what the zoom has made them.
     var arrangementSnapReadout: String { arrangeSnap.readout(beatsPerBar: beatsPerBar, lineBeats: arrangementLineBeats) }
 
     /// Snap a beat to the arrangement's snap setting.
@@ -27,7 +27,7 @@ extension Session {
         return max(0, (beat / grid).rounded() * grid)
     }
 
-    // MARK: Creating regions (Logic's empty-area menu)
+    // MARK: Creating regions (empty-area menu)
 
     func addMidiRegion(trackID: UUID, atBeat: Double, bars: Int = 4) {
         guard let t = project.track(trackID), t.kind == .midi else { return }
@@ -390,7 +390,7 @@ extension Session {
     }
 
     /// Paste at `atBeat` (snapped) onto `trackID` (a menu's own track), else the selected track,
-    /// like Logic: copy a clip, pick another track, paste, and the copy lands there. Audio clips
+    ///: copy a clip, pick another track, paste, and the copy lands there. Audio clips
     /// land only on audio tracks and MIDI clips only on MIDI tracks. Several copied clips keep
     /// their spacing in time and across tracks, counted from the target track; one that would
     /// land past the last track or on a track of the other kind is left out.

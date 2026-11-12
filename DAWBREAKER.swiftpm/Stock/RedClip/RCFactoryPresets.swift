@@ -59,7 +59,7 @@ extension Preset {
         Preset(bank: "Guitars", name: "Fuzz Wall", values: [.driveDB: 12, .ceilingDB: -2.0, .outputDB: 1.5, .clipMode: 0, .gold: 90, .goldMode: 1, .alchemy: 50, .boxTone: 2]),
         // Keys & Synths
         Preset(bank: "Keys & Synths", name: "Piano Peak Catch", values: [.driveDB: 2, .ceilingDB: -0.5, .clipMode: 1, .oversampling: 2, .gold: 15, .unity: 1, .alchemy: 25, .boxTone: 1]),
-        Preset(bank: "Keys & Synths", name: "Rhodes Warmth", values: [.driveDB: 4, .ceilingDB: -0.5, .clipMode: 1, .oversampling: 2, .gold: 50, .goldMode: 1, .unity: 1, .alchemy: 45, .boxTone: 2]),
+        Preset(bank: "Keys & Synths", name: "EP Warmth", values: [.driveDB: 4, .ceilingDB: -0.5, .clipMode: 1, .oversampling: 2, .gold: 50, .goldMode: 1, .unity: 1, .alchemy: 45, .boxTone: 2]),
         Preset(bank: "Keys & Synths", name: "Pad Density", values: [.driveDB: 3, .ceilingDB: -1.0, .mix: 70, .outputDB: 0.5, .oversampling: 2, .gold: 55, .goldMode: 1, .alchemy: 35, .boxTone: 1]),
         Preset(bank: "Keys & Synths", name: "Pluck Snap", values: [.driveDB: 6, .ceilingDB: -1.0, .outputDB: 0.5, .clipMode: 0, .oversampling: 2, .gold: 30, .unity: 1, .alchemy: 30]),
         Preset(bank: "Keys & Synths", name: "Supersaw Tame", values: [.driveDB: 5, .ceilingDB: -1.0, .outputDB: 0.5, .oversampling: 2, .gold: 35, .alchemy: 70, .boxTone: 2]),

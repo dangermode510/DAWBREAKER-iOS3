@@ -82,7 +82,7 @@ struct TopBar: View {
             .background(GraphitePanel())
             .tourSpot(.transport)
 
-            // LCD. Logic: while a value changes (pan, volume, a send, any knob) the WHOLE display
+            // LCD. While a value changes (pan, volume, a send, any knob) the WHOLE display
             // shows just that value, centred, then the position, tempo, metre and key come back.
             ControlBarReadout(readout: session.readout) {
             HStack(spacing: 0) {
@@ -97,7 +97,7 @@ struct TopBar: View {
                     .padding(.horizontal, 10)
                 }
                 divider
-                // The song time beside the bars, like Logic's display (00:02, 1:02:15 past an hour).
+                // The song time beside the bars, like the display (00:02, 1:02:15 past an hour).
                 TransportReader(clock.position) { _ in
                 Text(lcdTime).font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
                     .lineLimit(1).fixedSize()
@@ -109,7 +109,7 @@ struct TopBar: View {
                 TempoSlider()
                     .padding(.horizontal, 6)
                 divider
-                // Metre over key, stacked like Logic's, so both stay whole in a narrow column.
+                // Metre over key, stacked, so both stay whole in a narrow column.
                 VStack(spacing: 1) {
                     Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)")
                         .font(.system(size: 14, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
@@ -270,7 +270,7 @@ struct TransportCap: View {
     }
 }
 
-/// The bottom bar's measurements in every theme (Classic, Alternate), as in Logic Pro for
+/// The bottom bar's measurements in every theme (Classic, Alternate) for
 /// iPad: a 57 pt key band with the glyphs centred in it, and under the band the home-indicator
 /// strip, filled with the bar's own surface, so the home indicator never draws over a key.
 enum BottomBar {
@@ -386,7 +386,7 @@ private struct TwoSliderGlyph: View {
 /// so a short drag is fine control and a long one sweeps the range. The engine follows while it
 /// moves; letting go is one undo step. The bar under the number shows where the tempo sits in
 /// 20…400 BPM. A tap without moving (less than `tapSlop` points) opens the Tap to Tempo pop-up
-/// below the display, like Logic Pro for iPad; the display itself keeps its size.
+/// below the display; the display itself keeps its size.
 struct TempoSlider: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
@@ -483,7 +483,7 @@ extension View {
 
 // MARK: - Tap to Tempo pop-up (tap the BPM in the display)
 
-/// Logic Pro for iPad's tempo pop-up: the tempo large, a big Tap to Tempo pad (tap in time;
+/// The tempo pop-up: the tempo large, a big Tap to Tempo pad (tap in time;
 /// the average of the last eight gaps becomes the tempo, a 2 s pause starts a new count),
 /// a 20…400 slider, −1 / −0.1 / +0.1 / +1 nudges, ½× / 2×, and a field to type a tempo. Every change is one
 /// undo step and the engine follows at once. Flat palette surfaces, no glow.
@@ -655,7 +655,7 @@ struct ControlBarReadout<Position: View>: View {
 
     var body: some View {
         // The display keeps its size, so nothing in the bar moves; its contents hide and the
-        // value shows alone in the middle, letter-spaced like Logic's.
+        // value shows alone in the middle, letter-spaced.
         let showing = readout.title != nil && !keepsPosition
         position()
             .opacity(showing ? 0 : 1)

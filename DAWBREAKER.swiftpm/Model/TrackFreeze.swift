@@ -1,10 +1,10 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Track Freeze: the pure rules (Logic's Freeze)
+// MARK: - Track Freeze: the pure rules (Freeze)
 //
 // Freeze renders a track to audio and plays that render instead, so the parts it holds stop
-// using the CPU. Two modes, as in Logic's Track Inspector:
+// using the CPU. Two modes, like the Track Inspector:
 //
 //   Pre Fader     the track after its instrument, MIDI FX, trim, console and every Audio FX,
 //                 before fader, pan and sends. Only the render plays; the plug-ins are unloaded.
@@ -110,7 +110,7 @@ enum FreezePlan {
         var freezable: Bool
     }
 
-    /// Logic's rule: the pressed key decides the direction. A frozen track's key unfreezes every
+    /// The rule: the pressed key decides the direction. A frozen track's key unfreezes every
     /// frozen track in the group; an unfrozen one freezes every unfrozen, freezable one.
     static func targets(pressed: UUID, group: [Candidate]) -> (freeze: [UUID], unfreeze: [UUID]) {
         guard let p = group.first(where: { $0.id == pressed }), p.freezable else { return ([], []) }
@@ -131,8 +131,8 @@ enum FreezeRender {
     }
 }
 
-/// Configure Track Header: Freeze is one of the default keys (every track header shows ❄,
-/// as in Logic). Lists saved before it became a default get it once; switching it off
+/// Configure Track Header: Freeze is one of the default keys (every track header shows ❄).
+/// Lists saved before it became a default get it once; switching it off
 /// afterwards sticks.
 enum FreezeHeaderDefault {
     static let migratedKey = "trackheader.freeze.default"

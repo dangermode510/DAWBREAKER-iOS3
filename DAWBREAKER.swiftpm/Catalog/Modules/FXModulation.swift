@@ -215,7 +215,7 @@ final class Chorus1Module: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.chorus1", displayName: "CHORUS-1", subtitle: "Inspired by the classic 70s chorus ensemble",
-        category: .modulation, searchTags: ["chorus", "vibrato", "bbd", "analog", "ensemble", "ce-1-style", "warm"],
+        category: .modulation, searchTags: ["chorus", "vibrato", "bbd", "analog", "ensemble", "warm"],
         parameters: [.dial("c1.input", "INPUT LEVEL", 5), .dial("c1.intensity", "INTENSITY", 5), .dial("c1.vibrate", "VIB RATE", 4),
                      .dial("c1.vibdepth", "VIB DEPTH", 4), .steps("c1.mode", label: "MODE", names: ["CHORUS", "VIBRATO"], defaultIndex: 0),
                      .steps("c1.level", label: "LEVEL", names: ["LOW", "HIGH"], defaultIndex: 0), .bypass("c1.bypass")],
@@ -277,7 +277,7 @@ final class StringEnsembleModule: FXModule {
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.stringensemble", displayName: "ENSEMBLE", subtitle: "Inspired by the classic string-machine ensemble",
-        category: .modulation, searchTags: ["ensemble", "chorus", "strings", "solina-style", "bbd", "lush", "synth"],
+        category: .modulation, searchTags: ["ensemble", "chorus", "strings", "bbd", "lush", "synth"],
         parameters: [.dial("ens.rate", "RATE", 5), .dial("ens.depth", "DEPTH", 5), .dial("ens.voice", "VOICE", 7),
                      .dial("ens.drive", "DRIVE", 2), .dial("ens.presence", "PRESENCE", 5), .db("ens.output", "OUTPUT", -24, 12, 0),
                      .steps("ens.mode", label: "MODE", names: ["ENSEMBLE", "CHORUS"], defaultIndex: 0), .bypass("ens.bypass")],

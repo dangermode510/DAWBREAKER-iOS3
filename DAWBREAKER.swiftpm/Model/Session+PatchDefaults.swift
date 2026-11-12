@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Session: patches from the Library (Logic's patch menu)
+// MARK: - Session: patches from the Library (patch menu)
 //
 // Hold a patch in Library › Audio Patches (factory or yours) or Patches:
 //   New Track with Patch · Replace Patch · Set as Default for New › Audio Track (Software

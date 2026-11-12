@@ -115,7 +115,7 @@ enum ImmersiveAxis: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// Automation lane names (Logic's: Left/Right, Front/Back, Height, Size, Spread, LFE).
+    /// Automation lane names (Left/Right, Front/Back, Height, Size, Spread, LFE).
     var label: String {
         switch self {
         case .x: return "3D LEFT/RIGHT"

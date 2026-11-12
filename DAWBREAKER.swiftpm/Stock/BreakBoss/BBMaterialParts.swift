@@ -187,7 +187,7 @@ struct MaterialTestView: View {
                 .font(.system(size: 12, design: .monospaced)).foregroundColor(BKMenuPalette.wellText)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10).background(BKMenuWell())
-            Text("Turn the PITCH knob and drum on the pad (it plays pad 1). Tilt the iPad to move the light. Watch the readout while you play: SCREEN should stay at the iPad's rate (60 or 120) with 0 late, here and inside Logic. Your Face 1 is unchanged until you say go.")
+            Text("Turn the PITCH knob and drum on the pad (it plays pad 1). Tilt the iPad to move the light. Watch the readout while you play: SCREEN should stay at the iPad's rate (60 or 120) with 0 late, here and inside a plug-in host. Your Face 1 is unchanged until you say go.")
                 .font(.callout).foregroundColor(palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

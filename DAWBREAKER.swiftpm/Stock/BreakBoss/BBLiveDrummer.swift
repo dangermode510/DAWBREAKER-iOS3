@@ -53,7 +53,7 @@ struct GenreFeel: Equatable {
     /// Dilla time: the kick dragging, the snare rushing, hats floating between them.
     static let dilla = GenreFeel(amount: 0.7, kick: 2, backbeat: -2, ghost: -1, snare: -1.5, hat: 0,
                                  loose: 1.5, breathe: 0.5, hatAnd: 0.84, hatE: 0.7, ghostLevel: 0.3)
-    /// Boom bap: MPC-tight, a hard even backbeat, the hats carrying the dynamics.
+    /// Boom bap: sampler-tight, a hard even backbeat, the hats carrying the dynamics.
     static let boomBap = GenreFeel(amount: 0.35, kick: 0.3, backbeat: 0.6, ghost: 0.2, snare: 0.4, hat: -0.2,
                                    loose: 0.7, breathe: 0.2, hatAnd: 0.82, hatE: 0.68, backbeatLevel: 0.9)
     /// Lo-fi: everything a touch behind, loose.

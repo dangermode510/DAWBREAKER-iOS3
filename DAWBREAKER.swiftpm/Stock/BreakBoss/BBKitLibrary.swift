@@ -62,18 +62,20 @@ enum Pad: Int, CaseIterable {
 /// Which live MIDI note plays each pad, for hardware pad controllers. MIDI files and MIDI
 /// export always use notes 36-47; this only changes what incoming notes trigger.
 enum MIDIPadMap: String, CaseIterable, Codable {
-    case standard, mpcClassic, custom
+    case standard
+    case classicPads = "mpcClassic"   // names-check: saved raw value from older songs
+    case custom
 
-    /// Pads 1-12: C1 up (also an MPC's "Chromatic C1" setting, and an Akai MPK Mini / MPK Mini Plus
+    /// Pads 1-12: C1 up (the usual "Chromatic C1" pad setting, and most small pad controllers
     /// out of the box: bank A pads 1-8 send 36-43, bank B pads 1-4 send 44-47 on channel 10).
     static let standardNotes: [Int] = Array(36...47)
-    /// An MPC's "Classic MPC" map, pads A01-A12. A01 sits bottom-left like pad 1.
-    static let mpcClassicNotes: [Int] = [37, 36, 42, 82, 40, 38, 46, 44, 48, 47, 45, 43]
+    /// The classic 16-pad layout's map, pads A01-A12. A01 sits bottom-left like pad 1.
+    static let classicPadNotes: [Int] = [37, 36, 42, 82, 40, 38, 46, 44, 48, 47, 45, 43]
 
     var title: String {
         switch self {
-        case .standard: return "BreaKing / Akai MPK Mini / MPC Chromatic C1 (36–47)"
-        case .mpcClassic: return "MPC Classic (A01–A12)"
+        case .standard: return "BreaKing / Chromatic C1 (36–47)"
+        case .classicPads: return "Classic Pads (A01–A12)"
         case .custom: return "Custom (MIDI learn)"
         }
     }
@@ -82,7 +84,7 @@ enum MIDIPadMap: String, CaseIterable, Codable {
     static func notes(_ map: MIDIPadMap, custom: [Int]?) -> [Int] {
         switch map {
         case .standard: return standardNotes
-        case .mpcClassic: return mpcClassicNotes
+        case .classicPads: return classicPadNotes
         case .custom: return clean(custom ?? standardNotes)
         }
     }
@@ -235,7 +237,7 @@ enum KitLibrary {
 
     /// The factory kits from FactoryKits.swift's table (a line that doesn't read is skipped, and the self-test counts them).
     static func table(_ text: String) -> [BBKitDefinition] {
-        let voices = ["drumMastery": drumMastery, "modernTrap": modernTrap, "westBounce": westBounce, "baySlap": baySlap,
+        let voices = ["trapPunch": trapPunch, "modernTrap": modernTrap, "westBounce": westBounce, "baySlap": baySlap,
                       "west90s": west90s, "neoSoul": neoSoul, "gospelChops": gospelChops, "funkBreak": funkBreak,
                       "looseBreak": looseBreak, "heavyBreak": heavyBreak]
         return text.split(separator: "\n").compactMap { line -> BBKitDefinition? in
@@ -259,8 +261,8 @@ enum KitLibrary {
     // Note frequencies used for 808 tunings.
     static let E1: Float = 41.20, F1: Float = 43.65, Fs1: Float = 46.25, G1: Float = 49.00, A1: Float = 55.00, D1: Float = 36.71
 
-    static let drumMastery = BBKitDefinition(
-        id: "voice-drum-mastery", name: "DRUM MASTERY", style: .trap, tempo: 140, bassHz: F1,
+    static let trapPunch = BBKitDefinition(
+        id: "voice-trap-punch", name: "TRAP PUNCH", style: .trap, tempo: 140, bassHz: F1,
         pads: [
             DrumRecipe(kind: .kickPunch, tune: 52, decay: 0.32, tone: 0.55, snap: 0.6, drive: 0.15, label: "KICK"),
             DrumRecipe(kind: .snareTrap, tune: 195, decay: 0.26, tone: 0.55, snap: 0.6, label: "SNARE"),

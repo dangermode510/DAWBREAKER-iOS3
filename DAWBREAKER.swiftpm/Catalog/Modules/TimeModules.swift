@@ -49,7 +49,7 @@ final class TapeEchoModule: ModuleBase {
     enum I { static let time = 0, sync = 1, feedback = 2, wow = 3, drive = 4, mix = 5 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.tapeecho", displayName: "TAPE ECHO", subtitle: "Tape delay with wow and drive", category: .delay,
-        searchTags: ["tape", "echo", "delay", "space echo", "wow", "flutter"],
+        searchTags: ["tape", "echo", "delay", "tape echo", "wow", "flutter"],
         parameters: [.ms("tape.time", "TIME", 20, 1500, 420), .steps("tape.sync", label: "SYNC", names: syncNames, defaultIndex: 0),
                      .pct("tape.feedback", "REPEATS", 45, 0, 110), .pct("tape.wow", "WOW", 25), .num("tape.drive", "DRIVE", 0, 10, 3), .pct("tape.mix", "MIX", 35)],
         dryWetIsCorrelated: false, make: { TapeEchoModule(descriptor: TapeEchoModule.descriptor) })

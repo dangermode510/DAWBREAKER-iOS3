@@ -6,12 +6,12 @@ import UIKit.UIGestureRecognizerSubclass
 
 // MARK: - HELP (the ? key on the top bar)
 //
-// For people who have never used MS26 (or an MS-20) before. While ? is lit:
+// For people who have never used MS26 (or a semi-modular synth) before. While ? is lit:
 //   • touch any knob, switch, jack or button: a small bubble next to it says what it does, and
 //     the control still works, so you can turn the knob you are reading about;
 //   • with a trackpad or mouse on the iPad, just point at a control.
 // Each bubble shows for 3.5 seconds (Settings › Help bubbles changes that). Tap ? again to turn
-// HELP off. ? is off every time MS26 opens (the app, or the plug-in in Logic Pro and other hosts).
+// HELP off. ? is off every time MS26 opens (the app, or the plug-in in a host).
 //
 // Speed: HELP only watches where touches land (MS26HelpTouchWatcher); it never takes a touch from
 // a control. Only the bubble redraws when it changes. Nothing touches the engine.

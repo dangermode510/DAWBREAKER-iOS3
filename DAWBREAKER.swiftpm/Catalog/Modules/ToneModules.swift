@@ -12,7 +12,7 @@ final class HeritageModule: ModuleBase {
     enum I { static let lowF = 0, lowBoost = 1, lowCut = 2, highF = 3, highBoost = 4, bandwidth = 5, highCut = 6 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.heritage", displayName: "HERITAGE", subtitle: "Passive program EQ", category: .eq,
-        searchTags: ["pultec", "passive", "program", "vintage", "eq", "low boost"],
+        searchTags: ["passive", "program", "vintage", "eq", "low boost"],
         parameters: [.steps("heritage.lowf", label: "LOW F", names: ["20", "30", "60", "100"], defaultIndex: 2),
                      .num("heritage.lowboost", "LOW BOOST", 0, 10, 0), .num("heritage.lowcut", "LOW ATTEN", 0, 10, 0),
                      .steps("heritage.highf", label: "HIGH F", names: ["3K", "4K", "5K", "8K", "10K", "12K", "16K"], defaultIndex: 3),

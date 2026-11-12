@@ -59,7 +59,7 @@ struct DrumPattern: Decodable, Equatable {
     let style: String
     let name: String
     let bpm: Double
-    /// MPC swing percent (50 = straight).
+    /// Swing percent (50 = straight).
     let swing: Double
     let lanes: [String: String]
     var shift: [String: Double]? = nil
@@ -492,7 +492,7 @@ enum BeatGrid {
 
     // MARK: Patterns
 
-    /// MPC swing percent → this sequencer's swing (fraction of a step the off 16ths play late).
+    /// Swing percent → this sequencer's swing (fraction of a step the off 16ths play late).
     static func swingFraction(mpcPercent p: Double) -> Double {
         min(0.5, max(0, (p - 50) / 50))
     }

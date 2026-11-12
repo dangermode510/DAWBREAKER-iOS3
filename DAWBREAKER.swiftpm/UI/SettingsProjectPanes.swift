@@ -133,7 +133,7 @@ struct ProjectSyncPane: View {
     }
 
     private var general: some View {
-        SettingsSection(footer: "Internal: DAWBREAKER runs its own clock. External MIDI Clock: Start, Stop, Continue, Song Position and the tempo come from a drum machine, sequencer or another app on the MIDI ports turned on in App Settings › MIDI. (Ableton Link needs Ableton's LinkKit library, which is not part of DAWBREAKER.)") {
+        SettingsSection(footer: "Internal: DAWBREAKER runs its own clock. External MIDI Clock: Start, Stop, Continue, Song Position and the tempo come from a drum machine, sequencer or another app on the MIDI ports turned on in App Settings › MIDI.") {
             SettingsRow(title: "Sync Mode", last: true) {
                 SettingsChoice(options: SyncMode.allCases, selected: session.project.settings.syncMode, label: \.rawValue) { m in
                     session.updateSettings { $0.syncMode = m }

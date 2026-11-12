@@ -115,10 +115,10 @@ enum MS26ParamDefaults {
     /// The sound-engine rules every preset is converted to (parameter `soundEngineRevision`).
     ///   0 = up to 0.7.6: ENV 2 moved the filter around its SUSTAIN level, and a cord in
     ///       LP / HP CUTOFF switched the ENV AMT knob off.
-    ///   1 = 0.7.7: ENV AMT opens the filter upward from the CUTOFF knob (like the MS-20), and a
+    ///   1 = 0.7.7: ENV AMT opens the filter upward from the CUTOFF knob (like classic semi-modulars), and a
     ///       cord in LP / HP CUTOFF adds to it. `PanelPresetMigration` converts older presets so
     ///       they sound exactly as they did.
-    ///   2 = 0.7.9: no microphone. FOLLOW and EXT IN listen to the synth itself (like an MS-20
+    ///   2 = 0.7.9: no microphone. FOLLOW and EXT IN listen to the synth itself (like a semi-modular
     ///       with its output patched back into the ESP), and EXT IN in the mixer feeds that sound
     ///       back into the filter. Before, EXT IN did nothing unless the microphone was switched
     ///       on, so older presets get EXT IN at 0 and sound exactly as they did.
@@ -696,7 +696,7 @@ struct MS26Voice {
     private var lfoFadeGain = 1.0
     private var lfoFadeStep = 1.0
     private var randomHeld = 0.0
-    // FOLLOW listens to this voice's own sound, the way an MS-20 player patches the output back
+    // FOLLOW listens to this voice's own sound, the way a semi-modular player patches the output back
     // into the ESP. It listens only while the note is held (`followListen` glides 0...1 over
     // ~5 ms), so nothing the follower drives can keep a note going after the key is let go.
     private var followListen: Float = 0
@@ -1289,7 +1289,7 @@ struct MS26Voice {
         group.inverseDt2[lane] = 1 / dt2
 
         // Filters. ENV AMT always works: ENV 2 opens the filter upward from the CUTOFF knob, like
-        // the MS-20; a cord in HP / LP CUTOFF adds its own movement on top.
+        // a semi-modular; a cord in HP / LP CUTOFF adds its own movement on top.
         let envelopeOctaves = eg2Value * Self.envelopeFilterOctaves
         let hpMod = clamp((legacyModulation(2) + total * hpfMG + cords(.hpf)) * Self.maxFilterModOctaves + envelopeOctaves * hpfEG + cachedKeyTrackOctaves, -12, 12)
         let lpMod = clamp((legacyModulation(3) + total * lpfMG + cords(.lpf)) * Self.maxFilterModOctaves + envelopeOctaves * lpfEG + cachedKeyTrackOctaves + midiAftertouch * 1.25 + sequenceFilterMod * 4.0, -12, 12)

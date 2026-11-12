@@ -52,7 +52,7 @@ SECTION = {"KICK": "KICK", "SNARE": "SNARE", "CLAP": "CLAP", "RIM": "RIM", "SNAP
 # sit in Modern beside the other sampled kits) | name stem | synth voice | groove style | tempo | 808 Hz | mode bank | genre tab | pack | style.
 KITS = """
 bk-atl|BK ATL|modernTrap|trapAtlanta|140|32.7|modern|TRAP|Trap|ATL
-bk-memphis|BK MEMPHIS|drumMastery|trapMemphis|140|32.7|modern|TRAP|Trap|MEMPHIS
+bk-memphis|BK MEMPHIS|trapPunch|trapMemphis|140|32.7|modern|TRAP|Trap|MEMPHIS
 bk-toronto|BK TORONTO|modernTrap|trapToronto|136|32.7|modern|TRAP|Trap|TORONTO
 bk-new-wave|BK NEW WAVE|modernTrap|trapAtlanta|150|32.7|modern|TRAP|Trap|NEW WAVE
 bk-trap-soul|BK TRAP SOUL|westBounce|trapSoul|70|32.7|modern|SOUL & R&B|RnB|TRAP SOUL

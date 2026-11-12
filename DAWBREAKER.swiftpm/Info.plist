@@ -100,8 +100,8 @@
                 <string>com.tabdanger.dawbreaker.chain</string>
             </array>
         </dict>
-        <!-- Audio files: DAWBREAKER shows in other apps' Share / Open In lists (Splice, Files,
-             AudioShare…). An opened sound is copied to Library › Samples › Opened and placed at
+        <!-- Audio files: DAWBREAKER shows in other apps' Share / Open In lists (Files and any
+             app that shares audio). An opened sound is copied to Library › Samples › Opened and placed at
              the playhead (Model/Session+SharedAudio.swift). Alternate: never the default player. -->
         <dict>
             <key>CFBundleTypeName</key>

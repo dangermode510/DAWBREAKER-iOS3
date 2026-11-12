@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Hold a track, drag it to a new place (Logic Pro for iPad)
+// MARK: - Hold a track, drag it to a new place
 //
 // Touch and hold a track header (Tracks area) or a mixer strip's name plate for a moment, then
 // drag: the track lifts and follows the finger, the tracks it passes slide over to make room,

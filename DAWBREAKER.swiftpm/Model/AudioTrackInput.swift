@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Audio tracks like Logic Pro for iPad: the Input, auto-detect, default patches
+// MARK: - Audio tracks: the Input, auto-detect, default patches
 //
 // An audio track holds Audio FX only (no MIDI FX, no instrument: `Track.supportsInstrument`).
 // Its Input (Quick Track's Input card, the mixer strip's Input slot, Track Inspector › Input,
@@ -19,7 +19,7 @@ import Foundation
 // (`PatchDefaults`), Input Monitoring and Input included. The same for Software Instrument tracks.
 
 /// Which side(s) of the device input a track hears and records, or a sidechain keys from
-/// (Logic's Input 1-2 / Input 1 / Input 2). A mono mic arrives on both sides.
+/// (Input 1-2 / Input 1 / Input 2). A mono mic arrives on both sides.
 enum InputChannels: Int, Codable, CaseIterable {
     case stereo = 0, left, right
 

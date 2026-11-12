@@ -159,7 +159,7 @@ final class RCParamStore: ObservableObject {
     var snapshot: [Float] { values }
 
     /// Plug-in: picks up values the host changed on the audio side (automation playback),
-    /// so knobs follow Logic's automation lanes. Called about 10 times a second.
+    /// so knobs follow the automation lanes. Called about 10 times a second.
     func syncFromShared() {
         var v = values
         var changed = false

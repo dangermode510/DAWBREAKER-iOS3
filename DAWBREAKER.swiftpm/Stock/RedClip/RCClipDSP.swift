@@ -281,10 +281,10 @@ private let ellipticSOS: [Biquad] = [
 
 enum Curves {
     /// Knee fraction per clip style: 1 Classic (soft knee), 2 Modern (medium knee). Hard (0) is the
-    /// Fruity Soft Clipper style curve below, marked by a knee of 0.
+    /// The soft-clipper curve below, marked by a knee of 0.
     static func knee(_ mode: Int) -> Float { mode == 1 ? 0.35 : (mode == 2 ? 0.15 : 0) }
 
-    /// Hard, after FL Studio's Fruity Soft Clipper: untouched up to a threshold 3 dB under the
+    /// Hard, a classic soft clipper: untouched up to a threshold 3 dB under the
     /// ceiling, then a parabola that bends into the ceiling and meets it flat (no corner, so
     /// less harsh than a brick wall), landing on it at 2c - t (about 2.2 dB over); anything
     /// hotter is held exactly on the ceiling.

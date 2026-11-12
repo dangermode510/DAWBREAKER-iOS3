@@ -557,7 +557,7 @@ struct SequencerView: View {
             let live = controller.isPlaying || controller.recording
             if live || clock.wasLive { engineTick.now = now }
             clock.wasLive = live
-            // pressing play (here, on Face 1 or in the host) follows the playhead again, like Logic
+            // pressing play (here, on Face 1 or in the host) follows the playhead again
             if controller.isPlaying && !clock.wasPlaying && !follow { follow = true }
             clock.wasPlaying = controller.isPlaying
             if controller.recording { controller.mergeRecorded(snap: snapTicks) }

@@ -74,7 +74,7 @@ check(playedOns(atEnd).filter { $0 == 72 }.count == 1, "after the last MIDI FX: 
 let pastEnd = play(recordStages: 9)
 check(ons(pastEnd) == ons(atEnd), "a record point past the chain's end is the chain's end")
 
-// REMAP (Logic's Modifier)
+// REMAP (Modifier)
 do {
     let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 64)
     let input = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 8)

@@ -40,7 +40,7 @@ extension SelfTest {
         s.undo()
         check(s.sidechainSource(instance: slot.instanceID) == nil && (engine.uiSnapshot?.tracks[1].keyFeeds.compactMap { $0 }.isEmpty ?? false),
               "R PRISM SIDECHAIN SESSION: undo takes the key away")
-        // The device input as the key (Logic's Side Chain › Input): one undo step, never with a channel.
+        // The device input as the key (Side Chain › Input): one undo step, never with a channel.
         s.setSidechainInput(instance: slot.instanceID, .left)
         let inputFeed = engine.uiSnapshot?.tracks[1].keyFeeds.compactMap { $0 }.first
         check(s.sidechainInput(instance: slot.instanceID) == .left && s.sidechainSource(instance: slot.instanceID) == nil

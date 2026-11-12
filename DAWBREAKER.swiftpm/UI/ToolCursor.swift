@@ -46,7 +46,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     }
 
     /// The pointer is over a loop point (a cycle end, a punch locator) or dragging one, or over a
-    /// piano roll note's trim area: it shows the resize pointer (|↔|), as Logic does, whatever the tool.
+    /// piano roll note's trim area: it shows the resize pointer (|↔|), whatever the tool.
     private(set) static var resizePointer = false
     static func setResizePointer(_ on: Bool) {
         guard on != resizePointer else { return }

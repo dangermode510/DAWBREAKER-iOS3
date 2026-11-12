@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Track focus, Select mode, track search, Select Track (Logic Pro for iPad's track selection)
+// MARK: - Track focus, Select mode, track search, Select Track (track selection)
 //
 //   Focus            the selected track the Inspector, the plug-in window and the editors act on
 //                    (`Session.selectedChannelID`). With several tracks selected the FIRST one
@@ -158,7 +158,7 @@ enum TrackSelectToggle {
 }
 
 /// Two fingers up / down over the track headers: every `step` points of travel moves the focus
-/// one track (Logic Pro for iPad). Fingers going up bring the track below, down the one above,
+/// one track. Fingers going up bring the track below, down the one above,
 /// the way the rows would scroll. Whatever is left under a step carries on to the next move, so
 /// a touch never winds up past the first or last track: going back always starts at once.
 struct HeaderFocusScroll: Equatable {
@@ -178,7 +178,7 @@ struct HeaderFocusScroll: Equatable {
     }
 }
 
-/// How the Tracks area fits the height the open windows leave it (Logic Pro for iPad): however
+/// How the Tracks area fits the height the open windows leave it: however
 /// many windows stack up, the focused track stays in view.
 ///
 ///   full      the focused row fits under the function buttons and the ruler as it is.

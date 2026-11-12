@@ -30,7 +30,7 @@ enum AltShell {
     static let sendGreen = Color(red: 0.30, green: 0.86, blue: 0.42)
 
     static let corner: CGFloat = 8
-    /// The lit Count-in (1234) key, Logic's purple.
+    /// The lit Count-in (1234) key, purple.
     static let countInPurple = Color(red: 0.55, green: 0.30, blue: 0.85)
 
     /// "F Minor", "C Major", "D Dorian": the project key the way the mockups read it.
@@ -340,7 +340,7 @@ struct AltTopBar: View {
             ShiftReadout(live: session.copyKey, lit: AltShell.brandOrange, size: 10)
                 .padding(.leading, 6)
             AltRule()
-            // Right of the display, as in Logic: Low Latency Mode, Count-in (1234), Metronome.
+            // Right of the display: Low Latency Mode, Count-in (1234), Metronome.
             HStack(spacing: 6) {
                 lowLatencyKey
                 countInKey
@@ -448,7 +448,7 @@ struct AltTopBar: View {
         .accessibilityValue(session.countInOn ? session.countIn.label : "Off")
     }
 
-    /// Metronome: tap toggles; hold opens Logic's menu: Simple Mode, Click While Recording,
+    /// Metronome: tap toggles; hold opens the menu: Simple Mode, Click While Recording,
     /// …only During Count-in, Click While Playing, Metronome Settings….
     private var metronome: some View {
         let m = session.project.settings.metronome
@@ -555,7 +555,7 @@ struct AltViewBar: View {
     static let height: CGFloat = BottomBar.band
     /// The home-indicator strip under the keys (0 when Play Surfaces sit under the bar).
     var homeInset: CGFloat = 0
-    /// Library · Inspector · Fader keys sit shoulder to shoulder at the left, as in Logic.
+    /// Library · Inspector · Fader keys sit shoulder to shoulder at the left.
     static let pairKeyWidth: CGFloat = 56
     static let pairGap: CGFloat = 2
     /// On the Projects page: the bar in that page's fixed colours (`DeckLook`); a key there
@@ -572,7 +572,7 @@ struct AltViewBar: View {
     var body: some View {
         ZStack {
             HStack(spacing: 8) {
-                // Logic Pro for iPad's order: Library and Inspector first, side by side (they are
+                // The order: Library and Inspector first, side by side (they are
                 // the two pages of one slot), then the channel strip (Fader).
                 HStack(spacing: AltViewBar.pairGap) {
                     key("folder", lit: session.browserVisible, name: "Library", tile: false, width: AltViewBar.pairKeyWidth, spot: .libraryKey) { session.toggleBrowser() }

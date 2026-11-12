@@ -397,7 +397,7 @@ final class MidiTrackPlayer {
         let kind = status & 0xF0
         if kind == 0x90 {
             // Notes played up to one beat early (a hair before the downbeat at the end of the
-            // count-in) are kept and placed on the first beat, like Logic; earlier count-in
+            // count-in) are kept and placed on the first beat; earlier count-in
             // playing is not recorded.
             if host.recording && host.playing && host.punchInBeat.isFinite {
                 // Label Punch: only notes that start between the punch locators are kept.
@@ -578,7 +578,7 @@ final class MidiTrackPlayer {
     /// may start and still be played on the jump point: 50 ms. Covers notes played or quantised a
     /// hair early (just before the cycle start) and the last fraction of a frame lost when the
     /// block's beat is worked out from its frame. A note that started earlier than that is not
-    /// chased, like Logic.
+    /// chased.
     static let earlyNoteSeconds = 0.05
 
     /// Per pitch: notes the pick-up window left on, and the velocity of the last one.
@@ -671,7 +671,7 @@ final class MidiTrackPlayer {
     }
 
     /// Audio thread, on a jump only (start, locate, cycle wrap). Every controller the plan uses is
-    /// sent at the value it has at the playhead (its last move before it), like Logic's chase:
+    /// sent at the value it has at the playhead (its last move before it), like the chase:
     /// start in the middle of a held pedal and the pedal is down. Walks back from the cursor and
     /// stops once every controller has been found.
     @inline(__always) private func chaseControls(_ plan: MidiPlan, _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,

@@ -124,7 +124,7 @@ final class KnockController: ObservableObject {
         }
         RunLoop.main.add(collect, forMode: .common)
         timers.append(collect)
-        // RECORD (MPC style): finger-played pad hits land in the playing pattern, on the
+        // RECORD: finger-played pad hits land in the playing pattern, on the
         // record grid, from the faceplate as well as the drum roll.
         let rec = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self, self.recording else { return }
@@ -231,7 +231,7 @@ final class KnockController: ObservableObject {
         pushMIDIOut()
     }
 
-    // MARK: MIDI pad map (hardware controllers such as an MPC)
+    // MARK: MIDI pad map (hardware pad controllers)
 
     var midiMap: MIDIPadMap { state.midiMap ?? .standard }
     var midiPadNotes: [Int] { MIDIPadMap.notes(midiMap, custom: state.midiCustomNotes) }
@@ -420,9 +420,9 @@ final class KnockController: ObservableObject {
     static let oneTrackMIDIOutChannels = Array(repeating: 0, count: Pad.count)
     /// On by default in the plug-in, so a DAW's armed MIDI track records the pads and pattern.
     /// The app never sends MIDI out (Tyrone, Nov 1): its notes stay inside BreaKing and never play
-    /// other apps. MIDI out only goes through the plug-in's output, to the host (Logic) that loaded it.
+    /// other apps. MIDI out only goes through the plug-in's output, to the host that loaded it.
     var midiOutOn: Bool { isPlugin && (state.midiOut ?? true) }
-    /// The plug-in starts on ONE TRACK (Tyrone, Oct 26: record everything onto the one Logic track);
+    /// The plug-in starts on ONE TRACK (record everything onto one host track);
     /// the app keeps multi-out on its MIDI port.
     private var midiOutDefaultChannels: [Int] { isPlugin ? KnockController.oneTrackMIDIOutChannels : KnockController.defaultMIDIOutChannels }
     var midiOutChannels: [Int] { (state.midiOutChannels ?? midiOutDefaultChannels).count == Pad.count ? state.midiOutChannels ?? midiOutDefaultChannels : midiOutDefaultChannels }
@@ -497,7 +497,7 @@ final class KnockController: ObservableObject {
         engine.send(KEvent(kind: .metronome, a: on ? 1 : 0))
     }
 
-    /// Record quantize (ticks; 0 = as played). 1/16 by default, like an MPC's TC 16.
+    /// Record quantize (ticks; 0 = as played). 1/16 by default.
     var recordSnap: Int32 = PatternData.stepTicks
     /// RECORD keeps your timing: hits land on the grid with how early or late you played them as NOTE OFFSET.
     @Published private(set) var recordKeepsFeel: Bool = UserDefaults.standard.bool(forKey: "breakboss.recordKeepsFeel")

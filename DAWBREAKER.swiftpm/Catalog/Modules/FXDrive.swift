@@ -330,7 +330,7 @@ final class DistortionModule: FXModule {
     override var latencySamples: Int { Oversampler2x.latency }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.distortion", displayName: "DISTORTION", subtitle: "Solid-state hard-clipping pedal",
-        category: .distortion, searchTags: ["distortion", "pedal", "rat-style", "fuzz", "hard clip", "guitar"],
+        category: .distortion, searchTags: ["distortion", "pedal", "fuzz", "hard clip", "guitar"],
         parameters: [.dial("dist.drive", "DRIVE", 6), .dial("dist.tone", "TONE", 5), .hz("dist.lowcut", "LOW CUT", 20, 500, 60),
                      .hz("dist.highcut", "HIGH CUT", 2000, 20000, 12000), .num("dist.bias", "BIAS", -1, 1, 0), .db("dist.output", "OUTPUT", -30, 6, -12),
                      .steps("dist.mode", label: "CLIP", names: ["SOFT", "HARD"], defaultIndex: 1), .toggle("dist.in", label: "EFFECT IN", defaultOn: true),
@@ -479,7 +479,7 @@ final class OverscreamModule: FXModule {
     override var latencySamples: Int { Oversampler2x.latency }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.overscream", displayName: "OVERSCREAM", subtitle: "Inspired by the classic green overdrive pedal",
-        category: .distortion, searchTags: ["overdrive", "pedal", "screamer", "ts9-style", "mid hump", "guitar", "boost"],
+        category: .distortion, searchTags: ["overdrive", "pedal", "mid hump", "guitar", "boost"],
         parameters: [.dial("os.drive", "DRIVE", 5), .dial("os.tone", "TONE", 5), .dial("os.level", "LEVEL", 5),
                      .toggle("os.in", label: "EFFECT IN", defaultOn: true)],
         dryWetIsCorrelated: true, make: { OverscreamModule(descriptor: OverscreamModule.descriptor) })

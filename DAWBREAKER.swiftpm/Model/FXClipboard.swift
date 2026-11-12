@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Copy / Paste a plug-in or a send (Logic for iPad's Quick Track Copy · Paste)
+// MARK: - Copy / Paste a plug-in or a send (Quick Track Copy · Paste)
 //
 // Copy takes the whole slot: the plug-in, every parameter, bypass, Dry/Wet, A/B and, for an
 // AUv3 or a stock plug-in, its full saved state read from the running unit at that moment.

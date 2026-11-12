@@ -317,7 +317,7 @@ extension SequencerView {
         gridMenuOpener.show(at: p, title: l.channel.name, width: 240, items: items)
     }
 
-    /// The playhead: a line moved every display frame from the engine's own clock (like Logic's),
+    /// The playhead: a line moved every display frame from the engine's own clock,
     /// so it glides with the music and the grid never redraws for it. When it runs off the window
     /// while following, the window catches up with it at once.
     func playhead(width w: CGFloat) -> some View {

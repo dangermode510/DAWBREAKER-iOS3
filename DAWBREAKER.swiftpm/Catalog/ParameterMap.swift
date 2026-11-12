@@ -134,7 +134,7 @@ struct ParameterSpec: Hashable {
         case .milliseconds:
             return ParameterDisplay.ms(v)
         case .pan:
-            return PanReadout.text(v)          // Logic's scale: L64 … C … R63
+            return PanReadout.text(v)          // the scale: L64 … C … R63
         case .toggle, .steps:
             let index = Int(v.rounded())
             return stepNames.indices.contains(index) ? stepNames[index] : "\(index)"

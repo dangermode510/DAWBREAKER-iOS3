@@ -108,7 +108,7 @@ struct FaceNeedle {
         case channel(right: Bool, minDB: Double, maxDB: Double)
         /// Gain reduction on a printed 20 · 10 · 7 · 5 · 3 · 1 · 0 scale (low = 0 dB end).
         case gainReductionVU
-        /// Gain reduction on an ordinary VU scale whose top mark is `top` dB, as an LA-2A shows it
+        /// Gain reduction on an ordinary VU scale whose top mark is `top` dB, as an optical leveller shows it
         /// with METER at GR: 0 VU with no reduction, falling 1 dB on the scale per dB of reduction.
         case gainReductionOnVU(top: Double)
         /// The module's readout, linear from `lo` (low end) to `hi` (an LFO's phase, an envelope).

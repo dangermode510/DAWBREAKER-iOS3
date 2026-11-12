@@ -44,7 +44,6 @@ final class MIDIManager: ObservableObject {
     @Published private(set) var sourceNames: [String] = []
     @Published private(set) var statusText = "Looking for MIDI…"
     @Published private(set) var lastEventText = ""
-    @Published private(set) var legacyPatchControllerDetected = false
 
     @Published private(set) var learningRoute: PatchRoute?
     @Published private(set) var learningAction: PatchLearnAction?
@@ -65,7 +64,7 @@ final class MIDIManager: ObservableObject {
     private var lastLearningTime = Date.distantPast
     private let mappingStorageKey = "MS26.PatchMIDIMappings.v1"
 
-    /// `listensToHardware: false` in the plug-in: the host (Logic, Cubasis...) sends MIDI with
+    /// `listensToHardware: false` in the plug-in: the host sends MIDI with
     /// its track, so MS26 must not also read the keyboards itself (every note would play twice).
     init(engine: AudioEngineHost, listensToHardware: Bool = true) {
         self.engine = engine
@@ -188,18 +187,10 @@ final class MIDIManager: ObservableObject {
         // A keyboard unplugged while keys were down never sends their note-offs.
         if !disappeared.isEmpty { engine?.releaseHeldNotes() }
 
-        let detected = names.contains { name in
-            let lower = name.lowercased()
-            return lower.contains("ms-20") || lower.contains("ms20") || lower.contains("korg ms")
-        }
-
         DispatchQueue.main.async { [weak self] in
             self?.sourceNames = names
-            self?.legacyPatchControllerDetected = detected
             if names.isEmpty {
                 self?.statusText = "No external MIDI detected"
-            } else if detected {
-                self?.statusText = "Legacy patch controller detected · MIDI learn available"
             } else if names.count == 1 {
                 self?.statusText = "MIDI: \(names[0])"
             } else {

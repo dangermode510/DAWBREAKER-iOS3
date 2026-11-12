@@ -3,8 +3,8 @@
  "kits": [
   "bk-atl-a|BK ATL A|modernTrap|trapAtlanta|140|2001|32.7|modern|TRAP|BK ATL",
   "bk-atl-b|BK ATL B|modernTrap|trapAtlanta|140|2002|32.7|modern|TRAP|BK ATL",
-  "bk-memphis-a|BK MEMPHIS A|drumMastery|trapMemphis|140|2003|32.7|modern|TRAP|BK MEMPHIS",
-  "bk-memphis-b|BK MEMPHIS B|drumMastery|trapMemphis|140|2004|32.7|modern|TRAP|BK MEMPHIS",
+  "bk-memphis-a|BK MEMPHIS A|trapPunch|trapMemphis|140|2003|32.7|modern|TRAP|BK MEMPHIS",
+  "bk-memphis-b|BK MEMPHIS B|trapPunch|trapMemphis|140|2004|32.7|modern|TRAP|BK MEMPHIS",
   "bk-toronto-a|BK TORONTO A|modernTrap|trapToronto|136|2005|32.7|modern|TRAP|BK TORONTO",
   "bk-toronto-b|BK TORONTO B|modernTrap|trapToronto|136|2006|32.7|modern|TRAP|BK TORONTO",
   "bk-new-wave-a|BK NEW WAVE A|modernTrap|trapAtlanta|150|2007|32.7|modern|TRAP|BK NEW WAVE",

@@ -25,7 +25,7 @@ mic / interface -> record ring (raw, before the gate), timed at song position mi
 Low Latency Mode bypasses plug-ins over the limit on the monitored path (the track, the auxes
 and stacks it feeds, the master) while monitoring is heard. Model/InputMonitoring.swift.
 
-## Per track (the channel strip, Logic's order; 2026-11-06)
+## Per track (the channel strip; 2026-11-06)
 
 ```
 source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number, then Efx Rack 1..8)
@@ -53,13 +53,13 @@ source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number, then Efx Ra
   channel's solo.
 - Empty slots pass through. Bypassed slots pass the dry signal delayed by the module's
   reported latency, so bypass never shifts time.
-- Pan (Balance, the default) is Logic's stereo balancer: both sides at 0 dB in the centre;
+- Pan (Balance, the default) is the stereo balancer: both sides at 0 dB in the centre;
   turning toward a side keeps that side at 0 dB and fades the other. It never boosts.
   Stereo Pan (Pan Options) places the left input at pan − spread and the right at
   pan + spread, each constant-power, summed.
 - Mute and solo are a smoothed gain (10 ms), never a hard cut.
 
-## Solo (Logic's)
+## Solo
 
 While any channel is soloed, a channel sounds only when it is on a soloed path:
 - the soloed channel itself (a soloed stack main solos everything inside it),

@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Self-test: audio tracks like Logic's (Model/AudioTrackInput.swift), R AUDIO TRACK
+// MARK: - Self-test: audio tracks (Model/AudioTrackInput.swift), R AUDIO TRACK
 //
 // Pure (no Session, no engine): the Input's sides, what a device offers, Autoselect's pick when
 // devices come and go, and the default-patch references. Also run on Linux by
@@ -15,7 +15,7 @@ enum AudioTrackSelfTest {
         check(InputChannels.sides(1, left: "L", right: "R") == ("L", "L"), "R AUDIO TRACK: Input 1 is heard in both sides")
         check(InputChannels.sides(2, left: "L", right: "R") == ("R", "R"), "R AUDIO TRACK: Input 2 is heard in both sides")
         check(InputChannels.sides(-1, left: "L", right: "R") == ("L", "R"), "R AUDIO TRACK: a channel's sidechain key (−1) keeps both sides")
-        check(InputChannels.allCases.map(\.title) == ["Input 1-2", "Input 1", "Input 2"], "R AUDIO TRACK: the Input choices read like Logic's")
+        check(InputChannels.allCases.map(\.title) == ["Input 1-2", "Input 1", "Input 2"], "R AUDIO TRACK: the Input choices must read Input 1-2 / Input 1 / Input 2")
         check(InputChannels.offered(deviceChannels: 1) == [.left] && InputChannels.offered(deviceChannels: 2) == InputChannels.allCases
               && InputChannels.offered(deviceChannels: 0) == InputChannels.allCases,
               "R AUDIO TRACK: a mono mic offers Input 1 only; a stereo device (or one not known yet) all three")

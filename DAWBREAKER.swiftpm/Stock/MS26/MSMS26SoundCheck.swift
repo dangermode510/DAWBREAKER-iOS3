@@ -604,7 +604,7 @@ enum MS26SoundCheck {
         }
         report.append("TRIANGLE: \(leanedTriangles) factory triangles leaned by PW or moved by PWM, all heard (quietest \(String(format: "%.1f", quietest)) dB against PW 50%)")
 
-        // 10. The plug-in engine (what Logic, Cubasis and AUM run), driven the way a host drives
+        // 10. The plug-in engine (what a plug-in host runs), driven the way a host drives
         //     it: notes land on their exact sample, automation reaches the sound, a note let go
         //     stops, HOST SYNC steps with the DAW's clock and stops with it, and a saved project
         //     comes back exactly. Then the installed AUv3 itself, if the simulator lists it.

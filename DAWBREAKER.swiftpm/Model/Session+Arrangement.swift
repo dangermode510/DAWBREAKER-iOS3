@@ -11,7 +11,7 @@ extension Session {
     // MARK: Region menu: Bounce in Place, Join
 
     /// Bounce in Place: the region through the track's plug-ins to audio, on a new audio track
-    /// right under it; the original region is muted (Logic's default).
+    /// right under it; the original region is muted.
     func bounceInPlace(_ regionID: UUID, trackID: UUID) {
         guard let t = project.track(trackID), let r = t.region(regionID), t.kind != .bus else { return }
         guard t.frozenClipID == nil else { flash("UNFREEZE \(t.name) FIRST"); return }

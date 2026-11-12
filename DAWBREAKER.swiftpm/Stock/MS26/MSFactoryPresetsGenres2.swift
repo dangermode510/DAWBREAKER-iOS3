@@ -196,7 +196,7 @@ extension MS26FactoryBank {
     static func rnbKeys2() -> [MS26FactorySound] {
         let b = rnbKeysBase
         var list: [MS26FactorySound] = []
-        list.append(make(b, "Neo Rhodes", .velocityFM, depth: 0.4) {
+        list.append(make(b, "Neo EP", .velocityFM, depth: 0.4) {
             $0.waveB = tri; $0.cutoff = 2400
         })
         list.append(make(b, "Satin Tines", .bellStack, depth: 0.3) {
@@ -271,7 +271,7 @@ extension MS26FactoryBank {
         list.append(make(b, "Pocket Velocity", .velocityWeb, depth: 0.5) {
             $0.cutoff = 480
         })
-        list.append(make(b, "Neo Moog Glide", .stackedSweep, depth: 0.5) {
+        list.append(make(b, "Neo Ladder Glide", .stackedSweep, depth: 0.5) {
             $0.glide = 0.1; $0.resonance = 0.3
         })
         list.append(make(b, "Pressure Low", .pressureWah, depth: 0.5) {

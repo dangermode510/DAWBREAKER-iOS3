@@ -10,7 +10,7 @@ import Foundation
 // in the same window rule as notes, and where a region's window ends with the pedal still down
 // or the bend off centre it puts them back (pedal up, bend centred) so nothing hangs past the
 // clip. On a locate / cycle wrap the player sends each controller's value at the new position
-// (chase), like Logic. The region menu's Delete Controller Data clears them.
+// (chase). The region menu's Delete Controller Data clears them.
 //
 // Pure (no UIKit): checked by Tests/MIDIKeyboardSelfTest.swift and tools/midikeys/check.sh.
 
@@ -28,7 +28,7 @@ struct MidiControl: Codable, Equatable, Hashable {
     static let bendCentre = 8192
 
     /// The value a controller rests at (what a window end puts back): pedal up, bend centred.
-    /// nil = left where it is (mod wheel, volume, …), like Logic.
+    /// nil = left where it is (mod wheel, volume, …).
     static func resetValue(_ controller: Int) -> Int? {
         switch controller {
         case sustain: return 0

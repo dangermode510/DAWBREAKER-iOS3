@@ -17,7 +17,7 @@ final class TuneModule: ModuleBase, SongKeyFollower {
     static let latencyNames = ["AUTO", "LOW", "STUDIO"]
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.tune", displayName: "TUNE", subtitle: "Vocal pitch correction", category: .pitch,
-        searchTags: ["autotune", "pitch correction", "tune", "vocal", "vocoder effect", "hard tune"],
+        searchTags: ["pitch correction", "tune", "vocal", "vocoder effect", "hard tune"],
         parameters: [.steps("tune.root", label: "KEY", names: MusicalKey.noteNames, defaultIndex: 0),
                      .steps("tune.scale", label: "SCALE", names: MusicScale.all.map { $0.name }, defaultIndex: 0),
                      .ms("tune.speed", "SPEED", 0, 400, 20, log: false), .pct("tune.amount", "AMOUNT", 100),

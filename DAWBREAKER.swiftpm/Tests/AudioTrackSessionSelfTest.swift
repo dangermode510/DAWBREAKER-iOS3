@@ -52,7 +52,7 @@ import Foundation
               "R AUDIO TRACK: audio track headers resize with every other track header, one shared height (got \(heights.sorted()))")
         s.scaleLaneHeights(by: 2)
 
-        // The I key (Input Monitoring) on every audio track's header, before R, like Logic's.
+        // The I key (Input Monitoring) on every audio track's header, before R.
         check(Session.defaultHeaderButtons.contains(.input), "R AUDIO TRACK: track headers show the I key by default")
         let oldList = [Session.HeaderButton.mute.rawValue, Session.HeaderButton.record.rawValue]
         check(FreezeHeaderDefault.migrate(saved: oldList, migrated: false, freeze: Session.HeaderButton.input.rawValue).names?.contains(Session.HeaderButton.input.rawValue) == true

@@ -20,28 +20,28 @@ enum MIDIKeyboardSelfTest {
 
     private static func routing(_ check: (Bool, String) -> Void) {
         var ids = MIDIPortIDs()
-        let keyA = ids.id(for: "KeyStep 37"), pads = ids.id(for: "Launchpad"), again = ids.id(for: "KeyStep 37")
+        let keyA = ids.id(for: "Keys 37"), pads = ids.id(for: "Pad Grid"), again = ids.id(for: "Keys 37")
         check(keyA == 1 && pads == 2 && again == 1, "R MIDI KEYBOARDS: each device keeps one port number (got \(keyA), \(pads), \(again))")
         check(keyA != MIDIPortIDs.onScreen, "R MIDI KEYBOARDS: no device shares the iPad's own port")
 
         let all = MIDIInputFilter.all
         check(all.accepts(port: keyA, status: 0x90) && all.accepts(port: pads, status: 0x9F), "R MIDI KEYBOARDS: All takes every device and channel")
-        let onlyKeys = MIDIInputRouting.filter(device: "KeyStep 37", channel: nil, portID: { ids.id(for: $0) })
+        let onlyKeys = MIDIInputRouting.filter(device: "Keys 37", channel: nil, portID: { ids.id(for: $0) })
         check(onlyKeys.accepts(port: keyA, status: 0x90) && !onlyKeys.accepts(port: pads, status: 0x90),
               "R MIDI KEYBOARDS: a track set to one device ignores the others")
         check(onlyKeys.accepts(port: MIDIPortIDs.onScreen, status: 0x90), "R MIDI KEYBOARDS: the typing keyboard and Play Surface always play")
         let ch10 = MIDIInputRouting.filter(device: nil, channel: 10, portID: { ids.id(for: $0) })
         check(ch10.accepts(port: pads, status: 0x99) && !ch10.accepts(port: pads, status: 0x90) && !ch10.accepts(port: keyA, status: 0xB0),
               "R MIDI KEYBOARDS: MIDI In Channel 10 takes channel 10 only")
-        let both = MIDIInputRouting.filter(device: "Launchpad", channel: 2, portID: { ids.id(for: $0) })
+        let both = MIDIInputRouting.filter(device: "Pad Grid", channel: 2, portID: { ids.id(for: $0) })
         check(both.accepts(port: pads, status: 0xE1) && !both.accepts(port: pads, status: 0xE0) && !both.accepts(port: keyA, status: 0xE1),
               "R MIDI KEYBOARDS: device and channel together")
         let later = MIDIInputRouting.filter(device: "Not Plugged In Yet", channel: nil, portID: { ids.id(for: $0) })
         check(later.port == ids.id(for: "Not Plugged In Yet") && later.port != 0,
               "R MIDI KEYBOARDS: a device not plugged in yet has its number ready, so it plays the moment it connects")
 
-        let choices = MIDIInputRouting.deviceChoices(connected: ["KeyStep 37", "Network Session 1"], current: "Old Keyboard")
-        check(choices.map(\.label) == ["KeyStep 37", "Network Session 1", "Old Keyboard (not connected)"],
+        let choices = MIDIInputRouting.deviceChoices(connected: ["Keys 37", "Network Session 1"], current: "Old Keyboard")
+        check(choices.map(\.label) == ["Keys 37", "Network Session 1", "Old Keyboard (not connected)"],
               "R MIDI KEYBOARDS: the menu lists connected devices and keeps the track's own (got \(choices.map(\.label)))")
         check(MIDIInputRouting.deviceChoices(connected: ["A", "A"], current: "A").count == 1, "R MIDI KEYBOARDS: no repeats in the menu")
 

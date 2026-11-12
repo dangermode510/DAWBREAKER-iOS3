@@ -211,7 +211,7 @@ struct RackDrawerView: View {
         return min(bay.height, bay.width * panel.height / panel.width)
     }
 
-    /// Hold a unit's bar, then drag it sideways (Logic's hold-to-reorder, as tracks do): it
+    /// Hold a unit's bar, then drag it sideways (hold-to-reorder, as tracks do): it
     /// lifts and follows the finger, the units it passes slide over to make room, and letting
     /// go puts it there. Near the left / right edge the rack scrolls by itself.
     @StateObject private var unitReorder = TrackReorderBox()
@@ -314,7 +314,7 @@ extension View {
     }
 }
 
-/// Drag a plug-in to a new place in its chain, Logic's way: hold still a moment (`hold`, touch
+/// Drag a plug-in to a new place in its chain: hold still a moment (`hold`, touch
 /// or trackpad click-and-hold, iPad's stand-in for Force Click), then drag. Used by the FX rack's
 /// unit bar and a Quick Track card's header. Once the hold lands the row's scroll stops taking
 /// the finger (TrackReorderHold), so a sideways drag moves the plug-in, never the row.
@@ -323,7 +323,7 @@ struct ChainUnitGrip: ViewModifier {
     /// Seconds the finger must rest before the drag may start (0 = at once).
     var hold: Double = 0.3
     /// The unit lifts as soon as the hold lands (the rack). Off (Quick Track): it lifts once it
-    /// moves, so a hold kept still still opens the card's menu, as in Logic.
+    /// moves, so a hold kept still still opens the card's menu.
     var liftsOnHold = true
     let plan: () -> TrackReorderPlan?
     /// Added to the finger's travel: how far the dragged unit's middle moves away from the

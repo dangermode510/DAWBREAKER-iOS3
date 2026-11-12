@@ -106,7 +106,7 @@ enum BeatGridSelfTest {
         check(bass.count == 2 && bass[0].pitch == 48 && abs(bass[0].lengthBeats - 3 * step) < 1e-9 && bass[1].pitch == 53,
               "R SEQ GRID: the 808 part's numbers are pitches and \"-\" holds the note")
         check(BeatGrid.swingFraction(mpcPercent: 50) == 0 && abs(BeatGrid.swingFraction(mpcPercent: 66) - 0.32) < 1e-9,
-              "R SEQ GRID: a pattern's MPC swing becomes SWING")
+              "R SEQ GRID: a pattern's swing percent becomes SWING")
 
         // No clips until PIANO ROLL: the open window plays the pattern on a loop; PIANO ROLL makes clips.
         var settings = BeatSequencer(steps: 32)

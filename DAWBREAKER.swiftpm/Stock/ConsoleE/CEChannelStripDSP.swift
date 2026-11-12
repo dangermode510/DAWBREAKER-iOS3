@@ -3,7 +3,7 @@
 import Foundation
 
 /// A portable, stereo-linked E-series-inspired channel strip. This is a documented
-/// digital approximation, not a measured model of an SSL or Waves circuit.
+/// digital approximation, not a measured model of any hardware circuit.
 ///
 /// The audio/render thread owns this object, including setParameter and meters.
 /// UI/host threads must deliver changes through their own queue. Processing uses

@@ -5,7 +5,7 @@ import CoreGraphics
 import Foundation
 import UIKit
 
-// MARK: - Session: live notes, recording (Logic-style takes) and the MIDI input target
+// MARK: - Session: live notes, recording (standard takes) and the MIDI input target
 
 extension Session {
     // MARK: Live notes
@@ -80,7 +80,7 @@ extension Session {
         refreshControlLives(nil)
     }
 
-    // MARK: Record (Logic-style: the Record button starts a take)
+    // MARK: Record (the Record button starts a take)
 
     /// Any track armed (MIDI via R, or an audio track).
     var isArmed: Bool { recordArmed || project.tracks.contains { $0.recordArmed } }
@@ -310,7 +310,7 @@ extension Session {
         let startBeat = Double(w.startFrame) / w.sampleRate * project.tempo / 60
         let length = clip.lengthBeats(tempo: project.tempo)
         // Cycle takes (with or without Label Punch): each pass after the first is packed with the
-        // first pass's region into a take folder (newest take plays), like Logic's cycle takes.
+        // first pass's region into a take folder (newest take plays), like the cycle takes.
         // A plain take with Cycle off is one pass, so it never packs.
         let punching = project.transport.punchEnabled || takeCycles
         var folded = 0

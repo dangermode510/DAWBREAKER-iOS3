@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Track playback parameters (Logic's Track Inspector, 2026-11-10)
+// MARK: - Track playback parameters (Track Inspector, 2026-11-10)
 //
 // A MIDI track's Transpose, Velocity (offset), Key Limit, Velocity Limit and Delay change how
 // its notes play, never the notes themselves: the regions keep what was recorded and drawn.

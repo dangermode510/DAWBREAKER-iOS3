@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Track routing (Logic Pro for iPad's channel strip Options menu)
+// MARK: - Track routing (channel strip Options menu)
 //
 // The sliders button at the top of the Fader window opens the selected track's routing
 // (UI/TrackRoutingMenu.swift). Everything it sets lives on the track and goes through the
@@ -12,7 +12,7 @@ import Foundation
 //                 .stereo     the Stereo Output, chosen by hand (a summing subtrack leaves the sum)
 //                 .bus(id)    a bus: an aux return (`Project.buses`) or a Summing Stack main
 //                 .none       Remove Output Assignment: the channel plays nowhere (its sends
-//                             still feed their auxes, as in Logic)
+//                             still feed their auxes)
 //   Bus n       Bus 1 … are the aux returns in order (the same numbers the Sends menu shows),
 //               then the Summing Stack mains in track order. A free bus number makes a new aux.
 //   Pan Options Balance (the original pan law) or Stereo Pan (position + spread of a stereo
@@ -197,7 +197,7 @@ extension Project {
         return b == channelID || reaches(from: b, to: channelID)
     }
 
-    /// Logic's solo: the channels that keep sounding while something is soloed. Every soloed
+    /// The solo: the channels that keep sounding while something is soloed. Every soloed
     /// channel (a soloed stack main solos what is inside it, `stackMuteSolo`), everything it plays
     /// into through its output and sends (its stack mains, the auxes it feeds, on to the master),
     /// and everything routed into it through an output (soloing an aux or a Summing Stack brings

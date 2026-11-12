@@ -160,7 +160,7 @@ extension Session {
             }
         }
         // A built-in plug-in whose face lives in its own window (PRISM EQ) opens straight away,
-        // as a newly inserted plug-in does in Logic; Console E and Red Clip show in the bay.
+        // as a newly inserted plug-in should; Console E and Red Clip show in the bay.
         if error == nil, let added, Session.opensWindowOnLoad(source) { openPluginWindow(added) }
         return error
     }

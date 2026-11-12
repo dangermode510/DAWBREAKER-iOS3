@@ -57,9 +57,6 @@ final class SampleFolders: ObservableObject {
         folders = SampleFolders.bookmarkedFolders()
     }
 
-    /// Any added folder is Splice's (or inside it): new Splice downloads are looked for when the app comes back.
-    var hasSplice: Bool { folders.contains { SpliceSounds.isSplice($0.url) } }
-
     /// Posted (main thread) when a folder is added or removed: the Library search walks them again.
     static let changed = Notification.Name("DAWBREAKER.SampleFoldersChanged")
 
@@ -69,7 +66,7 @@ final class SampleFolders: ObservableObject {
         return list.compactMap { data in
             var stale = false
             guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
-            return Folder(id: data.base64EncodedString(), name: SpliceSounds.displayName(url), url: url, scope: data)
+            return Folder(id: data.base64EncodedString(), name: url.lastPathComponent, url: url, scope: data)
         }
     }
 
@@ -101,7 +98,7 @@ final class SampleFolders: ObservableObject {
             let items = (try? FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
             return items.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
                 .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
-                .map { Folder(id: folder.id + "/" + $0.lastPathComponent, name: SpliceSounds.displayName($0), url: $0, scope: folder.scope) }
+                .map { Folder(id: folder.id + "/" + $0.lastPathComponent, name: $0.lastPathComponent, url: $0, scope: folder.scope) }
         }
     }
 }
@@ -120,8 +117,8 @@ struct SampleFoldersView: View {
     /// SELECT is on: taps pick sounds (several drag together).
     @State private var picking = false
     @State private var picked: [URL] = []
-    /// Bumped when the app comes back to the front (sounds may have been saved from Splice or
-    /// Files meanwhile): the open folder lists again.
+    /// Bumped when the app comes back to the front (sounds may have been saved from
+    /// another app meanwhile): the open folder lists again.
     @State private var relist = 0
 
     var body: some View {
@@ -181,7 +178,7 @@ struct SampleFoldersView: View {
                             Text("Add a folder from Files — iCloud Drive, On My iPad, a USB drive.").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary)
                             Text("Tap a sound to preview it. Drag a sound, or a whole folder, onto a track, the space under the tracks, or an editor to add it.")
                                 .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                            Text("Splice: the Splice app saves to On My iPad › Splice › Samples. Add that folder and its sounds show their tempo and key.")
+                            Text("Sounds whose names carry a tempo and key (\"Keys_Loop_90_Am\") show them.")
                                 .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                         }.padding(14)
                     } else {
@@ -214,8 +211,8 @@ struct SampleFoldersView: View {
         .onDisappear { preview.unload() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             relist &+= 1
-            // The Library search walks the folders again only when Splice's is one of them.
-            if store.hasSplice { NotificationCenter.default.post(name: SampleFolders.changed, object: nil) }
+            // The Library search walks the added folders again (in the background) for new downloads.
+            if !store.folders.isEmpty { NotificationCenter.default.post(name: SampleFolders.changed, object: nil) }
         }
         // Picks belong to one folder.
         .onChange(of: open?.id) { _ in picking = false; picked = [] }
@@ -246,8 +243,8 @@ struct SampleFoldersView: View {
     private func fileRow(_ url: URL, in folder: SampleFolders.Folder, files: [URL]) -> some View {
         let selected = preview.fileURL == url
         let isPicked = picked.contains(url)
-        // Splice names carry tempo and key ("88 BPM · C# MIN"), Model/SpliceSounds.swift.
-        let tag = SpliceSounds.readsName(url) ? SpliceSounds.info(name: url.lastPathComponent).tag : ""
+        // Names that carry tempo and key ("88 BPM · C# MIN"), Model/SoundNameTags.swift.
+        let tag = SoundNameTags.readsName(url) ? SoundNameTags.info(name: url.lastPathComponent).tag : ""
         return Button {
             if picking {
                 if let i = picked.firstIndex(of: url) { picked.remove(at: i) } else { picked.append(url) }
@@ -285,7 +282,7 @@ struct SampleFoldersView: View {
 // MARK: - Preview player
 
 /// The Library's preview: one sound at a time, outside the project and the mixer (like
-/// Logic's browser preview). It keeps the sound's folder open while the sound is selected.
+/// The browser preview). It keeps the sound's folder open while the sound is selected.
 ///
 /// Opening the sound never happens on the main thread (build 30 was killed by the watchdog
 /// when a tap opened an iCloud sound that wasn't on the iPad yet): `select` returns at once,

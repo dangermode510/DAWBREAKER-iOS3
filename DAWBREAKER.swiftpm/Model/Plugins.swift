@@ -133,7 +133,7 @@ struct MidiRack: Codable, Equatable {
     /// MIDI FX slots a new channel starts with; no limit (a slot is added when they are all taken).
     static let slotCount = 8
     var slots: [MidiSlot?] = Array(repeating: nil, count: MidiRack.slotCount)
-    /// Record MIDI to Track Here (Logic): the MIDI FX whose output the track records; the slots
+    /// Record MIDI to Track Here: the MIDI FX whose output the track records; the slots
     /// above it run on the live input only and the regions play into the chain after it. nil =
     /// the track records at its input, before every MIDI FX. Follows its plug-in when the chain
     /// is reordered; a plug-in taken off the track takes the point with it.

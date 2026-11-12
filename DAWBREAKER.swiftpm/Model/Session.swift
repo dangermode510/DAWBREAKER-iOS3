@@ -51,7 +51,7 @@ final class Session: ObservableObject {
     }
     /// Slots 1-4 or 5-8 shown as full faces in the drawer.
     @Published var rackBank = 0
-    /// The left side, like Logic for iPad: Library / Browser (Y) or Inspector (I), plus the
+    /// The left side: Library / Browser (Y) or Inspector (I), plus the
     /// Fader / VU strip (V), slide out from the left. Together they never take more than `leftSideMaxFraction` of the width, so the Tracks
     /// area (the arrangement) always stays on screen.
     /// Library and Inspector share one spot on the left (user's call): opening one replaces
@@ -61,7 +61,7 @@ final class Session: ObservableObject {
 
     // MARK: Window layout state (methods: Model/Session+Layout.swift)
 
-    /// The window whose grabber made it full screen (Logic): it fills the space under the top
+    /// The window whose grabber made it full screen: it fills the space under the top
     /// bar; every other window keeps its open/closed state and size, and comes back as it was
     /// when the grabber is tapped again.
     @Published var maximizedDock: Dock? = nil
@@ -156,7 +156,7 @@ final class Session: ObservableObject {
     let playheadScrub = PlayheadScrub()
     /// The cycle / punch locators while a ruler drag runs (Model/LiveBoxes.swift).
     let loopDrag = LoopDragBox()
-    /// Follow Playhead (Logic's Catch): while playing, the Tracks area / piano roll page along
+    /// Follow Playhead (Catch): while playing, the Tracks area / piano roll page along
     /// so the playhead stays in view. Scrolling by hand while playing only pauses it: the view
     /// catches the playhead again a moment after the fingers stop (`FollowPause`), so the
     /// playhead never runs off and stays gone. The FOLLOW keys still switch it off.
@@ -332,7 +332,7 @@ final class Session: ObservableObject {
     /// plug-in rather than the slot's parameter values (Model/Session+PluginControls.swift).
     var controlLiveKeys: Set<ParameterKey> = []
     /// AUv3 windows showing the host's generic controls instead of the plug-in's own view
-    /// (Logic's View › Controls), and AUv3s that have no view of their own.
+    /// (View › Controls), and AUv3s that have no view of their own.
     @Published var pluginControlsView: Set<UUID> = []
     @Published var auv3WithoutView: Set<UUID> = []
     /// Save Preset… asked for a name for this plug-in (UI/LibraryPages.swift › SavePresetAlert).
@@ -636,7 +636,7 @@ final class Session: ObservableObject {
         commitKeepingViewState(p, label: label)
     }
 
-    /// Undo / redo: project settings (like Logic), the ghost notes track pick, the open windows
+    /// Undo / redo: project settings, the ghost notes track pick, the open windows
     /// and the Quick Track cards' picked controls are not undo steps, so they stay as they are.
     private func commitKeepingViewState(_ restored: Project, label: String) {
         var p = restored
@@ -813,7 +813,7 @@ final class Session: ObservableObject {
     let flashbackLive = FlashbackLive()
     var flashbackTimer: Timer?
     /// Flashback Capture: the last audio track that had the focus (its input settings and lane
-    /// take captured audio when no audio track is selected or armed, like Logic).
+    /// take captured audio when no audio track is selected or armed).
     var flashbackAudioTrackID: UUID?
     /// Flashback Capture: volume, pan and plug-in moves made while playing (Record Automation
     /// with MIDI Regions writes them with the captured MIDI).

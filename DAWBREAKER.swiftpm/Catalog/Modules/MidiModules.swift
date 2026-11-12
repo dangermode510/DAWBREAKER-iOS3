@@ -435,7 +435,7 @@ final class VelocityModule: MidiModuleBase {
 
 // MARK: REMAP (modifier)
 
-/// Logic's Modifier: one controller (a CC, channel aftertouch or pitch bend) comes out as
+/// The Modifier: one controller (a CC, channel aftertouch or pitch bend) comes out as
 /// another CC, with Add then Scale applied (Add −127 with Scale −100 % turns it upside down).
 /// THRU keeps the original as well. Everything else passes straight through.
 final class RemapModule: MidiModuleBase {

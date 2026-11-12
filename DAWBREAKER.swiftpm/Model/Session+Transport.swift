@@ -14,7 +14,7 @@ extension Session {
     /// (the ruler's drags, Model/CycleRuler.swift); otherwise both ends are put on it here.
     /// `commit` = the drag's last step (one undo step). The live steps reach the engine at once
     /// (tempo-slider style, transport settings only), so a playing cycle follows the drag as in
-    /// Logic; while a take runs the laps keep the cycle they started with until the drag ends.
+    /// While a take runs the laps keep the cycle they started with until the drag ends.
     /// `shown`: where the band is drawn during a live step (under the finger, unsnapped).
     func setLoopRange(start: Double, end: Double, commit: Bool, snapped: Bool = false, shown: LocatorSpan? = nil) {
         let minLen = cycleMinimumBeats
@@ -249,7 +249,7 @@ extension Session {
         flash(countInOn ? "COUNT IN \(countIn.label.uppercased())" : "COUNT IN OFF")
     }
 
-    /// The metronome menu's choices (Logic's): Simple Mode, Click While Recording, …only During
+    /// The metronome menu's choices: Simple Mode, Click While Recording, …only During
     /// Count-in, Click While Playing. Saved with the project, like Settings › Metronome.
     func setMetronomeMode(simple: Bool? = nil, whileRecording: Bool? = nil, onlyCountIn: Bool? = nil, whilePlaying: Bool? = nil) {
         updateSettings { s in

@@ -19,7 +19,7 @@ import Foundation
 //     -> output (Stereo Out, a bus or a Summing Stack main).
 //   Every send taps the signal AFTER the inserts (Model/SendModes.swift has the three modes).
 //   Auxes: what is sent / routed in -> rack -> the same strip as a track (sends, fader, pan,
-//     output), so an aux can feed another aux (reverb into a delay) like Logic's.
+//     output), so an aux can feed another aux (reverb into a delay).
 //   Master: sum -> rack -> fader -> monitor level -> output.
 
 /// Scratch memory one rendering thread uses for things a slot or a channel needs only while it
@@ -264,7 +264,7 @@ final class ChannelNode {
     var stereoPan = false
     var stereoWidth = SmoothedValue(1)
     /// Aux sends, one per aux (no limit on auxes): level `sends[k]` and mode `sendMode[k]` into
-    /// aux k. Where each send taps the channel (Logic's send modes): Post Pan (after the inserts,
+    /// aux k. Where each send taps the channel (send modes): Post Pan (after the inserts,
     /// fader and pan), Post Fader (after the inserts and fader, before pan) or Pre Fader
     /// (straight after the inserts). Every mode is after the Audio FX inserts.
     /// The bank never resizes on the audio thread: a project with more auxes than it holds gets
@@ -288,7 +288,7 @@ final class ChannelNode {
     var faderTapNeeded = false
     var mute = false
     var solo = false
-    /// Audio thread: another channel is soloed and this one is not on its path (Logic's solo
+    /// Audio thread: another channel is soloed and this one is not on its path (solo
     /// mute). Like a mute, it silences the channel and every send. Set by `setSoloMuted`.
     var soloMuted = false
     /// Combined mute/solo result as a smoothed gain so toggling never clicks.
@@ -783,7 +783,7 @@ final class ChannelNode {
         telemetry.finishBlock()
     }
 
-    /// Balance (Logic's stereo balancer): at the centre both sides play at 0 dB; turning toward a
+    /// Balance (stereo balancer): at the centre both sides play at 0 dB; turning toward a
     /// side keeps that side at 0 dB and fades the other along the sine/cosine curve. Never a boost,
     /// so panning a stereo track never makes it louder than it is in the middle.
     @inline(__always) static func balanceGains(_ p: Float) -> (Float, Float) {
@@ -896,7 +896,7 @@ final class ChannelNode {
     @inline(__always) private func addSend(intoLeft tl: UnsafeMutablePointer<Float>, intoRight tr: UnsafeMutablePointer<Float>, index k: Int,
                                            left l: UnsafePointer<Float>, right r: UnsafePointer<Float>,
                                            ramp: UnsafePointer<Float>?, scale: Float, frames: Int) {
-        // A muted channel sends nothing, in every mode (Logic's behaviour), and neither does one
+        // A muted channel sends nothing, in every mode, and neither does one
         // silenced by another channel's solo.
         let open: Float = mute || soloMuted ? 0 : 1
         if sends[k].isSettled && ramp == nil {
@@ -996,7 +996,7 @@ final class CompensationScratch {
 /// One channel and the rack it had when the snapshot was built. The node is shared between
 /// snapshots (so its smoothers and meters carry on); the slot array belongs to the snapshot
 /// (so a reorder on the main thread never changes an array the audio thread is reading).
-/// The shape of an automation segment (the bend Logic calls a curve), shared by the lane
+/// The shape of an automation segment (the bend called a curve), shared by the lane
 /// drawing, `AutomationLane.value(atBeat:)` and playback, so what you see is what plays.
 ///
 /// Each segment is a quadratic bezier from its first point to the next. Its control point sits
@@ -1446,7 +1446,7 @@ final class GraphSnapshot {
         return (sl, sr)
     }
 
-    /// The channel strip after the inserts, the same for a track and an aux (Logic's order): Pre
+    /// The channel strip after the inserts, the same for a track and an aux: Pre
     /// Fader sends, fader + mute/solo, Post Fader tap, pan, the output (or the room, immersive),
     /// then Post Fader and Post Pan sends. A send only reaches an aux that renders later.
     @inline(__always) private func renderStripTail(_ e: ChannelEntry, at ci: Int, frames: Int, soloActive: Bool, master m: ChannelNode) {
@@ -1535,7 +1535,7 @@ final class GraphSnapshot {
             // Switched off: no fader, sends or output (its meter reads nothing, so it rests at
             // the floor). A switched-off stack's subtracks are all off, so its main has nothing in it.
             if t.off { continue }
-            // The channel strip's order (Logic's): Audio FX inserts (above), then the strip.
+            // The channel strip's order: Audio FX inserts (above), then the strip.
             renderStripTail(t, at: ci, frames: frames, soloActive: soloActive, master: m)
         }
 

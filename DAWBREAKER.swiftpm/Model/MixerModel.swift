@@ -63,7 +63,7 @@ struct MixerStripState: Equatable {
     /// Aux returns: which send feeds it, and its first plug-in.
     var busIndex: Int?
     var returnPlugin: String?
-    /// The strip's first send slots (Logic's: any slot to any aux), in slot order.
+    /// The strip's first send slots (any slot to any aux), in slot order.
     var sends: [MixerSend]
     var automationMode: AutomationMode
     var mute: Bool
@@ -95,7 +95,7 @@ struct MixerStripState: Equatable {
     var canHostPlugins: Bool { stackKind != .folder }
     var supportsInstrument: Bool { kind.takesInstrument }
     /// Strips with AUX / S1 S2 send rows: tracks, a Summing Stack's main and aux returns (an aux
-    /// can feed another, like Logic's). Not the master or a Folder Stack's main.
+    /// can feed another). Not the master or a Folder Stack's main.
     var hasSends: Bool { !isMaster && stackKind != .folder }
     var hasMonitorKey: Bool { kind == .audio && stackKind == nil }
     var hasRecordKey: Bool { kind.isTrack }

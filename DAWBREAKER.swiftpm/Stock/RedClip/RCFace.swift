@@ -133,7 +133,7 @@ struct SampleItem: Identifiable, Hashable {
     var id: URL { url }
 }
 
-// MARK: - Names and units for the host (Logic shows these in automation lanes)
+// MARK: - Names and units for the host (hosts show these in automation lanes)
 
 extension Param {
     /// Stable identifier, used for saved projects. Never rename these.

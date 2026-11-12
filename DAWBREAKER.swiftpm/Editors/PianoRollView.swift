@@ -14,7 +14,7 @@ import UIKit.UIGestureRecognizerSubclass
 //
 //   Pointer (primary): drag a note to move it (or the selection; Shift-drag copies when Shift
 //   is still down at the release); dragged up or down, the moved notes (a chord too) play
-//   again at each new pitch, like Logic. Drag its tail
+//   again at each new pitch. Drag its tail
 //   for length, drag empty grid to box-select, tap a note to select, double-tap to delete.
 //   ⌘ tool (bubble while ⌘ is held; two-finger touch-and-hold for touch): Pencil draws notes
 //   (drag for length), Scissors cuts a note where tapped, Marquee selects a time range —
@@ -50,7 +50,7 @@ struct PianoRollView: View {
     @State private var showVelocity = false
     @State private var menuVelocity = 100.0
     /// The notes' velocities when Velocity… opened: with more than one note the slider moves them
-    /// all by the same amount from there (Logic's relative edit), so their differences stay.
+    /// all by the same amount from there (relative edit), so their differences stay.
     @State private var menuOrigin: [UUID: Int] = [:]
     @State private var menuStart = 100
     private var velocity: Int { session.noteVelocity }
@@ -549,7 +549,7 @@ struct PianoRollView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 
-    /// The piano roll's tools, in the header like Logic's: tap one to make it the pointer (the
+    /// The piano roll's tools, in the header: tap one to make it the pointer (the
     /// same as picking it in the tool pie; POINTER goes back to normal). While the Pointer is on,
     /// the ⌘-click alternate (the last tool picked) is marked with ⌘.
     private var rollTools: some View {

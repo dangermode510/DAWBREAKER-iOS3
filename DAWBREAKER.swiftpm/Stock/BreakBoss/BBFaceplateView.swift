@@ -880,7 +880,7 @@ struct PlayButtonView: View {
                 }
             }
             .allowsHitTesting(false)
-            // RECORD armed: a red ring round PLAY (hold PLAY to arm / disarm, MPC style)
+            // RECORD armed: a red ring round PLAY (hold PLAY to arm / disarm)
             if controller.recording {
                 RoundedRectangle(cornerRadius: 6 * scale).stroke(Color(red: 1, green: 0.16, blue: 0.12), lineWidth: 3 * scale)
                     .shadow(color: Color.red.opacity(0.8), radius: 6 * scale)

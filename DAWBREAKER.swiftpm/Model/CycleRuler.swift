@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - The cycle (the yellow band in the bar ruler), the pure rules
 //
-// Works like Logic's cycle area:
+// Works like the cycle area:
 //
 //   Move        drag the band: both locators move together, the length stays exactly the same,
 //               the start lands on the arrangement's snap
@@ -109,7 +109,7 @@ enum CycleRange {
     /// True when a press that moved `distance` points is a tap (no drag ever started).
     static func isTap(distance: Double) -> Bool { distance < tapSlop }
 
-    /// The locator lines through the lanes: shown while the cycle is dragged (as in Logic), not
+    /// The locator lines through the lanes: shown while the cycle is dragged, not
     /// otherwise, so they never sit over the clips.
     static func linesShown(dragging: Bool, cycleOn: Bool) -> Bool { dragging && cycleOn }
 }

@@ -554,7 +554,7 @@ extension KnockSelfTest {
     static func checkNoteRepeat() {
         let rate = 48_000.0
         let kick = Pad.kick.rawValue
-        let def = KitLibrary.drumMastery
+        let def = KitLibrary.trapPunch
         let samples = def.pads.enumerated().map { DrumSynth.render($0.element, sampleRate: rate, seed: UInt32($0.offset + 1)) }
         func kit(repeatOn: Bool, division: Int = NoteRepeat.defaultDivision) -> KitBuffers {
             var settings = Array(repeating: PadSettings(), count: Pad.count)

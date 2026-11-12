@@ -86,7 +86,7 @@ private struct PluginControlBody: View {
 }
 
 /// Every control of a plug-in, grouped as the plug-in groups them, with a search: the window
-/// of an AUv3 that has no view of its own (or its Controls view, Logic's View › Controls).
+/// of an AUv3 that has no view of its own (or its Controls view, the View › Controls).
 struct GenericPluginControlsView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session

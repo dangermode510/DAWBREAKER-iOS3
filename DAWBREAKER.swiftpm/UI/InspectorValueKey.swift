@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-/// The Inspector's number value (Logic's drag field): ‹ value ›. Tap an arrow for one step,
+/// The Inspector's number value (drag field): ‹ value ›. Tap an arrow for one step,
 /// drag the value up or down for many (one undo step for the drag), double-tap it for the
 /// default. Lit when away from the default.
 struct InspectorValueKey: View {

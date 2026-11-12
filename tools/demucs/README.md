@@ -1,6 +1,6 @@
 # Demucs → Core ML (DAWBREAKER's AI stems)
 
-Converts Meta's HTDemucs 6-stem model (`htdemucs_6s`, signature 5c90dfd2, MIT licence) to the
+Converts the HTDemucs 6-stem model (`htdemucs_6s`, signature 5c90dfd2, MIT licence) to the
 Core ML files the app loads (`Engine/StemSeparatorAI.swift`). Core ML has no complex STFT, so
 only the network is converted (`core.py`); the STFT / iSTFT / segmenting run in Swift.
 

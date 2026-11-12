@@ -98,7 +98,7 @@ final class PluginRegistry: ObservableObject {
                 let wanted = AudioComponentDescription(componentType: type, componentSubType: 0, componentManufacturer: 0,
                                                       componentFlags: 0, componentFlagsMask: 0)
                 for c in manager.components(matching: wanted) {
-                    // Every app-extension Audio Unit on the iPad (FabFilter, AudioKit, Moog…).
+                    // Every app-extension Audio Unit on the iPad, from any developer.
                     // The scan's descriptions do not reliably carry the v3 flag on iOS, so filter
                     // out Apple's own built-in units by manufacturer instead of by that flag.
                     let d = c.audioComponentDescription

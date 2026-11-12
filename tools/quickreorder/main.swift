@@ -34,7 +34,7 @@ for d in stride(from: -900.0, through: 900, by: 37) {
 check(RackUnitReorder.plan(ids: cards, widths: [1, 2], moving: 0) == nil, "one width per card")
 check(RackUnitReorder.plan(ids: cards, widths: widths, moving: 4) == nil, "no plan for a missing card")
 
-// Logic's hold-and-drag: the section folds to tiles that keep its open width, the dragged
+// The hold-and-drag: the section folds to tiles that keep its open width, the dragged
 // tile under the finger (no shift), wherever it is in the row.
 for n in 1...12 { for k in 0..<n {
     let controls = (0..<n).map { ($0 * 7) % 5 }

@@ -208,7 +208,7 @@ final class MS26PlayState {
         return changed
     }
 
-    // MARK: Plug-in host (Logic, Cubasis...): the host's audio thread
+    // MARK: Plug-in host: the host's audio thread
     //
     // In a plug-in, notes arrive inside the host's render call, on its realtime thread. These
     // never wait and never allocate: if another thread holds the lock this instant they return

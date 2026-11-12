@@ -711,7 +711,7 @@ struct SamplerWindow: View {
                  display: { v in v < 0.01 ? "(none)" : SamplerTime.seconds(Self.seconds(v)).title }) { v, final in
                 editComputed(final) { $0.time = v < 0.01 ? .none : .seconds(Self.seconds(v)) }
             }
-            // TIME's options (FL's right-click): tap the name
+            // TIME's options (right-click): tap the name
             Color.clear.contentShape(Rectangle()).frame(width: 100 * s, height: 30 * s)
                 .bbMenu(title: "TIME: \(sm.time.title)", width: 260) { timeMenu() }
                 .offset(x: 216 * s, y: 127 * s)
@@ -749,7 +749,7 @@ struct SamplerWindow: View {
             + beats.map { b in BBMenuItem.item(SamplerTime.beats(b).title, checked: sm.time == .beats(b)) { set(.beats(b)) } }
     }
 
-    /// Precomputed effects (FL's set, Tyrone, Oct 19): the six switches, then two rows of knobs, each
+    /// Precomputed effects: the six switches, then two rows of knobs, each
     /// computed into the track's sound when it's let go (the file on disk is never changed).
     private func effectsPanel(_ s: CGFloat) -> some View {
         let pct: (Float) -> String = { v in "\(Int((v * 100).rounded()))%" }
@@ -776,7 +776,7 @@ struct SamplerWindow: View {
                  display: { v in abs(v * 2 - 1) < 0.01 ? "off" : String(format: "%+.1f st", Double(v * 2 - 1) * 24) }) { v, f in
                 editComputed(f) { $0.pogo = abs(v * 2 - 1) < 0.01 ? 0 : v * 2 - 1 }
             }
-            // CROSSFADE (FL's CRF): turned up from off, the loop points come on too, so the blended
+            // CROSSFADE (CRF): turned up from off, the loop points come on too, so the blended
             // loop keeps going for as long as the note is held (Tyrone, Oct 19)
             knob("CROSSFADE", sm.crossfade, x: xs[5], y: row1, d: d, s, labelY: 210, reset: 0, labelSize: 14, display: { v in v < 0.005 ? "off" : pct(v / 2) }) { v, f in
                 let was = controller.sampler(pad).crossfade
@@ -864,7 +864,7 @@ struct SamplerWindow: View {
                                 rest: controller.state.pads[pad].reverse ? 1 - Double(startDrag ?? sm.startOffset) : Double(startDrag ?? sm.startOffset))
                     .clipShape(RoundedRectangle(cornerRadius: 6 * s)).spot(2, 2, 1330, 178, s)
                     .allowsHitTesting(false)
-                // bit depth and channels, lower right (FL's readout)
+                // bit depth and channels, lower right
                 HStack(spacing: 8 * s) {
                     Text(String(format: "%.3f BPM", controller.state.bpm)).font(.system(size: 16 * s, weight: .medium, design: .monospaced))
                     Text("\(sample.bitDepth)-Bit").font(.system(size: 16 * s, weight: .medium, design: .monospaced))
@@ -1204,7 +1204,7 @@ struct SamplerWindow: View {
         return items
     }
 
-    /// Loop points, region markers and beat length (FL's sample properties).
+    /// Loop points, region markers and beat length (sample properties).
     private func propertiesMenu() -> [BBMenuItem] {
         let sel = selection
         let inSelection = sel.map { r in sm.markers.filter { r.contains(Double($0)) } } ?? []
@@ -1823,7 +1823,7 @@ struct SamplerWindow: View {
     private static func bipolarPercent(_ v: Float) -> String { "\(Int(((v * 2 - 1) * 100).rounded()))%" }
     private static func bipolar(_ v: Float) -> Float { abs(v * 2 - 1) < 0.02 ? 0 : v * 2 - 1 }
 
-    /// Levels adjustment (FL's MISC offsets): PAN, VOL, MOD X and MOD Y on top of the main ones, on every note.
+    /// Levels adjustment (MISC offsets): PAN, VOL, MOD X and MOD Y on top of the main ones, on every note.
     private func levelsPanel(_ s: CGFloat) -> some View {
         panel("Levels adjustment", s) {
             knob("PAN", (sm.levelPan + 1) / 2, x: 55, y: 120, d: 62, s, labelY: 166, bipolar: true, reset: 0.5, id: "LevelsPAN",
@@ -2018,7 +2018,7 @@ struct SamplerWindow: View {
     }
 
     /// FL names notes with C5 = MIDI 60.
-    /// Note names as Logic shows them: MIDI 60 = C3, the root note every sample loads on, so a
+    /// Note names shows them: MIDI 60 = C3, the root note every sample loads on, so a
     /// sample plays at its own pitch on C3 (Tyrone, Nov 10). Before this, 60 read "C5" and the
     /// key labelled C3 (MIDI 36) played two octaves down.
     static func noteName(_ n: Int) -> String {

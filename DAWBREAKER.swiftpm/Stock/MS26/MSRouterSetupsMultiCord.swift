@@ -64,7 +64,7 @@ extension MS26RouterPreset {
                          cords: [(.oscBOut, .pitchA, 0.04), (.oscAOut, .pitchB, 0.03), (.eg2Out, .lpf, 0.30), (.eg2Out, .driveIn, 0.20)])
         case .audioFilter:
             return .init(title: "AUDIO FILTER",
-                         summary: "Both oscillators and ENV 2 stack into LP CUTOFF: a buzzy, vocal, MS-20 style edge.",
+                         summary: "Both oscillators and ENV 2 stack into LP CUTOFF: a buzzy, vocal, semi-modular edge.",
                          cords: [(.oscAOut, .lpf, 0.15), (.oscBOut, .lpf, 0.15), (.eg2Out, .lpf, 0.35)])
         case .growlStack:
             return .init(title: "GROWL STACK",

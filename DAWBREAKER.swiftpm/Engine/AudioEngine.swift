@@ -1185,7 +1185,7 @@ final class AudioEngine {
 
         // Track On/Off (Model/TrackPower.swift): tracks switched off, or inside a stack switched off.
         let offTracks = project.offTrackIDs
-        // Solo (Logic's): the soloed channels and everything on their paths.
+        // Solo: the soloed channels and everything on their paths.
         let soloed = project.soloedChannels()
         // Auxes have no limit: every channel's send bank holds one send per aux.
         let auxCount = project.buses.count
@@ -2025,7 +2025,7 @@ final class AudioEngine {
             recordingAudio = false
         }
         // Flashback: while playing with the input on (an audio track armed or monitoring it) and no
-        // take running, the input goes to the rolling history (Logic buffers no audio while
+        // take running, the input goes to the rolling history (no audio is buffered while
         // stopped), per sub-block, so a cycle wrap starts a new stretch (its own lap) on its exact frame.
         let flashbackInput = inputEnabled && playing && !recording && !recordingAudio
         if !flashbackInput { flashbackAudio.markBreak() }

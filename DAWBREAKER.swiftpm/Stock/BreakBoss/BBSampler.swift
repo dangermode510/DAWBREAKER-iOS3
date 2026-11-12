@@ -2,11 +2,11 @@
 // Built-in stock plug-in: ported from BreakBoss. Renamed types: see Stock/BreakBoss/PORT_NOTES.md.
 import Foundation
 
-// MARK: - The channel sampler (Tyrone, Oct 18: FL Studio's Channel Sampler, one per track)
+// MARK: - The channel sampler (one per track)
 //
 // Every track can open a SAMPLER window with two pages. SAMPLE edits the sound itself: declicking,
 // the tools, SMP START / LENGTH / IN / OUT / CROSSFADE / TRIM and time stretching are computed once
-// and the new sound is swapped in (like FL's precomputed effects, they act when you let go of a
+// and the new sound is swapped in (like precomputed effects, they act when you let go of a
 // control). ENVELOPE shapes every hit while it plays: an envelope and an LFO for pan, volume,
 // MOD X (the filter's cutoff), MOD Y (its resonance) and pitch, the filter, and the root note.
 //
@@ -414,7 +414,7 @@ struct SamplerSettings: Codable, Equatable {
     var velTrack: [Float] = [0, 0, 0]
     var keyTrack: [Float] = [0, 0, 0]
     var keyMid = 60
-    /// Levels adjustment (FL's MISC offsets, on top of the main PAN / VOL / MOD X / MOD Y, every note):
+    /// Levels adjustment (MISC offsets, on top of the main PAN / VOL / MOD X / MOD Y, every note):
     /// PAN and MOD X / MOD Y −1…1 (0 = none), VOL 0…1 with 0.5 = 100% (the header VOL's curve).
     var levelPan: Float = 0
     var levelVol: Float = 0.5

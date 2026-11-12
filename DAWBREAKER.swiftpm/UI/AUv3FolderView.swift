@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - AUv3 folders (Browser → AUDIO UNITS ON THIS IPAD)
 //
-// Like Logic Pro for iPad's AUv3 section: one folder per manufacturer, the Audio Units inside.
+// Like the AUv3 section: one folder per manufacturer, the Audio Units inside.
 // Instruments: tap = a new track playing it (or load onto the selected MIDI track with the
 // track menu); effects: tap = into the selected track's next empty slot. Every row also drags
 // onto a lane. The list comes from the system's Audio Unit registry and refreshes when apps
@@ -27,7 +27,7 @@ struct AUv3FolderView: View {
                 VStack(spacing: 10) {
                     Image(systemName: "puzzlepiece.extension").font(.system(size: 28)).foregroundStyle(Hardware.textSecondary)
                     Text("No \(kindName) Audio Units found").font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                    Text("Install AUv3 apps from the App Store (for example FabFilter, AudioKit, Moog, Korg), open each app once, then tap RESCAN.")
+                    Text("Install AUv3 apps from the App Store, open each app once, then tap RESCAN.")
                         .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).multilineTextAlignment(.center).padding(.horizontal, 18)
                     HardwareKey(title: "RESCAN", icon: "arrow.clockwise", height: 30) { registry.rescan() }
                 }
@@ -108,7 +108,7 @@ struct AUv3FolderView: View {
 
     private func pick(_ source: PluginSource) {
         if kind == .instrument {
-            // Logic's behaviour: choosing an instrument with a MIDI track selected loads it there;
+            // The behaviour: choosing an instrument with a MIDI track selected loads it there;
             // otherwise it makes a new instrument track.
             if let id = session.selectedChannelID, session.project.track(id)?.kind == .midi {
                 session.flash(session.addToSelectedTrack(source, kind: .instrument))

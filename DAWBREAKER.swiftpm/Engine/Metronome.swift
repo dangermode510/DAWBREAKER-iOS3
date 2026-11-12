@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Metronome (Settings › Project › Metronome)
 //
-// Four note events, Logic-style: Bar (the downbeat), Group (the first beat of each beat group
+// Four note events: Bar (the downbeat), Group (the first beat of each beat group
 // in the bar: 4/4 → beat 3, 6/8 → beat 4, 7/8 → beats 4 and 6 …), Beat, and Division (every
 // 16th). Each has its own on/off, note (the click's pitch) and velocity (its level). One click
 // sounds per position: the most important event that is switched on (a downbeat with Bar off

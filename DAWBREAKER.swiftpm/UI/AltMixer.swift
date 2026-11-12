@@ -139,7 +139,7 @@ private struct AltStrip: View, Equatable {
                 ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip).frame(height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
-            // Logic's plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift),
+            // The plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift),
             // then the 500-series Efx Rack key (those bays play after the Audio FX).
             MixerPluginSlots(state: state, rows: slotRows, theme: .alternate)
             fxKey
@@ -201,7 +201,7 @@ private struct AltStrip: View, Equatable {
             .frame(maxHeight: .infinity)
             Watching(live) { AltLevelText(text: StripLevel.text(live.faderDecibels) + " dB") }
                 .contentShape(Rectangle())
-                // The foot moves the track too (Logic's name tile is at the bottom).
+                // The foot moves the track too (name tile is at the bottom).
                 .modifier(AltStripHandle(id: id, prompt: $stripPrompt))
         }
         .padding(.horizontal, 10).padding(.vertical, 10)

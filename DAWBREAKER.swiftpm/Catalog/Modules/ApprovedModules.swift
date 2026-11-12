@@ -181,9 +181,9 @@ final class FastModule: ModuleBase {
     }
 }
 
-// MARK: GLOW — optical compressor (LA-2A style)
+// MARK: GLOW — optical compressor
 //
-// Modelled on the LA-2A's behaviour, not its schematic:
+// Modelled on a classic optical leveller's behaviour, not its schematic:
 //   • Feedback detector: the cell hears the output, not the input, which is what makes an
 //     opto sound gentle. A feedback slope k gives a static ratio of 1 + k.
 //   • MODE COMP: about 3:1 with a wide soft knee. MODE LIMIT: about 12:1 with a tight knee.
@@ -197,7 +197,7 @@ final class GlowModule: ModuleBase {
     enum I { static let peak = 0, gain = 1, mode = 2, mix = 3, inSw = 4 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.glow", displayName: "GLOW", subtitle: "Optical compressor", category: .dynamics,
-        searchTags: ["opto", "optical", "leveller", "vocal", "bass", "smooth", "la-2a", "la2a", "limiter"],
+        searchTags: ["opto", "optical", "leveller", "vocal", "bass", "smooth", "limiter"],
         parameters: [.num("glow.peak", "PEAK REDUCTION", 0, 40, 15), .db("glow.gain", "GAIN", -10, 40, 10),
                      .steps("glow.mode", label: "MODE", names: ["COMP", "LIMIT"], defaultIndex: 0), .pct("glow.mix", "MIX", 100),
                      .toggle("glow.in", label: "IN", defaultOn: true),
@@ -308,7 +308,7 @@ final class SculptModule: ModuleBase {
     }
 }
 
-// MARK: PRESS — VCA compressor (dbx 160 style)
+// MARK: PRESS — VCA compressor (classic RMS VCA style)
 //
 // A VCA compressor of the 160 school: a true-RMS detector (it reacts to loudness, not
 // peaks, so it pumps less and grabs bass evenly), a wide "over-easy" soft knee, and fast,

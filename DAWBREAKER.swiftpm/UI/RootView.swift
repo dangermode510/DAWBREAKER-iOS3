@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - The workstation shell: Logic Pro for iPad's layout, DAWBREAKER's scheme and plug-ins
+// MARK: - The workstation shell: layout, DAWBREAKER's scheme and plug-ins
 //
 //   Control bar     back · project · transport (rewind, forward, to start, play, record, capture,
 //                   cycle) · LCD (bars/beats, time, tempo, signature, key, MIDI, CPU) · metronome,
@@ -11,7 +11,7 @@ import UIKit
 //   Tracks Area     the main screen: track headers, ruler, regions
 //   Inspector strip Track · Sends · Output tabs, automation mode (I)
 //   Plug-in area    the selected track's MIDI FX + · instrument · Audio FX cards · +
-//   Docks stack like Logic for iPad: Tracks · Editor (E) · Plug-ins (B, a track's Efx Rack, or a plug-in's own window)
+//   Docks stack: Tracks · Editor (E) · Plug-ins (B, a track's Efx Rack, or a plug-in's own window)
 //   · Mixer (X) · bottom buttons · Play Surfaces (P) at the very bottom; all can be open at once,
 //   each resizes from its own drag bar, and opening one shrinks the others to make room
 //   Bottom toolbar  browser, mixer, inspector · editor, metronome, mixer · play surface
@@ -52,7 +52,7 @@ struct RootView: View {
             let full = session.fullScreenDock
             HStack(spacing: 0) {
                 if ShellTheme.isAlternate {
-                    // Alternate theme, Logic Pro for iPad's way: Library and Inspector are two
+                    // Alternate theme: Library and Inspector are two
                     // pages of ONE fixed-width slot. Switching pages cross-fades inside the slot
                     // (for those moments both pages are drawn in it, fading, then only one is
                     // left). Opening or closing the slot slides it in from the left edge and back
@@ -112,7 +112,7 @@ struct RootView: View {
                 // so the focused track stays in view with every window open (Model/TrackFocus.swift
                 // › TracksAreaFit). Double-tap a bar to close it.
                 GeometryReader { geo in
-                    // Logic's sizes and give-way order (Session.dockLayout).
+                    // The sizes and give-way order (Session.dockLayout).
                     let layout = session.dockLayout(column: geo.size.height)
                     let fullHeight = max(0, geo.size.height - Session.dockBarHeight)
                     VStack(spacing: 0) {
@@ -151,7 +151,7 @@ struct RootView: View {
                                 .transition(.dockWindow)
                                 .zIndex(2)
                             } else {
-                                // Quick Track (B): one size, no drag bar (Logic); swipe its header
+                                // Quick Track (B): one size, no drag bar; swipe its header
                                 // down to hide it. It slides away behind the windows below it.
                                 QuickTrackArea()
                                     .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped().dawMenuClip().contentShape(Rectangle())
@@ -212,8 +212,8 @@ struct RootView: View {
             // is the bottom-most thing on screen (with Play Surfaces open they take the bottom edge).
             if ShellTheme.isAlternate { AltViewBar(homeInset: session.playSurfaceOpen ? 0 : homeInset) }
             else { ViewBar(homeInset: session.playSurfaceOpen ? 0 : homeInset) }
-            // Play Surfaces always dock at the very bottom, under the button rail (Logic for
-            // iPad): 364 pt alone, ~31 % of the screen while another window is open.
+            // Play Surfaces always dock at the very bottom, under the button rail
+            // (364 pt alone, ~31 % of the screen while another window is open).
             if session.playSurfaceOpen {
                 VStack(spacing: 0) {
                     dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
@@ -463,7 +463,7 @@ struct DockDragBar: View {
                     .padding(.trailing, 4)
                     .accessibilityLabel("Float \(title) in its own window")
                 }
-                // Grabber (Logic): tap for full screen, tap again to put every window back.
+                // Grabber: tap for full screen, tap again to put every window back.
                 if let isFull = fullScreen, let onFullScreen {
                     Button(action: onFullScreen) {
                         VStack(spacing: 3) {
@@ -539,9 +539,9 @@ struct Grabber: View {
     }
 }
 
-// MARK: - Control bar (Logic's top bar)
+// MARK: - Control bar (top bar)
 
-// (Logic's bottom pane is now Quick Track: UI/QuickTrackView.swift.)
+// (bottom pane is now Quick Track: UI/QuickTrackView.swift.)
 
 // MARK: - Bottom toolbar
 

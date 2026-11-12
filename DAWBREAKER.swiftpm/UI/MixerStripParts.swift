@@ -198,7 +198,7 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
                     MixerStripSlot(cell: viewport.cell(s.id, index: i, firstBuilt: first), width: stripWidth,
                                    placeholderHeight: placeholderHeight) { strip(s, clock.meter(s.id)) }
                 }
-                // Hold a track's name plate, then drag sideways: it moves (Logic). Returns aren't
+                // Hold a track's name plate, then drag sideways: it moves. Returns aren't
                 // in the track order.
                 .modifier(MixerStripReorder(id: s.id, on: !s.isReturn, box: session.trackReorder, scale: scale))
                 // A Shift-dragged plug-in or channel strip let go here lands on it.

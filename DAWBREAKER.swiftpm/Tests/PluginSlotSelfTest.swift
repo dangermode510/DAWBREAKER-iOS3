@@ -76,7 +76,7 @@ import Foundation
         if let plan = RackUnitReorder.plan(ids: cards, widths: widths, moving: 2) {
             check(RackUnitReorder.landing(plan, before: plan.before(-10_000)) == 0, "R QUICK TRACK REORDER: dragged to the front lands first")
         } else { check(false, "R QUICK TRACK REORDER: a card drag needs a plan (last card)") }
-        // Logic's hold-and-drag: the section folds to tiles, the dragged one stays under the finger.
+        // The hold-and-drag: the section folds to tiles, the dragged one stays under the finger.
         for k in 0..<3 {
             if let f = QuickCardMetrics.fold(controls: [3, 0, 3], marks: [false, true, false], moving: k) {
                 let tiles = [false, true, false].map { QuickCardMetrics.tilePitch(recordMark: $0) }
