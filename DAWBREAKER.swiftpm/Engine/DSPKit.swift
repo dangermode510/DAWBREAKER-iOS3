@@ -10,7 +10,7 @@ import Foundation
 
 struct DAWBiquad {
     enum Kind { case lowpass, highpass, bandpass, notch, peak, lowShelf, highShelf, allpass }
-    private var b0: Float = 1, b1: Float = 0, b2: Float = 0, a1: Float = 0, a2: Float = 0
+    private(set) var b0: Float = 1, b1: Float = 0, b2: Float = 0, a1: Float = 0, a2: Float = 0
     private var z1: Float = 0, z2: Float = 0
 
     mutating func reset() { z1 = 0; z2 = 0 }
@@ -64,6 +64,23 @@ struct DAWBiquad {
     }
 }
 
+/// The same filter on both channels of a stereo pair, side by side in one SIMD2 (one
+/// instruction works both): `DAWBiquad`'s coefficients, a pair of states.
+struct DAWBiquadPair {
+    private var c = DAWBiquad()
+    private var z1 = SIMD2<Float>.zero, z2 = SIMD2<Float>.zero
+    mutating func reset() { z1 = .zero; z2 = .zero }
+    mutating func set(_ kind: DAWBiquad.Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
+        c.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
+    }
+    @inline(__always) mutating func process(_ x: SIMD2<Float>) -> SIMD2<Float> {
+        let y = c.b0 * x + z1
+        z1 = c.b1 * x - c.a1 * y + z2
+        z2 = c.b2 * x - c.a2 * y
+        return y
+    }
+}
+
 /// A stereo pair of the same filter.
 struct DAWStereoBiquad {
     var l = DAWBiquad(), r = DAWBiquad()
@@ -79,9 +96,9 @@ struct DAWStereoBiquad {
 struct DAWOnePole {
     private var a: Float = 0
     private var z: Float = 0
-    mutating func setLowpass(frequency: Double, sampleRate: Double) {
-        a = Float(exp(-2 * Double.pi * max(1, frequency) / sampleRate))
-    }
+    mutating func setLowpass(frequency: Double, sampleRate: Double) { a = Self.coefficient(frequency: frequency, sampleRate: sampleRate) }
+    /// The pole for a low-pass at `frequency` (also used by stages that keep their own state).
+    static func coefficient(frequency: Double, sampleRate: Double) -> Float { Float(exp(-2 * Double.pi * max(1, frequency) / sampleRate)) }
     mutating func reset() { z = 0 }
     @inline(__always) mutating func process(_ x: Float) -> Float { z = x + a * (z - x); return z }
     /// Highpass = input minus lowpass.
@@ -89,9 +106,11 @@ struct DAWOnePole {
 }
 
 struct DCBlocker {
+    /// The feedback pole (also used by stages that keep their own state).
+    static let pole: Float = 0.995
     private var x1: Float = 0, y1: Float = 0
     @inline(__always) mutating func process(_ x: Float) -> Float {
-        let y = x - x1 + 0.995 * y1
+        let y = x - x1 + DCBlocker.pole * y1
         x1 = x; y1 = y
         return y
     }
@@ -230,6 +249,38 @@ enum Shaper {
         let a = x * (135135 + x2 * (17325 + x2 * (378 + x2)))
         let b = 135135 + x2 * (62370 + x2 * (3150 + x2 * 28))
         return max(-1, min(1, a / b))
+    }
+    /// `tanhFast` on both channels of a stereo pair at once.
+    @inline(__always) static func tanhFast(_ x: SIMD2<Float>) -> SIMD2<Float> {
+        typealias P = SIMD2<Float>
+        // One step a line (SIMD expressions with literals type-check slowly when nested).
+        let x2: P = x * x
+        var a: P = x2 + P(repeating: 378)
+        a = a * x2 + P(repeating: 17325)
+        a = a * x2 + P(repeating: 135135)
+        a = a * x
+        var b: P = x2 * P(repeating: 28) + P(repeating: 3150)
+        b = b * x2 + P(repeating: 62370)
+        b = b * x2 + P(repeating: 135135)
+        let q: P = a / b
+        return pointwiseMax(pointwiseMin(q, P(repeating: 1)), P(repeating: -1))
+    }
+    /// e^x for x ≤ 0 on a stereo pair, within about 2e-7 of expf and branch-free: 2^(x·log2 e)
+    /// split at the nearest whole number (the 1.5·2^23 add rounds it), a degree-6 polynomial
+    /// for the rest (|f| ≤ ½), the whole part written straight into the exponent bits.
+    /// Down to e^−87.
+    @inline(__always) static func expNegative(_ x: SIMD2<Float>) -> SIMD2<Float> {
+        let t = pointwiseMax(x, SIMD2(repeating: -87)) * 1.442_695_04
+        let r = t + 12_582_912
+        let whole = unsafeBitCast(r, to: SIMD2<Int32>.self) &- 0x4B40_0000
+        let f = t - (r - 12_582_912)
+        var p = 1.540_353_0e-4 * f + 1.333_355_8e-3
+        p = p * f + 9.618_129_1e-3
+        p = p * f + 5.550_410_9e-2
+        p = p * f + 0.240_226_51
+        p = p * f + 0.693_147_18
+        p = p * f + 1
+        return p * unsafeBitCast((whole &+ 127) &<< 23, to: SIMD2<Float>.self)
     }
     /// Tube-ish asymmetry: a touch of second harmonic.
     @inline(__always) static func tube(_ x: Float, bias: Float) -> Float {

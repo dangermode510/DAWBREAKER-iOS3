@@ -82,52 +82,49 @@ struct Glide {
 //
 // Used round every waveshaper that makes harmonics, so the drive doesn't alias into a fizz.
 // Latency: 23 samples at the base rate (reported by the module so Dry/Wet stays aligned).
+//
+// A half-band filter: every odd tap but the centre (½) is zero, and the taps are symmetric, so
+// only the 12 distinct outer taps are stored and each multiplies a pair of samples. Upsampling
+// costs 12 multiplies per base sample (the second output of a pair is the centre tap: the input
+// from 11 samples back), downsampling 13.
 
 final class Oversampler2x {
-    static let taps: [Float] = [-0.000197701, -0.000000214, 0.000576433, 0.000000423, -0.001351457, -0.000001060, 0.002728362, 0.000001703,
-                                -0.004987051, -0.000002803, 0.008498243, 0.000003939, -0.013787095, -0.000005387, 0.021711843, 0.000006689,
-                                -0.033978732, -0.000008032, 0.054943908, 0.000008893, -0.100656701, -0.000009560, 0.316457153, 0.500009742,
-                                0.316457153, -0.000009560, -0.100656701, 0.000008893, 0.054943908, -0.000008032, -0.033978732, 0.000006689,
-                                0.021711843, -0.000005387, -0.013787095, 0.000003939, 0.008498243, -0.000002803, -0.004987051, 0.000001703,
-                                0.002728362, -0.000001060, -0.001351457, 0.000000423, 0.000576433, -0.000000214, -0.000197701]
+    /// h[0], h[2] … h[22]: the even taps up to the centre (h[24] … h[46] mirror them).
+    static let outer: [Float] = [-0.000197701, 0.000576433, -0.001351457, 0.002728362, -0.004987051, 0.008498243,
+                                 -0.013787095, 0.021711843, -0.033978732, 0.054943908, -0.100656701, 0.316457153]
     static let latency = 23
-    private static let n = 47
-    /// Polyphase upsampling: the zero-stuffed input only meets every other tap, so the first
-    /// output of a pair runs the 24 even taps and the second the 23 odd ones, on a ring of
-    /// base-rate samples. The same filter as running all 47 over the zero-stuffed signal.
-    private static let m = 24
-    private let h: UnsafeMutablePointer<Float>      // all 47 taps (downsampling)
-    private let even: UnsafeMutablePointer<Float>   // h[0], h[2] … h[46]
-    private let odd: UnsafeMutablePointer<Float>    // 0, h[1], h[3] … h[45] (lined up with the ring)
-    private let up: UnsafeMutablePointer<Float>     // base-rate ring, stored twice so a window never wraps
+    private static let n = 47, m = 24, k = 12
+    private let c: UnsafeMutablePointer<Float>      // `outer`
+    private let up: UnsafeMutablePointer<Float>     // base-rate ring (×2), stored twice so a window never wraps
     private let down: UnsafeMutablePointer<Float>   // 2x-rate ring, stored twice
     private var upIdx = 0, downIdx = 0
     /// The block calls' 2x buffer (`chunk` base-rate frames at a time).
-    private static let chunk = 256
+    static let chunk = 256
     private let work: UnsafeMutablePointer<Float>
 
     init() {
         let n = Oversampler2x.n, m = Oversampler2x.m
-        h = .allocate(capacity: n); h.initialize(from: Oversampler2x.taps, count: n)
-        even = .allocate(capacity: m); odd = .allocate(capacity: m)
-        for i in 0..<m { even[i] = Oversampler2x.taps[2 * i]; odd[i] = i == 0 ? 0 : Oversampler2x.taps[2 * i - 1] }
+        c = .allocate(capacity: Oversampler2x.k); c.initialize(from: Oversampler2x.outer, count: Oversampler2x.k)
         up = .allocate(capacity: 2 * m); up.initialize(repeating: 0, count: 2 * m)
         down = .allocate(capacity: 2 * n); down.initialize(repeating: 0, count: 2 * n)
         work = .allocate(capacity: 2 * Oversampler2x.chunk); work.initialize(repeating: 0, count: 2 * Oversampler2x.chunk)
     }
-    deinit { h.deallocate(); even.deallocate(); odd.deallocate(); up.deallocate(); down.deallocate(); work.deallocate() }
+    deinit { c.deallocate(); up.deallocate(); down.deallocate(); work.deallocate() }
 
     func reset() { up.update(repeating: 0, count: 2 * Oversampler2x.m); down.update(repeating: 0, count: 2 * Oversampler2x.n); upIdx = 0; downIdx = 0 }
 
-    /// Σ c[k]·w[k] over `count` taps, four running sums (they pipeline; one sum waits on itself).
-    @inline(__always) private static func dot(_ c: UnsafeMutablePointer<Float>, _ w: UnsafeMutablePointer<Float>, _ count: Int) -> Float {
+    /// Σ c[i]·(w[i·step] + w[last − i·step]) over the 12 outer taps, four running sums (they
+    /// pipeline; one sum waits on itself).
+    @inline(__always) private func folded(_ w: UnsafeMutablePointer<Float>, step: Int, last: Int) -> Float {
         var s0: Float = 0, s1: Float = 0, s2: Float = 0, s3: Float = 0
-        var k = 0
-        while k + 4 <= count {
-            s0 += c[k] * w[k]; s1 += c[k + 1] * w[k + 1]; s2 += c[k + 2] * w[k + 2]; s3 += c[k + 3] * w[k + 3]
-            k += 4
+        var i = 0
+        while i < Oversampler2x.k {
+            s0 += c[i] * (w[i * step] + w[last - i * step])
+            s1 += c[i + 1] * (w[(i + 1) * step] + w[last - (i + 1) * step])
+            s2 += c[i + 2] * (w[(i + 2) * step] + w[last - (i + 2) * step])
+            s3 += c[i + 3] * (w[(i + 3) * step] + w[last - (i + 3) * step])
+            i += 4
         }
-        while k < count { s0 += c[k] * w[k]; k += 1 }
         return (s0 + s1) + (s2 + s3)
     }
 
@@ -146,13 +143,14 @@ final class Oversampler2x {
     /// One base-rate sample in, two 2x-rate samples out.
     @inline(__always) func upsample(_ x: Float) -> (Float, Float) {
         let w = pushUp(x)
-        return (Oversampler2x.dot(even, w, Oversampler2x.m), Oversampler2x.dot(odd, w, Oversampler2x.m))
+        return (folded(w, step: 1, last: Oversampler2x.m - 1), w[Oversampler2x.k] * 0.5)
     }
     /// Two 2x-rate samples in, one base-rate sample out.
     @inline(__always) func downsample(_ a: Float, _ b: Float) -> Float {
         // Filter at the first of the pair: an exact 23-sample latency (the second only fills the ring).
         pushDown(a)
-        let y = Oversampler2x.dot(h, down + downIdx, Oversampler2x.n)
+        let w = down + downIdx
+        let y = folded(w, step: 2, last: Oversampler2x.n - 1) + w[Oversampler2x.latency] * 0.5
         pushDown(b)
         return y
     }
@@ -198,9 +196,11 @@ struct ToneStack {
     static let modern = Parts(r1: 250e3, r2: 1e6, r3: 25e3, r4: 47e3, c1: 500e-12, c2: 22e-9, c3: 22e-9)
 
     private var b0 = 1.0, b1 = 0.0, b2 = 0.0, b3 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0
-    private var z1 = 0.0, z2 = 0.0, z3 = 0.0
+    /// Both channels of the stereo pair side by side (Double: a third-order section this low in
+    /// frequency needs it).
+    private var z1 = SIMD2<Double>.zero, z2 = SIMD2<Double>.zero, z3 = SIMD2<Double>.zero
 
-    mutating func reset() { z1 = 0; z2 = 0; z3 = 0 }
+    mutating func reset() { z1 = .zero; z2 = .zero; z3 = .zero }
 
     /// Knob positions 0…1. Bass is an audio-taper pot, mid and treble linear.
     mutating func set(_ p: Parts, bass: Double, mid: Double, treble: Double, sampleRate: Double) {
@@ -234,13 +234,13 @@ struct ToneStack {
         a1 = d1 / d0; a2 = d2 / d0; a3 = d3 / d0
     }
 
-    @inline(__always) mutating func process(_ xf: Float) -> Float {
-        let x = Double(xf)
+    @inline(__always) mutating func process(_ xf: SIMD2<Float>) -> SIMD2<Float> {
+        let x = SIMD2<Double>(xf)
         let y = b0 * x + z1
         z1 = b1 * x - a1 * y + z2
         z2 = b2 * x - a2 * y + z3
         z3 = b3 * x - a3 * y
-        return Float(y)
+        return SIMD2<Float>(y)
     }
 }
 
@@ -254,30 +254,63 @@ enum Tube {
         if x >= 0 { return Shaper.tanhFast(x) }            // grid conduction rounds the top
         return 1.4 * (expf(max(x, -12) / 1.4) - 1)          // into cutoff: a longer, firmer swing
     }
+    /// `triode` on a stereo pair: both halves are worked out and added (each is 0 on the other's
+    /// side), so neither channel branches.
+    @inline(__always) static func triode(_ x: SIMD2<Float>) -> SIMD2<Float> {
+        Shaper.tanhFast(pointwiseMax(x, .zero)) + cutoff(pointwiseMin(x, .zero))
+    }
+    /// The negative half of `triode` (x ≤ 0).
+    @inline(__always) static func cutoff(_ x: SIMD2<Float>) -> SIMD2<Float> {
+        1.4 * (Shaper.expNegative(pointwiseMax(x, SIMD2(repeating: -12)) * (1 / 1.4)) - 1)
+    }
     /// Push-pull power stage: symmetric (odd harmonics), with a soft crossover-free knee.
     @inline(__always) static func pushPull(_ x: Float) -> Float { Shaper.tanhFast(x) }
+    @inline(__always) static func pushPull(_ x: SIMD2<Float>) -> SIMD2<Float> { Shaper.tanhFast(x) }
 }
 
-/// One preamp triode: coupling-cap high-pass in, gain, the tube's curve, Miller low-pass out,
-/// bias shifting with the signal (blocking distortion when driven hard).
+/// One preamp triode, both channels of a stereo pair side by side: coupling-cap high-pass in,
+/// gain, the tube's curve, Miller low-pass out, bias shifting with the signal (blocking
+/// distortion when driven hard), a DC blocker.
 struct TriodeStage {
-    var hp = DAWOnePole()
-    var lp = DAWOnePole()
-    var dc = DCBlocker()
-    var bias: Float = 0
-    var gain: Float = 10
+    private var hpPole: Float = 0, lpPole: Float = 0, gain: Float = 10
+    private var hp = SIMD2<Float>.zero, lp = SIMD2<Float>.zero, dcIn = SIMD2<Float>.zero, dcOut = SIMD2<Float>.zero
+    private var bias = SIMD2<Float>.zero
+    /// `Tube.cutoff(bias)`, followed along its slope as the bias walks (a few 1e-5 a sample)
+    /// and taken exactly every 64 samples: within about 1e-7 of computing it each sample, at
+    /// one exp in 64 instead of one a sample. The bias never goes above 0, where the slope of
+    /// 1.4·(e^(b/1.4) − 1) is cutoff(b)/1.4 + 1.
+    private var biasCurve = SIMD2<Float>.zero
+    private var exactIn = 0
     mutating func set(gain g: Float, couplingHz: Double, millerHz: Double, sampleRate: Double) {
         gain = g
-        hp.setLowpass(frequency: couplingHz, sampleRate: sampleRate)
-        lp.setLowpass(frequency: millerHz, sampleRate: sampleRate)
+        hpPole = DAWOnePole.coefficient(frequency: couplingHz, sampleRate: sampleRate)
+        lpPole = DAWOnePole.coefficient(frequency: millerHz, sampleRate: sampleRate)
     }
-    mutating func reset() { hp.reset(); lp.reset(); dc.reset(); bias = 0 }
-    @inline(__always) mutating func process(_ x: Float) -> Float {
-        let v = hp.highpass(x) * gain
+    mutating func reset() { hp = .zero; lp = .zero; dcIn = .zero; dcOut = .zero; bias = .zero; biasCurve = .zero; exactIn = 0 }
+    @inline(__always) mutating func process(_ x: SIMD2<Float>) -> SIMD2<Float> {
+        hp = x + hpPole * (hp - x)
+        let v = (x - hp) * gain
         // Grid current charges the coupling cap on loud peaks: the bias walks negative.
-        if v + bias > 0.6 { bias -= 0.00004 * (v + bias - 0.6) } else { bias *= 0.99995 }
-        let y = Tube.triode(v + bias) - Tube.triode(bias)
-        return dc.process(lp.process(y))
+        let was = bias
+        let over: SIMD2<Float> = v + bias - SIMD2(repeating: 0.6)
+        let charged: SIMD2<Float> = bias - over * Float(0.00004)
+        bias = (bias * Float(0.99995)).replacing(with: charged, where: over .> 0)
+        if exactIn > 0 {
+            exactIn -= 1
+            let slope: SIMD2<Float> = biasCurve * Float(1 / 1.4) + SIMD2(repeating: 1)
+            biasCurve += slope * (bias - was)
+        } else { exactIn = 63; biasCurve = Tube.cutoff(bias) }
+        let y = Tube.triode(v + bias) - biasCurve
+        lp = y + lpPole * (lp - y)
+        let out = lp - dcIn + DCBlocker.pole * dcOut
+        dcIn = lp; dcOut = out
+        return out
+    }
+    /// `count` pairs in place, the stage a local for the loop.
+    mutating func run(_ x: UnsafeMutablePointer<SIMD2<Float>>, _ count: Int) {
+        var s = self
+        for i in 0..<count { x[i] = s.process(x[i]) }
+        self = s
     }
 }
 
