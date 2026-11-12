@@ -1016,7 +1016,14 @@ private struct AEAutomation: View {
     let width: CGFloat
 
     var body: some View {
-        AutomationLaneView(track: track, width: width, startBeat: view.scrollBeats, pointsPerBeat: view.pointsPerBeat)
+        AutomationLaneView(track: track, width: width, startBeat: view.scrollBeats, pointsPerBeat: view.pointsPerBeat, edge: edge)
+    }
+
+    /// The lane is the editor's visible width; its drag-select scrolls the editor (never before beat 0).
+    private var edge: AutomationLaneScroll {
+        let view = self.view, w = Double(width)
+        return AutomationLaneScroll(visibleBeat: { view.scrollBeats }, visibleWidth: { w },
+                                    scroll: { dx in view.scrollBeats = max(0, view.scrollBeats + dx / max(view.pointsPerBeat, 1e-9)) })
     }
 }
 

@@ -1,5 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // MARK: - Automation
 //
@@ -178,6 +181,105 @@ enum AutomationEdit {
     }
 }
 
+/// What a click or drag does in an automation lane, by tool (the piano roll's rules, d803ac7):
+/// the Pointer selects (a click picks one point, a drag on empty lane is a drag-select box,
+/// a click on empty lane clears the selection; clicks never add or delete points), the Pencil
+/// draws (a click on empty lane adds a point, a drag draws, a click on a point removes it).
+/// Dragging a point (moves the selection with it) and a curve handle (bends) work with both.
+enum AutomationLaneTool: Equatable {
+    case pointer, pencil
+
+    /// The lane's tool for the window tool in use (only the Pencil draws).
+    init(_ t: EditTool) { self = t == .pencil ? .pencil : .pointer }
+
+    enum EmptyClick: Equatable { case addPoint, clearSelection, nothing }
+    enum EmptyDrag: Equatable { case draw, select }
+    enum PointClick: Equatable { case select, delete }
+
+    /// A click on empty lane (`hasSelection`: points are picked; `shift`: Shift is down).
+    func emptyClick(hasSelection: Bool, shift: Bool) -> EmptyClick {
+        switch self {
+        case .pencil: return .addPoint
+        case .pointer: return hasSelection && !shift ? .clearSelection : .nothing
+        }
+    }
+    var emptyDrag: EmptyDrag { self == .pencil ? .draw : .select }
+    /// A click on a point (never deletes with the Pointer, however often it is clicked).
+    var pointClick: PointClick { self == .pencil ? .delete : .select }
+}
+
+/// The Pointer's drag-select box in an automation lane. Held in song terms (beats, values) with
+/// the finger kept on screen (points from the left edge of what is on screen, past the edges
+/// too), so at an edge the lane scrolls that way and the box keeps growing under a finger that
+/// holds still (Model/EdgeScroll.swift, UI/EdgeScroller.swift).
+struct AutomationBand: Equatable {
+    var startBeat: Double
+    var startValue: Double
+    /// The finger: screen x from the visible left edge, and the lane value under it.
+    var fingerX: Double
+    var fingerValue: Double
+    /// The song beat at the visible left edge at the last step.
+    var viewBeat: Double
+    /// The selection kept from before the drag (Shift-drag adds to it; a plain drag starts empty).
+    var base: Set<UUID>
+    /// When the press that drives it went down (a lost drag never carries into the next one).
+    var pressAt: TimeInterval
+
+    /// The song beat under the finger.
+    func endBeat(pointsPerBeat: Double) -> Double { max(0, viewBeat + fingerX / max(pointsPerBeat, 1e-9)) }
+
+    /// The box's beats and values, either way round.
+    func span(pointsPerBeat: Double) -> (beats: ClosedRange<Double>, values: ClosedRange<Double>) {
+        let b = endBeat(pointsPerBeat: pointsPerBeat)
+        return (min(startBeat, b)...max(startBeat, b), min(startValue, fingerValue)...max(startValue, fingerValue))
+    }
+
+    /// The selection while the box is out: what it was before (kept with Shift) plus every point inside.
+    func selection(_ pts: [AutomationPoint], pointsPerBeat: Double) -> Set<UUID> {
+        let s = span(pointsPerBeat: pointsPerBeat)
+        return base.union(pts.filter { s.beats.contains($0.beat) && s.values.contains($0.value) }.map(\.id))
+    }
+
+    /// Which way the finger has gone from where the box began (on screen, sideways only: a lane
+    /// is one row, so the box only scrolls it left or right).
+    func heading(pointsPerBeat: Double) -> CGSize {
+        CGSize(width: fingerX - (startBeat - viewBeat) * pointsPerBeat, height: 0)
+    }
+}
+
+enum AutomationSelectSelfTest {
+    static func failures() -> [String] {
+        var f: [String] = []
+        let pointer = AutomationLaneTool(.pointer), pencil = AutomationLaneTool(.pencil)
+        if AutomationLaneTool(.paint) != .pointer || AutomationLaneTool(.scissors) != .pointer { f.append("only the Pencil may draw in a lane") }
+        if pointer.emptyClick(hasSelection: false, shift: false) != .nothing { f.append("a Pointer click on empty lane must not add a point") }
+        if pointer.emptyClick(hasSelection: true, shift: false) != .clearSelection { f.append("a Pointer click on empty lane must clear the selection") }
+        if pointer.emptyClick(hasSelection: true, shift: true) != .nothing { f.append("a Shift-click on empty lane must keep the selection") }
+        if pencil.emptyClick(hasSelection: false, shift: false) != .addPoint || pencil.emptyClick(hasSelection: true, shift: false) != .addPoint { f.append("every Pencil click must add a point") }
+        if pointer.emptyDrag != .select { f.append("a Pointer drag on empty lane must drag-select") }
+        if pencil.emptyDrag != .draw { f.append("a Pencil drag must draw") }
+        if pointer.pointClick != .select { f.append("a Pointer click on a point must select it, never delete") }
+        if pencil.pointClick != .delete { f.append("a Pencil click on a point must remove it") }
+        // The box picks what lies inside it, either direction, and Shift keeps the earlier selection.
+        let a = AutomationPoint(beat: 1, value: 0.2), b = AutomationPoint(beat: 2, value: 0.5), c = AutomationPoint(beat: 3, value: 0.9)
+        let old = UUID()
+        var band = AutomationBand(startBeat: 2.5, startValue: 0.3, fingerX: 50, fingerValue: 0.6, viewBeat: 0, base: [], pressAt: 0)
+        if band.selection([a, b, c], pointsPerBeat: 100) != [b.id] { f.append("a box right-to-left must pick only the points inside it") }
+        band.base = [old]
+        if band.selection([a, b, c], pointsPerBeat: 100) != [old, b.id] { f.append("Shift-drag must add to the selection") }
+        // The view scrolls under a finger held still: the box grows to the beat now under it.
+        band.base = []
+        band.viewBeat = 2
+        if abs(band.endBeat(pointsPerBeat: 100) - 2.5) > 1e-9 || band.selection([a, b, c], pointsPerBeat: 100) != [] { f.append("a scroll must move the box's end with the view") }
+        band.fingerX = 150; band.fingerValue = 1
+        if band.selection([a, b, c], pointsPerBeat: 100) != [c.id] { f.append("a box scrolled on must pick what it reaches") }
+        if band.heading(pointsPerBeat: 100).width <= 0 || band.heading(pointsPerBeat: 100).height != 0 { f.append("the box heads the way the finger went, sideways only") }
+        let back = AutomationBand(startBeat: 4, startValue: 0, fingerX: 10, fingerValue: 1, viewBeat: 0, base: [], pressAt: 0)
+        if back.heading(pointsPerBeat: 100).width >= 0 { f.append("a box dragged left must head left") }
+        return f
+    }
+}
+
 extension Session {
     /// Click (or Shift-click with `extend`) on a point.
     func selectAutomationPoint(_ id: UUID, extend: Bool) {
@@ -187,6 +289,12 @@ extension Session {
         } else {
             selectedAutomationPoints = [id]
         }
+    }
+
+    /// The automation selection set by a drag-select box (only a real change publishes).
+    func setAutomationSelection(_ ids: Set<UUID>) {
+        if selectedRegionID != nil, !ids.isEmpty { selectedRegionID = nil }
+        if ids != selectedAutomationPoints { selectedAutomationPoints = ids }
     }
 
     /// Every point of the lane shown on `trackID` selected.

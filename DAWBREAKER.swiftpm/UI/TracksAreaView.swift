@@ -642,7 +642,7 @@ struct TracksAreaView: View {
                             if session.automationView {
                                 Group {
                                     if shown.contains(track.id) {
-                                        AutomationLaneView(track: track, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb)
+                                        AutomationLaneView(track: track, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb, edge: session.tracksAutomationScroll)
                                     } else { Color.clear }
                                 }
                                     .frame(height: automationLaneHeight)
@@ -663,7 +663,7 @@ struct TracksAreaView: View {
                             .frame(width: pageWidth, height: master.laneHeight)
                             .onTapGesture { session.select(master.id) }
                             if session.automationView {
-                                AutomationLaneView(track: master, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb)
+                                AutomationLaneView(track: master, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb, edge: session.tracksAutomationScroll)
                                     .frame(height: automationLaneHeight)
                             }
                         }

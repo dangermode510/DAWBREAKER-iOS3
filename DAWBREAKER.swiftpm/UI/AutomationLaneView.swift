@@ -5,10 +5,16 @@ import SwiftUI
 //
 // Under each track: a header cell with the lane's target (VOLUME, PAN, SEND A, any module
 // knob…) and the track's mode (OFF / READ / LATCH), and a lane drawing the curve over the
-// timeline. Click empty space to add a point (or deselect), drag on empty space to draw, click /
-// Shift-click points to select, drag to move (Shift-drag or ⌥-drag copies: Shift still down when
-// the drag ends), double-click to delete, right-click for the lane's menu (Model/Automation.swift,
-// UI/Trackpad.swift). Shift-click another parameter in the lane's parameter menu copies the curve
+// timeline. The tools follow the piano roll (Model/Automation.swift › AutomationLaneTool):
+// - Pointer: click / Shift-click points to select; drag on empty space for a drag-select box
+//   (Shift-drag adds to the selection; past the edge the view scrolls); click on empty space
+//   clears the selection. A click never adds or deletes a point.
+// - Pencil (picked in the Tracks area's pie, or ⌘ held): click on empty space adds a point,
+//   drag draws, click on a point removes it.
+// With either, drag a point to move the selection with it (Shift-drag or ⌥-drag copies: Shift
+// still down when the drag ends); Delete removes the selection; right-click for the lane's menu
+// (UI/Trackpad.swift). The editor's lane uses the Tracks area's tool: it is the same track's
+// automation, and the editor's own pie has no Pencil. Shift-click another parameter in the lane's parameter menu copies the curve
 // onto it (Model/CopyDrag.swift). LATCH writes whatever you
 // touch on the mixer or a module while the transport plays.
 //
@@ -70,12 +76,23 @@ struct AutomationHeaderCell: View {
     }
 }
 
+/// What an automation lane's drag-select needs from the view it scrolls with (the Tracks area,
+/// the audio editor): the song beat at the visible left edge, how wide the view is on screen,
+/// and how to scroll it `dx` points sideways.
+struct AutomationLaneScroll {
+    var visibleBeat: () -> Double
+    var visibleWidth: () -> Double
+    var scroll: (Double) -> Void
+}
+
 struct AutomationLaneView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let width: CGFloat
+    /// The beat at the lane's x 0 (the Tracks area draws a page wider than the screen).
     let startBeat: Double
     let pointsPerBeat: Double
+    let edge: AutomationLaneScroll
     @EnvironmentObject var session: Session
 
     /// What the one pointer / finger is doing in the lane (UI/Trackpad.swift has the rules).
@@ -87,15 +104,18 @@ struct AutomationLaneView: View {
         case point(grab: AutomationPoint, originals: [AutomationPoint], copy: Bool, wasSelected: Bool)
         /// Down on a segment's curve handle: the drag bends the segment that starts at `from`.
         case bend(from: AutomationPoint, rising: Bool)
-        /// Down on empty lane: a click adds a point, a drag draws.
-        case empty
-        /// Drawing: the last beat written.
+        /// Down on empty lane: what a click or a drag does depends on the tool.
+        case empty(AutomationLaneTool)
+        /// Pencil drawing: the last beat written.
         case draw(last: Double)
+        /// Pointer drag-select box (the box itself is `band`).
+        case band
         /// Taken over by a two-finger scroll / zoom: nothing more until the touch ends.
         case done
     }
     @State private var drag: LaneDrag = .none
-    @State private var lastTap: (UUID, TimeInterval)? = nil
+    /// The Pointer's drag-select box while it is out.
+    @State private var band: AutomationBand? = nil
     /// The last click on a curve handle (a second one within 0.35 s straightens the segment).
     @State private var lastHandleTap: (UUID, TimeInterval)? = nil
     /// Shift-drag: where the copies will land (beats, value), drawn as outlines until release.
@@ -106,6 +126,8 @@ struct AutomationLaneView: View {
     private var target: AutomationTarget { session.shownAutomationTarget(track.id) }
     private var range: ClosedRange<Double> { target.range(in: track) }
     private var lane: AutomationLane? { track.lane(for: target) }
+    /// The tool a click or touch uses here now: the Tracks area's (⌘ held = its alternate).
+    private var tool: AutomationLaneTool { AutomationLaneTool(session.activeTool(.tracks)) }
     private let pad: CGFloat = 6
 
     private func x(_ beat: Double) -> CGFloat { CGFloat((beat - startBeat) * pointsPerBeat) }
@@ -225,6 +247,14 @@ struct AutomationLaneView: View {
                         ctx.stroke(Path(ellipseIn: r), with: .color(Hardware.textPrimary), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
                     }
                 }
+                // The Pointer's drag-select box.
+                if let b = band {
+                    let x0 = x(b.startBeat), x1 = x(b.endBeat(pointsPerBeat: pointsPerBeat))
+                    let y0 = y(b.startValue, h), y1 = y(b.fingerValue, h)
+                    let r = CGRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: max(1, abs(y1 - y0)))
+                    ctx.fill(Path(r), with: .color(Hardware.textPrimary.opacity(0.08)))
+                    ctx.stroke(Path(r), with: .color(Hardware.textPrimary.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
                 ctx.draw(Text(target.shortLabel).font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.textSecondary),
                          at: CGPoint(x: 30, y: 8))
             }
@@ -256,6 +286,7 @@ struct AutomationLaneView: View {
             if case .draw = drag { session.cancelLiveEdit() }
             if case .point(_, _, let copy, _) = drag, !copy { session.cancelLiveEdit() }
             if case .bend = drag { session.cancelLiveEdit() }
+            if case .band = drag { cancelBand() }
             copyOffset = nil
             lastPointDrag = nil
             drag = .done
@@ -273,7 +304,7 @@ struct AutomationLaneView: View {
             } else if let seg = handle(at: g.startLocation, pts, h), let i = pts.firstIndex(where: { $0.id == seg.id }), i + 1 < pts.count {
                 drag = .bend(from: seg, rising: pts[i + 1].value >= seg.value)
             } else {
-                drag = .empty
+                drag = .empty(tool)
             }
         case .point:
             guard moved else { return }
@@ -284,9 +315,10 @@ struct AutomationLaneView: View {
             let up = Double(-g.translation.height / max(h - 2 * pad, 1))
             session.setAutomationCurve(trackID: track.id, target: target, pointID: from.id,
                                        curve: AutomationCurve.bent(start: from.curve, up: up, rising: rising), commit: false)
-        case .empty:
+        case let .empty(t):
             guard moved else { return }
-            // Drag on empty lane: draw. The first point goes where the drag began.
+            guard t.emptyDrag == .draw else { startBand(g, h); return }
+            // Pencil drag on empty lane: draw. The first point goes where the drag began.
             session.select(track.id)
             if !session.selectedAutomationPoints.isEmpty { session.selectedAutomationPoints = [] }
             let a = session.snapBeat(beat(forX: g.startLocation.x))
@@ -298,9 +330,63 @@ struct AutomationLaneView: View {
             let b = session.snapBeat(beat(forX: g.location.x))
             session.drawAutomation(trackID: track.id, target: target, from: last, to: b, value: value(forY: g.location.y, h), commit: false)
             drag = .draw(last: b)
+        case .band:
+            followBand(g, h)
         case .done:
             break
         }
+    }
+
+    // MARK: Drag-select box (Pointer)
+
+    /// Where the lane's x 0 sits from the visible left edge (the Tracks area's lanes are drawn
+    /// a page wider than the screen and moved under it).
+    private func screenX(_ laneX: CGFloat) -> Double {
+        Double(laneX) - (edge.visibleBeat() - startBeat) * pointsPerBeat
+    }
+
+    private func startBand(_ g: DragGesture.Value, _ h: CGFloat) {
+        session.select(track.id)
+        band = AutomationBand(startBeat: beat(forX: g.startLocation.x), startValue: value(forY: g.startLocation.y, h),
+                              fingerX: screenX(g.location.x), fingerValue: value(forY: g.location.y, h),
+                              viewBeat: edge.visibleBeat(),
+                              base: session.shiftHeld ? session.selectedAutomationPoints : [], pressAt: PressDown.downAt)
+        drag = .band
+        followBand(g, h)
+    }
+
+    /// A box step: the finger at `g.location`. At the left or right edge of what is on screen
+    /// the view scrolls that way and the box keeps growing (EdgeScroller).
+    private func followBand(_ g: DragGesture.Value, _ h: CGFloat) {
+        guard var b = band, b.pressAt == PressDown.downAt else { cancelBand(); drag = .done; return }
+        b.viewBeat = edge.visibleBeat()
+        b.fingerX = screenX(g.location.x)
+        b.fingerValue = value(forY: g.location.y, h)
+        band = b
+        applyBand()
+        let edge = self.edge, ppb = pointsPerBeat
+        EdgeScroller.shared.follow(finger: CGPoint(x: b.fingerX, y: Double(h) / 2), heading: b.heading(pointsPerBeat: ppb),
+                                   view: CGRect(x: 0, y: 0, width: edge.visibleWidth(), height: Double(h))) { dx, _ in
+            guard var b = band else { EdgeScroller.shared.stop(); return }
+            edge.scroll(dx)
+            b.viewBeat = edge.visibleBeat()
+            band = b
+            applyBand()
+        }
+    }
+
+    /// Selects what the box holds (on the lane as it is now).
+    private func applyBand() {
+        guard let b = band else { return }
+        let pts = session.project.track(track.id)?.lane(for: target)?.points ?? []
+        session.setAutomationSelection(b.selection(pts, pointsPerBeat: pointsPerBeat))
+    }
+
+    /// Two fingers took over: no box, the selection as it was.
+    private func cancelBand() {
+        EdgeScroller.shared.stop()
+        if let b = band { session.setAutomationSelection(b.base) }
+        band = nil
     }
 
     /// Where a point drag's grabbed point lands (on the snap) and how far the value moved.
@@ -342,19 +428,18 @@ struct AutomationLaneView: View {
                 }
                 return
             }
-            // A click. Shift-click on a point that was already picked takes it out; a plain click
-            // picks it alone; a second click within 0.35 s deletes it.
+            // A click. The Pencil removes the point. The Pointer: Shift-click on a point that was
+            // already picked takes it out; a plain click picks it alone (never deletes it).
+            if tool.pointClick == .delete {
+                session.deleteAutomationPoint(trackID: track.id, target: target, pointID: grab.id)
+                session.selectedAutomationPoints.remove(grab.id)
+                return
+            }
             if session.shiftHeld {
                 if wasSelected { session.selectAutomationPoint(grab.id, extend: true) }
                 return
             }
             session.selectAutomationPoint(grab.id, extend: false)
-            let now = Date().timeIntervalSinceReferenceDate
-            if let (lastID, t) = lastTap, lastID == grab.id, now - t < 0.35 {
-                session.deleteAutomationPoint(trackID: track.id, target: target, pointID: grab.id)
-                session.selectedAutomationPoints.remove(grab.id)
-                lastTap = nil
-            } else { lastTap = (grab.id, now) }
         case let .bend(from, rising):
             if moved {
                 let up = Double(-g.translation.height / max(h - 2 * pad, 1))
@@ -368,15 +453,25 @@ struct AutomationLaneView: View {
                 session.setAutomationCurve(trackID: track.id, target: target, pointID: from.id, curve: 0, commit: true)
                 lastHandleTap = nil
             } else { lastHandleTap = (from.id, now) }
-        case .empty:
-            // A click on empty lane: with points picked it deselects them; otherwise it adds a point.
-            if !session.selectedAutomationPoints.isEmpty, !session.shiftHeld { session.selectedAutomationPoints = []; return }
-            session.select(track.id)
-            session.addAutomationPoint(trackID: track.id, target: target,
-                                       beat: session.snapBeat(beat(forX: g.startLocation.x)), value: value(forY: g.startLocation.y, h))
+        case let .empty(t):
+            // A click on empty lane: the Pencil adds a point; the Pointer clears the selection.
+            switch t.emptyClick(hasSelection: !session.selectedAutomationPoints.isEmpty, shift: session.shiftHeld) {
+            case .clearSelection:
+                session.selectedAutomationPoints = []
+            case .addPoint:
+                if !session.selectedAutomationPoints.isEmpty { session.selectedAutomationPoints = [] }
+                session.select(track.id)
+                session.addAutomationPoint(trackID: track.id, target: target,
+                                           beat: session.snapBeat(beat(forX: g.startLocation.x)), value: value(forY: g.startLocation.y, h))
+            case .nothing:
+                break
+            }
         case let .draw(last):
             let b = session.snapBeat(beat(forX: g.location.x))
             session.drawAutomation(trackID: track.id, target: target, from: last, to: b, value: value(forY: g.location.y, h), commit: true)
+        case .band:
+            EdgeScroller.shared.stop()
+            band = nil
         case .none, .done:
             break
         }

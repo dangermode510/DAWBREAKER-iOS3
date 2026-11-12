@@ -264,10 +264,7 @@ enum RubberBandDrag {
     /// bar 1) and the selection grows to the song point now under the finger.
     private static func scroll(_ session: Session, dx: Double, dy: Double) {
         guard session.laneSelect != nil, !session.rubberBandCancelled else { EdgeScroller.shared.stop(); return }
-        if dx != 0 {
-            session.arrangeFollowPause.scrolled()          // Follow holds off while the lanes move
-            session.scrollBeats += dx / session.arrangeScroll.pointsPerBeat
-        }
+        if dx != 0 { session.edgeScrollLanes(dx: dx) }
         if dy != 0 { session.scrollY = session.trackRows.clamped(session.scrollY + dy) }
         apply(session)
     }
@@ -303,6 +300,22 @@ enum RubberBandDrag {
         session.endRubberBand()
         session.rubberBandBase = nil
         session.rubberBandCancelled = false
+    }
+}
+
+extension Session {
+    /// A drag-select at an edge moves the Tracks area's lanes `dx` points sideways (Follow holds
+    /// off while they move). Shared by the lanes' box / Marquee and the automation lanes' box.
+    func edgeScrollLanes(dx: Double) {
+        arrangeFollowPause.scrolled()
+        scrollBeats += dx / arrangeScroll.pointsPerBeat
+    }
+
+    /// What an automation lane in the Tracks area scrolls with during its drag-select.
+    var tracksAutomationScroll: AutomationLaneScroll {
+        AutomationLaneScroll(visibleBeat: { [unowned self] in max(0, self.arrangeScroll.beats) },
+                             visibleWidth: { [unowned self] in self.arrangeScroll.lanesViewWidth },
+                             scroll: { [unowned self] dx in self.edgeScrollLanes(dx: dx) })
     }
 }
 

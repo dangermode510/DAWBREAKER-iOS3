@@ -2869,6 +2869,8 @@ enum SelfTest {
                   "R TRACKPAD: drawing automation must replace the points it crosses")
             // R AUTOMATION CURVE: bendable bezier segments, drawn and played the same way.
             for c in AutomationCurveSelfTest.failures() { check(false, "R AUTOMATION CURVE: " + c) }
+            // R AUTOMATION SELECT: Pointer selects and drag-selects, only the Pencil adds, draws and removes.
+            for c in AutomationSelectSelfTest.failures() { check(false, "R AUTOMATION SELECT: " + c) }
             // Click / Shift-click / ⌥-drag copy / Delete on a real lane.
             s.addTrack(kind: .midi)
             let at = s.project.tracks[s.project.tracks.count - 1].id
