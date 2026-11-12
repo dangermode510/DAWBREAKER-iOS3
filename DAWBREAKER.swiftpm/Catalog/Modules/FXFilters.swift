@@ -35,7 +35,7 @@ struct PitchGuess {
 /// Map −1…1 around a centre on a log scale of `octaves` either way.
 @inline(__always) private func sweep(_ centre: Float, _ amount: Float, octaves: Float) -> Float { centre * powf(2, amount * octaves) }
 
-// MARK: AUTO WAH — inspired by the classic envelope-controlled wah pedals
+// MARK: AUTO WAH — envelope-controlled wah pedals
 //
 // An envelope follower moves a resonant band-pass filter: play harder, the "wah" opens further.
 // SENSITIVITY sets how hard you have to play, RANGE how far it sweeps, Q how vocal it is, DECAY
@@ -46,7 +46,7 @@ final class AutoWahModule: FXModule {
     enum I { static let sens = 0, range = 1, q = 2, decay = 3, attack = 4, dir = 5, bypass = 6 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.autowah", displayName: "AUTO WAH", subtitle: "Inspired by the classic envelope wah pedals",
+        typeID: "danger.autowah", displayName: "AUTO WAH", subtitle: "Envelope wah pedals",
         category: .filter, searchTags: ["auto wah", "envelope", "funk", "touch wah", "quack"],
         parameters: [.dial("aw.sens", "SENSITIVITY", 6), .dial("aw.range", "RANGE", 7), .dial("aw.q", "Q", 6), .dial("aw.decay", "DECAY", 8),
                      .steps("aw.attack", label: "ATTACK", names: ["SOFT", "FAST"], defaultIndex: 1),
@@ -85,7 +85,7 @@ final class AutoWahModule: FXModule {
     }
 }
 
-// MARK: ENV FILTER — inspired by the classic envelope filters
+// MARK: ENV FILTER — envelope filters
 //
 // A resonant state-variable filter (LP / BP / HP) whose cutoff the envelope pushes UP or DOWN
 // from CUTOFF by DEPTH (up to five octaves). SENSITIVITY, ATTACK and RELEASE shape the envelope;
@@ -95,7 +95,7 @@ final class EnvFilterModule: FXModule {
     enum I { static let sens = 0, attack = 1, release = 2, cutoff = 3, res = 4, depth = 5, mode = 6, dir = 7, bypass = 8 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.envfilter", displayName: "ENV FILTER", subtitle: "Inspired by the classic envelope filters",
+        typeID: "danger.envfilter", displayName: "ENV FILTER", subtitle: "Envelope filters",
         category: .filter, searchTags: ["envelope filter", "auto filter", "funk", "synth"],
         parameters: [.dial("ef.sens", "SENSITIVITY", 5), .ms("ef.attack", "ATTACK", 0.1, 30, 3), .ms("ef.release", "RELEASE", 10, 3000, 200),
                      .hz("ef.cutoff", "CUTOFF", 20, 20000, 300), .dial("ef.res", "RESONANCE", 5), .dial("ef.depth", "DEPTH", 6),
@@ -136,7 +136,7 @@ final class EnvFilterModule: FXModule {
     }
 }
 
-// MARK: FILTER C — inspired by the classic two-pole synth filters
+// MARK: FILTER C — two-pole synth filters
 //
 // A resonant low-pass, 12 dB (one state-variable stage, the creamy two-pole sound) or 24 dB (two
 // in series), with DRIVE before it, ENV AMOUNT (± five octaves from an envelope of the input) and
@@ -147,7 +147,7 @@ final class FilterCModule: FXModule {
     enum I { static let cutoff = 0, res = 1, drive = 2, keyTrack = 3, env = 4, output = 5, slope = 6, bypass = 7 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.filterc", displayName: "FILTER C", subtitle: "Inspired by the classic two-pole synth filters",
+        typeID: "danger.filterc", displayName: "FILTER C", subtitle: "Two-pole synth filters",
         category: .filter, searchTags: ["filter", "lowpass", "synth", "resonance", "12 db", "24 db"],
         parameters: [.hz("fc.cutoff", "CUTOFF", 20, 20000, 2000), .dial("fc.res", "RESONANCE", 3), .dial("fc.drive", "DRIVE", 2),
                      .pct("fc.keytrack", "KEY TRACK", 0), .num("fc.env", "ENV AMOUNT", -10, 10, 0), .db("fc.output", "OUTPUT", -10, 10, 0),
@@ -241,7 +241,7 @@ final class FilterFormantModule: FXModule {
     }
 }
 
-// MARK: FILTER M — inspired by the classic transistor-ladder filter
+// MARK: FILTER M — transistor-ladder filter
 //
 // The four-stage ladder: CUTOFF, EMPHASIS (resonance, singing into self-oscillation at the top),
 // CONTOUR (how far an envelope of the input opens it), DRIVE into the ladder, KEY TRACK, and
@@ -251,7 +251,7 @@ final class FilterMModule: FXModule {
     enum I { static let cutoff = 0, emphasis = 1, contour = 2, drive = 3, keyTrack = 4, output = 5, poles = 6, bypass = 7 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.filterm", displayName: "FILTER M", subtitle: "Inspired by the classic transistor-ladder filter",
+        typeID: "danger.filterm", displayName: "FILTER M", subtitle: "Transistor-ladder filter",
         category: .filter, searchTags: ["ladder", "lowpass", "synth", "filter", "24 db"],
         parameters: [.hz("fm2.cutoff", "CUTOFF", 20, 20000, 1500), .dial("fm2.emphasis", "EMPHASIS", 3), .dial("fm2.contour", "CONTOUR", 0),
                      .dial("fm2.drive", "DRIVE", 2), .pct("fm2.keytrack", "KEY TRACK", 0), .db("fm2.output", "OUTPUT", -60, 6, 0),
@@ -353,7 +353,7 @@ final class FilterPhazerModule: FXModule {
     }
 }
 
-// MARK: FILTER R — inspired by the classic four-pole synth filters with a separate high-pass
+// MARK: FILTER R — four-pole synth filters with a separate high-pass
 //
 // A resonant low-pass (12 or 24 dB) after a non-resonant HIGH PASS, with ENV AMOUNT (POLARITY
 // picks whether the envelope opens or closes it) and KEY TRACK. The lamp lights at 24 dB.
@@ -362,7 +362,7 @@ final class FilterRModule: FXModule {
     enum I { static let cutoff = 0, res = 1, env = 2, keyTrack = 3, highPass = 4, output = 5, slope = 6, polarity = 7, bypass = 8 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.filterr", displayName: "FILTER R", subtitle: "Inspired by the classic four-pole synth filters",
+        typeID: "danger.filterr", displayName: "FILTER R", subtitle: "Four-pole synth filters",
         category: .filter, searchTags: ["filter", "lowpass", "highpass", "synth", "resonance", "poly-synth"],
         parameters: [.hz("fr.cutoff", "CUTOFF", 20, 20000, 2000), .dial("fr.res", "RESONANCE", 3), .num("fr.env", "ENV AMOUNT", -10, 10, 0),
                      .pct("fr.keytrack", "KEY TRACK", 0), .hz("fr.highpass", "HIGH PASS", 20, 1000, 20), .db("fr.output", "OUTPUT", -60, 6, 0),
@@ -451,7 +451,7 @@ final class LFOFilterModule: FXModule {
     }
 }
 
-// MARK: WAH — inspired by the classic inductor wah pedals
+// MARK: WAH — inductor wah pedals
 //
 // A resonant band-pass with the pedal's sweep (about 350 Hz heel down to 2.2 kHz toe down; RANGE
 // widens or narrows it, Q sets how vocal). POSITION is the pedal; AUTO lets an envelope of the
@@ -461,7 +461,7 @@ final class WahModule: FXModule {
     enum I { static let range = 0, q = 1, position = 2, auto = 3, output = 4, bypass = 5 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.wah", displayName: "WAH", subtitle: "Inspired by the classic inductor wah pedals",
+        typeID: "danger.wah", displayName: "WAH", subtitle: "Inductor wah pedals",
         category: .filter, searchTags: ["wah", "pedal", "cry", "funk", "guitar"],
         parameters: [.dial("wah.range", "RANGE", 5), .dial("wah.q", "Q", 5), .dial("wah.position", "POSITION", 5),
                      .steps("wah.auto", label: "MODE", names: ["MANUAL", "AUTO"], defaultIndex: 0), .dial("wah.output", "OUTPUT", 6),

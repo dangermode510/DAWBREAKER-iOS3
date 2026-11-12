@@ -3,6 +3,8 @@
 # whole word. Lines starting with "case:" are case-sensitive (the word is also an ordinary word).
 # Danger Audio and its own apps (MS26, Red Clip, Console E, 500 RACK, BreaKing, J37 Tape, CPTP)
 # are not listed. Apple platform names (iPad, Core ML, Apple Lossless, …) stay.
+# No "inspired by" labels either: describe the sound or the design instead.
+inspired
 toneflx
 sonix
 kxvi

@@ -2,7 +2,7 @@
 // Built-in stock plug-in: ported from ConsoleE. Renamed types: see Stock/ConsoleE/PORT_NOTES.md.
 import Foundation
 
-/// A portable, stereo-linked E-series-inspired channel strip. This is a documented
+/// A portable, stereo-linked British-console channel strip. This is a documented
 /// digital approximation, not a measured model of any hardware circuit.
 ///
 /// The audio/render thread owns this object, including setParameter and meters.

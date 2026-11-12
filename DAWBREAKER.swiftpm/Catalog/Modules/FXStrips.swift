@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - DYNAMICS and CHANNEL STRIP modules of the new lineup
 
-// MARK: BLACK 76 — inspired by the classic FET limiting amplifier (black-face, LN revision)
+// MARK: BLACK 76 — FET limiting amplifier (black-face, LN revision)
 //
 // How the original behaves, and what is modelled:
 //   • No threshold knob: INPUT drives the signal into a fixed threshold (about −18 dBFS here),
@@ -20,7 +20,7 @@ final class Black76Module: FXModule {
     enum I { static let input = 0, output = 1, attack = 2, release = 3, ratio = 4, meter = 5, bypass = 6 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.black76", displayName: "BLACK 76", subtitle: "Inspired by the classic FET limiting amplifier",
+        typeID: "danger.black76", displayName: "BLACK 76", subtitle: "FET limiting amplifier",
         category: .dynamics, searchTags: ["compressor", "limiter", "fet", "vocal", "drums", "bass", "fast"],
         parameters: [.db("b76.input", "INPUT", -12, 36, 0), .db("b76.output", "OUTPUT", -24, 12, 0),
                      .ms("b76.attack", "ATTACK", 0.02, 0.8, 0.12), .ms("b76.release", "RELEASE", 50, 1100, 250),
@@ -232,7 +232,7 @@ final class EQCompModule: FXModule {
     }
 }
 
-// MARK: PROGRAM EQ — inspired by the classic passive tube program equalizer
+// MARK: PROGRAM EQ — passive tube program equalizer
 //
 // The passive network's curves, with the famous low-end trick: LOW BOOST and LOW ATTEN at the
 // same LOW FREQ don't cancel; the attenuation shelf sits a little higher, so together they make
@@ -244,7 +244,7 @@ final class ProgramEQModule: FXModule {
     enum I { static let lowFreq = 0, lowBoost = 1, lowAtten = 2, highFreq = 3, highBoost = 4, bandwidth = 5, attenFreq = 6, highAtten = 7, eqIn = 8, bypass = 9 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.programeq", displayName: "PROGRAM EQ", subtitle: "Inspired by the classic passive tube program EQ",
+        typeID: "danger.programeq", displayName: "PROGRAM EQ", subtitle: "Passive tube program EQ",
         category: .channelStrip, searchTags: ["eq", "passive", "tube", "low end", "air", "mastering"],
         parameters: [.steps("peq.lowfreq", label: "LOW FREQ", names: ["20", "30", "60", "100"], defaultIndex: 2),
                      .dial("peq.lowboost", "LOW BOOST", 0), .dial("peq.lowatten", "LOW ATTEN", 0),

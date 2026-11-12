@@ -465,7 +465,7 @@ final class LoFiModule: FXModule {
     }
 }
 
-// MARK: OVERSCREAM — inspired by the classic green overdrive pedal
+// MARK: OVERSCREAM — green overdrive pedal
 //
 // The circuit's signature, stage by stage: in the op-amp's feedback leg a 720 Hz high-pass
 // (4.7 kΩ + 0.047 µF), so only the mids and highs get the gain and the lows stay clean, which is
@@ -478,7 +478,7 @@ final class OverscreamModule: FXModule {
     enum I { static let drive = 0, tone = 1, level = 2, effectIn = 3 }
     override var latencySamples: Int { Oversampler2x.latency }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.overscream", displayName: "OVERSCREAM", subtitle: "Inspired by the classic green overdrive pedal",
+        typeID: "danger.overscream", displayName: "OVERSCREAM", subtitle: "Green overdrive pedal",
         category: .distortion, searchTags: ["overdrive", "pedal", "mid hump", "guitar", "boost"],
         parameters: [.dial("os.drive", "DRIVE", 5), .dial("os.tone", "TONE", 5), .dial("os.level", "LEVEL", 5),
                      .toggle("os.in", label: "EFFECT IN", defaultOn: true)],

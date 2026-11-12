@@ -58,7 +58,7 @@ ONE FILE / 53 PAGES / WORKING PRODUCT SPECIFICATION
  working vertical slice before expanding the catalog.
 
  I want a full production workstation: recording, arranging, sampling, beat creation, MIDI editing,
- mixing, instruments and effects. The main console should feel like a real British-console-inspired desk, and the
+ mixing, instruments and effects. The main console should feel like a real British-style console desk, and the
  stock effect faces should have the tactile, varied hardware character of the reference images. Use
  original Danger Audio assets and processor implementations. Treat reference product/module
  names as requested catalog identifiers and functional targets; they do not imply access to
@@ -1431,7 +1431,7 @@ RETAINED VISUAL/ STUDY
                                                REQUIREMENTS: PAGES 1-6                      01 07
                                                                                                 / / 22
                                                                                                     28
-Preferred plugin direction / Vocal rack                                  HARDWARE-INSPIRED CHARACTER    
+Preferred plugin direction / Vocal rack                                  HARDWARE CHARACTER             
 
 
 
@@ -1443,7 +1443,7 @@ RETAINED VISUAL/ STUDY
                                                REQUIREMENTS: PAGES 1-6                             02 08
                                                                                                        / / 22
                                                                                                            28
-Console & dynamics / Rack expansion                                      HARDWARE-INSPIRED CHARACTER    
+Console & dynamics / Rack expansion                                      HARDWARE CHARACTER             
 
 
 
@@ -1455,7 +1455,7 @@ RETAINED VISUAL/ STUDY
                                                REQUIREMENTS: PAGES 1-6                             03 09
                                                                                                        / / 22
                                                                                                            28
-Filters & drive / Rack expansion                                         HARDWARE-INSPIRED CHARACTER    
+Filters & drive / Rack expansion                                         HARDWARE CHARACTER             
 
 
 
@@ -1467,7 +1467,7 @@ RETAINED VISUAL/ STUDY
                                                REQUIREMENTS: PAGES 1-6                             04 10
                                                                                                        / / 22
                                                                                                            28
-Reverb & modulation / Rack expansion                                     HARDWARE-INSPIRED CHARACTER    
+Reverb & modulation / Rack expansion                                     HARDWARE CHARACTER             
 
 
 

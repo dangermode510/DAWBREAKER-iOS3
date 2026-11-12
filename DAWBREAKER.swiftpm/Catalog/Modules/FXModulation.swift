@@ -201,7 +201,7 @@ final class ChorusModule: FXModule {
     }
 }
 
-// MARK: CHORUS-1 — inspired by the classic 1970s chorus ensemble (bucket-brigade)
+// MARK: CHORUS-1 — 1970s chorus ensemble (bucket-brigade)
 //
 // The original is a preamp with a big, soft input stage (the warmth many people bought it for)
 // and one bucket-brigade line. CHORUS mode: a fixed slow sweep whose depth INTENSITY sets; the
@@ -214,7 +214,7 @@ final class Chorus1Module: FXModule {
     enum I { static let inputLevel = 0, intensity = 1, vibRate = 2, vibDepth = 3, mode = 4, sensitivity = 5, bypass = 6 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.chorus1", displayName: "CHORUS-1", subtitle: "Inspired by the classic 70s chorus ensemble",
+        typeID: "danger.chorus1", displayName: "CHORUS-1", subtitle: "70s chorus ensemble",
         category: .modulation, searchTags: ["chorus", "vibrato", "bbd", "analog", "ensemble", "warm"],
         parameters: [.dial("c1.input", "INPUT LEVEL", 5), .dial("c1.intensity", "INTENSITY", 5), .dial("c1.vibrate", "VIB RATE", 4),
                      .dial("c1.vibdepth", "VIB DEPTH", 4), .steps("c1.mode", label: "MODE", names: ["CHORUS", "VIBRATO"], defaultIndex: 0),
@@ -263,7 +263,7 @@ final class Chorus1Module: FXModule {
     }
 }
 
-// MARK: ENSEMBLE — inspired by the classic string-machine ensemble chorus
+// MARK: ENSEMBLE — string-machine ensemble chorus
 //
 // The string machine's secret: three bucket-brigade lines read 120° apart, each swept by the sum
 // of a slow chorus LFO (~0.6 Hz) and a fast vibrato LFO (~6 Hz), which gives that lush, endlessly
@@ -276,7 +276,7 @@ final class StringEnsembleModule: FXModule {
     enum I { static let rate = 0, depth = 1, voice = 2, drive = 3, presence = 4, output = 5, mode = 6, bypass = 7 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.stringensemble", displayName: "ENSEMBLE", subtitle: "Inspired by the classic string-machine ensemble",
+        typeID: "danger.stringensemble", displayName: "ENSEMBLE", subtitle: "String-machine ensemble",
         category: .modulation, searchTags: ["ensemble", "chorus", "strings", "bbd", "lush", "synth"],
         parameters: [.dial("ens.rate", "RATE", 5), .dial("ens.depth", "DEPTH", 5), .dial("ens.voice", "VOICE", 7),
                      .dial("ens.drive", "DRIVE", 2), .dial("ens.presence", "PRESENCE", 5), .db("ens.output", "OUTPUT", -24, 12, 0),

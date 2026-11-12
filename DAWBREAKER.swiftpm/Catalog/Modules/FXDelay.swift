@@ -26,7 +26,7 @@ struct TapTempo {
     mutating func advance(_ frames: Int) { if since < 1 << 30 { since += frames } }
 }
 
-// MARK: DIGITAL DELAY — inspired by the classic rack digital delays
+// MARK: DIGITAL DELAY — rack digital delays
 //
 // Clean stereo delay: TIME L / TIME R (20 ms … 5 s), FEEDBACK, WIDTH (cross-feed: 0 keeps each
 // side to itself, 100 ping-pongs fully), LOW CUT and HIGH CUT inside the feedback loop so the
@@ -38,7 +38,7 @@ final class DigitalDelayModule: FXModule {
     enum I { static let timeL = 0, timeR = 1, feedback = 2, width = 3, lowCut = 4, highCut = 5, output = 6, sync = 7, link = 8, tap = 9, bypass = 10 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.digidelay", displayName: "DIGITAL DELAY", subtitle: "Inspired by the classic rack digital delays",
+        typeID: "danger.digidelay", displayName: "DIGITAL DELAY", subtitle: "Rack digital delays",
         category: .delay, searchTags: ["delay", "echo", "digital", "stereo", "ping pong", "tap", "sync"],
         parameters: [.ms("dd.timel", "TIME L", 20, 5000, 375), .ms("dd.timer", "TIME R", 20, 5000, 500),
                      .dial("dd.feedback", "FEEDBACK", 4), .pct("dd.width", "WIDTH", 50),
@@ -163,7 +163,7 @@ final class ReverseModule: FXModule {
     }
 }
 
-// MARK: TAPE ECHO — inspired by the classic tape-loop echo units
+// MARK: TAPE ECHO — tape-loop echo units
 //
 // A loop of tape past a record head and a playback head: TIME (60 ms … 4 s) is the motor speed,
 // so turning it bends the pitch of the repeats as the tape speeds up or slows down. RECORD LEVEL
@@ -176,7 +176,7 @@ final class TapeEchoUnitModule: FXModule {
     enum I { static let time = 0, feedback = 1, record = 2, tone = 3, wow = 4, flutter = 5, output = 6, echoOn = 7, tap = 8, bypass = 9 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.tapeechounit", displayName: "TAPE ECHO", subtitle: "Inspired by the classic tape-loop echo units",
+        typeID: "danger.tapeechounit", displayName: "TAPE ECHO", subtitle: "Tape-loop echo units",
         category: .delay, searchTags: ["tape", "echo", "delay", "wow", "flutter", "vintage", "space"],
         parameters: [.ms("te.time", "TIME", 60, 4000, 375), .pct("te.feedback", "FEEDBACK", 40), .dial("te.record", "RECORD LEVEL", 5),
                      .dial("te.tone", "TONE", 6), .dial("te.wow", "WOW", 2), .dial("te.flutter", "FLUTTER", 2),

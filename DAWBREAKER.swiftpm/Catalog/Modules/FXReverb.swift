@@ -159,7 +159,7 @@ final class ConveroomModule: ReverbBase {
     }
 }
 
-// MARK: DIGITAL REVERB — inspired by the classic digital studio reverbs
+// MARK: DIGITAL REVERB — digital studio reverbs
 //
 // Eight algorithms: CHAMBER, ROOM, PLATE, HALL, AMBIENCE, NON-LIN (a dense burst that stops
 // dead), GATED (the tail follows the input and shuts), REVERSE (each burst swells in backwards).
@@ -176,7 +176,7 @@ final class DigitalReverbModule: ReverbBase {
         (0.9, 0.45, 0.75, 0.5), (0.55, 0.4, 0.65, 0.7), (0.7, 0.08, 0.95, 0.1), (1.7, 0.3, 0.8, 0.35),
         (0.3, 0.5, 0.6, 0.9), (0.8, 0.2, 0.9, 0.3), (0.8, 0.25, 0.9, 0.3), (1.0, 0.25, 0.85, 0)]
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.digireverb", displayName: "DIGITAL REVERB", subtitle: "Inspired by the classic digital studio reverbs",
+        typeID: "danger.digireverb", displayName: "DIGITAL REVERB", subtitle: "Digital studio reverbs",
         category: .reverb, searchTags: ["reverb", "hall", "plate", "gated", "non-lin", "reverse", "digital"],
         parameters: [.steps("dr.algorithm", label: "ALGORITHM", names: DigitalReverbModule.algorithms, defaultIndex: 3),
                      .num("dr.decay", "DECAY", 0.2, 16, 2.4), .ms("dr.predelay", "PRE DELAY", 0, 320, 20, log: false),
@@ -460,7 +460,7 @@ final class RoomReverbModule: ReverbBase {
     override func afterBlock() { readoutValue = wetDB }      // the REVERB LEVEL meter
 }
 
-// MARK: SPRING REVERB — inspired by the classic spring tanks
+// MARK: SPRING REVERB — spring tanks
 //
 // One, two or three springs (SPRINGS), DWELL (how hard the tank is driven, and its splash),
 // DECAY, TONE, TENSION (tighter springs: shorter, brighter "boing"). DRIP adds the sharp drip of
@@ -470,7 +470,7 @@ final class SpringReverbModule: FXModule {
     enum I { static let dwell = 0, decay = 1, tone = 2, tension = 3, drip = 4, springs = 5, bypass = 6 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.springreverb", displayName: "SPRING REVERB", subtitle: "Inspired by the classic spring tanks",
+        typeID: "danger.springreverb", displayName: "SPRING REVERB", subtitle: "Spring tanks",
         category: .reverb, searchTags: ["spring", "reverb", "surf", "guitar", "drip", "tank"],
         parameters: [.dial("sr.dwell", "DWELL", 5), .dial("sr.decay", "DECAY", 5), .dial("sr.tone", "TONE", 5), .dial("sr.tension", "TENSION", 5),
                      .toggle("sr.drip", label: "DRIP"), .steps("sr.springs", label: "SPRINGS", names: ["1", "2", "3"], defaultIndex: 2),

@@ -158,7 +158,7 @@ class TubeAmpModule: FXModule {
     }
 }
 
-// MARK: BRITISH TUBE LEAD — inspired by the classic British 100 W lead head (high gain)
+// MARK: BRITISH TUBE LEAD — British 100 W lead head (high gain)
 //
 // Three cascaded preamp stages (the second cold-biased so it clips hard and bright), the
 // British TMB stack after them, EL34-style push-pull power with a silicon supply.
@@ -168,7 +168,7 @@ final class BritishTubeLeadModule: TubeAmpModule {
     enum I { static let gain = 0, treble = 1, middle = 2, bass = 3, presence = 4, master = 5, input = 6, standby = 7, bypass = 8 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.britishlead", displayName: "BRITISH TUBE LEAD", subtitle: "Inspired by the classic British lead head",
+        typeID: "danger.britishlead", displayName: "BRITISH TUBE LEAD", subtitle: "British lead head",
         category: .amps, searchTags: ["amp", "guitar", "british", "lead", "high gain", "el34", "tube", "british-style"],
         parameters: [.dial("btl.gain", "GAIN", 6), .dial("btl.treble", "TREBLE", 6), .dial("btl.middle", "MIDDLE", 5),
                      .dial("btl.bass", "BASS", 5), .dial("btl.presence", "PRESENCE", 5), .dial("btl.master", "MASTER", 5),
@@ -383,7 +383,7 @@ final class CabinetModule: FXModule {
     }
 }
 
-// MARK: JAZZ AMP 120 — inspired by the classic 2×12 solid-state stereo chorus combo
+// MARK: JAZZ AMP 120 — 2×12 solid-state stereo chorus combo
 //
 // Clean transistor preamp and power (very late, hard-ish clipping only at the top of VOLUME),
 // active three-band EQ, BRIGHT switch, the famous stereo chorus: one speaker dry and the other
@@ -394,7 +394,7 @@ final class JazzAmpModule: FXModule {
     enum I { static let volume = 0, treble = 1, middle = 2, bass = 3, rate = 4, depth = 5, reverb = 6, bright = 7, mode = 8, bypass = 9 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.jazzamp", displayName: "JAZZ AMP 120", subtitle: "Inspired by the 2×12 solid-state chorus combo",
+        typeID: "danger.jazzamp", displayName: "JAZZ AMP 120", subtitle: "2×12 solid-state chorus combo",
         category: .amps, searchTags: ["amp", "guitar", "clean", "chorus", "jazz", "solid state", "stereo", "vibrato"],
         parameters: [.dial("jazz.volume", "VOLUME", 5), .dial("jazz.treble", "TREBLE", 5), .dial("jazz.middle", "MIDDLE", 5),
                      .dial("jazz.bass", "BASS", 5), .dial("jazz.rate", "CHORUS RATE", 3), .dial("jazz.depth", "CHORUS DEPTH", 5),
@@ -495,7 +495,7 @@ struct SpringTank {
     }
 }
 
-// MARK: SVT CLASSIC — inspired by the 300 W all-tube bass head and its 8×10 cabinet
+// MARK: SVT CLASSIC — 300 W all-tube bass head and its 8×10 cabinet
 //
 // Two-stage tube preamp, the head's bass / treble shelves and the five-position MID with its
 // level, ULTRA LO (+2 dB at 40 Hz with the 500 Hz scoop) and ULTRA HI (+9 dB at 8 kHz),
@@ -506,7 +506,7 @@ final class SVTClassicModule: FXModule {
     override var bypassIndex: Int? { I.bypass }
     override var latencySamples: Int { Oversampler2x.latency }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.svt", displayName: "SVT CLASSIC", subtitle: "Inspired by the classic all-tube bass head and 8×10",
+        typeID: "danger.svt", displayName: "SVT CLASSIC", subtitle: "All-tube bass head and 8×10",
         category: .amps, searchTags: ["bass", "amp", "tube", "8x10"],
         parameters: [.dial("svt.gain", "GAIN", 4), .dial("svt.bass", "BASS", 5),
                      .steps("svt.midfreq", label: "MID FREQ", names: ["220", "450", "800", "1.6k", "3k"], defaultIndex: 1),

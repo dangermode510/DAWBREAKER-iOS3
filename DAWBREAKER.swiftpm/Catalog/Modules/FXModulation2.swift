@@ -8,7 +8,7 @@ import Foundation
     sync ? FXSync.hz(knob: knob01) : hz
 }
 
-// MARK: FLANGER — inspired by the classic studio / pedal flangers
+// MARK: FLANGER — studio / pedal flangers
 //
 // A short modulated delay (DELAY 0.1 … 20 ms swept by DEPTH at RATE) mixed back with the
 // input, with FEEDBACK (±) for the jet-plane resonance. POLARITY flips the delayed voice (the
@@ -60,7 +60,7 @@ final class FlangerModule: FXModule {
     }
 }
 
-// MARK: OPTO TREMOLO — inspired by the photocell tremolo in classic amps
+// MARK: OPTO TREMOLO — photocell tremolo of tube amps
 //
 // The LFO lights a lamp and a photocell follows it, so the gain rises quickly and falls with the
 // cell's slower decay (the soft, throbbing opto feel), not a plain sine. SHAPE morphs the LFO
@@ -103,7 +103,7 @@ final class OptoTremoloModule: FXModule {
     }
 }
 
-// MARK: PHAZER 90 / SMALL PHAZER / PHAZER 10 — inspired by the classic phase shifter pedals
+// MARK: PHAZER 90 / SMALL PHAZER / PHAZER 10 — phase shifter pedals
 //
 // One engine: allpass stages swept by an LFO, mixed with the dry signal so notches move through
 // the sound. PHAZER 90: four stages, SPEED, SCRIPT (smooth, gentle) or BLOCK (feedback for the
@@ -119,13 +119,13 @@ final class PhazerModule: FXModule {
     override var bypassIndex: Int? { iBypass }
 
     static let descriptor90: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.phazer90", displayName: "PHAZER 90", subtitle: "Inspired by the classic orange phaser",
+        typeID: "danger.phazer90", displayName: "PHAZER 90", subtitle: "Orange phaser",
         category: .modulation, searchTags: ["phaser", "orange", "swirl", "modulation"],
         parameters: [.dial("p90.speed", "SPEED", 4), .steps("p90.script", label: "SCRIPT", names: ["SCRIPT", "BLOCK"], defaultIndex: 0),
                      .toggle("p90.in", label: "EFFECT IN", defaultOn: true), .dial("p90.output", "OUTPUT", 5), .bypass("p90.bypass")],
         dryWetIsCorrelated: true, make: { PhazerModule(model: .p90, descriptor: PhazerModule.descriptor90) })
     static let descriptorSmall: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.smallphazer", displayName: "SMALL PHAZER", subtitle: "Inspired by the little two-knob phaser",
+        typeID: "danger.smallphazer", displayName: "SMALL PHAZER", subtitle: "Little two-knob phaser",
         category: .modulation, searchTags: ["phaser", "swirl", "modulation"],
         parameters: [.hz("sp.rate", "RATE", 0.1, 10, 0.8), .db("sp.output", "OUTPUT", -60, 12, 0),
                      .steps("sp.color", label: "COLOR", names: ["I", "II"], defaultIndex: 0), .toggle("sp.in", label: "EFFECT IN", defaultOn: true),
@@ -262,7 +262,7 @@ final class FMModulationModule: FXModule {
     }
 }
 
-// MARK: ROTARY SPEAKER — inspired by the classic rotating-speaker cabinet
+// MARK: ROTARY SPEAKER — rotating-speaker cabinet
 //
 // A tube preamp (DRIVE) into a crossover at 800 Hz: the treble horn and the bass drum each spin
 // at their own speed, with Doppler (a moving delay) and the level swing as they face toward and
@@ -274,7 +274,7 @@ final class RotarySpeakerModule: FXModule {
     enum I { static let slow = 0, fast = 1, accel = 2, balance = 3, speed = 4, drive = 5, bypass = 6 }
     override var bypassIndex: Int? { I.bypass }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.rotary", displayName: "ROTARY SPEAKER", subtitle: "Inspired by the classic rotating speaker cabinet",
+        typeID: "danger.rotary", displayName: "ROTARY SPEAKER", subtitle: "Rotating speaker cabinet",
         category: .modulation, searchTags: ["rotary", "organ", "chorale", "tremolo", "doppler"],
         parameters: [.dial("rot.slow", "SLOW SPEED", 4), .dial("rot.fast", "FAST SPEED", 6), .dial("rot.accel", "ACCEL", 5),
                      .num("rot.balance", "BALANCE", -1, 1, 0), .steps("rot.speed", label: "SPEED", names: ["SLOW", "FAST", "STOP"], defaultIndex: 0),

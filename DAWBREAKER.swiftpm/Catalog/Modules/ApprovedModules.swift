@@ -187,9 +187,12 @@ final class FastModule: ModuleBase {
 //   • Feedback detector: the cell hears the output, not the input, which is what makes an
 //     opto sound gentle. A feedback slope k gives a static ratio of 1 + k.
 //   • MODE COMP: about 3:1 with a wide soft knee. MODE LIMIT: about 12:1 with a tight knee.
-//   • T4 optical cell: about 10 ms attack; release in two stages: the first half lets go in
-//     about 60 ms, the rest over 0.5 to 5 s. The slow stage gets slower the longer and harder
+//   • Optical cell: about 10 ms attack; release in two stages: the first half lets go in
+//     about 60 ms, the rest over 1 to 15 s. The slow stage gets slower the longer and harder
 //     the cell has been driven (the phosphor "remembers"), and recovers when it rests.
+//   • Tube make-up stage: GAIN drives a two-stage tube amplifier. It adds mostly second
+//     harmonic, about 0.3 % at line level, more when GAIN is pushed, and rounds peaks that
+//     run into it. DC from the asymmetry is blocked (5 Hz).
 //   • PEAK REDUCTION sets how hard the cell is driven (threshold 0 to -40 dBFS), GAIN is the
 //     make-up (10 = unity), MIX blends dry under it.
 
@@ -226,7 +229,9 @@ final class GlowModule: ModuleBase {
     private var thresholdDB: Float = -15, slope: Float = 2, kneeDB: Float = 10, makeup: Float = 1
     private var detAttack: Float = 0, detRelease: Float = 0, cellAttack: Float = 0, fastRelease: Float = 0
     private var memCharge: Float = 0, memRest: Float = 0
-    private var minSlowTau: Float = 0.5, maxSlowTau: Float = 5
+    private var minSlowTau: Float = 1.0, maxSlowTau: Float = 15
+    /// Tube stage: second-harmonic amount (grows with GAIN) and the DC blocker's state.
+    private var tubeEven: Float = 0.015, dcCoef: Float = 0, dcInL: Float = 0, dcOutL: Float = 0, dcInR: Float = 0, dcOutR: Float = 0
 
     override func update() {
         let sr = sampleRate
@@ -238,9 +243,19 @@ final class GlowModule: ModuleBase {
         let c = GlowModule.curve(mode: step(I.mode))
         slope = c.slope; kneeDB = c.kneeDB
         makeup = dbToLin(p(I.gain) - 10)
+        // Even harmonic grows with level and as GAIN drives the tubes harder.
+        tubeEven = 0.012 * powf(makeup, 0.75)
+        dcCoef = coef(1 / (2 * Double.pi * 5))
+    }
+    /// The tube make-up stage for one sample: second harmonic, then a soft rounding of peaks.
+    @inline(__always) private func tube(_ x: Float) -> Float {
+        let y = x + tubeEven * x * x
+        let a = abs(y)
+        return a < 0.8 ? y : (y > 0 ? 1 : -1) * (0.8 + 0.2 * tanhf((a - 0.8) / 0.2))
     }
     override func reset() {
         super.reset(); level = 0; fastGR = 0; slowGR = 0; memory = 0; cellGain = 1
+        dcInL = 0; dcOutL = 0; dcInR = 0; dcOutR = 0
     }
     override func render(_ b: StereoBlock) {
         guard on(I.inSw) else { gainReductionDB = 0; fastGR = 0; slowGR = 0; cellGain = 1; level = 0; return }
@@ -253,7 +268,7 @@ final class GlowModule: ModuleBase {
             let want = GlowModule.target(levelDB: linToDb(level), thresholdDB: thresholdDB, slope: slope, kneeDB: kneeDB)
             // Fast half: 10 ms on; off in ~60 ms (time constant 20 ms).
             fastGR = want > fastGR ? want + cellAttack * (fastGR - want) : want + fastRelease * (fastGR - want)
-            // Slow half: same attack; lets go over 0.5–5 s depending on the cell's memory.
+            // Slow half: same attack; lets go over 1–15 s depending on the cell's memory.
             if want > slowGR {
                 slowGR = want + cellAttack * (slowGR - want)
             } else {
@@ -267,7 +282,11 @@ final class GlowModule: ModuleBase {
             if gr > worst { worst = gr }
             cellGain = dbToLin(-gr)
             let lin = cellGain * makeup
-            b.left[i] = lerp(b.left[i], b.left[i] * lin, mix); b.right[i] = lerp(b.right[i], b.right[i] * lin, mix)
+            // Tube stage on the wet path, DC from its asymmetry blocked.
+            let tl = tube(b.left[i] * lin), tr = tube(b.right[i] * lin)
+            dcOutL = tl - dcInL + dcCoef * dcOutL; dcInL = tl
+            dcOutR = tr - dcInR + dcCoef * dcOutR; dcInR = tr
+            b.left[i] = lerp(b.left[i], dcOutL, mix); b.right[i] = lerp(b.right[i], dcOutR, mix)
         }
         gainReductionDB = worst
     }
