@@ -65,6 +65,11 @@ final class Session: ObservableObject {
     /// bar; every other window keeps its open/closed state and size, and comes back as it was
     /// when the grabber is tapped again.
     @Published var maximizedDock: Dock? = nil
+    /// The workspace the floating windows sit in (side panels and centre column) and the centre
+    /// column inside it (Tracks area and docks), as laid out; the windows tiled above the editor
+    /// use them (Model/Session+EditorTiles.swift). Set by RootView when they change.
+    @Published var workspaceSize: CGSize = .zero
+    @Published var workspaceColumn: CGRect = .zero
 
     // MARK: Quick Track (B) and clipboards (Model/Session+QuickTrack.swift)
 
@@ -110,9 +115,9 @@ final class Session: ObservableObject {
     /// A controller move in progress: the undo step closes a moment after it stops.
     var midiGestureEnd: DispatchWorkItem? = nil
     /// The Editors pane (E): the Piano Roll Editor for the selected MIDI track.
-    /// Opening the Editors pane brings the piano roll up with its velocity lane closed (its
-    /// VELOCITY key opens it for as long as the pane stays open).
-    @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .editor; velocityLaneOpen = false } } }
+    /// Opening the Editors pane brings the piano roll up with its velocity lane folded (its
+    /// fold arrow unfolds it for as long as the pane stays open).
+    @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .editor; velocityLaneFolded = true } } }
     /// The Mixer in the bottom pane of the Tracks Area (X toggles).
     @Published var mixerPaneOpen = false { didSet { if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow(); keyFocusPick = .mixer } } }
     /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
@@ -265,15 +270,10 @@ final class Session: ObservableObject {
     /// The velocity window: one value shared by the piano roll's VEL, the Play Surface's VEL and
     /// the typing keyboard (C / V no longer change it).
     @Published var noteVelocity = 100
-    /// The piano roll's velocity lane (CPTP-style), under the notes. Closed each time the
-    /// Editors pane opens.
-    @Published var velocityLaneOpen = false
-    /// The velocity lane folded shut (its › key): only the lane's top row shows, the notes get the
-    /// room. Kept on this iPad for every project, like the FX rack's float / dock.
-    @Published var velocityLaneFolded: Bool = UserDefaults.standard.bool(forKey: Session.velocityLaneFoldedKey) {
-        didSet { if velocityLaneFolded != oldValue { UserDefaults.standard.set(velocityLaneFolded, forKey: Session.velocityLaneFoldedKey) } }
-    }
-    static let velocityLaneFoldedKey = "DAWBREAKER.VelocityLaneFolded.v1"
+    /// The piano roll's velocity lane (CPTP-style), always under the notes. Folded (its fold
+    /// arrow, its only control for this): only the lane's top row shows and the notes get the
+    /// room. It folds each time the Editors pane opens.
+    @Published var velocityLaneFolded = true
 
     /// Musical typing inside the editor. Off by default so E / X / B / P and the other view keys
     /// keep opening and closing windows; turn TYPING on in the piano roll header to play notes.
@@ -784,13 +784,12 @@ final class Session: ObservableObject {
     /// ⤢ in a plug-in window's bar: the front plug-in covers the whole screen; ⤡ puts it back
     /// in its window. (One place at a time: an AUv3's own view can only be shown once.)
     @Published var pluginWindowFullScreen = false
-    /// Every plug-in window tucked into a tab on the screen's edge (HIDE; a tab or Shift-V brings them back).
-    @Published var pluginWindowsTucked = false { didSet { if !pluginWindowsTucked { pluginTabsHidden = false } } }
-    /// Shift-V cleared the screen down to the arrangement: tucked windows draw no tabs either
-    /// (Model/Session+ArrangementOnly.swift). Showing the windows again brings the tabs back.
-    @Published var pluginTabsHidden = false
-    /// What the last Shift-V cleared, for the next Shift-V to bring back (nil = nothing).
-    var arrangementOnlySaved: ArrangementOnlyView? = nil
+    /// Every plug-in window tucked into a tab on the screen's edge (HIDE; a tab brings them back).
+    @Published var pluginWindowsTucked = false
+    /// Shift-V hid every pop-up window (plug-in windows and tabs, floating FX rack, Step
+    /// Sequencer, Strum & Expression); they stay open (Model/Session+PopUpWindows.swift).
+    /// Opening a pop-up window brings them all back.
+    @Published var popUpsHidden = false
     /// When each window was opened (the grid's order breaks ties with it).
     var pluginWindowOpenOrder: [UUID: Int] = [:]
     var pluginWindowOpenCounter = 0

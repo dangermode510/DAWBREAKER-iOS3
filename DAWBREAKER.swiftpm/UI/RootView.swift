@@ -180,6 +180,11 @@ struct RootView: View {
                     .motion(.dock, value: session.openDocks)
                     .motion(.dock, value: session.fullScreenDock)
                     .motion(.dock, value: session.pluginDockContent)
+                    // Windows tiled above the editor make the docks give them room.
+                    .motion(.dock, value: session.editorTileReserve)
+                    // Where the centre column is, for the windows tiled above the editor.
+                    .onAppear { session.setWorkspace(column: geo.frame(in: .named(Session.workspaceSpace))) }
+                    .onChange(of: geo.frame(in: .named(Session.workspaceSpace))) { session.setWorkspace(column: $0) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -189,7 +194,11 @@ struct RootView: View {
             .motion(.panel, value: session.inspectorOpen)
             .motion(.panel, value: session.faderDockOpen)
             .motion(.panel, value: session.fullScreenDock)
+            // The workspace's size, for the windows tiled above the editor.
+            .onAppear { session.setWorkspace(size: outer.size) }
+            .onChange(of: outer.size) { session.setWorkspace(size: $0) }
             }
+            .coordinateSpace(name: Session.workspaceSpace)
             // The FX rack as a floating window (2026-11-04): moved by its title bar,
             // resized from its edges and corner, kept inside the workspace (UI/FloatingRackWindow.swift).
             // An intentional overlay: it is a window over the workspace, listed in docs/STATUS.md.
@@ -325,7 +334,7 @@ struct RootView: View {
         }
         // ⤢ in a plug-in window: the same plug-in, full screen; ⤡ (or closing it) returns.
         .background(Color.clear.fullScreenCover(isPresented: Binding(
-            get: { session.pluginWindowFullScreen && session.fullScreenPluginWindow != nil },
+            get: { session.pluginWindowFullScreen && session.fullScreenPluginWindow != nil && !session.popUpsHidden },
             set: { if !$0 { session.pluginWindowFullScreen = false } })) {
             if let win = session.fullScreenPluginWindow {
                 PluginWindowView(instanceID: win, chrome: .fullScreen)

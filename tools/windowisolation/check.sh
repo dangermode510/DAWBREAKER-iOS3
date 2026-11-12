@@ -1,6 +1,6 @@
 #!/bin/sh
-# Windows keep their own touches and Shift-V shows only the arrangement, on Linux (no Xcode):
-# compiles Model/GestureShieldRule.swift, Model/ArrangementOnly.swift and
+# Windows keep their own touches and Shift-V hides / shows the pop-up windows, on Linux (no Xcode):
+# compiles Model/GestureShieldRule.swift, Model/PopUpWindows.swift and
 # Tests/WindowIsolationSelfTest.swift.
 # Usage: tools/windowisolation/check.sh [path/to/swiftc]
 set -e
@@ -16,5 +16,5 @@ print("window isolation: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$app/Model/GestureShieldRule.swift" "$app/Model/ArrangementOnly.swift" "$app/Tests/WindowIsolationSelfTest.swift" "$work/main.swift" -o "$work/windowisolation"
+"$swiftc" -O "$app/Model/GestureShieldRule.swift" "$app/Model/PopUpWindows.swift" "$app/Tests/WindowIsolationSelfTest.swift" "$work/main.swift" -o "$work/windowisolation"
 "$work/windowisolation"

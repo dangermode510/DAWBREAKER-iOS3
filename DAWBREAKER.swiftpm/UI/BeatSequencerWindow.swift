@@ -62,7 +62,7 @@ struct BeatSequencerLayer: View {
     @ViewBuilder private var gestureBody: some View {
         let _ = session.structureVersion
         GeometryReader { geo in
-            if let id = session.floatingSequencerID {
+            if let id = session.floatingSequencerID, !session.popUpsHidden {
                 // Rises into place and sinks away (UI/Motion.swift). Each sequencer's window is its
                 // own: focusing another sequencer swaps one for the other.
                 BeatSequencerWindow(mainID: id, bounds: geo.size)
@@ -71,6 +71,8 @@ struct BeatSequencerLayer: View {
             }
         }
         .motion(.window, value: session.floatingSequencerID)
+        .motion(.window, value: session.popUpsHidden)
+        .motion(.window, value: session.editorTilesWindows)
     }
 }
 
@@ -93,7 +95,7 @@ private struct BeatSequencerWindow: View {
     var body: some View { Watching(session.gesture) { gestureBody } }
 
     @ViewBuilder private var gestureBody: some View {
-        FloatingWindowFrame(frame: saved,
+        FloatingWindowFrame(frame: saved, tile: session.editorTile(.sequencer(mainID)),
                             handles: WindowHandles(titleHeight: G.titleHeight, edge: G.edge, bottom: G.bottomMargin,
                                                    grip: .key, name: "step sequencer"),
                             dragged: { G.dragged($0, handle: $1, by: $2, in: bounds) },

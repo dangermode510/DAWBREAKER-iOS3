@@ -23,6 +23,12 @@ extension Session {
         return TracksAreaFit.fit(area: area, bars: bars, lane: lane, extra: automationView ? automationLaneHeight + 4 : 2)
     }
 
+    /// The part of a Tracks area `area` points tall that is in view: just the focus strip while
+    /// floating windows are tiled over the rest, above the editor (Model/Session+EditorTiles.swift).
+    func tracksVisibleHeight(_ area: Double) -> Double {
+        editorTileItems.isEmpty ? area : min(area, Double(Self.tracksMinimum))
+    }
+
     /// The fit for the Tracks area's height as last laid out.
     var tracksFit: TracksAreaFit { tracksFit(area: arrangeScroll.areaHeight) }
 

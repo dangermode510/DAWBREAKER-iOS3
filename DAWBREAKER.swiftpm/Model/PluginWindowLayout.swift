@@ -212,3 +212,86 @@ enum WindowFrames {
         return clamp(out, in: bounds, minimum: minimum)
     }
 }
+
+// MARK: - Windows tiled above the editor
+//
+// While the piano roll or the audio editor is open in its dock, every floating window that shows
+// (Step Sequencer, Strum & Expression, the plug-in windows, the Efx Rack) leaves the editor clear:
+// the windows tile together in the band between the Tracks area's focus strip and the editor's
+// bar, left to right in that order. They share the band: side by side while their smallest
+// widths fit, in more rows when not; each row takes a share of the band's height in proportion
+// to its tallest window's smallest height, each window a share of its row's width in proportion
+// to its smallest width. The docks leave the band at least `height` tall (Session.dockLayout).
+// While tiled the windows don't move or resize by hand; closing the editor lets every window go
+// back to where it was.
+
+/// A floating window, for the tiles above the editor.
+enum FloatingWindowKey: Hashable {
+    case sequencer(UUID)
+    case expression
+    case plugin(UUID)
+    case rack(UUID)
+}
+
+enum EditorWindowTiles {
+    struct Item: Equatable {
+        let key: FloatingWindowKey
+        let minimum: CGSize
+    }
+
+    static let gap = PluginWindowLayout.gap
+
+    /// The items in rows, in order: each row holds as many as fit side by side at their
+    /// smallest widths (always at least one).
+    static func rows(_ items: [Item], width: CGFloat) -> [[Item]] {
+        var out: [[Item]] = []
+        var row: [Item] = []
+        var used = gap
+        for item in items {
+            let need = item.minimum.width + gap
+            if !row.isEmpty && used + need > width {
+                out.append(row)
+                row = []
+                used = gap
+            }
+            row.append(item)
+            used += need
+        }
+        if !row.isEmpty { out.append(row) }
+        return out
+    }
+
+    /// The band height the windows need in a band `width` wide: every row at its tallest
+    /// window's smallest height, gaps included (0 with no windows).
+    static func height(_ items: [Item], width: CGFloat) -> CGFloat {
+        let r = rows(items, width: width)
+        guard !r.isEmpty else { return 0 }
+        return r.reduce(gap) { $0 + rowMinimum($1) + gap }
+    }
+
+    /// Every window's frame in `band` (the workspace's coordinates).
+    static func frames(_ items: [Item], in band: CGRect) -> [FloatingWindowKey: CGRect] {
+        let r = rows(items, width: band.width)
+        guard !r.isEmpty, band.width > 0, band.height > 0 else { return [:] }
+        let rowMins = r.map(rowMinimum)
+        let totalMin = rowMins.reduce(0, +)
+        let freeH = max(0, band.height - gap * CGFloat(r.count + 1))
+        var out: [FloatingWindowKey: CGRect] = [:]
+        var y = band.minY + gap
+        for (i, row) in r.enumerated() {
+            let h = totalMin > 0 ? freeH * rowMins[i] / totalMin : freeH / CGFloat(r.count)
+            let minW = row.reduce(0) { $0 + $1.minimum.width }
+            let freeW = max(0, band.width - gap * CGFloat(row.count + 1))
+            var x = band.minX + gap
+            for item in row {
+                let w = minW > 0 ? freeW * item.minimum.width / minW : freeW / CGFloat(row.count)
+                out[item.key] = CGRect(x: x, y: y, width: w, height: h)
+                x += w + gap
+            }
+            y += h + gap
+        }
+        return out
+    }
+
+    private static func rowMinimum(_ row: [Item]) -> CGFloat { row.map(\.minimum.height).max() ?? 0 }
+}

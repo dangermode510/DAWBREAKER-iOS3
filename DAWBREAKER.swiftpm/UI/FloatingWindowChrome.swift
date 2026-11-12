@@ -49,6 +49,9 @@ struct FloatingWindowFrame<Window: View>: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     /// The owner's frame (already kept inside the workspace).
     let frame: CGRect
+    /// Its tile above the open editor (Model/Session+EditorTiles.swift): while set the window
+    /// sits there, with no handles, and can't be moved or resized by hand.
+    var tile: CGRect? = nil
     let handles: WindowHandles
     /// A drag of the handle by a distance from a start frame: the owner's rules (minimum, limits).
     let dragged: (CGRect, WindowFrames.Handle, CGSize) -> CGRect
@@ -62,18 +65,20 @@ struct FloatingWindowFrame<Window: View>: View {
     @State private var start: CGRect? = nil
 
     var body: some View {
-        let f = live ?? frame
+        let f = tile ?? live ?? frame
         let h = handles
+        let free = tile == nil
         window(f, mover)
-            .overlay(alignment: .leading) { edgeHandle(.left).frame(width: h.edge).padding(.top, h.titleHeight) }
-            .overlay(alignment: .trailing) { edgeHandle(.right).frame(width: h.edge).padding(.top, h.titleHeight) }
-            .overlay(alignment: .bottom) { edgeHandle(.bottom).frame(height: h.bottom).padding(.horizontal, 30) }
-            .overlay(alignment: .bottomTrailing) { cornerGrip }
+            .overlay(alignment: .leading) { if free { edgeHandle(.left).frame(width: h.edge).padding(.top, h.titleHeight) } }
+            .overlay(alignment: .trailing) { if free { edgeHandle(.right).frame(width: h.edge).padding(.top, h.titleHeight) } }
+            .overlay(alignment: .bottom) { if free { edgeHandle(.bottom).frame(height: h.bottom).padding(.horizontal, 30) } }
+            .overlay(alignment: .bottomTrailing) { if free { cornerGrip } }
             .position(x: f.midX, y: f.midY)
     }
 
     private var mover: WindowMover {
         WindowMover(changed: { handle, d in
+            guard tile == nil else { return }       // tiled above the editor: stays put
             let s = start ?? frame
             if start == nil { start = s; began() }
             live = dragged(s, handle, d)

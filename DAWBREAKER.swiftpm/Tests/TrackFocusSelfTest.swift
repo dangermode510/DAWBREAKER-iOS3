@@ -205,12 +205,12 @@ enum TrackFocusSelfTest {
 
         // The piano roll opens with its velocity lane closed.
         s.editorOpen = false
-        s.velocityLaneOpen = true
+        s.velocityLaneFolded = false
         s.editorOpen = true
-        check(!s.velocityLaneOpen, "R VELOCITY LANE: opening the editor closes the piano roll's velocity lane")
-        s.velocityLaneOpen = true
+        check(s.velocityLaneFolded, "R VELOCITY LANE: opening the editor shows the velocity lane folded")
+        s.velocityLaneFolded = false
         s.editorOpen = true
-        check(s.velocityLaneOpen, "R VELOCITY LANE: the velocity lane opened in an open editor stays open")
+        check(!s.velocityLaneFolded, "R VELOCITY LANE: the lane unfolded in an open editor stays unfolded")
         s.editorOpen = false
 
         // A track inside a collapsed stack: picking it opens the stack.

@@ -39,6 +39,7 @@ extension Session {
     /// takes the focus, so it opens among that track's windows. Tucked windows come back with
     /// it, so the new one never opens alone among hidden ones.
     func openPluginWindow(_ instanceID: UUID) {
+        popUpsHidden = false                 // hidden pop-up windows (Shift-V) come back with it
         focusOwner(ofPlugin: instanceID)
         // The window shows the running instance: if its track's plug-ins were left unloaded
         // (Only Load Plug-ins Needed for Playback, or a frozen track), load them now, or a

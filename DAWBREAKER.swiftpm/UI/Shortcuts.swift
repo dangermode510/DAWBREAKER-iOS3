@@ -61,7 +61,7 @@ enum ShortcutTable {
         Shortcut(.transport, "Browser (Library)", "y", label: "Y"),
         Shortcut(.transport, "Inspector (selected track)", "i", label: "I"),
         Shortcut(.transport, "Play Surfaces (Keyboard)", "p", label: "P"),
-        Shortcut(.transport, "Arrangement Only (hide every window; again brings them back)", "v", .shift, label: "Shift-V"),
+        Shortcut(.transport, "Pop-up Windows (hide; again brings them back)", "v", .shift, label: "Shift-V"),
         Shortcut(.navigation, "Forward 1 bar", ".", label: "."),
         Shortcut(.navigation, "Fast Forward 8 bars", ".", .shift, label: "Shift-."),
         Shortcut(.navigation, "Rewind 1 bar", ",", label: ","),
@@ -185,10 +185,10 @@ struct ShortcutLayer: View {
         case "Save Project": session.save(); session.flash("SAVED")
         case "Browser (Library)": session.toggleBrowser()
         case "Inspector (selected track)": session.toggleInspector()
-        // Shift-V: nothing but the arrangement (FX rack, plug-in windows and every other window
-        // and panel away); again brings back what it cleared (Model/ArrangementOnly.swift).
-        case "Arrangement Only (hide every window; again brings them back)":
-            session.arrangementOnlyPress(settingsOpen: showSettings, closeSettings: { showSettings = false })
+        // Shift-V: the pop-up windows hide (plug-in windows, floating FX rack, Step Sequencer,
+        // Strum & Expression); again brings them back. Docks and panels stay (Model/PopUpWindows.swift).
+        case "Pop-up Windows (hide; again brings them back)":
+            session.togglePopUpWindows()
         case "Forward 1 bar": session.nudge(bars: 1)
         case "Fast Forward 8 bars": session.nudge(bars: 8)
         case "Rewind 1 bar": session.nudge(bars: -1)

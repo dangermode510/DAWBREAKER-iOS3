@@ -710,6 +710,7 @@ extension Session {
     /// one of its lanes has it, so the window opens among its own track's windows.
     func openSequencerWindow(_ mainID: UUID) {
         guard project.track(mainID)?.sequencer != nil else { return }
+        popUpsHidden = false                 // hidden pop-up windows (Shift-V) come back with it
         if windowTrackID.flatMap({ project.sequencerMainID(for: $0) }) != mainID { select(mainID) }
         if !trackWindows.sequencers.contains(mainID), var f = sequencerWindowFrame(mainID) {
             f.size.width = BeatWindowGeometry.twoBarWidth

@@ -92,5 +92,42 @@ enum PluginWindowSelfTest {
         // Faces scale uniformly, never above 1.
         check(L.faceScale(for: CGSize(width: 2000, height: 2000)) == 1 && abs(L.faceScale(for: CGSize(width: 380, height: 420)) - 0.5) < 1e-9,
               "R PLUG-IN WINDOWS: a face is scaled down to fit a small window (both axes alike), never blown up")
+
+        // Windows tiled above the editor (EditorWindowTiles).
+        typealias T = EditorWindowTiles
+        let seq = T.Item(key: .sequencer(a), minimum: CGSize(width: 700, height: 380))
+        let expr = T.Item(key: .expression, minimum: CGSize(width: 300, height: 240))
+        let plug1 = T.Item(key: .plugin(b), minimum: L.minimumSize), plug2 = T.Item(key: .plugin(c), minimum: L.minimumSize)
+        let rack = T.Item(key: .rack(d), minimum: CGSize(width: 460, height: 300))
+        check(T.height([], width: 1000) == 0 && T.frames([], in: CGRect(x: 0, y: 0, width: 1000, height: 400)).isEmpty,
+              "R EDITOR TILES: with no windows nothing is tiled and no room is kept")
+        let band = CGRect(x: 300, y: 70, width: 1000, height: 320)
+        let two = T.frames([plug1, rack], in: band)
+        if let p1 = two[.plugin(b)], let r1 = two[.rack(d)] {
+            check(p1.maxX + T.gap <= r1.minX + 0.001 && p1.minY == r1.minY && p1.height == r1.height,
+                  "R EDITOR TILES: windows sit side by side in one row, the same height, never overlapping")
+            check(abs(p1.minX - (band.minX + T.gap)) < 0.001 && abs(r1.maxX - (band.maxX - T.gap)) < 0.001,
+                  "R EDITOR TILES: the row fills the band's width")
+            check(p1.minY >= band.minY && p1.maxY <= band.maxY && abs(p1.maxY - (band.maxY - T.gap)) < 0.001,
+                  "R EDITOR TILES: the windows fill the band's height, inside it")
+            check(r1.width > p1.width, "R EDITOR TILES: a window with a wider minimum gets the wider share")
+        } else { check(false, "R EDITOR TILES: both windows must get a tile") }
+        check(T.rows([seq, expr, plug1, plug2, rack], width: 1000).count == 3,
+              "R EDITOR TILES: windows that don't fit side by side wrap into more rows")
+        check(T.height([plug1, rack], width: 1000) == T.gap * 2 + 300,
+              "R EDITOR TILES: the room kept is one row at its tallest smallest window")
+        let all = [seq, expr, plug1, plug2, rack]
+        let tall = CGRect(x: 0, y: 64, width: 1000, height: T.height(all, width: 1000))
+        let f = T.frames(all, in: tall)
+        let rects = all.compactMap { f[$0.key] }
+        var overlap = false
+        for i in rects.indices { for j in rects.indices where j > i { if rects[i].insetBy(dx: 0.01, dy: 0.01).intersects(rects[j]) { overlap = true } } }
+        check(rects.count == 5 && !overlap && rects.allSatisfy { tall.contains($0.insetBy(dx: 0.01, dy: 0.01)) },
+              "R EDITOR TILES: every window gets a tile inside the band, none overlapping")
+        check(all.allSatisfy { item in f[item.key].map { $0.width >= item.minimum.width - 0.001 && $0.height >= item.minimum.height - 0.001 } ?? false },
+              "R EDITOR TILES: with the room kept every window is at least its smallest size")
+        let reading = all.compactMap { f[$0.key] }
+        check(zip(reading, reading.dropFirst()).allSatisfy { $0.minY < $1.minY || ($0.minY == $1.minY && $0.minX < $1.minX) },
+              "R EDITOR TILES: windows go left to right in order, then on to the next row")
     }
 }

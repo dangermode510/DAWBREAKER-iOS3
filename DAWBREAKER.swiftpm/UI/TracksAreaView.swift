@@ -53,7 +53,8 @@ struct TracksAreaView: View {
     var body: some View {
         let _ = session.structureVersion
         GeometryReader { geo in
-            let area = Double(geo.size.height)
+            // Only the focus strip shows while windows are tiled above the editor.
+            let area = session.tracksVisibleHeight(Double(geo.size.height))
             let fit = session.tracksFit(area: area)
             VStack(spacing: 0) {
                 if !fit.strip {

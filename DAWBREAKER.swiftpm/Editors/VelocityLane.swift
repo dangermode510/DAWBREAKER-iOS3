@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
-// MARK: - Velocity lane (CPTP's look: a Velocity tab, Draw / Ramp, 127 · 64 · 0, one red stem
+// MARK: - Velocity lane (CPTP's look: a fold arrow, Draw / Ramp, 127 · 64 · 0, one red stem
 // with a dot per note, white when selected)
 
 struct VelocityLane: View {
@@ -44,24 +44,18 @@ struct VelocityLane: View {
         let folded = session.velocityLaneFolded
         return VStack(spacing: 0) {
             HStack(spacing: 2) {
-                // The › key (and the Velocity tab with it): fold the lane shut / open it again.
-                // Points right when folded, down when open, like a disclosure triangle.
+                // The fold arrow, the lane's only fold control: points right when folded, down when
+                // open, like a disclosure triangle.
                 Button {
-                    // The lane drops down under its tab and slides back up into it (UI/Motion.swift).
+                    // The lane drops down under its top row and slides back up into it (UI/Motion.swift).
                     Motion.run(.folder) { session.velocityLaneFolded.toggle() }
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
-                            .rotationEffect(.degrees(folded ? 0 : 90))
-                            .frame(width: 30, height: 30)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.wash(0.05)))
-                        Text("Velocity").font(.system(size: 13, weight: .medium))
-                            .padding(.horizontal, 14).frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(Self.red.opacity(0.22)))
-                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Self.red, lineWidth: 1.2))
-                    }
-                    .foregroundStyle(Hardware.textPrimary)
-                    .contentShape(Rectangle())
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                        .rotationEffect(.degrees(folded ? 0 : 90))
+                        .frame(width: 30, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.wash(0.05)))
+                        .foregroundStyle(Hardware.textPrimary)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(folded ? "Unfold velocity lane" : "Fold velocity lane")

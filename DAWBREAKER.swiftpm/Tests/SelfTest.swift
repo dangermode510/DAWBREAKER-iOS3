@@ -1801,27 +1801,11 @@ enum SelfTest {
             }
         }
 
-        // The piano roll's velocity lane folds to its top row with its › key, and the fold is
-        // remembered (this iPad, every project).
-        do {
-            check(VelocityLane.height(folded: true) == VelocityLane.foldedHeight && VelocityLane.height(folded: false) == VelocityLane.openHeight
-                  && VelocityLane.foldedHeight == 38 && VelocityLane.openHeight > VelocityLane.foldedHeight,
-                  "R VELOCITY FOLD: folded shows only the 38 pt top row, open the full lane")
-            let saved = UserDefaults.standard.object(forKey: Session.velocityLaneFoldedKey)
-            defer {
-                if let saved { UserDefaults.standard.set(saved, forKey: Session.velocityLaneFoldedKey) }
-                else { UserDefaults.standard.removeObject(forKey: Session.velocityLaneFoldedKey) }
-            }
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-VELFOLD-\(UUID().uuidString)", isDirectory: true)
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let a = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
-            a.velocityLaneFolded = true
-            let b = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
-            check(b.velocityLaneFolded, "R VELOCITY FOLD: a folded lane must stay folded next time")
-            b.velocityLaneFolded = false
-            let c = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
-            check(!c.velocityLaneFolded, "R VELOCITY FOLD: an unfolded lane must stay open next time")
-        }
+        // The piano roll's velocity lane folds to its top row with its › key (R VELOCITY LANE
+        // checks that it starts folded each time the editor opens).
+        check(VelocityLane.height(folded: true) == VelocityLane.foldedHeight && VelocityLane.height(folded: false) == VelocityLane.openHeight
+              && VelocityLane.foldedHeight == 38 && VelocityLane.openHeight > VelocityLane.foldedHeight,
+              "R VELOCITY FOLD: folded shows only the 38 pt top row, open the full lane")
 
         // Space: a quick second press pauses (decided from what was just sent, not the display clock).
         s.play()

@@ -4,9 +4,9 @@ import CoreGraphics
 #endif
 import Foundation
 
-// MARK: - Self-test: windows keep their own touches; Shift-V shows only the arrangement
+// MARK: - Self-test: windows keep their own touches; Shift-V hides and shows the pop-up windows
 //
-// Pure (Model/GestureShieldRule.swift, Model/ArrangementOnly.swift): run in the app by
+// Pure (Model/GestureShieldRule.swift, Model/PopUpWindows.swift): run in the app by
 // R ROLL TWO-FINGER and on Linux by tools/windowisolation/check.sh.
 
 enum WindowIsolationSelfTest {
@@ -32,28 +32,10 @@ enum WindowIsolationSelfTest {
               "R WINDOWS: where windows overlap, the arrangement behind both still keeps still")
 
         // Shift-V.
-        typealias A = ArrangementOnly
-        var busy = ArrangementOnlyView()
-        busy.rack = UUID(); busy.mixer = true; busy.pluginWindows = true; busy.library = true
-        busy.settings = true; busy.transient = true; busy.fullScreenDock = 2
-        guard case .clear(let saved) = A.press(now: busy, saved: nil) else {
-            check(false, "R WINDOWS: Shift-V with windows open must clear them"); return
-        }
-        check(saved.rack == busy.rack && saved.mixer && saved.pluginWindows && saved.library && saved.fullScreenDock == 2,
-              "R WINDOWS: Shift-V remembers the FX rack, plug-in windows, docks and panels it hides")
-        check(!saved.settings && !saved.transient,
-              "R WINDOWS: Settings, menus, the tool pie and Strum & Expression close for good (not brought back)")
-        check(A.press(now: .arrangement, saved: saved) == .restore(saved),
-              "R WINDOWS: Shift-V again (only the arrangement showing) brings them all back")
-        check(A.press(now: .arrangement, saved: nil) == .nothing,
-              "R WINDOWS: nothing open and nothing cleared: Shift-V changes nothing")
-        var opened = ArrangementOnlyView(); opened.editor = true
-        check(A.press(now: opened, saved: saved) == .clear(save: opened),
-              "R WINDOWS: something opened after a clear is what the next Shift-V clears")
-        var onlySettings = ArrangementOnlyView(); onlySettings.settings = true
-        check(A.press(now: onlySettings, saved: saved) == .clear(save: .arrangement),
-              "R WINDOWS: Settings alone is cleared too")
-        var tabs = ArrangementOnlyView(); tabs.pluginTabs = true
-        check(tabs.anythingShowing, "R WINDOWS: tucked plug-in tabs count as something over the arrangement")
+        typealias P = PopUpWindows
+        check(P.press(hidden: false, anyOpen: true) == .hide, "R WINDOWS: Shift-V with pop-up windows open hides them")
+        check(P.press(hidden: true, anyOpen: true) == .show, "R WINDOWS: Shift-V again brings them back")
+        check(P.press(hidden: false, anyOpen: false) == .nothing, "R WINDOWS: with no pop-up window open Shift-V changes nothing")
+        check(P.press(hidden: true, anyOpen: false) == .show, "R WINDOWS: hidden with every window since closed, Shift-V clears the hidden state")
     }
 }

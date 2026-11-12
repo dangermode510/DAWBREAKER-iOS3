@@ -33,13 +33,15 @@ struct NoteExpressionLayer: View {
 
     var body: some View {
         GeometryReader { geo in
-            if session.expressionOpen {
+            if session.expressionOpen && !session.popUpsHidden {
                 // Rises into place and sinks away (UI/Motion.swift).
                 NoteExpressionWindow(session: session, scope: scope, bounds: geo.size)
                     .transition(.floatingWindow)
             }
         }
         .motion(.window, value: session.expressionOpen)
+        .motion(.window, value: session.popUpsHidden)
+        .motion(.window, value: session.editorTilesWindows)
     }
 
     /// "4 selected notes" / "All 12 notes", from the notes as they were when the window opened.
@@ -66,7 +68,7 @@ struct NoteExpressionWindow: View {
     }
 
     var body: some View {
-        FloatingWindowFrame(frame: saved,
+        FloatingWindowFrame(frame: saved, tile: session.editorTile(.expression),
                             handles: WindowHandles(titleHeight: G.titleHeight, edge: G.edge, bottom: G.edge,
                                                    grip: .soft, name: "Strum and Expression"),
                             dragged: { G.dragged($0, handle: $1, by: $2, in: bounds) },
@@ -74,8 +76,9 @@ struct NoteExpressionWindow: View {
             window(f, mover)
         }
         .onAppear { s = session.expressionSettings }
-        // Gone without Accept (the editor closed, Shift-V): the notes go back.
-        .onDisappear { if session.expressionOpen { session.cancelExpression() } }
+        // Gone without Accept (the editor closed): the notes go back. Hidden by Shift-V it stays
+        // open with its changes and comes back as it was.
+        .onDisappear { if session.expressionOpen && !session.popUpsHidden { session.cancelExpression() } }
         .onChange(of: s) { session.setExpression($0) }
         .onChange(of: bounds) { _ in
             // Rotation or a panel opening: keep the window on screen.

@@ -406,7 +406,9 @@ extension Session {
     /// they are now are kept: every control change previews from them, Accept is one undo step,
     /// closing without Accept puts them back.
     func openExpression(regionID: UUID, trackID: UUID) {
-        guard !expressionOpen else { acceptExpression(); return }        // ⌘S again: accept and close
+        // ⌘S again: accept and close (hidden by Shift-V: show it first).
+        guard !expressionOpen else { if popUpsHidden { popUpsHidden = false } else { acceptExpression() }; return }
+        popUpsHidden = false                 // hidden pop-up windows (Shift-V) come back with it
         guard let r = project.track(trackID)?.region(regionID), !r.notes.isEmpty else { flash("NO NOTES TO STRUM"); return }
         expressionBase = ExpressionBase(regionID: regionID, trackID: trackID, notes: r.notes, targets: rollTargets(r),
                                         swingGrid: rollCommandStep, songOffset: r.startBeats - r.offsetBeats)

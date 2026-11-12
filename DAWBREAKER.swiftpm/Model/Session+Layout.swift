@@ -237,7 +237,9 @@ extension Session {
         let open = openDocks
         var out: [Dock: CGFloat] = [:]
         guard !open.isEmpty else { return out }
-        let room = max(0, column - Self.tracksMinimum - CGFloat(open.filter { hasDragBar($0) }.count) * Self.dockBarHeight)
+        // Floating windows tiled above the editor take their band out of the Tracks area's share
+        // (Model/Session+EditorTiles.swift).
+        let room = max(0, column - Self.tracksMinimum - editorTileReserve - CGFloat(open.filter { hasDragBar($0) }.count) * Self.dockBarHeight)
         let slim = open.filter { isSlim($0) }, big = open.filter { !isSlim($0) }
         let slimWant = slim.reduce(0) { $0 + preferredHeight($1) }
         let bigWant = big.reduce(0) { $0 + preferredHeight($1) }

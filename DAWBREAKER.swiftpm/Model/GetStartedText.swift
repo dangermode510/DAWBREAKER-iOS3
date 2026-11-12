@@ -117,7 +117,7 @@ enum GetStartedText {
           text: "Drag the ruler to move the playhead. Tap the cycle row to turn Cycle on; drag its ends to set the loop, drag the middle to move it. Label Punch (Shift-C, or two-finger tap the Cycle key) adds a red row under the bar numbers: recording only happens between its ends.",
           spot: .ruler, panels: .closed, keys: "C · Shift-C"),
         S(id: "tracks.zoom", chapter: .tracks, title: "Zoom and scroll",
-          text: "Pinch sideways over the lanes to zoom in time; two fingers (or a trackpad) scroll. The snap follows the zoom when it is set to Line. Shift-V hides every window to show only the arrangement; press it again to bring them back.",
+          text: "Pinch sideways over the lanes to zoom in time; two fingers (or a trackpad) scroll. The snap follows the zoom when it is set to Line. Shift-V hides the pop-up windows (plug-ins, FX rack, Step Sequencer, Strum & Expression) so you can see the editor, mixer and Play Surfaces under them; press it again to bring them back.",
           spot: .tracksArea, panels: .closed, keys: "Shift-V"),
         S(id: "tracks.automation", chapter: .tracks, title: "Automation",
           text: "The automation key shows a lane under each track. Pick a parameter (volume, pan, sends or any plug-in knob), then draw points with the Pencil, or set the track to LATCH, play and move the control. READ plays the lane back.",

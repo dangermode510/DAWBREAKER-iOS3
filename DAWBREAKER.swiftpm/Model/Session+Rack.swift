@@ -22,6 +22,7 @@ extension Session {
         if refusePlugins(on: channelID) { return }          // a Folder Stack's main has no rack
         if rackFloating {
             // Its own floating window (UI/FloatingRackWindow.swift): the docks stay as they are.
+            popUpsHidden = false
             openRackChannelID = channelID
             rackBank = 0
             pluginWindowFullScreen = false
@@ -116,6 +117,7 @@ extension Session {
             let hideDock = rackOpenedPluginArea
             if rackFullScreen { maximizedDock = nil }
             rackFloating = true
+            popUpsHidden = false
             rackOpenedPluginArea = false
             if let open { trackWindows.racks.insert(open) }
             if open != nil && hideDock { pluginAreaOpen = false }

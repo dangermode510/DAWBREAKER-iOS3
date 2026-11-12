@@ -34,8 +34,8 @@ struct FloatingPluginLayer: View {
         let _ = session.structureVersion
         GeometryReader { geo in
             let layout = session.pluginWindowLayout(in: geo.size)
-            if session.pluginWindowsTucked && session.pluginTabsHidden {
-                // Shift-V: nothing but the arrangement, not even the tabs.
+            if session.popUpsHidden {
+                // Shift-V: every pop-up window hidden, tabs too (Model/PopUpWindows.swift).
                 EmptyView()
             } else if session.pluginWindowsTucked {
                 let sideOf: (UUID) -> PluginWindowSide = { session.pluginWindowKind($0)?.side ?? .right }
@@ -64,10 +64,11 @@ struct FloatingPluginLayer: View {
             }
         }
         .motion(.window, value: session.pluginWindowsTucked)
-        .motion(.window, value: session.pluginTabsHidden)
+        .motion(.window, value: session.popUpsHidden)
         .motion(.window, value: session.openPluginWindows)
         .motion(.window, value: session.windowTrackID)
         .motion(.window, value: session.pluginWindowFrames)
+        .motion(.window, value: session.editorTilesWindows)
     }
 }
 
@@ -96,7 +97,7 @@ private struct FloatingPluginWindow: View {
     private typealias L = PluginWindowLayout
 
     var body: some View {
-        FloatingWindowFrame(frame: frame,
+        FloatingWindowFrame(frame: frame, tile: session.editorTile(.plugin(instanceID)),
                             handles: WindowHandles(titleHeight: L.titleHeight, edge: L.edge, bottom: L.edge, grip: .mark, name: "plug-in"),
                             dragged: { L.dragged($0, handle: $1, by: $2, in: bounds) },
                             began: { session.bringPluginWindowToFront(instanceID) },

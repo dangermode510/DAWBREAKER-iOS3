@@ -37,8 +37,8 @@ grep -q "tracksMinimum = CGFloat(TracksAreaFit.minimumArea)" "$app/Model/Session
 grep -q "focusStep: { n in session.stepTrack(by: n) }" "$app/UI/TracksAreaView.swift" || { echo "  FAIL two fingers over the track headers must step the focus (TracksGestures.focusStep)"; fail=1; }
 grep -q "case .up, .down: stepTrack(by:" "$app/Model/Session+KeyFocus.swift" || { echo "  FAIL ↑ / ↓ and the header scroll must share Session.stepTrack(by:)"; fail=1; }
 grep -q "if let step = parent.focusStep" "$app/UI/TracksGestures.swift" || { echo "  FAIL TracksGestures must turn header scrolls into focus steps"; fail=1; }
-grep -q "var velocityLaneOpen = false" "$app/Model/Session.swift" || { echo "  FAIL the piano roll's velocity lane must start closed"; fail=1; }
-grep -q "velocityLaneOpen = false } } }" "$app/Model/Session.swift" || { echo "  FAIL opening the editor must close the velocity lane"; fail=1; }
+grep -q "velocityLaneOpen" "$app/Model/Session.swift" "$app/Editors/PianoRollView.swift" && { echo "  FAIL the velocity lane never disappears (fold only)"; fail=1; }
+grep -q "velocityLaneFolded = true } } }" "$app/Model/Session.swift" || { echo "  FAIL opening the editor must fold the velocity lane"; fail=1; }
 
 {
   echo "import Foundation"

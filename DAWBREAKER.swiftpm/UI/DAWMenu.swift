@@ -84,8 +84,8 @@ final class DAWMenuPresenter: ObservableObject {
         dragObserver = NotificationCenter.default.addObserver(forName: DragPayload.dragBegan, object: nil, queue: nil) { [weak self] _ in
             self?.close()
         }
-        // Shift-V (nothing but the arrangement) closes an open menu too.
-        clearObserver = NotificationCenter.default.addObserver(forName: ArrangementOnly.cleared, object: nil, queue: nil) { [weak self] _ in
+        // Shift-V (the pop-up windows hide) closes an open menu too.
+        clearObserver = NotificationCenter.default.addObserver(forName: PopUpWindows.hidden, object: nil, queue: nil) { [weak self] _ in
             self?.close()
         }
     }

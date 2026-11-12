@@ -143,11 +143,9 @@ struct PianoRollView: View {
                     .onChange(of: geo.size.width) { w in gridWidth = w - keyWidth }
                 }
                 .background(Hardware.glass)
-                if session.velocityLaneOpen {
-                    // Folded (its › key): only the lane's top row, the notes take the rest.
-                    Watching(scroll) { VelocityLane(track: track, region: region, scrollBeats: scrollBeats, labelWidth: keyWidth) }
-                        .frame(height: VelocityLane.height(folded: session.velocityLaneFolded))
-                }
+                // Always there; folded (its fold arrow) only its top row shows, the notes take the rest.
+                Watching(scroll) { VelocityLane(track: track, region: region, scrollBeats: scrollBeats, labelWidth: keyWidth) }
+                    .frame(height: VelocityLane.height(folded: session.velocityLaneFolded))
             } else {
                 VStack(spacing: 10) {
                     Text("PIANO ROLL").font(.system(size: 24, weight: .black, design: .monospaced)).kerning(3).foregroundStyle(Hardware.textPrimary)
@@ -368,19 +366,15 @@ struct PianoRollView: View {
             altTools
             AltRule(height: 26)
             Menu {
-                Toggle("Velocity Lane", isOn: $session.velocityLaneOpen)
-                Toggle("Fold Velocity Lane", isOn: $session.velocityLaneFolded)
-                    .disabled(!session.velocityLaneOpen)
-                Divider()
                 ForEach([127, 110, 100, 80, 64, 40], id: \.self) { v in
                     Button { session.noteVelocity = v } label: {
                         if session.noteVelocity == v { MenuCheckedLabel("New notes: \(MIDIValueDisplay.current.text(v))") } else { Text("New notes: \(MIDIValueDisplay.current.text(v))") }
                     }
                 }
             } label: {
-                altChip(session.velocityLaneOpen ? "Velocity ✓" : "Velocity", width: 112, lit: session.velocityLaneOpen)
+                altChip("Velocity", width: 112, lit: false)
             }
-            .accessibilityLabel("Velocity")
+            .accessibilityLabel("New note velocity")
             Menu {
                 SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
             } label: { altChip(altSnapLabel, width: 92) }
@@ -519,7 +513,6 @@ struct PianoRollView: View {
                 .accessibilityHint("Two-finger tap or right-click to tick which tracks show")
                 .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
             toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
-            toggle("VELOCITY", on: session.velocityLaneOpen, tint: VelocityLane.red) { session.velocityLaneOpen.toggle() }
             toggle("FOLLOW", on: session.followRoll, tint: Hardware.accent) { session.followRoll.toggle() }
             Spacer(minLength: 8)
             rollTools

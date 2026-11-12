@@ -68,8 +68,6 @@ extension Session {
     func showTrackWindows(of channelID: UUID) {
         if pluginWindowFullScreen && shownPluginWindows.isEmpty { pluginWindowFullScreen = false }
         if rackFloating {
-            // Shift-V put every window away: they stay away until Shift-V brings them back.
-            guard !arrangementOnlyShowing else { return }
             let rack = trackWindows.shownRack(focus: channelID)
             if openRackChannelID != rack { openRackChannelID = rack; rackBank = 0 }
         } else if openRackChannelID != nil, openRackChannelID != channelID, project.track(channelID) != nil {
