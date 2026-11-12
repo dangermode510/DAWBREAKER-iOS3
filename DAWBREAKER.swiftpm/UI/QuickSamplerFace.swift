@@ -1180,7 +1180,7 @@ private struct QSAmpPanel: View {
                     QSKnob(label: "Pan", value: p.pan, range: -1...1, defaultValue: 0, bipolar: true, format: QSFormat.pan) { v in
                         sampler.update("Pan", { QSFormat.pan($0.pan) }) { $0.pan = v }
                     }
-                    QSKnob(label: "Velocity", value: p.velocitySensitivity, range: 0...1, defaultValue: 0.75, format: QSFormat.percent) { v in
+                    QSKnob(label: "Velocity", value: p.velocitySensitivity, range: 0...1, defaultValue: QSPatch.defaultVelocity, format: QSFormat.percent) { v in
                         sampler.update("Velocity", { QSFormat.percent($0.velocitySensitivity) }) { $0.velocitySensitivity = v }
                     }
                     QSStepper(caption: "Voices", value: p.voices == 1 ? "Mono" : "\(p.voices)",

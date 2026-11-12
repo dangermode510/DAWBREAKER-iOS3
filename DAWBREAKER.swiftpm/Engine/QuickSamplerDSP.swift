@@ -114,6 +114,8 @@ struct QSModSlot: Codable, Equatable {
 struct QSPatch: Codable, Equatable {
     static let modSlots = 4
     static let maxSlices = 128
+    /// VELOCITY's starting value: 100 %, the full velocity response (127 plays at full level).
+    static let defaultVelocity = 1.0
 
     var mode: QSMode = .classic
     /// File name in the project's Audio folder (nil = no sample yet).
@@ -170,7 +172,7 @@ struct QSPatch: Codable, Equatable {
     // Amp
     var volume: Double = 0                  // dB
     var pan: Double = 0                     // -1 … 1
-    var velocitySensitivity: Double = 0.75
+    var velocitySensitivity: Double = QSPatch.defaultVelocity
     var voices = 16
     var ampEnv = QSEnvelope()
 
@@ -216,7 +218,7 @@ struct QSPatch: Codable, Equatable {
             c(&self[keyPath: e].sustain, 0, 1, 1)
             c(&self[keyPath: e].release, 0.001, 10, 0.08)
         }
-        c(&volume, -60, 12, 0); c(&pan, -1, 1, 0); c(&velocitySensitivity, 0, 1, 0.75)
+        c(&volume, -60, 12, 0); c(&pan, -1, 1, 0); c(&velocitySensitivity, 0, 1, QSPatch.defaultVelocity)
         voices = min(max(voices, 1), 32)
         for l in [\QSPatch.lfo1, \QSPatch.lfo2] {
             c(&self[keyPath: l].rateHz, 0.05, 40, 2)
@@ -360,7 +362,7 @@ extension QSAuto {
         case .filterRelease: return spec("FILTER RELEASE", 0.001, 10, 0.3, .none, log: true)
         case .volume: return spec("VOLUME", -60, 12, 0, .decibels)
         case .pan: return spec("PAN", -1, 1, 0, .pan)
-        case .velocitySensitivity: return spec("VELOCITY", 0, 1, 0.75, .none)
+        case .velocitySensitivity: return spec("VELOCITY", 0, 1, QSPatch.defaultVelocity, .none)
         case .ampAttack: return spec("AMP ATTACK", 0, 10, 0.0005, .none)
         case .ampDecay: return spec("AMP DECAY", 0.001, 10, 0.3, .none, log: true)
         case .ampSustain: return spec("AMP SUSTAIN", 0, 1, 1, .none)
@@ -419,7 +421,7 @@ struct QSParams {
     var filterEnv = QSEnvelope(attack: 0.001, decay: 0.4, sustain: 0, release: 0.3)
     var gain: Float = 1
     var pan = 0.0
-    var velocitySensitivity = 0.75
+    var velocitySensitivity = QSPatch.defaultVelocity
     var voices = 16
     var ampEnv = QSEnvelope()
     var lfo1 = QSLFO()

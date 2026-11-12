@@ -103,6 +103,8 @@ do {
     var r = QSPatch(); r.mode = .recorder
     r.takeSample(fileName: "take.wav", name: "Recording 1")
     check(r.mode == .oneShot, "R QS ONE SHOT: a recording lands as a One Shot")
+    check(QSPatch().velocitySensitivity == 1 && QSAuto.velocitySensitivity.spec.defaultValue == 1,
+          "R QS ONE SHOT: VELOCITY starts at 100 %")
 }
 
 print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
