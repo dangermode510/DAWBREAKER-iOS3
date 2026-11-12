@@ -2,7 +2,8 @@
 # R VELOCITY on Linux (no Xcode): a drawn note and a played key at the same velocity reach the
 # instrument the same. Compiles the MIDI track player, the track's shape and Model/NoteVelocity.swift
 # (as tools/trackplayback does), runs Tests/VelocityParitySelfTest.swift (regions vs live keys vs
-# piano roll auditions at every velocity, the 127 default, older songs' 100), times a dense
+# piano roll auditions at every velocity, a drawn chord's frames and gate, the 127 default, older
+# songs' 100, the Pencil's note length), times a dense
 # hard-hit take (CPU, percent of one core), then checks the sources keep the rules.
 # Usage: tools/velocity/check.sh [path/to/swiftc]   (or SWIFTC=...)
 set -e
@@ -82,6 +83,8 @@ rule Editors/PianoRollView.swift 'ForEach(NoteVelocity.menu' "the Alternate them
 rule Editors/PianoRollView.swift 'defaultValue: Double(NoteVelocity.newNotes - 1) / 126' "the Alternate Vel slider must reset to the default"
 rule Editors/BeatSequencerView.swift 'ForEach(NoteVelocity.menu' "the Step Sequencer's VEL menu must offer the shared list"
 rule Editors/RollNoteGrid.swift 'velocity: velocity)], trackID: track.id, seconds: NoteVelocity.auditionSeconds)' "a drawn note must sound long enough to hear"
+rule Editors/RollNoteGrid.swift 'lengthBeats: drawnLength(at: start, pitch: p)' "the Pencil's note must take NewNoteLength, not one snap"
+rule Editors/RollNoteGrid.swift 'session.lastNoteLength = n.lengthBeats' "a tapped note must set the next note's length"
 rule Model/Session+Files.swift 'v.newNoteVelocity = noteVelocity' "the new-note velocity must save with the song"
 rule Model/ProjectRecall.swift 'NoteVelocity.restored' "older songs must read through the legacy rule"
 for f in Editors/RollNoteGrid.swift Editors/PianoRollView.swift UI/PlaySurfaceView.swift UI/KeyHost.swift; do

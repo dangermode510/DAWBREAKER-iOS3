@@ -68,6 +68,15 @@ Checks: all 80 Linux checks pass (the motion check was updated for the new hide-
 - **To look at on the next build.** In an automation lane with the Pointer: drag a box over several points, then drag one of them to move them all; drag a box off the right edge; click empty space. Then switch to the Pencil and click and draw. Repeat in the audio editor's automation view.
 
 
+## Drawn notes are long enough to sound like held chords (2026-11-12)
+
+- **New notes copy the last note's length.** A note drawn with the Pencil takes the length of the last note drawn, trimmed or tapped, as in Logic and FL Studio. Until then it is one beat long (or one snap when the snap is longer than a beat). It used to be one snap long: a 1/16, or a 1/64 when zoomed in, which ended a chord before a sampler's or pad's attack had finished, so drawn chords sounded clipped and soft next to held keys.
+- **No overlaps.** A new note stops where the next note on the same row starts, and at the end of the region. Paint still paints one note per snap step.
+- **Chords play whole.** Checked: every note of a drawn chord reaches the instrument on the same sample, none is cut to make room, and each is let go exactly where it ends.
+- **Checks.** Seven more R VELOCITY lines (tools/velocity/check.sh).
+- **Regression and CPU.** All 73 tools/*/check.sh scripts pass, tools/cpu/check.sh included. The piano roll change compiles only in the iPad build.
+- **To look at on the next build.** Start a fresh Codemagic build from main. Draw a chord with the Pencil and play it back; drag one note longer and the next drawn notes take that length.
+
 ## Drawn notes start at full velocity and sound like played ones (2026-11-12)
 
 - **New notes start at 127.** Notes drawn, painted or stamped in the piano roll, lit sequencer steps and the Play Surface / typing keys now start at velocity 127 (was 100). The New notes menu (Alternate theme) and the Step Sequencer's VEL menu offer 127, 121, 110, 100, 80, 64 and 40; the Vel slider resets to 127 with a double-tap.

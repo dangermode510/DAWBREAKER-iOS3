@@ -266,6 +266,9 @@ final class Session: ObservableObject {
     /// The velocity window: one value shared by the piano roll's VEL, the Play Surface's VEL and
     /// the typing keyboard (C / V no longer change it).
     @Published var noteVelocity = NoteVelocity.newNotes
+    /// The Pencil's next note copies this length (beats; nil = one beat): the last note drawn,
+    /// trimmed or tapped (`NewNoteLength`, Model/NoteVelocity.swift). Not published: only read on a draw.
+    var lastNoteLength: Double? = nil
     /// The piano roll's velocity lane (CPTP-style), always under the notes. Folded (its fold
     /// arrow, its only control for this): only the lane's top row shows and the notes get the
     /// room. It folds each time the Editors pane opens.

@@ -28,3 +28,25 @@ enum NoteVelocity {
     /// sampler's or pad's attack, as a key held that long would).
     static let auditionSeconds = 0.3
 }
+
+// MARK: - How long a drawn note is
+//
+// The Pencil's new note copies the length of the last note drawn, trimmed or tapped (Logic and
+// FL Studio do the same). Until then it is one beat (or the snap, when the snap is longer):
+// a one-snap note (a 1/16, or a 1/64 zoomed in) let a chord drawn note by note end before
+// a sampler's or pad's attack had finished, so it sounded clipped and soft next to held keys.
+// It never runs into the next note on the same row, nor past the region.
+
+enum NewNoteLength {
+    static let firstNote = 1.0
+
+    /// `start` and `contentEnd` in the region's content beats; `notes` are the region's.
+    static func length(remembered: Double?, grid: Double, start: Double, pitch: Int,
+                       notes: [MidiNote], contentEnd: Double) -> Double {
+        let wanted = max(remembered ?? max(firstNote, grid), MidiNote.minimumLengthBeats)
+        var end = min(start + wanted, contentEnd)
+        for n in notes where n.pitch == pitch && n.startBeats > start + 1e-9 && n.startBeats < end { end = n.startBeats }
+        let floor = min(grid > 0 ? grid : MidiNote.minimumLengthBeats, wanted)
+        return max(end - start, floor)
+    }
+}

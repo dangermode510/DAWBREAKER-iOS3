@@ -52,8 +52,17 @@ struct NoteGrid: View {
         let candidate = snapStep >= 1.0 / 96 ? snapStep : lineStep
         return candidate * ppb >= 4 ? candidate : lineStep
     }
-    /// New notes are one snap long; with no snap, one grid line long.
+    /// The snap step, or with no snap one grid line: Paint's step and note length.
     private var newNoteLength: Double { snapStep < 1.0 / 96 ? lineStep : snapStep }
+    /// The Pencil's new note at `start` (content beats): the last note's length (Model/NoteVelocity.swift).
+    private func drawnLength(at start: Double, pitch: Int) -> Double {
+        NewNoteLength.length(remembered: session.lastNoteLength, grid: newNoteLength, start: start, pitch: pitch,
+                             notes: region.notes, contentEnd: region.offsetBeats + region.lengthBeats)
+    }
+    /// The next Pencil note copies this one's length (a note drawn, trimmed or tapped).
+    private func rememberLength(_ id: UUID) {
+        if let n = session.project.track(track.id)?.region(region.id)?.notes.first(where: { $0.id == id }) { session.lastNoteLength = n.lengthBeats }
+    }
     private var beatsPerBar: Double { session.beatsPerBar }
 
     private func x(forBeat b: Double) -> CGFloat { CGFloat((b - scrollBeats) * ppb) }
@@ -176,6 +185,7 @@ struct NoteGrid: View {
             session.endGesture(label: "Select")
             session.deleteSelectedNotes(trackID: track.id)
         case let .select(audition):
+            session.lastNoteLength = n.lengthBeats
             if audition { session.auditionBriefly([(pitch: n.pitch, velocity: n.velocity)], trackID: track.id, seconds: NoteVelocity.auditionSeconds) }
             session.endGesture(label: "Select")
         }
@@ -475,9 +485,10 @@ struct NoteGrid: View {
                         let b = snap(beat(forX: g.startLocation.x))
                         var p = pitch(forY: g.startLocation.y)
                         guard p >= 0 && p <= 127 && b >= region.startBeats && b < region.endBeats else { drag = .done; return }
-                        p = session.scaleLockPitch(p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength,
+                        let start = b - region.startBeats + region.offsetBeats
+                        p = session.scaleLockPitch(p, startBeats: start, lengthBeats: drawnLength(at: start, pitch: p),
                                                    regionID: region.id, trackID: track.id)
-                        let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength, velocity: velocity)
+                        let n = MidiNote(pitch: p, startBeats: start, lengthBeats: drawnLength(at: start, pitch: p), velocity: velocity)
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { $0.append(n) }
                         session.selectedNoteIDs = [n.id]
                         session.auditionAdded([(pitch: p, velocity: velocity)], trackID: track.id, seconds: NoteVelocity.auditionSeconds)
@@ -633,6 +644,7 @@ struct NoteGrid: View {
                         tapNote(id)
                     } else {
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in }
+                        if case let .resize(grab, _) = drag { rememberLength(grab) } else if case let .trimStart(grab, _) = drag { rememberLength(grab) }
                     }
                 case .lasso:
                     if moved, let l = lassoRect {

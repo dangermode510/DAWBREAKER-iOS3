@@ -13,6 +13,47 @@ enum VelocityParitySelfTest {
     static func run(_ check: (Bool, String) -> Void) {
         defaults(check)
         parity(check)
+        chord(check)
+        drawnLength(check)
+    }
+
+    /// A drawn chord reaches the instrument whole: every note-on on the same frame, nothing let go
+    /// in between, and each note-off exactly where the note ends (the gate a held key would give).
+    private static func chord(_ check: (Bool, String) -> Void) {
+        let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 256)
+        let none = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 1)
+        defer { out.deallocate(); none.deallocate() }
+        var r = Region(kind: .midi, name: "Chord", startBeats: 0, lengthBeats: 4)
+        r.notes = [48, 55, 60, 64, 67].map { MidiNote(pitch: $0, startBeats: 0, lengthBeats: 1, velocity: 127) }
+        let plan = MidiPlan.build(regions: [r])
+        let player = MidiTrackPlayer()
+        var ons: [(frame: Int32, pitch: UInt8)] = [], offs: [Int64] = []
+        var frame: Int64 = 0
+        for _ in 0..<200 {          // 200 × 256 frames at 120 BPM: past beat 2
+            let h = HostTiming(tempo: 120, beat: Double(frame) / 24000, playing: true, recording: false, sampleRate: 48000, valid: true, frame: frame)
+            let n = player.process(frames: 256, host: h, plan: plan, incoming: none, incomingCount: 0, out: out, capacity: 256)
+            for i in 0..<n where out[i].b0 & 0xF0 == 0x90 && out[i].b2 > 0 { ons.append((Int32(frame) + out[i].sampleOffset, out[i].b1)) }
+            for i in 0..<n where out[i].b0 & 0xF0 == 0x80 || (out[i].b0 & 0xF0 == 0x90 && out[i].b2 == 0) { offs.append(frame + Int64(out[i].sampleOffset)) }
+            frame += 256
+        }
+        check(ons.count == 5 && Set(ons.map(\.frame)) == [0] && Set(ons.map(\.pitch)) == [48, 55, 60, 64, 67],
+              "R VELOCITY: a drawn chord's notes all start on the same frame, none stolen")
+        check(offs.count == 5 && Set(offs) == [24000], "R VELOCITY: each chord note is let go exactly where it ends (one beat = 24,000 frames at 120 BPM)")
+    }
+
+    private static func drawnLength(_ check: (Bool, String) -> Void) {
+        let row = [MidiNote(pitch: 60, startBeats: 2, lengthBeats: 1)]
+        check(NewNoteLength.length(remembered: nil, grid: 0.25, start: 0, pitch: 62, notes: row, contentEnd: 16) == 1,
+              "R VELOCITY: the Pencil's first note is a beat long, not one 1/16 snap")
+        check(NewNoteLength.length(remembered: nil, grid: 4, start: 0, pitch: 62, notes: row, contentEnd: 16) == 4,
+              "R VELOCITY: with a snap longer than a beat, a new note is one snap long")
+        check(NewNoteLength.length(remembered: 3, grid: 0.25, start: 0, pitch: 62, notes: row, contentEnd: 16) == 3,
+              "R VELOCITY: a new note copies the last note drawn, trimmed or tapped")
+        check(NewNoteLength.length(remembered: 3, grid: 0.25, start: 0, pitch: 60, notes: row, contentEnd: 16) == 2
+              && NewNoteLength.length(remembered: 3, grid: 0.25, start: 15, pitch: 62, notes: row, contentEnd: 16) == 1,
+              "R VELOCITY: a new note stops at the next note on its row and at the region's end")
+        check(NewNoteLength.length(remembered: 2, grid: 0.25, start: 1.9, pitch: 60, notes: row, contentEnd: 16) == 0.25,
+              "R VELOCITY: squeezed against the next note, a new note is still one snap long")
     }
 
     private static func defaults(_ check: (Bool, String) -> Void) {
