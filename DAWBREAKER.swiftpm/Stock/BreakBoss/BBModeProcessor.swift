@@ -57,7 +57,7 @@ final class BusProcessor {
     private var eqMid = [BBBiquad(), BBBiquad()]
     private var eqHigh = [BBBiquad(), BBBiquad()]
     // Grit (+ Vintage tape) at 2x
-    private var oversample = [HalfBandOversampler(), HalfBandOversampler()]
+    private var oversample = HalfBandOversampler()
     // Shine
     private var shineHP = [BBBiquad(), BBBiquad()]
     private var shineShelf = [BBBiquad(), BBBiquad()]
@@ -91,14 +91,8 @@ final class BusProcessor {
     private let warpSize: Int
     private let warpL: UnsafeMutablePointer<Float>
     private let warpR: UnsafeMutablePointer<Float>
-    private var warpIndex = 0
-    private var warpHead: Float = 0
-    private var warpWindow: Float = 2_400
-    private var warpRatio: Float = 1
-    private var wobblePhase: Double = 0
-    private var warpFilter0 = StateVariableFilter(), warpFilter1 = StateVariableFilter()
-    private var warpControl = 0
-    private var warpMix = Smoothed(0)
+    /// WARP's heads, filters and scene (processChunk runs it from a local; see Warp).
+    private var warp = Warp()
     private let stutterSize: Int
     private let stutterL: UnsafeMutablePointer<Float>
     private let stutterR: UnsafeMutablePointer<Float>
@@ -111,13 +105,6 @@ final class BusProcessor {
     private var stutterPos = 0
     private var stutterReverse = false
     private var stutterMix = Smoothed(0)
-    private var glitchRNG = KRandom(seed: 0x6A17C4)
-    private var sceneSteps = 0              // 1/16s left in this scene
-    private var sceneRate: Double = 1       // wobbles per beat
-    private var sceneSemis: Float = 0       // how far the pitch swings, either way
-    private var sceneShape = 0              // 0 sine, 1 triangle, 2 random steps
-    private var sceneBand: Float = 0        // how much of the sweep is the resonant band-pass
-    private var sceneHold: Float = 0        // the current random step (shape 2)
     // Noise
     private var rng = KRandom(seed: 0xC0FFEE)
     private var noiseEnv = EnvelopeFollower()
@@ -181,10 +168,10 @@ final class BusProcessor {
         }
         delaySamples.configure(ms: 60, sr: sr)
         verb.prepare(sampleRate: sr)
-        warpWindow = min(Float(warpSize - 8), sr * 0.05)     // 50 ms grains
-        warpMix.configure(ms: 40, sr: sr)
+        warp.window = min(Float(warpSize - 8), sr * 0.05)     // 50 ms grains
+        warp.mix.configure(ms: 40, sr: sr)
         stutterMix.configure(ms: 3, sr: sr)
-        warpFilter0.set(1_200, q: 0.8, sr: sr); warpFilter1.set(1_200, q: 0.8, sr: sr)
+        warp.filter0.set(1_200, q: 0.8, sr: sr); warp.filter1.set(1_200, q: 0.8, sr: sr)
         lastBoost = -1; lastEQ = -1; lastShine = -1; lastResample = -1; lastMode = -1
         // an 8 ms time constant: 95% of a turn is heard within ~25 ms, with no steps on the way
         glideCoef = 1 - expf(-Float(BusProcessor.glideChunk) / (0.008 * sr))
@@ -206,9 +193,9 @@ final class BusProcessor {
         warpR.update(repeating: 0, count: warpSize)
         stutterL.update(repeating: 0, count: stutterSize)
         stutterR.update(repeating: 0, count: stutterSize)
-        warpFilter0.reset(); warpFilter1.reset()
-        warpMix.jump(0); stutterMix.jump(0)
-        stutterOn = false; stutterStep = Int.min; warpHead = 0; warpRatio = 1; sceneSteps = 0
+        warp.filter0.reset(); warp.filter1.reset()
+        warp.mix.jump(0); stutterMix.jump(0)
+        stutterOn = false; stutterStep = Int.min; warp.head = 0; warp.ratio = 1; warp.sceneSteps = 0
         fast.value = 0; slow.value = 0; noiseEnv.value = 0
     }
 
@@ -353,12 +340,12 @@ final class BusProcessor {
         let wowCenter = wowDepth + flutterDepth + 2
         let quantization = powf(2, 15 - s.resample * 8)
         // WARP: wider swings and more resonance; GLITCH: more stutters.
-        let warp = texture ? s.warp.clamped(0, 1) : 0
+        let warpAmount = texture ? s.warp.clamped(0, 1) : 0
         let glitch = texture ? s.glitch.clamped(0, 1) : 0
-        if warp <= 0.001 { warpMix.set(0); sceneSteps = 0 }
+        if warpAmount <= 0.001 { warp.mix.set(0); warp.sceneSteps = 0 }
         if glitch <= 0.001 { stutterOn = false }
         let beatsPerSample = max(s.tempo, 40) / 60 / Double(sr)
-        let warpQ = 0.8 + warp * 3
+        let warpQ = 0.8 + warpAmount * 3
         let stutterChance = glitch * glitch * 0.4
         if let b = s.beat { glitchBeat = b }
 
@@ -380,7 +367,6 @@ final class BusProcessor {
         var slowL = slow
         var noiseEnvL = noiseEnv
         var oversampleL = oversample
-        oversample = []
         // Texture and noise state too (the methods below the loop never touch these).
         var holdPhaseL = holdPhase
         var heldL = held
@@ -408,6 +394,7 @@ final class BusProcessor {
         // allocated) and swapped back after the loop: its delay lines are written with no copies or checks.
         var verbL = verbSpare
         swap(&verbL, &verb)
+        var warpW = warp
         for i in 0..<count {
             var l = left[i] * boostGain, r = right[i] * boostGain
             l = boostShelf0.process(l); r = boostShelf1.process(r)
@@ -438,8 +425,13 @@ final class BusProcessor {
             // GRIT (+ Vintage tape drive), 2x oversampled
             if gritMix > 0.001 {
                 let tapeBias: Float = vintage ? 0.14 : 0.05
-                let wl = oversampleL[0].process(l) { Saturate.tape($0 * drive, bias: tapeBias) * gritMakeup }
-                let wr = oversampleL[1].process(r) { Saturate.tape($0 * drive, bias: tapeBias) * gritMakeup }
+                let u = oversampleL.up(SIMD2<Float>(l, r))
+                let w = oversampleL.down(
+                    even: SIMD2<Float>(Saturate.tape(u.even.x * drive, bias: tapeBias) * gritMakeup,
+                                       Saturate.tape(u.even.y * drive, bias: tapeBias) * gritMakeup),
+                    odd: SIMD2<Float>(Saturate.tape(u.odd.x * drive, bias: tapeBias) * gritMakeup,
+                                      Saturate.tape(u.odd.y * drive, bias: tapeBias) * gritMakeup))
+                let wl = w.x, wr = w.y
                 // The oversampler delays by 15 samples; the dry share is small and blends in.
                 l = l * (1 - gritMix) + wl * gritMix
                 r = r * (1 - gritMix) + wr * gritMix
@@ -479,36 +471,36 @@ final class BusProcessor {
                 wow[wowIndexL] = (l + r) * 0.5
                 let side = (l - r) * 0.5
                 let readPos = Float(wowIndexL) - (wowCenter + mod)
-                let mid = readInterpolated(wow, wowSize, readPos)
+                let mid = BusProcessor.readInterpolated(wow, wowSize, readPos)
                 if s.instability > 0.001 { l = mid + side; r = mid - side }
                 // WARP
-                warpL[warpIndex] = l; warpR[warpIndex] = r
-                if warpMix.target > 0 || warpMix.value > 0 {
-                    let (wl, wr) = warpSample(warpQ: warpQ)
-                    let m = warpMix.next()
+                warpL[warpW.index] = l; warpR[warpW.index] = r
+                if warpW.mix.target > 0 || warpW.mix.value > 0 {
+                    let (wl, wr) = warpW.sample(warpL, warpR, warpSize, warpQ: warpQ, sr: sr)
+                    let m = warpW.mix.next()
                     l += (wl - l) * m
                     r += (wr - r) * m
                 }
-                warpIndex = (warpIndex + 1) & (warpSize - 1)
-                wobblePhase += sceneRate * beatsPerSample
-                if wobblePhase >= 1 { wobblePhase -= 1; sceneHold = glitchRNG.bipolar() }
+                warpW.index = (warpW.index + 1) & (warpSize - 1)
+                warpW.wobblePhase += warpW.sceneRate * beatsPerSample
+                if warpW.wobblePhase >= 1 { warpW.wobblePhase -= 1; warpW.sceneHold = warpW.rng.bipolar() }
                 // Stutters: on some 1/16s the first 1/32 (or 1/48, 1/64) repeats, sometimes backwards.
                 stutterL[stutterIndexL] = l; stutterR[stutterIndexL] = r
                 let step = Int((glitchBeatL * 4).rounded(.down))
                 if step != stutterStepL {
                     stutterStepL = step
-                    if warp > 0.001 {
-                        sceneSteps -= 1
-                        if sceneSteps <= 0 { rollScene(warp) }
+                    if warpAmount > 0.001 {
+                        warpW.sceneSteps -= 1
+                        if warpW.sceneSteps <= 0 { warpW.rollScene(warpAmount) }
                     }
-                    stutterOnL = glitch > 0.001 && glitchRNG.unit() < stutterChance
+                    stutterOnL = glitch > 0.001 && warpW.rng.unit() < stutterChance
                     if stutterOnL {
-                        let pick = glitchRNG.int(4)
+                        let pick = warpW.rng.int(4)
                         let fraction = pick < 2 ? 0.125 : (pick == 2 ? 1.0 / 12 : 0.0625)   // of a beat
                         stutterLengthL = Int(fraction / beatsPerSample).clamped(256, stutterSize / 4)
                         stutterStartL = stutterIndexL
                         stutterPosL = 0
-                        stutterReverseL = glitchRNG.chance(0.3)
+                        stutterReverseL = warpW.rng.chance(0.3)
                     }
                 }
                 stutterMixL.set(stutterOnL && stutterPosL >= stutterLengthL ? 1 : 0)
@@ -529,8 +521,8 @@ final class BusProcessor {
                 // Delay: dotted 1/8, filtered feedback.
                 let d = delaySamplesL.next()
                 let rp = Float(delayIndexL) - d
-                let el = readInterpolated(delayL, delaySize, rp)
-                let er = readInterpolated(delayR, delaySize, rp)
+                let el = BusProcessor.readInterpolated(delayL, delaySize, rp)
+                let er = BusProcessor.readInterpolated(delayR, delaySize, rp)
                 delayL[delayIndexL] = l + delayLP0.lowPass(er) * 0.34   // ping-pong
                 delayR[delayIndexL] = r + delayLP1.lowPass(el) * 0.34
                 delayIndexL += 1; if delayIndexL == delaySize { delayIndexL = 0 }
@@ -598,63 +590,12 @@ final class BusProcessor {
         crackle = crackleL
         delayLP[0] = delayLP0; delayLP[1] = delayLP1
         swap(&verbL, &verb)
+        warp = warpW
         oversample = oversampleL
     }
 
-    /// A new WARP scene, every one or two bars: wobble speed (1/2 to 1/32), swing (2 to 12
-    /// semitones), shape, filter, and how much of it you hear (sometimes none: only stutters).
-    private func rollScene(_ amount: Float) {
-        sceneSteps = 16 * (1 + glitchRNG.int(2))
-        sceneRate = 0.5 * pow(2, Double(glitchRNG.int(5)))
-        sceneSemis = amount * glitchRNG.range(2, 12)
-        sceneShape = glitchRNG.int(3)
-        sceneBand = glitchRNG.range(0, 0.7) * amount
-        warpMix.set(glitchRNG.chance(0.25) ? 0 : min(0.85, amount * glitchRNG.range(0.6, 1.6)))
-    }
-
-    /// One sample of WARP's wet signal: pitch shifted by the wobble, through the swept filter.
     @inline(__always)
-    private func warpSample(warpQ: Float) -> (Float, Float) {
-        // Pitch and filter move at control rate (every 16 samples).
-        warpControl -= 1
-        if warpControl <= 0 {
-            warpControl = 16
-            let lfo: Float, sweep: Float
-            switch sceneShape {
-            case 0:     // sine; the filter a quarter-cycle behind, opening as the pitch passes the middle
-                lfo = Float(sin(2 * Double.pi * wobblePhase))
-                sweep = Float(cos(2 * Double.pi * wobblePhase))
-            case 1:     // triangle; the filter against it
-                lfo = Float(4 * abs(wobblePhase - 0.5) - 1)
-                sweep = -lfo
-            default:    // random steps, a new one each wobble; the filter falls through each step
-                lfo = sceneHold
-                sweep = Float(1 - 2 * wobblePhase)
-            }
-            warpRatio = exp2f(sceneSemis * lfo / 12)
-            let cutoff = 300 * powf(9_000 / 300, 0.5 + 0.5 * sweep)
-            warpFilter0.set(cutoff, q: warpQ, sr: sr); warpFilter1.set(cutoff, q: warpQ, sr: sr)
-        }
-        // Two read heads half a grain apart, each faded in and out (they sum to 1).
-        warpHead += (1 - warpRatio) / warpWindow
-        if warpHead >= 1 { warpHead -= 1 } else if warpHead < 0 { warpHead += 1 }
-        var wl: Float = 0, wr: Float = 0
-        for head in 0..<2 {
-            var p = warpHead + Float(head) * 0.5
-            if p >= 1 { p -= 1 }
-            let g = 0.5 - 0.5 * cosf(2 * .pi * p)
-            let at = Float(warpIndex) - (2 + p * warpWindow)
-            wl += readInterpolated(warpL, warpSize, at) * g
-            wr += readInterpolated(warpR, warpSize, at) * g
-        }
-        let (ll, lb) = warpFilter0.process(wl)
-        let (rl, rb) = warpFilter1.process(wr)
-        let band = sceneBand
-        return (Saturate.soft(ll * (1 - band * 0.5) + lb * band), Saturate.soft(rl * (1 - band * 0.5) + rb * band))
-    }
-
-    @inline(__always)
-    private func readInterpolated(_ buffer: UnsafeMutablePointer<Float>, _ size: Int, _ position: Float) -> Float {
+    fileprivate static func readInterpolated(_ buffer: UnsafeMutablePointer<Float>, _ size: Int, _ position: Float) -> Float {
         var p = position
         while p < 0 { p += Float(size) }
         let whole = Int(p)
@@ -692,6 +633,82 @@ final class BusProcessor {
             lastResample = s.resample
         }
         lastMode = modeKey
+    }
+}
+
+/// Texture's WARP: a two-head pitch shifter whose pitch swings up and down, a resonant filter
+/// sweeping against it, and the random "scene" (wobble speed, swing, shape, filter) that changes
+/// every bar or two. The random source also picks GLITCH's stutters. A value type, so
+/// BusProcessor runs it from a local for each chunk with no per-sample checks on its own fields.
+private struct Warp {
+    var index = 0
+    var head: Float = 0
+    var window: Float = 2_400
+    var ratio: Float = 1
+    var wobblePhase: Double = 0
+    var filter0 = StateVariableFilter(), filter1 = StateVariableFilter()
+    var control = 0
+    var mix = Smoothed(0)
+    var rng = KRandom(seed: 0x6A17C4)
+    var sceneSteps = 0              // 1/16s left in this scene
+    var sceneRate: Double = 1       // wobbles per beat
+    var sceneSemis: Float = 0       // how far the pitch swings, either way
+    var sceneShape = 0              // 0 sine, 1 triangle, 2 random steps
+    var sceneBand: Float = 0        // how much of the sweep is the resonant band-pass
+    var sceneHold: Float = 0        // the current random step (shape 2)
+
+    /// A new WARP scene, every one or two bars: wobble speed (1/2 to 1/32), swing (2 to 12
+    /// semitones), shape, filter, and how much of it you hear (sometimes none: only stutters).
+    mutating func rollScene(_ amount: Float) {
+        sceneSteps = 16 * (1 + rng.int(2))
+        sceneRate = 0.5 * pow(2, Double(rng.int(5)))
+        sceneSemis = amount * rng.range(2, 12)
+        sceneShape = rng.int(3)
+        sceneBand = rng.range(0, 0.7) * amount
+        mix.set(rng.chance(0.25) ? 0 : min(0.85, amount * rng.range(0.6, 1.6)))
+    }
+
+    /// One sample of WARP's wet signal from the `left` / `right` rings: pitch shifted by the
+    /// wobble, through the swept filter.
+    @inline(__always)
+    mutating func sample(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ size: Int,
+                         warpQ: Float, sr: Float) -> (Float, Float) {
+        // Pitch and filter move at control rate (every 16 samples).
+        control -= 1
+        if control <= 0 {
+            control = 16
+            let lfo: Float, sweep: Float
+            switch sceneShape {
+            case 0:     // sine; the filter a quarter-cycle behind, opening as the pitch passes the middle
+                lfo = Float(sin(2 * Double.pi * wobblePhase))
+                sweep = Float(cos(2 * Double.pi * wobblePhase))
+            case 1:     // triangle; the filter against it
+                lfo = Float(4 * abs(wobblePhase - 0.5) - 1)
+                sweep = -lfo
+            default:    // random steps, a new one each wobble; the filter falls through each step
+                lfo = sceneHold
+                sweep = Float(1 - 2 * wobblePhase)
+            }
+            ratio = exp2f(sceneSemis * lfo / 12)
+            let cutoff = 300 * powf(9_000 / 300, 0.5 + 0.5 * sweep)
+            filter0.set(cutoff, q: warpQ, sr: sr); filter1.set(cutoff, q: warpQ, sr: sr)
+        }
+        // Two read heads half a grain apart, each faded in and out (they sum to 1).
+        head += (1 - ratio) / window
+        if head >= 1 { head -= 1 } else if head < 0 { head += 1 }
+        var wl: Float = 0, wr: Float = 0
+        for h in 0..<2 {
+            var p = head + Float(h) * 0.5
+            if p >= 1 { p -= 1 }
+            let g = 0.5 - 0.5 * cosf(2 * .pi * p)
+            let at = Float(index) - (2 + p * window)
+            wl += BusProcessor.readInterpolated(left, size, at) * g
+            wr += BusProcessor.readInterpolated(right, size, at) * g
+        }
+        let (ll, lb) = filter0.process(wl)
+        let (rl, rb) = filter1.process(wr)
+        let band = sceneBand
+        return (Saturate.soft(ll * (1 - band * 0.5) + lb * band), Saturate.soft(rl * (1 - band * 0.5) + rb * band))
     }
 }
 
@@ -871,7 +888,7 @@ final class MasterBus {
     private var lastCutoff: Float = -1
     private var drive = Smoothed(1)
     private var output = Smoothed(1)
-    private var oversample = [HalfBandOversampler(), HalfBandOversampler()]
+    private var oversample = HalfBandOversampler()
     private var counter = 0
 
     // Waveform for the screen: 1024 points, written here, read by the UI (tearing is harmless).
@@ -957,7 +974,6 @@ final class MasterBus {
         // accumulators) and hands them back after it: the same samples, without this class's
         // per-access checks on every one.
         var oversampleL = oversample
-        oversample = []
         var filter0 = filter[0], filter1 = filter[1]
         var cutoffL = cutoff, driveL = drive, outputL = output
         var counterL = counter, lastCutoffL = lastCutoff
@@ -984,8 +1000,11 @@ final class MasterBus {
             }
             let g = driveL.next()
             if s.clipperOn {
-                l = oversampleL[0].process(l * g) { Saturate.clip($0, ceiling: ceiling, knee: 0.18) }
-                r = oversampleL[1].process(r * g) { Saturate.clip($0, ceiling: ceiling, knee: 0.18) }
+                let u = oversampleL.up(SIMD2<Float>(l * g, r * g))
+                let c = oversampleL.down(
+                    even: SIMD2<Float>(Saturate.clip(u.even.x, ceiling: ceiling, knee: 0.18), Saturate.clip(u.even.y, ceiling: ceiling, knee: 0.18)),
+                    odd: SIMD2<Float>(Saturate.clip(u.odd.x, ceiling: ceiling, knee: 0.18), Saturate.clip(u.odd.y, ceiling: ceiling, knee: 0.18)))
+                l = c.x; r = c.y
                 // The half-band filter can ring a hair over the ceiling; hold the line.
                 l = min(max(l, -ceiling), ceiling)
                 r = min(max(r, -ceiling), ceiling)

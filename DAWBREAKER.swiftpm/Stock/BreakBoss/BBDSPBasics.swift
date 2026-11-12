@@ -202,7 +202,8 @@ enum Saturate {
 
 /// 2x oversampling around a nonlinearity with a 31-tap half-band FIR (Kaiser window) on each
 /// side, so the clipper and the grit stage don't fold harmonics back down as aliasing.
-/// Latency: 15 samples at the base rate.
+/// Latency: 15 samples at the base rate. Runs both channels at once (SIMD2, left in x and right
+/// in y): each channel gets exactly the sums it would get alone, for half the instructions.
 struct HalfBandOversampler {
     /// The 16 non-zero odd taps h[2i-15], i = 0...15, of the half-band low-pass (centre tap 0.5).
     static let oddTaps: [Float] = {
@@ -220,37 +221,50 @@ struct HalfBandOversampler {
         }
     }()
 
-    /// One buffer for the three histories (input at 0, odd-phase output at 32, even-phase at 64),
-    /// reached through one pointer per call: the same sums as three arrays, without three arrays'
-    /// checks on every tap.
-    private var hist = [Float](repeating: 0, count: 96)
+    /// The three histories in one buffer (input at 0, odd-phase output at 64, even-phase at 128)
+    /// plus a copy of the taps, reached through raw pointers: no copy-on-write or bounds checks
+    /// per tap. Each history is a 32-sample ring written twice (at i and i + 32), so the last 16
+    /// samples always sit in a row with no wrap-around to mask. Copies of an oversampler share
+    /// the buffer; each owner runs only its own.
+    final class Store {
+        let hist: UnsafeMutablePointer<SIMD2<Float>>
+        let taps: UnsafeMutablePointer<Float>
+        init() {
+            hist = .allocate(capacity: 192)
+            hist.initialize(repeating: SIMD2<Float>(repeating: 0), count: 192)
+            taps = .allocate(capacity: 16)
+            taps.initialize(from: HalfBandOversampler.oddTaps, count: 16)
+        }
+        deinit { hist.deallocate(); taps.deallocate() }
+    }
+    private let store = Store()
     private var index = 0
 
-    /// Runs `f` at twice the rate on one input sample and returns one output sample.
+    /// Upsamples one stereo sample to two at twice the rate (zero-stuffing, gain 2): the even
+    /// one is the FIR over the history, the odd one the input delayed by 7 (the centre tap). Run
+    /// the nonlinearity on both, then hand them to `down`.
     @inline(__always)
-    mutating func process(_ x: Float, _ f: (Float) -> Float) -> Float {
+    mutating func up(_ x: SIMD2<Float>) -> (even: SIMD2<Float>, odd: SIMD2<Float>) {
         index = (index + 1) & 31
-        let index = self.index
-        return hist.withUnsafeMutableBufferPointer { h in
-            HalfBandOversampler.oddTaps.withUnsafeBufferPointer { taps in
-                let xHist = h.baseAddress!, oddHist = xHist + 32, evenHist = xHist + 64
-                xHist[index] = x
-                // Upsample (zero-stuffing, gain 2): even output is the FIR over the history, odd
-                // output is the input delayed by 7 (the centre tap).
-                var a: Float = 0
-                for i in 0..<16 { a += taps[i] * xHist[(index - i) & 31] }
-                let up0 = 2 * a
-                let up1 = xHist[(index - 7) & 31]
-                // The nonlinearity at 2x.
-                let v0 = f(up0)
-                let v1 = f(up1)
-                evenHist[index] = v0
-                oddHist[index] = v1
-                // Downsample: keep the odd samples' output; centre tap lands on an even sample.
-                var z: Float = 0.5 * evenHist[(index - 7) & 31]
-                for i in 0..<16 { z += taps[i] * oddHist[(index - i) & 31] }
-                return z
-            }
-        }
+        let now = store.hist + index + 32          // the newest input; older ones run backwards
+        now[0] = x
+        now[-32] = x
+        let taps = store.taps
+        var a = SIMD2<Float>(repeating: 0)
+        for i in 0..<16 { a += taps[i] * now[-i] }
+        return (2 * a, now[-7])
+    }
+
+    /// Downsamples the shaped pair from `up` back to one stereo sample: keeps the odd samples'
+    /// output; the centre tap lands on an even sample.
+    @inline(__always)
+    mutating func down(even v0: SIMD2<Float>, odd v1: SIMD2<Float>) -> SIMD2<Float> {
+        let odd = store.hist + 64 + index + 32, even = store.hist + 128 + index + 32
+        odd[0] = v1; odd[-32] = v1
+        even[0] = v0; even[-32] = v0
+        let taps = store.taps
+        var z = 0.5 * even[-7]
+        for i in 0..<16 { z += taps[i] * odd[-i] }
+        return z
     }
 }
