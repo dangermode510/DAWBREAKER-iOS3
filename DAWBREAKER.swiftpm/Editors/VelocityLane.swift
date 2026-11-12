@@ -11,6 +11,8 @@ struct VelocityLane: View {
     let track: Track
     let region: Region
     let scrollBeats: Double
+    /// The roll's zoom (Session.rollZoom), handed in so a pinch redraws the lane.
+    let ppb: Double
     let labelWidth: CGFloat
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -31,7 +33,6 @@ struct VelocityLane: View {
     static let red = Color(red: 0.93, green: 0.16, blue: 0.20)
     private let pad: CGFloat = 8
 
-    private var ppb: Double { session.editorPointsPerBeat }
     private func x(forSongBeat b: Double) -> CGFloat { CGFloat((b - scrollBeats) * ppb) }
     private func contentBeat(forX x: CGFloat) -> Double { scrollBeats + Double(x) / ppb - region.startBeats + region.offsetBeats }
     static func value(forY y: CGFloat, height h: CGFloat, pad: CGFloat) -> Int { Int((max(0, min(1, 1 - (y - pad) / (h - 2 * pad))) * 127).rounded()) }

@@ -104,6 +104,14 @@ final class ReadoutLive: ObservableObject {
     }
 }
 
+/// The piano roll's zoom: points per beat and row height (see `Session.rollZoom`). It lives here,
+/// not on the session, so a pinch in the roll redraws only the roll's grid, keys, velocity lane
+/// and snap readout, never the whole app.
+final class RollZoom: ObservableObject {
+    @Published var pointsPerBeat: Double = 48
+    @Published var rowHeight: Double = 16
+}
+
 /// The Tracks area's scroll position and horizontal zoom (see `Session.arrangeScroll`). The zoom
 /// lives here, not on the session, so a pinch redraws only the Tracks area, never the whole app.
 final class ArrangeScroll: ObservableObject {

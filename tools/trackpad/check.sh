@@ -3,8 +3,9 @@
 # scroll (UI/Trackpad.swift › TrackpadScrollLock) must move the content on the very first event:
 # a trackpad's first steps are under a point, so the first step's speed decides the axis (no
 # dead zone the content waits in). Then the source rules that keep a trackpad scroll light in the
-# piano roll: its scroll lives in a box only the keyboard, grid, scroll bar and velocity lane
-# watch (the header and the rest never redraw on a scroll step), and a pointer move never
+# piano roll: its scroll and zoom live in boxes only the keyboard, grid, scroll bar, velocity lane
+# and Snap readout watch (the header and the rest never redraw on a scroll or pinch step), the
+# audio editor's the same (AEViewBox), and a pointer move never
 # redraws the piano roll, the audio editor or the Quick Sampler (PointerSpot, not view state).
 # Usage: tools/trackpad/check.sh [path/to/swiftc]
 set -e
@@ -52,8 +53,22 @@ rule() { if ! eval "$1"; then echo "  FAIL $2"; fail=1; fi; }
 roll="$app/Editors/PianoRollView.swift"
 rule '! grep -q "@State private var scrollBeats\|@State private var scrollRows" "$roll"' "the piano roll's scroll must not be view state (every step redrew the header and all)"
 rule 'grep -q "@State private var scroll = RollScroll()" "$roll"' "the piano roll keeps its scroll in RollScroll"
-n=$(grep -c "Watching(scroll)" "$roll" || true)
-rule '[ "$n" -ge 3 ]' "the keyboard, the grid and the velocity lane each watch the scroll ($n found)"
+n=$(grep -c "RollWatching(scroll: scroll, zoom: session.rollZoom)" "$roll" || true)
+rule '[ "$n" -ge 3 ]' "the keyboard, the grid and the velocity lane each watch the scroll and zoom ($n found)"
+# Zoom: a pinch in the piano roll must not publish the session (every view in the app redrew).
+rule '! grep -q "@Published var editorPointsPerBeat\|@Published var editorRowHeight" "$app/Model/Session.swift"' "the piano roll's zoom must not be a published session property"
+rule 'grep -q "let rollZoom = RollZoom()" "$app/Model/Session.swift"' "the session keeps the roll's zoom in RollZoom"
+rule '! grep -q "session.editorPointsPerBeat\|session.editorRowHeight" "$app/Editors/RollNoteGrid.swift" "$app/Editors/VelocityLane.swift"' "the grid and velocity lane get the zoom handed in (else a pinch skips them)"
+n=$(grep -c "Watching(session.rollZoom)" "$roll" || true)
+rule '[ "$n" -ge 2 ]' "both headers' Snap menus watch the zoom (Line / Cell readout) ($n found)"
+# Audio editor: scroll and zoom live in AEViewBox; the model never publishes them.
+ae="$app/Editors/AudioEditorView.swift"
+n=$(awk '/^final class AudioEditorModel/,/^}/' "$app/Model/AudioEditing.swift" | grep -c "@Published var pointsPerBeat\|@Published var scrollBeats" || true)
+rule '[ "$n" = 0 ]' "the audio editor's scroll / zoom must not publish the whole editor model"
+rule 'grep -q "let view = AEViewBox()" "$app/Model/AudioEditing.swift"' "the audio editor keeps scroll / zoom in AEViewBox"
+n=$(grep -c "@ObservedObject var view: AEViewBox" "$ae" || true)
+rule '[ "$n" -ge 5 ]' "ruler, lane, grid, playhead and automation watch AEViewBox ($n found)"
+rule '! grep -q "startBeat: model.scrollBeats" "$ae"' "the automation lane reads the scroll through AEAutomation, not the editor body"
 rule 'grep -q "^final class RollScroll: ObservableObject" "$roll"' "RollScroll is the piano roll's scroll box"
 for f in Editors/PianoRollView.swift Editors/AudioEditorView.swift UI/QuickSamplerFace.swift; do
   rule '! grep -q "@State private var pointer: CGPoint" "$app/$f"' "$f: the pointer must not be view state (each pointer move redrew the editor)"

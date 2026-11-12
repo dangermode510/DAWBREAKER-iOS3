@@ -362,25 +362,25 @@ struct AudioEditorView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     Rectangle().fill(Hardware.panel).frame(width: Self.scaleWidth, height: Self.rulerHeight)
-                    AERuler(model: model, width: w).frame(width: w, height: Self.rulerHeight)
+                    AERuler(model: model, view: model.view, width: w).frame(width: w, height: Self.rulerHeight)
                 }
                 HStack(spacing: 0) {
                     AEScale(model: model, stereo: isStereo(track), height: laneH)
                         .frame(width: Self.scaleWidth, height: laneH)
-                    AELane(track: track, model: model, width: w, height: laneH)
+                    AELane(track: track, model: model, view: model.view, width: w, height: laneH)
                         .frame(width: w, height: laneH)
                         .clipped().contentShape(Rectangle())
                 }
                 if model.showAutomation {
                     HStack(spacing: 0) {
                         Text("VOL").font(Hardware.label(9)).foregroundStyle(Hardware.textSecondary).frame(width: Self.scaleWidth, height: autoH).background(Hardware.panel)
-                        AutomationLaneView(track: track, width: w, startBeat: model.scrollBeats, pointsPerBeat: model.pointsPerBeat)
+                        AEAutomation(track: track, view: model.view, width: w)
                             .frame(width: w, height: autoH).clipped().contentShape(Rectangle())
                     }
                 }
             }
             .overlay(alignment: .topLeading) {
-                AEPlayhead(model: model, height: geo.size.height)
+                AEPlayhead(model: model, view: model.view, height: geo.size.height)
                     .frame(width: w, height: geo.size.height)
                     .offset(x: Self.scaleWidth)
                     .allowsHitTesting(false)
@@ -413,7 +413,7 @@ struct AudioEditorView: View {
                 if case .active(let p) = phase { session.pointerWindow = .audioEditor; session.pointerPoint = p }
                 else { session.pointerLeft(.audioEditor) }
             }
-            .background(AEFollower(model: model, visibleBeats: Double(w) / model.pointsPerBeat))
+            .background(AEFollower(model: model, width: Double(w)))
             .onAppear { laneWidth = w }
             .onChange(of: geo.size.width) { _ in laneWidth = w }
         }
@@ -431,6 +431,7 @@ struct AudioEditorView: View {
 private struct AERuler: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: AudioEditorModel
+    @ObservedObject var view: AEViewBox
     let width: CGFloat
     @EnvironmentObject var session: Session
 
@@ -519,6 +520,7 @@ private struct AELane: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     @ObservedObject var model: AudioEditorModel
+    @ObservedObject var view: AEViewBox
     let width: CGFloat
     let height: CGFloat
     @EnvironmentObject var session: Session
@@ -551,7 +553,7 @@ private struct AELane: View {
 
     @ViewBuilder private var gestureBody: some View {
         ZStack(alignment: .topLeading) {
-            AEGrid(model: model, beatsPerBar: session.beatsPerBar)
+            AEGrid(model: model, view: model.view, beatsPerBar: session.beatsPerBar)
             ForEach(track.sortedRegions) { r in
                 if x(r.endBeats) > -2 && x(r.startBeats) < width + 2 {
                     regionView(r)
@@ -862,6 +864,7 @@ private struct AELane: View {
 private struct AEGrid: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: AudioEditorModel
+    @ObservedObject var view: AEViewBox
     let beatsPerBar: Double
 
     var body: some View {
@@ -1004,11 +1007,25 @@ private struct AERegionView: View {
     }
 }
 
+// MARK: - Automation under the waveform
+
+/// The track's volume automation, scrolled and zoomed with the editor (watches only the view box).
+private struct AEAutomation: View {
+    let track: Track
+    @ObservedObject var view: AEViewBox
+    let width: CGFloat
+
+    var body: some View {
+        AutomationLaneView(track: track, width: width, startBeat: view.scrollBeats, pointsPerBeat: view.pointsPerBeat)
+    }
+}
+
 // MARK: - Playhead and follow
 
 private struct AEPlayhead: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: AudioEditorModel
+    @ObservedObject var view: AEViewBox
     let height: CGFloat
     @EnvironmentObject var clock: DisplayClock
 
@@ -1032,9 +1049,12 @@ private struct AEPlayhead: View {
 private struct AEFollower: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: AudioEditorModel
-    let visibleBeats: Double
+    /// The lane's width (points): the beats on screen are worked out at each use, so a zoom
+    /// never needs the editor to redraw this.
+    let width: Double
     @EnvironmentObject var clock: DisplayClock
     @State private var catcher = PlayheadCatch()
+    private var visibleBeats: Double { width / model.pointsPerBeat }
 
     var body: some View {
         Color.clear

@@ -78,13 +78,14 @@ struct PianoRollView: View {
                     // No pan / volume column here: the keys start at the left edge (the track's
                     // fader and pan are in the mixer, the Fader dock and the track header).
                     HStack(spacing: 0) {
-                        Watching(scroll) {
+                        RollWatching(scroll: scroll, zoom: session.rollZoom) {
                             KeyboardColumn(width: keyWidth, rowHeight: session.editorRowHeight, scrollRows: scrollRows, mask: session.project.key.highlightMask,
                                            root: session.project.key.root, height: geo.size.height - rulerHeight, twoFingers: twoFingers)
                                 .padding(.top, rulerHeight)
                         }
-                        Watching(scroll) {
-                            NoteGrid(track: track, region: region, scrollBeats: scrollBeats, scrollRows: scrollRows, velocity: velocity,
+                        RollWatching(scroll: scroll, zoom: session.rollZoom) {
+                            NoteGrid(track: track, region: region, scrollBeats: scrollBeats, scrollRows: scrollRows,
+                                     ppb: session.editorPointsPerBeat, rowH: session.editorRowHeight, velocity: velocity,
                                      snapStep: snapStep, lineStep: lineStep, rulerHeight: rulerHeight,
                                      size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height), twoFingers: twoFingers,
                                      // A drag-select at an edge moves the view the other way from a hand scroll.
@@ -98,8 +99,7 @@ struct PianoRollView: View {
                                         .padding(.top, rulerHeight)
                                 }
                         }
-                        .background(RollFollower(scrollBeats: scroll.beatsBinding,
-                                                 visibleBeats: Double(geo.size.width - keyWidth) / session.editorPointsPerBeat))
+                        .background(RollFollower(scrollBeats: scroll.beatsBinding, width: Double(geo.size.width - keyWidth)))
                             // Right-click / long-press in the note editor: Quantize, Velocity,
                             // Transpose, Nudge (the selected notes, or all of them if none is).
                             .dawContextMenu { rollMenu(track: track, region: region) }
@@ -144,7 +144,7 @@ struct PianoRollView: View {
                 }
                 .background(Hardware.glass)
                 // Always there; folded (its fold arrow) only its top row shows, the notes take the rest.
-                Watching(scroll) { VelocityLane(track: track, region: region, scrollBeats: scrollBeats, labelWidth: keyWidth) }
+                RollWatching(scroll: scroll, zoom: session.rollZoom) { VelocityLane(track: track, region: region, scrollBeats: scrollBeats, ppb: session.editorPointsPerBeat, labelWidth: keyWidth) }
                     .frame(height: VelocityLane.height(folded: session.velocityLaneFolded))
             } else {
                 VStack(spacing: 10) {
@@ -375,10 +375,13 @@ struct PianoRollView: View {
                 altChip("Velocity", width: 112, lit: false)
             }
             .accessibilityLabel("New note velocity")
-            Menu {
-                SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
-            } label: { altChip(altSnapLabel, width: 92) }
-            .accessibilityLabel("Snap")
+            // Line / Cell follow the zoom: only this menu watches it (Session.rollZoom).
+            Watching(session.rollZoom) {
+                Menu {
+                    SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
+                } label: { altChip(altSnapLabel, width: 92) }
+                .accessibilityLabel("Snap")
+            }
             AltKeyMenu(face: false)
                 .font(.system(size: 13))
             Spacer(minLength: 4)
@@ -517,12 +520,15 @@ struct PianoRollView: View {
             Spacer(minLength: 8)
             rollTools
             Spacer(minLength: 8)
-            Menu {
-                SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
-            } label: {
-                VStack(spacing: 0) {
-                    Text("Snap").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
-                    Text(snapLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+            // Line / Cell follow the zoom: only this menu watches it (Session.rollZoom).
+            Watching(session.rollZoom) {
+                Menu {
+                    SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
+                } label: {
+                    VStack(spacing: 0) {
+                        Text("Snap").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                        Text(snapLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                    }
                 }
             }
             HStack(spacing: 4) {
@@ -654,6 +660,15 @@ struct PianoRollView: View {
     }
 }
 
+/// Redraws its content when the roll scrolls or zooms (and only then): the keyboard, the grid
+/// and the velocity lane sit in one each, the roll itself watches neither.
+private struct RollWatching<Content: View>: View {
+    @ObservedObject var scroll: RollScroll
+    @ObservedObject var zoom: RollZoom
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
 /// The piano roll's scroll (Editors/PianoRollView.swift). Only the parts that move with it watch it.
 final class RollScroll: ObservableObject {
     @Published var beats = 0.0
@@ -704,8 +719,11 @@ private struct RollScrollBar: View {
 private struct RollFollower: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var scrollBeats: Double
-    let visibleBeats: Double
+    /// The grid's width (points): the beats on screen are worked out at each use, so a zoom
+    /// never needs the roll to redraw this.
+    let width: Double
     @EnvironmentObject var session: Session
+    private var visibleBeats: Double { width / session.editorPointsPerBeat }
     @EnvironmentObject var clock: DisplayClock
     @State private var catcher = PlayheadCatch()
 

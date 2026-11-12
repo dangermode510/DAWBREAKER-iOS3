@@ -11,6 +11,9 @@ struct NoteGrid: View {
     let region: Region
     let scrollBeats: Double
     let scrollRows: Double
+    /// The roll's zoom (Session.rollZoom), handed in so a pinch redraws the grid.
+    let ppb: Double
+    let rowH: Double
     let velocity: Int
     let snapStep: Double
     let lineStep: Double
@@ -43,8 +46,6 @@ struct NoteGrid: View {
     @State private var paintBefore: [MidiNote] = []
     @State private var paintLast: (beat: Double, pitch: Int) = (0, 0)
 
-    private var ppb: Double { session.editorPointsPerBeat }
-    private var rowH: Double { session.editorRowHeight }
     private var step: Double { snapStep }
     /// Grid lines: the snap when it is coarse enough to draw (≥ 4 pt apart), else the zoom's line.
     private var drawStep: Double {

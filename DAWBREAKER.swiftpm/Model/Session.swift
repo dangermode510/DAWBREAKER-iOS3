@@ -279,8 +279,17 @@ final class Session: ObservableObject {
     /// keep opening and closing windows; turn TYPING on in the piano roll header to play notes.
     @Published var editorTypingOn = false
     @Published var ghostNotesOn = true
-    @Published var editorPointsPerBeat: Double = 48
-    @Published var editorRowHeight: Double = 16
+    /// The piano roll's zoom, in its own box (Model/LiveBoxes.swift › RollZoom): a pinch step
+    /// never makes the whole app redraw. Read and set through the two properties below.
+    let rollZoom = RollZoom()
+    var editorPointsPerBeat: Double {
+        get { rollZoom.pointsPerBeat }
+        set { if newValue != rollZoom.pointsPerBeat { rollZoom.pointsPerBeat = newValue } }
+    }
+    var editorRowHeight: Double {
+        get { rollZoom.rowHeight }
+        set { if newValue != rollZoom.rowHeight { rollZoom.rowHeight = newValue } }
+    }
     /// The piano roll's ⌘S expression window (Editors/NoteExpressionWindow.swift): open, its
     /// controls (kept for the next open), and the notes it previews from (Session+Notes.swift).
     @Published var expressionOpen = false

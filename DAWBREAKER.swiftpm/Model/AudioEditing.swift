@@ -78,8 +78,18 @@ final class AudioEditorModel: ObservableObject {
     @Published var range: ClosedRange<Double>? = nil
     /// Region view (false) or the track's automation under the waveform (true).
     @Published var showAutomation = false
-    @Published var pointsPerBeat: Double = 120
-    @Published var scrollBeats: Double = 0
+    /// The zoom and scroll live in their own box (`AEViewBox`): only the ruler, the lane, its
+    /// grid, the playhead and the automation lane watch it, so a scroll or zoom step never
+    /// redraws the toolbar or the rest of the editor.
+    let view = AEViewBox()
+    var pointsPerBeat: Double {
+        get { view.pointsPerBeat }
+        set { if newValue != view.pointsPerBeat { view.pointsPerBeat = newValue } }
+    }
+    var scrollBeats: Double {
+        get { view.scrollBeats }
+        set { if newValue != view.scrollBeats { view.scrollBeats = newValue } }
+    }
     /// Vertical waveform zoom (1 = full scale fits the lane).
     @Published var waveZoom: Double = 1
     @Published var follow = true
@@ -120,6 +130,12 @@ final class AudioEditorModel: ObservableObject {
         selection = []
         range = nil
     }
+}
+
+/// The audio editor's zoom (points per beat) and scroll (first beat on screen).
+final class AEViewBox: ObservableObject {
+    @Published var pointsPerBeat: Double = 120
+    @Published var scrollBeats: Double = 0
 }
 
 /// Normalize Audio's rule (pure, checked on Linux by tools/normalize/check.sh).
