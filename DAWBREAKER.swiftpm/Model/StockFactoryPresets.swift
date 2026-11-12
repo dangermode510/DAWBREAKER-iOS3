@@ -318,9 +318,9 @@ enum StockFactoryPresets {
             ("Classic Hard Tune", ["pitchline.style": 1, "pitchline.speed": 0, "pitchline.amount": 100, "pitchline.humanize": 0, "pitchline.vibrato": 0]),
             ("Studio Polish", ["pitchline.mode": 2, "pitchline.speed": 40, "pitchline.amount": 90, "pitchline.humanize": 30, "pitchline.flex": 20, "pitchline.vibrato": 60]),
         ]) + set("danger.pitchline", "Voices", [
-            ("Soprano Lead", ["pitchline.voice": 0, "pitchline.speed": 30, "pitchline.humanize": 30, "pitchline.vibrato": 50]),
-            ("Tenor Lead", ["pitchline.voice": 2, "pitchline.speed": 30, "pitchline.humanize": 30, "pitchline.vibrato": 50]),
-            ("Deep Bass Voice", ["pitchline.voice": 4, "pitchline.speed": 45, "pitchline.humanize": 40]),
+            ("Soprano Lead", ["pitchline.range": 0, "pitchline.speed": 30, "pitchline.humanize": 30, "pitchline.vibrato": 50]),
+            ("Tenor Lead", ["pitchline.range": 1, "pitchline.speed": 30, "pitchline.humanize": 30, "pitchline.vibrato": 50]),
+            ("Deep Bass Voice", ["pitchline.range": 2, "pitchline.speed": 45, "pitchline.humanize": 40]),
         ]) + set("danger.pitchline", "Effects", [
             ("Octave Down", ["pitchline.transpose": -12, "pitchline.speed": 20]),
             ("Fifth Up Double", ["pitchline.transpose": 7, "pitchline.mix": 50, "pitchline.speed": 20]),

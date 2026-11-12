@@ -3,11 +3,13 @@ import Foundation
 
 // MARK: - PITCHLINE: live pitch correction (stock Audio FX)
 //
-// The voice is tracked and pulled to the nearest note of the key (Engine/PitchCorrection.swift,
-// the same decisions TUNE makes) in one of three MODEs: LIVE (the period shifter, about 0.5 ms at
+// The voice is tracked and pulled to the nearest note of the key by PITCHLINE's own engine
+// (Engine/Kit/PitchLineEngine.swift; TUNE in the 500-series rack runs a separate one) in one
+// of three MODEs: LIVE (the period shifter, about 0.5 ms at
 // every rate from 44.1 to 192 kHz and any buffer size: sing and perform through it), LOW LATENCY
 // (short grains, about 8 ms) and HIGH QUALITY (long grains after a look-ahead, for the mix).
-// On top of TUNE: VOICE (the range looked in: soprano … bass, instrument), HUMANIZE (held notes
+// VOICE (the range looked in: SOPRANO, ALTO / TENOR, LOW MALE, INSTRUMENT; LEARN listens to
+// a few seconds of singing and picks it), HUMANIZE (held notes
 // corrected more gently), FLEX TUNE (only a voice already near the note is corrected), KEEP
 // VIBRATO (correct the slow pitch centre, let the wobble ride), DETUNE (the note grid's
 // reference, ±50 cents), TRANSPOSE (whole semitones after the correction) and per-note bypass
@@ -20,9 +22,31 @@ import Foundation
 
 enum PitchLine {
     /// VOICE: the range the voice is looked for in. A narrower range means fewer octave
-    /// mistakes (and less work); INSTRUMENT is the widest, 40 Hz to 1.2 kHz.
-    static let voices = ["SOPRANO", "ALTO", "TENOR", "BARITONE", "BASS", "INSTRUMENT"]
-    static let voiceHz: [(low: Float, high: Float)] = [(220, 1200), (150, 900), (110, 700), (80, 500), (60, 400), (40, 1200)]
+    /// mistakes and a quicker ear (a new note heard in about 12 ms):
+    ///   SOPRANO       high female voices and falsetto (160 Hz – 1.2 kHz)
+    ///   ALTO / TENOR  mid-range voices: most male tenors and lower female voices (90 – 800 Hz)
+    ///   LOW MALE      baritone and bass (50 – 400 Hz)
+    ///   INSTRUMENT    the widest, 40 Hz – 1.2 kHz (a new note heard in about 28 ms)
+    static let voices = ["SOPRANO", "ALTO / TENOR", "LOW MALE", "INSTRUMENT"]
+    static let voiceHz: [(low: Float, high: Float)] = [(160, 1200), (90, 800), (50, 400), (40, 1200)]
+    /// LEARN: seconds of singing heard before the range is picked.
+    static let learnSeconds = 3.0
+
+    /// The range LEARN picks from what it heard (MIDI notes: the middle, and the 10th and 90th
+    /// percentiles): INSTRUMENT when it reaches below C2 or above C6, SOPRANO from a middle at
+    /// F#4 up, LOW MALE under F3, ALTO / TENOR between.
+    static func learnedVoice(median: Int, low: Int, high: Int) -> Int {
+        if low < 36 || high > 84 { return 3 }
+        if median >= 66 { return 0 }
+        if median < 53 { return 2 }
+        return 1
+    }
+
+    /// Songs saved with the six-range VOICE (SOPRANO, ALTO, TENOR, BARITONE, BASS, INSTRUMENT).
+    static func migrate(_ v: inout [String: Double]) {
+        guard v["pitchline.range"] == nil, let old = v["pitchline.voice"] else { return }
+        v["pitchline.range"] = [0, 1, 1, 2, 2, 3][min(max(Int(old.rounded()), 0), 5)]
+    }
     /// MODE: LIVE (the period shifter, about 0.5 ms at every rate: sing and perform through it),
     /// LOW LATENCY (16 ms grains, about 8 ms: smoother on big moves, for studio work) and HIGH
     /// QUALITY (40 ms grains after a 25 ms look-ahead: the time the tracker takes to hear a new
@@ -46,7 +70,8 @@ enum PitchLine {
             .steps("pitchline.root", "KEY", NoteName.letters, 0),
             .steps("pitchline.scale", "SCALE", MusicScale.all.map(\.name), 0),
             .toggle("pitchline.songkey", "SONG KEY", on: true),
-            .steps("pitchline.voice", "VOICE", voices, 5, auto: false),
+            .steps("pitchline.range", "VOICE", voices, 0, auto: false),
+            .toggle("pitchline.learn", "LEARN", auto: false),
             .knob("pitchline.speed", "SPEED", 0, 400, 20, .milliseconds),
             .knob("pitchline.amount", "AMOUNT", 0, 100, 100, .percent),
             .knob("pitchline.humanize", "HUMANIZE", 0, 100, 0, .percent),
@@ -62,7 +87,7 @@ enum PitchLine {
     }()
     static let ix = KitIndex(params)
     static let root = ix["pitchline.root"], scale = ix["pitchline.scale"], songKey = ix["pitchline.songkey"]
-    static let voice = ix["pitchline.voice"], humanize = ix["pitchline.humanize"], flex = ix["pitchline.flex"]
+    static let voice = ix["pitchline.range"], learn = ix["pitchline.learn"], humanize = ix["pitchline.humanize"], flex = ix["pitchline.flex"]
     static let speed = ix["pitchline.speed"], amount = ix["pitchline.amount"], vibrato = ix["pitchline.vibrato"]
     static let detune = ix["pitchline.detune"], transpose = ix["pitchline.transpose"], mix = ix["pitchline.mix"]
     static let bypass0 = ix["pitchline.bypass0"], mode = ix["pitchline.mode"], style = ix["pitchline.style"]
@@ -74,9 +99,9 @@ enum PitchLine {
     /// The delay a MODE adds at a sample rate, in samples (what delay compensation is told).
     static func latency(mode: Int, sampleRate: Double) -> Int {
         switch mode {
-        case 1: return GrainShifter.latency(grainSeconds: lowGrainSeconds, sampleRate: sampleRate)
-        case 2: return lookAhead(sampleRate) + GrainShifter.latency(grainSeconds: highGrainSeconds, sampleRate: sampleRate)
-        default: return PeriodShifter.baseDelay(sampleRate) - 1
+        case 1: return PitchLineGrains.latency(grainSeconds: lowGrainSeconds, sampleRate: sampleRate)
+        case 2: return lookAhead(sampleRate) + PitchLineGrains.latency(grainSeconds: highGrainSeconds, sampleRate: sampleRate)
+        default: return PitchLineLiveShifter.baseDelay(sampleRate) - 1
         }
     }
 
@@ -92,6 +117,9 @@ enum PitchLine {
         static let mask = 2
         /// The level in (peak of the block, 0…1).
         static let level = 3
+        /// LEARN: how much singing it has heard (0…1), and the range it picked (−1 = not yet).
+        static let learnHeard = 4
+        static let learned = 5
     }
 
     /// The scale mask in force: the song's key with SONG KEY on (when the song has one), else
@@ -148,12 +176,12 @@ protocol KitLatencyModes: AnyObject {
 }
 
 final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
-    private var corrector = PitchCorrector()
+    private var corrector = PitchLineCorrector()
     /// LIVE.
-    private var live = PeriodShifter()
+    private var live = PitchLineLiveShifter()
     /// LOW LATENCY and HIGH QUALITY.
-    private var lowL = GrainShifter(grainSeconds: PitchLine.lowGrainSeconds), lowR = GrainShifter(grainSeconds: PitchLine.lowGrainSeconds)
-    private var highL = GrainShifter(grainSeconds: PitchLine.highGrainSeconds), highR = GrainShifter(grainSeconds: PitchLine.highGrainSeconds)
+    private var lowL = PitchLineGrains(grainSeconds: PitchLine.lowGrainSeconds), lowR = PitchLineGrains(grainSeconds: PitchLine.lowGrainSeconds)
+    private var highL = PitchLineGrains(grainSeconds: PitchLine.highGrainSeconds), highR = PitchLineGrains(grainSeconds: PitchLine.highGrainSeconds)
     /// HIGH QUALITY's look-ahead: the audio waits here while the tracker hears it.
     private let aheadL = DelayLine(), aheadR = DelayLine()
     /// MODERN with FORMANT on: the formants come off before the shifter and go back after it.
@@ -178,6 +206,11 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
     private var sampleRate: Double = 48_000
     private var lastSpeed = -1.0
     private var lastVoice = -1
+    /// LEARN: notes heard (one count per decision, by MIDI note), how many, and the pick.
+    private var learnCounts = [Int](repeating: 0, count: 128)
+    private var learnHeard = 0
+    private var learning = false
+    private var learned = -1
     private var blockPeak: Float = 0
 
     /// A PITCHLINE set to a MODE and STYLE (the self-test and CPU table; the engine writes the
@@ -225,7 +258,16 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         corrector.humanize = v.f(PitchLine.humanize) / 100
         corrector.flex = classic ? 0 : v.f(PitchLine.flex) / 100
         let voice = min(max(v.int(PitchLine.voice), 0), PitchLine.voices.count - 1)
-        if voice != lastVoice {
+        let learnOn = v.on(PitchLine.learn)
+        if learnOn != learning {
+            // LEARN on: listen over the widest range; off: back to the chosen range.
+            learning = learnOn
+            learnHeard = 0; learned = -1
+            for i in learnCounts.indices { learnCounts[i] = 0 }
+            if learnOn { corrector.setRange(low: 40, high: 1200) }
+            lastVoice = -1
+        }
+        if voice != lastVoice && !learning {
             lastVoice = voice
             corrector.setRange(low: PitchLine.voiceHz[voice].low, high: PitchLine.voiceHz[voice].high)
         }
@@ -261,6 +303,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
             if corrector.push((l + r) * 0.5) {
                 setShift(path)
                 let sung = corrector.sung
+                if learning && learned < 0 && sung > 0 { listen(sung) }
                 history.write(.init(sung: sung, out: sung > 0 ? sung + corrector.shift : 0, target: Float(corrector.target)))
             }
             // The sound going into the shifter (HIGH QUALITY: after the look-ahead).
@@ -292,6 +335,22 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         blockPeak = top
     }
 
+    /// LEARN: one decision's pitch; after `learnSeconds` of singing, the range it fits.
+    private func listen(_ sung: Float) {
+        learnCounts[min(max(Int(sung.rounded()), 0), 127)] += 1
+        learnHeard += 1
+        let needed = Int(PitchLine.learnSeconds * sampleRate / Double(corrector.hopSize))
+        guard learnHeard >= needed else { return }
+        var seen = 0, low = -1, median = -1, high = -1
+        for n in 0..<128 {
+            seen += learnCounts[n]
+            if low < 0 && seen * 10 >= learnHeard { low = n }
+            if median < 0 && seen * 2 >= learnHeard { median = n }
+            if high < 0 && seen * 10 >= learnHeard * 9 { high = n }
+        }
+        learned = PitchLine.learnedVoice(median: median, low: low, high: high)
+    }
+
     @inline(__always) private func setShift(_ path: Int) {
         let s = corrector.shift
         switch path {
@@ -306,5 +365,8 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         out[PitchLine.Meter.target] = Float(corrector.target)
         out[PitchLine.Meter.mask] = Float(corrector.mask)
         out[PitchLine.Meter.level] = blockPeak
+        let needed = PitchLine.learnSeconds * sampleRate / Double(corrector.hopSize)
+        out[PitchLine.Meter.learnHeard] = learning ? Float(min(1, Double(learnHeard) / needed)) : 0
+        out[PitchLine.Meter.learned] = Float(learned)
     }
 }

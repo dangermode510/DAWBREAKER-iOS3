@@ -66,13 +66,16 @@ private struct PitchLineFace: View {
                 }
                 .frame(width: 600)
                 FacePlate("VOICE", line: true, titleSize: 17, padding: 10) {
-                    VStack(spacing: 7) {
-                        HStack(spacing: 7) {
-                            ForEach(0..<3, id: \.self) { voiceKey($0) }
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            voiceKey(0)
+                            voiceKey(1)
                         }
-                        HStack(spacing: 7) {
-                            ForEach(3..<6, id: \.self) { voiceKey($0) }
+                        HStack(spacing: 6) {
+                            voiceKey(2)
+                            voiceKey(3)
                         }
+                        learnKey
                     }
                 }
             }
@@ -155,14 +158,41 @@ private struct PitchLineFace: View {
         .accessibilityHint("Opens the note editor for this track's recordings")
     }
 
+    /// LEARN: listens to about three seconds of singing (play the vocal), then picks the range
+    /// itself and turns off. Tap again to stop listening.
+    private var learnKey: some View {
+        let on = face.on("pitchline.learn")
+        let heard = feed.picture.learnHeard
+        let title = on ? "LISTENING \(Int((heard * 100).rounded())) %" : "LEARN VOICE"
+        return Button { face.tap("pitchline.learn", on ? 0 : 1) } label: {
+            HStack(spacing: 5) {
+                Image(systemName: on ? "ear.fill" : "ear").font(.system(size: 10.5, weight: .bold))
+                Text(title).font(.system(size: 10.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(on ? Color.white : palette.textPrimary)
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .faceKey(on: on, accent: accent, look: .solid)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(on ? "Learning the voice range" : "Learn the voice range")
+        .accessibilityHint("Play the vocal: it listens for a few seconds and picks the range")
+        .onChange(of: feed.picture.learned) { picked in
+            // The DSP has heard enough: take its pick and stop listening (one undo step each).
+            guard picked >= 0, face.on("pitchline.learn") else { return }
+            face.tap("pitchline.range", Double(picked))
+            face.tap("pitchline.learn", 0)
+        }
+    }
+
     private func voiceKey(_ i: Int) -> some View {
-        let on = face.index("pitchline.voice") == i
-        return Button { face.tap("pitchline.voice", Double(i)) } label: {
+        let on = face.index("pitchline.range") == i
+        return Button { face.tap("pitchline.range", Double(i)) } label: {
             Text(PitchLine.voices[i])
                 .font(.system(size: 10.5, weight: .bold))
                 .foregroundStyle(on ? Color.white : palette.textPrimary)
                 .lineLimit(1).minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                .frame(maxWidth: .infinity, minHeight: 30)
                 .faceKey(on: on, accent: accent, look: .solid)
                 .contentShape(Rectangle())
         }
@@ -270,6 +300,9 @@ struct PitchLinePicture: Equatable {
     var songKey = false
     /// 0…1: the level now (the glass glows with it).
     var energy: Float = 0
+    /// LEARN: how much singing it has heard (0…1) and the range it picked (−1 = not yet).
+    var learnHeard: Float = 0
+    var learned: Int = -1
 }
 
 /// Polls PITCHLINE's decision history and its sound 60 times a second.
@@ -336,6 +369,8 @@ final class PitchLineFeed: ObservableObject {
         p.mask = UInt16(max(0, min(4095, Int(m[PitchLine.Meter.mask]))))
         p.songKey = dsp.songMask != 0
         p.energy = min(1, m[PitchLine.Meter.level] * 2)
+        p.learnHeard = m[PitchLine.Meter.learnHeard]
+        p.learned = Int(m[PitchLine.Meter.learned])
         if p != picture { picture = p }
     }
 }

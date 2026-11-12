@@ -247,12 +247,13 @@ enum KitEffects {
                                                     + (0..<12).map { KitControl.toggle("pitchline.bypass\($0)") }),
                                          KitSection("MODE", [.keys("pitchline.mode"), .keys("pitchline.style")]),
                                          KitSection("FORMANT", [.toggle("pitchline.formanton"), .knob("pitchline.formant")]),
-                                         KitSection("VOICE", [.keys("pitchline.voice")]),
+                                         KitSection("VOICE", [.keys("pitchline.range"), .toggle("pitchline.learn")]),
                                          KitSection("CORRECTION", [.big("pitchline.speed"), .knob("pitchline.amount"), .knob("pitchline.humanize"),
                                                                    .knob("pitchline.flex"), .knob("pitchline.vibrato")]),
                                          KitSection("OUTPUT", [.knob("pitchline.detune"), .knob("pitchline.transpose"), .big("pitchline.mix")])],
                               effect: { PitchLineDSP() })
         d.accent = Color(red: 0.95, green: 0.20, blue: 0.27)
+        d.migrate = PitchLine.migrate
         d.face = { InstrumentFaces.pitchLine($0) }
         return d
     }()

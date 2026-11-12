@@ -632,8 +632,8 @@ enum KitSelfTest {
         let keyed = pitchOf(run(["pitchline.scale": 0, "pitchline.root": 0], 415.3))
         check(abs(cents(keyed, 392)) < 6 || abs(cents(keyed, 440)) < 6, "R KIT: PITCHLINE C major moves G# into the key (\(keyed) Hz)")
         // Each voice range finds its own singer.
-        for (v, hz) in [(0, 660.0), (1, 440.0), (2, 330.0), (3, 220.0), (4, 110.0), (5, 82.4)] {
-            let got = pitchOf(run(["pitchline.voice": Double(v), "pitchline.amount": 0], hz))
+        for (v, hz) in [(0, 660.0), (0, 196.0), (1, 330.0), (1, 110.0), (2, 165.0), (2, 65.4), (3, 82.4), (3, 880.0)] {
+            let got = pitchOf(run(["pitchline.range": Double(v), "pitchline.amount": 0], hz))
             check(abs(cents(got, Float(hz))) < 5, "R KIT: PITCHLINE \(PitchLine.voices[v]) tracks \(hz) Hz (\(got) Hz)")
         }
         // KEEP VIBRATO: a 6 Hz, ±40 cent vibrato around a sharp A keeps its depth, centred on 440.
@@ -674,7 +674,7 @@ enum KitSelfTest {
     /// and FLEX TUNE is heard across the whole knob.
     static func pitchLineDecisions(_ check: (Bool, String) -> Void) {
         for (name, low, high, limit) in [("INSTRUMENT", Float(40), Float(1200), 32.0), ("ALTO", 150, 900, 16)] {
-            var t = PitchTracker()
+            var t = PitchLineTracker()
             t.prepare(sampleRate: rate)
             t.setRange(low: low, high: high)
             var phase = 0.0, heard = -1
@@ -688,11 +688,11 @@ enum KitSelfTest {
             check(heard >= 0 && ms < limit, "R KIT: PITCHLINE's tracker (\(name)) hears a new note in \(String(format: "%.1f", ms)) ms (under \(Int(limit)))")
         }
         let cMajor: UInt16 = 0b1010_1011_0101
-        check(PitchCorrector.nearest(61.4, mask: cMajor) == 62 && PitchCorrector.nearest(60.9, mask: cMajor) == 60
-              && PitchCorrector.nearest(64.6, mask: cMajor) == 65 && PitchCorrector.nearest(69.2, mask: 0xFFF) == 69,
+        check(PitchLineCorrector.nearest(61.4, mask: cMajor) == 62 && PitchLineCorrector.nearest(60.9, mask: cMajor) == 60
+              && PitchLineCorrector.nearest(64.6, mask: cMajor) == 65 && PitchLineCorrector.nearest(69.2, mask: 0xFFF) == 69,
               "R KIT: PITCHLINE pulls to the scale note nearest the sung pitch (61.4 in C major → D, not C)")
         // A voice wavering on the edge between A and B♭ (±8 cents round 69.5) stays on one note.
-        var c = PitchCorrector()
+        var c = PitchLineCorrector()
         c.prepare(sampleRate: rate)
         c.setSpeed(milliseconds: 0)
         var p2 = 0.0, targets = Set<Int>()
@@ -713,7 +713,7 @@ enum KitSelfTest {
             return (s, s)
         }
         func spread(_ set: [String: Double]) -> Float {
-            var all: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.voice": 1]
+            var all: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.range": 1]
             for (k, v) in set { all[k] = v }
             return depth(runEffect(PitchLineDSP(), ix, all, seconds: 2, signal: wobble).0)
         }
@@ -725,6 +725,20 @@ enum KitSelfTest {
             return cents(pitchOf(runEffect(PitchLineDSP(), ix, all, seconds: 1.5, signal: sine(447.7, 0.4)).0), 440)
         }
         let f25 = sharpBy30(25), f50 = sharpBy30(50)
+        // VOICE starts on SOPRANO; LEARN listens to three seconds and picks the range.
+        check(PitchLine.ix.defaults[PitchLine.voice] == 0, "R KIT: PITCHLINE's VOICE starts on SOPRANO")
+        let meters = UnsafeMutablePointer<Float>.allocate(capacity: KitMailbox.meterCount)
+        defer { meters.deallocate() }
+        for (hz, want) in [(659.3, 0), (220.0, 1), (98.0, 2)] {
+            let dsp = PitchLineDSP()
+            _ = runEffect(dsp, ix, ["pitchline.learn": 1, "pitchline.songkey": 0], seconds: 4, signal: sine(hz, 0.4))
+            dsp.meter(meters)
+            check(Int(meters[PitchLine.Meter.learned]) == want,
+                  "R KIT: PITCHLINE LEARN hears \(hz) Hz and picks \(PitchLine.voices[want]) (picked \(meters[PitchLine.Meter.learned]))")
+        }
+        var old: [String: Double] = ["pitchline.voice": 4]
+        PitchLine.migrate(&old)
+        check(old["pitchline.range"] == 2, "R KIT: PITCHLINE songs saved with BASS open on LOW MALE")
         check(f25 < 15 && f50 > 15, "R KIT: PITCHLINE FLEX TUNE is heard across the knob (30 cents sharp: \(f25) at 25 %, \(f50) at 50 %)")
     }
 
@@ -859,7 +873,7 @@ enum KitSelfTest {
         let f = pitchOf(fixed, sampleRate: hi)
         check(abs(cents(f, 440)) < 4, "R KIT: PITCHLINE LIVE at 192 kHz pulls a sharp A to 440 Hz (\(f) Hz)")
         var bass = base
-        bass["pitchline.voice"] = 4; bass["pitchline.amount"] = 0
+        bass["pitchline.range"] = 2; bass["pitchline.amount"] = 0
         let (low, _) = runEffect(PitchLineDSP.inMode(0), ix, bass, seconds: 1.5, sampleRate: hi, signal: tone(82.4))
         let b = pitchOf(low, sampleRate: hi)
         check(abs(cents(b, 82.4)) < 5, "R KIT: PITCHLINE BASS at 192 kHz hears an 82 Hz voice (\(b) Hz)")

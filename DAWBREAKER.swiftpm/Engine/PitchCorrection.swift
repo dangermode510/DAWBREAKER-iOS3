@@ -1,7 +1,10 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Live pitch correction: the parts TUNE (500-series) and PITCHLINE (stock Audio FX) share
+// MARK: - Live pitch correction for TUNE and the 500-series pitch modules (NOTE, SHIFT)
+//
+// TUNE's engine. PITCHLINE (the stock Audio FX) has its own, separate engine in
+// Engine/Kit/PitchLineEngine.swift; the two never share code, so one can change without the other.
 //
 //   PitchTracker     YIN on the newest samples, a reading every 5.3 ms, the same at every
 //                    sample rate from 44.1 to 192 kHz.
@@ -11,7 +14,6 @@ import Foundation
 //                    fixed TRANSPOSE on top.
 //   PeriodShifter    the low-latency shifter (about 0.5 ms): a pitch-synchronous delay line.
 //   GrainShifter     two crossfaded grains: smoother on big moves, half a grain behind.
-//   FormantLPC       keeps and moves the voice's formants around any shifter (no added delay).
 //
 // Foundation only: tools/kit/check.sh, tools/cpu/check.sh and tools/latency/check.sh compile it.
 
@@ -346,7 +348,7 @@ struct PitchTracker {
     }
 }
 
-/// The low-latency shifter (TUNE's LOW path, PITCHLINE always) (for singing through it live). A pitch-synchronous delay line:
+/// The low-latency shifter (TUNE's LOW path, for singing through it live). A pitch-synchronous delay line:
 /// one read head moves at the corrected speed, and when it has drifted a whole sung period
 /// away from where it started it jumps back by exactly that period, cross-faded over a fraction
 /// of a period. Because the jump is one period of the voice, the splice lands on the same point
@@ -413,8 +415,7 @@ struct PeriodShifter {
     }
 }
 
-/// Granular pitch shifter (NOTE, SHIFT, TUNE's studio path, PITCHLINE's LOW LATENCY and HIGH
-/// QUALITY modes): two grains reading a delay line at a sweeping rate, crossfaded.
+/// Granular pitch shifter (NOTE, SHIFT, TUNE's studio path): two grains reading a delay line at a sweeping rate, crossfaded.
 struct GrainShifter {
     let line = DelayLine()
     private var phase: Float = 0
@@ -447,220 +448,5 @@ struct GrainShifter {
         // at phase 0, tap c at half a grain), so a's weight is w and c's is 1 − w.
         let w = Float(0.5 - 0.5 * cosf(2 * .pi * (phase / grain)))
         return a * w + c * (1 - w)
-    }
-}
-
-/// Keeps (and moves) a voice's formants around any pitch shifter: PITCHLINE MODERN's FORMANT.
-///
-/// Linear prediction, a few hundred times a second, on the sound going into the shifter: its
-/// inverse filter A(z) flattens the voice (`whiten`: the formants come off, the pitch stays), the
-/// shifter moves the flat sound, and 1 / A(z) puts the formants back (`color`). Nothing waits for
-/// the future, so it adds no delay and works in LIVE. FORMANT SHIFT reads the analysis window at a
-/// different speed (faster = the formants a factor higher: a smaller, brighter voice; slower =
-/// lower: bigger, darker), so the formants move on their own while the note stays where it is.
-/// The colouring filter uses the analysis from as long ago as the shifter's own delay, so the
-/// formants line up with the sound they came from. Allocation-free after `prepare`.
-final class FormantLPC {
-    private(set) var order = 24
-    /// Formant shift as a frequency factor (1 = kept as sung; 2 = an octave up).
-    var factor: Float = 1
-    /// Samples between whitening and colouring (the shifter's delay): each sample is coloured
-    /// with the envelope it was whitened with.
-    var colourDelay = 0
-    private var hopSize = 256
-    private var hop = 0
-    private var windowLength = 960
-    private var ringSize = 1
-    private var ring: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    private var w = 0
-    private var window: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    private var frame: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    private var r: UnsafeMutablePointer<Double> = .allocate(capacity: 1)
-    private var lagWindow: [Double] = [1]
-    /// Bandwidth widening per tap (0.985 at 48 kHz: the same width in Hz at every rate).
-    private var widen = 0.985
-    private var work: UnsafeMutablePointer<Double> = .allocate(capacity: 1)
-    private var next: UnsafeMutablePointer<Double> = .allocate(capacity: 1)
-    /// The whitening filter's taps a[1…order] (A(z) = 1 + Σ a_i z^-i).
-    private var whitenTaps: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    /// The colouring filters by age: `history` sets of `order` taps and their gains.
-    static let history = 32
-    private var colourTaps: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    private var colourGain: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    private var newest = 0
-    /// When each colouring set took over (input sample count), and the set colouring now.
-    private var setStart: UnsafeMutablePointer<Int> = .allocate(capacity: 1)
-    private var colourSet = 0
-    private var samplesIn = 0
-    /// Level match: the voice going in and the coloured voice coming out (mean squares over
-    /// about 30 ms; peaks with a 50 ms release going in, 5 ms coming out). The coloured voice
-    /// keeps the singer's loudness and never peaks above 1.5 times what went in (a note's first
-    /// envelope can be sharp).
-    private var meanIn: Float = 0, meanOut: Float = 0, peakIn: Float = 0, peakOut: Float = 0
-    private var meanCoef: Float = 0.001, peakRelease: Float = 0.9996, limitRelease: Float = 0.996
-    /// Past inputs (whitening) and past outputs (colouring) per side, newest first from `pos`:
-    /// each written twice (at pos and pos + order) so the newest `order` are always in one run.
-    private var pastInL: UnsafeMutablePointer<Float> = .allocate(capacity: 1), pastInR: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    private var pastOutL: UnsafeMutablePointer<Float> = .allocate(capacity: 1), pastOutR: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    private var posIn = 0, posOut = 0
-    private var prepared = false
-
-    deinit { free() }
-
-    private func free() {
-        guard prepared else { return }
-        for p in [ring, window, frame, whitenTaps, colourTaps, colourGain, pastInL, pastInR, pastOutL, pastOutR] { p.deallocate() }
-        r.deallocate(); work.deallocate(); next.deallocate(); setStart.deallocate()
-    }
-
-    /// Main thread (or before the first block).
-    func prepare(sampleRate: Double) {
-        free()
-        order = sampleRate > 60_000 ? 32 : 24
-        // A new envelope every ~5.3 ms over a 20 ms window (the analysis hop, at any rate).
-        hopSize = max(1, Int((sampleRate * 256 / 48_000).rounded()))
-        meanCoef = Float(1 - exp(-1 / (0.03 * sampleRate)))
-        peakRelease = Float(exp(-1 / (0.05 * sampleRate)))
-        limitRelease = Float(exp(-1 / (0.005 * sampleRate)))
-        windowLength = max(64, Int(sampleRate * 0.02))
-        // The window read at up to twice the speed (FORMANT SHIFT +12) plus room to interpolate.
-        ringSize = windowLength * 2 + 4
-        ring = .allocate(capacity: ringSize); ring.initialize(repeating: 0, count: ringSize)
-        window = .allocate(capacity: windowLength)
-        for i in 0..<windowLength { window[i] = Float(0.5 - 0.5 * cos(2 * Double.pi * (Double(i) + 0.5) / Double(windowLength))) }
-        frame = .allocate(capacity: windowLength); frame.initialize(repeating: 0, count: windowLength)
-        lagWindow = (0...order).map { k in exp(-0.5 * pow(2 * Double.pi * 80 * Double(k) / sampleRate, 2)) }
-        widen = pow(0.985, 48_000 / sampleRate)
-        r = .allocate(capacity: order + 1); work = .allocate(capacity: order + 1); next = .allocate(capacity: order + 1)
-        whitenTaps = .allocate(capacity: order); whitenTaps.initialize(repeating: 0, count: order)
-        colourTaps = .allocate(capacity: order * FormantLPC.history); colourTaps.initialize(repeating: 0, count: order * FormantLPC.history)
-        colourGain = .allocate(capacity: FormantLPC.history); colourGain.initialize(repeating: 1, count: FormantLPC.history)
-        setStart = .allocate(capacity: FormantLPC.history); setStart.initialize(repeating: 0, count: FormantLPC.history)
-        pastInL = .allocate(capacity: 2 * order); pastInR = .allocate(capacity: 2 * order)
-        pastOutL = .allocate(capacity: 2 * order); pastOutR = .allocate(capacity: 2 * order)
-        prepared = true
-        reset()
-    }
-
-    func reset() {
-        guard prepared else { return }
-        ring.update(repeating: 0, count: ringSize); w = 0; hop = 0
-        whitenTaps.update(repeating: 0, count: order)
-        colourTaps.update(repeating: 0, count: order * FormantLPC.history)
-        colourGain.update(repeating: 1, count: FormantLPC.history)
-        for p in [pastInL, pastInR, pastOutL, pastOutR] { p.update(repeating: 0, count: 2 * order) }
-        setStart.update(repeating: 0, count: FormantLPC.history)
-        posIn = 0; posOut = 0; newest = 0; colourSet = 0; samplesIn = 0
-        meanIn = 0; meanOut = 0; peakIn = 0; peakOut = 0
-    }
-
-    /// The sound going into the shifter (mono), one sample. Re-analyses once per hop.
-    @inline(__always) func analyse(_ mono: Float) {
-        ring[w] = mono
-        w += 1; if w >= ringSize { w = 0 }
-        samplesIn += 1
-        meanIn += (mono * mono - meanIn) * meanCoef
-        peakIn = max(abs(mono), peakIn * peakRelease)
-        hop += 1
-        if hop >= hopSize { hop = 0; update() }
-    }
-
-    /// x → the flat excitation, per side.
-    @inline(__always) func whiten(_ l: Float, _ r: Float) -> (Float, Float) {
-        let el = l + VectorOps.dot(whitenTaps, pastInL + posIn, count: order)
-        let er = r + VectorOps.dot(whitenTaps, pastInR + posIn, count: order)
-        posIn -= 1; if posIn < 0 { posIn = order - 1 }
-        pastInL[posIn] = l; pastInR[posIn] = r
-        pastInL[posIn + order] = l; pastInR[posIn + order] = r
-        return (el, er)
-    }
-
-    /// The (shifted) excitation → the voice with its formants (kept, or moved by `factor`).
-    @inline(__always) func color(_ el: Float, _ er: Float) -> (Float, Float) {
-        // Move on to the next set once the sample now leaving the shifter was whitened with it.
-        let due = samplesIn - colourDelay
-        while colourSet != newest {
-            let n = (colourSet + 1) % FormantLPC.history
-            guard setStart[n] <= due else { break }
-            colourSet = n
-        }
-        let taps = colourTaps + colourSet * order
-        let g = colourGain[colourSet]
-        var yl = el * g - VectorOps.dot(taps, pastOutL + posOut, count: order)
-        var yr = er * g - VectorOps.dot(taps, pastOutR + posOut, count: order)
-        if !(yl.isFinite && yr.isFinite) || abs(yl) > 64 || abs(yr) > 64 {
-            // Never ring away: start the colouring clean.
-            pastOutL.update(repeating: 0, count: 2 * order); pastOutR.update(repeating: 0, count: 2 * order)
-            yl = 0; yr = 0
-        }
-        posOut -= 1; if posOut < 0 { posOut = order - 1 }
-        pastOutL[posOut] = yl; pastOutR[posOut] = yr
-        pastOutL[posOut + order] = yl; pastOutR[posOut + order] = yr
-        // The level heard leaves out what the peak limit takes off (a sharp first envelope).
-        let mono = min(abs(yl + yr) * 0.5, peakIn * 1.5)
-        meanOut += (mono * mono - meanOut) * meanCoef
-        peakOut = max(abs(yl + yr) * 0.5, peakOut * limitRelease)
-        var gain = meanOut > 1e-12 ? min(max((meanIn / meanOut).squareRoot(), 0.5), 2) : 1
-        if peakOut * gain > peakIn * 1.5 { gain = peakIn * 1.5 / max(peakOut, 1e-9) }
-        return (yl * gain, yr * gain)
-    }
-
-    /// One analysis: the whitening filter from the window as heard, the colouring filter from the
-    /// window read `factor` times faster (formants that much higher).
-    private func update() {
-        guard let flat = predictor(speed: 1, into: whitenTaps) else { return }
-        newest = (newest + 1) % FormantLPC.history
-        if newest == colourSet { colourSet = (colourSet + 1) % FormantLPC.history }   // never overrun
-        setStart[newest] = samplesIn
-        let taps = colourTaps + newest * order
-        if factor == 1 {
-            taps.update(from: whitenTaps, count: order)
-            colourGain[newest] = 1
-        } else if let moved = predictor(speed: factor, into: taps) {
-            // Same loudness: the moved envelope's error power against the kept one's.
-            colourGain[newest] = Float((moved / flat).squareRoot())
-        } else {
-            taps.update(from: whitenTaps, count: order)
-            colourGain[newest] = 1
-        }
-    }
-
-    /// Linear prediction (autocorrelation + Levinson–Durbin, 0.985 bandwidth widening) of the
-    /// newest window read at `speed`; writes the taps, returns the error power (nil = silence).
-    private func predictor(speed: Float, into taps: UnsafeMutablePointer<Float>) -> Double? {
-        let n = windowLength
-        // Newest sample at the window's end; the window reaches back n · speed samples.
-        let span = Float(n - 1) * speed
-        for i in 0..<n {
-            let back = span - Float(i) * speed          // samples behind the newest
-            let b0 = Int(back)
-            let f = back - Float(b0)
-            var i0 = w - 1 - b0; if i0 < 0 { i0 += ringSize }
-            var i1 = i0 - 1; if i1 < 0 { i1 += ringSize }
-            frame[i] = (ring[i0] + (ring[i1] - ring[i0]) * f) * window[i]
-        }
-        for lag in 0...order { r[lag] = Double(VectorOps.dot(frame + lag, frame, count: n - lag)) }
-        guard r[0] > 1e-9 * Double(n) else { return nil }
-        // A floor of white noise 30 dB down and a lag window (about 80 Hz): the envelope stays
-        // smooth over single harmonics, so a pure tone never makes a needle-sharp colouring filter.
-        r[0] *= 1.001
-        for lag in 1...order { r[lag] *= lagWindow[lag] }
-        var err = r[0]
-        for i in 0...order { work[i] = 0 }
-        work[0] = 1
-        for i in 1...order {
-            var acc = r[i]
-            for j in 1..<i { acc += work[j] * r[i - j] }
-            let k = -acc / err
-            guard abs(k) < 1 else { return nil }
-            for j in 0...order { next[j] = work[j] }
-            for j in 1..<i { next[j] = work[j] + k * work[i - j] }
-            next[i] = k
-            for j in 0...order { work[j] = next[j] }
-            err *= 1 - k * k
-        }
-        var g = 1.0
-        for i in 1...order { g *= widen; taps[i - 1] = Float(work[i] * g) }
-        return max(err, 1e-12)
     }
 }
