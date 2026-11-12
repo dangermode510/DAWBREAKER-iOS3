@@ -51,6 +51,26 @@ func bench(_ name: String, fx: Bool, only: [KParam]? = nil, mode: Float = 0) -> 
     return (avg, peak)
 }
 
+// The stock sounds and kits: the manifest loads, every factory kit's pads are a sound or EMPTY, every
+// sound has its own name and file on disk, and the BK one-shot kits (bk-*-a / -b) fill their pads.
+if let folder = ProcessInfo.processInfo.environment["BREAKING_STOCK"] {
+    let url = URL(fileURLWithPath: folder).appendingPathComponent("manifest.json")
+    do {
+        let lib = try StockSampleLibrary.load(manifestURL: url, knownKitIDs: Set(KitLibrary.factory.map { $0.id }), padCount: Pad.count)
+        let names = lib.allSounds.map(\.displayName)
+        check(lib.allSounds.count == 2048 && Set(names).count == 2048, "R BREAKING SOUNDS: 2048 stock sounds, each with its own name (\(lib.allSounds.count))")
+        let covered = KitLibrary.factory.allSatisfy { kit in (0..<Pad.count).allSatisfy { lib.sample(kitID: kit.id, pad: $0) != nil || lib.isEmpty(kitID: kit.id, pad: $0) } }
+        check(KitLibrary.factory.count == 466 && covered, "R BREAKING SOUNDS: 466 factory kits, every pad a sound or EMPTY")
+        let mine = KitLibrary.factory.filter { $0.id.hasPrefix("bk-") && ($0.id.hasSuffix("-a") || $0.id.hasSuffix("-b")) }
+        check(mine.count == 28 && mine.allSatisfy { kit in (0..<7).allSatisfy { lib.sample(kitID: kit.id, pad: $0) != nil } },
+              "R BREAKING SOUNDS: the 28 BK one-shot kits play their kick, snare, clap, rim, hats and 808")
+        let local = lib.allSounds.filter { $0.url.lastPathComponent.hasPrefix("bke_") }
+        check(local.count == 1277 && local.allSatisfy { FileManager.default.fileExists(atPath: $0.url.path) },
+              "R BREAKING SOUNDS: the 1277 BK one-shots are in Resources/BreakBoss/StockSamples")
+        check(!names.contains { $0.uppercased().contains("@") || $0.uppercased().contains("[") }, "R BREAKING SOUNDS: no maker's tag in any sound name")
+    } catch { check(false, "R BREAKING SOUNDS: the manifest loads (\(error))") }
+}
+
 let allFX: [KParam] = [.punch, .grit, .shine, .boost, .analogEQ, .tighten, .noise, .drive, .textureDelay, .gatedReverb, .resample, .instability, .warp, .glitch]
 if CommandLine.arguments.contains("--each") { for m: Float in [0, 1, 2] { _ = bench("mode \(Int(m)) none", fx: true, only: [], mode: m); for p in allFX { _ = bench("mode \(Int(m)) \(p)", fx: true, only: [p], mode: m) } }; exit(0) }
 let dry = bench("MODERN, FX off", fx: false)

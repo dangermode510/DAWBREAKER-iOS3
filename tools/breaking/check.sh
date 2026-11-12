@@ -16,4 +16,5 @@ done
 cp "$here/linux_stubs.swift" "$here/bench_main.swift" "$OUT/"
 mode=${2:-}
 mv "$OUT/bench_main.swift" "$OUT/main.swift"
+export BREAKING_STOCK="$here/../../DAWBREAKER.swiftpm/Resources/BreakBoss/StockSamples"
 (cd "$OUT" && "$SWIFTC" -O -swift-version 5 *.swift -o breaking 2>&1 | grep -v warning: | grep -B1 -A3 error: || true; ./breaking $mode)

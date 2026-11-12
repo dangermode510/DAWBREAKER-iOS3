@@ -1,11 +1,13 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 // Built-in stock plug-in: ported from BreakBoss. Renamed types: see Stock/BreakBoss/PORT_NOTES.md.
-// Made by tools/build_kits.py from the sorted stock sounds (tools/stock_sounds.json): edit that, not this.
+// Made by tools/build_kits.py from the sorted stock sounds (tools/stock_sounds.json) in the BreakBoss repo; the bk-* kits
+// at the end of the table (2026-11-12) by tools/breaking/import_oneshots.py. DAWBREAKER owns this table now.
 import Foundation
 
 extension KitLibrary {
     /// The A/B kits of the research genres, then the named kits that give every mode bank
-    /// at least 20 kits under each genre tab (tools/kit_catalog.py).
+    /// at least 20 kits under each genre tab (tools/kit_catalog.py), then the BK one-shot kits
+    /// (bk-atl-a ... bk-unique-b: Trap, R&B, Vintage and Experimental styles, A and B each).
     static let factory: [BBKitDefinition] = table(factoryTable)
 
     /// One kit a line: id | name | synth voice | groove style | tempo | seed | 808 Hz | mode bank | genre tab | genre.
@@ -449,6 +451,34 @@ benicia|BENICIA|westBounce|westBounce|102|1393|32.7|modern|WEST COAST|BAY AREA
 martinez|MARTINEZ|westBounce|westBounce|102|1394|32.7|modern|WEST COAST|BAY AREA
 castro-valley|CASTRO VALLEY|westBounce|westBounce|102|1395|32.7|modern|WEST COAST|BAY AREA
 san-mateo|SAN MATEO|westBounce|westBounce|102|1396|32.7|modern|WEST COAST|BAY AREA
+bk-atl-a|BK ATL A|modernTrap|trapAtlanta|140|2001|32.7|modern|TRAP|BK ATL
+bk-atl-b|BK ATL B|modernTrap|trapAtlanta|140|2002|32.7|modern|TRAP|BK ATL
+bk-memphis-a|BK MEMPHIS A|drumMastery|trapMemphis|140|2003|32.7|modern|TRAP|BK MEMPHIS
+bk-memphis-b|BK MEMPHIS B|drumMastery|trapMemphis|140|2004|32.7|modern|TRAP|BK MEMPHIS
+bk-toronto-a|BK TORONTO A|modernTrap|trapToronto|136|2005|32.7|modern|TRAP|BK TORONTO
+bk-toronto-b|BK TORONTO B|modernTrap|trapToronto|136|2006|32.7|modern|TRAP|BK TORONTO
+bk-new-wave-a|BK NEW WAVE A|modernTrap|trapAtlanta|150|2007|32.7|modern|TRAP|BK NEW WAVE
+bk-new-wave-b|BK NEW WAVE B|modernTrap|trapAtlanta|150|2008|32.7|modern|TRAP|BK NEW WAVE
+bk-trap-soul-a|BK TRAP SOUL A|westBounce|trapSoul|70|2009|32.7|modern|SOUL & R&B|BK TRAP SOUL
+bk-trap-soul-b|BK TRAP SOUL B|westBounce|trapSoul|70|2010|32.7|modern|SOUL & R&B|BK TRAP SOUL
+bk-toronto-rnb-a|BK TORONTO RNB A|westBounce|trapToronto|66|2011|32.7|modern|SOUL & R&B|BK TORONTO RNB
+bk-toronto-rnb-b|BK TORONTO RNB B|westBounce|trapToronto|66|2012|32.7|modern|SOUL & R&B|BK TORONTO RNB
+bk-2000s-rnb-a|BK 2000S RNB A|westBounce|rnb|92|2013|32.7|modern|SOUL & R&B|BK 2000S RNB
+bk-2000s-rnb-b|BK 2000S RNB B|westBounce|rnb|92|2014|32.7|modern|SOUL & R&B|BK 2000S RNB
+bk-90s-rnb-a|BK 90S RNB A|west90s|pop90s|96|2015|32.7|modern|SOUL & R&B|BK 90S RNB
+bk-90s-rnb-b|BK 90S RNB B|west90s|pop90s|96|2016|32.7|modern|SOUL & R&B|BK 90S RNB
+bk-boom-bap-a|BK BOOM BAP A|funkBreak|boomBap|90|2017|32.7|modern|BREAKS|BK BOOM BAP
+bk-boom-bap-b|BK BOOM BAP B|funkBreak|boomBap|90|2018|32.7|modern|BREAKS|BK BOOM BAP
+bk-soul-a|BK SOUL A|gospelChops|funkBreak|88|2019|32.7|modern|SOUL & R&B|BK SOUL
+bk-soul-b|BK SOUL B|gospelChops|funkBreak|88|2020|32.7|modern|SOUL & R&B|BK SOUL
+bk-clean-a|BK CLEAN A|looseBreak|experimental|140|2021|32.7|texture|TRAP|BK CLEAN
+bk-clean-b|BK CLEAN B|looseBreak|experimental|140|2022|32.7|texture|TRAP|BK CLEAN
+bk-digital-a|BK DIGITAL A|looseBreak|experimental|140|2023|32.7|texture|TRAP|BK DIGITAL
+bk-digital-b|BK DIGITAL B|looseBreak|experimental|140|2024|32.7|texture|TRAP|BK DIGITAL
+bk-distorted-a|BK DISTORTED A|looseBreak|experimental|145|2025|32.7|texture|TRAP|BK DISTORTED
+bk-distorted-b|BK DISTORTED B|looseBreak|experimental|145|2026|32.7|texture|TRAP|BK DISTORTED
+bk-unique-a|BK UNIQUE A|looseBreak|experimental|130|2027|32.7|texture|TRAP|BK UNIQUE
+bk-unique-b|BK UNIQUE B|looseBreak|experimental|130|2028|32.7|texture|TRAP|BK UNIQUE
 """
 
     /// The kits before Oct 17: saved projects and your kits that used one open the nearest new kit.

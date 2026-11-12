@@ -49,12 +49,12 @@ extension KnockSelfTest {
         // crashes ring out: Tyrone's own (Oct 20) run up to 12.8 s of audible tail
         let cymbals = Set(library.allSounds.filter { SoundType.forStockName($0.displayName) == .cymbal }.map(\.url))
         let names = library.allSounds.map(\.displayName)
-        check(library.allSounds.count == 771 && urls.count == 771 && Set(names).count == 771, "the sound library holds 771 sounds (589 + 140 BK + 42 BK acoustic), each with its own name")
+        check(library.allSounds.count == 2048 && urls.count == 2048 && Set(names).count == 2048, "the sound library holds 2048 sounds (589 + 140 BK + 42 BK acoustic + 1277 BK one-shots), each with its own name")
         check(names.allSatisfy { SoundType.forStockName($0) != nil }, "every stock sound's name ends in what it is")
         check(SoundType.forStockName("BK NO 60 OPEN HAT") == .open && SoundType.forStockName("BK NO 66 HIHAT") == .hat
               && SoundType.forStockName("BK NO 15 C1 808") == .bass && SoundType.forStockName("BK NO 64 SNARE") == .snare,
               "a stock sound's last word sorts it")
-        check(library.librarySounds().count == 771, "the sound menu lists every stock sound, in a kit or not")
+        check(library.librarySounds().count == 2048, "the sound menu lists every stock sound, in a kit or not")
         // Tyrone, Oct 19: every sound sits in the section of the folder it came from
         let sections = Dictionary(library.librarySounds().map { ($0.name, $0.type) }, uniquingKeysWith: { a, _ in a })
         check(library.allSounds.allSatisfy { $0.section.flatMap(SoundType.init(section:)) != nil }, "every stock sound has its folder's section")
