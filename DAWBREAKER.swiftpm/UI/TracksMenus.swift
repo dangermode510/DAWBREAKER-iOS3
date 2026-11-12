@@ -185,8 +185,10 @@ struct TrackMenu: View {
         // DAWBREAKER's own track items (kept from the earlier menu).
         Menu { NewTrackMenuItems() } label: { Label("New Track", systemImage: "plus") }
         Menu {
-            ForEach(Session.HeaderButton.allCases, id: \.self) { b in
-                Toggle(b.rawValue, isOn: Binding(get: { session.headerButtons.contains(b) }, set: { _ in session.toggleHeaderButton(b) }))
+            DAWMenuChecklist(watching: session) {
+                ForEach(Session.HeaderButton.allCases, id: \.self) { b in
+                    Toggle(b.rawValue, isOn: Binding(get: { session.headerButtons.contains(b) }, set: { _ in session.toggleHeaderButton(b) }))
+                }
             }
         } label: { Label("Configure Track Header", systemImage: "switch.2") }
         // Track On / Off acts on every selected track (Model/TrackPower.swift › TrackPowerPlan).

@@ -319,8 +319,10 @@ struct AudioEditorView: View {
             Button { model.waveZoom = max(model.waveZoom / 1.5, 1) } label: { Label("Waveform Zoom Out", systemImage: "arrow.down.forward.and.arrow.up.backward") }
             Button("Reset Waveform Zoom") { model.waveZoom = 1 }
             Divider()
-            Toggle("Follow Playhead", isOn: $model.follow)
-            Toggle("Amplitude in dBFS", isOn: $model.scaleInDecibels)
+            DAWMenuChecklist(watching: model) {
+                Toggle("Follow Playhead", isOn: $model.follow)
+                Toggle("Amplitude in dBFS", isOn: $model.scaleInDecibels)
+            }
             Divider()
             Button { showImporter = true } label: { Label("Import Audio File…", systemImage: "square.and.arrow.down") }
         } label: {

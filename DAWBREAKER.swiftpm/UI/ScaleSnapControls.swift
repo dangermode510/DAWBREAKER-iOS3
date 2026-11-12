@@ -59,11 +59,13 @@ struct ScaleSnapControls: View {
     /// The key and scale: every root, each with every scale (the project's key, as the LCD shows).
     private func keyMenu(_ key: MusicalKey) -> some View {
         Menu {
-            Toggle("Snap to Scale", isOn: Binding(get: { session.project.key.scaleLock }, set: { session.setKey(scaleLock: $0) }))
-            Toggle("Map to White", isOn: Binding(get: { session.project.key.scaleLock && session.project.key.mapToWhites },
-                                                 set: { session.setKey(mapToWhites: $0) }))
-            Toggle("Reject Out", isOn: Binding(get: { session.project.key.scaleLock && session.project.key.rejectOut },
-                                               set: { session.setKey(rejectOut: $0) }))
+            DAWMenuChecklist(watching: session) {
+                Toggle("Snap to Scale", isOn: Binding(get: { session.project.key.scaleLock }, set: { session.setKey(scaleLock: $0) }))
+                Toggle("Map to White", isOn: Binding(get: { session.project.key.scaleLock && session.project.key.mapToWhites },
+                                                     set: { session.setKey(mapToWhites: $0) }))
+                Toggle("Reject Out", isOn: Binding(get: { session.project.key.scaleLock && session.project.key.rejectOut },
+                                                   set: { session.setKey(rejectOut: $0) }))
+            }
             Divider()
             KeyRootMenuItems(key: key)
         } label: {

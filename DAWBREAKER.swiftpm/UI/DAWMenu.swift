@@ -487,10 +487,11 @@ struct MenuCheckedRowLabel<Title: View>: View {
 
 // MARK: - Multi-pick menus (2026-11-12)
 //
-// A menu where several items are ticked in one go (the piano roll's Ghost track list): its rows
-// carry `.dawMenuStaysOpen()` so a tap ticks or unticks without closing, each item is a checkbox
-// (DAWMenuCheckboxToggleStyle), and a Done row (DAWMenuDoneRow) closes it. Tap outside and Esc
-// still close it too.
+// A menu where several items are ticked in one go (the piano roll's Ghost track list, Configure
+// Track Header, the key menus' scale switches, the audio editor's view switches): its rows carry
+// `.dawMenuStaysOpen()` so a tap ticks or unticks without closing, each item is a checkbox
+// (DAWMenuCheckboxToggleStyle), and a Done row (DAWMenuDoneRow) closes it. DAWMenuChecklist
+// wraps a group of switches that way. Tap outside and Esc still close the menu too.
 
 extension View {
     /// Rows inside stay open when tapped, so several items can be ticked before Done.
@@ -522,6 +523,22 @@ struct DAWMenuCheckboxLabel<Title: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityAddTraits(checked ? .isSelected : [])
+    }
+}
+
+/// A group of switches in a menu as checkboxes that stay open when ticked, with Done under them.
+/// Other rows in the same menu (one-shot actions, picks, submenus) keep closing it as before.
+/// `watching` is the object the switches read: an open panel is a snapshot drawn at the scene
+/// root, so the boxes redraw only because this view observes it.
+struct DAWMenuChecklist<Watched: ObservableObject, Items: View>: View {
+    @ObservedObject var watching: Watched
+    @ViewBuilder let items: () -> Items
+
+    var body: some View {
+        Group { items() }
+            .toggleStyle(DAWMenuCheckboxToggleStyle())
+            .dawMenuStaysOpen()
+        DAWMenuDoneRow()
     }
 }
 

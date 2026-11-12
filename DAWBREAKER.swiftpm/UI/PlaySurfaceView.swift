@@ -116,9 +116,11 @@ struct PlaySurfaceView: View {
                 }
             }
             Divider()
-            Toggle("Scale Lock", isOn: Binding(get: { session.project.key.scaleLock }, set: { session.setKey(scaleLock: $0) }))
-            Toggle("Map to Whites", isOn: Binding(get: { session.project.key.mapToWhites }, set: { session.setKey(mapToWhites: $0) }))
-            Toggle("Reject Out", isOn: Binding(get: { session.project.key.rejectOut }, set: { session.setKey(rejectOut: $0) }))
+            DAWMenuChecklist(watching: session) {
+                Toggle("Scale Lock", isOn: Binding(get: { session.project.key.scaleLock }, set: { session.setKey(scaleLock: $0) }))
+                Toggle("Map to Whites", isOn: Binding(get: { session.project.key.mapToWhites }, set: { session.setKey(mapToWhites: $0) }))
+                Toggle("Reject Out", isOn: Binding(get: { session.project.key.rejectOut }, set: { session.setKey(rejectOut: $0) }))
+            }
         } label: {
             HStack(spacing: 6) {
                 Text("\(key.rootName) \(key.scale.name.uppercased())").font(Hardware.label(9)).kerning(1)
