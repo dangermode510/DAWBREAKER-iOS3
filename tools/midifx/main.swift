@@ -22,13 +22,13 @@ func host(block k: Int, recording: Bool) -> HostTiming {
 
 struct Run { var recorded: [BeatEventRing.Item] = []; var played: [AUv3Unit.MIDIEventBytes] = [] }
 
-/// A MIDI track with ARP (1/16) then KEYMAP (+12) and a region note (72 at beat 2.5): C3 held for
+/// A MIDI track with ARP (1/16) then KEYMAP (+12) and a region note (72, beats 2.5 … 2.875): C3 held for
 /// beats 0…1 while recording. `recordStages`: the stages before the record point.
 func play(recordStages: Int) -> Run {
     let n = ChannelNode(id: UUID(), kind: .midi, maximumFrames: AudioEngine.maximumFrames)
     n.configureSmoothing(sampleRate: rate)
     let stages: [MidiStage] = [.internal(module(ArpModule.descriptor)), .internal(module(KeymapModule.descriptor, ["keymap.semitones": 12]))]
-    let plan = MidiPlan(events: [.init(beat: 2.5, pitch: 72, velocity: 90), .init(beat: 2.75, pitch: 72, velocity: 0)])
+    let plan = MidiPlan(events: [.init(beat: 2.5, pitch: 72, velocity: 90), .init(beat: 2.875, pitch: 72, velocity: 0)])
     let player = MidiTrackPlayer()
     var entry = ChannelEntry(node: n, slots: [], midiStages: stages, instrument: nil, stockInstrument: nil, inputMonitor: false,
                              automation: nil, player: player, plan: plan, preview: nil, regions: [])
@@ -117,6 +117,79 @@ do {
     check(ms.count == 333 && latest > 50 && latest <= 60.01 && mean > 22 && mean < 38,
           String(format: "GROOVE: TIMING 60 ms pushes notes 0 … 60 ms late (latest %.1f ms, mean %.1f ms, %d notes)", latest, mean, ms.count))
     check(lengths.count == ms.count && lengths.allSatisfy { $0 == 6 * frames }, "GROOVE: every pushed note keeps its length (\(Set(lengths)))")
+}
+
+// ARP follows the transport: steps on the song's grid, the pattern restarts on play / locate /
+// cycle wrap, and stopping the song ends the arp (latched notes too) with every note ended.
+do {
+    let stepFrames = Int(framesPerBeat / 4)                  // 1/16 at 120 BPM: 6000 frames
+    let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 256)
+    let input = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 16)
+    struct Hit { let at: Int; let on: Bool; let pitch: Int }
+    /// One block at song frame `songFrame` (nil = stopped); `at` counts the arp's own blocks.
+    func block(_ m: MidiProcessor, _ k: Int, song songFrame: Int?, _ events: [AUv3Unit.MIDIEventBytes], into hits: inout [Hit]) {
+        var h = HostTiming(); h.tempo = 120; h.sampleRate = rate; h.valid = true
+        if let s = songFrame { h.playing = true; h.frame = Int64(s); h.beat = Double(s) / framesPerBeat }
+        for (i, e) in events.enumerated() { input[i] = e }
+        let c = m.process(frames: frames, host: h, input: input, inputCount: events.count, output: out, capacity: 256)
+        for j in 0..<c where out[j].b0 & 0xE0 == 0x80 {
+            hits.append(Hit(at: k * frames + Int(out[j].sampleOffset), on: out[j].b0 & 0xF0 == 0x90 && out[j].b2 > 0, pitch: Int(out[j].b1)))
+        }
+    }
+    func balanced(_ hits: [Hit]) -> Bool {
+        var down = Set<Int>()
+        for x in hits { if x.on { down.insert(x.pitch) } else { down.remove(x.pitch) } }
+        return down.isEmpty
+    }
+    let chordOn = [ev(0, 0x90, 48, 100), ev(0, 0x90, 52, 100), ev(0, 0x90, 55, 100)]
+    let chordOff = [ev(0, 0x80, 48, 0), ev(0, 0x80, 52, 0), ev(0, 0x80, 55, 0)]
+
+    // LATCH on, a chord for one beat, the song plays two beats then stops for two.
+    let latched = module(ArpModule.descriptor, ["arp.latch": 1])
+    var hits: [Hit] = []
+    let playBlocks = Int(framesPerBeat) * 2 / frames, beatBlock = Int(framesPerBeat) / frames
+    for k in 0..<(playBlocks * 2) {
+        let ev: [AUv3Unit.MIDIEventBytes] = k == 0 ? chordOn : k == beatBlock ? chordOff : []
+        block(latched, k, song: k < playBlocks ? k * frames : nil, ev, into: &hits)
+    }
+    let stopAt = playBlocks * frames
+    let onsPlaying = hits.filter { $0.on && $0.at < stopAt }
+    check(onsPlaying.count == 2 * 4 * 1 + 0 && onsPlaying.allSatisfy { $0.at % stepFrames == 0 },
+          "ARP: while playing, every step lands on the song's 1/16 grid (\(onsPlaying.count) steps over 2 beats, LATCH keeps it going after release)")
+    check(onsPlaying.map { $0.pitch }.prefix(4) == [48, 52, 55, 48], "ARP: UP plays the held chord low to high from the first step")
+    check(!hits.contains { $0.on && $0.at >= stopAt }, "ARP: stopping the song stops the arp, latched notes included (no note after the stop)")
+    check(balanced(hits), "ARP: every arp note ends at the stop (no hung notes)")
+
+    // Cycle: beats 0…1 loop twice with the chord held the whole time; each lap is the same pattern.
+    let cycle = module(ArpModule.descriptor)
+    hits = []
+    let lapBlocks = Int(framesPerBeat) / frames
+    for k in 0..<(lapBlocks * 2) {
+        block(cycle, k, song: (k % lapBlocks) * frames, k == 0 ? chordOn : [], into: &hits)
+    }
+    let lapFrames = lapBlocks * frames
+    let lap1 = hits.filter { $0.on && $0.at < lapFrames }.map { $0.pitch }
+    let lap2 = hits.filter { $0.on && $0.at >= lapFrames }.map { $0.pitch }
+    check(lap1 == [48, 52, 55, 48] && lap2 == lap1 && hits.contains { $0.on && $0.at == lapFrames },
+          "ARP: a cycle wrap starts the pattern again from its first note, on the cycle start (\(lap1) then \(lap2))")
+    check(hits.filter { !$0.on && $0.at == lapFrames }.count <= 1 && balanced(hits + chordOff.map { Hit(at: 0, on: false, pitch: Int($0.b1)) }),
+          "ARP: the note sounding at the wrap ends there")
+
+    // Stopped: a held key still arpeggiates (auditioning); letting go stops it even with LATCH on.
+    let stopped = module(ArpModule.descriptor, ["arp.latch": 1])
+    hits = []
+    for k in 0..<(lapBlocks * 2) { block(stopped, k, song: nil, k == 0 ? chordOn : k == lapBlocks ? chordOff : [], into: &hits) }
+    check(hits.filter { $0.on && $0.at < lapFrames }.count == 4, "ARP: stopped, held keys arpeggiate on the tempo")
+    check(!hits.contains { $0.on && $0.at >= lapFrames } && balanced(hits), "ARP: stopped, releasing the keys ends the arp (LATCH holds only while the song plays)")
+
+    // Play pressed with keys already held: the pattern starts from its first note on the play.
+    let start = module(ArpModule.descriptor)
+    hits = []
+    for k in 0..<lapBlocks { block(start, k, song: nil, k == 0 ? chordOn : [], into: &hits) }
+    let before = hits.count
+    for k in lapBlocks..<(lapBlocks * 2) { block(start, k, song: (k - lapBlocks) * frames + 3 * stepFrames, [], into: &hits) }
+    let afterPlay = hits[before...].filter { $0.on }
+    check(afterPlay.first?.pitch == 48 && afterPlay.first?.at == lapFrames, "ARP: pressing play restarts the pattern from its first note at once")
 }
 
 // CPU: each MIDI FX on a busy stream — an 8-note chord on every beat (off on the next), a CC

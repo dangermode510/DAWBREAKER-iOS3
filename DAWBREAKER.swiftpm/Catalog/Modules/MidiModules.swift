@@ -88,14 +88,23 @@ final class ArpModule: MidiModuleBase {
     private var rng = AudioRandom()
     private var heldVel = [UInt8](repeating: 100, count: 32)
     private var stepIndex = 0
-    private var direction = 1
     private var lastStep = -1
     private var sounding: Int = -1
     private var soundingOffFrame: Int64 = -1
     private var absFrame: Int64 = 0
+    /// Keys whose note-on came in and whose note-off has not (live keys and region notes alike).
+    private var liveDown = [Bool](repeating: false, count: 128)
+    private var liveDownCount = 0
+    /// Transport follow: was the song playing last block, and where that block ended on the timeline.
+    private var wasPlaying = false
+    private var expectedFrame: Int64 = Int64.min
     private static let divisions: [Double] = [0.125, 0.25, 1.0 / 6, 0.5, 1.0 / 3, 1]
 
-    override func reset() { heldCount = 0; stepIndex = 0; sounding = -1; lastStep = -1 }
+    override func reset() {
+        heldCount = 0; stepIndex = 0; sounding = -1; lastStep = -1
+        for i in 0..<128 { liveDown[i] = false }
+        liveDownCount = 0; wasPlaying = false; expectedFrame = Int64.min
+    }
 
     private func add(_ p: UInt8, _ v: UInt8) {
         for i in 0..<heldCount where held[i] == p { return }
@@ -108,76 +117,106 @@ final class ArpModule: MidiModuleBase {
             if held[i] == p { for k in i..<(heldCount - 1) { held[k] = held[k + 1]; heldVel[k] = heldVel[k + 1] }; heldCount -= 1 } else { i += 1 }
         }
     }
+    /// Drops latched notes whose keys are up; keys still down keep playing.
+    private func dropReleased() {
+        var i = 0
+        while i < heldCount { if liveDown[Int(held[i])] { i += 1 } else { remove(held[i]) } }
+    }
     /// Pitches sorted ascending, written into `sorted`, no allocation.
     private var sorted = [UInt8](repeating: 0, count: 32)
     private func sortHeld() {
         for i in 0..<heldCount { sorted[i] = held[i] }
         for i in 1..<max(1, heldCount) { var j = i; while j > 0 && sorted[j - 1] > sorted[j] { sorted.swapAt(j - 1, j); j -= 1 } }
     }
+    @inline(__always) private func release(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
+        guard sounding >= 0 else { return }
+        emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(sounding), 0); sounding = -1
+    }
+    /// The pattern starts again from its first note on the next step.
+    @inline(__always) private func restartPattern() { stepIndex = 0; lastStep = -1 }
 
+    /// One input event at its own frame: notes go into the held set, everything else passes through.
+    @inline(__always) private func take(_ e: AUv3Unit.MIDIEventBytes, latch: Bool, _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
+                                        _ n: inout Int, capacity: Int, frame: Int) {
+        if isNoteOn(e) {
+            if latch && heldCount > 0 && liveDownCount == 0 { heldCount = 0 }   // new chord after releasing everything
+            add(e.b1, e.b2)
+            if !liveDown[Int(e.b1)] { liveDown[Int(e.b1)] = true; liveDownCount += 1 }
+        } else if isNoteOff(e) {
+            if liveDown[Int(e.b1)] { liveDown[Int(e.b1)] = false; liveDownCount -= 1 }
+            if !latch { remove(e.b1) }
+        } else {
+            emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
+            if e.b0 & 0xF0 == 0xB0 && (e.b1 == 120 || e.b1 == 123) {           // all sound / all notes off
+                heldCount = 0
+                for i in 0..<128 { liveDown[i] = false }
+                liveDownCount = 0
+            }
+        }
+        if heldCount == 0 { release(out, &n, capacity: capacity, frame: frame); restartPattern() }
+    }
+
+    /// Follows the transport. Playing: steps sit on the song's beat grid (sample-accurate), and a
+    /// start, locate or cycle wrap starts the pattern again from its first note. Stopping: the
+    /// sounding note ends at once and latched notes are let go, so nothing rings on after the song
+    /// stops. Stopped: keys being held still arpeggiate on a free-running grid for auditioning;
+    /// LATCH only holds while the song plays.
     override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
                           output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
-        let latch = on(I.latch)
-        for i in 0..<inputCount {
-            let e = input[i]
-            if isNoteOn(e) {
-                if latch && heldCount > 0 && allReleased { heldCount = 0 }   // new chord after releasing everything
-                add(e.b1, e.b2); liveDown[Int(e.b1)] = true
-            } else if isNoteOff(e) {
-                liveDown[Int(e.b1)] = false
-                if !latch { remove(e.b1) }
-            } else { emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
+        let playing = host.playing && host.tempo > 0
+        let latch = on(I.latch) && playing
+        if playing != wasPlaying || (playing && host.frame != expectedFrame) {
+            release(output, &n, capacity: capacity, frame: 0)
+            restartPattern()
+            if !playing { dropReleased() }
         }
-        if heldCount == 0 || !host.playing && !freeRun {
-            if sounding >= 0 { emit(output, &n, capacity: capacity, frame: 0, 0x80, UInt8(sounding), 0); sounding = -1 }
-            if heldCount == 0 { lastStep = -1 }
-        }
-        guard heldCount > 0 else { absFrame += Int64(frames); return n }
-        let div = ArpModule.divisions[step(I.rate)]
-        let framesPerBeat = sampleRate * 60 / max(20, host.tempo)
-        let stepFrames = div * framesPerBeat
+        wasPlaying = playing
+        expectedFrame = playing ? host.frame + Int64(frames) : Int64.min
+
+        let framesPerBeat = sampleRate * 60 / max(20, host.tempo > 0 ? host.tempo : 120)
+        let stepFrames = ArpModule.divisions[step(I.rate)] * framesPerBeat
         let gateFrames = Int64(stepFrames * Double(p(I.gate)) / 100)
-        // Position: the song beat while playing, a free-running counter otherwise.
-        let base = host.playing ? host.beat * framesPerBeat : Double(absFrame)
+        // Position: the song beat while playing, a free-running counter while stopped.
+        let base = playing ? host.beat * framesPerBeat : Double(absFrame)
+        var next = 0
         for f in 0..<frames {
-            let pos = base + Double(f)
-            let idx = Int(pos / stepFrames)
-            if idx != lastStep {
-                lastStep = idx
-                if sounding >= 0 { emit(output, &n, capacity: capacity, frame: f, 0x80, UInt8(sounding), 0); sounding = -1 }
-                sortHeld()
-                let octaves = step(I.octaves) + 1
-                let total = heldCount * octaves
-                var k: Int
-                switch step(I.mode) {
-                case 1: k = (total - 1) - (stepIndex % total)
-                case 2:
-                    let span = max(1, total * 2 - 2); let s = stepIndex % span
-                    k = s < total ? s : span - s
-                case 3: k = Int.random(in: 0..<total, using: &rng)
-                case 4: k = stepIndex % total
-                default: k = stepIndex % total
-                }
-                let octave = k / heldCount, slot = k % heldCount
-                let pitch = Int(step(I.mode) == 4 ? held[slot] : sorted[slot]) + octave * 12
-                if pitch <= 127 {
-                    emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), heldVel[min(slot, heldCount - 1)])
-                    sounding = pitch
-                    soundingOffFrame = absFrame + Int64(f) + gateFrames
-                }
-                stepIndex += 1
+            while next < inputCount && Int(input[next].sampleOffset) <= f {
+                take(input[next], latch: latch, output, &n, capacity: capacity, frame: f); next += 1
             }
-            if sounding >= 0 && absFrame + Int64(f) >= soundingOffFrame {
-                emit(output, &n, capacity: capacity, frame: f, 0x80, UInt8(sounding), 0); sounding = -1
+            if heldCount > 0 {
+                let idx = Int((base + Double(f)) / stepFrames)
+                if idx != lastStep {
+                    lastStep = idx
+                    release(output, &n, capacity: capacity, frame: f)
+                    sortHeld()
+                    let total = heldCount * (step(I.octaves) + 1)
+                    var k: Int
+                    switch step(I.mode) {
+                    case 1: k = (total - 1) - (stepIndex % total)
+                    case 2:
+                        let span = max(1, total * 2 - 2); let s = stepIndex % span
+                        k = s < total ? s : span - s
+                    case 3: k = Int.random(in: 0..<total, using: &rng)
+                    default: k = stepIndex % total
+                    }
+                    let octave = k / heldCount, slot = k % heldCount
+                    let pitch = Int(step(I.mode) == 4 ? held[slot] : sorted[slot]) + octave * 12
+                    if pitch <= 127 {
+                        emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), heldVel[min(slot, heldCount - 1)])
+                        sounding = pitch
+                        soundingOffFrame = absFrame + Int64(f) + gateFrames
+                    }
+                    stepIndex += 1
+                }
             }
+            if sounding >= 0 && absFrame + Int64(f) >= soundingOffFrame { release(output, &n, capacity: capacity, frame: f) }
         }
+        // Events stamped past the block (should not happen) still count.
+        while next < inputCount { take(input[next], latch: latch, output, &n, capacity: capacity, frame: max(0, frames - 1)); next += 1 }
         absFrame += Int64(frames)
         return n
     }
-    private var liveDown = [Bool](repeating: false, count: 128)
-    private var allReleased: Bool { !liveDown.contains(true) }
-    private let freeRun = true
 }
 
 // MARK: CHORD
