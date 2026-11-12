@@ -177,12 +177,20 @@ struct PluginListView: View {
             if series500.isEmpty { nothingMatches }
         }
         if kind == .midiEffect {
-            sectionHeader("INTERNAL — DANGER AUDIO", color: Hardware.amberInk)
-            ForEach(readyMidi, id: \.typeID) { d in
-                pluginRow(.internalModule(typeID: d.typeID), name: d.displayName, subtitle: d.subtitle, tag: d.category.rawValue)
+            // Stock MIDI FX (their own soft face), then the 500-series MIDI FX (500-series faceplates).
+            let stockMidi = readyMidi.filter { $0.stock }, series500Midi = readyMidi.filter { !$0.stock }
+            sectionHeader("STOCK MIDI FX — DANGER AUDIO", color: Hardware.amberInk)
+            ForEach(stockMidi, id: \.typeID) { d in
+                pluginRow(.internalModule(typeID: d.typeID), name: d.displayName, subtitle: d.subtitle, tag: "STOCK · MIDI FX")
             }
             stockAURows(stockAU)
-            if readyMidi.isEmpty && stockAU.isEmpty { nothingMatches }
+            if stockMidi.isEmpty && stockAU.isEmpty { nothingMatches }
+            sectionHeader("500 SERIES — MIDI FX", color: Hardware.amberInk)
+                .padding(.top, 10)
+            ForEach(series500Midi, id: \.typeID) { d in
+                pluginRow(.internalModule(typeID: d.typeID), name: d.displayName, subtitle: d.subtitle, tag: "500 SERIES · " + d.category.rawValue)
+            }
+            if series500Midi.isEmpty { nothingMatches }
         }
     }
 

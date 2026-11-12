@@ -390,8 +390,8 @@ final class LibraryIndex: ObservableObject {
         }
         for d in MidiEffectCatalog.all {
             items.append(LibraryItem(id: "midi." + d.typeID, group: .midiEffects, title: d.displayName,
-                                     subtitle: "Stock · " + d.subtitle, icon: icon(for: .midiEffect),
-                                     keywords: d.searchTags + [d.category.rawValue, "danger audio", "midi fx"],
+                                     subtitle: (d.stock ? "Stock · " : "500 Series · ") + d.subtitle, icon: icon(for: .midiEffect),
+                                     keywords: d.searchTags + [d.category.rawValue, "danger audio", "midi fx", d.stock ? "stock" : "500 series"],
                                      action: .plugin(.internalModule(typeID: d.typeID), .midiEffect)))
         }
         for kind in PluginKind.allCases {

@@ -38,6 +38,16 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - **To try on the next build.** With only the Tracks area open, two fingers over the headers scroll the tracks. Open the Play Surface, the Editor and Quick Track together so the rows shrink, then two fingers over the headers step from track to track.
 
 
+## ARPEGGIATOR: a stock MIDI FX with its own face (2026-11-12)
+
+- **A stock ARPEGGIATOR.** MIDI FX › STOCK MIDI FX now lists the ARPEGGIATOR, a stock plug-in with its own soft face in cyan: RATE, MODE and OCTAVES as rows of keys, a big GATE knob, LATCH at the top with its lamp, and a status line that reads back the settings. Every value sits in its own place.
+- **PATTERN strip.** Under the controls, a strip shows the first 16 steps for a chord at the current MODE and OCTAVES, each step as long as the GATE, so you can see the order before you play. RANDOM says that each step picks any held note.
+- **The 500-series ARP stays.** The ARP with its 500-series faceplate is still there under 500 SERIES — MIDI FX. Both run the same engine with the same controls, so they play exactly the same notes, follow the transport the same way, and presets, automation and Learn MIDI work on both. The Quick Track MIDI FX menu marks each one STOCK or 500 SERIES, and Library search shows which is which.
+- **Checks.** New lines in tools/midifx/check.sh and the R MIDI FX self-test: the ARPEGGIATOR is listed as stock and the ARP as 500-series, both share one parameter map, they play identical notes in every MODE and OCTAVES setting, and the PATTERN strip matches the notes played. CPU: about 0.014 % of one core on a busy stream, the same as the ARP. The face is SwiftUI and compiles only in the iPad build.
+- **To look at on the next build.** Add MIDI FX › ARPEGGIATOR to a MIDI track, hold a chord, change MODE and OCTAVES and watch the PATTERN strip, then press Play and Stop.
+- **Preset name.** One TAPE ECHO factory preset is now called "Warped Long Echo", with the same settings.
+
+
 ## ARP follows the transport (2026-11-12)
 
 - **ARP stops when the song stops.** Pressing Stop ends the note the ARP is playing straight away and lets go of latched notes, so nothing keeps arpeggiating or rings on after the song stops. Every note it started gets its note-off.

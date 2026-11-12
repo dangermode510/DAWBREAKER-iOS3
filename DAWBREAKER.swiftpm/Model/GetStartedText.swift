@@ -283,6 +283,7 @@ enum GetStartedText {
         "danger.chamber": "A string ensemble. Pick a SECTION, set how many players and how wide they sit. The EXPRESSION source picks what drives the dynamics; keyswitches change articulation while you play.",
         "danger.hornline": "Brass and saxophones with falls, doits and scoops. Pick the INSTRUMENT and players, then breath, growl and the mute. Keyswitches pick the articulation.",
         // MIDI FX
+        "danger.arpstock": "The stock ARPEGGIATOR: hold a chord and it plays the notes one at a time, locked to the song. Tap a RATE, pick the ORDER, spread it over OCTAVES, set the GATE length, and LATCH keeps it going after you let go while the song plays.",
         "danger.arp": "Hold a chord and it plays the notes one at a time. RATE syncs to the tempo, MODE picks the order, OCTAVES spreads it up the keyboard, LATCH keeps it going after you let go.",
         "danger.chord": "One key plays a whole chord. Set the chord's notes once; every key you play then plays that shape from its own root.",
         "danger.control": "An LFO that sends a MIDI controller (for example the mod wheel) in time with the song, to move any instrument control that listens to it.",

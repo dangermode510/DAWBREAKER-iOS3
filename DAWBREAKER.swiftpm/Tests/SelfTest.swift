@@ -2028,6 +2028,9 @@ enum SelfTest {
         check(QuickPluginMenu.standardName(.velocityProcessor) == "Velocity Processor" && QuickPluginMenu.standardName(.arpeggiator) == "Arpeggiator",
               "R QUICK TRACK: MIDI FX must be listed by their full names")
         check(MidiEffectCatalog.all.count >= 7, "R MIDI FX: the stock Arpeggiator, Chord Trigger, Modulator, Note Repeater, Randomizer, Transposer and Velocity Processor must be there")
+        check(MidiEffectCatalog.descriptor(for: "danger.arpstock")?.stock == true && MidiEffectCatalog.descriptor(for: "danger.arp")?.stock == false
+              && ArpModule.stockDescriptor.parameters == ArpModule.descriptor.parameters,
+              "R MIDI FX: the ARPEGGIATOR is a stock MIDI FX with its own face, sharing the 500-series ARP's parameter map")
 
         // Follow Playhead: turn the page only when the playhead runs off the view.
         check(Session.followScroll(scroll: 0, visible: 16, playhead: 8) == nil

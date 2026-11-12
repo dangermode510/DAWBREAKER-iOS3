@@ -38,7 +38,7 @@ extension ModuleFactoryPresets {
         p("Guitar", "Dotted Eighth Rhythm", ["sync": 6, "feedback": 40, "wow": 15, "drive": 4, "mix": 30]),
         p("Keys & Synths", "Quarter Warm Repeats", ["sync": 8, "feedback": 50, "wow": 30, "drive": 4, "mix": 25]),
         p("Creative", "Dub Runaway", ["sync": 8, "feedback": 95, "wow": 45, "drive": 7, "mix": 40]),
-        p("Creative", "Warped Space Echo", ["sync": 0, "time": 600, "feedback": 70, "wow": 80, "drive": 5, "mix": 35]),
+        p("Creative", "Warped Long Echo", ["sync": 0, "time": 600, "feedback": 70, "wow": 80, "drive": 5, "mix": 35]),
         p("Sends", "Send · Tape Echo", ["sync": 8, "feedback": 45, "wow": 25, "drive": 3, "mix": 100]),
     ])
 

@@ -27,6 +27,9 @@ struct MidiProcessorDescriptor {
     let category: MidiEffectCategory
     let searchTags: [String]
     let parameters: [ParameterSpec]
+    /// A stock MIDI FX with its own soft face (true), or a 500-series MIDI FX on a 500-series
+    /// faceplate (false). Lists, search and the plug-in window follow it.
+    var stock = false
     let make: () -> MidiProcessor
     func spec(_ id: ParameterID) -> ParameterSpec? { parameters.first { $0.id == id } }
     var defaults: ParameterValues { var v = ParameterValues(); for p in parameters { v[p.id] = p.defaultValue }; return v }
@@ -34,11 +37,14 @@ struct MidiProcessorDescriptor {
 
 enum MidiEffectCatalog {
     static let all: [MidiProcessorDescriptor] = [
-        ArpModule.descriptor, ChordModule.descriptor, ControlModule.descriptor, RepeatModule.descriptor,
+        ArpModule.stockDescriptor, ArpModule.descriptor, ChordModule.descriptor, ControlModule.descriptor, RepeatModule.descriptor,
         GrooveModule.descriptor, KeymapModule.descriptor, VelocityModule.descriptor, RemapModule.descriptor
     ]
     static let byType: [String: MidiProcessorDescriptor] = { var m = [String: MidiProcessorDescriptor](); for d in all { m[d.typeID] = d }; return m }()
     static func descriptor(for typeID: String) -> MidiProcessorDescriptor? { byType[typeID] }
+    /// Stock MIDI FX (own soft face) and the 500-series MIDI FX (500-series faceplates).
+    static var stock: [MidiProcessorDescriptor] { all.filter { $0.stock } }
+    static var series500: [MidiProcessorDescriptor] { all.filter { !$0.stock } }
 }
 
 /// Shared plumbing: parameter arrays by descriptor index, an event writer, held-note tracking.
@@ -76,13 +82,21 @@ class MidiModuleBase: MidiProcessor {
 
 final class ArpModule: MidiModuleBase {
     enum I { static let rate = 0, mode = 1, octaves = 2, gate = 3, latch = 4 }
+    /// The one parameter map both ARPs share (same ids, ranges and defaults, same engine).
+    static let parameters: [ParameterSpec] = [
+        .steps("arp.rate", label: "RATE", names: ["1/32", "1/16", "1/16T", "1/8", "1/8T", "1/4"], defaultIndex: 1),
+        .steps("arp.mode", label: "MODE", names: ["UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"], defaultIndex: 0),
+        .steps("arp.octaves", label: "OCTAVES", names: ["1", "2", "3", "4"], defaultIndex: 0),
+        .pct("arp.gate", "GATE", 60, 5, 100), .toggle("arp.latch", label: "LATCH")]
+    /// The 500-series ARP (its approved 500-series faceplate).
     static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.arp", displayName: "ARP", subtitle: "Arpeggiator", category: .arpeggiator, searchTags: ["arp", "arpeggiator", "sequence"],
-        parameters: [.steps("arp.rate", label: "RATE", names: ["1/32", "1/16", "1/16T", "1/8", "1/8T", "1/4"], defaultIndex: 1),
-                     .steps("arp.mode", label: "MODE", names: ["UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"], defaultIndex: 0),
-                     .steps("arp.octaves", label: "OCTAVES", names: ["1", "2", "3", "4"], defaultIndex: 0),
-                     .pct("arp.gate", "GATE", 60, 5, 100), .toggle("arp.latch", label: "LATCH")],
-        make: { ArpModule(descriptor: ArpModule.descriptor) })
+        parameters: parameters, make: { ArpModule(descriptor: ArpModule.descriptor) })
+    /// The stock ARPEGGIATOR: the same engine and parameters on its own soft face (UI/ArpStockFace.swift).
+    static let stockDescriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
+        typeID: "danger.arpstock", displayName: "ARPEGGIATOR", subtitle: "Arpeggiator: plays held notes one at a time, in time",
+        category: .arpeggiator, searchTags: ["arp", "arpeggiator", "sequence", "stock"],
+        parameters: parameters, stock: true, make: { ArpModule(descriptor: ArpModule.stockDescriptor) })
     private var held = [UInt8](repeating: 0, count: 32)      // in play order
     private var heldCount = 0
     private var rng = AudioRandom()
@@ -99,6 +113,33 @@ final class ArpModule: MidiModuleBase {
     private var wasPlaying = false
     private var expectedFrame: Int64 = Int64.min
     private static let divisions: [Double] = [0.125, 0.25, 1.0 / 6, 0.5, 1.0 / 3, 1]
+    static let randomMode = 3, asPlayedMode = 4
+
+    /// Which of the `total` notes (held notes × octaves, low to high, or in played order for AS
+    /// PLAYED) step `step` plays, for every MODE but RANDOM. The engine and the stock face's
+    /// pattern strip both use it, so the strip always shows what the ARP plays.
+    static func noteIndex(mode: Int, step: Int, total: Int) -> Int {
+        guard total > 0 else { return 0 }
+        switch mode {
+        case 1: return (total - 1) - (step % total)
+        case 2:
+            let span = max(1, total * 2 - 2), s = step % span
+            return s < total ? s : span - s
+        default: return step % total
+        }
+    }
+
+    /// The pitches the first `steps` steps play for a chord held in `played` order (the face's
+    /// preview). RANDOM: nil, there is no fixed order.
+    static func pattern(mode: Int, octaves: Int, played: [Int], steps: Int) -> [Int]? {
+        guard mode != randomMode, !played.isEmpty else { return nil }
+        let order = mode == asPlayedMode ? played : played.sorted()
+        let total = order.count * max(1, octaves)
+        return (0..<steps).map { s in
+            let k = noteIndex(mode: mode, step: s, total: total)
+            return order[k % order.count] + (k / order.count) * 12
+        }
+    }
 
     override func reset() {
         heldCount = 0; stepIndex = 0; sounding = -1; lastStep = -1
@@ -191,17 +232,11 @@ final class ArpModule: MidiModuleBase {
                     release(output, &n, capacity: capacity, frame: f)
                     sortHeld()
                     let total = heldCount * (step(I.octaves) + 1)
-                    var k: Int
-                    switch step(I.mode) {
-                    case 1: k = (total - 1) - (stepIndex % total)
-                    case 2:
-                        let span = max(1, total * 2 - 2); let s = stepIndex % span
-                        k = s < total ? s : span - s
-                    case 3: k = Int.random(in: 0..<total, using: &rng)
-                    default: k = stepIndex % total
-                    }
+                    let mode = step(I.mode)
+                    let k = mode == ArpModule.randomMode ? Int.random(in: 0..<total, using: &rng)
+                                                         : ArpModule.noteIndex(mode: mode, step: stepIndex, total: total)
                     let octave = k / heldCount, slot = k % heldCount
-                    let pitch = Int(step(I.mode) == 4 ? held[slot] : sorted[slot]) + octave * 12
+                    let pitch = Int(mode == ArpModule.asPlayedMode ? held[slot] : sorted[slot]) + octave * 12
                     if pitch <= 127 {
                         emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), heldVel[min(slot, heldCount - 1)])
                         sounding = pitch
@@ -311,6 +346,33 @@ final class RepeatModule: MidiModuleBase {
     private var pending = [Pending](repeating: Pending(), count: 64)
     private var absFrame: Int64 = 0
     private static let divisions: [Double] = [0.125, 0.25, 1.0 / 6, 0.5, 1.0 / 3, 1]
+    static let randomMode = 3, asPlayedMode = 4
+
+    /// Which of the `total` notes (held notes × octaves, low to high, or in played order for AS
+    /// PLAYED) step `step` plays, for every MODE but RANDOM. The engine and the stock face's
+    /// pattern strip both use it, so the strip always shows what the ARP plays.
+    static func noteIndex(mode: Int, step: Int, total: Int) -> Int {
+        guard total > 0 else { return 0 }
+        switch mode {
+        case 1: return (total - 1) - (step % total)
+        case 2:
+            let span = max(1, total * 2 - 2), s = step % span
+            return s < total ? s : span - s
+        default: return step % total
+        }
+    }
+
+    /// The pitches the first `steps` steps play for a chord held in `played` order (the face's
+    /// preview). RANDOM: nil, there is no fixed order.
+    static func pattern(mode: Int, octaves: Int, played: [Int], steps: Int) -> [Int]? {
+        guard mode != randomMode, !played.isEmpty else { return nil }
+        let order = mode == asPlayedMode ? played : played.sorted()
+        let total = order.count * max(1, octaves)
+        return (0..<steps).map { s in
+            let k = noteIndex(mode: mode, step: s, total: total)
+            return order[k % order.count] + (k / order.count) * 12
+        }
+    }
     override func reset() { for i in pending.indices { pending[i].active = false } }
     override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
                           output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {

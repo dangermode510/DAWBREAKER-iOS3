@@ -192,6 +192,43 @@ do {
     check(afterPlay.first?.pitch == 48 && afterPlay.first?.at == lapFrames, "ARP: pressing play restarts the pattern from its first note at once")
 }
 
+// The stock ARPEGGIATOR: listed as stock, the same parameter map and engine as the 500-series ARP,
+// and its face's PATTERN strip shows exactly what the engine plays.
+do {
+    let stock = ArpModule.stockDescriptor, rack = ArpModule.descriptor
+    check(MidiEffectCatalog.descriptor(for: stock.typeID) != nil && stock.stock && !rack.stock
+          && MidiEffectCatalog.stock.map(\.typeID) == [stock.typeID] && MidiEffectCatalog.series500.contains { $0.typeID == rack.typeID },
+          "ARPEGGIATOR: a stock MIDI FX of its own; ARP stays the 500-series MIDI FX")
+    check(stock.parameters == rack.parameters, "ARPEGGIATOR: one parameter map with the 500-series ARP (ids, ranges, defaults)")
+    let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 256)
+    let input = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 8)
+    func run(_ d: MidiProcessorDescriptor, _ values: [ParameterID: Double], played: [UInt8], blocks: Int) -> [Int] {
+        let m = module(d, values)
+        var ons: [Int] = []
+        for k in 0..<blocks {
+            var c = 0
+            if k == 0 { for p in played { input[c] = ev(0, 0x90, p, 100); c += 1 } }
+            let n = m.process(frames: frames, host: host(block: k, recording: false), input: input, inputCount: c, output: out, capacity: 256)
+            for j in 0..<n where out[j].b0 & 0xF0 == 0x90 && out[j].b2 > 0 { ons.append(Int(out[j].b1)) }
+        }
+        return ons
+    }
+    let played: [UInt8] = [60, 67, 64]            // C, G, E as played
+    var same = true, preview = true
+    for mode in 0..<5 {
+        for oct in 0..<4 {
+            let v: [ParameterID: Double] = ["arp.mode": Double(mode), "arp.octaves": Double(oct), "arp.rate": 0]
+            let a = run(stock, v, played: played, blocks: 94 * 2), b = run(rack, v, played: played, blocks: 94 * 2)
+            if mode != ArpModule.randomMode && a != b { same = false }
+            if let p = ArpModule.pattern(mode: mode, octaves: oct + 1, played: played.map { Int($0) }, steps: min(16, a.count)),
+               Array(a.prefix(p.count)) != p { preview = false; print("  mode \(mode) oct \(oct): plays \(a.prefix(16)), face shows \(p)") }
+        }
+    }
+    check(same, "ARPEGGIATOR: plays exactly what the 500-series ARP plays, every MODE and OCTAVES")
+    check(preview, "ARPEGGIATOR: the face's PATTERN strip matches the notes played, every MODE (but RANDOM) and OCTAVES")
+    check(ArpModule.pattern(mode: ArpModule.randomMode, octaves: 1, played: [60], steps: 4) == nil, "ARPEGGIATOR: RANDOM has no fixed pattern to show")
+}
+
 // CPU: each MIDI FX on a busy stream — an 8-note chord on every beat (off on the next), a CC
 // every 64 frames — 256-frame blocks at 48 kHz, one minute of audio.
 let blocks = Int(rate * 60) / frames
