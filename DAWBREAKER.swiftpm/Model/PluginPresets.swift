@@ -159,20 +159,39 @@ extension Session {
         flash("\(p.name.uppercased()) → \(project.track(channel)?.name.uppercased() ?? "TRACK") \(p.pluginName.uppercased())")
     }
 
-    // MARK: Factory presets of the stock plug-ins (Model/StockFactoryPresets.swift)
+    // MARK: Factory presets of the stock plug-ins (Model/StockFactoryPresets.swift) and of the
+    // 500-series modules (Catalog/ModuleFactoryPresets.swift)
+
+    /// Every built-in factory preset: the stock plug-ins' and the 500-series modules'.
+    static var builtInFactoryPresets: [StockFactoryPreset] { StockFactoryPresets.all + ModuleFactoryPresets.all }
+
+    /// The plug-in name a built-in factory preset belongs to.
+    static func factoryPresetPluginName(_ p: StockFactoryPreset) -> String {
+        StockCatalog.descriptor(for: p.typeID)?.displayName ?? EffectCatalog.descriptor(for: p.typeID)?.displayName ?? p.typeID
+    }
 
     /// The factory presets of this instance's plug-in (empty for plug-ins without any).
     func stockFactoryPresets(for instance: UUID) -> [StockFactoryPreset] {
         guard let type = pluginSnapshot(instance: instance)?.source.internalTypeID else { return [] }
-        return StockFactoryPresets.presets(for: type)
+        return StockFactoryPresets.presets(for: type) + ModuleFactoryPresets.presets(for: type)
     }
 
     /// Loads a factory preset onto this instance: the plug-in's sound content stays (sample,
-    /// curves), every knob takes the preset's value or its default. One undo step.
+    /// curves), every knob takes the preset's value or its default. A 500-series module's preset
+    /// is its parameters (set-up controls kept) and, when it names one, the slot's Dry/Wet.
+    /// One undo step.
     func loadStockFactoryPreset(_ p: StockFactoryPreset, instance: UUID) {
-        guard let snap = pluginSnapshot(instance: instance), snap.source.internalTypeID == p.typeID,
-              let data = Session.stockFactoryState(p, current: snap.auState) else {
-            flash("THIS PRESET IS FOR \(StockCatalog.descriptor(for: p.typeID)?.displayName ?? p.typeID)"); return
+        guard let snap = pluginSnapshot(instance: instance), snap.source.internalTypeID == p.typeID else {
+            flash("THIS PRESET IS FOR \(Session.factoryPresetPluginName(p).uppercased())"); return
+        }
+        if let d = EffectCatalog.descriptor(for: p.typeID) {
+            loadPluginPreset(PluginPreset(name: p.name, source: snap.source, kind: snap.kind,
+                                          parameters: ModuleFactoryPresets.values(p, descriptor: d, current: snap.parameters),
+                                          auState: nil, dryWet: ModuleFactoryPresets.dryWet(p, current: snap.dryWet)), instance: instance)
+            return
+        }
+        guard let data = Session.stockFactoryState(p, current: snap.auState) else {
+            flash("THIS PRESET IS FOR \(Session.factoryPresetPluginName(p).uppercased())"); return
         }
         loadPluginPreset(PluginPreset(name: p.name, source: snap.source, kind: snap.kind, parameters: snap.parameters,
                                       auState: data, dryWet: snap.dryWet), instance: instance)
@@ -198,8 +217,11 @@ extension Session {
     /// Library › Plug-in Presets: a factory preset onto that plug-in on the selected track
     /// (added first when the track has none).
     func libraryLoadStockFactoryPreset(_ p: StockFactoryPreset) {
-        guard let d = StockCatalog.descriptor(for: p.typeID) else { return }
-        libraryPluginTarget(.internalModule(typeID: p.typeID), kind: d.kind) { [weak self] instance, _ in
+        let kind: PluginKind
+        if let d = StockCatalog.descriptor(for: p.typeID) { kind = d.kind }
+        else if EffectCatalog.descriptor(for: p.typeID) != nil { kind = .audioEffect }
+        else { return }
+        libraryPluginTarget(.internalModule(typeID: p.typeID), kind: kind) { [weak self] instance, _ in
             self?.loadStockFactoryPreset(p, instance: instance)
         }
     }

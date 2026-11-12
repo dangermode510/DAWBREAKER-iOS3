@@ -499,6 +499,7 @@ enum SelfTest {
         PluginControlsSelfTest.run(check)
         pluginControlsDSPRegressions(check)
         stockFactoryPresetRegressions(check)
+        moduleFactoryPresetRegressions(check)
         DeviceRouteSelfTest.run(check)
         MixerFolderSelfTest.run(check)
         GhostNotesSelfTest.run(check)

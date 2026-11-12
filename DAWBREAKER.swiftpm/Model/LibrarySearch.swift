@@ -464,8 +464,8 @@ final class LibraryIndex: ObservableObject {
         for (i, preset) in StripPreset.factory.enumerated() {
             items.append(consoleEItem(preset, factory: true, index: i))
         }
-        for preset in StockFactoryPresets.all {
-            let plugin = StockCatalog.descriptor(for: preset.typeID)?.displayName ?? preset.typeID
+        for preset in Session.builtInFactoryPresets {
+            let plugin = Session.factoryPresetPluginName(preset)
             items.append(LibraryItem(id: preset.id, group: .presets, title: preset.name,
                                      subtitle: "\(plugin) preset · \(preset.folder) · factory", icon: "slider.horizontal.3",
                                      keywords: [plugin, preset.folder, "preset", "factory"], action: .stockPreset(preset)))
