@@ -31,13 +31,13 @@ enum GetStartedCatalog {
     }
 
     static var instruments: [TourPlugin] {
-        StockCatalog.folders(.instrument).flatMap { f in f.items.map { tour($0, folder: f.title) } }
+        StockCatalog.folders(.instrument).flatMap { f in f.items.compactMap(\.descriptor).map { tour($0, folder: f.title) } }
     }
 
     /// Stock Audio FX that go in Quick Track's Audio FX (the 500-series panels are in `rack`).
     static var audioFX: [TourPlugin] {
-        StockCatalog.folders(.audioEffect, include: { !Rack.isSeries500(.internalModule(typeID: $0.typeID)) })
-            .flatMap { f in f.items.map { tour($0, folder: f.title) } }
+        StockCatalog.folders(.audioEffect, include: { !Rack.isSeries500($0.source) })
+            .flatMap { f in f.items.compactMap(\.descriptor).map { tour($0, folder: f.title) } }
     }
 
     static var midiFX: [TourPlugin] {

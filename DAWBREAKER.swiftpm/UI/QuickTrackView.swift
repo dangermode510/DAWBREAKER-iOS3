@@ -598,12 +598,12 @@ struct QuickPluginMenu: View {
     }
 
     /// Stock instruments, or stock Audio FX that are not 500-series, by category folder.
-    private var stockFolders: [PluginFolder<StockDescriptor>] {
-        StockCatalog.folders(kind) { kind != .audioEffect || Rack.zone(for: .internalModule(typeID: $0.typeID)) == .quick }
+    private var stockFolders: [PluginFolder<StockEntry>] {
+        StockCatalog.folders(kind, registry: session.plugins) { kind != .audioEffect || Rack.zone(for: $0.source) == .quick }
     }
 
-    private func stockItem(_ d: StockDescriptor) -> Item {
-        Item(name: d.displayName, detail: d.subtitle, source: .internalModule(typeID: d.typeID), tags: d.searchTags)
+    private func stockItem(_ d: StockEntry) -> Item {
+        Item(name: d.displayName, detail: d.subtitle, source: d.source, tags: d.searchTags)
     }
 
     /// One category's plug-ins: name with what it is underneath.
@@ -668,7 +668,7 @@ struct QuickPluginMenu: View {
         case .instrument, .audioEffect:
             // Search results show the category folder each one lives in.
             return stockFolders.flatMap { f in f.items.map {
-                Item(name: $0.displayName, detail: f.title, source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle, f.title])
+                Item(name: $0.displayName, detail: f.title, source: $0.source, tags: $0.searchTags + [$0.subtitle, f.title])
             } }
         }
     }
@@ -701,8 +701,10 @@ struct QuickPluginMenu: View {
         guard !q.isEmpty else { return [] }
         let danger = (dangerItems + series500Items).filter { $0.matches(q) }
         var out = danger.filter { $0.name.lowercased().hasPrefix(q) } + danger.filter { !$0.name.lowercased().hasPrefix(q) }
+        let listed = Set(danger.map(\.source))   // a Danger Audio app's AUv3 is already in its folder
         for c in companies {
-            for p in c.plugins where p.component.name.lowercased().contains(q) || c.name.lowercased().contains(q) {
+            for p in c.plugins where !listed.contains(.auv3(p.component))
+                && (p.component.name.lowercased().contains(q) || c.name.lowercased().contains(q)) {
                 out.append(Item(name: p.component.name, detail: c.name, source: .auv3(p.component)))
             }
         }

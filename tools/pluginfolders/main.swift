@@ -42,6 +42,13 @@ check(PluginFolders.title("EQ") == "EQ" && PluginFolders.title("METERING") == "M
 check(PluginFolders.isDangerAudioItemID("stock.danger.volt") && PluginFolders.isDangerAudioItemID("module.danger.press")
       && PluginFolders.isDangerAudioItemID("midi.danger.arp"), "R PLUGIN FOLDERS: stock, 500-series and MIDI FX ids are Danger Audio")
 check(!PluginFolders.isDangerAudioItemID("au.Audio FX.abc"), "R PLUGIN FOLDERS: AUv3 ids are not Danger Audio")
+check(PluginFolders.isDangerAudioItemID("au.INSTRUMENT.aumu/brbs/Tdgr") && !PluginFolders.isDangerAudioItemID("au.INSTRUMENT.aumu/brbs/Othr"),
+      "R PLUGIN FOLDERS: a Danger Audio app's AUv3 id is Danger Audio, a look-alike from another maker is not")
+
+// Danger Audio apps still hosted as AUv3s.
+check(DangerAudioApp.of(fourCharCodes: "aumu/brbs/Tdgr")?.instrumentCategory == .drums, "R PLUGIN FOLDERS: BreaKing is listed under Drums")
+check(DangerAudioApp.of(fourCharCodes: "aumu/brbs/Dngr") == nil && DangerAudioApp.of(fourCharCodes: "aumu/xbrbs/Tdgr") == nil,
+      "R PLUGIN FOLDERS: only BreaKing's own codes match")
 
 print("pluginfolders: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

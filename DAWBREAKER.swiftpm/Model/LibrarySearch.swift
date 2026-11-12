@@ -399,9 +399,16 @@ final class LibraryIndex: ObservableObject {
                 for plugin in company.plugins {
                     let danger = PluginRegistry.isDangerAudio(plugin.component)
                     if danger && stockNames.contains(plugin.component.name.lowercased()) { continue }   // built in already
+                    var keywords = [company.name, plugin.component.manufacturerName, "auv3", "audio unit", kind.rawValue]
+                    var subtitle = "AUv3 · " + company.name
+                    // A Danger Audio app (BreaKing) reads like the stock plug-ins: its category folder.
+                    if let app = DangerAudioApp.of(fourCharCodes: plugin.id) {
+                        let entry = StockEntry.app(plugin.component, app)
+                        subtitle = "Stock · " + entry.folderTitle + " · " + entry.subtitle
+                        keywords += entry.searchTags + [entry.folderKey, "danger audio", "stock"]
+                    }
                     items.append(LibraryItem(id: "au.\(kind.rawValue).\(plugin.id)", group: LibraryIndex.group(for: kind), title: plugin.component.name,
-                                             subtitle: "AUv3 · " + company.name, icon: icon(for: kind),
-                                             keywords: [company.name, plugin.component.manufacturerName, "auv3", "audio unit", kind.rawValue],
+                                             subtitle: subtitle, icon: icon(for: kind), keywords: keywords,
                                              action: .plugin(.auv3(plugin.component), kind)))
                 }
             }

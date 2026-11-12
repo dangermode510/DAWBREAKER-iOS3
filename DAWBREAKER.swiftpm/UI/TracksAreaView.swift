@@ -485,10 +485,10 @@ struct TracksAreaView: View {
             }
             // Danger Audio instruments by category (Synthesizer, Sampler, Drums …), then AUv3s by company.
             Section("Danger Audio instruments") {
-                ForEach(StockCatalog.folders(.instrument), id: \.key) { folder in
+                ForEach(StockCatalog.folders(.instrument, registry: session.plugins), id: \.key) { folder in
                     Menu {
-                        ForEach(folder.items, id: \.typeID) { d in
-                            Button { session.addInstrumentTrack(.internalModule(typeID: d.typeID)) } label: { Text(d.displayName); Text(d.subtitle) }
+                        ForEach(folder.items, id: \.id) { d in
+                            Button { session.addInstrumentTrack(d.source) } label: { Text(d.displayName); Text(d.subtitle) }
                         }
                     } label: { Label(folder.title, systemImage: "folder") }
                 }

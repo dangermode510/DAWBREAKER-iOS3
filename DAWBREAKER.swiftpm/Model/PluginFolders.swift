@@ -13,7 +13,8 @@ import Foundation
 //              effects, in the fixed order of the enums below
 //   name       A to Z inside a category
 //
-// Third-party AUv3s follow, grouped by manufacturer (PluginRegistry).
+// Danger Audio apps still hosted as AUv3s (DangerAudioApp) sit in their category folder like
+// the built-in plug-ins. Third-party AUv3s follow, grouped by manufacturer (PluginRegistry).
 
 /// Instrument folders, in browser order. Every stock instrument names one.
 enum InstrumentCategory: String, CaseIterable, Codable {
@@ -26,6 +27,28 @@ enum InstrumentCategory: String, CaseIterable, Codable {
 
     /// The folder's name in menus ("Synthesizer").
     var title: String { PluginFolders.title(rawValue) }
+}
+
+/// A Danger Audio app still hosted as an AUv3 (not compiled into the DAW): the category folder
+/// and words every plug-in list shows for it, known by its component codes.
+struct DangerAudioApp {
+    /// "subtype/manufacturer" four-char codes ("brbs/Tdgr").
+    let codes: String
+    let instrumentCategory: InstrumentCategory
+    let subtitle: String
+    let searchTags: [String]
+
+    static let all: [DangerAudioApp] = [
+        // BreaKing (the BreakBoss app's AUv3).
+        DangerAudioApp(codes: "brbs/Tdgr", instrumentCategory: .drums, subtitle: "Drum machine · installed as AUv3",
+                       searchTags: ["drums", "drum machine", "beat", "sampler", "pads", "sequencer"]),
+    ]
+
+    /// The app whose AUv3 has these "type/subtype/manufacturer" codes ("aumu/brbs/Tdgr").
+    /// Also matches a Library id that ends in them ("au.Instrument.aumu/brbs/Tdgr").
+    static func of(fourCharCodes: String) -> DangerAudioApp? {
+        all.first { fourCharCodes.hasSuffix("/" + $0.codes) }
+    }
 }
 
 /// One folder of a plug-in list.
@@ -67,9 +90,10 @@ enum PluginFolders {
         }.joined(separator: " ")
     }
 
-    /// Library ids of Danger Audio plug-ins (built-in stock, 500-series modules, MIDI FX):
-    /// search lists them before the AUv3s.
+    /// Library ids of Danger Audio plug-ins (built-in stock, 500-series modules, MIDI FX, the
+    /// Danger Audio apps' AUv3s): search lists them before the other AUv3s.
     static func isDangerAudioItemID(_ id: String) -> Bool {
         id.hasPrefix("stock.") || id.hasPrefix("module.") || id.hasPrefix("midi.")
+            || (id.hasPrefix("au.") && DangerAudioApp.of(fourCharCodes: id) != nil)
     }
 }

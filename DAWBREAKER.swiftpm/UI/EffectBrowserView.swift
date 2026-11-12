@@ -123,17 +123,21 @@ struct PluginListView: View {
     // INTERNAL: Danger Audio by type, then category folder (Model/PluginFolders.swift).
     @ViewBuilder private var internalSection: some View {
         let isAudio = kind == .audioEffect
-        // Built in: every stock plug-in of this kind that matches, by category.
-        let builtIn = StockCatalog.stock(of: kind).filter { d in
+        // Built in, and the Danger Audio apps with a category (BreaKing): every one of this kind
+        // that matches, by category.
+        let builtIn = StockCatalog.entries(kind, registry: registry).filter { d in
             inCategory(d) && (matches(d.displayName) || matches(d.subtitle) || d.searchTags.contains { matches($0) })
         }
-        // Danger Audio's own apps that are still hosted as AUv3s (not compiled in yet).
+        // Danger Audio's other apps still hosted as AUv3s (not compiled in, no category yet).
         let builtInNames = Set(StockCatalog.all.map { $0.displayName.lowercased() })
-        let stockAU = registry.stock(for: kind).filter { matches($0.component.name) && !builtInNames.contains($0.component.name.lowercased()) }
+        let stockAU = registry.stock(for: kind).filter {
+            matches($0.component.name) && !builtInNames.contains($0.component.name.lowercased())
+                && DangerAudioApp.of(fourCharCodes: $0.component.fourCharCodes) == nil
+        }
         // Audio FX: regular stock plug-ins (no 500-series face) for the track's Audio FX, then
         // the 500-series modules and panels (Console E, Red Clip) as the Efx Rack's own group.
         // The Efx Rack's browser shows only the 500-series group.
-        let regular = isAudio ? builtIn.filter { !Rack.isSeries500(.internalModule(typeID: $0.typeID)) } : builtIn
+        let regular = isAudio ? builtIn.filter { !Rack.isSeries500($0.source) } : builtIn
         let regularFolders = PluginFolders.group(regular, order: StockCatalog.folderOrder(kind), folder: \.folderKey, name: \.displayName)
         let series500: [Series500Entry] = isAudio
             ? Series500Entry.all.filter { e in
@@ -148,8 +152,8 @@ struct PluginListView: View {
             sectionHeader(isAudio ? "STOCK AUDIO FX — DANGER AUDIO" : "STOCK INSTRUMENTS — DANGER AUDIO", color: Hardware.amberInk)
             ForEach(regularFolders, id: \.key) { folder in
                 folderHeader(folder.title, count: folder.items.count)
-                ForEach(folder.items, id: \.typeID) { d in
-                    pluginRow(.internalModule(typeID: d.typeID), name: d.displayName, subtitle: d.subtitle,
+                ForEach(folder.items, id: \.id) { d in
+                    pluginRow(d.source, name: d.displayName, subtitle: d.subtitle,
                               tag: isAudio ? "STOCK · AUDIO FX" : "STOCK · INSTRUMENT")
                 }
             }
@@ -183,7 +187,7 @@ struct PluginListView: View {
     }
 
     /// The category chip picked (ALL = none) lets this stock plug-in through.
-    private func inCategory(_ d: StockDescriptor) -> Bool {
+    private func inCategory(_ d: StockEntry) -> Bool {
         switch kind {
         case .audioEffect: return audioCategory == nil || d.category == audioCategory
         case .instrument: return instrumentCategory == nil || d.instrumentCategory == instrumentCategory
@@ -475,9 +479,9 @@ struct BrowserPanel: View {
                             DropDown(open: internalOpen) {
                                 VStack(spacing: 8) {
                                     // Stock instruments by category folder (Model/PluginFolders.swift).
-                                    ForEach(StockCatalog.folders(.instrument), id: \.key) { folder in
+                                    ForEach(StockCatalog.folders(.instrument, registry: registry), id: \.key) { folder in
                                         altFolderCaption(folder.title, count: folder.items.count)
-                                        ForEach(folder.items, id: \.typeID) { d in altInstrumentCard(d) }
+                                        ForEach(folder.items, id: \.id) { d in altInstrumentCard(d) }
                                     }
                                 }
                                 .padding(.top, 8)
@@ -587,7 +591,7 @@ struct BrowserPanel: View {
     }
 
     /// The card's picture for a category.
-    private func altInstrumentIcon(_ d: StockDescriptor) -> String {
+    private func altInstrumentIcon(_ d: StockEntry) -> String {
         switch d.instrumentCategory ?? .synthesizer {
         case .synthesizer: return "dial.medium"
         case .sampler: return "waveform"
@@ -599,7 +603,7 @@ struct BrowserPanel: View {
     }
 
     /// A stock instrument: icon, name, what it is, + (a new track with it). Drag it onto a header too.
-    private func altInstrumentCard(_ d: StockDescriptor) -> some View {
+    private func altInstrumentCard(_ d: StockEntry) -> some View {
         HStack(spacing: 12) {
             Image(systemName: altInstrumentIcon(d))
                 .font(.system(size: 20)).foregroundStyle(Hardware.textPrimary)
@@ -610,7 +614,7 @@ struct BrowserPanel: View {
                 Text(d.subtitle).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
             }
             Spacer(minLength: 4)
-            Button { session.addInstrumentTrack(.internalModule(typeID: d.typeID)) } label: {
+            Button { session.addInstrumentTrack(d.source) } label: {
                 Image(systemName: "plus").font(.system(size: 20, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 44, height: 44)
                     .neuRaised(Hardware.control, corner: AltShell.corner, depth: 2)

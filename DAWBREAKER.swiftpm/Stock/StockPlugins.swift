@@ -198,11 +198,89 @@ enum StockCatalog {
         kind == .instrument ? InstrumentCategory.allCases.map(\.rawValue) : EffectCategory.allCases.map(\.rawValue)
     }
 
-    /// Stock plug-ins of one kind by category folder, A to Z inside each
-    /// (Model/PluginFolders.swift). `include` narrows the list (Audio FX vs 500-series, search).
-    static func folders(_ kind: PluginKind, include: (StockDescriptor) -> Bool = { _ in true }) -> [PluginFolder<StockDescriptor>] {
-        PluginFolders.group(stock(of: kind).filter(include), order: folderOrder(kind), folder: \.folderKey, name: \.displayName)
+    /// Danger Audio plug-ins of one kind by category folder, A to Z inside each
+    /// (Model/PluginFolders.swift): the built-in ones, plus the Danger Audio apps installed as
+    /// AUv3s that `registry` found (none without one). `include` narrows the list (Audio FX vs
+    /// 500-series, search).
+    static func folders(_ kind: PluginKind, registry: PluginRegistry? = nil,
+                        include: (StockEntry) -> Bool = { _ in true }) -> [PluginFolder<StockEntry>] {
+        PluginFolders.group(entries(kind, registry: registry).filter(include), order: folderOrder(kind), folder: \.folderKey, name: \.displayName)
     }
+
+    /// The built-in plug-ins of one kind, then the Danger Audio apps' AUv3s `registry` found.
+    static func entries(_ kind: PluginKind, registry: PluginRegistry? = nil) -> [StockEntry] {
+        stock(of: kind).map(StockEntry.builtIn) + (registry?.stock(for: kind) ?? []).compactMap { p in
+            DangerAudioApp.of(fourCharCodes: p.component.fourCharCodes).map { StockEntry.app(p.component, $0) }
+        }
+    }
+}
+
+/// One Danger Audio plug-in as the pickers list it: built in, or a Danger Audio app still hosted
+/// as an AUv3 (DangerAudioApp). Both carry a category folder, so lists treat them alike.
+enum StockEntry {
+    case builtIn(StockDescriptor)
+    case app(AUv3Component, DangerAudioApp)
+
+    var source: PluginSource {
+        switch self {
+        case .builtIn(let d): return .internalModule(typeID: d.typeID)
+        case .app(let c, _): return .auv3(c)
+        }
+    }
+
+    /// The built-in plug-in's descriptor (nil for an app's AUv3).
+    var descriptor: StockDescriptor? {
+        if case .builtIn(let d) = self { return d }
+        return nil
+    }
+
+    var id: String {
+        switch self {
+        case .builtIn(let d): return d.typeID
+        case .app(let c, _): return c.fourCharCodes
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .builtIn(let d): return d.displayName
+        case .app(let c, _): return c.name
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .builtIn(let d): return d.subtitle
+        case .app(_, let a): return a.subtitle
+        }
+    }
+
+    var searchTags: [String] {
+        switch self {
+        case .builtIn(let d): return d.searchTags
+        case .app(_, let a): return a.searchTags
+        }
+    }
+
+    /// Instruments only: the folder it is listed under.
+    var instrumentCategory: InstrumentCategory? {
+        switch self {
+        case .builtIn(let d): return d.instrumentCategory
+        case .app(_, let a): return a.instrumentCategory
+        }
+    }
+
+    /// Audio FX only: the built-in plug-in's rack category.
+    var category: EffectCategory? { descriptor?.category }
+
+    var folderKey: String {
+        switch self {
+        case .builtIn(let d): return d.folderKey
+        case .app(_, let a): return a.instrumentCategory.rawValue
+        }
+    }
+
+    var folderTitle: String { PluginFolders.title(folderKey) }
 }
 
 /// The Efx Rack's list: every 500-series module plus the stock panels with a 500-series face
