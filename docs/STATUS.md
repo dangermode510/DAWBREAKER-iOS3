@@ -19,6 +19,16 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - **Regression and CPU.** 67 of the 68 tools/*/check.sh scripts pass, and so does tools/drumkits/check.py. tools/cpu/check.sh fails only on the 500-series amps over budget from before (BRITISH TUBE LEAD, MODERN TUBE LEAD). MS26 takes 0.53 % (INIT) of one core for an 8-note chord, the perf bench reads 100 tracks' regions at 0.14 %, and the multicore bench gives 2.4x on 4 cores. This change touches no audio code. The SwiftUI parts compile only in the iPad build.
 - **To look at on the next build.** Two-finger trackpad scrolls in the Tracks area and the piano roll, starting slowly and starting fast, in both directions; the piano roll with the velocity lane open; a pinch around the pointer in the piano roll, audio editor and Quick Sampler.
 
+## Ghost notes: tick several tracks without the menu closing (2026-11-12)
+
+- **The track list is a drop-down of checkboxes.** Two-finger tap or right-click the Ghost key in the piano roll header. Under Show All and Show None, the Tracks row shows how many tracks are ticked (for example "3 of 5 tracks shown") and folds the list open or closed. Each MIDI track has a checkbox, its colour swatch and its name, and the edited track is marked "This Track".
+- **The menu stays open.** Ticking or unticking a track, Ghost Notes on or off, Show All and Show None all leave the menu open, so several tracks can be changed in one go. **Done** at the bottom closes it. Tapping outside the menu or pressing Esc still closes it as well.
+- **Long lists scroll inside the drop-down.** With more than six MIDI tracks the list scrolls in its own box, six and a half rows tall, with two-finger or trackpad scrolling, so Done stays on screen. The piano roll behind does not move.
+- **Same look as every other menu.** The panel, row height and palette accent are unchanged. The checkbox row and Done row are shared pieces (UI/DAWMenu.swift) that other menus can use.
+- **Checks.** R GHOST TRACKS gains three lines: up to six tracks list in full, a longer list scrolls in a 286 pt box, and the drop-down title counts the ticked tracks.
+- **Regression and CPU.** 66 of the 67 tools/*/check.sh scripts pass, including tools/ghostnotes/check.sh (22 lines; the ghost list for a 100-track song costs 0.63 % of one core at 60 redraws a second), tools/contextmenu/check.sh and tools/typenames/check.sh. tools/cpu/check.sh fails only on MODERN TUBE LEAD, a 500-series amp over budget from before. MS26 takes 0.49 % (INIT) of one core for an 8-note chord. The menu draws only while open and adds no audio work.
+- **Not checked yet.** The menu itself is SwiftUI and cannot be drawn on Linux, so how it looks and that it stays open need checking on the iPad.
+
 ## Red colour palette (2026-11-12)
 
 - **Settings › Appearance › Color Palette › Red.** A fourth palette beside Studio Black, Graphite and Midnight Blue: a near-black oxblood workspace, warm dark red panels, strips and keys, and a bright red accent for selection, focus and lit keys.

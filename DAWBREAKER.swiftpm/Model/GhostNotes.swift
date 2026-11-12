@@ -7,9 +7,10 @@ import Foundation
 // the edited track's other regions and every other MIDI track. Each track's ghosts draw in that
 // track's own colour so they can be told apart.
 //
-// Which tracks show is picked per track: hold or right-click the Ghost key in the piano roll
-// header (every theme) for a menu with one switch per MIDI track plus Show All / Show None. A
-// tap on the key still turns ghost notes on and off as a whole.
+// Which tracks show is picked per track: two-finger tap or right-click the Ghost key in the piano
+// roll header (every theme) for a menu with a Tracks drop-down, one checkbox per MIDI track, plus
+// Show All / Show None. The menu stays open while boxes are ticked and unticked; Done closes it.
+// A tap on the key still turns ghost notes on and off as a whole.
 //
 // The pick is saved with the project (`Project.ghostHiddenTrackIDs`). It stores the tracks that
 // are HIDDEN, so a track added later shows its ghosts until it is switched off, and older
@@ -51,6 +52,24 @@ enum GhostNotes {
             }
         }
         return out
+    }
+}
+
+/// The Ghost menu's track list (Editors/GhostTracksMenu.swift): rows are 44 pt; up to
+/// `visibleRows` tracks show in full, a longer list scrolls inside a box six and a half rows tall
+/// (the half row shows there is more) so Done below it always stays in reach.
+enum GhostPicker {
+    static let rowHeight: Double = 44
+    static let visibleRows = 6
+
+    /// Height of the scrolling box for `count` tracks, or nil when the whole list fits.
+    static func scrollHeight(tracks count: Int) -> Double? {
+        count > visibleRows ? (Double(visibleRows) + 0.5) * rowHeight : nil
+    }
+
+    /// The drop-down's title line, e.g. "3 of 5 tracks shown".
+    static func summary(shown: Int, of total: Int) -> String {
+        "\(shown) of \(total) \(total == 1 ? "track" : "tracks") shown"
     }
 }
 

@@ -397,7 +397,7 @@ struct PianoRollView: View {
             }
             altToggle("Ghost", icon: "square.on.square.dashed", on: session.ghostNotesOn) { session.ghostNotesOn.toggle() }
                 .accessibilityLabel("Ghost notes")
-                .accessibilityHint("Hold or right-click to pick which tracks show")
+                .accessibilityHint("Two-finger tap or right-click to tick which tracks show")
                 .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
             altIcon("arrow.right.to.line", on: session.followRoll, name: "Follow playhead") { session.followRoll.toggle() }
             // New-note velocity (the Classic header's VEL slider).
@@ -514,9 +514,9 @@ struct PianoRollView: View {
                     session.selectedRegionID = region.id; session.fitToScale(regionID: region.id, trackID: trackID)
                 }
             }
-            // Hold or right-click GHOST: pick which tracks' notes show (Editors/GhostTracksMenu.swift).
+            // Two-finger tap or right-click GHOST: tick which tracks' notes show (Editors/GhostTracksMenu.swift).
             toggle("GHOST", on: session.ghostNotesOn, tint: Hardware.capBlue) { session.ghostNotesOn.toggle() }
-                .accessibilityHint("Hold or right-click to pick which tracks show")
+                .accessibilityHint("Two-finger tap or right-click to tick which tracks show")
                 .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
             toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
             toggle("VELOCITY", on: session.velocityLaneOpen, tint: VelocityLane.red) { session.velocityLaneOpen.toggle() }

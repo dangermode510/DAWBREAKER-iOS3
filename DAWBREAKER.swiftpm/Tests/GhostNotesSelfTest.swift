@@ -80,5 +80,11 @@ enum GhostNotesSelfTest {
         } else {
             check(false, "R GHOST TRACKS: an older project loads")
         }
+        check(GhostPicker.scrollHeight(tracks: 6) == nil && GhostPicker.scrollHeight(tracks: 0) == nil,
+              "R GHOST TRACKS: up to six tracks list in full, no scrolling box")
+        check(GhostPicker.scrollHeight(tracks: 7) == 286 && GhostPicker.scrollHeight(tracks: 100) == 286,
+              "R GHOST TRACKS: a longer list scrolls in a box six and a half rows tall, so Done stays in reach")
+        check(GhostPicker.summary(shown: 2, of: 3) == "2 of 3 tracks shown" && GhostPicker.summary(shown: 1, of: 1) == "1 of 1 track shown",
+              "R GHOST TRACKS: the drop-down title counts the ticked tracks")
     }
 }

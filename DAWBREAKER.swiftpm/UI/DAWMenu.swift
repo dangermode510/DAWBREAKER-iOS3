@@ -485,6 +485,62 @@ struct MenuCheckedRowLabel<Title: View>: View {
     }
 }
 
+// MARK: - Multi-pick menus (2026-11-12)
+//
+// A menu where several items are ticked in one go (the piano roll's Ghost track list): its rows
+// carry `.dawMenuStaysOpen()` so a tap ticks or unticks without closing, each item is a checkbox
+// (DAWMenuCheckboxToggleStyle), and a Done row (DAWMenuDoneRow) closes it. Tap outside and Esc
+// still close it too.
+
+extension View {
+    /// Rows inside stay open when tapped, so several items can be ticked before Done.
+    func dawMenuStaysOpen() -> some View { environment(\.dawMenuKeepsOpen, true) }
+}
+
+/// A toggle drawn as a checkbox row: a filled accent box with a tick when on, an empty box when off.
+struct DAWMenuCheckboxToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            DAWMenuCheckboxLabel(checked: configuration.isOn) { configuration.label }
+        }
+        .accessibilityValue(configuration.isOn ? "Checked" : "Unchecked")
+    }
+}
+
+struct DAWMenuCheckboxLabel<Title: View>: View {
+    let checked: Bool
+    @ViewBuilder let title: () -> Title
+    @PaletteWatch() private var palette: ColorPalette
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: checked ? "checkmark.square.fill" : "square")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(checked ? palette.accent : palette.textSecondary)
+                .frame(width: 20)
+            title()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityAddTraits(checked ? .isSelected : [])
+    }
+}
+
+/// Done: the row that closes a multi-pick menu, centred in the accent.
+struct DAWMenuDoneRow: View {
+    @PaletteWatch() private var palette: ColorPalette
+
+    var body: some View {
+        Button {} label: {
+            Text("Done")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(palette.accent)
+                .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .environment(\.dawMenuKeepsOpen, false)
+        .accessibilityHint("Closes the menu")
+    }
+}
+
 // MARK: - The panel
 
 struct DAWMenuPanel: View {
