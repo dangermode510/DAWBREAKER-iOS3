@@ -273,7 +273,7 @@ struct RollGestures: UIViewRepresentable {
                 return
             }
             lastScroll = t
-            let d = scrollLock.step(translation: t, command: mods.contains(.command))
+            let d = scrollLock.step(translation: t, velocity: g.velocity(in: v), command: mods.contains(.command))
             if d != .zero { parent.onPan(d.x, d.y); momentum.moved(d) }
         }
 

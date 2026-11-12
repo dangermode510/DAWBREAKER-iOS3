@@ -51,10 +51,21 @@ enum Trackpad {
     }
 }
 
+/// Where the trackpad pointer is over a view (a trackpad pinch's anchor). A plain reference kept
+/// in @State: setting it never redraws the view, so moving the pointer costs nothing (as view
+/// state, every pointer move redrew the whole editor).
+final class PointerSpot {
+    var at: CGPoint? = nil
+    /// An onContinuousHover phase: the point while the pointer is over the view, else nil.
+    func follow(_ phase: HoverPhase) { if case .active(let p) = phase { at = p } else { at = nil } }
+}
+
 /// One trackpad / mouse-wheel scroll, locked to the axis it starts along, with ⌘ swapping the
-/// axes. Feed it the scroll's running translation; it gives back each step's movement.
+/// axes. Feed it the scroll's running translation and speed; it gives back each step's movement.
+/// A trackpad's first steps are tiny, so the first step's speed decides the axis at once (the
+/// same rule as the mixer's ScrollAxisLock): the content moves with the very first event.
 struct TrackpadScrollLock {
-    /// Travel (pt) before the axis is decided.
+    /// Travel (pt) that decides the axis when the speed has not.
     static let decideAfter: CGFloat = 4
     private var last: CGPoint = .zero
     private var axis: TwoFingerIntent.Axis? = nil
@@ -62,10 +73,15 @@ struct TrackpadScrollLock {
     mutating func begin() { last = .zero; axis = nil }
 
     /// The content movement for this step (already filtered to one axis and swapped with ⌘).
-    mutating func step(translation t: CGPoint, command: Bool) -> CGPoint {
+    mutating func step(translation t: CGPoint, velocity v: CGPoint = .zero, command: Bool) -> CGPoint {
         if axis == nil {
-            guard hypot(t.x, t.y) >= Self.decideAfter else { return .zero }
-            axis = TwoFingerIntent.axis(for: t)
+            if hypot(t.x, t.y) >= Self.decideAfter {
+                axis = TwoFingerIntent.axis(for: t)
+            } else if t != .zero, hypot(v.x, v.y) >= ScrollAxisLock.decideSpeed {
+                axis = TwoFingerIntent.axis(for: v)
+            } else {
+                return .zero
+            }
         }
         guard let axis else { return .zero }
         let d = TwoFingerIntent.filtered(CGPoint(x: t.x - last.x, y: t.y - last.y), axis)

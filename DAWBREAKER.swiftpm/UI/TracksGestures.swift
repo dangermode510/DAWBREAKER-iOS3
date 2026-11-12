@@ -217,7 +217,7 @@ struct TracksGestures: UIViewRepresentable {
                     if axes.vertical { parent.pinch(f, false, x) }
                 } else {
                     lastScroll = p
-                    let d = scrollLock.step(translation: p, command: mods.contains(.command))
+                    let d = scrollLock.step(translation: p, velocity: g.velocity(in: area), command: mods.contains(.command))
                     if d != .zero { scroll(d) }
                 }
             default:

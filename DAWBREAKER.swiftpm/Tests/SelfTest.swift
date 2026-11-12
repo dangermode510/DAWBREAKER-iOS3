@@ -2858,6 +2858,11 @@ enum SelfTest {
             _ = lock.step(translation: CGPoint(x: 0, y: 10), command: true)
             let swapped = lock.step(translation: CGPoint(x: 0, y: 25), command: true)
             check(swapped == CGPoint(x: 15, y: 0), "R TRACKPAD: ⌘ + an up / down swipe must scroll sideways")
+            lock.begin()
+            let quick = lock.step(translation: CGPoint(x: 0.5, y: 1.5), velocity: CGPoint(x: 30, y: 400), command: false)
+            let still = lock.step(translation: CGPoint(x: 2, y: 3), velocity: CGPoint(x: 0, y: 5), command: false)
+            check(quick == CGPoint(x: 0, y: 1.5) && still == CGPoint(x: 0, y: 1.5),
+                  "R TRACKPAD: a trackpad scroll's first step must move the content at once (its speed decides the axis)")
             let plain = Trackpad.pinchAxes(shift: false), shifted = Trackpad.pinchAxes(shift: true)
             check(plain.horizontal && !plain.vertical && shifted.horizontal && shifted.vertical,
                   "R TRACKPAD: pinch must zoom time only; Shift + pinch time and height")

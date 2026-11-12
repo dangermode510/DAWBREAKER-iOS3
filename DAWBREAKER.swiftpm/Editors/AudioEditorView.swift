@@ -43,7 +43,7 @@ struct AudioEditorView: View {
     @State private var laneWidth: CGFloat = 800
     /// Trackpad pinch: the last scale, the pointer (the zoom's anchor) and who owns the pinch.
     @State private var trackpadScale: CGFloat? = nil
-    @State private var pointer: CGPoint? = nil
+    @State private var pointer = PointerSpot()
     @State private var pinchOwner = PinchOwner()
 
     static let rulerHeight: CGFloat = 28
@@ -399,15 +399,13 @@ struct AudioEditorView: View {
                         let last = trackpadScale ?? 1
                         trackpadScale = value
                         guard !model.twoFingers, pinchOwner.claim(.swiftUI) else { return }
-                        let anchor = pointer ?? CGPoint(x: Self.scaleWidth + w / 2, y: geo.size.height / 2)
+                        let anchor = pointer.at ?? CGPoint(x: Self.scaleWidth + w / 2, y: geo.size.height / 2)
                         let step = Double(value / max(last, 0.0001))
                         zoom(step, horizontal: true, at: anchor, laneWidth: w)
                         if Trackpad.pinchAxes(shift: session.shiftHeld).vertical { zoom(step, horizontal: false, at: anchor, laneWidth: w) }
                     }
                     .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
-            .onContinuousHover { phase in
-                if case .active(let p) = phase { pointer = p } else { pointer = nil }
-            }
+            .onContinuousHover { pointer.follow($0) }
             // Where the pointer is (global): it takes the tool's shape here, and ⌥ opens the pie on it.
             .onContinuousHover(coordinateSpace: .global) { phase in
                 if case .active(let p) = phase { session.pointerWindow = .audioEditor; session.pointerPoint = p }

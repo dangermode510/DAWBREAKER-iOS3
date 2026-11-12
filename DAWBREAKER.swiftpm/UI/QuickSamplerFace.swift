@@ -349,7 +349,7 @@ private struct QSWaveform: View {
     @State private var dragActive = false
     /// Trackpad pinch: the last scale, the pointer (the zoom's anchor), who owns the pinch.
     @State private var trackpadScale: CGFloat? = nil
-    @State private var pointer: CGPoint? = nil
+    @State private var pointer = PointerSpot()
     @State private var pinchOwner = PinchOwner()
 
     enum Handle: Equatable { case start, end, fadeIn, fadeOut, loopStart, loopEnd, slice(Int) }
@@ -410,14 +410,12 @@ private struct QSWaveform: View {
                         let last = trackpadScale ?? 1
                         trackpadScale = value
                         guard !touchPinched, pinchOwner.claim(.swiftUI) else { return }
-                        let anchor = pointer ?? CGPoint(x: size.width / 2, y: size.height / 2)
+                        let anchor = pointer.at ?? CGPoint(x: size.width / 2, y: size.height / 2)
                         let step = Double(value / max(last, 0.0001))
                         zoom(step, horizontal: true, at: anchor, width: size.width)
                     }
                     .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
-            .onContinuousHover { phase in
-                if case .active(let p) = phase { pointer = p } else { pointer = nil }
-            }
+            .onContinuousHover { pointer.follow($0) }
             .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { e in addSlice(at: e.location.x, width: size.width) })
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).sequenced(before: DragGesture(minimumDistance: 0))
                 .onEnded { value in
