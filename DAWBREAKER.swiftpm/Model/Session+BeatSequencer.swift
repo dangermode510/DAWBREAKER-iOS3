@@ -96,8 +96,7 @@ extension Session {
 
     /// Quick Sampler, one shot, on this file (in the lane's own slot when it already has Quick Sampler).
     private func seqLaneSlot(file: String, sound: String, reusing old: InstrumentSlot?) -> InstrumentSlot {
-        var patch = QuickSamplerHost.patch(fileName: file, sampleName: sound)
-        patch.mode = .oneShot            // a hit plays to its end, whatever the note's length
+        let patch = QuickSamplerHost.patch(fileName: file, sampleName: sound)   // a One Shot, un-edited
         var slot = old.flatMap { o -> InstrumentSlot? in
             if case .internalModule(let id) = o.source, id == QuickSamplerStock.typeID { return o }
             return nil

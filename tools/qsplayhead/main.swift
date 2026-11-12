@@ -88,5 +88,22 @@ do {
     check(best < 2, String(format: "CPU: Quick Sampler 8-note chord %.3f %% of one core (limit 2 %%)", best))
 }
 
+// A new sound: an un-edited One Shot on C3 whatever the sampler was set to (Slice stays Slice).
+do {
+    var p = QSPatch()
+    p.mode = .classic; p.start = 0.3; p.end = 0.6; p.fadeIn = 0.2; p.fadeOut = 0.1; p.reverse = true; p.followTempo = true
+    p.loop = .forward; p.loopStart = 0.4; p.loopCrossfade = 0.2; p.rootKey = 60
+    p.takeSample(fileName: "hit.wav", name: "Hit")
+    check(p.mode == .oneShot && p.start == 0 && p.end == 1 && p.fadeIn == 0 && p.fadeOut == 0 && !p.reverse && !p.followTempo
+          && p.loop == .off && p.loopStart == 0 && p.loopEnd == 1 && p.loopCrossfade == 0 && p.rootKey == NoteName.sampleRoot,
+          "R QS ONE SHOT: a sound loaded into a Quick Sampler lands as an un-edited One Shot on C3")
+    var s = QSPatch(); s.mode = .slice
+    s.takeSample(fileName: "loop.wav", name: "Loop")
+    check(s.mode == .slice, "R QS ONE SHOT: a sound loaded in Slice mode stays in Slice mode")
+    var r = QSPatch(); r.mode = .recorder
+    r.takeSample(fileName: "take.wav", name: "Recording 1")
+    check(r.mode == .oneShot, "R QS ONE SHOT: a recording lands as a One Shot")
+}
+
 print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

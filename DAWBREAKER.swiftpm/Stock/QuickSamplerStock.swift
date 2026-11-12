@@ -42,7 +42,7 @@ enum QuickSamplerHost {
         return name
     }
 
-    /// A patch for a sample just copied in: mapped from C3, everything else at its default.
+    /// A patch for a sample just copied in: a One Shot mapped from C3, everything else at its default.
     static func patch(fileName: String, sampleName: String) -> QSPatch {
         var p = QSPatch()
         p.takeSample(fileName: fileName, name: sampleName)
@@ -254,7 +254,6 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     func setSample(fileName: String, name: String) {
         var p = patch
         p.takeSample(fileName: fileName, name: name)
-        if p.mode == .recorder { p.mode = .classic }
         let old = patch
         patch = p
         loadSample()
@@ -563,12 +562,16 @@ enum QuickSamplerStock {
 }
 
 extension QSPatch {
-    /// A new sound in the sampler: the whole file, no slices or fades, mapped from C3
-    /// (NoteName.sampleRoot) so it pitches 3 octaves up and down. The other settings stay.
+    /// A new sound in the sampler, un-edited: the whole file played forward as a One Shot (every
+    /// note plays it through to its end), no trim, fades, loop, reverse or tempo stretch, mapped
+    /// from C3 (NoteName.sampleRoot) so it pitches 3 octaves up and down. Slice mode stays Slice
+    /// (the new sound is sliced again); the tone settings (filter, envelopes, modulation) stay.
     mutating func takeSample(fileName: String, name: String) {
         sampleFile = fileName
         sampleName = name
-        start = 0; end = 1; loopStart = 0; loopEnd = 1; fadeIn = 0; fadeOut = 0
+        if mode != .slice { mode = .oneShot }
+        start = 0; end = 1; fadeIn = 0; fadeOut = 0; reverse = false; followTempo = false
+        loop = .off; loopStart = 0; loopEnd = 1; loopCrossfade = 0
         slices = []
         rootKey = NoteName.sampleRoot; rootCents = 0; sliceStartKey = NoteName.sampleRoot
         originalTempo = QuickSamplerHost.tempo(fromName: name) ?? 0

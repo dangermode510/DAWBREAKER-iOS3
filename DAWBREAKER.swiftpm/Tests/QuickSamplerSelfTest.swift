@@ -119,6 +119,19 @@ extension SelfTest {
         o = qsRender(p, buffer: sine, notes: [(0, root), (6000, -root)], frames: 24_000)
         check(qsRMS(o[18_000..<24_000]) < 0.001, "R QUICK SAMPLER: Classic must stop after note-off and the release")
 
+        var edited = QSPatch()
+        edited.mode = .recorder; edited.start = 0.3; edited.end = 0.6; edited.fadeIn = 0.2; edited.fadeOut = 0.1
+        edited.reverse = true; edited.followTempo = true; edited.loop = .forward; edited.loopStart = 0.4; edited.loopCrossfade = 0.2
+        edited.rootKey = 60; edited.slices = [0, 0.5]
+        edited.takeSample(fileName: "hit.wav", name: "Hit")
+        check(edited.mode == .oneShot && edited.start == 0 && edited.end == 1 && edited.fadeIn == 0 && edited.fadeOut == 0
+              && !edited.reverse && !edited.followTempo && edited.loop == .off && edited.loopStart == 0 && edited.loopEnd == 1
+              && edited.loopCrossfade == 0 && edited.rootKey == root && edited.slices.isEmpty,
+              "R QS ONE SHOT: a sound loaded into a Quick Sampler must land as an un-edited One Shot on C3")
+        var sliced = QSPatch(); sliced.mode = .slice
+        sliced.takeSample(fileName: "loop.wav", name: "Loop")
+        check(sliced.mode == .slice, "R QS ONE SHOT: a sound loaded in Slice mode stays in Slice mode")
+
         p.mode = .oneShot
         o = qsRender(p, buffer: sine, notes: [(0, root), (500, -root)], frames: 24_000)
         check(qsRMS(o[10_000..<20_000]) > 0.2, "R QUICK SAMPLER: One Shot must play through a short note")
@@ -194,6 +207,8 @@ extension SelfTest {
         check(saved?.rootKey == NoteName.sampleRoot && saved?.sampleName == "Fat Kick" && saved.flatMap { $0.sampleFile }.map {
             FileManager.default.fileExists(atPath: QuickSamplerHost.audioFolder.appendingPathComponent($0).path) } == true,
               "R DROP: the new Quick Sampler must hold a copy of the sound, mapped from C3")
+        check(saved?.mode == .oneShot && saved?.start == 0 && saved?.end == 1 && saved?.loop == .off && saved?.reverse == false,
+              "R QS ONE SHOT: a new Quick Sampler must play its sound as an un-edited One Shot")
         // Undo and automation on the new Quick Sampler.
         if let id, let inst = s.project.track(id)?.instrument {
             s.select(id)

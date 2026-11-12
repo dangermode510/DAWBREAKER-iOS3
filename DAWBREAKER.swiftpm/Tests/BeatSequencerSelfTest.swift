@@ -209,6 +209,8 @@ import Foundation
         check(s.replaceSequencerSound(DragPayload(kind: .sample, fileURL: hat), rowID: snareID)
               && s.project.track(snareID)?.name == "HAT 03" && s.project.track(snareID)?.instrument?.auState != oldState && notes(snareID).count == 1,
               "R SEQ DROP: a sound dropped on a lane must replace its sound and keep its steps")
+        check(QuickSamplerStock.patch(from: s.project.track(snareID)?.instrument?.auState).mode == .oneShot,
+              "R SEQ ONE SHOT: a lane's new sound must play as a One Shot")
         s.undo()
         check(s.project.track(snareID)?.name == "SNARE 02", "R SEQ DROP: replacing a lane's sound must be one undo step")
         // A lane from an older project (its sound on C1): a new sound goes on C3 and the steps move with it.

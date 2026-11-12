@@ -39,3 +39,4 @@ final class RealtimeLock {
     func unlock() { l.unlock() }
 }
 enum PanReadout { static func text(_ v: Double) -> String { String(v) } }
+enum QuickSamplerHost { static func tempo(fromName name: String) -> Double? { nil } }   // the file-name tempo reader (app only)
