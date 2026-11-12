@@ -34,12 +34,12 @@ extension Session {
             if let c = s.auv3Component { return PluginRegistry.isBreakBoss(c) }
             return false
         }
-        // MS26 is built in: a recent pick of the MS26 app's AUv3 means the built-in MS26.
+        // Danger Audio's built-in apps: a recent pick of one's AUv3 means the built-in plug-in.
         for (k, v) in store {
             guard let kind = PluginKind(rawValue: k) else { continue }
             var list: [PluginSource] = []
             for picked in v where !isBreakBoss(picked) {
-                let source = MS26Stock.builtIn(picked)
+                guard let source = BuiltInApps.builtIn(picked) else { continue }
                 if !list.contains(source) { list.append(source) }
             }
             out[kind] = list

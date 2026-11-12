@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Copy one of Danger Audio's apps into DAWBREAKER as a built-in plug-in.
+"""Copy one of Danger Audio's apps into DAWBREAKER as a built-in plug-in, the FIRST time only.
+
+After the first import DAWBREAKER owns Stock/<Name>/ and it is edited in place; this script
+refuses to overwrite a folder that already exists (pass --replace only to start over on purpose).
 
 Swift Playgrounds compiles the whole app as one module, so every top-level name the
 incoming app shares with what is already in DAWBREAKER.swiftpm is renamed with a prefix
@@ -39,10 +42,13 @@ def main():
     ap.add_argument('--module', default='DAWBREAKER.swiftpm')
     ap.add_argument('--exclude', nargs='*', default=[])
     ap.add_argument('--rename', nargs='*', default=[], help='extra Old=New renames')
+    ap.add_argument('--replace', action='store_true', help='wipe an existing Stock/<Name>/ (loses edits made in DAWBREAKER)')
     a = ap.parse_args()
 
     dest = os.path.join(a.module, 'Stock', a.name)
     if os.path.exists(dest):
+        if not a.replace:
+            sys.exit(f'{dest} exists: DAWBREAKER owns that code now. Edit it in place (--replace wipes those edits).')
         shutil.rmtree(dest)
     os.makedirs(dest)
 

@@ -1,0 +1,138 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Danger Audio's own apps, built in
+//
+// Each of these apps' code is compiled into DAWBREAKER (Stock/<Name>/, owned and edited here).
+// The app's own AUv3, if that app is also on the iPad, is never listed or loaded: a song,
+// channel patch, stack patch, chain, plug-in preset or recent pick that used it gets the
+// built-in plug-in instead, with the sound it had (AppStateConvert reads the app's state).
+// One table: a new app brought in adds a row here.
+
+struct BuiltInApp {
+    let name: String
+    /// "type/subtype/manufacturer" four-char codes ("aufx/rclp/Tdgr").
+    let codes: String
+    /// Names the app's AUv3 has gone by (lowercased, no spaces), for a song saved with codes
+    /// that changed. Only checked for a Danger Audio AUv3 of the same type.
+    let names: [String]
+    /// The built-in plug-in it becomes (nil: the 500 RACK app, whose modules move into the
+    /// Efx Rack's bays, BuiltInApps.builtIn(_ track:)).
+    let typeID: String?
+    /// The built-in's state from the app AUv3's saved `fullState` (nil = start at defaults).
+    let state: (Data?) -> Data?
+
+    static let ms26 = BuiltInApp(name: "MS26", codes: "aumu/ms26/Tdgr", names: ["ms26"], typeID: MS26Stock.descriptor.typeID,
+                                 state: MS26Stock.stateFromAUFullState)
+    static let redClip = BuiltInApp(name: "Red Clip", codes: "aufx/rclp/Tdgr", names: ["redclip"], typeID: RedClipStock.descriptor.typeID,
+                                    state: { AppStateConvert.redClip($0, names: Param.allCases.map { String(describing: $0) },
+                                                                      defaults: Param.allCases.map(\.defaultValue)) })
+    static let consoleE = BuiltInApp(name: "Console E", codes: "aufx/ConE/Tbdg", names: ["consolee"], typeID: ConsoleEStock.descriptor.typeID,
+                                     state: { data in
+                                         guard let saved = AppStateConvert.consoleE(data),
+                                               let values = StripParameter.upgraded(saved.values) else { return nil }
+                                         return try? JSONEncoder().encode(StripPreset(name: saved.name, values: values))
+                                     })
+    static let rack500 = BuiltInApp(name: "500 RACK", codes: "aufx/d5rk/Dngr", names: ["500rack"], typeID: nil, state: { _ in nil })
+
+    static let all: [BuiltInApp] = [ms26, redClip, consoleE, rack500]
+
+    func matches(_ c: AUv3Component) -> Bool {
+        if c.fourCharCodes == codes { return true }
+        guard PluginRegistry.isDangerAudio(c), AUv3Component.fourCC(c.type) == String(codes.prefix(4)) else { return false }
+        let subtype = codes.split(separator: "/")[1].lowercased()
+        if AUv3Component.fourCC(c.subType).lowercased() == subtype { return true }
+        return names.contains(c.name.lowercased().replacingOccurrences(of: " ", with: ""))
+    }
+}
+
+enum BuiltInApps {
+    /// The built-in app this AUv3 belongs to, if any.
+    static func owner(of c: AUv3Component) -> BuiltInApp? { BuiltInApp.all.first { $0.matches(c) } }
+
+    /// The app's own AUv3: never listed, never loaded.
+    static func isAppAUv3(_ c: AUv3Component) -> Bool { owner(of: c) != nil }
+
+    /// The built-in plug-in for a source that named an app's AUv3; anything else unchanged.
+    /// Nil only for the 500 RACK app, which has no single built-in (callers drop it).
+    static func builtIn(_ source: PluginSource) -> PluginSource? {
+        guard let c = source.auv3Component, let app = owner(of: c) else { return source }
+        return app.typeID.map { PluginSource.internalModule(typeID: $0) }
+    }
+
+    /// An instrument slot that held an app's AUv3: same slot id, volume and power, its sound.
+    static func builtIn(_ slot: InstrumentSlot) -> InstrumentSlot {
+        guard let c = slot.source.auv3Component, let app = owner(of: c), let typeID = app.typeID else { return slot }
+        var s = slot
+        s.source = .internalModule(typeID: typeID)
+        s.auState = app.state(slot.auState)
+        return s
+    }
+
+    /// An insert that held an app's AUv3: same slot id, Dry/Wet and IN, its sound.
+    static func builtIn(_ slot: RackSlot) -> RackSlot {
+        guard let c = slot.source.auv3Component, let app = owner(of: c), let typeID = app.typeID else { return slot }
+        var s = slot
+        s.source = .internalModule(typeID: typeID)
+        s.auState = app.state(slot.auState)
+        s.alternateParameters = nil
+        return s
+    }
+
+    /// Every slot of a track (also a channel patch's: `builtIn(_ rack:)`).
+    static func builtIn(_ track: inout Track) {
+        if let i = track.instrument { track.instrument = builtIn(i) }
+        builtIn(&track.rack)
+    }
+
+    /// An app's insert moves to the Efx Rack (Red Clip and Console E are 500-series panels
+    /// there), placed first in the bays: the Efx Rack plays right after the Audio FX, so it
+    /// keeps its place in the sound unless Audio FX followed it. A 500 RACK app's modules go
+    /// into the bays the same way, in its order. When the bays have no room (or a 500 RACK uses
+    /// bay faders or levels the Efx Rack doesn't have) the AUv3 stays.
+    static func builtIn(_ rack: inout Rack) {
+        for i in rack.quickRange {
+            guard let s = rack.slots[i], let c = s.source.auv3Component, let app = owner(of: c) else { continue }
+            let free = Rack.efxRange.filter { rack.slots[$0] == nil }.count
+            let moved: [RackSlot]
+            if app.typeID != nil {
+                guard free >= 1 else { continue }
+                moved = [builtIn(s)]
+            } else {
+                guard let modules = AppStateConvert.rack500(s.auState, freeBays: free, known: isKnownModule) else { continue }
+                moved = modules.map(rackSlot)
+            }
+            rack.slots[i] = nil
+            let bays = moved + Rack.efxRange.compactMap { rack.slots[$0] }
+            for b in Rack.efxRange { rack.slots[b] = b < bays.count ? bays[b] : nil }
+        }
+    }
+
+    /// A plug-in preset saved from an app's AUv3 becomes the built-in plug-in's preset (nil for
+    /// a 500 RACK app preset: there is no one plug-in to load it into).
+    static func builtIn(_ preset: PluginPreset) -> PluginPreset? {
+        guard let c = preset.source.auv3Component, let app = owner(of: c) else { return preset }
+        guard let typeID = app.typeID else { return nil }
+        var p = preset
+        p.source = .internalModule(typeID: typeID)
+        p.auState = app.state(preset.auState)
+        return p
+    }
+
+    private static func isKnownModule(_ typeID: String) -> Bool {
+        EffectCatalog.descriptor(for: typeID) != nil || Rack.series500StockTypeIDs.contains(typeID)
+    }
+
+    /// A 500 RACK app module as an Efx Rack bay.
+    private static func rackSlot(_ m: AppStateConvert.RackModule) -> RackSlot {
+        var params = ParameterValues()
+        if let d = EffectCatalog.descriptor(for: m.typeID) {
+            for spec in d.parameters { params[spec.id] = spec.clamped(m.parameters[spec.id] ?? spec.defaultValue) }
+        }
+        var s = RackSlot(source: .internalModule(typeID: m.typeID), parameters: params)
+        s.dryWet = m.dryWet
+        s.bypassed = m.bypassed
+        s.auState = m.stockState
+        return s
+    }
+}

@@ -1,5 +1,7 @@
 # RedClip port notes
 
+First brought in with tools/port_app.py. DAWBREAKER owns this code now: edit it here, never re-port over it. The names below are what the first import renamed.
+
 Source: ../redclip/RedClip.swiftpm
 Excluded: RedClipApp.swift, AppRootView.swift, AudioController.swift, Scrubber.swift
 

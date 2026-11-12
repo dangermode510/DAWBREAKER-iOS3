@@ -205,40 +205,12 @@ enum MS26Stock {
     )
 }
 
-// MARK: - No dependency on the separate MS26 app
+// MARK: - Reading the MS26 app's saved AUv3 state
 //
-// MS26 is compiled into DAWBREAKER. The MS26 app's own AUv3 (if that app is also on the iPad)
-// is never listed or loaded: a project, patch or recent pick that used it gets the built-in
-// MS26 instead, with the sound it had when its state can be read.
+// MS26 is compiled into DAWBREAKER. The MS26 app's own AUv3 is never listed or loaded
+// (Stock/BuiltInApps.swift); a song that used it gets the built-in MS26 with this patch.
 
 extension MS26Stock {
-    /// The MS26 app's AUv3 (Danger Audio, subtype 'ms26'), by code or by name.
-    static func isAppAUv3(_ c: AUv3Component) -> Bool {
-        guard PluginRegistry.isDangerAudio(c) else { return false }
-        if AUv3Component.fourCC(c.subType).lowercased() == "ms26" { return true }
-        return c.name.lowercased().replacingOccurrences(of: " ", with: "") == "ms26"
-    }
-
-    /// The built-in MS26 for a source that named the app's AUv3; anything else unchanged.
-    static func builtIn(_ source: PluginSource) -> PluginSource {
-        if let c = source.auv3Component, isAppAUv3(c) { return .internalModule(typeID: descriptor.typeID) }
-        return source
-    }
-
-    /// An instrument slot that held the app's AUv3 becomes the built-in MS26: same slot id,
-    /// volume and (when the AUv3's saved state carries an MS26 patch) the same sound.
-    static func builtIn(_ slot: InstrumentSlot) -> InstrumentSlot {
-        guard let c = slot.source.auv3Component, isAppAUv3(c) else { return slot }
-        var s = slot
-        s.source = .internalModule(typeID: descriptor.typeID)
-        s.auState = stateFromAUFullState(slot.auState)
-        return s
-    }
-
-    static func builtIn(_ track: inout Track) {
-        if let i = track.instrument { track.instrument = builtIn(i) }
-    }
-
     /// The MS26 state inside an AUv3 `fullState` property list (wherever the plug-in kept it:
     /// as data, as JSON text, or as the dictionary itself). Nil when there is none.
     static func stateFromAUFullState(_ data: Data?) -> Data? {

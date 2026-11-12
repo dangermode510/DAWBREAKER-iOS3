@@ -209,7 +209,8 @@ final class ProjectStore {
         return items.filter { $0.pathExtension == "dbpatch" }.compactMap { url in
             guard let data = try? Data(contentsOf: url) else { return nil }
             guard var patch = try? ProjectStore.decoder.decode(ChannelStripSetting.self, from: data) else { return nil }
-            patch.instrument = patch.instrument.map { MS26Stock.builtIn($0) }
+            patch.instrument = patch.instrument.map { BuiltInApps.builtIn($0) }
+            BuiltInApps.builtIn(&patch.rack)
             return patch
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -241,7 +242,7 @@ final class ProjectStore {
         return items.filter { $0.pathExtension == "dbstack" }.compactMap { url in
             guard let data = try? Data(contentsOf: url) else { return nil }
             guard var patch = try? ProjectStore.decoder.decode(TrackStackPatch.self, from: data) else { return nil }
-            for i in patch.tracks.indices { MS26Stock.builtIn(&patch.tracks[i]) }
+            for i in patch.tracks.indices { BuiltInApps.builtIn(&patch.tracks[i]) }
             return patch
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -293,9 +294,10 @@ final class ProjectStore {
                     t.rack.slots[i] = nil
                 }
             }
-            // MS26 is built in: a track that used the MS26 app's AUv3 gets the built-in MS26
-            // with the same sound, so the project never needs the separate app.
-            MS26Stock.builtIn(&t)
+            // Danger Audio's own apps are built in (MS26, Red Clip, Console E, 500 RACK): a track
+            // that used one of their AUv3s gets the built-in with the same sound, so the project
+            // never needs the separate app (Stock/BuiltInApps.swift).
+            BuiltInApps.builtIn(&t)
             // A built-in instrument this build doesn't have (BreakBoss, removed 2026-11-06) leaves
             // the Instrument slot empty; the track and its MIDI regions stay. AUv3s stay MISSING.
             if let typeID = t.instrument?.source.internalTypeID, StockCatalog.descriptor(for: typeID) == nil {

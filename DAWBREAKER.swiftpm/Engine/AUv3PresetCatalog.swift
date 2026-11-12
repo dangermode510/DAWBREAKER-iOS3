@@ -66,7 +66,7 @@ final class AUv3PresetCatalog: ObservableObject {
             for company in registry.companies(for: kind) {
                 for p in company.plugins {
                     let c = p.component
-                    if PluginRegistry.isBreakBoss(c) || MS26Stock.isAppAUv3(c) { continue }
+                    if PluginRegistry.isBreakBoss(c) || BuiltInApps.isAppAUv3(c) { continue }
                     if PluginRegistry.isDangerAudio(c) && stockNames.contains(c.name.lowercased()) { continue }
                     out.append((c, kind))
                 }

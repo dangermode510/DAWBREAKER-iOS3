@@ -1,5 +1,7 @@
 # MS26 port notes
 
+First brought in with tools/port_app.py. DAWBREAKER owns this code now: edit it here, never re-port over it. The names below are what the first import renamed.
+
 Source: ../ms26/MS26.swiftpm
 Excluded: MS26App.swift, ContentView.swift
 

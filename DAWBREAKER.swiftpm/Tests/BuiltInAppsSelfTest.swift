@@ -1,0 +1,82 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Self-test: Danger Audio's own apps built in (Stock/BuiltInApps.swift), R BUILT-IN APPS
+
+enum BuiltInAppsSelfTest {
+    static func au(_ codes: String, _ name: String, _ maker: String) -> AUv3Component {
+        let c = codes.split(separator: "/").map { s in s.unicodeScalars.reduce(UInt32(0)) { $0 << 8 | UInt32($1.value) } }
+        return AUv3Component(type: c[0], subType: c[1], manufacturer: c[2], name: name, manufacturerName: maker)
+    }
+
+    @MainActor static func run(_ check: (Bool, String) -> Void) {
+        let redAU = au("aufx/rclp/Tdgr", "Red Clip", "Tabdanger")
+        let consoleAU = au("aufx/ConE/Tbdg", "Console E", "Tab Danger")
+        let rackAU = au("aufx/d5rk/Dngr", "500 RACK", "Danger Audio")
+        let stranger = au("aufx/rclp/ABCD", "Red Clip", "Someone Else")
+        check(BuiltInApps.isAppAUv3(redAU) && BuiltInApps.isAppAUv3(consoleAU) && BuiltInApps.isAppAUv3(rackAU) && !BuiltInApps.isAppAUv3(stranger),
+              "R BUILT-IN APPS: Red Clip, Console E and 500 RACK app AUv3s are recognised, nobody else's")
+        let redSource: PluginSource? = BuiltInApps.builtIn(PluginSource.auv3(redAU))
+        let consoleSource: PluginSource? = BuiltInApps.builtIn(PluginSource.auv3(consoleAU))
+        check(redSource == PluginSource.internalModule(typeID: RedClipStock.descriptor.typeID)
+              && consoleSource == PluginSource.internalModule(typeID: ConsoleEStock.descriptor.typeID)
+              && BuiltInApps.builtIn(PluginSource.auv3(rackAU)) == nil
+              && BuiltInApps.builtIn(PluginSource.auv3(stranger)) == PluginSource.auv3(stranger),
+              "R BUILT-IN APPS: an app's AUv3 means its built-in plug-in; others stay")
+
+        // Red Clip: the app's saved knobs come back on the built-in.
+        let names = Param.allCases.map { String(describing: $0) }
+        var saved: [String: Any] = [:]
+        for p in Param.allCases { saved[String(describing: p)] = NSNumber(value: p.defaultValue) }
+        saved[String(describing: Param.driveDB)] = NSNumber(value: Float(7.5))
+        let redFull = try? PropertyListSerialization.data(fromPropertyList: ["redclip.params": saved, "redclip.power": false] as [String: Any], format: .binary, options: 0)
+        let redState = BuiltInApp.redClip.state(redFull)
+        let red = RedClipInstance()
+        if let redState { red.restore(redState) }
+        let back = red.stateData().flatMap { AppStateConvert.fullState($0) }
+        let values = (back?["params"] as? [Float]) ?? (back?["params"] as? [Double])?.map { Float($0) }
+        check(values?[Param.driveDB.rawValue] == 7.5 && (back?["power"] as? Bool) == false && names.count == values?.count,
+              "R BUILT-IN APPS: a Red Clip AUv3's knobs and power must reach the built-in Red Clip")
+
+        // Console E: the app's values and preset name.
+        var ceValues = StripParameter.defaults
+        ceValues[StripParameter.compThreshold.rawValue] = -17
+        let ceFull = try? PropertyListSerialization.data(fromPropertyList: ["ConsoleEStateVersion": 1, "ConsoleEValues": ceValues.map { NSNumber(value: $0) },
+                                                                            "ConsoleEPresetName": "Vox"] as [String: Any], format: .binary, options: 0)
+        let ce = BuiltInApp.consoleE.state(ceFull).flatMap { try? JSONDecoder().decode(StripPreset.self, from: $0) }
+        check(ce?.name == "Vox" && ce?.values[StripParameter.compThreshold.rawValue] == -17,
+              "R BUILT-IN APPS: a Console E AUv3's values and preset name must reach the built-in Console E")
+
+        // A song: Red Clip AUv3 in Audio FX moves to the first Efx bay with its settings.
+        var old = Project.new(name: "OldAppAUs")
+        old.tracks = [Track(name: "VOX", kind: .audio)]
+        var slot = RackSlot(source: .auv3(redAU), parameters: [:])
+        slot.dryWet = 0.6
+        slot.auState = redFull
+        old.tracks[0].rack.slots[Rack.slotCount] = slot
+        if let p = try? ProjectStore.migrate(old), let rack = p.tracks.first?.rack {
+            let first = rack.slots[0]
+            check(first?.source == PluginSource.internalModule(typeID: RedClipStock.descriptor.typeID) && first?.instanceID == slot.instanceID
+                  && first?.dryWet == 0.6 && first?.auState == redState && rack.slots[Rack.slotCount] == nil,
+                  "R BUILT-IN APPS: an old song's Red Clip AUv3 opens as the built-in Red Clip in the Efx Rack (same id, Dry/Wet, sound)")
+        } else { check(false, "R BUILT-IN APPS: an old song with app AUv3s must open") }
+
+        // 500 RACK: modules into the bays in order; muted ones out of circuit.
+        let rackJSON = #"{"slots":[{"id":"3F2504E0-4F89-11D3-9A0C-0305E82C3301","typeID":"\#(EffectCatalog.all[0].typeID)","parameters":[],"dryWet":0.5,"muted":true},null,{"id":"3F2504E0-4F89-11D3-9A0C-0305E82C3302","typeID":"\#(EffectCatalog.all[1].typeID)","parameters":[]}],"bayDecibels":[0,0,0],"inputDecibels":0,"outputDecibels":0}"#
+        let rackFull = try? PropertyListSerialization.data(fromPropertyList: ["dawbreaker500.rack": Data(rackJSON.utf8)] as [String: Any], format: .binary, options: 0)
+        var r = Rack()
+        var rs = RackSlot(source: .auv3(rackAU), parameters: [:])
+        rs.auState = rackFull
+        r.slots[Rack.slotCount] = rs
+        BuiltInApps.builtIn(&r)
+        check(r.slots[0]?.source == PluginSource.internalModule(typeID: EffectCatalog.all[0].typeID) && r.slots[0]?.bypassed == true && r.slots[0]?.dryWet == 0.5
+              && r.slots[1]?.source == PluginSource.internalModule(typeID: EffectCatalog.all[1].typeID) && r.slots[Rack.slotCount] == nil,
+              "R BUILT-IN APPS: a 500 RACK AUv3's modules move into the Efx Rack in order")
+        var faded = Rack()
+        var fs = rs
+        fs.auState = try? PropertyListSerialization.data(fromPropertyList: ["dawbreaker500.rack": Data(rackJSON.replacingOccurrences(of: "\"inputDecibels\":0", with: "\"inputDecibels\":3").utf8)] as [String: Any], format: .binary, options: 0)
+        faded.slots[Rack.slotCount] = fs
+        BuiltInApps.builtIn(&faded)
+        check(faded.slots[Rack.slotCount] == fs, "R BUILT-IN APPS: a 500 RACK with levels the Efx Rack lacks stays as it was")
+    }
+}

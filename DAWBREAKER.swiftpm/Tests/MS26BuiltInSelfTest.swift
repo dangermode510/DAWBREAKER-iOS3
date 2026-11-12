@@ -9,7 +9,7 @@ enum MS26BuiltInSelfTest {
         let appAU = AUv3Component(type: 0x61756d75, subType: 0x6d733236, manufacturer: 0x54646772, name: "MS26", manufacturerName: "Danger Audio")
         let otherAU = AUv3Component(type: 0x61756d75, subType: 0x52436c70, manufacturer: 0x54646772, name: "Red Clip", manufacturerName: "Danger Audio")
         let stranger = AUv3Component(type: 0x61756d75, subType: 0x6d733236, manufacturer: 0x41424344, name: "MS26", manufacturerName: "Someone Else")
-        check(MS26Stock.isAppAUv3(appAU) && !MS26Stock.isAppAUv3(otherAU) && !MS26Stock.isAppAUv3(stranger),
+        check(BuiltInApps.isAppAUv3(appAU) && !BuiltInApps.isAppAUv3(otherAU) && !BuiltInApps.isAppAUv3(stranger),
               "R MS26 BUILT IN: only the MS26 app's own AUv3 is replaced by the built-in MS26")
         check(StockCatalog.stock(of: .instrument).contains { $0.typeID == builtInID },
               "R MS26 BUILT IN: MS26 must be listed as a stock instrument")
@@ -40,7 +40,7 @@ enum MS26BuiltInSelfTest {
                   && inst.auState == state,
                   "R MS26 BUILT IN: an old project's MS26 AUv3 must open as the built-in MS26 (same slot, volume and patch)")
         } else { check(false, "R MS26 BUILT IN: an old MS26 AUv3 project must open") }
-        check(MS26Stock.builtIn(.auv3(otherAU)) == .auv3(otherAU), "R MS26 BUILT IN: other plug-ins stay as they were")
+        check(BuiltInApps.builtIn(PluginSource.auv3(otherAU)) == PluginSource.auv3(otherAU), "R MS26 BUILT IN: other plug-ins stay as they were")
 
         // Library › Instrument Patches: every MS26 preset, by bank and category.
         let factory = MS26PatchList.factory
