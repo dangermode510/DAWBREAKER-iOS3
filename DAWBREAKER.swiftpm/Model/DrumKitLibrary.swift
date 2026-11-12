@@ -48,9 +48,11 @@ enum DrumKitLibrary {
         return file.patterns
     }()
 
-    /// The 13 live-drummer styles: Vintage lists only these, Modern none of them, Texture every style.
+    /// The 13 live-drummer styles, plus Editions Vol 8 Vintage (live breaks, boom bap loops and acoustic fills,
+    /// as in BreaKing): Vintage lists only these, Modern none of them, Texture every style.
     static let vintageStyles: Set<String> = ["Neo Soul", "Dilla Time", "Boom Bap", "90s Rap", "70s Soul", "80s Breaks", "Rock",
-                                             "Vintage R&B", "Live Soul", "East Coast", "Lo-fi", "Live Pop", "World & Latin"]
+                                             "Vintage R&B", "Live Soul", "East Coast", "Lo-fi", "Live Pop", "World & Latin",
+                                             "Editions Vol 8 Vintage"]
 
     /// The live-drummer (acoustic) kit genres: Modern's lists leave them out.
     static let liveDrummerGenres: Set<String> = ["ROCK", "POP ROCK", "LIVE ROCK", "SOFT ROCK", "ARENA ROCK", "LIVE SOUL"]
@@ -162,11 +164,14 @@ enum DrumKitLibrary {
         return list[((i + delta) % list.count + list.count) % list.count]
     }
 
-    /// A kit sound's file in the app.
+    /// A kit sound's file in the app. The kits name every sound "<name>.wav"; the stock sounds are
+    /// stored as Apple Lossless ("<name>.caf", the same audio in about a third of the space, as in the
+    /// BreaKing app), so a .wav that isn't there is read from the .caf of the same name.
     static func sampleURL(_ file: String) -> URL? {
         let name = (file as NSString).deletingPathExtension
         let ext = (file as NSString).pathExtension
-        return resourceURL(name, ext.isEmpty ? "wav" : ext)
+        if let url = resourceURL(name, ext.isEmpty ? "wav" : ext) { return url }
+        return ext.isEmpty || ext.lowercased() == "wav" ? resourceURL(name, "caf") : nil
     }
 
     /// A resource wherever the build put it: the bundle root (SwiftPM / Xcode flatten

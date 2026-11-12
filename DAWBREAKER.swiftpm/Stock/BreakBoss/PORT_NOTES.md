@@ -2,7 +2,13 @@
 
 BreaKing (the BreakBoss app, tabdanger/BreakBoss at fc8060d), first brought in with tools/port_app.py on 2026-11-12. DAWBREAKER owns this code now: edit it here, never re-port over it. Glue: Stock/BreaKingStock.swift (instance, MIDI + clock driver, automation, Learn MIDI); its AUv3 is replaced through Stock/BuiltInApps.swift.
 
+Data only (kits, sounds, patterns) is re-synced from the app with tools/breaking/sync_breakboss.py (never port_app.py): PatternBank.json, KnockLayout.json, StockSamples/*.json and sounds, BBFactoryKits.swift (renames below applied). The commit last synced is in tools/breaking/breakboss_sync.json. The script lists the app's code files that changed since then; bring those by hand.
+
 Changed here after the import (DAWBREAKER only):
+- BBStockSampleLibrary.swift: m4a and flac stock sounds are accepted too; `sharedFolders` is a static the loader and SampleLoader.stockFile share. A "<name>.wav" in the manifest is found by its Apple Lossless "<name>.caf" in either folder.
+- BBAudioFiles.swift: `SampleLoader.stockFile` (from BreakBoss 1014474) reads the .caf for a stock .wav name in the StockSamples folder AND in the shared drum kit samples (`stockFolderPaths`).
+- BBKnockSelfTestSounds.swift: DAWBREAKER's own one-shots (bke_*) stay WAV, so the Apple Lossless / stock_pcm checks skip them.
+- Synced code from BreakBoss 5307642 (2026-11-12): AudioFiles, StockSampleLibrary, PatternBank (Vol 5-8 cases, Vol 8 Vintage-only), PortablePreset, KnockSelfTestPresets, KnockSelfTestSounds.
 - BBKnockParams.swift: `Comparable.clamped` removed (Red Clip's in RCClipDSP.swift is the module's one).
 - BBPersistence.swift: `KnockFolders.documents` is Documents/BreaKing, so BreaKing's Samples / Kits / Presets / Exports never mix with the DAW's folders of the same names.
 - BBPadRecorder.swift: recording a pad switches the DAW's audio session to record only if it isn't already, keeping its options, and puts it back after; the buffer size is never touched.

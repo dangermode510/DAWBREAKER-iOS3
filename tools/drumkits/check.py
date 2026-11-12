@@ -17,7 +17,8 @@ kits = json.load(open(os.path.join(res, "DrumKits.json")))["kits"]
 patterns = json.load(open(os.path.join(res, "DrumPatterns.json")))["patterns"]
 west = {l.strip() for l in open(os.path.join(here, "west_coast_sounds.txt")) if l.strip() and not l.startswith("#")}
 VINTAGE_STYLES = {"Neo Soul", "Dilla Time", "Boom Bap", "90s Rap", "70s Soul", "80s Breaks", "Rock",
-                  "Vintage R&B", "Live Soul", "East Coast", "Lo-fi", "Live Pop", "World & Latin"}
+                  "Vintage R&B", "Live Soul", "East Coast", "Lo-fi", "Live Pop", "World & Latin",
+                  "Editions Vol 8 Vintage"}   # BreakBoss 5307642: Vol 8 is Vintage-only
 LIVE_DRUMMER_GENRES = {"ROCK", "POP ROCK", "LIVE ROCK", "SOFT ROCK", "ARENA ROCK", "LIVE SOUL"}
 acoustic = lambda f: f.startswith("ac_") or f.startswith("va_")
 shown = [k for k in kits if not k.get("hidden")]
@@ -27,7 +28,10 @@ def check(ok, msg):
     if ok: passed += 1
     else: failed += 1; print("FAIL", msg)
 
-check(len(kits) == 438 and len(patterns) == 1804, f"438 kits / 1804 patterns (got {len(kits)} / {len(patterns)})")
+# The counts the last BreakBoss sync wrote (tools/breaking/sync_breakboss.py).
+synced = json.load(open(os.path.join(here, "..", "breaking", "breakboss_sync.json")))["sequencer"]
+check(len(kits) == synced["kits"] and len(patterns) == synced["patterns"],
+      f"{synced['kits']} kits / {synced['patterns']} patterns as synced (got {len(kits)} / {len(patterns)})")
 check(all(k.get("bank") in ("MODERN", "VINTAGE", "TEXTURE", "DRUM MACHINE ERA") for k in kits), "every kit has a bank")
 bad = [k["id"] for k in kits if k["bank"] == "MODERN" and any(acoustic(s["file"]) for s in k["sounds"])]
 check(not bad, f"no Modern kit plays an acoustic sound {bad[:5]}")
@@ -47,7 +51,8 @@ bad = [(k["id"], s["file"]) for k in kits if k["tab"] == "WEST COAST" and k["ban
 check(not bad, f"West Coast / Bay Area kits play only iiinfinite sounds {bad[:5]}")
 check(sum(1 for k in kits if k["tab"] == "WEST COAST" and k["bank"] != "VINTAGE") >= 70, "West Coast kits are there")
 files = {s["file"] for k in kits for s in k["sounds"]}
-on_disk = set(os.listdir(os.path.join(res, "Samples")))
+# A "<name>.wav" kit sound may be stored as Apple Lossless "<name>.caf" (DrumKitLibrary.sampleURL).
+on_disk = {f if not f.endswith(".caf") else f[:-4] + ".wav" for f in os.listdir(os.path.join(res, "Samples"))}
 check(files <= on_disk, f"every kit sound is in Samples ({sorted(files - on_disk)[:3]})")
 check(on_disk <= files, f"no unused sound in Samples ({sorted(on_disk - files)[:3]})")
 check(all(len({s["file"] for s in k["sounds"]}) == len(k["sounds"]) for k in kits), "one sound never on two pads of a kit")

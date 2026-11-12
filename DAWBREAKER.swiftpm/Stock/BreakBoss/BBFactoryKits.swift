@@ -1,13 +1,13 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 // Built-in stock plug-in: ported from BreakBoss. Renamed types: see Stock/BreakBoss/PORT_NOTES.md.
-// Made by tools/build_kits.py from the sorted stock sounds (tools/stock_sounds.json) in the BreakBoss repo; the bk-* kits
-// at the end of the table (2026-11-12) by tools/breaking/import_oneshots.py. DAWBREAKER owns this table now.
+// Kit table synced from the BreaKing app by tools/breaking/sync_breakboss.py; the bk-<style>-a/b kits after the app's
+// (DAWBREAKER's own one-shot kits, tools/breaking/import_oneshots.py) are kept through every sync.
+// Made by tools/build_kits.py from the sorted stock sounds (tools/stock_sounds.json): edit that, not this.
 import Foundation
 
 extension KitLibrary {
     /// The A/B kits of the research genres, then the named kits that give every mode bank
-    /// at least 20 kits under each genre tab (tools/kit_catalog.py), then the BK one-shot kits
-    /// (bk-atl-a ... bk-unique-b: Trap, R&B, Vintage and Experimental styles, A and B each).
+    /// at least 20 kits under each genre tab (tools/kit_catalog.py).
     static let factory: [BBKitDefinition] = table(factoryTable)
 
     /// One kit a line: id | name | synth voice | groove style | tempo | seed | 808 Hz | mode bank | genre tab | genre.

@@ -22,6 +22,8 @@ Patterns longer than four bars (64 steps) keep their first four bars.
 
 Usage (from the DAWBREAKER repo root):
   tools/drumkits/build_kits.py path/to/BreakBoss [commit]      (commit defaults to fe7f59d)
+  Normally run through tools/breaking/sync_breakboss.py, which also brings BreaKing's own data over
+  and records the commit.
 """
 import json, os, re, subprocess, sys
 
@@ -48,10 +50,13 @@ VINTAGE_HIDDEN_FAMILIES = {"TRAP", "WEST COAST"}
 MACHINE_ERA_GENRES = {"NEW JACK SWING", "DIGITAL DANCEHALL", "KWAITO", "2000S R&B", "80S POP"}
 LIVE_DRUMMER_GENRES = {"ROCK", "POP ROCK", "LIVE ROCK", "SOFT ROCK", "ARENA ROCK", "LIVE SOUL"}
 VINTAGE_STYLES = {"Neo Soul", "Dilla Time", "Boom Bap", "90s Rap", "70s Soul", "80s Breaks", "Rock",
-                  "Vintage R&B", "Live Soul", "East Coast", "Lo-fi", "Live Pop", "World & Latin"}
-BAY_AREA_808 = "bb_808_d1_08.wav"
+                  "Vintage R&B", "Live Soul", "East Coast", "Lo-fi", "Live Pop", "World & Latin",
+                  "Editions Vol 8 Vintage"}   # BreakBoss 5307642: Vol 8 is Vintage-only
+BAY_AREA_808_STEM = "bb_808_d1_08"   # any audio format (the app may ship lossless-compressed files)
 
 manifest = json.loads(show(f"{res}/StockSamples/manifest.json"))
+BAY_AREA_808 = next((a["file"] for a in manifest["assignments"] if os.path.splitext(a["file"])[0] == BAY_AREA_808_STEM),
+                    BAY_AREA_808_STEM + ".wav")
 factory = show(f"{app}/FactoryKits.swift")
 table = {}
 for line in factory.splitlines():
@@ -101,8 +106,13 @@ for b in ["MODERN", "VINTAGE", "TEXTURE"]:
 ordered += [k for k in kits.values() if k["bank"] == "DRUM MACHINE ERA" and not k.get("hidden")]
 ordered += [k for k in kits.values() if k.get("hidden")]
 
+# Styles DAWBREAKER leaves out (tools/breaking/dropped_styles.txt).
+dropped_file = os.path.join(root, "tools", "breaking", "dropped_styles.txt")
+DROPPED = {l.strip() for l in open(dropped_file) if l.strip() and not l.startswith("#")} if os.path.exists(dropped_file) else set()
 patterns = []
 for p in json.loads(show(f"{res}/PatternBank.json"))["patterns"]:
+    if p["style"] in DROPPED:
+        continue
     q = {"style": clean(p["style"]), "name": clean(p["name"]), "bpm": p["bpm"], "swing": p["swing"],
          "lanes": {k: v[:64] for k, v in p["lanes"].items()}}
     for key in ("shift", "swingLanes", "ghostChance"):
@@ -127,15 +137,27 @@ assert VINTAGE_STYLES <= styles, f"missing styles: {VINTAGE_STYLES - styles}"
 
 os.makedirs(os.path.join(out, "Samples"), exist_ok=True)
 files = sorted({s["file"] for k in ordered for s in k["sounds"]})
+# The kits name every sound "<name>.wav"; since BreakBoss 1014474 the app stores them as Apple Lossless
+# "<name>.caf" (same audio). Each is copied as the file the app stores; DrumKitLibrary.sampleURL reads
+# the .caf for a .wav name.
+stored_names = set(os.path.basename(p) for p in subprocess.run(
+    ["git", "-C", repo, "ls-tree", "--name-only", src, f"{res}/StockSamples/"], capture_output=True, check=True, text=True).stdout.split())
+def stored(f):
+    caf = os.path.splitext(f)[0] + ".caf"
+    return f if f in stored_names or caf not in stored_names else caf
+on_disk = set()
 for f in files:
     if f in synth_files:
+        on_disk.add(f)
         continue
-    dest = os.path.join(out, "Samples", f)
-    data = show(f"{res}/StockSamples/{f}", binary=True)
+    name = stored(f)
+    on_disk.add(name)
+    dest = os.path.join(out, "Samples", name)
+    data = show(f"{res}/StockSamples/{name}", binary=True)
     if not os.path.exists(dest) or open(dest, "rb").read() != data:
         with open(dest, "wb") as fh:
             fh.write(data)
-removed = [f for f in os.listdir(os.path.join(out, "Samples")) if f not in set(files)]
+removed = [f for f in os.listdir(os.path.join(out, "Samples")) if f not in on_disk]
 for f in removed:
     os.remove(os.path.join(out, "Samples", f))
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "west_coast_sounds.txt"), "w") as fh:

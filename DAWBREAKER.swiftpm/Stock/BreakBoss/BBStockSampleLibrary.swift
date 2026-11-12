@@ -5,6 +5,11 @@ import Foundation
 /// Curated factory audio is bundled with the app, separate from the user's Samples folder.
 /// No manifest means the original synthesized kits. Imported pad audio always takes priority.
 struct StockSampleLibrary {
+    /// DAWBREAKER's drum kit samples (the sounds BreaKing shares with the Step Sequencer), wherever the bundle put them.
+    static let sharedFolders: [URL] = Bundle.main.resourceURL.map { root in
+        ["DrumKits/Samples", "Resources/DrumKits/Samples", ""].map { root.appendingPathComponent($0, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL }
+    } ?? []
+
     struct Assignment: Decodable {
         let kitID: String
         let pad: Int
@@ -125,13 +130,10 @@ struct StockSampleLibrary {
 
         let folder = manifestURL.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
 
-        /// DAWBREAKER's drum kit samples (shared files), wherever the bundle put them.
-        let sharedFolders: [URL] = Bundle.main.resourceURL.map { root in
-            ["DrumKits/Samples", "Resources/DrumKits/Samples", ""].map { root.appendingPathComponent($0, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL }
-        } ?? []
+        let sharedFolders = Self.sharedFolders
         let allowedFolders = Set(([folder] + sharedFolders).map { $0.path })
         let safeFilename = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
-        let extensions: Set<String> = ["wav", "aif", "aiff", "caf"]
+        let extensions: Set<String> = ["wav", "aif", "aiff", "caf", "m4a", "flac"]   // m4a / flac: lossless-compressed stock sounds
         func sample(file: String, displayName: String) throws -> Sample {
             let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !file.isEmpty, file.count <= 128,
@@ -143,8 +145,15 @@ struct StockSampleLibrary {
             // Inside DAWBREAKER the sounds BreaKing shares with the DAW's drum kits are bundled
             // once, in Resources/DrumKits/Samples: a sound not beside the manifest is looked for
             // there (`sharedFolders`). Only a plain file name in one of those folders is taken.
+            // A sound stored as Apple Lossless keeps its manifest name ("<name>.wav", Nov 12): the folder is the
+            // one holding the .wav or its .caf, the URL keeps the name (SampleLoader.stockFile reads the .caf).
+            let fm = FileManager.default
+            let isWav = (file as NSString).pathExtension.lowercased() == "wav"
+            let caf = (file as NSString).deletingPathExtension + ".caf"
             let candidates = ([folder] + sharedFolders).map { $0.appendingPathComponent(file).resolvingSymlinksInPath().standardizedFileURL }
-            let url = candidates.first { FileManager.default.fileExists(atPath: $0.path) } ?? candidates[0]
+            let url = candidates.first { fm.fileExists(atPath: $0.path) }
+                ?? candidates.first { isWav && fm.fileExists(atPath: $0.deletingLastPathComponent().appendingPathComponent(caf).path) }
+                ?? candidates[0]
             guard allowedFolders.contains(url.deletingLastPathComponent().standardizedFileURL.path) else { throw ManifestError.invalidAssignment }
             return Sample(url: url, displayName: name)
         }

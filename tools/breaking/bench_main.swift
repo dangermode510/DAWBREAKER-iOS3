@@ -68,6 +68,16 @@ if let folder = ProcessInfo.processInfo.environment["BREAKING_STOCK"] {
         check(local.count == 1277 && local.allSatisfy { FileManager.default.fileExists(atPath: $0.url.path) },
               "R BREAKING SOUNDS: the 1277 BK one-shots are in Resources/BreakBoss/StockSamples")
         check(!names.contains { $0.uppercased().contains("@") || $0.uppercased().contains("[") }, "R BREAKING SOUNDS: no maker's tag in any sound name")
+        // Every stock sound is on disk: beside the manifest or in the Step Sequencer's shared samples, as its
+        // "<name>.wav" or as the Apple Lossless "<name>.caf" the app stores (SampleLoader.stockFile).
+        let shared = URL(fileURLWithPath: folder).appendingPathComponent("../../DrumKits/Samples").standardizedFileURL
+        let onDisk = lib.allSounds.allSatisfy { s in
+            let name = s.url.lastPathComponent, caf = (name as NSString).deletingPathExtension + ".caf"
+            return [URL(fileURLWithPath: folder), shared].contains { dir in
+                FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path) || FileManager.default.fileExists(atPath: dir.appendingPathComponent(caf).path)
+            }
+        }
+        check(onDisk, "R BREAKING SOUNDS: every stock sound is on disk (.wav or its Apple Lossless .caf)")
     } catch { check(false, "R BREAKING SOUNDS: the manifest loads (\(error))") }
 }
 
