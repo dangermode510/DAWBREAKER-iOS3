@@ -3,7 +3,8 @@
 #   rules  Tests/TrackFocusSelfTest.swift's pure checks (R TRACK FOCUS): search by number and
 #          name, rows in view, the one-track view (Select Track), the scroll that reveals a track,
 #          Select mode taps (the focus stays on the first track picked), two fingers over the
-#          headers stepping the focus (HeaderFocusScroll), how the Tracks area fits
+#          headers stepping the focus only while the rows are shrunk (HeaderFocusScroll,
+#          TracksAreaFit.headersStepFocus), how the Tracks area fits
 #          the room the windows leave it (TracksAreaFit: full, focused row shrunk, focus strip);
 #   source the Select key is in both Tracks area toolbars, every header icon opens TrackIconMenu,
 #          new tracks are focused, the mixer scrolls to revealed tracks without watching the session;
@@ -36,7 +37,9 @@ done
 grep -q "tracksMinimum = CGFloat(TracksAreaFit.minimumArea)" "$app/Model/Session+Layout.swift" || { echo "  FAIL the docks must leave the Tracks area room for the focus strip"; fail=1; }
 grep -q "focusStep: { n in session.stepTrack(by: n) }" "$app/UI/TracksAreaView.swift" || { echo "  FAIL two fingers over the track headers must step the focus (TracksGestures.focusStep)"; fail=1; }
 grep -q "case .up, .down: stepTrack(by:" "$app/Model/Session+KeyFocus.swift" || { echo "  FAIL ↑ / ↓ and the header scroll must share Session.stepTrack(by:)"; fail=1; }
-grep -q "if let step = parent.focusStep" "$app/UI/TracksGestures.swift" || { echo "  FAIL TracksGestures must turn header scrolls into focus steps"; fail=1; }
+grep -q "if stepping, let step = parent.focusStep" "$app/UI/TracksGestures.swift" || { echo "  FAIL TracksGestures must turn header scrolls into focus steps"; fail=1; }
+grep -q "stepsFocus: fit.headersStepFocus" "$app/UI/TracksAreaView.swift" || { echo "  FAIL two fingers over the headers must step the focus only while the rows are shrunk"; fail=1; }
+grep -q "scrollTracks(dy: dy, areaHeight: geo.size.height, fit: fit)" "$app/UI/TracksAreaView.swift" || { echo "  FAIL two fingers over full-height headers must scroll the rows"; fail=1; }
 grep -q "velocityLaneOpen" "$app/Model/Session.swift" "$app/Editors/PianoRollView.swift" && { echo "  FAIL the velocity lane never disappears (fold only)"; fail=1; }
 grep -q "velocityLaneFolded = true } } }" "$app/Model/Session.swift" || { echo "  FAIL opening the editor must fold the velocity lane"; fail=1; }
 

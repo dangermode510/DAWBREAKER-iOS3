@@ -69,6 +69,9 @@ enum TrackFocusSelfTest {
         check(TracksAreaFit.fit(area: 90, bars: bars, lane: 40, extra: gap) == TracksAreaFit(strip: true, focusLane: nil), "R TRACK FOCUS: a short focused lane keeps its own height in the strip")
         check(TracksAreaFit.fit(area: 90, bars: bars, lane: nil, extra: gap) == .full, "R TRACK FOCUS: with no focused track the area shows in full")
         check(TracksAreaFit.fit(area: 0, bars: bars, lane: lane, extra: gap) == .full, "R TRACK FOCUS: before the area is laid out nothing changes")
+        check(!TracksAreaFit.full.headersStepFocus, "R TRACK FOCUS: with the headers at full height two fingers over them scroll the rows, the focus stays")
+        check(shrunk.headersStepFocus && strip.headersStepFocus && least.headersStepFocus,
+              "R TRACK FOCUS: once the open windows shrink the rows two fingers over the headers step the focus")
         var last = TracksAreaFit.full, steps = 0
         for h in stride(from: 600.0, through: TracksAreaFit.minimumArea, by: -1) {
             let f = TracksAreaFit.fit(area: h, bars: bars, lane: lane, extra: gap)

@@ -17,10 +17,12 @@ import Foundation
 //                    a result (or Return for the first): that track alone is selected (with its
 //                    regions), a collapsed stack holding it opens, and the Tracks area and the
 //                    mixer scroll so it is in view.
-//   Header scroll    two fingers up or down over the track headers (on the glass or a trackpad)
-//                    move the focus a track at a time instead of scrolling: a short scroll is one
-//                    track, a longer one several, stopping at the first and last. The lanes keep
-//                    their ordinary scroll. The new track's windows come up in place of the last
+//   Header scroll    while the open windows have shrunk the Tracks area (TracksAreaFit not
+//                    full), two fingers up or down over the track headers (on the glass or a
+//                    trackpad) move the focus a track at a time instead of scrolling: a short
+//                    scroll is one track, a longer one several, stopping at the first and last.
+//                    With the headers at full height the same fingers scroll the rows up and down
+//                    like the lanes. The lanes always keep their ordinary scroll. The new track's windows come up in place of the last
 //                    one's (Model/TrackWindows.swift).
 //   Select Track     when the Tracks area shows only one track (a dock such as the mixer fills
 //                    most of the screen), tapping that track's icon lists every track instead of
@@ -197,6 +199,10 @@ struct TracksAreaFit: Equatable {
     var focusLane: Double? = nil
 
     static let full = TracksAreaFit()
+
+    /// Two fingers over the track headers step the focus (HeaderFocusScroll) only while the open
+    /// windows have shrunk the rows; at full height they scroll the rows like the lanes.
+    var headersStepFocus: Bool { self != .full }
     static let stripRuler = 28.0
     static let minimumLane = LaneHeights.minHeight
     /// The least focused lane worth keeping the function buttons and the full ruler for.

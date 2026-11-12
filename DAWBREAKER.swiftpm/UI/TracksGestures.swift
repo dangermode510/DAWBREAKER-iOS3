@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 // MARK: - Two-finger scroll and pinch (UIKit recognizers; single touches pass through)
 
 struct TracksGestures: UIViewRepresentable {
-    /// Scroll the view by (dx, dy) (unused with `focusStep`).
+    /// Scroll the view by (dx, dy) (not while a touch steps the focus).
     var pan: (CGFloat, CGFloat) -> Void = { _, _ in }
     /// Zoom by `scale`: time (true) or track height (false), around `anchorX` (points from the lanes' left).
     let pinch: (CGFloat, Bool, CGFloat) -> Void
@@ -20,9 +20,13 @@ struct TracksGestures: UIViewRepresentable {
     var touchScroll: ((Bool) -> Void)? = nil
     /// A trackpad scroll with ⌥ held (⌥-scroll zoom): the ⌥ tool pie stays shut.
     var optionScroll: (() -> Void)? = nil
-    /// Set (the track headers): two-finger scrolls up / down move the focus by whole tracks
-    /// (Model/TrackFocus.swift › HeaderFocusScroll; + down the list) instead of calling `pan`, and
-    /// nothing glides on after the fingers lift. Pinches and ⌥-scroll zoom as before.
+    /// The track headers while the rows are shrunk (TracksAreaFit.headersStepFocus): two-finger
+    /// scrolls up / down move the focus by whole tracks (`focusStep`; Model/TrackFocus.swift ›
+    /// HeaderFocusScroll; + down the list) instead of calling `pan`, and nothing glides on after
+    /// the fingers lift. Read when a touch starts and kept to its end, so a step that changes how
+    /// the rows fit never turns the rest of the scroll into something else. Pinches and ⌥-scroll
+    /// zoom as before.
+    var stepsFocus = false
     var focusStep: ((Int) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -139,11 +143,19 @@ struct TracksGestures: UIViewRepresentable {
         private let momentum = ScrollMomentum()
         /// Header scrolls in whole tracks (`focusStep`).
         private var focusScroll = HeaderFocusScroll()
+        /// This touch steps the focus (`stepsFocus` when it started).
+        private var stepping = false
 
-        /// A scroll step: the focus moves by whole tracks (headers) or the view pans and the
-        /// glide learns the move.
+        /// Fingers down or a trackpad scroll begun: a glide stops and the touch takes its kind.
+        private func began() {
+            momentum.touched(); focusScroll.reset()
+            stepping = parent.stepsFocus && parent.focusStep != nil
+        }
+
+        /// A scroll step: the focus moves by whole tracks (shrunk headers) or the view pans and
+        /// the glide learns the move.
         private func scroll(_ d: CGPoint) {
-            if let step = parent.focusStep {
+            if stepping, let step = parent.focusStep {
                 let n = focusScroll.moved(Double(d.y))
                 if n != 0 { step(n) }
             } else {
@@ -151,10 +163,12 @@ struct TracksGestures: UIViewRepresentable {
             }
         }
 
-        /// Fingers lifted after a flick or a swipe: the view glides on (not over the headers).
-        private func release() {
+        /// Fingers lifted or a trackpad scroll over: after a flick or a swipe (`glide`) the view
+        /// glides on, never when the touch stepped the focus.
+        private func release(glide: Bool = true) {
             focusScroll.reset()
-            guard parent.focusStep == nil else { return }
+            defer { stepping = false }
+            guard glide, !stepping else { return }
             momentum.released { [weak self] d in self?.parent.pan(d.x, d.y) }
         }
 
@@ -178,7 +192,7 @@ struct TracksGestures: UIViewRepresentable {
                 switch e {
                 case .fingers(let on):
                     // Fingers down stop a glide; fingers up after a flick glide on.
-                    if on { momentum.touched(); focusScroll.reset() } else { release() }
+                    if on { began() } else { release() }
                     // One-finger region drags, drag-select and the trackpad zoom stand aside.
                     parent.touchScroll?(on)
                     touchPinchActive?(on)
@@ -197,7 +211,7 @@ struct TracksGestures: UIViewRepresentable {
             let p = g.translation(in: area)
             switch g.state {
             case .began:
-                lastScroll = .zero; scrollLock.begin(); momentum.touched(); focusScroll.reset()
+                lastScroll = .zero; scrollLock.begin(); began()
                 // iPadOS also feeds a trackpad / mouse two-finger scroll to SwiftUI drags: the clip
                 // under the pointer took it as a move and slid along with the scroll. While the
                 // scroll runs, clip drags, drag-select and automation drags stand aside (and a clip
@@ -223,7 +237,7 @@ struct TracksGestures: UIViewRepresentable {
             default:
                 parent.touchScroll?(false)
                 // A swipe on the trackpad glides on like the fingers on the glass.
-                if g.state == .ended { release() } else { focusScroll.reset() }
+                release(glide: g.state == .ended)
             }
         }
 
