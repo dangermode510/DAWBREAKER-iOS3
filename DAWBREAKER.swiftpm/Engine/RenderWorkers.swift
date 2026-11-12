@@ -3,7 +3,6 @@ import Foundation
 import Atomics
 #if canImport(Darwin)
 import Darwin
-import os
 #endif
 
 // MARK: - Multi-core rendering (Settings › Audio › General › Use All CPU Cores)
@@ -21,7 +20,8 @@ import os
 // so a worker that wakes late can never run a task of a block that has already finished.
 // The audio thread only waits for tasks already running (busy-wait, they are realtime too).
 // The workers are time-constraint (realtime) threads, sized to the I/O buffer, and each joins
-// the audio device's workgroup (Apple's os_workgroup, `setWorkgroup`): the system then knows
+// the audio device's workgroup (Apple's os_workgroup, `setWorkgroup`, called through
+// Engine/RealtimeCalls.swift because Swift is not given those calls): the system then knows
 // they work to the device's deadline and keeps them on the performance cores with it, instead
 // of treating them as unrelated threads that may land on the efficiency cores. Workers past
 // the workgroup's recommended thread count stay asleep.
@@ -78,7 +78,7 @@ final class RenderWorkers {
     /// The audio device's workgroup (under portsLock) and a counter bumped whenever it changes:
     /// each worker compares the counter (one atomic load per wake) and only then takes the lock
     /// to leave the old group and join the new one, which happens on a route or device change.
-    private var workgroup: os_workgroup_t? = nil
+    private var workgroup: AudioWorkgroup? = nil
     private let workgroupGeneration = ManagedAtomic<Int>(0)
     #endif
 
@@ -87,6 +87,9 @@ final class RenderWorkers {
         let cores = ProcessInfo.processInfo.activeProcessorCount
         workerCount = max(0, min(5, workers ?? (cores - 1)))
         wakeable = ManagedAtomic<Int>(workerCount)
+        #if canImport(Darwin)
+        RealtimeCalls.prepare()
+        #endif
         for k in 0..<workerCount {
             // Strong: the pool lives until its threads have seen `stop()` and returned.
             let t = Thread { self.workerLoop() }
@@ -117,21 +120,21 @@ final class RenderWorkers {
     }
 
     #if canImport(Darwin)
-    /// Main thread. The audio device's workgroup (the output unit's `osWorkgroup`), checked about
+    /// Main thread. The audio device's workgroup (`AudioWorkgroup.of(outputUnit:)`), checked about
     /// once a second; nil while the device is stopped. A new or cancelled group makes every
     /// worker leave the old one and join the new one the next time it wakes.
-    func setWorkgroup(_ group: os_workgroup_t?) {
+    func setWorkgroup(_ group: AudioWorkgroup?) {
         portsLock.lock()
-        let usable = group.flatMap { os_workgroup_testcancel($0) ? nil : $0 }
-        let current = workgroup.flatMap { os_workgroup_testcancel($0) ? nil : $0 }
-        guard usable !== current || (workgroup != nil && current == nil) else { portsLock.unlock(); return }
+        let usable = group.flatMap { $0.isCancelled ? nil : $0 }
+        let current = workgroup.flatMap { $0.isCancelled ? nil : $0 }
+        guard usable?.object !== current?.object || (workgroup != nil && current == nil) else { portsLock.unlock(); return }
         workgroup = usable
         portsLock.unlock()
         // Apple's recommended number of threads working in parallel for this group (the audio
         // thread is one of them); 0 or less means no advice.
         var helpers = workerCount
         if let usable {
-            let recommended = Int(os_workgroup_max_parallel_threads(usable, nil))
+            let recommended = usable.maxParallelThreads
             if recommended > 0 { helpers = max(0, min(workerCount, recommended - 1)) }
         }
         wakeable.store(helpers, ordering: .relaxed)
@@ -203,48 +206,26 @@ final class RenderWorkers {
         // This worker's own scratch (Engine/AudioGraph.swift), made before it ever renders.
         let scratch = RenderScratch()
         #if canImport(Darwin)
-        var membership = WorkgroupMembership()
-        defer { membership.leave() }
+        let membership = AudioWorkgroup.Membership()
+        var joinedGeneration = 0
         #endif
         while true {
             wake.wait()
             guard alive.load(ordering: .acquiring) else { return }
             #if canImport(Darwin)
             let generation = workgroupGeneration.load(ordering: .acquiring)
-            if generation != membership.generation {
+            if generation != joinedGeneration {
                 portsLock.lock()
                 let group = workgroup
                 portsLock.unlock()
-                membership.join(group, generation: generation)
+                joinedGeneration = generation
+                membership.join(group)
             }
             #endif
             DenormalGuard.flushToZero()
             drain(timed: true, scratch: scratch)
         }
     }
-
-    #if canImport(Darwin)
-    /// One worker's place in the audio workgroup (its own thread only).
-    private struct WorkgroupMembership {
-        var generation = 0
-        private var group: os_workgroup_t? = nil
-        private var token = os_workgroup_join_token_s()
-
-        /// Leaves the group it is in (if any) and joins `newGroup` (nil = none).
-        mutating func join(_ newGroup: os_workgroup_t?, generation: Int) {
-            self.generation = generation
-            leave()
-            guard let newGroup, !os_workgroup_testcancel(newGroup) else { return }
-            if os_workgroup_join(newGroup, &token) == 0 { group = newGroup }
-        }
-
-        mutating func leave() {
-            guard let joined = group else { return }
-            os_workgroup_leave(joined, &token)
-            group = nil
-        }
-    }
-    #endif
 
     #if canImport(Darwin)
     /// A time-constraint (realtime) thread: every buffer period it needs up to most of the

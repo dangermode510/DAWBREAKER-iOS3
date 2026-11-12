@@ -61,7 +61,7 @@ struct KitFace: View {
                             guard d.takesAudio else { return false }
                             return DragPayload.load(from: providers) { payload in
                                 guard payload.kind == .sample else { return }
-                                for url in payload.sounds.prefix(d.importLimit) { _ = payload.withScope { instance.importAudio(url) } }
+                                for url in payload.sounds.prefix(d.importLimit) { payload.withScope { instance.importAudio(url) } }
                             }
                         }
                 }

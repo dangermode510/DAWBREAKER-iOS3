@@ -796,6 +796,7 @@ final class AudioEngine {
 
     private func installSourceNodeIfNeeded() {
         guard sourceNode == nil else { return }
+        RealtimeCalls.prepare()       // workgroup + flush-to-zero calls looked up before any render
         if renderWorkers == nil { renderWorkers = RenderWorkers() }
         attachSourceNode()
 
@@ -1023,7 +1024,7 @@ final class AudioEngine {
         health.bufferMilliseconds = session.ioBufferDuration * 1000
         renderWorkers?.setBuffer(seconds: session.ioBufferDuration)
         // The render workers join the device's audio workgroup (Engine/RenderWorkers.swift).
-        renderWorkers?.setWorkgroup(avEngine.isRunning ? avEngine.outputNode.auAudioUnit.osWorkgroup : nil)
+        renderWorkers?.setWorkgroup(avEngine.isRunning ? AudioWorkgroup.of(outputUnit: avEngine.outputNode.audioUnit) : nil)
         health.renderCores = useAllCores ? 1 + (renderWorkers?.workerCount ?? 0) : 1
         health.renderSpread = isSpreading
         health.requestedBufferFrames = monitoringBufferFrames ?? preferredBufferFrames

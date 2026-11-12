@@ -125,7 +125,7 @@ enum GetStartedSelfTest {
         s.startGetStartedIfNew(projectsPageShowing: true)
         check(!s.getStarted.isRunning, "R GET STARTED: the tour waits while the Projects page is up")
         s.startGetStartedIfNew(projectsPageShowing: false)
-        check(s.getStarted.index == 0 && app.getStartedSeen && s.getStartedPanels == .none,
+        check(s.getStarted.index == 0 && app.getStartedSeen && s.getStartedPanels == .closed,
               "R GET STARTED: it opens by itself the first time, on its first step, with the screen cleared")
         s.endGetStarted()
         s.startGetStartedIfNew(projectsPageShowing: false)
