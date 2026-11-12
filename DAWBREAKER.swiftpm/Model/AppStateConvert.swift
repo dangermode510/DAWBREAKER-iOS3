@@ -32,6 +32,14 @@ enum AppStateConvert {
         return try? PropertyListSerialization.data(fromPropertyList: out, format: .binary, options: 0)
     }
 
+    // MARK: BreaKing (aumu/brbs/Tdgr)
+
+    /// The BreaKing app's AUv3 kept its whole state (JSON) under "breakboss.state"; the built-in
+    /// BreaKing restores from that same JSON. Nil when absent.
+    static func breaKing(_ data: Data?) -> Data? {
+        fullState(data)?["breakboss.state"] as? Data
+    }
+
     // MARK: Console E (aufx/ConE/Tbdg)
 
     /// The Console E app's values and preset name (state version 1), as saved; nil when absent

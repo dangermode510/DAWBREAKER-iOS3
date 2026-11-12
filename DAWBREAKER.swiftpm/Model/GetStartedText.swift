@@ -269,6 +269,7 @@ enum GetStartedText {
     static let pluginTips: [String: String] = [
         // Instruments
         "danger.ms26": "Two oscillators, the two filters with their peak and cutoff, envelopes and the modulation section, laid out like the hardware. Start from a factory patch in its patch list or Library › Plug-in Presets, then turn the filter knobs while you play.",
+        "danger.breakboss": "A drum machine with 42 kits, 170 patterns, a sampler and an 808 on the keys. Pick a KIT and a PATTERN on its face, press PLAY or play the pads from MIDI notes C1 to B1, and the 808 from C2 up. TEMPO SYNC and FOLLOW DAW keep it with the song.",
         "danger.quicksampler": "Drop a sample on its card or panel, or pick one from the Library. Classic plays it across the keys, One Shot plays it whole on every note, Slice cuts it at its hits, Recorder records a new one. Drag the markers on the waveform; two fingers zoom.",
         "danger.spectra": "Two sources, each a wavetable, additive, spectral or cloud engine. MORPH blends between them, with its own envelope and LFO, before the filter. Slow morphs make moving pads; fast ones make plucks and textures.",
         "danger.grain": "Load a sample, then play it back as grains. POSITION picks where in the sample, SIZE and DENSITY set the grains, SCATTER spreads pitch, position and stereo. Classic plays the sample straight; Warp holds its timing as you play other notes.",

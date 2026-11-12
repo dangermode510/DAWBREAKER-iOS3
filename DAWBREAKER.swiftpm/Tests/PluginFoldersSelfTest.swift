@@ -25,17 +25,8 @@ enum PluginFoldersSelfTest {
               && folder(of: QuickSamplerStock.typeID) == "SAMPLER" && folder(of: MS26Stock.descriptor.typeID) == "SYNTHESIZER"
               && folder(of: "danger.chamber") == "ORCHESTRAL",
               "R PLUGIN FOLDERS: instruments land in their categories")
-        // A Danger Audio app still hosted as an AUv3 (BreaKing) sits in its category folder too.
-        let breaKing = AUv3Component(type: kAudioUnitType_MusicDevice, subType: 0x6272_6273 /* brbs */, manufacturer: 0x5464_6772 /* Tdgr */,
-                                     name: "BreaKing", manufacturerName: "Tabdanger")
-        let app = DangerAudioApp.of(fourCharCodes: breaKing.fourCharCodes)
-        check(app != nil, "R PLUGIN FOLDERS: BreaKing's AUv3 is known as a Danger Audio app")
-        if let app {
-            let entry = StockEntry.app(breaKing, app)
-            let withApp = PluginFolders.group(StockCatalog.entries(.instrument) + [entry], order: order, folder: \.folderKey, name: \.displayName)
-            check(withApp.first { $0.items.contains { $0.source == .auv3(breaKing) } }?.key == "DRUMS" && entry.instrumentCategory == .drums,
-                  "R PLUGIN FOLDERS: BreaKing is listed under Drums, not Synthesizer")
-        }
+        // BreaKing is built in: listed under Drums like the other drum instruments.
+        check(folder(of: BreaKingStock.typeID) == "DRUMS", "R PLUGIN FOLDERS: BreaKing is listed under Drums, not Synthesizer")
         for f in inst + StockCatalog.folders(.audioEffect) {
             let names = f.items.map(\.displayName)
             check(names == names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }, "R PLUGIN FOLDERS: \(f.title) lists A to Z")

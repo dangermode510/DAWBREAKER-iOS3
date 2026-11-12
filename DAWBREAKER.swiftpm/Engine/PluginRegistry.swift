@@ -64,13 +64,8 @@ final class PluginRegistry: ObservableObject {
     }
 
     /// Danger Audio's own apps installed as AUv3s are shown as stock, ahead of other companies.
-    /// The ones compiled into DAWBREAKER (MS26, Red Clip, Console E, 500 RACK: BuiltInApps) are
-    /// never listed. BreakBoss's old AUv3 name is never listed either.
-    static func isBreakBoss(_ c: AUv3Component) -> Bool {
-        let n = (c.name + " " + c.manufacturerName).lowercased().replacingOccurrences(of: " ", with: "")
-        return n.contains("breakboss")
-    }
-
+    /// The ones compiled into DAWBREAKER (BuiltInApps: MS26, Red Clip, Console E, BreaKing,
+    /// 500 RACK) are never listed.
     static func isDangerAudio(_ c: AUv3Component) -> Bool {
         c.manufacturerName.lowercased().contains("danger") || AUv3Component.fourCC(c.manufacturer) == "Tdgr"
     }
@@ -147,7 +142,7 @@ final class PluginRegistry: ObservableObject {
         }
         func grouped(_ list: [InstalledPlugin]) -> [PluginCompany] {
             var map: [String: [InstalledPlugin]] = [:]
-            for p in list where !PluginRegistry.isBreakBoss(p.component) && !BuiltInApps.isAppAUv3(p.component) { map[p.component.manufacturerName, default: []].append(p) }
+            for p in list where !BuiltInApps.isAppAUv3(p.component) { map[p.component.manufacturerName, default: []].append(p) }
             return map.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.map { name in
                 PluginCompany(name: name, plugins: map[name]!.sorted { $0.component.name.localizedCaseInsensitiveCompare($1.component.name) == .orderedAscending })
             }

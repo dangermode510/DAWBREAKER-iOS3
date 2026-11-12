@@ -28,17 +28,11 @@ extension Session {
         guard let data = UserDefaults.standard.data(forKey: recentsKey),
               let store = try? JSONDecoder().decode([String: [PluginSource]].self, from: data) else { return [:] }
         var out: [PluginKind: [PluginSource]] = [:]
-        // BreakBoss is removed entirely (2026-11-06): a recent pick of it (built-in or its AUv3) is dropped.
-        func isBreakBoss(_ s: PluginSource) -> Bool {
-            if s.internalTypeID == "danger.breakboss" { return true }
-            if let c = s.auv3Component { return PluginRegistry.isBreakBoss(c) }
-            return false
-        }
         // Danger Audio's built-in apps: a recent pick of one's AUv3 means the built-in plug-in.
         for (k, v) in store {
             guard let kind = PluginKind(rawValue: k) else { continue }
             var list: [PluginSource] = []
-            for picked in v where !isBreakBoss(picked) {
+            for picked in v {
                 guard let source = BuiltInApps.builtIn(picked) else { continue }
                 if !list.contains(source) { list.append(source) }
             }

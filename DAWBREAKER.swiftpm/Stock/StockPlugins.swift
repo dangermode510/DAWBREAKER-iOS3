@@ -187,6 +187,7 @@ enum StockCatalog {
         PrismEQStock.descriptor,
         DownshiftStock.descriptor,
         MS26Stock.descriptor,
+        BreaKingStock.descriptor,
         QuickSamplerStock.descriptor
     ] + KitEffects.all.map(\.descriptor) + KitInstruments.all.map(\.descriptor)
 

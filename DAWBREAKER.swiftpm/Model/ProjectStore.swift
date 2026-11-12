@@ -294,22 +294,14 @@ final class ProjectStore {
                     t.rack.slots[i] = nil
                 }
             }
-            // Danger Audio's own apps are built in (MS26, Red Clip, Console E, 500 RACK): a track
+            // Danger Audio's own apps are built in (MS26, Red Clip, Console E, BreaKing, 500 RACK): a track
             // that used one of their AUv3s gets the built-in with the same sound, so the project
             // never needs the separate app (Stock/BuiltInApps.swift).
             BuiltInApps.builtIn(&t)
-            // A built-in instrument this build doesn't have (BreakBoss, removed 2026-11-06) leaves
-            // the Instrument slot empty; the track and its MIDI regions stay. AUv3s stay MISSING.
+            // A built-in instrument this build doesn't have leaves the Instrument slot empty; the
+            // track and its MIDI regions stay. AUv3s stay MISSING.
             if let typeID = t.instrument?.source.internalTypeID, StockCatalog.descriptor(for: typeID) == nil {
                 t.instrument = nil
-            }
-            // BreakBoss's AUv3 (the separate app) is never loaded either: the slot comes back empty.
-            if let c = t.instrument?.source.auv3Component, PluginRegistry.isBreakBoss(c) { t.instrument = nil }
-            for i in t.midiRack.slots.indices {
-                if let c = t.midiRack.slots[i]?.source.auv3Component, PluginRegistry.isBreakBoss(c) { t.midiRack.slots[i] = nil }
-            }
-            for i in t.rack.slots.indices {
-                if let c = t.rack.slots[i]?.source.auv3Component, PluginRegistry.isBreakBoss(c) { t.rack.slots[i] = nil }
             }
             while t.midiRack.slots.count < MidiRack.slotCount { t.midiRack.slots.append(nil) }     // no upper limit
             // The same for MIDI FX: an internal module this build doesn't have leaves its slot empty.

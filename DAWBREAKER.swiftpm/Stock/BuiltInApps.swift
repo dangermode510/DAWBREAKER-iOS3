@@ -3,7 +3,8 @@ import Foundation
 
 // MARK: - Danger Audio's own apps, built in
 //
-// Each of these apps' code is compiled into DAWBREAKER (Stock/<Name>/, owned and edited here).
+// Each of these apps' code is compiled into DAWBREAKER (MS26, Red Clip, Console E, BreaKing,
+// and the 500 RACK app's modules) (Stock/<Name>/, owned and edited here).
 // The app's own AUv3, if that app is also on the iPad, is never listed or loaded: a song,
 // channel patch, stack patch, chain, plug-in preset or recent pick that used it gets the
 // built-in plug-in instead, with the sound it had (AppStateConvert reads the app's state).
@@ -33,9 +34,12 @@ struct BuiltInApp {
                                                let values = StripParameter.upgraded(saved.values) else { return nil }
                                          return try? JSONEncoder().encode(StripPreset(name: saved.name, values: values))
                                      })
+    /// BreaKing, the BreakBoss app's AUv3 ("BreakBoss" before it was renamed).
+    static let breaKing = BuiltInApp(name: "BreaKing", codes: "aumu/brbs/Tdgr", names: ["breaking", "breakboss"], typeID: BreaKingStock.typeID,
+                                     state: AppStateConvert.breaKing)
     static let rack500 = BuiltInApp(name: "500 RACK", codes: "aufx/d5rk/Dngr", names: ["500rack"], typeID: nil, state: { _ in nil })
 
-    static let all: [BuiltInApp] = [ms26, redClip, consoleE, rack500]
+    static let all: [BuiltInApp] = [ms26, redClip, consoleE, breaKing, rack500]
 
     func matches(_ c: AUv3Component) -> Bool {
         if c.fourCharCodes == codes { return true }

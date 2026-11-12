@@ -38,11 +38,9 @@ struct DangerAudioApp {
     let subtitle: String
     let searchTags: [String]
 
-    static let all: [DangerAudioApp] = [
-        // BreaKing (the BreakBoss app's AUv3).
-        DangerAudioApp(codes: "brbs/Tdgr", instrumentCategory: .drums, subtitle: "Drum machine · installed as AUv3",
-                       searchTags: ["drums", "drum machine", "beat", "sampler", "pads", "sequencer"]),
-    ]
+    /// None today: every Danger Audio app is built in (Stock/BuiltInApps.swift). A Danger Audio
+    /// app hosted as an AUv3 without being compiled in would get its folder from a row here.
+    static let all: [DangerAudioApp] = []
 
     /// The app whose AUv3 has these "type/subtype/manufacturer" codes ("aumu/brbs/Tdgr").
     /// Also matches a Library id that ends in them ("au.Instrument.aumu/brbs/Tdgr").
