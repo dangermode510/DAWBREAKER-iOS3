@@ -45,9 +45,14 @@ final class ReelModule: ModuleBase {
     }
     private var vinyl = false
     private var crackleHold: Float = 0
+    /// Tape's transfer curve, aligned so −18 dBFS is the operating level: mostly third harmonic,
+    /// about 0.25 % at the operating level and 3 % (the tape's maximum output level) about 11 dB
+    /// above it, then a gradual squeeze toward full scale with no hard ceiling.
+    @inline(__always) static func tape(_ x: Float) -> Float { x / (1 + 1.2 * x * x).squareRoot() }
     override func update() {
         let ips = max(0, min(2, step(I.speed)))
         vinyl = step(I.type) == 1
+        dc.set(cornerHz: DCBlocker.lineHz, sampleRate: sampleRate); dc2.set(cornerHz: DCBlocker.lineHz, sampleRate: sampleRate)
         if vinyl {
             // Disc: 33 / 45 / 78 RPM. Slower discs lose more top; 78s are narrow and mid-forward.
             head.set(.lowpass, frequency: [11000, 13500, 7500][ips], q: 0.6, sampleRate: sampleRate)
@@ -72,7 +77,7 @@ final class ReelModule: ModuleBase {
             dl.push(b.left[i]); dr.push(b.right[i])
             var l = dl.read(mod) * drive, r = dr.read(mod) * drive
             l = bump.l.process(l); r = bump.r.process(r)
-            l = dc.process(Shaper.tape(l)); r = dc2.process(Shaper.tape(r))
+            l = dc.process(ReelModule.tape(l)); r = dc2.process(ReelModule.tape(r))
             l = head.l.process(hp.l.process(l)) / max(drive, 1); r = head.r.process(hp.r.process(r)) / max(drive, 1)
             var n = hissLP.process(noise()) * hiss
             if vinyl {

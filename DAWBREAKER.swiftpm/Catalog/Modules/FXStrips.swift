@@ -10,7 +10,8 @@ import Foundation
 //     OUTPUT sets the level after. More INPUT = more compression and more of the FET's colour.
 //   • RATIO 4 / 8 / 12 / 20. The knee softens and the threshold sits a little lower at the low
 //     ratios, as on the hardware; at 20:1 it is a hard limiter.
-//   • ATTACK 20 … 800 µs, RELEASE 50 ms … 1.1 s, with the release slowing on sustained
+//   • ATTACK 20 … 800 µs, RELEASE 50 ms … 1.1 s, on the gain-control voltage (dB), so the
+//     labelled times are the measured ones. The release slows by up to 1.6× on sustained
 //     reduction (program dependence), so the pumping is musical, not mechanical.
 //   • The FET and the class-A line amplifier add mostly second harmonic that grows with gain
 //     reduction, and the output transformer thickens the lows when driven.
@@ -29,19 +30,17 @@ final class Black76Module: FXModule {
         dryWetIsCorrelated: true, make: { Black76Module(descriptor: Black76Module.descriptor) })
 
     private var inG = Glide(1), outG = Glide(1)
-    private var env: Float = 0          // detector level (linear)
-    private var grDB: Float = 0         // smoothed gain reduction (dB, positive)
+    private var gr = GainSmoother()     // gain reduction (dB, positive) with ATTACK / RELEASE
     private var hold: Float = 0         // program-dependent release memory
-    private var atk: Float = 0, rel: Float = 0
     private var threshDB: Float = -18, ratio: Float = 4, knee: Float = 6
     private var xfL = DAWBiquad(), xfR = DAWBiquad()
-    private var dcL = DCBlocker(), dcR = DCBlocker()
+    private var dcL = DCBlocker(), dcR = DCBlocker(), evenL = EvenHarmonic(), evenR = EvenHarmonic()
 
-    override func reset() { super.reset(); env = 0; grDB = 0; hold = 0; xfL.reset(); xfR.reset(); dcL.reset(); dcR.reset() }
+    override func reset() { super.reset(); gr.reset(); hold = 0; xfL.reset(); xfR.reset(); dcL.reset(); dcR.reset(); evenL.reset(); evenR.reset() }
     override func update() {
-        let fs = Float(sampleRate)
-        atk = 1 - expf(-1 / (p(I.attack) / 1000 * fs))
-        rel = 1 - expf(-1 / (p(I.release) / 1000 * fs))
+        gr.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate)
+        dcL.set(cornerHz: DCBlocker.lineHz, sampleRate: sampleRate); dcR.set(cornerHz: DCBlocker.lineHz, sampleRate: sampleRate)
+        evenL.set(sampleRate: sampleRate); evenR.set(sampleRate: sampleRate)
         switch step(I.ratio) {
         case 0: ratio = 4; threshDB = -20; knee = 8
         case 1: ratio = 8; threshDB = -18; knee = 5
@@ -57,22 +56,19 @@ final class Black76Module: FXModule {
         for i in 0..<b.frames {
             let gi = inG.next(), go = outG.next()
             let l = b.left[i] * gi, r = b.right[i] * gi
-            // Feed-forward peak detector (linked stereo).
-            let x = max(abs(l), abs(r))
-            env = x > env ? env + (x - env) * atk : env + (x - env) * rel * (1 / (1 + hold * 3))
-            let lvl = linToDb(env)
-            let over = lvl - threshDB
+            // Feed-forward peak detector (linked stereo) into the timing network.
+            let over = linToDb(max(abs(l), abs(r))) - threshDB
             var target: Float = 0
             if over > knee / 2 { target = over * (1 - 1 / ratio) }
             else if over > -knee / 2 { let t = over + knee / 2; target = (1 - 1 / ratio) * t * t / (2 * knee) }
-            grDB += (target - grDB) * (target > grDB ? 0.5 : 0.05)
+            let grDB = gr.process(target, slowdown: 1 + hold * 0.6)
             hold += ((grDB > 3 ? 1 : 0) - hold) * 0.00002
             let g = dbToLin(-grDB)
             // FET colour: even harmonics that grow with the gain reduction.
             let colour = min(grDB, 20) * 0.006 + 0.01
             var ol = l * g, or = r * g
-            ol = ol + colour * ol * ol * 2 - colour * ol * ol * ol
-            or = or + colour * or * or * 2 - colour * or * or * or
+            ol = evenL.process(ol, amount: colour * 2) - colour * ol * ol * ol
+            or = evenR.process(or, amount: colour * 2) - colour * or * or * or
             // Output transformer: the lows saturate first when driven.
             let lowL = xfL.process(ol), lowR = xfR.process(or)
             ol += (Shaper.tanhFast(lowL * 1.2) / 1.2 - lowL) * 0.6
@@ -166,9 +162,9 @@ final class ChannelStripModule: FXModule {
 // MARK: EQ COMP — a vintage-style EQ into a soft optical-style compressor
 //
 // EQ: broad LOW and HIGH shelves (±12 dB) and a MID bell (250 Hz – 4 kHz, ±12 dB) with the gentle
-// slopes of an old passive-style console EQ. COMP: feedback detector (the cell hears the output)
-// with a soft knee, THRESHOLD −30 … 0 dB, RATIO 2:1 … 10:1, RELEASE 0.1 … 2 s that lengthens
-// after long, deep reduction. EQ IN and COMP IN switch each half in (crossfaded); the EQ feeds
+// slopes of an old passive-style console EQ. COMP: an optical-style cell (10 ms attack) with a
+// soft knee, THRESHOLD −30 … 0 dB, RATIO 2:1 … 10:1, RELEASE 0.1 … 2 s that lengthens after long,
+// deep reduction. EQ IN and COMP IN switch each half in (crossfaded); the EQ feeds
 // the compressor. The needle reads the gain reduction.
 
 final class EQCompModule: FXModule {
@@ -213,9 +209,11 @@ final class EQCompModule: FXModule {
             let em = eqMix.next()
             let el = hi.l.process(mid.l.process(lo.l.process(l))), er = hi.r.process(mid.r.process(lo.r.process(r)))
             l += (el - l) * em; r += (er - r) * em
-            // Feedback detector: what comes out of the cell.
-            let x = max(abs(l), abs(r)) * cellGain
-            level += (x - level) * (x > level ? 0.01 : 0.0005)
+            // The cell's light follows the program arriving at it (a peak detector, 12 ms
+            // release); the cell itself carries the attack and the memory-dependent release, so
+            // RATIO is the static ratio at every setting.
+            let x = max(abs(l), abs(r))
+            level += (x - level) * (x > level ? 0.01 : 0.0017)
             let over = linToDb(level) - thresh
             let target: Float = over > 5 ? over * (1 - 1 / ratio) : (over > -5 ? (1 - 1 / ratio) * (over + 5) * (over + 5) / 20 : 0)
             let release = relK / (1 + memory * 2)
@@ -262,13 +260,16 @@ final class ProgramEQModule: FXModule {
         let fs = sampleRate
         let lf: [Double] = [20, 30, 60, 100], hf: [Double] = [5000, 10000, 20000], af: [Double] = [5000, 10000, 20000]
         let f = lf[min(step(I.lowFreq), 3)]
-        // Boost: a resonant shelf (≈ 13.5 dB at 10); atten: a shelf ~1.5× higher (≈ 17.5 dB at 10).
-        lb.set(.lowShelf, frequency: f * 1.1, q: 0.9, gainDB: Double(tenths(p(I.lowBoost))) * 13.5, sampleRate: fs)
-        la.set(.lowShelf, frequency: f * 1.7, q: 0.5, gainDB: -Double(tenths(p(I.lowAtten))) * 17.5, sampleRate: fs)
+        // Boost: the LC network's resonant shelf at LOW FREQ (about +14 dB peak at 10, with the
+        // dip just above it that a resonant shelf has); atten: a broad RC shelf lower down (toward
+        // −17.5 dB at 10). Together they give the deep-bass lift with the low-mid dip.
+        lb.set(.lowShelf, frequency: f, q: 1.4, gainDB: Double(tenths(p(I.lowBoost))) * 12, sampleRate: fs)
+        la.set(.lowShelf, frequency: f * 0.6, q: 0.6, gainDB: -Double(tenths(p(I.lowAtten))) * 17.5, sampleRate: fs)
         let bw = Double(p(I.bandwidth))                           // 1 sharp … 4 broad
         hb.set(.peak, frequency: min(hf[min(step(I.highFreq), 2)], fs * 0.45), q: 2.2 / bw, gainDB: Double(tenths(p(I.highBoost))) * 16, sampleRate: fs)
         ha.set(.highShelf, frequency: af[min(step(I.attenFreq), 2)], q: 0.6, gainDB: -Double(tenths(p(I.highAtten))) * 16, sampleRate: fs)
         eqMix.target = on(I.eqIn) ? 1 : 0
+        tubeL.set(cornerHz: DCBlocker.lineHz, sampleRate: fs); tubeR.set(cornerHz: DCBlocker.lineHz, sampleRate: fs)
     }
     override func renderFX(_ b: StereoBlock) {
         var pk: Float = 0

@@ -270,9 +270,9 @@ enum Tube {
 
 /// One preamp triode, both channels of a stereo pair side by side: coupling-cap high-pass in,
 /// gain, the tube's curve, Miller low-pass out, bias shifting with the signal (blocking
-/// distortion when driven hard), a DC blocker.
+/// distortion when driven hard), a DC blocker (DC only: the coupling cap sets the low cut).
 struct TriodeStage {
-    private var hpPole: Float = 0, lpPole: Float = 0, gain: Float = 10
+    private var hpPole: Float = 0, lpPole: Float = 0, gain: Float = 10, dcPole: Float = DCBlocker.pole
     private var hp = SIMD2<Float>.zero, lp = SIMD2<Float>.zero, dcIn = SIMD2<Float>.zero, dcOut = SIMD2<Float>.zero
     private var bias = SIMD2<Float>.zero
     /// `Tube.cutoff(bias)`, followed along its slope as the bias walks (a few 1e-5 a sample)
@@ -285,6 +285,7 @@ struct TriodeStage {
         gain = g
         hpPole = DAWOnePole.coefficient(frequency: couplingHz, sampleRate: sampleRate)
         lpPole = DAWOnePole.coefficient(frequency: millerHz, sampleRate: sampleRate)
+        dcPole = DCBlocker.pole(hz: DCBlocker.lineHz, sampleRate: sampleRate)
     }
     mutating func reset() { hp = .zero; lp = .zero; dcIn = .zero; dcOut = .zero; bias = .zero; biasCurve = .zero; exactIn = 0 }
     @inline(__always) mutating func process(_ x: SIMD2<Float>) -> SIMD2<Float> {
@@ -302,7 +303,7 @@ struct TriodeStage {
         } else { exactIn = 63; biasCurve = Tube.cutoff(bias) }
         let y = Tube.triode(v + bias) - biasCurve
         lp = y + lpPole * (lp - y)
-        let out = lp - dcIn + DCBlocker.pole * dcOut
+        let out = lp - dcIn + dcPole * dcOut
         dcIn = lp; dcOut = out
         return out
     }

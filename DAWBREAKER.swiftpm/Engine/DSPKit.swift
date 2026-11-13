@@ -106,15 +106,58 @@ struct DAWOnePole {
 }
 
 struct DCBlocker {
-    /// The feedback pole (also used by stages that keep their own state).
+    /// The default feedback pole: a corner near 38 Hz at 48 kHz, the coupling-capacitor low cut
+    /// the drive stages want ahead of and behind their clipping.
     static let pole: Float = 0.995
+    /// The pole for a DC blocker with its corner at `hz` (also used by stages that keep their
+    /// own state). Line-level stages that must pass the lows use `lineHz`.
+    static func pole(hz: Double, sampleRate: Double) -> Float { Float(exp(-2 * Double.pi * hz / sampleRate)) }
+    /// The corner of a line-level stage: removes DC, keeps everything from 20 Hz up within 0.1 dB.
+    static let lineHz = 3.0
     private var x1: Float = 0, y1: Float = 0
+    private var r: Float = DCBlocker.pole
+    /// Moves the corner (default `pole`, ≈ 38 Hz at 48 kHz).
+    mutating func set(cornerHz: Double, sampleRate: Double) { r = DCBlocker.pole(hz: cornerHz, sampleRate: sampleRate) }
     @inline(__always) mutating func process(_ x: Float) -> Float {
-        let y = x - x1 + DCBlocker.pole * y1
+        let y = x - x1 + r * y1
         x1 = x; y1 = y
         return y
     }
     mutating func reset() { x1 = 0; y1 = 0 }
+}
+
+/// Second-harmonic colour (x + c·x²) without the DC step the square leaves when the level
+/// changes: the square's running mean (10 ms) is taken off, so the harmonic and its slow
+/// envelope remain and a loud passage ending leaves no thump.
+struct EvenHarmonic {
+    private var meanSquare: Float = 0, k: Float = 0.002
+    mutating func set(sampleRate: Double) { k = Float(1 - exp(-1 / (0.01 * sampleRate))) }
+    mutating func reset() { meanSquare = 0 }
+    @inline(__always) mutating func process(_ x: Float, amount c: Float) -> Float {
+        let sq = x * x
+        meanSquare += (sq - meanSquare) * k
+        return x + c * (sq - meanSquare)
+    }
+}
+
+/// A gain-control voltage in dB of reduction (positive), moving toward its target with the
+/// unit's ATTACK time when the reduction grows and its RELEASE time when it shrinks. Time
+/// constants live here, after the level detector, as on analog compressors whose timing
+/// network sits on the control voltage: the labelled times are the 63 % times of the gain
+/// change in dB.
+struct GainSmoother {
+    private var attackK: Float = 1, releaseK: Float = 1
+    private(set) var reductionDB: Float = 0
+    mutating func set(attack: Double, release: Double, sampleRate: Double) {
+        attackK = Float(1 - exp(-1 / (max(attack, 0.00001) * sampleRate)))
+        releaseK = Float(1 - exp(-1 / (max(release, 0.001) * sampleRate)))
+    }
+    mutating func reset() { reductionDB = 0 }
+    /// One sample. `slowdown` ≥ 1 stretches the release (program dependence).
+    @inline(__always) mutating func process(_ targetDB: Float, slowdown: Float = 1) -> Float {
+        reductionDB += (targetDB - reductionDB) * (targetDB > reductionDB ? attackK : releaseK / slowdown)
+        return reductionDB
+    }
 }
 
 // MARK: Envelope follower (peak, with attack / release in seconds)

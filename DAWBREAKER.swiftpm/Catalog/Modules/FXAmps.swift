@@ -560,14 +560,18 @@ final class SVTClassicModule: FXModule {
         core.bass.set(.lowShelf, frequency: 40, q: 0.6, gainDB: Double(tenths(p(I.bass)) * 30 - 15), sampleRate: fs)
         core.treb.set(.highShelf, frequency: 5000, q: 0.6, gainDB: Double(tenths(p(I.treble)) * 30 - 15), sampleRate: fs)
         core.mid.set(.peak, frequency: mids[min(step(I.midFreq), 4)], q: 0.8, gainDB: Double(p(I.midLevel)), sampleRate: fs)
-        core.ulLo.set(.lowShelf, frequency: 40, q: 0.7, gainDB: on(I.ultraLo) ? 2 : 0, sampleRate: fs)
+        // ULTRA LO: +2 dB at 40 Hz and −10 dB at 500 Hz; ULTRA HI: +9 dB at 8 kHz (the switch's
+        // published curves, measured at those frequencies).
+        core.ulLo.set(.peak, frequency: 40, q: 0.7, gainDB: on(I.ultraLo) ? 2 : 0, sampleRate: fs)
         core.ulScoop.set(.peak, frequency: 500, q: 0.9, gainDB: on(I.ultraLo) ? -10 : 0, sampleRate: fs)
-        core.ulHi.set(.highShelf, frequency: 8000, q: 0.7, gainDB: on(I.ultraHi) ? 9 : 0, sampleRate: fs)
+        core.ulHi.set(.highShelf, frequency: 3500, q: 0.7, gainDB: on(I.ultraHi) ? 9 : 0, sampleRate: fs)
         core.xLP.set(.lowpass, frequency: 9000, q: 0.6, sampleRate: fs)
         let g = tenths(p(I.gain))
         core.gainPot = g * g * 0.95 + 0.05
         core.drive = 0.6 + tenths(p(I.master)) * 2.4
-        out.target = 0.18
+        // Output trim: the full low end (the tube stages pass the bass their coupling caps allow)
+        // sits about 4.5 dB hotter than the thinned one these levels were set against.
+        out.target = 0.108
     }
     override func renderFX(_ b: StereoBlock) {
         var c = core
@@ -640,12 +644,14 @@ final class PreAmpModule: FXModule {
         let fs = sampleRate * 2
         let hpHz: [Double] = [20, 40, 80, 160, 250]
         // (HF loss corner, LF shelf dB) per impedance
-        let imps: [(Double, Double)] = [(9000, -1.5), (14000, -0.5), (18000, 0), (22000, 0.5), (30000, 1)]
+        // 150 Ω is dark; from 1.2 kΩ up the line stays flat within 1 dB to 16 kHz, as a tube
+        // preamp's does.
+        let imps: [(Double, Double)] = [(9000, -1.5), (16000, -0.5), (26000, 0), (32000, 0.5), (40000, 1)]
         let src = step(I.source), ip = imps[min(step(I.impedance), 4)]
         core.hpOn = step(I.highPass) > 0
         core.hp1.set(.highpass, frequency: hpHz[min(step(I.highPass), 4)], q: 0.707, sampleRate: fs)
         core.hp2.set(.highpass, frequency: 15, q: 0.5, sampleRate: fs)
-        core.imp.set(.lowpass, frequency: ip.0, q: 0.6, sampleRate: fs)
+        core.imp.set(.lowpass, frequency: ip.0, q: 0.707, sampleRate: fs)
         core.impLow.set(.lowShelf, frequency: 120, q: 0.7, gainDB: ip.1, sampleRate: fs)
         switch src {
         case 0: core.src.set(.lowShelf, frequency: 90, q: 0.7, gainDB: 1.5, sampleRate: fs); core.xfmrAmount = 1
@@ -653,7 +659,7 @@ final class PreAmpModule: FXModule {
         default: core.src.set(.highShelf, frequency: 3500, q: 0.7, gainDB: 2.5, sampleRate: fs); core.xfmrAmount = 0.2
         }
         core.xfmrLow.set(.lowpass, frequency: 200, q: 0.7, sampleRate: fs)
-        core.stage.set(gain: 1, couplingHz: 8, millerHz: 22000, sampleRate: fs)
+        core.stage.set(gain: 1, couplingHz: 8, millerHz: 40000, sampleRate: fs)
         drive = 0.4 + tenths(p(I.drive)) * 3.6
         let srcGain: Float = src == 2 ? 4 : 0
         inG.target = dbToLin(p(I.inputGain) + srcGain - (on(I.pad) ? 20 : 0)) * (on(I.phase) ? -1 : 1)

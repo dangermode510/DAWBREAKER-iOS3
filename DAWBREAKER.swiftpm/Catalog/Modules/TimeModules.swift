@@ -57,6 +57,9 @@ final class TapeEchoModule: ModuleBase {
     private var head = DAWStereoBiquad(), hp = DAWStereoBiquad()
     private var lfo = LFO(), lfo2 = LFO()
     private var delaySamples = SmoothedValue(0)
+    /// The first time after a reset is taken at once (no 0.25 s glide from zero: on load the
+    /// first echoes came early and swept in pitch).
+    private var snapTime = true
     override var silentTailSeconds: Double { 1.7 }
     override func setup() {
         dl.prepare(maxSeconds: 1.7, sampleRate: sampleRate); dr.prepare(maxSeconds: 1.7, sampleRate: sampleRate)
@@ -68,8 +71,9 @@ final class TapeEchoModule: ModuleBase {
         let sync = step(I.sync)
         let ms = sync == 0 ? Double(p(I.time)) : syncDivisions[sync].1 * 60000 / ModuleClock.tempo
         delaySamples.set(min(1.5, ms / 1000) * sampleRate)
+        if snapTime { delaySamples.snap(); snapTime = false }
     }
-    override func reset() { super.reset(); dl.reset(); dr.reset(); head.reset(); hp.reset(); delaySamples.snap() }
+    override func reset() { super.reset(); dl.reset(); dr.reset(); head.reset(); hp.reset(); delaySamples.snap(); snapTime = true }
     override func render(_ b: StereoBlock) {
         let fb = p(I.feedback) / 100, mix = p(I.mix) / 100, wow = p(I.wow) / 100, drive = 1 + p(I.drive) * 0.5
         let depth = Float(sampleRate) * 0.004 * wow

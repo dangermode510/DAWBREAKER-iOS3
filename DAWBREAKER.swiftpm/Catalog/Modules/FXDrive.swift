@@ -227,8 +227,9 @@ final class TapeCassetteModule: FXModule {
     }
     @inline(__always) private func tape(_ x: Float, _ d: Float, _ pre: inout DAWBiquad, _ de: inout DAWBiquad) -> Float {
         let v = pre.process(x) * d / headroom
-        // Tape transfer: soft, slightly asymmetric (a little even harmonic from the bias).
-        let y = Shaper.tanhFast(v + 0.06 * v * v) - 0.06 * Shaper.tanhFast(0.0)
+        // Tape transfer: soft and nearly symmetric (mostly third harmonic, a little second from
+        // the bias).
+        let y = Shaper.tanhFast(v + 0.02 * v * v)
         return de.process(y * headroom / d)
     }
     override func renderFX(_ b: StereoBlock) {
@@ -572,6 +573,7 @@ final class SatXModule: FXModule {
     private let chans: [Chan] = [Chan(), Chan()]
     private var dLo = Glide(1), dMid = Glide(1), dHi = Glide(1), outG = Glide(1), comp = Glide(1)
     private var mode = 0
+    private static let tubeBias: Float = 0.35, tubeBiasLevel = Tube.triode(tubeBias)
     override func reset() { super.reset(); for c in chans { c.reset() } }
     override func update() {
         let f2 = sampleRate * 2
@@ -591,7 +593,10 @@ final class SatXModule: FXModule {
     @inline(__always) private func shape(_ x: Float, _ d: Float) -> Float {
         let v = x * d
         switch mode {
-        case 0: return (Tube.triode(v) - 0) / max(1, d * 0.5)
+        // TUBE: a class-A triode biased off centre, so it stays even-harmonic as it is driven
+        // (centred, both sides of the curve flattened alike and it turned odd). 1 / 0.887
+        // restores the small-signal gain the bias point takes.
+        case 0: return (Tube.triode(v + SatXModule.tubeBias) - SatXModule.tubeBiasLevel) * (1 / 0.887) / max(1, d * 0.5)
         case 1: return Shaper.tape(v * 0.8) / 0.8 / max(1, d * 0.5)
         default: return v / powf(1 + powf(abs(v), 3.5), 1 / 3.5) / max(1, d * 0.5)
         }

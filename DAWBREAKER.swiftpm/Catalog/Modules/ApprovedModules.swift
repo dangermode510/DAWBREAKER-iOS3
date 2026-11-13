@@ -9,6 +9,9 @@ import Foundation
 // order; UI/ApprovedFaces.swift places the live controls over the printed ones.
 
 // MARK: DESK — channel strip (trim · HPF · LPF · 4-band EQ with Q · gate · compressor · output · level)
+//
+// HIGH PASS is the console's 18 dB/octave filter (third-order: one pole and a Q 1 biquad), LOW
+// PASS its 12 dB/octave one.
 
 final class DeskModule: ModuleBase {
     enum I { static let trim = 0, hpf = 1, lpf = 2, hfG = 3, hfF = 4, hfQ = 5, hmfG = 6, hmfF = 7, hmfQ = 8, lmfG = 9, lmfF = 10, lmfQ = 11,
@@ -27,7 +30,7 @@ final class DeskModule: ModuleBase {
                      .ms("desk.comp.release", "RELEASE", 100, 3000, 300), .toggle("desk.comp.in", label: "IN"),
                      .db("desk.output", "OUTPUT", -24, 24, 0), .db("desk.level", "LEVEL", -24, 12, 0)],
         dryWetIsCorrelated: true, make: { DeskModule(descriptor: DeskModule.descriptor) })
-    private var hp = DAWStereoBiquad(), lp = DAWStereoBiquad(), hf = DAWStereoBiquad(), hmf = DAWStereoBiquad(), lmf = DAWStereoBiquad(), lf = DAWStereoBiquad()
+    private var hp = DAWStereoBiquad(), hpPoleL = DAWOnePole(), hpPoleR = DAWOnePole(), lp = DAWStereoBiquad(), hf = DAWStereoBiquad(), hmf = DAWStereoBiquad(), lmf = DAWStereoBiquad(), lf = DAWStereoBiquad()
     private var gateEnv = DAWEnvelopeFollower(), compEnv = DAWEnvelopeFollower()
     private var gateG: Float = 1, gateA: Float = 0, gateR: Float = 0
     /// The console gate opens at THRESH, closes 4 dB under it and holds 20 ms first, so it
@@ -36,7 +39,8 @@ final class DeskModule: ModuleBase {
     private var gc = GainComputer()
     private var trim: Float = 1, out: Float = 1
     override func update() {
-        hp.set(.highpass, frequency: Double(p(I.hpf)), q: 0.707, sampleRate: sampleRate)
+        hp.set(.highpass, frequency: Double(p(I.hpf)), q: 1.0, sampleRate: sampleRate)
+        hpPoleL.setLowpass(frequency: Double(p(I.hpf)), sampleRate: sampleRate); hpPoleR.setLowpass(frequency: Double(p(I.hpf)), sampleRate: sampleRate)
         lp.set(.lowpass, frequency: Double(p(I.lpf)), q: 0.707, sampleRate: sampleRate)
         hf.set(.highShelf, frequency: Double(p(I.hfF)), q: on(I.hfQ) ? 1.2 : 0.7, gainDB: Double(p(I.hfG)), sampleRate: sampleRate)
         hmf.set(.peak, frequency: Double(p(I.hmfF)), q: on(I.hmfQ) ? 2.5 : 0.9, gainDB: Double(p(I.hmfG)), sampleRate: sampleRate)
@@ -49,14 +53,14 @@ final class DeskModule: ModuleBase {
         gc.thresholdDB = p(I.compT); gc.ratio = p(I.compRatio); gc.kneeDB = 6
         trim = dbToLin(p(I.trim)); out = dbToLin(p(I.output)) * dbToLin(p(I.level))
     }
-    override func reset() { super.reset(); hp.reset(); lp.reset(); hf.reset(); hmf.reset(); lmf.reset(); lf.reset(); gateEnv.reset(); compEnv.reset(); gateG = 1; gateOpen = false; gateHold = 0 }
+    override func reset() { super.reset(); hp.reset(); hpPoleL.reset(); hpPoleR.reset(); lp.reset(); hf.reset(); hmf.reset(); lmf.reset(); lf.reset(); gateEnv.reset(); compEnv.reset(); gateG = 1; gateOpen = false; gateHold = 0 }
     override func render(_ b: StereoBlock) {
         let useHP = p(I.hpf) > 21, useLP = p(I.lpf) < 19900, gateOn = on(I.gateIn), compOn = on(I.compIn)
         let thr = dbToLin(p(I.gateT)), closeThr = dbToLin(p(I.gateT) - 4), floorG = dbToLin(-p(I.gateR))
         var worst: Float = 0
         for i in 0..<b.frames {
             var l = b.left[i] * trim, r = b.right[i] * trim
-            if useHP { l = hp.l.process(l); r = hp.r.process(r) }
+            if useHP { l = hp.l.process(hpPoleL.highpass(l)); r = hp.r.process(hpPoleR.highpass(r)) }
             if useLP { l = lp.l.process(l); r = lp.r.process(r) }
             l = lf.l.process(lmf.l.process(hmf.l.process(hf.l.process(l)))); r = lf.r.process(lmf.r.process(hmf.r.process(hf.r.process(r))))
             if gateOn {
@@ -82,9 +86,11 @@ final class DeskModule: ModuleBase {
 
 // MARK: GLUE — bus compressor (British console bus compressor style)
 //
-// RMS-sensing VCA bus compressor. AUTO is the console's program-dependent release: short
-// (~0.1 s) after a transient, stretching toward ~1.2 s while the mix is held down for a
-// while, so drums breathe and sustained passages don't pump.
+// VCA bus compressor. A fast mean-square level detector (0.5 ms) feeds the gain-control
+// voltage, which carries ATTACK and RELEASE (in dB, so the labelled times are the measured 63 %
+// times). AUTO is the console's program-dependent release: short (~0.1 s) after a transient,
+// stretching toward ~1.2 s while the mix is held down for a while, so drums breathe and
+// sustained passages don't pump.
 
 final class GlueModule: ModuleBase {
     enum I { static let threshold = 0, ratio = 1, attack = 2, release = 3, scHPF = 4, makeup = 5, mix = 6, inSw = 7, auto = 8 }
@@ -96,43 +102,37 @@ final class GlueModule: ModuleBase {
                      .hz("glue.schpf", "SC HPF", 20, 250, 20), .db("glue.makeup", "MAKEUP", -12, 24, 0), .pct("glue.mix", "MIX", 100),
                      .toggle("glue.in", label: "IN", defaultOn: true), .toggle("glue.auto", label: "AUTO", defaultOn: true)],
         dryWetIsCorrelated: true, make: { GlueModule(descriptor: GlueModule.descriptor) })
-    private var envFast = DAWEnvelopeFollower()
-    private var autoSq: Float = 0, autoMemory: Float = 0, autoAttack: Float = 0, memCharge: Float = 0, memRest: Float = 0
-    private var lastGR: Float = 0
+    private var detector = DAWEnvelopeFollower()
+    private var gr = GainSmoother()
+    private var autoMemory: Float = 0, memCharge: Float = 0, memRest: Float = 0
     private var sc = DAWStereoBiquad()
     private var gc = GainComputer()
     override func update() {
-        envFast.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)), sampleRate: sampleRate)
-        autoAttack = Float(exp(-1 / (max(0.00005, Double(p(I.attack)) / 1000) * sampleRate)))
+        detector.set(attack: 0.0005, release: 0.0005, sampleRate: sampleRate)
+        gr.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)), sampleRate: sampleRate)
         memCharge = Float(exp(-1 / (1.5 * sampleRate))); memRest = Float(exp(-1 / (3.0 * sampleRate)))
         sc.set(.highpass, frequency: Double(p(I.scHPF)), q: 0.707, sampleRate: sampleRate)
         gc.thresholdDB = p(I.threshold); gc.ratio = max(1, p(I.ratio)); gc.kneeDB = 8; gc.makeupLin = dbToLin(p(I.makeup))
     }
-    override func reset() { super.reset(); envFast.reset(); sc.reset(); autoSq = 0; autoMemory = 0; lastGR = 0 }
+    override func reset() { super.reset(); detector.reset(); gr.reset(); sc.reset(); autoMemory = 0 }
     override func render(_ b: StereoBlock) {
         guard on(I.inSw) else { gainReductionDB = 0; return }
         var worst: Float = 0
         let mix = p(I.mix) / 100, auto = on(I.auto), useSC = p(I.scHPF) > 21
-        // AUTO release for this block: 0.1 s fresh, up to 1.2 s after sustained reduction.
-        let autoRelease = Float(exp(-1 / ((0.1 + 1.1 * Double(autoMemory)) * sampleRate)))
+        // RELEASE, or AUTO's: 0.1 s fresh, up to 1.2 s after sustained reduction (as a slowdown
+        // of the RELEASE time constant, held for this block).
+        let slowdown: Float = auto ? (0.1 + 1.1 * autoMemory) / max(0.1, p(I.release)) : 1
         for i in 0..<b.frames {
             var dl = b.left[i], dr = b.right[i]
             if useSC { dl = sc.l.process(dl); dr = sc.r.process(dr) }
-            let x = max(abs(dl), abs(dr))
-            let level: Float
+            let level = detector.processSquared(max(abs(dl), abs(dr)))   // RMS of the linked pair
+            let reduction = gr.process(-gc.gainDB(forLevelDB: linToDb(level)), slowdown: slowdown)
             if auto {
-                let sq = x * x
-                autoSq = sq > autoSq ? sq + autoAttack * (autoSq - sq) : sq + autoRelease * (autoSq - sq)
-                level = sqrtf(max(autoSq, 0))
-                let drive = min(1, lastGR / 4)
+                let drive = min(1, reduction / 4)
                 autoMemory = drive > autoMemory ? drive + memCharge * (autoMemory - drive) : memRest * autoMemory
-            } else {
-                level = envFast.processSquared(x)
             }
-            let g = gc.gainDB(forLevelDB: linToDb(level))
-            lastGR = -g
-            if -g > worst { worst = -g }
-            let lin = dbToLin(g) * gc.makeupLin
+            if reduction > worst { worst = reduction }
+            let lin = dbToLin(-reduction) * gc.makeupLin
             b.left[i] = lerp(b.left[i], b.left[i] * lin, mix); b.right[i] = lerp(b.right[i], b.right[i] * lin, mix)
         }
         gainReductionDB = worst
@@ -140,6 +140,9 @@ final class GlueModule: ModuleBase {
 }
 
 // MARK: FAST — FET compressor
+//
+// The FET and its class-A make-up stage add mostly second harmonic, more as the reduction
+// deepens, then the line stage rounds the peaks.
 
 final class FastModule: ModuleBase {
     enum I { static let input = 0, output = 1, attack = 2, release = 3, ratio = 4, inSw = 5, hpf = 6, mix = 7 }
@@ -154,14 +157,17 @@ final class FastModule: ModuleBase {
     private var env = DAWEnvelopeFollower()
     private var sc = DAWStereoBiquad()
     private var gc = GainComputer()
+    private var dcL = DCBlocker(), dcR = DCBlocker(), evenL = EvenHarmonic(), evenR = EvenHarmonic()
     private var inGain: Float = 1, outGain: Float = 1
     override func update() {
         env.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 10, sampleRate: sampleRate)
+        dcL.set(cornerHz: DCBlocker.lineHz, sampleRate: sampleRate); dcR.set(cornerHz: DCBlocker.lineHz, sampleRate: sampleRate)
+        evenL.set(sampleRate: sampleRate); evenR.set(sampleRate: sampleRate)
         sc.set(.highpass, frequency: Double(p(I.hpf)), q: 0.707, sampleRate: sampleRate)
         gc.thresholdDB = -12; gc.ratio = [4, 8, 12, 20][step(I.ratio)]; gc.kneeDB = 3
         inGain = dbToLin(p(I.input)); outGain = dbToLin(p(I.output))
     }
-    override func reset() { super.reset(); env.reset(); sc.reset() }
+    override func reset() { super.reset(); env.reset(); sc.reset(); dcL.reset(); dcR.reset(); evenL.reset(); evenR.reset() }
     override func render(_ b: StereoBlock) {
         guard on(I.inSw) else { gainReductionDB = 0; return }
         var worst: Float = 0
@@ -174,7 +180,10 @@ final class FastModule: ModuleBase {
             let g = gc.gainDB(forLevelDB: linToDb(level))
             if -g > worst { worst = -g }
             let lin = dbToLin(g)
-            let wl = Shaper.tanhFast(l * lin * 0.9) * 1.1 * outGain, wr = Shaper.tanhFast(r * lin * 0.9) * 1.1 * outGain
+            let colour = min(-g, 20) * 0.012 + 0.02
+            let vl = l * lin, vr = r * lin
+            let wl = dcL.process(Shaper.tanhFast(evenL.process(vl, amount: colour) * 0.9)) * 1.1 * outGain
+            let wr = dcR.process(Shaper.tanhFast(evenR.process(vr, amount: colour) * 0.9)) * 1.1 * outGain
             b.left[i] = lerp(b.left[i], wl, mix); b.right[i] = lerp(b.right[i], wr, mix)
         }
         gainReductionDB = worst
@@ -184,8 +193,9 @@ final class FastModule: ModuleBase {
 // MARK: GLOW — optical compressor
 //
 // Modelled on a classic optical leveller's behaviour, not its schematic:
-//   • Feedback detector: the cell hears the output, not the input, which is what makes an
-//     opto sound gentle. A feedback slope k gives a static ratio of 1 + k.
+//   • The light panel follows the program arriving at the cell at once; everything slow is the
+//     photocell. (Reading the output back through a 12 ms detector lagged the cell, and the
+//     slow half held the overshoot for seconds: in LIMIT, louder input came out quieter.)
 //   • MODE COMP: about 3:1 with a wide soft knee. MODE LIMIT: about 12:1 with a tight knee.
 //   • Optical cell: about 10 ms attack; release in two stages: the first half lets go in
 //     about 60 ms, the rest over 1 to 15 s. The slow stage gets slower the longer and harder
@@ -208,9 +218,10 @@ final class GlowModule: ModuleBase {
                      .steps("glow.meter", label: "METER", names: ["GR", "OUT"], defaultIndex: 1)],
         dryWetIsCorrelated: true, make: { GlowModule(descriptor: GlowModule.descriptor) })
 
-    /// Static curve for each MODE position: feedback slope (ratio − 1) and knee width (dB).
-    static func curve(mode: Int) -> (slope: Float, kneeDB: Float) { mode == 0 ? (2, 10) : (11, 3) }
-    /// Feedback gain reduction (dB, positive) the cell aims for at this output level.
+    /// Static curve for each MODE position: slope above the knee (1 − 1/ratio: 3:1 and 12:1)
+    /// and knee width (dB).
+    static func curve(mode: Int) -> (slope: Float, kneeDB: Float) { mode == 0 ? (2.0 / 3, 10) : (11.0 / 12, 3) }
+    /// Gain reduction (dB, positive) the cell aims for at this input level.
     @inline(__always) static func target(levelDB: Float, thresholdDB: Float, slope: Float, kneeDB: Float) -> Float {
         let over = levelDB - thresholdDB
         if over <= -kneeDB / 2 { return 0 }
@@ -224,9 +235,7 @@ final class GlowModule: ModuleBase {
     private var fastGR: Float = 0, slowGR: Float = 0
     /// 0…1: how long and hard the cell has been lit; slows the second release stage.
     private var memory: Float = 0
-    /// Last cell gain (linear), for the feedback detector.
-    private var cellGain: Float = 1
-    private var thresholdDB: Float = -15, slope: Float = 2, kneeDB: Float = 10, makeup: Float = 1
+    private var thresholdDB: Float = -15, slope: Float = 2.0 / 3, kneeDB: Float = 10, makeup: Float = 1
     private var detAttack: Float = 0, detRelease: Float = 0, cellAttack: Float = 0, fastRelease: Float = 0
     private var memCharge: Float = 0, memRest: Float = 0
     private var minSlowTau: Float = 1.0, maxSlowTau: Float = 15
@@ -254,16 +263,16 @@ final class GlowModule: ModuleBase {
         return a < 0.8 ? y : (y > 0 ? 1 : -1) * (0.8 + 0.2 * tanhf((a - 0.8) / 0.2))
     }
     override func reset() {
-        super.reset(); level = 0; fastGR = 0; slowGR = 0; memory = 0; cellGain = 1
+        super.reset(); level = 0; fastGR = 0; slowGR = 0; memory = 0
         dcInL = 0; dcOutL = 0; dcInR = 0; dcOutR = 0
     }
     override func render(_ b: StereoBlock) {
-        guard on(I.inSw) else { gainReductionDB = 0; fastGR = 0; slowGR = 0; cellGain = 1; level = 0; return }
+        guard on(I.inSw) else { gainReductionDB = 0; fastGR = 0; slowGR = 0; level = 0; return }
         var worst: Float = 0
         let mix = p(I.mix) / 100
         let perSample = Float(1 / sampleRate)
         for i in 0..<b.frames {
-            let x = max(abs(b.left[i]), abs(b.right[i])) * cellGain      // feedback: what the cell put out
+            let x = max(abs(b.left[i]), abs(b.right[i]))          // the light panel
             level = x > level ? x + detAttack * (level - x) : x + detRelease * (level - x)
             let want = GlowModule.target(levelDB: linToDb(level), thresholdDB: thresholdDB, slope: slope, kneeDB: kneeDB)
             // Fast half: 10 ms on; off in ~60 ms (time constant 20 ms).
@@ -280,8 +289,7 @@ final class GlowModule: ModuleBase {
             let drive = min(1, gr / 6)
             memory = drive > memory ? drive + memCharge * (memory - drive) : memRest * memory
             if gr > worst { worst = gr }
-            cellGain = dbToLin(-gr)
-            let lin = cellGain * makeup
+            let lin = dbToLin(-gr) * makeup
             // Tube stage on the wet path, DC from its asymmetry blocked.
             let tl = tube(b.left[i] * lin), tr = tube(b.right[i] * lin)
             dcOutL = tl - dcInL + dcCoef * dcOutL; dcInL = tl
@@ -343,14 +351,17 @@ final class PressModule: ModuleBase {
                      .steps("press.ratio", label: "RATIO", names: ["2:1", "4:1", "8:1", "12:1"], defaultIndex: 1), .pct("press.mix", "MIX", 100)],
         dryWetIsCorrelated: true, make: { PressModule(descriptor: PressModule.descriptor) })
     private var env = DAWEnvelopeFollower()
+    private var gr = GainSmoother()
     private var gc = GainComputer()
     private var inG: Float = 1, outG: Float = 1
     override func update() {
-        env.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate)
+        // A fast true-RMS detector (0.5 ms); ATTACK and RELEASE sit on the gain-control voltage.
+        env.set(attack: 0.0005, release: 0.0005, sampleRate: sampleRate)
+        gr.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate)
         gc.thresholdDB = -18; gc.ratio = [2, 4, 8, 12][step(I.ratio)]; gc.kneeDB = 10
         inG = dbToLin(p(I.input)); outG = dbToLin(p(I.output))
     }
-    override func reset() { super.reset(); env.reset() }
+    override func reset() { super.reset(); env.reset(); gr.reset() }
     override func render(_ b: StereoBlock) {
         var worst: Float = 0
         let mix = p(I.mix) / 100
@@ -358,8 +369,8 @@ final class PressModule: ModuleBase {
             let l = b.left[i] * inG, r = b.right[i] * inG
             // True RMS of the stereo pair (mean square, square-rooted; +3 dB so a sine's RMS
             // reads like its peak on the threshold scale).
-            let level = env.processSquared(sqrtf((l * l + r * r) * 0.5) * 1.414)
-            let g = gc.gainDB(forLevelDB: linToDb(level))
+            let level = env.processSquared(sqrtf((l * l + r * r) * 0.5)) * 1.414
+            let g = -gr.process(-gc.gainDB(forLevelDB: linToDb(level)))
             if -g > worst { worst = -g }
             let lin = dbToLin(g) * outG
             b.left[i] = lerp(b.left[i], l * lin, mix); b.right[i] = lerp(b.right[i], r * lin, mix)

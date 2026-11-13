@@ -9,7 +9,7 @@ extension ModuleFactoryPresets {
     // BLACK 76: INPUT sets how hard it works, OUTPUT makes the level back up. Ratio steps 4 / 8 / 12 / 20.
     static let black76 = module("danger.black76", "b76", [
         p("Vocals", "Vocal Leveler", ["input": 10, "output": 4, "attack": 0.45, "release": 400, "ratio": 0]),
-        p("Vocals", "Rap Vocal Pin", ["input": 16, "output": 3, "attack": 0.2, "release": 150, "ratio": 1]),
+        p("Vocals", "Rap Vocal Pin", ["input": 16, "output": -0.5, "attack": 0.2, "release": 150, "ratio": 1]),
         p("Vocals", "Peak Catcher", ["input": 5, "output": 4.5, "attack": 0.05, "release": 200, "ratio": 3]),
         p("Drums", "Snare Snap", ["input": 12, "output": 1.5, "attack": 0.8, "release": 90, "ratio": 0]),
         p("Drums", "Room Crush", ["input": 26, "output": 0.5, "attack": 0.02, "release": 60, "ratio": 3]),

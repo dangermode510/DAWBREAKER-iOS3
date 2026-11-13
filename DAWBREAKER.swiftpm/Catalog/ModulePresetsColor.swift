@@ -55,7 +55,7 @@ extension ModuleFactoryPresets {
         p("Vocals", "Vocal Warmth", ["source": 1, "gain": 6, "output": -2.5, "hpf": 2, "drive": 3]),
         p("Vocals", "Vocal Grit", ["source": 1, "gain": 12, "output": -7, "hpf": 2, "drive": 7]),
         p("Drums", "Drum Drive", ["source": 1, "gain": 10, "output": -6.5, "hpf": 0, "drive": 6]),
-        p("Bass", "Bass DI Warmth", ["source": 2, "impedance": 4, "gain": 6, "output": -6, "hpf": 0, "drive": 4]),
+        p("Bass", "Bass DI Warmth", ["source": 2, "impedance": 4, "gain": 6, "output": -10, "hpf": 0, "drive": 4]),
         p("Guitar", "Acoustic Clean", ["source": 1, "gain": 4, "output": -1, "hpf": 2, "drive": 1.5]),
         p("Mix Bus", "Line Color", ["source": 1, "gain": 3, "output": -3, "hpf": 0, "drive": 2.5]),
         p("Creative", "Tube Overload", ["source": 1, "gain": 24, "output": -12, "hpf": 3, "drive": 10]),
