@@ -200,6 +200,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - **GRAIN** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth, **VAULT** multi-sampler. TestFlight, 55a14a5
 - **KITROOM** acoustic kit, **PULSE** synthesised drums. TestFlight, 55a14a5
 - **SUBLINE** bass, **GRAND** piano, **CHAMBER** strings, **HORNLINE** brass and sax. TestFlight, 55a14a5
+- GRAND rebuilt to sound like a struck grand: 24 partials, felt hammer, strike point, unison strings, two-stage decay, soundboard. Next build, 86796d0
 - Own faces with live waveform screens for every stock instrument. TestFlight, 8e82981, 0ec3dd4
 - Add Track lists instruments in developer folders, Danger Audio first by category, then each AUv3 developer A to Z. TestFlight, fb68c3d
 - Red Clip, Console E, MS26 and the 500 series owned in-app, no outside app needed; old songs migrate. TestFlight, 57894ad
@@ -263,6 +264,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Themes and UI
 
 - Three looks: Classic (Dark, Grey, White), Alternate (Dark, Grey, White) and Precision Dark. TestFlight, c656503, d832e3d, 23e3baf
+- Alternate is the default theme for new installs (a picked theme stays picked). Next build, 86796d0
+- Alternate control bar in the console layout with a backlit LCD (seven-segment position, song time and ‹ tempo ›, dot-matrix metre and key, glass, pixel grid and sheen), smaller keys; never scrolls: what does not fit goes into •••, Settings always at the right edge. Next build, 86796d0
+- Open and close animations about a fifth quicker. Next build, 86796d0
 - Colour palettes: Studio Black, Graphite, Midnight Blue and Red. TestFlight, 018f4d1, 3a57127
 - Soft (neumorphic) shell, rounded clips; old hardware look removed; no overlays or cover-ups. TestFlight, b6b12cb, 35880d9
 - New stock plug-ins get a neumorphic face with their own accent. TestFlight
