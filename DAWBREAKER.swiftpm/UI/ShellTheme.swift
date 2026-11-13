@@ -50,7 +50,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     var summary: String {
         switch self {
         case .classic: return "The console: LCD control bar, platinum strips, slim dock bars."
-        case .alternate: return "Flat rounded panels, titled windows, segmented meters and arc VUs."
+        case .alternate: return "The default: soft keys, a backlit LCD control bar, titled windows, segmented meters and arc VUs."
         case .precision: return "Charcoal HUD, vector rings, live analyser, neon accents."
         }
     }
@@ -68,11 +68,15 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     /// True while Precision Dark draws the Alternate layout (UI/PrecisionShell.swift).
     static var isPrecision: Bool { current == .precision }
 
+    /// The theme a new install starts in (2026-11-13: Alternate; the app is designed around it).
+    static let standard: ShellTheme = .alternate
+
     /// The removed Glass theme was the Alternate layout drawn in glass: its saved ID opens as
-    /// Alternate. Any other unknown or missing ID (a corrupted preference) is Classic.
+    /// Alternate. A missing ID (nothing picked yet) or an unknown one (a corrupted preference)
+    /// is the default, Alternate. A theme someone picked stays picked.
     static func resolve(_ raw: String?) -> ShellTheme {
         if raw == "glass" { return .alternate }
-        guard let raw, let t = ShellTheme(rawValue: raw) else { return .classic }
+        guard let raw, let t = ShellTheme(rawValue: raw) else { return standard }
         return t
     }
 
@@ -374,7 +378,7 @@ private struct ShellThemeTrace: View {
 enum ShellThemeSelfTest {
     @MainActor static func failures() -> [String] {
         var f: [String] = []
-        if ShellTheme.resolve(nil) != .classic || ShellTheme.resolve("vaporwave") != .classic { f.append("Theme: an unknown or missing ID must fall back to Classic") }
+        if ShellTheme.resolve(nil) != .alternate || ShellTheme.resolve("vaporwave") != .alternate { f.append("Theme: a new install (or an unknown ID) starts in Alternate, the default") }
         if ShellTheme.resolve("alternate") != .alternate || ShellTheme.resolve("classic") != .classic { f.append("Theme: stable IDs must round-trip") }
         if ShellTheme.resolve("glass") != .alternate { f.append("Theme: a saved Glass theme must open as Alternate") }
         if ShellTheme.allCases != [.classic, .alternate, .precision] { f.append("Theme: the picker lists Classic, Alternate and Precision Dark, in that order") }
@@ -410,10 +414,8 @@ enum ShellThemeSelfTest {
         store.selectTone(tone)
         store.selectTheme(before)
         if store.altTone != tone || ShellTheme.current != before { f.append("Theme: selecting the old tone must restore it") }
-        // The Alternate bar's readouts.
-        if ShellTopBarLCD.altPosition(beats: 16, beatsPerBar: 4) != "005.1.1" { f.append("Theme: the Alternate position must read 005.1.1 at bar 5") }
-        if ShellTopBarLCD.altPosition(beats: 17.75, beatsPerBar: 4) != "005.2.4" { f.append("Theme: the Alternate position must count sixteenths (005.2.4)") }
-        if ShellTopBarLCD.altPosition(beats: -1, beatsPerBar: 4) != "001.1.1" { f.append("Theme: the Alternate position must never go below 001.1.1") }
+        // The Alternate bar's LCD and fit (UI/AltLCDModel.swift).
+        f += AltBarFitSelfTest.failures()
         var fMinor = MusicalKey(); fMinor.root = 5; fMinor.minor = true
         if AltShell.keyName(fMinor) != "F Minor" { f.append("Theme: the key reads \"F Minor\" (got \(AltShell.keyName(fMinor)))") }
         var dDorian = MusicalKey(); dDorian.root = 2; dDorian.scaleID = "dorian"

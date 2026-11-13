@@ -77,11 +77,16 @@ SWIFT
 if "$work/t"; then ok; else bad "topbar rules"; fi
 
 cd "$app"
-# The three keys sit right of the display (after the key / Shift readout, before the right-hand keys).
-awk '/private func bar\(compact/,/private var projectButton/' UI/AltShell.swift > "$work/bar.txt"
-order=$(grep -n "ShiftReadout\|lowLatencyKey\|countInKey\|^ *metronome$\|Spacer(minLength: 4)\|arrow.uturn.backward" "$work/bar.txt" | cut -d: -f1 | tr '\n' ' ')
+# The bar reads like the console: project, undo / redo, transport, the LCD, then Low Latency,
+# 1234, Metronome, TYPING and DSP right of the display, in that order (2026-11-13).
+awk '/    private func bar\(_ plan: AltBarPlan\)/,/    \/\/ MARK: Project/' UI/AltShell.swift > "$work/bar.txt"
+order=$(grep -n "projectBlock(\|historyKeys(plan)\|transport(plan)\|lcd(plan)\|rightKeys(plan)\|name: \"Settings\"" "$work/bar.txt" | cut -d: -f1 | tr '\n' ' ')
 set -- $order
-[ "$#" -eq 6 ] && [ "$1" -lt "$2" ] && [ "$2" -lt "$3" ] && [ "$3" -lt "$4" ] && [ "$4" -lt "$5" ] && [ "$5" -lt "$6" ] && ok || bad "Low Latency, 1234, Metronome right of the display, in that order ($order)"
+[ "$#" -eq 6 ] && [ "$1" -lt "$2" ] && [ "$2" -lt "$3" ] && [ "$3" -lt "$4" ] && [ "$4" -lt "$5" ] && [ "$5" -lt "$6" ] && ok || bad "project, undo, transport, LCD, right-hand keys, Settings in that order ($order)"
+awk '/    private func rightKeys/,/^    }$/' UI/AltShell.swift > "$work/right.txt"
+order=$(grep -n "lowLatencyKey\|countInKey\|{ metronome }\|typingKey\|DSPLoadLamp" "$work/right.txt" | cut -d: -f1 | tr '\n' ' ')
+set -- $order
+[ "$#" -eq 5 ] && [ "$1" -lt "$2" ] && [ "$2" -lt "$3" ] && [ "$3" -lt "$4" ] && [ "$4" -lt "$5" ] && ok || bad "Low Latency, 1234, Metronome, TYPING, DSP right of the display, in that order ($order)"
 grep -q "curvepath" "$work/bar.txt" && bad "the top bar's Automation key is gone (the Tracks bar has it)" || ok
 for item in "Simple Mode" "Click While Recording" "…only During Count-in" "Click While Playing" "Metronome Settings…"; do
   grep -q "\"$item\"" UI/AltShell.swift && ok || bad "metronome menu has $item"

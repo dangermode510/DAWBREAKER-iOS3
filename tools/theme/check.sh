@@ -21,7 +21,7 @@ bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 # 1. Syntax
 for f in UI/LibraryLook.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
          UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift \
-         UI/MS26PatchesView.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift UI/MixerView.swift Tests/SelfTest.swift; do
+         UI/MS26PatchesView.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift UI/AltLCD.swift UI/AltLCDModel.swift UI/MixerView.swift Tests/SelfTest.swift; do
   if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
 done
 
@@ -38,7 +38,8 @@ check(ShellTheme.allCases == [.classic, .alternate, .precision], "picker order C
 check(ShellTheme.resolve("alternate") == .alternate && ShellTheme.resolve("classic") == .classic && ShellTheme.resolve("precision") == .precision, "IDs round-trip")
 check(ShellTheme.precision.name == "Precision Dark", "Precision Dark is named in the picker")
 check(ShellTheme.resolve("glass") == .alternate, "a saved Glass theme opens as Alternate")
-check(ShellTheme.resolve(nil) == .classic && ShellTheme.resolve("liquid") == .classic, "unknown IDs are Classic")
+check(ShellTheme.resolve(nil) == .alternate && ShellTheme.resolve("liquid") == .alternate, "a new install (and an unknown ID) starts in Alternate, the default")
+check(ShellTheme.standard == .alternate, "Alternate is the default theme")
 ShellTheme.current = .alternate
 check(ShellTheme.isAlternate, "Alternate uses the Alternate layout")
 check(!ShellTheme.isPrecision, "Alternate is not Precision Dark")
@@ -52,6 +53,13 @@ if !failed.isEmpty { exit(1) }
 SWIFT
 "$swiftc" "$work/theme.swift" "$work/main.swift" -o "$work/theme" 2> "$work/build.log" || { cat "$work/build.log"; exit 1; }
 if "$work/theme"; then ok; else bad "theme rules"; fi
+
+# 2b. The Alternate control bar's fit and LCD (UI/AltLCDModel.swift): never wider than the window,
+#     Play / position / Settings always there, everything else that leaves is in the ••• menu.
+mkdir -p "$work/barsrc"
+echo 'import Foundation; let f = AltBarFitSelfTest.failures(); for m in f { print("  FAIL " + m) }; print("bar + LCD rules: \(f.isEmpty ? "all passed" : "\(f.count) failed")"); if !f.isEmpty { exit(1) }' > "$work/barsrc/main.swift"
+"$swiftc" "$app/UI/AltLCDModel.swift" "$work/barsrc/main.swift" -o "$work/bar" 2> "$work/build.log" || { cat "$work/build.log"; exit 1; }
+if "$work/bar"; then ok; else bad "control bar fit / LCD rules"; fi
 
 # 3. Glass stays removed; Library look
 cd "$app"
@@ -86,10 +94,20 @@ grep -q "guard listening else { return }" Engine/Telemetry.swift && ok || bad "t
 n=$(grep -c "MasterScope.shared.write" Engine/AudioGraph.swift || true)
 [ "$n" -eq 2 ] && ok || bad "the master tap is written once per block on both master paths (found $n)"
 # The value being changed has a fixed slot in the top bar: no overlay anywhere.
-grep -q "PrecisionHUDSlot(readout: session.readout)" UI/AltShell.swift && ok || bad "the HUD value readout is a slot in the top bar"
+grep -q "if plan.has(.hudSlot) { PrecisionHUDSlot(readout: session.readout) }" UI/AltShell.swift && ok || bad "the HUD value readout is a slot in the top bar"
 grep -rq "PrecisionHUDSlot\|PrecisionHUDTip" UI/RootView.swift && bad "no HUD readout floats over the workspace" || ok
 grep -q "\.overlay" UI/PrecisionShell.swift && bad "UI/PrecisionShell.swift draws nothing over anything (no .overlay)" || ok
-grep -q "ControlBarReadout(readout: session.readout, keepsPosition: hudSlot)" UI/AltShell.swift && ok || bad "with the HUD slot the position stays in its display"
+grep -q "LCDReadoutSwap(readout: session.readout, keepsPosition: plan.has(.hudSlot))" UI/AltShell.swift && ok || bad "with the HUD slot the position stays in its display"
+# The Alternate control bar never scrolls and Settings is never in the plan (always on the bar).
+awk '/^struct AltTopBar/,/^struct AltLCDTempo/' UI/AltShell.swift > "$work/topbar.swift"
+grep -q "ScrollView" "$work/topbar.swift" && bad "the Alternate control bar must never scroll" || ok
+grep -q "ViewThatFits" "$work/topbar.swift" && bad "the Alternate control bar fits by AltBarFit, not by measuring copies" || ok
+grep -q 'name: "Settings") { showSettings = true }' "$work/topbar.swift" && ok || bad "Settings is a key at the bar's right edge"
+grep -q "case settings" UI/AltLCDModel.swift && bad "Settings is never moved off the bar" || ok
+# The LCD: glare takes no touches; glass, grid and digits are drawn with Canvas/shapes (no view shadows).
+grep -q "\.shadow(" UI/AltLCD.swift && bad "UI/AltLCD.swift draws its glow as strokes, not shadows" || ok
+awk '/^struct AltLCDGlare/,/^}/' UI/AltLCD.swift | grep -q "allowsHitTesting(false)" && ok || bad "the LCD's sheen takes no touches"
+grep -q "BPM BPM\|) BPM\")" UI/AltShell.swift && bad "the tempo reads BPM once" || ok
 
 echo "theme: $pass passed, $fail failed"
 rm -rf "$work"

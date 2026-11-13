@@ -771,6 +771,10 @@ struct KitResonatorBank4 {
     mutating func strike(_ x: SIMD4<Float>) { y1 += x }
     /// Still ringing above −120 dB.
     var ringing: Bool { ((y1 * y1 + y2 * y2).max()) > 1e-12 }
+    /// Still above −80 dB: below that a partial bank is lost under the rest of the note.
+    var audible: Bool { above(1e-8) }
+    /// Any lane's energy above `energy` (1e-6 = −60 dB).
+    @inline(__always) func above(_ energy: Float) -> Bool { ((y1 * y1 + y2 * y2).max()) > energy }
 
     /// One sample with input `x` (every lane).
     @inline(__always) mutating func processIn(_ x: SIMD4<Float>) -> SIMD4<Float> {
@@ -798,6 +802,26 @@ struct KitResonatorBank4 {
             }
         }
         a.y1 = ay1; a.y2 = ay2; b.y1 = by1; b.y2 = by2
+    }
+
+    /// Rings `a` alone for `n` frames: `acc[i] = (add ? acc[i] : 0) + a`.
+    @inline(__always) static func run(_ a: inout KitResonatorBank4, into acc: UnsafeMutablePointer<SIMD4<Float>>, _ n: Int, add: Bool) {
+        var ay1 = a.y1, ay2 = a.y2
+        let ab1 = a.b1, ab2 = a.b2
+        if add {
+            for i in 0..<n {
+                let ya = ab1 * ay1 + ab2 * ay2
+                ay2 = ay1; ay1 = ya
+                acc[i] += ya
+            }
+        } else {
+            for i in 0..<n {
+                let ya = ab1 * ay1 + ab2 * ay2
+                ay2 = ay1; ay1 = ya
+                acc[i] = ya
+            }
+        }
+        a.y1 = ay1; a.y2 = ay2
     }
 }
 

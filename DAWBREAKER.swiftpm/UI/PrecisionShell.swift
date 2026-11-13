@@ -275,27 +275,19 @@ final class PrecisionTelemetryFeed {
 /// master is silent, and the audio thread copies the master only while this is on screen.
 struct PrecisionTelemetry: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    /// false: a still copy (the top bar's measuring copies, see AltTopBar).
-    var live = true
     @State private var feed = PrecisionTelemetryFeed()
 
     static let width: CGFloat = 214
     static let height: CGFloat = 44
 
     var body: some View {
-        Group {
-            if live {
-                RestingTimeline(minimumInterval: 1.0 / 30.0, moving: { feed.hasNews || feed.drawing }) { _ in
-                    // Step the feed, then draw what it holds for this frame.
-                    let _ = feed.step()
-                    readings
-                }
-                .onAppear { MasterScope.shared.listening = true }
-                .onDisappear { MasterScope.shared.listening = false }
-            } else {
-                readings
-            }
+        RestingTimeline(minimumInterval: 1.0 / 30.0, moving: { feed.hasNews || feed.drawing }) { _ in
+            // Step the feed, then draw what it holds for this frame.
+            let _ = feed.step()
+            readings
         }
+        .onAppear { MasterScope.shared.listening = true }
+        .onDisappear { MasterScope.shared.listening = false }
         .padding(4)
         .frame(width: PrecisionTelemetry.width, height: PrecisionTelemetry.height)
         .neuInset(paletteWatch.well, corner: 4, depth: 1.5)

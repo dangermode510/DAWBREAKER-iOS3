@@ -60,14 +60,15 @@ enum MotionSpec {
 
     static func duration(_ k: Kind) -> Double {
         switch k {
-        case .panel: return 0.30
-        case .dock: return 0.30
-        case .window: return 0.26
-        case .modal: return 0.28
-        case .page: return 0.30
-        case .folder: return 0.24
-        case .menu: return 0.18
-        case .submenu: return 0.16
+        // 2026-11-13 speed pass: about a fifth quicker everywhere (still decelerating, still seen).
+        case .panel: return 0.24
+        case .dock: return 0.24
+        case .window: return 0.22
+        case .modal: return 0.24
+        case .page: return 0.24
+        case .folder: return 0.20
+        case .menu: return 0.15
+        case .submenu: return 0.13
         }
     }
 
@@ -120,7 +121,7 @@ enum MotionSelfTest {
         var f: [String] = []
         for k in MotionSpec.Kind.allCases {
             let d = MotionSpec.duration(k)
-            if !(d >= 0.12 && d <= 0.4) { f.append("Motion: \(k.rawValue) lasts \(d) s (keep 0.12…0.4 s: seen, never in the way)") }
+            if !(d >= 0.12 && d <= 0.25) { f.append("Motion: \(k.rawValue) lasts \(d) s (keep 0.12…0.25 s: seen, never in the way)") }
             for reduced in [false, true] {
                 let c = MotionSpec.curve(k, reduced: reduced)
                 var last = -1.0

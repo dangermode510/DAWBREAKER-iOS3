@@ -7,9 +7,11 @@ import Foundation
 //   SUBLINE   bass: a plucked string (delay loop with a tuned loss filter), excited by a
 //             finger, pick, slap or palm-muted pluck at a pluck position, read through a pickup,
 //             into a small amp.
-//   GRAND     piano: hammer-struck strings as damped partials (stiff-string inharmonicity, two
-//             detuned strings per partial for beating and the two-stage decay), dampers,
-//             hammer and key noise, a soundboard room.
+//   GRAND     piano: hammer-struck strings as 24 damped partials (stiff-string inharmonicity,
+//             the felt's spectrum from its contact time, the strike point's missing partials,
+//             unison strings either side of the note for beating and the two-stage decay,
+//             partials falling faster the higher they are), dampers, the key's knock and the
+//             felt's click, a soundboard (three body resonances) and a room.
 //   CHAMBER   bowed string section: players with their own tuning, drift and vibrato, bow
 //             noise, a body (formant resonances per section), articulations with keyswitches.
 //   HORNLINE  brass and sax: lip / reed tone whose brightness follows the breath, attack
@@ -150,7 +152,9 @@ final class SublineSynth: KitPolySynth<SublineVoice> {
 // MARK: GRAND
 
 enum Grand {
-    static let partials = 16
+    /// Partials per string: six banks of four (2026-11-13: was 16; the bass and middle need the
+    /// upper partials to sound struck rather than plucked).
+    static let partials = 24
     static let params: [KitParam] = KitCommon.params("grand", voices: 32, maxVoices: 48, bend: 2, glides: false) + [
         .knob("grand.tone", "TONE", 0, 100, 50, .percent),
         .knob("grand.hammer", "HAMMER", 0, 100, 50, .percent),
@@ -169,18 +173,65 @@ enum Grand {
     static let tone = ix["grand.tone"], hammer = ix["grand.hammer"], dynamics = ix["grand.dynamics"], sustain = ix["grand.sustain"]
     static let unison = ix["grand.unison"], stretch = ix["grand.stretch"], noise = ix["grand.noise"], lid = ix["grand.lid"]
     static let width = ix["grand.width"], room = ix["grand.room"], release = ix["grand.release"]
+
+    // The string model (pure, so the checks can read it).
+
+    /// Stiffness B of the string for MIDI note `n` (f_k = k f0 √(1 + B k²)): wound bass strings
+    /// and the short treble strings are the stiff ones; STRETCH 50 % is a concert grand.
+    static func stiffness(note n: Float, stretch: Float) -> Float {
+        (1.0e-4 * powf(2, (n - 60) / 14) + 1.5e-4 * powf(2, -(n - 21) / 10)) * stretch / 50
+    }
+
+    /// The aftersound's 60 dB fall for the fundamental, in seconds (long in the bass, short at the top).
+    static func sustainSeconds(note n: Float, sustain: Float) -> Float {
+        36 * powf(2, -(n - 21) / 26) * sustain / 100
+    }
+
+    /// A partial at `hz` (the `k`th) falls faster than the fundamental: air and the string's own
+    /// losses grow with frequency.
+    static func partialSeconds(_ t60: Float, hz: Float, k: Float) -> Float {
+        t60 / (1 + 4.5e-7 * hz * hz + 0.02 * (k - 1))
+    }
+
+    /// How long the felt touches the string (seconds): longer when soft and in the bass. TONE
+    /// shortens it (brighter), HAMMER (felt hardness) steepens how fast the top falls away.
+    static func contactSeconds(note n: Float, velocity: Float, tone: Float) -> Float {
+        let soft = powf(max(0, 1 - velocity), 1.3)
+        return (0.00045 + 0.0016 * soft) * powf(2, -(n - 60) / 30) * powf(2, -(tone - 50) / 50)
+    }
+
+    /// The hammer's spectrum at `hz` for a contact time: flat to 1 / (π T), then rolling off,
+    /// steeper for a soft blow and a hard felt.
+    static func hammerGain(hz: Float, contact: Float, velocity: Float, hammer: Float) -> Float {
+        let fc = 1 / (Float.pi * max(contact, 1e-5))
+        let slope = (0.55 + 0.45 * (1 - velocity)) * (1.25 - hammer / 100 * 0.5)
+        let r = hz / fc
+        return powf(1 + r * r, -slope)
+    }
+
+    /// Where the hammer strikes (fraction of the string): about an eighth, a little closer to
+    /// the end in the treble. Partials with a node there are hardly excited.
+    static func strikePoint(note n: Float) -> Float { 0.125 - (n - 21) / 87 * 0.02 }
 }
 
 struct GrandVoice: KitVoice {
-    // 16 partials, two strings each: prompt sound (p) and detuned aftersound (q), four
-    // partials per bank. Banks that have died away are skipped.
-    var p0 = KitResonatorBank4(), p1 = KitResonatorBank4(), p2 = KitResonatorBank4(), p3 = KitResonatorBank4()
-    var q0 = KitResonatorBank4(), q1 = KitResonatorBank4(), q2 = KitResonatorBank4(), q3 = KitResonatorBank4()
-    var hz = (SIMD4<Float>.zero, SIMD4<Float>.zero, SIMD4<Float>.zero, SIMD4<Float>.zero)
-    var live = (false, false, false, false)
+    // 24 partials, two string groups each: the prompt sound (p, the quick first fall) and the
+    // aftersound (q, detuned, slow), four partials per bank. Banks that have died away are skipped.
+    var p0 = KitResonatorBank4(), p1 = KitResonatorBank4(), p2 = KitResonatorBank4()
+    var p3 = KitResonatorBank4(), p4 = KitResonatorBank4(), p5 = KitResonatorBank4()
+    var q0 = KitResonatorBank4(), q1 = KitResonatorBank4(), q2 = KitResonatorBank4()
+    var q3 = KitResonatorBank4(), q4 = KitResonatorBank4(), q5 = KitResonatorBank4()
+    var hz = (SIMD4<Float>.zero, SIMD4<Float>.zero, SIMD4<Float>.zero, SIMD4<Float>.zero, SIMD4<Float>.zero, SIMD4<Float>.zero)
+    /// Which banks still sound: the prompt (p) and aftersound (q) of each, tracked apart because
+    /// the prompt dies away about six times sooner.
+    var liveP = (false, false, false, false, false, false)
+    var liveQ = (false, false, false, false, false, false)
     var t: Float = 0
     var noise = KitNoise()
+    /// The key bed and the hammer's knock (a low body thump) and the felt's contact click.
     var thump = KitSVF()
+    var click = KitSVF()
+    var clickLevel: Float = 0
     var note = 60
     var vel: Float = 1
     var on = false
@@ -197,46 +248,77 @@ struct GrandVoice: KitVoice {
         let sr = c.sampleRate
         let dyn = v.f(Grand.dynamics) / 100
         vel = (1 - dyn) * 0.6 + dyn * velocity * velocity + (1 - dyn) * 0.4 * velocity
-        let f0 = KitMath.midiHz(Float(n) + c.bend)
-        // Stiff strings: f_n = n f0 √(1 + B n²); STRETCH scales B.
-        let bCoef = 1.1e-4 * powf(2, (Float(n) - 48) / 18) * (v.f(Grand.stretch) / 50)
-        let t0 = 16 * expf(-(Float(n) - 21) / 30) * v.f(Grand.sustain) / 100
-        let hardness = 1.9 - velocity * 0.9 - v.f(Grand.tone) / 100 * 0.6 - v.f(Grand.hammer) / 100 * 0.4
-        let detune = powf(2, v.f(Grand.unison) / 1200)
-        if !on { p0.reset(); p1.reset(); p2.reset(); p3.reset(); q0.reset(); q1.reset(); q2.reset(); q3.reset() }
+        let nf = Float(n)
+        let f0 = KitMath.midiHz(nf + c.bend)
+        let bCoef = Grand.stiffness(note: nf, stretch: v.f(Grand.stretch))
+        let t60 = Grand.sustainSeconds(note: nf, sustain: v.f(Grand.sustain))
+        let contact = Grand.contactSeconds(note: nf, velocity: velocity, tone: v.f(Grand.tone))
+        let hammer = v.f(Grand.hammer)
+        let beta = Grand.strikePoint(note: nf)
+        // The unison strings sit either side of the note, so the pitch stays true.
+        let cents = v.f(Grand.unison)
+        let lowString = powf(2, -cents / 2400), highString = powf(2, cents / 2400)
+        // Nothing above 10 kHz: the felt puts next to no energy there and it would only cost CPU.
+        let top = min(sr * 0.45, 10_000)
+        // Every key equally loud at the same velocity: the blow's energy over the partials that
+        // sound is scaled to one (a bass key has four times the partials of a treble key), then
+        // the top octaves fall away a little, like the instrument.
+        var energy: Float = 0
+        for k in 1...Grand.partials {
+            let nn = Float(k)
+            let f = nn * f0 * sqrtf(1 + bCoef * nn * nn)
+            if f >= top { break }
+            let s = abs(sinf(Float.pi * nn * beta)) * Grand.hammerGain(hz: f, contact: contact, velocity: velocity, hammer: hammer)
+            energy += s * s
+        }
+        let norm = 1 / max(sqrtf(energy), 0.05) * powf(2, -max(0, nf - 84) / 48)
+        if !on {
+            p0.reset(); p1.reset(); p2.reset(); p3.reset(); p4.reset(); p5.reset()
+            q0.reset(); q1.reset(); q2.reset(); q3.reset(); q4.reset(); q5.reset()
+        }
         // Four partials per bank (no arrays: this runs on the audio thread).
         func setup(_ g: Int, _ p: inout KitResonatorBank4, _ q: inout KitResonatorBank4) -> (SIMD4<Float>, Bool) {
-            var f4 = SIMD4<Float>.zero, kick = SIMD4<Float>.zero
+            var f4 = SIMD4<Float>.zero, kickP = SIMD4<Float>.zero, kickQ = SIMD4<Float>.zero
             var any = false
             for lane in 0..<4 {
                 let k = g * 4 + lane
                 let nn = Float(k + 1)
                 let f = nn * f0 * sqrtf(1 + bCoef * nn * nn)
-                guard f < sr * 0.45 else { p.silence(lane); q.silence(lane); continue }
-                let strike = abs(sinf(Float.pi * nn / 7.3))
+                // The blow: where it lands on the string, then the felt's spectrum. A partial the
+                // blow leaves 60 dB down is not worked out at all.
+                let shape = f < top ? abs(sinf(Float.pi * nn * beta)) * Grand.hammerGain(hz: f, contact: contact, velocity: velocity, hammer: hammer) : 0
+                guard shape * norm > 0.001 else { p.silence(lane); q.silence(lane); continue }
                 // An impulse into a resonator rings at 1 / sin(w): the input carries sin(w).
-                kick[lane] = strike * powf(nn, -max(hardness, 0.4)) * sinf(2 * Float.pi * f / sr) * vel
+                let a = shape * norm * sinf(2 * Float.pi * f / sr) * vel
+                let tn = Grand.partialSeconds(t60, hz: f, k: nn)
+                // Prompt sound: most of the energy, falling about six times faster.
+                p.set(lane, hz: f * lowString, decaySeconds: tn * 0.16, sampleRate: sr)
+                q.set(lane, hz: f * highString, decaySeconds: tn, sampleRate: sr)
+                kickP[lane] = a * 0.72
+                kickQ[lane] = a * 0.28
                 f4[lane] = f
-                let tn = t0 / (1 + 0.45 * (nn - 1))
-                p.set(lane, hz: f, decaySeconds: tn * 0.35, sampleRate: sr)
-                q.set(lane, hz: f * detune, decaySeconds: tn, sampleRate: sr)
                 any = true
             }
-            // The hammer: one impulse into every partial (prompt 0.6, aftersound 0.4).
-            p.strike(kick * 0.6); q.strike(kick * 0.4)
+            p.strike(kickP); q.strike(kickQ)
             return (f4, any)
         }
-        let s0 = setup(0, &p0, &q0), s1 = setup(1, &p1, &q1), s2 = setup(2, &p2, &q2), s3 = setup(3, &p3, &q3)
-        hz = (s0.0, s1.0, s2.0, s3.0)
-        live = (s0.1, s1.1, s2.1, s3.1)
+        let s0 = setup(0, &p0, &q0), s1 = setup(1, &p1, &q1), s2 = setup(2, &p2, &q2)
+        let s3 = setup(3, &p3, &q3), s4 = setup(4, &p4, &q4), s5 = setup(5, &p5, &q5)
+        hz = (s0.0, s1.0, s2.0, s3.0, s4.0, s5.0)
+        liveP = (s0.1, s1.1, s2.1, s3.1, s4.1, s5.1)
+        liveQ = liveP
         t = 0
         on = true
         damped = false
         level = 1
-        thump.set(cutoff: 120 + Float(n) * 4, resonance: 0.3, sampleRate: sr)
+        // The knock: the key and hammer hitting home, a short low thump in the case.
+        thump.set(cutoff: 90 + nf * 1.5, resonance: 0.55, sampleRate: sr)
+        // The felt's contact: a few milliseconds of bright noise, louder for a hard blow.
+        click.set(cutoff: 2600 + nf * 30, resonance: 0.2, sampleRate: sr)
+        clickLevel = velocity * velocity * (0.5 + hammer / 100)
         let lid = v.f(Grand.lid) / 100
-        lidLP.set(cutoff: 2500 + lid * 14000, resonance: 0, sampleRate: sr)
-        let p = (Float(n) - 64) / 44 * v.f(Grand.width) / 100
+        lidLP.set(cutoff: 3000 + lid * 15000, resonance: 0, sampleRate: sr)
+        let p = (nf - 64) / 44 * v.f(Grand.width) / 100
         pan = KitMath.pan(p)
     }
 
@@ -247,11 +329,14 @@ struct GrandVoice: KitVoice {
         let d = v.f(Grand.release), sr = c.sampleRate
         func damp(_ p: inout KitResonatorBank4, _ q: inout KitResonatorBank4, _ f: SIMD4<Float>) {
             for k in 0..<4 where f[k] > 0 {
-                p.set(k, hz: f[k], decaySeconds: d * 0.7, sampleRate: sr)
-                q.set(k, hz: f[k], decaySeconds: d, sampleRate: sr)
+                // The felt stops the top partials first.
+                let dk = d / (1 + f[k] / 2500)
+                p.set(k, hz: f[k], decaySeconds: dk * 0.7, sampleRate: sr)
+                q.set(k, hz: f[k], decaySeconds: dk, sampleRate: sr)
             }
         }
-        damp(&p0, &q0, hz.0); damp(&p1, &q1, hz.1); damp(&p2, &q2, hz.2); damp(&p3, &q3, hz.3)
+        damp(&p0, &q0, hz.0); damp(&p1, &q1, hz.1); damp(&p2, &q2, hz.2)
+        damp(&p3, &q3, hz.3); damp(&p4, &q4, hz.4); damp(&p5, &q5, hz.5)
     }
 
     mutating func kill() { on = false }
@@ -260,50 +345,86 @@ struct GrandVoice: KitVoice {
                          _ c: KitSynthContext, _ v: KitValues) {
         guard let acc = c.scratch4 else { return }
         let n = to - from
-        // The strings, a block at a time.
+        // The strings, a block at a time; a bank whose prompt has died rings its aftersound alone.
         var first = true
-        if live.0 { KitResonatorBank4.run(&p0, &q0, into: acc, n, add: false); first = false }
-        if live.1 { KitResonatorBank4.run(&p1, &q1, into: acc, n, add: !first); first = false }
-        if live.2 { KitResonatorBank4.run(&p2, &q2, into: acc, n, add: !first); first = false }
-        if live.3 { KitResonatorBank4.run(&p3, &q3, into: acc, n, add: !first); first = false }
+        func ring(_ p: inout KitResonatorBank4, _ q: inout KitResonatorBank4, _ lp: Bool, _ lq: Bool) {
+            if lp && lq { KitResonatorBank4.run(&p, &q, into: acc, n, add: !first) }
+            else if lq { KitResonatorBank4.run(&q, into: acc, n, add: !first) }
+            else if lp { KitResonatorBank4.run(&p, into: acc, n, add: !first) }
+            else { return }
+            first = false
+        }
+        ring(&p0, &q0, liveP.0, liveQ.0); ring(&p1, &q1, liveP.1, liveQ.1); ring(&p2, &q2, liveP.2, liveQ.2)
+        ring(&p3, &q3, liveP.3, liveQ.3); ring(&p4, &q4, liveP.4, liveQ.4); ring(&p5, &q5, liveP.5, liveQ.5)
         if first { on = false; return }
         let sr = c.sampleRate
         let mech = v.f(Grand.noise) / 100
-        let gl = pan.0 * 1.41 * 0.32, gr = pan.1 * 1.41 * 0.32
+        let gl = pan.0 * 1.41 * 0.17, gr = pan.1 * 1.41 * 0.17
         let dt = 1 / sr
         var peak: Float = 0
-        // The hammer's thump: the first 30 ms, eight times the level and half again as long as it
-        // was (MECHANICS at 100 % changed the attack by 0.1 dB).
-        let thumpFrames = mech > 0 && t < 0.03 ? min(n, Int((0.03 - t) * sr) + 1) : 0
+        // The knock and the felt's click: the first 40 ms only.
+        let noisy = mech > 0 && t < 0.04 ? min(n, Int((0.04 - t) * sr) + 1) : 0
         for i in 0..<n {
             var y = acc[i][0] + acc[i][1] + acc[i][2] + acc[i][3]
-            if i < thumpFrames {
+            if i < noisy {
                 let tt = t + Float(i) * dt
-                y += thump.process(noise.white(), .bandpass) * mech * vel * 3.2 * max(0, 1 - tt / 0.03)
+                let w = noise.fast()
+                y += thump.process(w, .bandpass) * mech * vel * 2.4 * max(0, 1 - tt / 0.04)
+                y += click.process(w, .highpass) * mech * clickLevel * 0.35 * max(0, 1 - tt / 0.004)
             }
-            let o = lidLP.process(y, .lowpass)
+            let o = lidLP.processFast(y, .lowpass)
             peak = max(peak, abs(o))
             l[from + i] += o * gl
             r[from + i] += o * gr
         }
+        lidLP.settle()
         t += Float(n) * dt
-        level = max(peak * 0.32, level * 0.999)
+        level = max(peak * 0.17, level * 0.999)
         if t > 0.05 && level < 1e-5 { on = false }
-        // Banks that have died away stop being worked out.
+        // Strings that have died away stop being worked out. The prompt goes at −60 dB (by then
+        // it is 40 dB under the aftersound), the aftersound at −80 dB, except the lowest bank's,
+        // which rings down to −120 dB (the tail you hear last).
         if t > 0.05 {
-            if live.0 && !p0.ringing && !q0.ringing { live.0 = false }
-            if live.1 && !p1.ringing && !q1.ringing { live.1 = false }
-            if live.2 && !p2.ringing && !q2.ringing { live.2 = false }
-            if live.3 && !p3.ringing && !q3.ringing { live.3 = false }
+            if liveP.0 && !p0.above(1e-6) { liveP.0 = false }
+            if liveP.1 && !p1.above(1e-6) { liveP.1 = false }
+            if liveP.2 && !p2.above(1e-6) { liveP.2 = false }
+            if liveP.3 && !p3.above(1e-6) { liveP.3 = false }
+            if liveP.4 && !p4.above(1e-6) { liveP.4 = false }
+            if liveP.5 && !p5.above(1e-6) { liveP.5 = false }
+            if liveQ.0 && !q0.ringing { liveQ.0 = false }
+            if liveQ.1 && !q1.audible { liveQ.1 = false }
+            if liveQ.2 && !q2.audible { liveQ.2 = false }
+            if liveQ.3 && !q3.audible { liveQ.3 = false }
+            if liveQ.4 && !q4.audible { liveQ.4 = false }
+            if liveQ.5 && !q5.audible { liveQ.5 = false }
         }
     }
 }
 
 final class GrandSynth: KitPolySynth<GrandVoice> {
     private let roomFX = KitRoom()
+    // The soundboard and case: three broad resonances per side (body, low mids, presence).
+    private var bodyL = (KitSVF(), KitSVF(), KitSVF())
+    private var bodyR = (KitSVF(), KitSVF(), KitSVF())
+    private static let body: (hz: (Float, Float, Float), gain: (Float, Float, Float), res: (Float, Float, Float)) =
+        ((105, 260, 3100), (0.35, 0.22, 0.18), (0.45, 0.35, 0.2))
+
     init() { super.init(maxVoices: 48, common: Grand.common) }
-    override func prepareShared(sampleRate: Double, maximumFrames: Int) { roomFX.prepare(sampleRate: sampleRate) }
+    override func prepareShared(sampleRate: Double, maximumFrames: Int) {
+        roomFX.prepare(sampleRate: sampleRate)
+        let sr = Float(sampleRate), b = GrandSynth.body
+        bodyL.0.set(cutoff: b.hz.0, resonance: b.res.0, sampleRate: sr); bodyR.0.set(cutoff: b.hz.0 * 1.04, resonance: b.res.0, sampleRate: sr)
+        bodyL.1.set(cutoff: b.hz.1, resonance: b.res.1, sampleRate: sr); bodyR.1.set(cutoff: b.hz.1 * 0.96, resonance: b.res.1, sampleRate: sr)
+        bodyL.2.set(cutoff: b.hz.2, resonance: b.res.2, sampleRate: sr); bodyR.2.set(cutoff: b.hz.2 * 1.05, resonance: b.res.2, sampleRate: sr)
+    }
     override func post(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int, _ v: KitValues) {
+        let g = GrandSynth.body.gain
+        for i in from..<to {
+            let x = l[i], y = r[i]
+            l[i] = x + bodyL.0.processFast(x, .bandpass) * g.0 + bodyL.1.processFast(x, .bandpass) * g.1 + bodyL.2.processFast(x, .bandpass) * g.2
+            r[i] = y + bodyR.0.processFast(y, .bandpass) * g.0 + bodyR.1.processFast(y, .bandpass) * g.1 + bodyR.2.processFast(y, .bandpass) * g.2
+        }
+        bodyL.0.settle(); bodyL.1.settle(); bodyL.2.settle(); bodyR.0.settle(); bodyR.1.settle(); bodyR.2.settle()
         roomFX.process(l, r, from: from, to: to, amount: v.f(Grand.room) / 100 * 0.5, size: 0.6)
     }
 }

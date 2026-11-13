@@ -3,10 +3,9 @@ import SwiftUI
 
 // MARK: - The Alternate theme's shell (UI/ShellTheme.swift)
 //
-// TOP     // DAWBREAKER · ‹ project (tap: Projects; hold: Save, New, Bounce, Undo, Redo) ·
-//         to start, stop, play, record, cycle · position BAR.BEAT.SIXTEENTH · BPM (drag; tap
-//         for Tap to Tempo) · metre · key · undo, redo · metronome (hold: count-in) ·
-//         automation · Settings.
+// TOP     ‹ project over ALL PROJECTS · undo, redo · transport · the backlit LCD (position,
+//         song time, ‹ tempo ›, metre over key) · Low Latency, Count-in, Metronome, TYPING,
+//         DSP · ••• · Settings. Never scrolls: what does not fit goes into •••.
 // BOTTOM  Fader · Browser · Inspector on the left, Editors · Plug-ins · Mixer in the middle,
 //         Play Surfaces on the right: the same seven views as the Classic rail, as flat keys.
 //
@@ -82,18 +81,6 @@ enum AltMeterScale {
     }
 }
 
-extension ShellTopBarLCD {
-    /// BAR.BEAT.SIXTEENTH, the bar zero-padded (005.1.1), like the Alternate mockups.
-    static func altPosition(beats: Double, beatsPerBar: Int) -> String {
-        let b = max(0, beats.isFinite ? beats : 0)
-        let bpb = Double(max(beatsPerBar, 1))
-        let bar = Int(floor(b / bpb)) + 1
-        let inBar = b - floor(b / bpb) * bpb
-        let beat = Int(floor(inBar)) + 1
-        let sixteenth = min(4, Int(floor((inBar - floor(inBar)) * 4 + 1e-9)) + 1)
-        return String(format: "%03d.%d.%d", bar, beat, sixteenth)
-    }
-}
 
 // MARK: - Shared pieces
 
@@ -247,6 +234,15 @@ enum AltTrackIcon {
 
 // MARK: - Top bar
 
+/// The Alternate control bar (2026-11-13): the console's layout on soft keys. ‹ Project name
+/// over ALL PROJECTS · Undo, Redo · « to start, stop, play, record, capture » cycle · the LCD
+/// (BAR:BEAT:TICK, song time, ‹ tempo ›, metre over key and SHIFT) · Low Latency, Count-in,
+/// Metronome, TYPING, DSP · ••• · Settings.
+///
+/// It never scrolls (a sideways scroll put Settings out of reach of a mouse): every piece has a
+/// fixed width (`AltBarFit`, UI/AltLCDModel.swift), the bar measures the window once and keeps
+/// what fits, and the rest, least-used first, is in the ••• menu. Settings, Play and the
+/// position are always on the bar, Settings at the right edge.
 struct AltTopBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var showSettings: Bool
@@ -256,177 +252,229 @@ struct AltTopBar: View {
     @ObservedObject var history: UndoHistory
     /// Low Latency Mode's key follows the app setting.
     @ObservedObject private var appSettings = AppSettings.shared
-    /// Which of the three bars below ViewThatFits is showing (0 full, 1 compact, 2 scrolling).
-    /// Only that one runs the live position / song time; the other two hold a still copy of the
-    /// same size (the Alternate lag, 2026-11-06: all three used to redraw on every clock tick).
-    @State private var shown = 0
 
-    /// Every key of the Classic top bar is here too (2026-11-04): « and » (a bar back /
-    /// on), the song time, musical typing and the DSP load. Narrower windows drop the wordmark and
-    /// the song time first; narrower still, the bar scrolls sideways.
+    private static let keyWidth = CGFloat(AltBarFit.key)
+    private static let keyHeight = CGFloat(AltBarFit.keyHeight)
+    private static let glyph = CGFloat(AltBarFit.glyph)
+
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            bar(compact: false, live: shown == 0).onAppear { shown = 0 }
-            bar(compact: true, live: shown == 1).onAppear { shown = 1 }
-            ScrollView(.horizontal, showsIndicators: false) { bar(compact: true, live: shown == 2) }.onAppear { shown = 2 }
+        GeometryReader { g in
+            bar(AltBarFit.plan(width: Double(g.size.width), hud: paletteWatch.hud))
         }
-        .frame(height: 62)
+        .frame(height: CGFloat(AltBarFit.barHeight))
         .background(NeuBar(fill: paletteWatch.canvas))
     }
 
-    /// The position (BAR.BEAT.SIXTEENTH) in the bar's big digits.
-    private func positionText(_ t: TransportTelemetry) -> some View {
-        Text(ShellTopBarLCD.altPosition(beats: t.positionBeats, beatsPerBar: t.beatsPerBar))
-            .font(PrecisionHUD.digits(28, .bold, otherwise: .rounded))
-            .foregroundStyle(paletteWatch.textPrimary)
-            .lineLimit(1).fixedSize()
-            .frame(minWidth: 118)
-    }
-
-    /// The song time (mm:ss).
-    private func songTimeText(_ t: TransportTelemetry) -> some View {
-        Text(ShellTopBarLCD.time(seconds: t.positionSeconds))
-            .font(PrecisionHUD.digits(16)).foregroundStyle(paletteWatch.textSecondary)
-            .lineLimit(1).fixedSize()
-            .accessibilityLabel("Song time")
-    }
-
-    private func bar(compact: Bool, live: Bool) -> some View {
-        HStack(spacing: compact ? 6 : 10) {
-            if !compact {
-                AltWordmark()
-                AltRule()
-            }
-            projectButton
-            AltRule()
-            transport(compact: compact)
-            AltRule()
-            // The position; while a value changes (pan, volume, a knob) it shows that value.
-            // Precision Dark (full bar): the value shows in its own HUD slot, the position stays.
-            let hudSlot = !compact && paletteWatch.hud
-            ControlBarReadout(readout: session.readout, keepsPosition: hudSlot) {
-                if live {
-                    TransportReader(clock.position) { t in positionText(t) }
-                } else {
-                    positionText(clock.position.value)
-                }
-            }
-            .fixedSize()
-            .tourSpot(.display)
-            .layoutPriority(2)
-            if !compact {
-                if live {
-                    TransportReader(clock.position) { t in songTimeText(t) }
-                } else {
-                    songTimeText(clock.position.value)
-                }
-            }
-            // Precision Dark: the value being changed in its fixed HUD slot, then the master's
-            // analyser, vector scope and correlation (full bar only).
-            if hudSlot {
-                PrecisionHUDSlot(readout: session.readout)
-                AltRule()
-                PrecisionTelemetry(live: live)
-            }
-            AltRule()
-            AltTempoReadout()
-            AltRule()
-            Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)")
-                .font(PrecisionHUD.digits(17)).foregroundStyle(paletteWatch.textPrimary).fixedSize()
-                .accessibilityLabel("Time signature")
-            AltRule()
-            AltKeyMenu(face: false)
-            // Shift is held (keyboard): drags copy. No Shift key on the bar, just this word.
-            ShiftReadout(live: session.copyKey, lit: AltShell.brandOrange, size: 10)
-                .padding(.leading, 6)
-            AltRule()
-            // Right of the display: Low Latency Mode, Count-in (1234), Metronome.
-            HStack(spacing: 6) {
-                lowLatencyKey
-                countInKey
-                metronome
-            }
-            Spacer(minLength: 4)
-            HStack(spacing: 6) {
-                AltIconKey(icon: "arrow.uturn.backward", width: 40, name: history.canUndo ? "Undo \(history.undoLabel)" : "Undo") { session.undo() }
-                    .disabled(!history.canUndo).opacity(history.canUndo ? 1 : 0.45)
-                    .tourSpot(.undo)
-                AltIconKey(icon: "arrow.uturn.forward", width: 40, name: history.canRedo ? "Redo \(history.redoLabel)" : "Redo") { session.redo() }
-                    .disabled(!history.canRedo).opacity(history.canRedo ? 1 : 0.45)
-                AltIconKey(icon: "keyboard", lit: session.editorTypingOn, width: 44, name: "Musical typing") { session.editorTypingOn.toggle() }
-                    .accessibilityValue(session.editorTypingOn ? "On" : "Off")
-                    .tourSpot(.typing)
-                HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) }
-                AltIconKey(icon: "gearshape", width: 44, iconSize: 19, name: "Settings") { showSettings = true }
+    private func bar(_ plan: AltBarPlan) -> some View {
+        HStack(spacing: CGFloat(AltBarFit.groupGap)) {
+            projectBlock(showName: plan.has(.projectName))
+            if plan.has(.undo) || plan.has(.redo) { historyKeys(plan) }
+            transport(plan)
+            if plan.has(.lcdPosition) { lcd(plan) }
+            if plan.has(.hudSlot) { PrecisionHUDSlot(readout: session.readout) }
+            if plan.has(.telemetry) { PrecisionTelemetry() }
+            if AltBarItem.allCases.contains(where: { $0.group == .right && plan.has($0) }) { rightKeys(plan) }
+            HStack(spacing: CGFloat(AltBarFit.gap)) {
+                if plan.overflow { overflowKey(plan) }
+                AltIconKey(icon: "gearshape", width: CGFloat(AltBarFit.edgeKey), height: Self.keyHeight, iconSize: 16, name: "Settings") { showSettings = true }
                     .tourSpot(.settings)
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .padding(.horizontal, compact ? 8 : 12)
-        .frame(height: 62)
+        .padding(.horizontal, CGFloat(AltBarFit.padding))
+        .frame(height: CGFloat(AltBarFit.barHeight))
     }
 
-    /// ‹ Project name: tap for Projects; two-finger tap or right-click for the project menu.
-    private var projectButton: some View {
-        Menu {
-            ProjectMenuItems(history: history, showOpen: $showOpen)
-        } label: {
-            HStack(spacing: 8) {
+    // MARK: Project
+
+    /// ‹ goes to All Projects; the name (over ALL PROJECTS) opens the project menu.
+    private func projectBlock(showName: Bool) -> some View {
+        HStack(spacing: CGFloat(AltBarFit.gap)) {
+            Button { session.save(); showOpen = true } label: {
                 Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
-                Text(session.project.name).font(.system(size: 18, weight: .medium)).lineLimit(1)
-                if session.lastSaveError != nil { Circle().fill(Analog.recordRed).frame(width: 7, height: 7) }
+                    .foregroundStyle(paletteWatch.textPrimary)
+                    .frame(width: CGFloat(AltBarFit.chevron), height: 44)
+                    .contentShape(Rectangle())
             }
-            .foregroundStyle(paletteWatch.textPrimary)
-            .frame(maxWidth: 190, alignment: .leading)
-            .frame(height: 44)
-            .contentShape(Rectangle())
-        } primaryAction: { session.save(); showOpen = true }
-        .layoutPriority(-1)
-        .accessibilityLabel("\(session.project.name). All Projects")
+            .buttonStyle(.plain)
+            .accessibilityLabel("All Projects")
+            if showName {
+                Menu {
+                    ProjectMenuItems(history: history, showOpen: $showOpen)
+                } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(session.project.name).font(.system(size: 16, weight: .bold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
+                            if session.lastSaveError != nil { Circle().fill(Analog.recordRed).frame(width: 7, height: 7) }
+                        }
+                        Text("ALL PROJECTS").font(.system(size: 8.5, weight: .semibold)).kerning(1.8)
+                            .foregroundStyle(paletteWatch.textSecondary).lineLimit(1)
+                    }
+                    .frame(minWidth: CGFloat(AltBarFit.width(.projectName)), maxWidth: 220, alignment: .leading)
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("\(session.project.name). Project menu")
+            }
+        }
         .tourSpot(.projects)
     }
 
-    private func transport(compact: Bool) -> some View {
-        HStack(spacing: compact ? 4 : 6) {
-            AltIconKey(icon: "backward.fill", width: compact ? 40 : 44, name: "Back one bar") { session.nudge(bars: -1) }
-            AltIconKey(icon: "backward.end.fill", width: 48, name: "Go to beginning") { session.stop(); session.returnToStart() }
-            AltIconKey(icon: "stop.fill", width: 48, name: "Stop") { session.stop() }
+    // MARK: Undo · Redo
+
+    private func historyKeys(_ plan: AltBarPlan) -> some View {
+        HStack(spacing: CGFloat(AltBarFit.gap)) {
+            if plan.has(.undo) {
+                AltIconKey(icon: "arrow.uturn.backward", width: Self.keyWidth, height: Self.keyHeight, iconSize: Self.glyph,
+                           name: history.canUndo ? "Undo \(history.undoLabel)" : "Undo") { session.undo() }
+                    .disabled(!history.canUndo).opacity(history.canUndo ? 1 : 0.45)
+            }
+            if plan.has(.redo) {
+                AltIconKey(icon: "arrow.uturn.forward", width: Self.keyWidth, height: Self.keyHeight, iconSize: Self.glyph,
+                           name: history.canRedo ? "Redo \(history.redoLabel)" : "Redo") { session.redo() }
+                    .disabled(!history.canRedo).opacity(history.canRedo ? 1 : 0.45)
+            }
+        }
+        .tourSpot(.undo)
+    }
+
+    // MARK: Transport
+
+    private func transport(_ plan: AltBarPlan) -> some View {
+        HStack(spacing: CGFloat(AltBarFit.gap)) {
+            if plan.has(.back) { key("backward.fill", name: "Back one bar") { session.nudge(bars: -1) } }
+            if plan.has(.start) { key("backward.end.fill", name: "Go to beginning") { session.stop(); session.returnToStart() } }
+            if plan.has(.stop) { key("stop.fill", name: "Stop") { session.stop() } }
             // Play is always green; while playing it is the lit green, stopped a step darker.
             PlayStateReader(clock.state) { st in
                 Button { session.togglePlay() } label: {
-                    AltKeyFace(lit: true, tint: st.playing ? AltShell.playGreen : AltShell.playGreen.darker(0.12), width: 52, height: 40, whiteInk: true) {
-                        Image(systemName: "play.fill").font(.system(size: 19, weight: .bold)).foregroundStyle(Color.black.opacity(0.85))
+                    AltKeyFace(lit: true, tint: st.playing ? AltShell.playGreen : AltShell.playGreen.darker(0.12),
+                               width: CGFloat(AltBarFit.playKey), height: Self.keyHeight, whiteInk: true) {
+                        Image(systemName: "play.fill").font(.system(size: 17, weight: .bold)).foregroundStyle(Color.black.opacity(0.85))
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(st.playing ? "Pause" : "Play")
             }
-            Button { session.recordButton() } label: {
-                AltKeyFace(lit: session.takeInProgress, tint: Analog.recordRed.opacity(0.35), width: 48, height: 40, whiteInk: true) {
-                    Circle().fill(Analog.recordRed).frame(width: 16, height: 16)
-                        .overlay(Circle().strokeBorder(Color.white.opacity(session.isArmed ? 0.9 : 0), lineWidth: 2))
+            if plan.has(.record) {
+                Button { session.recordButton() } label: {
+                    AltKeyFace(lit: session.takeInProgress, tint: Analog.recordRed.opacity(0.35), width: Self.keyWidth, height: Self.keyHeight, whiteInk: true) {
+                        Circle().fill(Analog.recordRed).frame(width: 14, height: 14)
+                            .overlay(Circle().strokeBorder(Color.white.opacity(session.isArmed ? 0.9 : 0), lineWidth: 2))
+                    }
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
+                .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
+                .tourSpot(.record)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
-            .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
-            .tourSpot(.record)
-            CaptureKey(live: session.flashbackLive) { ready in
-                AltKeyFace(width: 48, height: 40) { CaptureGlyph(ready: ready) }
+            if plan.has(.capture) {
+                CaptureKey(live: session.flashbackLive) { ready in
+                    AltKeyFace(width: Self.keyWidth, height: Self.keyHeight) { CaptureGlyph(ready: ready, size: 16) }
+                }
+                .tourSpot(.capture)
             }
-            .tourSpot(.capture)
-            AltIconKey(icon: "forward.fill", width: compact ? 40 : 44, name: "Forward one bar") { session.nudge(bars: 1) }
-            AltIconKey(icon: "repeat", lit: session.project.transport.loopEnabled, width: 48, name: "Cycle") { session.toggleLoop() }
-                .labelPunchMenu(session)
-                .tourSpot(.cycle)
+            if plan.has(.forward) { key("forward.fill", name: "Forward one bar") { session.nudge(bars: 1) } }
+            if plan.has(.cycle) {
+                key("repeat", lit: session.project.transport.loopEnabled, name: "Cycle") { session.toggleLoop() }
+                    .labelPunchMenu(session)
+                    .tourSpot(.cycle)
+            }
         }
         .tourSpot(.transport)
+    }
+
+    private func key(_ icon: String, lit: Bool = false, name: String, action: @escaping () -> Void) -> some View {
+        AltIconKey(icon: icon, lit: lit, width: Self.keyWidth, height: Self.keyHeight, iconSize: Self.glyph, name: name, action: action)
+    }
+
+    // MARK: The LCD
+
+    /// Position, song time, tempo, metre over key: fixed fields on the backlit glass.
+    private func lcd(_ plan: AltBarPlan) -> some View {
+        LCDReadoutSwap(readout: session.readout, keepsPosition: plan.has(.hudSlot)) {
+            HStack(spacing: 0) {
+                lcdField(.lcdPosition, plan, legend: "BAR   BEAT   TICK") {
+                    TransportReader(clock.position) { t in
+                        LCDSegmentText(text: ShellTopBarLCD.position(beats: t.positionBeats, beatsPerBar: t.beatsPerBar),
+                                       template: "888:88:888", digitHeight: plan.compactPosition ? 17 : 23)
+                    }
+                }
+                if plan.has(.lcdTime) {
+                    LCDRule()
+                    lcdField(.lcdTime, plan, legend: "TIME") {
+                        TransportReader(clock.position) { t in
+                            LCDSegmentText(text: ShellTopBarLCD.time(seconds: t.positionSeconds), template: "8:88:88", digitHeight: 15)
+                        }
+                    }
+                }
+                if plan.has(.lcdTempo) {
+                    LCDRule()
+                    lcdField(.lcdTempo, plan, legend: "BPM") { AltLCDTempo() }
+                }
+                if plan.has(.lcdSigKey) {
+                    LCDRule()
+                    lcdField(.lcdSigKey, plan, legend: nil) { lcdSigKey }
+                }
+            }
+        }
+        .padding(.horizontal, CGFloat(AltBarFit.lcdBezel / 2))
+        .frame(height: CGFloat(AltBarFit.lcdHeight))
+        .background(AltLCDGlass())
+        .overlay(AltLCDGlare())
+        .tourSpot(.display)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Display")
+    }
+
+    /// One field of the LCD at its fixed width: the printed legend over its digits.
+    private func lcdField<C: View>(_ item: AltBarItem, _ plan: AltBarPlan, legend: String?, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(spacing: 3) {
+            if let legend { LCDLegend(text: legend) }
+            content()
+        }
+        .frame(width: CGFloat(AltBarFit.width(item, compactPosition: plan.compactPosition)), height: CGFloat(AltBarFit.lcdHeight) - 8)
+    }
+
+    /// Metre over key (tap the key for the key menu), SHIFT under them while Shift is held.
+    private var lcdSigKey: some View {
+        let ts = session.project.timeSignature
+        let k = session.project.key
+        return VStack(spacing: 3) {
+            LCDMatrixText(text: "\(ts.beatsPerBar)/\(ts.beatUnit)", columns: 6)
+                .accessibilityLabel("Time signature \(ts.beatsPerBar)/\(ts.beatUnit)")
+            Menu {
+                KeyRootMenuItems(key: k)
+            } label: {
+                LCDMatrixText(text: LCDGlyphs.keyText(rootName: k.rootName, scaleID: k.scale.id, scaleName: k.scale.name), columns: 6)
+                    .frame(width: CGFloat(AltBarFit.width(.lcdSigKey)), height: 14)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Key")
+            .accessibilityValue(AltShell.keyName(k))
+            // Shift is held (keyboard): drags copy. Printed on the glass, lit while held.
+            ShiftReadout(live: session.copyKey, lit: AltLCD.ink(paletteWatch), size: 6)
+        }
+    }
+
+    // MARK: Right of the display
+
+    private func rightKeys(_ plan: AltBarPlan) -> some View {
+        HStack(spacing: CGFloat(AltBarFit.gap)) {
+            if plan.has(.lowLatency) { lowLatencyKey }
+            if plan.has(.countIn) { countInKey }
+            if plan.has(.metronome) { metronome }
+            if plan.has(.typing) { typingKey }
+            if plan.has(.dsp) { HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) } }
+        }
     }
 
     /// Low Latency Mode (Settings › App › Recording): lit while on. While an input is heard,
     /// plug-ins slower than the limit are bypassed and the buffer drops to 64.
     private var lowLatencyKey: some View {
         let on = appSettings.lowLatencyMode
-        return AltIconKey(icon: "gauge.with.dots.needle.67percent", lit: on, width: 44, name: "Low Latency Mode") { session.toggleLowLatencyMode() }
+        return AltIconKey(icon: "gauge.with.dots.needle.67percent", lit: on, width: Self.keyWidth, height: Self.keyHeight, iconSize: Self.glyph,
+                          name: "Low Latency Mode") { session.toggleLowLatencyMode() }
             .accessibilityValue(on ? "On" : "Off")
             .dawContextMenu { Text("Low Latency Mode: plug-ins that add latency are bypassed while you monitor an input") }
     }
@@ -434,70 +482,183 @@ struct AltTopBar: View {
     /// Count-in (1234): tap turns it off and back on at the last length; hold picks the length.
     private var countInKey: some View {
         Menu {
-            Button { session.toggleCountIn() } label: {
-                if session.countInOn { MenuCheckedLabel("Count-in") } else { Text("Count-in") }
-            }
-            Divider()
-            CountInChoiceItems()
+            countInItems
         } label: {
-            AltKeyFace(lit: session.countInOn, tint: AltShell.countInPurple, width: 60, height: 40, whiteInk: true) {
-                Text("1234").font(.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit())
+            AltKeyFace(lit: session.countInOn, tint: AltShell.countInPurple, width: CGFloat(AltBarFit.width(.countIn)), height: Self.keyHeight, whiteInk: true) {
+                Text("1234").font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
             }
         } primaryAction: { session.toggleCountIn() }
         .accessibilityLabel("Count-in")
         .accessibilityValue(session.countInOn ? session.countIn.label : "Off")
     }
 
+    @ViewBuilder private var countInItems: some View {
+        Button { session.toggleCountIn() } label: {
+            if session.countInOn { MenuCheckedLabel("Count-in") } else { Text("Count-in") }
+        }
+        Divider()
+        CountInChoiceItems()
+    }
+
     /// Metronome: tap toggles; hold opens the menu: Simple Mode, Click While Recording,
     /// …only During Count-in, Click While Playing, Metronome Settings….
     private var metronome: some View {
-        let m = session.project.settings.metronome
-        return Menu {
-            Section("Metronome") {
-                Button { session.setMetronomeMode(simple: !m.simpleMode) } label: {
-                    if m.simpleMode { MenuCheckedLabel("Simple Mode") } else { Text("Simple Mode") }
-                }
-            }
-            Section {
-                Button { session.setMetronomeMode(whileRecording: !m.clickWhileRecording) } label: {
-                    if m.clickWhileRecording { MenuCheckedLabel("Click While Recording") } else { Text("Click While Recording") }
-                }
-                Button { session.setMetronomeMode(onlyCountIn: !m.onlyDuringCountIn) } label: {
-                    if m.onlyDuringCountIn { MenuCheckedLabel("…only During Count-in") } else { Text("…only During Count-in") }
-                }
-                Button { session.setMetronomeMode(whilePlaying: !m.clickWhilePlaying) } label: {
-                    if m.clickWhilePlaying { MenuCheckedLabel("Click While Playing") } else { Text("Click While Playing") }
-                }
-            }
-            Section {
-                Button("Metronome Settings…") {
-                    session.settingsRequestedPage = "project.metronome"
-                    showSettings = true
-                }
-            }
+        Menu {
+            metronomeItems
         } label: {
-            AltKeyFace(lit: session.metronomeOn, width: 44, height: 40) {
-                Image(systemName: "metronome").font(.system(size: 18, weight: .semibold))
+            AltKeyFace(lit: session.metronomeOn, width: Self.keyWidth, height: Self.keyHeight) {
+                Image(systemName: "metronome").font(.system(size: 16, weight: .semibold))
             }
         } primaryAction: { session.toggleMetronome() }
         .accessibilityLabel("Metronome")
         .accessibilityValue(session.metronomeOn ? "On" : "Off")
         .tourSpot(.metronome)
     }
+
+    @ViewBuilder private var metronomeItems: some View {
+        let m = session.project.settings.metronome
+        Section("Metronome") {
+            Button { session.setMetronomeMode(simple: !m.simpleMode) } label: {
+                if m.simpleMode { MenuCheckedLabel("Simple Mode") } else { Text("Simple Mode") }
+            }
+        }
+        Section {
+            Button { session.setMetronomeMode(whileRecording: !m.clickWhileRecording) } label: {
+                if m.clickWhileRecording { MenuCheckedLabel("Click While Recording") } else { Text("Click While Recording") }
+            }
+            Button { session.setMetronomeMode(onlyCountIn: !m.onlyDuringCountIn) } label: {
+                if m.onlyDuringCountIn { MenuCheckedLabel("…only During Count-in") } else { Text("…only During Count-in") }
+            }
+            Button { session.setMetronomeMode(whilePlaying: !m.clickWhilePlaying) } label: {
+                if m.clickWhilePlaying { MenuCheckedLabel("Click While Playing") } else { Text("Click While Playing") }
+            }
+        }
+        Section {
+            Button("Metronome Settings…") {
+                session.settingsRequestedPage = "project.metronome"
+                showSettings = true
+            }
+        }
+    }
+
+    /// Musical typing (⌘T): letters play notes on the selected track; off = shortcuts. TYPING
+    /// over a lamp, like the console.
+    private var typingKey: some View {
+        let on = session.editorTypingOn
+        return Button { session.editorTypingOn.toggle() } label: {
+            AltKeyFace(width: CGFloat(AltBarFit.width(.typing)), height: Self.keyHeight) {
+                VStack(spacing: 4) {
+                    Text("TYPING").font(.system(size: 7.5, weight: .bold)).kerning(0.6).lineLimit(1).fixedSize()
+                    Circle().fill(on ? Analog.midiGreen : Analog.midiGreen.opacity(0.18)).frame(width: 7, height: 7)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Musical typing")
+        .accessibilityValue(on ? "On" : "Off")
+        .tourSpot(.typing)
+    }
+
+    // MARK: ••• (what did not fit)
+
+    private func overflowKey(_ plan: AltBarPlan) -> some View {
+        Menu {
+            overflowItems(plan)
+        } label: {
+            AltKeyFace(width: CGFloat(AltBarFit.edgeKey), height: Self.keyHeight) {
+                Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
+            }
+        }
+        .accessibilityLabel("More controls")
+    }
+
+    @ViewBuilder private func overflowItems(_ plan: AltBarPlan) -> some View {
+        let hidden = Set(plan.hidden)
+        if hidden.contains(.projectName) {
+            Menu("Project") { ProjectMenuItems(history: history, showOpen: $showOpen) }
+        }
+        if hidden.contains(.undo) {
+            Button("Undo") { session.undo() }.disabled(!history.canUndo)
+        }
+        if hidden.contains(.redo) {
+            Button("Redo") { session.redo() }.disabled(!history.canRedo)
+        }
+        if hidden.contains(.back) || hidden.contains(.start) || hidden.contains(.stop) || hidden.contains(.forward) {
+            Section("Transport") {
+                if hidden.contains(.start) { Button("Go to Beginning") { session.stop(); session.returnToStart() } }
+                if hidden.contains(.back) { Button("Back One Bar") { session.nudge(bars: -1) } }
+                if hidden.contains(.forward) { Button("Forward One Bar") { session.nudge(bars: 1) } }
+                if hidden.contains(.stop) { Button("Stop") { session.stop() } }
+            }
+        }
+        if hidden.contains(.record) { Button(session.isArmed ? "Record (Armed)" : "Record") { session.recordButton() } }
+        if hidden.contains(.capture) { Button("Capture as Recording") { session.captureRecording() } }
+        if hidden.contains(.cycle) {
+            Button { session.toggleLoop() } label: {
+                if session.project.transport.loopEnabled { MenuCheckedLabel("Cycle") } else { Text("Cycle") }
+            }
+        }
+        if hidden.contains(.lcdTempo) {
+            let t = session.project.tempo
+            Menu("Tempo \(Session.tempoText(t))") {
+                Button("+1 BPM") { session.setTempo(t + 1) }
+                Button("−1 BPM") { session.setTempo(t - 1) }
+            }
+        }
+        if hidden.contains(.lcdSigKey) {
+            Menu("Key: \(AltShell.keyName(session.project.key))") { KeyRootMenuItems(key: session.project.key) }
+        }
+        if hidden.contains(.lowLatency) {
+            Button { session.toggleLowLatencyMode() } label: {
+                if appSettings.lowLatencyMode { MenuCheckedLabel("Low Latency Mode") } else { Text("Low Latency Mode") }
+            }
+        }
+        if hidden.contains(.countIn) {
+            Menu("Count-in") { countInItems }
+        }
+        if hidden.contains(.metronome) {
+            Button { session.toggleMetronome() } label: {
+                if session.metronomeOn { MenuCheckedLabel("Metronome") } else { Text("Metronome") }
+            }
+            Menu("Metronome Options") { metronomeItems }
+        }
+        if hidden.contains(.typing) {
+            Button { session.editorTypingOn.toggle() } label: {
+                if session.editorTypingOn { MenuCheckedLabel("Musical Typing") } else { Text("Musical Typing") }
+            }
+        }
+    }
 }
 
-/// // DAWBREAKER: the orange double slash and the wordmark.
-struct AltWordmark: View {
+/// ‹ 120.0 › on the LCD: tap ‹ or › for a BPM down or up; drag the digits left or right to
+/// sweep it (2 pt per BPM); tap the digits for Tap to Tempo. Letting go is one undo step.
+struct AltLCDTempo: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    var size: CGFloat = 24
+    @EnvironmentObject var session: Session
+    @State private var dragStart: Double? = nil
+
     var body: some View {
-        HStack(spacing: 8) {
-            Text("//").font(.system(size: size, weight: .black)).italic().foregroundStyle(AltShell.brandOrange)
-            Text("DAWBREAKER").font(.system(size: size, weight: .heavy)).foregroundStyle(paletteWatch.textPrimary)
-                .lineLimit(1).fixedSize()
+        let t = session.project.tempo
+        let ink = AltLCD.ink(paletteWatch)
+        HStack(spacing: 0) {
+            nudge("chevron.left", ink: ink, name: "Tempo down") { session.setTempo(t - 1) }
+            LCDSegmentText(text: LCDGlyphs.tempoText(t), template: "888.8", digitHeight: 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .tempoDrag(session, dragStart: $dragStart, value: Session.tempoText(t))
+            nudge("chevron.right", ink: ink, name: "Tempo up") { session.setTempo(t + 1) }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("DAWBREAKER")
+        .frame(height: 22)
+    }
+
+    private func nudge(_ icon: String, ink: Color, name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 9, weight: .heavy)).foregroundStyle(ink.opacity(0.75))
+                .frame(width: 16, height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
     }
 }
 
@@ -523,26 +684,6 @@ struct AltKeyMenu: View {
         }
         .accessibilityLabel("Key")
         .accessibilityValue(AltShell.keyName(key))
-    }
-}
-
-/// "92 BPM": drag left / right to change it (2 pt per BPM, like the Classic slider); tap for
-/// the Tap to Tempo pop-up. Letting go is one undo step.
-struct AltTempoReadout: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @EnvironmentObject var session: Session
-    @State private var dragStart: Double? = nil
-
-    var body: some View {
-        let t = session.project.tempo
-        Text("\(Session.tempoText(t)) BPM")
-            .font(PrecisionHUD.digits(17))
-            .foregroundStyle(dragStart == nil ? paletteWatch.textPrimary : paletteWatch.accent)
-            .lineLimit(1).fixedSize()
-            .frame(height: 44)
-            .padding(.horizontal, 4)
-            .contentShape(Rectangle())
-            .tempoDrag(session, dragStart: $dragStart, value: "\(Session.tempoText(t)) BPM")
     }
 }
 
