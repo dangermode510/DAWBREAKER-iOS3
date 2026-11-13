@@ -897,11 +897,13 @@ struct FaceLatch: View {
     let id: String
     var title: String?
     var width: CGFloat
+    var height: CGFloat
 
-    init(_ id: String, title: String? = nil, width: CGFloat = 86) {
+    init(_ id: String, title: String? = nil, width: CGFloat = 86, height: CGFloat = 30) {
         self.id = id
         self.title = title
         self.width = width
+        self.height = height
     }
 
     var body: some View {
@@ -916,7 +918,7 @@ struct FaceLatch: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .frame(width: width, height: 30)
+            .frame(width: width, height: height)
             .faceKey(on: on, accent: accent)
             .contentShape(Rectangle())
         }
@@ -1375,8 +1377,48 @@ struct FaceVoiceControls: View {
     }
 }
 
+/// An envelope's SYNC key and the note-value parameters its attack, decay and release take
+/// while it is on.
+struct FaceEnvSync {
+    let toggle: String
+    let attack: String, decay: String, release: String
+    /// The note-value parameter for knob `k` (0 attack, 1 decay, 3 release; nil for sustain).
+    func knob(_ k: Int) -> String? {
+        switch k {
+        case 0: return attack
+        case 1: return decay
+        case 3: return release
+        default: return nil
+        }
+    }
+}
+
+/// A plate title with a SYNC key at its right, the same height as a plain title (so the rows
+/// under it line up with the plates beside it).
+struct FaceSyncTitle: View {
+    let title: String
+    let sync: String
+    var size: CGFloat = 14
+
+    init(_ title: String, sync: String, size: CGFloat = 14) {
+        self.title = title
+        self.sync = sync
+        self.size = size
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            FaceTitle(title, size: size)
+            Spacer(minLength: 4)
+            FaceLatch(sync, title: "SYNC", width: 58, height: size + 3)
+        }
+        .frame(height: size + 3)
+    }
+}
+
 /// An envelope's picture over its knobs, the playing note riding the curve.
 struct FaceEnvBlock: View {
+    @EnvironmentObject private var face: FaceState
     let title: String?
     let clock: FaceNoteClock
     let ids: [String]
@@ -1386,10 +1428,14 @@ struct FaceEnvBlock: View {
     var curve: CGFloat
     var titleSize: CGFloat
     var times: FaceFormat
+    var sync: FaceEnvSync?
 
-    /// `ids`: attack, decay, sustain, release. `extra`: (id, label) knobs after them.
+    /// `ids`: attack, decay, sustain, release. `extra`: (id, label) knobs after them. `sync`: while
+    /// its SYNC key is on, the attack, decay and release knobs pick note values instead (same slots).
     init(_ title: String?, clock: FaceNoteClock, ids: [String], labels: [String] = ["ATTACK", "DECAY", "SUSTAIN", "RELEASE"],
-         extra: [(String, String)] = [], knob: CGFloat = 36, curve: CGFloat = 32, titleSize: CGFloat = 14, times: FaceFormat = .seconds) {
+         extra: [(String, String)] = [], knob: CGFloat = 36, curve: CGFloat = 32, titleSize: CGFloat = 14, times: FaceFormat = .seconds,
+         sync: FaceEnvSync? = nil) {
+        self.sync = sync
         self.times = times
         self.title = title
         self.clock = clock
@@ -1402,14 +1448,16 @@ struct FaceEnvBlock: View {
     }
 
     var body: some View {
+        let synced = sync.map { face.on($0.toggle) } ?? false
         VStack(alignment: .leading, spacing: 4) {
             if let title { FaceTitle(title, size: titleSize) }
-            FaceEnvelopeCurve(clock: clock, a: ids[0], d: ids[1], s: ids[2], r: ids[3])
+            FaceEnvelopeCurve(clock: clock, a: ids[0], d: ids[1], s: ids[2], r: ids[3], sync: sync)
                 .frame(height: curve)
                 .padding(.horizontal, 4)
             HStack(alignment: .top, spacing: 4) {
                 ForEach(0..<4, id: \.self) { k in
-                    KitFaceKnob(ids[k], size: knob, label: labels[k], format: k == 2 ? .auto : times, labelSize: 9.5)
+                    let id = synced ? (sync?.knob(k) ?? ids[k]) : ids[k]
+                    KitFaceKnob(id, size: knob, label: labels[k], format: k == 2 || synced ? .auto : times, labelSize: 9.5)
                         .frame(maxWidth: .infinity)
                 }
                 ForEach(Array(extra.enumerated()), id: \.offset) { _, e in

@@ -293,6 +293,8 @@ enum PluginDSPSelfTest {
                 .merging(["flux.delay.timeL": 90, "flux.delay.timeR": 120]) { $1 }),
             "GRAIN": state(["grain.end": 0.15]),
             "VECTOR": state(["vector.src4": 1, "vector.dst4": 1, "vector.amt4": 60, "vector.motion": 1]),
+            // SPECTRA with the MOD ENVELOPE on MOTION, so its synced note values are heard.
+            "SPECTRA": state(["spectra.envMotion": 60]),
         ]
         let designs: [String: (KitEffectDSP, [Double], KitExtras) -> Void] = [
             "TRUEPHASE EQ": { dsp, v, _ in dsp.take(TruePhaseEQ.kernel(v, sampleRate: rate)) },

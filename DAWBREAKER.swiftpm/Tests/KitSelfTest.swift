@@ -62,6 +62,60 @@ enum KitSelfTest {
         sleeping(check)
         faces(check)
         analyzer(check)
+        tempoSync(check)
+    }
+
+    /// SPECTRA's SYNC keys: note values from 4 bars to 1/64, LFOs locked to the song position
+    /// (Play and locate restart them in step), following the tempo, MOD ENVELOPE times as note
+    /// values, and every sync off in states saved before the keys.
+    static func tempoSync(_ check: (Bool, String) -> Void) {
+        let n = TempoSync.names, b = TempoSync.lengths
+        check(n.count == 19 && b.count == n.count && n.first == "4 BARS" && n.last == "1/64",
+              "R KIT SYNC: note values run 4 BARS … 1/64 (\(n.count))")
+        check(TempoSync.beats(TempoSync.index("1/4")) == 1 && TempoSync.beats(TempoSync.index("1/4D")) == 1.5
+              && abs(TempoSync.beats(TempoSync.index("1/4T")) - 2.0 / 3) < 1e-12 && TempoSync.beats(TempoSync.index("1/64")) == 0.0625
+              && TempoSync.beats(TempoSync.index("4 BARS")) == 16 && zip(b, b.dropFirst()).allSatisfy { $0 > $1 },
+              "R KIT SYNC: dotted, straight and triplet lengths, longest first")
+        check(TempoSync.phase(beat: 2.5, division: TempoSync.index("1/4")) == 0.5 && TempoSync.phase(beat: 3, division: TempoSync.index("1 BAR")) == 0.75
+              && abs(TempoSync.seconds(tempo: 120, division: TempoSync.index("1/4")) - 0.5) < 1e-12
+              && abs(TempoSync.hz(tempo: 120, division: TempoSync.index("1/8")) - 4) < 1e-12,
+              "R KIT SYNC: phase follows the song position, rate and time follow the tempo")
+        let d = Spectra.ix.defaults
+        check(d[Spectra.lfoSync] == 0 && d[Spectra.morphSync] == 0 && d[Spectra.mSync] == 0,
+              "R KIT SYNC: SPECTRA's SYNC keys start off (old songs and presets sound as they did)")
+
+        // A held note with deep vibrato on a synced LFO.
+        func render(_ set: [String: Double], beat: Double? = 0, tempo: Double = 120) -> [Float] {
+            let base: [String: Double] = ["spectra.vibrato": 100, "spectra.chorus": 0, "spectra.space": 0, "spectra.aA": 0.001]
+            return play(SpectraSynth(), Spectra.ix, base.merging(set) { $1 }, seconds: 0.6, notes: [(57, 0, 0.6, 100)],
+                        transport: beat.map { ($0, tempo) })
+        }
+        func gap(_ a: [Float], _ b: [Float]) -> Float {
+            var s: Float = 0
+            for i in 0..<min(a.count, b.count) { s = max(s, abs(a[i] - b[i])) }
+            return s
+        }
+        let quarter = Double(TempoSync.index("1/4"))
+        let lfo: [String: Double] = ["spectra.lfoSync": 1, "spectra.lfoDiv": quarter]
+        let atZero = render(lfo, beat: 0)
+        check(sane(atZero) && rms(atZero[...]) > 0.001, "R KIT SYNC: SPECTRA plays with the LFO synced")
+        check(gap(atZero, render(lfo, beat: 4)) < 1e-4, "R KIT SYNC: SPECTRA LFO sits at the same place in every beat (song position 0 and 4 match)")
+        check(gap(atZero, render(lfo, beat: 0.5)) > 1e-3, "R KIT SYNC: SPECTRA LFO restarts where the playhead is (half a beat later sounds different)")
+        check(gap(atZero, render(lfo, beat: 0, tempo: 80)) > 1e-3, "R KIT SYNC: SPECTRA LFO follows the tempo")
+        check(gap(atZero, render(["spectra.lfoSync": 1, "spectra.lfoDiv": Double(TempoSync.index("1/16"))], beat: 0)) > 1e-3,
+              "R KIT SYNC: SPECTRA LFO DIVISION changes the rate")
+        let stopped = render(lfo, beat: nil)
+        check(sane(stopped) && rms(stopped[...]) > 0.001, "R KIT SYNC: SPECTRA synced LFO keeps moving while the song is stopped")
+        // MORPH LFO: moves the morph at the note value.
+        let morph: [String: Double] = ["spectra.morphSync": 1, "spectra.morphLFO": 100, "spectra.vibrato": 0]
+        check(gap(render(morph.merging(["spectra.morphDiv": quarter]) { $1 }), render(morph.merging(["spectra.morphDiv": quarter]) { $1 }, beat: 0.5)) > 1e-3,
+              "R KIT SYNC: SPECTRA MORPH LFO locks to the song position")
+        // MOD ENVELOPE: note-value times reach the sources' MOTION.
+        let env: [String: Double] = ["spectra.mSync": 1, "spectra.envMotion": 100, "spectra.vibrato": 0, "spectra.mS": 0]
+        check(gap(render(env.merging(["spectra.mAdiv": 0]) { $1 }), render(env.merging(["spectra.mAdiv": Double(TempoSync.names.count - 1)]) { $1 })) > 1e-3,
+              "R KIT SYNC: SPECTRA MOD ENVELOPE attack follows its note value while synced")
+        check(gap(render(["spectra.envMotion": 100, "spectra.mAdiv": 0]), render(["spectra.envMotion": 100, "spectra.mAdiv": Double(TempoSync.names.count - 1)])) < 1e-6,
+              "R KIT SYNC: SPECTRA MOD ENVELOPE note values do nothing while SYNC is off")
     }
 
     /// The faces' live spectrum: the loudest band follows the tone, attack is instant, release
@@ -345,8 +399,9 @@ enum KitSelfTest {
     // MARK: Instruments
 
     /// Plays `notes` (note, start s, length s, velocity) through an instrument; returns left.
+    /// `transport`: the song plays from `beat` at `tempo` (nil = stopped at 120 BPM).
     static func play(_ dsp: KitSynthDSP, _ index: KitIndex, _ set: [String: Double] = [:], seconds: Double,
-                     notes: [(Int, Double, Double, Int)]) -> [Float] {
+                     notes: [(Int, Double, Double, Int)], transport: (beat: Double, tempo: Double)? = nil) -> [Float] {
         var values = index.defaults
         for (k, v) in set { values[index[k]] = v }
         let mailbox = KitMailbox(values: values)
@@ -354,6 +409,7 @@ enum KitSelfTest {
         let clock = HostClockBox()
         clock.sampleRate = rate
         host.prepare(sampleRate: rate, maximumFrames: block, clock: clock)
+        if let transport { clock.playing = true; clock.tempo = transport.tempo }
         let total = Int(seconds * rate)
         var out = [Float]()
         out.reserveCapacity(total)
@@ -375,6 +431,7 @@ enum KitSelfTest {
                 sorted.sort { $0.sampleOffset < $1.sampleOffset }
                 for i in 0..<count { events[i] = sorted[i] }
             }
+            if let transport { clock.beat = transport.beat + Double(n) / rate * transport.tempo / 60 }
             host.render(StereoBlock(left: l, right: r, frames: frames), midi: events, midiCount: count)
             for i in 0..<frames { out.append(l[i]) }
             n += frames
@@ -492,6 +549,12 @@ enum KitSelfTest {
                 let one: [(Int, Double, Double, Int)] = [(60, 0.0, 0.1, 100)]
                 out.append((name + " idle", renderCPU(make, index, notes: one, seconds: seconds, skip: 8)))
             }
+        }
+        if only == nil || only == "SPECTRA SYNC" {
+            // SPECTRA with every SYNC key on (LFO, MORPH LFO, MOD ENVELOPE), the same 8-note chord.
+            let chord: [(Int, Double, Double, Int)] = [48, 52, 55, 59, 60, 64, 67, 71].map { ($0, 0.0, seconds - 0.5, 100) }
+            let synced: [String: Double] = ["spectra.lfoSync": 1, "spectra.morphSync": 1, "spectra.mSync": 1]
+            out.append(("SPECTRA SYNC", renderCPU({ SpectraSynth() }, Spectra.ix, synced, notes: chord, seconds: seconds)))
         }
         var rng = UInt32(1)
         for (name, make, index) in allEffects where only == nil || only == name {

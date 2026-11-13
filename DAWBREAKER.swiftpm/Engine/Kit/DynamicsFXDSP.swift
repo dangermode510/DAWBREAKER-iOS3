@@ -250,7 +250,7 @@ final class MangleDSP: KitEffectDSP {
         }
         lfo.shape = LFO.Shape(rawValue: v.int(Mangle.lfoShape)) ?? .sine
         let hz = v.on(Mangle.lfoSync)
-            ? ModuleClock.tempo / 60 / Mangle.divisionBeats[min(max(v.int(Mangle.lfoDiv), 0), Mangle.divisionBeats.count - 1)]
+            ? TempoSync.hz(tempo: ModuleClock.tempo, beats: Mangle.divisionBeats[min(max(v.int(Mangle.lfoDiv), 0), Mangle.divisionBeats.count - 1)])
             : v[Mangle.lfoRate]
         lfo.set(rateHz: hz, sampleRate: rate)
         let driveFirst = v.int(Mangle.order) == 0

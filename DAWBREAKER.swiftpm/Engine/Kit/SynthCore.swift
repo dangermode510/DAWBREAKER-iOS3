@@ -18,6 +18,9 @@ struct KitSynthContext {
     var expression: Float = 1
     var pressure: Float = 0
     var tempo: Double = 120
+    /// The song position for tempo-synced modulation (`TempoSyncClock`): read `sync.beat(at: i)`
+    /// for frame i of the block.
+    var sync = TempoSyncClock()
     /// Glide time in seconds (0 = none).
     var glide: Float = 0
     /// The articulation a keyswitch picked (−1 = the face's ARTICULATION).
@@ -197,7 +200,10 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
     func render(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int, _ v: KitValues) {
         guard to > from else { return }
         updateContext(v)
-        if from == 0 { blockSetup(v) }
+        if from == 0 {
+            context.sync.startBlock(tempo: context.tempo, playing: clock?.playing ?? false, songBeat: clock?.beat ?? 0, sampleRate: rate)
+            blockSetup(v)
+        }
         // Voices render at most `scratchFrames` at a time (their work space).
         var start = from
         while start < to {
@@ -208,6 +214,7 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
             }
             start = end
         }
+        context.sync.rendered(to: to)
         post(l, r, from: from, to: to, v)
         let g = KitMath.dbGain(v.f(common.volume))
         var peak: Float = 0

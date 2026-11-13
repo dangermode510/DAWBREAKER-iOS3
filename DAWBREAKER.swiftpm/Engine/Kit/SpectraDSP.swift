@@ -15,6 +15,9 @@ import Foundation
 // MORPH crossfades A → B, moved by its own envelope (MORPH ENV) and its own LFO (MORPH LFO);
 // the PERFORM pad adds to MORPH (x) and the filter (y). The filter has its own envelope
 // (FILTER ENV); the MOD ENVELOPE moves both sources' MOTION. Then chorus and a room.
+// SYNC keys lock the LFO, the MORPH LFO and the MOD ENVELOPE's times to note values at the song
+// tempo (4 bars … 1/64, dotted and triplet); the LFOs' phase follows the song position, so the
+// wave lines up with the bars and starts over on Play and every locate.
 // Projects saved before the morph and filter envelopes had their own knobs load with both
 // set from the MOD ENVELOPE and the morph LFO at the LFO's rate (`migrate`), so they sound
 // as they did.
@@ -73,7 +76,16 @@ enum Spectra {
             .knob("spectra.fS", "F SUSTAIN", 0, 100, 40, .percent),
             .knob("spectra.fR", "F RELEASE", 0.005, 10, 1, log: true),
             .knob("spectra.morphRate", "MORPH LFO RATE", 0.02, 20, 0.4, .hertz, log: true),
-            .knob("spectra.envMotion", "ENV › MOTION", -100, 100, 0, .percent)
+            .knob("spectra.envMotion", "ENV › MOTION", -100, 100, 0, .percent),
+            // Tempo sync (SYNC keys): off in every state saved before them, so those sound as they did.
+            .toggle("spectra.lfoSync", "LFO SYNC"),
+            .steps("spectra.lfoDiv", "LFO DIVISION", TempoSync.names, TempoSync.index("1/4")),
+            .toggle("spectra.morphSync", "MORPH LFO SYNC"),
+            .steps("spectra.morphDiv", "MORPH LFO DIVISION", TempoSync.names, TempoSync.index("1 BAR")),
+            .toggle("spectra.mSync", "MOD ENV SYNC"),
+            .steps("spectra.mAdiv", "MOD ATTACK DIVISION", TempoSync.names, TempoSync.index("1/16")),
+            .steps("spectra.mDdiv", "MOD DECAY DIVISION", TempoSync.names, TempoSync.index("1/4")),
+            .steps("spectra.mRdiv", "MOD RELEASE DIVISION", TempoSync.names, TempoSync.index("1/8"))
         ]
         return p
     }()
@@ -100,6 +112,14 @@ enum Spectra {
     static let pA = ix["spectra.pA"], pD = ix["spectra.pD"], pS = ix["spectra.pS"], pR = ix["spectra.pR"]
     static let fA = ix["spectra.fA"], fD = ix["spectra.fD"], fS = ix["spectra.fS"], fR = ix["spectra.fR"]
     static let morphRate = ix["spectra.morphRate"], envMotion = ix["spectra.envMotion"]
+    static let lfoSync = ix["spectra.lfoSync"], lfoDiv = ix["spectra.lfoDiv"]
+    static let morphSync = ix["spectra.morphSync"], morphDiv = ix["spectra.morphDiv"]
+    static let mSync = ix["spectra.mSync"], mAdiv = ix["spectra.mAdiv"], mDdiv = ix["spectra.mDdiv"], mRdiv = ix["spectra.mRdiv"]
+
+    /// A MOD ENVELOPE time in seconds: the knob, or its note value at the tempo while SYNC is on.
+    @inline(__always) static func modTime(_ v: KitValues, _ knob: Int, _ division: Int, tempo: Double) -> Double {
+        v.on(mSync) ? TempoSync.seconds(tempo: tempo, division: v.int(division)) : v[knob]
+    }
 
     static let bank = KitWavetable.bank(tableNames)
 }
@@ -310,7 +330,10 @@ struct SpectraVoice: KitVoice {
 
     mutating func envs(_ c: KitSynthContext, _ v: KitValues) {
         let sr = Double(c.sampleRate)
-        mEnv.set(attack: v[Spectra.mA], decay: v[Spectra.mD], sustain: v[Spectra.mS] / 100, release: v[Spectra.mR], sampleRate: sr)
+        mEnv.set(attack: Spectra.modTime(v, Spectra.mA, Spectra.mAdiv, tempo: c.tempo),
+                 decay: Spectra.modTime(v, Spectra.mD, Spectra.mDdiv, tempo: c.tempo),
+                 sustain: v[Spectra.mS] / 100,
+                 release: Spectra.modTime(v, Spectra.mR, Spectra.mRdiv, tempo: c.tempo), sampleRate: sr)
         aEnv.set(attack: v[Spectra.aA], decay: v[Spectra.aD], sustain: v[Spectra.aS] / 100, release: v[Spectra.aR], sampleRate: sr)
         pEnv.set(attack: v[Spectra.pA], decay: v[Spectra.pD], sustain: v[Spectra.pS] / 100, release: v[Spectra.pR], sampleRate: sr)
         fEnv.set(attack: v[Spectra.fA], decay: v[Spectra.fD], sustain: v[Spectra.fS] / 100, release: v[Spectra.fR], sampleRate: sr)
@@ -337,8 +360,11 @@ struct SpectraVoice: KitVoice {
                          _ c: KitSynthContext, _ v: KitValues) {
         guard let bufA = c.scratchA, let bufB = c.scratchB, let work = c.scratch4 else { return }
         let sr = c.sampleRate
-        lfo.set(rateHz: v[Spectra.lfoRate] * Double(SpectraVoice.sub), sampleRate: Double(sr))
-        morphLFO.set(rateHz: v[Spectra.morphRate] * Double(SpectraVoice.sub), sampleRate: Double(sr))
+        // Free LFOs step once a sub-block; synced ones read the song position (`TempoSync`).
+        let lfoSync = v.on(Spectra.lfoSync), morphSync = v.on(Spectra.morphSync)
+        let lfoDiv = v.int(Spectra.lfoDiv), morphDiv = v.int(Spectra.morphDiv)
+        if !lfoSync { lfo.set(rateHz: v[Spectra.lfoRate] * Double(SpectraVoice.sub), sampleRate: Double(sr)) }
+        if !morphSync { morphLFO.set(rateHz: v[Spectra.morphRate] * Double(SpectraVoice.sub), sampleRate: Double(sr)) }
         let envMotion = v.f(Spectra.envMotion) / 100
         let ea = v.int(Spectra.engineA), eb = v.int(Spectra.engineB)
         let base = Spectra.engineA
@@ -356,6 +382,8 @@ struct SpectraVoice: KitVoice {
         var i = from
         while i < to {
             let n = min(SpectraVoice.sub, to - i)
+            if lfoSync { lfo.reset(phase: TempoSync.phase(beat: c.sync.beat(at: i), division: lfoDiv)) }
+            if morphSync { morphLFO.reset(phase: TempoSync.phase(beat: c.sync.beat(at: i), division: morphDiv)) }
             let lf = lfo.next(), ml = morphLFO.next()
             var me: Float = 0, pe: Float = 0, fe: Float = 0
             for _ in 0..<n { me = mEnv.next(); pe = pEnv.next(); fe = fEnv.next() }

@@ -70,19 +70,31 @@ private struct SpectraFace: View {
             }
             .frame(height: 150)
             HStack(spacing: KitFaceLayout.gap) {
-                FacePlate("MOD ENVELOPE", titleSize: 14, padding: 8) {
-                    FaceEnvBlock(nil, clock: clock, ids: ["spectra.mA", "spectra.mD", "spectra.mS", "spectra.mR"],
-                                 extra: [("spectra.envMotion", "› MOTION")], knob: 32, curve: 26)
+                FacePlate(padding: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        FaceSyncTitle("MOD ENVELOPE", sync: "spectra.mSync")
+                        FaceEnvBlock(nil, clock: clock, ids: ["spectra.mA", "spectra.mD", "spectra.mS", "spectra.mR"],
+                                     extra: [("spectra.envMotion", "› MOTION")], knob: 32, curve: 26,
+                                     sync: FaceEnvSync(toggle: "spectra.mSync", attack: "spectra.mAdiv", decay: "spectra.mDdiv", release: "spectra.mRdiv"))
+                    }
                 }
                 .frame(width: 236)
                 FacePlate("AMP ENVELOPE", titleSize: 14, padding: 8) {
                     FaceEnvBlock(nil, clock: clock, ids: ["spectra.aA", "spectra.aD", "spectra.aS", "spectra.aR"], knob: 34, curve: 26)
                 }
                 .frame(width: 214)
-                FacePlate("LFO", titleSize: 14, padding: 8) {
-                    HStack(alignment: .top, spacing: 6) {
-                        KitFaceKnob("spectra.lfoRate", size: 42, label: "LFO RATE", caption: "0.02 – 20 Hz", labelSize: 9.5)
-                        KitFaceKnob("spectra.vibrato", size: 42, label: "VIBRATO", labelSize: 9.5)
+                FacePlate(padding: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        FaceSyncTitle("LFO", sync: "spectra.lfoSync")
+                        HStack(alignment: .top, spacing: 6) {
+                            // One slot: the rate in Hz, or the note value while SYNC is on.
+                            if face.on("spectra.lfoSync") {
+                                KitFaceKnob("spectra.lfoDiv", size: 42, label: "LFO RATE", caption: "4 BARS – 1/64", labelSize: 9.5)
+                            } else {
+                                KitFaceKnob("spectra.lfoRate", size: 42, label: "LFO RATE", caption: "0.02 – 20 Hz", labelSize: 9.5)
+                            }
+                            KitFaceKnob("spectra.vibrato", size: 42, label: "VIBRATO", labelSize: 9.5)
+                        }
                     }
                 }
                 .frame(width: 128)
@@ -119,15 +131,19 @@ private struct SpectraFace: View {
                 }
                 FaceDivider()
                 VStack(alignment: .leading, spacing: 2) {
-                    FaceTitle("MORPH LFO", size: 14)
-                    FaceLFOCurve(clock: clock, rate: "spectra.morphRate", depth: "spectra.morphLFO")
+                    FaceSyncTitle("MORPH LFO", sync: "spectra.morphSync")
+                    FaceLFOCurve(clock: clock, rate: "spectra.morphRate", depth: "spectra.morphLFO",
+                                 sync: (toggle: "spectra.morphSync", division: "spectra.morphDiv"))
                         .frame(height: 30)
                     HStack(alignment: .top, spacing: 4) {
-                        KitFaceKnob("spectra.morphRate", size: 36, label: "RATE", labelSize: 9.5)
+                        // One slot: the rate in Hz, or the note value while SYNC is on.
+                        KitFaceKnob(face.on("spectra.morphSync") ? "spectra.morphDiv" : "spectra.morphRate", size: 36, label: "RATE", labelSize: 9.5)
+                            .frame(maxWidth: .infinity)
                         KitFaceKnob("spectra.morphLFO", size: 36, label: "AMOUNT", labelSize: 9.5)
+                            .frame(maxWidth: .infinity)
                     }
                 }
-                .frame(width: 98)
+                .frame(width: 140)
             }
         }
     }

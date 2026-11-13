@@ -540,14 +540,24 @@ struct FaceEnvelopeCurve: View {
     @PaletteWatch() private var palette: ColorPalette
     @ObservedObject var clock: FaceNoteClock
     let a: String, d: String, s: String, r: String
+    let sync: FaceEnvSync?
 
-    init(clock: FaceNoteClock, a: String, d: String, s: String, r: String) {
+    init(clock: FaceNoteClock, a: String, d: String, s: String, r: String, sync: FaceEnvSync? = nil) {
         self.clock = clock
         self.a = a; self.d = d; self.s = s; self.r = r
+        self.sync = sync
+    }
+
+    /// A stage's time in seconds: its knob, or its note value at the song tempo while synced.
+    private func time(_ knob: String, _ division: String?, synced: Bool) -> Double {
+        guard synced, let division else { return face.value(knob) }
+        return TempoSync.seconds(tempo: ModuleClock.tempo, division: face.index(division))
     }
 
     var body: some View {
-        let at = face.value(a), dt = face.value(d), sl = face.value(s) / 100, rt = face.value(r)
+        let synced = sync.map { face.on($0.toggle) } ?? false
+        let at = time(a, sync?.attack, synced: synced), dt = time(d, sync?.decay, synced: synced)
+        let sl = face.value(s) / 100, rt = time(r, sync?.release, synced: synced)
         let elapsed = clock.elapsed, releasedAt = clock.releasedAt
         let color = accent
         let line = palette.textPrimary.opacity(0.15)
@@ -614,15 +624,19 @@ struct FaceLFOCurve: View {
     @ObservedObject var clock: FaceNoteClock
     let rate: String
     let depth: String?
+    /// (SYNC key, note-value parameter): while on, the wave runs at the note value at the song tempo.
+    let sync: (toggle: String, division: String)?
 
-    init(clock: FaceNoteClock, rate: String, depth: String? = nil) {
+    init(clock: FaceNoteClock, rate: String, depth: String? = nil, sync: (toggle: String, division: String)? = nil) {
         self.clock = clock
         self.rate = rate
         self.depth = depth
+        self.sync = sync
     }
 
     var body: some View {
-        let hz = face.value(rate)
+        let hz = sync.flatMap { face.on($0.toggle) ? TempoSync.hz(tempo: ModuleClock.tempo, division: face.index($0.division)) : nil }
+            ?? face.value(rate)
         let amount = depth.map { max(0.15, face.value($0) / 100) } ?? 1
         let phase = clock.elapsed >= 0 ? clock.elapsed * hz : 0
         let color = accent

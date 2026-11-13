@@ -43,12 +43,13 @@ enum KitInstruments {
         sections += [
             KitSection("MORPH", [.big("spectra.morph")]),
             adsr("MORPH ENV", "spectra", "pA", "pD", "pS", "pR", extra: [.knob("spectra.morphEnv")]),
-            KitSection("MORPH LFO", [.knob("spectra.morphRate"), .knob("spectra.morphLFO")]),
+            KitSection("MORPH LFO", [.knob("spectra.morphRate"), .knob("spectra.morphLFO"), .toggle("spectra.morphSync"), .stepKnob("spectra.morphDiv")]),
             KitSection("FILTER", [.keys("spectra.mode"), .big("spectra.cutoff"), .knob("spectra.reso")]),
             adsr("FILTER ENV", "spectra", "fA", "fD", "fS", "fR", extra: [.knob("spectra.fEnv")]),
-            adsr("MOD ENVELOPE", "spectra", "mA", "mD", "mS", "mR", extra: [.knob("spectra.envMotion")]),
+            adsr("MOD ENVELOPE", "spectra", "mA", "mD", "mS", "mR", extra: [.knob("spectra.envMotion"), .toggle("spectra.mSync"),
+                                                                .stepKnob("spectra.mAdiv"), .stepKnob("spectra.mDdiv"), .stepKnob("spectra.mRdiv")]),
             adsr("AMP ENVELOPE", "spectra", "aA", "aD", "aS", "aR"),
-            KitSection("LFO", [.knob("spectra.lfoRate"), .knob("spectra.vibrato")]),
+            KitSection("LFO", [.knob("spectra.lfoRate"), .knob("spectra.vibrato"), .toggle("spectra.lfoSync"), .stepKnob("spectra.lfoDiv")]),
             KitSection("EFFECTS", [.knob("spectra.chorus"), .knob("spectra.space")]),
             voice("spectra")
         ]

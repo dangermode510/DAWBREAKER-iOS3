@@ -283,6 +283,56 @@ struct LFO {
     }
 }
 
+// MARK: Tempo sync
+
+/// Note values for tempo-synced modulation (SPECTRA's LFO, MORPH LFO and MOD ENVELOPE): 4 bars
+/// down to 1/64, with dotted (D) and triplet (T) values, and the sums every synced LFO shares:
+/// a rate from the tempo and a phase locked to the song position.
+enum TempoSync {
+    /// Longest first, so the knob sweeps from slow to fast.
+    static let names = ["4 BARS", "2 BARS", "1 BAR", "1/2D", "1/2", "1/4D", "1/2T", "1/4", "1/8D", "1/4T", "1/8", "1/16D",
+                        "1/8T", "1/16", "1/32D", "1/16T", "1/32", "1/32T", "1/64"]
+    /// Each name's length in quarter notes.
+    static let lengths: [Double] = [16, 8, 4, 3, 2, 1.5, 4.0 / 3, 1, 0.75, 2.0 / 3, 0.5, 0.375,
+                                    1.0 / 3, 0.25, 0.1875, 1.0 / 6, 0.125, 1.0 / 12, 0.0625]
+    static func index(_ name: String) -> Int { names.firstIndex(of: name) ?? 7 }
+    /// Quarter notes in `division` (clamped into the list).
+    @inline(__always) static func beats(_ division: Int) -> Double { lengths[min(max(division, 0), lengths.count - 1)] }
+    /// One cycle per `beats` quarter notes at `tempo` BPM, in Hz.
+    @inline(__always) static func hz(tempo: Double, beats: Double) -> Double { max(tempo, 1) / 60 / max(beats, 1e-6) }
+    @inline(__always) static func hz(tempo: Double, division: Int) -> Double { hz(tempo: tempo, beats: beats(division)) }
+    /// A note value's length in seconds at `tempo` BPM.
+    @inline(__always) static func seconds(tempo: Double, division: Int) -> Double { beats(division) * 60 / max(tempo, 1) }
+    /// 0 ..< 1: where a cycle of `division` is at song position `beat` (quarter notes from the
+    /// song start). Every cycle starts on a multiple of its length, so the wave lines up with the
+    /// bars and starts over wherever Play or a locate puts the playhead.
+    @inline(__always) static func phase(beat: Double, division: Int) -> Float {
+        let c = beat / beats(division)
+        return Float(c - c.rounded(.down))
+    }
+}
+
+/// The song position a synced modulator reads, in quarter notes: the host's beat while the
+/// song plays (so Play and every locate restart the wave in step), and its own count at the
+/// same tempo while stopped (synced LFOs keep moving when you play the keys). Audio thread.
+struct TempoSyncClock {
+    /// Quarter notes at the first frame of this render block.
+    private(set) var beat: Double = 0
+    /// Quarter notes per frame.
+    private(set) var perFrame: Double = 120.0 / 60 / 48_000
+    private var nextBeat: Double = 0
+
+    /// At the start of a block (frame 0): the host's tempo, transport and song position.
+    mutating func startBlock(tempo: Double, playing: Bool, songBeat: Double, sampleRate: Double) {
+        perFrame = max(tempo, 1) / 60 / max(sampleRate, 1)
+        beat = playing ? songBeat : nextBeat
+    }
+    /// After frames `..< to` of the block were rendered.
+    mutating func rendered(to: Int) { nextBeat = beat + Double(to) * perFrame }
+    /// Quarter notes at frame `i` of the block.
+    @inline(__always) func beat(at i: Int) -> Double { beat + Double(i) * perFrame }
+}
+
 // MARK: Waveshapers
 
 enum Shaper {
