@@ -200,7 +200,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - **GRAIN** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth, **VAULT** multi-sampler. TestFlight, 55a14a5
 - **KITROOM** acoustic kit, **PULSE** synthesised drums. TestFlight, 55a14a5
 - **SUBLINE** bass, **GRAND** piano, **CHAMBER** strings, **HORNLINE** brass and sax. TestFlight, 55a14a5
-- GRAND rebuilt to sound like a struck grand: 24 partials, felt hammer, strike point, unison strings, two-stage decay, soundboard. Next build, 86796d0
+- GRAND rebuilt as a modelled concert grand: stiff string loops (stretch within 10 % of a concert grand), stretch tuning, 1 to 3 beating strings per key, two-stage decay, felt hammers brighter with velocity, dampers, soundboard, pedal resonance, duplex shimmer. Next build, 67622c5
 - Own faces with live waveform screens for every stock instrument. TestFlight, 8e82981, 0ec3dd4
 - Add Track lists instruments in developer folders, Danger Audio first by category, then each AUv3 developer A to Z. TestFlight, fb68c3d
 - Red Clip, Console E, MS26 and the 500 series owned in-app, no outside app needed; old songs migrate. TestFlight, 57894ad
