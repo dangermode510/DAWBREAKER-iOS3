@@ -42,7 +42,7 @@ enum GhostNotes {
             for r in t.regions where r.kind == .midi && r.id != regionID {
                 let rEnd = r.startBeats + r.lengthBeats
                 if let window, rEnd < window.lowerBound || r.startBeats > window.upperBound { continue }
-                for n in r.notes {
+                for n in r.playbackNotes {
                     let s = r.startBeats + n.startBeats - r.offsetBeats
                     guard s >= r.startBeats, s < rEnd else { continue }
                     let e = min(r.startBeats + n.startBeats + n.lengthBeats - r.offsetBeats, rEnd)

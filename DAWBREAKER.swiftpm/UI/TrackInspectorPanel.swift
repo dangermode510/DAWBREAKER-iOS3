@@ -11,6 +11,9 @@ struct TrackInspectorPanel: View {
     @State private var inputAnalysisOpen = true
     @State private var nameDraft = ""
     @State private var editingName = false
+    @State private var regionGeneralOpen = true
+    @State private var regionQuantizeOpen = true
+    @State private var regionDetailsOpen = false
 
     // Redraws on drag steps too (Model/GestureBox.swift).
     var body: some View { Watching(session.gesture) { gestureBody } }
@@ -19,7 +22,9 @@ struct TrackInspectorPanel: View {
         VStack(spacing: 0) {
             header
             if !ShellTheme.isAlternate { Rectangle().fill(Hardware.hairline).frame(height: 1) }
-            if let id = session.selectedChannelID, let track = session.project.track(id) {
+            if session.inspectorPage == .region {
+                regionPage
+            } else if let id = session.selectedChannelID, let track = session.project.track(id) {
                 ScrollView {
                     VStack(spacing: 0) {
                         section("General", open: $generalOpen) { general(track) }
@@ -57,16 +62,131 @@ struct TrackInspectorPanel: View {
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    Text("Track").font(.system(size: ShellTheme.isAlternate ? 22 : 16, weight: ShellTheme.isAlternate ? .bold : .semibold)).foregroundStyle(Hardware.textPrimary)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                // The title picks the page: Track (the focused track) or Region (the picked region).
+                Menu {
+                    ForEach(InspectorPage.allCases, id: \.self) { page in
+                        Button { session.inspectorPage = page } label: {
+                            MenuCheckedRowLabel(checked: session.inspectorPage == page) { Text(page.rawValue) }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(session.inspectorPage.rawValue).font(.system(size: ShellTheme.isAlternate ? 22 : 16, weight: ShellTheme.isAlternate ? .bold : .semibold)).foregroundStyle(Hardware.textPrimary)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                    }
                 }
-                Text(name).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                .buttonStyle(.plain)
+                .accessibilityLabel("Inspector page: \(session.inspectorPage.rawValue)")
+                Text(session.inspectorPage == .region ? (session.inspectedRegion.map { $0.region.name.isEmpty ? $0.track.name : $0.region.name } ?? "No region picked") : name)
+                    .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
             }
             Spacer()
             Image(systemName: "pin").font(.system(size: 14)).foregroundStyle(Hardware.textSecondary)
         }
         .padding(.horizontal, ShellTheme.isAlternate ? 14 : 12).frame(height: ShellTheme.isAlternate ? 58 : 56)
+    }
+
+    // MARK: Region page (Model/RegionQuantize.swift, Model/Session+RegionParams.swift)
+
+    /// The picked region: General (Name, Mute, Loop, and for MIDI Transpose, Velocity,
+    /// Dynamics, Gate Time, Delay; for audio Gain), Quantize (MIDI: the grid and every Q-value),
+    /// Details (write into the notes, reset). With several regions selected the rows act on all.
+    @ViewBuilder private var regionPage: some View {
+        if let picked = session.inspectedRegion {
+            let track = picked.track, region = picked.region
+            ScrollView {
+                VStack(spacing: 0) {
+                    section("General", open: $regionGeneralOpen) { regionGeneral(track, region) }
+                    if region.kind == .midi {
+                        section("Quantize", open: $regionQuantizeOpen) { regionQuantize(track, region) }
+                        section("Details", open: $regionDetailsOpen) { regionDetails(track, region) }
+                    }
+                }
+                .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 10).padding(.top, 6)
+                .padding(.bottom, ShellTheme.isAlternate ? 12 : 0)
+                .stillWhileKnobsTurn()
+            }
+        } else {
+            Text("Select a region.").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    /// One Region page value row (an `InspectorValueKey` on a `RegionParameters` value).
+    private func regionValue(_ track: Track, _ region: Region, _ label: String, _ value: Int, _ range: ClosedRange<Int>, _ neutral: Int,
+                             _ text: @escaping (Int) -> String, pointsPerStep: CGFloat = 4,
+                             _ set: @escaping (inout RegionParameters, Int) -> Void) -> some View {
+        row(label) {
+            InspectorValueKey(value: value, range: range, defaultValue: neutral, text: text,
+                              set: { v, live in session.setRegionParams(region.id, trackID: track.id, label, live: live) { set(&$0, v) } },
+                              pointsPerStep: pointsPerStep, minWidth: 80)
+        }
+    }
+
+    @ViewBuilder
+    private func regionGeneral(_ track: Track, _ region: Region) -> some View {
+        row("Name") { value(region.name.isEmpty ? "—" : region.name) }
+        row("Mute") { checkKey(region.muted) { session.setRegionMuted(region.id, trackID: track.id, !region.muted) } }
+        row("Loop") { checkKey(region.looped) { session.setRegionLooped(region.id, trackID: track.id, !region.looped) } }
+        if region.kind == .midi {
+            let p = region.params
+            regionValue(track, region, "Transpose", p.transpose, RegionParameters.transposeRange, 0, RegionParameters.signed) { $0.transpose = $1 }
+            regionValue(track, region, "Velocity", p.velocity, RegionParameters.velocityRange, 0, RegionParameters.signed) { $0.velocity = $1 }
+            regionValue(track, region, "Dynamics", p.dynamics, RegionParameters.dynamicsRange, 100, RegionParameters.percent, pointsPerStep: 2) { $0.dynamics = $1 }
+            regionValue(track, region, "Gate Time", p.gateTime, RegionParameters.gateTimeRange, 100, RegionParameters.percent, pointsPerStep: 2) { $0.gateTime = $1 }
+            regionValue(track, region, "Delay", p.delayTicks, RegionParameters.delayRange, 0, { RegionParameters.ticks($0) + " ticks" }, pointsPerStep: 1) { $0.delayTicks = $1 }
+        } else {
+            // Clip gain in whole dB (the clip menu's Gain › does the same); one undo step per change.
+            row("Gain") {
+                InspectorValueKey(value: Int(region.gainDecibels.rounded()), range: -30...30, defaultValue: 0,
+                                  text: { $0 == 0 ? "0 dB" : "\(RegionParameters.signed($0)) dB" },
+                                  set: { v, live in
+                                      guard !live else { return }
+                                      session.changeClipGain(regionID: region.id, trackID: track.id, by: Double(v) - region.gainDecibels)
+                                  }, pointsPerStep: 6, minWidth: 80)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func regionQuantize(_ track: Track, _ region: Region) -> some View {
+        let p = region.params
+        row("Quantize") {
+            Menu {
+                QuantizeGridMenuItems(current: p.quantize) { session.setRegionQuantize(region.id, trackID: track.id, $0) }
+            } label: { pickerKey(p.quantize.label, lit: p.quantizes) }
+        }
+        regionValue(track, region, "Q-Swing", p.qSwing, RegionParameters.qSwingRange, 50, RegionParameters.percent) { $0.qSwing = $1 }
+        regionValue(track, region, "Q-Strength", p.qStrength, RegionParameters.qStrengthRange, 100, RegionParameters.percent) { $0.qStrength = $1 }
+        regionValue(track, region, "Q-Range", p.qRange, RegionParameters.qRangeRange, 0, RegionParameters.ticks, pointsPerStep: 1) { $0.qRange = $1 }
+        regionValue(track, region, "Q-Flam", p.qFlam, RegionParameters.qFlamRange, 0, RegionParameters.ticks, pointsPerStep: 1) { $0.qFlam = $1 }
+        regionValue(track, region, "Q-Velocity", p.qVelocity, RegionParameters.qVelocityRange, 0, RegionParameters.signedPercent) { $0.qVelocity = $1 }
+        regionValue(track, region, "Q-Length", p.qLength, RegionParameters.qLengthRange, 0, RegionParameters.percent) { $0.qLength = $1 }
+        row("Q-Algorithm") {
+            Menu {
+                QuantizeAlgorithmMenuItems(current: p.qAlgorithm) { a in
+                    session.setRegionParams(region.id, trackID: track.id, "Q-Algorithm") { $0.qAlgorithm = a }
+                }
+            } label: { pickerKey(p.qAlgorithm.label, lit: p.qAlgorithm != .classic) }
+            .accessibilityHint(p.qAlgorithm.detail)
+        }
+    }
+
+    @ViewBuilder
+    private func regionDetails(_ track: Track, _ region: Region) -> some View {
+        let p = region.params
+        row("Write Quantize") {
+            actionKey("Apply to Notes", enabled: p.quantizes) { session.applyRegionQuantize(region.id, trackID: track.id) }
+        }
+        row("Write All") {
+            actionKey("Apply to Notes", enabled: p.quantizes || p.shapesNotes) { session.applyRegionParams(region.id, trackID: track.id) }
+        }
+        row("Q-Values") {
+            actionKey("Reset", enabled: true) { session.setRegionParams(region.id, trackID: track.id, "Reset Quantize Details") { $0.resetQuantizeDetails() } }
+        }
+        row("All Parameters") {
+            actionKey("Reset", enabled: !p.isNeutral) { session.resetRegionParams(region.id, trackID: track.id) }
+        }
     }
 
     // MARK: General
@@ -341,6 +461,20 @@ struct TrackInspectorPanel: View {
     @ViewBuilder
     private func playbackRow<Content: View>(_ track: Track, @ViewBuilder _ content: (TrackPlayback) -> Content) -> some View {
         if track.kind == .midi { content(track.playback) } else { value("—") }
+    }
+
+    /// A one-shot key (Apply, Reset): a raised key, dimmed when there is nothing to do.
+    private func actionKey(_ text: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text).font(.system(size: 15)).lineLimit(1).foregroundStyle(Hardware.textPrimary)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 64, minHeight: 30)
+                .neuKey(on: false, fill: Hardware.panel, onFill: Hardware.accent, corner: 6, depth: 2)
+                .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
     }
 
     /// A tick box key (lit when on).

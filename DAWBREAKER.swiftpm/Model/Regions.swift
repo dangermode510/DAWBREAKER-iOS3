@@ -129,6 +129,9 @@ struct Region: Codable, Equatable, Identifiable {
     /// 0 = straight). The notes stay on the grid (the piano roll shows them there); the step
     /// sequencer's SWING sets it on its lanes' regions (Model/BeatGrid.swift, GrooveSwing).
     var swing: Double = 0
+    /// MIDI regions: Quantize and the playback rows (Transpose, Velocity, Dynamics, Gate Time,
+    /// Delay), applied as the region plays; the notes stay as recorded (Model/RegionQuantize.swift).
+    var params = RegionParameters()
 
     var endBeats: Double { startBeats + lengthBeats }
 
@@ -139,15 +142,16 @@ struct Region: Codable, Equatable, Identifiable {
         var out: [MidiNote] = []
         let period = looped ? max(loopLengthBeats > 0 ? loopLengthBeats : lengthBeats, Region.minimumLengthBeats) : .infinity
         var repeatStart = 0.0
+        let played = playbackNotes, delay = params.delayBeats
         while repeatStart < lengthBeats {
             let windowEnd = min(period, lengthBeats - repeatStart)
-            for n in notes {
+            for n in played {
                 let s = n.startBeats - offsetBeats
                 guard s >= 0, s < windowEnd else { continue }
                 let e = min(n.endBeats - offsetBeats, windowEnd)
                 guard e > s else { continue }
-                let on = GrooveSwing.warp(startBeats + repeatStart + s, amount: swing)
-                let off = GrooveSwing.warp(startBeats + repeatStart + e, amount: swing)
+                let on = max(0, GrooveSwing.warp(startBeats + repeatStart + s, amount: swing) + delay)
+                let off = max(0, GrooveSwing.warp(startBeats + repeatStart + e, amount: swing) + delay)
                 out.append(MidiNote(pitch: n.pitch, startBeats: on, lengthBeats: max(off - on, MidiNote.minimumLengthBeats / 4), velocity: n.velocity))
             }
             if period == .infinity { break }
@@ -336,5 +340,6 @@ extension Region {
         stretchMode = try c.decodeIfPresent(StretchMode.self, forKey: .stretchMode) ?? .auto
         warpMarkers = try c.decodeIfPresent([WarpMarker].self, forKey: .warpMarkers) ?? []
         swing = min(0.5, max(0, (try? c.decodeIfPresent(Double.self, forKey: .swing)) ?? 0))
+        params = ((try? c.decodeIfPresent(RegionParameters.self, forKey: .params)) ?? nil) ?? RegionParameters()
     }
 }

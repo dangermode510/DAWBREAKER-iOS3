@@ -257,6 +257,20 @@ struct NoteGrid: View {
                 let selected = session.selectedNoteIDs
                 let base = track.color.color
                 var trimBands = Path()
+                // Region Quantize on: where each moved note plays, as an outline (the notes stay
+                // where they were recorded; Apply Quantize to Notes writes the outlines in).
+                if region.params.quantizes {
+                    var outlines = Path()
+                    let stored = Dictionary(region.notes.map { ($0.id, $0.startBeats) }, uniquingKeysWith: { a, _ in a })
+                    for n in region.playbackNotes {
+                        guard let was = stored[n.id], abs(was - n.startBeats) > 1e-6 else { continue }
+                        let s = region.startBeats + n.startBeats - region.offsetBeats
+                        let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch - region.params.transpose) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
+                        guard r.maxX >= 0, r.minX <= sz.width, r.maxY >= rulerHeight, r.minY <= sz.height else { continue }
+                        outlines.addRoundedRect(in: r, cornerSize: CGSize(width: 2, height: 2))
+                    }
+                    ctx.stroke(outlines, with: .color(Hardware.accent.opacity(0.85)), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                }
                 for n in region.notes {
                     let s = region.startBeats + n.startBeats - region.offsetBeats
                     let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)

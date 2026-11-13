@@ -36,6 +36,8 @@ SWIFT
   echo "enum AUv3Unit {"
   awk '/    struct MIDIEventBytes \{/,/^    \}/' "$app/Engine/AUv3Host.swift"
   echo "}"
+  # A MIDI region's Quantize and playback rows (Region.params, Region.playbackNotes).
+  cat "$app/Model/RegionQuantize.swift"
 } > "$work/lifted.swift"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation

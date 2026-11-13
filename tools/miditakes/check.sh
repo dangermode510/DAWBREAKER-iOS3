@@ -25,6 +25,8 @@ SWIFT
   awk '/^struct MidiControl: Codable/,/^}/' "$app/Model/MidiControls.swift"
   awk '/^struct AudioTake: Codable/,/^}/' "$app/Model/AudioTakesChords.swift"
   awk '/^extension Region \{/,/^}/' "$app/Model/AudioTakesChords.swift"
+  # A MIDI region's Quantize and playback rows (Region.params, Region.playbackNotes).
+  cat "$app/Model/RegionQuantize.swift"
 } > "$work/lifted.swift"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation

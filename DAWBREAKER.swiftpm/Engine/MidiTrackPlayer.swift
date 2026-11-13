@@ -86,25 +86,27 @@ final class MidiPlan {
         // one beat and the note-off goes first, so every piece retriggers.
         func q(_ b: Double) -> Double { (max(0, b + delay) * 1e9).rounded() / 1e9 }
         for r in regions where r.kind == .midi && !r.muted {
+            // The region's own Quantize / playback rows (Model/RegionQuantize.swift) and Delay.
+            let played = r.playbackNotes, regionDelay = r.params.delayBeats
             let period = r.looped ? max(r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats, Region.minimumLengthBeats) : .infinity
             var repeatStart = 0.0
             while repeatStart < r.lengthBeats {
                 let windowEnd = min(period, r.lengthBeats - repeatStart)     // content beats visible in this repeat
-                for n in r.notes {
+                for n in played {
                     let s = n.startBeats - r.offsetBeats
                     guard s >= 0, s < windowEnd else { continue }
                     let e = min(n.endBeats - r.offsetBeats, windowEnd)
                     guard e > s else { continue }
                     // Swing (the step sequencer's SWING) moves the off 16ths late as they play.
-                    let on = q(GrooveSwing.warp(r.startBeats + repeatStart + s, amount: r.swing))
-                    let off = q(GrooveSwing.warp(r.startBeats + repeatStart + e, amount: r.swing))
+                    let on = q(GrooveSwing.warp(r.startBeats + repeatStart + s, amount: r.swing) + regionDelay)
+                    let off = q(GrooveSwing.warp(r.startBeats + repeatStart + e, amount: r.swing) + regionDelay)
                     let chance = n.chance.map { UInt8(max(0, min(100, ($0 * 100).rounded()))) } ?? 100
                     guard let played = shape.note(pitch: max(0, min(127, n.pitch)), velocity: max(1, min(127, n.velocity))) else { continue }
                     events.append(Event(beat: on, pitch: UInt8(played.pitch), velocity: UInt8(played.velocity), chance: chance))
                     events.append(Event(beat: off, pitch: UInt8(played.pitch), velocity: 0))
                 }
                 if !r.controls.isEmpty {
-                    MidiControls.window(r.controls, offset: r.offsetBeats, windowEnd: windowEnd, base: r.startBeats + repeatStart) { beat, c in
+                    MidiControls.window(r.controls, offset: r.offsetBeats, windowEnd: windowEnd, base: r.startBeats + repeatStart + regionDelay) { beat, c in
                         let (b0, b1, b2) = c.bytes
                         controls.append(Control(beat: q(beat), b0: b0, b1: b1, b2: b2, slot: slot(c.controller)))
                     }

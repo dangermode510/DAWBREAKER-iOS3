@@ -6,8 +6,8 @@ import UniformTypeIdentifiers
 // MARK: - Context menus (what DAWBREAKER can do today)
 
 /// A region's menu: Cut · Copy · Paste · Delete across the top; for audio, Fit to Tempo, Follow
-/// Tempo, Stretch Mode and Slicing next, then the clip items (UI/AudioClipMenu.swift); Duplicate
-/// for MIDI; then Loop, Split, Bounce, Name, Color, Mute, Audio Analysis ›, Cycle, Move, Trim.
+/// Tempo, Stretch Mode and Slicing next, then the clip items (UI/AudioClipMenu.swift); Duplicate,
+/// Quantize and the region parameters for MIDI (UI/RegionParameterMenu.swift); then Loop, Split, Bounce, Name, Color, Mute, Audio Analysis ›, Cycle, Move, Trim.
 /// The same menu in the Tracks area and the audio editor.
 struct RegionMenu: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -38,8 +38,14 @@ struct RegionMenu: View {
             Divider()
         } else {
             Button { session.duplicateRegion(region.id, trackID: track.id) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+            // Quantize (every grid), its Q-values, Transpose / Velocity / Dynamics / Gate Time /
+            // Delay: how the region plays (UI/RegionParameterMenu.swift).
+            Divider()
+            RegionParameterMenuItems(region: region, trackID: track.id)
+            Divider()
         }
-        Button { session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true) } label: {
+        // Loop Off really turns looping off (it used to set Loop again).
+        Button { session.setRegionLooped(region.id, trackID: track.id, !region.looped) } label: {
             Label(region.looped ? "Loop Off" : "Loop", systemImage: "arrow.triangle.2.circlepath")
         }
         Button { session.splitRegion(trackID: track.id, atBeat: session.playheadBeats) } label: {

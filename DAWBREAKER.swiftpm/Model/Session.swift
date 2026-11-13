@@ -58,6 +58,8 @@ final class Session: ObservableObject {
     /// the other. The Fader / VU strip opens beside whichever is showing.
     @Published var browserOpen = false { didSet { if browserOpen && inspectorOpen { inspectorOpen = false } } }
     @Published var inspectorOpen = false { didSet { if inspectorOpen && browserOpen { browserOpen = false } } }
+    /// The Inspector's page: the focused track or the picked region (Model/Session+RegionParams.swift).
+    @Published var inspectorPage: InspectorPage = .track
 
     // MARK: Window layout state (methods: Model/Session+Layout.swift)
 

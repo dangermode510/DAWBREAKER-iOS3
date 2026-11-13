@@ -25,6 +25,8 @@ struct Region: Codable, Equatable {
     var id = UUID(); var kind: RegionKind; var name: String; var startBeats: Double; var lengthBeats: Double
     var offsetBeats: Double = 0; var notes: [MidiNote] = []
     init(kind: RegionKind, name: String, startBeats: Double, lengthBeats: Double) { self.kind = kind; self.name = name; self.startBeats = startBeats; self.lengthBeats = lengthBeats }
+    // Neutral region rows (Model/RegionQuantize.swift, checked by tools/regionquantize): notes as stored.
+    var playbackNotes: [MidiNote] { notes }
 }
 struct Track: Codable, Equatable, Identifiable {
     var id = UUID(); var name: String; var kind: TrackKind; var color: TrackColor = .amber; var regions: [Region] = []

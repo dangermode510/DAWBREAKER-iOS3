@@ -135,7 +135,7 @@ extension Region {
         var repeatStart = 0.0
         while repeatStart < lengthBeats {
             let windowEnd = min(period, lengthBeats - repeatStart)
-            MidiControls.window(controls, offset: offsetBeats, windowEnd: windowEnd, base: startBeats + repeatStart) { beat, c in
+            MidiControls.window(controls, offset: offsetBeats, windowEnd: windowEnd, base: startBeats + repeatStart + params.delayBeats) { beat, c in
                 var m = c; m.beat = beat; out.append(m)
             }
             if period == .infinity { break }

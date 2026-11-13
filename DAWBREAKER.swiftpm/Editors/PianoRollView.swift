@@ -237,6 +237,9 @@ struct PianoRollView: View {
         Button { session.quantizeNotes(regionID: region.id, trackID: track.id, step: commandStep) } label: {
             Label("Quantize to \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))  ⌘Q", systemImage: "square.grid.3x3")
         }
+        // The region's own Quantize grid and playback rows (same items as the clip menu).
+        RegionParameterMenuItems(region: region, trackID: track.id)
+        Divider()
         Button { session.fitToScale(regionID: region.id, trackID: track.id) } label: {
             Label("Fit to Scale (\(session.project.key.label))", systemImage: "music.note.list")
         }

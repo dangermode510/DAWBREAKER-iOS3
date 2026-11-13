@@ -632,7 +632,8 @@ struct MiniNotesView: View {
 
     var body: some View {
         Canvas { context, size in
-            let notes = region.notes
+            // Where the notes play (the region's Quantize / Transpose / Gate Time included).
+            let notes = region.playbackNotes
             guard !notes.isEmpty, size.width > 0 else { return }
             let full = fullWidth ?? size.width
             var lowest = Int.max, highest = Int.min
