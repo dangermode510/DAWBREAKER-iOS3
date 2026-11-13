@@ -136,6 +136,18 @@ import Foundation
         s.replaceAudioFX(channelID: t.id, at: firstIndex, with: down)
         s.closeAllPluginWindows()
         check(s.project.track(t.id)?.rack.slots[firstIndex]?.source == down && audioIDs().count == 2, "R MIXER SLOTS: Replace… swaps the plug-in in its own slot")
+        // Quick Track Replace…: bypass kept, Commit Through follows, one undo step.
+        s.setBypass(channelID: t.id, at: firstIndex, true)
+        if let commit = s.project.track(t.id)?.rack.slots[firstIndex]?.instanceID { s.setFreezeThrough(t.id, instance: commit) }
+        let beforeSwap = audioIDs()
+        s.replaceAudioFX(channelID: t.id, at: firstIndex, with: prism)
+        s.closeAllPluginWindows()
+        let swapped = s.project.track(t.id)?.rack.slots[firstIndex]
+        check(swapped?.source == prism && swapped?.bypassed == true, "R QUICK TRACK REPLACE: an Audio FX swapped in keeps the old one's bypass")
+        check(swapped != nil && s.project.track(t.id)?.freezeThrough == swapped?.instanceID, "R QUICK TRACK REPLACE: Commit Through moves to the new plug-in")
+        s.undo()
+        check(audioIDs() == beforeSwap && s.project.track(t.id)?.rack.slots[firstIndex]?.source == down, "R QUICK TRACK REPLACE: an Audio FX swap is one undo step")
+        s.setBypass(channelID: t.id, at: firstIndex, false)
         // A 500-series pick goes to the Efx Rack, never into an Audio FX slot.
         let trim = PluginSource.internalModule(typeID: EffectCatalog.all[0].typeID)
         s.replaceAudioFX(channelID: t.id, at: firstIndex, with: trim)
@@ -154,6 +166,26 @@ import Foundation
         check(s.project.track(t.id)?.midiRack.loaded.map(\.instanceID) == midiBefore, "R MIXER SLOTS: a MIDI FX move is one undo step")
         s.replaceMidiFX(channelID: t.id, at: 0, with: m1)
         check(s.project.track(t.id)?.midiRack.slots[0]?.source == m1 && s.project.track(t.id)?.midiRack.loadedCount == 2, "R MIXER SLOTS: Replace… on a MIDI FX slot keeps its place")
+        s.setMidiBypass(channelID: t.id, at: 0, true)
+        s.replaceMidiFX(channelID: t.id, at: 0, with: m0)
+        check(s.project.track(t.id)?.midiRack.slots[0]?.source == m0 && s.project.track(t.id)?.midiRack.slots[0]?.bypassed == true,
+              "R QUICK TRACK REPLACE: a MIDI FX swapped in keeps the old one's bypass")
+        s.undo()
+        check(s.project.track(t.id)?.midiRack.slots[0]?.source == m1, "R QUICK TRACK REPLACE: a MIDI FX swap is one undo step")
+        // The instrument: power key and output level kept, one undo step.
+        let inst = StockCatalog.entries(.instrument).prefix(2).map(\.source)
+        if inst.count == 2 {
+            s.setInstrument(inst[0], channelID: t.id)
+            s.edit("MS level") { p in p.update(t.id) { $0.instrument?.volumeDecibels = -6 } }
+            s.setInstrumentBypass(channelID: t.id, true)
+            s.replaceInstrument(channelID: t.id, with: inst[1])
+            let now = s.project.track(t.id)?.instrument
+            check(now?.source == inst[1] && now?.bypassed == true && now?.volumeDecibels == -6,
+                  "R QUICK TRACK REPLACE: a new instrument keeps the old one's power key and level")
+            s.undo()
+            check(s.project.track(t.id)?.instrument?.source == inst[0], "R QUICK TRACK REPLACE: an instrument swap is one undo step")
+            s.setInstrument(nil, channelID: t.id)
+        } else { check(false, "R QUICK TRACK REPLACE: two stock instruments to swap") }
 
         // Rows over a mixer: tracks with MIDI FX, a return (no MIDI section of its own), a Folder Stack main (skipped).
         var folderMain = Track(name: "FOLDER", kind: .bus)

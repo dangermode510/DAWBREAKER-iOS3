@@ -18,6 +18,8 @@ import UIKit
 // drag sideways to move it: the section's cards fold to name tiles, the others slide over and the
 // plug-in moves to that place in the chain (ChainUnitGrip, shared with the FX rack's unit bar).
 // A two-finger tap or right-click opens the card's menu (held still, nothing opens). Same for MIDI FX, instrument and Audio FX cards (one QuickCard).
+// Replace… in that menu opens the + menu of the card's kind; the pick takes the card's place
+// (same chain position, bypass kept; Session.replaceInstrument / replaceMidiFX / replaceAudioFX).
 
 struct QuickTrackArea: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -240,7 +242,7 @@ private struct QuickChainRow: View {
                                   onOpen: { session.openPluginWindow(inst.instanceID) },
                                   onBypass: { session.setInstrumentBypass(channelID: id, !inst.bypassed) },
                                   onRemove: { withAnimation(.spring()) { session.setInstrument(nil, channelID: id) } },
-                                  replaceKind: .instrument, channelID: id)
+                                  replaceKind: .instrument, onReplace: { session.replaceInstrument(channelID: id, with: $0) }, channelID: id)
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
                     } else {
                         QuickAddTile(title: "Instrument", kind: .instrument, channelID: id)
@@ -311,6 +313,8 @@ private struct QuickChainRow: View {
                       onCopy: { session.copyMidiEffect(channelID: id, at: i) },
                       onPaste: { withAnimation(.spring()) { _ = session.pasteMidiEffect(channelID: id, at: i) } },
                       pasteKind: .midiEffect,
+                      replaceKind: .midiEffect,
+                      onReplace: { source in withAnimation(.spring()) { session.replaceMidiFX(channelID: id, at: i, with: source) } },
                       channelID: id,
                       grip: grip(.midiFX, at: k, box: midiReorder) { to in session.copyMidiEffect(from: id, at: i, toTrack: to) },
                       addBefore: k,
@@ -334,6 +338,8 @@ private struct QuickChainRow: View {
                          onCopy: { session.copyAudioEffect(channelID: id, at: i) },
                          onPaste: { withAnimation(.spring()) { _ = session.pasteAudioEffect(channelID: id, at: i) } },
                          pasteKind: .audioEffect,
+                         replaceKind: .audioEffect,
+                         onReplace: { source in withAnimation(.spring()) { session.replaceAudioFX(channelID: id, at: i, with: source) } },
                          channelID: id,
                          grip: grip(.audioFX, at: k, box: audioReorder) { to in session.copyAudioEffect(from: id, at: i, toTrack: to) },
                          addBefore: k)
@@ -749,7 +755,9 @@ private struct QuickCard: View {
     var onCopy: (() -> Void)? = nil
     var onPaste: (() -> Void)? = nil
     var pasteKind: PluginKind? = nil
+    /// Replace… (every card): the + menu of this kind; the pick swaps in, in this card's place.
     var replaceKind: PluginKind? = nil
+    var onReplace: ((PluginSource) -> Void)? = nil
     var channelID: UUID? = nil
     /// Drag the header to move the card in its chain (Shift: copy, here or onto another track).
     var grip: ChainUnitGrip? = nil
@@ -835,7 +843,7 @@ private struct QuickCard: View {
             ShowPresetsMenu(instanceID: instance)
             if let onBypass { Button { onBypass() } label: { Label(bypassed ? "Turn On" : "Bypass", systemImage: "power") } }
             if !specs.isEmpty { QuickControlsMenu(instance: instance, showing: specs) }
-            if replaceKind != nil { Button { pick = .replace } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") } }
+            if replaceKind != nil, onReplace != nil { Button { pick = .replace } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") } }
             if addBefore != nil { Button { pick = .addBefore } label: { Label("Add Plug-in Before…", systemImage: "plus.square.on.square") } }
             if let recordsHere, let channelID {
                 MidiRecordPointButton(on: recordsHere) { session.toggleMidiRecordPoint(channelID: channelID, at: instance) }
@@ -850,8 +858,8 @@ private struct QuickCard: View {
         .popover(item: $pick) { mode in
             if let channelID, let kind = mode == .replace ? replaceKind : pasteKind {
                 QuickPluginMenu(kind: kind) { source in
-                    if mode == .addBefore, let addBefore { session.addPlugin(source, kind: kind, channelID: channelID, before: addBefore) }
-                    else { session.quickAdd(source, kind: kind, channelID: channelID) }
+                    if mode == .replace { onReplace?(source) }
+                    else if let addBefore { session.addPlugin(source, kind: kind, channelID: channelID, before: addBefore) }
                     pick = nil
                 }
                 .sessionScene(session)

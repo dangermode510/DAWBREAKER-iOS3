@@ -397,7 +397,7 @@ private struct PluginInstrumentRow: View {
                 }
                 .popover(isPresented: $replacing) {
                     QuickPluginMenu(kind: .instrument) { source in
-                        session.quickAdd(source, kind: .instrument, channelID: channelID)
+                        session.replaceInstrument(channelID: channelID, with: source)
                         replacing = false
                     }
                     .sessionScene(session)

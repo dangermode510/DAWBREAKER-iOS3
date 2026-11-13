@@ -47,18 +47,46 @@ extension Session {
         edit("Reorder MIDI FX") { p in p.update(channelID) { try? $0.midiRack.moveLoaded(from: from, to: to) } }
     }
 
-    /// Replace the plug-in in Audio FX slot `index` with `source`, in the same place.
+    /// Replace… (Quick Track card, mixer slot): `source` swaps in for the plug-in in Audio FX
+    /// slot `index`, in the same place, bypass kept; a Commit Through point on the old one
+    /// moves to the new one. One undo step, saved with the song.
     func replaceAudioFX(channelID: UUID, at index: Int, with source: PluginSource) {
         guard Rack.zone(for: source) == .quick else {
             // A 500-series module goes to the Efx Rack instead; this slot keeps its plug-in.
             quickAdd(source, kind: .audioEffect, channelID: channelID)
             return
         }
-        if loadEffect(source, channelID: channelID, into: index) == nil { noteRecent(source, kind: .audioEffect) }
+        if refusePlugins(on: channelID) { return }
+        var added: UUID?
+        edit("Replace with \(source.displayName)") { p in
+            p.update(channelID) { t in
+                let old = t.rack.slots.indices.contains(index) ? t.rack.slots[index]?.instanceID : nil
+                guard let slot = try? t.rack.replace(at: index, with: source) else { return }
+                added = slot.instanceID
+                if let old, t.freezeThrough == old { t.freezeThrough = slot.instanceID }
+            }
+        }
+        guard let added else { return }
+        noteRecent(source, kind: .audioEffect)
+        if Session.opensWindowOnLoad(source) { openPluginWindow(added) }
     }
 
-    /// Replace the plug-in in MIDI FX slot `index` with `source`, in the same place.
+    /// Replace… on a MIDI FX: `source` swaps in at slot `index`, bypass and record point kept.
     func replaceMidiFX(channelID: UUID, at index: Int, with source: PluginSource) {
-        if loadMidiEffect(source, channelID: channelID, into: index) == nil { noteRecent(source, kind: .midiEffect) }
+        if refuseMidiFX(on: channelID) { return }
+        var done = false
+        edit("Replace with \(source.displayName)") { p in
+            p.update(channelID) { t in done = (try? t.midiRack.replace(at: index, with: source)) != nil }
+        }
+        if done { noteRecent(source, kind: .midiEffect) }
+    }
+
+    /// Replace… on the instrument: `source` takes its place, power key and output level kept.
+    /// With no instrument loaded it simply loads (the + tile's pick).
+    func replaceInstrument(channelID: UUID, with source: PluginSource) {
+        guard let t = project.track(channelID), t.supportsInstrument else { return }
+        guard let old = t.instrument else { quickAdd(source, kind: .instrument, channelID: channelID); return }
+        edit("Replace with \(source.displayName)") { p in p.update(channelID) { $0.instrument = old.replaced(with: source) } }
+        noteRecent(source, kind: .instrument)
     }
 }
