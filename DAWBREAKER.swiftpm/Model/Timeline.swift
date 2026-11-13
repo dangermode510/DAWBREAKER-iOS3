@@ -296,12 +296,16 @@ enum ScrollMotion {
     private(set) static var animatingKind = ""
     /// Called when motion starts after a rest (the display clock wakes from its idle rate).
     static var onStart: (() -> Void)?
+    /// Called with every scroll step and window move as it starts (UI/FreezeWatch.swift keeps
+    /// what was going on, to name it if the screen then freezes).
+    static var onMark: ((FrameArea, String) -> Void)?
 
     static func moved(_ area: FrameArea) {
         let now = ProcessInfo.processInfo.systemUptime
         let resting = movingArea(now: now) == nil
         lastMove = now
         self.area = area
+        onMark?(area, "")
         if resting { onStart?() }
     }
 
@@ -311,6 +315,7 @@ enum ScrollMotion {
         let resting = movingArea(now: now) == nil
         animating = area
         animatingKind = kind
+        onMark?(area, kind)
         animatingUntil = max(animatingUntil, now + seconds)
         if resting { onStart?() }
     }
@@ -322,6 +327,37 @@ enum ScrollMotion {
         if MeterPace.scrolling(now: now, lastMove: lastMove) { return area }
         if now < animatingUntil && now + 10 > animatingUntil { return animating }
         return nil
+    }
+}
+
+// MARK: - A freeze: the screen stopped for seconds (main thread blocked)
+//
+// A watchdog thread (UI/FreezeWatch.swift) sees the display clock stop ticking. Past
+// `FreezeRule.seconds` it writes down how long and what was going on, so the next launch can
+// show it in Settings › General › Smoothness even if the app had to be closed.
+
+struct FreezeRecord: Codable, Equatable {
+    var seconds: Double
+    /// What was moving or opening (a FrameArea title, a window kind), and whether it played.
+    var doing: String
+    var playing: Bool
+    var at: Date
+}
+
+enum FreezeRule {
+    /// No tick for this long is a freeze (a slow frame is a stall; this is the screen stopped).
+    static let seconds = 2.0
+
+    /// What was going on: the area that moved last (with the kind of window move) if it moved in
+    /// the last two seconds before the freeze, else "nothing moving".
+    static func doing(area: FrameArea?, kind: String, sinceMove: Double) -> String {
+        guard let area, sinceMove < 2 else { return "nothing moving" }
+        return area == .windows && !kind.isEmpty ? "\(area.title) (\(kind))" : area.title
+    }
+
+    /// Settings' line: "14.2 s while Mixer Scroll, playing".
+    static func summary(_ r: FreezeRecord) -> String {
+        String(format: "%.1f s while %@%@", r.seconds, r.doing, r.playing ? ", playing" : "")
     }
 }
 
@@ -353,6 +389,11 @@ struct FrameTally: Equatable {
     /// Windows Opening / Closing split by the kind of move (shown, dropped), so the slowest kind
     /// can be named.
     private(set) var kinds: [String: [Int]] = [:]
+    /// Each area's longest single frame (ms) and how many of its frames took over `stallMs`:
+    /// a stall the eye sees as a hitch, not a dropped frame here and there.
+    private(set) var longestMs = [Double](repeating: 0, count: FrameArea.allCases.count)
+    private(set) var stalls = [Int](repeating: 0, count: FrameArea.allCases.count)
+    static let stallMs = 50.0
 
     /// Frames missed between two ticks `gap` seconds apart at `frameSeconds` a frame (a gap of
     /// up to 1.5 frames is on time: the display's own jitter).
@@ -365,6 +406,9 @@ struct FrameTally: Equatable {
         let missed = FrameTally.missed(gap: gap, frameSeconds: frameSeconds)
         shown[area.rawValue] += 1
         dropped[area.rawValue] += missed
+        let ms = gap * 1000
+        if ms > longestMs[area.rawValue] { longestMs[area.rawValue] = ms }
+        if ms > FrameTally.stallMs { stalls[area.rawValue] += 1 }
         if area == .windows, !kind.isEmpty {
             var k = kinds[kind] ?? [0, 0]
             k[0] += 1; k[1] += missed

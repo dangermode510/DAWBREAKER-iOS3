@@ -121,6 +121,16 @@ enum TimelineSelfTest {
             check(w.worstKind()?.kind == "dock" && abs((w.worstKind()?.share ?? 0) - 40.0 / 60) < 1e-9
                   && w.shown[FrameArea.windows.rawValue] == 52 && FrameTally().worstKind() == nil,
                   "R FRAME WATCH: window moves are split by kind and the slowest kind with enough frames is named")
+            var s = FrameTally()
+            s.add(.mixer, gap: f, frameSeconds: f); s.add(.mixer, gap: 0.08, frameSeconds: f); s.add(.mixer, gap: 0.03, frameSeconds: f)
+            check(s.stalls[FrameArea.mixer.rawValue] == 1 && abs(s.longestMs[FrameArea.mixer.rawValue] - 80) < 1e-6 && s.stalls[FrameArea.tracks.rawValue] == 0,
+                  "R FRAME WATCH: a frame over 50 ms counts as a stall and the longest frame is kept, per area")
+            let r = FreezeRecord(seconds: 14.24, doing: FreezeRule.doing(area: .mixer, kind: "", sinceMove: 0.1), playing: true, at: Date(timeIntervalSince1970: 0))
+            check(FreezeRule.summary(r) == "14.2 s while Mixer Scroll, playing"
+                  && FreezeRule.doing(area: .windows, kind: "folder", sinceMove: 0) == "Windows Opening / Closing (folder)"
+                  && FreezeRule.doing(area: .mixer, kind: "", sinceMove: 5) == "nothing moving"
+                  && (try? JSONDecoder().decode(FreezeRecord.self, from: JSONEncoder().encode(r))) == r,
+                  "R FREEZE WATCH: a freeze names what moved just before it, and its record survives a relaunch")
             check(FrameTally.missed(gap: 1.0 / 60, frameSeconds: 1.0 / 60) == 0,
                   "R FRAME WATCH: a screen held at 60 Hz counts its on-time frames as shown, not dropped")
             ScrollMotion.moved(.pianoRoll)

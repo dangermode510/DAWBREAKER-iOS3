@@ -77,4 +77,22 @@ done
 for f in UI/TracksGestures.swift Editors/TwoFingerGestures.swift; do
   rule 'grep -q "scrollLock.step(translation: [a-z]*, velocity: g.velocity(in:" "$app/$f"' "$f: the trackpad scroll passes its speed so the first step moves"
 done
+# Knobs, sliders and faders: a two-finger trackpad scroll (nothing pressed) passes over them. It
+# must never grab one (a knob's grab switched the mixer's scroll off: the "frozen" mixer), and once
+# every touch is up no knob may still hold the scroll off.
+rule 'grep -q "static func grabMayStart(started: Bool, pressed: Bool = PressDown.isDown) -> Bool { started || pressed }" "$app/UI/ToolCursor.swift"' "PressDown.grabMayStart: a new grab needs a press"
+rule 'grep -q "KnobTurnActivity.releaseAll(); TrackReorderHold.end()" "$app/UI/ToolCursor.swift"' "every touch up releases every knob and track hold (PressDownTracker)"
+n=$(grep -c "guard PressDown.grabMayStart(started:" "$app/UI/KnobTurn.swift" || true)
+rule '[ "$n" = 2 ]' "the knob drag and the slider drag check for a press ($n found)"
+rule 'grep -q "updating(\$down) { _, state, _ in state = PressDown.isDown }" "$app/UI/KnobTurn.swift"' "a slider holds the scroll only while pressed"
+for f in UI/ConsoleStrip.swift:2 UI/Hardware.swift:2 UI/AltShell.swift:1 UI/FaderDock.swift:1; do
+  file=${f%%:*}; want=${f##*:}
+  n=$(grep -c "guard PressDown.grabMayStart(started:" "$app/$file" || true)
+  rule '[ "$n" = "$want" ]' "$file: every fader drag checks for a press ($n of $want)"
+done
+for f in UI/ConsoleStrip.swift UI/Hardware.swift UI/AltShell.swift UI/FaderDock.swift; do
+  n=$(grep -c "DragGesture(minimumDistance: 1)" "$app/$f" || true)
+  m=$(grep -c "guard PressDown.grabMayStart(started:" "$app/$f" || true)
+  rule '[ "$n" -le "$m" ]' "$f: a fader drag without the press check ($n drags, $m checks)"
+done
 [ $fail = 0 ] && echo "trackpad: pass" || { echo "trackpad: FAIL"; exit 1; }

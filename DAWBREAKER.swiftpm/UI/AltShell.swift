@@ -661,10 +661,11 @@ struct AltFader: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
+                    guard PressDown.grabMayStart(started: dragStart != nil) else { return }
                     if dragStart == nil { dragStart = LongFader.position(forDecibels: decibels); onBegin() }
                     decibels = LongFader.decibels(forPosition: (dragStart ?? 0) - Double(g.translation.height / travel))
                 }
-                .onEnded { _ in dragStart = nil; onEnd() })
+                .onEnded { _ in if dragStart != nil { dragStart = nil; onEnd() } })
             .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
         }
         .frame(width: AltFader.capWidth + 4)

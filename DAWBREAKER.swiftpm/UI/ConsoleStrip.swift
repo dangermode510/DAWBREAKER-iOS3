@@ -414,10 +414,11 @@ struct StripFader: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
+                    guard PressDown.grabMayStart(started: start != nil) else { return }
                     if start == nil { start = LongFader.position(forDecibels: decibels); onBegin() }
                     decibels = LongFader.decibels(forPosition: min(1, max(0, (start ?? 0) - Double(g.translation.height / max(h - capH, 1)))))
                 }
-                .onEnded { _ in start = nil; onEnd() })
+                .onEnded { _ in if start != nil { start = nil; onEnd() } })
             .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
         }
     }
@@ -460,10 +461,11 @@ struct MeteredStripFader: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
+                    guard PressDown.grabMayStart(started: start != nil) else { return }
                     if start == nil { start = LongFader.position(forDecibels: decibels); onBegin() }
                     decibels = LongFader.decibels(forPosition: min(1, max(0, (start ?? 0) - Double(g.translation.height / max(h - Self.capHeight, 1)))))
                 }
-                .onEnded { _ in start = nil; onEnd() })
+                .onEnded { _ in if start != nil { start = nil; onEnd() } })
             .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
         }
         .accessibilityElement()

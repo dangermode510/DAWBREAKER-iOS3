@@ -111,12 +111,14 @@ final class DisplayClock: ObservableObject {
         lastTick = 0
         idling = false
         isTicking = true
+        FreezeWatch.shared.resume()
     }
 
     func stop() {
         link?.invalidate()
         link = nil
         isTicking = false
+        FreezeWatch.shared.pause()
     }
 
     /// Something visible wants fresh numbers (a meter appeared, a drawer opened).
@@ -153,6 +155,7 @@ final class DisplayClock: ObservableObject {
             lateTicks -= 1
         }
         lastTick = now
+        FreezeWatch.shared.tick(playing: position.value.playing)
 
         // Drop to half rate when frames keep arriving late; back to full when they stop.
         let wantReduced = lateTicks > 10
@@ -266,10 +269,13 @@ final class PlayStateBox: ObservableObject {
 /// Each area's frames while it moves (Model/Timeline.swift › FrameTally). The clock adds to
 /// `tally` every tick without publishing; `shown` follows it about once a second.
 final class FrameWatchBox: ObservableObject {
+    /// The app's one box (the display clock's), for the self-test's live R MIXER STALL line.
+    private(set) static weak var current: FrameWatchBox?
+    init() { FrameWatchBox.current = self }
     var tally = FrameTally()
     @Published private(set) var shown = FrameTally()
     func publish() { if shown != tally { shown = tally } }
-    func reset() { tally = FrameTally(); shown = tally }
+    func reset() { tally = FrameTally(); shown = tally; FreezeWatch.forget() }
 }
 
 /// Engine health for the DSP lamp and Settings › General › Engine.

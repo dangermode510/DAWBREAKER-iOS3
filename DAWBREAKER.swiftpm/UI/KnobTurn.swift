@@ -184,6 +184,14 @@ enum KnobTurnActivity {
         count -= 1
         if count == 0 { NotificationCenter.default.post(name: ended, object: nil) }
     }
+    /// Every touch is up (PressDownTracker): no knob can still be held. A turn whose drag the
+    /// system cancelled without an end left the mixer's scroll switched off for good (the
+    /// "frozen" mixer); this lets every scroll view go.
+    static func releaseAll() {
+        guard count > 0 else { return }
+        count = 0
+        NotificationCenter.default.post(name: ended, object: nil)
+    }
 }
 
 /// Screen points → the knob view's own units. The drag is read in SCREEN space (.global), never
@@ -271,6 +279,9 @@ struct KnobTurnModifier: ViewModifier {
                 // A new touch (or one after a drag the system cancelled without an end): start over,
                 // closing a turn that never got its end.
                 if turn != nil, touchStart != g.startLocation { close() }
+                // Nothing pressed = a trackpad / mouse two-finger scroll passing over the knob
+                // (PressDown): it scrolls the page, never turns the knob or holds the scroll still.
+                guard PressDown.grabMayStart(started: turn != nil) else { return }
                 if turn == nil {
                     // Start from the last measurement, and take a fresh one (the view may have
                     // scrolled since); `measured` carries the touch over when it arrives.
@@ -291,6 +302,8 @@ struct KnobTurnModifier: ViewModifier {
                 onChange(v)
             }
             .onEnded { g in
+                // A scroll that passed over the knob never started a turn: not a tap either.
+                guard turn != nil else { return }
                 let wasTurning = turn?.turning ?? false
                 close()
                 if wasTurning { return }
@@ -384,12 +397,13 @@ struct SliderDrag: ViewModifier {
         content
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
+                    guard PressDown.grabMayStart(started: start != nil) else { return }
                     if start == nil { start = position; onBegin() }
                     onChange(min(1, max(0, (start ?? 0) + Double(g.translation.width / max(run, 1)))))
                 }
-                .onEnded { _ in start = nil; onEnd() })
+                .onEnded { _ in if start != nil { start = nil; onEnd() } })
             .onTapGesture(count: 2) { onBegin(); onChange(defaultPosition); onEnd() }
-            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($down) { _, state, _ in state = true })
+            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($down) { _, state, _ in state = PressDown.isDown })
             .onChange(of: down) { on in hold(on) }
             .onDisappear { hold(false) }
     }

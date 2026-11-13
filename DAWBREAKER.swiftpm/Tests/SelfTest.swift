@@ -2142,6 +2142,17 @@ enum SelfTest {
         // drag must never edit (clips, notes, audio regions, drag-select, automation).
         check(!PressDown.dragIsEdit(pressed: false) && PressDown.dragIsEdit(pressed: true),
               "R PRESS DOWN: a drag with nothing pressed (a trackpad scroll) must never move or trim anything")
+        // Knobs, sliders and faders: a scroll passing over them never grabs one; a grab under way
+        // carries on; once every touch is up no knob may still hold the mixer's scroll off.
+        var released = true
+        if !KnobTurnActivity.isTurning {
+            KnobTurnActivity.begin(); KnobTurnActivity.begin()
+            KnobTurnActivity.releaseAll()
+            released = !KnobTurnActivity.isTurning
+        }
+        check(!PressDown.grabMayStart(started: false, pressed: false) && PressDown.grabMayStart(started: false, pressed: true)
+              && PressDown.grabMayStart(started: true, pressed: false) && released,
+              "R PRESS GRAB: a two-finger trackpad scroll must never turn a knob, move a fader or switch the mixer's scroll off")
         // Region grabbers read the lane's space: a clip moved by a zoom / scroll is still trimmed
         // from its edges, not dragged (the grab point is the lane x less the clip's x).
         do {

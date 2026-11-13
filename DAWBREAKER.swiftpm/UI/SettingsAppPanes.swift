@@ -358,7 +358,11 @@ struct SmoothnessSection: View {
 
     /// "681 frames, 358 dropped"; for windows also the slowest kind ("slowest: docked windows 61 %").
     private func subtitle(_ a: FrameArea, _ t: FrameTally) -> String {
-        let base = "\(t.shown[a.rawValue] + t.dropped[a.rawValue]) frames, \(t.dropped[a.rawValue]) dropped"
+        var base = "\(t.shown[a.rawValue] + t.dropped[a.rawValue]) frames, \(t.dropped[a.rawValue]) dropped"
+        // A frame over 50 ms is a hitch the eye sees: how many, and the longest.
+        if t.stalls[a.rawValue] > 0 {
+            base += String(format: " · %d over %.0f ms, longest %.0f ms", t.stalls[a.rawValue], FrameTally.stallMs, t.longestMs[a.rawValue])
+        }
         guard a == .windows, let w = t.worstKind(), w.share >= 0.01,
               let name = MotionSpec.Kind(rawValue: w.kind)?.smoothnessName else { return base }
         return base + String(format: " · slowest: %@ %.0f %%", name, w.share * 100)
@@ -378,6 +382,13 @@ struct SmoothnessSection: View {
                     Text(String(format: "%.1f %% dropped", share * 100)).font(Hardware.readout(12))
                         .foregroundStyle(share < 0.01 ? Hardware.textSecondary : Hardware.amberInk)
                         .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            // The screen stopped for seconds (UI/FreezeWatch.swift): kept even after the app is
+            // closed, so it can be read on the next launch.
+            if let f = FreezeWatch.last {
+                SettingsRow(title: "Last Freeze", subtitle: FreezeRule.summary(f) + " · " + f.at.formatted(date: .abbreviated, time: .shortened)) {
+                    Text("frozen").font(Hardware.readout(12)).foregroundStyle(Hardware.amberInk)
                 }
             }
             SettingsRow(title: "Start Again", last: true) {

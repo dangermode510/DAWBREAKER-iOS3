@@ -339,6 +339,7 @@ struct LongFader: View {
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { g in
+                        guard PressDown.grabMayStart(started: dragStart != nil) else { return }
                         if dragStart == nil {
                             dragStart = LongFader.position(forDecibels: decibels)
                             onBegin()
@@ -347,6 +348,7 @@ struct LongFader: View {
                         decibels = LongFader.decibels(forPosition: (dragStart ?? 0) + delta)
                     }
                     .onEnded { _ in
+                        guard dragStart != nil else { return }
                         dragStart = nil
                         onEnd()
                     }
@@ -588,10 +590,11 @@ struct DryWetSlider: View {
                 .gesture(
                     DragGesture(minimumDistance: 1)
                         .onChanged { g in
+                            guard PressDown.grabMayStart(started: dragStart != nil) else { return }
                             if dragStart == nil { dragStart = value; onBegin() }
                             value = min(max((dragStart ?? 0) + Double(g.translation.width / max(w - 14, 1)), 0), 1)
                         }
-                        .onEnded { _ in dragStart = nil; onEnd() }
+                        .onEnded { _ in if dragStart != nil { dragStart = nil; onEnd() } }
                 )
             }
             .frame(height: 18)

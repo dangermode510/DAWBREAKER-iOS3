@@ -155,12 +155,13 @@ struct DockFader: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
+                    guard PressDown.grabMayStart(started: start != nil) else { return }
                     if start == nil { start = LongFader.position(forDecibels: decibels); onBegin() }
                     let fine: Double = abs(g.translation.width) > 40 ? 0.25 : 1     // drag sideways for fine control
                     let p = min(1, max(0, (start ?? 0) - Double(g.translation.height / max(travel, 1)) * fine))
                     decibels = LongFader.decibels(forPosition: p)
                 }
-                .onEnded { _ in start = nil; onEnd() })
+                .onEnded { _ in if start != nil { start = nil; onEnd() } })
             .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
         }
     }

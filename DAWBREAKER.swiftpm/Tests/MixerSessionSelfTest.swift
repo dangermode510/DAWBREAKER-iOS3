@@ -13,6 +13,13 @@ import Foundation
 @MainActor extension SelfTest {
     static func mixerRegressions(_ check: (Bool, String) -> Void) {
         MixerSelfTest.run(check)
+        // Live, from this session's use (Settings › General › Smoothness): no mixer frame may
+        // take over 50 ms. Skipped until the mixer has been scrolled since the last reset.
+        if let t = FrameWatchBox.current?.tally, t.shown[FrameArea.mixer.rawValue] > 0 {
+            let n = t.stalls[FrameArea.mixer.rawValue]
+            check(n == 0, String(format: "R MIXER STALL: %d mixer frames took over %.0f ms (longest %.0f ms) while it scrolled",
+                                 n, FrameTally.stallMs, t.longestMs[FrameArea.mixer.rawValue]))
+        }
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-MIXER-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

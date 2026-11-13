@@ -96,6 +96,11 @@ enum PressDown {
     static var isDown: Bool { count > 0 }
     /// Pure rule for a drag's first step: an edit only when something is pressed (R PRESS DOWN).
     static func dragIsEdit(pressed: Bool) -> Bool { pressed }
+    /// May a knob, slider or fader drag take this step? One already under way carries on; a new
+    /// one needs something pressed. A two-finger trackpad scroll over the mixer reached every knob
+    /// and fader under the pointer: knobs turned, faders moved, and each knob switched the
+    /// mixer's scroll off while it "turned" (R PRESS GRAB).
+    static func grabMayStart(started: Bool, pressed: Bool = PressDown.isDown) -> Bool { started || pressed }
     fileprivate static func set(_ n: Int) { count = max(0, n); if n >= 2 { multiTouched = true } }
     /// A second touch has been down at some point since the first went down (cleared only when
     /// every touch is up): a two-finger scroll whose first finger lifts first is still a scroll.
@@ -173,7 +178,7 @@ final class PressDownTracker: UIGestureRecognizer {
     private func lift(_ t: Set<UITouch>) {
         touches.subtract(t)
         PressDown.set(touches.count)
-        if touches.isEmpty { state = .failed; PressDown.clear(); first = nil }
+        if touches.isEmpty { state = .failed; PressDown.clear(); first = nil; KnobTurnActivity.releaseAll(); TrackReorderHold.end() }
     }
     override func reset() {
         super.reset()
