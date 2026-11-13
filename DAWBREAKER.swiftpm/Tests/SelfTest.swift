@@ -330,8 +330,8 @@ enum SelfTest {
         // opens with that slot empty, its automation lanes gone, and the rest of the chain intact.
         var oldFX = Project.new(name: "RemovedPlugin")
         oldFX.tracks = [Track(name: "VOX", kind: .audio)]
-        let gone = RackSlot(source: .internalModule(typeID: "danger.removed.selftest"))
-        let kept = RackSlot(source: .internalModule(typeID: "danger.halo"))
+        let gone = RackSlot(source: .internalModule(typeID: "danger.removed.selftest"), parameters: [:])
+        let kept = RackSlot(source: .internalModule(typeID: "danger.halo"), parameters: [:])
         let fxAt = Rack.slotCount
         while oldFX.tracks[0].rack.slots.count < fxAt + 2 { oldFX.tracks[0].rack.slots.append(nil) }
         oldFX.tracks[0].rack.slots[fxAt] = gone

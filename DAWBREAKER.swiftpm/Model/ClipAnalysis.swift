@@ -373,7 +373,7 @@ extension Session {
             guard let track = project.tracks.first(where: { $0.region(rid) != nil }), let region = track.region(rid),
                   let clip = audioClip(for: region) else { continue }
             let trackID = track.id
-            let analyse = { [weak self] in
+            let analyse: () -> Void = { [weak self] in
                 self?.autoAnalyse(regionID: rid, trackID: trackID, alignBars: s.flexMode.alignsBars)
             }
             if trim { trimToFirstDownbeat(clip: clip, regionID: rid, trackID: trackID, then: analyse) } else { analyse() }

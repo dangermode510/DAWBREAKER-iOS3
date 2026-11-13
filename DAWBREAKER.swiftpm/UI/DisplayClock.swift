@@ -139,8 +139,8 @@ final class DisplayClock: ObservableObject {
         // The frame time the display runs at right now: iPadOS can hold the link at 60 Hz
         // (Low Power Mode, thermal limits, a ProMotion screen settling) while the clock asks
         // for 120. Measured against 120, every on-time 60 Hz frame read as a dropped one.
-        let frame = link.targetTimestamp - link.timestamp
-        let pace = frame > 1.0 / 250 && frame < 0.2 ? frame : expected
+        let frameTime = link.targetTimestamp - link.timestamp
+        let pace = frameTime > 1.0 / 250 && frameTime < 0.2 ? frameTime : expected
         let moving = ScrollMotion.movingArea(now: ProcessInfo.processInfo.systemUptime)
         if let area = moving, !idling, lastTick != 0 {
             frameWatch.tally.add(area, gap: now - lastTick, frameSeconds: pace,

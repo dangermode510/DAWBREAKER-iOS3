@@ -91,7 +91,7 @@ lib=$(cat UI/LibraryPages.swift UI/LibrarySearchView.swift UI/SampleFoldersView.
 [ "$lib" -ge 11 ] && ok || bad "the Library's lists report their scroll ($lib of 11)"
 has UI/DisplayClock.swift "frameWatch.tally.add(area" 1 "the display clock counts each area's frames"
 has UI/Motion.swift "ScrollMotion.animated(seconds: duration(k), kind: k.rawValue)" 1 "Motion.run counts its move as a window animation"
-has UI/DisplayClock.swift "let frame = link.targetTimestamp - link.timestamp" 1 "dropped frames are counted against the rate the screen really runs at"
+has UI/DisplayClock.swift "let frameTime = link.targetTimestamp - link.timestamp" 1 "dropped frames are counted against the rate the screen really runs at"
 has UI/Motion.swift ".onChange(of: value) { _ in ScrollMotion.animated(seconds: Motion.duration(k), kind: k.rawValue) }" 1 ".motion(_:value:) counts its move"
 old=$(grep -rn "\.animation(Motion\." --include=*.swift . || true)
 [ -z "$old" ] && ok || { bad "a shell move not counted in Smoothness (use .motion(kind, value:)):"; echo "$old"; }
