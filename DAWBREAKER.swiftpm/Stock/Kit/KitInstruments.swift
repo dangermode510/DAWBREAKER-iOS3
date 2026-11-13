@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - The kit instruments: definitions and sample loading
 //
 // DSP in Engine/Kit/VoltDSP.swift, VectorDSP.swift, SpectraDSP.swift, SampleDSP.swift,
-// DrumDSP.swift, ModelledDSP.swift. SPECTRA, GRAIN, VOLT, VECTOR, VAULT, KITROOM, PULSE,
+// DrumDSP.swift, ModelledDSP.swift, GrandDSP.swift. SPECTRA, GRAIN, VOLT, VECTOR, VAULT, KITROOM, PULSE,
 // SUBLINE, GRAND, CHAMBER and HORNLINE draw their own faces (`face`: UI/InstrumentFaces*.swift).
 // Their sections still describe the controls for the generic views (automation, MIDI Learn).
 

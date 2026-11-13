@@ -40,8 +40,8 @@ Last measured: 2026-11-09. Re-run with `tools/cpu/check.sh`, `tools/kit/check.sh
 | RESTORE | 0.81 % | 0.81 % | |
 | TUNE | 0.80 % | 0.80 % | (LOW latency 0.56 %) |
 | VAULT | 0.72 % | 0.72 % | |
-| GRAND | 0.67 % | 0.67 % | |
 | SUBLINE | 0.61 % | 0.61 % | |
+| GRAND | 0.54 % | 0.54 % | Rebuilt 2026-11-13 as string waveguides (was 0.81 % as the old partial model). |
 | Quick Sampler (8-note chord) | 0.58 % | 0.58 % | |
 | MANGLE | 0.58 % | 0.58 % | |
 | TAPGRID | 0.52 % | 0.52 % | |
