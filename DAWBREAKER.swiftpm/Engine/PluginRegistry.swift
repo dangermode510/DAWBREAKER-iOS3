@@ -8,7 +8,8 @@ import UIKit
 // MARK: - What is installed on this iPad
 //
 // Scans the system's Audio Unit registry for v3 instruments, MIDI processors and audio
-// effects, groups them by company name, and rescans when an app is installed or removed.
+// effects, groups them by developer (PluginFolders.developer: blank names under Other, last),
+// and rescans when an app is installed or removed.
 // Main thread only; the engine never touches this.
 
 struct InstalledPlugin: Identifiable, Hashable {
@@ -142,8 +143,8 @@ final class PluginRegistry: ObservableObject {
         }
         func grouped(_ list: [InstalledPlugin]) -> [PluginCompany] {
             var map: [String: [InstalledPlugin]] = [:]
-            for p in list where !BuiltInApps.isAppAUv3(p.component) { map[p.component.manufacturerName, default: []].append(p) }
-            return map.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.map { name in
+            for p in list where !BuiltInApps.isAppAUv3(p.component) { map[PluginFolders.developer(p.component.manufacturerName), default: []].append(p) }
+            return map.keys.sorted(by: PluginFolders.developerOrder).map { name in
                 PluginCompany(name: name, plugins: map[name]!.sorted { $0.component.name.localizedCaseInsensitiveCompare($1.component.name) == .orderedAscending })
             }
         }

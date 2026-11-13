@@ -46,5 +46,13 @@ check(!PluginFolders.isDangerAudioItemID("au.Audio FX.abc"), "R PLUGIN FOLDERS: 
 check(DangerAudioApp.all.isEmpty && !PluginFolders.isDangerAudioItemID("au.INSTRUMENT.aumu/brbs/Tdgr"),
       "R PLUGIN FOLDERS: no Danger Audio app is still hosted as an AUv3")
 
+// Developer folders for AUv3s (Add Track, Quick Track, Library): the name the component reports,
+// blank names under Other, A to Z ignoring case, Other last. Made-up names only.
+check(PluginFolders.developer("  Acme Sound ") == "Acme Sound", "R PLUGIN FOLDERS: developer name trimmed")
+check(PluginFolders.developer("") == "Other" && PluginFolders.developer("  \n") == "Other", "R PLUGIN FOLDERS: no developer name goes under Other")
+let devs = ["zeta labs", "Other", "Alpha Audio", "beta", "Gamma"].sorted(by: PluginFolders.developerOrder)
+check(devs == ["Alpha Audio", "beta", "Gamma", "zeta labs", "Other"], "R PLUGIN FOLDERS: developers A to Z, Other last")
+check(!PluginFolders.developerOrder("Other", "Other"), "R PLUGIN FOLDERS: developer order is strict")
+
 print("pluginfolders: \(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

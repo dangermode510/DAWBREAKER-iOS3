@@ -14,7 +14,8 @@ import Foundation
 //   name       A to Z inside a category
 //
 // Danger Audio apps still hosted as AUv3s (DangerAudioApp) sit in their category folder like
-// the built-in plug-ins. Third-party AUv3s follow, grouped by manufacturer (PluginRegistry).
+// the built-in plug-ins. Third-party AUv3s follow, one folder per developer (the manufacturer
+// name each component reports, never a name written here), A to Z, Other last (developer).
 
 /// Instrument folders, in browser order. Every stock instrument names one.
 enum InstrumentCategory: String, CaseIterable, Codable {
@@ -86,6 +87,24 @@ enum PluginFolders {
             if w == "AND" { return "and" }
             return w.prefix(1).uppercased() + w.dropFirst().lowercased()
         }.joined(separator: " ")
+    }
+
+    // MARK: Developer folders (third-party AUv3s)
+
+    /// The folder for plug-ins whose component reports no developer name.
+    static let otherDeveloper = "Other"
+
+    /// The developer folder a component goes in: the manufacturer name it reports, trimmed;
+    /// a blank name goes under Other.
+    static func developer(_ manufacturerName: String) -> String {
+        let name = manufacturerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? otherDeveloper : name
+    }
+
+    /// Developer folders A to Z (ignoring case), Other last.
+    static func developerOrder(_ a: String, _ b: String) -> Bool {
+        if (a == otherDeveloper) != (b == otherDeveloper) { return b == otherDeveloper }
+        return a.localizedCaseInsensitiveCompare(b) == .orderedAscending
     }
 
     /// Library ids of Danger Audio plug-ins (built-in stock, 500-series modules, MIDI FX, the

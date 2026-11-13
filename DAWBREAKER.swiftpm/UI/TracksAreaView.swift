@@ -480,7 +480,15 @@ struct TracksAreaView: View {
         .background(Hardware.panel)
     }
 
-    /// + / Add Track: audio, MIDI, the master track, stock and AUv3 instruments.
+    /// The AUv3 instruments by developer, without the ones already in the Danger Audio folder.
+    private var developerFolders: [PluginCompany] {
+        let stock = Set(StockCatalog.entries(.instrument, registry: session.plugins).map(\.source))
+        return session.plugins.instruments
+            .map { PluginCompany(name: $0.name, plugins: $0.plugins.filter { !stock.contains(.auv3($0.component)) }) }
+            .filter { !$0.plugins.isEmpty }
+    }
+
+    /// + / Add Track: audio, MIDI, the master track, then instruments in developer folders.
     private func addTrackMenu<L: View>(@ViewBuilder label: () -> L) -> some View {
         Menu {
             Button { session.addTrack(kind: .audio) } label: { Text("Audio track"); Text(session.newAudioTrackSubtitle) }
@@ -489,21 +497,24 @@ struct TracksAreaView: View {
             Button { session.showMasterTrack.toggle() } label: {
                 Label(session.showMasterTrack ? "Hide Stereo Out (master track)" : "Stereo Out (master track)", systemImage: "speaker.wave.2")
             }
-            // Danger Audio instruments by category (Synthesizer, Sampler, Drums …), then AUv3s by company.
-            Section("Danger Audio instruments") {
-                ForEach(StockCatalog.folders(.instrument, registry: session.plugins), id: \.key) { folder in
-                    Menu {
-                        ForEach(folder.items, id: \.id) { d in
-                            Button { session.addInstrumentTrack(d.source) } label: { Text(d.displayName); Text(d.subtitle) }
-                        }
-                    } label: { Label(folder.title, systemImage: "folder") }
-                }
-            }
-            ForEach(session.plugins.instruments) { company in
-                Section(company.name) {
-                    ForEach(company.plugins) { p in
-                        Button(p.component.name) { session.addInstrumentTrack(.auv3(p.component)) }
+            // Instruments in folders by developer: Danger Audio first (its categories inside:
+            // Synthesizer, Sampler, Drums …), then each AUv3 developer A to Z, Other last.
+            Section("Instruments") {
+                Menu {
+                    ForEach(StockCatalog.folders(.instrument, registry: session.plugins), id: \.key) { folder in
+                        Menu {
+                            ForEach(folder.items, id: \.id) { d in
+                                Button { session.addInstrumentTrack(d.source) } label: { Text(d.displayName); Text(d.subtitle) }
+                            }
+                        } label: { Label(folder.title, systemImage: "folder") }
                     }
+                } label: { Label("Danger Audio", systemImage: "folder") }
+                ForEach(developerFolders) { company in
+                    Menu {
+                        ForEach(company.plugins) { p in
+                            Button(p.component.name) { session.addInstrumentTrack(.auv3(p.component)) }
+                        }
+                    } label: { Label(company.name, systemImage: "folder") }
                 }
             }
         } label: { label() }

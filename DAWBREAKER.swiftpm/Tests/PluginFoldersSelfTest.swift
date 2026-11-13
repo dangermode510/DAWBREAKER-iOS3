@@ -42,6 +42,11 @@ enum PluginFoldersSelfTest {
         let tuner = Series500Entry.folders(Series500Entry.all).first { $0.items.contains { $0.typeID == "danger.tuner" } }
         check(tuner?.key == "METERING", "R PLUGIN FOLDERS: TUNER is under Metering")
 
+        // AUv3 developer folders: blank names under Other, A to Z, Other last.
+        check(PluginFolders.developer(" ") == PluginFolders.otherDeveloper, "R PLUGIN FOLDERS: no developer name goes under Other")
+        check(["b", PluginFolders.otherDeveloper, "A"].sorted(by: PluginFolders.developerOrder) == ["A", "b", PluginFolders.otherDeveloper],
+              "R PLUGIN FOLDERS: developer folders A to Z, Other last")
+
         // Titles read like menus.
         check(PluginFolders.title("AMPS AND PEDALS") == "Amps and Pedals" && PluginFolders.title("EQ") == "EQ"
               && InstrumentCategory.synthesizer.title == "Synthesizer", "R PLUGIN FOLDERS: folder names read like menu items")
