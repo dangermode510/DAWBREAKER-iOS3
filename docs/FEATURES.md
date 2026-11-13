@@ -91,8 +91,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Scissors: every cut piece plays. TestFlight, 037e5b2
 - Stamp Chord tool with all chords in a dropdown, chords at least one bar. TestFlight, 0c86a89, 5f1ea65
 - Command-Q quantizes to Snap; Command-S opens Strum & Expression, a floating window that moves and resizes, Flam on every note. TestFlight, 83c037d, 7c4f101
-- Region Quantize in the clip and piano roll menus: Off, 1/1–1/64, triplets, 1/16 and 1/8 Swing A–F, tuplets; Q-Swing, Q-Strength, Q-Range, Q-Flam, Q-Velocity, Q-Length, Classic / Smart; plays without changing the notes, Apply writes them. Next build, 44dfa4d
-- Region parameters (Transpose, Velocity, Dynamics, Gate Time, Delay) and the Inspector's Region page. Next build, 44dfa4d
+- Region Quantize in the clip and piano roll menus: Off, 1/1–1/64, triplets, 1/16 and 1/8 Swing A–F, tuplets; Q-Swing, Q-Strength, Q-Range, Q-Flam, Q-Velocity, Q-Length, Classic / Smart; plays without changing the notes, Apply writes them. Next build, 1e134a2
+- Region parameters (Transpose, Velocity, Dynamics, Gate Time, Delay) and the Inspector's Region page. Next build, 1e134a2
 - Velocity lane folds with an arrow and starts folded. TestFlight, f6d7afe
 - Ghost notes: pick which tracks show, each in its own colour; ticks stay open and redraw at once. TestFlight, dbd8410, 5a24796, 41e1c72
 - Fit to Scale, Snap to Scale, Map to White and Reject Out on the edit bar. TestFlight, 21c9816, a3d9f7c
