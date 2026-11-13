@@ -2,8 +2,7 @@
 # R MIX KNOBS, on Linux (no Xcode): every Mix / Dry-Wet control swept 0, 1, 2, 5, 10 … 95, 100 %
 # on real DSP (tools/knobdepth/mix.swift): each 500-series module's own MIX and the rack slot's
 # Dry/Wet (the engine's SlotNode) for every module, listed and retired; the stock plug-ins' MIX
-# knobs (TAPGRID, HALO, QUADPRESS, MANGLE, PITCHLINE, DANGER FLUX's DRY/WET and pedal MIXes,
-# DOWNSHIFT) through the plug-in DSP check's rigs. Fails when a knob is flat over any 10 % span,
+# knobs (TAPGRID, HALO, QUADPRESS, MANGLE, PITCHLINE, DOWNSHIFT) through the plug-in DSP check's rigs. Fails when a knob is flat over any 10 % span,
 # does nothing at 1 %, falls back, or leaves the work to the second half of its travel (the
 # curve every one of them uses: MixLaw in Engine/AudioProcessor.swift). About 4 minutes.
 # The whole-knob depth report (every control, about an hour) is report.sh next to this.

@@ -304,7 +304,6 @@ enum GetStartedText {
         "danger.offset": "Delays the left and right channels separately by a few samples, flips phase and swaps sides: fix timing between mics or widen a sound.",
         "danger.mangle": "Drive, filter, squash and thump in one box: start subtle for warmth, push it for destroyed drums.",
         "danger.finisher": "A mastering assistant. Play the loudest part of the song while it listens; it then sets EQ, glue compression and loudness for you, and every setting can be changed after.",
-        "danger.fluxrack": "Eight effects in one: saturation, resampler, tape, chorus, tremolo, reverse, delay and reverb. Turn pedals on, drag them into any order, shape the whole chain with WARMTH, MOVEMENT, AGE, SPACE and CHAOS, or pick a style and press GENERATE.",
         "danger.pitchline": "Live pitch correction with about half a millisecond of delay, so you can sing through it. Set the key, SPEED and AMOUNT, keep vibrato, or open NOTES to correct each note by hand."
     ]
 

@@ -29,7 +29,7 @@ struct StockFactoryPreset: Hashable, Identifiable {
 }
 
 enum StockFactoryPresets {
-    static let all: [StockFactoryPreset] = prism + downshift + quickSampler + kitEffects + kitInstruments + flux + chop
+    static let all: [StockFactoryPreset] = prism + downshift + quickSampler + kitEffects + kitInstruments + chop
 
     static func presets(for typeID: String) -> [StockFactoryPreset] { all.filter { $0.typeID == typeID } }
 
@@ -334,16 +334,6 @@ enum StockFactoryPresets {
         ])
 
     // MARK: Kit instruments
-
-    // MARK: DANGER FLUX
-
-    /// DANGER FLUX's factory bank: the generator's named chains (Engine/Kit/FluxGenerator.swift),
-    /// three per style, in a folder per style.
-    static let flux: [StockFactoryPreset] = FluxGenerator.factory.indices.map { i in
-        let f = FluxGenerator.factory[i]
-        return StockFactoryPreset(typeID: Flux.typeID, name: f.name, folder: Flux.categories[f.category].capitalized,
-                                  values: FluxGenerator.factoryValues(i))
-    }
 
     /// DANGER CHOP: how the pads play and which stems sound. The sound, its chops, every pad's
     /// own settings, KEY SHIFT, SYNC and ORIGINAL BPM stay as they are.

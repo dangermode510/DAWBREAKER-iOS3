@@ -1,6 +1,6 @@
 import Foundation
-// The stock plug-ins' mix knobs (TAPGRID, HALO, QUADPRESS, MANGLE, PITCHLINE, DANGER FLUX's
-// DRY/WET and every pedal's MIX, DOWNSHIFT): each written the way the host writes it
+// The stock plug-ins' mix knobs (TAPGRID, HALO, QUADPRESS, MANGLE, PITCHLINE,
+// DOWNSHIFT): each written the way the host writes it
 // (StockStateWriter) and rendered by the plug-in DSP check's rigs, swept by MixSweep. A knob that
 // leaves the sound unchanged with the rig's settings is swept with one other control at an end.
 let only = ProcessInfo.processInfo.environment["KD_ONLY"]

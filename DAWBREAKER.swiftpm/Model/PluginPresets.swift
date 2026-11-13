@@ -58,7 +58,11 @@ enum PluginPresetStore {
             guard let data = try? Data(contentsOf: url) else { return nil }
             // A preset saved from a built-in app's AUv3 lists as the built-in plug-in's.
             // One for a module removed from the app lists as its replacement's (Catalog/RetiredModules.swift).
-            return (try? JSONDecoder().decode(PluginPreset.self, from: data)).flatMap { BuiltInApps.builtIn($0) }.map(RetiredModules.replaced)
+            // One for a plug-in no longer in the app isn't listed (the file stays on disk).
+            guard let decoded = try? JSONDecoder().decode(PluginPreset.self, from: data),
+                  let preset = BuiltInApps.builtIn(decoded).map(RetiredModules.replaced) else { return nil }
+            if let typeID = preset.source.internalTypeID, !ProjectStore.isAvailable(typeID) { return nil }
+            return preset
         }.sorted {
             let a = ($0.pluginName.lowercased(), $0.name.lowercased()), b = ($1.pluginName.lowercased(), $1.name.lowercased())
             return a < b

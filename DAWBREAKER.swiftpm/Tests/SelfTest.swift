@@ -338,6 +338,23 @@ enum SelfTest {
         } else { check(false, "R BREAKING BUILT IN: an old BreakBoss project must open") }
         BreaKingSelfTest.run(check)
 
+        // A song that used a plug-in since removed from the app (one this build has no type for)
+        // opens with that slot empty, its automation lanes gone, and the rest of the chain intact.
+        var oldFX = Project.new(name: "RemovedPlugin")
+        oldFX.tracks = [Track(name: "VOX", kind: .audio)]
+        let gone = RackSlot(source: .internalModule(typeID: "danger.removed.selftest"))
+        let kept = RackSlot(source: .internalModule(typeID: "danger.halo"))
+        let fxAt = Rack.slotCount
+        while oldFX.tracks[0].rack.slots.count < fxAt + 2 { oldFX.tracks[0].rack.slots.append(nil) }
+        oldFX.tracks[0].rack.slots[fxAt] = gone
+        oldFX.tracks[0].rack.slots[fxAt + 1] = kept
+        oldFX.tracks[0].automation = [AutomationLane(target: .parameter(instance: gone.instanceID, id: "x.mix")), AutomationLane(target: .volume)]
+        if let back = try? ProjectStore.migrate(oldFX), let rack = back.tracks[test: 0]?.rack {
+            check(!rack.slots.contains { $0?.instanceID == gone.instanceID } && rack.slots.contains { $0?.instanceID == kept.instanceID },
+                  "R REMOVED PLUG-IN: its slot opens empty and the next plug-in in the chain stays")
+            check(back.tracks[test: 0]?.automation.map(\.target) == [.volume], "R REMOVED PLUG-IN: its automation lanes are dropped, the rest stay")
+        } else { check(false, "R REMOVED PLUG-IN: a song that used a removed plug-in must open") }
+
         // Parameter map
         let spec = ParameterSpec(id: "t.hz", label: "HZ", minimum: 20, maximum: 20000, defaultValue: 1000, unit: .hertz, taper: .logarithmic)
         check(abs(spec.denormalized(spec.normalized(632)) - 632) < 0.01, "log taper must round-trip")
@@ -548,7 +565,6 @@ enum SelfTest {
         TapeReelSelfTest.run(check)
         DownshiftSelfTest.run(check)
         KitSelfTest.run(check)
-        FluxSelfTest.run(check)
         ChopSelfTest.run(check)
         ClipMenuSelfTest.run(check)
         kitRegistryRegressions(check)

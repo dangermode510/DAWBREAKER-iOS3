@@ -85,8 +85,8 @@ enum RenderContext {
 // MARK: - The mix law
 
 /// The one curve behind every Mix / Dry-Wet knob: the rack Dry/Wet (in-phase modules), every
-/// 500-series MIX, the stock plug-ins' MIX (TAP GRID, HALO, QUAD PRESS, MANGLE, PITCHLINE), DANGER
-/// FLUX (DRY/WET and each pedal's MIX), DOWNSHIFT and Red Clip's linked Mix.
+/// 500-series MIX, the stock plug-ins' MIX (TAP GRID, HALO, QUAD PRESS, MANGLE, PITCHLINE),
+/// DOWNSHIFT and Red Clip's linked Mix.
 ///
 /// The knob position x (0…1, what the knob shows) is not the wet share. A straight blend
 /// (wet = x) leaves a compressor, tremolo, filter or clipper sounding dry until about half way:

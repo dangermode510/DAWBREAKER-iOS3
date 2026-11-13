@@ -187,6 +187,7 @@ final class ProjectStore {
             guard let data = try? Data(contentsOf: url) else { return nil }
             guard var chain = try? ProjectStore.decoder.decode(ChainPreset.self, from: data) else { return nil }
             chain.slots = RetiredModules.replaced(chain.slots)
+            ProjectStore.droppingRemoved(&chain.slots)
             return chain
         }.sorted { $0.name < $1.name }
     }
@@ -214,6 +215,7 @@ final class ProjectStore {
             patch.instrument = patch.instrument.map { BuiltInApps.builtIn($0) }
             BuiltInApps.builtIn(&patch.rack)
             patch.rack.slots = RetiredModules.replaced(patch.rack.slots)
+            ProjectStore.droppingRemoved(&patch.rack.slots)
             return patch
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -271,6 +273,25 @@ final class ProjectStore {
         (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 
+    /// Empties every slot holding an internal effect this build no longer has (a plug-in removed
+    /// from the app); the rest of the chain stays where it is. Returns the emptied slots' instance IDs.
+    @discardableResult
+    static func droppingRemoved(_ slots: inout [RackSlot?]) -> Set<UUID> {
+        var dropped = Set<UUID>()
+        for i in slots.indices {
+            guard let s = slots[i], let typeID = s.source.internalTypeID, !isAvailable(typeID) else { continue }
+            dropped.insert(s.instanceID)
+            slots[i] = nil
+        }
+        return dropped
+    }
+
+    /// An internal plug-in type this build has (500-series module, stock plug-in or MIDI FX).
+    static func isAvailable(_ typeID: String) -> Bool {
+        EffectCatalog.descriptor(for: typeID) != nil || StockCatalog.descriptor(for: typeID) != nil
+            || MidiEffectCatalog.descriptor(for: typeID) != nil
+    }
+
     /// Older formats are brought up to date here. Version 1 is the first, so there is nothing
     /// to do yet; the hook exists so the day the format changes, the old files keep opening.
     static func migrate(_ project: Project) throws -> Project {
@@ -292,11 +313,14 @@ final class ProjectStore {
             // A module removed from the app opens as its replacement (Catalog/RetiredModules.swift).
             RetiredModules.replaced(&t)
             // Drop internal modules whose effect no longer exists rather than loading a
-            // pass-through. AUv3 slots stay: a missing plug-in is shown as MISSING.
-            for i in t.rack.slots.indices {
-                if let s = t.rack.slots[i], let typeID = s.source.internalTypeID,
-                   EffectCatalog.descriptor(for: typeID) == nil, StockCatalog.descriptor(for: typeID) == nil {
-                    t.rack.slots[i] = nil
+            // pass-through, with their automation lanes. AUv3 slots stay: a missing plug-in is
+            // shown as MISSING.
+            let dropped = ProjectStore.droppingRemoved(&t.rack.slots)
+            if !dropped.isEmpty {
+                NSLog("DAWBREAKER: %ld plug-in slot(s) hold a plug-in no longer in the app and open empty", dropped.count)
+                t.automation.removeAll { lane in
+                    if case .parameter(let instance, _) = lane.target { return dropped.contains(instance) }
+                    return false
                 }
             }
             // Danger Audio's own apps are built in (MS26, Red Clip, Console E, BreaKing, 500 RACK): a track
