@@ -22,13 +22,12 @@ extension Session {
     // MARK: Scale Lock on the piano roll
 
     /// The mask the piano roll snaps a track's notes to: the key's scale while Scale Lock is on,
-    /// 0 (nothing snaps) while it is off. Every track shown in the piano roll snaps
-    /// (2026-11-06: the highlighted rows changed but the notes stayed).
-    func scaleLockMask(for trackID: UUID) -> UInt16 {
-        // A sequencer stack's row plays pads, not pitches (Model/Session+BeatSequencer.swift).
-        guard project.key.scaleLock, !project.isSequencerRow(trackID) else { return 0 }
-        return project.key.mask
-    }
+    /// 0 (nothing snaps) while it is off. Every track shown in the piano roll snaps, the same
+    /// rows it highlights (`MusicalKey.highlightMask`), Step Sequencer lane clips included
+    /// (2026-11-13: a lane clip opened from PIANO ROLL lit the scale rows but its notes moved
+    /// off the scale). Only notes the roll puts down or moves snap: a lane's steps keep their
+    /// sound's own pitch, and a key change never re-pitches a lane (`snapRegionsToKey`).
+    func scaleLockMask(for trackID: UUID) -> UInt16 { project.key.highlightMask }
 
     /// Where a note drawn at `pitch` lands under Scale Lock: Fit to Scale's rule against the notes
     /// already in the region (a C# drawn on top of a sounding C goes up to D). Unchanged while
@@ -101,14 +100,13 @@ extension Session {
             p.update(trackID) { t in
                 t.update(region: regionID) { r in
                     for i in r.notes.indices where ids.contains(r.notes[i].id) {
-                        var pitch = r.notes[i].pitch + semitones
+                        var pitch = max(0, min(127, r.notes[i].pitch + semitones))
                         if lock && abs(semitones) < 12 {
-                            // Walk to the next in-scale pitch in the arrow's direction.
-                            let dir = semitones > 0 ? 1 : -1
-                            pitch = r.notes[i].pitch + dir
-                            while !MusicScale.inScale(pitch, mask: mask) && pitch > 0 && pitch < 127 { pitch += dir }
+                            // The next in-scale pitch in the arrow's direction (a drag's rule).
+                            pitch = MusicScale.directedPitch(max(0, min(127, r.notes[i].pitch + (semitones > 0 ? 1 : -1))),
+                                                             up: semitones > 0, mask: mask)
                         }
-                        r.notes[i].pitch = max(0, min(127, pitch))
+                        r.notes[i].pitch = pitch
                     }
                 }
             }

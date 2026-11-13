@@ -929,9 +929,11 @@ enum SelfTest {
               "R SCALE SNAP: a live C# while C is held must sound D, not double the C")
         check(MusicScale.liveNote(66, mask: cMaj, root: 0, mapToWhites: false, rejectOut: false) == 65,
               "R SCALE SNAP: a lone live tie must still go down")
-        // Moving with Scale Lock: rows outside the scale are skipped, and only a real change retriggers.
-        check(MusicScale.movedPitches([60, 64], by: 1, mask: cMaj) == [60, 65], "R SCALE SNAP: a move up one row in C major must land C→C (C# snaps down) and E→F")
-        check(MusicScale.movedPitches([60, 64], by: 2, mask: cMaj) == [62, 65], "R SCALE SNAP: a move up two rows must land on D and F (F# snaps down)")
+        // Moving with Scale Lock: the next scale note the way the finger goes, never stuck.
+        check(MusicScale.movedPitches([60, 64], by: 1, mask: cMaj) == [62, 65], "R SCALE SNAP: a move up one row in C major must land C→D (C# goes on up) and E→F")
+        check(MusicScale.movedPitches([60, 64], by: 2, mask: cMaj) == [62, 67], "R SCALE SNAP: a move up two rows must land on D and G (F# goes on up)")
+        check(MusicScale.movedPitches([62, 65], by: -1, mask: cMaj) == [60, 64], "R SCALE SNAP: a move down one row must land D→C (C# goes on down) and F→E")
+        check(MusicScale.movedPitches([61], by: 0, mask: cMaj) == [60], "R SCALE SNAP: an off-scale note moved only sideways goes to the nearest scale note")
         check(MusicScale.movedPitches([60], by: 1, mask: 0) == [61], "R SCALE SNAP: with Scale Lock off a move goes row by row")
         check(MusicScale.movedPitches([127], by: 5, mask: cMaj) == [127], "R SCALE SNAP: moves stay in MIDI range")
     }

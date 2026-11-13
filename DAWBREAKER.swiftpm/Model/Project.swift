@@ -105,7 +105,9 @@ struct MusicalKey: Codable, Equatable {
     /// Scale Lock: live notes from MIDI keyboards, the typing keyboard and the Play Surface snap
     /// to the key, and the piano roll's notes snap to it too: drawn, moved and pasted notes, and
     /// every note in the project's melodic MIDI regions when Scale Lock turns on or the key /
-    /// scale changes while it is on (drum tracks are left alone). See `Session.snapRegionsToKey`.
+    /// scale changes while it is on (Step Sequencer lanes are never re-pitched by a key change;
+    /// their notes snap only when the piano roll puts them down or moves them). See
+    /// `Session.snapRegionsToKey`, `Session.scaleLockMask`.
     var scaleLock: Bool = false
     /// Scale Lock › Map to Whites: the white keys play the scale in order, black keys are silent.
     var mapToWhites: Bool = false

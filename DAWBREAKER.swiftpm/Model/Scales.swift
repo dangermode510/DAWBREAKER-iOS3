@@ -149,11 +149,31 @@ struct MusicScale: Identifiable, Equatable {
 extension MusicScale {
     /// The pitches a move drag puts its notes on (Scale Lock: snapped). Used for the move itself
     /// and for when the move is heard again: it retriggers only when these change.
+    /// Scale Lock (2026-11-13): a note dragged up lands on the next scale note at or above the
+    /// row under the finger, dragged down on the next one at or below, so every row of the drag
+    /// moves it the way the finger goes and it never sticks on its old pitch. Each note of a
+    /// multi-selection snaps the same way, so the chord keeps its shape as closely as the scale
+    /// allows. Moved only sideways, a note outside the scale goes to the nearest scale note.
     static func movedPitches(_ pitches: [Int], by dPitch: Int, mask: UInt16) -> [Int] {
         pitches.map { p in
             let q = max(0, min(127, p + dPitch))
-            return mask == 0 ? q : max(0, min(127, snap(q, mask: mask)))
+            guard mask != 0, !inScale(q, mask: mask) else { return q }
+            guard dPitch != 0 else { return fitPitch(q, mask: mask, previous: nil, taken: { _ in false }) }
+            return directedPitch(q, up: dPitch > 0, mask: mask)
         }
+    }
+
+    /// The scale note at or above (`up`) or at or below `pitch`, inside MIDI range; the other way
+    /// only when the range runs out first.
+    @inline(__always) static func directedPitch(_ pitch: Int, up: Bool, mask: UInt16) -> Int {
+        guard mask != 0 else { return pitch }
+        let dir = up ? 1 : -1
+        var q = pitch
+        while (0...127).contains(q) {
+            if inScale(q, mask: mask) { return q }
+            q += dir
+        }
+        return fitPitch(pitch, mask: mask, previous: nil, taken: { _ in false })
     }
 }
 
