@@ -10,16 +10,19 @@ import UniformTypeIdentifiers
 // wells, a lit step pressed in and filled with its lane's colour.
 //
 //   toolbar   KIT ◀ ▶ · PATTERN ◀ ▶ · STEPS 16 / 32 / 64 · SWING key + knob · HUMANIZE key + knob ·
-//             QUANTIZE · VEL (new steps) · FILES (sounds from the Files app) · PIANO ROLL (the pattern
-//             becomes MIDI clips: at the cycle's start, then each next press right after the last) · CLEAR
+//             QUANTIZE · VEL (new steps) · FILES (sounds from the Files app) · PIANO ROLL (every lane
+//             that is on hands its steps over as a MIDI clip and turns off: at the cycle's start, then
+//             each next press right after the last) · CLEAR
 //   ruler     bar.beat numbers; a line to where the song is in the looping pattern (the only part
-//             that follows the song position). While the window is open the lanes play the pattern
-//             (through the cycle, or from bar 1) instead of their clips. 2 bars show; stretch the window and all 4 bars show,
+//             that follows the song position). While the window is open the lanes that are on play
+//             the pattern (through the cycle, or from bar 1) and the clips they made are held quiet;
+//             lanes that are off play their clips. 2 bars show; stretch the window and all 4 bars show,
 //             the keys filling the width (BeatViewport). While 2 bars show, two fingers sideways
 //             (or a trackpad / mouse scroll) move to bars 3–4. Steps past the length show dimmed
 //             and empty; lighting one makes the pattern long enough to hold it.
-//   a lane    its pad (name + sound in the lane's colour; tap: pick + hear) · ROLL (PIANO ROLL, opening
-//             this lane's new clip) · VOL / PAN · lamp (on / off) · the keys · dice (a new part) · ✕.
+//   a lane    its pad (name + sound in the lane's colour; tap: pick + hear) · ROLL (this lane's clip,
+//             the lane turns off; UPDATE + NEW once it is back on with a clip out) · VOL / PAN ·
+//             lamp (the sequencer's own on / off, never the track's mute) · the keys · dice · ✕.
 //             Drop a sound on a lane (Library, or a file from the Files app): the lane plays it,
 //             its pattern kept (on its track header in the Tracks area too).
 //   keys      tap: on / off · drag along the lane: paint · pull DOWN on a key (finger, trackpad or
@@ -27,7 +30,8 @@ import UniformTypeIdentifiers
 //   velocity  under the lanes, the picked lane's lit steps as bars: drag up / down (or across) to
 //             draw velocities; RANDOMIZE gives every lit step a new one.
 //   lane menu Fill Every Step / 2 / 4, Randomize, Randomize Velocity, Humanize, Quantize, Clear,
-//             Make Clips and Open in Piano Roll, Replace Sound from Files…, Audio FX…, Remove Lane.
+//             Make Clip and Open in Piano Roll (or Update Clip / New Clip), Replace Sound from Files…,
+//             Audio FX…, Remove Lane (a lane that made clips leaves as a plain track with them).
 //   below     drop sounds or a folder (or tap to pick in Files) to add lanes.
 //
 // Every edit is one undo step (a drag too). Nothing sits over anything else: the toolbar, the
@@ -224,8 +228,8 @@ struct BeatSequencerView: View {
             grooveControls(settings: s)
             velocityMenu
             textKey("FILES", lit: false, name: "Add sounds from the Files app") { importRow = nil; importing = true }
-            textKey("PIANO ROLL", lit: false, name: "Make MIDI clips of the pattern and open them in the piano roll") {
-                session.placeSequencerClips(mainID: mainID, rowID: velocityRow(rows)?.id)
+            textKey("PIANO ROLL", lit: false, name: "Make MIDI clips of every lane that is on and open them in the piano roll") {
+                session.placeSequencerClips(mainID: mainID, focus: velocityRow(rows)?.id)
             }
             Spacer(minLength: 4)
             textKey("CLEAR", lit: false, name: "Clear every lane's steps") { session.clearSequencerPattern(mainID: mainID) }
@@ -516,19 +520,8 @@ struct BeatSequencerView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(row.name), select and hear")
-            Button { session.placeSequencerClips(mainID: mainID, rowID: row.id) } label: {
-                VStack(spacing: 1) {
-                    Image(systemName: "pianokeys").font(.system(size: 11, weight: .semibold))
-                    Text("ROLL").font(.system(size: 7, weight: .heavy))
-                }
-                .foregroundStyle(palette.textPrimary)
-                .frame(width: 32, height: 34)
-                .neuRaised(palette.control, corner: 7, depth: 2)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Make MIDI clips of the pattern and open \(row.name)'s in the piano roll")
-            BeatLaneStrip(live: session.live(row.id), rowID: row.id)
+            rollKeys(row)
+            BeatLaneStrip(live: session.live(row.id), rowID: row.id, on: row.seqLane?.isOn ?? true)
         }
         .padding(.horizontal, 8)
         .frame(maxHeight: .infinity)
@@ -536,6 +529,45 @@ struct BeatSequencerView: View {
             NeuSurface(style: selected ? .inset : .raised, fill: palette.control, corner: 10, depth: 2)
                 .padding(.vertical, 5).padding(.horizontal, 6)
         )
+    }
+
+    /// The lane's PIANO ROLL place, one fixed slot so every lane's knobs line up: ROLL (hand the
+    /// steps over as a clip), or UPDATE + NEW once the lane is back on with a clip out.
+    private func rollKeys(_ row: Track) -> some View {
+        HStack(spacing: 4) {
+            switch row.seqLane?.keys(regions: row.regions) ?? .roll {
+            case .roll:
+                rollKey("pianokeys", "ROLL", name: "Make \(row.name)'s clip and open it in the piano roll") {
+                    session.placeSequencerClips(mainID: mainID, rowID: row.id)
+                }
+            case .updateOrNew:
+                rollKey("arrow.triangle.2.circlepath", "UPDATE", name: "Update \(row.name)'s clip from the steps") {
+                    session.updateSequencerClip(mainID: mainID, rowID: row.id)
+                }
+                rollKey("plus", "NEW", name: "Make a new clip of \(row.name)'s steps") {
+                    session.placeSequencerClips(mainID: mainID, rowID: row.id)
+                }
+            }
+        }
+        .frame(width: Self.rollSlotWidth, alignment: .trailing)
+    }
+
+    static let rollKeyWidth: CGFloat = 34
+    static let rollSlotWidth: CGFloat = 2 * rollKeyWidth + 4
+
+    private func rollKey(_ icon: String, _ title: String, name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 1) {
+                Image(systemName: icon).font(.system(size: 11, weight: .semibold))
+                Text(title).font(.system(size: 7, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(palette.textPrimary)
+            .frame(width: Self.rollKeyWidth, height: 34)
+            .neuRaised(palette.control, corner: 7, depth: 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
     }
 
     /// Dice (a new part for the lane) and ✕ (clear it), stacked at the lane's end.
@@ -572,7 +604,12 @@ struct BeatSequencerView: View {
         }
         Group {
             Divider()
-            Button { session.placeSequencerClips(mainID: mainID, rowID: row.id) } label: { Label("Make Clips and Open in Piano Roll", systemImage: "pianokeys") }
+            if row.seqLane?.keys(regions: row.regions) == .updateOrNew {
+                Button { session.updateSequencerClip(mainID: mainID, rowID: row.id) } label: { Label("Update Clip", systemImage: "arrow.triangle.2.circlepath") }
+                Button { session.placeSequencerClips(mainID: mainID, rowID: row.id) } label: { Label("New Clip", systemImage: "plus") }
+            } else {
+                Button { session.placeSequencerClips(mainID: mainID, rowID: row.id) } label: { Label("Make Clip and Open in Piano Roll", systemImage: "pianokeys") }
+            }
             Button { importRow = row.id; importing = true } label: { Label("Replace Sound from Files…", systemImage: "folder") }
             Button { session.openRack(row.id) } label: { Label("Audio FX…", systemImage: "slider.horizontal.3") }
             Divider()
@@ -656,6 +693,8 @@ struct BeatSequencerView: View {
 struct BeatLaneStrip: View {
     @ObservedObject var live: ChannelLive
     let rowID: UUID
+    /// The lamp: the lane's own on / off in the sequencer (never the track's mute).
+    let on: Bool
     @EnvironmentObject var session: Session
     @PaletteWatch() private var palette: ColorPalette
 
@@ -677,14 +716,14 @@ struct BeatLaneStrip: View {
                       defaultValue: 0.5, name: "\(live.name) pan",
                       format: { v in PanReadout.signed(v * 2 - 1) })
             Button { session.toggleSequencerLane(rowID) } label: {
-                NeuCircle(style: live.mute ? .raised : .inset, fill: live.mute ? palette.control : BeatLook.green, depth: 1.5)
+                NeuCircle(style: on ? .inset : .raised, fill: on ? BeatLook.green : palette.control, depth: 1.5)
                     .frame(width: 13, height: 13)
                     .frame(width: 24, height: 40)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(live.name) on")
-            .accessibilityValue(live.mute ? "Off" : "On")
+            .accessibilityValue(on ? "On" : "Off")
         }
     }
 }

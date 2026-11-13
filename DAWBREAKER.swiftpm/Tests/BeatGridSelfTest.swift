@@ -198,5 +198,55 @@ enum BeatGridSelfTest {
         let kept = BeatLane(pad: .snare, sound: "S", pattern: [note(4)])
         let laneBack = (try? JSONEncoder().encode(kept)).flatMap { try? JSONDecoder().decode(BeatLane.self, from: $0) }
         check(laneBack == kept, "R SEQ GRID: a lane's pattern survives save and open")
+        check(lane?.soundOff == nil && lane?.isOn == true && lane?.clipIDs == nil,
+              "R SEQ HANDOFF: a lane from before the lamp of its own opens undecided (the song's migration decides)")
+
+        // Steps and clips are separate things (2026-11-13).
+        handOff(check, note: note)
+    }
+
+    /// R SEQ HANDOFF, the pure part: what a lane plays, which keys it shows, UPDATE.
+    private static func handOff(_ check: (Bool, String) -> Void, note: (Double, Double, Int, Int) -> MidiNote) {
+        let s = BeatSequencer(steps: 16)
+        var clip = BeatGrid.clip(name: "KICK", notes: [note(0, 0.25, 48, 100)], settings: s, at: 16)
+        let other = Region(kind: .midi, name: "PLAYED IN", startBeats: 40, lengthBeats: 4)
+        var lane = BeatLane(pad: .kick, sound: "K", pattern: [note(0, 0.25, 48, 100), note(8, 0.25, 48, 90)], soundOff: true, clipIDs: [clip.id])
+        let audition = Region(kind: .midi, name: "LOOP", startBeats: 0, lengthBeats: 64, looped: true, loopLengthBeats: 4)
+        let regions = [clip, other]
+        check(BeatGrid.lanePlays(regions: regions, lane: lane, windowOpen: false) { audition } == regions,
+              "R SEQ HANDOFF: with the window closed a lane plays its clips as they are")
+        check(BeatGrid.lanePlays(regions: regions, lane: lane, windowOpen: true) { audition } == regions,
+              "R SEQ HANDOFF: a lane that is off plays its clips and not its steps")
+        check(lane.keys(regions: regions) == .roll && !BeatGrid.heldQuiet(clip.id, lane: lane, windowOpen: true),
+              "R SEQ HANDOFF: a lane that is off shows ROLL and its clip is not held quiet")
+        lane.soundOff = false
+        let on = BeatGrid.lanePlays(regions: regions, lane: lane, windowOpen: true) { audition }
+        check(on.count == 3 && on[0].id == clip.id && on[0].muted && !on[1].muted && on[2] == audition,
+              "R SEQ HANDOFF: a lane back on holds the clips it made quiet, keeps other clips and plays its steps")
+        check(lane.keys(regions: regions) == .updateOrNew && BeatGrid.heldQuiet(clip.id, lane: lane, windowOpen: true)
+              && !BeatGrid.heldQuiet(other.id, lane: lane, windowOpen: true) && !BeatGrid.heldQuiet(clip.id, lane: lane, windowOpen: false),
+              "R SEQ HANDOFF: a lane back on with a clip out shows UPDATE and NEW; only its own clip is quiet, only while the window is open")
+        check(lane.keys(regions: [other]) == .roll && lane.newestClip(in: [other]) == nil,
+              "R SEQ HANDOFF: once its clips are deleted a lane shows ROLL again")
+        let fresh = BeatLane(pad: nil, sound: "S", pattern: [], soundOff: false, clipIDs: [])
+        check(BeatGrid.lanePlays(regions: [], lane: fresh, windowOpen: true) { audition } == [audition],
+              "R SEQ HANDOFF: a new lane plays its steps while the window is open")
+
+        // UPDATE: same clip, same place; the steps and swing now; never into the next clip.
+        var long = BeatSequencer(steps: 64)
+        long.swingOn = true
+        let up = BeatGrid.updated(clip, notes: lane.pattern ?? [], settings: long, nextStart: 24)
+        check(up.id == clip.id && up.startBeats == 16 && up.notes.count == 2 && up.lengthBeats == 8 && up.swing == long.activeSwing,
+              "R SEQ HANDOFF: UPDATE rewrites the clip in place from the steps and stops at the next clip")
+        check(BeatGrid.updated(clip, notes: lane.pattern ?? [], settings: long, nextStart: nil).lengthBeats == 16,
+              "R SEQ HANDOFF: UPDATE makes the clip the pattern's length")
+        clip.looped = true
+        clip.lengthBeats = 32
+        clip.loopLengthBeats = 4
+        let looped = BeatGrid.updated(clip, notes: lane.pattern ?? [], settings: long, nextStart: nil)
+        check(looped.lengthBeats == 32 && looped.loopLengthBeats == 16, "R SEQ HANDOFF: UPDATE keeps a looped clip's length and loops the new pattern")
+
+        let saved = (try? JSONEncoder().encode(lane)).flatMap { try? JSONDecoder().decode(BeatLane.self, from: $0) }
+        check(saved == lane, "R SEQ HANDOFF: the lamp and the lane's clips survive save and open")
     }
 }

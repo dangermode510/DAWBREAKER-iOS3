@@ -33,6 +33,7 @@ struct Region: Equatable, Identifiable {
     var loopLengthBeats: Double = 0
     var notes: [MidiNote] = []
     var swing: Double = 0
+    var muted = false
     var endBeats: Double { startBeats + lengthBeats }
 }
 SWIFT

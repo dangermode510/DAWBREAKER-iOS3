@@ -105,25 +105,32 @@ import Foundation
         check(s.editorOpen && s.editorTrackID == kickID && s.selectedRegionID == firstClip?.id && s.floatingSequencerID == nil
               && s.project.track(kickID).map { s.project.playedRegions($0) } == s.project.track(kickID)?.regions,
               "R SEQ PLACE: PIANO ROLL must open the lane's new clip in the piano roll and close the window so the clips play")
+        check(s.project.track(kickID)?.seqLane?.isOn == false && s.project.track(kickID)?.seqLane?.clipIDs == [firstClip?.id].compactMap { $0 },
+              "R SEQ HANDOFF: PIANO ROLL must turn the lane off and remember the clip it made")
         s.editorOpen = false
         s.openSequencerWindow(main.id)
+        s.toggleSequencerLane(kickID)
         s.placeSequencerClips(mainID: main.id)
         check(s.project.track(kickID)?.regions.map(\.startBeats).sorted() == [16, 24], "R SEQ PLACE: the next press must put the clips right after the last ones")
         s.edit("Cycle") { $0.transport.loopStartBeats = 64; $0.transport.loopEndBeats = 72 }
         s.openSequencerWindow(main.id)
+        s.toggleSequencerLane(kickID)
         s.placeSequencerClips(mainID: main.id)
         s.openSequencerWindow(main.id)
+        s.toggleSequencerLane(kickID)
         s.placeSequencerClips(mainID: main.id)
         check(s.project.track(kickID)?.regions.map(\.startBeats).sorted() == [16, 24, 64, 72],
               "R SEQ PLACE: after the cycle moves, clips must land at its start and then follow on from there")
         s.edit("Cycle back") { $0.transport.loopStartBeats = 16; $0.transport.loopEndBeats = 32 }
         s.openSequencerWindow(main.id)
+        s.toggleSequencerLane(kickID)
         s.placeSequencerClips(mainID: main.id)
         let kickStarts = s.project.track(kickID)?.regions.map(\.startBeats).sorted() ?? []
         check(kickStarts == [16, 24, 32, 64, 72] && Set(kickStarts).count == kickStarts.count,
               "R SEQ PLACE: back at an old cycle, PIANO ROLL must not lay clips over the ones there (every hit would sound twice)")
-        s.undo(); s.undo(); s.undo(); s.undo(); s.undo(); s.undo(); s.undo()
-        check(s.project.track(kickID)?.regions.isEmpty == true && notes(kickID).count == 2, "R SEQ PLACE: each PIANO ROLL press must be one undo step")
+        for _ in 0..<11 { s.undo() }
+        check(s.project.track(kickID)?.regions.isEmpty == true && notes(kickID).count == 2 && s.project.track(kickID)?.seqLane?.isOn == true,
+              "R SEQ PLACE: each PIANO ROLL press (and each lamp press) must be one undo step")
 
         // A song from before 2026-11-11: the lane's steps sat in a region at the pattern start.
         // Opening it copies them into the lane, and PIANO ROLL puts its clip after that region, never on it.
@@ -138,10 +145,13 @@ import Foundation
         if let opened = try? ProjectStore.migrate(oldSong), let k = opened.track(kickID) {
             check(k.seqLane?.pattern?.map(\.startBeats).sorted() == [0, 2] && k.regions.count == 1,
                   "R SEQ PLACE: an old lane's steps must move into its pattern when the song opens, its region kept")
+            check(k.seqLane?.isOn == false && k.seqLane?.clipIDs == k.regions.map(\.id) && opened.track(snareID)?.seqLane?.isOn == true,
+                  "R SEQ HANDOFF: an old lane with clips must open handed over (off, its clips its own); one without clips on")
             let saved = s.project
             s.edit("Old song") { $0 = opened }
             s.openSequencerWindow(main.id)
-            s.placeSequencerClips(mainID: main.id)
+            s.toggleSequencerLane(kickID)
+            s.placeSequencerClips(mainID: main.id, rowID: kickID)
             check(s.project.track(kickID)?.regions.map(\.startBeats).sorted() == [0, 8],
                   "R SEQ PLACE: an old lane's PIANO ROLL clip must land after its old region, never on top of it")
             s.edit("Back") { $0 = saved }
@@ -150,6 +160,8 @@ import Foundation
         }
         s.edit("Cycle back") { $0.transport = keptTransport; $0.transport.loopEnabled = false }
         s.editorOpen = false
+        s.openSequencerWindow(main.id)
+        handOff(s, main: main.id, kickID: kickID, snareID: snareID, check: check)
         s.openSequencerWindow(main.id)
 
         // Pull down: note repeats.
@@ -408,4 +420,89 @@ import Foundation
         check(s.project.track(main.id) == nil && s.project.track(kickID) != nil && !s.project.isSequencerRow(kickID),
               "R SEQ STACK: Flatten must end the sequencer and keep the sounds' tracks")
     }
+
+    /// R SEQ HANDOFF: the steps and the clips PIANO ROLL makes are separate things. The lamp is the
+    /// sequencer's own; a clip, once made, is edited only in the piano roll (UPDATE aside); a lane
+    /// back on holds its clips quiet while the window is open; UPDATE / NEW hand the steps over again.
+    private static func handOff(_ s: Session, main: UUID, kickID: UUID, snareID: UUID, check: (Bool, String) -> Void) {
+        let before = s.project
+        func kick() -> Track? { s.project.track(kickID) }
+        func played() -> [Region] { kick().map { s.project.playedRegions($0) } ?? [] }
+        guard kick()?.regions.isEmpty == true, (kick()?.seqLane?.pattern ?? []).count == 2, s.floatingSequencerID == main else {
+            check(false, "R SEQ HANDOFF: the test needs the kick lane with 2 steps, no clips and the window open"); return
+        }
+        // The lamp never touches the arrangement track.
+        s.toggleSequencerLane(kickID)
+        check(kick()?.seqLane?.isOn == false && kick()?.mute == false && kick()?.trackOff == false && !s.project.trackIsOff(kickID),
+              "R SEQ HANDOFF: turning a lane off in the sequencer must not mute or turn off its track")
+        check(played().isEmpty, "R SEQ HANDOFF: a lane that is off must not play its pattern")
+        s.toggleSequencerLane(kickID)
+        check(played().count == 1 && played()[0].looped, "R SEQ HANDOFF: a lane back on must play its pattern again")
+
+        // ROLL: the clip has the pattern, the lane goes off.
+        s.placeSequencerClips(mainID: main, rowID: kickID)
+        guard let clip = kick()?.regions.first, kick()?.regions.count == 1 else { check(false, "R SEQ HANDOFF: ROLL must make one clip"); s.edit("Back") { $0 = before }; return }
+        check(kick()?.seqLane?.isOn == false && kick()?.seqLane?.clipIDs == [clip.id] && kick()?.mute == false
+              && s.project.track(snareID)?.regions.isEmpty == true,
+              "R SEQ HANDOFF: ROLL must hand that lane's steps over as a clip and turn just that lane off")
+        s.editorOpen = false
+        s.openSequencerWindow(main)
+        check(played() == kick()?.regions && kick()?.seqLane?.keys(regions: kick()?.regions ?? []) == .roll,
+              "R SEQ HANDOFF: with the window open, a lane that is off must play its clip (not its pattern) and show ROLL")
+
+        // The sequencer never edits the clip.
+        s.setSequencerSteps(mainID: main, rowID: kickID, steps: [4], on: true, velocity: 90)
+        s.setSequencerVelocities(mainID: main, rowID: kickID, [0: 20])
+        s.humanizeSequencer(mainID: main)
+        check(kick()?.region(clip.id) == clip, "R SEQ HANDOFF: step, velocity and humanize edits must never change a clip already made")
+
+        // Back on: the clip is held quiet while the window is open; UPDATE + NEW show.
+        s.toggleSequencerLane(kickID)
+        let p = played()
+        check(p.count == 2 && p.first { $0.id == clip.id }?.muted == true && p.contains { $0.looped && !$0.muted }
+              && kick()?.region(clip.id)?.muted == false && kick().map { s.project.clipHeldQuiet(clip.id, on: $0) } == true,
+              "R SEQ HANDOFF: a lane back on must hold its clip quiet (not saved muted) and play its steps")
+        check(kick()?.seqLane?.keys(regions: kick()?.regions ?? []) == .updateOrNew, "R SEQ HANDOFF: a lane back on with a clip out must show UPDATE and NEW")
+        s.closeSequencerWindow()
+        check(played() == kick()?.regions && kick().map { s.project.clipHeldQuiet(clip.id, on: $0) } == false, "R SEQ HANDOFF: with the window closed the clip must play")
+        s.openSequencerWindow(main)
+
+        // UPDATE: the same clip, same place, the steps as they are now; the lane goes off.
+        s.updateSequencerClip(mainID: main, rowID: kickID)
+        let updated = kick()?.region(clip.id)
+        let steps = kick()?.seqLane?.pattern ?? []
+        check(kick()?.regions.count == 1 && updated?.startBeats == clip.startBeats && updated?.notes.count == steps.count
+              && updated?.notes.map(\.velocity).sorted() == steps.map(\.velocity).sorted() && kick()?.seqLane?.isOn == false,
+              "R SEQ HANDOFF: UPDATE must rewrite the lane's clip in place from its steps and turn the lane off")
+
+        // NEW: another clip in the first free bar; both remembered, the lane off.
+        s.editorOpen = false
+        s.openSequencerWindow(main)
+        s.toggleSequencerLane(kickID)
+        s.placeSequencerClips(mainID: main, rowID: kickID)
+        let starts = kick()?.sortedRegions.map(\.startBeats) ?? []
+        check(starts.count == 2 && starts[1] >= starts[0] + (updated?.lengthBeats ?? 0) - 1e-9 && kick()?.seqLane?.clipIDs?.count == 2
+              && kick()?.seqLane?.isOn == false,
+              "R SEQ HANDOFF: NEW must add another clip after the first (never on it) and turn the lane off")
+
+        // On, then off again without UPDATE / NEW: the clips play as they were.
+        s.openSequencerWindow(main)
+        s.toggleSequencerLane(kickID)
+        s.toggleSequencerLane(kickID)
+        check(played() == kick()?.regions && played().allSatisfy { !$0.muted }, "R SEQ HANDOFF: a lane turned off again must give its clips back")
+
+        // Save / open keeps the lamp and the clips the lane made.
+        if let data = try? JSONEncoder().encode(s.project), let back = try? JSONDecoder().decode(Project.self, from: data) {
+            check(back.track(kickID)?.seqLane == kick()?.seqLane, "R SEQ HANDOFF: the lamp and the lane's clips must survive save and open")
+        }
+
+        // Remove Lane: a lane that made clips leaves the stack as a plain track with them.
+        let clips = kick()?.regions
+        s.removeSequencerRow(kickID)
+        check(kick() != nil && kick()?.regions == clips && kick()?.stackParentID == nil && kick()?.seqLane == nil
+              && !s.project.isSequencerRow(kickID) && s.project.sequencerRows(main).map(\.id) == [snareID],
+              "R SEQ HANDOFF: removing a lane that made clips must keep them on their own track")
+        s.edit("Back") { $0 = before }
+    }
+
 }

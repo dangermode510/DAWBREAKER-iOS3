@@ -67,6 +67,8 @@ struct RegionView: View {
         let s = ClipSlice.visible(left: Double(left), width: Double(w), laneWidth: Double(laneWidth))
         return (CGFloat(s.lo), CGFloat(s.hi))
     }
+    /// A clip a sequencer lane made, quiet while that lane is back on in its open window.
+    private var heldQuiet: Bool { track.seqLane != nil && session.project.clipHeldQuiet(region.id, on: track) }
     private var isSelected: Bool { session.selectedRegionID == region.id || session.selectedRegionIDs.contains(region.id) }
     /// Region menu › Color: the region's own color, else the track's.
     /// Settings › App › View › Region Color: Individual (the region's own colour, else the
@@ -106,7 +108,7 @@ struct RegionView: View {
                 // along the top gives it the shell's soft raised look (no shadow, so it costs
                 // nothing extra to draw with hundreds of clips on screen).
                 shape
-                    .fill(tint.darker(0.12).opacity(region.muted ? 0.3 : 0.92))
+                    .fill(tint.darker(0.12).opacity(region.muted || heldQuiet ? 0.3 : 0.92))
                     .overlay(shape.strokeBorder(
                         LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center),
                         lineWidth: 1).padding(1))

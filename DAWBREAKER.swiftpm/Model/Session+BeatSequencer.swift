@@ -8,14 +8,24 @@ import Foundation
 // Quick Sampler (one shot, its sound on C3), its own Audio FX, fader and pan. A lane's steps are
 // notes kept in the lane (`BeatLane.pattern`, Model/BeatGrid.swift), never a clip on its own:
 //
-//   Hearing it   while the window is open the lanes play the pattern on a loop (through the
-//                cycle when Cycle is on, else from bar 1) in place of their clips
-//                (`Project.playedRegions`, what the engine plays). Closed, only the clips play.
-//   PIANO ROLL   (toolbar, or ROLL on a lane) turns the pattern into MIDI clips, one per lane with
-//                steps, and opens the pressed lane's clip in the piano roll (the window closes so
-//                the clips are heard). The first clips land at the cycle's start; each next press
-//                puts them right after the last ones; once the cycle markers move, the next press
-//                lands at the new cycle's start and later ones follow on from there.
+//   Steps and clips are separate things. The steps are for getting the pattern and sounds
+//   together; a clip PIANO ROLL makes is edited only in the piano roll from then on (pitch,
+//   velocity in its notes; volume, pan, plug-ins on the lane's track, like any Quick Sampler track).
+//
+//   Hearing it   while the window is open a lane that is ON plays its pattern on a loop (through
+//                the cycle when Cycle is on, else from bar 1) and the clips it made are held quiet;
+//                a lane that is OFF plays its clips (`Project.playedRegions`, what the engine
+//                plays). Closed, only the clips play.
+//   The lamp     a lane's green lamp is the sequencer's own on / off (`BeatLane.soundOff`). It never
+//                mutes or turns off the track in the arrangement.
+//   PIANO ROLL   (toolbar: every lane that is on; ROLL: that lane) turns the pattern into a MIDI
+//                clip per lane with steps, turns those lanes OFF and opens the pressed lane's clip
+//                in the piano roll (the window closes so the clips are heard). The first clips land
+//                at the cycle's start; each next press puts them right after the last ones; once
+//                the cycle markers move, the next press lands at the new cycle's start; never on a
+//                lane's existing clip. A lane back ON with a clip out shows UPDATE (the newest
+//                clip takes the steps again) and NEW (another clip) instead of ROLL.
+//   Remove Lane  a lane that made clips leaves the stack as a plain Quick Sampler track with them.
 //
 //   Make one     + › Step Sequencer (a kit's sounds as lanes); sounds dropped on the track headers ›
 //                Create new track with… › Sequencer Stack; an audio region's / track's menu ›
@@ -44,15 +54,25 @@ extension Project {
         return nil
     }
 
-    /// What a track plays: its clips; a sequencer lane whose window is open plays its pattern on a
-    /// loop instead (through the cycle when Cycle is on, else from bar 1 to the song's end).
+    /// What a track plays: its clips; a sequencer lane that is ON while its window is open also
+    /// plays its pattern on a loop (through the cycle when Cycle is on, else from bar 1 to the
+    /// song's end), with the clips it made held quiet (`BeatGrid.lanePlays`).
     func playedRegions(_ t: Track) -> [Region] {
         guard t.kind == .midi, let mainID = t.stackParentID, windows.sequencers.contains(mainID),
               let main = track(mainID), main.stackKind == .summing, let s = main.sequencer else { return t.regions }
-        let span = BeatGrid.auditionSpan(cycleOn: transport.loopEnabled, cycleStart: transport.loopStartBeats,
-                                         cycleEnd: transport.loopEndBeats, songEnd: songEndBeats)
-        return [BeatGrid.auditionRegion(id: t.id, name: t.name, notes: Project.lanePattern(t, settings: s), settings: s,
-                                        start: span.start, end: span.end)]
+        return BeatGrid.lanePlays(regions: t.regions, lane: t.seqLane, windowOpen: true) {
+            let span = BeatGrid.auditionSpan(cycleOn: transport.loopEnabled, cycleStart: transport.loopStartBeats,
+                                             cycleEnd: transport.loopEndBeats, songEnd: songEndBeats)
+            return BeatGrid.auditionRegion(id: t.id, name: t.name, notes: Project.lanePattern(t, settings: s), settings: s,
+                                           start: span.start, end: span.end)
+        }
+    }
+
+    /// A clip a sequencer lane made, held quiet right now (its lane is on, the window open): the
+    /// arrangement draws it dimmed.
+    func clipHeldQuiet(_ regionID: UUID, on t: Track) -> Bool {
+        guard t.seqLane != nil, let mainID = t.stackParentID else { return false }
+        return BeatGrid.heldQuiet(regionID, lane: t.seqLane, windowOpen: windows.sequencers.contains(mainID))
     }
 
     /// A lane's steps as notes (pattern beats): its pattern, or for a lane from before 2026-11-11
@@ -70,11 +90,20 @@ extension Project {
 
     /// Songs from before 2026-11-11: every lane without a pattern gets its old pattern region's
     /// notes as its pattern, so the steps no longer depend on that region staying where it was.
+    /// Songs from before 2026-11-13 (no lamp of its own yet): a lane whose clips already hold its
+    /// pattern hands them over (its clips are its clips, the lane starts OFF, as if PIANO ROLL had
+    /// just been pressed), so opening the window never plays a hit twice; a lane with no clips
+    /// starts ON. The lane's track mute stays as it was saved.
     mutating func migrateLanePatterns() {
-        for i in tracks.indices where tracks[i].seqLane?.pattern == nil && isSequencerRow(tracks[i].id) {
+        for i in tracks.indices where isSequencerRow(tracks[i].id) {
             guard let p = tracks[i].stackParentID, let s = track(p)?.sequencer else { continue }
             var lane = tracks[i].seqLane ?? BeatLane()
-            lane.pattern = Project.lanePattern(tracks[i], settings: s)
+            if lane.pattern == nil { lane.pattern = Project.lanePattern(tracks[i], settings: s) }
+            if lane.soundOff == nil {
+                let clips = tracks[i].sortedRegions.filter { $0.kind == .midi }.map(\.id)
+                lane.clipIDs = clips
+                lane.soundOff = !clips.isEmpty
+            }
             tracks[i].seqLane = lane
         }
     }
@@ -124,7 +153,7 @@ extension Session {
         t.stackParentID = mainID
         t.icon = "square.grid.3x3.fill"
         t.color = TrackColor.allCases[colorIndex % TrackColor.allCases.count]
-        t.seqLane = BeatLane(pad: pad, sound: sound.uppercased(), pattern: [])
+        t.seqLane = BeatLane(pad: pad, sound: sound.uppercased(), pattern: [], soundOff: false, clipIDs: [])
         return t
     }
 
@@ -253,7 +282,11 @@ extension Session {
                 }
                 t.instrument = slot
                 t.name = name
-                t.seqLane = BeatLane(pad: nil, sound: name, pattern: shift != 0 ? moved(pattern) : pattern)
+                var lane = t.seqLane ?? BeatLane()
+                lane.pad = nil
+                lane.sound = name
+                lane.pattern = shift != 0 ? moved(pattern) : pattern
+                t.seqLane = lane
             }
         }
         flash("\(name) → LANE")
@@ -558,9 +591,12 @@ extension Session {
         let rows = project.sequencerRows(mainID)
         var swaps: [UUID: (slot: InstrumentSlot, sound: String)] = [:]
         var missing: Set<DrumPad> = []
+        // A lane that is off with a clip out has handed its sound to the clip: the kit leaves it.
+        let handedOver = Set(rows.filter { r in r.seqLane.map { !$0.isOn && $0.newestClip(in: r.regions) != nil } ?? false }.map(\.id))
         for sound in kit.sounds {
             guard let pad = DrumPad(rawValue: sound.pad) else { continue }
             if let row = rows.first(where: { $0.seqLane?.pad == pad }) {
+                guard !handedOver.contains(row.id) else { continue }
                 guard let url = DrumKitLibrary.sampleURL(sound.file), let file = QuickSamplerHost.importFile(url) else { continue }
                 swaps[row.id] = (seqLaneSlot(file: file, sound: sound.name, reusing: row.instrument), sound.name.uppercased())
             } else {
@@ -569,7 +605,10 @@ extension Session {
         }
         let room = max(0, BeatSequencer.maxLanes - rows.count)
         let added = Array(seqKitLanes(kit, pads: missing, mainID: mainID, firstColor: rows.count + 1).prefix(room))
-        guard !swaps.isEmpty || !added.isEmpty else { flash("COULDN'T READ \(kit.name)'S SOUNDS"); return }
+        guard !swaps.isEmpty || !added.isEmpty else {
+            flash(handedOver.isEmpty ? "COULDN'T READ \(kit.name)'S SOUNDS" : "EVERY LANE HAS HANDED ITS SOUND TO A CLIP · TURN ONE ON FOR THE KIT")
+            return
+        }
         edit("Kit \(kit.name)") { p in
             p.update(mainID) { $0.sequencer?.kitID = kit.id; $0.stackCollapsed = false }
             for (id, swap) in swaps {
@@ -581,9 +620,10 @@ extension Session {
             p.tracks.append(contentsOf: added)
             p.normalizeStacks()
         }
-        let kept = rows.filter { r in r.seqLane?.pad != nil && swaps[r.id] == nil }.count
+        let kept = rows.filter { r in r.seqLane?.pad != nil && swaps[r.id] == nil && !handedOver.contains(r.id) }.count
         flash("KIT \(kit.name)" + (added.isEmpty ? "" : " · \(added.count) NEW LANE\(added.count == 1 ? "" : "S")")
-              + (kept > 0 ? " · \(kept) KEPT THEIR SOUND" : ""))
+              + (kept > 0 ? " · \(kept) KEPT THEIR SOUND" : "")
+              + (handedOver.isEmpty ? "" : " · \(handedOver.count) WITH CLIPS KEPT THEIR SOUND"))
     }
 
     /// PATTERN: the kit lanes' notes come from the pattern (kit lanes it has no part for are
@@ -635,10 +675,22 @@ extension Session {
 
     // MARK: Lanes
 
-    /// The green lamp: the lane plays or not (its track's mute).
+    /// The green lamp: the lane's sound plays in the sequencer or not. Only the sequencer's: the
+    /// track in the arrangement is never muted or turned off by it. Back ON, the clips the lane made
+    /// are held quiet while the window is open (UPDATE or NEW hands the steps over again); OFF, they
+    /// play as they are. One undo step.
     func toggleSequencerLane(_ rowID: UUID) {
-        guard let row = project.track(rowID) else { return }
-        setMute(rowID, !row.mute)
+        guard let row = project.track(rowID), project.isSequencerRow(rowID) else { return }
+        let on = !(row.seqLane?.isOn ?? true)
+        edit(on ? "Lane on" : "Lane off") { p in
+            p.update(rowID) { t in
+                var lane = t.seqLane ?? BeatLane()
+                lane.soundOff = !on
+                t.seqLane = lane
+            }
+        }
+        let held = on && row.seqLane?.newestClip(in: row.regions) != nil
+        flash("\(row.name) " + (on ? (held ? "ON · ITS CLIP IS QUIET · UPDATE OR NEW" : "ON") : "OFF"))
     }
 
     /// Tapping a lane's name: hear its sound (on its own track, through its plug-ins).
@@ -658,16 +710,25 @@ extension Session {
         auditionSequencerRow(rowID)
     }
 
-    /// PIANO ROLL (the toolbar, or ROLL on a lane): every lane with steps gets its pattern as a
-    /// MIDI clip, all at one place (`BeatGrid.placeBeat`): the cycle's start the first time and
-    /// whenever the cycle markers have moved, else right after the last clips; never on top of a
-    /// clip a lane already has there (`BeatGrid.freePlaceBeat`: both would play). The window closes
-    /// (so the clips are heard) and the piano roll opens on the pressed lane's clip (or the first
-    /// one placed). One undo step.
-    func placeSequencerClips(mainID: UUID, rowID: UUID? = nil) {
+    /// PIANO ROLL hands the steps over: every lane with steps that is ON (the toolbar), or one lane
+    /// (its ROLL / NEW), gets its pattern as a new MIDI clip, all at one place
+    /// (`BeatGrid.placeBeat`): the cycle's start the first time and whenever the cycle markers have
+    /// moved, else right after the last clips; never on top of a clip a lane already has there
+    /// (`BeatGrid.freePlaceBeat`: both would play). Those lanes turn OFF (the clip has the pattern
+    /// now; the sequencer never edits it). The window closes (so the clips are heard) and the piano
+    /// roll opens on the pressed lane's clip (or the first one placed). One undo step.
+    /// ROLL on a lane that is off with a clip out makes nothing: it opens that clip.
+    /// `rowID`: that lane only (ROLL, NEW). `focus`: the toolbar's picked lane, opened if it got a clip.
+    func placeSequencerClips(mainID: UUID, rowID: UUID? = nil, focus: UUID? = nil) {
         guard let main = project.track(mainID), let s = main.sequencer else { return }
-        let rows = project.sequencerRows(mainID).filter { !Project.lanePattern($0, settings: s).isEmpty }
-        guard !rows.isEmpty else { flash("LIGHT SOME STEPS FIRST"); return }
+        if let rowID, let row = project.track(rowID), let lane = row.seqLane, !lane.isOn, let clip = lane.newestClip(in: row.regions) {
+            openSequencerClip(mainID: mainID, rowID: rowID, clipID: clip.id)
+            return
+        }
+        let rows = project.sequencerRows(mainID).filter { r in
+            (rowID.map { r.id == $0 } ?? (r.seqLane?.isOn ?? true)) && !Project.lanePattern(r, settings: s).isEmpty
+        }
+        guard !rows.isEmpty else { flash(rowID == nil ? "LIGHT SOME STEPS ON A LANE THAT IS ON FIRST" : "LIGHT SOME STEPS FIRST"); return }
         let tr = project.transport
         let hasCycle = tr.loopEndBeats > tr.loopStartBeats + 1e-9
         let cycleStart = hasCycle ? tr.loopStartBeats : BeatGrid.barStart(playheadBeats, beatsPerBar: beatsPerBar)
@@ -681,26 +742,74 @@ extension Session {
         for row in rows { clips[row.id] = BeatGrid.clip(name: row.name, notes: Project.lanePattern(row, settings: s), settings: s, at: at) }
         let end = at + s.patternLengthBeats
         let placed = clips
-        edit("Piano Roll clips") { p in
+        edit(rowID == nil ? "Piano Roll clips" : "New clip") { p in
             p.update(mainID) { $0.sequencer?.nextPlaceBeat = end; $0.sequencer?.placedCycle = [cycleStart, cycleEnd] }
-            for (id, clip) in placed { p.update(id) { $0.regions.append(clip) } }
+            for (id, clip) in placed {
+                p.update(id) { t in
+                    t.regions.append(clip)
+                    var lane = t.seqLane ?? BeatLane()
+                    lane.clipIDs = (lane.clipIDs ?? []) + [clip.id]
+                    lane.soundOff = true
+                    t.seqLane = lane
+                }
+            }
         }
         growSong(to: end)
-        if trackWindows.sequencers.contains(mainID) { trackWindows.sequencers.remove(mainID) }
-        let open = rowID.flatMap { id in placed[id].map { (id, $0) } } ?? rows.first.flatMap { r in placed[r.id].map { (r.id, $0) } }
-        if let (id, clip) = open {
-            select(id)
-            selectedRegionIDs = [clip.id]
-            selectedRegionID = clip.id
-            editorOpen = true
-        }
+        let open = (rowID ?? focus).flatMap { id in placed[id].map { (id, $0.id) } } ?? rows.first.flatMap { r in placed[r.id].map { (r.id, $0.id) } }
+        if let (id, clipID) = open { openSequencerClip(mainID: mainID, rowID: id, clipID: clipID) }
         let bar = Int((at / beatsPerBar + 1e-9).rounded(.down)) + 1
         flash("\(placed.count) CLIP\(placed.count == 1 ? "" : "S") AT BAR \(bar) · PIANO ROLL")
     }
 
-    /// Remove Lane: the lane's track goes (one undo step).
+    /// UPDATE (a lane back on with a clip out): the lane's newest clip takes its steps again
+    /// (`BeatGrid.updated`: its place stays; it never runs into the next clip) and the lane turns
+    /// OFF, so the clip plays again. Opens it in the piano roll. One undo step.
+    func updateSequencerClip(mainID: UUID, rowID: UUID) {
+        guard let s = project.track(mainID)?.sequencer, let row = project.track(rowID),
+              let clip = row.seqLane?.newestClip(in: row.regions) else { return }
+        let notes = Project.lanePattern(row, settings: s)
+        guard !notes.isEmpty else { flash("LIGHT SOME STEPS FIRST"); return }
+        let next = row.regions.filter { $0.kind == .midi && $0.id != clip.id && $0.startBeats > clip.startBeats + 1e-9 }.map(\.startBeats).min()
+        let new = BeatGrid.updated(clip, notes: notes, settings: s, nextStart: next)
+        edit("Update clip") { p in
+            p.update(rowID) { t in
+                t.update(region: clip.id) { $0 = new }
+                t.seqLane?.soundOff = true
+            }
+        }
+        openSequencerClip(mainID: mainID, rowID: rowID, clipID: clip.id)
+        let bar = Int((clip.startBeats / beatsPerBar + 1e-9).rounded(.down)) + 1
+        flash("\(row.name) CLIP AT BAR \(bar) UPDATED · PIANO ROLL")
+    }
+
+    /// The window closes (so the clips are heard) and the piano roll opens on the clip.
+    private func openSequencerClip(mainID: UUID, rowID: UUID, clipID: UUID) {
+        if trackWindows.sequencers.contains(mainID) { trackWindows.sequencers.remove(mainID) }
+        select(rowID)
+        selectedRegionIDs = [clipID]
+        selectedRegionID = clipID
+        editorOpen = true
+    }
+
+    /// Remove Lane: the lane's track goes (one undo step). A lane that made clips leaves the stack
+    /// instead, as a plain Quick Sampler track with its clips, sound, plug-ins, fader and pan, right
+    /// under the stack: the clips are not the steps, so they stay in the song.
     func removeSequencerRow(_ rowID: UUID) {
-        deleteTracks([rowID])
+        guard let row = project.track(rowID), project.isSequencerRow(rowID),
+              row.regions.contains(where: { $0.kind == .midi }) else { deleteTracks([rowID]); return }
+        let mainID = row.stackParentID
+        edit("Remove lane, keep clips") { p in
+            guard let i = p.tracks.firstIndex(where: { $0.id == rowID }) else { return }
+            var t = p.tracks.remove(at: i)
+            t.stackParentID = nil
+            t.seqLane = nil
+            t.icon = "pianokeys"
+            if let m = mainID, case .bus(let b) = t.output, b == m { t.output = .automatic }
+            let after = p.tracks.lastIndex { $0.id == mainID || $0.stackParentID == mainID } ?? (p.tracks.count - 1)
+            p.tracks.insert(t, at: min(p.tracks.count, after + 1))
+            p.normalizeStacks()
+        }
+        flash("\(row.name) LEFT THE SEQUENCER · ITS CLIPS STAY ON THEIR OWN TRACK")
     }
 
     // MARK: The Step Sequencer window

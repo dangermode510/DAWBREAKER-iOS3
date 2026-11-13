@@ -183,11 +183,38 @@ struct BeatSequencer: Codable, Equatable {
 /// On a lane's track (`Track.seqLane`): the kit pad it is (a kit swaps its sound; a pattern fills
 /// it), its sound's name and its steps as notes (pattern beats from step 1). nil pad = a sound of
 /// your own; nil pattern = a lane from before 2026-11-11 (its steps are in a region).
+///
+/// The steps and the clips PIANO ROLL makes of them are separate things (2026-11-13):
+///   soundOff   the lane's green lamp, the sequencer's own on / off. It never mutes or turns off
+///              the track in the arrangement. PIANO ROLL turns it off: the clip has the pattern now.
+///              nil = a lane from before 2026-11-13 (`Project.migrateLanePatterns` decides).
+///   clipIDs    the clips PIANO ROLL / NEW made from this lane, oldest first. The sequencer never
+///              edits them, except UPDATE (which rewrites the newest from the steps). While the
+///              lane is on and the window is open they are held quiet (`BeatGrid.lanePlays`).
 struct BeatLane: Codable, Equatable {
     var pad: DrumPad? = nil
     var sound: String? = nil
     var pattern: [MidiNote]? = nil
+    var soundOff: Bool? = nil
+    var clipIDs: [UUID]? = nil
+
+    /// The lamp: the lane's sound plays in the sequencer.
+    var isOn: Bool { !(soundOff ?? false) }
+
+    /// The newest clip this lane made that is still on its track.
+    func newestClip(in regions: [Region]) -> Region? {
+        for id in (clipIDs ?? []).reversed() {
+            if let r = regions.first(where: { $0.id == id && $0.kind == .midi }) { return r }
+        }
+        return nil
+    }
+
+    /// The lane's keys: ROLL alone, or UPDATE + NEW once the lane is back on with a clip out.
+    func keys(regions: [Region]) -> BeatLaneRollKeys { isOn && newestClip(in: regions) != nil ? .updateOrNew : .roll }
 }
+
+/// What a lane's PIANO ROLL place shows.
+enum BeatLaneRollKeys: Equatable { case roll, updateOrNew }
 
 /// What the grid shows for one step, read from the lane's notes.
 struct BeatStep: Equatable {
@@ -587,6 +614,46 @@ enum BeatGrid {
                        looped: true, loopLengthBeats: pattern)
         r.notes = trimmed(notes, count: s.steps)
         r.swing = s.activeSwing
+        return r
+    }
+
+    /// What a lane's track plays. Window closed: its clips, as they are. Window open: its clips,
+    /// and while the lane is ON its live pattern (`audition`) too, with the clips the lane made
+    /// held quiet (copies marked muted; the saved clips never change), so a hit never sounds twice.
+    /// A lane that is off plays its clips and no pattern. Other clips on the track always play.
+    static func lanePlays(regions: [Region], lane: BeatLane?, windowOpen: Bool, audition: () -> Region) -> [Region] {
+        guard windowOpen else { return regions }
+        guard let lane, lane.isOn else { return regions }
+        let quiet = Set(lane.clipIDs ?? [])
+        let clips = regions.map { r -> Region in
+            guard quiet.contains(r.id) else { return r }
+            var m = r
+            m.muted = true
+            return m
+        }
+        return clips + [audition()]
+    }
+
+    /// Whether a clip is held quiet right now (the arrangement draws it dimmed).
+    static func heldQuiet(_ regionID: UUID, lane: BeatLane?, windowOpen: Bool) -> Bool {
+        guard windowOpen, let lane, lane.isOn else { return false }
+        return lane.clipIDs?.contains(regionID) ?? false
+    }
+
+    /// UPDATE: the clip takes the steps again (notes, swing; its start stays). A looped clip keeps
+    /// its length and loops the new pattern; otherwise it is one pattern long, but never runs into
+    /// the next clip on the lane (`nextStart`), where both would play.
+    static func updated(_ clip: Region, notes: [MidiNote], settings s: BeatSequencer, nextStart: Double?) -> Region {
+        var r = clip
+        let pattern = max(s.patternLengthBeats, 1.0 / 64)
+        r.notes = trimmed(notes, count: s.steps)
+        r.swing = s.activeSwing
+        r.offsetBeats = 0
+        if r.looped {
+            r.loopLengthBeats = pattern
+        } else {
+            r.lengthBeats = min(pattern, max(1.0 / 64, (nextStart ?? .infinity) - r.startBeats))
+        }
         return r
     }
 
