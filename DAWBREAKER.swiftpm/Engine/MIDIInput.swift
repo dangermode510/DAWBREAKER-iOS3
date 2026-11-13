@@ -6,7 +6,7 @@ import Foundation
 // MARK: - External MIDI keyboards and controllers
 //
 // Same CoreMIDI client as MS26: every source on the iPad is connected, bytes are parsed per
-// endpoint (running status, SysEx skipped), and channel messages are pushed into a fixed
+// endpoint (running status; short SysEx kept for MIDI Machine Control), and channel messages are pushed into a fixed
 // ring that the audio thread drains at the start of each block. Notes therefore reach an
 // instrument without touching the main thread. Which track receives them is the engine's
 // `midiTarget` (the selected track, or the armed one).
@@ -23,6 +23,9 @@ import Foundation
 //   In/Out                 a port switched off there is still listed but its notes are ignored.
 //   Articulation Switches  with MIDI Remote on, the 12 keys from the octave offset (on the chosen
 //                          channel) pick the target track's articulation instead of playing.
+//   Transport Buttons      a keyboard's rewind / forward / stop / play / record (MIDI Machine
+//                          Control or the transport CC map) and learned buttons press the
+//                          control bar's keys (Model/TransportButtons.swift).
 // Settings › Project › Synchronization › External MIDI Clock: Start / Stop / Continue / Song
 // Position / clock ticks from any enabled port go to `clockFollower`.
 
@@ -58,6 +61,8 @@ final class MIDIInput: ObservableObject {
     weak var clockFollower: MIDIClockFollower?
     /// Learn MIDI (⌘L): controller assignments and Learn itself take their messages here.
     let controlRouter = MIDIControlRouter()
+    /// A keyboard's transport buttons (MMC, the transport CC map, learned buttons).
+    let transportRouter = TransportButtonRouter()
 
     /// Main thread. Ports switched off in Settings › App › MIDI › In/Out (by name).
     func setDisabledSources(_ names: Set<String>) {
@@ -221,6 +226,7 @@ final class MIDIInput: ObservableObject {
         var parser = parsers[source] ?? MIDIByteParser()
         var messages: [MIDIMessage] = []
         var system: [(MIDIMessage, UInt64)] = []
+        var sysex: [[UInt8]] = []
         let packetOffset = MemoryLayout<MIDIPacketList>.offset(of: \.packet)!
         let dataOffset = MemoryLayout<MIDIPacket>.offset(of: \.data)!
         var packet = UnsafeRawPointer(packetList).advanced(by: packetOffset).assumingMemoryBound(to: MIDIPacket.self)
@@ -228,7 +234,7 @@ final class MIDIInput: ObservableObject {
             let data = UnsafeRawPointer(packet).advanced(by: dataOffset).assumingMemoryBound(to: UInt8.self)
             let bytes = Array(UnsafeBufferPointer(start: data, count: Int(packet.pointee.length)))
             let stamp = packet.pointee.timeStamp
-            messages.append(contentsOf: parser.consume(bytes) { system.append(($0, stamp)) })
+            messages.append(contentsOf: parser.consume(bytes, system: { system.append(($0, stamp)) }, sysex: { sysex.append($0) }))
             packet = UnsafePointer(MIDIPacketNext(packet))
         }
         parsers[source] = parser
@@ -236,6 +242,9 @@ final class MIDIInput: ObservableObject {
         if let follower = clockFollower {
             for (m, stamp) in system { follower.handle(status: m.status, data1: m.data1, data2: m.data2, timeStamp: stamp) }
         }
+        // Transport buttons: MIDI Machine Control, and Start / Continue / Stop bytes learned onto a key.
+        for bytes in sysex { transportRouter.take(sysex: bytes) }
+        for (m, _) in system where m.status >= 0xFA && m.status <= 0xFC { transportRouter.take(realtime: m.status) }
         for m in messages {
             // Articulation remote keys pick the articulation; they never play or record.
             let command = m.status & 0xF0
@@ -249,6 +258,8 @@ final class MIDIInput: ObservableObject {
             // A controller with a Learn MIDI assignment (or Learn listening) drives its target
             // on the main thread instead of playing.
             if controlRouter.take(status: m.status, data1: m.data1, data2: m.data2) { continue }
+            // A keyboard's transport button presses a control-bar key instead of playing.
+            if transportRouter.take(status: m.status, data1: m.data1, data2: m.data2) { continue }
             push(status: m.status, data1: m.data1, data2: m.data2, port: port)
         }
     }
@@ -269,69 +280,5 @@ final class MIDIInput: ObservableObject {
             ring[(ringHead + ringCount) % ringCapacity] = e
             ringCount += 1
         }
-    }
-}
-
-struct MIDIMessage: Hashable {
-    let status: UInt8
-    let data1: UInt8
-    let data2: UInt8
-}
-
-/// Retains incomplete messages across packets; realtime bytes never consume data.
-/// Each MIDI endpoint owns an independent instance. (From MS26.)
-struct MIDIByteParser {
-    private var runningStatus: UInt8 = 0
-    private var pending: [UInt8] = []
-    private var systemRemaining = 0
-    private var inSysEx = false
-
-    private var systemStatus: UInt8 = 0
-    private var systemData: [UInt8] = []
-
-    mutating func consume(_ bytes: [UInt8]) -> [MIDIMessage] { consume(bytes) { _ in } }
-
-    /// Same, and every realtime byte (clock, start, continue, stop) and Song Position Pointer
-    /// goes to `system` as it completes (they never break a channel message around them).
-    mutating func consume(_ bytes: [UInt8], system: (MIDIMessage) -> Void) -> [MIDIMessage] {
-        var result: [MIDIMessage] = []
-        for byte in bytes {
-            if byte >= 0xF8 { system(MIDIMessage(status: byte, data1: 0, data2: 0)); continue }
-            if inSysEx {
-                if byte == 0xF7 { inSysEx = false }
-                continue
-            }
-            if byte >= 0x80 {
-                pending.removeAll(keepingCapacity: true)
-                if byte < 0xF0 {
-                    runningStatus = byte
-                    systemRemaining = 0
-                } else {
-                    runningStatus = 0
-                    inSysEx = byte == 0xF0
-                    systemRemaining = byte == 0xF2 ? 2 : ((byte == 0xF1 || byte == 0xF3) ? 1 : 0)
-                    systemStatus = byte
-                    systemData.removeAll(keepingCapacity: true)
-                }
-                continue
-            }
-            if systemRemaining > 0 {
-                systemRemaining -= 1
-                systemData.append(byte)
-                if systemRemaining == 0 && systemStatus == 0xF2 && systemData.count == 2 {
-                    system(MIDIMessage(status: 0xF2, data1: systemData[0], data2: systemData[1]))
-                }
-                continue
-            }
-            guard runningStatus >= 0x80 && runningStatus < 0xF0 else { continue }
-            pending.append(byte)
-            let command = runningStatus & 0xF0
-            let length = command == 0xC0 || command == 0xD0 ? 1 : 2
-            if pending.count == length {
-                result.append(MIDIMessage(status: runningStatus, data1: pending[0], data2: length == 2 ? pending[1] : 0))
-                pending.removeAll(keepingCapacity: true)
-            }
-        }
-        return result
     }
 }

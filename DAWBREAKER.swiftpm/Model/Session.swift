@@ -105,6 +105,11 @@ final class Session: ObservableObject {
     @Published var learnStatus = ""
     /// Transport assignments (app-wide, every project).
     var midiCommandAssignments: [MIDIAssignment] = MIDILearnStore.load()
+    /// A keyboard's transport buttons: which message presses which control-bar key (app-wide,
+    /// Model/Session+TransportButtons.swift).
+    var transportButtons: TransportButtonMap = TransportButtonStore.load()
+    /// Settings › MIDI › Transport Buttons: the key waiting for a button to be pressed.
+    @Published var transportLearning: TransportButton? = nil
     /// Each assigned control's last value (buttons: a press is a crossing of the middle).
     var midiControlLast: [MIDIControlKey: Double] = [:]
     /// A controller move in progress: the undo step closes a moment after it stops.
@@ -405,6 +410,8 @@ final class Session: ObservableObject {
             self?.pluginStateTouched()
         }
         engine.midiInput.controlRouter.deliver = { [weak self] events in self?.midiControlEvents(events) }
+        engine.midiInput.transportRouter.deliver = { [weak self] d in self?.transportButtonDelivered(d) }
+        refreshTransportRouter()
         engine.apply(project)
         scanWatch = plugins.$lastScan.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.engine.retryUnavailablePlugins()

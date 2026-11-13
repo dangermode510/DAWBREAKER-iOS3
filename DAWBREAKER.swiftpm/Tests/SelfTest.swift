@@ -509,6 +509,7 @@ enum SelfTest {
         MixerFolderSelfTest.run(check)
         GhostNotesSelfTest.run(check)
         midiLearnRegressions(check)
+        transportButtonRegressions(check)
         libraryPagesRegressions(check)
         auv3PresetRegressions(check)
         punchRegressions(check)

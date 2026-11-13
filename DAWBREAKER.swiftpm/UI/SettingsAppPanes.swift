@@ -528,8 +528,9 @@ struct AppMIDIPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            SettingsSegments(options: ["In/Out", "Controller Assignments", "Articulation Switches"], selected: tab) { tab = $0 }
+            SettingsSegments(options: ["In/Out", "Transport Buttons", "Controller Assignments", "Articulation Switches"], selected: tab) { tab = $0 }
             if tab == "In/Out" { MIDIInOut(midi: session.engine.midiInput, registry: session.plugins, showBluetooth: $showBluetooth) }
+            else if tab == "Transport Buttons" { TransportButtonsPane() }
             else if tab == "Controller Assignments" { MIDIAssignmentsPane() }
             else { articulation }
         }
