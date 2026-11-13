@@ -175,7 +175,7 @@ enum M {
 
     /// Level and pitch modulation on a steady tone: amplitude swing (dB peak to peak), its rate
     /// (Hz), and pitch swing (cents peak to peak). `tone` Hz at −18 dBFS for `seconds`.
-    static func modulation(_ d: ProcessorDescriptor, _ v: Values, tone f: Double = 1000, seconds: Double = 6, channel: Int = 0, level: Double = -18) -> (amDB: Double, amHz: Double, fmCents: Double, fmHz: Double) {
+    static func modulation(_ d: ProcessorDescriptor, _ v: Values, tone f: Double = 1000, seconds: Double = 6, channel: Int = 0, level: Double = -18) -> (amDB: Double, amHz: Double, fmCents: Double, fmHz: Double, fmPeakHz: Double) {
         let x = sine(f, level, seconds)
         let out = run(d, v, x)
         let y = channel == 0 ? out.l : out.r
@@ -200,7 +200,18 @@ enum M {
         if cents.count > 16 { for k in 8..<cents.count { sm.append(cents[(k - 8)..<k].reduce(0, +) / 8) } }
         let fm = (sm.max() ?? 0) - (sm.min() ?? 0)
         let fmHz = sm.isEmpty ? 0 : crossings(sm) * f / 2
-        return (am, amHz, fm, fmHz)
+        // The strongest wobble rate in the pitch track (2 … 15 Hz, 0.05 Hz steps). Mean crossings
+        // read a blend when two LFOs share the track (a slow sweep under a fast vibrato).
+        var best = (hz: 0.0, mag: 0.0)
+        let mean = sm.reduce(0, +) / Double(max(1, sm.count))
+        for k in 0...260 {
+            let hz = 2 + Double(k) * 0.05, w = 2 * Double.pi * hz / f
+            var re = 0.0, im = 0.0
+            for (t, c) in sm.enumerated() { re += (c - mean) * cos(w * Double(t)); im += (c - mean) * sin(w * Double(t)) }
+            let mag = re * re + im * im
+            if mag > best.mag { best = (hz, mag) }
+        }
+        return (am, amHz, fm, fmHz, best.hz)
     }
 
     /// Mean-crossings per sample of a series.

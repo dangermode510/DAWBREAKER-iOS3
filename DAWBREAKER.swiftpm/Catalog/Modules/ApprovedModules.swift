@@ -668,7 +668,7 @@ final class SpringModule: ModuleBase {
         dryWetIsCorrelated: false, make: { SpringModule(descriptor: SpringModule.descriptor) })
     private let springs = (0..<3).map { _ in DelayLine() }
     private var ap = (0..<6).map { _ in AllpassFilter() }
-    private var band = DAWBiquad(), lp = DAWBiquad()
+    private var band = DAWBiquad(), lp = DAWBiquad(), thin = DAWBiquad()
     private var rng = AudioRandom()
     private let pre = DelayLine()
     private var fbL: Float = 0
@@ -680,17 +680,20 @@ final class SpringModule: ModuleBase {
         pre.prepare(maxSeconds: 0.3, sampleRate: sampleRate)
         for (i, a) in ap.enumerated() { a.prepare(length: Int(sampleRate * (0.0017 + Double(i) * 0.0011))); a.feedback = 0.6 }   // true allpasses: the loop stays below unity
         band.set(.bandpass, frequency: 2200, q: 0.5, sampleRate: sampleRate)
+        thin.set(.highpass, frequency: 140, q: 0.7, sampleRate: sampleRate)   // the transducers pass little bass
         lfo.set(rateHz: 0.3, sampleRate: sampleRate)
     }
     override func update() {
-        lp.set(.lowpass, frequency: 1500 * pow(6, Double(p(I.tone)) / 10), q: 0.7, sampleRate: sampleRate)
+        // TONE: the tank's top, 1 … 6 kHz (springs carry little above a few kHz).
+        lp.set(.lowpass, frequency: 1000 * pow(6, Double(p(I.tone)) / 10), q: 0.7, sampleRate: sampleRate)
         let t = on(I.tank)
         if t && !tankWas { kick = 1 }          // a rising TANK = a kick to the springs
         tankWas = t
     }
-    override func reset() { super.reset(); springs.forEach { $0.reset() }; ap.forEach { $0.reset() }; band.reset(); lp.reset(); pre.reset(); fbL = 0; kick = 0 }
+    override func reset() { super.reset(); springs.forEach { $0.reset() }; ap.forEach { $0.reset() }; band.reset(); lp.reset(); thin.reset(); pre.reset(); fbL = 0; kick = 0 }
     override func render(_ b: StereoBlock) {
-        let mix = p(I.mix) / 10, decay = 0.5 + p(I.decay) / 10 * 0.45, inG = dbToLin(p(I.input))
+        // DECAY: about 1 s … 4.5 s, 2 s in the middle (a tank's two to three seconds).
+        let mix = p(I.mix) / 10, decay = 1 - 0.32 * powf(0.12, p(I.decay) / 10), inG = dbToLin(p(I.input))
         let base = Float(sampleRate) * (0.028 + (1 - p(I.tension) / 10) * 0.03), pd = Float(Double(p(I.predelay)) / 1000 * sampleRate)
         for i in 0..<b.frames {
             pre.push((b.left[i] + b.right[i]) * 0.5 * inG)
@@ -701,7 +704,7 @@ final class SpringModule: ModuleBase {
             springs[0].push(x); springs[1].push(x); springs[2].push(x)
             let sum = (springs[0].read(base + wobble) + springs[1].read(base * 1.13 - wobble) + springs[2].read(base * 1.27)) / 3
             fbL = lp.process(sum)
-            let wet = lerp(fbL, band.process(fbL) * 2, 0.4)
+            let wet = thin.process(lerp(fbL, band.process(fbL) * 2, 0.4))
             b.left[i] = lerp(b.left[i], wet, mix); b.right[i] = lerp(b.right[i], wet, mix)
         }
     }
@@ -728,7 +731,16 @@ final class PlateModule: ModuleBase {
         diffuse[0].prepare(length: Int(sampleRate * 0.0043)); diffuse[1].prepare(length: Int(sampleRate * 0.0071)); diffuse[0].feedback = 0.62; diffuse[1].feedback = 0.62
         bright.set(.highShelf, frequency: 3000, q: 0.7, gainDB: 2, sampleRate: sampleRate)
     }
-    override func update() { tank.set(feedback: 0.7 + p(I.decay) / 10 * 0.28, damp: p(I.damp) / 10 * 0.6); decaySeconds = 0.5 * powf(16, p(I.decay) / 10) }
+    override func update() {
+        // DECAY is the damper: 0.5 s (pressed onto the plate) … 6 s (backed right off), on a log
+        // scale. The tank's feedback is worked out from that time, so the reverb decays in the
+        // time the readout shows (at the default DAMP).
+        decaySeconds = 0.5 * powf(12, p(I.decay) / 10)
+        tank.set(feedback: expf(-PlateModule.loopSeconds / decaySeconds), damp: p(I.damp) / 10 * 0.6)
+    }
+    /// The tank's measured time constant per unit of −ln(feedback) at this size (RT60 ≈
+    /// 0.09 s / −ln g across the range).
+    private static let loopSeconds: Float = 0.09
     override func reset() { super.reset(); tank.reset(); pre.reset(); preR.reset(); bright.reset(); diffuse[0].reset(); diffuse[1].reset() }
     private let work = ReverbWork()
     override func render(_ b: StereoBlock) {

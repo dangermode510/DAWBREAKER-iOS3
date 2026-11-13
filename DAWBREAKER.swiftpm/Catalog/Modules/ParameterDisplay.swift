@@ -127,8 +127,8 @@ enum ParameterDisplay {
         l["dd.clip"] = { _, v, _ in db(-24 + t(v) * 24) }                  // clip ceiling
         l["dd.bits"] = { _, v, _ in String(format: "%.1f bit", v) }
         l["tc.saturation"] = { _, v, _ in gain(0.6 + t(v) * 3.4) }
-        l["tc.wow"] = { _, v, _ in "±" + ms(TapeWobble.dial(v) * 9) }
-        l["tc.flutter"] = { _, v, _ in "±" + ms(TapeWobble.dial(v) * 0.8) }
+        l["tc.wow"] = { _, v, _ in "±" + ms(TapeWobble.deck(v) * 9) }
+        l["tc.flutter"] = { _, v, _ in "±" + ms(TapeWobble.deck(v) * 0.8) }
         l["phono.wobble"] = { _, v, _ in "±" + ms(t(v) * 2.2) }
         l["crush.bits"] = { _, v, _ in String(format: "%.1f bit", v) }
         l["crush.drive"] = { _, v, _ in gain(1 + t(v) * t(v) * 15) }
@@ -320,10 +320,14 @@ enum ParameterDisplay {
     }
 }
 
-/// The WOW / FLUTTER dials of TAPE CASSETTE and LO-FI (the DSP and the readout): 0 … 10 → 0 … 1 on
-/// a 1.5-power curve, so the first half of the dial stays close to a real transport and the top
-/// half goes seasick.
+/// The WOW / FLUTTER dials of LO-FI (`dial`, a 1.5-power curve) and TAPE CASSETTE (`deck`, a
+/// square curve) for the DSP and the readout: 0 … 10 → 0 … 1, so the first half of the dial
+/// stays close to a real transport and the top half goes seasick.
 enum TapeWobble {
     @inline(__always) static func dial(_ x: Double) -> Double { let t = min(1, max(0, x / 10)); return t * t.squareRoot() }
     @inline(__always) static func dial(_ x: Float) -> Float { Float(dial(Double(x))) }
+    /// The cassette deck's curve: t², so the low numbers stay a healthy deck and 10 still
+    /// reaches the same chewed tape as `dial`.
+    @inline(__always) static func deck(_ x: Double) -> Double { let t = min(1, max(0, x / 10)); return t * t }
+    @inline(__always) static func deck(_ x: Float) -> Float { Float(deck(Double(x))) }
 }

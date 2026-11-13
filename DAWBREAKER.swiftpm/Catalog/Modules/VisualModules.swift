@@ -73,7 +73,8 @@ final class ReelModule: ModuleBase {
         // `read(d)` after `push` is d − 1 samples back: centre + 1 keeps the delay at `latencySamples`.
         let centre = Float(latencySamples + 1)
         for i in 0..<b.frames {
-            let mod = centre + lfo.next() * depth + flutter.next() * depth * 0.2
+            // Flutter is a small share of the swing: a pro transport's few hundredths of a percent.
+            let mod = centre + lfo.next() * depth + flutter.next() * depth * 0.06
             dl.push(b.left[i]); dr.push(b.right[i])
             var l = dl.read(mod) * drive, r = dr.read(mod) * drive
             l = bump.l.process(l); r = bump.r.process(r)

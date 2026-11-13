@@ -632,8 +632,12 @@ final class PreAmpModule: FXModule {
             // Input transformer: the core saturates first in the lows.
             let lo = xfmrLow.process(v)
             v += (Shaper.tanhFast(lo * 1.5) / 1.5 - lo) * xfmrAmount
-            return stage.process(v * drive) / max(0.3, drive * 0.85)
+            return stage.process(v * drive) / (drive * 0.85 * Core.idleSlope)
         }
+        /// The stage idles nearer grid conduction than the amp stages, so it stays
+        /// second-harmonic however hard DRIVE pushes it; its gain there is the curve's slope.
+        static let operatingPoint: Float = 0.6
+        static let idleSlope: Float = { let t = Shaper.tanhFast(operatingPoint); return 1 - t * t }()
     }
     private let osL = Oversampler2x(), osR = Oversampler2x()
     private var core = Core()
@@ -659,8 +663,10 @@ final class PreAmpModule: FXModule {
         default: core.src.set(.highShelf, frequency: 3500, q: 0.7, gainDB: 2.5, sampleRate: fs); core.xfmrAmount = 0.2
         }
         core.xfmrLow.set(.lowpass, frequency: 200, q: 0.7, sampleRate: fs)
-        core.stage.set(gain: 1, couplingHz: 8, millerHz: 40000, sampleRate: fs)
-        drive = 0.4 + tenths(p(I.drive)) * 3.6
+        core.stage.set(gain: 1, couplingHz: 8, millerHz: 40000, sampleRate: fs, operatingPoint: Core.operatingPoint)
+        // DRIVE on a log scale, 0.05 … 4.3 into the stage: around 3 a line preamp's few tenths of a
+        // percent at the operating level, 10 well into the tube's curve.
+        drive = 0.054 * powf(80, tenths(p(I.drive)))
         let srcGain: Float = src == 2 ? 4 : 0
         inG.target = dbToLin(p(I.inputGain) + srcGain - (on(I.pad) ? 20 : 0)) * (on(I.phase) ? -1 : 1)
         outG.target = dbToLin(p(I.output))

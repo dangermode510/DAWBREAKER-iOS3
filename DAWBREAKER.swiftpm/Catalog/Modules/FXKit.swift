@@ -275,14 +275,20 @@ struct TriodeStage {
     private var hpPole: Float = 0, lpPole: Float = 0, gain: Float = 10, dcPole: Float = DCBlocker.pole
     private var hp = SIMD2<Float>.zero, lp = SIMD2<Float>.zero, dcIn = SIMD2<Float>.zero, dcOut = SIMD2<Float>.zero
     private var bias = SIMD2<Float>.zero
-    /// `Tube.cutoff(bias)`, followed along its slope as the bias walks (a few 1e-5 a sample)
-    /// and taken exactly every 64 samples: within about 1e-7 of computing it each sample, at
-    /// one exp in 64 instead of one a sample. The bias never goes above 0, where the slope of
-    /// 1.4·(e^(b/1.4) − 1) is cutoff(b)/1.4 + 1.
+    /// Where the idle grid sits on the curve. 0: at the bend between grid conduction and the
+    /// long cutoff side (the guitar amps). Above 0: nearer conduction, so one half-wave meets
+    /// the rounded top long before the other reaches cutoff and the stage stays
+    /// second-harmonic as it is driven (a line preamp's operating point).
+    private var operatingPoint = SIMD2<Float>.zero
+    /// `Tube.triode(bias + operatingPoint)`, followed along its slope as the bias walks (a few
+    /// 1e-5 a sample) and taken exactly every 64 samples: within about 1e-7 of computing it each
+    /// sample. The slope comes from the value itself: 1 − c² on the tanh side, c/1.4 + 1 on the
+    /// cutoff side.
     private var biasCurve = SIMD2<Float>.zero
     private var exactIn = 0
-    mutating func set(gain g: Float, couplingHz: Double, millerHz: Double, sampleRate: Double) {
+    mutating func set(gain g: Float, couplingHz: Double, millerHz: Double, sampleRate: Double, operatingPoint op: Float = 0) {
         gain = g
+        if operatingPoint.x != op { operatingPoint = SIMD2(repeating: op); exactIn = 0 }
         hpPole = DAWOnePole.coefficient(frequency: couplingHz, sampleRate: sampleRate)
         lpPole = DAWOnePole.coefficient(frequency: millerHz, sampleRate: sampleRate)
         dcPole = DCBlocker.pole(hz: DCBlocker.lineHz, sampleRate: sampleRate)
@@ -293,15 +299,17 @@ struct TriodeStage {
         let v = (x - hp) * gain
         // Grid current charges the coupling cap on loud peaks: the bias walks negative.
         let was = bias
-        let over: SIMD2<Float> = v + bias - SIMD2(repeating: 0.6)
+        let over: SIMD2<Float> = v + bias + operatingPoint - SIMD2(repeating: 0.6)
         let charged: SIMD2<Float> = bias - over * Float(0.00004)
         bias = (bias * Float(0.99995)).replacing(with: charged, where: over .> 0)
+        let at = bias + operatingPoint
         if exactIn > 0 {
             exactIn -= 1
-            let slope: SIMD2<Float> = biasCurve * Float(1 / 1.4) + SIMD2(repeating: 1)
+            let cutoffSlope: SIMD2<Float> = biasCurve * Float(1 / 1.4) + SIMD2(repeating: 1)
+            let slope = cutoffSlope.replacing(with: SIMD2(repeating: 1) - biasCurve * biasCurve, where: at .> 0)
             biasCurve += slope * (bias - was)
-        } else { exactIn = 63; biasCurve = Tube.cutoff(bias) }
-        let y = Tube.triode(v + bias) - biasCurve
+        } else { exactIn = 63; biasCurve = Tube.triode(at) }
+        let y = Tube.triode(v + at) - biasCurve
         lp = y + lpPole * (lp - y)
         let out = lp - dcIn + dcPole * dcOut
         dcIn = lp; dcOut = out

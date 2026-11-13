@@ -210,12 +210,13 @@ final class TapeCassetteModule: FXModule {
         hissF.set(.highShelf, frequency: 4000, q: 0.7, gainDB: 6, sampleRate: fs)
         wow.set(rateHz: 0.6, sampleRate: fs); wow2.set(rateHz: 1.37, sampleRate: fs)
         inG.target = dbToLin(p(I.input))
-        drive.target = 0.6 + tenths(p(I.saturation)) * 3.4
+        drive.target = 1.2 + tenths(p(I.saturation)) * 3.8
         outG.target = dbToLin(p(I.output))
         // WOW and FLUTTER bend on the dial (low numbers stay a healthy deck, 10 is a chewed tape):
-        // about 105 cents peak to peak of slow wow and 85 of flutter at 10 (35 and 45 before).
-        wowD.target = TapeWobble.dial(p(I.wow)) * 0.009 * Float(fs)
-        flutD.target = TapeWobble.dial(p(I.flutter)) * 0.0008 * Float(fs)
+        // about 105 cents peak to peak of slow wow and 85 of flutter at 10, about 12 cents
+        // together at 2 / 2 (a healthy deck's few tenths of a percent).
+        wowD.target = TapeWobble.deck(p(I.wow)) * 0.009 * Float(fs)
+        flutD.target = TapeWobble.deck(p(I.flutter)) * 0.0008 * Float(fs)
         hiss.target = tenths(p(I.noise)) * dbToLin(hissDB + 20)
     }
     // TYPE changes glide: the tape top end moves over ~50 ms and the headroom per sample,
@@ -360,7 +361,10 @@ final class DistortionModule: FXModule {
             c.lc.set(.highpass, frequency: Double(p(I.lowCut)), q: 0.707, sampleRate: sampleRate)
             c.hc.set(.lowpass, frequency: Double(p(I.highCut)), q: 0.707, sampleRate: sampleRate)
         }
-        bias = p(I.bias) * 0.35
+        // BIAS shifts the clipping point against the op-amp's swing, so one half-wave clips
+        // sooner and longer than the other: the waveform loses its symmetry and gains even
+        // harmonics (and a DC step, which the output coupling takes out).
+        bias = p(I.bias) * 3.5
         hard = step(I.mode) == 1
         outG.target = dbToLin(p(I.output))
         fx.target = on(I.effectIn) ? 1 : 0

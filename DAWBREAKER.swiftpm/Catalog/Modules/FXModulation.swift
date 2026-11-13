@@ -225,6 +225,10 @@ final class Chorus1Module: FXModule {
     private var inG = Glide(1), depth = Glide(0), vib = Glide(0), dryAmt = Glide(1)
     private var rate: Double = 0.7
     private var over: Float = 0
+    /// The bucket-brigade lines' own hiss (about −85 dBFS once the line's filters have it),
+    /// one generator per line so the two sides hiss independently.
+    private var hissL = AudioRandom(seed: 0xB0B0_C401), hissR = AudioRandom(seed: 0xB0B0_C402)
+    private static let hiss: Float = 2.5e-4
     override func prepareFX() {
         bbdL.prepare(maxMs: 20, bandwidthHz: 8000, sampleRate: sampleRate); bbdR.prepare(maxMs: 20, bandwidthHz: 8000, sampleRate: sampleRate)
     }
@@ -250,7 +254,8 @@ final class Chorus1Module: FXModule {
             let m = MorphLFO.value(lfo.phase, shape: 0.5)    // the original's triangle sweep
             lfo.advance()
             let d = depth.next(0.002)
-            let wl = bbdL.process(l, delay: base + m * d), wr = bbdR.process(r, delay: base + m * d)
+            let h = Chorus1Module.hiss
+            let wl = bbdL.process(l + hissL.bipolar() * h, delay: base + m * d), wr = bbdR.process(r + hissR.bipolar() * h, delay: base + m * d)
             let dry = dryAmt.next(), v = vib.next()
             // CHORUS: left = dry + effect (mono chorus), right = effect alone. VIBRATO: effect both sides.
             let comp = 1 / gi.squareRoot()

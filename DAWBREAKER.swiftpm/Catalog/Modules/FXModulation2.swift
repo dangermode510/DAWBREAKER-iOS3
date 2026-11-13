@@ -96,7 +96,9 @@ final class OptoTremoloModule: FXModule {
             // Lamp brightness 0…1, leaned by BIAS; the cell follows (fast up, slow down).
             let lamp = clampF(l * 0.5 + 0.5 + bi * 0.35, 0, 1)
             cell += (lamp - cell) * (lamp > cell ? up : down)
-            let gain = 1 - d * (1 - cell)
+            // The cell's resistance goes with the log of the light, so the swing is even in dB:
+            // DEPTH 100 dips 30 dB with the lamp out, 50 dips 15.
+            let gain = dbToLin(-30 * d * (1 - cell))
             b.left[i] *= gain * g; b.right[i] *= gain * g
         }
         readoutValue = cell * 2 - 1
@@ -287,11 +289,14 @@ final class RotarySpeakerModule: FXModule {
     private var hornK: Float = 0.0001, drumK: Float = 0.00005
     private var balance = Glide(0), driveAmt = Glide(1)
     private var level: Float = 0
+    /// After a load or reset the rotors are already at the set speed: they only spin up or down
+    /// over ACCEL when SPEED changes while playing.
+    private var atSpeed = false
     override func prepareFX() {
         for d in [hornL, hornR, drumL, drumR] { d.prepare(maxSeconds: 0.01, sampleRate: sampleRate) }
         xo.set(frequency: 800, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); xo.reset(); hornL.reset(); hornR.reset(); drumL.reset(); drumR.reset() }
+    override func reset() { super.reset(); xo.reset(); hornL.reset(); hornR.reset(); drumL.reset(); drumR.reset(); atSpeed = false }
     override func update() {
         let sp = step(I.speed)
         let slow = 0.3 + tenths(p(I.slow)) * 1.2       // 0.3 … 1.5 Hz (chorale)
@@ -302,6 +307,7 @@ final class RotarySpeakerModule: FXModule {
         let t = 0.3 + (1 - tenths(p(I.accel))) * 2.7
         let fs = Float(sampleRate)
         hornK = 1 - expf(-1 / (t * fs)); drumK = 1 - expf(-1 / (t * 3 * fs))
+        if !atSpeed { hornHz = hornTarget; drumHz = drumTarget; atSpeed = true }
         balance.target = p(I.balance)
         driveAmt.target = on(I.drive) ? 4 : 1.2
     }

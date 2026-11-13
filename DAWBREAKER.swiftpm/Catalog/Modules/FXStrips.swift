@@ -216,7 +216,7 @@ final class EQCompModule: FXModule {
             level += (x - level) * (x > level ? 0.01 : 0.0017)
             let over = linToDb(level) - thresh
             let target: Float = over > 5 ? over * (1 - 1 / ratio) : (over > -5 ? (1 - 1 / ratio) * (over + 5) * (over + 5) / 20 : 0)
-            let release = relK / (1 + memory * 2)
+            let release = relK / (1 + memory * 0.6)    // long, deep reduction: up to 1.6× slower
             gr += (target - gr) * (target > gr ? atkK : release)
             memory += ((gr > 4 ? 1 : 0) - memory) * 0.00001
             cellGain = dbToLin(-gr)

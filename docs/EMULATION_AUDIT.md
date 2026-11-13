@@ -18,8 +18,7 @@ rack Dry/Wet) and reads what a bench engineer would read off the hardware.
   short bursts (program-dependent release), impulses after a silent pre-roll (phaser notches,
   echo spectra), 5 ms noise bursts (decay time from the energy-decay curve), silence (noise floor).
 - **Verdict.** MATCH: inside the window. CLOSE: outside by under half the window's width. OFF:
-  further out. Every window is a gate in the check (it fails when a module drifts OFF), except the
-  ones marked *follow-up*, which are listed at the end with the change each needs.
+  further out. Every window is a gate in the check: it fails when a module drifts OFF.
 - **Scope.** 81 listed modules. 42 model analog hardware and are measured against it. The other
   39 have no analog counterpart (digital delays and reverbs, pitch, imaging, metering, utilities,
   generators); they get a sanity pass (finite output, silence in gives silence out, no DC).
@@ -30,7 +29,7 @@ Run it: `SWIFTC=path/to/swiftc tools/emulation/check.sh` (about 30 s to build, 7
 ## What was off, and what changed
 
 Ranked by how far each module sat outside its class before this audit (sum of window widths
-outside). The fixes below are in this commit; each module's table further down is the result.
+outside). These were fixed in the first pass; each module's table further down is the result after both passes.
 
 | # | Module | Measured before | Cause | Fix |
 |---|---|---|---|---|
@@ -55,38 +54,28 @@ some low end. Every factory preset and chain is still within its level window
 (`tools/modulepresets/check.sh`); two presets were re-levelled (BLACK 76 · Rap Vocal Pin OUTPUT
 3 → −0.5, PRE AMP · Bass DI Warmth OUTPUT −6 → −10).
 
-## Still off: follow-ups
+## Second pass: the follow-ups
 
-What remains outside the class after the fixes, furthest first, with the change each needs. None
-is a defect in the sense of the fixes above (a wrong time, a wrong ratio, a missing octave); they
-are voicing choices that sit away from the hardware.
+The first pass left eleven modules outside their class as voicing choices. They are corrected
+here, and every one of their windows is now a gate like the rest.
 
-1. **CHORUS-1: no bucket-brigade hiss.** The hardware class has a noise floor around −80 dBFS from
-   the BBD and its compander. Add shaped noise (low-passed with the clock filters, about −82 dBFS)
-   on the wet path only, scaled by INTENSITY, so it disappears with the effect.
-2. **PRE AMP: DRIVE 3 gives 1.5 % THD at −18 dBFS** (a tube line preamp measures 0.1 … 0.5 % there),
-   and at DRIVE 10 the third harmonic overtakes the second (H2/H3 0.54). Fix in `PreAmpModule`:
-   map DRIVE so 3 lands near 0.4 %, and bias the triode off centre as SAT-X's TUBE now is, so it
-   stays even-dominant when pushed.
-3. **ROTARY SPEAKER: drum at FAST turns at 3.4 Hz** (the class: drum about 5.7 Hz, horn about
-   6.7 Hz; the horn measures 5.7 Hz). Raise the drum's fast speed to about 0.85 × the horn's.
-4. **REEL: WOW 20 (the default) reads 10 cents peak to peak** (about 0.6 %), a worn machine. A
-   studio machine is about 0.1 %. Rescale WOW so 20 is about 2 cents and 100 stays the extreme.
-5. **TAPE CASSETTE: 0.39 % THD at −18 dBFS on SATURATION 4** (the class: 0.5 … 1 % at the
-   reference level) and 24 cents of wow and flutter at 2 / 2. Raise the tape drive at 4 by about
-   2 dB and ease the low end of the WOW / FLUTTER dials.
-6. **SPRING: 1.2 s decay at DECAY 5 and only −7.9 dB at 7 kHz** in the tail (the class: 2 … 3 s,
-   and the springs roll off above about 5 kHz). Lengthen the loop at mid DECAY and add a second
-   low-pass at about 5 kHz in the loop.
-7. **PLATE: DECAY 0 rings for 0.26 s** (a plate's damper bottoms out around 0.5 … 1 s). Start the
-   tank feedback mapping higher (0.78 at DECAY 0); DECAY 10 (4.7 s) is right.
-8. **OPTO TREMOLO: DEPTH 50 swings 5.1 dB** (the class: 6 … 20 dB at half depth). Curve DEPTH
-   so half way is about 8 dB; full depth (19 dB) is right.
-9. **EQ COMP: RELEASE 0.5 s measures 1.0 s** after a one-second burst, because the release
-   slows up to 3× with the cell's memory. Cap the slowdown at 1.5×.
-10. **ENSEMBLE: the fast LFO runs at 9 Hz** (the class: about 6 Hz with the slow one under 1 Hz).
-11. **DISTORTION: BIAS +1 adds little second harmonic** (H2/H3 0.08 at DRIVE 6): the bias offset is
-    small against the drive. Scale the offset with DRIVE.
+| # | Module | Measured before | Cause | Fix | After |
+|---|---|---|---|---|---|
+| 1 | CHORUS-1 | no noise at all (−240 dBFS) | the bucket-brigade lines were noiseless | each line gets its own hiss at its input, filtered by the line's clock filters | −84 dBFS |
+| 2 | PRE AMP | DRIVE 3: 1.5 % THD at −18 dBFS; DRIVE 10: H2/H3 0.54 | DRIVE was linear (1.5 into the tube at 3); the triode idled at the bend, so hard drive clipped both halves alike | DRIVE on a log scale (0.05 … 4.3 into the stage); the triode idles nearer grid conduction (`TriodeStage` operating point 0.6; 0, as before, for the amp stages), the level kept by the slope there | 0.67 %; H2/H3 1.39 |
+| 3 | ROTARY SPEAKER | drum at FAST 3.4 Hz | the measurement starts after a reset and the drum spun up from SLOW over about 5 s | after a load or reset both rotors start at the set speed; ACCEL still runs when SPEED changes while playing | 5.5 Hz |
+| 4 | REEL | WOW 20: 10.4 cents | the 7.3 Hz flutter was a fifth of the swing | flutter is 6 % of the swing | 5.1 cents |
+| 5 | TAPE CASSETTE | SATURATION 4: 0.39 % THD; 2 / 2: 24 cents | tape drive low at 4; the WOW / FLUTTER dials rose early | drive 1.2 + 3.8 × dial (the output is levelled); WOW / FLUTTER on a square curve (`TapeWobble.deck`), 10 unchanged | 0.68 %; 10.3 cents |
+| 6 | SPRING | DECAY 5: 1.2 s; 7 kHz −7.9 dB in the tail | loop feedback low in the middle; loop low-pass 1.5 … 9 kHz | feedback 1 − 0.32 × 0.12^(DECAY/10) (about 0.9 … 4.5 s); loop low-pass 1 … 6 kHz; 140 Hz high-pass on the wet (the transducers pass little bass) | 1.95 s; −14.7 dB |
+| 7 | PLATE | DECAY 0: 0.26 s; DECAY 5: 0.5 s while the readout said 2 s | feedback was a straight line in DECAY, unrelated to the readout | the readout time (0.5 … 6 s, log) sets the feedback, g = e^(−0.09 s / time), so the plate decays in the time it shows | 0.49 s at 0, 1.73 s at 5, 6.4 s at 10 |
+| 8 | OPTO TREMOLO | DEPTH 50: 5.1 dB | gain linear in the cell's light | the swing is even in dB (the cell's resistance follows the log of the light): 30 dB × DEPTH at the lamp's darkest | 13.3 dB |
+| 9 | EQ COMP | RELEASE 0.5 s measured 1.02 s | the release slowed up to 3× with the cell's memory | capped at 1.6× | 657 ms |
+| 10 | ENSEMBLE | fast LFO read 9 Hz | not the module: three lines 120° apart cancel most of the 6 Hz in the sum, and mean crossings read a blend of it and its third | the check now reads the strongest rate in the pitch track | 7.2 Hz |
+| 11 | DISTORTION | BIAS +1: H2/H3 0.08 | the offset (0.35) was tiny against the op-amp's ±9 V swing | offset 3.5 × BIAS against the swing, so one half-wave clips sooner and longer | 1.20 |
+
+The level of every factory preset and chain is still inside its window
+(`tools/modulepresets/check.sh`). PLATE presets now ring for the time their readout shows
+(longer than before from DECAY 2 up); PRE AMP below DRIVE 6 is cleaner than before, at 10 as hot.
 
 Measured, close enough to leave: GLOW's slow release after a 1 s hold (11 s to 90 %, inside the
 class's 1 … 15 s), DESK's low-pass (15 dB/oct between 6 and 12 kHz: the 12 dB/oct filter steepens
@@ -194,7 +183,7 @@ Output of `tools/emulation/check.sh` on this commit.
 | HIGH +12 at 16 kHz | shelf near full: 9 … 12.5 dB | 10.4 dB | MATCH |
 | ratio 3 above threshold | 2.4 … 3.8 | 3.00 :1 | MATCH |
 | attack (63 %) | optical: 5 … 20 ms | 12.2 ms | MATCH |
-| release at 0.5 s (63 %) | 0.25 … 1 s | 1023 ms | CLOSE |
+| release at 0.5 s (63 %) | 0.25 … 1 s | 657 ms | MATCH |
 | all EQ at 0, comp out | flat within 0.2 dB | 0.00 dB | MATCH |
 | noise floor | silent in, silent out | -240 dBFS | MATCH |
 | DC on a loud 1 kHz tone | none (blocked) | -240 dBFS | MATCH |
@@ -302,14 +291,14 @@ Output of `tools/emulation/check.sh` on this commit.
 
 | Parameter | Expected | Measured | Verdict |
 |---|---|---|---|
-| THD at DRIVE 3, −18 dBFS | 0.05 … 1 % | 1.51 % | OFF (follow-up) |
-| H2 / H3 at DRIVE 3 | even-dominant (> 1) | 1.94 × | MATCH |
-| THD at DRIVE 10, −12 dBFS | 1 … 15 % | 6.82 % | MATCH |
-| H2 / H3 at DRIVE 10 | still even-dominant (> 1) | 0.54 × | CLOSE |
-| HPF 80: gain at 40 Hz | −6 … −20 dB | -13.6 dB | MATCH |
+| THD at DRIVE 3, −18 dBFS | 0.05 … 1 % | 0.67 % | MATCH |
+| H2 / H3 at DRIVE 3 | even-dominant (> 1) | 841 × | MATCH |
+| THD at DRIVE 10, −12 dBFS | 1 … 15 % | 12.1 % | MATCH |
+| H2 / H3 at DRIVE 10 | still even-dominant (> 1) | 1.39 × | MATCH |
+| HPF 80: gain at 40 Hz | −6 … −20 dB | -13.7 dB | MATCH |
 | response 30 Hz … 16 kHz, HPF 20 | flat within 1 dB | 0.63 dB | MATCH |
 | noise floor | tube hiss allowed, under −80 dBFS | -240 dBFS | MATCH |
-| DC on a loud 1 kHz tone | none (blocked) | -115 dBFS | MATCH |
+| DC on a loud 1 kHz tone | none (blocked) | -104 dBFS | MATCH |
 
 ### SVT CLASSIC — all-tube bass head (published tone-switch curves)
 
@@ -340,7 +329,7 @@ Output of `tools/emulation/check.sh` on this commit.
 | THD at +12 DRIVE (past the operating level) | 2 … 8 % | 3.21 % | MATCH |
 | head bump at 15 ips (peak 30 … 150 Hz vs 1 kHz) | +0.5 … +3 dB | 2.37 dB | MATCH |
 | HF compression: 10 kHz at −6 vs −30 dBFS, DRIVE +6 | high-level highs drop: −0.5 dB or lower | -2.67 dB | MATCH |
-| wow and flutter at WOW 20 (pitch, peak to peak) | pro machine: 0.5 … 8 cents | 10.4 cents | CLOSE |
+| wow and flutter at WOW 20 (pitch, peak to peak) | pro machine: 0.5 … 8 cents | 5.13 cents | MATCH |
 | hiss at HISS 10 | −95 … −65 dBFS | -75.5 dBFS | MATCH |
 | DC on a loud 1 kHz tone | none (blocked) | -79.6 dBFS | MATCH |
 
@@ -348,13 +337,13 @@ Output of `tools/emulation/check.sh` on this commit.
 
 | Parameter | Expected | Measured | Verdict |
 |---|---|---|---|
-| TYPE II at −30 dBFS: 12 kHz vs 1 kHz | −8 … 0 dB | -1.65 dB | MATCH |
-| HF saturation: 10 kHz at −6 vs −30 dBFS | early HF overload: −1 dB or lower | -6.35 dB | MATCH |
-| THD at −18 dBFS, SATURATION 4 | 0.5 … 4 % | 0.39 % | CLOSE |
-| H3 / H2 | odd-dominant (> 1) | 1.61 × | MATCH |
-| wow and flutter at 2 / 2 (pitch, peak to peak) | 3 … 20 cents | 24.3 cents | CLOSE |
+| TYPE II at −30 dBFS: 12 kHz vs 1 kHz | −8 … 0 dB | -1.69 dB | MATCH |
+| HF saturation: 10 kHz at −6 vs −30 dBFS | early HF overload: −1 dB or lower | -8.77 dB | MATCH |
+| THD at −18 dBFS, SATURATION 4 | 0.5 … 4 % | 0.68 % | MATCH |
+| H3 / H2 | odd-dominant (> 1) | 2.30 × | MATCH |
+| wow and flutter at 2 / 2 (pitch, peak to peak) | 3 … 20 cents | 10.3 cents | MATCH |
 | hiss at NOISE 2 | −70 … −45 dBFS | -51.5 dBFS | MATCH |
-| DC on a loud 1 kHz tone | none (blocked) | -93.1 dBFS | MATCH |
+| DC on a loud 1 kHz tone | none (blocked) | -104 dBFS | MATCH |
 
 ### PHONOGRAPH — acoustic / early electric record playback
 
@@ -381,7 +370,7 @@ Output of `tools/emulation/check.sh` on this commit.
 |---|---|---|---|
 | THD at DRIVE 6, −18 dBFS | heavy: 15 % or more | 40.7 % | MATCH |
 | H3 / H2 at BIAS 0 | symmetric clipping: odd-dominant (> 3) | 489948 × | MATCH |
-| H2 / H3 at BIAS +1 | asymmetry adds even: 0.2 or more | 0.08 × | CLOSE |
+| H2 / H3 at BIAS +1 | asymmetry adds even: 0.2 or more | 1.20 × | MATCH |
 | DC on a loud 1 kHz tone | none (blocked) | -144 dBFS | MATCH |
 
 ### OVER — overdrive: TUBE (triode stage) or DIODE (diodes in the op-amp loop)
@@ -398,27 +387,27 @@ Output of `tools/emulation/check.sh` on this commit.
 | Parameter | Expected | Measured | Verdict |
 |---|---|---|---|
 | VIBRATO: wet path 10 kHz vs 1 kHz | BBD clock filters: −3 … −30 dB | -12.3 dB | MATCH |
-| VIBRATO at RATE 4, DEPTH 4: pitch swing | 5 … 60 cents | 21.0 cents | MATCH |
+| VIBRATO at RATE 4, DEPTH 4: pitch swing | 5 … 60 cents | 21.2 cents | MATCH |
 | VIBRATO rate at 4 | 1 … 6 Hz | 1.50 Hz | MATCH |
-| noise floor | BBD hiss: −95 … −65 dBFS | -240 dBFS | OFF (follow-up) |
-| DC on a loud 1 kHz tone | none (blocked) | -91.7 dBFS | MATCH |
+| noise floor | BBD hiss: −95 … −65 dBFS | -84.3 dBFS | MATCH |
+| DC on a loud 1 kHz tone | none (blocked) | -91.6 dBFS | MATCH |
 
 ### ENSEMBLE — string-machine ensemble (three BBD lines, slow + fast LFOs)
 
 | Parameter | Expected | Measured | Verdict |
 |---|---|---|---|
 | ENSEMBLE: pitch swing | 5 … 60 cents | 46.0 cents | MATCH |
-| ENSEMBLE: fast LFO rate | vibrato component 4 … 9 Hz | 9.02 Hz | CLOSE |
+| ENSEMBLE: fast LFO rate | vibrato component 4 … 9 Hz (strongest in the pitch track) | 7.20 Hz | MATCH |
 | DC on a loud 1 kHz tone | none (blocked) | -82.7 dBFS | MATCH |
 
 ### OPTO TREMOLO — photocell amp tremolo (lamp / LED into an LDR)
 
 | Parameter | Expected | Measured | Verdict |
 |---|---|---|---|
-| DEPTH 100: level swing | deep: 12 dB or more | 19.2 dB | MATCH |
+| DEPTH 100: level swing | deep: 12 dB or more | 26.6 dB | MATCH |
 | RATE 5: rate | amp tremolo range: 3 … 8 Hz | 5.00 Hz | MATCH |
-| DEPTH 50: level swing | 6 … 20 dB | 5.11 dB | CLOSE |
-| DC on a loud 1 kHz tone | none (blocked) | -171 dBFS | MATCH |
+| DEPTH 50: level swing | 6 … 20 dB | 13.3 dB | MATCH |
+| DC on a loud 1 kHz tone | none (blocked) | -169 dBFS | MATCH |
 
 ### PHAZER 90 — four-stage all-pass phaser (orange pedal)
 
@@ -447,11 +436,11 @@ Output of `tools/emulation/check.sh` on this commit.
 
 | Parameter | Expected | Measured | Verdict |
 |---|---|---|---|
-| FAST: horn rate (pitch on 3 kHz) | about 6.7 Hz (5.5 … 7.5) | 5.65 Hz | MATCH |
-| FAST: drum rate (level on 150 Hz) | a little slower, 4.5 … 6.8 Hz | 3.44 Hz | CLOSE |
+| FAST: horn rate (pitch on 3 kHz) | about 6.7 Hz (5.5 … 7.5) | 6.29 Hz | MATCH |
+| FAST: drum rate (level on 150 Hz) | a little slower, 4.5 … 6.8 Hz | 5.51 Hz | MATCH |
 | SLOW: horn rate | about 0.8 Hz (0.5 … 1.2) | 0.77 Hz | MATCH |
-| FAST: horn pitch swing | Doppler: 10 … 80 cents | 48.0 cents | MATCH |
-| DC on a loud 1 kHz tone | none (blocked) | -83.1 dBFS | MATCH |
+| FAST: horn pitch swing | Doppler: 10 … 80 cents | 48.5 cents | MATCH |
+| DC on a loud 1 kHz tone | none (blocked) | -83.3 dBFS | MATCH |
 
 ### FLANGER — flanger (short swept delay with feedback)
 
@@ -515,19 +504,19 @@ Output of `tools/emulation/check.sh` on this commit.
 
 | Parameter | Expected | Measured | Verdict |
 |---|---|---|---|
-| decay at DECAY 0 | short plate: 0.4 … 1.5 s | 0.26 s | CLOSE |
-| decay at DECAY 10 | long plate: 3.5 … 8 s | 4.69 s | MATCH |
-| bright: 8 kHz vs 1 kHz in the tail, DAMP 0 | −8 dB or brighter | -5.28 dB | MATCH |
-| DC on a loud 1 kHz tone | none (blocked) | -157 dBFS | MATCH |
+| decay at DECAY 0 | short plate: 0.4 … 1.5 s | 0.49 s | MATCH |
+| decay at DECAY 10 | long plate: 3.5 … 8 s | 6.44 s | MATCH |
+| bright: 8 kHz vs 1 kHz in the tail, DAMP 0 | −8 dB or brighter | -5.80 dB | MATCH |
+| DC on a loud 1 kHz tone | none (blocked) | -96.9 dBFS | MATCH |
 
 ### SPRING — two/three-spring reverb tank
 
 | Parameter | Expected | Measured | Verdict |
 |---|---|---|---|
-| decay at DECAY 5 | 1.5 … 4 s | 1.21 s | CLOSE |
-| band-limited: 7 kHz vs 1 kHz in the tail | springs roll off: −10 dB or lower | -7.86 dB | CLOSE |
-| band-limited: 80 Hz vs 1 kHz in the tail | thin lows: −6 dB or lower | -6.27 dB | MATCH |
-| DC on a loud 1 kHz tone | none (blocked) | -98.0 dBFS | MATCH |
+| decay at DECAY 5 | 1.5 … 4 s | 1.95 s | MATCH |
+| band-limited: 7 kHz vs 1 kHz in the tail | springs roll off: −10 dB or lower | -14.7 dB | MATCH |
+| band-limited: 80 Hz vs 1 kHz in the tail | thin lows: −6 dB or lower | -15.5 dB | MATCH |
+| DC on a loud 1 kHz tone | none (blocked) | -106 dBFS | MATCH |
 
 ### Digital by design (no analog target): sanity
 
@@ -572,4 +561,3 @@ Output of `tools/emulation/check.sh` on this commit.
 | SPLIT | -240 dBFS | -240 dBFS | yes |
 | TEST | has a noise control | -240 dBFS | yes |
 | RESTORE | -240 dBFS | -147 dBFS | yes |
-

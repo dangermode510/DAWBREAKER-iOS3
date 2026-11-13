@@ -229,7 +229,7 @@ enum Targets {
                 dcCheck(jazz),
             ]),
             Audit(typeID: "danger.preamp", circuit: "tube microphone / line preamp (single-ended triode, transformers)", checks: [
-                ck("THD at DRIVE 3, −18 dBFS", "0.05 … 1 %", 0.05, 1, "%", known: true) { thd(pre, [:], level: -18) },
+                ck("THD at DRIVE 3, −18 dBFS", "0.05 … 1 %", 0.05, 1, "%") { thd(pre, [:], level: -18) },
                 ck("H2 / H3 at DRIVE 3", "even-dominant (> 1)", 1, 1e9, "×") { h2overH3(pre, [:], level: -18) },
                 ck("THD at DRIVE 10, −12 dBFS", "1 … 15 %", 1, 15, "%") { thd(pre, ["pre.drive": 10], level: -12) },
                 ck("H2 / H3 at DRIVE 10", "still even-dominant (> 1)", 1, 1e9, "×") { h2overH3(pre, ["pre.drive": 10], level: -12) },
@@ -318,12 +318,12 @@ enum Targets {
                 ck("VIBRATO: wet path 10 kHz vs 1 kHz", "BBD clock filters: −3 … −30 dB", -30, -3, "dB") { let v: M.Values = ["c1.mode": 1, "c1.vibdepth": 0]; return M.gain(c1, v, 10000) - M.gain(c1, v, 1000) },
                 ck("VIBRATO at RATE 4, DEPTH 4: pitch swing", "5 … 60 cents", 5, 60, "cents") { M.modulation(c1, ["c1.mode": 1]).fmCents },
                 ck("VIBRATO rate at 4", "1 … 6 Hz", 1, 6, "Hz") { M.modulation(c1, ["c1.mode": 1]).fmHz },
-                ck("noise floor", "BBD hiss: −95 … −65 dBFS", -95, -65, "dBFS", known: true) { M.noise(c1, [:]) },
+                ck("noise floor", "BBD hiss: −95 … −65 dBFS", -95, -65, "dBFS") { M.noise(c1, [:]) },
                 dcCheck(c1),
             ]),
             Audit(typeID: "danger.stringensemble", circuit: "string-machine ensemble (three BBD lines, slow + fast LFOs)", checks: [
                 ck("ENSEMBLE: pitch swing", "5 … 60 cents", 5, 60, "cents") { M.modulation(ens, ["ens.drive": 0]).fmCents },
-                ck("ENSEMBLE: fast LFO rate", "vibrato component 4 … 9 Hz", 4, 9, "Hz") { M.modulation(ens, ["ens.drive": 0]).fmHz },
+                ck("ENSEMBLE: fast LFO rate", "vibrato component 4 … 9 Hz (strongest in the pitch track)", 4, 9, "Hz") { M.modulation(ens, ["ens.drive": 0]).fmPeakHz },
                 dcCheck(ens),
             ]),
             Audit(typeID: "danger.optotremolo", circuit: "photocell amp tremolo (lamp / LED into an LDR)", checks: [
