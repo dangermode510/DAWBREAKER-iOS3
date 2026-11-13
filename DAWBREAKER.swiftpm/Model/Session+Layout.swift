@@ -233,6 +233,19 @@ extension Session {
     func isSlim(_ d: Dock) -> Bool { d == .plugins && pluginDockContent == .quickTrack }
 
     /// Heights for the open docks in a centre column `column` points tall (bars included).
+    /// Quick Track (B) is on screen: open in the Plug-ins dock, no window filling the screen.
+    var quickTrackShowing: Bool { pluginAreaOpen && pluginDockContent == .quickTrack && fullScreenDock == nil }
+
+    /// Quick Track's top edge in the workspace (the centre column, `column` tall), nil when it
+    /// is not showing. Only the Mixer docks under it.
+    func quickTrackTop(column: CGFloat) -> CGFloat? {
+        guard quickTrackShowing else { return nil }
+        let l = dockLayout(column: column)
+        var below = l[.plugins] ?? 0
+        if mixerPaneOpen { below += (l[.mixer] ?? 0) + Self.dockBarHeight }
+        return column - below
+    }
+
     func dockLayout(column: CGFloat) -> [Dock: CGFloat] {
         let open = openDocks
         var out: [Dock: CGFloat] = [:]

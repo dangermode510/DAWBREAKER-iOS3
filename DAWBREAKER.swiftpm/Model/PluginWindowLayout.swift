@@ -186,6 +186,18 @@ enum WindowFrames {
         return CGRect(x: x, y: y, width: w, height: h)
     }
 
+    /// B opening Quick Track: a floating window reaching below Quick Track's top bar (`top`)
+    /// moves up just enough to sit above it, same width and place across. If it is taller than
+    /// the room above, it starts at the workspace's top and gets shorter (never under
+    /// `minimumHeight`). nil = already clear, it stays where it is. A nudge, never a fixed place:
+    /// the window is still dragged and resized anywhere afterwards.
+    static func cleared(_ r: CGRect, above top: CGFloat, minimumHeight: CGFloat) -> CGRect? {
+        guard top > 0, r.maxY > top else { return nil }
+        let h = max(minimumHeight, min(r.height, top))
+        let out = CGRect(x: r.minX, y: max(0, top - h), width: r.width, height: h)
+        return out == r ? nil : out
+    }
+
     enum Handle: Equatable { case move, left, right, bottom, corner }
 
     /// A drag of `d` on `handle` from the frame `r`, kept inside `bounds`, never under `minimum`.

@@ -92,5 +92,16 @@ enum PluginWindowSelfTest {
         // Faces scale uniformly, never above 1.
         check(L.faceScale(for: CGSize(width: 2000, height: 2000)) == 1 && abs(L.faceScale(for: CGSize(width: 380, height: 420)) - 0.5) < 1e-9,
               "R PLUG-IN WINDOWS: a face is scaled down to fit a small window (both axes alike), never blown up")
+
+        // B: a window over Quick Track moves up just enough to sit above its top bar.
+        let qtTop: CGFloat = 600
+        check(WindowFrames.cleared(CGRect(x: 40, y: 100, width: 400, height: 300), above: qtTop, minimumHeight: 180) == nil,
+              "R PLUG-IN WINDOWS: a window already above Quick Track stays where it is")
+        check(WindowFrames.cleared(CGRect(x: 40, y: 450, width: 400, height: 300), above: qtTop, minimumHeight: 180) == CGRect(x: 40, y: 300, width: 400, height: 300),
+              "R PLUG-IN WINDOWS: a window over Quick Track moves up just enough, same size and place across")
+        check(WindowFrames.cleared(CGRect(x: 40, y: 20, width: 400, height: 800), above: qtTop, minimumHeight: 180) == CGRect(x: 40, y: 0, width: 400, height: 600),
+              "R PLUG-IN WINDOWS: a window taller than the room above Quick Track starts at the top and gets shorter")
+        check(WindowFrames.cleared(CGRect(x: 0, y: 50, width: 400, height: 300), above: 120, minimumHeight: 180)?.height == 180,
+              "R PLUG-IN WINDOWS: a window cleared from Quick Track never gets shorter than its minimum")
     }
 }

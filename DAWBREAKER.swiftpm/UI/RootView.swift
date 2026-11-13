@@ -189,6 +189,8 @@ struct RootView: View {
             .motion(.panel, value: session.inspectorOpen)
             .motion(.panel, value: session.faderDockOpen)
             .motion(.panel, value: session.fullScreenDock)
+            // B: floating windows over Quick Track move up above its top bar (UI/QuickTrackClearance.swift).
+            .clearsQuickTrack(session, size: outer.size)
             }
             // The FX rack as a floating window (2026-11-04): moved by its title bar,
             // resized from its edges and corner, kept inside the workspace (UI/FloatingRackWindow.swift).

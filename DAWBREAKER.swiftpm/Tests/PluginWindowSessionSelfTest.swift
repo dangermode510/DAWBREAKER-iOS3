@@ -199,6 +199,19 @@ import Foundation
         s.closeRack()
         s.togglePopUpWindows()
         check(!s.popUpsHidden && s.mixerPaneOpen && s.editorOpen, "R PLUG-IN WINDOWS: with no pop-up window open Shift-V changes nothing")
+        // B: Quick Track's top bar is where the floating windows move up to.
+        do {
+            let wasOpen = (s.pluginAreaOpen, s.mixerPaneOpen)
+            s.pluginAreaOpen = true; s.mixerPaneOpen = false
+            let alone = s.quickTrackTop(column: 900)
+            s.mixerPaneOpen = true
+            let withMixer = s.quickTrackTop(column: 900)
+            check(alone == CGFloat(900 - Session.quickTrackHeight) && (withMixer ?? 900) < (alone ?? 0),
+                  "R PLUG-IN WINDOWS: Quick Track's top bar sits right above the Mixer, or the bottom bar")
+            s.pluginAreaOpen = false
+            check(s.quickTrackTop(column: 900) == nil, "R PLUG-IN WINDOWS: with Quick Track closed no window is moved")
+            s.pluginAreaOpen = wasOpen.0; s.mixerPaneOpen = wasOpen.1
+        }
         // Quick Track goes with the pop-ups: Shift-V and E slide it down, Shift-V brings it back.
         s.pluginAreaOpen = true
         s.togglePopUpWindows()
