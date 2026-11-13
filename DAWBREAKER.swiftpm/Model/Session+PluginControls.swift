@@ -90,7 +90,7 @@ extension Session {
         var picks = project.quickControls
         let showing = quickControlSpecs(instance).map(\.id)
         picks.byInstance[instance] = PluginControls.picking(id, at: position, current: showing)
-        changeViewState(\.quickControls, picks)
+        changeQuickControls(picks)
     }
 
     /// The card goes back to the plug-in's own choice.
@@ -98,7 +98,15 @@ extension Session {
         guard project.quickControls.byInstance[instance] != nil else { return }
         var picks = project.quickControls
         picks.byInstance[instance] = nil
+        changeQuickControls(picks)
+    }
+
+    /// Saves the cards' picks with the song and redraws once. `project` is not published, so
+    /// without the `structureVersion` bump a card kept showing its old control until something
+    /// else in the app redrew.
+    private func changeQuickControls(_ picks: QuickControlPicks) {
         changeViewState(\.quickControls, picks)
+        structureVersion += 1
     }
 
     // MARK: The generic window

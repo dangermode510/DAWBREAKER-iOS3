@@ -60,6 +60,8 @@ rule UI/MixerPluginSlots.swift '"Show Details"' "MIDI FX slot menus must have Sh
 rule UI/MixerPluginSlots.swift 'ShowPresetsMenu(instanceID' "slot menus must have Show Presets"
 rule UI/QuickTrackView.swift 'ShowPresetsMenu(instanceID' "card menus must have Show Presets"
 rule Stock/StockHostControl.swift 'extension MS26Instance: StockHostControl' "MS26 must be reachable by the host's controls"
+if ! grep -A2 'private func changeQuickControls' "$app/Model/Session+PluginControls.swift" | grep -q 'structureVersion += 1'; then
+  echo "  FAIL a Quick Controls pick must redraw the card at once (project is not published)"; fail=1; fi
 if grep -q 'coming with Milestone 3' "$app/UI/PluginWindowView.swift"; then echo "  FAIL the generic controls placeholder is still there"; fail=1; fi
 [ $fail -eq 0 ] && echo "plugincontrols sources: ok"
 exit $fail
