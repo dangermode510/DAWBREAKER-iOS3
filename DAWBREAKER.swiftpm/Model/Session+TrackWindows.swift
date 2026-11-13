@@ -27,15 +27,10 @@ extension Session {
 
     /// A window opened, closed, moved or put away: the song keeps it (no undo step), autosaved.
     func trackWindowsChanged() {
-        let sequencersBefore = project.windows.sequencers
         changeViewState(\.windows, trackWindows)
         watchExternalPluginWindows()
-        // An open Step Sequencer window plays its lanes' pattern in place of their clips
-        // (`Project.playedRegions`): opening or closing one changes what the engine plays.
-        if project.windows.sequencers != sequencersBefore {
-            loadNeededDeferredPlugins()
-            engine.apply(project)
-        }
+        // A Step Sequencer window is only a view: its lanes play the same open or closed
+        // (`Project.playedRegions`), so a window never changes what the engine plays.
     }
 
     /// A project opened, recovered or started: its own windows, each where it was left. Nothing

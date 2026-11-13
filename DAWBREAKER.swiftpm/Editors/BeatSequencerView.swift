@@ -11,11 +11,11 @@ import UniformTypeIdentifiers
 //
 //   toolbar   KIT ◀ ▶ · PATTERN ◀ ▶ · STEPS 16 / 32 / 64 · SWING key + knob · HUMANIZE key + knob ·
 //             QUANTIZE · VEL (new steps) · FILES (sounds from the Files app) · PIANO ROLL (every lane
-//             that is on hands its steps over as a MIDI clip and turns off: at the cycle's start, then
-//             each next press right after the last) · CLEAR
+//             that is on hands its steps over as a MIDI clip on its own track and turns off: at the
+//             cycle's first bar, or after that lane's own clips there) · CLEAR
 //   ruler     bar.beat numbers; a line to where the song is in the looping pattern (the only part
-//             that follows the song position). While the window is open the lanes that are on play
-//             the pattern (through the cycle, or from bar 1) and the clips they made are held quiet;
+//             that follows the song position). Lanes that are on play the pattern (through the
+//             cycle, or from bar 1) with the clips they made held quiet, window open or closed;
 //             lanes that are off play their clips. 2 bars show; stretch the window and all 4 bars show,
 //             the keys filling the width (BeatViewport). While 2 bars show, two fingers sideways
 //             (or a trackpad / mouse scroll) move to bars 3–4. Steps past the length show dimmed

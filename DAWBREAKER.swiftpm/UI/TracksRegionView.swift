@@ -67,7 +67,7 @@ struct RegionView: View {
         let s = ClipSlice.visible(left: Double(left), width: Double(w), laneWidth: Double(laneWidth))
         return (CGFloat(s.lo), CGFloat(s.hi))
     }
-    /// A clip a sequencer lane made, quiet while that lane is back on in its open window.
+    /// A clip a sequencer lane made, quiet while that lane is back on.
     private var heldQuiet: Bool { track.seqLane != nil && session.project.clipHeldQuiet(region.id, on: track) }
     private var isSelected: Bool { session.selectedRegionID == region.id || session.selectedRegionIDs.contains(region.id) }
     /// Region menu › Color: the region's own color, else the track's.

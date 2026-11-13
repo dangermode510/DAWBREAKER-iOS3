@@ -9,11 +9,11 @@ import Foundation
 //
 // The NOTES ARE THE STEPS, kept in the lane itself (`BeatLane.pattern`), not in a clip: the grid
 // reads them (`cells`) and every grid edit writes them (`withStep`, `withRepeats`, fills, humanize …).
-// The sequencer makes no MIDI clips on its own. While its window is open the lanes play the
-// pattern on a loop (`auditionRegion`: through the cycle when Cycle is on, else from bar 1 to the
-// song's end) instead of their clips. PIANO ROLL turns the pattern into clips (`clip`), one per
-// lane with steps, placed by `placeBeat`: the cycle's start, then each next press right after the
-// last clips, until the cycle moves (then the new cycle's start, and on from there).
+// The sequencer makes no MIDI clips on its own. A lane that is on plays its pattern on a loop
+// (`auditionRegion`: through the cycle when Cycle is on, else from bar 1 to the song's end),
+// window open, hidden or closed (`lanePlays`). PIANO ROLL turns the pattern into clips (`clip`),
+// one per lane with steps, each on its own lane at the cycle's first bar, or after that lane's
+// own clips already there (`lanePlaceBeat`); other lanes' clips never move it.
 //
 //   step i          a note starting from a quarter step early to three quarters late of i × 1/16
 //   note repeats    shorter notes starting inside the same step (pull DOWN on a lit step: 2 … 8)
@@ -109,8 +109,8 @@ struct BeatSequencer: Codable, Equatable {
     /// Songs from before 2026-11-11 kept a lane's steps in a region starting here: such a lane
     /// shows that region's notes until its pattern is first edited (`Session.lanePattern`).
     var patternStartBeat = 0.0
-    /// Where the next PIANO ROLL clips go (right after the last ones), and the cycle they were
-    /// placed in (a different cycle sends the next ones to its start). nil = none placed yet.
+    /// Where earlier builds put the next PIANO ROLL clips. No longer used for placing (each lane
+    /// places on its own, `BeatGrid.lanePlaceBeat`); kept so songs open and save unchanged.
     var nextPlaceBeat: Double? = nil
     var placedCycle: [Double]? = nil
     /// SWING: every off 16th plays late by this fraction of a step (0 … 0.5) while on.
@@ -190,7 +190,7 @@ struct BeatSequencer: Codable, Equatable {
 ///              nil = a lane from before 2026-11-13 (`Project.migrateLanePatterns` decides).
 ///   clipIDs    the clips PIANO ROLL / NEW made from this lane, oldest first. The sequencer never
 ///              edits them, except UPDATE (which rewrites the newest from the steps). While the
-///              lane is on and the window is open they are held quiet (`BeatGrid.lanePlays`).
+///              lane is on they are held quiet (`BeatGrid.lanePlays`), window open or not.
 struct BeatLane: Codable, Equatable {
     var pad: DrumPad? = nil
     var sound: String? = nil
@@ -617,12 +617,11 @@ enum BeatGrid {
         return r
     }
 
-    /// What a lane's track plays. Window closed: its clips, as they are. Window open: its clips,
-    /// and while the lane is ON its live pattern (`audition`) too, with the clips the lane made
-    /// held quiet (copies marked muted; the saved clips never change), so a hit never sounds twice.
-    /// A lane that is off plays its clips and no pattern. Other clips on the track always play.
-    static func lanePlays(regions: [Region], lane: BeatLane?, windowOpen: Bool, audition: () -> Region) -> [Region] {
-        guard windowOpen else { return regions }
+    /// What a lane's track plays, whether its window is open, hidden or closed (the window is only
+    /// a view). A lane that is ON plays its steps (`audition`) with the clips it made held quiet
+    /// (copies marked muted; the saved clips never change), so a hit never sounds twice. A lane
+    /// that is OFF plays its clips and no steps. Other clips on the track always play.
+    static func lanePlays(regions: [Region], lane: BeatLane?, audition: () -> Region) -> [Region] {
         guard let lane, lane.isOn else { return regions }
         let quiet = Set(lane.clipIDs ?? [])
         let clips = regions.map { r -> Region in
@@ -635,8 +634,8 @@ enum BeatGrid {
     }
 
     /// Whether a clip is held quiet right now (the arrangement draws it dimmed).
-    static func heldQuiet(_ regionID: UUID, lane: BeatLane?, windowOpen: Bool) -> Bool {
-        guard windowOpen, let lane, lane.isOn else { return false }
+    static func heldQuiet(_ regionID: UUID, lane: BeatLane?) -> Bool {
+        guard let lane, lane.isOn else { return false }
         return lane.clipIDs?.contains(regionID) ?? false
     }
 
@@ -671,14 +670,16 @@ enum BeatGrid {
         return r
     }
 
-    /// Where PIANO ROLL's clips land: the cycle's start the first time and whenever the cycle has
-    /// moved since the last clips; otherwise right after the last clips.
-    static func placeBeat(cycleStart: Double, cycleEnd: Double, placedCycle: [Double]?, next: Double?) -> Double {
-        if let next, let c = placedCycle, c.count == 2, abs(c[0] - cycleStart) < eps, abs(c[1] - cycleEnd) < eps { return next }
-        return max(0, cycleStart)
+    /// Where one lane's PIANO ROLL clip lands: the cycle's first bar, or, when that lane already has
+    /// a clip there, the first free bar after its own clips (`freePlaceBeat`). Only the lane's own
+    /// MIDI clips count: each lane is its own track and clip lane.
+    static func lanePlaceBeat(cycleStart: Double, length: Double, beatsPerBar: Double, laneClips: [Region]) -> Double {
+        let taken = laneClips.filter { $0.kind == .midi }.map { (start: $0.startBeats, end: $0.endBeats) }
+        return freePlaceBeat(max(0, cycleStart), length: length, beatsPerBar: beatsPerBar, taken: taken)
     }
 
-    /// PIANO ROLL never lays a clip over one already on a lane: both would play and every hit would
+    /// PIANO ROLL never lays a clip over one already on THAT lane (each lane is its own track and
+    /// places on its own: other lanes' clips never move it): both would play and every hit would
     /// sound twice. From `beat`, the clips (`length` beats) move on to the first bar line past the
     /// clips in the way (`taken`: their start and end beats), so they land in the first free place.
     static func freePlaceBeat(_ beat: Double, length: Double, beatsPerBar: Double, taken: [(start: Double, end: Double)]) -> Double {

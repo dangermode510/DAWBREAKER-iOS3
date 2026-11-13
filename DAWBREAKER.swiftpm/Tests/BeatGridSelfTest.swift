@@ -125,12 +125,17 @@ enum BeatGridSelfTest {
         let clip = BeatGrid.clip(name: "KICK", notes: [note(0), note(12)], settings: settings, at: 24)
         check(clip.startBeats == 24 && clip.lengthBeats == 8 && !clip.looped && clip.notes.count == 2 && clip.swing == settings.swing,
               "R SEQ PLACE: PIANO ROLL makes a clip one pattern long with the pattern's notes and swing")
-        let first = BeatGrid.placeBeat(cycleStart: 16, cycleEnd: 32, placedCycle: nil, next: nil)
-        let second = BeatGrid.placeBeat(cycleStart: 16, cycleEnd: 32, placedCycle: [16, 32], next: 24)
-        let newCycle = BeatGrid.placeBeat(cycleStart: 64, cycleEnd: 80, placedCycle: [16, 32], next: 32)
-        let afterMove = BeatGrid.placeBeat(cycleStart: 64, cycleEnd: 80, placedCycle: [64, 80], next: 72)
-        check(first == 16 && second == 24 && newCycle == 64 && afterMove == 72,
-              "R SEQ PLACE: clips land at the cycle's start, then right after the last ones, and at a moved cycle's start, then on from there")
+        func placed(_ start: Double, _ clips: [(Double, Double)]) -> Double {
+            BeatGrid.lanePlaceBeat(cycleStart: start, length: 8, beatsPerBar: 4,
+                                   laneClips: clips.map { Region(kind: .midi, name: "C", startBeats: $0.0, lengthBeats: $0.1) })
+        }
+        check(placed(16, []) == 16 && placed(16, [(16, 8)]) == 24 && placed(16, [(16, 8), (24, 8)]) == 32 && placed(64, [(16, 8), (24, 8)]) == 64,
+              "R SEQ PLACE: a lane's clip lands at the cycle's first bar, or after that lane's own clips there")
+        check(placed(16, [(0, 8), (40, 8)]) == 16,
+              "R SEQ PLACE: a lane's clips elsewhere in the song never move its new clip off the cycle's first bar")
+        let audioThere = Region(kind: .audio, name: "A", startBeats: 16, lengthBeats: 8)
+        check(BeatGrid.lanePlaceBeat(cycleStart: 16, length: 8, beatsPerBar: 4, laneClips: [audioThere]) == 16,
+              "R SEQ PLACE: only the lane's MIDI clips count")
         check(BeatGrid.freePlaceBeat(16, length: 8, beatsPerBar: 4, taken: []) == 16
               && BeatGrid.freePlaceBeat(16, length: 8, beatsPerBar: 4, taken: [(16, 24), (24, 32)]) == 32
               && BeatGrid.freePlaceBeat(0, length: 8, beatsPerBar: 4, taken: [(0, 13), (40, 48)]) == 16
@@ -213,24 +218,21 @@ enum BeatGridSelfTest {
         var lane = BeatLane(pad: .kick, sound: "K", pattern: [note(0, 0.25, 48, 100), note(8, 0.25, 48, 90)], soundOff: true, clipIDs: [clip.id])
         let audition = Region(kind: .midi, name: "LOOP", startBeats: 0, lengthBeats: 64, looped: true, loopLengthBeats: 4)
         let regions = [clip, other]
-        check(BeatGrid.lanePlays(regions: regions, lane: lane, windowOpen: false) { audition } == regions,
-              "R SEQ HANDOFF: with the window closed a lane plays its clips as they are")
-        check(BeatGrid.lanePlays(regions: regions, lane: lane, windowOpen: true) { audition } == regions,
+        check(BeatGrid.lanePlays(regions: regions, lane: lane) { audition } == regions,
               "R SEQ HANDOFF: a lane that is off plays its clips and not its steps")
-        check(lane.keys(regions: regions) == .roll && !BeatGrid.heldQuiet(clip.id, lane: lane, windowOpen: true),
+        check(lane.keys(regions: regions) == .roll && !BeatGrid.heldQuiet(clip.id, lane: lane),
               "R SEQ HANDOFF: a lane that is off shows ROLL and its clip is not held quiet")
         lane.soundOff = false
-        let on = BeatGrid.lanePlays(regions: regions, lane: lane, windowOpen: true) { audition }
+        let on = BeatGrid.lanePlays(regions: regions, lane: lane) { audition }
         check(on.count == 3 && on[0].id == clip.id && on[0].muted && !on[1].muted && on[2] == audition,
               "R SEQ HANDOFF: a lane back on holds the clips it made quiet, keeps other clips and plays its steps")
-        check(lane.keys(regions: regions) == .updateOrNew && BeatGrid.heldQuiet(clip.id, lane: lane, windowOpen: true)
-              && !BeatGrid.heldQuiet(other.id, lane: lane, windowOpen: true) && !BeatGrid.heldQuiet(clip.id, lane: lane, windowOpen: false),
-              "R SEQ HANDOFF: a lane back on with a clip out shows UPDATE and NEW; only its own clip is quiet, only while the window is open")
+        check(lane.keys(regions: regions) == .updateOrNew && BeatGrid.heldQuiet(clip.id, lane: lane) && !BeatGrid.heldQuiet(other.id, lane: lane),
+              "R SEQ HANDOFF: a lane back on with a clip out shows UPDATE and NEW; only its own clip is quiet")
         check(lane.keys(regions: [other]) == .roll && lane.newestClip(in: [other]) == nil,
               "R SEQ HANDOFF: once its clips are deleted a lane shows ROLL again")
         let fresh = BeatLane(pad: nil, sound: "S", pattern: [], soundOff: false, clipIDs: [])
-        check(BeatGrid.lanePlays(regions: [], lane: fresh, windowOpen: true) { audition } == [audition],
-              "R SEQ HANDOFF: a new lane plays its steps while the window is open")
+        check(BeatGrid.lanePlays(regions: [], lane: fresh) { audition } == [audition],
+              "R SEQ HANDOFF: a lane that is on plays its steps, window open or closed")
 
         // UPDATE: same clip, same place; the steps and swing now; never into the next clip.
         var long = BeatSequencer(steps: 64)
