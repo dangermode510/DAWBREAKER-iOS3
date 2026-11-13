@@ -155,6 +155,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Every Mix / Dry-Wet knob heard from 1 %, no doubled dry on reverbs and delays. TestFlight, e8787b3
 - Two-finger scrolls stay in the mixer, one axis at a time, no strip rebuilt mid-scroll. TestFlight, 2692c2a, 9c72e0f, 24b7482
 - Mixer rebuilt so each strip redraws only on its own change. TestFlight, c8b24ee; Next build, 2c85881
+- Mixer froze during two-finger trackpad scrolls (knobs and faders grabbed the scroll): fixed. Next build, 22af885
 - Mixer scrolling lag with many strips. Open, waiting on a new Smoothness reading
 
 ## Windows and gestures
@@ -277,6 +278,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Stress Test: 1,000 tracks with frozen tracks. TestFlight, 2c826ad
 - DSP meter reads true; DSP by Track; the multi-core engine engages only when needed. TestFlight, bc77be9
 - Smoothness counter reads the real refresh rate and names the slowest window. Next build, f2854c8
+- Freeze watchdog: Last Freeze in Smoothness, frames over 50 ms counted, R MIXER STALL self-test. Next build, 22af885
 - About 90 regression checks in tools/ run before every push, including the names check and the weak-knob check. On main
 
 ## Export and build
