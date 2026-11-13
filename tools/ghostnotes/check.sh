@@ -81,5 +81,13 @@ print("ghostnotes: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)
 SWIFT
+# Source rules: a pick redraws the roll and the Ghost menu at once (project is not published).
+src_fail=0
+grep -A6 'private func changeGhosts' "$app/Model/Session+GhostNotes.swift" | grep -q 'gesture.touched()' \
+  || { echo "  FAIL R GHOST TRACKS: a pick must touch session.gesture so the menu and roll redraw at once"; src_fail=1; }
+grep -q 'Watching(session.gesture)' "$app/Editors/GhostTracksMenu.swift" \
+  || { echo "  FAIL R GHOST TRACKS: the Ghost menu must watch session.gesture so its boxes redraw on a tick"; src_fail=1; }
+[ $src_fail = 0 ] && echo "ghostnotes source rules: pick redraws menu + roll at once: pass"
 "$swiftc" -O "$work/model.swift" "$work/main.swift" -o "$work/ghostnotes" 2>&1 | grep -v warning || true
 "$work/ghostnotes"
+exit $src_fail

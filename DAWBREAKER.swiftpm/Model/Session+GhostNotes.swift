@@ -5,6 +5,11 @@ import Foundation
 //
 // A view choice saved with the song: it is not an undo step and never touches the engine, it
 // only redraws the roll and schedules an autosave. Showing a track turns ghost notes on.
+//
+// `project` is not published, so a pick has to say it changed: `gesture.touched()` redraws the
+// piano roll and the Ghost menu (both watch `session.gesture`) at once, and nothing else. Before
+// this the menu's boxes and the roll's ghosts only caught up when something else in the app
+// redrew, so a tick looked lost or late.
 
 extension Session {
     func setGhostTrack(_ trackID: UUID, shown: Bool) {
@@ -24,6 +29,7 @@ extension Session {
         var p = project
         change(&p)
         changeViewState(\.ghostHiddenTrackIDs, p.ghostHiddenTrackIDs)
+        gesture.touched()
     }
 
     /// A view choice saved with the song (the ghost notes pick, the open windows): changed

@@ -18,7 +18,10 @@ struct GhostTracksMenu: View {
     /// The Tracks drop-down: open when the menu opens, its header folds it away.
     @State private var tracksOpen = true
 
-    var body: some View {
+    /// Redrawn on every pick (`Session.changeGhosts` touches `gesture`): `project` is not published.
+    var body: some View { Watching(session.gesture) { menu } }
+
+    @ViewBuilder private var menu: some View {
         let tracks = GhostNotes.tracks(in: session.project)
         Group {
             Toggle("Ghost Notes", isOn: $session.ghostNotesOn)
