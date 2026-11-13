@@ -48,6 +48,34 @@ enum BreaKingSelfTest {
         three.hostSet(BreaKingStock.parameterID(.shine), 0.4)
         check(abs(three.controller.value(.shine) - 0.4) < 0.001 && three.hostValue(BreaKingStock.parameterID(.shine)).map { abs($0 - 0.4) < 0.001 } == true,
               "R BREAKING BUILT IN: Learn MIDI moves a BreaKing knob")
+
+        // R BREAKING FX AT ZERO (2026-11-13): CLIP DRIVE and the bottom row start at 0 and go back to 0 on
+        // every kit, mode, ONE-SHOT / LOOP and factory preset pick; a saved song keeps what was set.
+        let four = BreaKingInstance()
+        let zero: (BreaKingInstance) -> Bool = { i in KParam.startAtZero.allSatisfy { i.controller.value($0) == 0 } }
+        let turnUp: (BreaKingInstance) -> Void = { i in for p in KParam.startAtZero { i.controller.set(p, 0.7, show: false) } }
+        check(zero(four), "R BREAKING FX AT ZERO: a new BreaKing starts CLIP DRIVE and the bottom row at 0")
+        turnUp(four); four.controller.set(.pitch, 0.6, show: false)
+        four.controller.selectMode(four.controller.mode == .vintage ? .texture : .vintage)
+        check(zero(four) && abs(four.controller.value(.pitch) - 0.6) < 0.001, "R BREAKING FX AT ZERO: a mode change puts them at 0 (PITCH kept)")
+        turnUp(four)
+        four.controller.selectPlayMode(four.controller.playMode == .loop ? .oneShot : .loop)
+        check(zero(four), "R BREAKING FX AT ZERO: ONE-SHOT / LOOP puts them at 0")
+        turnUp(four)
+        let kits = KitLibrary.factory
+        if let kit = kits.first(where: { $0.id != four.controller.state.kitID }) { four.controller.selectKit(kit) }
+        check(!kits.isEmpty && zero(four), "R BREAKING FX AT ZERO: a kit change puts them at 0")
+        turnUp(four)
+        if let preset = PatternBank.all.first { four.controller.loadPatternPreset(preset) }
+        check(!PatternBank.all.isEmpty && zero(four), "R BREAKING FX AT ZERO: a factory pattern preset puts them at 0")
+        turnUp(four)
+        if let saved = four.stateData() {
+            let five = BreaKingInstance()
+            five.restore(saved)
+            check(KParam.startAtZero.allSatisfy { abs(five.controller.value($0) - 0.7) < 0.001 },
+                  "R BREAKING FX AT ZERO: a saved song brings back the knobs as they were set")
+        } else { check(false, "R BREAKING FX AT ZERO: the state must save") }
+
         check(StockSampleLibrary.bundled.failure == nil && !StockSampleLibrary.bundled.allSounds.isEmpty,
               "R BREAKING BUILT IN: BreaKing's stock sounds are all found in the app (shared ones in the drum kits' folder)")
     }

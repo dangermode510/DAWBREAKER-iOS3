@@ -111,8 +111,9 @@ final class BusProcessor {
     private var hissLP = [OnePole(), OnePole()]
     private var hissHP = [OnePole(), OnePole()]
     private var crackle: Float = 0
-    // Clean-up
+    // Clean-up: the DC filter fades out (20 ms) while every knob of the section sits at 0, so 0 is a true bypass
     private var dcBlock = [OnePole(), OnePole()]
+    private var cleanUp = Smoothed(0)
 
     // Last settings (coefficients are only recomputed when something moves)
     private var lastBoost: Float = -1, lastEQ: Float = -1, lastShine: Float = -1, lastResample: Float = -1, lastMode = -1
@@ -171,6 +172,7 @@ final class BusProcessor {
         warp.window = min(Float(warpSize - 8), sr * 0.05)     // 50 ms grains
         warp.mix.configure(ms: 40, sr: sr)
         stutterMix.configure(ms: 3, sr: sr)
+        cleanUp.configure(ms: 20, sr: sr)
         warp.filter0.set(1_200, q: 0.8, sr: sr); warp.filter1.set(1_200, q: 0.8, sr: sr)
         lastBoost = -1; lastEQ = -1; lastShine = -1; lastResample = -1; lastMode = -1
         // an 8 ms time constant: 95% of a turn is heard within ~25 ms, with no steps on the way
@@ -194,7 +196,7 @@ final class BusProcessor {
         stutterL.update(repeating: 0, count: stutterSize)
         stutterR.update(repeating: 0, count: stutterSize)
         warp.filter0.reset(); warp.filter1.reset()
-        warp.mix.jump(0); stutterMix.jump(0)
+        warp.mix.jump(0); stutterMix.jump(0); cleanUp.jump(0)
         stutterOn = false; stutterStep = Int.min; warp.head = 0; warp.ratio = 1; warp.sceneSteps = 0
         fast.value = 0; slow.value = 0; noiseEnv.value = 0
     }
@@ -344,6 +346,12 @@ final class BusProcessor {
         let glitch = texture ? s.glitch.clamped(0, 1) : 0
         if warpAmount <= 0.001 { warp.mix.set(0); warp.sceneSteps = 0 }
         if glitch <= 0.001 { stutterOn = false }
+        // Nothing in the section is turned up: the sound passes untouched (2026-11-13). Every stage
+        // above is already skipped or at unity there; only the DC filter needs fading out.
+        let flat = s.boost <= 0 && punchAmount <= 0.001 && s.analogEQ <= 0.001 && gritMix <= 0.001 && tape <= 0
+            && shineAmount <= 0.001 && noiseLevel <= 0.000_01
+            && (!texture || max(s.resample, s.instability, s.delay, s.reverb, warpAmount, glitch) <= 0.001)
+        cleanUp.set(flat ? 0 : 1)
         let beatsPerSample = max(s.tempo, 40) / 60 / Double(sr)
         let warpQ = 0.8 + warpAmount * 3
         let stutterChance = glitch * glitch * 0.4
@@ -352,6 +360,9 @@ final class BusProcessor {
         // The filters run from locals for the whole chunk and are stored back after it: the same
         // samples, without Swift's per-access checks on this class's arrays (about half the bus's cost).
         var boostShelf0 = boostShelf[0], boostShelf1 = boostShelf[1]
+        // BOOST (and Vintage's DRIVE, which takes its place) at 0: the shelf is left out, starting clean when it comes up
+        let shelfOn = s.boost > 0
+        if !shelfOn { boostShelf0.reset(); boostShelf1.reset() }
         var headBump0 = headBump[0], headBump1 = headBump[1]
         var tapeLP0 = tapeLP[0], tapeLP1 = tapeLP[1]
         var eqLow0 = eqLow[0], eqLow1 = eqLow[1]
@@ -363,6 +374,7 @@ final class BusProcessor {
         var hissLP0 = hissLP[0], hissLP1 = hissLP[1]
         var hissHP0 = hissHP[0], hissHP1 = hissHP[1]
         var dcBlock0 = dcBlock[0], dcBlock1 = dcBlock[1]
+        var cleanUpL = cleanUp
         var fastL = fast
         var slowL = slow
         var noiseEnvL = noiseEnv
@@ -397,7 +409,7 @@ final class BusProcessor {
         var warpW = warp
         for i in 0..<count {
             var l = left[i] * boostGain, r = right[i] * boostGain
-            l = boostShelf0.process(l); r = boostShelf1.process(r)
+            if shelfOn { l = boostShelf0.process(l); r = boostShelf1.process(r) }
 
             if vintage && colour {
                 // run always in Vintage so DRIVE fades the bump in and out without a step
@@ -549,8 +561,10 @@ final class BusProcessor {
                 r += nr * noiseLevel * gate
             }
 
-            left[i] = dcBlock0.highPass(l)
-            right[i] = dcBlock1.highPass(r)
+            let hl = dcBlock0.highPass(l), hr = dcBlock1.highPass(r)
+            let clean = cleanUpL.next()
+            left[i] = l + (hl - l) * clean
+            right[i] = r + (hr - r) * clean
         }
         boostShelf[0] = boostShelf0; boostShelf[1] = boostShelf1
         headBump[0] = headBump0; headBump[1] = headBump1
@@ -564,6 +578,7 @@ final class BusProcessor {
         hissLP[0] = hissLP0; hissLP[1] = hissLP1
         hissHP[0] = hissHP0; hissHP[1] = hissHP1
         dcBlock[0] = dcBlock0; dcBlock[1] = dcBlock1
+        cleanUp = cleanUpL
         fast = fastL
         slow = slowL
         noiseEnv = noiseEnvL
@@ -608,7 +623,8 @@ final class BusProcessor {
 
     private func updateCoefficients(_ s: Settings) {
         let modeKey = s.mode.rawValue + (s.insert ? 8 : 0)
-        if abs(s.boost - lastBoost) > 0.001 || modeKey != lastMode {
+        // landing on 0 always re-sets the shelf, so a knob glided back down ends exactly flat
+        if abs(s.boost - lastBoost) > 0.001 || (s.boost == 0 && lastBoost != 0) || modeKey != lastMode {
             let db = s.boost * 6 + (s.mode == .vintage && !s.insert ? s.drive.clamped(0, 1) * 1.5 : 0)
             for c in 0..<2 { boostShelf[c].lowShelf(80, db: db, sr: sr) }
             lastBoost = s.boost

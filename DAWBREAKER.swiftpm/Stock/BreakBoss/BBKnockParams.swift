@@ -170,6 +170,19 @@ enum KParam: Int, CaseIterable {
         }
     }
 
+    /// CLIP DRIVE and every knob Face 1's bottom row turns in any mode (Modern's BOOST, PUNCH, ANALOG EQ,
+    /// GRIT, SHINE, TIGHTEN, NOISE; Vintage's DRIVE; Texture's RESAMPLE, INSTABILITY, DELAY, REVERB).
+    /// At 0 each one is a true bypass. They start there on a new instance and go back there whenever a
+    /// kit, a mode, ONE-SHOT / LOOP or a factory pattern preset is picked (2026-11-13); a saved song or
+    /// a user preset brings back what was set.
+    static let startAtZero: [KParam] = {
+        var list: [KParam] = [.clipDrive]
+        for mode in SoundMode.allCases {
+            for place in TrackFX.face1Places where !list.contains(TrackFX.face1(place, mode)) { list.append(TrackFX.face1(place, mode)) }
+        }
+        return list
+    }()
+
     /// What the value means, for the readout on the screen and the host.
     func text(_ value: Float) -> String {
         switch self {
@@ -186,7 +199,7 @@ enum KParam: Int, CaseIterable {
             if value > 0.995 { return "OPEN" }
             return String(format: "%.0f Hz", KnockMath.filterCutoff(value))
         case .clipDrive:
-            return String(format: "+%.1f dB", KnockMath.clipDriveDB(value))
+            return value < 0.0005 ? "0 dB" : String(format: "+%.1f dB", KnockMath.clipDriveDB(value))
         case .output:
             let db = KnockMath.outputDB(value)
             return String(format: "%+.1f dB", db)

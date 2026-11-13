@@ -138,9 +138,10 @@ extension KnockSelfTest {
         let expectedPads = Array(repeating: PadSettings(), count: Pad.count)
         check(changedKit.kitID == otherKit.id && changedKit.kitName == otherKit.name &&
               changedKit.userKit == nil, "switching kits replaces the drum sounds")
-        check(changedKit.values == source.values && changedKit.mode == source.mode &&
-              changedKit.playMode == source.playMode && changedKit.presetName == source.presetName,
-              "switching kits preserves active mode, FX knobs, clipper, transport and preset identity")
+        // 2026-11-13: a kit never carries CLIP DRIVE or the bottom row; they come back to 0, the rest stays
+        check(changedKit.values == source.fxAtZero().values && KParam.startAtZero.allSatisfy { changedKit.values[$0.id] == 0 }
+              && changedKit.mode == source.mode && changedKit.playMode == source.playMode && changedKit.presetName == source.presetName,
+              "switching kits preserves active mode, the top knobs, clipper, transport and preset identity; CLIP DRIVE and the bottom row go to 0")
         check(changedKit.pads == expectedPads, "switching kits brings every pad in as the kit's own sound: original pitch, level, centered, sampler untouched")
         check(changedKit.editedLoops == source.editedLoops && changedKit.grooveSeed == 777 && changedKit.bpm == 101 &&
               changedKit.patternStyle == KitLibrary.kit(id: source.kitID).style,
@@ -153,7 +154,8 @@ extension KnockSelfTest {
             check(state.kitID == source.kitID && state.mode == source.mode && state.pads == source.pads,
                   "\(preset.name): keeps the current kit, mode and pad sounds")
             for p in KParam.allCases where (p.isKnob || p == .clipper) && p != .bounce {
-                check(state.values[p.id] == source.values[p.id], "\(preset.name): keeps \(p.name)")
+                let expected = KParam.startAtZero.contains(p) ? 0 : source.values[p.id]
+                check(state.values[p.id] == expected, "\(preset.name): \(KParam.startAtZero.contains(p) ? "puts \(p.name) at 0" : "keeps \(p.name)")")
             }
             check(state.basePattern == preset.pattern && state.editedLoops.allSatisfy { $0 == nil } && state.presetName == preset.name &&
                   abs((state.values[KParam.bounce.id] ?? 0) - preset.bounce) < 0.0001, "\(preset.name): loads its pattern and swing")

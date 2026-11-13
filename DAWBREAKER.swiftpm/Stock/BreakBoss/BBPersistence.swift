@@ -159,6 +159,13 @@ struct KnockState: Codable, Equatable {
         s.workspaceChannels = nil               // to the rack as well as the pads: one channel per kit sound
         // KITS change the drum sounds only: the pattern, its edits and the tempo stay put.
         if s.patternStyle == nil { s.patternStyle = KitLibrary.kit(id: kitID).style }
+        return s.fxAtZero()                     // a kit never brings FX with it: CLIP DRIVE and the bottom row at 0
+    }
+
+    /// CLIP DRIVE and the bottom row back at 0 (KParam.startAtZero).
+    func fxAtZero() -> KnockState {
+        var s = self
+        for p in KParam.startAtZero { s.values[p.id] = 0 }
         return s
     }
 

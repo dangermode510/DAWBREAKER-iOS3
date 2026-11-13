@@ -180,8 +180,8 @@ final class KnockController: ObservableObject {
         if state.values[p.id] == v { return }
         state.values[p.id] = v
         engine.setParam(p, v)
-        if p == .soundMode { state.mode = mode }
-        if p == .playMode { state.playMode = playMode; engine.send(KEvent(kind: .allOff)) }
+        if p == .soundMode { state.mode = mode; fxToZero() }
+        if p == .playMode { state.playMode = playMode; engine.send(KEvent(kind: .allOff)); fxToZero() }
         if !fromHost { onParameterChanged?(p, v) }
         if show && p.isKnob { readout = Readout(title: p.name.uppercased(), value: p.text(v), time: Date()) }
         scheduleSave()
@@ -204,6 +204,16 @@ final class KnockController: ObservableObject {
     }
 
     func resetKnob(_ p: KParam) { set(p, p.defaultValue) }
+
+    /// CLIP DRIVE and the bottom row back to 0 (bypass), knob and sound together, on every kit,
+    /// mode, ONE-SHOT / LOOP and factory preset pick (KParam.startAtZero). Quietly: no readout and
+    /// no "control touched" report, so Learn MIDI and the Quick Track card keep the knob last turned.
+    private func fxToZero() {
+        for p in KParam.startAtZero {
+            state.values[p.id] = 0
+            engine.setParam(p, 0)
+        }
+    }
 
     /// Tyrone, Oct 31: "output volume should always be max at 10 for every preset". Every preset,
     /// kit, mode change and launch puts OUTPUT back at the top (0 dB), knob and sound together.
@@ -670,6 +680,7 @@ final class KnockController: ObservableObject {
 
     func selectKit(_ def: BBKitDefinition) {
         state = state.selectingKit(def)
+        fxToZero()
         outputToMax()
         engine.setTempo(state.bpm)
         rebuildKit()
@@ -689,6 +700,7 @@ final class KnockController: ObservableObject {
         state.pads = KnockState.normalizedPads(kit.pads)
         state.stockPicks = nil                 // a saved kit plays its own sounds, not the last dice roll's (an 808 in another key)
         state.workspaceChannels = nil          // the rack shows the kit's sounds, the same as the pads
+        fxToZero()
         outputToMax()
         rebuildKit()
         rebuildLoops()
@@ -1281,7 +1293,8 @@ final class KnockController: ObservableObject {
         readout = Readout(title: "PRESET", value: "INIT", time: Date())
     }
 
-    /// PRESETS: load a pattern (and its tempo and swing). Sounds, mode and knobs stay.
+    /// PRESETS: load a pattern (and its tempo and swing). Sounds, mode and the top knobs stay; CLIP
+    /// DRIVE and the bottom row go back to 0 (PatternPreset.applying).
     /// A new pattern opens on its MAIN A, the whole groove: left on a part of the last one (the
     /// INTRO or TOPS a LOOP pad picked) it played only some of its drums, or none.
     func loadPatternPreset(_ preset: PatternPreset) {

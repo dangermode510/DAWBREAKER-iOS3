@@ -154,8 +154,8 @@ struct PatternPreset: Decodable, Equatable {
         }
     }
 
-    /// PRESETS change the pattern only (and its tempo and swing). Kit, mode, knobs and pad
-    /// sounds stay put. Inside a DAW with TEMPO SYNC on, the DAW's tempo stays in charge; the
+    /// PRESETS change the pattern only (and its tempo and swing). Kit, mode, the top knobs and pad
+    /// sounds stay put; CLIP DRIVE and the bottom row go back to 0 (2026-11-13). Inside a DAW with TEMPO SYNC on, the DAW's tempo stays in charge; the
     /// standalone app has no host, so the pattern's tempo always comes with it (Tyrone, Oct 17).
     func applying(to source: KnockState, hosted: Bool = true) -> KnockState {
         var s = source
@@ -166,7 +166,7 @@ struct PatternPreset: Decodable, Equatable {
         if !hosted || (s.values[KParam.tempoSync.id] ?? KParam.tempoSync.defaultValue) < 0.5 { s.bpm = bpm }
         s.values[KParam.bounce.id] = bounce
         s.presetName = name
-        return s.normalized()
+        return s.fxAtZero().normalized()        // CLIP DRIVE and the bottom row back at 0: a factory preset sets none of them
     }
 
     static func seed(_ name: String) -> UInt32 {
