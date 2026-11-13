@@ -320,6 +320,7 @@ final class ProjectStore {
         for i in p.tracks.indices { repair(&p.tracks[i]) }
         for i in p.buses.indices { repair(&p.buses[i]) }
         repair(&p.master)
+        p.migrateLanePatterns()
         p.formatVersion = Project.currentFormatVersion
         return p
     }

@@ -131,6 +131,11 @@ enum BeatGridSelfTest {
         let afterMove = BeatGrid.placeBeat(cycleStart: 64, cycleEnd: 80, placedCycle: [64, 80], next: 72)
         check(first == 16 && second == 24 && newCycle == 64 && afterMove == 72,
               "R SEQ PLACE: clips land at the cycle's start, then right after the last ones, and at a moved cycle's start, then on from there")
+        check(BeatGrid.freePlaceBeat(16, length: 8, beatsPerBar: 4, taken: []) == 16
+              && BeatGrid.freePlaceBeat(16, length: 8, beatsPerBar: 4, taken: [(16, 24), (24, 32)]) == 32
+              && BeatGrid.freePlaceBeat(0, length: 8, beatsPerBar: 4, taken: [(0, 13), (40, 48)]) == 16
+              && BeatGrid.freePlaceBeat(0, length: 8, beatsPerBar: 4, taken: [(8, 16)]) == 0,
+              "R SEQ PLACE: PIANO ROLL clips never land on top of a lane's clips; they move on to the next free bar")
         let oldRegion = Region(kind: .midi, name: "KICK", startBeats: 8, lengthBeats: 16, looped: true, loopLengthBeats: 8)
         check(BeatGrid.patternRegion(in: [oldRegion], at: 8)?.id == oldRegion.id && BeatGrid.patternRegion(in: [oldRegion], at: 30) == nil,
               "R SEQ GRID: an old lane's steps are read from its region at the old pattern start")

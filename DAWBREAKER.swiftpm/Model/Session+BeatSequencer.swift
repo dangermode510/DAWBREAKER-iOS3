@@ -56,7 +56,8 @@ extension Project {
     }
 
     /// A lane's steps as notes (pattern beats): its pattern, or for a lane from before 2026-11-11
-    /// the notes of its old pattern region (until the lane is first edited).
+    /// the notes of its old pattern region (`ProjectStore.migrate` copies them into the pattern
+    /// when the song opens; the region stays a clip, as it always played).
     static func lanePattern(_ t: Track, settings s: BeatSequencer) -> [MidiNote] {
         if let p = t.seqLane?.pattern { return p }
         guard let r = BeatGrid.patternRegion(in: t.regions, at: s.patternStartBeat) else { return [] }
@@ -64,6 +65,17 @@ extension Project {
             var m = n
             m.startBeats -= r.offsetBeats
             return m.startBeats >= -1e-9 ? m : nil
+        }
+    }
+
+    /// Songs from before 2026-11-11: every lane without a pattern gets its old pattern region's
+    /// notes as its pattern, so the steps no longer depend on that region staying where it was.
+    mutating func migrateLanePatterns() {
+        for i in tracks.indices where tracks[i].seqLane?.pattern == nil && isSequencerRow(tracks[i].id) {
+            guard let p = tracks[i].stackParentID, let s = track(p)?.sequencer else { continue }
+            var lane = tracks[i].seqLane ?? BeatLane()
+            lane.pattern = Project.lanePattern(tracks[i], settings: s)
+            tracks[i].seqLane = lane
         }
     }
 
@@ -648,7 +660,8 @@ extension Session {
 
     /// PIANO ROLL (the toolbar, or ROLL on a lane): every lane with steps gets its pattern as a
     /// MIDI clip, all at one place (`BeatGrid.placeBeat`): the cycle's start the first time and
-    /// whenever the cycle markers have moved, else right after the last clips. The window closes
+    /// whenever the cycle markers have moved, else right after the last clips; never on top of a
+    /// clip a lane already has there (`BeatGrid.freePlaceBeat`: both would play). The window closes
     /// (so the clips are heard) and the piano roll opens on the pressed lane's clip (or the first
     /// one placed). One undo step.
     func placeSequencerClips(mainID: UUID, rowID: UUID? = nil) {
@@ -659,7 +672,11 @@ extension Session {
         let hasCycle = tr.loopEndBeats > tr.loopStartBeats + 1e-9
         let cycleStart = hasCycle ? tr.loopStartBeats : BeatGrid.barStart(playheadBeats, beatsPerBar: beatsPerBar)
         let cycleEnd = hasCycle ? tr.loopEndBeats : cycleStart
-        let at = BeatGrid.placeBeat(cycleStart: cycleStart, cycleEnd: cycleEnd, placedCycle: s.placedCycle, next: s.nextPlaceBeat)
+        let wanted = BeatGrid.placeBeat(cycleStart: cycleStart, cycleEnd: cycleEnd, placedCycle: s.placedCycle, next: s.nextPlaceBeat)
+        let taken: [(start: Double, end: Double)] = rows.flatMap { row in
+            row.regions.filter { $0.kind == .midi }.map { r -> (start: Double, end: Double) in (r.startBeats, r.endBeats) }
+        }
+        let at = BeatGrid.freePlaceBeat(wanted, length: s.patternLengthBeats, beatsPerBar: beatsPerBar, taken: taken)
         var clips: [UUID: Region] = [:]
         for row in rows { clips[row.id] = BeatGrid.clip(name: row.name, notes: Project.lanePattern(row, settings: s), settings: s, at: at) }
         let end = at + s.patternLengthBeats

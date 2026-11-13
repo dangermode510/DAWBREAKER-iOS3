@@ -116,8 +116,38 @@ import Foundation
         s.placeSequencerClips(mainID: main.id)
         check(s.project.track(kickID)?.regions.map(\.startBeats).sorted() == [16, 24, 64, 72],
               "R SEQ PLACE: after the cycle moves, clips must land at its start and then follow on from there")
-        s.undo(); s.undo(); s.undo(); s.undo(); s.undo()
+        s.edit("Cycle back") { $0.transport.loopStartBeats = 16; $0.transport.loopEndBeats = 32 }
+        s.openSequencerWindow(main.id)
+        s.placeSequencerClips(mainID: main.id)
+        let kickStarts = s.project.track(kickID)?.regions.map(\.startBeats).sorted() ?? []
+        check(kickStarts == [16, 24, 32, 64, 72] && Set(kickStarts).count == kickStarts.count,
+              "R SEQ PLACE: back at an old cycle, PIANO ROLL must not lay clips over the ones there (every hit would sound twice)")
+        s.undo(); s.undo(); s.undo(); s.undo(); s.undo(); s.undo(); s.undo()
         check(s.project.track(kickID)?.regions.isEmpty == true && notes(kickID).count == 2, "R SEQ PLACE: each PIANO ROLL press must be one undo step")
+
+        // A song from before 2026-11-11: the lane's steps sat in a region at the pattern start.
+        // Opening it copies them into the lane, and PIANO ROLL puts its clip after that region, never on it.
+        var oldSong = s.project
+        oldSong.transport.loopStartBeats = 0; oldSong.transport.loopEndBeats = 8
+        if let k = oldSong.tracks.firstIndex(where: { $0.id == kickID }), let st = oldSong.track(main.id)?.sequencer {
+            var region = BeatGrid.clip(name: "KICK 01", notes: notes(kickID), settings: st, at: st.patternStartBeat)
+            region.looped = true; region.loopLengthBeats = st.patternLengthBeats
+            oldSong.tracks[k].regions = [region]
+            oldSong.tracks[k].seqLane?.pattern = nil
+        }
+        if let opened = try? ProjectStore.migrate(oldSong), let k = opened.track(kickID) {
+            check(k.seqLane?.pattern?.map(\.startBeats).sorted() == [0, 2] && k.regions.count == 1,
+                  "R SEQ PLACE: an old lane's steps must move into its pattern when the song opens, its region kept")
+            let saved = s.project
+            s.edit("Old song") { $0 = opened }
+            s.openSequencerWindow(main.id)
+            s.placeSequencerClips(mainID: main.id)
+            check(s.project.track(kickID)?.regions.map(\.startBeats).sorted() == [0, 8],
+                  "R SEQ PLACE: an old lane's PIANO ROLL clip must land after its old region, never on top of it")
+            s.edit("Back") { $0 = saved }
+        } else {
+            check(false, "R SEQ PLACE: an old song with sequencer lanes must open")
+        }
         s.edit("Cycle back") { $0.transport = keptTransport; $0.transport.loopEnabled = false }
         s.editorOpen = false
         s.openSequencerWindow(main.id)

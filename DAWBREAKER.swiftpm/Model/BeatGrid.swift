@@ -611,6 +611,18 @@ enum BeatGrid {
         return max(0, cycleStart)
     }
 
+    /// PIANO ROLL never lays a clip over one already on a lane: both would play and every hit would
+    /// sound twice. From `beat`, the clips (`length` beats) move on to the first bar line past the
+    /// clips in the way (`taken`: their start and end beats), so they land in the first free place.
+    static func freePlaceBeat(_ beat: Double, length: Double, beatsPerBar: Double, taken: [(start: Double, end: Double)]) -> Double {
+        let bpb = max(beatsPerBar, 1), len = max(length, 1.0 / 64)
+        var at = max(0, beat)
+        while let end = taken.filter({ $0.start < at + len - eps && at < $0.end - eps }).map(\.end).max() {
+            at = max(at + eps, (end / bpb - eps).rounded(.up) * bpb)
+        }
+        return at
+    }
+
     /// Where the song is in the looping pattern, in steps (fractional), or nil (the ruler's line).
     static func position(songBeat: Double, start: Double, end: Double, steps: Int) -> Double? {
         guard songBeat >= start - eps, songBeat < end - eps else { return nil }
