@@ -43,6 +43,41 @@ check(rev.count == 1 && rev[0].perSecond < 0 && rev[0].fraction > 0.9, "reverse:
 e.allNotesOff()
 check(e.heads.read().isEmpty, "all notes off clears the playheads")
 
+// Trigger flash: every note-on is recorded with where it began, its stretch and velocity.
+do {
+    let q = QuickSamplerEngine()
+    q.prepare(sampleRate: 48_000, maximumFrames: 128, clock: HostClockBox())
+    var tp = QSPatch(); tp.mode = .oneShot; tp.start = 0.25; tp.end = 0.75
+    q.publish(QSParams(tp, frames: sine.frames), runtime: QSRuntime(buffer: sine, sliceFrames: []))
+    let qe = q
+    func hit(_ notes: [UInt8], vel: UInt8 = 100) {
+        var ev = notes.map { AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: $0, b2: vel) }
+        ev.append(AUv3Unit.MIDIEventBytes())
+        ev.withUnsafeBufferPointer { qe.render(StereoBlock(left: bl, right: br, frames: 128), midi: $0.baseAddress!, midiCount: ev.count - 1) }
+    }
+    check(q.triggers.recent(within: 1, now: QSPlayheads.now()).isEmpty, "R QS TRIGGER: no flash before a note")
+    hit([48], vel: 127)
+    let f1 = q.triggers.recent(within: 1, now: QSPlayheads.now())
+    check(f1.count == 1 && abs(f1[0].start - 0.25) < 1e-3 && abs(f1[0].lo - 0.25) < 1e-3 && abs(f1[0].hi - 0.75) < 1e-3 && f1[0].velocity == 1,
+          "R QS TRIGGER: a note flashes its start and its trimmed stretch")
+    hit([48], vel: 40)
+    let f2 = q.triggers.recent(within: 1, now: QSPlayheads.now())
+    check(f2.count == 2 && f2[0].stamp >= f2[1].stamp && abs(f2[0].velocity - 40.0 / 127) < 1e-9, "R QS TRIGGER: the same key again flashes again, newest first")
+    for _ in 0..<3 { hit([48, 52, 55, 60]) }
+    check(q.triggers.recent(within: 1, now: QSPlayheads.now()).count == QSTriggers.slots && q.triggers.total == 14,
+          "R QS TRIGGER: every note counts, the newest \(QSTriggers.slots) flash")
+    q.allNotesOff()
+    check(q.triggers.recent(within: 1, now: QSPlayheads.now()).count == QSTriggers.slots, "R QS TRIGGER: a flash outlives a voice that already stopped")
+    check(q.triggers.recent(within: 0.35, now: QSPlayheads.now() + 1).isEmpty, "R QS TRIGGER: flashes are gone after their time")
+    check(QSTriggers.flash(age: 0, seconds: 0.35, velocity: 1) == 1 && QSTriggers.flash(age: 0.35, seconds: 0.35, velocity: 1) == 0
+          && QSTriggers.flash(age: 0, seconds: 0.35, velocity: 0) > 0.3 && QSTriggers.flash(age: 0.1, seconds: 0.35, velocity: 1) < 1,
+          "R QS TRIGGER: the flash starts full, fades out, and soft notes still show")
+    let t0 = Date()
+    for _ in 0..<100_000 { _ = q.triggers.recent(within: 10, now: QSPlayheads.now()) }
+    let tus = Date().timeIntervalSince(t0) / 100_000 * 1e6
+    check(tus < 20, String(format: "reading the flashes costs %.2f µs a frame", tus))
+}
+
 let t0 = Date()
 for _ in 0..<100_000 { _ = e.heads.read() }
 let us = Date().timeIntervalSince(t0) / 100_000 * 1e6

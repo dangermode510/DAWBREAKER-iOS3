@@ -362,7 +362,7 @@ private struct QSWaveform: View {
                 if let sample = sampler.sample {
                     QSWaveDrawing(sample: sample, window: window, gain: waveGain).allowsHitTesting(false)
                     QSMarkersLayer(patch: sampler.patch, dragging: dragging, window: window).allowsHitTesting(false)
-                    QSPlayhead(heads: sampler.playheads, window: window).allowsHitTesting(false)
+                    QSPlayhead(heads: sampler.playheads, triggers: sampler.triggers, window: window).allowsHitTesting(false)
                 } else {
                     VStack(spacing: 6) {
                         Image(systemName: "waveform").font(.system(size: 28, weight: .light)).foregroundStyle(Hardware.Face.textSecondary)
@@ -650,36 +650,74 @@ private struct QSMarkersLayer: View {
 /// while notes play). Each line follows its voice's own speed (pitch, Follow Tempo, reverse),
 /// runs on smoothly between audio blocks, stops at the sample's end and fades with the release.
 /// The newest voice is the brightest and has a small flag at the top.
+///
+/// Every note also flashes: the stretch it plays lights up and a bright mark stands where it
+/// began, both fading out over `flashSeconds`, stronger the harder the note was struck. The
+/// flash comes from the engine's record of each note (`QSTriggers`), so a hit too short for
+/// its playhead to be seen still shows. While resting the layer looks for a new note 30 times
+/// a second, so a flash starts within a frame or two of the sound.
 private struct QSPlayhead: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let heads: QSPlayheads
+    let triggers: QSTriggers
     let window: QSWaveWindow
 
     /// Heads older than this (no block rendered since) are not drawn.
     static let stale = 0.25
+    /// How long a note's flash lasts.
+    static let flashSeconds = 0.35
 
     var body: some View {
-        RestingTimeline(minimumInterval: 1.0 / 60, moving: { heads.count > 0 && QSPlayheads.now() - heads.stamp < QSPlayhead.stale }) { _ in
+        RestingTimeline(minimumInterval: 1.0 / 60, wakeEvery: 1.0 / 30, moving: { moving() }) { _ in
             Canvas { ctx, size in
-                let live = heads.read()
-                guard !live.isEmpty, size.width > 0 else { return }
-                let dt = QSPlayheads.now() - heads.stamp
-                guard dt < QSPlayhead.stale else { return }
-                let limit = heads.blockSeconds * 2
-                for (i, head) in live.enumerated().reversed() {
-                    let f = head.at(dt, limit: limit)
-                    let x = window.x(f, width: size.width)
-                    guard x >= -2, x <= size.width + 2 else { continue }
-                    let alpha = (i == 0 ? 1 : 0.6) * max(0.15, min(head.brightness, 1))
-                    let color = Hardware.amber.opacity(alpha)
-                    ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(color))
-                    if i == 0 {
-                        var flag = Path()
-                        flag.move(to: CGPoint(x: x - 5, y: 0)); flag.addLine(to: CGPoint(x: x + 5, y: 0)); flag.addLine(to: CGPoint(x: x, y: 7))
-                        flag.closeSubpath()
-                        ctx.fill(flag, with: .color(color))
-                    }
-                }
+                guard size.width > 0 else { return }
+                let now = QSPlayheads.now()
+                drawFlashes(&ctx, size: size, now: now)
+                drawHeads(&ctx, size: size, now: now)
+            }
+        }
+    }
+
+    private func moving() -> Bool {
+        let now = QSPlayheads.now()
+        return (heads.count > 0 && now - heads.stamp < QSPlayhead.stale) || now - triggers.latest < QSPlayhead.flashSeconds
+    }
+
+    /// The notes just struck, oldest underneath.
+    private func drawFlashes(_ ctx: inout GraphicsContext, size: CGSize, now: Double) {
+        let hits = triggers.recent(within: QSPlayhead.flashSeconds, now: now)
+        for hit in hits.reversed() {
+            let glow = QSTriggers.flash(age: now - hit.stamp, seconds: QSPlayhead.flashSeconds, velocity: hit.velocity)
+            guard glow > 0.01 else { continue }
+            let x0 = max(window.x(hit.lo, width: size.width), 0)
+            let x1 = min(window.x(hit.hi, width: size.width), size.width)
+            if x1 > x0 {
+                ctx.fill(Path(CGRect(x: x0, y: 0, width: x1 - x0, height: size.height)), with: .color(Hardware.amber.opacity(0.22 * glow)))
+            }
+            let xs = window.x(hit.start, width: size.width)
+            guard xs >= -4, xs <= size.width + 4 else { continue }
+            ctx.fill(Path(CGRect(x: xs - 2, y: 0, width: 4, height: size.height)), with: .color(Hardware.amber.opacity(0.85 * glow)))
+        }
+    }
+
+    private func drawHeads(_ ctx: inout GraphicsContext, size: CGSize, now: Double) {
+        let dt = now - heads.stamp
+        guard dt < QSPlayhead.stale else { return }
+        let live = heads.read()
+        guard !live.isEmpty else { return }
+        let limit = heads.blockSeconds * 2
+        for (i, head) in live.enumerated().reversed() {
+            let f = head.at(dt, limit: limit)
+            let x = window.x(f, width: size.width)
+            guard x >= -2, x <= size.width + 2 else { continue }
+            let alpha = (i == 0 ? 1 : 0.6) * max(0.15, min(head.brightness, 1))
+            let color = Hardware.amber.opacity(alpha)
+            ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(color))
+            if i == 0 {
+                var flag = Path()
+                flag.move(to: CGPoint(x: x - 5, y: 0)); flag.addLine(to: CGPoint(x: x + 5, y: 0)); flag.addLine(to: CGPoint(x: x, y: 7))
+                flag.closeSubpath()
+                ctx.fill(flag, with: .color(color))
             }
         }
     }

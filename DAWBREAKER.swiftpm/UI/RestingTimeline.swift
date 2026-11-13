@@ -10,7 +10,8 @@ import SwiftUI
 // says something is changing, keeps going for `settle` seconds after it stops (meters fall,
 // holds glide down, the last trace flattens), then pauses on that last, resting picture. While
 // it rests it asks `moving` a few times a second (`RestingPace.wakeEvery`) and goes back to
-// full rate the moment there is something to show again.
+// full rate the moment there is something to show again. A layer that has to catch one short
+// event (the Quick Sampler's trigger flash) passes a quicker `wakeEvery`, at most 30 a second.
 //
 // `moving` reads the layer's values for the moment it is asked (the redraw asks after it has
 // read them for the frame, so it sees the same numbers the picture does; while resting it is
@@ -28,6 +29,12 @@ enum RestingPace {
     static func mayRest(now: Double, lastMove: Double, settle: Double = settle) -> Bool {
         now - lastMove >= settle
     }
+
+    /// A layer that must answer a single short event at once (a sampler's trigger flash) may
+    /// look more often, but never more than 30 times a second nor less than `wakeEvery`.
+    static func probe(_ every: Double) -> Double {
+        every.isFinite ? min(max(every, 1.0 / 30), wakeEvery) : wakeEvery
+    }
 }
 
 /// When the layer last saw movement (a reference: the redraw writes it without changing view
@@ -39,15 +46,17 @@ final class RestingClock {
 struct RestingTimeline<Content: View>: View {
     let minimumInterval: Double?
     let settle: Double
+    let wakeEvery: Double
     let moving: () -> Bool
     let content: (Date) -> Content
     @State private var resting = false
     @State private var clock = RestingClock()
 
-    init(minimumInterval: Double? = nil, settle: Double = RestingPace.settle, moving: @escaping () -> Bool,
-         @ViewBuilder content: @escaping (Date) -> Content) {
+    init(minimumInterval: Double? = nil, settle: Double = RestingPace.settle, wakeEvery: Double = RestingPace.wakeEvery,
+         moving: @escaping () -> Bool, @ViewBuilder content: @escaping (Date) -> Content) {
         self.minimumInterval = minimumInterval
         self.settle = settle
+        self.wakeEvery = RestingPace.probe(wakeEvery)
         self.moving = moving
         self.content = content
     }
@@ -61,7 +70,7 @@ struct RestingTimeline<Content: View>: View {
         .overlay {
             if resting {
                 // Resting: a slow look for movement, nothing drawn.
-                TimelineView(.periodic(from: .now, by: RestingPace.wakeEvery)) { tl in
+                TimelineView(.periodic(from: .now, by: wakeEvery)) { tl in
                     Color.clear
                         .allowsHitTesting(false)
                         .onChange(of: tl.date) { d in

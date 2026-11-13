@@ -86,6 +86,13 @@ extension SelfTest {
                   "R QS PLAYHEAD: a line runs on at its voice's speed for at most the limit and never past the sample's end")
             run(400)                                            // past the end of the sample
             check(e.heads.read().isEmpty, "R QS PLAYHEAD: a playhead must stop when its voice reaches the sample's end")
+            let now = QSPlayheads.now()
+            let flashes = e.triggers.recent(within: 10, now: now)
+            check(flashes.count == 2 && abs(flashes[0].velocity - 100.0 / 127) < 1e-9 && flashes[0].hi > flashes[0].lo,
+                  "R QS TRIGGER: every note-on is recorded for the face's flash, even after its voice ended")
+            check(e.triggers.recent(within: 0.35, now: now + 1).isEmpty && QSTriggers.flash(age: 0, seconds: 0.35, velocity: 1) == 1
+                  && QSTriggers.flash(age: 0.35, seconds: 0.35, velocity: 1) == 0,
+                  "R QS TRIGGER: a flash starts full and is gone after its time")
         }
         // Waveform zoom window: anchored zoom, closest zoom, panning stays inside the sample.
         do {
