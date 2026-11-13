@@ -558,6 +558,7 @@ enum SelfTest {
         PluginFoldersSelfTest.run(check)
         ConsoleEKnobTaperSelfTest.run(check)
         SoundNameTagsSelfTest.run(check)
+        AutoAnalysisSelfTest.run(check)
         MS26BuiltInSelfTest.run(check)
         BuiltInAppsSelfTest.run(check)
         RetiredModulesSelfTest.run(check)

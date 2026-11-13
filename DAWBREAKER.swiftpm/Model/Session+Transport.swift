@@ -136,7 +136,15 @@ extension Session {
         return engine.publishedTransport.playing
     }
 
-    private func noteTransport(_ playing: Bool) { transportIntent = (playing, ProcessInfo.processInfo.systemUptime) }
+    private func noteTransport(_ playing: Bool) {
+        transportIntent = (playing, ProcessInfo.processInfo.systemUptime)
+        noteAnalysisTransport()
+    }
+
+    /// Background stem splits wait while the song plays or records (Model/AudioAnalysisCenter.swift).
+    func noteAnalysisTransport() {
+        AudioAnalysisCenter.shared.transport(playing: transportIntent?.playing ?? false, recording: takeInProgress)
+    }
 
     func toggleLoop() {
         learnTouched(.command(.cycle))
@@ -313,9 +321,7 @@ extension Session {
     }
 
     /// "97.3 BPM", or "120 BPM" when there is no decimal (as the top bar shows it).
-    static func tempoText(_ t: Double) -> String {
-        (t.rounded() == t ? String(format: "%.0f", t) : String(format: "%.1f", t)) + " BPM"
-    }
+    static func tempoText(_ t: Double) -> String { FileAnalysis.tempoText(t) }
 
     /// The tempo slider while it moves: the engine follows at once (clicks, MIDI timing), one
     /// undo step when it lets go (`commit`). Audio regions re-place on commit.

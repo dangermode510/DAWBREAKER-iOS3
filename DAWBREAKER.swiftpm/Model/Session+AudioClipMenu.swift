@@ -202,6 +202,7 @@ extension Session {
         writeClipAsPlayed(regionID: regionID, trackID: trackID, into: { ImportedSounds.free(folder.appendingPathComponent($0)) }) { [weak self] url, _ in
             guard let self else { return }
             NotificationCenter.default.post(name: ImportedSounds.changed, object: nil)
+            AudioAnalysisCenter.shared.analyse(url)      // tempo, key, scale for its Library row
             self.browserOpen = true
             self.browserRequestedPage = kind.rawValue
             self.flash("ADDED TO LIBRARY › \(kind.rawValue.uppercased()): \(url.deletingPathExtension().lastPathComponent.uppercased())")

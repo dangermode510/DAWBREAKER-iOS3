@@ -1,0 +1,57 @@
+#!/bin/sh
+# Automatic analysis of incoming audio, on Linux (no Xcode):
+#   1. the files it adds or touches parse (swiftc -parse);
+#   2. the rules (Model/AutoAnalysis.swift) and scale detection (Engine/ScaleDetect.swift) run
+#      their self-test lines (Tests/AutoAnalysisSelfTest.swift);
+#   3. source rules: every way audio comes in is analysed (Files and Library drops through
+#      processNewAudio, Library imports, songs as they open); the analysis never runs on the
+#      main thread or the audio thread; Stem Separation goes through the cache; the region menu's
+#      detectors read the automatic result first; the readouts watch only the analysis center.
+# Usage: tools/autoanalysis/check.sh [path/to/swiftc]
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+app="$here/../../DAWBREAKER.swiftpm"
+swiftc=${1:-${SWIFTC:-swiftc}}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+pass=0; fail=0
+ok() { pass=$((pass + 1)); }
+bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
+
+# 1. Syntax
+for f in Model/AutoAnalysis.swift Model/AudioAnalysisCenter.swift Model/Session+AutoAnalysis.swift Engine/ScaleDetect.swift \
+         Engine/AudioAnalysis.swift Engine/StemSeparator.swift Engine/StemSeparatorAI.swift Model/ClipAnalysis.swift \
+         Model/AudioExtraction.swift Model/Session+Files.swift Model/LibraryFavorites.swift Model/Settings.swift \
+         UI/AutoAnalysisViews.swift UI/LibraryPages.swift UI/TracksRegionView.swift UI/SettingsAppPanes.swift \
+         UI/SettingsProjectPanes.swift Tests/AutoAnalysisSelfTest.swift; do
+  if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
+done
+
+# 2. The rules, run
+{ echo "import Foundation"; awk '/^struct MusicalKey: /,/^}/' "$app/Model/Project.swift"; } > "$work/key.swift"
+if "$swiftc" -O "$app/Model/AutoAnalysis.swift" "$app/Engine/ScaleDetect.swift" "$app/Model/Scales.swift" "$work/key.swift" \
+     "$app/Tests/AutoAnalysisSelfTest.swift" "$here/main.swift" -o "$work/autoanalysis" > "$work/build.log" 2>&1; then
+  if "$work/autoanalysis"; then ok; else bad "self-test lines failed"; fi
+else
+  bad "self-test does not build"; head -30 "$work/build.log"
+fi
+
+# 3. Source rules
+has() { grep -q -- "$2" "$app/$1"; }
+files=$app/Model/Session+Files.swift
+if has Model/Session+Files.swift 'processNewAudio(regionIDs: \[region.id\], songWasEmpty: wasEmpty)' \
+   && has Model/Session+Files.swift 'processNewAudio(regionIDs: regions.map(\\.id), songWasEmpty: wasEmpty)'; then ok; else bad "both arrangement imports must go through processNewAudio with songWasEmpty"; fi
+if has Model/ClipAnalysis.swift 'self?.autoAnalyse(regionID: rid'; then ok; else bad "processNewAudio must analyse every new region (not only with Smart Tempo)"; fi
+if has Model/LibraryFavorites.swift 'AudioAnalysisCenter.shared.analyse'; then ok; else bad "Library imports must be analysed"; fi
+if has Model/Session+Files.swift 'autoAnalyseSong()'; then ok; else bad "an opened song must get readouts for its clips"; fi
+if has Model/ClipAnalysis.swift 'AudioAnalysisCenter.shared.analyse(clipFileURL(clip), urgent: true)'; then ok; else bad "the region menu's detectors must read the automatic result first"; fi
+if has Model/Session+AutoAnalysis.swift 'AudioAnalysisCenter.shared.stems(for: url)'; then ok; else bad "Stem Separation must go through the analysis cache"; fi
+if grep -q 'DemucsStems.separate\|StemSeparator.separate' "$app/Model/AudioExtraction.swift"; then bad "AudioExtraction must not split stems itself any more"; else ok; fi
+if has Model/AudioAnalysisCenter.swift 'qos: .utility' && ! grep -q 'DispatchQueue.main.async {[^}]*detect(' "$app/Model/AudioAnalysisCenter.swift"; then ok; else bad "analysis runs on its utility queue"; fi
+if has Model/AudioAnalysisCenter.swift 'keepGoing: keepGoing'; then ok; else bad "splits must be pausable and cancellable"; fi
+if has UI/AutoAnalysisViews.swift '@ObservedObject private var center = AudioAnalysisCenter.shared' && ! grep -q 'EnvironmentObject var session' "$app/UI/AutoAnalysisViews.swift"; then ok; else bad "readouts watch only the analysis center"; fi
+if has Model/AutoAnalysis.swift '?? .onRequest'; then ok; else bad "Automatic Stems defaults to Only When Asked"; fi
+if has Model/Settings.swift 'var flexMode: FlexMode = .flexOnSmartTempoOn'; then ok; else bad "new songs default to Smart Tempo On"; fi
+
+echo "autoanalysis: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]

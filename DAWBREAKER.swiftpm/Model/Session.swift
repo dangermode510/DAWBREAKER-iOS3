@@ -840,6 +840,11 @@ final class Session: ObservableObject {
     // MARK: Take state (Model/Session+Record.swift)
 
     /// True from pressing Record until the transport stops.
-    @Published var takeInProgress = false   // set only by Session (Model/Session*.swift)
+    @Published var takeInProgress = false {   // set only by Session (Model/Session*.swift)
+        // Automatic analysis waits while recording (Model/AudioAnalysisCenter.swift).
+        didSet { if takeInProgress != oldValue { noteAnalysisTransport() } }
+    }
+    /// Regions whose Stem Separation is waiting for its split (Model/Session+AutoAnalysis.swift).
+    var stemRegionsWaiting: Set<UUID> = []
 }
 

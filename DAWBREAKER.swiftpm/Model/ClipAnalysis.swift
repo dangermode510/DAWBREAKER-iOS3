@@ -16,10 +16,12 @@ import Foundation
 //   Detect and Match   Key Detect, then the project key becomes that key and Scale Lock turns
 //                      on (live notes, the piano roll's drawn / moved notes, the Play Surface).
 //
-// Settings › Project › Flex decides what happens to audio as it is imported or dropped in:
+// Every new audio file is analysed by itself (tempo, key, scale: Model/Session+AutoAnalysis.swift).
+// Settings › Project › Flex decides what else happens to audio as it is imported or dropped in:
 //   Flex Off                      no time-stretching (Match Track Tempo is unavailable).
 //   Flex On, Smart Tempo Off      audio stays as it is; Match Track Tempo on request.
-//   Flex On, Smart Tempo On       new audio is analysed and follows the project tempo (Follow Tempo).
+//   Flex On, Smart Tempo On       (the default) the first audio in an empty song sets the song's
+//                                 tempo, key and scale; later audio follows the song tempo.
 //   … + Align Bars                then its start is put on the nearest bar.
 //   … + Align Bars and Beats      its start is first trimmed to the first downbeat (first strong
 //                                 onset), so that downbeat lands on the bar.
@@ -134,11 +136,23 @@ extension Session {
     /// Uses what the clip already knows; analyses the rest on a background queue. `done` runs
     /// on the main thread.
     func detect(_ clip: AudioClip, title: String = "ANALYSING", tempo: Bool, key: Bool, pitch: Bool = false,
-                        done: @escaping (Double?, MusicalKey?, DetectedPitch?) -> Void) {
+                askedAutoAnalysis: Bool = false, done: @escaping (Double?, MusicalKey?, DetectedPitch?) -> Void) {
         let needTempo = tempo && clip.detectedTempo == nil
         let needKey = key && clip.detectedKey == nil
         let needPitch = pitch && clip.detectedPitch == nil
         guard needTempo || needKey || needPitch else { done(clip.detectedTempo, clip.detectedKey, clip.detectedPitch); return }
+        // Tempo and key: the automatic analysis's result (cached, or finished first if it is
+        // waiting); only what it couldn't find is looked for again here, with the menu's looser
+        // thresholds (the user asked for it).
+        if (needTempo || needKey) && !askedAutoAnalysis {
+            AudioAnalysisCenter.shared.analyse(clipFileURL(clip), urgent: true) { [weak self] a in
+                guard let self else { return }
+                if let a { self.storeAnalysisQuietly(a, clipID: clip.id) }
+                let filled = self.project.audioClips.first { $0.id == clip.id } ?? clip
+                self.detect(filled, title: title, tempo: tempo, key: key, pitch: pitch, askedAutoAnalysis: true, done: done)
+            }
+            return
+        }
         guard !analyzingClipIDs.contains(clip.id) else { flash("STILL ANALYSING \(clip.name.uppercased())"); return }
         analyzingClipIDs.insert(clip.id)
         clipJobs[clip.id] = ClipJob(title: title, fraction: 0)
@@ -348,35 +362,22 @@ extension Session {
 
     // MARK: Flex & Smart Tempo on new audio (Settings › Project › Flex)
 
-    /// Main thread. Audio just placed (import, Library drop): trim to the first downbeat, run
-    /// Smart Tempo and align to the bar as the project's Flex settings say.
-    func processNewAudio(regionIDs: [UUID]) {
+    /// Main thread. Audio just placed (import, Library drop): trim to the first downbeat if the
+    /// Flex settings say so, then analyse it and fit it to the song (Model/Session+AutoAnalysis.swift:
+    /// tempo, key and scale always; Smart Tempo sets an empty song's tempo and key from it, or
+    /// makes it follow the song tempo; Align Bars then puts its start on the nearest bar).
+    func processNewAudio(regionIDs: [UUID], songWasEmpty: Bool = false) {
         let s = project.settings
         let trim = s.trimStartOfNewRegions || s.flexMode.alignsBeats
-        guard trim || s.flexMode.smartTempo else { return }
+        let batch = ImportBatch(songWasEmpty: songWasEmpty, regionIDs: regionIDs)
         for rid in regionIDs {
             guard let track = project.tracks.first(where: { $0.region(rid) != nil }), let region = track.region(rid),
                   let clip = audioClip(for: region) else { continue }
             let trackID = track.id
-            let smart = { [weak self] in
-                guard let self, s.flexMode.smartTempo else { return }
-                self.smartTempo(regionID: rid, trackID: trackID, alignBars: s.flexMode.alignsBars)
+            let analyse = { [weak self] in
+                self?.autoAnalyse(regionID: rid, trackID: trackID, batch: batch, alignBars: s.flexMode.alignsBars)
             }
-            if trim { trimToFirstDownbeat(clip: clip, regionID: rid, trackID: trackID, then: smart) } else { smart() }
-        }
-    }
-
-    /// Smart Tempo: detect the clip's tempo and make the region follow the project tempo from it
-    /// (stretched now and at every later BPM); then (Align Bars) put its start on the nearest bar.
-    private func smartTempo(regionID: UUID, trackID: UUID, alignBars: Bool) {
-        guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else { return }
-        detect(clip, tempo: true, key: false) { [weak self] tempo, _, _ in
-            guard let self else { return }
-            guard let tempo else { self.flash("SMART TEMPO: NO CLEAR TEMPO IN \(clip.name.uppercased())"); return }
-            // Follow Tempo from the detected tempo: stretched to the project now, and locked to
-            // the grid through later tempo changes (Model/FlexTimeEdits.swift).
-            self.fit(regionID: regionID, trackID: trackID, clipID: clip.id, detected: tempo)
-            if alignBars { self.alignToBar(regionID: regionID, trackID: trackID) }
+            if trim { trimToFirstDownbeat(clip: clip, regionID: rid, trackID: trackID, then: analyse) } else { analyse() }
         }
     }
 

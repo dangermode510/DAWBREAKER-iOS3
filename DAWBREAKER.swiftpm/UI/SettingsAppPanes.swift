@@ -699,9 +699,25 @@ struct AppAIModelsPane: View {
     @State private var status = NeuralNotes.statusText
     @State private var demucsStatus = DemucsStems.loader.statusText
     @State private var showLicense = false
+    @AppStorage(AutoStems.key) private var autoStems = AutoStems.onRequest.rawValue
+    @ObservedObject private var analysis = AudioAnalysisCenter.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            // Model/AutoAnalysis.swift: tempo, key and scale of every sound that comes in; stems
+            // when asked (or in the background), kept per file so nothing is split twice.
+            SettingsSection(header: "Automatic Analysis", footer: "Every sound imported into the Library or the song has its tempo, key and scale found by itself, in the background, one file at a time. Stems are split when you pick Stem Separation, once per sound: asking again is instant. Split in Background also splits every new sound ahead of time (heavy: it waits while the song plays, records, or the iPad is hot or in Low Power Mode). Saved stems take up to 4 GB; the oldest used go first.") {
+                SettingsRow(title: "Automatic Stems") {
+                    SettingsChoice(options: AutoStems.allCases, selected: AutoStems(rawValue: autoStems) ?? .onRequest, label: \.rawValue) { m in
+                        autoStems = m.rawValue
+                    }
+                }
+                SettingsRow(title: "Saved Stems", subtitle: ByteCountFormatter.string(fromByteCount: analysis.stemCacheBytes, countStyle: .file), last: true) {
+                    Button("Clear") { analysis.clearStems() }
+                        .buttonStyle(.plain).foregroundStyle(Hardware.accent)
+                        .disabled(analysis.stemCacheBytes == 0)
+                }
+            }
             SettingsSection(header: "Stem Separation", footer: "HTDemucs (6 stems: vocals, drums, bass, guitar, piano, other), on the Neural Engine. Stem Separation uses it when it is in this build and Use AI Models is on; otherwise the signal-processing splitter runs (no piano stem). MIT licence, Copyright Meta Platforms, Inc.") {
                 SettingsRow(title: "HTDemucs 6-Stem", subtitle: DemucsStems.loader.isBundled ? demucsStatus : "Model not in this build yet", last: true) {
                     Button("Load Now") {

@@ -38,8 +38,12 @@ enum AudioAnalysis {
         /// Correlation of the winner, and its lead over the runner-up.
         var correlation: Double
         var margin: Double
-        var label: String { "\(MusicalKey.noteNames[root]) \(minor ? "MIN" : "MAJ")" }
-        var scaleID: String { minor ? "minor" : "major" }
+        /// The scale found from the root (Engine/ScaleDetect.swift): a mode, pentatonic or blues;
+        /// nil = plain Major / Natural Minor.
+        var scaleID: String? = nil
+        var label: String {
+            "\(MusicalKey.noteNames[root]) \(scaleID.map { MusicScale.named($0).shortName } ?? (minor ? "MIN" : "MAJ"))"
+        }
     }
 
     struct Tempo: Equatable {
@@ -352,7 +356,8 @@ enum AudioAnalysis {
         }
         scored.sort { $0.0 > $1.0 }
         let best = scored[0]
-        return Key(root: best.1, minor: best.2, correlation: best.0, margin: best.0 - scored[1].0)
+        return Key(root: best.1, minor: best.2, correlation: best.0, margin: best.0 - scored[1].0,
+                   scaleID: ScaleDetect.scaleID(chroma: c, root: best.1, minor: best.2))
     }
 
     static func key(_ x: [Float], sampleRate: Double) -> Key? { key(fromChroma: chroma(x, sampleRate: sampleRate)) }

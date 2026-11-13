@@ -79,6 +79,7 @@ extension Session {
         lastSongOnDisk = p
         takeTrackWindows(of: p)
         restoreProjectView(p.view?.pruned(to: p))
+        autoAnalyseSong()      // readouts for clips not analysed yet (Model/Session+AutoAnalysis.swift)
     }
 
     // MARK: Where the song was left (Model/ProjectRecall.swift)
@@ -258,6 +259,7 @@ extension Session {
         let region = Region(kind: .audio, name: clip.name, startBeats: snapBeat(atBeat), lengthBeats: max(Region.minimumLengthBeats, length),
                             audioClipID: clip.id)
         let newTrack = newImportTrack(onto: trackID, name: clip.name.uppercased(), regions: [region])
+        let wasEmpty = songIsEmpty
         edit("Import \(clip.name)") { p in
             p.audioClips.append(clip)
             if let newTrack { p.tracks.append(newTrack) } else if let trackID { p.update(trackID) { $0.regions.append(region) } }
@@ -266,7 +268,7 @@ extension Session {
         selectedRegionID = region.id
         growSong(to: region.endBeats)
         flash("\(clip.name.uppercased()) IMPORTED")
-        processNewAudio(regionIDs: [region.id])      // Settings › Project › Flex
+        processNewAudio(regionIDs: [region.id], songWasEmpty: wasEmpty)      // analysis, Settings › Project › Flex
     }
 
     /// The new audio track an import makes (holding `regions`), or nil when `trackID` is an
@@ -316,6 +318,7 @@ extension Session {
         let regions = Session.endToEnd(clips.map { ($0.id, $0.name, max(Region.minimumLengthBeats, $0.lengthBeats(tempo: project.tempo))) },
                                        from: snapBeat(atBeat))
         let newTrack = newImportTrack(onto: trackID, name: newTrackName, regions: regions)
+        let wasEmpty = songIsEmpty
         edit("Import \(newTrackName)") { p in
             p.audioClips.append(contentsOf: clips)
             if let newTrack { p.tracks.append(newTrack) } else if let trackID { p.update(trackID) { $0.regions.append(contentsOf: regions) } }
@@ -324,7 +327,7 @@ extension Session {
         selectedRegionID = regions.first?.id
         if let end = regions.last?.endBeats { growSong(to: end) }
         flash("\(clips.count) SOUND\(clips.count == 1 ? "" : "S") FROM \(newTrackName) PLACED")
-        processNewAudio(regionIDs: regions.map(\.id))      // Settings › Project › Flex
+        processNewAudio(regionIDs: regions.map(\.id), songWasEmpty: wasEmpty)      // analysis, Settings › Project › Flex
         return clips.count
     }
 }

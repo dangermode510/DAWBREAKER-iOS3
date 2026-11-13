@@ -83,9 +83,11 @@ enum DemucsStems {
     /// Separates `count` frames (44.1 kHz) into one WAV per output at `urls`; each output is the
     /// sum of the model's sources named in it (e.g. ["VOCALS"], or the five others for an
     /// instrumental). Nil when the model can't run (the caller uses the DSP splitter); false
-    /// when a file can't be written or the model fails part-way.
+    /// when a file can't be written, the model fails part-way or `keepGoing` says stop. `keepGoing`
+    /// is asked before each segment (automatic analysis pauses there while the song plays).
     static func separate(left: UnsafePointer<Float>, right: UnsafePointer<Float>, count: Int,
-                         outputs: [[String]], to urls: [URL], progress: (Double) -> Void = { _ in }) -> Bool? {
+                         outputs: [[String]], to urls: [URL], progress: (Double) -> Void = { _ in },
+                         keepGoing: () -> Bool = { true }) -> Bool? {
         guard NeuralNotes.enabled, let model = loader.model(), let lay = layout(model) else { return nil }
         guard count > 0, !outputs.isEmpty, urls.count == outputs.count else { return false }
         let picks: [[Int]] = outputs.map { names in names.compactMap { lay.sources.firstIndex(of: $0) } }
@@ -134,6 +136,7 @@ enum DemucsStems {
 
         var offset = 0, done = 0
         while offset < count {
+            guard keepGoing() else { return false }
             let length = min(count - offset, L)
             let delta = L - length
             let start = offset - delta / 2

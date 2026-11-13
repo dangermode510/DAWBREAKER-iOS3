@@ -3,15 +3,17 @@ import Foundation
 
 // MARK: - Region menu › Audio: Extract Notes, Extract Drums, Stem Separation
 //
-// Each works on exactly what the region plays (from its trim offset, one pass of the clip, at
-// most the region's length) and puts the result under the source track, lined up with the
-// region, as one undoable edit:
+// Extract Notes and Extract Drums work on exactly what the region plays (from its trim offset,
+// one pass of the clip, at most the region's length) and put a new MIDI track under the source
+// track, lined up with the region, as one undoable edit:
 //   Extract Notes     → a new MIDI track with one MIDI region of the detected notes.
 //   Extract Drums     → a new MIDI track, GM drum notes (kick 36, snare 38, hats 42 / 46).
-//   Stem Separation   → one new audio track per stem, each clip lined up with the region:
-//                         All Stems              VOCALS, DRUMS, BASS, GUITAR, OTHER (source muted)
+//   Stem Separation   → one new audio track per stem (Model/Session+AutoAnalysis.swift): the
+//                       clip's whole file is split once and kept, each stem region a copy of the
+//                       source region:
+//                         All Stems              VOCALS, DRUMS, BASS, GUITAR, (PIANO), OTHER (source muted)
 //                         Vocals + Instrumental  VOCALS and everything else (source muted)
-//                         Vocals / Drums / Bass / Guitar / Other Instruments   that one stem;
+//                         Vocals / Drums / Bass / Guitar / Piano / Other Instruments   that one stem;
 //                                                the source keeps playing
 //                       Muting is like Bounce in Place, so a full split plays instead of doubling.
 // The work runs on a background queue; the region shows a progress bar ("NOTES 40 %") while it runs.
@@ -22,9 +24,8 @@ extension Session {
 
     func extractNotes(regionID: UUID, trackID: UUID) { extract(.notes, regionID: regionID, trackID: trackID) }
     func extractDrums(regionID: UUID, trackID: UUID) { extract(.drums, regionID: regionID, trackID: trackID) }
-    func separateStems(regionID: UUID, trackID: UUID, choice: StemChoice = .allStems) {
-        extract(.stems, regionID: regionID, trackID: trackID, stems: choice)
-    }
+    // `separateStems` (Model/Session+AutoAnalysis.swift) splits the clip's whole file once,
+    // through the analysis cache, and copies the region for each stem.
 
     /// Region menu › Stem Separation: which stems become tracks.
     enum StemChoice: Equatable {
@@ -69,7 +70,8 @@ extension Session {
         }
     }
 
-    private func extract(_ kind: ExtractionKind, regionID: UUID, trackID: UUID, stems: StemChoice = .allStems) {
+    /// Extract Notes / Extract Drums.
+    private func extract(_ kind: ExtractionKind, regionID: UUID, trackID: UUID) {
         guard let track = project.track(trackID), let region = track.region(regionID), let clip = audioClip(for: region) else {
             flash("PICK AN AUDIO REGION"); return
         }
@@ -84,11 +86,6 @@ extension Session {
         let url = store.audioFolder.appendingPathComponent(clip.fileName)
         let offset = max(0, Int(region.offsetBeats * framesPerBeat))
         let wanted = Int(region.lengthBeats * framesPerBeat)
-        // Enough files for the AI model's outputs (it may make one more: PIANO).
-        let stemIDs = stems.outputs(ai: true).map { _ in UUID() }
-        let stemURLs = stemIDs.map { store.audioFolder.appendingPathComponent("\($0.uuidString).wav") }
-        try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
-
         // Progress: posted to the main thread only when the whole percent changes.
         var lastPercent = -1
         let report: (Double) -> Void = { [weak self] fraction in
@@ -109,65 +106,22 @@ extension Session {
             }
             let count = max(0, min(wanted, source.frames - offset))
             var notes: [AudioToMIDI.Note] = []
-            var stemsOK = false
-            // What the stems came out as: names, sample rate, length, and whether the AI made them.
-            var stemNames = stems.names(ai: false)
-            var stemRate = rate
-            var stemFrames = count
-            var stemsByAI = false
             if count > 0 {
-                switch kind {
-                case .notes, .drums:
-                    let mono = AudioAnalysis.monoDecimated(left: source.left + offset, right: source.right + offset,
-                                                           frames: count, sampleRate: rate)
-                    // Extract Notes: the AI model (Engine/NeuralNotes.swift) when it can run,
-                    // else the signal-processing estimate.
-                    notes = kind == .notes
-                        ? (NeuralNotes.extractNotes(mono.samples, sampleRate: mono.rate, progress: report)
-                           ?? AudioToMIDI.extractNotes(mono.samples, sampleRate: mono.rate, progress: report))
-                        : AudioToMIDI.extractDrums(mono.samples, sampleRate: mono.rate, progress: report)
-                case .stems:
-                    // The AI model (Engine/StemSeparatorAI.swift) works at 44.1 kHz on the file;
-                    // without it (switched off, or it can't load) the signal-processing splitter runs.
-                    if NeuralNotes.enabled, DemucsStems.loader.isBundled, let ai = AudioClipStore.decode(url, to: DemucsStems.sampleRate) {
-                        let f44 = DemucsStems.sampleRate * 60 / tempo
-                        let off44 = max(0, Int(region.offsetBeats * f44))
-                        let count44 = max(0, min(Int(region.lengthBeats * f44), ai.frames - off44))
-                        let outs = stems.outputs(ai: true)
-                        if count44 > 0, let ok = DemucsStems.separate(left: ai.left + off44, right: ai.right + off44, count: count44,
-                                                                       outputs: outs.map { $0.map(\.name) },
-                                                                       to: Array(stemURLs.prefix(outs.count)), progress: report) {
-                            stemsOK = ok; stemsByAI = true
-                            stemNames = stems.names(ai: true); stemRate = DemucsStems.sampleRate; stemFrames = count44
-                        }
-                    }
-                    if !stemsByAI {
-                        let outs = stems.outputs(ai: false)
-                        stemsOK = StemSeparator.separate(left: source.left + offset, right: source.right + offset, count: count,
-                                                         sampleRate: rate, outputs: outs, to: Array(stemURLs.prefix(outs.count)), progress: report)
-                    }
-                }
+                let mono = AudioAnalysis.monoDecimated(left: source.left + offset, right: source.right + offset,
+                                                       frames: count, sampleRate: rate)
+                // Extract Notes: the AI model (Engine/NeuralNotes.swift) when it can run,
+                // else the signal-processing estimate.
+                notes = kind == .notes
+                    ? (NeuralNotes.extractNotes(mono.samples, sampleRate: mono.rate, progress: report)
+                       ?? AudioToMIDI.extractNotes(mono.samples, sampleRate: mono.rate, progress: report))
+                    : AudioToMIDI.extractDrums(mono.samples, sampleRate: mono.rate, progress: report)
             }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.regionJobStatus[regionID] = nil
                 self.regionJobFraction[regionID] = nil
-                guard self.project.track(trackID)?.region(regionID) != nil else {          // deleted meanwhile
-                    stemURLs.forEach { try? FileManager.default.removeItem(at: $0) }; return
-                }
-                switch kind {
-                case .notes, .drums:
-                    self.placeExtractedNotes(notes, kind: kind, region: region, trackID: trackID, tempo: tempo)
-                case .stems:
-                    guard stemsOK else {
-                        stemURLs.forEach { try? FileManager.default.removeItem(at: $0) }
-                        self.flash("STEM SEPARATION FAILED"); return
-                    }
-                    let n = stemNames.count
-                    stemURLs.dropFirst(n).forEach { try? FileManager.default.removeItem(at: $0) }
-                    self.placeStems(ids: Array(stemIDs.prefix(n)), urls: Array(stemURLs.prefix(n)), names: stemNames, frames: Int64(stemFrames),
-                                    rate: stemRate, region: region, trackID: trackID, choice: stems, byAI: stemsByAI)
-                }
+                guard self.project.track(trackID)?.region(regionID) != nil else { return }          // deleted meanwhile
+                self.placeExtractedNotes(notes, kind: kind, region: region, trackID: trackID, tempo: tempo)
             }
         }
     }
@@ -193,48 +147,5 @@ extension Session {
         }
         selectedRegionID = midiRegion.id
         flash("\(midiNotes.count) \(kind == .drums ? "HITS" : "NOTES") → \(newTrack.name)")
-    }
-
-    private func placeStems(ids: [UUID], urls: [URL], names: [String], frames: Int64, rate: Double, region: Region, trackID: UUID,
-                            choice: StemChoice, byAI: Bool) {
-        let sourceName = project.track(trackID)?.name ?? region.name
-        func color(_ name: String) -> TrackColor {
-            switch name {
-            case "VOCALS": return .amber
-            case "DRUMS": return .red
-            case "BASS": return .violet
-            case "GUITAR": return .orange
-            case "PIANO": return .blue
-            default: return .teal
-            }
-        }
-        var clips: [AudioClip] = []
-        var tracks: [Track] = []
-        for (i, name) in names.enumerated() {
-            let clip = AudioClip(id: ids[i], name: "\(region.name) \(name)", fileName: urls[i].lastPathComponent,
-                                 sampleRate: rate, frames: frames, channels: 2)
-            var t = Track(name: "\(sourceName) \(name)", kind: .audio)
-            t.color = color(name)
-            var r = Region(kind: .audio, name: clip.name, startBeats: region.startBeats, lengthBeats: region.lengthBeats, audioClipID: clip.id)
-            r.fadeInBeats = region.fadeInBeats
-            r.fadeOutBeats = region.fadeOutBeats
-            r.gainDecibels = region.gainDecibels
-            t.regions = [r]
-            clips.append(clip)
-            tracks.append(t)
-        }
-        edit("Stem Separation") { p in
-            p.audioClips.append(contentsOf: clips)
-            if choice.mutesOriginal { p.update(trackID) { $0.update(region: region.id) { $0.muted = true } } }
-            let at = (p.tracks.firstIndex { $0.id == trackID } ?? (p.tracks.count - 1)) + 1
-            p.tracks.insert(contentsOf: tracks, at: min(at, p.tracks.count))
-        }
-        let how = byAI ? " (AI)" : ""
-        if choice == .single(.piano) && !byAI {
-            flash("PIANO NEEDS THE AI MODEL: GAVE OTHER INSTRUMENTS UNDER \(sourceName.uppercased())")
-        } else {
-            flash(choice.mutesOriginal ? "\(tracks.count) STEMS\(how) UNDER \(sourceName.uppercased()) · ORIGINAL MUTED"
-                                       : "\(names.joined(separator: " + "))\(how) UNDER \(sourceName.uppercased())")
-        }
     }
 }

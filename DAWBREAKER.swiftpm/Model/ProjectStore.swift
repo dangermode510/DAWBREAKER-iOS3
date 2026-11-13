@@ -362,6 +362,13 @@ final class UndoHistory: ObservableObject {
         return entry.project
     }
 
+    /// Writes a change that is not an undo step into every undo and redo state (automatic
+    /// analysis readouts, Model/Session+AutoAnalysis.swift), so undo never takes it away.
+    func patchAll(_ change: (inout Project) -> Void) {
+        for i in undoStack.indices { change(&undoStack[i].project) }
+        for i in redoStack.indices { change(&redoStack[i].project) }
+    }
+
     func clear() {
         undoStack.removeAll()
         redoStack.removeAll()

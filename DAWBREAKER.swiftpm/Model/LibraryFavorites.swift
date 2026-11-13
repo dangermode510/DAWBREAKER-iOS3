@@ -110,11 +110,13 @@ enum ImportedSounds: String, CaseIterable {
     }
 
     /// Copies files and folders picked in Files (background; `done` on the main thread with
-    /// how many sounds came in and how many were skipped).
+    /// how many sounds came in and how many were skipped). Each copied sound is then analysed
+    /// (tempo, key, scale) in the background (Model/AudioAnalysisCenter.swift).
     func importFiles(_ urls: [URL], done: @escaping (Int, Int) -> Void) {
         let root = folder
         FileLoading.queue.async {
             var count = 0, skipped = 0
+            var copied: [URL] = []
             func copy(_ url: URL, into dir: URL) {
                 if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
                     let sub = ImportedSounds.free(dir.appendingPathComponent(url.lastPathComponent, isDirectory: true))
@@ -126,7 +128,7 @@ enum ImportedSounds: String, CaseIterable {
                 guard SampleFolders.audioExtensions.contains(url.pathExtension.lowercased()) else { skipped += 1; return }
                 guard FileLoading.makeLocal(url, ticket: LoadTicket()) == .local else { skipped += 1; return }
                 let target = ImportedSounds.free(dir.appendingPathComponent(url.lastPathComponent))
-                if (try? FileManager.default.copyItem(at: url, to: target)) != nil { count += 1 } else { skipped += 1 }
+                if (try? FileManager.default.copyItem(at: url, to: target)) != nil { count += 1; copied.append(target) } else { skipped += 1 }
             }
             for url in urls {
                 let access = url.startAccessingSecurityScopedResource()
@@ -135,6 +137,7 @@ enum ImportedSounds: String, CaseIterable {
             }
             DispatchQueue.main.async {
                 NotificationCenter.default.post(name: ImportedSounds.changed, object: nil)
+                copied.forEach { AudioAnalysisCenter.shared.analyse($0) }
                 done(count, skipped)
             }
         }
@@ -153,6 +156,7 @@ enum ImportedSounds: String, CaseIterable {
     }
 
     static func delete(_ url: URL) {
+        AudioAnalysisCenter.shared.cancel(url)
         try? FileManager.default.removeItem(at: url)
         LibraryFavorites.shared.remove(LibraryFavorites.importedSoundID(url))
         LibraryFavorites.shared.remove(LibraryFavorites.importedFolderID(url))

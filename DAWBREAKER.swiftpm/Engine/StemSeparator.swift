@@ -38,10 +38,11 @@ enum StemSeparator {
 
     /// Separates `count` frames of `left` / `right` into one WAV per output at `urls`; each
     /// output is the sum of the stems in it (`[[.vocals], [.drums, .bass, .guitar, .other]]` gives
-    /// an acapella and an instrumental). Returns false if a file can't be written.
+    /// an acapella and an instrumental). Returns false if a file can't be written or `keepGoing`
+    /// (asked every 32 frames) says stop.
     static func separate(left: UnsafePointer<Float>, right: UnsafePointer<Float>, count: Int, sampleRate: Double,
                          outputs: [[Stem]] = Stem.allCases.filter { $0 != .piano }.map { [$0] },
-                         to urls: [URL], progress: (Double) -> Void = { _ in }) -> Bool {
+                         to urls: [URL], progress: (Double) -> Void = { _ in }, keepGoing: () -> Bool = { true }) -> Bool {
         let n = fftSize, half = n / 2, R = reach, span = 2 * R + 1
         guard count > 0, !outputs.isEmpty, urls.count == outputs.count else { return false }
         let writers = urls.compactMap { RecordingWriter(url: $0, sampleRate: sampleRate, startFrame: 0) }
@@ -193,7 +194,10 @@ enum StemSeparator {
             if ready >= 0 && ready < frameCount {
                 synthesise(ready, slot: ready % span)      // frames before 0 / after the end count as silence
             }
-            if t % 32 == 0 { progress(Double(t) / Double(frameCount + R)) }
+            if t % 32 == 0 {
+                progress(Double(t) / Double(frameCount + R))
+                guard keepGoing() else { return false }
+            }
         }
         progress(1)
         return written > 0

@@ -237,8 +237,12 @@ struct ProjectSettings: Codable, Equatable {
     var sampleRate: SampleRateChoice = .r48000
     // Recording: new projects start with a 1-bar count-in switched on.
     var countIn = CountIn(bars: 1, beats: 0)
-    // Flex
-    var flexMode: FlexMode = .flexOnSmartTempoOff
+    // Flex: Smart Tempo is on, so new audio is analysed and fitted to the song
+    // (Model/AutoAnalysis.swift › NewAudioPlan).
+    var flexMode: FlexMode = .flexOnSmartTempoOn
+    /// Songs saved before automatic analysis (2026-11-13) kept the old default, Smart Tempo Off;
+    /// they move to Smart Tempo On once, when opened. False only in those songs.
+    var autoAnalysisDefaults = true
     var trimStartOfNewRegions = false
     var projectTempoMode: ProjectTempoMode = .keep
     // Synchronization
@@ -260,6 +264,11 @@ struct ProjectSettings: Codable, Equatable {
         sampleRate = (try? c.decodeIfPresent(SampleRateChoice.self, forKey: .sampleRate)) ?? d.sampleRate
         countIn = (try? c.decodeIfPresent(CountIn.self, forKey: .countIn)) ?? d.countIn
         flexMode = (try? c.decodeIfPresent(FlexMode.self, forKey: .flexMode)) ?? d.flexMode
+        autoAnalysisDefaults = try c.decodeIfPresent(Bool.self, forKey: .autoAnalysisDefaults) ?? false
+        if !autoAnalysisDefaults {
+            if flexMode == .flexOnSmartTempoOff { flexMode = .flexOnSmartTempoOn }
+            autoAnalysisDefaults = true
+        }
         trimStartOfNewRegions = try c.decodeIfPresent(Bool.self, forKey: .trimStartOfNewRegions) ?? d.trimStartOfNewRegions
         projectTempoMode = (try? c.decodeIfPresent(ProjectTempoMode.self, forKey: .projectTempoMode)) ?? d.projectTempoMode
         syncMode = (try? c.decodeIfPresent(SyncMode.self, forKey: .syncMode)) ?? d.syncMode

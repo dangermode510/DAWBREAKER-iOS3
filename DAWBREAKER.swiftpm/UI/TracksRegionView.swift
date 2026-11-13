@@ -150,6 +150,12 @@ struct RegionView: View {
                     ClipProgressBar(progress: job, width: sw)
                         .padding(.horizontal, 3).padding(.bottom, 3)
                         .frame(width: sw, height: h, alignment: .bottom)
+                } else if let url = session.clipFileURL(for: region) {
+                    // Automatic analysis of the clip's file (BPM · KEY, STEMS 40 %).
+                    AutoAnalysisBar(url: url, width: sw)
+                        .padding(.horizontal, 3).padding(.bottom, 3)
+                        .frame(width: sw, height: h, alignment: .bottom)
+                        .allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .topLeading) { fades(height: h, lo: lo, width: sw) }

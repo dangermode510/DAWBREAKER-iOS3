@@ -255,7 +255,7 @@ struct ImportedSoundsPage: View {
         let listing = ImportedSounds.contents(of: here)
         VStack(spacing: 0) {
             LibraryImportBar(note: kind == .loops
-                             ? "No factory loops yet. Import audio loops (or whole folders) from Files; a tempo in the file name (\"96 BPM\") shows here."
+                             ? "No factory loops yet. Import audio loops (or whole folders) from Files; each one's tempo, key and scale are found by themselves and show here."
                              : "No factory samples yet. Import sounds (or whole folders) from Files. Your own folders on a drive stay in Sample Folders.") { picking = true }
             if !path.isEmpty {
                 Button { _ = path.popLast() } label: {
@@ -342,7 +342,8 @@ struct ImportedSoundsPage: View {
                 Text(url.lastPathComponent).font(.system(size: 13, weight: selected ? .semibold : .regular))
                     .foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Spacer()
-                if let bpm { Text("\(bpm) BPM").font(Hardware.readout(10)).foregroundStyle(Hardware.textSecondary) }
+                // Tempo, key and scale found by automatic analysis (UI/AutoAnalysisViews.swift).
+                LibraryAnalysisReadout(url: url, nameTempo: bpm)
             }
             .libraryRow(height: 36, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.panel)
         }
