@@ -90,3 +90,30 @@ struct ClipRelinkPicker: View {
             }
     }
 }
+
+/// Settings › General › Sample Files › Offline Sounds: how many referenced sounds (song clips and
+/// samplers' sounds) can't be reached, and FIND IN FOLDER… to relink them (samplers have no clip
+/// menu, so this is their way).
+struct OfflineSoundsRow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject private var locator = ClipLocator.shared
+    @State private var samplerOffline = SampleReferences.shared.offline.count
+    @State private var picking = false
+
+    var body: some View {
+        let count = locator.offline.count + samplerOffline
+        SettingsRow(title: "Offline Sounds", subtitle: count == 0 ? "Every referenced sound is reachable" : "\(count) can't be reached (drive unplugged, file moved)", last: true) {
+            HardwareKey(title: "FIND IN FOLDER…", icon: "folder.badge.questionmark", height: 30) { picking = true }
+                .disabled(count == 0)
+                .opacity(count == 0 ? 0.4 : 1)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SampleReferences.offlineChanged)) { _ in
+            samplerOffline = SampleReferences.shared.offline.count
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            session.relinkOfflineClips(inFolder: url)
+        }
+    }
+}

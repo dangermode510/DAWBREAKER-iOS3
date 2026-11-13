@@ -31,19 +31,38 @@ final class SampleFolders: ObservableObject {
         let scope: Data
     }
     @Published private(set) var folders: [Folder] = []
-    private let key = "DAWBREAKER.SampleFolders"
+    private let key = SampleFolders.storeKey
+    static let storeKey = "DAWBREAKER.SampleFolders"
 
-    init() { reload() }
+    private var changeWatch: NSObjectProtocol?
 
-    func add(_ url: URL) {
+    init() {
+        reload()
+        // A folder added elsewhere (Library › Loops / Samples IMPORT with Reference in Place).
+        changeWatch = NotificationCenter.default.addObserver(forName: SampleFolders.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.reload()
+        }
+    }
+
+    deinit { if let changeWatch { NotificationCenter.default.removeObserver(changeWatch) } }
+
+    func add(_ url: URL) { SampleFolders.addFolder(url) }
+
+    /// Keeps `url` (a folder picked in Files, its scope not yet open) as a Sample Folder: its
+    /// bookmark is saved and every Sample Folders list reloads. Main thread. False when iOS won't
+    /// bookmark it; true (nothing added twice) when it is already one.
+    @discardableResult
+    static func addFolder(_ url: URL) -> Bool {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let bookmark = try? url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
-        var list = UserDefaults.standard.array(forKey: key) as? [Data] ?? []
+        guard let bookmark = try? url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil) else { return false }
+        let path = url.standardizedFileURL.path
+        guard !bookmarkedFolders().contains(where: { $0.url.standardizedFileURL.path == path }) else { return true }
+        var list = UserDefaults.standard.array(forKey: storeKey) as? [Data] ?? []
         list.append(bookmark)
-        UserDefaults.standard.set(list, forKey: key)
-        reload()
+        UserDefaults.standard.set(list, forKey: storeKey)
         NotificationCenter.default.post(name: SampleFolders.changed, object: nil)
+        return true
     }
 
     func remove(_ folder: Folder) {
@@ -63,7 +82,7 @@ final class SampleFolders: ObservableObject {
 
     /// The top folders the user added, from their saved bookmarks (no file is opened).
     static func bookmarkedFolders() -> [Folder] {
-        let list = UserDefaults.standard.array(forKey: "DAWBREAKER.SampleFolders") as? [Data] ?? []
+        let list = UserDefaults.standard.array(forKey: storeKey) as? [Data] ?? []
         return list.compactMap { data in
             var stale = false
             guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }

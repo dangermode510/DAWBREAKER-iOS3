@@ -21,6 +21,14 @@ import Foundation
 //   - Recordings, bounces, Reverse / Transpose / stretch renders, stems: new audio the app made,
 //     always in the project's Audio folder.
 //
+// Samplers (Quick Sampler, Sample to Keyboard, kit pads and zones, Step Sequencer lanes, DANGER
+// CHOP, the reference sound of the matching EQ) follow the same setting: the sound's name in the
+// instrument's state is "Ref-<id>.<ext>", and the id's bookmark lives in the app's sample
+// reference list (Model/SampleReferences.swift), the way a copied sound's name points into the
+// shared Audio folder. Library › Loops / Samples IMPORT FROM FILES links instead of copying:
+// picked folders become Library Sample Folders, picked files are listed as links
+// (Model/LibraryLinks.swift).
+//
 // A referenced file that can't be reached when the song opens (the drive unplugged, the file
 // moved or deleted) leaves its clips OFFLINE: they play silence, show OFFLINE on the region and
 // offer Relink… / Find Offline Sounds in Folder… in the clip menu. Nothing is ever copied in its
@@ -42,9 +50,9 @@ enum SampleImportMode: String, CaseIterable, Identifiable {
     static func footer(_ mode: SampleImportMode) -> String {
         switch mode {
         case .referenceInPlace:
-            return "Sounds picked in Files, dropped from the Files app, opened from Files, or from the Library play where they are (an external drive, iCloud Drive, the Library): nothing is copied into the app. Unplug the drive and their clips show OFFLINE until it is back, or relink them from the clip menu. A sound shared from another app's share sheet, or dragged out of another app, arrives as a copy iOS makes: that copy is kept once. Recordings, bounces and edits are always saved in the project."
+            return "Sounds picked in Files, dropped from the Files app, opened from Files, or from the Library play where they are (an external drive, iCloud Drive, the Library), in songs and in samplers: nothing is copied into the app, and Library imports are linked. Unplug the drive and their clips show OFFLINE until it is back, or relink them from the clip menu or with Find Offline Sounds below. A sound shared from another app's share sheet, or dragged out of another app, arrives as a copy iOS makes: that copy is kept once. Recordings, bounces and edits are always saved in the project."
         case .copyIntoProject:
-            return "Every sound put in a song is copied into the project, so the song never needs the drive or folder it came from. Takes more space on the iPad."
+            return "Every sound put in a song or a sampler, and every Library import, is copied into the app, so nothing needs the drive or folder it came from. Takes more space on the iPad."
         }
     }
 }
@@ -55,18 +63,19 @@ enum SampleOrigin: Equatable {
     case original
     /// A sound in the app's own Library (Documents/Loops, Documents/Samples …): its path there.
     case library(String)
-    /// A copy iOS made for us (Documents/Inbox, a drop's temporary file) or the project's own
-    /// Audio folder: there is nothing to point at that will last.
+    /// A copy iOS made for us (Documents/Inbox, a drop's temporary file), the project's own
+    /// Audio folder or the app's bundled sounds: there is nothing to point at that will last.
     case handedCopy
 }
 
 enum SampleReferenceRules {
     /// Where `path` sits. `documents`: the app's Documents folder; `audioFolder`: the project's
-    /// Audio folder; `temporary`: folders whose files go away (tmp, caches, a drop's copy).
+    /// Audio folder; `copied`: folders whose files are always copied (tmp, caches and a drop's
+    /// copy go away; the app's own bundled sounds move with every update).
     /// Paths are compared as standardized folder prefixes ("/a/b" never matches "/a/bc").
-    static func origin(path: String, documents: String, audioFolder: String, temporary: [String]) -> SampleOrigin {
+    static func origin(path: String, documents: String, audioFolder: String, copied: [String]) -> SampleOrigin {
         let p = standard(path)
-        if temporary.contains(where: { isInside(p, folder: $0) }) { return .handedCopy }
+        if copied.contains(where: { isInside(p, folder: $0) }) { return .handedCopy }
         if isInside(p, folder: audioFolder) { return .handedCopy }
         if isInside(p, folder: documents) {
             let rel = relative(p, to: documents)
@@ -106,6 +115,22 @@ enum SampleReferenceRules {
         while p.count > 1, p.hasSuffix("/") { p.removeLast() }
         if p.hasPrefix("/private/var/") { p.removeFirst("/private".count) }
         return p
+    }
+
+    // MARK: Samplers' sound names
+
+    /// A sampler's sound name for reference `id` ("Ref-<id>.<ext>"; the extension kept so every
+    /// reader that looks at it still sees an audio file).
+    static func referenceFileName(id: UUID, pathExtension ext: String) -> String {
+        "Ref-\(id.uuidString).\(ext.isEmpty ? "wav" : ext.lowercased())"
+    }
+
+    /// The reference id in a sampler's sound name, or nil for a copied sound.
+    static func referenceID(inFileName name: String) -> UUID? {
+        guard name.hasPrefix("Ref-") else { return nil }
+        let rest = name.dropFirst(4)
+        let id = rest.split(separator: ".", maxSplits: 1).first.map(String.init) ?? String(rest)
+        return UUID(uuidString: id)
     }
 
     // MARK: Finding offline sounds again

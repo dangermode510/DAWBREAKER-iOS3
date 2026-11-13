@@ -105,10 +105,7 @@ extension Session {
 
     /// Where `url` sits as far as referencing goes (Model/SampleReference.swift).
     func sampleOrigin(_ url: URL) -> SampleOrigin {
-        let fm = FileManager.default
-        let temporary = [fm.temporaryDirectory.path] + fm.urls(for: .cachesDirectory, in: .userDomainMask).map(\.path)
-        return SampleReferenceRules.origin(path: url.standardizedFileURL.path, documents: clipLocator.documents.standardizedFileURL.path,
-                                           audioFolder: store.audioFolder.standardizedFileURL.path, temporary: temporary)
+        SampleReferences.origin(of: url, documents: clipLocator.documents, audioFolder: store.audioFolder)
     }
 
     /// The source a referenced clip keeps for `url`, or nil when it is copied instead (the
@@ -171,12 +168,15 @@ extension Session {
         }
     }
 
-    /// Find Offline Sounds in Folder…: every offline clip whose file is found under `folder`
-    /// (same name, best matching path, Model/SampleReference.swift › matches) is relinked to it,
-    /// as one undo step. The folder is kept as each clip's second way back.
+    /// Find Offline Sounds in Folder…: every offline sound whose file is found under `folder`
+    /// (same name, best matching path, Model/SampleReference.swift › matches) is relinked to it:
+    /// the song's clips as one undo step, samplers' sounds in the app's reference list (every
+    /// sampler using one loads it again). The folder is kept as each one's second way back.
     func relinkOfflineClips(inFolder folder: URL) {
         let wanted = project.audioClips.filter { clipLocator.offline.contains($0.id) && $0.isReferenced }
-        guard !wanted.isEmpty else { flash(SampleReferenceRules.relinkMessage(found: 0, of: 0)); return }
+        let samplers = SampleReferences.shared.offline
+        let total = wanted.count + samplers.count
+        guard total > 0 else { flash(SampleReferenceRules.relinkMessage(found: 0, of: 0)); return }
         let docs = clipLocator.documents
         flash("LOOKING IN \(folder.lastPathComponent.uppercased())…")
         FileLoading.queue.async { [weak self] in
@@ -184,19 +184,31 @@ extension Session {
             defer { if access { folder.stopAccessingSecurityScopedResource() } }
             let folderBookmark = try? folder.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
             let files = SampleFolders.audioFilesDeep(in: folder)
-            let picks = SampleReferenceRules.matches(wanted: wanted.map { $0.source?.path ?? $0.fileName }, candidates: files.map(\.path))
-            var found: [(UUID, URL, ClipSource, (sampleRate: Double, frames: Int64, channels: Int))] = []
-            for (clip, pick) in zip(wanted, picks) {
-                guard let pick else { continue }
+            let paths = wanted.map { $0.source?.path ?? $0.fileName } + samplers.map(\.source.path)
+            let picks = SampleReferenceRules.matches(wanted: paths, candidates: files.map(\.path))
+            // The file a pick names, on the iPad and bookmarked, or nil.
+            let take: (Int?) -> (URL, ClipSource)? = { pick in
+                guard let pick else { return nil }
                 let url = files[pick]
-                guard FileLoading.makeLocal(url, ticket: LoadTicket()) == .local, let info = AudioClipStore.describe(url),
+                guard FileLoading.makeLocal(url, ticket: LoadTicket()) == .local,
                       let source = ClipLocator.source(for: url, origin: .original, folderBookmark: folderBookmark, folderRoot: folder, documents: docs)
-                else { continue }
+                else { return nil }
+                return (url, source)
+            }
+            var found: [(UUID, URL, ClipSource, (sampleRate: Double, frames: Int64, channels: Int))] = []
+            for (clip, pick) in zip(wanted, picks.prefix(wanted.count)) {
+                guard let (url, source) = take(pick), let info = AudioClipStore.describe(url) else { continue }
                 found.append((clip.id, url, source, info))
+            }
+            var sounds: [(id: UUID, url: URL, source: ClipSource)] = []
+            for (ref, pick) in zip(samplers, picks.dropFirst(wanted.count)) {
+                guard let (url, source) = take(pick) else { continue }
+                sounds.append((ref.id, url, source))
             }
             DispatchQueue.main.async {
                 guard let self else { return }
-                defer { self.flash(SampleReferenceRules.relinkMessage(found: found.count, of: wanted.count)) }
+                defer { self.flash(SampleReferenceRules.relinkMessage(found: found.count + sounds.count, of: total)) }
+                SampleReferences.shared.relink(sounds)
                 guard !found.isEmpty else { return }
                 for f in found {
                     self.clipLocator.adopt(f.0, source: f.2, url: f.1)

@@ -70,7 +70,7 @@ enum ChopAudio {
     /// there afterwards and whether the stem model made them.
     static func separate(_ file: String, progress: @escaping (Double) -> Void) -> (ok: Bool, model: Bool) {
         if stemsExist(file) { return (true, false) }
-        let source = audioFolder.appendingPathComponent(file)
+        let source = QuickSamplerHost.fileURL(file)
         let finals = stemURLs(file)
         let temps = finals.map { $0.deletingLastPathComponent().appendingPathComponent(".part-" + $0.lastPathComponent) }
         defer { temps.forEach { try? FileManager.default.removeItem(at: $0) } }

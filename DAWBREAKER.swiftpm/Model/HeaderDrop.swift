@@ -92,11 +92,11 @@ extension Session {
         return t
     }
 
-    /// A Library / Files sound copied into the Audio folder (file name, sound name), or nil after
-    /// telling the person it couldn't be read.
+    /// A Library / Files sound taken in for a sampler (referenced or copied, QuickSamplerHost.importFile:
+    /// file name, sound name), or nil after telling the person it couldn't be read.
     func importedSound(_ payload: DragPayload, url: URL? = nil) -> (file: String, name: String)? {
         let picked = payload.withScope { () -> (file: String, name: String)? in
-            guard let u = url ?? payload.soundFiles().first, let file = QuickSamplerHost.importFile(u) else { return nil }
+            guard let u = url ?? payload.soundFiles().first, let file = QuickSamplerHost.importFile(u, scope: payload.scopeBookmark) else { return nil }
             return (file, u.deletingPathExtension().lastPathComponent)
         }
         if picked == nil { flash("COULDN'T READ \(url?.lastPathComponent.uppercased() ?? "THAT SOUND")") }

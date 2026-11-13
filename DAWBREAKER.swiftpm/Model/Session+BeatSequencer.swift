@@ -181,7 +181,7 @@ enum SequencerLanes {
 extension Session {
     // MARK: Lanes as tracks
 
-    /// The lanes a payload's sounds become (each copied into the project's Audio folder).
+    /// The lanes a payload's sounds become (each referenced or copied, QuickSamplerHost.importFile).
     private func seqLanes(_ payload: DragPayload, names: [URL: String] = [:], mainID: UUID, room: Int, firstColor: Int) -> (rows: [Track], skipped: Int) {
         payload.withScope { () -> (rows: [Track], skipped: Int) in
             let files = payload.soundFiles()
@@ -189,7 +189,7 @@ extension Session {
             var skipped = max(0, files.count - room)
             for url in files.prefix(max(0, room)) {
                 let name = names[url] ?? url.deletingPathExtension().lastPathComponent
-                guard let file = QuickSamplerHost.importFile(url) else { skipped += 1; continue }
+                guard let file = QuickSamplerHost.importFile(url, scope: payload.scopeBookmark) else { skipped += 1; continue }
                 rows.append(SequencerLanes.track(name: name, file: file, sound: name, pad: nil, mainID: mainID, colorIndex: firstColor + rows.count))
             }
             return (rows, skipped)

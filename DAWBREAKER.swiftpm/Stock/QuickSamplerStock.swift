@@ -29,17 +29,37 @@ enum QuickSamplerHost {
         return url
     }
 
-    /// Copies an audio file into the Audio folder (the caller has any security scope open).
-    /// Returns the new file name, or nil when it can't be read or copied.
-    static func importFile(_ url: URL) -> String? {
+    /// Takes an audio file in for a sampler (the caller has any security scope open and the file
+    /// on the iPad): with Settings › General › Sample Files on Reference in Place, a file from
+    /// Files / a drive / the Library is referenced where it lives ("Ref-<id>.<ext>",
+    /// Model/SampleReferences.swift); otherwise it is copied into the Audio folder. `scope`: the
+    /// Library Sample Folder's bookmark it came through. Returns the sound name the sampler
+    /// saves, or nil when it can't be read or copied.
+    static func importFile(_ url: URL, scope: Data? = nil) -> String? {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         guard (try? AVAudioFile(forReading: url)) != nil else { return nil }
+        let refs = SampleReferences.shared
+        let origin = SampleReferences.origin(of: url, documents: refs.documents, audioFolder: audioFolder)
+        if SampleReferenceRules.references(origin, mode: AppSettings.shared.sampleImportMode),
+           let name = refs.register(url, origin: origin, scope: scope) {
+            return name
+        }
         try? FileManager.default.createDirectory(at: audioFolder, withIntermediateDirectories: true)
         let ext = url.pathExtension.isEmpty ? "wav" : url.pathExtension
         let name = "QuickSampler-\(UUID().uuidString).\(ext)"
         do { try FileManager.default.copyItem(at: url, to: audioFolder.appendingPathComponent(name)) } catch { return nil }
         return name
+    }
+
+    /// The file a sampler's sound name reads: in the Audio folder, or a referenced sound where
+    /// it lives. Call it off the main thread (that is where a referenced sound is opened the
+    /// first time); an offline one gets a path that is never there, so the read fails cleanly
+    /// and the sampler says so (`SampleReferences.missingNote`).
+    static func fileURL(_ name: String) -> URL {
+        guard SampleReferenceRules.referenceID(inFileName: name) != nil else { return audioFolder.appendingPathComponent(name) }
+        return SampleReferences.shared.url(forFileName: name)
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("Offline-" + name, isDirectory: false)
     }
 
     /// A patch for a sample just copied in: a One Shot mapped from C3, everything else at its default.
@@ -116,14 +136,25 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     private var recordTimer: Timer? = nil
     private var recordedL: [Float] = []
     private var recordedR: [Float] = []
+    /// A referenced sound coming back (drive plugged in, relinked): loaded again if it is ours.
+    private var cameBackWatch: NSObjectProtocol?
 
     init() {
         sampleRate = QuickSamplerHost.engine?.sampleRate ?? 48_000
         engine.onPrepare = { [weak self] rate in self?.rateChanged(rate) }
         publish()
+        cameBackWatch = NotificationCenter.default.addObserver(forName: SampleReferences.cameBack, object: nil, queue: .main) { [weak self] note in
+            guard let self, let names = note.object as? Set<String>, let file = self.patch.sampleFile, names.contains(file) else { return }
+            // A relink may point at another file: its Follow Tempo copies are made again.
+            let stretches = QuickSamplerHost.stretchFolder
+            let old = (try? FileManager.default.contentsOfDirectory(atPath: stretches.path))?.filter { $0.hasPrefix(file) } ?? []
+            old.forEach { try? FileManager.default.removeItem(at: stretches.appendingPathComponent($0)) }
+            self.loadSample()
+        }
     }
 
     deinit {
+        if let cameBackWatch { NotificationCenter.default.removeObserver(cameBackWatch) }
         tempoTimer?.invalidate()
         recordTimer?.invalidate()
         if recording { QuickSamplerHost.engine?.samplerTap.enabled = false }
@@ -274,10 +305,11 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// The engine's rate (sample positions → seconds on the face).
     var currentSampleRate: Double { sampleRate }
 
-    /// Copies a file in (Files, a Library drop) and loads it.
+    /// Takes a file in (Files, a Library drop; referenced or copied, QuickSamplerHost.importFile)
+    /// and loads it. `scope`: its Sample Folder's bookmark.
     @discardableResult
-    func importAndLoad(_ url: URL) -> Bool {
-        guard let name = QuickSamplerHost.importFile(url) else { status = "Couldn't read \(url.lastPathComponent)"; return false }
+    func importAndLoad(_ url: URL, scope: Data? = nil) -> Bool {
+        guard let name = QuickSamplerHost.importFile(url, scope: scope) else { status = "Couldn't read \(url.lastPathComponent)"; return false }
         setSample(fileName: name, name: url.deletingPathExtension().lastPathComponent)
         return true
     }
@@ -288,15 +320,17 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         guard let file = patch.sampleFile else {
             sample = nil; playing = nil; status = nil; publish(); return
         }
-        let url = QuickSamplerHost.audioFolder.appendingPathComponent(file)
         let rate = sampleRate
         status = "Loading…"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let buffer = AudioClipStore.decode(url, to: rate)
+            // Off the main thread: a referenced sound is opened here (QuickSamplerHost.fileURL).
+            let buffer = AudioClipStore.decode(QuickSamplerHost.fileURL(file), to: rate)
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
                 self.sample = buffer
-                self.status = buffer == nil ? "Sample missing: \(self.patch.sampleName)" : nil
+                self.status = buffer == nil
+                    ? SampleReferences.shared.missingNote(fileName: file, name: self.patch.sampleName, missing: "Sample missing: \(self.patch.sampleName)")
+                    : nil
                 if let buffer {
                     if self.patch.originalTempo <= 0 { self.detectTempo(buffer) }
                     if self.patch.mode == .slice && self.patch.slices.isEmpty {
@@ -396,13 +430,13 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         if let s = stretchedFor, s.file == file, abs(s.rate - rate) < 0.002 { publish(); return }
         stretchGeneration += 1
         let generation = stretchGeneration
-        let source = QuickSamplerHost.audioFolder.appendingPathComponent(file)
         let target = QuickSamplerHost.stretchFolder.appendingPathComponent("\(file)-\(Int(rate * 10_000)).caf")
         let engineRate = sampleRate
         status = "Following tempo…"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var buffer: ClipBuffer? = nil
-            if FileManager.default.fileExists(atPath: target.path) || (try? TimeStretch.render(source, to: target, rate: rate)) != nil {
+            if FileManager.default.fileExists(atPath: target.path)
+                || (try? TimeStretch.render(QuickSamplerHost.fileURL(file), to: target, rate: rate)) != nil {
                 buffer = AudioClipStore.decode(target, to: engineRate)
             }
             DispatchQueue.main.async {

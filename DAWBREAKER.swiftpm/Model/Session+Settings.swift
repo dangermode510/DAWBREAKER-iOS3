@@ -182,6 +182,7 @@ extension Session {
             self?.engine.resumeFromBackground()
             // A drive plugged in while away: its offline clips come back (Model/Session+SampleReference.swift).
             self?.recheckOfflineClips(announce: true)
+            SampleReferences.shared.recheckOffline()
         }
         routeWatch = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification,
                                                             object: nil, queue: .main) { [weak self] _ in

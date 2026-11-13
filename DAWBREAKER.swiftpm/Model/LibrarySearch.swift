@@ -244,6 +244,16 @@ final class LibraryIndex: ObservableObject {
                                          action: .sound(url, scope: nil)))
             }
         }
+        // Sounds linked where they live (Model/LibraryLinks.swift); offline ones are left out.
+        for kind in ImportedSounds.allCases {
+            for link in kind.links {
+                guard let url = LibraryLinks.open(link) else { continue }
+                items.append(LibraryItem(id: LibraryFavorites.importedSoundID(url), group: .sounds, title: link.name,
+                                         subtitle: [kind == .loops ? "Loop" : "Sample", url.pathExtension.uppercased(), "Linked"].joined(separator: " · "),
+                                         icon: "link", keywords: [kind.rawValue.lowercased(), "linked", url.lastPathComponent],
+                                         action: .sound(url, scope: link.bookmark)))
+            }
+        }
         for url in MIDIFileLibrary.files() {
             items.append(LibraryItem(id: LibraryFavorites.midiFileID(url), group: .midiFiles, title: url.deletingPathExtension().lastPathComponent,
                                      subtitle: "MIDI File · " + url.pathExtension.uppercased(), icon: "music.note.list",

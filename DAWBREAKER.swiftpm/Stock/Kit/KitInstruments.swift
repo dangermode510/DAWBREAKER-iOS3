@@ -104,7 +104,7 @@ enum KitInstruments {
             }, done: { object in
                 guard let src = object as? GrainSource else { return }
                 inst.cache["overview"] = src.overview
-                inst.model.status = src.sample == nil ? "Missing: \(name)" : name
+                inst.model.status = src.sample == nil ? SampleReferences.shared.missingNote(fileName: file, name: name, missing: "Missing: \(name)") : name
             })
         }
         return d
@@ -210,7 +210,11 @@ enum KitInstruments {
                 guard let map = object as? VaultMap else { return }
                 let missing = zip(map.zones, map.samples).filter { $0.1 == nil }.map { $0.0.name }
                 if map.zones.isEmpty { inst.model.status = "Import sounds or drop them from the Library" }
-                else if let first = missing.first { inst.model.status = "Missing: \(first)\(missing.count > 1 ? " +\(missing.count - 1)" : "")" }
+                else if let first = missing.first {
+                    let more = missing.count > 1 ? " +\(missing.count - 1)" : ""
+                    let file = map.zones.first { $0.name == first }?.file ?? ""
+                    inst.model.status = SampleReferences.shared.missingNote(fileName: file, name: first + more, missing: "Missing: \(first)\(more)")
+                }
                 else { inst.model.status = "\(map.zones.count) zone\(map.zones.count == 1 ? "" : "s")" }
             })
         }
@@ -316,8 +320,15 @@ enum KitInstruments {
 
 // MARK: - Sample files
 
-/// Decodes sounds from the app's Audio folder at the engine's rate and keeps them by file
-/// (VAULT reuses a file's sound when zones change). Used only on the design queue.
+/// Kept in a KitInstance's cache by a plug-in that loads sounds itself (DANGER CHOP): told to
+/// load them again when a referenced sound comes back (KitInstance.samplesCameBack).
+protocol KitSampleReloading: AnyObject {
+    func reloadSamples()
+}
+
+/// Decodes sounds (the app's Audio folder, or referenced where they live) at the engine's rate
+/// and keeps them by file (VAULT reuses a file's sound when zones change). Used only on the
+/// design queue.
 final class KitSampleFiles {
     private var loaded: [String: KitSampleData] = [:]
 
@@ -331,8 +342,8 @@ final class KitSampleFiles {
 
     static func load(_ file: String, name: String, rate: Double) -> KitSampleData? {
         guard !file.isEmpty else { return nil }
-        let url = QuickSamplerHost.audioFolder.appendingPathComponent(file)
-        guard let buffer = AudioClipStore.decode(url, to: rate), buffer.frames > 0 else { return nil }
+        // On the design queue: a referenced sound is opened here (QuickSamplerHost.fileURL).
+        guard let buffer = AudioClipStore.decode(QuickSamplerHost.fileURL(file), to: rate), buffer.frames > 0 else { return nil }
         return KitSampleData(left: UnsafePointer(buffer.left), right: UnsafePointer(buffer.right), frames: buffer.frames, owner: buffer, name: name)
     }
 }

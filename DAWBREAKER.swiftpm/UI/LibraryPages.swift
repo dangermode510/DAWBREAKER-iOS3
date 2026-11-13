@@ -249,10 +249,21 @@ struct ImportedSoundsPage: View {
     @State private var version = 0
 
     private var here: URL { path.last ?? kind.folder }
+    /// Settings › General › Sample Files › Reference in Place: imports link instead of copying.
+    private var linking: Bool { AppSettings.shared.sampleImportMode == .referenceInPlace }
+
+    static func linkedMessage(linked: Int, folders: Int, skipped: Int, kind: ImportedSounds) -> String {
+        var parts: [String] = []
+        if linked > 0 { parts.append("LINKED \(linked) \(kind == .loops ? "LOOP" : "SAMPLE")\(linked == 1 ? "" : "S")") }
+        if folders > 0 { parts.append("\(folders) FOLDER\(folders == 1 ? "" : "S") ADDED TO SAMPLE FOLDERS") }
+        if skipped > 0 { parts.append("\(skipped) SKIPPED") }
+        return parts.isEmpty ? "NOTHING NEW TO LINK" : parts.joined(separator: " · ")
+    }
 
     var body: some View {
         let _ = version
         let listing = ImportedSounds.contents(of: here)
+        let links = path.isEmpty ? kind.links : []
         VStack(spacing: 0) {
             LibraryImportBar(note: kind == .loops
                              ? "No factory loops yet. Import audio loops (or whole folders) from Files; each one's tempo, key and scale are found by themselves and show here."
@@ -273,15 +284,19 @@ struct ImportedSoundsPage: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if importing {
-                        Text("Copying from Files…").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).padding(14)
+                        Text(linking ? "Linking from Files…" : "Copying from Files…").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).padding(14)
                     }
+                    // Sounds linked where they live (Model/LibraryLinks.swift), at the top.
+                    if path.isEmpty { ForEach(links) { linkRow($0) } }
                     ForEach(listing.folders, id: \.self) { folderRow($0) }
                     ForEach(listing.files, id: \.self) { fileRow($0) }
-                    if listing.folders.isEmpty && listing.files.isEmpty && !importing {
+                    if listing.folders.isEmpty && listing.files.isEmpty && (links.isEmpty || !path.isEmpty) && !importing {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(path.isEmpty ? "No \(kind.rawValue.lowercased()) yet." : "This folder is empty.")
                                 .font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
-                            Text("IMPORT FROM FILES copies audio files or folders in. Tap a sound to hear it; drag it onto a track, an editor or a track header to add it.")
+                            Text(linking
+                                 ? "IMPORT FROM FILES links sounds where they are (nothing is copied; folders go to Sample Folders). Tap a sound to hear it; drag it onto a track, an editor or a track header to add it."
+                                 : "IMPORT FROM FILES copies audio files or folders in. Tap a sound to hear it; drag it onto a track, an editor or a track header to add it.")
                                 .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                         }
                         .padding(14)
@@ -297,6 +312,15 @@ struct ImportedSoundsPage: View {
         .fileImporter(isPresented: $picking, allowedContentTypes: [.audio, .folder], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result, !urls.isEmpty else { return }
             importing = true
+            // Reference in Place: linked where they are, nothing copied (Model/LibraryLinks.swift).
+            if linking {
+                kind.linkFiles(urls) { linked, folders, skipped in
+                    importing = false
+                    version += 1
+                    session.flash(Self.linkedMessage(linked: linked, folders: folders, skipped: skipped, kind: kind))
+                }
+                return
+            }
             kind.importFiles(urls) { count, skipped in
                 importing = false
                 version += 1
@@ -329,6 +353,52 @@ struct ImportedSoundsPage: View {
         }
         .onDrag { DragPayload(kind: .folder, fileURL: url).itemProvider }
         .accessibilityHint("Tap to open. Drag onto a track or an editor to add every sound in it.")
+    }
+
+    /// A sound linked where it lives: previewed and dragged with its bookmark; OFFLINE when its
+    /// drive isn't there.
+    @ViewBuilder private func linkRow(_ link: LibraryLink) -> some View {
+        if let url = LibraryLinks.open(link) {
+            let selected = preview.fileURL == url
+            Button { preview.select(url, scope: link.bookmark) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: SamplePreviewPanel.rowIcon(selected ? preview.phase : .idle, playing: selected && preview.isPlaying))
+                        .foregroundStyle(selected ? Hardware.accent : Hardware.capBlue).frame(width: 22)
+                    Text(url.lastPathComponent).font(.system(size: 13, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                    Image(systemName: "link").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                    Spacer()
+                    LibraryAnalysisReadout(url: url, nameTempo: kind == .loops ? ImportedSounds.tempo(inName: link.name) : nil)
+                }
+                .libraryRow(height: 36, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.panel)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Linked where it lives. Tap to preview. Drag onto a track or an editor to add it.")
+            .dawContextMenu { linkMenu(link, url: url) }
+            .onDrag { DragPayload(kind: .sample, fileURL: url, scopeBookmark: link.bookmark).itemProvider }
+        } else {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(Hardware.ledRed).frame(width: 22)
+                Text(link.name).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                Spacer()
+                Text(SampleReferenceRules.offlineLabel(volume: link.volume)).font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Hardware.ledRed).lineLimit(1)
+            }
+            .libraryRow(height: 36, fill: Hardware.panel)
+            .dawContextMenu { linkMenu(link, url: nil) }
+        }
+    }
+
+    @ViewBuilder private func linkMenu(_ link: LibraryLink, url: URL?) -> some View {
+        Text(link.path)
+        if let url {
+            Button { preview.select(url, scope: link.bookmark) } label: { Label("Preview", systemImage: "play") }
+            FavoriteMenuButton(id: LibraryFavorites.importedSoundID(url))
+        }
+        Button(role: .destructive) {
+            if let url, preview.fileURL == url { preview.unload() }
+            kind.removeLink(link)
+        } label: { Label("Remove Link", systemImage: "xmark") }
     }
 
     private func fileRow(_ url: URL) -> some View {

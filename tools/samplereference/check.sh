@@ -65,8 +65,26 @@ grep -q "ClipRelinkPicker()" "$app/UI/RootView.swift" || fail "the relink picker
 for item in '"Relink…"' '"Find Offline Sounds in Folder…"' '"Copy into Project"'; do
     grep -qF "$item" "$app/UI/ClipRelinkPicker.swift" || fail "UI/ClipRelinkPicker.swift: $item is missing"
 done
+# Samplers: every sampler reads its sound through QuickSamplerHost.fileURL (a referenced one
+# where it lives), never straight from the Audio folder, and takes sounds in through importFile.
+hits=$(grep -rn "audioFolder.appendingPathComponent(file)" "$app/Stock" "$app/Engine" | grep -v "QuickSamplerStock.swift:.*referenceID" || true)
+[ -z "$hits" ] || fail "a sampler reads its sound straight from the Audio folder (use QuickSamplerHost.fileURL): $hits"
+grep -q "static func fileURL(_ name: String) -> URL" "$app/Stock/QuickSamplerStock.swift" || fail "QuickSamplerHost.fileURL is gone"
+grep -q "refs.register(url, origin: origin, scope: scope)" "$app/Stock/QuickSamplerStock.swift" || fail "samplers no longer reference sounds in place"
+grep -q "QuickSamplerHost.fileURL(file)" "$app/Stock/Kit/KitInstruments.swift" || fail "kit instruments no longer read referenced sounds"
+grep -q "QuickSamplerHost.fileURL(file)" "$app/Stock/Kit/ChopStock.swift" || fail "DANGER CHOP no longer reads referenced sounds"
+grep -q "QuickSamplerHost.fileURL(file)" "$app/Engine/ChopAudio.swift" || fail "DANGER CHOP stems no longer read referenced sounds"
+grep -q "SampleReferences.cameBack" "$app/Stock/QuickSamplerStock.swift" || fail "Quick Sampler no longer reloads a sound that came back"
+grep -q "SampleReferences.cameBack" "$app/Stock/Kit/KitPlugin.swift" || fail "kit instruments no longer reload a sound that came back"
+grep -q "importFile(url, scope: payload.scopeBookmark)" "$app/Model/Session+BeatSequencer.swift" || fail "Step Sequencer lanes lost their Sample Folder bookmark"
+grep -q "SampleReferences.shared.relink(sounds)" "$app/Model/Session+SampleReference.swift" || fail "Find Offline Sounds no longer relinks samplers' sounds"
+grep -q "OfflineSoundsRow()" "$app/UI/SettingsAppPanes.swift" || fail "Settings › General lost Offline Sounds"
+# Library › Loops / Samples IMPORT links in Reference in Place mode.
+grep -q "kind.linkFiles(urls)" "$app/UI/LibraryPages.swift" || fail "Library imports no longer link in place"
+grep -q "kind.links" "$app/UI/LibraryPages.swift" || fail "Library pages no longer list linked sounds"
+grep -q "LibraryLinks.open(link)" "$app/Model/LibrarySearch.swift" || fail "Library search no longer finds linked sounds"
 # Nothing of the user's is ever deleted: no removeItem reaches a referenced file.
-grep -n "removeItem" "$app/Model/Session+SampleReference.swift" "$app/Model/ClipLocator.swift" && fail "reference-in-place code deletes files"
+grep -n "removeItem" "$app/Model/Session+SampleReference.swift" "$app/Model/ClipLocator.swift" "$app/Model/SampleReferences.swift" "$app/Model/LibraryLinks.swift" && fail "reference-in-place code deletes files"
 grep -q "sampleReferenceRegressions(check)" "$app/Tests/SelfTest.swift" || fail "the app's self-test no longer runs R SAMPLE REFERENCE"
 [ $bad -eq 0 ] && echo "sample reference sources: ok"
 exit $bad

@@ -48,7 +48,7 @@ struct SampleDrop: ViewModifier {
             guard d.takesAudio else { return false }
             return DragPayload.load(from: providers) { payload in
                 guard payload.kind == .sample else { return }
-                for url in payload.sounds.prefix(d.importLimit) { payload.withScope { instance.importAudio(url) } }
+                for url in payload.sounds.prefix(d.importLimit) { payload.withScope { instance.importAudio(url, scope: payload.scopeBookmark) } }
             }
         }
     }

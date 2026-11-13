@@ -13,8 +13,9 @@ enum SampleReferenceSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
         let docs = "/var/mobile/Containers/Data/Application/APP/Documents"
         let audio = docs + "/Audio"
+        let bundle = "/private/var/containers/Bundle/Application/B/DAWBREAKER.app"
         let tmp = ["/var/mobile/Containers/Data/Application/APP/tmp", "/var/mobile/Containers/Data/Application/APP/Library/Caches"]
-        let origin = { (p: String) in SampleReferenceRules.origin(path: p, documents: docs, audioFolder: audio, temporary: tmp) }
+        let origin = { (p: String) in SampleReferenceRules.origin(path: p, documents: docs, audioFolder: audio, copied: tmp + [bundle]) }
 
         // Where a sound sits.
         check(origin("/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Drums/Kick.wav") == .original
@@ -27,6 +28,8 @@ enum SampleReferenceSelfTest {
               "R SAMPLE REFERENCE: a share-sheet copy iOS put in the Inbox has no original and must be kept as a copy")
         check(origin(tmp[0] + "/FileDrop-1/0/Hat.wav") == .handedCopy && origin(tmp[1] + "/x.wav") == .handedCopy,
               "R SAMPLE REFERENCE: another app's drag arrives as a temporary copy and must be kept as a copy")
+        check(origin(bundle + "/DrumKits/bke_kick.caf") == .handedCopy,
+              "R SAMPLE REFERENCE: the app's own bundled kit sounds must be copied (their place changes with every update)")
         check(origin(audio + "/E3B0.wav") == .handedCopy,
               "R SAMPLE REFERENCE: a file already in the project's Audio folder is the project's own, never a reference")
         check(origin(docs + "Other/Kick.wav") == .original && SampleReferenceRules.isInside(docs + "/", folder: docs)
@@ -60,6 +63,17 @@ enum SampleReferenceSelfTest {
         check(m.count == 4 && m[3] == nil, "R SAMPLE REFERENCE: a sound not in the folder must stay offline")
         check(SampleReferenceRules.sharedTail(["a", "b", "c"], ["x", "b", "c"]) == 2 && SampleReferenceRules.sharedTail([], ["a"]) == 0,
               "R SAMPLE REFERENCE: path tails must be counted from the file name up")
+
+        // Samplers' sound names.
+        let rid = UUID()
+        let rname = SampleReferenceRules.referenceFileName(id: rid, pathExtension: "WAV")
+        check(rname == "Ref-\(rid.uuidString).wav" && SampleReferenceRules.referenceID(inFileName: rname) == rid,
+              "R SAMPLE REFERENCE: a sampler's referenced sound name must carry its reference id")
+        check(SampleReferenceRules.referenceID(inFileName: "QuickSampler-\(rid.uuidString).wav") == nil
+              && SampleReferenceRules.referenceID(inFileName: "Ref-nope.wav") == nil
+              && SampleReferenceRules.referenceFileName(id: rid, pathExtension: "").hasSuffix(".wav"),
+              "R SAMPLE REFERENCE: a copied sampler sound must never read as a reference")
+        check(rname.count < 60, "R SAMPLE REFERENCE: a referenced sound name must stay short (DANGER CHOP builds stem file names from it)")
 
         // What the user is told.
         check(SampleReferenceRules.offlineMessage(count: 0, volumes: []) == "", "R SAMPLE REFERENCE: nothing offline must say nothing")

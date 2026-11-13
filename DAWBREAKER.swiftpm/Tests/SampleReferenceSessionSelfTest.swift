@@ -8,7 +8,9 @@ import Foundation
 // nothing in the Audio folder, the engine loads it); Copy into Project copies it as before; a
 // moved file is found again through its bookmark; a deleted one is offline (no URL, silent, its
 // readers get a path that is never there); a Library sound is referenced by its place in the
-// Library. Uses its own ClipLocator so the song on screen is never touched. The pure rules:
+// Library. Samplers: a sound from Files is referenced by name and read where it lives, Copy into
+// Project copies it, the reference list survives a relaunch, bundled kit sounds are copied.
+// Uses its own ClipLocator so the song on screen is never touched. The pure rules:
 // Tests/SampleReferenceSelfTest.swift.
 
 @MainActor extension SelfTest {
@@ -53,6 +55,36 @@ import Foundation
         check(copy?.isReferenced == false && audioFiles() == before + 1
               && copy.map { fm.fileExists(atPath: s.store.audioFolder.appendingPathComponent($0.fileName).path) } == true,
               "R SAMPLE REFERENCE: Copy into Project must copy the sound into the Audio folder")
+
+        // Samplers: a sound from Files is referenced by name ("Ref-<id>"), read where it lives,
+        // and its bookmark is kept on the iPad; Copy into Project copies it as before.
+        app.sampleImportMode = .referenceInPlace
+        let sampled = QuickSamplerHost.importFile(kick)
+        check(sampled.flatMap { SampleReferenceRules.referenceID(inFileName: $0) } != nil,
+              "R SAMPLE REFERENCE: a sampler's sound from Files must be referenced, not copied")
+        if let sampled {
+            let read = inBackground { QuickSamplerHost.fileURL(sampled) }
+            check(read?.standardizedFileURL.path == kick.standardizedFileURL.path && AudioClipStore.decode(kick, to: 48_000) != nil,
+                  "R SAMPLE REFERENCE: a sampler must read its referenced sound where it lives")
+            check(SampleReferences.shared.source(forFileName: sampled)?.bookmark != nil
+                  && !SampleReferences.shared.isOffline(sampled)
+                  && SampleReferences.shared.missingNote(fileName: sampled, name: "Kick", missing: "Missing: Kick") == "Missing: Kick",
+                  "R SAMPLE REFERENCE: a reachable sampler sound must never say OFFLINE")
+        }
+        app.sampleImportMode = .copyIntoProject
+        let copiedSample = QuickSamplerHost.importFile(kick)
+        check(copiedSample?.hasPrefix("QuickSampler-") == true, "R SAMPLE REFERENCE: Copy into Project must copy a sampler's sound")
+        if let copiedSample { try? fm.removeItem(at: QuickSamplerHost.audioFolder.appendingPathComponent(copiedSample)) }
+        // The reference list is kept on the iPad and read back.
+        let listFile = root.appendingPathComponent("refs.json")
+        let list = SampleReferences(storeURL: listFile)
+        let kept = list.register(kick, origin: .original)
+        FileLoading.queue.sync(flags: .barrier) {}
+        check(kept != nil && SampleReferences(storeURL: listFile).source(forFileName: kept ?? "")?.path == kick.path,
+              "R SAMPLE REFERENCE: samplers' references must be kept on the iPad between launches")
+        check(SampleReferences.origin(of: Bundle.main.bundleURL.appendingPathComponent("DrumKits/x.caf"), documents: s.clipLocator.documents,
+                                      audioFolder: s.store.audioFolder) == .handedCopy,
+              "R SAMPLE REFERENCE: the app's own bundled kit sounds must be copied, not referenced")
 
         // The bookmark finds a moved file; a deleted one is offline.
         if let source = ref?.source {
@@ -108,10 +140,15 @@ import Foundation
     /// `ClipLocator.open` waits on the file (FileLoading.makeLocal), so it runs off the main thread.
     private static func openInBackground(_ source: ClipSource, documents: URL? = nil) -> ClipLocator.Opened? {
         let docs = documents ?? ClipLocator.shared.documents
+        return inBackground { ClipLocator.open(source, documents: docs) }
+    }
+
+    /// Runs `work` on a background queue and waits for it (at most 10 s).
+    private static func inBackground<T>(_ work: @escaping () -> T?) -> T? {
         let done = DispatchSemaphore(value: 0)
-        var out: ClipLocator.Opened?
+        var out: T?
         DispatchQueue.global(qos: .userInitiated).async {
-            out = ClipLocator.open(source, documents: docs)
+            out = work()
             done.signal()
         }
         _ = done.wait(timeout: .now() + 10)

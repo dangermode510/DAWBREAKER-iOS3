@@ -274,9 +274,29 @@ final class KitInstance: StockInstance, StockProjectState, StockNotesPage {
             guard let self else { return }
             self.definition.onChange?(self)
         }
+        cameBackWatch = NotificationCenter.default.addObserver(forName: SampleReferences.cameBack, object: nil, queue: .main) { [weak self] note in
+            guard let names = note.object as? Set<String> else { return }
+            self?.samplesCameBack(names)
+        }
     }
 
-    deinit { automationTimer?.invalidate() }
+    deinit {
+        if let cameBackWatch { NotificationCenter.default.removeObserver(cameBackWatch) }
+        automationTimer?.invalidate()
+    }
+
+    /// Referenced sounds this plug-in uses are reachable again (drive plugged in, relinked,
+    /// Model/SampleReferences.swift): what was loaded from them is forgotten and loaded again.
+    private var cameBackWatch: NSObjectProtocol?
+    private func samplesCameBack(_ names: Set<String>) {
+        let mentions: (String) -> Bool = { s in names.contains { s.contains($0) } }
+        guard model.extras.strings.values.contains(where: mentions) else { return }
+        for (key, value) in cache {
+            if let s = value as? String, key == "designKey" || mentions(s) { cache[key] = nil }
+            (value as? KitSampleReloading)?.reloadSamples()
+        }
+        definition.onChange?(self)
+    }
 
     private func automationTick() {
         let a = mailbox.automatedNow()
@@ -320,9 +340,10 @@ final class KitInstance: StockInstance, StockProjectState, StockNotesPage {
         return AnyView(KitFace(instance: self))
     }
 
-    /// Main thread: copies an audio file in (the caller has its scope open) and hands it to the plug-in.
-    func importAudio(_ url: URL) {
-        guard let name = QuickSamplerHost.importFile(url) else { model.status = "Couldn't read \(url.lastPathComponent)"; return }
+    /// Main thread: takes an audio file in (referenced or copied, QuickSamplerHost.importFile; the
+    /// caller has its scope open) and hands it to the plug-in. `scope`: its Sample Folder's bookmark.
+    func importAudio(_ url: URL, scope: Data? = nil) {
+        guard let name = QuickSamplerHost.importFile(url, scope: scope) else { model.status = "Couldn't read \(url.lastPathComponent)"; return }
         definition.onImport?(self, name, url.deletingPathExtension().lastPathComponent)
     }
 

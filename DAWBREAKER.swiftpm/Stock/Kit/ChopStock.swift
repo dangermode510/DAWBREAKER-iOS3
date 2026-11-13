@@ -43,7 +43,7 @@ extension KitInstruments {
 
 /// What DANGER CHOP knows about its sound beyond the saved state. One per instance (kept in the
 /// instance's cache); the face watches it. Main thread.
-final class ChopWork: ObservableObject {
+final class ChopWork: ObservableObject, KitSampleReloading {
     static let accentDark = Color(red: 0.62, green: 0.95, blue: 0.24)
     static let accentLight = Color(red: 0.30, green: 0.56, blue: 0.04)
 
@@ -64,6 +64,8 @@ final class ChopWork: ObservableObject {
     @Published private(set) var seconds: Double = 0
 
     private var loaded = ""
+    /// A referenced sound came back: the next `update` loads it again.
+    func reloadSamples() { loaded = "" }
     private var mix: ClipBuffer?
     private var stemBuffers: [ClipBuffer] = []
     private var onsets: [ChopOnset] = []
@@ -155,12 +157,14 @@ final class ChopWork: ObservableObject {
         }
         busy = "LOADING \(name.uppercased())…"
         loadQueue.async { [weak self, weak inst] in
-            let url = ChopAudio.audioFolder.appendingPathComponent(file)
-            let buffer = AudioClipStore.decode(url, to: r, toFile: true)
+            let buffer = AudioClipStore.decode(QuickSamplerHost.fileURL(file), to: r, toFile: true)
             let analysis = buffer.map { ChopAudio.analyse($0, sampleRate: r) }
             DispatchQueue.main.async {
                 guard let self, let inst, self.generation == gen else { return }
-                guard let buffer, let analysis else { self.busy = "MISSING: \(name.uppercased())"; return }
+                guard let buffer, let analysis else {
+                    self.busy = SampleReferences.shared.missingNote(fileName: file, name: name, missing: "MISSING: \(name)").uppercased()
+                    return
+                }
                 self.mix = buffer
                 self.onsets = analysis.onsets
                 self.overview = analysis.overview

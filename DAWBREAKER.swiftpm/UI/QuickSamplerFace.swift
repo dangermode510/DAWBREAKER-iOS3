@@ -424,7 +424,7 @@ private struct QSWaveform: View {
             .onDrop(of: DragPayload.types, isTargeted: $dropTargeted) { providers in
                 DragPayload.load(from: providers) { payload in
                     guard payload.kind == .sample, let url = payload.fileURL else { return }
-                    _ = payload.withScope { sampler.importAndLoad(url) }
+                    _ = payload.withScope { sampler.importAndLoad(url, scope: payload.scopeBookmark) }
                 }
             }
         }

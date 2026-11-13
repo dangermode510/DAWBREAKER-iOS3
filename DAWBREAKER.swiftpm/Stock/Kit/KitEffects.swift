@@ -55,10 +55,9 @@ enum KitEffects {
         d.face = { InstrumentFaces.mirror($0) }
         d.onImport = { inst, file, name in
             inst.model.status = "Reading \(name)…"
-            let url = QuickSamplerHost.audioFolder.appendingPathComponent(file)
             let rate = inst.sampleRate
             DispatchQueue.global(qos: .userInitiated).async { [weak inst] in
-                let buffer = AudioClipStore.decode(url, to: rate)
+                let buffer = AudioClipStore.decode(QuickSamplerHost.fileURL(file), to: rate)
                 let spectrum = buffer.map { MirrorEQ.spectrum(left: $0.left, right: $0.right, frames: $0.frames, sampleRate: rate) }
                 DispatchQueue.main.async {
                     guard let inst else { return }

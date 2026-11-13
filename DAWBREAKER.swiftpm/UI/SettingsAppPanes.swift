@@ -88,12 +88,13 @@ extension AppGeneralPane {
     /// Sample Files (Model/SampleReference.swift): reference sounds where they live, or copy them in.
     var sampleFiles: some View {
         SettingsSection(header: "Sample Files", footer: SampleImportMode.footer(app.sampleImportMode)) {
-            SettingsRow(title: "Sounds from Files, Drives and the Library", last: true) {
+            SettingsRow(title: "Sounds from Files, Drives and the Library") {
                 SettingsChoice(options: SampleImportMode.allCases, selected: app.sampleImportMode, label: \.rawValue) { m in
                     app.sampleImportMode = m
                     session.appSettingsChanged()
                 }
             }
+            OfflineSoundsRow()
         }
     }
 
