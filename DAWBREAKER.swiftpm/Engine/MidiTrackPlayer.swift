@@ -468,8 +468,20 @@ final class MidiTrackPlayer {
     /// Audio thread. Piano roll auditions and the plan (the track's regions) for this block,
     /// written into `out` after the `from` events already there. Returns the new count.
     @inline(__always)
+    /// The plan's (and piano roll auditions') events for this block, after `from`. They carry
+    /// `regionPort`, so a MIDI FX can tell written notes from keys being played (the ARP latches
+    /// only played keys: a region's notes end when they end).
     func playPlan(frames: Int, host: HostTiming, plan: MidiPlan,
                   out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, from: Int, capacity: Int) -> Int {
+        let n = planEvents(frames: frames, host: host, plan: plan, out: out, from: from, capacity: capacity)
+        for i in from..<max(from, n) { out[i].port = MidiTrackPlayer.regionPort }
+        return n
+    }
+    /// The `port` a region's events carry (live input uses 0 … the number of MIDI devices).
+    static let regionPort: UInt8 = 0xFF
+
+    private func planEvents(frames: Int, host: HostTiming, plan: MidiPlan,
+                            out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, from: Int, capacity: Int) -> Int {
         var n = from
         let framesPerBeat = MidiTrackPlayer.framesPerBeat(host)
         let b0 = host.beat

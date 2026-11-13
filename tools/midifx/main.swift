@@ -175,12 +175,30 @@ do {
     check(hits.filter { !$0.on && $0.at == lapFrames }.count <= 1 && balanced(hits + chordOff.map { Hit(at: 0, on: false, pitch: Int($0.b1)) }),
           "ARP: the note sounding at the wrap ends there")
 
-    // Stopped: a held key still arpeggiates (auditioning); letting go stops it even with LATCH on.
+    // Stopped: keys play as plain notes (never arpeggiated, nothing latches); letting go ends them.
     let stopped = module(ArpModule.descriptor, ["arp.latch": 1])
     hits = []
     for k in 0..<(lapBlocks * 2) { block(stopped, k, song: nil, k == 0 ? chordOn : k == lapBlocks ? chordOff : [], into: &hits) }
-    check(hits.filter { $0.on && $0.at < lapFrames }.count == 4, "ARP: stopped, held keys arpeggiate on the tempo")
-    check(!hits.contains { $0.on && $0.at >= lapFrames } && balanced(hits), "ARP: stopped, releasing the keys ends the arp (LATCH holds only while the song plays)")
+    check(hits.filter { $0.on }.map { $0.pitch } == [48, 52, 55] && hits.filter { $0.on }.allSatisfy { $0.at == 0 },
+          "ARP: stopped, keys play as plain notes, no arpeggio (\(hits.filter { $0.on }.map { $0.pitch }))")
+    check(!hits.contains { $0.on && $0.at >= lapFrames } && balanced(hits), "ARP: stopped, letting go ends them, LATCH or not")
+
+    // A region's chord with LATCH on: the ARP stops when the region's notes end (they never latch).
+    let region = module(ArpModule.stockDescriptor, ["arp.latch": 1])
+    hits = []
+    let tag: (AUv3Unit.MIDIEventBytes) -> AUv3Unit.MIDIEventBytes = { var e = $0; e.port = MidiTrackPlayer.regionPort; return e }
+    for k in 0..<(lapBlocks * 2) {
+        block(region, k, song: k * frames, k == 0 ? chordOn.map(tag) : k == lapBlocks ? chordOff.map(tag) : [], into: &hits)
+    }
+    check(hits.contains { $0.on } && !hits.contains { $0.on && $0.at >= lapFrames } && balanced(hits),
+          "ARP: a region's notes end the arp when they end, LATCH on (LATCH holds only keys being played)")
+
+    // Live keys and region notes in one block arrive as two runs; the ARP takes them in time order.
+    let mixed = module(ArpModule.descriptor)
+    hits = []
+    let late = ev(200, 0x90, 60, 100), early = tag(ev(0, 0x90, 48, 100))
+    block(mixed, 0, song: 0, [late, early], into: &hits)
+    check(hits.first?.pitch == 48 && hits.first?.at == 0, "ARP: events are taken in time order, whichever run they came in")
 
     // Play pressed with keys already held: the pattern starts from its first note on the play.
     let start = module(ArpModule.descriptor)

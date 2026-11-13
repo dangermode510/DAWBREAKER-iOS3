@@ -109,6 +109,13 @@ final class ArpModule: MidiModuleBase {
     /// Keys whose note-on came in and whose note-off has not (live keys and region notes alike).
     private var liveDown = [Bool](repeating: false, count: 128)
     private var liveDownCount = 0
+    /// Per pitch: the held note came from a region (never latched), the note is passing through
+    /// as a plain note (song stopped), the key's velocity.
+    private var fromRegion = [Bool](repeating: false, count: 128)
+    private var passing = [Bool](repeating: false, count: 128)
+    private var keyVel = [UInt8](repeating: 100, count: 128)
+    /// The block's input indices in time order.
+    private var order = [Int](repeating: 0, count: 4096)
     /// Transport follow: was the song playing last block, and where that block ended on the timeline.
     private var wasPlaying = false
     private var expectedFrame: Int64 = Int64.min
@@ -143,7 +150,7 @@ final class ArpModule: MidiModuleBase {
 
     override func reset() {
         heldCount = 0; stepIndex = 0; sounding = -1; lastStep = -1
-        for i in 0..<128 { liveDown[i] = false }
+        for i in 0..<128 { liveDown[i] = false; passing[i] = false; fromRegion[i] = false }
         liveDownCount = 0; wasPlaying = false; expectedFrame = Int64.min
     }
 
@@ -158,11 +165,6 @@ final class ArpModule: MidiModuleBase {
             if held[i] == p { for k in i..<(heldCount - 1) { held[k] = held[k + 1]; heldVel[k] = heldVel[k + 1] }; heldCount -= 1 } else { i += 1 }
         }
     }
-    /// Drops latched notes whose keys are up; keys still down keep playing.
-    private func dropReleased() {
-        var i = 0
-        while i < heldCount { if liveDown[Int(held[i])] { i += 1 } else { remove(held[i]) } }
-    }
     /// Pitches sorted ascending, written into `sorted`, no allocation.
     private var sorted = [UInt8](repeating: 0, count: 32)
     private func sortHeld() {
@@ -176,21 +178,32 @@ final class ArpModule: MidiModuleBase {
     /// The pattern starts again from its first note on the next step.
     @inline(__always) private func restartPattern() { stepIndex = 0; lastStep = -1 }
 
-    /// One input event at its own frame: notes go into the held set, everything else passes through.
-    @inline(__always) private func take(_ e: AUv3Unit.MIDIEventBytes, latch: Bool, _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
-                                        _ n: inout Int, capacity: Int, frame: Int) {
+    /// One input event at its own frame. Playing: notes go into the held set (a region's notes
+    /// are never latched, so the ARP stops when the region's notes end). Stopped: notes pass
+    /// straight through, un-arpeggiated. Everything else passes through.
+    @inline(__always) private func take(_ e: AUv3Unit.MIDIEventBytes, playing: Bool, latch: Bool,
+                                        _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
+        let p = Int(e.b1)
         if isNoteOn(e) {
-            if latch && heldCount > 0 && liveDownCount == 0 { heldCount = 0 }   // new chord after releasing everything
-            add(e.b1, e.b2)
-            if !liveDown[Int(e.b1)] { liveDown[Int(e.b1)] = true; liveDownCount += 1 }
+            if !liveDown[p] { liveDown[p] = true; liveDownCount += 1 }
+            keyVel[p] = e.b2
+            if playing {
+                if latch && heldCount > 0 && liveDownCount == 1 { heldCount = 0 }   // new chord after releasing everything
+                add(e.b1, e.b2)
+                fromRegion[p] = e.port == MidiTrackPlayer.regionPort
+            } else {
+                emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
+                passing[p] = true
+            }
         } else if isNoteOff(e) {
-            if liveDown[Int(e.b1)] { liveDown[Int(e.b1)] = false; liveDownCount -= 1 }
-            if !latch { remove(e.b1) }
+            if liveDown[p] { liveDown[p] = false; liveDownCount -= 1 }
+            if passing[p] { emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2); passing[p] = false }
+            if !latch || fromRegion[p] || e.port == MidiTrackPlayer.regionPort { remove(e.b1) }
         } else {
             emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
             if e.b0 & 0xF0 == 0xB0 && (e.b1 == 120 || e.b1 == 123) {           // all sound / all notes off
                 heldCount = 0
-                for i in 0..<128 { liveDown[i] = false }
+                for i in 0..<128 { liveDown[i] = false; passing[i] = false }
                 liveDownCount = 0
             }
         }
@@ -198,10 +211,9 @@ final class ArpModule: MidiModuleBase {
     }
 
     /// Follows the transport. Playing: steps sit on the song's beat grid (sample-accurate), and a
-    /// start, locate or cycle wrap starts the pattern again from its first note. Stopping: the
-    /// sounding note ends at once and latched notes are let go, so nothing rings on after the song
-    /// stops. Stopped: keys being held still arpeggiate on a free-running grid for auditioning;
-    /// LATCH only holds while the song plays.
+    /// start, locate or cycle wrap starts the pattern again from its first note. Stop: the ARP goes
+    /// silent at once (the sounding note ends, every held and latched note is let go). Stopped:
+    /// keys play as plain notes, never arpeggiated; Play hands keys still held to the ARP.
     override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
                           output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
@@ -210,22 +222,35 @@ final class ArpModule: MidiModuleBase {
         if playing != wasPlaying || (playing && host.frame != expectedFrame) {
             release(output, &n, capacity: capacity, frame: 0)
             restartPattern()
-            if !playing { dropReleased() }
+            if !playing {
+                heldCount = 0
+            } else if !wasPlaying {
+                // Play: plain notes still sounding end, and keys still held become the ARP's chord.
+                for p in 0..<128 where passing[p] { emit(output, &n, capacity: capacity, frame: 0, 0x80, UInt8(p), 0); passing[p] = false }
+                for p in 0..<128 where liveDown[p] { add(UInt8(p), keyVel[p]); fromRegion[p] = false }
+            }
         }
         wasPlaying = playing
         expectedFrame = playing ? host.frame + Int64(frames) : Int64.min
 
+        // Events in time order (live keys and region notes arrive as two runs), no allocation.
+        let count = min(inputCount, order.count)
+        for i in 0..<count {
+            var j = i
+            while j > 0 && input[order[j - 1]].sampleOffset > input[i].sampleOffset { order[j] = order[j - 1]; j -= 1 }
+            order[j] = i
+        }
+
         let framesPerBeat = sampleRate * 60 / max(20, host.tempo > 0 ? host.tempo : 120)
         let stepFrames = ArpModule.divisions[step(I.rate)] * framesPerBeat
         let gateFrames = Int64(stepFrames * Double(p(I.gate)) / 100)
-        // Position: the song beat while playing, a free-running counter while stopped.
-        let base = playing ? host.beat * framesPerBeat : Double(absFrame)
+        let base = host.beat * framesPerBeat
         var next = 0
         for f in 0..<frames {
-            while next < inputCount && Int(input[next].sampleOffset) <= f {
-                take(input[next], latch: latch, output, &n, capacity: capacity, frame: f); next += 1
+            while next < count && Int(input[order[next]].sampleOffset) <= f {
+                take(input[order[next]], playing: playing, latch: latch, output, &n, capacity: capacity, frame: f); next += 1
             }
-            if heldCount > 0 {
+            if playing && heldCount > 0 {
                 let idx = Int((base + Double(f)) / stepFrames)
                 if idx != lastStep {
                     lastStep = idx
@@ -248,7 +273,7 @@ final class ArpModule: MidiModuleBase {
             if sounding >= 0 && absFrame + Int64(f) >= soundingOffFrame { release(output, &n, capacity: capacity, frame: f) }
         }
         // Events stamped past the block (should not happen) still count.
-        while next < inputCount { take(input[next], latch: latch, output, &n, capacity: capacity, frame: max(0, frames - 1)); next += 1 }
+        while next < count { take(input[order[next]], playing: playing, latch: latch, output, &n, capacity: capacity, frame: max(0, frames - 1)); next += 1 }
         absFrame += Int64(frames)
         return n
     }

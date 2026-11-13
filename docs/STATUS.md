@@ -53,6 +53,14 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - **To try on the next build.** With only the Tracks area open, two fingers over the headers scroll the tracks. Open the Play Surface, the Editor and Quick Track together so the rows shrink, then two fingers over the headers step from track to track.
 
 
+## ARP goes silent on Stop and when a region's notes end (2026-11-13)
+
+- **Stop means stop.** Pressing Stop silences the ARP and the ARPEGGIATOR at once: the note playing ends and every held or latched note is let go. With the song stopped they no longer arpeggiate at all; keys you play come through as plain notes so you can still hear the part. Pressing Play with keys held hands them to the arpeggio from its first step.
+- **Region notes end the arp.** LATCH now holds only keys you play. A chord written in a region plays the arpeggio for as long as its notes last and stops when they end, LATCH on or off, so the arp no longer keeps going through empty bars.
+- **Timing.** Keys you play and notes from the region that land in the same audio buffer are now taken in time order.
+- **Checks.** New ARP lines in tools/midifx/check.sh: plain notes while stopped, region chords ending the arp with LATCH on, events taken in time order, plus the earlier grid, Stop, cycle and Play lines. CPU: about 0.02 % of one core on a busy stream for each ARP. To try on the next build: an ARP with LATCH on a track with a region chord; press Play, let the region end, then press Stop.
+
+
 ## ARPEGGIATOR: a stock MIDI FX with its own face (2026-11-12)
 
 - **A stock ARPEGGIATOR.** MIDI FX › STOCK MIDI FX now lists the ARPEGGIATOR, a stock plug-in with its own soft face in cyan: RATE, MODE and OCTAVES as rows of keys, a big GATE knob, LATCH at the top with its lamp, and a status line that reads back the settings. Every value sits in its own place.
