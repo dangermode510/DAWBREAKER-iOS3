@@ -77,6 +77,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 ## Piano roll and MIDI
 
+- Drag MIDI files from anywhere (Files, other apps, Mail, iCloud Drive, the Library) onto a track, empty space or a header; a pop-up asks Import Tempo or Match Project Tempo; one undo. Next build, 083e374
+- MS26 is the default instrument for every new software instrument track unless a default patch is set. Next build, 083e374
+
 **Piano roll**
 
 - Own piano roll with two-finger scrolling (screen and trackpad) and pinch zoom like the Tracks area. TestFlight, fcbbb0f, 4a005c0, b68fad0
@@ -245,6 +248,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Library and browser
 
 - Drag and drop by zone: sounds on headers ask Sample to Keyboard, Add, or Create new track with; each header is its own lit drop cell. TestFlight, 4575227, 26fb2f6
+- MIDI files dropped on the Library are kept in Library › MIDI Files (import, search, favorites, drag onto the tracks). Next build, 083e374
 - Search the whole Library from any page. TestFlight, ebc96a6
 - Import Audio Patches, Loops and Samples from Files; save Plug-in Presets; favorite anything. TestFlight, c3b7b1a
 - Every plug-in's presets in the Library, AUv3 factory and saved presets included. TestFlight, b3398cc
