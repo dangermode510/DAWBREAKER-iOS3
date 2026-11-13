@@ -4,8 +4,8 @@ import SwiftUI
 
 // MARK: - DOWNSHIFT as a built-in audio effect
 //
-// Danger Audio's stock half-time effect (2026-11-06): GEAR 1.5× / 2× / 4×, LOOP 1/16
-// to 8 bars on the song's grid, SMOOTH with PERC / SUSTAIN / SWELL / FX crossfades, BAND split
+// Danger Audio's stock half-time effect (2026-11-06): GEAR 1.5× / 2× / 4×, LOOP ALL (the
+// default: all the audio slowed, nothing left out) or 1/16 to 8 bars on the song's grid, SMOOTH with PERC / SUSTAIN / SWELL / FX crossfades, BAND split
 // with BAND SOLO, MIX, and POWER with FADE IN / FADE OUT up to 16 bars. The face edits a
 // `DownshiftPatch` (its parameter map: `DownshiftParam` in Engine/DownshiftDSP.swift), every
 // edit goes to the DSP's mailbox, and the patch is the state saved with the project. Every
@@ -100,7 +100,7 @@ final class DownshiftInstance: StockInstance, StockProjectState {
         }
         mailbox.publish(model.patch)
         // Twice a second: grow the history when the song's tempo or time signature needs it, so
-        // 8-bar loops play whole at any tempo.
+        // 8-bar loops play whole at any tempo, and while LOOP ALL's slowed playback falls behind.
         let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             guard let self else { return }
             self.processor.ensureHistory(tempo: ModuleClock.tempo, beatsPerBar: ModuleClock.host?.beatsPerBar ?? 4)
@@ -141,11 +141,11 @@ enum DownshiftStock {
     static let descriptor = StockDescriptor(
         typeID: DownshiftProcessor.stockTypeID,
         displayName: "DOWNSHIFT",
-        subtitle: "Half-time · 1.5× / 2× / 4×, tempo-synced loops, band split",
+        subtitle: "Half-time · all audio at half speed, 1.5× / 2× / 4×, tempo-synced loops, band split",
         kind: .audioEffect,
         category: .pitch,
         searchTags: ["half time", "halftime", "half-time", "half speed", "slow down", "slowdown", "octave down",
-                     "tape", "varispeed", "loop", "stutter", "beat drop", "transition", "chop", "quarter speed", "triplet"],
+                     "slowed", "half speed all audio", "tape", "varispeed", "loop", "stutter", "beat drop", "transition", "chop", "quarter speed", "triplet"],
         make: { DownshiftInstance() },
         automation: StockAutomation(
             specs: { _ in DownshiftParam.specs },

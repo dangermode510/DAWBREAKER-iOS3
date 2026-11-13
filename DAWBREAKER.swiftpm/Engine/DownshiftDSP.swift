@@ -3,12 +3,17 @@ import Foundation
 
 // MARK: - DOWNSHIFT: the stock half-time effect (DSP)
 //
-// The audio is cut into loops on the song's grid (1/16 to 8 bars). Each loop plays back the
-// start of what came in during that loop, slower: GEAR 2× plays the first half of the loop
-// at half speed (an octave down, half-time groove), 1.5× the first two thirds at 2/3 speed (a
-// fifth down, triplet feel), 4× the first quarter at quarter speed (two octaves down). Short
-// loops keep the song's tempo and work like a pitch shifter, long ones slow the whole groove
-// like a tape or a sampler.
+// LOOP ALL (the default) slows ALL the audio, nothing left out: GEAR 2× plays everything that
+// comes in at half speed (twice as long, an octave down), 1.5× at 2/3 speed (a fifth down), 4×
+// at quarter speed (two octaves down), one unbroken playback that falls further behind as it
+// goes, like a tape running slow. It starts over (from what comes in at that moment) when the
+// song starts or stops playing or jumps to another place, and, while the song is stopped,
+// whenever everything still waiting to play is silence (so it never holds on to silence).
+//
+// The other LOOP lengths cut the audio into loops on the song's grid (1/16 to 8 bars). Each
+// loop plays back the start of what came in during that loop, slower: 2× plays the first half
+// of the loop at half speed, 1.5× the first two thirds, 4× the first quarter. Short loops keep
+// the song's tempo and work like a pitch shifter, long ones slow the groove and stay on the grid.
 //
 // Where two loops meet, SMOOTH crossfades them (ms), the way its mode says:
 //   PERC    the new loop starts at once (the drum hit's attack stays), the old one dies away.
@@ -28,8 +33,8 @@ struct DownshiftPatch: Codable, Equatable {
     var power = true
     /// Index into `DownshiftMath.gears` (1.5×, 2×, 4×).
     var gear = 1
-    /// Index into `DownshiftMath.loops`.
-    var loop = 6
+    /// Index into `DownshiftMath.loops` (ALL: the whole signal slowed, no loops).
+    var loop = DownshiftMath.allAudio
     var smoothMs: Double = 10
     var smoothMode: DownshiftSmoothMode = .sustain
     /// Band edges in Hz. At their ends (20 Hz / 20 kHz) the edge is OFF.
@@ -107,11 +112,22 @@ enum DownshiftSmoothMode: Int, Codable, CaseIterable {
 enum DownshiftMath {
     /// GEAR: name and playback speed.
     static let gears: [(name: String, rate: Double)] = [("1.5×", 2.0 / 3), ("2×", 0.5), ("4×", 0.25)]
-    /// LOOP: name, length in beats (quarter notes), and whether it is counted in bars.
+    /// LOOP: name, length in beats (quarter notes), and whether it is counted in bars. ALL (last,
+    /// so saved loop numbers keep their meaning) never loops: its length is infinite.
     static let loops: [(name: String, beats: Double, bars: Bool)] = [
         ("1/16", 0.25, false), ("1/8T", 1.0 / 3, false), ("1/8", 0.5, false), ("1/4", 1, false), ("1/2", 2, false),
-        ("1 BAR", 1, true), ("2 BARS", 2, true), ("4 BARS", 4, true), ("8 BARS", 8, true)
+        ("1 BAR", 1, true), ("2 BARS", 2, true), ("4 BARS", 4, true), ("8 BARS", 8, true), ("ALL", .infinity, false)
     ]
+    /// LOOP ALL: every bit of the audio slowed, one unbroken playback.
+    static let allAudio = 9
+    /// The longest real loop (8 BARS).
+    static let longestLoop = 8
+    static func isAll(_ loop: Int) -> Bool { loop == allAudio }
+    /// LOOP ALL: how far ahead of the slowed playback the history must reach before it grows,
+    /// and the extra room it grows by (seconds).
+    static let allMarginSeconds = 10.0, allGrowSeconds = 30.0
+    /// LOOP ALL, song stopped: below this the input counts as silence (-80 dB).
+    static let silence: Float = 1e-4
     /// FADE IN / FADE OUT: name, length in beats or bars (FAST = `fastSeconds`).
     static let fades: [(name: String, beats: Double, bars: Bool)] = [
         ("FAST", 0, false), ("1/16", 0.25, false), ("1/8", 0.5, false), ("1/4", 1, false), ("1/2", 2, false),
@@ -121,12 +137,12 @@ enum DownshiftMath {
     static let smoothMin = 0.0, smoothMax = 500.0
     static let bandMin = 20.0, bandMax = 20_000.0
     static let bandGap = pow(2.0, 1.0 / 3)
-    /// The history (frames) the longest loop can read back at this tempo: 8 bars in this
+    /// The history (frames) the longest real loop can read back at this tempo: 8 bars in this
     /// time signature, the oldest read being a whole loop back (4× with an FX tail running a
     /// quarter loop past the boundary), plus a second. Sized for a tempo a quarter slower
     /// than now, so a tempo drop is covered before the history grows to match it.
     static func historyFrames(tempo: Double, beatsPerBar: Double, sampleRate: Double) -> Int {
-        let longest = loopBeats(loops.count - 1, beatsPerBar: beatsPerBar) * 60 / max(tempo * 0.75, 15) * sampleRate
+        let longest = loopBeats(longestLoop, beatsPerBar: beatsPerBar) * 60 / max(tempo * 0.75, 15) * sampleRate
         return Int(longest * 1.05 + sampleRate)
     }
 
@@ -214,7 +230,7 @@ enum DownshiftParam {
     static let specs: [ParameterSpec] = [
         .toggle(power, label: "POWER", defaultOn: true),
         .steps(gear, label: "GEAR", names: DownshiftMath.gears.map(\.name), defaultIndex: 1),
-        .steps(loop, label: "LOOP", names: DownshiftMath.loops.map(\.name), defaultIndex: 6),
+        .steps(loop, label: "LOOP", names: DownshiftMath.loops.map(\.name), defaultIndex: DownshiftMath.allAudio),
         ParameterSpec(id: smooth, label: "SMOOTH", minimum: DownshiftMath.smoothMin, maximum: DownshiftMath.smoothMax,
                       defaultValue: 10, unit: .milliseconds),
         .steps(smoothMode, label: "SMOOTH MODE", names: DownshiftSmoothMode.allCases.map(\.label), defaultIndex: 1),
@@ -484,6 +500,15 @@ final class DownshiftProcessor: AudioProcessor {
     /// How many loops had to restart early because the history was too short (never, once
     /// the history has grown for the tempo; the self-test checks it).
     private(set) var earlyRestarts = 0
+    /// How far (frames) the playing loop's read is behind the newest sample; the main thread
+    /// reads it to grow the history while LOOP ALL falls further behind.
+    private(set) var lagFrames: Int64 = 0
+    /// The newest sample of the band that was not silence (LOOP ALL's catch-up while stopped).
+    private var lastLoud: Int64 = -1
+    /// The song was playing in the last block (LOOP ALL starts over on Play, Stop and jumps).
+    private var wasPlaying = false
+    /// The live view wraps (LOOP ALL shows the last bar going by).
+    private var viewWraps = false
 
     // Growing the history without the audio thread allocating: the main thread makes the bigger
     // buffer and copies what it can; the audio thread copies the last few blocks and swaps.
@@ -579,14 +604,19 @@ final class DownshiftProcessor: AudioProcessor {
     }
 
     /// Main thread, a few times a second (and on demand): when the song's tempo or time
-    /// signature now needs more history than there is, makes a bigger one and hands it over.
-    /// Never shrinks while the plug-in is loaded.
+    /// signature now needs more history than there is, or LOOP ALL's playback has fallen
+    /// behind to within `allMarginSeconds` of the oldest audio kept, makes a bigger one and
+    /// hands it over. Never shrinks while the plug-in is loaded.
     func ensureHistory(tempo: Double, beatsPerBar: Double) {
         let busy: Bool = swapLock.withLock {
             retiredL?.deallocate(); retiredR?.deallocate(); retiredL = nil; retiredR = nil
             return pendingL != nil
         }
-        let need = DownshiftMath.historyFrames(tempo: tempo, beatsPerBar: beatsPerBar, sampleRate: sampleRate)
+        var need = DownshiftMath.historyFrames(tempo: tempo, beatsPerBar: beatsPerBar, sampleRate: sampleRate)
+        let lag = Double(lagFrames)
+        if lag + DownshiftMath.allMarginSeconds * sampleRate > Double(mainCapacity) {
+            need = max(need, Int(lag * 1.5 + DownshiftMath.allGrowSeconds * sampleRate))
+        }
         guard !busy, need > mainCapacity else { return }
         let newL = UnsafeMutablePointer<Float>.allocate(capacity: need); newL.initialize(repeating: 0, count: need)
         let newR = UnsafeMutablePointer<Float>.allocate(capacity: need); newR.initialize(repeating: 0, count: need)
@@ -594,12 +624,9 @@ final class DownshiftProcessor: AudioProcessor {
         // oldest audio only, so the oldest second is left out; it copies the rest itself.
         let snap = written
         let oldCap = Int64(mainCapacity), newCap = Int64(need)
-        var a = max(0, snap - oldCap + Int64(sampleRate))
-        while a < snap {
-            newL[Int(a % newCap)] = mainL[Int(a % oldCap)]
-            newR[Int(a % newCap)] = mainR[Int(a % oldCap)]
-            a += 1
-        }
+        let from = max(0, snap - oldCap + Int64(sampleRate))
+        Self.copyRing(mainL, oldCap, into: newL, newCap, from: from, to: snap)
+        Self.copyRing(mainR, oldCap, into: newR, newCap, from: from, to: snap)
         swapLock.withLock {
             pendingL = newL; pendingR = newR; pendingCapacity = need; pendingFrom = snap
         }
@@ -612,12 +639,9 @@ final class DownshiftProcessor: AudioProcessor {
         guard swapLock.tryLock() else { return }
         if let nl = pendingL, let nr = pendingR {
             let newCap = Int64(pendingCapacity), oldCap = Int64(capacity)
-            var a = max(pendingFrom, written - oldCap + 1, 0)
-            while a < written {
-                nl[Int(a % newCap)] = histL[Int(a % oldCap)]
-                nr[Int(a % newCap)] = histR[Int(a % oldCap)]
-                a += 1
-            }
+            let from = max(pendingFrom, written - oldCap + 1, 0)
+            Self.copyRing(histL, oldCap, into: nl, newCap, from: from, to: written)
+            Self.copyRing(histR, oldCap, into: nr, newCap, from: from, to: written)
             retiredL = histL; retiredR = histR
             histL = nl; histR = nr
             capacity = pendingCapacity
@@ -626,10 +650,26 @@ final class DownshiftProcessor: AudioProcessor {
         swapLock.unlock()
     }
 
+    /// Copies the absolute frames `a..<b` from one history ring to another in whole runs (a
+    /// long LOOP ALL history is copied quickly, not sample by sample).
+    @inline(__always) private static func copyRing(_ src: UnsafeMutablePointer<Float>, _ srcCap: Int64,
+                                                   into dst: UnsafeMutablePointer<Float>, _ dstCap: Int64, from a: Int64, to b: Int64) {
+        var a = a
+        while a < b {
+            let s = a % srcCap, d = a % dstCap
+            let run = min(b - a, srcCap - s, dstCap - d)
+            (dst + Int(d)).update(from: src + Int(s), count: Int(run))
+            a += run
+        }
+    }
+
     func reset() {
         histL.update(repeating: 0, count: capacity)
         histR.update(repeating: 0, count: capacity)
         written = 0
+        lagFrames = 0
+        lastLoud = -1
+        wasPlaying = false
         current = Voice(); tail = Voice()
         segment = .min
         segmentT = 0
@@ -700,7 +740,8 @@ final class DownshiftProcessor: AudioProcessor {
     }
 
     /// A new loop starts at the sample just written; the playing one becomes the tail.
-    private func startSegment(loopFrames: Double) {
+    /// `viewFrames`: the live view's length (the loop, or a bar for LOOP ALL).
+    private func startSegment(loopFrames: Double, viewFrames: Double) {
         let fades = DownshiftMath.crossfade(mode: patch.smoothMode, smoothMs: patch.smoothMs, sampleRate: sampleRate, loopFrames: loopFrames)
         if current.active {
             tail = current
@@ -721,8 +762,20 @@ final class DownshiftProcessor: AudioProcessor {
         v.fadeIn = current.active ? fades.fadeIn : 32
         v.mode = patch.smoothMode
         current = v
-        segmentFrames = max(loopFrames, 1)
+        segmentFrames = max(viewFrames, 1)
+        viewWraps = !loopFrames.isFinite
         segmentT = 0
+    }
+
+    /// How far (frames) the playing loop's read is behind the newest sample.
+    @inline(__always) private var currentLag: Int64 {
+        current.active ? (written - 1 - current.start) - Int64(current.phase) : 0
+    }
+
+    /// Where the live view's playhead is (0…1): through the loop, or through the bar going by (LOOP ALL).
+    private var viewPhase: Double {
+        let t = viewWraps ? Double(segmentT).truncatingRemainder(dividingBy: segmentFrames) : Double(segmentT)
+        return min(t / segmentFrames, 1)
     }
 
     @inline(__always) private func voiceGain(_ v: Voice) -> Double {
@@ -735,7 +788,7 @@ final class DownshiftProcessor: AudioProcessor {
         guard n > 0 else { return }
         if mailbox.exchange(seen: &seen, patch: &mailPatch, mask: automatedMask, values: UnsafePointer(autoValues),
                             input: UnsafePointer(inBins), output: UnsafePointer(outBins),
-                            phase: Float(min(Double(segmentT) / segmentFrames, 1)), amount: Float(amount)) || automationMoved {
+                            phase: Float(viewPhase), amount: Float(amount)) || automationMoved {
             automationMoved = false
             adopt()
         }
@@ -757,7 +810,8 @@ final class DownshiftProcessor: AudioProcessor {
         // Off and faded out: the input passes untouched and nothing runs.
         if target == 0 && amount <= 0 {
             amount = 0
-            if !idle { idle = true; current.active = false; tail.active = false; segment = .min }
+            if !idle { idle = true; current.active = false; tail.active = false; segment = .min; lagFrames = 0 }
+            wasPlaying = playing
             freeBeat = beat0 + Double(n) / framesPerBeat
             if freeBeat > 1e6 { freeBeat = 0 }
             peaks(block)
@@ -769,6 +823,14 @@ final class DownshiftProcessor: AudioProcessor {
             splitL.reset(); splitR.reset(); apL.reset(); apR.reset()
             segment = .min
         }
+
+        // LOOP ALL starts over (from what comes in now) when the song starts or stops playing
+        // or jumps somewhere else; the loops follow the grid by themselves.
+        let all = DownshiftMath.isAll(patch.loop)
+        if all && (playing != wasPlaying || (playing && abs(beat0 - freeBeat) > 0.1)) { segment = .min }
+        wasPlaying = playing
+        let viewFrames = all ? max(bpb, 1) * framesPerBeat : loopFrames
+        let catchUp = all && !playing
 
         takeHistory()
         designFilters(frames: n)
@@ -784,17 +846,22 @@ final class DownshiftProcessor: AudioProcessor {
             // The band goes into the history.
             let w = Int(written % Int64(capacity))
             histL[w] = bl; histR[w] = br
+            if abs(bl) > DownshiftMath.silence || abs(br) > DownshiftMath.silence { lastLoud = written }
             written += 1
 
             // The song grid: a new loop at every loop boundary (or when the length changes).
             let beat = beat0 + Double(i) / framesPerBeat
             let seg = Int64((beat / loopBeats).rounded(.down))
-            let tooOld = current.active && (written - 1 - current.start) - Int64(current.phase) > limit
+            let lag = currentLag
+            let tooOld = lag > limit
             if tooOld { earlyRestarts += 1 }
-            if seg != segment || loopBeats != segmentBeats || !current.active || tooOld {
+            // LOOP ALL with the song stopped: when everything still to play is silence, start
+            // over from now (heard the same, and the history never fills up with silence).
+            let caughtUp = catchUp && lag > Int64(sampleRate) && Int64(current.phase) + current.start > lastLoud + 2
+            if seg != segment || loopBeats != segmentBeats || !current.active || tooOld || caughtUp {
                 segment = seg
                 segmentBeats = loopBeats
-                startSegment(loopFrames: loopFrames)
+                startSegment(loopFrames: loopFrames, viewFrames: viewFrames)
             }
 
             // The slowed band: the playing loop plus the one going away.
@@ -841,7 +908,7 @@ final class DownshiftProcessor: AudioProcessor {
             block.right[i] = xr + a * (mixedR - xr)
 
             // The live picture: the loop's input and its slowed output, bin by bin.
-            let bin = min(DownshiftLiveView.bins - 1, Int(Double(segmentT) / segmentFrames * Double(DownshiftLiveView.bins)))
+            let bin = min(DownshiftLiveView.bins - 1, Int(viewPhase * Double(DownshiftLiveView.bins)))
             if bin != lastBin {
                 lastBin = bin
                 inBins[bin] = 0; outBins[bin] = 0
@@ -851,6 +918,7 @@ final class DownshiftProcessor: AudioProcessor {
             if oa > outBins[bin] { outBins[bin] = oa }
         }
 
+        lagFrames = currentLag
         freeBeat = beat0 + Double(n) / framesPerBeat
         if freeBeat > 1e6 { freeBeat = 0; segment = .min }
         peaks(block)

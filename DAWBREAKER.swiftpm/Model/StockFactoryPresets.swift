@@ -175,6 +175,7 @@ enum StockFactoryPresets {
     static let downshift: [StockFactoryPreset] = {
         let t = "danger.downshift"
         return set(t, "Grooves", [
+            ("Half Speed All Audio", ["downshift.gear": 1, "downshift.loop": 9, "downshift.smooth": 10, "downshift.smoothmode": 1]),
             ("Half-Time Groove", ["downshift.gear": 1, "downshift.loop": 5, "downshift.smooth": 10, "downshift.smoothmode": 1]),
             ("Triplet Drag", ["downshift.gear": 0, "downshift.loop": 5, "downshift.smooth": 8, "downshift.smoothmode": 0]),
             ("Two-Bar Slowdown", ["downshift.gear": 1, "downshift.loop": 6, "downshift.smooth": 20, "downshift.smoothmode": 1]),

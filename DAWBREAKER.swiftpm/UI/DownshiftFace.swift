@@ -8,7 +8,7 @@ import SwiftUI
 // `.pluginFace()`), top to bottom:
 //
 //   DOWNSHIFT · HALF-TIME                  GEAR  1.5× | 2× | 4×                 [ POWER ]
-//   LOOP  1/16 | 1/8T | 1/8 | 1/4 | 1/2 | 1 BAR | 2 BARS | 4 BARS | 8 BARS
+//   LOOP  1/16 | 1/8T | 1/8 | 1/4 | 1/2 | 1 BAR | 2 BARS | 4 BARS | 8 BARS | ALL
 //   ┌ the loop: what came in (thin) and what plays slowed (filled), the loop's playhead ┐
 //   │ IN  █ SLOWED                                                       EFFECT 100 %
 //   FADE IN   FADE OUT  |  SMOOTH  PERC | SUSTAIN | SWELL | FX  |  BAND ───[▮====▮]─── 🎧  |  MIX
@@ -176,8 +176,8 @@ private struct DSLoopDisplay: View {
             Canvas { ctx, size in
                 let n = DownshiftLiveView.bins
                 let w = size.width / CGFloat(n), mid = size.height / 2, h = size.height / 2 - 8
-                // The part of each loop that gets played (slowed), tinted behind the bars.
-                let used = CGFloat(DownshiftMath.rate(patch.gear))
+                // The part of each loop that gets played (slowed), tinted behind the bars (LOOP ALL: all of it).
+                let used = DownshiftMath.isAll(patch.loop) ? 1 : CGFloat(DownshiftMath.rate(patch.gear))
                 ctx.fill(Path(CGRect(x: 0, y: 4, width: size.width * used, height: size.height - 8)), with: .color(band.opacity(0.08)))
                 for i in 0..<n {
                     let x = CGFloat(i) * w
