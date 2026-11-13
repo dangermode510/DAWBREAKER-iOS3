@@ -1,0 +1,324 @@
+# DAWBREAKER — feature list
+
+Every feature built into DAWBREAKER since 31 October 2026, grouped by area, with its state and the
+commit that landed it. As of 13 November 2026 (main at fc2fe64).
+
+States:
+
+- **TestFlight**: in a TestFlight build (everything up to commit 000b98b).
+- **Next build**: on main, in the next TestFlight build.
+- **Removed**: taken out and kept out.
+- **Open**: not built yet, or waiting on a decision.
+
+Keep this file current: add a line when a feature lands, move it to Removed when it goes.
+
+## Tracks area and editing
+
+**Transport and top bar**
+
+- Record button, count-in (1, 2 or 4 bars, on by default, a full even 1-2-3-4), Shift-K toggles it. TestFlight, bfeb0ba, d8343d7, bf30f2f
+- Low Latency, Count-in and Metronome keys beside the display. TestFlight, 369b600
+- Display shows full BAR:BEAT:TICK plus song time. TestFlight, a0b7f1e
+- Tap to Tempo pop-up under the BPM, with a 20 to 400 BPM slider. TestFlight, a115e82, ebf636c, 729d2e5
+- Undo and Redo keys in the top bar. TestFlight, 03371d5
+- Space plays and pauses, Return goes to the cycle start, from every window. TestFlight, cd07902
+- SOLO / TAP TO CLEAR key removed from the top bar; Tracks title removed from the toolbar. TestFlight, 6f8a0c5, 623aaf3
+- Control bar shows every value that changes. TestFlight
+
+**Tracks, headers and focus**
+
+- Track focus: new tracks selected, focused and scrolled into view; Select key, track search, Select Track. TestFlight, 47e3e6e
+- Track On/Off power light on every header. TestFlight, dc51d32
+- Track Freeze on every header, Freeze modes, frozen-track locks. TestFlight, 045b032
+- Solo All key above the headers. TestFlight, a9b8548
+- Hold and drag a track to reorder it, with edge auto-scroll. TestFlight, d2d182c, 3db8bbb
+- One shared lane height for every track type; headers resize together. TestFlight, fc8fadd
+- Track header divider: tap or flick between two widths. TestFlight, fae69a3
+- Folder and Summing Stacks; save a whole stack as one patch. TestFlight, 13f8dbf, 73f5a9d
+- Rename from the clip and track menus (Text tool removed). TestFlight, 9b69f05
+- Audio tracks: Audio FX only, Input picker, yellow I (input monitoring) key before R. TestFlight, 3a09748, 912d3c8
+- Track Inspector playback rows: Delay, Transpose, Velocity Offset, Key and Velocity Limit, No Transpose, No Reset. TestFlight, 675ab1f
+- Track Inspector fits its panel with no fixed widths. TestFlight, 29f3e5f
+
+**Clips and regions**
+
+- Clips stay on their bars at every zoom; bar 1 stays on the left edge. TestFlight, 02fda85, ef0ba2f
+- Each clip's grabbers trim only that clip, at every zoom. TestFlight, 1d87b4b, 3a2ab51
+- Touch, hold, then drag to move a clip; drag up or down onto any track. TestFlight, efa18af
+- Cut, copy and paste clips onto another track. TestFlight, 9947dfe
+- Shift-drag to copy regions, notes, automation, plug-ins and strips. TestFlight, 7ce4f2c
+- Drag-select with the Pointer, auto-scroll past the edge. TestFlight, 5fba599, eae05b3
+- Create MIDI Region on any lane; Normalize Audio. TestFlight, 369b600
+- Stacked capture clips select together; Join merges them. TestFlight, 80604ed
+- Freeze, Bounce in Place, Join, Bounce Mix and Dub render in the background. TestFlight, 3b0baf6
+- Clip menu always wins over the lane menu at every zoom. Next build, efead8c
+
+**Ruler, cycle and punch**
+
+- Cycle ruler; drag the band to move it, grab either end; bigger handles. TestFlight, 6e66d81, 2d60413
+- Every cycle lap plays its first notes and becomes its own take. TestFlight, 858f8c5, a922849
+- Label Punch: punch in / out recording with red locators on its own ruler, drawn and dragged like the cycle. TestFlight, f05319f, d6cec6f, bd7e02c
+- Catch Playhead follows when stopped too. TestFlight, db62544
+- Smooth playhead scrubbing; ruler, grid and clips locked together. TestFlight, 27269fc
+
+**Recording**
+
+- Flashback Capture (Shift-R) with its key beside Record: MIDI and audio, one take per cycle pass, mixer moves captured as automation. TestFlight, 96db379, a922849, a0168e8
+- Input monitoring, Low Latency Mode and on-time takes. TestFlight, df2ac98
+- Audio takes and folders, comp by split. TestFlight, c2e2a59
+
+**Tools and automation**
+
+- Tool pie on Option; Command uses the picked tool; the picked tool becomes the pointer; Marquee removed. TestFlight, 085cfe5, f89a456, 81a5f37
+- Paint tool for notes and regions. TestFlight, a3d9f7c
+- Bendable automation curves. TestFlight, 970d3e2
+- Automation lanes: Pointer drag-selects, Pencil draws. TestFlight, 1b2e7d7
+- Delete acts only on the area clicked last, never removes the Step Sequencer or lanes. TestFlight, 046dbde, b16c2fc
+
+## Piano roll and MIDI
+
+**Piano roll**
+
+- Own piano roll with two-finger scrolling (screen and trackpad) and pinch zoom like the Tracks area. TestFlight, fcbbb0f, 4a005c0, b68fad0
+- Edit all selected notes together. TestFlight, a9e78a2
+- Pointer selects, trims, moves and auditions; Pencil draws and trims, a second tap deletes. TestFlight, d803ac7
+- 16 pt trim zone at both ends of every note; several selected notes trim together. TestFlight, bf13844
+- New notes copy the last note's length (1 beat to start) and start at velocity 127, sounding like played keys. TestFlight, f32c966, 7626b8f
+- Drawing while playing never sounds twice; moved notes retrigger on their own track. TestFlight, 854aad0, e9f9f37
+- Scissors: every cut piece plays. TestFlight, 037e5b2
+- Stamp Chord tool with all chords in a dropdown, chords at least one bar. TestFlight, 0c86a89, 5f1ea65
+- Command-Q quantizes to Snap; Command-S opens Strum & Expression, a floating window that moves and resizes, Flam on every note. TestFlight, 83c037d, 7c4f101
+- Velocity lane folds with an arrow and starts folded. TestFlight, f6d7afe
+- Ghost notes: pick which tracks show, each in its own colour; ticks stay open and redraw at once. TestFlight, dbd8410, 5a24796, 41e1c72
+- Fit to Scale, Snap to Scale, Map to White and Reject Out on the edit bar. TestFlight, 21c9816, a3d9f7c
+- Scale Lock snaps drawn, dragged, pasted and arrow-moved notes on every clip, sequencer clips too. TestFlight, 52978bd, 7f7cded
+- Pan / volume column beside the keys removed. TestFlight, b547d69
+
+**MIDI input and routing**
+
+- Any class-compliant MIDI keyboard, per-track MIDI input and channel, recorded pedal and wheels, Network MIDI switch. TestFlight, 4219765
+- Play Surface lights the keys being played; Scale Lock with key / scale menu, Map to Whites, Reject Out. TestFlight, 7ba45fa, b88f58b
+- Learn MIDI (Command-L): control anything from a hardware controller. TestFlight, 3afde39
+- Internal MIDI In and MIDI Out Channel in the Track Inspector. TestFlight, 6fa6002
+- Record MIDI to Track Here and Add Plug-in Before on MIDI FX slots. TestFlight, 4c548ea
+- Drop .mid files from anywhere with an Import Tempo / Match Project Tempo pop-up. Open, in progress
+
+## Step Sequencer and kits
+
+- Step Sequencer built from scratch as DAWBREAKER's own, in its own movable, resizable window with fixed-size keys and sideways scrolling. TestFlight, abf7fa4, 2ea1026, db94117
+- Soft redesign with pads, 2 or 4 bars, a velocity lane. TestFlight, a1ec523
+- 4-bar lanes, drop-down velocity / pitch / offset / chance lanes, note repeats, KIT and PATTERNS menus. TestFlight, 776742f, 6ad2ee9
+- Lighting a step while playing never sounds twice. TestFlight, a6c1606
+- Drop Library sounds or files on a sound name; right-click, Import from Files. TestFlight, 368cd22
+- Sequencer stacks: drop sounds on the Tracks area for one track per sound; headers ask Create new track with. TestFlight, 033a7f8, 3f8f7fe
+- Steps and piano roll clips kept apart: ROLL makes a clip and turns the lane off, UPDATE or NEW when the lane comes back on, steps land on C3. TestFlight, 000b98b
+- PIANO ROLL clips never land on top of a lane's clips (no double hits). TestFlight, 6f81c15
+- Kits sorted into Vintage, Modern and Texture; Drum Machine Era kits Vintage only. TestFlight, cb2f7f6, e2b4c12
+- 466 kits, 2,063 patterns and 1,277 one-shots (Library › Sounds), kept when the built-in drum instrument was removed. Next build, e1b1ea1
+- 28 one-shot kits (14 styles, A and B) bundled in the app. TestFlight, b8aed88
+- 459 new patterns; older trap banks removed. TestFlight, ff036ba
+- Sounds load as un-edited one-shots at root C3. TestFlight, 29112bd, 2426123
+- International and Pop sound packs. Open
+
+## Audio and analysis
+
+- Full audio editor (E on an audio track) with pinch zoom and a Follow Playhead key. TestFlight, 0a98ffb, bf13844
+- Waveforms sharp at every zoom, down to single samples. TestFlight, 934f94c
+- Time-stretch, Fit to Tempo, Follow Tempo and slicing on the audio right-click menu. TestFlight, 56f40d0, 1f5b122
+- Audio region menu: Tempo Detect, Pitch Detection, Stem Separation, Extract Notes, Extract Drums. TestFlight, c8317e6, 0cb455f
+- On-device stem separation (6 stems) and note detection on the Neural Engine. TestFlight, f2358fd, 25d69a4
+- Pitch, note and tempo detection on incoming audio. TestFlight, 9957ba1
+- Audio clip menu on every audio clip: Duplicate, Trim to Cycle, Reverse, Transpose, Gain, Fades, Export Clip, Add to Library. Next build, efead8c
+- Automatic analysis: every imported sound gets BPM, key and scale (modes, pentatonics, blues) in the background, shown on clips and Library rows; stems only when asked; Smart Tempo on by default. Next build, d175d06
+- Imported audio never changes the project tempo or key by itself; only Match Project Tempo from the clip menu does. Next build, 65dee46
+- DOWNSHIFT LOOP ALL: all audio at half speed, an octave down, nothing dropped. TestFlight, 5d5d574
+- USB-C audio devices plug in and out safely. TestFlight, 74f63f8, 4c80285
+- 128-frame buffer by default, audio device watchdog and restart. TestFlight, 60e8218, 669bdbb
+- Every meter reads the real audio. TestFlight, 8215daf
+
+## Mixer and routing
+
+- Console E channel strip on every track; Console on/off key; starts folded; each strip folds its own, saved with the song. TestFlight, ed2e6665, f811d12, 093b626; Next build, 2c85881
+- Console E knobs click-drag up / down, Shift for fine; LPF turns high to low, OFF at the high end. TestFlight, 0fe7110, 86b1739
+- Meters and signal trail inside the fader; real gain-reduction meters in dB. TestFlight, cfcfba6, 53ec9d9
+- MIDI FX, Instrument and Audio FX slots on every strip, hold and drag to reorder. TestFlight, a5c1224
+- Drag plug-ins between strips, Shift to copy, Command-C / Command-V. TestFlight, a22f892
+- Hold a strip's clip and drag it to another strip to copy it. TestFlight, 3b82299
+- Hold a strip and drag it to move the track. TestFlight, 13ce349
+- Mixer strip menu: Rename, Copy / Paste Channel Strip, Save / Load. TestFlight, 27fb551
+- Track stacks show as folders in the mixer. TestFlight, 745c01d
+- Sends carry the Audio FX, with three send modes; solo keeps its path; pan routing. TestFlight, cfc7f39, cf87758
+- No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
+- Fader window: routing menu, moving waveform and clip light. TestFlight, cd85852, 6acc7b4
+- Immersive mixing: 3D panning, binaural and speaker monitoring, ADM export. TestFlight, 3c8b87f
+- Every Mix / Dry-Wet knob heard from 1 %, no doubled dry on reverbs and delays. TestFlight, e8787b3
+- Two-finger scrolls stay in the mixer, one axis at a time, no strip rebuilt mid-scroll. TestFlight, 2692c2a, 9c72e0f, 24b7482
+- Mixer rebuilt so each strip redraws only on its own change. TestFlight, c8b24ee; Next build, 2c85881
+- Mixer scrolling lag with many strips. Open, waiting on a new Smoothness reading
+
+## Windows and gestures
+
+**Windows**
+
+- Plug-in windows float side by side and tuck to the screen edges; ON / OFF key in the title bar; full screen. TestFlight, 0b76505, 3e900db
+- Every track keeps its own plug-in windows; windows follow the selected track. TestFlight, 98bcca9, 2ce4c4c
+- Windows keep their own touches and their own two-finger scrolling. TestFlight, 981c643, 1c3c888
+- Key focus: Tracks area, Editors and Mixer take focus; arrow keys follow it, Tab moves it. TestFlight, 98c8f76
+- Opening the editor hides pop-up windows and Quick Track; Shift-V hides and shows pop-ups only; E, P, Space and Shift-V always work. TestFlight, 4987345, e1142a4
+- Focused track stays in view as windows stack. TestFlight, b095a9c
+- B (Quick Track) nudges overlapping floating windows up above its top bar. TestFlight, 2225e6d
+- Open and close animations everywhere. TestFlight, 8ffa81c
+- Bottom bar: piano key opens Play Surfaces, 4-square opens Editors, clear of the home indicator. TestFlight, 7411a5f, 7122855, 2ad7244
+- Library and Inspector share one slot; Inspector key sits between Library and Fader. TestFlight, f374250, 58684c6
+
+**Trackpad, mouse and touch**
+
+- Two-finger trackpad scroll is the main scroll: starts at once, glides, never moves clips or notes. TestFlight, 6cc79f0, ff83bc4, 8b975f5, b9763d2
+- Two-finger scroll from anywhere in the Tracks area and piano roll. TestFlight, 74113ee
+- Trackpad pinch zoom around the pointer; Snap follows zoom; pinch keeps working after finger pinches. TestFlight, e9643ae, 37709b5, 16dcb34
+- Two fingers over the track headers: full-height headers scroll; when windows shrink them, one swipe moves exactly one track. TestFlight, cc22524, 6854902
+- Context menus only on two-finger tap, right-click or Control-click, never on a finger touch. TestFlight, 27f50d0, 5b3c7a2
+- App-drawn menus; checkbox menus that stay open with a Done key. TestFlight, c5669b8, 40ac7c5
+- Every knob is a virtual knob: click or touch and slide up / down, Shift for fine, heavy feel with break-away. TestFlight, 5e9109b, ee492c9, c80ec93
+- Three-finger swipe. Removed, ff1a219
+
+## Stock instruments
+
+- **MS26** semi-modular synth fully built in, every preset in the Library, OUTPUT 10 on every patch, Tilt off, own CPU readout, chords at about a third of the CPU. TestFlight, fc601af, 27c38a9, a73a323
+- **QUICK SAMPLER**: Classic, One Shot, Slice, Recorder; a playhead per voice, zoom, undo and automation, VELOCITY starts at 100; flashes the played region on every note. TestFlight, 5b383b7, 0cc6c29, cddabaa, b342f22
+- **DANGER CHOP** stem sampler: 32 pads, 4 stems, FIND / RANDOM / SLICER, KEY SHIFT and SYNC, outputs 2 to 5 to auxes. TestFlight, 0828504
+- **SPECTRA** morphing synth, with tempo SYNC on the LFO, MORPH LFO and MOD ENVELOPE (4 bars to 1/64). TestFlight, 55a14a5, cb2abc0
+- **GRAIN** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth, **VAULT** multi-sampler. TestFlight, 55a14a5
+- **KITROOM** acoustic kit, **PULSE** synthesised drums. TestFlight, 55a14a5
+- **SUBLINE** bass, **GRAND** piano, **CHAMBER** strings, **HORNLINE** brass and sax. TestFlight, 55a14a5
+- Own faces with live waveform screens for every stock instrument. TestFlight, 8e82981, 0ec3dd4
+- Add Track lists instruments in developer folders, Danger Audio first by category, then each AUv3 developer A to Z. TestFlight, fb68c3d
+- Red Clip, Console E, MS26 and the 500 series owned in-app, no outside app needed; old songs migrate. TestFlight, 57894ad
+- Built-in drum instrument. Removed, e1b1ea1 (the Step Sequencer keeps every kit and pattern)
+- PHASE, STRINGLAB, PADWORK, TINES, ROTARY, POCKET, VOXFORM instruments. Open, planned, not built
+
+## Stock effects
+
+- **PRISM EQ**: 24 bands, dynamic and spectral, natural and linear phase, EQ match, sketch, ±36 dB grid, sidechain from a key or the device input, every band control automatable. TestFlight, 0dd00ab, 5a85316, 1a4e033, 929f3f9, 675ab1f
+- **PITCHLINE** pitch correction: Live under 1 ms, Low Latency and High Quality modes, Modern / Classic, formant, HUMANIZE, FLEX TUNE, VOICE ranges starting on Soprano, LEARN VOICE, note editor with SELECT and TIME tools. TestFlight, 039845c, 9db9a47, 4fdc18c, 9dd4349
+- **DOWNSHIFT** half-time: GEAR 1.5×, 2×, 4×, no loop-length cap, LOOP ALL as the default. TestFlight, f644d3e, f9fc4ee, 5d5d574
+- **RED CLIP** clipper (4× oversampling on bounce) and **CONSOLE E** channel strip as stock plug-ins. TestFlight, 57894ad, 0feba02
+- **TRUEPHASE EQ**, **MIRROR EQ**, **QUADPRESS**, **HALO**, **TAPGRID**, **OFFSET**, **MANGLE**, **FINISHER**, each with its own face. TestFlight, 55a14a5, 66ff8c0, 0ec3dd4
+- Stock plug-ins sorted by type, then category, in every list and in Audio FX search. TestFlight, d74744e, b07a518
+- Near-zero latency on stock plug-ins; plug-in delay compensation. TestFlight, 99694bd, 5a85316
+- Every plug-in under 2 % of one core; silent plug-ins sleep; tube amps under half their old CPU. TestFlight, ea7d6d0, d4e1966
+- Factory presets for PRISM, DOWNSHIFT, Quick Sampler and every kit plug-in (159). TestFlight, 675ab1f
+- Commit Through This Effect (freeze up to a chosen effect). TestFlight, 675ab1f
+- Knobs that did too little now sweep a clearly audible range; a check fails on weak knobs. TestFlight, aced2e1
+- DANGER FLUX eight-pedal multi-effect. Removed, d16e53c (old songs open with that slot empty)
+
+## 500 RACK and its modules
+
+- Efx Rack docked in the Plug-ins window, Audio FX only, 8 modules, faces bigger and one size, flush side by side, hold to reorder. TestFlight, 2891c1f, 42b2957, 16f6623, 3376e9b
+- Rack synced with the 500 RACK app: 52 new modules, faces matching the app. TestFlight, 3eea1f8
+- Only plug-ins with a 500-series face are 500-series plug-ins; modules only go in the Efx Rack. TestFlight, 07d2368
+- About 100 audio modules: channel strips, compressors (BLACK 76, GLOW, GLUE, FAST, PRESS), EQs, reverbs, delays, amps, filters, modulation, TUNE, TUNER, SCOPE. On main
+- Every control works like its hardware; real lamps and key, knob and switch motion. TestFlight, 54f04e0, 814129a
+- Knobs click-drag up / down (left / right with a mouse too), value tags below the printed names. TestFlight, dc82732, 0c383db
+- GLOW (WHITE 2A): COMP / LIMIT lever like a classic optical leveller, two-stage release up to 15 s, deep red printing. TestFlight, 033cff7, 02f1a6c, 4dc80f0
+- TUNE edits recordings note by note, with a low-latency live path. TestFlight, bf704dc, b07a518
+- SCOPE reaches LISSAJOUS. TestFlight, 9d81855
+- Rack units: soft bars, IN / A switches and Dry/Wet. TestFlight, d2dfadb
+- 42 hardware-modelling modules measured and brought inside their circuit class (docs/EMULATION_AUDIT.md). TestFlight, 3a370cf, ce4f277
+- 498 factory presets on 81 modules, 58 rack chains under CHAIN PRESET. TestFlight, 2a0286e
+- MODERN TUBE LEAD. Removed, c98adf0 (old songs get BRITISH TUBE LEAD)
+- Same mix curve and knob depths in the 500 RACK app. Open
+
+## MIDI FX
+
+- **ARPEGGIATOR**, the first stock MIDI FX, with its own cyan face and PATTERN strip. TestFlight, e3df394
+- 500-series MIDI FX: **ARP**, **CHORD**, **CONTROL** (LFO to CC), **REPEAT**, **GROOVE**, **KEYMAP**, **VELOCITY**, **REMAP**. TestFlight (REMAP 4c548ea)
+- ARP and ARPEGGIATOR follow the transport: Stop silences them, keys played while stopped pass as plain notes, held keys return on Play, LATCH holds only played keys. TestFlight, 9a31ffa, f91d161
+- MIDI FX browser split into STOCK and 500 SERIES; Show Details and Show Presets on MIDI FX. TestFlight, e3df394, 675ab1f
+- Copy and paste MIDI FX, Audio FX and sends onto another track. TestFlight, f7ba8e4
+- Script MIDI FX. Not possible on iPad (no script engine)
+
+## Library and browser
+
+- Drag and drop by zone: sounds on headers ask Sample to Keyboard, Add, or Create new track with; each header is its own lit drop cell. TestFlight, 4575227, 26fb2f6
+- Search the whole Library from any page. TestFlight, ebc96a6
+- Import Audio Patches, Loops and Samples from Files; save Plug-in Presets; favorite anything. TestFlight, c3b7b1a
+- Every plug-in's presets in the Library, AUv3 factory and saved presets included. TestFlight, b3398cc
+- 500-series presets under Library › Plug-in Presets and on each slot. TestFlight, 2a0286e
+- Tempo and key read from sound names; BPM and key shown on rows after analysis. TestFlight, 192db8e; Next build, d175d06
+- Sample preview, with the preview crash fixed. TestFlight, 011408a
+- Quick Track (B): cards for every plug-in, tap the header to open, hold and drag to reorder, Replace on every card (swaps in place, one undo), knobs and pickers on every card. TestFlight, 03f7342, 1fd8154, 1e8c14b, 675ab1f
+- AUv3 lists as developer folders in the Library and Browser too. Open
+
+## Themes and UI
+
+- Three looks: Classic (Dark, Grey, White), Alternate (Dark, Grey, White) and Precision Dark. TestFlight, c656503, d832e3d, 23e3baf
+- Colour palettes: Studio Black, Graphite, Midnight Blue and Red. TestFlight, 018f4d1, 3a57127
+- Soft (neumorphic) shell, rounded clips; old hardware look removed; no overlays or cover-ups. TestFlight, b6b12cb, 35880d9
+- New stock plug-ins get a neumorphic face with their own accent. TestFlight
+- Alternate Projects page: tape deck with real tape animation, built from the mockup; each song plays as a WAV tape with VU needles, DUB adds FLAC; swipe a tape to delete. TestFlight, 7c08a9e, 69aa7c2, bd0348e, cb38c62
+- Window buttons and edit-bar icons as small bare glyphs; bottom window bar flush on the edge. TestFlight, c5e29f9, 64a798a, a1b0c08
+- Get Started: one-time guided tour of the screen, workflows and every stock plug-in. TestFlight, be1eb95
+- New app icon. TestFlight, 86999be
+- No other companies' names anywhere in the app. TestFlight, fc0501c
+- Glass theme. Removed, 7ba9fea (saved Glass opens as Alternate)
+- Red as its own theme card or a palette. Open
+
+## Settings and self-tests
+
+- Settings window (wrench): App Settings and Project Settings. TestFlight, d2cf384
+- Every setting, plug-in state and AUv3 state comes back with its song, recovered songs included. TestFlight, 5b9038c, 3aac108
+- This Build page: build number and changelog in the app and in TestFlight. TestFlight, 61b91f7
+- AI Models page: background stems switch (off by default). Next build, d175d06
+- Smart Tempo on by default (Project › Flex). Next build, d175d06
+- Song Transpose under Tuning. TestFlight, 675ab1f
+- SELF-TEST in Settings: plug-in controls, project recall, presets, sequencer, removed plug-ins and more. TestFlight, d702b82
+- Stress Test: 1,000 tracks with frozen tracks. TestFlight, 2c826ad
+- DSP meter reads true; DSP by Track; the multi-core engine engages only when needed. TestFlight, bc77be9
+- Smoothness counter reads the real refresh rate and names the slowest window. Next build, f2854c8
+- About 90 regression checks in tools/ run before every push, including the names check and the weak-knob check. On main
+
+## Export and build
+
+- Export Mix: WAV first (16, 24 or 32-bit float, sample rate, dither), MP3 from DAWBREAKER's own encoder. TestFlight, 3611305
+- Export Clip from the audio clip menu. Next build, efead8c
+- ADM export for immersive mixes. TestFlight, 3c8b87f
+- TestFlight builds: build number = highest + 1, version 0.1.0, changelog as What to Test, crash reports that name the code. TestFlight, bc64843, 943dc69
+- Mix renders on every CPU core; far less memory for big sessions; 100+ tracks at low CPU. TestFlight, d9a65c5, 638e856, 3200745
+- Website and privacy policy page (site/). On main, 324faf2; not published yet
+- Build on every push to main by itself. Open, needs the build-service webhook
+- Network tempo link between apps. Not possible (licence)
+
+## Removed
+
+- DANGER FLUX eight-pedal multi-effect; old songs open with that slot empty. d16e53c
+- Built-in drum instrument (pad face, bus FX, presets, AUv3 listing); the Step Sequencer keeps every kit, pattern and one-shot, old tracks open as sequencer stacks. e1b1ea1
+- Three-finger swipe. ff1a219
+- Old Trap, Alt, Dark and ATL Trap patterns. ff036ba
+- MODERN TUBE LEAD 500 module. c98adf0
+- Glass theme. 7ba9fea
+- Marquee tool in the tool pie. 81a5f37
+- Text (Aa) tool, replaced by Rename. 9b69f05
+- SOLO / TAP TO CLEAR top-bar key. 6f8a0c5
+- Command-S saving (it opens Strum & Expression in the piano roll). e60ea01
+- Floating Efx Rack window, replaced by the docked rack. 2891c1f
+- Fixed tiling or pinned windows: tried and rejected.
+
+## Open decisions
+
+- ROLL in the Step Sequencer: export one lane (current) or all on-lanes.
+- Kit names: unbranded (current) or carry the drum app's name.
+- AUv3 developer folders in the Library and Browser.
+- Same mix curve, knob depths and red WHITE 2A face in the 500 RACK app.
+- More bite on FORMANT SHIFT.
+- Red as its own theme card or a palette.
+- First feature for an in-house AI model.
+- Window docking.
+- Publishing the website and privacy page.
+- International and Pop sound packs.
+- Keep the Trapsoul, Drill, Memphis and Phonk patterns.
+- Keep the current swing style name.
+- Boom Bap kits under Modern or Vintage.
+- Cut and Copy following the key focus like Delete.
+- New notes at exactly 127 or a natural 121 to 127.
+- The seven planned instruments: PHASE, STRINGLAB, PADWORK, TINES, ROTARY, POCKET, VOXFORM.
