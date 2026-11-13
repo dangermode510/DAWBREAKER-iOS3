@@ -291,6 +291,9 @@ enum ScrollMotion {
     /// A window's open / close animation: which area and until when (uptime seconds).
     private(set) static var animating = FrameArea.windows
     private(set) static var animatingUntil: Double = -1_000
+    /// Which kind of move it is (MotionSpec.Kind's raw value: "dock", "panel", "modal"…), so
+    /// Smoothness can name the slowest kind of window. The latest move started wins.
+    private(set) static var animatingKind = ""
     /// Called when motion starts after a rest (the display clock wakes from its idle rate).
     static var onStart: (() -> Void)?
 
@@ -303,10 +306,11 @@ enum ScrollMotion {
     }
 
     /// A window opening or closing for `seconds` (its animation's length).
-    static func animated(_ area: FrameArea = .windows, seconds: Double) {
+    static func animated(_ area: FrameArea = .windows, seconds: Double, kind: String = "") {
         let now = ProcessInfo.processInfo.systemUptime
         let resting = movingArea(now: now) == nil
         animating = area
+        animatingKind = kind
         animatingUntil = max(animatingUntil, now + seconds)
         if resting { onStart?() }
     }
@@ -346,6 +350,9 @@ enum FrameArea: Int, CaseIterable {
 struct FrameTally: Equatable {
     private(set) var shown = [Int](repeating: 0, count: FrameArea.allCases.count)
     private(set) var dropped = [Int](repeating: 0, count: FrameArea.allCases.count)
+    /// Windows Opening / Closing split by the kind of move (shown, dropped), so the slowest kind
+    /// can be named.
+    private(set) var kinds: [String: [Int]] = [:]
 
     /// Frames missed between two ticks `gap` seconds apart at `frameSeconds` a frame (a gap of
     /// up to 1.5 frames is on time: the display's own jitter).
@@ -354,9 +361,25 @@ struct FrameTally: Equatable {
         return min(Int((gap / frameSeconds).rounded()) - 1, 120)
     }
 
-    mutating func add(_ area: FrameArea, gap: Double, frameSeconds: Double) {
+    mutating func add(_ area: FrameArea, gap: Double, frameSeconds: Double, kind: String = "") {
+        let missed = FrameTally.missed(gap: gap, frameSeconds: frameSeconds)
         shown[area.rawValue] += 1
-        dropped[area.rawValue] += FrameTally.missed(gap: gap, frameSeconds: frameSeconds)
+        dropped[area.rawValue] += missed
+        if area == .windows, !kind.isEmpty {
+            var k = kinds[kind] ?? [0, 0]
+            k[0] += 1; k[1] += missed
+            kinds[kind] = k
+        }
+    }
+
+    /// The kind of window move that drops the most (its share), among kinds with at least
+    /// `minimumFrames` frames; nil before any.
+    func worstKind(minimumFrames: Int = 20) -> (kind: String, share: Double)? {
+        kinds.compactMap { (kind, k) -> (kind: String, share: Double)? in
+            let total = k[0] + k[1]
+            return total >= minimumFrames ? (kind, Double(k[1]) / Double(total)) : nil
+        }
+        .max { $0.share < $1.share || ($0.share == $1.share && $0.kind > $1.kind) }
     }
 
     /// Dropped frames as a share of all the frames the area should have had (0…1), nil before any.

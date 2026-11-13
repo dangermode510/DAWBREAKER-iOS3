@@ -114,6 +114,15 @@ enum TimelineSelfTest {
             check(abs((t.dropShare(.mixer) ?? 0) - 2.0 / 102) < 1e-9 && t.dropShare(.tracks) == 0 && t.dropShare(.library) == nil
                   && t.ranked == [.mixer, .tracks],
                   "R FRAME WATCH: drop share = dropped / (shown + dropped); areas never moved are left out; worst first")
+            var w = FrameTally()
+            for _ in 0..<30 { w.add(.windows, gap: f, frameSeconds: f, kind: "folder") }
+            for _ in 0..<20 { w.add(.windows, gap: f * 3, frameSeconds: f, kind: "dock") }
+            for _ in 0..<2 { w.add(.windows, gap: f * 9, frameSeconds: f, kind: "menu") }   // 18 frames: too few to name
+            check(w.worstKind()?.kind == "dock" && abs((w.worstKind()?.share ?? 0) - 40.0 / 60) < 1e-9
+                  && w.shown[FrameArea.windows.rawValue] == 52 && FrameTally().worstKind() == nil,
+                  "R FRAME WATCH: window moves are split by kind and the slowest kind with enough frames is named")
+            check(FrameTally.missed(gap: 1.0 / 60, frameSeconds: 1.0 / 60) == 0,
+                  "R FRAME WATCH: a screen held at 60 Hz counts its on-time frames as shown, not dropped")
             ScrollMotion.moved(.pianoRoll)
             check(ScrollMotion.movingArea(now: ScrollMotion.lastMove + 0.1) == .pianoRoll
                   && ScrollMotion.movingArea(now: ScrollMotion.lastMove + 0.5) == nil,

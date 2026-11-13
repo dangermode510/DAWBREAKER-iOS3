@@ -313,7 +313,11 @@ final class SculptModule: ModuleBase {
                      .hz("sculpt.lm.freq", "LM HZ", 200, 800, 400), .db("sculpt.lm.gain", "LM", -15, 15, 0), .toggle("sculpt.lm.bell", label: "BELL", defaultOn: true),
                      .hz("sculpt.lf.freq", "LF HZ", 30, 120, 60), .db("sculpt.lf.gain", "LF", -15, 15, 0), .toggle("sculpt.lf.shelf", label: "SHELF", defaultOn: true)],
         dryWetIsCorrelated: true, make: { SculptModule(descriptor: SculptModule.descriptor) })
-    private var hf = DAWStereoBiquad(), hm = DAWStereoBiquad(), lm = DAWStereoBiquad(), lf = DAWStereoBiquad()
+    /// Both channels of each band side by side (one SIMD pair). A band at exactly 0 dB is the
+    /// identity (its coefficients make y = x and its state 0), so it is skipped: an EQ with
+    /// flat bands costs only what its moved bands cost.
+    private var hf = DAWBiquadPair(), hm = DAWBiquadPair(), lm = DAWBiquadPair(), lf = DAWBiquadPair()
+    private var hfOn = false, hmOn = false, lmOn = false, lfOn = false
     private var inG: Float = 1, outG: Float = 1
     override func update() {
         // Proportional Q, as on the classic 4-band 500-series EQs: a bell is broad and gentle
@@ -324,13 +328,25 @@ final class SculptModule: ModuleBase {
         lm.set(on(I.lmBell) ? .peak : .lowShelf, frequency: Double(p(I.lmF)), q: on(I.lmBell) ? pq(p(I.lmG)) : 0.7, gainDB: Double(p(I.lmG)), sampleRate: sampleRate)
         lf.set(on(I.lfShelf) ? .lowShelf : .peak, frequency: Double(p(I.lfF)), q: on(I.lfShelf) ? 0.7 : pq(p(I.lfG)), gainDB: Double(p(I.lfG)), sampleRate: sampleRate)
         inG = dbToLin(p(I.input)); outG = dbToLin(p(I.output))
+        // A band that goes flat starts from rest when it is turned up again (a flat band's
+        // state is 0 anyway).
+        let flat = { (g: Float) in g == 0 }
+        if flat(p(I.hfG)) && hfOn { hf.reset() }; hfOn = !flat(p(I.hfG))
+        if flat(p(I.hmG)) && hmOn { hm.reset() }; hmOn = !flat(p(I.hmG))
+        if flat(p(I.lmG)) && lmOn { lm.reset() }; lmOn = !flat(p(I.lmG))
+        if flat(p(I.lfG)) && lfOn { lf.reset() }; lfOn = !flat(p(I.lfG))
     }
     override func reset() { super.reset(); hf.reset(); hm.reset(); lm.reset(); lf.reset() }
     override func render(_ b: StereoBlock) {
+        let g = inG * outG
         for i in 0..<b.frames {
-            let l = b.left[i] * inG, r = b.right[i] * inG
-            b.left[i] = lf.l.process(lm.l.process(hm.l.process(hf.l.process(l)))) * outG
-            b.right[i] = lf.r.process(lm.r.process(hm.r.process(hf.r.process(r)))) * outG
+            var x = SIMD2<Float>(b.left[i], b.right[i])
+            if hfOn { x = hf.process(x) }
+            if hmOn { x = hm.process(x) }
+            if lmOn { x = lm.process(x) }
+            if lfOn { x = lf.process(x) }
+            x *= g
+            b.left[i] = x.x; b.right[i] = x.y
         }
     }
 }
@@ -354,12 +370,22 @@ final class PressModule: ModuleBase {
     private var gr = GainSmoother()
     private var gc = GainComputer()
     private var inG: Float = 1, outG: Float = 1
+    /// The detector's mean square below which the gain computer asks for no reduction (the
+    /// knee's foot), so a quiet passage skips the logarithm.
+    private var quietMeanSquare: Float = 0
+    /// +3 dB so a sine's RMS reads like its peak on the threshold scale (20·log10 1.414).
+    private static let rmsToPeakDB: Float = 20 * log10f(1.414)
+    /// 10·log10(x) = dbPerLog2Power·log2(x), and 10^(dB/20) = 2^(dB·log2PerDB): log2 / exp2 are
+    /// the cheapest exact forms on the audio thread (log10f / powf cost more).
+    private static let dbPerLog2Power: Float = 10 * log10f(2)
+    private static let log2PerDB: Float = log2f(10) / 20
     override func update() {
         // A fast true-RMS detector (0.5 ms); ATTACK and RELEASE sit on the gain-control voltage.
         env.set(attack: 0.0005, release: 0.0005, sampleRate: sampleRate)
         gr.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate)
         gc.thresholdDB = -18; gc.ratio = [2, 4, 8, 12][step(I.ratio)]; gc.kneeDB = 10
         inG = dbToLin(p(I.input)); outG = dbToLin(p(I.output))
+        quietMeanSquare = powf(10, (gc.thresholdDB - gc.kneeDB / 2 - Self.rmsToPeakDB) / 10)
     }
     override func reset() { super.reset(); env.reset(); gr.reset() }
     override func render(_ b: StereoBlock) {
@@ -367,12 +393,15 @@ final class PressModule: ModuleBase {
         let mix = MixLaw.wet(p(I.mix) / 100)
         for i in 0..<b.frames {
             let l = b.left[i] * inG, r = b.right[i] * inG
-            // True RMS of the stereo pair (mean square, square-rooted; +3 dB so a sine's RMS
-            // reads like its peak on the threshold scale).
-            let level = env.processSquared(sqrtf((l * l + r * r) * 0.5)) * 1.414
-            let g = -gr.process(-gc.gainDB(forLevelDB: linToDb(level)))
+            // True RMS of the stereo pair, in dB straight from its mean square (10·log10, no
+            // square roots), +3 dB so a sine's RMS reads like its peak on the threshold scale.
+            // Below the knee's foot the computer asks for 0 dB: no logarithm needed.
+            let ms = env.processMeanSquare((l * l + r * r) * 0.5)
+            let target: Float = ms < quietMeanSquare ? 0 : gc.gainDB(forLevelDB: Self.dbPerLog2Power * log2f(max(ms, 1e-14)) + Self.rmsToPeakDB)
+            let g = -gr.process(-target)
             if -g > worst { worst = -g }
-            let lin = dbToLin(g) * outG
+            // Within 0.00001 dB of no reduction the gain is 1 (under −118 dB of difference).
+            let lin = (g > -0.00001 ? 1 : exp2f(g * Self.log2PerDB)) * outG
             b.left[i] = lerp(b.left[i], l * lin, mix); b.right[i] = lerp(b.right[i], r * lin, mix)
         }
         gainReductionDB = worst

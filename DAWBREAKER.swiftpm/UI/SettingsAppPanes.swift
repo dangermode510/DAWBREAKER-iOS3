@@ -356,6 +356,14 @@ struct SmoothnessSection: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var watch: FrameWatchBox
 
+    /// "681 frames, 358 dropped"; for windows also the slowest kind ("slowest: docked windows 61 %").
+    private func subtitle(_ a: FrameArea, _ t: FrameTally) -> String {
+        let base = "\(t.shown[a.rawValue] + t.dropped[a.rawValue]) frames, \(t.dropped[a.rawValue]) dropped"
+        guard a == .windows, let w = t.worstKind(), w.share >= 0.01,
+              let name = MotionSpec.Kind(rawValue: w.kind)?.smoothnessName else { return base }
+        return base + String(format: " · slowest: %@ %.0f %%", name, w.share * 100)
+    }
+
     var body: some View {
         let t = watch.shown
         let areas = t.ranked
@@ -366,7 +374,7 @@ struct SmoothnessSection: View {
             }
             ForEach(areas, id: \.self) { a in
                 let share = t.dropShare(a) ?? 0
-                SettingsRow(title: a.title, subtitle: "\(t.shown[a.rawValue] + t.dropped[a.rawValue]) frames, \(t.dropped[a.rawValue]) dropped") {
+                SettingsRow(title: a.title, subtitle: subtitle(a, t)) {
                     Text(String(format: "%.1f %% dropped", share * 100)).font(Hardware.readout(12))
                         .foregroundStyle(share < 0.01 ? Hardware.textSecondary : Hardware.amberInk)
                         .lineLimit(1).minimumScaleFactor(0.7)

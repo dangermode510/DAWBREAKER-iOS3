@@ -32,6 +32,20 @@ import UIKit
 enum MotionSpec {
     enum Kind: String, CaseIterable {
         case panel, dock, window, modal, page, folder, menu, submenu
+
+        /// How Settings › General › Smoothness names this kind of move.
+        var smoothnessName: String {
+            switch self {
+            case .panel: return "side panels"
+            case .dock: return "docked windows"
+            case .window: return "floating windows"
+            case .modal: return "Settings and cards"
+            case .page: return "pages"
+            case .folder: return "folders"
+            case .menu: return "menus"
+            case .submenu: return "submenus"
+            }
+        }
     }
 
     /// A cubic timing curve (the two control points of a CSS-style bezier) and its length.
@@ -158,7 +172,7 @@ enum Motion {
     /// Makes a change with a kind's move: a folder opening, a page pushed, a panel shown.
     @discardableResult
     static func run<R>(_ k: MotionSpec.Kind, _ body: () throws -> R) rethrows -> R {
-        ScrollMotion.animated(seconds: duration(k))
+        ScrollMotion.animated(seconds: duration(k), kind: k.rawValue)
         return try withAnimation(animation(k), body)
     }
 }
@@ -168,7 +182,7 @@ extension View {
     /// closing (Settings › General › Smoothness), for as long as it runs.
     func motion<V: Equatable>(_ k: MotionSpec.Kind, value: V) -> some View {
         animation(Motion.animation(k), value: value)
-            .onChange(of: value) { _ in ScrollMotion.animated(seconds: Motion.duration(k)) }
+            .onChange(of: value) { _ in ScrollMotion.animated(seconds: Motion.duration(k), kind: k.rawValue) }
     }
 }
 

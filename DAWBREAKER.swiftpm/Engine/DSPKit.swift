@@ -175,6 +175,12 @@ struct DAWEnvelopeFollower {
         value = a > value ? a + attackCoef * (value - a) : a + releaseCoef * (value - a)
         return value
     }
+    /// The mean square itself (no root): feed a squared level. A caller that wants decibels
+    /// takes 10·log10 of it, which spares both square roots of `processSquared`.
+    @inline(__always) mutating func processMeanSquare(_ a: Float) -> Float {
+        value = a > value ? a + attackCoef * (value - a) : a + releaseCoef * (value - a)
+        return max(value, 0)
+    }
     /// RMS-ish: feed squared input, take the root.
     @inline(__always) mutating func processSquared(_ x: Float) -> Float {
         let a = x * x

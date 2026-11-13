@@ -83,6 +83,79 @@ for d in EffectCatalog.loadable where only == nil || only == d.displayName {
 // TUNE's low-latency path (LATENCY LOW, or AUTO while monitoring with Low Latency Mode).
 if only == nil || only == "TUNE" { report("TUNE (LOW)", EffectBench.cost({ TuneModule(descriptor: TuneModule.descriptor) }, setup: { ($0 as? TuneModule)?.latencyChoice = 1 })) }
 if only == nil || only == "PRISM EQ" { report("PRISM EQ", EffectBench.cost({ PrismEQProcessor() })) }
+// SCULPT skips its flat bands: with every band moved it must still be cheap, and both SCULPT
+// and PRESS must match the plain maths they replaced (biquads one by one; RMS in dB through
+// square roots, log10 and pow), so the faster forms never change the sound.
+if only == nil || only == "SCULPT" {
+    let moved: (AudioProcessor) -> Void = { p in
+        for (id, v) in [("sculpt.hf.gain", 4.0), ("sculpt.hm.gain", -3.0), ("sculpt.lm.gain", 5.0), ("sculpt.lf.gain", -6.0)] { p.setParameter(ParameterID(id), value: v) }
+    }
+    report("SCULPT (MOVED)", EffectBench.cost({ SculptModule(descriptor: SculptModule.descriptor) }, setup: moved))
+    let n = 4096
+    let m = SculptModule(descriptor: SculptModule.descriptor)
+    m.prepare(sampleRate: 48000, maximumFrames: n)
+    for spec in SculptModule.descriptor.parameters { m.setParameter(spec.id, value: spec.defaultValue) }
+    moved(m)
+    m.reset()   // the knobs where they were set (no glide), the filters at rest
+    var bands = [DAWBiquad](repeating: DAWBiquad(), count: 4)
+    bands[0].set(.highShelf, frequency: 6000, q: 0.7, gainDB: 4, sampleRate: 48000)
+    bands[1].set(.peak, frequency: 1500, q: 0.5 + 3.0 / 15 * 1.5, gainDB: -3, sampleRate: 48000)
+    bands[2].set(.peak, frequency: 400, q: 0.5 + 5.0 / 15 * 1.5, gainDB: 5, sampleRate: 48000)
+    bands[3].set(.lowShelf, frequency: 60, q: 0.7, gainDB: -6, sampleRate: 48000)
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: n), r = UnsafeMutablePointer<Float>.allocate(capacity: n)
+    var seed: UInt32 = 3
+    var want = [Float](repeating: 0, count: n)
+    for i in 0..<n {
+        seed = seed &* 1_664_525 &+ 1_013_904_223
+        l[i] = Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.5; r[i] = l[i]
+        var y = l[i]
+        for k in 0..<4 { y = bands[k].process(y) }
+        want[i] = y
+    }
+    m.process(StereoBlock(left: l, right: r, frames: n))
+    var worst: Float = 0
+    for i in 0..<n { worst = max(worst, abs(l[i] - want[i]), abs(r[i] - want[i])) }
+    print(String(format: "R CPU: SCULPT (moved bands, SIMD pairs) matches the biquads one by one (worst %.1e)", worst))
+    if worst > 1e-5 { over.append("SCULPT changed its sound") }
+    // Flat: the identity, exactly.
+    let flat = SculptModule(descriptor: SculptModule.descriptor)
+    flat.prepare(sampleRate: 48000, maximumFrames: n)
+    for spec in SculptModule.descriptor.parameters { flat.setParameter(spec.id, value: spec.defaultValue) }
+    for i in 0..<n { want[i] = l[i] }
+    flat.process(StereoBlock(left: l, right: r, frames: n))
+    let same = (0..<n).allSatisfy { l[$0] == want[$0] }
+    print("R CPU: SCULPT with every band flat passes the signal untouched: \(same ? "pass" : "FAIL")")
+    if !same { over.append("SCULPT flat is not the identity") }
+    l.deallocate(); r.deallocate()
+}
+if only == nil || only == "PRESS" {
+    // The old detector and gain path, sample by sample, against the module.
+    let n = 48000
+    let m = PressModule(descriptor: PressModule.descriptor)
+    m.prepare(sampleRate: 48000, maximumFrames: n)
+    for spec in PressModule.descriptor.parameters { m.setParameter(spec.id, value: spec.defaultValue) }
+    var env = DAWEnvelopeFollower(); env.set(attack: 0.0005, release: 0.0005, sampleRate: 48000)
+    var gr = GainSmoother(); gr.set(attack: 0.003, release: 0.15, sampleRate: 48000)
+    var gc = GainComputer(); gc.thresholdDB = -18; gc.ratio = 4; gc.kneeDB = 10
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: n), r = UnsafeMutablePointer<Float>.allocate(capacity: n)
+    var want = [Float](repeating: 0, count: n)
+    var seed: UInt32 = 11
+    for i in 0..<n {
+        // Loud, then quiet, then loud: compression, release, and the quiet path.
+        let level: Float = i < n / 3 ? 0.8 : (i < 2 * n / 3 ? 0.01 : 0.5)
+        seed = seed &* 1_664_525 &+ 1_013_904_223
+        l[i] = Float(Int32(bitPattern: seed)) / Float(Int32.max) * level; r[i] = l[i] * 0.8
+        let lev = env.processSquared(sqrtf((l[i] * l[i] + r[i] * r[i]) * 0.5)) * 1.414
+        let g = -gr.process(-gc.gainDB(forLevelDB: linToDb(lev)))
+        want[i] = l[i] * dbToLin(g)
+    }
+    m.process(StereoBlock(left: l, right: r, frames: n))
+    var worst: Float = 0
+    for i in 0..<n { worst = max(worst, abs(linToDb(abs(l[i]) + 1e-6) - linToDb(abs(want[i]) + 1e-6))) }
+    print(String(format: "R CPU: PRESS (RMS in dB without square roots, log2 / exp2, quiet path) matches the plain maths (worst %.4f dB)", worst))
+    if worst > 0.01 { over.append("PRESS changed its sound") }
+    l.deallocate(); r.deallocate()
+}
 if only == nil || only == "DOWNSHIFT" { report("DOWNSHIFT", EffectBench.cost({ DownshiftProcessor() })) }
 if only == nil || only == "THOUSAND" { thousand() }
 if !over.isEmpty { print("OVER BUDGET (2 % average, \(CPUBudget.peak) % peak block): " + over.joined(separator: ", ")) }
