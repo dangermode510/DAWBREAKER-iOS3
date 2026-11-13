@@ -429,8 +429,9 @@ private struct TapRecognizer: UIGestureRecognizerRepresentable {
     let action: () -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer {
+        if secondaryClick { return Trackpad.secondaryClick() }
         let g = UITapGestureRecognizer()
-        if secondaryClick { g.buttonMaskRequired = .secondary } else { g.numberOfTouchesRequired = touches }
+        g.numberOfTouchesRequired = touches
         return g
     }
 

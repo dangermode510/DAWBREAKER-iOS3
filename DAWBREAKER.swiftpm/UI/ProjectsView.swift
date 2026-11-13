@@ -380,7 +380,7 @@ struct ProjectsView: View {
             if swipedURL != nil { closeSwipe(); return }
             load(s.url)
         }
-        .contextMenu { tapeMenu(s) }
+        .dawContextMenu { tapeMenu(s) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: "Open") { open(s.url) }

@@ -339,7 +339,7 @@ private struct PresetCard: View {
                                                                   lineWidth: current ? 2 : 1))
             }
             .buttonStyle(.plain)
-            .contextMenu {
+            .dawContextMenu {
                 Button { model.toggleFavorite(entry.preset.name) } label: {
                     Label(favorite ? "Remove from favorites" : "Add to favorites", systemImage: favorite ? "star.slash" : "star")
                 }

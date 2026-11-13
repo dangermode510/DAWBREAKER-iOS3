@@ -113,9 +113,7 @@ struct GridScrollHook: UIViewRepresentable {
             tap2.secondFinger = { [weak self] in self?.hook?.began(false) }
             scrollView.addGestureRecognizer(tap2)
             self.tap2 = tap2
-            let rightClick = UITapGestureRecognizer(target: self, action: #selector(rightClicked(_:)))
-            rightClick.buttonMaskRequired = .secondary
-            rightClick.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+            let rightClick = Trackpad.secondaryClick(target: self, action: #selector(rightClicked(_:)))
             rightClick.cancelsTouchesInView = false
             rightClick.delegate = self
             scrollView.addGestureRecognizer(rightClick)

@@ -905,8 +905,7 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
             let root: UIView = window
             let tap = TwoFingerTapRecognizer(target: self, action: #selector(clicked(_:)))
             tap.delegate = self
-            let click = UITapGestureRecognizer(target: self, action: #selector(clicked(_:)))
-            click.buttonMaskRequired = .secondary
+            let click = Trackpad.secondaryClick(target: self, action: #selector(clicked(_:)))
             click.cancelsTouchesInView = true
             click.delegate = self
             // Control-click with the trackpad / mouse: the same menu as a secondary click.

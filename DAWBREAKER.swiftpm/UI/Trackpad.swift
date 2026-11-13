@@ -44,6 +44,19 @@ enum Trackpad {
     /// The zoom factor of a ⌥-scroll step (up / away zooms in).
     static func scrollZoomFactor(dy: CGFloat) -> Double { exp(Double(-dy) / 200) }
 
+    /// Touches from the trackpad / mouse pointer only. A finger on the screen must never count:
+    /// iPadOS lets a plain finger tap through a `.secondary` button-mask check, so a right-click
+    /// recogniser without this opened a menu on every touch.
+    static let pointerOnly = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+
+    /// A right-click (mouse) or two-finger click / tap (trackpad), never a finger on the screen.
+    static func secondaryClick(target: Any? = nil, action: Selector? = nil) -> UITapGestureRecognizer {
+        let g = UITapGestureRecognizer(target: target, action: action)
+        g.buttonMaskRequired = .secondary
+        g.allowedTouchTypes = pointerOnly
+        return g
+    }
+
     /// A click that opens the item's menu: the secondary button, or the primary with Control.
     static func opensMenu(buttons: UIEvent.ButtonMask, modifiers: UIKeyModifierFlags) -> Bool {
         if buttons.contains(.secondary) { return true }
@@ -95,7 +108,7 @@ struct TrackpadScrollLock {
 final class ControlClickRecognizer: UIGestureRecognizer {
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
-        allowedTouchTypes = [NSNumber(value: UITouch.TouchType.indirectPointer.rawValue)]
+        allowedTouchTypes = Trackpad.pointerOnly
         cancelsTouchesInView = true
         delaysTouchesBegan = false
     }

@@ -203,7 +203,7 @@ struct PatchMemoryPanel: View {
                                     onFavorite: { store.toggleFavorite(preset) }
                                 )
                                 .id(preset.id)
-                                .contextMenu { contextActions(for: preset) }
+                                .dawContextMenu { contextActions(for: preset) }
                             }
                         }
                         .padding(12)
