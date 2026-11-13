@@ -7,13 +7,16 @@
   4. The Drum Machine Era kits play only synthesized sounds (machine_era.py).
   5. Every kit sound file is in Samples/, every Samples/ file is used, one sound never on two pads of a kit,
      no old product name in any kit, sound, style or pattern name.
+  6. DAWBREAKER's own one-shot kits and sounds (own_kits.json) are all there, the sounds as Apple Lossless.
 
 Usage: tools/drumkits/check.py   (from the repo root)
 """
 import json, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 res = os.path.join(here, "..", "..", "DAWBREAKER.swiftpm", "Resources", "DrumKits")
-kits = json.load(open(os.path.join(res, "DrumKits.json")))["kits"]
+library = json.load(open(os.path.join(res, "DrumKits.json")))
+kits = library["kits"]
+own = json.load(open(os.path.join(here, "own_kits.json")))
 patterns = json.load(open(os.path.join(res, "DrumPatterns.json")))["patterns"]
 west = {l.strip() for l in open(os.path.join(here, "west_coast_sounds.txt")) if l.strip() and not l.startswith("#")}
 VINTAGE_STYLES = {"Neo Soul", "Dilla Time", "Boom Bap", "90s Rap", "70s Soul", "80s Breaks", "Rock",
@@ -28,8 +31,8 @@ def check(ok, msg):
     if ok: passed += 1
     else: failed += 1; print("FAIL", msg)
 
-# The counts the last BreakBoss sync wrote (tools/breaking/sync_breakboss.py).
-synced = json.load(open(os.path.join(here, "..", "breaking", "breakboss_sync.json")))["sequencer"]
+# The counts the last sync wrote (tools/drumkits/sync_breakboss.py).
+synced = json.load(open(os.path.join(here, "breakboss_sync.json")))["sequencer"]
 check(len(kits) == synced["kits"] and len(patterns) == synced["patterns"],
       f"{synced['kits']} kits / {synced['patterns']} patterns as synced (got {len(kits)} / {len(patterns)})")
 check(all(k.get("bank") in ("MODERN", "VINTAGE", "TEXTURE", "DRUM MACHINE ERA") for k in kits), "every kit has a bank")
@@ -50,7 +53,7 @@ bad = [(k["id"], s["file"]) for k in kits if k["tab"] == "WEST COAST" and k["ban
        for s in k["sounds"] if s["file"] not in west]
 check(not bad, f"West Coast / Bay Area kits play only iiinfinite sounds {bad[:5]}")
 check(sum(1 for k in kits if k["tab"] == "WEST COAST" and k["bank"] != "VINTAGE") >= 70, "West Coast kits are there")
-files = {s["file"] for k in kits for s in k["sounds"]}
+files = {s["file"] for k in kits for s in k["sounds"]} | {s["file"] for s in library.get("sounds", [])}
 # A "<name>.wav" kit sound may be stored as Apple Lossless "<name>.caf" (DrumKitLibrary.sampleURL).
 on_disk = {f if not f.endswith(".caf") else f[:-4] + ".wav" for f in os.listdir(os.path.join(res, "Samples"))}
 check(files <= on_disk, f"every kit sound is in Samples ({sorted(files - on_disk)[:3]})")
@@ -59,5 +62,12 @@ check(all(len({s["file"] for s in k["sounds"]}) == len(k["sounds"]) for k in kit
 names = [k["name"] for k in kits] + [s["name"] for k in kits for s in k["sounds"]] + [x for p in patterns for x in (p["name"], p["style"])]
 check(not any("BREAKBOSS" in n.upper().replace(" ", "") or "BREAKING" in n.upper() or n.upper().startswith("BK ") or " BK " in n.upper() for n in names),
       "no old product name in kit, sound, style or pattern names")
+ids = {k["id"] for k in kits}
+check(len(own["kits"]) == 28 and all(k["id"] in ids for k in own["kits"]), "the 28 one-shot pack kits are in the sequencer")
+check(len(own["sounds"]) == 1277 and [s["file"] for s in library.get("sounds", [])] == [s["file"] for s in own["sounds"]],
+      "the 1,277 one-shots are listed for the Library")
+stored = set(os.listdir(os.path.join(res, "Samples")))
+check(all(s["file"][:-4] + ".caf" in stored and s["file"] not in stored for s in own["sounds"]), "the one-shots are stored as Apple Lossless only")
+check(not os.path.exists(os.path.join(res, "..", "BreakBoss")), "no other drum machine data in Resources")
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

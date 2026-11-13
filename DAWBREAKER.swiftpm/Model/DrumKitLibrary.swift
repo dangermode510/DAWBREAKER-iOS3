@@ -3,12 +3,14 @@ import Foundation
 
 // MARK: - The step sequencer's kits and patterns (Resources/DrumKits)
 //
-// DrumKits.json      438 kits in four banks (Vintage, Modern, Texture, Drum Machine Era), by genre tab,
-//                    each with up to 12 sounds (Resources/DrumKits/Samples)
-// DrumPatterns.json  1,804 patterns by style, one character a step (DrumPattern)
+// DrumKits.json      466 kits in four banks (Vintage, Modern, Texture, Drum Machine Era), by genre tab,
+//                    each with up to 12 sounds (Resources/DrumKits/Samples), incl. the 28 one-shot
+//                    PACK A / PACK B kits; "sounds": the 1,277 one-shots, listed in Library › Sounds
+// DrumPatterns.json  2,063 patterns by style, one character a step (DrumPattern)
 //
-// Made by tools/drumkits/build_kits.py from the stock kits and pattern bank. The sequencer's
-// KIT and PATTERN drop-downs list them; nothing here names where they came from.
+// Made by tools/drumkits/build_kits.py from the stock kits and pattern bank (+ tools/drumkits/own_kits.json).
+// The sequencer's KIT and PATTERN drop-downs list them; nothing here names where they came from.
+// This is DAWBREAKER's only drum machine data: no drum machine plug-in is built in.
 //
 // How the sounds are organized:
 //   - Acoustic drums belong to Vintage only. Vintage kits play only acoustic sounds; no Modern kit plays one.
@@ -21,7 +23,13 @@ import Foundation
 //     Vintage and Texture kits and every style.
 
 enum DrumKitLibrary {
-    private struct KitFile: Decodable { let kits: [DrumKit] }
+    private struct KitFile: Decodable { let kits: [DrumKit]; var sounds: [OneShot]? }
+
+    /// A one-shot of the sequencer's own (kit or not): Library › Sounds lists every one.
+    struct OneShot: Decodable, Equatable {
+        let file: String
+        let name: String
+    }
     private struct PatternFile: Decodable { let patterns: [DrumPattern] }
 
     /// A kit's bank, and the sequencer's mode (the loaded kit's bank).
@@ -33,11 +41,15 @@ enum DrumKitLibrary {
     /// The modes a sequencer plays in (Drum Machine Era kits play in Vintage).
     static let modes: [Bank] = [.modern, .vintage, .texture]
 
-    static let allKits: [DrumKit] = {
-        guard let url = resourceURL("DrumKits", "json"), let data = try? Data(contentsOf: url),
-              let file = try? JSONDecoder().decode(KitFile.self, from: data) else { return [] }
-        return file.kits
+    private static let kitFile: KitFile? = {
+        guard let url = resourceURL("DrumKits", "json"), let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(KitFile.self, from: data)
     }()
+
+    static let allKits: [DrumKit] = kitFile?.kits ?? []
+
+    /// The one-shots (Resources/DrumKits/Samples, Apple Lossless), in their pack order.
+    static let oneShots: [OneShot] = kitFile?.sounds ?? []
 
     /// Every kit the menus can list (hidden kits are kept only so old projects still find theirs).
     static let kits: [DrumKit] = allKits.filter { !$0.hidden }
@@ -48,8 +60,8 @@ enum DrumKitLibrary {
         return file.patterns
     }()
 
-    /// The 13 live-drummer styles, plus Editions Vol 8 Vintage (live breaks, boom bap loops and acoustic fills,
-    /// as in BreaKing): Vintage lists only these, Modern none of them, Texture every style.
+    /// The 13 live-drummer styles, plus Editions Vol 8 Vintage (live breaks, boom bap loops and acoustic
+    /// fills): Vintage lists only these, Modern none of them, Texture every style.
     static let vintageStyles: Set<String> = ["Neo Soul", "Dilla Time", "Boom Bap", "90s Rap", "70s Soul", "80s Breaks", "Rock",
                                              "Vintage R&B", "Live Soul", "East Coast", "Lo-fi", "Live Pop", "World & Latin",
                                              "Editions Vol 8 Vintage"]
@@ -165,8 +177,8 @@ enum DrumKitLibrary {
     }
 
     /// A kit sound's file in the app. The kits name every sound "<name>.wav"; the stock sounds are
-    /// stored as Apple Lossless ("<name>.caf", the same audio in about a third of the space, as in the
-    /// BreaKing app), so a .wav that isn't there is read from the .caf of the same name.
+    /// stored as Apple Lossless ("<name>.caf", the same audio in about a third of the space), so a
+    /// .wav that isn't there is read from the .caf of the same name.
     static func sampleURL(_ file: String) -> URL? {
         let name = (file as NSString).deletingPathExtension
         let ext = (file as NSString).pathExtension

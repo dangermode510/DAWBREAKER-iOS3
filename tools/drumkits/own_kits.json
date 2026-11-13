@@ -1,0 +1,8124 @@
+{
+ "version": 1,
+ "kits": [
+  {
+   "id": "bk-atl-a",
+   "name": "ATL PACK A",
+   "bank": "MODERN",
+   "tab": "TRAP",
+   "genre": "ATL",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_088.wav",
+     "name": "NO 149 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_162.wav",
+     "name": "NO 269 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_052.wav",
+     "name": "NO 93 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_045.wav",
+     "name": "NO 87 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_059.wav",
+     "name": "NO 135 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_058.wav",
+     "name": "NO 125 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_094.wav",
+     "name": "NO 124 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_093.wav",
+     "name": "NO 124 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_094.wav",
+     "name": "NO 125 PERC"
+    }
+   ]
+  },
+  {
+   "id": "bk-atl-b",
+   "name": "ATL PACK B",
+   "bank": "MODERN",
+   "tab": "TRAP",
+   "genre": "ATL",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_089.wav",
+     "name": "NO 150 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_163.wav",
+     "name": "NO 270 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_053.wav",
+     "name": "NO 94 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_046.wav",
+     "name": "NO 88 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_060.wav",
+     "name": "NO 136 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_059.wav",
+     "name": "NO 126 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_095.wav",
+     "name": "NO 125 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_095.wav",
+     "name": "NO 126 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_096.wav",
+     "name": "NO 127 PERC"
+    }
+   ]
+  },
+  {
+   "id": "bk-memphis-a",
+   "name": "MEMPHIS PACK A",
+   "bank": "MODERN",
+   "tab": "TRAP",
+   "genre": "MEMPHIS",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_092.wav",
+     "name": "NO 153 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_180.wav",
+     "name": "NO 287 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_062.wav",
+     "name": "NO 103 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_045.wav",
+     "name": "NO 87 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_065.wav",
+     "name": "NO 141 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_065.wav",
+     "name": "NO 132 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_101.wav",
+     "name": "NO 131 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_101.wav",
+     "name": "NO 132 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_102.wav",
+     "name": "NO 133 PERC"
+    }
+   ]
+  },
+  {
+   "id": "bk-memphis-b",
+   "name": "MEMPHIS PACK B",
+   "bank": "MODERN",
+   "tab": "TRAP",
+   "genre": "MEMPHIS",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_093.wav",
+     "name": "NO 154 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_181.wav",
+     "name": "NO 288 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_063.wav",
+     "name": "NO 104 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_046.wav",
+     "name": "NO 88 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_066.wav",
+     "name": "NO 142 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_066.wav",
+     "name": "NO 133 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_102.wav",
+     "name": "NO 132 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_103.wav",
+     "name": "NO 134 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_104.wav",
+     "name": "NO 135 PERC"
+    }
+   ]
+  },
+  {
+   "id": "bk-toronto-a",
+   "name": "TORONTO PACK A",
+   "bank": "MODERN",
+   "tab": "TRAP",
+   "genre": "TORONTO",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_098.wav",
+     "name": "NO 159 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_203.wav",
+     "name": "NO 310 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_072.wav",
+     "name": "NO 113 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_050.wav",
+     "name": "NO 92 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_077.wav",
+     "name": "NO 153 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_078.wav",
+     "name": "NO 145 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_109.wav",
+     "name": "NO 139 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_115.wav",
+     "name": "NO 146 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_116.wav",
+     "name": "NO 147 PERC"
+    }
+   ]
+  },
+  {
+   "id": "bk-toronto-b",
+   "name": "TORONTO PACK B",
+   "bank": "MODERN",
+   "tab": "TRAP",
+   "genre": "TORONTO",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_099.wav",
+     "name": "NO 160 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_204.wav",
+     "name": "NO 311 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_073.wav",
+     "name": "NO 114 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_051.wav",
+     "name": "NO 93 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_078.wav",
+     "name": "NO 154 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_079.wav",
+     "name": "NO 146 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_110.wav",
+     "name": "NO 140 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_117.wav",
+     "name": "NO 148 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_118.wav",
+     "name": "NO 149 PERC"
+    }
+   ]
+  },
+  {
+   "id": "bk-new-wave-a",
+   "name": "NEW WAVE PACK A",
+   "bank": "MODERN",
+   "tab": "TRAP",
+   "genre": "NEW WAVE",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_088.wav",
+     "name": "NO 149 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_195.wav",
+     "name": "NO 302 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_068.wav",
+     "name": "NO 109 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_045.wav",
+     "name": "NO 87 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_073.wav",
+     "name": "NO 149 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_070.wav",
+     "name": "NO 137 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_105.wav",
+     "name": "NO 135 B0 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_107.wav",
+     "name": "NO 138 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_108.wav",
+     "name": "NO 139 PERC"
+    }
+   ]
+  },
+  {
+   "id": "bk-new-wave-b",
+   "name": "NEW WAVE PACK B",
+   "bank": "MODERN",
+   "tab": "TRAP",
+   "genre": "NEW WAVE",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_089.wav",
+     "name": "NO 150 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_196.wav",
+     "name": "NO 303 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_069.wav",
+     "name": "NO 110 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_046.wav",
+     "name": "NO 88 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_074.wav",
+     "name": "NO 150 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_071.wav",
+     "name": "NO 138 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_106.wav",
+     "name": "NO 136 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_109.wav",
+     "name": "NO 140 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_110.wav",
+     "name": "NO 141 PERC"
+    }
+   ]
+  },
+  {
+   "id": "bk-trap-soul-a",
+   "name": "TRAP SOUL PACK A",
+   "bank": "MODERN",
+   "tab": "SOUL & R&B",
+   "genre": "TRAP SOUL",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_078.wav",
+     "name": "NO 139 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_140.wav",
+     "name": "NO 247 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_046.wav",
+     "name": "NO 87 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_036.wav",
+     "name": "NO 78 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_050.wav",
+     "name": "NO 126 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_048.wav",
+     "name": "NO 115 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_085.wav",
+     "name": "NO 115 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_081.wav",
+     "name": "NO 112 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_082.wav",
+     "name": "NO 113 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_010.wav",
+     "name": "NO 26 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_011.wav",
+     "name": "NO 27 TOM"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_001.wav",
+     "name": "NO 30 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-trap-soul-b",
+   "name": "TRAP SOUL PACK B",
+   "bank": "MODERN",
+   "tab": "SOUL & R&B",
+   "genre": "TRAP SOUL",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_079.wav",
+     "name": "NO 140 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_141.wav",
+     "name": "NO 248 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_047.wav",
+     "name": "NO 88 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_037.wav",
+     "name": "NO 79 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_051.wav",
+     "name": "NO 127 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_049.wav",
+     "name": "NO 116 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_086.wav",
+     "name": "NO 116 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_083.wav",
+     "name": "NO 114 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_084.wav",
+     "name": "NO 115 PERC"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_002.wav",
+     "name": "NO 31 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-toronto-rnb-a",
+   "name": "TORONTO RNB PACK A",
+   "bank": "MODERN",
+   "tab": "SOUL & R&B",
+   "genre": "TORONTO RNB",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_073.wav",
+     "name": "NO 134 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_127.wav",
+     "name": "NO 234 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_041.wav",
+     "name": "NO 82 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_026.wav",
+     "name": "NO 68 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_045.wav",
+     "name": "NO 121 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_036.wav",
+     "name": "NO 103 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_077.wav",
+     "name": "NO 107 C#1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_073.wav",
+     "name": "NO 104 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_074.wav",
+     "name": "NO 105 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_010.wav",
+     "name": "NO 26 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_011.wav",
+     "name": "NO 27 TOM"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_001.wav",
+     "name": "NO 30 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-toronto-rnb-b",
+   "name": "TORONTO RNB PACK B",
+   "bank": "MODERN",
+   "tab": "SOUL & R&B",
+   "genre": "TORONTO RNB",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_074.wav",
+     "name": "NO 135 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_128.wav",
+     "name": "NO 235 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_042.wav",
+     "name": "NO 83 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_027.wav",
+     "name": "NO 69 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_046.wav",
+     "name": "NO 122 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_037.wav",
+     "name": "NO 104 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_078.wav",
+     "name": "NO 108 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_075.wav",
+     "name": "NO 106 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_076.wav",
+     "name": "NO 107 PERC"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_002.wav",
+     "name": "NO 31 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-2000s-rnb-a",
+   "name": "2000S RNB PACK A",
+   "bank": "MODERN",
+   "tab": "SOUL & R&B",
+   "genre": "2000S RNB",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_058.wav",
+     "name": "NO 119 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_092.wav",
+     "name": "NO 199 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_031.wav",
+     "name": "NO 72 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_036.wav",
+     "name": "NO 78 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_032.wav",
+     "name": "NO 108 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_048.wav",
+     "name": "NO 115 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_074.wav",
+     "name": "NO 104 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_087.wav",
+     "name": "NO 118 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_088.wav",
+     "name": "NO 119 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_010.wav",
+     "name": "NO 26 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_011.wav",
+     "name": "NO 27 TOM"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_001.wav",
+     "name": "NO 30 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-2000s-rnb-b",
+   "name": "2000S RNB PACK B",
+   "bank": "MODERN",
+   "tab": "SOUL & R&B",
+   "genre": "2000S RNB",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_059.wav",
+     "name": "NO 120 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_093.wav",
+     "name": "NO 200 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_032.wav",
+     "name": "NO 73 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_037.wav",
+     "name": "NO 79 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_033.wav",
+     "name": "NO 109 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_049.wav",
+     "name": "NO 116 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_075.wav",
+     "name": "NO 105 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_089.wav",
+     "name": "NO 120 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_090.wav",
+     "name": "NO 121 PERC"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_002.wav",
+     "name": "NO 31 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-90s-rnb-a",
+   "name": "90S RNB PACK A",
+   "bank": "MODERN",
+   "tab": "SOUL & R&B",
+   "genre": "90S RNB",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_065.wav",
+     "name": "NO 126 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_111.wav",
+     "name": "NO 218 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_036.wav",
+     "name": "NO 77 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_018.wav",
+     "name": "NO 60 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_037.wav",
+     "name": "NO 113 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_028.wav",
+     "name": "NO 95 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_085.wav",
+     "name": "NO 115 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_064.wav",
+     "name": "NO 95 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_065.wav",
+     "name": "NO 96 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_010.wav",
+     "name": "NO 26 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_011.wav",
+     "name": "NO 27 TOM"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_001.wav",
+     "name": "NO 30 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-90s-rnb-b",
+   "name": "90S RNB PACK B",
+   "bank": "MODERN",
+   "tab": "SOUL & R&B",
+   "genre": "90S RNB",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_066.wav",
+     "name": "NO 127 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_112.wav",
+     "name": "NO 219 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_037.wav",
+     "name": "NO 78 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_019.wav",
+     "name": "NO 61 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_038.wav",
+     "name": "NO 114 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_029.wav",
+     "name": "NO 96 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_086.wav",
+     "name": "NO 116 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_066.wav",
+     "name": "NO 97 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_067.wav",
+     "name": "NO 98 PERC"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_002.wav",
+     "name": "NO 31 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-boom-bap-a",
+   "name": "BOOM BAP PACK A",
+   "bank": "MODERN",
+   "tab": "BREAKS",
+   "genre": "BOOM BAP",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_106.wav",
+     "name": "NO 167 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_218.wav",
+     "name": "NO 325 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_078.wav",
+     "name": "NO 119 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_060.wav",
+     "name": "NO 102 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_085.wav",
+     "name": "NO 161 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_087.wav",
+     "name": "NO 154 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_125.wav",
+     "name": "NO 155 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_132.wav",
+     "name": "NO 163 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_133.wav",
+     "name": "NO 164 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_012.wav",
+     "name": "NO 28 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_013.wav",
+     "name": "NO 29 TOM"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_016.wav",
+     "name": "NO 45 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-boom-bap-b",
+   "name": "BOOM BAP PACK B",
+   "bank": "MODERN",
+   "tab": "BREAKS",
+   "genre": "BOOM BAP",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_107.wav",
+     "name": "NO 168 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_219.wav",
+     "name": "NO 326 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_079.wav",
+     "name": "NO 120 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_061.wav",
+     "name": "NO 103 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_086.wav",
+     "name": "NO 162 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_088.wav",
+     "name": "NO 155 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_126.wav",
+     "name": "NO 156 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_134.wav",
+     "name": "NO 165 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_135.wav",
+     "name": "NO 166 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_014.wav",
+     "name": "NO 30 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_015.wav",
+     "name": "NO 31 TOM"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_017.wav",
+     "name": "NO 46 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-soul-a",
+   "name": "SOUL PACK A",
+   "bank": "MODERN",
+   "tab": "SOUL & R&B",
+   "genre": "SOUL",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_117.wav",
+     "name": "NO 178 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_250.wav",
+     "name": "NO 357 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_078.wav",
+     "name": "NO 119 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_062.wav",
+     "name": "NO 104 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_143.wav",
+     "name": "NO 219 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_087.wav",
+     "name": "NO 154 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_125.wav",
+     "name": "NO 155 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_132.wav",
+     "name": "NO 163 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_133.wav",
+     "name": "NO 164 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_012.wav",
+     "name": "NO 28 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_013.wav",
+     "name": "NO 29 TOM"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_016.wav",
+     "name": "NO 45 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-soul-b",
+   "name": "SOUL PACK B",
+   "bank": "MODERN",
+   "tab": "SOUL & R&B",
+   "genre": "SOUL",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_118.wav",
+     "name": "NO 179 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_251.wav",
+     "name": "NO 358 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_079.wav",
+     "name": "NO 120 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_063.wav",
+     "name": "NO 105 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_144.wav",
+     "name": "NO 220 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_088.wav",
+     "name": "NO 155 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_126.wav",
+     "name": "NO 156 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_134.wav",
+     "name": "NO 165 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_135.wav",
+     "name": "NO 166 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_014.wav",
+     "name": "NO 30 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_015.wav",
+     "name": "NO 31 TOM"
+    },
+    {
+     "pad": 11,
+     "file": "bke_crash_017.wav",
+     "name": "NO 46 CRASH"
+    }
+   ]
+  },
+  {
+   "id": "bk-clean-a",
+   "name": "CLEAN PACK A",
+   "bank": "TEXTURE",
+   "tab": "TRAP",
+   "genre": "CLEAN",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_001.wav",
+     "name": "NO 62 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_001.wav",
+     "name": "NO 108 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_001.wav",
+     "name": "NO 42 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_001.wav",
+     "name": "NO 43 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_001.wav",
+     "name": "NO 77 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_001.wav",
+     "name": "NO 68 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_001.wav",
+     "name": "NO 31 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_001.wav",
+     "name": "NO 32 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_002.wav",
+     "name": "NO 33 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_001.wav",
+     "name": "NO 17 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_002.wav",
+     "name": "NO 18 TOM"
+    }
+   ]
+  },
+  {
+   "id": "bk-clean-b",
+   "name": "CLEAN PACK B",
+   "bank": "TEXTURE",
+   "tab": "TRAP",
+   "genre": "CLEAN",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_002.wav",
+     "name": "NO 63 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_002.wav",
+     "name": "NO 109 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_002.wav",
+     "name": "NO 43 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_002.wav",
+     "name": "NO 44 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_002.wav",
+     "name": "NO 78 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_002.wav",
+     "name": "NO 69 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_002.wav",
+     "name": "NO 32 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_003.wav",
+     "name": "NO 34 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_004.wav",
+     "name": "NO 35 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_003.wav",
+     "name": "NO 19 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_004.wav",
+     "name": "NO 20 TOM"
+    }
+   ]
+  },
+  {
+   "id": "bk-digital-a",
+   "name": "DIGITAL PACK A",
+   "bank": "TEXTURE",
+   "tab": "TRAP",
+   "genre": "DIGITAL",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_020.wav",
+     "name": "NO 81 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_034.wav",
+     "name": "NO 141 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_010.wav",
+     "name": "NO 51 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_006.wav",
+     "name": "NO 48 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_013.wav",
+     "name": "NO 89 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_026.wav",
+     "name": "NO 93 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_006.wav",
+     "name": "NO 36 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_021.wav",
+     "name": "NO 52 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_022.wav",
+     "name": "NO 53 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_008.wav",
+     "name": "NO 24 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_009.wav",
+     "name": "NO 25 TOM"
+    }
+   ]
+  },
+  {
+   "id": "bk-digital-b",
+   "name": "DIGITAL PACK B",
+   "bank": "TEXTURE",
+   "tab": "TRAP",
+   "genre": "DIGITAL",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_021.wav",
+     "name": "NO 82 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_035.wav",
+     "name": "NO 142 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_011.wav",
+     "name": "NO 52 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_007.wav",
+     "name": "NO 49 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_014.wav",
+     "name": "NO 90 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_027.wav",
+     "name": "NO 94 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_007.wav",
+     "name": "NO 37 C#1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_023.wav",
+     "name": "NO 54 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_024.wav",
+     "name": "NO 55 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_001.wav",
+     "name": "NO 17 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_002.wav",
+     "name": "NO 18 TOM"
+    }
+   ]
+  },
+  {
+   "id": "bk-distorted-a",
+   "name": "DISTORTED PACK A",
+   "bank": "TEXTURE",
+   "tab": "TRAP",
+   "genre": "DISTORTED",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_028.wav",
+     "name": "NO 89 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_046.wav",
+     "name": "NO 153 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_015.wav",
+     "name": "NO 56 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_010.wav",
+     "name": "NO 52 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_001.wav",
+     "name": "NO 77 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_007.wav",
+     "name": "NO 74 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_024.wav",
+     "name": "NO 54 F#1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_062.wav",
+     "name": "NO 93 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_063.wav",
+     "name": "NO 94 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_009.wav",
+     "name": "NO 25 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_001.wav",
+     "name": "NO 17 TOM"
+    }
+   ]
+  },
+  {
+   "id": "bk-distorted-b",
+   "name": "DISTORTED PACK B",
+   "bank": "TEXTURE",
+   "tab": "TRAP",
+   "genre": "DISTORTED",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_029.wav",
+     "name": "NO 90 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_047.wav",
+     "name": "NO 154 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_016.wav",
+     "name": "NO 57 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_011.wav",
+     "name": "NO 53 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_002.wav",
+     "name": "NO 78 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_008.wav",
+     "name": "NO 75 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_025.wav",
+     "name": "NO 55 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_001.wav",
+     "name": "NO 32 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_002.wav",
+     "name": "NO 33 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_002.wav",
+     "name": "NO 18 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_003.wav",
+     "name": "NO 19 TOM"
+    }
+   ]
+  },
+  {
+   "id": "bk-unique-a",
+   "name": "UNIQUE PACK A",
+   "bank": "TEXTURE",
+   "tab": "TRAP",
+   "genre": "UNIQUE",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_038.wav",
+     "name": "NO 99 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_068.wav",
+     "name": "NO 175 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_022.wav",
+     "name": "NO 63 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_012.wav",
+     "name": "NO 54 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_018.wav",
+     "name": "NO 94 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_011.wav",
+     "name": "NO 78 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_045.wav",
+     "name": "NO 75 C#1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_043.wav",
+     "name": "NO 74 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_044.wav",
+     "name": "NO 75 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_009.wav",
+     "name": "NO 25 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_001.wav",
+     "name": "NO 17 TOM"
+    }
+   ]
+  },
+  {
+   "id": "bk-unique-b",
+   "name": "UNIQUE PACK B",
+   "bank": "TEXTURE",
+   "tab": "TRAP",
+   "genre": "UNIQUE",
+   "sounds": [
+    {
+     "pad": 0,
+     "file": "bke_kick_039.wav",
+     "name": "NO 100 KICK"
+    },
+    {
+     "pad": 1,
+     "file": "bke_snare_069.wav",
+     "name": "NO 176 SNARE"
+    },
+    {
+     "pad": 2,
+     "file": "bke_clap_023.wav",
+     "name": "NO 64 CLAP"
+    },
+    {
+     "pad": 3,
+     "file": "bke_rim_013.wav",
+     "name": "NO 55 RIM"
+    },
+    {
+     "pad": 4,
+     "file": "bke_hihat_019.wav",
+     "name": "NO 95 HIHAT"
+    },
+    {
+     "pad": 5,
+     "file": "bke_openhat_012.wav",
+     "name": "NO 79 OPEN HAT"
+    },
+    {
+     "pad": 6,
+     "file": "bke_808_046.wav",
+     "name": "NO 76 C1 808"
+    },
+    {
+     "pad": 7,
+     "file": "bke_perc_045.wav",
+     "name": "NO 76 PERC"
+    },
+    {
+     "pad": 8,
+     "file": "bke_perc_046.wav",
+     "name": "NO 77 PERC"
+    },
+    {
+     "pad": 9,
+     "file": "bke_tom_002.wav",
+     "name": "NO 18 TOM"
+    },
+    {
+     "pad": 10,
+     "file": "bke_tom_003.wav",
+     "name": "NO 19 TOM"
+    }
+   ]
+  }
+ ],
+ "sounds": [
+  {
+   "file": "bke_808_001.wav",
+   "name": "NO 31 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_002.wav",
+   "name": "NO 32 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_003.wav",
+   "name": "NO 33 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_004.wav",
+   "name": "NO 34 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_005.wav",
+   "name": "NO 35 G1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_001.wav",
+   "name": "NO 42 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_002.wav",
+   "name": "NO 43 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_003.wav",
+   "name": "NO 44 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_004.wav",
+   "name": "NO 45 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_005.wav",
+   "name": "NO 46 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_006.wav",
+   "name": "NO 47 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_007.wav",
+   "name": "NO 48 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_008.wav",
+   "name": "NO 49 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_009.wav",
+   "name": "NO 50 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_fx_001.wav",
+   "name": "NO 4 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_002.wav",
+   "name": "NO 5 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_003.wav",
+   "name": "NO 6 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_004.wav",
+   "name": "NO 7 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_005.wav",
+   "name": "NO 8 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_006.wav",
+   "name": "NO 9 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_hihat_001.wav",
+   "name": "NO 77 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_002.wav",
+   "name": "NO 78 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_003.wav",
+   "name": "NO 79 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_004.wav",
+   "name": "NO 80 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_005.wav",
+   "name": "NO 81 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_006.wav",
+   "name": "NO 82 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_007.wav",
+   "name": "NO 83 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_008.wav",
+   "name": "NO 84 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_009.wav",
+   "name": "NO 85 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_010.wav",
+   "name": "NO 86 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_011.wav",
+   "name": "NO 87 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_012.wav",
+   "name": "NO 88 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_001.wav",
+   "name": "NO 62 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_002.wav",
+   "name": "NO 63 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_003.wav",
+   "name": "NO 64 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_004.wav",
+   "name": "NO 65 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_005.wav",
+   "name": "NO 66 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_006.wav",
+   "name": "NO 67 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_007.wav",
+   "name": "NO 68 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_008.wav",
+   "name": "NO 69 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_009.wav",
+   "name": "NO 70 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_010.wav",
+   "name": "NO 71 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_011.wav",
+   "name": "NO 72 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_012.wav",
+   "name": "NO 73 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_013.wav",
+   "name": "NO 74 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_014.wav",
+   "name": "NO 75 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_015.wav",
+   "name": "NO 76 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_016.wav",
+   "name": "NO 77 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_017.wav",
+   "name": "NO 78 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_018.wav",
+   "name": "NO 79 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_019.wav",
+   "name": "NO 80 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_openhat_001.wav",
+   "name": "NO 68 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_002.wav",
+   "name": "NO 69 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_003.wav",
+   "name": "NO 70 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_004.wav",
+   "name": "NO 71 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_005.wav",
+   "name": "NO 72 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_006.wav",
+   "name": "NO 73 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_001.wav",
+   "name": "NO 32 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_002.wav",
+   "name": "NO 33 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_003.wav",
+   "name": "NO 34 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_004.wav",
+   "name": "NO 35 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_005.wav",
+   "name": "NO 36 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_006.wav",
+   "name": "NO 37 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_007.wav",
+   "name": "NO 38 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_008.wav",
+   "name": "NO 39 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_009.wav",
+   "name": "NO 40 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_010.wav",
+   "name": "NO 41 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_011.wav",
+   "name": "NO 42 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_012.wav",
+   "name": "NO 43 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_013.wav",
+   "name": "NO 44 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_014.wav",
+   "name": "NO 45 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_015.wav",
+   "name": "NO 46 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_016.wav",
+   "name": "NO 47 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_017.wav",
+   "name": "NO 48 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_018.wav",
+   "name": "NO 49 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_019.wav",
+   "name": "NO 50 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_020.wav",
+   "name": "NO 51 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_rim_001.wav",
+   "name": "NO 43 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_002.wav",
+   "name": "NO 44 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_003.wav",
+   "name": "NO 45 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_004.wav",
+   "name": "NO 46 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_005.wav",
+   "name": "NO 47 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_001.wav",
+   "name": "NO 108 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_002.wav",
+   "name": "NO 109 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_003.wav",
+   "name": "NO 110 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_004.wav",
+   "name": "NO 111 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_005.wav",
+   "name": "NO 112 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_006.wav",
+   "name": "NO 113 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_007.wav",
+   "name": "NO 114 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_008.wav",
+   "name": "NO 115 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_009.wav",
+   "name": "NO 116 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_010.wav",
+   "name": "NO 117 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_011.wav",
+   "name": "NO 118 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_012.wav",
+   "name": "NO 119 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_013.wav",
+   "name": "NO 120 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_014.wav",
+   "name": "NO 121 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_015.wav",
+   "name": "NO 122 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_016.wav",
+   "name": "NO 123 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_017.wav",
+   "name": "NO 124 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_018.wav",
+   "name": "NO 125 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_019.wav",
+   "name": "NO 126 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_020.wav",
+   "name": "NO 127 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_021.wav",
+   "name": "NO 128 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_022.wav",
+   "name": "NO 129 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_023.wav",
+   "name": "NO 130 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_024.wav",
+   "name": "NO 131 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_025.wav",
+   "name": "NO 132 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_026.wav",
+   "name": "NO 133 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_027.wav",
+   "name": "NO 134 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_028.wav",
+   "name": "NO 135 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_029.wav",
+   "name": "NO 136 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_030.wav",
+   "name": "NO 137 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_031.wav",
+   "name": "NO 138 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_032.wav",
+   "name": "NO 139 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_033.wav",
+   "name": "NO 140 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_tom_001.wav",
+   "name": "NO 17 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_002.wav",
+   "name": "NO 18 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_003.wav",
+   "name": "NO 19 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_004.wav",
+   "name": "NO 20 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_005.wav",
+   "name": "NO 21 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_006.wav",
+   "name": "NO 22 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_007.wav",
+   "name": "NO 23 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_808_006.wav",
+   "name": "NO 36 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_007.wav",
+   "name": "NO 37 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_008.wav",
+   "name": "NO 38 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_009.wav",
+   "name": "NO 39 F#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_010.wav",
+   "name": "NO 40 F#2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_011.wav",
+   "name": "NO 41 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_012.wav",
+   "name": "NO 42 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_013.wav",
+   "name": "NO 43 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_014.wav",
+   "name": "NO 44 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_015.wav",
+   "name": "NO 45 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_016.wav",
+   "name": "NO 46 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_017.wav",
+   "name": "NO 47 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_018.wav",
+   "name": "NO 48 E1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_019.wav",
+   "name": "NO 49 G1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_020.wav",
+   "name": "NO 50 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_021.wav",
+   "name": "NO 51 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_022.wav",
+   "name": "NO 52 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_023.wav",
+   "name": "NO 53 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_010.wav",
+   "name": "NO 51 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_011.wav",
+   "name": "NO 52 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_012.wav",
+   "name": "NO 53 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_013.wav",
+   "name": "NO 54 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_014.wav",
+   "name": "NO 55 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_fx_007.wav",
+   "name": "NO 10 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_008.wav",
+   "name": "NO 11 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_009.wav",
+   "name": "NO 12 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_010.wav",
+   "name": "NO 13 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_011.wav",
+   "name": "NO 14 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_012.wav",
+   "name": "NO 15 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_hihat_013.wav",
+   "name": "NO 89 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_014.wav",
+   "name": "NO 90 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_015.wav",
+   "name": "NO 91 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_016.wav",
+   "name": "NO 92 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_017.wav",
+   "name": "NO 93 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_020.wav",
+   "name": "NO 81 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_021.wav",
+   "name": "NO 82 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_022.wav",
+   "name": "NO 83 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_023.wav",
+   "name": "NO 84 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_024.wav",
+   "name": "NO 85 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_025.wav",
+   "name": "NO 86 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_026.wav",
+   "name": "NO 87 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_027.wav",
+   "name": "NO 88 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_perc_021.wav",
+   "name": "NO 52 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_022.wav",
+   "name": "NO 53 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_023.wav",
+   "name": "NO 54 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_024.wav",
+   "name": "NO 55 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_025.wav",
+   "name": "NO 56 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_026.wav",
+   "name": "NO 57 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_027.wav",
+   "name": "NO 58 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_028.wav",
+   "name": "NO 59 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_029.wav",
+   "name": "NO 60 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_030.wav",
+   "name": "NO 61 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_031.wav",
+   "name": "NO 62 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_032.wav",
+   "name": "NO 63 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_033.wav",
+   "name": "NO 64 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_034.wav",
+   "name": "NO 65 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_035.wav",
+   "name": "NO 66 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_036.wav",
+   "name": "NO 67 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_037.wav",
+   "name": "NO 68 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_038.wav",
+   "name": "NO 69 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_039.wav",
+   "name": "NO 70 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_040.wav",
+   "name": "NO 71 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_041.wav",
+   "name": "NO 72 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_042.wav",
+   "name": "NO 73 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_rim_006.wav",
+   "name": "NO 48 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_007.wav",
+   "name": "NO 49 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_008.wav",
+   "name": "NO 50 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_009.wav",
+   "name": "NO 51 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_034.wav",
+   "name": "NO 141 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_035.wav",
+   "name": "NO 142 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_036.wav",
+   "name": "NO 143 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_037.wav",
+   "name": "NO 144 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_038.wav",
+   "name": "NO 145 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_039.wav",
+   "name": "NO 146 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_040.wav",
+   "name": "NO 147 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_041.wav",
+   "name": "NO 148 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_042.wav",
+   "name": "NO 149 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_043.wav",
+   "name": "NO 150 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_044.wav",
+   "name": "NO 151 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_045.wav",
+   "name": "NO 152 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_tom_008.wav",
+   "name": "NO 24 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_808_024.wav",
+   "name": "NO 54 F#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_025.wav",
+   "name": "NO 55 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_026.wav",
+   "name": "NO 56 F1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_027.wav",
+   "name": "NO 57 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_028.wav",
+   "name": "NO 58 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_029.wav",
+   "name": "NO 59 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_030.wav",
+   "name": "NO 60 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_031.wav",
+   "name": "NO 61 E1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_032.wav",
+   "name": "NO 62 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_033.wav",
+   "name": "NO 63 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_034.wav",
+   "name": "NO 64 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_035.wav",
+   "name": "NO 65 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_036.wav",
+   "name": "NO 66 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_037.wav",
+   "name": "NO 67 G1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_038.wav",
+   "name": "NO 68 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_039.wav",
+   "name": "NO 69 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_040.wav",
+   "name": "NO 70 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_041.wav",
+   "name": "NO 71 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_042.wav",
+   "name": "NO 72 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_043.wav",
+   "name": "NO 73 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_044.wav",
+   "name": "NO 74 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_015.wav",
+   "name": "NO 56 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_016.wav",
+   "name": "NO 57 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_017.wav",
+   "name": "NO 58 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_018.wav",
+   "name": "NO 59 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_019.wav",
+   "name": "NO 60 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_020.wav",
+   "name": "NO 61 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_021.wav",
+   "name": "NO 62 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_fx_013.wav",
+   "name": "NO 16 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_014.wav",
+   "name": "NO 17 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_015.wav",
+   "name": "NO 18 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_016.wav",
+   "name": "NO 19 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_017.wav",
+   "name": "NO 20 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_018.wav",
+   "name": "NO 21 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_019.wav",
+   "name": "NO 22 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_020.wav",
+   "name": "NO 23 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_kick_028.wav",
+   "name": "NO 89 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_029.wav",
+   "name": "NO 90 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_030.wav",
+   "name": "NO 91 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_031.wav",
+   "name": "NO 92 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_032.wav",
+   "name": "NO 93 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_033.wav",
+   "name": "NO 94 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_034.wav",
+   "name": "NO 95 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_035.wav",
+   "name": "NO 96 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_036.wav",
+   "name": "NO 97 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_037.wav",
+   "name": "NO 98 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_openhat_007.wav",
+   "name": "NO 74 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_008.wav",
+   "name": "NO 75 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_009.wav",
+   "name": "NO 76 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_010.wav",
+   "name": "NO 77 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_rim_010.wav",
+   "name": "NO 52 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_011.wav",
+   "name": "NO 53 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_046.wav",
+   "name": "NO 153 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_047.wav",
+   "name": "NO 154 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_048.wav",
+   "name": "NO 155 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_049.wav",
+   "name": "NO 156 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_050.wav",
+   "name": "NO 157 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_051.wav",
+   "name": "NO 158 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_052.wav",
+   "name": "NO 159 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_053.wav",
+   "name": "NO 160 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_054.wav",
+   "name": "NO 161 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_055.wav",
+   "name": "NO 162 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_056.wav",
+   "name": "NO 163 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_057.wav",
+   "name": "NO 164 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_058.wav",
+   "name": "NO 165 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_059.wav",
+   "name": "NO 166 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_060.wav",
+   "name": "NO 167 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_061.wav",
+   "name": "NO 168 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_062.wav",
+   "name": "NO 169 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_063.wav",
+   "name": "NO 170 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_064.wav",
+   "name": "NO 171 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_065.wav",
+   "name": "NO 172 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_066.wav",
+   "name": "NO 173 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_067.wav",
+   "name": "NO 174 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_808_045.wav",
+   "name": "NO 75 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_046.wav",
+   "name": "NO 76 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_047.wav",
+   "name": "NO 77 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_048.wav",
+   "name": "NO 78 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_049.wav",
+   "name": "NO 79 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_050.wav",
+   "name": "NO 80 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_051.wav",
+   "name": "NO 81 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_052.wav",
+   "name": "NO 82 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_053.wav",
+   "name": "NO 83 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_054.wav",
+   "name": "NO 84 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_055.wav",
+   "name": "NO 85 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_056.wav",
+   "name": "NO 86 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_057.wav",
+   "name": "NO 87 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_058.wav",
+   "name": "NO 88 C#2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_059.wav",
+   "name": "NO 89 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_060.wav",
+   "name": "NO 90 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_061.wav",
+   "name": "NO 91 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_062.wav",
+   "name": "NO 92 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_063.wav",
+   "name": "NO 93 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_022.wav",
+   "name": "NO 63 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_023.wav",
+   "name": "NO 64 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_024.wav",
+   "name": "NO 65 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_025.wav",
+   "name": "NO 66 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_026.wav",
+   "name": "NO 67 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_027.wav",
+   "name": "NO 68 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_028.wav",
+   "name": "NO 69 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_029.wav",
+   "name": "NO 70 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_030.wav",
+   "name": "NO 71 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_hihat_018.wav",
+   "name": "NO 94 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_019.wav",
+   "name": "NO 95 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_020.wav",
+   "name": "NO 96 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_021.wav",
+   "name": "NO 97 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_022.wav",
+   "name": "NO 98 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_023.wav",
+   "name": "NO 99 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_024.wav",
+   "name": "NO 100 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_025.wav",
+   "name": "NO 101 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_026.wav",
+   "name": "NO 102 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_027.wav",
+   "name": "NO 103 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_028.wav",
+   "name": "NO 104 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_029.wav",
+   "name": "NO 105 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_030.wav",
+   "name": "NO 106 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_031.wav",
+   "name": "NO 107 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_038.wav",
+   "name": "NO 99 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_039.wav",
+   "name": "NO 100 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_040.wav",
+   "name": "NO 101 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_041.wav",
+   "name": "NO 102 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_042.wav",
+   "name": "NO 103 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_043.wav",
+   "name": "NO 104 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_044.wav",
+   "name": "NO 105 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_045.wav",
+   "name": "NO 106 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_046.wav",
+   "name": "NO 107 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_047.wav",
+   "name": "NO 108 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_048.wav",
+   "name": "NO 109 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_049.wav",
+   "name": "NO 110 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_050.wav",
+   "name": "NO 111 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_051.wav",
+   "name": "NO 112 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_052.wav",
+   "name": "NO 113 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_053.wav",
+   "name": "NO 114 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_054.wav",
+   "name": "NO 115 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_055.wav",
+   "name": "NO 116 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_056.wav",
+   "name": "NO 117 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_057.wav",
+   "name": "NO 118 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_openhat_011.wav",
+   "name": "NO 78 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_012.wav",
+   "name": "NO 79 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_013.wav",
+   "name": "NO 80 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_014.wav",
+   "name": "NO 81 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_015.wav",
+   "name": "NO 82 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_016.wav",
+   "name": "NO 83 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_017.wav",
+   "name": "NO 84 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_018.wav",
+   "name": "NO 85 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_019.wav",
+   "name": "NO 86 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_020.wav",
+   "name": "NO 87 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_021.wav",
+   "name": "NO 88 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_022.wav",
+   "name": "NO 89 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_023.wav",
+   "name": "NO 90 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_024.wav",
+   "name": "NO 91 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_025.wav",
+   "name": "NO 92 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_043.wav",
+   "name": "NO 74 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_044.wav",
+   "name": "NO 75 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_045.wav",
+   "name": "NO 76 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_046.wav",
+   "name": "NO 77 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_047.wav",
+   "name": "NO 78 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_048.wav",
+   "name": "NO 79 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_049.wav",
+   "name": "NO 80 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_050.wav",
+   "name": "NO 81 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_051.wav",
+   "name": "NO 82 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_052.wav",
+   "name": "NO 83 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_053.wav",
+   "name": "NO 84 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_054.wav",
+   "name": "NO 85 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_055.wav",
+   "name": "NO 86 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_056.wav",
+   "name": "NO 87 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_057.wav",
+   "name": "NO 88 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_058.wav",
+   "name": "NO 89 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_059.wav",
+   "name": "NO 90 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_060.wav",
+   "name": "NO 91 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_061.wav",
+   "name": "NO 92 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_rim_012.wav",
+   "name": "NO 54 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_013.wav",
+   "name": "NO 55 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_014.wav",
+   "name": "NO 56 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_015.wav",
+   "name": "NO 57 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_016.wav",
+   "name": "NO 58 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_017.wav",
+   "name": "NO 59 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_068.wav",
+   "name": "NO 175 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_069.wav",
+   "name": "NO 176 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_070.wav",
+   "name": "NO 177 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_071.wav",
+   "name": "NO 178 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_072.wav",
+   "name": "NO 179 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_073.wav",
+   "name": "NO 180 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_074.wav",
+   "name": "NO 181 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_075.wav",
+   "name": "NO 182 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_076.wav",
+   "name": "NO 183 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_077.wav",
+   "name": "NO 184 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_078.wav",
+   "name": "NO 185 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_079.wav",
+   "name": "NO 186 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_080.wav",
+   "name": "NO 187 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_081.wav",
+   "name": "NO 188 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_082.wav",
+   "name": "NO 189 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_083.wav",
+   "name": "NO 190 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_084.wav",
+   "name": "NO 191 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_085.wav",
+   "name": "NO 192 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_086.wav",
+   "name": "NO 193 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_087.wav",
+   "name": "NO 194 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_088.wav",
+   "name": "NO 195 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_089.wav",
+   "name": "NO 196 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_090.wav",
+   "name": "NO 197 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_091.wav",
+   "name": "NO 198 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_808_064.wav",
+   "name": "NO 94 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_065.wav",
+   "name": "NO 95 D#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_066.wav",
+   "name": "NO 96 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_067.wav",
+   "name": "NO 97 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_068.wav",
+   "name": "NO 98 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_069.wav",
+   "name": "NO 99 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_070.wav",
+   "name": "NO 100 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_071.wav",
+   "name": "NO 101 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_072.wav",
+   "name": "NO 102 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_073.wav",
+   "name": "NO 103 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_fx_021.wav",
+   "name": "NO 24 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_022.wav",
+   "name": "NO 25 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_023.wav",
+   "name": "NO 26 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_024.wav",
+   "name": "NO 27 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_025.wav",
+   "name": "NO 28 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_026.wav",
+   "name": "NO 29 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_027.wav",
+   "name": "NO 30 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_028.wav",
+   "name": "NO 31 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_029.wav",
+   "name": "NO 32 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_030.wav",
+   "name": "NO 33 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_031.wav",
+   "name": "NO 34 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_032.wav",
+   "name": "NO 35 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_033.wav",
+   "name": "NO 36 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_034.wav",
+   "name": "NO 37 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_035.wav",
+   "name": "NO 38 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_036.wav",
+   "name": "NO 39 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_037.wav",
+   "name": "NO 40 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_038.wav",
+   "name": "NO 41 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_039.wav",
+   "name": "NO 42 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_040.wav",
+   "name": "NO 43 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_041.wav",
+   "name": "NO 44 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_openhat_026.wav",
+   "name": "NO 93 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_027.wav",
+   "name": "NO 94 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_062.wav",
+   "name": "NO 93 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_063.wav",
+   "name": "NO 94 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_riser_001.wav",
+   "name": "NO 1 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_002.wav",
+   "name": "NO 2 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_003.wav",
+   "name": "NO 3 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_004.wav",
+   "name": "NO 4 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_005.wav",
+   "name": "NO 5 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_006.wav",
+   "name": "NO 6 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_007.wav",
+   "name": "NO 7 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_001.wav",
+   "name": "NO 3 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_002.wav",
+   "name": "NO 4 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_003.wav",
+   "name": "NO 5 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_004.wav",
+   "name": "NO 6 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_005.wav",
+   "name": "NO 7 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_006.wav",
+   "name": "NO 8 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_007.wav",
+   "name": "NO 9 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_008.wav",
+   "name": "NO 10 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_tom_009.wav",
+   "name": "NO 25 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_808_074.wav",
+   "name": "NO 104 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_075.wav",
+   "name": "NO 105 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_076.wav",
+   "name": "NO 106 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_031.wav",
+   "name": "NO 72 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_032.wav",
+   "name": "NO 73 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_033.wav",
+   "name": "NO 74 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_034.wav",
+   "name": "NO 75 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_035.wav",
+   "name": "NO 76 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_hihat_032.wav",
+   "name": "NO 108 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_033.wav",
+   "name": "NO 109 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_034.wav",
+   "name": "NO 110 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_035.wav",
+   "name": "NO 111 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_036.wav",
+   "name": "NO 112 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_058.wav",
+   "name": "NO 119 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_059.wav",
+   "name": "NO 120 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_060.wav",
+   "name": "NO 121 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_061.wav",
+   "name": "NO 122 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_062.wav",
+   "name": "NO 123 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_063.wav",
+   "name": "NO 124 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_064.wav",
+   "name": "NO 125 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_snare_092.wav",
+   "name": "NO 199 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_093.wav",
+   "name": "NO 200 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_094.wav",
+   "name": "NO 201 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_095.wav",
+   "name": "NO 202 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_096.wav",
+   "name": "NO 203 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_097.wav",
+   "name": "NO 204 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_098.wav",
+   "name": "NO 205 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_099.wav",
+   "name": "NO 206 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_100.wav",
+   "name": "NO 207 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_101.wav",
+   "name": "NO 208 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_102.wav",
+   "name": "NO 209 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_103.wav",
+   "name": "NO 210 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_104.wav",
+   "name": "NO 211 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_105.wav",
+   "name": "NO 212 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_106.wav",
+   "name": "NO 213 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_107.wav",
+   "name": "NO 214 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_108.wav",
+   "name": "NO 215 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_109.wav",
+   "name": "NO 216 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_110.wav",
+   "name": "NO 217 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_clap_036.wav",
+   "name": "NO 77 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_037.wav",
+   "name": "NO 78 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_038.wav",
+   "name": "NO 79 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_039.wav",
+   "name": "NO 80 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_040.wav",
+   "name": "NO 81 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_hihat_037.wav",
+   "name": "NO 113 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_038.wav",
+   "name": "NO 114 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_039.wav",
+   "name": "NO 115 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_040.wav",
+   "name": "NO 116 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_041.wav",
+   "name": "NO 117 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_042.wav",
+   "name": "NO 118 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_043.wav",
+   "name": "NO 119 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_044.wav",
+   "name": "NO 120 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_065.wav",
+   "name": "NO 126 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_066.wav",
+   "name": "NO 127 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_067.wav",
+   "name": "NO 128 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_068.wav",
+   "name": "NO 129 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_069.wav",
+   "name": "NO 130 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_070.wav",
+   "name": "NO 131 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_071.wav",
+   "name": "NO 132 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_072.wav",
+   "name": "NO 133 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_openhat_028.wav",
+   "name": "NO 95 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_029.wav",
+   "name": "NO 96 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_030.wav",
+   "name": "NO 97 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_031.wav",
+   "name": "NO 98 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_032.wav",
+   "name": "NO 99 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_033.wav",
+   "name": "NO 100 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_034.wav",
+   "name": "NO 101 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_035.wav",
+   "name": "NO 102 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_064.wav",
+   "name": "NO 95 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_065.wav",
+   "name": "NO 96 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_066.wav",
+   "name": "NO 97 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_067.wav",
+   "name": "NO 98 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_068.wav",
+   "name": "NO 99 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_069.wav",
+   "name": "NO 100 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_070.wav",
+   "name": "NO 101 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_071.wav",
+   "name": "NO 102 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_072.wav",
+   "name": "NO 103 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_rim_018.wav",
+   "name": "NO 60 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_019.wav",
+   "name": "NO 61 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_020.wav",
+   "name": "NO 62 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_021.wav",
+   "name": "NO 63 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_022.wav",
+   "name": "NO 64 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_023.wav",
+   "name": "NO 65 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_024.wav",
+   "name": "NO 66 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_025.wav",
+   "name": "NO 67 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_shaker_001.wav",
+   "name": "NO 5 SHAKER",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_shaker_002.wav",
+   "name": "NO 6 SHAKER",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_shaker_003.wav",
+   "name": "NO 7 SHAKER",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_snap_001.wav",
+   "name": "NO 13 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_002.wav",
+   "name": "NO 14 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_003.wav",
+   "name": "NO 15 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_111.wav",
+   "name": "NO 218 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_112.wav",
+   "name": "NO 219 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_113.wav",
+   "name": "NO 220 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_114.wav",
+   "name": "NO 221 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_115.wav",
+   "name": "NO 222 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_116.wav",
+   "name": "NO 223 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_117.wav",
+   "name": "NO 224 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_118.wav",
+   "name": "NO 225 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_119.wav",
+   "name": "NO 226 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_120.wav",
+   "name": "NO 227 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_121.wav",
+   "name": "NO 228 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_122.wav",
+   "name": "NO 229 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_123.wav",
+   "name": "NO 230 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_124.wav",
+   "name": "NO 231 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_125.wav",
+   "name": "NO 232 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_126.wav",
+   "name": "NO 233 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_tamb_001.wav",
+   "name": "NO 6 TAMB",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_tamb_002.wav",
+   "name": "NO 7 TAMB",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_tamb_003.wav",
+   "name": "NO 8 TAMB",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_tamb_004.wav",
+   "name": "NO 9 TAMB",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_tamb_005.wav",
+   "name": "NO 10 TAMB",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_tom_010.wav",
+   "name": "NO 26 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_011.wav",
+   "name": "NO 27 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_808_077.wav",
+   "name": "NO 107 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_078.wav",
+   "name": "NO 108 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_079.wav",
+   "name": "NO 109 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_080.wav",
+   "name": "NO 110 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_081.wav",
+   "name": "NO 111 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_082.wav",
+   "name": "NO 112 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_083.wav",
+   "name": "NO 113 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_084.wav",
+   "name": "NO 114 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_041.wav",
+   "name": "NO 82 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_042.wav",
+   "name": "NO 83 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_043.wav",
+   "name": "NO 84 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_044.wav",
+   "name": "NO 85 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_045.wav",
+   "name": "NO 86 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_hihat_045.wav",
+   "name": "NO 121 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_046.wav",
+   "name": "NO 122 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_047.wav",
+   "name": "NO 123 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_048.wav",
+   "name": "NO 124 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_049.wav",
+   "name": "NO 125 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_073.wav",
+   "name": "NO 134 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_074.wav",
+   "name": "NO 135 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_075.wav",
+   "name": "NO 136 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_076.wav",
+   "name": "NO 137 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_077.wav",
+   "name": "NO 138 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_openhat_036.wav",
+   "name": "NO 103 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_037.wav",
+   "name": "NO 104 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_038.wav",
+   "name": "NO 105 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_039.wav",
+   "name": "NO 106 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_040.wav",
+   "name": "NO 107 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_041.wav",
+   "name": "NO 108 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_042.wav",
+   "name": "NO 109 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_043.wav",
+   "name": "NO 110 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_044.wav",
+   "name": "NO 111 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_045.wav",
+   "name": "NO 112 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_046.wav",
+   "name": "NO 113 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_047.wav",
+   "name": "NO 114 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_073.wav",
+   "name": "NO 104 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_074.wav",
+   "name": "NO 105 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_075.wav",
+   "name": "NO 106 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_076.wav",
+   "name": "NO 107 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_077.wav",
+   "name": "NO 108 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_078.wav",
+   "name": "NO 109 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_079.wav",
+   "name": "NO 110 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_080.wav",
+   "name": "NO 111 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_rim_026.wav",
+   "name": "NO 68 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_027.wav",
+   "name": "NO 69 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_028.wav",
+   "name": "NO 70 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_029.wav",
+   "name": "NO 71 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_030.wav",
+   "name": "NO 72 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_031.wav",
+   "name": "NO 73 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_032.wav",
+   "name": "NO 74 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_033.wav",
+   "name": "NO 75 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_034.wav",
+   "name": "NO 76 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_035.wav",
+   "name": "NO 77 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_004.wav",
+   "name": "NO 16 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_005.wav",
+   "name": "NO 17 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_006.wav",
+   "name": "NO 18 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_007.wav",
+   "name": "NO 19 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_008.wav",
+   "name": "NO 20 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_127.wav",
+   "name": "NO 234 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_128.wav",
+   "name": "NO 235 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_129.wav",
+   "name": "NO 236 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_130.wav",
+   "name": "NO 237 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_131.wav",
+   "name": "NO 238 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_132.wav",
+   "name": "NO 239 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_133.wav",
+   "name": "NO 240 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_134.wav",
+   "name": "NO 241 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_135.wav",
+   "name": "NO 242 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_136.wav",
+   "name": "NO 243 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_137.wav",
+   "name": "NO 244 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_138.wav",
+   "name": "NO 245 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_139.wav",
+   "name": "NO 246 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_clap_046.wav",
+   "name": "NO 87 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_047.wav",
+   "name": "NO 88 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_048.wav",
+   "name": "NO 89 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_049.wav",
+   "name": "NO 90 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_050.wav",
+   "name": "NO 91 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_hihat_050.wav",
+   "name": "NO 126 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_051.wav",
+   "name": "NO 127 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_052.wav",
+   "name": "NO 128 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_053.wav",
+   "name": "NO 129 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_054.wav",
+   "name": "NO 130 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_055.wav",
+   "name": "NO 131 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_056.wav",
+   "name": "NO 132 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_057.wav",
+   "name": "NO 133 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_058.wav",
+   "name": "NO 134 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_078.wav",
+   "name": "NO 139 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_079.wav",
+   "name": "NO 140 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_080.wav",
+   "name": "NO 141 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_081.wav",
+   "name": "NO 142 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_082.wav",
+   "name": "NO 143 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_083.wav",
+   "name": "NO 144 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_openhat_048.wav",
+   "name": "NO 115 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_049.wav",
+   "name": "NO 116 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_050.wav",
+   "name": "NO 117 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_051.wav",
+   "name": "NO 118 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_052.wav",
+   "name": "NO 119 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_053.wav",
+   "name": "NO 120 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_054.wav",
+   "name": "NO 121 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_055.wav",
+   "name": "NO 122 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_056.wav",
+   "name": "NO 123 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_057.wav",
+   "name": "NO 124 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_081.wav",
+   "name": "NO 112 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_082.wav",
+   "name": "NO 113 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_083.wav",
+   "name": "NO 114 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_084.wav",
+   "name": "NO 115 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_085.wav",
+   "name": "NO 116 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_086.wav",
+   "name": "NO 117 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_rim_036.wav",
+   "name": "NO 78 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_037.wav",
+   "name": "NO 79 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_038.wav",
+   "name": "NO 80 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_039.wav",
+   "name": "NO 81 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_040.wav",
+   "name": "NO 82 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_041.wav",
+   "name": "NO 83 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_042.wav",
+   "name": "NO 84 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_043.wav",
+   "name": "NO 85 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_044.wav",
+   "name": "NO 86 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_009.wav",
+   "name": "NO 21 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_010.wav",
+   "name": "NO 22 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_011.wav",
+   "name": "NO 23 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_012.wav",
+   "name": "NO 24 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snap_013.wav",
+   "name": "NO 25 SNAP",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_140.wav",
+   "name": "NO 247 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_141.wav",
+   "name": "NO 248 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_142.wav",
+   "name": "NO 249 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_143.wav",
+   "name": "NO 250 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_144.wav",
+   "name": "NO 251 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_145.wav",
+   "name": "NO 252 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_146.wav",
+   "name": "NO 253 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_147.wav",
+   "name": "NO 254 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_148.wav",
+   "name": "NO 255 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_149.wav",
+   "name": "NO 256 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_150.wav",
+   "name": "NO 257 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_151.wav",
+   "name": "NO 258 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_152.wav",
+   "name": "NO 259 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_153.wav",
+   "name": "NO 260 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_154.wav",
+   "name": "NO 261 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_155.wav",
+   "name": "NO 262 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_156.wav",
+   "name": "NO 263 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_157.wav",
+   "name": "NO 264 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_808_085.wav",
+   "name": "NO 115 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_086.wav",
+   "name": "NO 116 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_087.wav",
+   "name": "NO 117 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_088.wav",
+   "name": "NO 118 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_089.wav",
+   "name": "NO 119 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_090.wav",
+   "name": "NO 120 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_091.wav",
+   "name": "NO 121 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_092.wav",
+   "name": "NO 122 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_093.wav",
+   "name": "NO 123 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_051.wav",
+   "name": "NO 92 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_crash_001.wav",
+   "name": "NO 30 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_002.wav",
+   "name": "NO 31 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_003.wav",
+   "name": "NO 32 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_004.wav",
+   "name": "NO 33 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_005.wav",
+   "name": "NO 34 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_006.wav",
+   "name": "NO 35 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_007.wav",
+   "name": "NO 36 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_008.wav",
+   "name": "NO 37 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_009.wav",
+   "name": "NO 38 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_010.wav",
+   "name": "NO 39 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_011.wav",
+   "name": "NO 40 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_012.wav",
+   "name": "NO 41 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_013.wav",
+   "name": "NO 42 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_014.wav",
+   "name": "NO 43 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_015.wav",
+   "name": "NO 44 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_fx_042.wav",
+   "name": "NO 45 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_043.wav",
+   "name": "NO 46 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_044.wav",
+   "name": "NO 47 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_045.wav",
+   "name": "NO 48 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_046.wav",
+   "name": "NO 49 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_047.wav",
+   "name": "NO 50 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_048.wav",
+   "name": "NO 51 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_kick_084.wav",
+   "name": "NO 145 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_085.wav",
+   "name": "NO 146 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_086.wav",
+   "name": "NO 147 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_087.wav",
+   "name": "NO 148 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_perc_087.wav",
+   "name": "NO 118 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_088.wav",
+   "name": "NO 119 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_089.wav",
+   "name": "NO 120 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_090.wav",
+   "name": "NO 121 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_091.wav",
+   "name": "NO 122 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_092.wav",
+   "name": "NO 123 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_riser_008.wav",
+   "name": "NO 8 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_009.wav",
+   "name": "NO 9 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_010.wav",
+   "name": "NO 10 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_011.wav",
+   "name": "NO 11 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_012.wav",
+   "name": "NO 12 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_013.wav",
+   "name": "NO 13 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_014.wav",
+   "name": "NO 14 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_001.wav",
+   "name": "NO 1 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_shaker_004.wav",
+   "name": "NO 8 SHAKER",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_shaker_005.wav",
+   "name": "NO 9 SHAKER",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_snare_158.wav",
+   "name": "NO 265 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_159.wav",
+   "name": "NO 266 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_160.wav",
+   "name": "NO 267 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_161.wav",
+   "name": "NO 268 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_808_094.wav",
+   "name": "NO 124 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_095.wav",
+   "name": "NO 125 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_096.wav",
+   "name": "NO 126 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_097.wav",
+   "name": "NO 127 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_098.wav",
+   "name": "NO 128 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_099.wav",
+   "name": "NO 129 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_100.wav",
+   "name": "NO 130 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_052.wav",
+   "name": "NO 93 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_053.wav",
+   "name": "NO 94 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_054.wav",
+   "name": "NO 95 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_055.wav",
+   "name": "NO 96 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_056.wav",
+   "name": "NO 97 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_057.wav",
+   "name": "NO 98 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_058.wav",
+   "name": "NO 99 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_059.wav",
+   "name": "NO 100 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_060.wav",
+   "name": "NO 101 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_061.wav",
+   "name": "NO 102 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_hihat_059.wav",
+   "name": "NO 135 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_060.wav",
+   "name": "NO 136 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_061.wav",
+   "name": "NO 137 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_062.wav",
+   "name": "NO 138 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_063.wav",
+   "name": "NO 139 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_064.wav",
+   "name": "NO 140 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_088.wav",
+   "name": "NO 149 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_089.wav",
+   "name": "NO 150 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_090.wav",
+   "name": "NO 151 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_091.wav",
+   "name": "NO 152 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_openhat_058.wav",
+   "name": "NO 125 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_059.wav",
+   "name": "NO 126 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_060.wav",
+   "name": "NO 127 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_061.wav",
+   "name": "NO 128 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_062.wav",
+   "name": "NO 129 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_063.wav",
+   "name": "NO 130 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_064.wav",
+   "name": "NO 131 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_093.wav",
+   "name": "NO 124 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_094.wav",
+   "name": "NO 125 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_095.wav",
+   "name": "NO 126 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_096.wav",
+   "name": "NO 127 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_097.wav",
+   "name": "NO 128 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_098.wav",
+   "name": "NO 129 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_099.wav",
+   "name": "NO 130 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_100.wav",
+   "name": "NO 131 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_rim_045.wav",
+   "name": "NO 87 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_046.wav",
+   "name": "NO 88 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_047.wav",
+   "name": "NO 89 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_048.wav",
+   "name": "NO 90 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_049.wav",
+   "name": "NO 91 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_162.wav",
+   "name": "NO 269 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_163.wav",
+   "name": "NO 270 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_164.wav",
+   "name": "NO 271 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_165.wav",
+   "name": "NO 272 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_166.wav",
+   "name": "NO 273 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_167.wav",
+   "name": "NO 274 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_168.wav",
+   "name": "NO 275 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_169.wav",
+   "name": "NO 276 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_170.wav",
+   "name": "NO 277 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_171.wav",
+   "name": "NO 278 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_172.wav",
+   "name": "NO 279 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_173.wav",
+   "name": "NO 280 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_174.wav",
+   "name": "NO 281 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_175.wav",
+   "name": "NO 282 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_176.wav",
+   "name": "NO 283 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_177.wav",
+   "name": "NO 284 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_178.wav",
+   "name": "NO 285 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_179.wav",
+   "name": "NO 286 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_808_101.wav",
+   "name": "NO 131 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_102.wav",
+   "name": "NO 132 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_103.wav",
+   "name": "NO 133 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_104.wav",
+   "name": "NO 134 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_062.wav",
+   "name": "NO 103 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_063.wav",
+   "name": "NO 104 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_064.wav",
+   "name": "NO 105 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_065.wav",
+   "name": "NO 106 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_066.wav",
+   "name": "NO 107 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_067.wav",
+   "name": "NO 108 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_hihat_065.wav",
+   "name": "NO 141 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_066.wav",
+   "name": "NO 142 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_067.wav",
+   "name": "NO 143 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_068.wav",
+   "name": "NO 144 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_069.wav",
+   "name": "NO 145 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_070.wav",
+   "name": "NO 146 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_071.wav",
+   "name": "NO 147 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_072.wav",
+   "name": "NO 148 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_092.wav",
+   "name": "NO 153 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_093.wav",
+   "name": "NO 154 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_094.wav",
+   "name": "NO 155 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_095.wav",
+   "name": "NO 156 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_096.wav",
+   "name": "NO 157 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_097.wav",
+   "name": "NO 158 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_openhat_065.wav",
+   "name": "NO 132 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_066.wav",
+   "name": "NO 133 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_067.wav",
+   "name": "NO 134 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_068.wav",
+   "name": "NO 135 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_069.wav",
+   "name": "NO 136 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_101.wav",
+   "name": "NO 132 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_102.wav",
+   "name": "NO 133 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_103.wav",
+   "name": "NO 134 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_104.wav",
+   "name": "NO 135 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_105.wav",
+   "name": "NO 136 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_106.wav",
+   "name": "NO 137 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_snare_180.wav",
+   "name": "NO 287 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_181.wav",
+   "name": "NO 288 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_182.wav",
+   "name": "NO 289 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_183.wav",
+   "name": "NO 290 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_184.wav",
+   "name": "NO 291 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_185.wav",
+   "name": "NO 292 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_186.wav",
+   "name": "NO 293 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_187.wav",
+   "name": "NO 294 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_188.wav",
+   "name": "NO 295 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_189.wav",
+   "name": "NO 296 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_190.wav",
+   "name": "NO 297 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_191.wav",
+   "name": "NO 298 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_192.wav",
+   "name": "NO 299 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_193.wav",
+   "name": "NO 300 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_194.wav",
+   "name": "NO 301 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_808_105.wav",
+   "name": "NO 135 B0 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_106.wav",
+   "name": "NO 136 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_107.wav",
+   "name": "NO 137 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_108.wav",
+   "name": "NO 138 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_068.wav",
+   "name": "NO 109 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_069.wav",
+   "name": "NO 110 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_070.wav",
+   "name": "NO 111 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_071.wav",
+   "name": "NO 112 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_hihat_073.wav",
+   "name": "NO 149 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_074.wav",
+   "name": "NO 150 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_075.wav",
+   "name": "NO 151 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_076.wav",
+   "name": "NO 152 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_openhat_070.wav",
+   "name": "NO 137 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_071.wav",
+   "name": "NO 138 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_072.wav",
+   "name": "NO 139 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_073.wav",
+   "name": "NO 140 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_074.wav",
+   "name": "NO 141 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_075.wav",
+   "name": "NO 142 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_076.wav",
+   "name": "NO 143 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_077.wav",
+   "name": "NO 144 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_107.wav",
+   "name": "NO 138 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_108.wav",
+   "name": "NO 139 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_109.wav",
+   "name": "NO 140 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_110.wav",
+   "name": "NO 141 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_111.wav",
+   "name": "NO 142 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_112.wav",
+   "name": "NO 143 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_113.wav",
+   "name": "NO 144 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_114.wav",
+   "name": "NO 145 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_snare_195.wav",
+   "name": "NO 302 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_196.wav",
+   "name": "NO 303 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_197.wav",
+   "name": "NO 304 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_198.wav",
+   "name": "NO 305 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_199.wav",
+   "name": "NO 306 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_200.wav",
+   "name": "NO 307 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_201.wav",
+   "name": "NO 308 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_202.wav",
+   "name": "NO 309 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_808_109.wav",
+   "name": "NO 139 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_110.wav",
+   "name": "NO 140 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_111.wav",
+   "name": "NO 141 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_112.wav",
+   "name": "NO 142 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_113.wav",
+   "name": "NO 143 C#1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_114.wav",
+   "name": "NO 144 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_115.wav",
+   "name": "NO 145 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_116.wav",
+   "name": "NO 146 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_clap_072.wav",
+   "name": "NO 113 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_073.wav",
+   "name": "NO 114 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_074.wav",
+   "name": "NO 115 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_075.wav",
+   "name": "NO 116 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_076.wav",
+   "name": "NO 117 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_077.wav",
+   "name": "NO 118 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_hihat_077.wav",
+   "name": "NO 153 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_078.wav",
+   "name": "NO 154 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_079.wav",
+   "name": "NO 155 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_080.wav",
+   "name": "NO 156 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_081.wav",
+   "name": "NO 157 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_082.wav",
+   "name": "NO 158 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_083.wav",
+   "name": "NO 159 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_084.wav",
+   "name": "NO 160 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_098.wav",
+   "name": "NO 159 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_099.wav",
+   "name": "NO 160 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_100.wav",
+   "name": "NO 161 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_101.wav",
+   "name": "NO 162 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_102.wav",
+   "name": "NO 163 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_103.wav",
+   "name": "NO 164 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_104.wav",
+   "name": "NO 165 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_105.wav",
+   "name": "NO 166 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_openhat_078.wav",
+   "name": "NO 145 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_079.wav",
+   "name": "NO 146 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_080.wav",
+   "name": "NO 147 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_081.wav",
+   "name": "NO 148 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_082.wav",
+   "name": "NO 149 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_083.wav",
+   "name": "NO 150 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_084.wav",
+   "name": "NO 151 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_085.wav",
+   "name": "NO 152 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_086.wav",
+   "name": "NO 153 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_115.wav",
+   "name": "NO 146 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_116.wav",
+   "name": "NO 147 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_117.wav",
+   "name": "NO 148 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_118.wav",
+   "name": "NO 149 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_119.wav",
+   "name": "NO 150 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_120.wav",
+   "name": "NO 151 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_121.wav",
+   "name": "NO 152 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_122.wav",
+   "name": "NO 153 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_123.wav",
+   "name": "NO 154 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_124.wav",
+   "name": "NO 155 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_125.wav",
+   "name": "NO 156 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_126.wav",
+   "name": "NO 157 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_127.wav",
+   "name": "NO 158 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_rim_050.wav",
+   "name": "NO 92 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_051.wav",
+   "name": "NO 93 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_052.wav",
+   "name": "NO 94 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_053.wav",
+   "name": "NO 95 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_054.wav",
+   "name": "NO 96 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_055.wav",
+   "name": "NO 97 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_056.wav",
+   "name": "NO 98 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_057.wav",
+   "name": "NO 99 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_058.wav",
+   "name": "NO 100 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_059.wav",
+   "name": "NO 101 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_203.wav",
+   "name": "NO 310 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_204.wav",
+   "name": "NO 311 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_205.wav",
+   "name": "NO 312 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_206.wav",
+   "name": "NO 313 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_207.wav",
+   "name": "NO 314 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_208.wav",
+   "name": "NO 315 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_209.wav",
+   "name": "NO 316 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_210.wav",
+   "name": "NO 317 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_211.wav",
+   "name": "NO 318 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_212.wav",
+   "name": "NO 319 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_213.wav",
+   "name": "NO 320 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_214.wav",
+   "name": "NO 321 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_215.wav",
+   "name": "NO 322 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_216.wav",
+   "name": "NO 323 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_217.wav",
+   "name": "NO 324 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_808_117.wav",
+   "name": "NO 147 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_118.wav",
+   "name": "NO 148 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_119.wav",
+   "name": "NO 149 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_120.wav",
+   "name": "NO 150 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_121.wav",
+   "name": "NO 151 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_122.wav",
+   "name": "NO 152 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_123.wav",
+   "name": "NO 153 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_124.wav",
+   "name": "NO 154 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_fx_049.wav",
+   "name": "NO 52 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_050.wav",
+   "name": "NO 53 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_051.wav",
+   "name": "NO 54 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_052.wav",
+   "name": "NO 55 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_fx_053.wav",
+   "name": "NO 56 FX",
+   "type": "FX"
+  },
+  {
+   "file": "bke_perc_128.wav",
+   "name": "NO 159 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_129.wav",
+   "name": "NO 160 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_130.wav",
+   "name": "NO 161 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_131.wav",
+   "name": "NO 162 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_riser_015.wav",
+   "name": "NO 15 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_016.wav",
+   "name": "NO 16 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_017.wav",
+   "name": "NO 17 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_018.wav",
+   "name": "NO 18 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_019.wav",
+   "name": "NO 19 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_020.wav",
+   "name": "NO 20 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_021.wav",
+   "name": "NO 21 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_022.wav",
+   "name": "NO 22 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_023.wav",
+   "name": "NO 23 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_024.wav",
+   "name": "NO 24 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_025.wav",
+   "name": "NO 25 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_026.wav",
+   "name": "NO 26 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_027.wav",
+   "name": "NO 27 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_hihat_085.wav",
+   "name": "NO 161 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_086.wav",
+   "name": "NO 162 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_087.wav",
+   "name": "NO 163 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_088.wav",
+   "name": "NO 164 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_089.wav",
+   "name": "NO 165 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_090.wav",
+   "name": "NO 166 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_091.wav",
+   "name": "NO 167 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_092.wav",
+   "name": "NO 168 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_093.wav",
+   "name": "NO 169 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_094.wav",
+   "name": "NO 170 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_095.wav",
+   "name": "NO 171 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_096.wav",
+   "name": "NO 172 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_097.wav",
+   "name": "NO 173 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_098.wav",
+   "name": "NO 174 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_099.wav",
+   "name": "NO 175 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_100.wav",
+   "name": "NO 176 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_101.wav",
+   "name": "NO 177 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_106.wav",
+   "name": "NO 167 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_107.wav",
+   "name": "NO 168 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_108.wav",
+   "name": "NO 169 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_109.wav",
+   "name": "NO 170 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_110.wav",
+   "name": "NO 171 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_111.wav",
+   "name": "NO 172 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_112.wav",
+   "name": "NO 173 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_113.wav",
+   "name": "NO 174 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_114.wav",
+   "name": "NO 175 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_115.wav",
+   "name": "NO 176 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_116.wav",
+   "name": "NO 177 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_rim_060.wav",
+   "name": "NO 102 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_061.wav",
+   "name": "NO 103 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_218.wav",
+   "name": "NO 325 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_219.wav",
+   "name": "NO 326 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_220.wav",
+   "name": "NO 327 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_221.wav",
+   "name": "NO 328 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_222.wav",
+   "name": "NO 329 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_223.wav",
+   "name": "NO 330 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_224.wav",
+   "name": "NO 331 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_225.wav",
+   "name": "NO 332 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_226.wav",
+   "name": "NO 333 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_227.wav",
+   "name": "NO 334 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_228.wav",
+   "name": "NO 335 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_229.wav",
+   "name": "NO 336 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_230.wav",
+   "name": "NO 337 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_231.wav",
+   "name": "NO 338 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_232.wav",
+   "name": "NO 339 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_233.wav",
+   "name": "NO 340 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_234.wav",
+   "name": "NO 341 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_235.wav",
+   "name": "NO 342 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_236.wav",
+   "name": "NO 343 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_237.wav",
+   "name": "NO 344 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_238.wav",
+   "name": "NO 345 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_239.wav",
+   "name": "NO 346 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_240.wav",
+   "name": "NO 347 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_241.wav",
+   "name": "NO 348 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_242.wav",
+   "name": "NO 349 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_243.wav",
+   "name": "NO 350 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_244.wav",
+   "name": "NO 351 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_245.wav",
+   "name": "NO 352 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_246.wav",
+   "name": "NO 353 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_247.wav",
+   "name": "NO 354 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_248.wav",
+   "name": "NO 355 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_249.wav",
+   "name": "NO 356 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_hihat_102.wav",
+   "name": "NO 178 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_103.wav",
+   "name": "NO 179 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_104.wav",
+   "name": "NO 180 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_105.wav",
+   "name": "NO 181 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_106.wav",
+   "name": "NO 182 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_107.wav",
+   "name": "NO 183 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_108.wav",
+   "name": "NO 184 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_109.wav",
+   "name": "NO 185 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_110.wav",
+   "name": "NO 186 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_111.wav",
+   "name": "NO 187 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_112.wav",
+   "name": "NO 188 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_113.wav",
+   "name": "NO 189 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_114.wav",
+   "name": "NO 190 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_115.wav",
+   "name": "NO 191 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_116.wav",
+   "name": "NO 192 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_117.wav",
+   "name": "NO 193 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_118.wav",
+   "name": "NO 194 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_119.wav",
+   "name": "NO 195 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_120.wav",
+   "name": "NO 196 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_121.wav",
+   "name": "NO 197 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_122.wav",
+   "name": "NO 198 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_123.wav",
+   "name": "NO 199 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_124.wav",
+   "name": "NO 200 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_125.wav",
+   "name": "NO 201 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_126.wav",
+   "name": "NO 202 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_127.wav",
+   "name": "NO 203 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_128.wav",
+   "name": "NO 204 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_129.wav",
+   "name": "NO 205 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_130.wav",
+   "name": "NO 206 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_131.wav",
+   "name": "NO 207 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_132.wav",
+   "name": "NO 208 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_133.wav",
+   "name": "NO 209 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_134.wav",
+   "name": "NO 210 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_135.wav",
+   "name": "NO 211 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_136.wav",
+   "name": "NO 212 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_137.wav",
+   "name": "NO 213 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_138.wav",
+   "name": "NO 214 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_139.wav",
+   "name": "NO 215 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_140.wav",
+   "name": "NO 216 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_141.wav",
+   "name": "NO 217 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_142.wav",
+   "name": "NO 218 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_clap_078.wav",
+   "name": "NO 119 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_079.wav",
+   "name": "NO 120 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_080.wav",
+   "name": "NO 121 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_clap_081.wav",
+   "name": "NO 122 CLAP",
+   "type": "CLAP"
+  },
+  {
+   "file": "bke_hihat_143.wav",
+   "name": "NO 219 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_144.wav",
+   "name": "NO 220 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_145.wav",
+   "name": "NO 221 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_146.wav",
+   "name": "NO 222 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_147.wav",
+   "name": "NO 223 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_148.wav",
+   "name": "NO 224 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_hihat_149.wav",
+   "name": "NO 225 HIHAT",
+   "type": "HAT"
+  },
+  {
+   "file": "bke_kick_117.wav",
+   "name": "NO 178 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_118.wav",
+   "name": "NO 179 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_119.wav",
+   "name": "NO 180 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_120.wav",
+   "name": "NO 181 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_121.wav",
+   "name": "NO 182 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_122.wav",
+   "name": "NO 183 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_123.wav",
+   "name": "NO 184 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_124.wav",
+   "name": "NO 185 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_125.wav",
+   "name": "NO 186 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_kick_126.wav",
+   "name": "NO 187 KICK",
+   "type": "KICK"
+  },
+  {
+   "file": "bke_rim_062.wav",
+   "name": "NO 104 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_063.wav",
+   "name": "NO 105 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_064.wav",
+   "name": "NO 106 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_065.wav",
+   "name": "NO 107 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_066.wav",
+   "name": "NO 108 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_067.wav",
+   "name": "NO 109 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_068.wav",
+   "name": "NO 110 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_069.wav",
+   "name": "NO 111 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_070.wav",
+   "name": "NO 112 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_071.wav",
+   "name": "NO 113 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_072.wav",
+   "name": "NO 114 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_rim_073.wav",
+   "name": "NO 115 RIM",
+   "type": "RIM"
+  },
+  {
+   "file": "bke_snare_250.wav",
+   "name": "NO 357 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_251.wav",
+   "name": "NO 358 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_252.wav",
+   "name": "NO 359 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_253.wav",
+   "name": "NO 360 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_254.wav",
+   "name": "NO 361 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_255.wav",
+   "name": "NO 362 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_256.wav",
+   "name": "NO 363 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_257.wav",
+   "name": "NO 364 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_258.wav",
+   "name": "NO 365 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_259.wav",
+   "name": "NO 366 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_260.wav",
+   "name": "NO 367 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_261.wav",
+   "name": "NO 368 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_262.wav",
+   "name": "NO 369 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_263.wav",
+   "name": "NO 370 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_264.wav",
+   "name": "NO 371 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_265.wav",
+   "name": "NO 372 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_266.wav",
+   "name": "NO 373 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_267.wav",
+   "name": "NO 374 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_268.wav",
+   "name": "NO 375 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_269.wav",
+   "name": "NO 376 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_270.wav",
+   "name": "NO 377 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_271.wav",
+   "name": "NO 378 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_272.wav",
+   "name": "NO 379 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_273.wav",
+   "name": "NO 380 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_274.wav",
+   "name": "NO 381 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_275.wav",
+   "name": "NO 382 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_276.wav",
+   "name": "NO 383 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_277.wav",
+   "name": "NO 384 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_278.wav",
+   "name": "NO 385 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_279.wav",
+   "name": "NO 386 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_280.wav",
+   "name": "NO 387 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_snare_281.wav",
+   "name": "NO 388 SNARE",
+   "type": "SNARE"
+  },
+  {
+   "file": "bke_808_125.wav",
+   "name": "NO 155 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_126.wav",
+   "name": "NO 156 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_127.wav",
+   "name": "NO 157 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_128.wav",
+   "name": "NO 158 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_129.wav",
+   "name": "NO 159 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_130.wav",
+   "name": "NO 160 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_131.wav",
+   "name": "NO 161 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_132.wav",
+   "name": "NO 162 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_133.wav",
+   "name": "NO 163 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_134.wav",
+   "name": "NO 164 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_135.wav",
+   "name": "NO 165 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_136.wav",
+   "name": "NO 166 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_137.wav",
+   "name": "NO 167 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_138.wav",
+   "name": "NO 168 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_139.wav",
+   "name": "NO 169 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_140.wav",
+   "name": "NO 170 C2 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_808_141.wav",
+   "name": "NO 171 C1 808",
+   "type": "808"
+  },
+  {
+   "file": "bke_crash_016.wav",
+   "name": "NO 45 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_017.wav",
+   "name": "NO 46 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_018.wav",
+   "name": "NO 47 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_019.wav",
+   "name": "NO 48 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_020.wav",
+   "name": "NO 49 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_crash_021.wav",
+   "name": "NO 50 CRASH",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_openhat_087.wav",
+   "name": "NO 154 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_088.wav",
+   "name": "NO 155 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_089.wav",
+   "name": "NO 156 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_090.wav",
+   "name": "NO 157 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_091.wav",
+   "name": "NO 158 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_092.wav",
+   "name": "NO 159 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_093.wav",
+   "name": "NO 160 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_094.wav",
+   "name": "NO 161 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_095.wav",
+   "name": "NO 162 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_096.wav",
+   "name": "NO 163 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_097.wav",
+   "name": "NO 164 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_098.wav",
+   "name": "NO 165 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_099.wav",
+   "name": "NO 166 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_100.wav",
+   "name": "NO 167 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_101.wav",
+   "name": "NO 168 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_102.wav",
+   "name": "NO 169 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_103.wav",
+   "name": "NO 170 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_104.wav",
+   "name": "NO 171 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_openhat_105.wav",
+   "name": "NO 172 OPEN HAT",
+   "type": "OPEN HAT"
+  },
+  {
+   "file": "bke_perc_132.wav",
+   "name": "NO 163 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_133.wav",
+   "name": "NO 164 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_134.wav",
+   "name": "NO 165 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_135.wav",
+   "name": "NO 166 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_136.wav",
+   "name": "NO 167 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_137.wav",
+   "name": "NO 168 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_perc_138.wav",
+   "name": "NO 169 PERC",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_ride_001.wav",
+   "name": "NO 6 RIDE",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_ride_002.wav",
+   "name": "NO 7 RIDE",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_ride_003.wav",
+   "name": "NO 8 RIDE",
+   "type": "CYMBAL"
+  },
+  {
+   "file": "bke_riser_028.wav",
+   "name": "NO 28 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_029.wav",
+   "name": "NO 29 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_030.wav",
+   "name": "NO 30 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_031.wav",
+   "name": "NO 31 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_032.wav",
+   "name": "NO 32 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_riser_033.wav",
+   "name": "NO 33 RISER",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_002.wav",
+   "name": "NO 2 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_003.wav",
+   "name": "NO 3 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_004.wav",
+   "name": "NO 4 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_005.wav",
+   "name": "NO 5 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_006.wav",
+   "name": "NO 6 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_007.wav",
+   "name": "NO 7 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_008.wav",
+   "name": "NO 8 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_009.wav",
+   "name": "NO 9 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_010.wav",
+   "name": "NO 10 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_scratch_011.wav",
+   "name": "NO 11 SCRATCH",
+   "type": "FX"
+  },
+  {
+   "file": "bke_shaker_006.wav",
+   "name": "NO 10 SHAKER",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_tamb_006.wav",
+   "name": "NO 11 TAMB",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_tamb_007.wav",
+   "name": "NO 12 TAMB",
+   "type": "PERC"
+  },
+  {
+   "file": "bke_texture_009.wav",
+   "name": "NO 11 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_010.wav",
+   "name": "NO 12 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_011.wav",
+   "name": "NO 13 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_012.wav",
+   "name": "NO 14 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_013.wav",
+   "name": "NO 15 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_014.wav",
+   "name": "NO 16 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_015.wav",
+   "name": "NO 17 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_016.wav",
+   "name": "NO 18 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_texture_017.wav",
+   "name": "NO 19 TEXTURE",
+   "type": "FX"
+  },
+  {
+   "file": "bke_tom_012.wav",
+   "name": "NO 28 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_013.wav",
+   "name": "NO 29 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_014.wav",
+   "name": "NO 30 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_015.wav",
+   "name": "NO 31 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_016.wav",
+   "name": "NO 32 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_017.wav",
+   "name": "NO 33 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_018.wav",
+   "name": "NO 34 TOM",
+   "type": "TOM"
+  },
+  {
+   "file": "bke_tom_019.wav",
+   "name": "NO 35 TOM",
+   "type": "TOM"
+  }
+ ]
+}

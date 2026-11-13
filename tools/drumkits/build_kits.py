@@ -20,10 +20,14 @@ The script checks those rules before it writes anything.
 No product names go into the data: "BK " prefixes are dropped from sound, style and pattern names.
 Patterns longer than four bars (64 steps) keep their first four bars.
 
+DAWBREAKER's own one-shot kits and sounds (tools/drumkits/own_kits.json: the 28 "<STYLE> PACK A/B" kits
+and every bke_* one-shot, stored in Samples/ as Apple Lossless .caf) are added after the source's kits
+of the same bank and tab; their files are never fetched or removed. DrumKits.json "sounds" lists those
+one-shots for the Library (Sounds), kit or not.
+
 Usage (from the DAWBREAKER repo root):
   tools/drumkits/build_kits.py path/to/BreakBoss [commit]      (commit defaults to fe7f59d)
-  Normally run through tools/breaking/sync_breakboss.py, which also brings BreaKing's own data over
-  and records the commit.
+  Normally run through tools/drumkits/sync_breakboss.py, which records the commit and counts.
 """
 import json, os, re, subprocess, sys
 
@@ -84,6 +88,13 @@ for kid, info in table.items():
         k["hidden"] = True
     kits[kid] = k
 
+# DAWBREAKER's own one-shot kits and sounds (kept through every build).
+own = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "own_kits.json")))
+for k in own["kits"]:
+    assert k["id"] not in kits, f"the source now ships a kit with DAWBREAKER's own id {k['id']}"
+    kits[k["id"]] = k
+own_files = {s["file"] for s in own["sounds"]} | {s["file"] for k in own["kits"] for s in k["sounds"]}
+
 # DRUM MACHINE ERA kits play synthesized sounds (machine_era.py), not the source's samples.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_era
@@ -106,8 +117,8 @@ for b in ["MODERN", "VINTAGE", "TEXTURE"]:
 ordered += [k for k in kits.values() if k["bank"] == "DRUM MACHINE ERA" and not k.get("hidden")]
 ordered += [k for k in kits.values() if k.get("hidden")]
 
-# Styles DAWBREAKER leaves out (tools/breaking/dropped_styles.txt).
-dropped_file = os.path.join(root, "tools", "breaking", "dropped_styles.txt")
+# Styles DAWBREAKER leaves out (tools/drumkits/dropped_styles.txt).
+dropped_file = os.path.join(root, "tools", "drumkits", "dropped_styles.txt")
 DROPPED = {l.strip() for l in open(dropped_file) if l.strip() and not l.startswith("#")} if os.path.exists(dropped_file) else set()
 patterns = []
 for p in json.loads(show(f"{res}/PatternBank.json"))["patterns"]:
@@ -146,8 +157,12 @@ def stored(f):
     caf = os.path.splitext(f)[0] + ".caf"
     return f if f in stored_names or caf not in stored_names else caf
 on_disk = set()
+for f in sorted(own_files):
+    name = os.path.splitext(f)[0] + ".caf"
+    assert os.path.exists(os.path.join(out, "Samples", name)), f"own sound missing: {name}"
+    on_disk.add(name)
 for f in files:
-    if f in synth_files:
+    if f in synth_files or f in own_files:
         on_disk.add(f)
         continue
     name = stored(f)
@@ -165,7 +180,8 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "west_coast_s
              "# plus the Bay Area 808). Written by build_kits.py; read by check.py.\n")
     fh.write("\n".join(sorted(iiinfinite | {BAY_AREA_808})) + "\n")
 with open(os.path.join(out, "DrumKits.json"), "w") as fh:
-    json.dump({"version": 2, "kits": ordered}, fh, separators=(",", ":"))
+    json.dump({"version": 2, "kits": ordered, "sounds": [{"file": s["file"], "name": s["name"]} for s in own["sounds"]]},
+              fh, separators=(",", ":"))
 with open(os.path.join(out, "DrumPatterns.json"), "w") as fh:
     json.dump({"version": 1, "patterns": patterns}, fh, separators=(",", ":"))
 print(f"{len(ordered)} kits, {len(files)} sounds ({len(removed)} removed), {len(patterns)} patterns → {out}")

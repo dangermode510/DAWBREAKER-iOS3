@@ -3,8 +3,10 @@ import Foundation
 
 // MARK: - Danger Audio's own apps, built in
 //
-// Each of these apps' code is compiled into DAWBREAKER (MS26, Red Clip, Console E, BreaKing,
-// and the 500 RACK app's modules) (Stock/<Name>/, owned and edited here).
+// Each of these apps' code is compiled into DAWBREAKER (MS26, Red Clip, Console E, and the
+// 500 RACK app's modules) (Stock/<Name>/, owned and edited here). BreaKing is not built in: its
+// AUv3 stays out of the lists too, and a song that used it opens with a Step Sequencer stack in
+// its place (Model/SequencerMigration.swift; the Step Sequencer has the same kits and patterns).
 // The app's own AUv3, if that app is also on the iPad, is never listed or loaded: a song,
 // channel patch, stack patch, chain, plug-in preset or recent pick that used it gets the
 // built-in plug-in instead, with the sound it had (AppStateConvert reads the app's state).
@@ -34,8 +36,9 @@ struct BuiltInApp {
                                                let values = StripParameter.upgraded(saved.values) else { return nil }
                                          return try? JSONEncoder().encode(StripPreset(name: saved.name, values: values))
                                      })
-    /// BreaKing, the BreakBoss app's AUv3 ("BreakBoss" before it was renamed).
-    static let breaKing = BuiltInApp(name: "BreaKing", codes: "aumu/brbs/Tdgr", names: ["breaking", "breakboss"], typeID: BreaKingStock.typeID,
+    /// BreaKing's AUv3 ("BreakBoss" before it was renamed): its state becomes the old built-in drum
+    /// machine's, which `Project.migrateOldDrumMachines` turns into a Step Sequencer stack.
+    static let breaKing = BuiltInApp(name: "BreaKing", codes: "aumu/brbs/Tdgr", names: ["breaking", "breakboss"], typeID: SequencerMigration.oldTypeID,
                                      state: AppStateConvert.breaKing)
     static let rack500 = BuiltInApp(name: "500 RACK", codes: "aufx/d5rk/Dngr", names: ["500rack"], typeID: nil, state: { _ in nil })
 

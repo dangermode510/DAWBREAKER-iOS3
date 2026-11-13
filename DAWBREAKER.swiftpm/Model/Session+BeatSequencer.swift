@@ -132,11 +132,11 @@ extension DragPayload {
     }
 }
 
-extension Session {
-    // MARK: Lanes as tracks
-
+/// Lanes and patterns as data, shared by the Session's edits and `ProjectStore.migrate`
+/// (Model/SequencerMigration.swift), which builds stacks while a song opens.
+enum SequencerLanes {
     /// Quick Sampler, one shot, on this file (in the lane's own slot when it already has Quick Sampler).
-    private func seqLaneSlot(file: String, sound: String, reusing old: InstrumentSlot?) -> InstrumentSlot {
+    static func slot(file: String, sound: String, reusing old: InstrumentSlot?) -> InstrumentSlot {
         let patch = QuickSamplerHost.patch(fileName: file, sampleName: sound)   // a One Shot, un-edited
         var slot = old.flatMap { o -> InstrumentSlot? in
             if case .internalModule(let id) = o.source, id == QuickSamplerStock.typeID { return o }
@@ -147,15 +147,39 @@ extension Session {
     }
 
     /// A lane's track (no clips, an empty pattern), the sound already copied into the Audio folder.
-    private func seqLaneTrack(name: String, file: String, sound: String, pad: DrumPad?, mainID: UUID, colorIndex: Int) -> Track {
+    static func track(name: String, file: String, sound: String, pad: DrumPad?, mainID: UUID, colorIndex: Int) -> Track {
         var t = Track(name: name.uppercased(), kind: .midi)
-        t.instrument = seqLaneSlot(file: file, sound: sound, reusing: nil)
+        t.instrument = slot(file: file, sound: sound, reusing: nil)
         t.stackParentID = mainID
         t.icon = "square.grid.3x3.fill"
         t.color = TrackColor.allCases[colorIndex % TrackColor.allCases.count]
         t.seqLane = BeatLane(pad: pad, sound: sound.uppercased(), pattern: [], soundOff: false, clipIDs: [])
         return t
     }
+
+    /// A kit's sounds as new lanes (one per sound, in pad order), each copied into the Audio folder.
+    static func kitLanes(_ kit: DrumKit, pads: Set<DrumPad>? = nil, mainID: UUID, firstColor: Int) -> [Track] {
+        var rows: [Track] = []
+        for sound in kit.sounds.sorted(by: { $0.pad < $1.pad }) {
+            guard let pad = DrumPad(rawValue: sound.pad), pads?.contains(pad) ?? true,
+                  let url = DrumKitLibrary.sampleURL(sound.file), let file = QuickSamplerHost.importFile(url) else { continue }
+            rows.append(track(name: pad.title, file: file, sound: sound.name, pad: pad, mainID: mainID, colorIndex: firstColor + rows.count))
+        }
+        return rows
+    }
+
+    /// A pattern's part for a kit lane's pad, at the lane's own pitch (`root`; the 808 part's
+    /// numbers go up and down from it). Empty when the pattern has no part for the pad; `notes`
+    /// unchanged for a lane with no pad (your own sound).
+    static func part(_ pattern: DrumPattern, pad: DrumPad?, notes: [MidiNote], steps: Int, root: Int) -> [MidiNote] {
+        guard let pad else { return notes }
+        guard let key = pad.laneKey, let text = pattern.lanes[key] else { return [] }
+        return BeatGrid.notes(fromPattern: text, key: key, pattern: pattern, count: steps, pitch: root)
+    }
+}
+
+extension Session {
+    // MARK: Lanes as tracks
 
     /// The lanes a payload's sounds become (each copied into the project's Audio folder).
     private func seqLanes(_ payload: DragPayload, names: [URL: String] = [:], mainID: UUID, room: Int, firstColor: Int) -> (rows: [Track], skipped: Int) {
@@ -166,21 +190,10 @@ extension Session {
             for url in files.prefix(max(0, room)) {
                 let name = names[url] ?? url.deletingPathExtension().lastPathComponent
                 guard let file = QuickSamplerHost.importFile(url) else { skipped += 1; continue }
-                rows.append(seqLaneTrack(name: name, file: file, sound: name, pad: nil, mainID: mainID, colorIndex: firstColor + rows.count))
+                rows.append(SequencerLanes.track(name: name, file: file, sound: name, pad: nil, mainID: mainID, colorIndex: firstColor + rows.count))
             }
             return (rows, skipped)
         }
-    }
-
-    /// A kit's sounds as new lanes (one per sound, in pad order).
-    private func seqKitLanes(_ kit: DrumKit, pads: Set<DrumPad>? = nil, mainID: UUID, firstColor: Int) -> [Track] {
-        var rows: [Track] = []
-        for sound in kit.sounds.sorted(by: { $0.pad < $1.pad }) {
-            guard let pad = DrumPad(rawValue: sound.pad), pads?.contains(pad) ?? true,
-                  let url = DrumKitLibrary.sampleURL(sound.file), let file = QuickSamplerHost.importFile(url) else { continue }
-            rows.append(seqLaneTrack(name: pad.title, file: file, sound: sound.name, pad: pad, mainID: mainID, colorIndex: firstColor + rows.count))
-        }
-        return rows
     }
 
     /// A new main (SEQ n), not yet in the project: 32 steps (2 bars).
@@ -219,7 +232,7 @@ extension Session {
         }
         var main = newSeqMain()
         main.sequencer?.kitID = kit.id
-        let rows = seqKitLanes(kit, mainID: main.id, firstColor: 1)
+        let rows = SequencerLanes.kitLanes(kit, mainID: main.id, firstColor: 1)
         guard !rows.isEmpty else { flash("COULDN'T READ THE KIT'S SOUNDS"); return nil }
         insertSeqStack(main: main, rows: rows, label: "New Step Sequencer")
         flash("\(main.name) · \(kit.name) · \(rows.count) LANES")
@@ -269,7 +282,7 @@ extension Session {
         guard let row = project.track(rowID), project.isSequencerRow(rowID),
               let s = row.stackParentID.flatMap({ project.track($0)?.sequencer }) else { return false }
         guard let picked = importedSound(payload) else { return false }
-        let slot = seqLaneSlot(file: picked.file, sound: picked.name, reusing: row.instrument)
+        let slot = SequencerLanes.slot(file: picked.file, sound: picked.name, reusing: row.instrument)
         let name = picked.name.uppercased()
         edit("Sound \(name) on \(row.name)") { p in
             p.update(rowID) { t in
@@ -598,13 +611,13 @@ extension Session {
             if let row = rows.first(where: { $0.seqLane?.pad == pad }) {
                 guard !handedOver.contains(row.id) else { continue }
                 guard let url = DrumKitLibrary.sampleURL(sound.file), let file = QuickSamplerHost.importFile(url) else { continue }
-                swaps[row.id] = (seqLaneSlot(file: file, sound: sound.name, reusing: row.instrument), sound.name.uppercased())
+                swaps[row.id] = (SequencerLanes.slot(file: file, sound: sound.name, reusing: row.instrument), sound.name.uppercased())
             } else {
                 missing.insert(pad)
             }
         }
         let room = max(0, BeatSequencer.maxLanes - rows.count)
-        let added = Array(seqKitLanes(kit, pads: missing, mainID: mainID, firstColor: rows.count + 1).prefix(room))
+        let added = Array(SequencerLanes.kitLanes(kit, pads: missing, mainID: mainID, firstColor: rows.count + 1).prefix(room))
         guard !swaps.isEmpty || !added.isEmpty else {
             flash(handedOver.isEmpty ? "COULDN'T READ \(kit.name)'S SOUNDS" : "EVERY LANE HAS HANDED ITS SOUND TO A CLIP · TURN ONE ON FOR THE KIT")
             return
@@ -642,13 +655,10 @@ extension Session {
         let wanted = Set(pattern.lanes.keys.compactMap { DrumPad.laneKeys[$0] })
         let kit = DrumKitLibrary.kit(s.kitID) ?? DrumKitLibrary.kits.first
         let room = max(0, BeatSequencer.maxLanes - rows.count)
-        var added = kit.map { Array(seqKitLanes($0, pads: wanted.subtracting(have), mainID: mainID, firstColor: rows.count + 1).prefix(room)) } ?? []
+        var added = kit.map { Array(SequencerLanes.kitLanes($0, pads: wanted.subtracting(have), mainID: mainID, firstColor: rows.count + 1).prefix(room)) } ?? []
         let final = s
-        // Pattern parts play the kit sound at its own pitch (the lane's root; the 808 part's numbers go up and down from it).
         func part(_ pad: DrumPad?, _ notes: [MidiNote], root: Int) -> [MidiNote] {
-            guard let pad else { return notes }
-            guard let key = pad.laneKey, let text = pattern.lanes[key] else { return [] }
-            return BeatGrid.notes(fromPattern: text, key: key, pattern: pattern, count: final.steps, pitch: root)
+            SequencerLanes.part(pattern, pad: pad, notes: notes, steps: final.steps, root: root)
         }
         for i in added.indices {
             let pad = added[i].seqLane?.pad

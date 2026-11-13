@@ -29,11 +29,13 @@ extension Session {
               let store = try? JSONDecoder().decode([String: [PluginSource]].self, from: data) else { return [:] }
         var out: [PluginKind: [PluginSource]] = [:]
         // Danger Audio's built-in apps: a recent pick of one's AUv3 means the built-in plug-in.
+        // A built-in plug-in no longer in the app is dropped.
         for (k, v) in store {
             guard let kind = PluginKind(rawValue: k) else { continue }
             var list: [PluginSource] = []
             for picked in v {
                 guard let source = BuiltInApps.builtIn(picked) else { continue }
+                if let typeID = source.internalTypeID, !ProjectStore.isAvailable(typeID) { continue }
                 if !list.contains(source) { list.append(source) }
             }
             out[kind] = list

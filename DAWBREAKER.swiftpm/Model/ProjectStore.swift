@@ -212,7 +212,7 @@ final class ProjectStore {
         return items.filter { $0.pathExtension == "dbpatch" }.compactMap { url in
             guard let data = try? Data(contentsOf: url) else { return nil }
             guard var patch = try? ProjectStore.decoder.decode(ChannelStripSetting.self, from: data) else { return nil }
-            patch.instrument = patch.instrument.map { BuiltInApps.builtIn($0) }
+            patch.instrument = ProjectStore.available(patch.instrument.map { BuiltInApps.builtIn($0) })
             BuiltInApps.builtIn(&patch.rack)
             patch.rack.slots = RetiredModules.replaced(patch.rack.slots)
             ProjectStore.droppingRemoved(&patch.rack.slots)
@@ -247,7 +247,10 @@ final class ProjectStore {
         return items.filter { $0.pathExtension == "dbstack" }.compactMap { url in
             guard let data = try? Data(contentsOf: url) else { return nil }
             guard var patch = try? ProjectStore.decoder.decode(TrackStackPatch.self, from: data) else { return nil }
-            for i in patch.tracks.indices { BuiltInApps.builtIn(&patch.tracks[i]) }
+            for i in patch.tracks.indices {
+                BuiltInApps.builtIn(&patch.tracks[i])
+                patch.tracks[i].instrument = ProjectStore.available(patch.tracks[i].instrument)
+            }
             return patch
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -284,6 +287,13 @@ final class ProjectStore {
             slots[i] = nil
         }
         return dropped
+    }
+
+    /// An instrument slot, or nil when it names a built-in instrument this build doesn't have
+    /// (a patch saved with one loads with an empty Instrument slot). AUv3s stay.
+    static func available(_ slot: InstrumentSlot?) -> InstrumentSlot? {
+        guard let typeID = slot?.source.internalTypeID else { return slot }
+        return StockCatalog.descriptor(for: typeID) == nil ? nil : slot
     }
 
     /// An internal plug-in type this build has (500-series module, stock plug-in or MIDI FX).
@@ -323,15 +333,13 @@ final class ProjectStore {
                     return false
                 }
             }
-            // Danger Audio's own apps are built in (MS26, Red Clip, Console E, BreaKing, 500 RACK): a track
+            // Danger Audio's own apps are built in (MS26, Red Clip, Console E, 500 RACK): a track
             // that used one of their AUv3s gets the built-in with the same sound, so the project
             // never needs the separate app (Stock/BuiltInApps.swift).
             BuiltInApps.builtIn(&t)
             // A built-in instrument this build doesn't have leaves the Instrument slot empty; the
             // track and its MIDI regions stay. AUv3s stay MISSING.
-            if let typeID = t.instrument?.source.internalTypeID, StockCatalog.descriptor(for: typeID) == nil {
-                t.instrument = nil
-            }
+            t.instrument = ProjectStore.available(t.instrument)
             while t.midiRack.slots.count < MidiRack.slotCount { t.midiRack.slots.append(nil) }     // no upper limit
             // The same for MIDI FX: an internal module this build doesn't have leaves its slot empty.
             for i in t.midiRack.slots.indices {
@@ -341,6 +349,8 @@ final class ProjectStore {
                 }
             }
         }
+        // The old built-in drum machine's tracks become Step Sequencer stacks (Model/SequencerMigration.swift).
+        p.migrateOldDrumMachines()
         for i in p.tracks.indices { repair(&p.tracks[i]) }
         for i in p.buses.indices { repair(&p.buses[i]) }
         repair(&p.master)

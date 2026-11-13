@@ -1,0 +1,7 @@
+# Pattern styles DAWBREAKER leaves out of the Step Sequencer (Resources/DrumKits/DrumPatterns.json),
+# whatever the source app ships. Read by tools/drumkits/build_kits.py. One style a line, as the app names it.
+# 2026-11-12: the older trap banks (the Editions Vol 5 Trap bank stays).
+Trap
+Alt Trap
+Dark Trap
+ATL Trap

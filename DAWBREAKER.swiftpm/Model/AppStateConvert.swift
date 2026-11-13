@@ -34,8 +34,8 @@ enum AppStateConvert {
 
     // MARK: BreaKing (aumu/brbs/Tdgr)
 
-    /// The BreaKing app's AUv3 kept its whole state (JSON) under "breakboss.state"; the built-in
-    /// BreaKing restores from that same JSON. Nil when absent.
+    /// The BreaKing app's AUv3 kept its whole state (JSON) under "breakboss.state": the kit and
+    /// pattern a song's Step Sequencer stack is made from (Model/SequencerMigration.swift). Nil when absent.
     static func breaKing(_ data: Data?) -> Data? {
         fullState(data)?["breakboss.state"] as? Data
     }

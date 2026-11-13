@@ -123,7 +123,7 @@ struct PluginListView: View {
     // INTERNAL: Danger Audio by type, then category folder (Model/PluginFolders.swift).
     @ViewBuilder private var internalSection: some View {
         let isAudio = kind == .audioEffect
-        // Built in, and the Danger Audio apps with a category (BreaKing): every one of this kind
+        // Built in, and the Danger Audio apps with a category (DangerAudioApp): every one of this kind
         // that matches, by category.
         let builtIn = StockCatalog.entries(kind, registry: registry).filter { d in
             inCategory(d) && (matches(d.displayName) || matches(d.subtitle) || d.searchTags.contains { matches($0) })

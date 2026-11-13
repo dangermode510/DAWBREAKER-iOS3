@@ -34,7 +34,7 @@ enum SelfTest {
         "MS26 automation: on an MS26 track pick LATCH, play a held note, turn CUTOFF on its Quick Track card: a lane appears; READ and play: the cutoff follows the lane and the MS26 panel's knob moves with it",
         "Kit plug-in cards: load MANGLE, HALO and PITCHLINE, play audio, turn each card knob: every one changes the sound (they did nothing before) and keeps its value after closing and reopening the song",
         "Alternate theme speed: Settings › App › Appearance › Alternate, open the Mixer with 20+ tracks and the Console E section open, press Play: the meters, VU needles and the top bar's position move smoothly with no skipping, the DSP lamp stays where Classic has it, and scrolling the mixer sideways stays smooth; the ladders, VUs, clip lamps and position look exactly as before",
-        "BreakBoss stays gone: on a plain MIDI track press E: the Editor shows only the Piano Roll (no tab bar); BREAKBOSS and the old STEP SEQUENCER MIDI FX are gone from the Library, Quick Track (B) and the MIDI FX lists; an old project that had a BreakBoss track opens with its MIDI regions and an empty Instrument slot",
+        "Drum machine gone, Step Sequencer stays: on a plain MIDI track press E: the Editor shows only the Piano Roll (no tab bar); no BREAKING (or BREAKBOSS) and no old STEP SEQUENCER MIDI FX in the Library, Quick Track (B), the instrument folders or the MIDI FX lists, even with the BreaKing app installed; + › Step Sequencer lists every kit incl. the 28 PACK A / PACK B kits, and Library › Sounds has the one-shots (NO n KICK …); open a song saved with BreaKing on a track: that track is now a SEQ stack with the same kit and pattern, its clips on the lanes (lanes off), and it plays as before",
         "Step Sequencer: + › Step Sequencer (drum kit): SEQ n appears with a lane per kit sound and the pop-up window opens 2 bars (32 steps) wide; stretch the window: more steps show up to 64, the keys keep their size; shrink it: two fingers sideways (or a trackpad / mouse scroll) move through the steps; STEPS 16 / 32 / 64 change the length; tap keys to light them, drag along a lane to paint, pull DOWN on a key with a finger, trackpad or mouse: the key splits into 2 … 8 note repeats, push up for fewer; tap ROLL on a lane: the same notes open in the piano roll, move one there and the grid follows; drop a Library sound on a lane: that lane plays it; drop a file from the Files app on a lane, or tap FILES: sounds load (iCloud ones download first, the app keeps responding); PATTERN fills the kit lanes, SWING plays the off 16ths late (the piano roll stays on the grid), HUMANIZE moves velocity and timing a little, QUANTIZE puts timing back; while playing, lighting a step is silent until the playhead reaches it",
         "Library sound from iCloud (build 30 crash): in Files, Remove Download on a sound in an iCloud Sample Folder, then tap it in Library › Sample Folders: the app keeps responding, the panel says DOWNLOADING FROM ICLOUD…, then it plays; tap another sound meanwhile and the new one wins; in Airplane Mode a cloud sound says COULDN'T DOWNLOAD — CHECK THE CONNECTION; dragging a not-downloaded sound onto a track says DOWNLOADING SOUND FROM ICLOUD… and then places it",
         "Bottom bar and home indicator: in Classic, Alternate, with only the Tracks area open and again with the Mixer and Editor open, the bottom bar keys sit centred in the bar with clear space under them, and the home indicator draws in that space, never over a key; open Play Surfaces: the bar sits above them and the keyboard reaches the bottom edge",
@@ -322,21 +322,9 @@ enum SelfTest {
         }
 
         // The old Step Sequencer MIDI FX was removed (2026-11-06): an old project that used it
-        // opens with its MIDI regions kept and the MIDI FX slot left empty. BreaKing (once
-        // BreakBoss, "danger.breakboss") is built in again: its instrument opens as BreaKing.
-        var oldBB = Project.new(name: "OldBreakBoss")
-        oldBB.tracks = [Track(name: "BREAKBOSS", kind: .midi)]
-        oldBB.tracks[0].instrument = InstrumentSlot(source: .internalModule(typeID: "danger.breakboss"))
-        oldBB.tracks[0].midiRack.slots[0] = MidiSlot(source: .internalModule(typeID: "danger.stepseq"))
-        oldBB.tracks[0].regions = [Region(kind: .midi, name: "Pattern", startBeats: 0, lengthBeats: 4, looped: true)]
-        oldBB.tracks[0].regions[0].notes = [MidiNote(pitch: 36, startBeats: 0, lengthBeats: 0.25, velocity: 100)]
-        if let back = try? ProjectStore.migrate(oldBB) {
-            check(back.tracks[test: 0].map { $0.instrument?.source == PluginSource.internalModule(typeID: BreaKingStock.typeID) } == true,
-                  "R BREAKING BUILT IN: an old project's BreakBoss instrument opens as the built-in BreaKing")
-            check(back.tracks[test: 0].map { $0.midiRack.slots[0] == nil } == true, "R BREAKING BUILT IN: an old project's STEP SEQUENCER MIDI FX must be dropped on open")
-            check(back.tracks[test: 0]?.regions.count == 1 && back.tracks[test: 0]?.regions[test: 0]?.notes.count == 1, "R BREAKING BUILT IN: the old track's MIDI regions and notes must stay")
-        } else { check(false, "R BREAKING BUILT IN: an old BreakBoss project must open") }
-        BreaKingSelfTest.run(check)
+        // opens with the MIDI FX slot left empty. The old built-in drum machine ("danger.breakboss")
+        // was removed 2026-11-13: its tracks open as Step Sequencer stacks (Model/SequencerMigration.swift).
+        SequencerMigrationSelfTest.run(check)
 
         // A song that used a plug-in since removed from the app (one this build has no type for)
         // opens with that slot empty, its automation lanes gone, and the rest of the chain intact.

@@ -401,7 +401,7 @@ final class LibraryIndex: ObservableObject {
                     if danger && stockNames.contains(plugin.component.name.lowercased()) { continue }   // built in already
                     var keywords = [company.name, plugin.component.manufacturerName, "auv3", "audio unit", kind.rawValue]
                     var subtitle = "AUv3 · " + company.name
-                    // A Danger Audio app (BreaKing) reads like the stock plug-ins: its category folder.
+                    // A Danger Audio app with a category (DangerAudioApp) reads like the stock plug-ins: its folder.
                     if let app = DangerAudioApp.of(fourCharCodes: plugin.id) {
                         let entry = StockEntry.app(plugin.component, app)
                         subtitle = "Stock · " + entry.folderTitle + " · " + entry.subtitle
@@ -416,7 +416,7 @@ final class LibraryIndex: ObservableObject {
         return items
     }
 
-    /// Kits, patterns, the kits' sounds, factory presets and chains (any thread).
+    /// Kits, patterns, the kits' sounds and one-shots, factory presets and chains (any thread).
     static func builtInItems() -> [LibraryItem] {
         var items: [LibraryItem] = []
         var seenSounds = Set<String>()
@@ -434,6 +434,15 @@ final class LibraryIndex: ObservableObject {
                                          icon: "waveform", keywords: [pad, kit.genre, kit.tab, sound.file, "drum", "one shot"],
                                          action: .sound(url, scope: nil)))
             }
+        }
+        // The one-shots no kit plays (the packs' other sounds), same as a kit sound.
+        for shot in DrumKitLibrary.oneShots where seenSounds.insert(shot.file).inserted {
+            guard let url = DrumKitLibrary.sampleURL(shot.file) else { continue }
+            let kind = shot.name.split(separator: " ").drop { $0 == "NO" || Int($0) != nil }.joined(separator: " ")
+            items.append(LibraryItem(id: "kitsound." + shot.file, group: .sounds, title: shot.name,
+                                     subtitle: "One-shot" + (kind.isEmpty ? "" : " · \(kind)"),
+                                     icon: "waveform", keywords: [kind, shot.file, "drum", "one shot"],
+                                     action: .sound(url, scope: nil)))
         }
         for (i, p) in DrumKitLibrary.patterns.enumerated() {
             items.append(LibraryItem(id: "pattern.\(i)." + p.name, group: .patterns, title: p.name,
