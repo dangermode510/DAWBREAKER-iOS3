@@ -40,14 +40,14 @@ import Foundation
         defer { try? FileManager.default.removeItem(at: folder) }
         let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
         s.tapeDeck.tapesFolder = folder.appendingPathComponent("Tapes", isDirectory: true)
-        let audio = s.store.audioFolder
+        let audio: (AudioClip) -> URL = { s.clipFileURL($0) }
         var p = s.project
-        let key = TapeDeck.fingerprint(of: p, audioFolder: audio)
-        check(key == TapeDeck.fingerprint(of: p, audioFolder: audio), "R TAPE: an unchanged song must find its cached tape")
+        let key = TapeDeck.fingerprint(of: p, file: audio)
+        check(key == TapeDeck.fingerprint(of: p, file: audio), "R TAPE: an unchanged song must find its cached tape")
         p.name = "Renamed"
-        check(key == TapeDeck.fingerprint(of: p, audioFolder: audio), "R TAPE: renaming a tape must not render it again")
+        check(key == TapeDeck.fingerprint(of: p, file: audio), "R TAPE: renaming a tape must not render it again")
         p.tempo += 1
-        check(key != TapeDeck.fingerprint(of: p, audioFolder: audio), "R TAPE: an edited song must be rendered again")
+        check(key != TapeDeck.fingerprint(of: p, file: audio), "R TAPE: an edited song must be rendered again")
         s.tapeDeck.threadCurrent()
         check(s.tapeDeck.status == .blank, "R TAPE: a song with no regions must be a BLANK TAPE, not a silent one")
         s.tapeDeck.play()

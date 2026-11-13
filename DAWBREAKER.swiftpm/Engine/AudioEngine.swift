@@ -176,7 +176,10 @@ final class AudioEngine {
         let marks = (clip.transients ?? []).map { Int($0 * sampleRate) }
         return flex.buffer(for: key, source: raw, timeline: timeline, transientFrames: marks) ?? raw
     }
-    var audioFolder: URL?
+    /// Main thread: the file a clip plays (the project's Audio folder, or a referenced file
+    /// where it lives); nil = not reachable (offline, still being looked up): it stays silent.
+    /// Set by the Session (Model/Session+SampleReference.swift).
+    var clipFile: ((AudioClip) -> URL?)?
     /// One MIDI player per MIDI track (keyed by track ID), made on the main thread by `apply`
     /// and carried from snapshot to snapshot.
     private var players: [UUID: MidiTrackPlayer] = [:]
@@ -1123,7 +1126,7 @@ final class AudioEngine {
 
     private func applyInternal(_ project: Project, rebuildingAll: Bool) {
         lastAppliedProject = project
-        if let audioFolder { clips.load(project.audioClips, folder: audioFolder, sampleRate: sampleRate) }
+        if let clipFile { clips.load(project.audioClips, file: clipFile, sampleRate: sampleRate) }
         flex.beginApply()
         noteTune.beginApply()
         nextRegionPlayBuffers.removeAll(keepingCapacity: true)

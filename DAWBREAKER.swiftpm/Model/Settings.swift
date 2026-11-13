@@ -397,6 +397,9 @@ final class AppSettings: ObservableObject {
     /// it was on when it last closed (Resume picks up there; empty = from the start).
     @Published var getStartedSeen: Bool { didSet { save("getStartedSeen", getStartedSeen) } }
     @Published var getStartedStep: String { didSet { save("getStartedStep", getStartedStep) } }
+    /// Sample Files (Model/SampleReference.swift): sounds from Files / a drive / the Library are
+    /// played where they live (default), or copied into the project.
+    @Published var sampleImportMode: SampleImportMode { didSet { save("sampleImportMode", sampleImportMode.rawValue) } }
     // Audio › Devices
     @Published var autoselectAudioDevices: Bool { didSet { save("autoselectAudioDevices", autoselectAudioDevices) } }
     /// The input port's UID picked while Autoselect is off ("" = the system's choice).
@@ -486,6 +489,7 @@ final class AppSettings: ObservableObject {
         selectTrackOnRegionSelection = bool("selectTrackOnRegionSelection", false)
         getStartedSeen = bool("getStartedSeen", false)
         getStartedStep = string("getStartedStep", "")
+        sampleImportMode = SampleImportMode(rawValue: string("sampleImportMode", "")) ?? .standard
         autoselectAudioDevices = bool("autoselectAudioDevices", true)
         preferredInputUID = string("preferredInputUID", "")
         microphoneOrientation = string("microphoneOrientation", "")

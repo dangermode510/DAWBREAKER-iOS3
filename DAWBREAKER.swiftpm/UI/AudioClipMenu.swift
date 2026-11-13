@@ -8,9 +8,11 @@ import SwiftUI
 //
 //   Duplicate · Trim to Cycle · Reverse · Transpose › · Gain › · Fade In › · Fade Out ›
 //   Create Sequencer Stack · Sample to Keyboard · Export Clip… · Add to Library
+//   Sample File › (a referenced clip only: where it lives, Relink…, Find Offline Sounds in
+//   Folder…, Copy into Project; titled OFFLINE when its file can't be reached)
 //
 // Recorded, imported from Files or dragged in from the Library: all the same clip, all the same
-// items. With several clips selected they act on every selected audio clip (the title says how
+// items (a referenced one adds its Sample File menu). With several clips selected they act on every selected audio clip (the title says how
 // many). The work: Model/Session+AudioClipMenu.swift.
 
 struct AudioClipMenuItems: View {
@@ -60,6 +62,8 @@ struct AudioClipMenuItems: View {
         Button { session.sampleToKeyboard(regionID: regionID) } label: { Label("Sample to Keyboard (Quick Sampler)", systemImage: "pianokeys") }
         Button { session.exportClip(regionID: regionID, trackID: trackID) } label: { Label("Export Clip…", systemImage: "square.and.arrow.up") }
         Button { session.addClipToLibrary(regionID: regionID, trackID: trackID) } label: { Label("Add to Library", systemImage: "books.vertical") }
+        // A clip played from where it lives: where, Relink…, Copy into Project (UI/ClipRelinkPicker.swift).
+        SampleFileMenuItems(regionID: regionID, trackID: trackID)
     }
 
     @ViewBuilder private func fadeMenu(_ name: String, current: Double?, icon: String, set: @escaping (Double) -> Void) -> some View {

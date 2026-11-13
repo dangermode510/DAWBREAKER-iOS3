@@ -253,9 +253,29 @@ struct DetectedPitch: Codable, Equatable {
     }
 }
 
+/// Where a referenced clip's sound lives (Model/SampleReference.swift): the user's own file in
+/// Files, on an external drive or in the Library, played from there instead of a copy in the
+/// project's Audio folder. Saved with the song; old songs (every clip a copy) decode without it.
+struct ClipSource: Codable, Equatable {
+    /// The file's security-scoped bookmark (Files, an external drive, iCloud Drive).
+    var bookmark: Data? = nil
+    /// The Library Sample Folder it came through, and its path inside that folder: the second
+    /// way back to it when the file's own bookmark can't be resolved.
+    var folderBookmark: Data? = nil
+    var folderPath: String? = nil
+    /// A sound already in the app's Library (Documents/…): its path there, no bookmark needed.
+    var libraryPath: String? = nil
+    /// Where it was last found (shown when it is offline, used to find it again).
+    var path: String = ""
+    /// The drive's name when it isn't the iPad's own storage ("connect <volume>").
+    var volume: String? = nil
+}
+
 struct AudioClip: Codable, Equatable, Identifiable {
     var id: UUID = UUID()
     var name: String
+    /// The file in the project's Audio folder; for a referenced clip (`source`), just the
+    /// original file's name.
     var fileName: String
     var sampleRate: Double
     var frames: Int64
@@ -275,7 +295,11 @@ struct AudioClip: Codable, Equatable, Identifiable {
     /// TUNE's NOTES page (Model/NoteTune.swift): the notes found in the recording and the edits
     /// made to them (nil until the notes are detected). Every region of this clip plays them.
     var noteTune: NoteTuneDoc? = nil
+    /// Played from where it lives (Settings › General › Sample Files › Reference in Place); nil =
+    /// the project's own copy in its Audio folder.
+    var source: ClipSource? = nil
 
+    var isReferenced: Bool { source != nil }
     var seconds: Double { Double(frames) / max(sampleRate, 1) }
     func lengthBeats(tempo: Double) -> Double { seconds * tempo / 60 }
 }

@@ -334,7 +334,7 @@ extension Session {
             for r in t.sortedRegions where picked.contains(r.id) && r.kind == .audio {
                 guard let cid = r.audioClipID, !seen.contains(cid), let clip = project.audioClips.first(where: { $0.id == cid }) else { continue }
                 seen.insert(cid)
-                out.append((store.audioFolder.appendingPathComponent(clip.fileName), clip.name))
+                out.append((clipFileURL(clip), clip.name))
             }
         }
         return out

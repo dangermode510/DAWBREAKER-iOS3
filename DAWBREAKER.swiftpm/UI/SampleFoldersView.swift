@@ -11,8 +11,9 @@ import UIKit
 // Tap a sound to select it and hear it in the preview player at the bottom (play / stop, a
 // cursor you drag back and forth to scrub, preview volume). Nothing is added by a tap (user's
 // call, 2026-11-03): drag a sound, or a whole folder, onto a track lane, the empty space under
-// the tracks, or an editor. The file is copied into the project's Audio folder when it lands,
-// so the project stays whole even if the drive goes away.
+// the tracks, or an editor. On the tracks the clip plays the file where it is (Settings › General ›
+// Sample Files › Reference in Place, Model/SampleReference.swift; OFFLINE while the drive is
+// away), or a copy in the project's Audio folder with Copy into Project.
 //
 // SELECT (in an open folder): taps pick sounds instead of previewing them; dragging any picked
 // sound drags them all, in list order: on the tracks they load as audio end to end; on a Step
@@ -87,6 +88,18 @@ final class SampleFolders: ObservableObject {
         let items = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
         return items.filter { audioExtensions.contains($0.pathExtension.lowercased()) }
             .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    /// Every audio file under a folder, its subfolders too, up to `limit` (the caller has the
+    /// folder open). Library index, Find Offline Sounds in Folder….
+    static func audioFilesDeep(in url: URL, limit: Int = 20_000) -> [URL] {
+        var out: [URL] = []
+        guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
+        for case let file as URL in walker where audioExtensions.contains(file.pathExtension.lowercased()) {
+            out.append(file)
+            if out.count >= limit { break }
+        }
+        return out
     }
 
     func files(in folder: Folder) -> [URL] {

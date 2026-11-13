@@ -39,6 +39,7 @@ struct AppGeneralPane: View {
             SettingsSection(footer: "Keeps audio running while DAWBREAKER is in the background, so playback and recording carry on when you switch apps. Off: the audio stops when you leave (a take that is recording finishes first).") {
                 SettingsRow(title: "Run in Background", last: true) { SettingsSwitch(isOn: session.appBinding(\.runInBackground)) }
             }
+            sampleFiles
             SettingsSection {
                 SettingsRow(title: "Select Regions on Track Selection") { SettingsSwitch(isOn: session.appBinding(\.selectRegionsOnTrackSelection)) }
                 SettingsRow(title: "Select Track on Region Selection", last: true) { SettingsSwitch(isOn: session.appBinding(\.selectTrackOnRegionSelection)) }
@@ -84,6 +85,18 @@ struct AppGeneralPane: View {
 }
 
 extension AppGeneralPane {
+    /// Sample Files (Model/SampleReference.swift): reference sounds where they live, or copy them in.
+    var sampleFiles: some View {
+        SettingsSection(header: "Sample Files", footer: SampleImportMode.footer(app.sampleImportMode)) {
+            SettingsRow(title: "Sounds from Files, Drives and the Library", last: true) {
+                SettingsChoice(options: SampleImportMode.allCases, selected: app.sampleImportMode, label: \.rawValue) { m in
+                    app.sampleImportMode = m
+                    session.appSettingsChanged()
+                }
+            }
+        }
+    }
+
     /// Get Started: the guided tour (Model/Session+GetStarted.swift). It opened by itself once;
     /// here it starts again from the top, or resumes at the step it was closed on.
     var getStarted: some View {

@@ -174,7 +174,7 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
     // MARK: Loading tapes
 
     /// The tape's name in the cache: changes whenever the song or one of its audio files changes.
-    static func fingerprint(of project: Project, audioFolder: URL) -> String {
+    static func fingerprint(of project: Project, file: (AudioClip) -> URL) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var hasher = SHA256()
@@ -182,7 +182,7 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
         sound.name = ""                     // renaming a tape doesn't change what is on it
         if let data = try? encoder.encode(sound) { hasher.update(data: data) }
         for clip in project.audioClips {
-            let url = audioFolder.appendingPathComponent(clip.fileName)
+            let url = file(clip)
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             let stamp = "\(clip.fileName)|\(values?.fileSize ?? -1)|\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
             hasher.update(data: Data(stamp.utf8))
@@ -209,7 +209,7 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
         if isThreading { return }
         let project = session.project
         let url = session.store.url(for: project)
-        let key = TapeDeck.fingerprint(of: project, audioFolder: session.store.audioFolder)
+        let key = TapeDeck.fingerprint(of: project, file: { session.clipFileURL($0) })
         if url.standardizedFileURL == projectURL?.standardizedFileURL, key == tapeKey,
            status == .ready || status == .blank { return }        // already on the deck
         unloadTape()

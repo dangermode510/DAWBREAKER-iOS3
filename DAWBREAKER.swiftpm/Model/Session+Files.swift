@@ -71,6 +71,7 @@ extension Session {
     /// focused, the playhead at the start).
     private func startSong(_ p: Project) {
         history.clear()
+        clipLocator.reset()      // the last song's referenced files close; this one's are looked up by commit
         selectedNoteIDs = []
         deferPlugins(for: p)
         commit(p)
@@ -251,10 +252,12 @@ extension Session {
 
     // MARK: Importing audio
 
-    /// Copies an audio file into Documents/Audio, registers it and places a region at `beat`
-    /// on `trackID` (or on a new audio track when nil).
-    func importAudio(from url: URL, trackID: UUID?, atBeat: Double) {
-        guard let clip = copyAudioIntoProject(url) else { return }
+    /// Takes an audio file into the song (referenced where it lives, or copied into the Audio
+    /// folder: Model/Session+SampleReference.swift › takeAudio), registers it and places a region
+    /// at `beat` on `trackID` (or on a new audio track when nil). `scope`: the Library Sample
+    /// Folder's bookmark the file came through.
+    func importAudio(from url: URL, trackID: UUID?, atBeat: Double, scope: Data? = nil) {
+        guard let clip = takeAudio(url, scope: scope) else { return }
         let length = clip.lengthBeats(tempo: project.tempo)
         let region = Region(kind: .audio, name: clip.name, startBeats: snapBeat(atBeat), lengthBeats: max(Region.minimumLengthBeats, length),
                             audioClipID: clip.id)
@@ -280,39 +283,12 @@ extension Session {
         return track
     }
 
-    /// Copies an audio file into the project's Audio folder and describes it (the caller has
-    /// any security scope open). Says what went wrong and returns nil when it can't.
-    private func copyAudioIntoProject(_ url: URL) -> AudioClip? {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let info = AudioClipStore.describe(url) else { flash("COULDN'T READ \(url.lastPathComponent.uppercased())"); return nil }
-        let clipID = UUID()
-        let fileName = "\(clipID.uuidString).\(url.pathExtension.isEmpty ? "wav" : url.pathExtension)"
-        let target = store.audioFolder.appendingPathComponent(fileName)
-        do {
-            try FileManager.default.copyItem(at: url, to: target)
-        } catch {
-            flash("IMPORT FAILED: \(error.localizedDescription)")
-            return nil
-        }
-        var clip = AudioClip(id: clipID, name: url.deletingPathExtension().lastPathComponent, fileName: fileName,
-                             sampleRate: info.sampleRate, frames: info.frames, channels: info.channels)
-        // A sound whose name says its tempo and key: they become the clip's detected values,
-        // so Smart Tempo, Fit to Tempo and Key Detect use them as they are (Model/SoundNameTags.swift).
-        if SoundNameTags.readsName(url) {
-            let named = SoundNameTags.info(name: url.lastPathComponent)
-            if let tempo = named.tempo { clip.detectedTempo = Double(tempo) }
-            if let root = named.keyRoot { clip.detectedKey = MusicalKey(root: root, minor: named.minor) }
-        }
-        return clip
-    }
-
     /// A Sample Folder dropped from the Library: its sounds end to end from `atBeat` on one
     /// audio track (`trackID` if it is an audio track, else a new one named `newTrackName`),
     /// as one undo step. Returns how many were placed.
     @discardableResult
-    func importAudioFiles(_ urls: [URL], trackID: UUID?, atBeat: Double, newTrackName: String) -> Int {
-        let clips = urls.compactMap { copyAudioIntoProject($0) }
+    func importAudioFiles(_ urls: [URL], trackID: UUID?, atBeat: Double, newTrackName: String, scope: Data? = nil) -> Int {
+        let clips = urls.compactMap { takeAudio($0, scope: scope) }
         guard !clips.isEmpty else { return 0 }
         let regions = Session.endToEnd(clips.map { ($0.id, $0.name, max(Region.minimumLengthBeats, $0.lengthBeats(tempo: project.tempo))) },
                                        from: snapBeat(atBeat))

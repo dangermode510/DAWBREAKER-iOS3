@@ -29,7 +29,7 @@ struct Project: Codable, Equatable {
     var master: Track = Track(name: "MASTER", kind: .master)
     var transport: TransportState = TransportState()
     var monitorLevel: Double = 0.9
-    /// Imported audio files (the samples are on disk; see ProjectStore.audioFolder).
+    /// Imported audio files: in ProjectStore.audioFolder, or referenced where they live (AudioClip.source).
     var audioClips: [AudioClip] = []
     /// Song length shown on the ruler, bars. Grows as regions are placed.
     var lengthBars: Int = 32

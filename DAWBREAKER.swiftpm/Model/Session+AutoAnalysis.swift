@@ -18,8 +18,13 @@ import Foundation
 
 extension Session {
 
-    /// A clip's file in the project's Audio folder.
-    func clipFileURL(_ clip: AudioClip) -> URL { store.audioFolder.appendingPathComponent(clip.fileName) }
+    /// A clip's file: in the project's Audio folder, or where a referenced clip lives
+    /// (Model/Session+SampleReference.swift). An offline referenced clip gets a path that is
+    /// never there, so every reader (waveform, analysis, clip edits) fails cleanly, reads nothing
+    /// on the main thread and copies nothing in its place.
+    func clipFileURL(_ clip: AudioClip) -> URL {
+        playableClipURL(clip) ?? FileManager.default.temporaryDirectory.appendingPathComponent("Offline-\(clip.id.uuidString)", isDirectory: false)
+    }
 
     func clipFileURL(for region: Region) -> URL? { audioClip(for: region).map(clipFileURL) }
 
@@ -51,20 +56,17 @@ extension Session {
                 p.audioClips[i].detectedKey = MusicalKey(root: root, minor: a.minor, scaleID: a.scaleID)
             }
         }
-        var copy = project
-        fill(&copy)
-        guard copy != project else { return }
-        project = copy
-        if liveEditBase != nil { fill(&liveEditBase!) }
-        history.patchAll(fill)
-        structureVersion += 1
+        changeClipsQuietly(fill)
     }
 
     /// A song just opened: every clip without a readout gets one, from the cache at once or
-    /// analysed in the background. Nothing moves.
-    func autoAnalyseSong() {
+    /// analysed in the background. Nothing moves. `only`: just these clips (referenced clips
+    /// that just came online); referenced clips not open yet wait for that.
+    func autoAnalyseSong(only: Set<UUID>? = nil) {
         let used = Set(project.tracks.flatMap { $0.regions.compactMap(\.audioClipID) })
         for clip in project.audioClips where used.contains(clip.id) && clip.detectedTempo == nil && clip.detectedKey == nil {
+            if let only, !only.contains(clip.id) { continue }
+            guard playableClipURL(clip) != nil else { continue }
             let id = clip.id
             AudioAnalysisCenter.shared.analyse(clipFileURL(clip)) { [weak self] a in
                 if let a { self?.storeAnalysisQuietly(a, clipID: id) }

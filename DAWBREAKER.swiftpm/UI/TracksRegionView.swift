@@ -168,6 +168,8 @@ struct RegionView: View {
                     Image(systemName: "snowflake").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.9)).padding(4)
                 }
             }
+            // A referenced clip whose file can't be reached (drive unplugged): OFFLINE, silent.
+            .overlay(alignment: .bottomTrailing) { if region.kind == .audio { OfflineClipBadge(clipID: region.audioClipID) } }
             .opacity(track.frozenClipID != nil ? 0.7 : 1)
             .frame(width: sw, height: h)
             // Two-finger tap, right-click or two-finger trackpad click: the region menu. Set

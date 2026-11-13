@@ -7,7 +7,8 @@ import UniformTypeIdentifiers
 // A Library row drags a small JSON payload: a plug-in (its source and kind), a sample file,
 // or a whole sample folder. Sample payloads carry the Sample Folder's bookmark, because a URL
 // that went through a drag has lost the folder's security scope; the drop opens the folder
-// again from the bookmark before it copies anything.
+// again from the bookmark before it reads anything, and a referenced clip keeps it as its second
+// way back to the file (Model/SampleReference.swift).
 //
 // Where it lands
 //   Tracks Area lane      the track under the finger (instrument / MIDI FX / Audio FX, or the
@@ -49,7 +50,7 @@ struct DragPayload: Codable {
     static let types: [UTType] = [.text, .plainText]
     /// Posted when a Library drag starts (main thread).
     static let dragBegan = Notification.Name("DAWBREAKER.LibraryDragBegan")
-    /// The most files one folder drop places (each is copied into the project).
+    /// The most files one folder drop places.
     static let folderLimit = 64
 
     /// Built when the drag lifts: closes open menus, then hands the payload to the system.
@@ -151,10 +152,10 @@ extension Session {
                 // Several picked sounds: end to end, like a folder.
                 payload.withScope { () -> Void in
                     importAudioFiles(Array(sounds.prefix(DragPayload.folderLimit)), trackID: target, atBeat: beat,
-                                     newTrackName: url.deletingLastPathComponent().lastPathComponent.uppercased())
+                                     newTrackName: url.deletingLastPathComponent().lastPathComponent.uppercased(), scope: payload.scopeBookmark)
                 }
             } else {
-                payload.withScope { () -> Void in importAudio(from: url, trackID: target, atBeat: beat) }
+                payload.withScope { () -> Void in importAudio(from: url, trackID: target, atBeat: beat, scope: payload.scopeBookmark) }
             }
             if let id = target ?? project.tracks.last?.id { select(id) }
         case .folder:
@@ -164,7 +165,8 @@ extension Session {
                 let files = SampleFolders.audioFiles(in: folder)
                 guard !files.isEmpty else { flash("NO AUDIO FILES IN \(folder.lastPathComponent.uppercased())"); return }
                 let used = Array(files.prefix(DragPayload.folderLimit))
-                let placed = importAudioFiles(used, trackID: target, atBeat: beat, newTrackName: folder.lastPathComponent.uppercased())
+                let placed = importAudioFiles(used, trackID: target, atBeat: beat, newTrackName: folder.lastPathComponent.uppercased(),
+                                              scope: payload.scopeBookmark)
                 if files.count > used.count {
                     flash("\(placed) OF \(files.count) FILES PLACED (\(DragPayload.folderLimit) PER DROP)")
                 }
@@ -177,39 +179,72 @@ extension Session {
 // MARK: - Files from outside the app
 
 /// Files dropped from outside the app (Files, another app beside DAWBREAKER, a mail or message,
-/// iCloud Drive): MIDI files and sounds. Each is copied out of the drop in the background (the
-/// system's copy goes away when the drop ends) into its own temporary folder, keeping its name.
+/// iCloud Drive): MIDI files and sounds.
+///   - A sound the Files app drops is the original file, opened in place (iOS says so): it is
+///     handed over as it is, its security scope held open for `inPlaceHold` seconds, so the
+///     drop can reference it where it lives (Model/SampleReference.swift) or copy it.
+///   - Anything else (a MIDI file, another app's drag, a mail attachment) is a copy iOS makes
+///     that goes away when the drop ends: it is copied out in the background into its own
+///     temporary folder, keeping its name.
+/// Either way it is on the iPad before it is handed over (an iCloud file is brought down first).
 enum FileDrop {
     /// What a drop target that also takes outside files accepts.
     static let types: [UTType] = DragPayload.types + fileTypes
     /// MIDI first: a MIDI file is also an audio type to the system, and must come across as one.
     static let fileTypes: [UTType] = [.midi, .audio, .fileURL]
+    /// How long a dropped original's security scope stays open for the drop to use it (a
+    /// referenced clip opens its own from its bookmark).
+    static let inPlaceHold: TimeInterval = 120
 
     /// True when the drop holds files rather than a Library payload (Library drags are only text).
     static func holdsFiles(_ providers: [NSItemProvider]) -> Bool {
         providers.contains { p in fileTypes.contains { p.hasItemConformingToTypeIdentifier($0.identifier) } }
     }
 
-    /// Each dropped file is copied (off the main thread); `done` gets the copies, in drop order.
+    /// Each dropped file, in place or copied out (off the main thread); `done` gets them, in
+    /// drop order, on the main thread.
     static func load(_ providers: [NSItemProvider], done: @escaping ([URL]) -> Void) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FileDrop-\(UUID().uuidString)", isDirectory: true)
         let group = DispatchGroup()
         let lock = NSLock()
         var urls: [(Int, URL)] = []
+        var held: [URL] = []
         for (i, p) in providers.enumerated() {
             guard let type = fileTypes.first(where: { p.hasItemConformingToTypeIdentifier($0.identifier) }) else { continue }
             group.enter()
-            _ = p.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
-                defer { group.leave() }
-                guard let url else { return }
+            let copyOut: (URL) -> Void = { url in
                 let dir = folder.appendingPathComponent("\(i)", isDirectory: true)
                 try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 let copy = dir.appendingPathComponent(url.lastPathComponent)
                 guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { return }
                 lock.lock(); urls.append((i, copy)); lock.unlock()
             }
+            guard type != .midi else {
+                _ = p.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
+                    defer { group.leave() }
+                    if let url { copyOut(url) }
+                }
+                continue
+            }
+            _ = p.loadInPlaceFileRepresentation(forTypeIdentifier: type.identifier) { url, inPlace, _ in
+                defer { group.leave() }
+                guard let url else { return }
+                guard inPlace else { copyOut(url); return }
+                // The original: kept open for the drop, brought down from iCloud if it has to be.
+                let open = url.startAccessingSecurityScopedResource()
+                guard FileLoading.makeLocal(url, ticket: LoadTicket()) == .local else {
+                    if open { url.stopAccessingSecurityScopedResource() }
+                    FileLoading.post(FileLoading.skippedMessage(skipped: 1, total: 1))
+                    return
+                }
+                lock.lock(); urls.append((i, url)); if open { held.append(url) }; lock.unlock()
+            }
         }
-        group.notify(queue: .main) { done(urls.sorted { $0.0 < $1.0 }.map(\.1)) }
+        group.notify(queue: .main) {
+            done(urls.sorted { $0.0 < $1.0 }.map(\.1))
+            let release = held
+            DispatchQueue.main.asyncAfter(deadline: .now() + inPlaceHold) { release.forEach { $0.stopAccessingSecurityScopedResource() } }
+        }
     }
 
     /// Whichever the drop holds: outside files (`files`) or a Library payload (`payload`).

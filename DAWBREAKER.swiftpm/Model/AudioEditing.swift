@@ -364,7 +364,7 @@ extension Session {
         let total = sourceToCurrent * f
         let newID = UUID()
         let fileName = "\(newID.uuidString).wav"
-        let sourceURL = store.audioFolder.appendingPathComponent(source.fileName)
+        let sourceURL = clipFileURL(source)
         let destURL = store.audioFolder.appendingPathComponent(fileName)
         analyzingClipIDs.insert(clipID)
         flash(String(format: "STRETCHING ×%.2f…", f))

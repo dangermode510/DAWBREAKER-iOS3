@@ -83,7 +83,7 @@ extension Session {
         let tempo = max(project.tempo, 1)
         let framesPerBeat = rate * 60 / tempo
         let buffer = engine.playBuffer(for: region)        // what is heard (a Follow Tempo stretch when there is one)
-        let url = store.audioFolder.appendingPathComponent(clip.fileName)
+        let url = clipFileURL(clip)
         let offset = max(0, Int(region.offsetBeats * framesPerBeat))
         let wanted = Int(region.lengthBeats * framesPerBeat)
         // Progress: posted to the main thread only when the whole percent changes.

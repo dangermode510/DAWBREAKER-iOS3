@@ -90,15 +90,7 @@ enum ImportedSounds: String, CaseIterable {
     }
 
     /// Every audio file under the folder (for the Library index and Favorites).
-    func allFiles(limit: Int = 20_000) -> [URL] {
-        var out: [URL] = []
-        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return [] }
-        for case let url as URL in walker where SampleFolders.audioExtensions.contains(url.pathExtension.lowercased()) {
-            out.append(url)
-            if out.count >= limit { break }
-        }
-        return out
-    }
+    func allFiles(limit: Int = 20_000) -> [URL] { SampleFolders.audioFilesDeep(in: folder, limit: limit) }
 
     /// A tempo written in the file name ("Funk Drums 96 BPM", "loop_120bpm"), for the Loops list.
     static func tempo(inName name: String) -> Int? {

@@ -6,7 +6,8 @@ import Foundation
 // Every audio clip gets the same menu (UI/TracksMenus.swift › AudioClipMenuItems), in the Tracks
 // area and the audio editor, however it got into the song: recorded, imported from Files or
 // dragged in from the Library. They are all the same kind of clip (a Region of kind .audio playing
-// an AudioClip copied into the project's Audio folder), so nothing here asks where it came from.
+// an AudioClip, from the project's Audio folder or referenced where it lives: Model/SampleReference.swift),
+// so nothing here asks where it came from; renders always land in the Audio folder.
 //
 //   Trim to Cycle        the clip keeps only what lies between the cycle locators
 //   Reverse              a reversed copy of the file; the region plays it over the same span

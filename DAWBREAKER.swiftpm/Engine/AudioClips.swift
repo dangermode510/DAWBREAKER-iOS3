@@ -62,8 +62,17 @@ final class AudioClipStore {
 
     func buffer(for clipID: UUID) -> ClipBuffer? { buffers[clipID] }
 
-    /// Loads (or reloads at a new rate) every clip the project uses. Main thread.
-    func load(_ clips: [AudioClip], folder: URL, sampleRate: Double) {
+    /// Main thread. The clip's sound is loaded again on the next `load` (it was relinked to
+    /// another file). The buffer itself goes when the next snapshot no longer holds it.
+    func forget(_ clipID: UUID) {
+        buffers[clipID] = nil
+        loadedRate[clipID] = nil
+    }
+
+    /// Loads (or reloads at a new rate) every clip the project uses. Main thread. `file` says
+    /// where each clip's sound is (nil = can't be reached now: left out, loaded on a later call
+    /// once it can).
+    func load(_ clips: [AudioClip], file: (AudioClip) -> URL?, sampleRate: Double) {
         let wanted = Set(clips.map(\.id))
         for id in buffers.keys where !wanted.contains(id) {
             buffers[id] = nil
@@ -71,7 +80,7 @@ final class AudioClipStore {
         }
         for clip in clips {
             if buffers[clip.id] != nil, abs((loadedRate[clip.id] ?? 0) - sampleRate) < 0.5 { continue }
-            let url = folder.appendingPathComponent(clip.fileName)
+            guard let url = file(clip) else { continue }
             if let b = AudioClipStore.decode(url, to: sampleRate, toFile: true) {
                 buffers[clip.id] = b
                 loadedRate[clip.id] = sampleRate

@@ -30,6 +30,8 @@ final class Session: ObservableObject {
     let store: ProjectStore
     /// The PROJECTS page's tape deck (Model/TapeDeck.swift).
     lazy var tapeDeck = TapeDeck(session: self)
+    /// Referenced clips' files (Model/ClipLocator.swift): the app's one, or a self-test's own.
+    var clipLocator: ClipLocator = .shared   // set only by Session and self-tests
     let history = UndoHistory()
     /// Get Started, the one-time guided tour (Model/Session+GetStarted.swift).
     let getStarted = GetStartedGuide()
@@ -369,7 +371,8 @@ final class Session: ObservableObject {
         selectedChannelID = project.tracks.first?.id
         windowTrackID = selectedChannelID   // observers don't run in init
         engine.pluginRegistry = plugins
-        engine.audioFolder = store.audioFolder
+        // Where each clip's sound is: the Audio folder, or a referenced file where it lives.
+        engine.clipFile = { [weak self] clip in self?.playableClipURL(clip) }
         engine.pluginStateChanged = { [weak self] in
             guard let self else { return }
             // A plug-in finished loading (or the sample rate changed): rebuild the graph so
@@ -613,6 +616,7 @@ final class Session: ObservableObject {
         prunePlayers()
         applySettingsToEngine()
         loadNeededDeferredPlugins()
+        locateClips()       // referenced clips not open yet are looked up (Model/Session+SampleReference.swift)
         engine.apply(project)
         syncInputMonitoring()
         syncImmersive()

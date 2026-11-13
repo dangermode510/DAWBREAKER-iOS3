@@ -173,7 +173,7 @@ extension Session {
         // A clip that is a stretch of another is analysed as itself: its tempo is the one it was made at.
         let buffer = engine.clips.buffer(for: clip.id)
         let engineRate = engine.sampleRate
-        let url = store.audioFolder.appendingPathComponent(clip.fileName)
+        let url = clipFileURL(clip)
         let seconds = clip.seconds
         let beatsPerBar = project.timeSignature.beatsPerBar
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -298,7 +298,7 @@ extension Session {
         let transients = original.transients
         let newID = UUID()
         let fileName = "\(newID.uuidString).wav"
-        let sourceURL = store.audioFolder.appendingPathComponent(original.fileName)
+        let sourceURL = clipFileURL(original)
         let destURL = store.audioFolder.appendingPathComponent(fileName)
         analyzingClipIDs.insert(clipID)
         clipJobs[clipID] = ClipJob(title: "MATCH TRACK TEMPO", fraction: 0)
@@ -408,7 +408,7 @@ extension Session {
     private func trimToFirstDownbeat(clip: AudioClip, regionID: UUID, trackID: UUID, then: @escaping () -> Void) {
         let buffer = engine.clips.buffer(for: clip.id)
         let engineRate = engine.sampleRate
-        let url = store.audioFolder.appendingPathComponent(clip.fileName)
+        let url = clipFileURL(clip)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let (mono, rate) = Session.analysisMono(buffer: buffer, engineRate: engineRate, file: url, maxSeconds: 30)
             let seconds = Session.firstDownbeatSeconds(mono, sampleRate: rate)
