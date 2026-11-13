@@ -470,6 +470,10 @@ final class AppSettings: ObservableObject {
     @Published var immersiveExport: ImmersiveExportOptions {
         didSet { if let data = try? JSONEncoder().encode(immersiveExport) { save("immersiveExport", data) } }
     }
+    /// Chord Assist (Model/ChordAssistSuggest.swift): the piano roll's Next Chord bubble.
+    @Published var chordAssist: ChordAssistOptions {
+        didSet { if let data = try? JSONEncoder().encode(chordAssist) { save("chordAssist", data) } }
+    }
 
     private init() {
         let d = UserDefaults.standard
@@ -519,6 +523,7 @@ final class AppSettings: ObservableObject {
         immersiveMonitor = ImmersiveMonitor(rawValue: string("immersiveMonitor", "")) ?? .binaural
         immersiveHeadTracking = bool("immersiveHeadTracking", false)
         immersiveExport = (d.data(forKey: AppSettings.prefix + "immersiveExport")).flatMap { try? JSONDecoder().decode(ImmersiveExportOptions.self, from: $0) } ?? ImmersiveExportOptions()
+        chordAssist = (d.data(forKey: AppSettings.prefix + "chordAssist")).flatMap { try? JSONDecoder().decode(ChordAssistOptions.self, from: $0) } ?? ChordAssistOptions()
     }
 
     private func save(_ key: String, _ value: Any) { d.set(value, forKey: AppSettings.prefix + key) }

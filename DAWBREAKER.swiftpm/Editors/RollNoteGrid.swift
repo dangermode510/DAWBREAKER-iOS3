@@ -340,6 +340,12 @@ struct NoteGrid: View {
                 if case .active(let p) = phase, tool == .pointer || tool == .pencil { ToolCursor.setResizePointer(trimGrab(at: p) != nil) }
                 else { ToolCursor.setResizePointer(false) }
             }
+            // Chord Assist: the Next Chord sparkle / bubble (Editors/ChordAssistBubble.swift).
+            ChordAssistLayer(live: session.chordAssist, trackID: track.id, region: region, key: session.project.key,
+                             selectedIDs: session.selectedNoteIDs, sequencerLane: session.project.isSequencerRow(track.id),
+                             editing: chordAssistEditing, toolAllows: Self.chordTools.contains(session.activeTool(.pianoRoll)),
+                             snap: snapStep, beatsPerBar: beatsPerBar, scrollBeats: scrollBeats, scrollRows: scrollRows,
+                             ppb: ppb, rowH: rowH, rulerHeight: rulerHeight, size: size)
         }
         .clipped().contentShape(Rectangle()).dawMenuClip()
         // The roll scrolled under a Marquee held at an edge: it grows to the beat now under the finger.
@@ -410,6 +416,41 @@ struct NoteGrid: View {
     /// What the selection and the Marquee were when the one-finger edit began (restored on take-back).
     @State private var selectionAtStart: Set<UUID> = []
     @State private var marqueeAtStart: MarqueeRange? = nil
+    /// Chord Assist: a press held still on empty grid opens Next Chord there (token of the hold
+    /// being timed; whether this press opened it).
+    @State private var chordHold = 0
+    @State private var chordHoldOpened = false
+
+    /// Tools that write chords: the Next Chord sparkle shows with these only.
+    static let chordTools: Set<EditTool> = [.pointer, .pencil, .stamp]
+
+    /// A note gesture is under way (the press that opened Next Chord isn't one).
+    private var chordAssistEditing: Bool {
+        if chordHoldOpened { return false }
+        if case .none = drag { return false }
+        return true
+    }
+
+    /// Times a Pointer press on empty grid: held still for half a second, it opens Next Chord
+    /// with the next chord at that spot (on the snap). Moving, a second finger or lifting first
+    /// leaves it a drag-select / tap. Never a menu: menus stay on two-finger tap / right-click.
+    private func armChordHold(at p: CGPoint) {
+        chordHold += 1
+        let token = chordHold
+        guard session.chordAssistOptions.enabled, !session.project.isSequencerRow(track.id) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard token == chordHold, !twoFingers, !takenBack, PressDown.count < 2 else { return }
+            guard case .lasso = drag else { return }
+            if let f = selectFinger, abs(f.x - p.x) > 8 || abs(f.y - p.y) > 8 { return }
+            let at = snap(beat(forX: p.x))
+            guard at >= region.startBeats, at < region.endBeats else { return }
+            chordHoldOpened = true
+            drag = .done
+            selectFinger = nil
+            EdgeScroller.shared.stop()
+            Motion.run(.menu) { session.chordAssistOpen(at: at - region.startBeats + region.offsetBeats) }
+        }
+    }
 
     /// Every note the move auditioned stops.
     private func stopAudition() { audition.stop { session.auditionNoteOff($0, trackID: track.id) } }
@@ -424,6 +465,8 @@ struct NoteGrid: View {
         }
         takenBack = true
         stopAudition()
+        chordHold += 1
+        chordHoldOpened = false
         drag = .done
         selectFinger = nil
         EdgeScroller.shared.stop()
@@ -459,6 +502,12 @@ struct NoteGrid: View {
                 switch drag {
                 case .none:
                     guard g.startLocation.y >= rulerHeight else { return }
+                    // Next Chord open: a touch outside it only closes it.
+                    if session.chordAssist.expanded {
+                        Motion.run(.menu) { session.chordAssistClose() }
+                        drag = .done
+                        return
+                    }
                     let tool = session.activeTool(.pianoRoll)
                     selectionAtStart = session.selectedNoteIDs
                     shiftAtStart = session.shiftHeld
@@ -531,6 +580,7 @@ struct NoteGrid: View {
                         drag = .resize(grab: n.id, originals: [n.id: n])
                     } else {
                         drag = .lasso(beat: beat(forX: g.startLocation.x), row: row(forY: g.startLocation.y))
+                        if tool == .pointer { armChordHold(at: g.startLocation) }
                     }
                 case let .move(_, originals):
                     // Nothing changes until the drag really moves (a tap stays a tap).
@@ -609,6 +659,14 @@ struct NoteGrid: View {
             .onEnded { g in
                 stopAudition()
                 EdgeScroller.shared.stop()
+                chordHold += 1
+                if chordHoldOpened {
+                    // The hold opened Next Chord: no tap, no selection change.
+                    chordHoldOpened = false
+                    session.endGesture(label: "Select")
+                    drag = .none; selectFinger = nil
+                    return
+                }
                 if takenBack || twoFingers {
                     // The touch became a two-finger scroll / zoom: no tap, no locate, no edit.
                     if !takenBack { takeBack() }

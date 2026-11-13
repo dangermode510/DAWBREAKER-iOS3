@@ -509,6 +509,8 @@ enum SelfTest {
         DeviceRouteSelfTest.run(check)
         MixerFolderSelfTest.run(check)
         GhostNotesSelfTest.run(check)
+        ChordAssistSelfTest.run(check)
+        chordAssistSessionRegressions(check)
         midiLearnRegressions(check)
         transportButtonRegressions(check)
         libraryPagesRegressions(check)

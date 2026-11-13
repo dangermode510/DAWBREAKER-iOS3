@@ -290,6 +290,9 @@ final class Session: ObservableObject {
     /// The piano roll's zoom, in its own box (Model/LiveBoxes.swift › RollZoom): a pinch step
     /// never makes the whole app redraw. Read and set through the two properties below.
     let rollZoom = RollZoom()
+    /// The piano roll's Next Chord bubble (Model/Session+ChordAssist.swift): its own box, so the
+    /// suggestions arriving never redraw the rest of the app.
+    let chordAssist = ChordAssistLive()
     var editorPointsPerBeat: Double {
         get { rollZoom.pointsPerBeat }
         set { if newValue != rollZoom.pointsPerBeat { rollZoom.pointsPerBeat = newValue } }
