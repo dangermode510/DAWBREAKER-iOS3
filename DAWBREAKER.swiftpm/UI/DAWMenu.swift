@@ -51,7 +51,15 @@ final class DAWMenuPresenter: ObservableObject {
         /// The window it is drawn in (`\.gestureShieldLayer`; nil = the workspace itself). Over a
         /// window only that window's own areas answer (UI/GestureShield.swift).
         var layer: UUID? = nil
+        /// Clips sit on top of their lane and fill its height: a clip's menu (`clipPriority`)
+        /// always wins over the lane under it, whatever the two sizes are.
+        var priority: Int = 0
         func contains(_ p: CGPoint) -> Bool { DAWMenuPresenter.answers(frame, p, clip) }
+        /// How the pick weighs it (Model/ContextMenuTouch.swift › ContextMenuPick): its priority
+        /// and the part of it that can be seen.
+        var candidate: ContextMenuPick.Candidate {
+            ContextMenuPick.Candidate(priority: priority, frame: frame, visible: clip?.visibleFrame)
+        }
     }
 
     /// A context-menu area or open hook answers a touch at `p` (its clip, if any, too).
@@ -138,9 +146,13 @@ final class DAWMenuPresenter: ObservableObject {
     }
 
     // Context-menu areas: plain storage (no publishing); frames are read when a touch asks.
-    func register(_ id: UUID, frame: @escaping () -> CGRect?, clip: DAWMenuClipBox? = nil, layer: UUID? = nil, build: @escaping () -> AnyView) {
-        areas[id] = Area(place: frame, build: build, clip: clip, layer: layer)
+    func register(_ id: UUID, frame: @escaping () -> CGRect?, clip: DAWMenuClipBox? = nil, layer: UUID? = nil, priority: Int = 0,
+                  build: @escaping () -> AnyView) {
+        areas[id] = Area(place: frame, build: build, clip: clip, layer: layer, priority: priority)
     }
+
+    /// The priority of a clip's (region's) menu over the lane it sits on.
+    static let clipPriority = 1
 
     func updateBuild(_ id: UUID, _ build: @escaping () -> AnyView) {
         areas[id]?.build = build
@@ -172,15 +184,16 @@ final class DAWMenuPresenter: ObservableObject {
         }
     }
 
-    /// The innermost area under the point: the smallest frame that contains it (a region
-    /// inside its lane, a lane inside the arrangement).
+    /// The innermost area under the point: the smallest shown frame that contains it (a region
+    /// inside its lane, a lane inside the arrangement), measured on what is on screen so a
+    /// clip longer than the screen still wins over its lane at every zoom.
     /// `covering`: the windows over the point (UI/GestureShield.swift). Over a floating window
     /// only that window's own areas answer: a hold or right-click in the FX rack, a plug-in
     /// window or Settings never opens the arrangement's menu behind it.
     func area(at p: CGPoint, covering: Set<UUID> = []) -> Area? {
         areas.values
             .filter { $0.contains(p) && GestureShieldRule.answers(layer: $0.layer, covering: covering) }
-            .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+            .min { ContextMenuPick.before($0.candidate, $1.candidate) }
     }
 
     @discardableResult
@@ -748,6 +761,12 @@ extension View {
         modifier(DAWContextMenu(items: items))
     }
 
+    /// A clip's (region's) menu: wins over the lane under it at every zoom
+    /// (`DAWMenuPresenter.clipPriority`).
+    func dawClipContextMenu<Items: View>(@ViewBuilder _ items: @escaping () -> Items) -> some View {
+        modifier(DAWContextMenu(items: items, priority: DAWMenuPresenter.clipPriority))
+    }
+
     /// Runs `action` (with the point in this view's space) just before a context menu opens over
     /// this view, so the item under the pointer can be selected first.
     func onDAWContextMenuOpen(_ action: @escaping (CGPoint) -> Void) -> some View {
@@ -782,6 +801,12 @@ final class DAWMenuClipBox {
     var frame: CGRect = .infinite
     var parent: DAWMenuClipBox?
     func contains(_ p: CGPoint) -> Bool { frame.contains(p) && (parent?.contains(p) ?? true) }
+    /// What of it is on screen: its frame cut to every container around it (nil = no limit).
+    var visibleFrame: CGRect? {
+        let mine: CGRect? = frame.isInfinite ? nil : frame
+        guard let outer = parent?.visibleFrame else { return mine }
+        return mine.map { $0.intersection(outer) } ?? outer
+    }
 }
 
 extension View {
@@ -807,6 +832,7 @@ struct DAWMenuClip: ViewModifier {
 
 struct DAWContextMenu<Items: View>: ViewModifier {
     let items: () -> Items
+    var priority = 0
     @Environment(\.dawMenuClip) private var clip
     @Environment(\.dawMenuPresenter) private var presenter
     @Environment(\.gestureShieldLayer) private var layer
@@ -820,11 +846,11 @@ struct DAWContextMenu<Items: View>: ViewModifier {
             // The area's frame is read when a touch asks (UI/PlaceProbe.swift), never measured
             // as the content scrolls.
             content
-                .background(PlaceProbe(key: id) { [id, clip, layer, build, weak presenter] probe in
+                .background(PlaceProbe(key: id) { [id, clip, layer, priority, build, weak presenter] probe in
                     guard let presenter else { return }
                     guard let probe else { presenter.unregister(id); return }
                     presenter.register(id, frame: { [weak probe, weak presenter] in probe?.shownFrame(in: presenter?.spaceView) },
-                                       clip: clip, layer: layer, build: build)
+                                       clip: clip, layer: layer, priority: priority, build: build)
                 }.allowsHitTesting(false))
                 .accessibilityAction(named: "Show menu") {
                     if let a = presenter.areas[id] { presenter.open(anchor: CGRect(x: a.frame.midX, y: a.frame.midY, width: 1, height: 1), content: a.build()) }
@@ -1067,6 +1093,21 @@ enum DAWMenuSelfTest {
         if p.area(at: CGPoint(x: 150, y: 30))?.frame.width != 120 { f.append("MENUS: a region's menu must win over its lane's") }
         if p.area(at: CGPoint(x: 500, y: 30))?.frame.width != 800 { f.append("MENUS: empty lane must open the lane menu") }
         if p.area(at: CGPoint(x: 500, y: 300)) != nil { f.append("MENUS: no menu outside every area") }
+        // Zoomed in, a clip runs far past both screen edges: it is wider than its lane, but
+        // only its shown part counts, so its menu wins at every zoom and anywhere along it.
+        let shown = DAWMenuClipBox(); shown.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
+        p.register(lane, frame: { CGRect(x: 0, y: 0, width: 800, height: 60) }, clip: shown, build: { AnyView(Text("lane")) })
+        for clipWidth in [120.0, 800.0, 6_000.0, 120_000.0] {
+            // Full lane height, as clips are drawn: only the clip priority tells it from its lane.
+            p.register(region, frame: { CGRect(x: 100 - clipWidth / 2, y: 0, width: clipWidth, height: 60) }, clip: shown,
+                       priority: DAWMenuPresenter.clipPriority, build: { AnyView(Text("region")) })
+            for x in [10.0, 150.0, 400.0, 790.0] where 100 - clipWidth / 2 < x && x < 100 + clipWidth / 2 {
+                if p.area(at: CGPoint(x: x, y: 30))?.frame.width != CGFloat(clipWidth) {
+                    f.append("MENUS: a clip \(Int(clipWidth)) pt wide must open its own menu at x \(Int(x)), not the lane's")
+                }
+            }
+        }
+        p.register(lane, frame: { CGRect(x: 0, y: 0, width: 800, height: 60) }, build: { AnyView(Text("lane")) })
         // A region scrolled out of its clipped lanes must not answer over the headers.
         let lanes = DAWMenuClipBox(); lanes.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
         p.register(region, frame: { CGRect(x: -150, y: 5, width: 120, height: 50) }, clip: lanes, build: { AnyView(Text("hidden")) })

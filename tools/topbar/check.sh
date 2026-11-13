@@ -87,7 +87,7 @@ for item in "Simple Mode" "Click While Recording" "…only During Count-in" "Cli
   grep -q "\"$item\"" UI/AltShell.swift && ok || bad "metronome menu has $item"
 done
 grep -q "disabled(onAudioTrack)" UI/TracksMenus.swift && bad "Create MIDI Region must not be greyed out on audio tracks" || ok
-grep -q "Normalize Audio" UI/TracksMenus.swift && ok || bad "audio clip menu has Normalize Audio"
+grep -q "Normalize Audio" UI/AudioClipMenu.swift && ok || bad "audio clip menu has Normalize Audio"
 grep -q "config.clicks(recording: recording)" Engine/AudioEngine.swift && ok || bad "the engine follows the metronome modes"
 
 echo "topbar: $pass passed, $fail failed"

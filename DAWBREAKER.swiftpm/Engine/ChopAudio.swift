@@ -103,47 +103,14 @@ enum ChopAudio {
         guard abs(r - 1) > 0.0005 || semitones != 0, buffer.frames > 1 else { return nil }
         let url = shiftFolder.appendingPathComponent("\(name)-\(Int(sampleRate))-\(Int((r * 100_000).rounded()))-\(semitones).wav")
         if FileManager.default.fileExists(atPath: url.path), let b = AudioClipStore.decode(url, to: sampleRate, toFile: true) { return b }
-        let pitch = pow(2, Double(semitones) / 12)
-        let n = buffer.frames
-        let marks = TransientDetector.detect(left: buffer.left, right: buffer.right, frames: n, sampleRate: sampleRate)
-        let mode = StretchEngine.classify(left: buffer.left, right: buffer.right, frames: n, sampleRate: sampleRate, transients: marks)
-        // 1. Stretch (pitch kept) to ratio × pitch factor the length.
-        let stretch = StretchTimeline.uniform(sourceLength: n, factor: pitch / r)
-        let m = stretch.targetLength
-        let aL = UnsafeMutablePointer<Float>.allocate(capacity: m), aR = UnsafeMutablePointer<Float>.allocate(capacity: m)
-        defer { aL.deallocate(); aR.deallocate() }
-        StretchEngine.render(left: buffer.left, right: buffer.right, frames: n, sampleRate: sampleRate, timeline: stretch,
-                             mode: mode, transients: marks, outLeft: aL, outRight: aR)
-        // 2. Resample by the pitch factor: the key moves, the length comes back.
-        var outL = UnsafePointer(aL), outR = UnsafePointer(aR), outN = m
-        var bL: UnsafeMutablePointer<Float>? = nil, bR: UnsafeMutablePointer<Float>? = nil
-        defer { bL?.deallocate(); bR?.deallocate() }
-        if semitones != 0 {
-            let speed = StretchTimeline.uniform(sourceLength: m, factor: 1 / pitch)
-            let k = speed.targetLength
-            let l = UnsafeMutablePointer<Float>.allocate(capacity: k), rr = UnsafeMutablePointer<Float>.allocate(capacity: k)
-            bL = l; bR = rr
-            StretchEngine.render(left: aL, right: aR, frames: m, sampleRate: sampleRate, timeline: speed, mode: .varispeed,
-                                 transients: [], outLeft: l, outRight: rr)
-            outL = UnsafePointer(l); outR = UnsafePointer(rr); outN = k
-        }
-        guard write(left: outL, right: outR, count: outN, sampleRate: sampleRate, to: url) else { return nil }
+        // Stretch with the pitch kept, then resample: shared with the audio clip menu's Transpose
+        // (Model/AudioClipEdits.swift).
+        let out = AudioClipEdits.pitchShifted(left: buffer.left, right: buffer.right, frames: buffer.frames, sampleRate: sampleRate,
+                                              ratio: r, semitones: semitones)
+        let ok = out.left.withUnsafeBufferPointer { l in out.right.withUnsafeBufferPointer { rr in
+            StereoWav.write(left: l.baseAddress!, right: rr.baseAddress!, count: out.left.count, sampleRate: sampleRate, to: url)
+        } }
+        guard ok, !out.left.isEmpty else { return nil }
         return AudioClipStore.decode(url, to: sampleRate, toFile: true)
-    }
-
-    /// A 32-bit float stereo WAV, written whole under a temporary name first.
-    static func write(left: UnsafePointer<Float>, right: UnsafePointer<Float>, count: Int, sampleRate: Double, to url: URL) -> Bool {
-        let temp = url.deletingLastPathComponent().appendingPathComponent(".part-" + url.lastPathComponent)
-        try? FileManager.default.removeItem(at: temp)
-        guard let w = RecordingWriter(url: temp, sampleRate: sampleRate, startFrame: 0, channels: 2, bitDepth: 32, isFloat: true) else { return false }
-        var done = 0
-        while done < count {
-            let c = min(8192, count - done)
-            w.append(left + done, right + done, count: c)
-            done += c
-        }
-        w.finish()
-        try? FileManager.default.removeItem(at: url)
-        return (try? FileManager.default.moveItem(at: temp, to: url)) != nil
     }
 }

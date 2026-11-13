@@ -3,8 +3,8 @@ import SwiftUI
 
 // MARK: - Audio region menu: analysis, stems and MIDI extraction
 //
-// The same items in the Tracks area's region menu and the audio editor's region menu
-// (right-click, two-finger click / tap on an audio region):
+// The region menu of every audio clip (UI/TracksMenus.swift › RegionMenu, the same in the Tracks
+// area and the audio editor; right-click, two-finger click / tap on an audio region):
 //
 //   Fit to Tempo · Follow Tempo / Tempo Sync · Stretch Mode ›   clip items, always first
 //   Slicing › Detect Transients / Slice at Transients /  slice markers, chops, warp to the grid
@@ -17,23 +17,9 @@ import SwiftUI
 //
 // The work is in Model/ClipAnalysis.swift and Model/AudioExtraction.swift (background, one undo each).
 
-struct AudioAnalysisMenuItems: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let regionID: UUID
-    let trackID: UUID
-    @EnvironmentObject var session: Session
-
-    var body: some View {
-        // Audio-clip items first: Fit to Tempo, Follow Tempo, Stretch Mode, Slicing.
-        AudioFlexMenuItems(regionID: regionID, trackID: trackID)
-        Divider()
-        AudioDetectionMenuItems(regionID: regionID, trackID: trackID)
-    }
-}
-
-/// Tempo / pitch / key detection, tempo matching, Stem Separation and MIDI Extraction. The audio
-/// editor shows them in its menu; the Tracks area's region menu keeps them in one Audio Analysis
-/// submenu so Fit to Tempo and Follow Tempo stay at the top where a right-click lands.
+/// Tempo / pitch / key detection, tempo matching, Stem Separation and MIDI Extraction, in the
+/// region menu's Audio Analysis submenu so Fit to Tempo and Follow Tempo stay at the top where a
+/// right-click lands.
 struct AudioDetectionMenuItems: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let regionID: UUID

@@ -167,7 +167,7 @@ struct RegionView: View {
             // Two-finger tap, right-click or two-finger trackpad click: the region menu. Set
             // before the offset so the menu's area sits where the region is drawn (after it, the
             // area stayed at the lane's left edge and the lane's menu opened instead).
-            .dawContextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
+            .dawClipContextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
             // Right-click / Control-click on a region that isn't picked selects it first.
             .onDAWContextMenuOpen { _ in
                 if !isSelected { session.selectTrackForRegion(track.id); session.selectedRegionID = region.id; session.tracksMarquee = nil }

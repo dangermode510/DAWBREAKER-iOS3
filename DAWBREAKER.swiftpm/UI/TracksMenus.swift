@@ -5,9 +5,10 @@ import UniformTypeIdentifiers
 
 // MARK: - Context menus (what DAWBREAKER can do today)
 
-/// A region's menu: Cut · Copy · Delete across the top; for audio, Fit to Tempo, Follow Tempo,
-/// Stretch Mode and Slicing next; then Loop, Split, Bounce, Name, Mute, Audio Analysis ›, Edit,
-/// Cycle, Move, Trim.
+/// A region's menu: Cut · Copy · Paste · Delete across the top; for audio, Fit to Tempo, Follow
+/// Tempo, Stretch Mode and Slicing next, then the clip items (UI/AudioClipMenu.swift); Duplicate
+/// for MIDI; then Loop, Split, Bounce, Name, Color, Mute, Audio Analysis ›, Cycle, Move, Trim.
+/// The same menu in the Tracks area and the audio editor.
 struct RegionMenu: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
@@ -30,20 +31,13 @@ struct RegionMenu: View {
         // waveform lands (2026-11-05: they were buried mid-menu, below the fold).
         if region.kind == .audio {
             AudioFlexMenuItems(regionID: region.id, trackID: track.id)
-            // The sound as an instrument: a sequencer stack (each picked sound on its own track,
-            // Step Sequencer) or Sample to Keyboard (Model/Session+BeatSequencer.swift).
-            let picked = session.selectedRegionIDs.contains(region.id) && session.selectedRegionIDs.count > 1
-            Button { session.createSequencerStack(fromRegion: region.id) } label: {
-                Label(picked ? "Create Sequencer Stack (\(session.audioSounds(ofRegions: Array(session.selectedRegionIDs)).count) Sounds)" : "Create Sequencer Stack",
-                      systemImage: "square.grid.4x3.fill")
-            }
-            Button { session.sampleToKeyboard(regionID: region.id) } label: { Label("Sample to Keyboard", systemImage: "pianokeys") }
-            // Normalize Audio: the clip's gain so its loudest peak reaches 0 dBFS (every selected
-            // audio clip when several are selected). Undo puts the gain back.
-            Button { session.normalizeAudio(regionID: region.id, trackID: track.id) } label: {
-                Label(picked ? "Normalize Audio (\(session.selectedRegionIDs.count) Clips)" : "Normalize Audio", systemImage: "speaker.wave.3")
-            }
             Divider()
+            // Duplicate, Trim to Cycle, Reverse, Transpose, Gain, Fades, Sample to Keyboard,
+            // Export Clip, Add to Library (UI/AudioClipMenu.swift): every audio clip alike.
+            AudioClipMenuItems(regionID: region.id, trackID: track.id)
+            Divider()
+        } else {
+            Button { session.duplicateRegion(region.id, trackID: track.id) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
         }
         Button { session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true) } label: {
             Label(region.looped ? "Loop Off" : "Loop", systemImage: "arrow.triangle.2.circlepath")
@@ -110,9 +104,6 @@ struct RegionMenu: View {
             } label: { Label("Audio Analysis", systemImage: "waveform.badge.magnifyingglass") }
         }
         Divider()
-        Menu("Edit") {
-            Button("Duplicate") { session.duplicateRegion(region.id, trackID: track.id) }
-        }
         Menu("Cycle") {
             Button("Set Cycle to Region") { session.setCycle(toRegion: region.id, trackID: track.id) }
         }

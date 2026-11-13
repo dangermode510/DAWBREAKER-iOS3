@@ -372,7 +372,8 @@ struct AudioEditorView: View {
                 HStack(spacing: 0) {
                     AEScale(model: model, stereo: isStereo(track), height: laneH)
                         .frame(width: Self.scaleWidth, height: laneH)
-                    AELane(track: track, model: model, view: model.view, width: w, height: laneH)
+                    AELane(track: track, model: model, view: model.view, width: w, height: laneH,
+                           onRename: { r in renameText = r.name; showRename = true })
                         .frame(width: w, height: laneH)
                         .clipped().contentShape(Rectangle())
                 }
@@ -528,6 +529,8 @@ private struct AELane: View {
     @ObservedObject var view: AEViewBox
     let width: CGFloat
     let height: CGFloat
+    /// Rename… in the region menu: the editor's name prompt.
+    let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
 
     private enum Mode { case none, move, trimLeft, trimRight, loop, split, stretch, copy, fadeIn, fadeOut, range }
@@ -623,10 +626,10 @@ private struct AELane: View {
                             tempo: session.project.tempo, sampleRate: session.engine.sampleRate,
                             markers: session.sliceMarkerBeats(for: r))
             .frame(width: max(2, x1 - x0), height: height)
-            // Right-click / two-finger tap on the region: Tempo Detect, Pitch Detection, Key
-            // Detect, tempo matching, Stem Separation, MIDI Extraction (UI/AudioAnalysisMenu.swift).
-            // Before the offset, so the menu's area is where the region is drawn.
-            .dawContextMenu { AudioAnalysisMenuItems(regionID: r.id, trackID: track.id) }
+            // Right-click / two-finger tap on the region: the same audio clip menu as the Tracks
+            // area (UI/TracksMenus.swift › RegionMenu, UI/AudioClipMenu.swift). Before the offset,
+            // so the menu's area is where the region is drawn.
+            .dawClipContextMenu { RegionMenu(track: track, region: r, onRename: onRename) }
             // Right-click / Control-click on a region that isn't selected selects it first.
             .onDAWContextMenuOpen { _ in if !model.selection.contains(r.id) { pick(r) } }
             .offset(x: x0)

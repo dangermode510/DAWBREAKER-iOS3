@@ -550,6 +550,7 @@ enum SelfTest {
         KitSelfTest.run(check)
         FluxSelfTest.run(check)
         ChopSelfTest.run(check)
+        ClipMenuSelfTest.run(check)
         kitRegistryRegressions(check)
         TimelineSelfTest.run(check)
         CycleSelfTest.run(check)

@@ -69,3 +69,27 @@ struct TwoFingerTap {
 enum HoldDragRule {
     static func mayLift(controlHeld: Bool) -> Bool { !controlHeld }
 }
+
+/// Which context menu answers when several areas lie under the pointer (UI/DAWMenu.swift ›
+/// `DAWMenuPresenter.area(at:)`): a clip's menu always beats the lane it sits on (higher
+/// `priority`), then the smallest SHOWN area wins. Shown = the frame cut to its clipping
+/// containers: zoomed in, a long clip is drawn past both screen edges (plus a margin) and was
+/// "bigger" than its lane, so the lane's menu opened on it (2026-11-13).
+enum ContextMenuPick {
+    struct Candidate { var priority: Int; var frame: CGRect; var visible: CGRect? }
+
+    static func shownSize(_ c: Candidate) -> CGFloat {
+        let v = c.visible.map { c.frame.intersection($0) } ?? c.frame
+        return v.isNull ? 0 : v.width * v.height
+    }
+
+    /// `a` answers before `b`.
+    static func before(_ a: Candidate, _ b: Candidate) -> Bool {
+        a.priority != b.priority ? a.priority > b.priority : shownSize(a) < shownSize(b)
+    }
+
+    /// The index of the one that answers.
+    static func pick(_ cs: [Candidate]) -> Int? {
+        cs.indices.min { before(cs[$0], cs[$1]) }
+    }
+}

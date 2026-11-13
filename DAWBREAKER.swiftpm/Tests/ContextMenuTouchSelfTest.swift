@@ -40,5 +40,27 @@ enum ContextMenuTouchSelfTest {
         // A press on a header fader / knob never lifts the track (the bounce).
         check(!HoldDragRule.mayLift(controlHeld: true) && HoldDragRule.mayLift(controlHeld: false),
               "R CONTEXT MENU TOUCH: holding a header fader or knob never lifts or moves the track")
+
+        // A clip's menu over its lane at every zoom (2026-11-13: zoomed in, a right-click on a long
+        // audio clip opened the lane's menu). The lane is 800 pt on screen; the clip is drawn as
+        // its on-screen slice plus 64 pt each side, the lane's full height.
+        let screen = CGRect(x: 0, y: 0, width: 800, height: 400)
+        let lane = ContextMenuPick.Candidate(priority: 0, frame: CGRect(x: 0, y: 0, width: 800, height: 104), visible: screen)
+        for pointsPerBeat in [2.0, 8.0, 40.0, 200.0, 1_000.0] {
+            let clipWidth = 64 * 4 * pointsPerBeat / 4          // a 64-beat clip, at this zoom
+            for clipLeft in [-clipWidth + 100, -clipWidth / 2, 20] {
+                let lo = max(0, -clipLeft - 64), hi = min(clipWidth, 800 - clipLeft + 64)
+                guard hi > lo else { continue }
+                let drawn = CGRect(x: clipLeft + lo, y: 0, width: hi - lo, height: 104)
+                let clip = ContextMenuPick.Candidate(priority: 1, frame: drawn, visible: screen)
+                check(ContextMenuPick.pick([lane, clip]) == 1 && ContextMenuPick.pick([clip, lane]) == 0,
+                      "R CONTEXT MENU TOUCH: a clip \(Int(clipWidth)) pt wide at \(Int(clipLeft)) must open its own menu, not the lane's")
+            }
+        }
+        // The shown part decides between two areas of the same kind (a lane inside the arrangement).
+        let page = ContextMenuPick.Candidate(priority: 0, frame: CGRect(x: 0, y: 0, width: 800, height: 400), visible: screen)
+        let wideLane = ContextMenuPick.Candidate(priority: 0, frame: CGRect(x: -5_000, y: 0, width: 20_000, height: 104), visible: screen)
+        check(ContextMenuPick.pick([page, wideLane]) == 1, "R CONTEXT MENU TOUCH: a lane drawn past the screen still beats the arrangement behind it")
+        check(ContextMenuPick.pick([page, lane]) == 1 && ContextMenuPick.pick([]) == nil, "R CONTEXT MENU TOUCH: the smaller shown area answers")
     }
 }

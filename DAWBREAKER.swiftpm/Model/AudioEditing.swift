@@ -596,12 +596,7 @@ extension Session {
     /// sample reaches `targetDecibels`; with several clips selected (the clicked one among them),
     /// every selected audio clip, on any track. Non-destructive (region gain), one undo step.
     func normalizeAudio(regionID: UUID, trackID: UUID, targetDecibels: Double = 0) {
-        var targets: [(track: UUID, region: Region)] = []
-        if selectedRegionIDs.count > 1, selectedRegionIDs.contains(regionID) {
-            for t in project.tracks { for r in t.regions where r.kind == .audio && selectedRegionIDs.contains(r.id) { targets.append((t.id, r)) } }
-        } else if let r = project.track(trackID)?.region(regionID), r.kind == .audio {
-            targets = [(trackID, r)]
-        }
+        let targets = audioMenuTargets(regionID: regionID, trackID: trackID)
         guard !targets.isEmpty else { flash("NO AUDIO CLIP TO NORMALIZE"); return }
         var gains: [UUID: Double] = [:]
         for (_, r) in targets {
