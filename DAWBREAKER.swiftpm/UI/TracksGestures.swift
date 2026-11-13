@@ -21,7 +21,7 @@ struct TracksGestures: UIViewRepresentable {
     /// A trackpad scroll with ⌥ held (⌥-scroll zoom): the ⌥ tool pie stays shut.
     var optionScroll: (() -> Void)? = nil
     /// The track headers while the rows are shrunk (TracksAreaFit.headersStepFocus): two-finger
-    /// scrolls up / down move the focus by whole tracks (`focusStep`; Model/TrackFocus.swift ›
+    /// swipes up / down move the focus one track per touch (`focusStep`; Model/TrackFocus.swift ›
     /// HeaderFocusScroll; + down the list) instead of calling `pan`, and nothing glides on after
     /// the fingers lift. Read when a touch starts and kept to its end, so a step that changes how
     /// the rows fit never turns the rest of the scroll into something else. Pinches and ⌥-scroll

@@ -82,19 +82,20 @@ enum TrackFocusSelfTest {
         }
         check(steps == 1, "R TRACK FOCUS: closing in from a tall area, the focused row always fits and the strip starts once")
 
-        // Two fingers over the headers: a track per HeaderFocusScroll.step, fingers up = next.
+        // Two fingers over the shrunk headers: one touch, one track, fingers up = next.
         var hs = HeaderFocusScroll()
-        check(hs.moved(-10) == 0 && hs.moved(-10) == 0 && hs.moved(-10) == 1, "R TRACK FOCUS: a short scroll up over the headers moves the focus to the next track")
-        check(hs.moved(-HeaderFocusScroll.step * 3) == 3, "R TRACK FOCUS: a longer scroll moves several tracks")
-        check(hs.moved(HeaderFocusScroll.step) == -1, "R TRACK FOCUS: scrolling down over the headers moves the focus to the track above")
+        check(hs.moved(-10) == 0 && hs.moved(-10) == 0 && hs.moved(-10) == 1, "R TRACK FOCUS: a short swipe up over the headers moves the focus to the next track")
+        check(hs.moved(-HeaderFocusScroll.step * 3) == 0 && hs.moved(HeaderFocusScroll.step * 5) == 0,
+              "R TRACK FOCUS: the rest of that touch moves nothing, however far or which way the fingers go")
+        hs.reset()
+        check(hs.moved(-HeaderFocusScroll.step * 20) == 1, "R TRACK FOCUS: a long swipe still moves only one track")
+        hs.reset()
+        check(hs.moved(HeaderFocusScroll.step) == -1, "R TRACK FOCUS: a new touch swiping down moves the focus to the track above")
         hs.reset()
         check(hs.moved(-HeaderFocusScroll.step + 1) == 0, "R TRACK FOCUS: less than a step moves nothing")
         hs.reset()
         check(hs.moved(-HeaderFocusScroll.step + 1) == 0 && hs.moved(HeaderFocusScroll.step - 1) == 0 && hs.moved(1) == 0,
-              "R TRACK FOCUS: a lift starts over and going back and forth inside a step moves nothing")
-        hs.reset()
-        _ = hs.moved(-HeaderFocusScroll.step * 20)
-        check(hs.moved(HeaderFocusScroll.step) == -1, "R TRACK FOCUS: scrolling past the last track never winds up: going back moves at once")
+              "R TRACK FOCUS: going back and forth inside a step moves nothing")
     }
 }
 

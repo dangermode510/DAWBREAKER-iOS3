@@ -129,8 +129,8 @@ struct TracksAreaView: View {
                         .frame(width: headerWidth)
                         .tourSpot(.trackHeaders)
                         // Two fingers up / down over the track headers (glass or trackpad): while
-                        // the open windows have shrunk the rows they move the focus a track at a
-                        // time, the next track's row comes into view and its windows replace the
+                        // the open windows have shrunk the rows each touch moves the focus one track
+                        // (a new touch for the next), the next track's row comes into view and its windows replace the
                         // last one's (Model/TrackFocus.swift › HeaderFocusScroll); at full height
                         // they scroll the rows like the lanes (TracksAreaFit.headersStepFocus).
                         // A pinch sets the track height; one-finger taps and drags on the headers

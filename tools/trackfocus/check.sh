@@ -3,7 +3,7 @@
 #   rules  Tests/TrackFocusSelfTest.swift's pure checks (R TRACK FOCUS): search by number and
 #          name, rows in view, the one-track view (Select Track), the scroll that reveals a track,
 #          Select mode taps (the focus stays on the first track picked), two fingers over the
-#          headers stepping the focus only while the rows are shrunk (HeaderFocusScroll,
+#          headers stepping the focus one track per touch, only while the rows are shrunk (HeaderFocusScroll,
 #          TracksAreaFit.headersStepFocus), how the Tracks area fits
 #          the room the windows leave it (TracksAreaFit: full, focused row shrunk, focus strip);
 #   source the Select key is in both Tracks area toolbars, every header icon opens TrackIconMenu,
@@ -72,7 +72,7 @@ let single = pct(2000) { TrackRows(heights: heights, view: 70).showsSingle(at: 5
 var area = 64.0
 let fit = pct(20000) { area = area > 700 ? 64 : area + 1; return TracksAreaFit.fit(area: area, bars: 73, lane: 106, extra: 2).strip ? 1 : 0 }
 var hs = HeaderFocusScroll()
-let header = pct(20000) { hs.moved(-7) }
+let header = pct(20000) { hs.reset(); return hs.moved(-31) }
 print(String(format: "trackfocus CPU (1,000 tracks, every frame at 60 Hz): search %.3f %%, reveal %.4f %%, one-track test %.4f %%, area fit %.5f %%, header scroll step %.5f %% of a core", search, reveal, single, fit, header))
 if !(search < 2 && reveal < 2 && single < 2 && fit < 2 && header < 2) { failed.append("track focus work must stay under 2 % of a core even every frame on 1,000 tracks") } else { passed += 1 }
 print("trackfocus: \(passed) passed, \(failed.count) failed")

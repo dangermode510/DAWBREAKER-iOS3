@@ -18,12 +18,13 @@ import Foundation
 //                    regions), a collapsed stack holding it opens, and the Tracks area and the
 //                    mixer scroll so it is in view.
 //   Header scroll    while the open windows have shrunk the Tracks area (TracksAreaFit not
-//                    full), two fingers up or down over the track headers (on the glass or a
-//                    trackpad) move the focus a track at a time instead of scrolling: a short
-//                    scroll is one track, a longer one several, stopping at the first and last.
-//                    With the headers at full height the same fingers scroll the rows up and down
-//                    like the lanes. The lanes always keep their ordinary scroll. The new track's windows come up in place of the last
-//                    one's (Model/TrackWindows.swift).
+//                    full), a two-finger swipe up or down over the track headers (on the glass
+//                    or a trackpad) moves the focus one track instead of scrolling: one touch,
+//                    one track, however far the fingers go; the next track needs a new touch.
+//                    It stops at the first and last. With the headers at full height the same
+//                    fingers scroll the rows up and down like the lanes. The lanes always keep
+//                    their ordinary scroll. The new track's windows come up in place of the
+//                    last one's (Model/TrackWindows.swift).
 //   Select Track     when the Tracks area shows only one track (a dock such as the mixer fills
 //                    most of the screen), tapping that track's icon lists every track instead of
 //                    the track menu; the pick is selected and shown in that one row.
@@ -159,24 +160,29 @@ enum TrackSelectToggle {
     }
 }
 
-/// Two fingers up / down over the track headers: every `step` points of travel moves the focus
-/// one track. Fingers going up bring the track below, down the one above,
-/// the way the rows would scroll. Whatever is left under a step carries on to the next move, so
-/// a touch never winds up past the first or last track: going back always starts at once.
+/// Two fingers up / down over the shrunk track headers: one touch moves the focus one track,
+/// never more. Once the fingers have travelled `step` points the step is taken and the rest of
+/// that touch is ignored; the next track needs a new touch. Fingers going up bring the track
+/// below, down the one above, the way the rows would scroll. Going back and forth inside a step
+/// moves nothing.
 struct HeaderFocusScroll: Equatable {
-    /// Points of travel per track: a short flick is one track.
+    /// Points of travel before the touch takes its step: a short flick is enough.
     static let step = 30.0
     private var travel = 0.0
+    /// This touch has taken its step.
+    private var stepped = false
 
     /// Fingers down or lifted: a new touch starts from nothing.
-    mutating func reset() { travel = 0 }
+    mutating func reset() { travel = 0; stepped = false }
 
-    /// The fingers moved `dy` points (down +). The tracks to move: + down the list, − up it.
+    /// The fingers moved `dy` points (down +). The track to move: +1 down the list, −1 up it,
+    /// 0 for none (under a step, or the touch already moved one).
     mutating func moved(_ dy: Double) -> Int {
+        guard !stepped else { return 0 }
         travel -= dy
-        let n = Int((travel / Self.step).rounded(.towardZero))
-        travel -= Double(n) * Self.step
-        return n
+        guard abs(travel) >= Self.step else { return 0 }
+        stepped = true
+        return travel > 0 ? 1 : -1
     }
 }
 
