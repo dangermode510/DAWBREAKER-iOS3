@@ -16,9 +16,10 @@ struct AltMixerView: View {
     @EnvironmentObject var clock: DisplayClock
     /// Tracks or Returns (the aux buses), kept on this iPad.
     @AppStorage("DAWBREAKER.AltMixerTab.v1") private var tab = "Tracks"
-    /// The Console E channel section shown or folded away on every strip (kept on this iPad).
-    /// Folded away until it is opened: a strip without it is less than half as tall.
-    @AppStorage(AltStrip.consoleKey) private var consoleOpen = false
+    /// The Console E section on a strip that was never opened or folded on its own (each strip
+    /// keeps its own fold with the song, Track.consoleOpen). Folded: a strip without it is less
+    /// than half as tall.
+    @AppStorage(AltStrip.consoleKey) private var consoleDefault = false
 
     static let stripWidth: CGFloat = 164
     /// The folder bands over the strips (UI/MixerFolderRail.swift).
@@ -39,11 +40,14 @@ struct AltMixerView: View {
                     // Every strip gets the same plug-in slot rows, so the faders line up; strips
                     // fill the mixer's height (taller with the Console E section open: it scrolls).
                     let slotHeight = CGFloat(PluginSlotMetrics.alternate.totalHeight(layout.slotRows)) + 10
-                    let stripHeight: CGFloat = max(AltStrip.minimumHeight(console: consoleOpen) + slotHeight, geo.size.height - 12 - railHeight)
+                    // One height for every strip (the faders line up): tall enough for any strip
+                    // whose Console E is open.
+                    let anyOpen = layout.strips.contains { $0.consoleOpen ?? consoleDefault }
+                    let stripHeight: CGFloat = max(AltStrip.minimumHeight(console: anyOpen) + slotHeight, geo.size.height - 12 - railHeight)
                     MixerStripScroller(layout: layout, stripWidth: AltMixerView.stripWidth, spacing: 0, alignment: .top,
                                        rail: AltMixerView.rail, placeholderHeight: stripHeight) { s, meter in
-                        AltStrip(state: s, slotRows: layout.slotRows, consoleOpen: consoleOpen, live: session.live(s.id), meter: meter,
-                                 toggleConsole: toggleConsole)
+                        AltStrip(state: s, slotRows: layout.slotRows, consoleOpen: s.consoleOpen ?? consoleDefault, live: session.live(s.id), meter: meter,
+                                 toggleConsole: { toggleConsole(s) })
                             .equatable()
                             .frame(height: stripHeight)
                     } empty: {
@@ -74,7 +78,11 @@ struct AltMixerView: View {
         .onAppear { clock.wake() }
     }
 
-    private func toggleConsole() { Motion.run(.folder) { consoleOpen.toggle() } }
+    /// CONSOLE E on one strip: shows or folds that strip's section only.
+    private func toggleConsole(_ s: MixerStripState) {
+        let open = !(s.consoleOpen ?? consoleDefault)
+        Motion.run(.folder) { session.setConsoleOpen(open, tracks: [s.id]) }
+    }
 
     private var header: some View {
         HStack(spacing: 14) {
@@ -119,7 +127,7 @@ private struct AltStrip: View, Equatable {
     let live: ChannelLive
     /// Not observed here: the meter ticks every frame; only AltSegmentMeter and AltGRMeters watch it.
     let meter: ChannelMeter
-    /// CONSOLE E: show / fold the section on every strip (the mixer keeps the setting).
+    /// CONSOLE E: show / fold this strip's section (saved with the song).
     let toggleConsole: () -> Void
     @PaletteWatch() private var paletteWatch: ColorPalette
     @SessionRef private var session: Session
@@ -238,7 +246,7 @@ private struct AltStrip: View, Equatable {
         }
     }
 
-    /// Shows or folds the Console E channel section on every strip.
+    /// Shows or folds this strip's Console E channel section.
     private var consoleToggle: some View {
         Button(action: toggleConsole) {
             HStack(spacing: 6) {

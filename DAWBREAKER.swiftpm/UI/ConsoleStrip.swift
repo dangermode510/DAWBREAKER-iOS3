@@ -37,7 +37,7 @@ struct ConsoleStripView: View, Equatable {
     /// Handed to the leaves only (they watch them).
     let live: ChannelLive
     let meter: ChannelMeter
-    /// COLLAPSE / CHANNEL: every strip at once (the mixer keeps the setting).
+    /// COLLAPSE / CHANNEL: this strip's channel section only (saved with the song).
     let toggleCollapsed: () -> Void
     @PaletteWatch() private var paletteWatch: ColorPalette
     @SessionRef private var session: Session
@@ -63,7 +63,7 @@ struct ConsoleStripView: View, Equatable {
             // The plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift).
             MixerPluginSlots(state: state, rows: slotRows, theme: .classic, scale: ConsoleStripView.mixerScale)
             rackKey
-            // Collapse / expand the channel section (trim → automation mode) on every strip, and
+            // Collapse / expand this strip's channel section (trim → automation mode), and
             // the console ON key beside it (Model/ChannelConsole.swift): off skips the built-in
             // DESK and Console E DSP, open or collapsed. The section is a folder: it drops down
             // under its key and slides back up into it (UI/Motion.swift).

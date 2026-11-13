@@ -20,9 +20,11 @@ import UIKit
 final class MixerClipDrag: ObservableObject {
     static let shared = MixerClipDrag()
 
-    /// The track whose clip is held, and the track whose tile is under the finger.
-    @Published private(set) var sourceTrack: UUID? = nil
-    @Published private(set) var targetTrack: UUID? = nil
+    /// The track whose clip is held, and the track whose tile is under the finger. Not
+    /// published: each tile watches its own ClipTileWatch (`watch(track:kind:)`), so a clip drag
+    /// redraws only the held tile and the tile under the finger, never every strip.
+    private(set) var sourceTrack: UUID? = nil { didSet { if sourceTrack != oldValue { relook() } } }
+    private(set) var targetTrack: UUID? = nil { didSet { if targetTrack != oldValue { relook() } } }
     private(set) var sourceRegion: UUID? = nil
     private(set) var sourceKind: TrackKind = .audio
     /// A tap that ends a hold must not also open the clip's editor.
@@ -34,6 +36,25 @@ final class MixerClipDrag: ObservableObject {
     private var finger: CGPoint = .zero
     private weak var session: Session?
     private let edge = MixerEdgeScroll()
+
+    private var watches: [UUID: ClipTileWatch] = [:]
+
+    /// One track's tile look (one object per track, kept for reuse).
+    func watch(track: UUID, kind: TrackKind) -> ClipTileWatch {
+        let w = watches[track] ?? ClipTileWatch()
+        w.kind = kind
+        watches[track] = w
+        return w
+    }
+
+    /// Sets each tile's look; a tile whose look is unchanged is not touched (never redraws).
+    private func relook() {
+        for (track, w) in watches {
+            let look = MixerClipTileState.of(track: track, kind: w.kind, source: sourceTrack,
+                                             sourceKind: sourceKind, target: targetTrack)
+            if look != w.state { w.state = look }
+        }
+    }
 
     func register(_ v: UIView, track: UUID) { tiles[ObjectIdentifier(v)] = Tile(view: v, track: track) }
     func unregister(_ v: UIView) { tiles[ObjectIdentifier(v)] = nil }
@@ -91,6 +112,12 @@ final class MixerClipDrag: ObservableObject {
 }
 
 /// How a clip tile looks during a clip drag. Pure; checked by the self-test.
+/// One clip tile's look during a clip drag (MixerClipTileState). Main thread only.
+final class ClipTileWatch: ObservableObject {
+    @Published fileprivate(set) var state = MixerClipTileState.idle
+    fileprivate var kind: TrackKind = .audio
+}
+
 enum MixerClipTileState: Equatable {
     case idle, lifted, accepts, refuses(String)
 

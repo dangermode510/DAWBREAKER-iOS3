@@ -13,8 +13,10 @@ struct MixerView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    /// Collapses trim → automation mode on every strip so the faders run long.
-    @AppStorage(ConsoleStripView.collapsedKey) private var collapsed = false
+    /// The channel section (trim → automation mode) on a strip that was never collapsed or opened
+    /// on its own; each strip keeps its own with the song (Track.consoleOpen). The header's
+    /// switch sets every strip at once and this default for new tracks.
+    @AppStorage(ConsoleStripView.collapsedKey) private var collapsedDefault = false
     /// The folder bands over the strips (UI/MixerFolderRail.swift).
     static let rail = MixerRailStyle(level: 6, gap: 3, bridge: 1.5 * ConsoleStripView.mixerScale)
 
@@ -22,13 +24,17 @@ struct MixerView: View {
         let layout = session.mixerLayout(.all)
         let k = ConsoleStripView.mixerScale
         let master = session.project.master
+        // The header switch reads COLLAPSE while any strip shows its channel section.
+        let anyOpen = layout.strips.contains { !collapsed($0) }
         VStack(spacing: 0) {
             // Each strip's RACK key docks that track's Efx Rack in the Plug-ins window above the Mixer.
             HStack(spacing: 8) {
                 Text("METERS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                 SquareSwitch(title: "PRE", isOn: session.meterPoint == .pre, onColor: Hardware.accent, width: 40, height: 18) { session.meterPoint = .pre }
                 SquareSwitch(title: "POST", isOn: session.meterPoint == .post, onColor: Hardware.accent, width: 44, height: 18) { session.meterPoint = .post }
-                SquareSwitch(title: collapsed ? "▼ CHANNEL" : "▲ COLLAPSE", isOn: collapsed, onColor: Hardware.accent, width: 84, height: 18) { toggleCollapsed() }
+                SquareSwitch(title: anyOpen ? "▲ COLLAPSE" : "▼ CHANNEL", isOn: !anyOpen, onColor: Hardware.accent, width: 84, height: 18) {
+                    setAll(collapsed: anyOpen, layout)
+                }
                 Spacer()
                 HardwareKey(title: "+ AUX", height: 20, tint: Hardware.capBlue) { session.addSendBus() }
             }
@@ -42,8 +48,8 @@ struct MixerView: View {
                                    rail: MixerView.rail, scale: k,
                                    edges: { i in MixerRowEdges.classic(index: i, layout: layout) }) { s, meter in
                     ScaledContent(scale: k) {
-                        ConsoleStripView(state: s, slotRows: layout.slotRows, collapsed: collapsed, live: session.live(s.id), meter: meter,
-                                         toggleCollapsed: toggleCollapsed)
+                        ConsoleStripView(state: s, slotRows: layout.slotRows, collapsed: collapsed(s), live: session.live(s.id), meter: meter,
+                                         toggleCollapsed: { toggle(s) })
                             .equatable()
                     }
                 } empty: {
@@ -64,7 +70,19 @@ struct MixerView: View {
         .onAppear { clock.wake() }
     }
 
-    private func toggleCollapsed() { Motion.run(.folder) { collapsed.toggle() } }
+    private func collapsed(_ s: MixerStripState) -> Bool { s.consoleOpen.map { !$0 } ?? collapsedDefault }
+
+    /// One strip's COLLAPSE / CHANNEL key: that strip only.
+    private func toggle(_ s: MixerStripState) {
+        let open = collapsed(s)
+        Motion.run(.folder) { session.setConsoleOpen(open, tracks: [s.id]) }
+    }
+
+    /// The header's switch: every strip at once, and new tracks after it.
+    private func setAll(collapsed: Bool, _ layout: MixerLayout) {
+        collapsedDefault = collapsed
+        Motion.run(.folder) { session.setConsoleOpen(!collapsed, tracks: layout.strips.map(\.id)) }
+    }
 }
 
 // MARK: - Add track

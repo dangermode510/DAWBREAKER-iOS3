@@ -182,7 +182,48 @@ n=$(grep -c "\.bouncesOnlyWhereItScrolls()" "$app/UI/MixerStripParts.swift" || t
 grep -q "guard let self, !self.clamping else { return }" "$app/UI/AxisLockedScroll.swift" || { echo "  FAIL the axis lock must skip the KVO its own clamp causes"; fail=1; }
 n=$(grep -c "\.noPointerHover()" "$app/UI/MixerStripParts.swift" || true)
 [ "$n" -ge 2 ] || { echo "  FAIL the strip row and master scroll must have no pointer hover effects ($n of 2)"; fail=1; }
-grep -q "AltStrip.consoleKey) private var consoleOpen = false" "$app/UI/AltMixer.swift" || { echo "  FAIL Console E on the Alternate strips must start folded"; fail=1; }
+grep -q "AltStrip.consoleKey) private var consoleDefault = false" "$app/UI/AltMixer.swift" || { echo "  FAIL Console E on the Alternate strips must start folded"; fail=1; }
+# Console E / channel section: each strip folds on its own, saved with the song (Track.consoleOpen).
+grep -q "var consoleOpen: Bool? = nil" "$app/Model/Project.swift" || { echo "  FAIL each track keeps its own Console E fold"; fail=1; }
+grep -q "forKey: .consoleOpen" "$app/Model/Project.swift" || { echo "  FAIL a song reads each track's Console E fold back"; fail=1; }
+grep -q "consoleOpen: t.consoleOpen" "$app/Model/Session+Mixer.swift" || { echo "  FAIL the strip state carries its own fold (so only that strip redraws)"; fail=1; }
+grep -q "toggleConsole: { toggleConsole(s) }" "$app/UI/AltMixer.swift" || { echo "  FAIL an Alternate strip's CONSOLE E key folds that strip only"; fail=1; }
+grep -q "toggleCollapsed: { toggle(s) }" "$app/UI/MixerView.swift" || { echo "  FAIL a Classic strip's COLLAPSE key folds that strip only"; fail=1; }
+# A drag across strips (plug-in slot, clip tile) redraws the boxes it touches, never every strip:
+# no strip part may watch the shared drag object itself.
+! grep -q "@ObservedObject private var cross = MixerSlotDrag.shared" "$app/UI/MixerPluginSlots.swift" || { echo "  FAIL plug-in slot boxes must watch their own SlotDragWatch, not the shared drag"; fail=1; }
+! grep -q "@ObservedObject private var drag = MixerClipDrag.shared" "$app/UI/MixerStripParts.swift" || { echo "  FAIL clip tiles must watch their own ClipTileWatch, not the shared drag"; fail=1; }
+! grep -q "@Published private(set) var source\|@Published private(set) var target" "$app/UI/MixerSlotDrag.swift" || { echo "  FAIL the slot drag must not publish to every box"; fail=1; }
+! grep -q "@Published private(set) var sourceTrack\|@Published private(set) var targetTrack" "$app/UI/MixerClipDrag.swift" || { echo "  FAIL the clip drag must not publish to every tile"; fail=1; }
+# R MIXER DRAG: a slot dragged across a 64-strip mixer changes at most two boxes' looks a step.
+{
+  echo "import Foundation"
+  cat "$app/Model/PluginSlotRules.swift" | sed -n '1,$p' | grep -v "^import"
+  echo "enum MixerSlotDrag { struct Source: Equatable { var track: UUID; var section: PluginSlotDrop.Section; var position: Int } }"
+  awk '/^struct SlotDragLook/,/^}/' "$app/UI/MixerSlotDrag.swift"
+  cat <<'SWIFT'
+let tracks = (0..<64).map { _ in UUID() }
+let sections: [PluginSlotDrop.Section] = [.midiFX, .audioFX]
+func looks(_ src: MixerSlotDrag.Source?, _ t: PluginSlotDrop.Spot?) -> [SlotDragLook] {
+    tracks.flatMap { tr in sections.map { SlotDragLook.of(track: tr, section: $0, source: src, target: t, verdict: .accepts) } }
+}
+let src = MixerSlotDrag.Source(track: tracks[0], section: .audioFX, position: 1)
+var last = looks(src, nil), worst = 0, bad = 0
+for i in 1..<64 {
+    for pos in 0..<3 {
+        let now = looks(src, PluginSlotDrop.Spot(track: tracks[i], section: .audioFX, position: pos))
+        worst = max(worst, zip(last, now).filter { $0 != $1 }.count)
+        last = now
+    }
+}
+if worst > 3 { bad += 1; print("  FAIL a drag step changed \(worst) boxes (most 3: the old target, the new one, the source)") }
+let idle = looks(nil, nil).filter { $0 != .idle }.count
+if idle != 0 { bad += 1; print("  FAIL \(idle) boxes look dragged with no drag") }
+print("R MIXER DRAG: 64 strips, 128 slot boxes; at most \(worst) change per drag step (was all 128): \(bad == 0 ? "pass" : "FAIL")")
+exit(bad == 0 ? 0 : 1)
+SWIFT
+} > "$work/drag.swift"
+"$swiftc" "$work/drag.swift" -o "$work/drag" && "$work/drag" || fail=1
 grep -q "LaneFences.fences(inWindow)" "$app/Editors/TwoFingerGestures.swift" || { echo "  FAIL the lanes' recognizers must keep out of fenced docks"; fail=1; }
 grep -B3 -A3 "keyFocusArea(.mixer)" "$app/UI/RootView.swift" | grep -q "fencesLaneScrolls()" || { echo "  FAIL the mixer dock must fence the lanes' scrolls out"; fail=1; }
 

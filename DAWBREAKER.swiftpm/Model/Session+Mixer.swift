@@ -21,6 +21,19 @@ extension Session {
         return MixerModel.layout(strips: strips, folderRows: which == .returns ? [] : p.mixerFolderRows)
     }
 
+    /// Shows or folds the Console E / channel section on these strips, each strip on its own.
+    /// Saved with the song; a view setting, so not an undo step. Only the strips whose fold
+    /// changed redraw (their MixerStripState changed).
+    func setConsoleOpen(_ open: Bool, tracks ids: [UUID]) {
+        var p = project
+        var changed = false
+        for id in ids where p.track(id).map({ $0.consoleOpen != open }) ?? false {
+            p.update(id) { $0.consoleOpen = open }
+            changed = true
+        }
+        if changed { project = p; structureVersion += 1 }
+    }
+
     /// One channel's strip state (a track, a return or the master).
     func mixerStrip(_ t: Track) -> MixerStripState {
         let p = project
@@ -43,7 +56,8 @@ extension Session {
             audioFX: t.rack.quickLoaded.map { slot($0.instanceID, $0.displayName, $0.bypassed) },
             selected: isTrackSelected(t.id), focused: isTrackFocused(t.id), rackOpen: openRackChannelID == t.id,
             clip: mixerClip(t),
-            input: t.kind == .audio && t.stackKind == nil ? t.audioInput : nil)
+            input: t.kind == .audio && t.stackKind == nil ? t.audioInput : nil,
+            consoleOpen: t.consoleOpen)
     }
 
     /// The clip tile: the selected region when it is on this track, else the track's last one.

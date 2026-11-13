@@ -13,6 +13,35 @@ import UIKit
 // themselves change. Rules: PluginSlotDrop (Model/PluginSlotRules.swift); the edit:
 // Session.dropPluginSlot (Model/Session+PluginSlotDrop.swift).
 
+/// What one plug-in slot box shows of a drag across strips: the gap it opens (rows from
+/// `gapFrom` slide down a slot), its edge (green / red while it is the target) and which of its
+/// own slots is carried away. Pure, checked by tools/mixer/check.sh. Every box but the one under
+/// the finger and the one the slot came from looks `.idle`, so a drag redraws two boxes, never
+/// every strip in the mixer.
+struct SlotDragLook: Equatable {
+    var gapFrom: Int? = nil
+    var edgeAccepts: Bool? = nil
+    var carried: Int? = nil
+    static let idle = SlotDragLook()
+
+    static func of(track: UUID, section: PluginSlotDrop.Section, source: MixerSlotDrag.Source?,
+                   target: PluginSlotDrop.Spot?, verdict: PluginSlotDrop.Verdict) -> SlotDragLook {
+        var look = SlotDragLook()
+        if let t = target, t.track == track, t.section == section {
+            look.edgeAccepts = verdict == .accepts
+            if verdict == .accepts { look.gapFrom = t.position }
+        }
+        if target != nil, let s = source, s.track == track, s.section == section { look.carried = s.position }
+        return look
+    }
+}
+
+/// One box's look (SlotDragLook). Each box watches only its own, so a drag never redraws the
+/// boxes it is not over. Main thread only.
+final class SlotDragWatch: ObservableObject {
+    @Published fileprivate(set) var look = SlotDragLook.idle
+}
+
 /// The drag in progress. Boxes register a touch-free UIKit probe, and the box under the finger is
 /// found on demand (no frame reports while the mixer scrolls). Main thread only.
 final class MixerSlotDrag: ObservableObject {
@@ -26,9 +55,32 @@ final class MixerSlotDrag: ObservableObject {
 
     /// The slot held, and the place on ANOTHER strip it would land (nil over its own strip,
     /// where the slot's own reorder shows the place, or over nothing).
-    @Published private(set) var source: Source? = nil
-    @Published private(set) var target: PluginSlotDrop.Spot? = nil
-    @Published private(set) var verdict: PluginSlotDrop.Verdict = .accepts
+    /// Not published: each box watches its own SlotDragWatch (`watch(track:section:)`), set
+    /// here whenever the drag changes, so only the boxes whose look changed redraw.
+    private(set) var source: Source? = nil { didSet { if source != oldValue { relook() } } }
+    private(set) var target: PluginSlotDrop.Spot? = nil { didSet { if target != oldValue { relook() } } }
+    private(set) var verdict: PluginSlotDrop.Verdict = .accepts { didSet { if verdict != oldValue { relook() } } }
+
+    private struct WatchKey: Hashable { let track: UUID; let audio: Bool }
+    private var watches: [WatchKey: SlotDragWatch] = [:]
+
+    /// The look of one strip's MIDI FX or Audio FX box (one object per box, kept for reuse).
+    func watch(track: UUID, section: PluginSlotDrop.Section) -> SlotDragWatch {
+        let key = WatchKey(track: track, audio: section == .audioFX)
+        if let w = watches[key] { return w }
+        let w = SlotDragWatch()
+        watches[key] = w
+        return w
+    }
+
+    /// Sets each box's look; a box whose look is unchanged is not touched (never redraws).
+    private func relook() {
+        for (key, w) in watches {
+            let look = SlotDragLook.of(track: key.track, section: key.audio ? .audioFX : .midiFX,
+                                       source: source, target: target, verdict: verdict)
+            if look != w.look { w.look = look }
+        }
+    }
 
     private struct Box {
         weak var view: PlaceProbeView?
@@ -80,12 +132,6 @@ final class MixerSlotDrag: ObservableObject {
         edge.stop()
         if source != nil { source = nil }
         if target != nil { target = nil }
-    }
-
-    /// The gap a box opens for the slot over it: how far its row `index` slides down.
-    func offset(track: UUID, section: PluginSlotDrop.Section, index: Int, pitch: Double) -> Double {
-        guard let t = target, t.track == track, t.section == section, verdict == .accepts, index >= t.position else { return 0 }
-        return pitch
     }
 
     private func retarget() {

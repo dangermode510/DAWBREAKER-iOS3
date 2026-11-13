@@ -252,11 +252,15 @@ struct ClipTile: View {
     let color: TrackColor
     let clip: MixerClipPreview?
     @SessionRef private var session: Session
-    @ObservedObject private var drag = MixerClipDrag.shared
 
     var body: some View {
-        let state = MixerClipTileState.of(track: trackID, kind: kind, source: drag.sourceTrack,
-                                          sourceKind: drag.sourceKind, target: drag.targetTrack)
+        // Only this tile's own look (MixerClipDrag.watch): a clip drag redraws the held tile and
+        // the one under the finger, never every strip.
+        let look = MixerClipDrag.shared.watch(track: trackID, kind: kind)
+        Watching(look) { tile(look.state) }
+    }
+
+    private func tile(_ state: MixerClipTileState) -> some View {
         Button {
             guard !MixerClipDrag.shared.tapBlocked, let c = clip else { return }
             session.select(trackID); session.selectedRegionID = c.regionID

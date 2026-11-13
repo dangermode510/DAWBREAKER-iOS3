@@ -78,7 +78,7 @@ struct MixerPluginSlots: View {
                 if let midiRows = rows.midi {
                     if state.supportsInstrument {
                         PluginSlotSection(channelID: state.id, kind: .midiFX, rowCount: midiRows, theme: theme, scale: scale,
-                                          items: state.midiFX)
+                                          items: state.midiFX, cross: MixerSlotDrag.shared.watch(track: state.id, section: .midiFX))
                     } else {
                         // An audio track, a bus or the master: no MIDI FX, the same space kept.
                         Color.clear.frame(height: CGFloat(m.sectionHeight(rows: midiRows)))
@@ -96,7 +96,7 @@ struct MixerPluginSlots: View {
                     }
                 }
                 PluginSlotSection(channelID: state.id, kind: .audioFX, rowCount: rows.audio, theme: theme, scale: scale,
-                                  items: state.audioFX)
+                                  items: state.audioFX, cross: MixerSlotDrag.shared.watch(track: state.id, section: .audioFX))
             }
         }
         .frame(height: CGFloat(m.totalHeight(rows)), alignment: .top)
@@ -117,7 +117,8 @@ private struct PluginSlotSection: View {
     /// This section's own drag (the slots slide only inside their box).
     @StateObject private var reorder = TrackReorderBox()
     /// A slot dragged across strips: this box opens a gap for it, or lets its own slot sit still.
-    @ObservedObject private var cross = MixerSlotDrag.shared
+    /// Only this box's own look (MixerSlotDrag.watch), so a drag redraws two boxes, not the mixer.
+    @ObservedObject var cross: SlotDragWatch
 
     private var m: PluginSlotMetrics { theme.metrics }
     private var section: PluginSlotDrop.Section { kind == .midiFX ? .midiFX : .audioFX }
@@ -143,29 +144,28 @@ private struct PluginSlotSection: View {
         .background(box)
         .mixerSlotDropBox(track: channelID, section: section, contentHeight: rowsHeight, metrics: m)
         .animation(.easeOut(duration: 0.15), value: items)
-        .animation(.easeOut(duration: 0.12), value: cross.target)
+        .animation(.easeOut(duration: 0.12), value: cross.look)
     }
 
     /// The box, edged green while a slot from another strip would land here, red when it can't.
     private var box: some View {
         let shape = RoundedRectangle(cornerRadius: theme.boxCorner)
-        let edge: Color? = isTarget ? (cross.verdict == .accepts ? Hardware.capGreen : Hardware.capRed) : nil
+        let edge: Color? = cross.look.edgeAccepts.map { $0 ? Hardware.capGreen : Hardware.capRed }
         return ZStack {
             shape.fill(Hardware.shade(0.18))
             if let edge { shape.strokeBorder(edge, lineWidth: theme == .classic ? 1.5 : 2) }
         }
     }
 
-    private var isTarget: Bool { cross.target?.track == channelID && cross.target?.section == section }
-
     /// How far row `k` slides down to open the gap a slot from another strip would land in.
     private func gap(at k: Int) -> CGFloat {
-        CGFloat(cross.offset(track: channelID, section: section, index: k, pitch: m.pitch))
+        guard let from = cross.look.gapFrom, k >= from else { return 0 }
+        return CGFloat(m.pitch)
     }
 
     /// This box's slot `k` is being carried over another strip.
     private func isCarriedAway(_ k: Int) -> Bool {
-        cross.overOtherStrip && cross.source == MixerSlotDrag.Source(track: channelID, section: section, position: k)
+        cross.look.carried == k
     }
 }
 

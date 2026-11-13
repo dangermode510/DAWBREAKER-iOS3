@@ -38,6 +38,16 @@ import Foundation
         before = strips()
         s.setMute(ids[0], true)
         check(MixerModel.redrawn(from: before, to: strips()) == 1, "R MIXER: muting a track must redraw only its strip")
+        before = strips()
+        s.setConsoleOpen(true, tracks: [ids[0]])
+        check(MixerModel.redrawn(from: before, to: strips()) == 1 && s.project.track(ids[0])?.consoleOpen == true
+              && s.project.track(ids[1])?.consoleOpen == nil,
+              "R MIXER: folding or opening one strip's Console E must change and redraw only that strip")
+        let folded = s.project.track(ids[0])
+        let back = folded.flatMap { try? JSONEncoder().encode($0) }.flatMap { try? JSONDecoder().decode(Track.self, from: $0) }
+        let old = #"{"name":"OLD","kind":"audio"}"#.data(using: .utf8).flatMap { try? JSONDecoder().decode(Track.self, from: $0) }
+        check(back?.consoleOpen == true && old != nil && old?.consoleOpen == nil,
+              "R MIXER: each strip's Console E fold is saved with the song; older songs open with the mixer's default")
 
         let all = s.mixerLayout(.all), tracks = s.mixerLayout(.tracks), returns = s.mixerLayout(.returns)
         check(tracks.strips.count + returns.strips.count == all.strips.count && returns.strips.allSatisfy(\.isReturn)

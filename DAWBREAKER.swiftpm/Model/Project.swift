@@ -249,6 +249,9 @@ struct Track: Codable, Equatable, Identifiable {
     /// Track Inspector › Transpose, Velocity, Key Limit, Velocity Limit, Delay, No Transpose,
     /// No Reset (MIDI tracks, Model/TrackPlayback.swift): how the notes play, not the notes.
     var playback = TrackPlayback()
+    /// The mixer strip's Console E / channel section shown (true) or folded (false), each strip on
+    /// its own, saved with the song. nil = never set on this track: the mixer's default.
+    var consoleOpen: Bool? = nil
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -596,6 +599,7 @@ extension Track {
         midiInputChannel = ((try? c.decodeIfPresent(Int.self, forKey: .midiInputChannel)) ?? nil).flatMap { (1...16).contains($0) ? $0 : nil }
         trackOff = (try? c.decodeIfPresent(Bool.self, forKey: .trackOff)) ?? false
         playback = (try? c.decodeIfPresent(TrackPlayback.self, forKey: .playback)) ?? TrackPlayback()
+        consoleOpen = (try? c.decodeIfPresent(Bool.self, forKey: .consoleOpen)) ?? nil
     }
 }
 

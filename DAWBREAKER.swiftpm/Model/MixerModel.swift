@@ -85,6 +85,8 @@ struct MixerStripState: Equatable {
     var clip: MixerClipPreview?
     /// Audio tracks: the Input slot's choice (Input 1-2 / 1 / 2); nil on every other strip.
     var input: InputChannels? = nil
+    /// The strip's own Console E / channel section fold (Track.consoleOpen); nil = the mixer's default.
+    var consoleOpen: Bool? = nil
 
     var isBus: Bool { kind == .bus }
     /// An aux return (stack mains are buses too, but sit among the tracks).
