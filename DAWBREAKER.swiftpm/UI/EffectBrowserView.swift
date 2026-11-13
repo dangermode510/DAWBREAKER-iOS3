@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - Plug-in browsers
 //
@@ -341,7 +342,7 @@ struct BrowserPanel: View {
     /// Audio Patches, Loops, Samples, Plug-in Presets and Favorites).
     enum Page: String, Identifiable {
         case instrumentPatches = "Instrument Patches", audioPatches = "Audio Patches", loops = "Loops", samples = "Samples"
-        case pluginPresets = "Plug-in Presets"
+        case pluginPresets = "Plug-in Presets", midiFiles = "MIDI Files"
         case instruments = "Instruments (stock + AUv3)", midiEffects = "MIDI Effects (stock + AUv3)", audioEffects = "Audio Effects (stock + AUv3)"
         case auInstruments = "AUv3 Instruments", auMidiEffects = "AUv3 MIDI FX", auAudioEffects = "AUv3 Effects"
         case sampleFolders = "Sample Folders", yourInstrumentPatches = "Your Instrument Patches", yourAudioPatches = "Your Audio Patches", yourStackPatches = "Your Track Stack Patches", favorites = "Favorites"
@@ -365,6 +366,7 @@ struct BrowserPanel: View {
             case .loops: return "repeat"
             case .samples, .sampleFolders: return "folder"
             case .pluginPresets: return "slider.horizontal.3"
+            case .midiFiles: return "music.note.list"
             case .instruments: return "music.note"
             case .auInstruments: return "pianokeys.inverse"
             case .auMidiEffects: return "arrow.triangle.branch"
@@ -403,6 +405,7 @@ struct BrowserPanel: View {
             case .samples, .loops, .sampleFolders: return .sounds
             case .yourInstrumentPatches, .yourAudioPatches, .yourStackPatches, .audioPatches: return .patches
             case .pluginPresets: return .presets
+            case .midiFiles: return .midiFiles
             case .favorites: return nil
             }
         }
@@ -430,6 +433,20 @@ struct BrowserPanel: View {
             } else {
                 classicBody
             }
+        }
+        // MIDI files dropped on the Library from outside the app are kept in MIDI Files for
+        // later (Model/Session+MIDIFileDrop.swift), and that page opens. Only files are taken
+        // here, so the Library's own drags pass over it untouched.
+        .onDrop(of: [.midi, .fileURL], isTargeted: nil) { providers in
+            guard FileDrop.holdsFiles(providers) else { return false }
+            FileDrop.load(providers) { urls in
+                MIDIFileLibrary.keep(urls) { kept, skipped in
+                    session.flash(kept == 0 ? "ONLY MIDI FILES ARE KEPT HERE"
+                                            : "\(kept) MIDI FILE\(kept == 1 ? "" : "S") KEPT IN LIBRARY" + (skipped > 0 ? " · \(skipped) SKIPPED" : ""))
+                    if kept > 0 { Motion.run(.page) { page = .midiFiles } }
+                }
+            }
+            return true
         }
         // Library search (Model/LibrarySearch.swift): one index for every page.
         .onAppear { LibraryIndex.shared.prepare(session: session); LibraryIndex.shared.search(query) }
@@ -473,6 +490,7 @@ struct BrowserPanel: View {
                             altRow("Samples", icon: "chart.bar.xaxis", page: .samples)
                             altRow("Sample Folders", icon: "folder", page: .sampleFolders)
                             altRow("Loops", icon: "repeat", page: .loops)
+                            altRow("MIDI Files", icon: "music.note.list", page: .midiFiles)
                             altRow("Instrument Patches", icon: "pianokeys", page: .instrumentPatches)
                             altRow("Patches", icon: "square.3.layers.3d", page: .yourInstrumentPatches)
                             altRow("Audio Patches", icon: "waveform", page: .audioPatches)
@@ -717,7 +735,7 @@ struct BrowserPanel: View {
                 sectionHeader("AUDIO UNITS ON THIS IPAD")
                 row(.auInstruments); row(.auMidiEffects); row(.auAudioEffects)
                 sectionHeader("YOUR SOUNDS")
-                row(.sampleFolders); row(.yourInstrumentPatches); row(.yourAudioPatches); row(.yourStackPatches); row(.favorites)
+                row(.sampleFolders); row(.midiFiles); row(.yourInstrumentPatches); row(.yourAudioPatches); row(.yourStackPatches); row(.favorites)
                 Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary).padding(12)
             }
             .reportsScrollMotion(.library)
@@ -767,6 +785,8 @@ struct BrowserPanel: View {
             ImportedSoundsPage(kind: p == .loops ? .loops : .samples).id(p)
         } else if p == .pluginPresets {
             PluginPresetsPage()
+        } else if p == .midiFiles {
+            MIDIFilesPage()
         } else {
             FavoritesPage { folder in
                 folderStart = folder

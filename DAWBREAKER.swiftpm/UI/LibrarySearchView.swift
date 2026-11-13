@@ -205,6 +205,7 @@ struct LibrarySearchView: View {
         case .plugin: return "Tap to add. Drag onto a track or an editor."
         case .sound: return "Tap to preview. Drag onto a track or an editor to add it."
         case .folder: return "Tap to open. Drag onto a track or an editor to add every sound in it."
+        case .midiFile: return "Drag onto the Tracks area: Import Tempo or Match Project Tempo."
         case .kit: return "Tap to load on the selected sequencer, or a new Step Sequencer. Drag onto a track header for a Sequencer Stack."
         case .pattern: return "Tap to load on the selected sequencer, or a new Step Sequencer."
         case .channelPatch: return "Tap to load onto the selected tracks."
@@ -219,6 +220,7 @@ struct LibrarySearchView: View {
         case .plugin(let source, let kind): session.libraryAddPlugin(source, kind: kind)
         case .sound(let url, let scope): preview.select(url, scope: scope)
         case .folder(let f): openFolder(f)
+        case .midiFile: session.flash("DRAG ONTO THE TRACKS AREA")
         case .kit(let id): session.libraryLoadKit(id)
         case .pattern(let name): session.libraryLoadPattern(name)
         case .channelPatch(let patch): session.loadPatchOntoSelectedTracks(patch)
@@ -245,6 +247,8 @@ struct LibrarySearchView: View {
             Button("Preview") { preview.select(url, scope: scope) }
         case .folder(let f):
             Button("Open in Sample Folders") { openFolder(f) }
+        case .midiFile(let url):
+            Button(role: .destructive) { MIDIFileLibrary.delete(url) } label: { Label("Delete", systemImage: "trash") }
         case .kit(let id):
             if let main = session.selectedSequencerMainID {
                 Button("Load on \(session.project.track(main)?.name ?? "selected sequencer")") { session.libraryLoadKit(id) }

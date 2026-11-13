@@ -73,6 +73,20 @@ struct SampleDropChoiceView: View {
     }
 
     private func row(_ title: String, detail: String?, icon: String, accent: Bool, action: @escaping () -> Void) -> some View {
+        DropChoiceRow(title: title, detail: detail, icon: icon, accent: accent, action: action)
+    }
+}
+
+/// One choice of a drop pop-up (this one and the MIDI file tempo choice, UI/MIDIFileDropChoiceView.swift):
+/// icon key (lit = the suggested choice), title, one-line detail.
+struct DropChoiceRow: View {
+    let title: String
+    let detail: String?
+    let icon: String
+    let accent: Bool
+    let action: () -> Void
+
+    var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 16, weight: .semibold))

@@ -164,11 +164,12 @@ struct TrackLaneView: View {
         // finger are right wherever the clip sits on screen.
         .coordinateSpace(name: TrackLaneView.space)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
-        .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
-            DragPayload.load(from: providers) { payload in
-                session.drop(payload, onTrack: track.id, atBeat: session.snapBeat(beat(at: location.x)))
-            }
+        // Library payloads and files from outside the app (MIDI files open Import Tempo / Match
+        // Project Tempo here, Model/Session+MIDIFileDrop.swift; sounds land as audio).
+        .onDrop(of: FileDrop.types, isTargeted: nil) { providers, location in
+            session.takeArrangementDrop(providers, onTrack: track.id, atBeat: session.snapBeat(beat(at: location.x)), point: location, place: .lane)
         }
+        .midiFileDropChoice(.lane, track: track.id)
     }
 }
 

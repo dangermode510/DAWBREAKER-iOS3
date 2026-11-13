@@ -54,6 +54,7 @@ extension Session {
         guard let trackID, let t = project.track(trackID), t.kind != .midi else { return false }
         var newTrack = Track(name: "MIDI \(project.tracks.count + 1)", kind: .midi)
         newTrack.color = .green
+        equipNewInstrumentTrack(&newTrack)
         let r = make(newTrack.name)
         newTrack.regions = [r]
         edit(label) { p in

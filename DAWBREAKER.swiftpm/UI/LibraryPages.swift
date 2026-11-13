@@ -718,3 +718,80 @@ extension Session {
         browserVisible = true
     }
 }
+
+// MARK: MIDI Files
+
+/// Library › MIDI Files: MIDI files kept for later (dropped on the Library from outside the app,
+/// or picked with IMPORT FROM FILES), in Documents/MIDI Files. Drag one onto the Tracks area:
+/// Import Tempo / Match Project Tempo (Model/Session+MIDIFileDrop.swift).
+struct MIDIFilesPage: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @State private var picking = false
+    /// File → "128 BPM · 4/4 · 3 tracks", read in the background.
+    @State private var details: [URL: String] = [:]
+    @State private var files: [URL] = []
+
+    var body: some View {
+        VStack(spacing: 0) {
+            LibraryImportBar(note: "MIDI files kept for later. Drop .mid files here from anywhere, or import them from Files; drag one onto the tracks.") { picking = true }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(files, id: \.self) { row($0) }
+                    if files.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("No MIDI files yet.").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
+                            Text("Drop a .mid file on the Library to keep it here. Drag it onto a track or the empty space below the tracks: Import Tempo or Match Project Tempo.")
+                                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                        }
+                        .padding(14)
+                    }
+                }
+                .reportsScrollMotion(.library)
+            }
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.midi], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result, !urls.isEmpty else { return }
+            MIDIFileLibrary.keep(urls) { kept, skipped in
+                session.flash("IMPORTED \(kept) MIDI FILE\(kept == 1 ? "" : "S")" + (skipped > 0 ? " · \(skipped) SKIPPED" : ""))
+            }
+        }
+        .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: MIDIFileLibrary.changed)) { _ in reload() }
+    }
+
+    private func reload() {
+        let list = MIDIFileLibrary.files()
+        files = list
+        FileLoading.queue.async {
+            var found: [URL: String] = [:]
+            for url in list {
+                guard let data = try? Data(contentsOf: url), let f = try? MIDIFile.parse(data) else { continue }
+                var parts: [String] = []
+                if let t = f.openingTempo { parts.append("\(MIDIFileImport.bpmText((t * 10).rounded() / 10)) BPM") }
+                if let m = f.openingMeter { parts.append("\(m.numerator)/\(m.denominator)") }
+                parts.append(f.parts.count == 1 ? "1 track" : "\(f.parts.count) tracks")
+                found[url] = parts.joined(separator: " · ")
+            }
+            DispatchQueue.main.async { details = found }
+        }
+    }
+
+    private func row(_ url: URL) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "music.note.list").foregroundStyle(Hardware.capBlue).frame(width: 22)
+            Text(url.deletingPathExtension().lastPathComponent).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+            Spacer()
+            Text(details[url] ?? "").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+        }
+        .libraryRow(height: 36, fill: Hardware.panel)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Drag onto the Tracks area to add it: Import Tempo or Match Project Tempo.")
+        .dawContextMenu {
+            FavoriteMenuButton(id: LibraryFavorites.midiFileID(url))
+            Button(role: .destructive) { MIDIFileLibrary.delete(url) } label: { Label("Delete", systemImage: "trash") }
+        }
+        .onDrag { DragPayload(kind: .midiFile, fileURL: url).itemProvider }
+    }
+}

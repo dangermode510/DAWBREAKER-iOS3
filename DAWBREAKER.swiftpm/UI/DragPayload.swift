@@ -19,17 +19,24 @@ import UniformTypeIdentifiers
 //   Sequencer, Audio      MIDI track's editor goes on a new audio track at that beat.
 //   Editor
 //   Editor with no track  a new track.
+//   MIDI file             (Library › MIDI Files, or a .mid from outside) on a lane, the empty
+//                         space or a header: Import Tempo / Match Project Tempo, then the clip(s)
+//                         (Model/Session+MIDIFileDrop.swift).
+//
+// Files from outside the app (Files, another app beside DAWBREAKER, a mail or message, iCloud
+// Drive) come in through `FileDrop`: copied out of the drop in the background, then handed over
+// on the main thread. The Tracks area, its headers, the Step Sequencer and the Library share it.
 //
 // Starting a drag closes any open app-drawn menu (`DragPayload.dragBegan`): a menu left open
 // (a two-finger tap or right-click just before) must never leave its tap-outside catcher over the
 // drop targets while the drag is on its way to them.
 
 struct DragPayload: Codable {
-    enum Kind: String, Codable { case plugin, sample, folder }
+    enum Kind: String, Codable { case plugin, sample, folder, midiFile }
     var kind: Kind
     var source: PluginSource? = nil
     var pluginKind: PluginKind? = nil
-    /// The sample file (`.sample`) or the folder (`.folder`).
+    /// The sample file (`.sample`), the folder (`.folder`) or the MIDI file (`.midiFile`).
     var fileURL: URL? = nil
     /// Several sounds picked in Sample Folders (SELECT) and dragged together, in list order;
     /// `fileURL` is the one under the finger. nil = just `fileURL`.
@@ -116,10 +123,15 @@ struct DragPayload: Codable {
 
 extension Session {
     /// A payload dropped on a track (`nil` track = empty space below the lanes, or an editor
-    /// with no track), at `atBeat`.
-    func drop(_ payload: DragPayload, onTrack trackID: UUID?, atBeat: Double) {
+    /// with no track), at `atBeat`. `point`: where it landed in the dropped-on view (a MIDI
+    /// file's tempo choice opens there); `place`: which part of the Tracks area that view is.
+    func drop(_ payload: DragPayload, onTrack trackID: UUID?, atBeat: Double, point: CGPoint = .zero,
+              place: MIDIFileDropChoice.Place = .lane) {
         let beat = max(0, atBeat)
         switch payload.kind {
+        case .midiFile:
+            guard let url = payload.fileURL else { return }
+            dropMIDIFile(url, onTrack: trackID, atBeat: beat, point: point, place: place)
         case .plugin:
             guard let source = payload.source, let kind = payload.pluginKind else { return }
             if let trackID, project.track(trackID) != nil {
@@ -159,6 +171,68 @@ extension Session {
             }
             if let id = target ?? project.tracks.last?.id { select(id) }
         }
+    }
+}
+
+// MARK: - Files from outside the app
+
+/// Files dropped from outside the app (Files, another app beside DAWBREAKER, a mail or message,
+/// iCloud Drive): MIDI files and sounds. Each is copied out of the drop in the background (the
+/// system's copy goes away when the drop ends) into its own temporary folder, keeping its name.
+enum FileDrop {
+    /// What a drop target that also takes outside files accepts.
+    static let types: [UTType] = DragPayload.types + fileTypes
+    /// MIDI first: a MIDI file is also an audio type to the system, and must come across as one.
+    static let fileTypes: [UTType] = [.midi, .audio, .fileURL]
+
+    /// True when the drop holds files rather than a Library payload (Library drags are only text).
+    static func holdsFiles(_ providers: [NSItemProvider]) -> Bool {
+        providers.contains { p in fileTypes.contains { p.hasItemConformingToTypeIdentifier($0.identifier) } }
+    }
+
+    /// Each dropped file is copied (off the main thread); `done` gets the copies, in drop order.
+    static func load(_ providers: [NSItemProvider], done: @escaping ([URL]) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FileDrop-\(UUID().uuidString)", isDirectory: true)
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var urls: [(Int, URL)] = []
+        for (i, p) in providers.enumerated() {
+            guard let type = fileTypes.first(where: { p.hasItemConformingToTypeIdentifier($0.identifier) }) else { continue }
+            group.enter()
+            _ = p.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
+                defer { group.leave() }
+                guard let url else { return }
+                let dir = folder.appendingPathComponent("\(i)", isDirectory: true)
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let copy = dir.appendingPathComponent(url.lastPathComponent)
+                guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { return }
+                lock.lock(); urls.append((i, copy)); lock.unlock()
+            }
+        }
+        group.notify(queue: .main) { done(urls.sorted { $0.0 < $1.0 }.map(\.1)) }
+    }
+
+    /// Whichever the drop holds: outside files (`files`) or a Library payload (`payload`).
+    static func take(_ providers: [NSItemProvider], payload: @escaping (DragPayload) -> Void, files: @escaping ([URL]) -> Void) -> Bool {
+        if holdsFiles(providers) {
+            load(providers) { urls in if !urls.isEmpty { files(urls) } }
+            return true
+        }
+        return DragPayload.load(from: providers, payload)
+    }
+}
+
+extension Session {
+    /// A drop on the arrangement (a lane, or the empty space when `trackID` is nil): a Library
+    /// payload or files from outside, at `atBeat`; `point` / `place` say where a MIDI file's tempo
+    /// choice opens.
+    func takeArrangementDrop(_ providers: [NSItemProvider], onTrack trackID: UUID?, atBeat: Double, point: CGPoint,
+                             place: MIDIFileDropChoice.Place) -> Bool {
+        FileDrop.take(providers, payload: { payload in
+            self.drop(payload, onTrack: trackID, atBeat: atBeat, point: point, place: place)
+        }, files: { urls in
+            self.dropFiles(urls, onTrack: trackID, atBeat: atBeat, point: point, place: place)
+        })
     }
 }
 

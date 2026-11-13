@@ -140,6 +140,7 @@ extension Session {
         let sourceName = project.track(trackID)?.name ?? region.name
         var newTrack = Track(name: "\(sourceName) \(suffix)", kind: .midi)
         newTrack.color = .green
+        equipNewInstrumentTrack(&newTrack)
         newTrack.regions = [midiRegion]
         edit(kind == .drums ? "Extract Drums" : "Extract Notes") { p in
             let at = (p.tracks.firstIndex { $0.id == trackID } ?? (p.tracks.count - 1)) + 1

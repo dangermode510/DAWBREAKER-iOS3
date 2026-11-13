@@ -464,11 +464,13 @@ struct TracksAreaView: View {
             // (it lights while a drag is over it): sounds open "Create new track with…" (Quick
             // Sampler / Sequencer Stack / Add to SEQ n / Replace Sound / Cancel) at the drop point;
             // an instrument replaces a MIDI track's instrument, else makes a new track.
-            .onDrop(of: DragPayload.types, delegate: HeaderCellDrop(target: $headerDropTarget,
-                                                                    track: { headerTrack(atY: $0.y + CGFloat(session.scrollY)) }) { providers, location, id in
-                DragPayload.load(from: providers) { payload in
+            .onDrop(of: FileDrop.types, delegate: HeaderCellDrop(target: $headerDropTarget,
+                                                                 track: { headerTrack(atY: $0.y + CGFloat(session.scrollY)) }) { providers, location, id in
+                FileDrop.take(providers, payload: { payload in
                     session.headerDrop(payload, onTrack: id, at: location)
-                }
+                }, files: { urls in
+                    session.headerDropFiles(urls, onTrack: id, at: location)
+                })
             })
             .popover(item: Binding(get: { session.sampleDropChoice }, set: { session.sampleDropChoice = $0 }),
                      attachmentAnchor: .rect(.rect(CGRect(origin: session.sampleDropChoice?.point ?? .zero, size: CGSize(width: 1, height: 1)))),
@@ -476,6 +478,8 @@ struct TracksAreaView: View {
                 SampleDropChoiceView(choice: choice, session: session)
                     .paletteScene()
             }
+            // A MIDI file dropped on a header: Import Tempo / Match Project Tempo there.
+            .background(Color.clear.midiFileDropChoice(.headers))
         }
         .background(Hardware.panel)
     }
@@ -702,11 +706,11 @@ struct TracksAreaView: View {
                                 if case .active(let p) = phase { session.arrangeMenuBeat = max(0, map.beat(at: p.x)) }
                             }
                             .dawContextMenu { ArrangementMenu(trackID: nil) }
-                            .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
-                                DragPayload.load(from: providers) { payload in
-                                    session.drop(payload, onTrack: nil, atBeat: session.snapBeat(max(0, map.beat(at: location.x))))
-                                }
+                            .onDrop(of: FileDrop.types, isTargeted: nil) { providers, location in
+                                session.takeArrangementDrop(providers, onTrack: nil, atBeat: session.snapBeat(max(0, map.beat(at: location.x))),
+                                                            point: location, place: .space)
                             }
+                            .midiFileDropChoice(.space)
                     }
                     // Content space for the drag-select (x from the lanes' left, y from the first
                     // lane's top, unaffected by scrolling) and the box itself, drawn above the
@@ -934,7 +938,7 @@ private struct HeaderCellDrop: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         let id = track(info.location)
         target = nil
-        return perform(info.itemProviders(for: DragPayload.types), info.location, id)
+        return perform(info.itemProviders(for: FileDrop.types), info.location, id)
     }
 }
 

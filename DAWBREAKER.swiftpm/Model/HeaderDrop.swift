@@ -23,6 +23,8 @@ import Foundation
 //                               audio track, a stack main, below the tracks): a new track with it.
 //   Track headers ← effect      onto the track under the finger, like a lane drop.
 //   Track headers ← folder      a new audio track with the folder's sounds end to end.
+//   Track headers ← MIDI file   Import Tempo / Match Project Tempo at the header, the clip(s) at
+//                               the playhead on that track or new ones (Model/Session+MIDIFileDrop.swift).
 //   Arrangement   ← sound(s)    loaded as audio, never a menu or the sequencer: the clip at the
 //                               drop beat on the audio track under the finger, or (empty space,
 //                               a MIDI lane) on a new audio track (DragPayload.swift, `Session.drop`).
@@ -70,6 +72,9 @@ extension Session {
             sampleDropChoice = SampleDropChoice(payload: payload, trackID: trackID, point: point)
         case .folder:
             drop(payload, onTrack: nil, atBeat: 0)
+        case .midiFile:
+            // A MIDI file: the tempo choice opens at the header, the clip lands at the playhead.
+            drop(payload, onTrack: trackID, atBeat: snapBeat(playheadBeats), point: point, place: .headers)
         }
     }
 

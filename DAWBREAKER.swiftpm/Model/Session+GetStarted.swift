@@ -157,7 +157,7 @@ extension Session {
             flash("NEW AUDIO TRACK")
         case .newInstrumentTrack:
             addSoftwareInstrumentTrack()
-            flash("NEW SOFTWARE INSTRUMENT TRACK · PICK AN INSTRUMENT ON ITS CARD")
+            flash("NEW SOFTWARE INSTRUMENT TRACK · MS26 · SWAP IT ON ITS CARD")
         case .newStepSequencer:
             if createDrumSequencer() != nil { flash("NEW STEP SEQUENCER") }
         case .newAux:

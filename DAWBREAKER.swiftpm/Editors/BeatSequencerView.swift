@@ -83,38 +83,9 @@ struct BeatPaint {
     }
 }
 
-/// Sounds dropped from outside the app (the Files app): copied out of the drop in the background,
-/// handed over on the main thread. Library drops travel as `DragPayload` text instead.
-enum BeatFileDrop {
-    static let types: [UTType] = DragPayload.types + [.audio, .fileURL]
-
-    /// True when the drop holds files rather than a Library payload.
-    static func holdsFiles(_ providers: [NSItemProvider]) -> Bool {
-        !providers.contains { $0.canLoadObject(ofClass: NSString.self) } &&
-            providers.contains { $0.hasItemConformingToTypeIdentifier(UTType.audio.identifier) || $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
-    }
-
-    /// Each dropped sound is copied (off the main thread) into a temporary folder; `done` gets the copies.
-    static func load(_ providers: [NSItemProvider], done: @escaping ([URL]) -> Void) {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SequencerDrop-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let group = DispatchGroup()
-        let lock = NSLock()
-        var urls: [(Int, URL)] = []
-        for (i, p) in providers.enumerated() {
-            let type = p.hasItemConformingToTypeIdentifier(UTType.audio.identifier) ? UTType.audio.identifier : UTType.fileURL.identifier
-            group.enter()
-            _ = p.loadFileRepresentation(forTypeIdentifier: type) { url, _ in
-                defer { group.leave() }
-                guard let url else { return }
-                let copy = folder.appendingPathComponent("\(i)-" + url.lastPathComponent)
-                guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { return }
-                lock.lock(); urls.append((i, copy)); lock.unlock()
-            }
-        }
-        group.notify(queue: .main) { done(urls.sorted { $0.0 < $1.0 }.map(\.1)) }
-    }
-}
+/// Sounds dropped from outside the app (the Files app) on the sequencer: the shared outside-file
+/// drop (UI/DragPayload.swift). Library drops travel as `DragPayload` text instead.
+typealias BeatFileDrop = FileDrop
 
 struct BeatSequencerView: View {
     let mainID: UUID

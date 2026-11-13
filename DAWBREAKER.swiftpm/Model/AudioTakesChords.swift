@@ -270,6 +270,7 @@ extension Session {
         }
         var t = Track(name: "\(r.name) CHORDS", kind: .midi)
         t.color = .green
+        equipNewInstrumentTrack(&t)
         var m = Region(kind: .midi, name: "Chords", startBeats: r.startBeats, lengthBeats: r.lengthBeats)
         m.notes = Session.chordNotes(r)
         t.regions = [m]

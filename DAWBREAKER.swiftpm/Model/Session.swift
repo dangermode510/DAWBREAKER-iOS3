@@ -145,6 +145,8 @@ final class Session: ObservableObject {
     @Published var playSurfaceOpen = false
     /// A sound dropped on the track headers: Sample to Keyboard / Cancel (Model/HeaderDrop.swift).
     @Published var sampleDropChoice: SampleDropChoice? = nil
+    /// A MIDI file dropped on the Tracks area: Import Tempo / Match Project Tempo (Model/Session+MIDIFileDrop.swift).
+    @Published var midiFileDropChoice: MIDIFileDropChoice? = nil
     /// Snap (FL-style list, Model/Snap.swift): arrangement, and the piano roll's own (Main = follow
     /// the arrangement).
     @Published var arrangeSnap: SnapValue = .line

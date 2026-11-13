@@ -12,6 +12,7 @@ import SwiftUI
 //   Patches                            saved instrument / audio patches and track stack patches
 //   Presets                            MS26, Red Clip and Console E presets (factory + saved),
 //                                      Efx Rack chains (factory + saved)
+//   MIDI Files                         the MIDI files kept in Library › MIDI Files
 //
 // What each kind does when it is used from the results (UI/LibrarySearchView.swift) is the
 // same as on its own page: plug-ins tap to add / drag onto a track, sounds tap to preview /
@@ -24,7 +25,7 @@ import SwiftUI
 
 struct LibraryItem: Identifiable {
     enum Group: Int, CaseIterable, Identifiable {
-        case instruments, audioEffects, midiEffects, kits, patterns, sounds, folders, patches, presets
+        case instruments, audioEffects, midiEffects, kits, patterns, sounds, folders, patches, presets, midiFiles
         var id: Int { rawValue }
         var title: String {
             switch self {
@@ -37,6 +38,7 @@ struct LibraryItem: Identifiable {
             case .folders: return "Folders"
             case .patches: return "Patches"
             case .presets: return "Presets"
+            case .midiFiles: return "MIDI Files"
             }
         }
     }
@@ -60,6 +62,8 @@ struct LibraryItem: Identifiable {
         case auv3Preset(AUv3PresetRef)
         /// A factory preset of a stock plug-in (PRISM EQ, DOWNSHIFT, Quick Sampler, the kit plug-ins).
         case stockPreset(StockFactoryPreset)
+        /// A MIDI file kept in Library › MIDI Files (drags onto the Tracks area).
+        case midiFile(URL)
     }
 
     /// A patch (a factory audio patch or one you saved): its Set as Default for New reference
@@ -100,6 +104,8 @@ struct LibraryItem: Identifiable {
             return DragPayload(kind: .sample, fileURL: url, scopeBookmark: scope)
         case .folder(let f):
             return DragPayload(kind: .folder, fileURL: f.url, scopeBookmark: f.scope)
+        case .midiFile(let url):
+            return DragPayload(kind: .midiFile, fileURL: url)
         case .kit(let id):
             // The kit's sounds, in pad order: on a header they make a Sequencer Stack (or join
             // SEQ n); on the tracks they load as audio end to end.
@@ -163,8 +169,10 @@ final class LibraryIndex: ObservableObject {
         NotificationCenter.default.addObserver(forName: SampleFolders.changed, object: nil, queue: .main) { [weak self] _ in
             self?.scanFolders()
         }
-        NotificationCenter.default.addObserver(forName: ImportedSounds.changed, object: nil, queue: .main) { [weak self] _ in
-            self?.scanImported()
+        for name in [ImportedSounds.changed, MIDIFileLibrary.changed] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.scanImported()
+            }
         }
     }
 
@@ -214,7 +222,7 @@ final class LibraryIndex: ObservableObject {
         }
     }
 
-    /// The loops and samples imported from Files (any thread).
+    /// The loops and samples imported from Files, and the kept MIDI files (any thread).
     static func importedItems() -> [LibraryItem] {
         var items: [LibraryItem] = []
         for kind in ImportedSounds.allCases {
@@ -235,6 +243,11 @@ final class LibraryIndex: ObservableObject {
                                          keywords: [kind.rawValue.lowercased(), "imported", inside, url.lastPathComponent],
                                          action: .sound(url, scope: nil)))
             }
+        }
+        for url in MIDIFileLibrary.files() {
+            items.append(LibraryItem(id: LibraryFavorites.midiFileID(url), group: .midiFiles, title: url.deletingPathExtension().lastPathComponent,
+                                     subtitle: "MIDI File · " + url.pathExtension.uppercased(), icon: "music.note.list",
+                                     keywords: ["midi", "imported", url.lastPathComponent], action: .midiFile(url)))
         }
         return items
     }

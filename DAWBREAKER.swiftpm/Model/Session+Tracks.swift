@@ -21,23 +21,36 @@ extension Session {
         return t.id
     }
 
+    /// The instrument every new software instrument track starts with when no default patch is
+    /// set: MS26, the built-in synth.
+    static let defaultInstrument = PluginSource.internalModule(typeID: MS26Stock.descriptor.typeID)
+
+    /// Gives a new software instrument track its sound: `patch`, else the default instrument
+    /// patch (Set as Default for New), else MS26. Every new instrument track goes through here
+    /// (+ menus, mixer keys, Create MIDI Region, Extract Notes / Drums, chord tracks, MIDI file
+    /// drops); tracks made for a chosen instrument (Library, Quick Sampler, sequencer lanes) don't.
+    func equipNewInstrumentTrack(_ t: inout Track, patch: ChannelStripSetting? = nil) {
+        if let p = patch ?? defaultPatch(for: .midi) { p.apply(to: &t) } else { t.instrument = InstrumentSlot(source: Session.defaultInstrument) }
+    }
+
     /// A new audio or MIDI track at the bottom, selected and focused on its own and brought into
     /// view (Tracks area and mixer) (Model/TrackFocus.swift). It starts with `patch`,
     /// else the patch set as the default for new tracks of its kind (Library › a patch's menu ›
-    /// Set as Default for New, Model/Session+PatchDefaults.swift), else empty.
+    /// Set as Default for New, Model/Session+PatchDefaults.swift), else empty (audio) or MS26
+    /// (MIDI, `equipNewInstrumentTrack`).
     @discardableResult
     func addTrack(kind: TrackKind, patch: ChannelStripSetting? = nil, name: String? = nil) -> UUID {
         let n = project.tracks.count + 1
         var t = Track(name: name ?? (kind == .midi ? "MIDI \(n)" : "AUDIO \(n)"), kind: kind)
         t.color = kind == .midi ? .green : .blue          // audio blue, MIDI green by default
-        if let p = patch ?? defaultPatch(for: kind) { p.apply(to: &t) }
+        if kind == .midi { equipNewInstrumentTrack(&t, patch: patch) } else if let p = patch ?? defaultPatch(for: kind) { p.apply(to: &t) }
         edit("Add track") { $0.tracks.append(t) }
         focusTrack(t.id)
         return t.id
     }
 
-    /// New Software Instrument: a MIDI track, selected, with Quick Track open on its
-    /// Instrument slot so the instrument can be picked right away.
+    /// New Software Instrument: a MIDI track (MS26 unless a default patch is set), selected, with
+    /// Quick Track open on its Instrument slot so another instrument can be picked right away.
     func addSoftwareInstrumentTrack() {
         addTrack(kind: .midi)
         pluginTab = 0
