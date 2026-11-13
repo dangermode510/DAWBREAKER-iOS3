@@ -27,8 +27,14 @@ enum ScrollAxisLock {
     /// The axis of a scroll that has travelled `travel`, moving at `velocity`. A trackpad scroll
     /// starts with steps far smaller than `decideAfter`: its first step's speed decides at once,
     /// so the content never waits (held still) for the axis.
-    static func axis(for travel: CGPoint, velocity: CGPoint = .zero) -> Axis? {
-        if hypot(travel.x, travel.y) >= decideAfter { return abs(travel.y) >= abs(travel.x) ? .vertical : .horizontal }
+    ///
+    /// `pointer`: a trackpad / mouse / wheel scroll (no finger on the glass). It never waits:
+    /// any travel decides. A mouse wheel notch is a scroll that begins and ends at once; held
+    /// "undecided" at its start, every short notch was put back where it began.
+    static func axis(for travel: CGPoint, velocity: CGPoint = .zero, pointer: Bool = false) -> Axis? {
+        if hypot(travel.x, travel.y) >= decideAfter || (pointer && travel != .zero) {
+            return abs(travel.y) >= abs(travel.x) ? .vertical : .horizontal
+        }
         guard hypot(velocity.x, velocity.y) >= decideSpeed else { return nil }
         return abs(velocity.y) >= abs(velocity.x) ? .vertical : .horizontal
     }
@@ -55,12 +61,13 @@ enum ScrollAxisLock {
     }
 
     /// The offset the scroll view may have: the locked axis moves, the other stays at `start`;
-    /// undecided, both stay at `start`.
-    static func locked(_ offset: CGPoint, start: CGPoint, axis: Axis?) -> CGPoint {
+    /// undecided, both stay at `start`, except a pointer scroll (`pointer`), which is never held
+    /// back before it has an axis.
+    static func locked(_ offset: CGPoint, start: CGPoint, axis: Axis?, pointer: Bool = false) -> CGPoint {
         switch axis {
         case .vertical: return CGPoint(x: start.x, y: offset.y)
         case .horizontal: return CGPoint(x: offset.x, y: start.y)
-        case nil: return start
+        case nil: return pointer ? offset : start
         }
     }
 }
@@ -148,10 +155,14 @@ private struct AxisLockProbe: UIViewRepresentable {
         private var inverted = false
         private var invertedWant: CGPoint? = nil
 
+        /// This scroll comes from a trackpad, a mouse or a wheel (no finger on the glass).
+        private var pointer = false
+
         @objc private func panned(_ g: UIPanGestureRecognizer) {
             guard let s = scroll else { return }
             if g.state == .began {
-                inverted = g.numberOfTouches == 0 && g.modifierFlags.contains(.command)
+                pointer = g.numberOfTouches == 0
+                inverted = pointer && g.modifierFlags.contains(.command)
                 invertedWant = nil
             }
             if inverted {
@@ -159,7 +170,7 @@ private struct AxisLockProbe: UIViewRepresentable {
                 case .began, .changed:
                     if g.state == .began { tracking = true; axis = nil; start = s.contentOffset }
                     let t = g.translation(in: s)
-                    if axis == nil { axis = ScrollAxisLock.axis(for: t, velocity: g.velocity(in: s)) }
+                    if axis == nil { axis = ScrollAxisLock.axis(for: t, velocity: g.velocity(in: s), pointer: true) }
                     invertedWant = ScrollAxisLock.inverted(start: start, travel: t, axis: axis, in: s)
                     hold(s)
                     report(s)
@@ -188,7 +199,7 @@ private struct AxisLockProbe: UIViewRepresentable {
         }
 
         private func decide(_ g: UIPanGestureRecognizer, _ s: UIScrollView) {
-            guard axis == nil, let a = ScrollAxisLock.axis(for: g.translation(in: s), velocity: g.velocity(in: s)) else { return }
+            guard axis == nil, let a = ScrollAxisLock.axis(for: g.translation(in: s), velocity: g.velocity(in: s), pointer: pointer) else { return }
             axis = a
             hold(s)
         }
@@ -204,7 +215,7 @@ private struct AxisLockProbe: UIViewRepresentable {
 
         /// Puts the other axis back where the drag found it (the KVO it causes is skipped).
         private func hold(_ s: UIScrollView) {
-            let want = invertedWant ?? ScrollAxisLock.locked(s.contentOffset, start: start, axis: axis)
+            let want = invertedWant ?? ScrollAxisLock.locked(s.contentOffset, start: start, axis: axis, pointer: pointer)
             guard want != s.contentOffset else { return }
             clamping = true
             s.contentOffset = want

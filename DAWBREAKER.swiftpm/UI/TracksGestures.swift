@@ -88,10 +88,10 @@ struct TracksGestures: UIViewRepresentable {
             pinch.delegate = co
             // Trackpad / mouse (UI/Trackpad.swift): two-finger scroll moves the view on one axis,
             // ⌘ swaps the axes, ⌥ zooms (Shift: time and track height). Pinch arrives as `pinch`.
-            let scroll = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.scrolled(_:)))
-            scroll.allowedScrollTypesMask = .all
-            scroll.allowedTouchTypes = []
-            scroll.delegate = co
+            // A mouse wheel has its own recognizer (Trackpad.scrollRecognizers): its notches each
+            // move the view, and over shrunk headers each notch is one track.
+            let scrolls = Trackpad.scrollRecognizers(target: co, action: #selector(Coordinator.scrolled(_:)))
+            for g in scrolls { g.delegate = co }
             let hold = UILongPressGestureRecognizer(target: co, action: #selector(Coordinator.held(_:)))
             hold.numberOfTouchesRequired = 2
             hold.minimumPressDuration = 0.45
@@ -101,9 +101,9 @@ struct TracksGestures: UIViewRepresentable {
             host.addGestureRecognizer(fingers)
             host.addGestureRecognizer(pan)
             host.addGestureRecognizer(pinch)
-            host.addGestureRecognizer(scroll)
+            for g in scrolls { host.addGestureRecognizer(g) }
             host.addGestureRecognizer(hold)
-            recognizers = [fingers, pan, pinch, scroll, hold]
+            recognizers = [fingers, pan, pinch, hold] + scrolls
             attachedTo = host
         }
     }
@@ -147,8 +147,9 @@ struct TracksGestures: UIViewRepresentable {
         private var stepping = false
 
         /// Fingers down or a trackpad scroll begun: a glide stops and the touch takes its kind.
-        private func began() {
-            momentum.touched(); focusScroll.reset()
+        /// A mouse wheel notch (`wheel`) steps the focus on any travel.
+        private func began(wheel: Bool = false) {
+            momentum.touched(); focusScroll.reset(wheel: wheel)
             stepping = parent.stepsFocus && parent.focusStep != nil
         }
 
@@ -206,38 +207,57 @@ struct TracksGestures: UIViewRepresentable {
 
         private var lastScroll: CGPoint = .zero
         private var scrollLock = TrackpadScrollLock()
+        /// Trackpad, mouse and mouse-wheel scrolls. Every state that carries travel moves the view
+        /// (began, changed, ended): a wheel notch often arrives as began + ended alone.
         @objc func scrolled(_ g: UIPanGestureRecognizer) {
             guard let area else { return }
             let p = g.translation(in: area)
+            let wheel = Trackpad.isWheel(g)
             switch g.state {
             case .began:
-                lastScroll = .zero; scrollLock.begin(); began()
+                lastScroll = .zero; scrollLock.begin(wheel: wheel); began(wheel: wheel)
                 // iPadOS also feeds a trackpad / mouse two-finger scroll to SwiftUI drags: the clip
                 // under the pointer took it as a move and slid along with the scroll. While the
                 // scroll runs, clip drags, drag-select and automation drags stand aside (and a clip
                 // drag it already started is taken back), exactly as for two fingers on the glass.
                 parent.touchScroll?(true)
+                scrollStep(g, p, ending: false)
             case .changed:
                 parent.touchScroll?(true)
-                let mods = g.modifierFlags
-                if mods.contains(.alternate) { parent.optionScroll?() }
-                if Trackpad.scrollZooms(mods) {
-                    let dy = p.y - lastScroll.y
-                    lastScroll = p
-                    let f = CGFloat(Trackpad.scrollZoomFactor(dy: dy))
-                    let axes = Trackpad.pinchAxes(shift: mods.contains(.shift))
-                    let x = g.location(in: area).x
-                    if axes.horizontal { parent.pinch(f, true, x); parent.pinchEnded?() }
-                    if axes.vertical { parent.pinch(f, false, x) }
-                } else {
-                    lastScroll = p
-                    let d = scrollLock.step(translation: p, velocity: g.velocity(in: area), command: mods.contains(.command))
-                    if d != .zero { scroll(d) }
-                }
+                scrollStep(g, p, ending: false)
+            case .ended:
+                scrollStep(g, p, ending: true)
+                parent.touchScroll?(false)
+                // A swipe on the trackpad glides on like the fingers on the glass; a wheel stops
+                // where its notches put it.
+                release(glide: !wheel)
             default:
                 parent.touchScroll?(false)
-                // A swipe on the trackpad glides on like the fingers on the glass.
-                release(glide: g.state == .ended)
+                release(glide: false)
+            }
+        }
+
+        /// One scroll event's travel: ⌥ zooms (Shift: time and height), else the view moves on
+        /// the locked axis.
+        private func scrollStep(_ g: UIPanGestureRecognizer, _ p: CGPoint, ending: Bool) {
+            guard let area else { return }
+            let mods = g.modifierFlags
+            if mods.contains(.alternate) { parent.optionScroll?() }
+            if Trackpad.scrollZooms(mods) {
+                let dy = p.y - lastScroll.y
+                lastScroll = p
+                guard dy != 0 else { return }
+                let f = CGFloat(Trackpad.scrollZoomFactor(dy: dy))
+                let axes = Trackpad.pinchAxes(shift: mods.contains(.shift))
+                let x = g.location(in: area).x
+                if axes.horizontal { parent.pinch(f, true, x); parent.pinchEnded?() }
+                if axes.vertical { parent.pinch(f, false, x) }
+            } else {
+                lastScroll = p
+                let command = mods.contains(.command)
+                let d = ending ? scrollLock.end(translation: p, command: command)
+                               : scrollLock.step(translation: p, velocity: g.velocity(in: area), command: command)
+                if d != .zero { scroll(d) }
             }
         }
 

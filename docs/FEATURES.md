@@ -179,6 +179,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Two-finger scroll from anywhere in the Tracks area and piano roll. TestFlight, 74113ee
 - Trackpad pinch zoom around the pointer; Snap follows zoom; pinch keeps working after finger pinches. TestFlight, e9643ae, 37709b5, 16dcb34
 - Two fingers over the track headers: full-height headers scroll; when windows shrink them, one swipe moves exactly one track. TestFlight, cc22524, 6854902
+- Mouse wheel scrolls every area to the end: every notch moves (Tracks area, headers, piano roll, audio editor through time, Step Sequencer, Quick Sampler, PITCHLINE notes, mixer); one notch = one track over shrunk headers; ⌘ + wheel scrolls sideways. Next build, see the Mouse wheel STATUS entry
 - Context menus only on two-finger tap, right-click or Control-click, never on a finger touch. TestFlight, 27f50d0, 5b3c7a2
 - App-drawn menus; checkbox menus that stay open with a Done key. TestFlight, c5669b8, 40ac7c5
 - Every knob is a virtual knob: click or touch and slide up / down, Shift for fine, heavy feel with break-away. TestFlight, 5e9109b, ee492c9, c80ec93

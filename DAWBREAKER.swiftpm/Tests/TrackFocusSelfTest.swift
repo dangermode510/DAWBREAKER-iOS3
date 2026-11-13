@@ -96,6 +96,13 @@ enum TrackFocusSelfTest {
         hs.reset()
         check(hs.moved(-HeaderFocusScroll.step + 1) == 0 && hs.moved(HeaderFocusScroll.step - 1) == 0 && hs.moved(1) == 0,
               "R TRACK FOCUS: going back and forth inside a step moves nothing")
+        // A mouse wheel over the shrunk headers: each notch (a scroll of its own, often far
+        // shorter than a swipe) moves the focus one track; the wheel never stalls.
+        var notches = 0
+        for _ in 0..<12 { hs.reset(wheel: true); notches += hs.moved(-2) }
+        check(notches == 12, "R TRACK FOCUS: every mouse wheel notch over the shrunk headers moves the focus one track (\(notches) of 12)")
+        hs.reset(wheel: true)
+        check(hs.moved(-40) == 1 && hs.moved(-40) == 0, "R TRACK FOCUS: a wheel notch still moves only one track")
     }
 }
 

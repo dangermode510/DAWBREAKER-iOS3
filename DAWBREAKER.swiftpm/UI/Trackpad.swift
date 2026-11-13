@@ -44,6 +44,22 @@ enum Trackpad {
     /// The zoom factor of a ⌥-scroll step (up / away zooms in).
     static func scrollZoomFactor(dy: CGFloat) -> Double { exp(Double(-dy) / 200) }
 
+    /// The scroll recognizers for a custom-scrolled area (Tracks area, editors): one for the
+    /// trackpad and smooth-scrolling mice (continuous), one for a mouse wheel's notches
+    /// (discrete; `isWheel`), both calling `action`. Neither takes a finger on the screen.
+    static func scrollRecognizers(target: Any, action: Selector) -> [UIPanGestureRecognizer] {
+        let kinds: [UIScrollTypeMask] = [.continuous, .discrete]
+        return kinds.map { (kind: UIScrollTypeMask) -> UIPanGestureRecognizer in
+            let g = UIPanGestureRecognizer(target: target, action: action)
+            g.allowedScrollTypesMask = kind
+            g.allowedTouchTypes = []
+            return g
+        }
+    }
+
+    /// The scroll comes from a mouse wheel's notches (`scrollRecognizers`' second recognizer).
+    static func isWheel(_ g: UIPanGestureRecognizer) -> Bool { g.allowedScrollTypesMask == .discrete }
+
     /// Touches from the trackpad / mouse pointer only. A finger on the screen must never count:
     /// iPadOS lets a plain finger tap through a `.secondary` button-mask check, so a right-click
     /// recogniser without this opened a menu on every touch.
@@ -77,18 +93,33 @@ final class PointerSpot {
 /// axes. Feed it the scroll's running translation and speed; it gives back each step's movement.
 /// A trackpad's first steps are tiny, so the first step's speed decides the axis at once (the
 /// same rule as the mixer's ScrollAxisLock): the content moves with the very first event.
+///
+/// A mouse wheel (`begin(wheel: true)`) is a scroll of its own kind: iPadOS hands each notch over
+/// as a scroll that begins and ends at once, often with no step in between, so the content must
+/// move by whatever the scroll travelled in EVERY state (began, changed and ended: `end`), and
+/// a wheel decides its axis from its first step however short. Before this the custom-scrolled
+/// areas (Tracks area, editors) moved only on a changed step: slow notches moved nothing and a
+/// spin stopped short of the end.
 struct TrackpadScrollLock {
     /// Travel (pt) that decides the axis when the speed has not.
     static let decideAfter: CGFloat = 4
     private var last: CGPoint = .zero
     private var axis: TwoFingerIntent.Axis? = nil
+    private var wheel = false
 
-    mutating func begin() { last = .zero; axis = nil }
+    mutating func begin(wheel: Bool = false) { last = .zero; axis = nil; self.wheel = wheel }
+
+    /// The scroll is over (ended, not cancelled): what it travelled since the last step still
+    /// moves the content. A wheel notch that never decided an axis goes the way it travelled.
+    mutating func end(translation t: CGPoint, command: Bool) -> CGPoint {
+        if axis == nil, wheel, t != .zero { axis = TwoFingerIntent.axis(for: t) }
+        return step(translation: t, command: command)
+    }
 
     /// The content movement for this step (already filtered to one axis and swapped with ⌘).
     mutating func step(translation t: CGPoint, velocity v: CGPoint = .zero, command: Bool) -> CGPoint {
         if axis == nil {
-            if hypot(t.x, t.y) >= Self.decideAfter {
+            if hypot(t.x, t.y) >= Self.decideAfter || (wheel && t != .zero) {
                 axis = TwoFingerIntent.axis(for: t)
             } else if t != .zero, hypot(v.x, v.y) >= ScrollAxisLock.decideSpeed {
                 axis = TwoFingerIntent.axis(for: v)

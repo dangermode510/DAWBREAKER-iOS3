@@ -398,7 +398,7 @@ struct AudioEditorView: View {
                 model.scrollBeats = max(0, model.scrollBeats - Double(dx) / model.pointsPerBeat)
             }, onTouchHold: { p in session.showTouchToolBubble(.audioEditor, at: p) },
                onTwoFingers: { on in model.twoFingers = on }, pinchOwner: pinchOwner,
-               onOptionScroll: { session.optionScrolled() }))
+               onOptionScroll: { session.optionScrolled() }, wheelScrollsSideways: true))
             // Trackpad / touchpad pinch (no fingers on the screen): spread to zoom in, pinch to
             // zoom out, around the pointer; ⇧ zooms time and the waveform together. The Tracks area's path.
             .simultaneousGesture(

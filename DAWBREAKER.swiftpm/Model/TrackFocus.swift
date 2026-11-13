@@ -168,19 +168,23 @@ enum TrackSelectToggle {
 struct HeaderFocusScroll: Equatable {
     /// Points of travel before the touch takes its step: a short flick is enough.
     static let step = 30.0
+    /// A mouse wheel: every notch is a scroll of its own, so any travel takes the step (one
+    /// notch, one track; a notch can be shorter than `step`, and then the wheel did nothing).
+    static let wheelStep = 0.5
     private var travel = 0.0
+    private var need = HeaderFocusScroll.step
     /// This touch has taken its step.
     private var stepped = false
 
-    /// Fingers down or lifted: a new touch starts from nothing.
-    mutating func reset() { travel = 0; stepped = false }
+    /// Fingers down or lifted, or a wheel notch (`wheel`): a new touch starts from nothing.
+    mutating func reset(wheel: Bool = false) { travel = 0; stepped = false; need = wheel ? Self.wheelStep : Self.step }
 
     /// The fingers moved `dy` points (down +). The track to move: +1 down the list, −1 up it,
     /// 0 for none (under a step, or the touch already moved one).
     mutating func moved(_ dy: Double) -> Int {
         guard !stepped else { return 0 }
         travel -= dy
-        guard abs(travel) >= Self.step else { return 0 }
+        guard abs(travel) >= need else { return 0 }
         stepped = true
         return travel > 0 ? 1 : -1
     }

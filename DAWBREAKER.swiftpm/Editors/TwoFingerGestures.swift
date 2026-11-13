@@ -77,6 +77,9 @@ struct RollGestures: UIViewRepresentable {
     /// The shield of the floating window these lanes are drawn in (the Step Sequencer window):
     /// it doesn't block them; any other window over them still does.
     var shieldID: UUID? = nil
+    /// An area that only scrolls sideways (the audio editor): a mouse wheel, which only turns up
+    /// and down, scrolls it through time instead of doing nothing.
+    var wheelScrollsSideways = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -140,18 +143,18 @@ struct RollGestures: UIViewRepresentable {
             pinch.delaysTouchesEnded = false
             pinch.delegate = co
             // Trackpad / mouse: scroll moves the roll (⌘ swaps the axes); ⌥-scroll zooms time, ⇧ with it time and keys.
-            let scroll = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.scroll(_:)))
-            scroll.allowedScrollTypesMask = .all
-            scroll.allowedTouchTypes = []
-            scroll.delegate = co
+            // A mouse wheel has its own recognizer (Trackpad.scrollRecognizers): every notch moves.
+            let scrolls = Trackpad.scrollRecognizers(target: co, action: #selector(Coordinator.scroll(_:)))
+            for g in scrolls { g.delegate = co }
             let hold = UILongPressGestureRecognizer(target: co, action: #selector(Coordinator.held(_:)))
             hold.numberOfTouchesRequired = 2
             hold.minimumPressDuration = 0.45
             hold.allowableMovement = 12
             hold.delegate = co
             host.addGestureRecognizer(fingers); host.addGestureRecognizer(pan); host.addGestureRecognizer(pinch)
-            host.addGestureRecognizer(scroll); host.addGestureRecognizer(hold)
-            recognizers = [fingers, pan, pinch, scroll, hold]
+            for g in scrolls { host.addGestureRecognizer(g) }
+            host.addGestureRecognizer(hold)
+            recognizers = [fingers, pan, pinch, hold] + scrolls
             attachedTo = host
         }
     }
@@ -248,23 +251,40 @@ struct RollGestures: UIViewRepresentable {
 
         private var lastScroll: CGPoint = .zero
         private var scrollLock = TrackpadScrollLock()
+        /// This scroll is a wheel turned over an area that only scrolls sideways.
+        private var wheelSideways = false
         /// Trackpad / mouse scroll (UI/Trackpad.swift): up / down or sideways, never diagonal;
         /// ⌘ swaps the axes (Command-swipe); ⌥ zooms time (Shift: time and rows / height).
+        /// Every state that carries travel moves the roll (began, changed, ended): a mouse
+        /// wheel notch often arrives as began + ended alone.
         @objc func scroll(_ g: UIPanGestureRecognizer) {
             guard let v = g.view else { return }
             let t = g.translation(in: v)
+            let wheel = Trackpad.isWheel(g)
             // A trackpad / mouse scroll reaches SwiftUI's drags too (iPadOS): while it runs, note
             // and region drags stand aside and take back anything they started, as for two fingers.
-            if g.state == .began { lastScroll = .zero; scrollLock.begin(); momentum.touched(); parent.onTwoFingers?(true) }
+            if g.state == .began {
+                lastScroll = .zero; scrollLock.begin(wheel: wheel); momentum.touched(); parent.onTwoFingers?(true)
+                wheelSideways = wheel && parent.wheelScrollsSideways
+            }
+            switch g.state {
+            case .began, .changed: scrollStep(g, t, in: v, ending: false)
+            case .ended: scrollStep(g, t, in: v, ending: true)
+            default: break
+            }
             if g.state == .ended || g.state == .cancelled || g.state == .failed { parent.onTwoFingers?(false) }
-            // A swipe on the trackpad glides on like the fingers on the glass.
-            if g.state == .ended { momentum.released { [weak self] d in self?.parent.onPan(d.x, d.y) } }
-            guard g.state == .changed else { return }
+            // A swipe on the trackpad glides on like the fingers on the glass; a wheel stops
+            // where its notches put it.
+            if g.state == .ended, !wheel { momentum.released { [weak self] d in self?.parent.onPan(d.x, d.y) } }
+        }
+
+        private func scrollStep(_ g: UIPanGestureRecognizer, _ t: CGPoint, in v: UIView, ending: Bool) {
             let mods = g.modifierFlags
             if mods.contains(.alternate) { parent.onOptionScroll?() }
             if Trackpad.scrollZooms(mods) {
                 let dy = t.y - lastScroll.y
                 lastScroll = t
+                guard dy != 0 else { return }
                 let at = area.map { g.location(in: $0) } ?? t
                 let axes = Trackpad.pinchAxes(shift: mods.contains(.shift))
                 let f = Trackpad.scrollZoomFactor(dy: dy)
@@ -273,7 +293,9 @@ struct RollGestures: UIViewRepresentable {
                 return
             }
             lastScroll = t
-            let d = scrollLock.step(translation: t, velocity: g.velocity(in: v), command: mods.contains(.command))
+            let command = wheelSideways || mods.contains(.command)
+            let d = ending ? scrollLock.end(translation: t, command: command)
+                           : scrollLock.step(translation: t, velocity: g.velocity(in: v), command: command)
             if d != .zero { parent.onPan(d.x, d.y); momentum.moved(d) }
         }
 
