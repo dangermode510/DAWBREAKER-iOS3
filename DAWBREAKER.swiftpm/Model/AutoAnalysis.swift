@@ -250,20 +250,18 @@ struct AnalysisGate: Equatable {
 
 // MARK: What a new clip does to the song
 
-/// What happens once a clip just put in the arrangement is analysed (Smart Tempo on, the default):
-///   the first audio in an empty song   the song takes its tempo, key and scale; the clip then
-///                                      follows the song tempo (Follow Tempo)
-///   anything later with a tempo        follows the song tempo (stretched now and at every BPM change)
-///   no clear tempo (a one-shot, a pad) left as it is; its key is still shown
-/// Smart Tempo Off (Settings › Project › Flex): labels only. Flex Off: labels only.
+/// What happens once a clip just put in the arrangement is analysed. New audio never changes the
+/// song: its tempo, key and scale are only shown. The song takes a clip's tempo only from the
+/// clip's menu (Track Match (Project Tempo to Audio), Detect and Match for the key).
+///   Smart Tempo On (Settings › Project › Flex, off unless switched on)   a clip with a tempo
+///                       follows the song tempo (the clip is stretched, the song stays as it is)
+///   otherwise, a one-shot, or no clear tempo                           labels only
 enum NewAudioPlan: Equatable {
-    case adaptSong(tempo: Double, key: Bool)
     case follow(tempo: Double)
     case labelOnly
 
-    static func plan(_ a: FileAnalysis, songWasEmpty: Bool, songAdapted: Bool, smartTempo: Bool) -> NewAudioPlan {
+    static func plan(_ a: FileAnalysis, smartTempo: Bool) -> NewAudioPlan {
         guard smartTempo, let tempo = a.tempo, a.seconds >= FileAnalysis.minimumTempoSeconds else { return .labelOnly }
-        if songWasEmpty && !songAdapted { return .adaptSong(tempo: tempo, key: a.keyRoot != nil) }
         return .follow(tempo: tempo)
     }
 }

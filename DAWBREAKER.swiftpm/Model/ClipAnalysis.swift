@@ -20,8 +20,8 @@ import Foundation
 // Settings › Project › Flex decides what else happens to audio as it is imported or dropped in:
 //   Flex Off                      no time-stretching (Match Track Tempo is unavailable).
 //   Flex On, Smart Tempo Off      audio stays as it is; Match Track Tempo on request.
-//   Flex On, Smart Tempo On       (the default) the first audio in an empty song sets the song's
-//                                 tempo, key and scale; later audio follows the song tempo.
+//   Flex On, Smart Tempo On       new audio follows the project tempo (Follow Tempo); the project
+//                                 tempo itself never changes unless asked (Track Match).
 //   … + Align Bars                then its start is put on the nearest bar.
 //   … + Align Bars and Beats      its start is first trimmed to the first downbeat (first strong
 //                                 onset), so that downbeat lands on the bar.
@@ -363,19 +363,18 @@ extension Session {
     // MARK: Flex & Smart Tempo on new audio (Settings › Project › Flex)
 
     /// Main thread. Audio just placed (import, Library drop): trim to the first downbeat if the
-    /// Flex settings say so, then analyse it and fit it to the song (Model/Session+AutoAnalysis.swift:
-    /// tempo, key and scale always; Smart Tempo sets an empty song's tempo and key from it, or
-    /// makes it follow the song tempo; Align Bars then puts its start on the nearest bar).
-    func processNewAudio(regionIDs: [UUID], songWasEmpty: Bool = false) {
+    /// Flex settings say so, then analyse it (Model/Session+AutoAnalysis.swift: tempo, key and
+    /// scale always, the song never changes; with Smart Tempo on the clip follows the song tempo
+    /// and Align Bars then puts its start on the nearest bar).
+    func processNewAudio(regionIDs: [UUID]) {
         let s = project.settings
         let trim = s.trimStartOfNewRegions || s.flexMode.alignsBeats
-        let batch = ImportBatch(songWasEmpty: songWasEmpty, regionIDs: regionIDs)
         for rid in regionIDs {
             guard let track = project.tracks.first(where: { $0.region(rid) != nil }), let region = track.region(rid),
                   let clip = audioClip(for: region) else { continue }
             let trackID = track.id
             let analyse = { [weak self] in
-                self?.autoAnalyse(regionID: rid, trackID: trackID, batch: batch, alignBars: s.flexMode.alignsBars)
+                self?.autoAnalyse(regionID: rid, trackID: trackID, alignBars: s.flexMode.alignsBars)
             }
             if trim { trimToFirstDownbeat(clip: clip, regionID: rid, trackID: trackID, then: analyse) } else { analyse() }
         }

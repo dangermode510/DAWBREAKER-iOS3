@@ -7,8 +7,8 @@ import Foundation
 // (same bytes = same hash wherever the file lives, one byte changed = new hash), the cache index
 // (unchanged path reuses its hash, changed file does not, stems dropped oldest-used first and
 // never the one in use), the job order (every tempo / key job before any split, the user's ask
-// first), when splits may run (playing, recording, hot, Low Power Mode), what a new clip does to
-// the song, scale detection from pitch-class weights, and the Library readout. Pure Foundation,
+// first), when splits may run (playing, recording, hot, Low Power Mode), what a new clip does (never the
+// song itself), scale detection from pitch-class weights, and the Library readout. Pure Foundation,
 // so tools/autoanalysis/check.sh runs exactly these lines on Linux.
 
 enum AutoAnalysisSelfTest {
@@ -125,23 +125,14 @@ enum AutoAnalysisSelfTest {
 
     static func plan(_ check: (Bool, String) -> Void) {
         var loop = FileAnalysis(); loop.seconds = 8; loop.tempo = 92; loop.keyRoot = 9; loop.minor = true
-        check(NewAudioPlan.plan(loop, songWasEmpty: true, songAdapted: false, smartTempo: true) == .adaptSong(tempo: 92, key: true),
-              "R AUTO ANALYSIS: the first audio in an empty song sets the song's tempo and key")
-        check(NewAudioPlan.plan(loop, songWasEmpty: true, songAdapted: true, smartTempo: true) == .follow(tempo: 92),
-              "R AUTO ANALYSIS: the rest of that import follows the new tempo")
-        check(NewAudioPlan.plan(loop, songWasEmpty: false, songAdapted: false, smartTempo: true) == .follow(tempo: 92),
-              "R AUTO ANALYSIS: later audio follows the song tempo")
-        check(NewAudioPlan.plan(loop, songWasEmpty: true, songAdapted: false, smartTempo: false) == .labelOnly,
-              "R AUTO ANALYSIS: Smart Tempo Off only labels")
-        var drums = loop; drums.keyRoot = nil
-        check(NewAudioPlan.plan(drums, songWasEmpty: true, songAdapted: false, smartTempo: true) == .adaptSong(tempo: 92, key: false),
-              "R AUTO ANALYSIS: a drum loop with no key sets the tempo only")
+        check(NewAudioPlan.plan(loop, smartTempo: false) == .labelOnly,
+              "R AUTO ANALYSIS: new audio never changes the song: Smart Tempo Off only labels")
+        check(NewAudioPlan.plan(loop, smartTempo: true) == .follow(tempo: 92),
+              "R AUTO ANALYSIS: with Smart Tempo on, a loop follows the song tempo (the song stays)")
         var shot = loop; shot.seconds = 0.6
-        check(NewAudioPlan.plan(shot, songWasEmpty: true, songAdapted: false, smartTempo: true) == .labelOnly,
-              "R AUTO ANALYSIS: a one-shot never sets or follows the tempo")
+        check(NewAudioPlan.plan(shot, smartTempo: true) == .labelOnly, "R AUTO ANALYSIS: a one-shot never follows the tempo")
         var pad = loop; pad.tempo = nil
-        check(NewAudioPlan.plan(pad, songWasEmpty: false, songAdapted: false, smartTempo: true) == .labelOnly,
-              "R AUTO ANALYSIS: audio without a clear tempo stays as it is")
+        check(NewAudioPlan.plan(pad, smartTempo: true) == .labelOnly, "R AUTO ANALYSIS: audio without a clear tempo stays as it is")
     }
 
     /// Pitch-class weights for notes `strong` (1.0) and `weak` (0.5) from `root`.

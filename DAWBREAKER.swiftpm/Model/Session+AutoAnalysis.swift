@@ -7,10 +7,10 @@ import Foundation
 // (Model/AudioAnalysisCenter.swift). When its tempo, key and scale are known:
 //   - they are written on its clip (shown on the region, saved with the song); this is not an
 //     undo step, and every undo state gets it too, so undo never takes the readout away;
-//   - with Smart Tempo on (Settings › Project › Flex, the default), `NewAudioPlan` decides: the
-//     first audio in an empty song sets the song's tempo, key and scale (Match Song to Audio, one
-//     undo step) and follows it; later audio with a tempo follows the song tempo (Fit to Tempo);
-//     a one-shot or anything without a clear tempo is left as it is.
+//   - the song itself never changes: its tempo and key move only when asked from the clip's
+//     menu (Track Match (Project Tempo to Audio), Detect and Match);
+//   - only with Smart Tempo switched on (Settings › Project › Flex, off by default) does a clip
+//     with a tempo follow the song tempo (Fit to Tempo, `NewAudioPlan`); one-shots never do.
 // A song opened from before gets its clips' readouts from the cache, or analysed in the
 // background (readouts only; nothing in an existing song moves).
 // The region menu's detectors (Model/ClipAnalysis.swift › detect) and Stem Separation read the
@@ -23,77 +23,22 @@ extension Session {
 
     func clipFileURL(for region: Region) -> URL? { audioClip(for: region).map(clipFileURL) }
 
-    /// A batch of regions from one import: whether the song was empty before it, and whether a
-    /// clip of it already set the song's tempo.
-    final class ImportBatch {
-        let songWasEmpty: Bool
-        let regionIDs: [UUID]
-        var songAdapted = false
-        init(songWasEmpty: Bool, regionIDs: [UUID]) { self.songWasEmpty = songWasEmpty; self.regionIDs = regionIDs }
-    }
-
-    /// Nothing in the song yet (no region on any track): the next import may set its tempo and key.
-    var songIsEmpty: Bool { !project.tracks.contains { !$0.regions.isEmpty } }
-
-    /// Main thread, after `processNewAudio`'s trim: analyse the region's clip, then fit it to the song.
-    func autoAnalyse(regionID: UUID, trackID: UUID, batch: ImportBatch, alignBars: Bool) {
+    /// Main thread, after `processNewAudio`'s trim: analyse the region's clip and show what it
+    /// found; with Smart Tempo on, the clip then follows the song tempo.
+    func autoAnalyse(regionID: UUID, trackID: UUID, alignBars: Bool) {
         guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else { return }
         let clipID = clip.id
         AudioAnalysisCenter.shared.analyse(clipFileURL(clip)) { [weak self] found in
             guard let self, var a = found else { return }
             self.storeAnalysisQuietly(a, clipID: clipID)
-            // A tempo or key in the file's name wins (Model/SoundNameTags.swift).
             guard let clip = self.project.audioClips.first(where: { $0.id == clipID }),
                   self.project.track(trackID)?.region(regionID) != nil else { return }
+            // A tempo in the file's name wins (Model/SoundNameTags.swift).
             if let t = clip.detectedTempo { a.tempo = t }
-            if let k = clip.detectedKey { a.keyRoot = k.root; a.minor = k.minor; a.scaleID = k.scaleID }
-            let plan = NewAudioPlan.plan(a, songWasEmpty: batch.songWasEmpty, songAdapted: batch.songAdapted,
-                                         smartTempo: self.project.settings.flexMode.smartTempo)
-            switch plan {
-            case .labelOnly:
-                return
-            case .adaptSong(let tempo, let key):
-                batch.songAdapted = true
-                self.matchSongToAudio(tempo: tempo, key: key ? self.project.audioClips.first(where: { $0.id == clipID })?.detectedKey : nil,
-                                      regionID: regionID, trackID: trackID, batch: batch.regionIDs)
-            case .follow(let tempo):
-                self.fit(regionID: regionID, trackID: trackID, clipID: clipID, detected: tempo)
-            }
+            guard case .follow(let tempo) = NewAudioPlan.plan(a, smartTempo: self.project.settings.flexMode.smartTempo) else { return }
+            self.fit(regionID: regionID, trackID: trackID, clipID: clipID, detected: tempo)
             if alignBars { self.alignToBar(regionID: regionID, trackID: trackID) }
         }
-    }
-
-    /// Match Song to Audio: the song takes the clip's tempo (and key and scale), every region of
-    /// the import keeps its length in time, and the clip follows the song tempo from now on. One
-    /// undo step. Scale Lock stays as it was.
-    func matchSongToAudio(tempo: Double, key: MusicalKey?, regionID: UUID, trackID: UUID, batch: [UUID]) {
-        let t = (min(max(tempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
-        let old = project.tempo
-        let f = t / max(old, 1)
-        edit("Match Song to Audio") { p in
-            p.tempo = t
-            // The import's regions last the same time at the new tempo.
-            for i in p.tracks.indices {
-                for j in p.tracks[i].regions.indices where batch.contains(p.tracks[i].regions[j].id) && !p.tracks[i].regions[j].followsTempo {
-                    var r = p.tracks[i].regions[j]
-                    r.lengthBeats = max(Region.minimumLengthBeats, r.lengthBeats * f)
-                    r.offsetBeats *= f
-                    r.fadeInBeats *= f
-                    r.fadeOutBeats *= f
-                    p.tracks[i].regions[j] = r
-                }
-            }
-            p.update(trackID) { $0.update(region: regionID) { r in r.followTempo = true; r.sourceTempo = t } }
-            if let key {
-                let before = p.key
-                p.key.root = key.root
-                p.key.minor = key.minor
-                p.key.scaleID = key.scaleID
-                snapRegionsToKey(&p, from: before)
-            }
-        }
-        if let r = project.track(trackID)?.region(regionID) { growSong(to: r.endBeats) }
-        showReadout(nil, "Song", Self.tempoText(t) + (key.map { " · \($0.label)" } ?? ""))
     }
 
     /// The found tempo / key / scale on the clip (only where it has none yet), without an undo

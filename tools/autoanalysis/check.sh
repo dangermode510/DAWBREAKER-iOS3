@@ -39,8 +39,10 @@ fi
 # 3. Source rules
 has() { grep -q -- "$2" "$app/$1"; }
 files=$app/Model/Session+Files.swift
-if has Model/Session+Files.swift 'processNewAudio(regionIDs: \[region.id\], songWasEmpty: wasEmpty)' \
-   && has Model/Session+Files.swift 'processNewAudio(regionIDs: regions.map(\\.id), songWasEmpty: wasEmpty)'; then ok; else bad "both arrangement imports must go through processNewAudio with songWasEmpty"; fi
+if has Model/Session+Files.swift 'processNewAudio(regionIDs: \[region.id\])' \
+   && has Model/Session+Files.swift 'processNewAudio(regionIDs: regions.map(\\.id))'; then ok; else bad "both arrangement imports must go through processNewAudio"; fi
+# New audio never changes the song: no tempo or key edit in the automatic path.
+if grep -q 'p.tempo = \|p.key.root = ' "$app/Model/Session+AutoAnalysis.swift"; then bad "automatic analysis must never change the song's tempo or key"; else ok; fi
 if has Model/ClipAnalysis.swift 'self?.autoAnalyse(regionID: rid'; then ok; else bad "processNewAudio must analyse every new region (not only with Smart Tempo)"; fi
 if has Model/LibraryFavorites.swift 'AudioAnalysisCenter.shared.analyse'; then ok; else bad "Library imports must be analysed"; fi
 if has Model/Session+Files.swift 'autoAnalyseSong()'; then ok; else bad "an opened song must get readouts for its clips"; fi
@@ -51,7 +53,7 @@ if has Model/AudioAnalysisCenter.swift 'qos: .utility' && ! grep -q 'DispatchQue
 if has Model/AudioAnalysisCenter.swift 'keepGoing: keepGoing'; then ok; else bad "splits must be pausable and cancellable"; fi
 if has UI/AutoAnalysisViews.swift '@ObservedObject private var center = AudioAnalysisCenter.shared' && ! grep -q 'EnvironmentObject var session' "$app/UI/AutoAnalysisViews.swift"; then ok; else bad "readouts watch only the analysis center"; fi
 if has Model/AutoAnalysis.swift '?? .onRequest'; then ok; else bad "Automatic Stems defaults to Only When Asked"; fi
-if has Model/Settings.swift 'var flexMode: FlexMode = .flexOnSmartTempoOn'; then ok; else bad "new songs default to Smart Tempo On"; fi
+if has Model/Settings.swift 'var flexMode: FlexMode = .flexOnSmartTempoOff'; then ok; else bad "Smart Tempo stays off unless switched on"; fi
 
 echo "autoanalysis: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

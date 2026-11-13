@@ -107,7 +107,7 @@ struct ProjectFlexPane: View {
         switch m {
         case .flexOff: return "No time-stretching: audio always plays at its own speed and Match Track Tempo is unavailable."
         case .flexOnSmartTempoOff: return "Imported audio is analysed (tempo, key, scale) but stays as it comes in; use Match Track Tempo on a region to fit it to the project."
-        case .flexOnSmartTempoOn: return "Imported audio is analysed (tempo, key, scale). The first audio in an empty song sets the song's tempo, key and scale; later audio follows the song tempo. One-shots stay as they are."
+        case .flexOnSmartTempoOn: return "Imported audio is analysed (tempo, key, scale) and follows the project tempo. The project tempo never changes by itself: use Track Match on a region for that. One-shots stay as they are."
         case .alignBars: return "Imported audio is stretched to the project tempo, then its start is put on the nearest bar."
         case .alignBarsAndBeats: return "Imported audio is trimmed to its first downbeat, stretched to the project tempo, then put on the nearest bar."
         }
