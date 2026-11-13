@@ -109,10 +109,18 @@ in --+--> [delay = module latency] --> dry --+
      +--> [module DSP]               --> wet --+
 ```
 
-- Modules whose wet is in phase with their input (`dryWetIsCorrelated = true`: gain, EQ,
-  saturation, dynamics) mix with a **linear** law: `out = wet·w + dry·(1-w)`.
-- Decorrelated modules (reverb, long delay) mix with an **equal-power** law. AUv3 effects
-  use equal-power because their wet/dry relationship is unknown.
+- The knob position x is first turned into the wet share `w = MixLaw.wet(x) = (1 − 0.25^x) / 0.75`
+  (Engine/AudioProcessor.swift), the one curve every Mix / Dry-Wet knob in the app uses, so the
+  effect is heard from the first percent: 1 % → 1.8 %, 10 % → 17 %, 25 % → 39 %, 50 % → 67 %,
+  75 % → 86 %, 100 % → 100 %.
+- Modules whose output is in phase with their input (`dryWetIsCorrelated = true`: gain, EQ,
+  saturation, dynamics, and every module whose output already carries the dry: own MIX knob,
+  the reverbs, delays and chorus / flanger family) mix with dry + wet = 1:
+  `out = wet·w + dry·(1-w)`. Their dry is never added twice.
+- Effects with no dry in their output and little in common with it (the amps, PHONOGRAPH,
+  TEST) mix with an **equal-power** law on the same share. AUv3 effects use equal-power
+  because their wet/dry relationship is unknown.
+- tools/knobdepth/check.sh sweeps every one of them 0 … 100 %.
 - AUv3 latency (`AUAudioUnit.latency`) is read when the unit finishes loading and the slot's
   dry delay is rebuilt to match.
 - Bypass multiplies `w` by an in-circuit gain that fades over 30 ms; when it reaches 0 the

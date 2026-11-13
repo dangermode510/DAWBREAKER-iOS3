@@ -159,7 +159,7 @@ extension SelfTest {
         wet.dryWet = SmoothedValue(0.5)
         for i in 0..<frames { l[i] = 0.8; r[i] = 0.8 }
         wet.process(StereoBlock(left: l, right: r, frames: frames))
-        check(abs(wet.telemetry.peakLeft - 0.4) < 1e-4, "R METERS: the slot meters after Dry/Wet (\(wet.telemetry.peakLeft))")
+        check(abs(wet.telemetry.peakLeft - 0.8 * (1 - MixLaw.wet(Float(0.5)))) < 1e-4, "R METERS: the slot meters after Dry/Wet (\(wet.telemetry.peakLeft))")
     }
 
     private static func moduleMeterRegressions(_ check: (Bool, String) -> Void) {

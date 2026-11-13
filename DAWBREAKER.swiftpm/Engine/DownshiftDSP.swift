@@ -676,7 +676,7 @@ final class DownshiftProcessor: AudioProcessor {
         splitL.reset(); splitR.reset(); apL.reset(); apR.reset()
         curLow = log2(patch.bandLow); curHigh = log2(patch.bandHigh)
         designFilters(force: true)
-        mix.set(patch.mix / 100); mix.snap()
+        mix.set(MixLaw.wet(patch.mix / 100)); mix.snap()
         solo.set(patch.bandSolo ? 1 : 0); solo.snap()
         amount = patch.power ? 1 : 0
         idle = !patch.power
@@ -693,7 +693,7 @@ final class DownshiftProcessor: AudioProcessor {
     private func adopt() {
         for i in 0..<DownshiftParam.count where !automatedMask[i] { autoValues[i] = .nan }
         patch = DownshiftParam.applying(pointer: UnsafePointer(autoValues), to: mailPatch)
-        mix.set(patch.mix / 100)
+        mix.set(MixLaw.wet(patch.mix / 100))
         solo.set(patch.bandSolo ? 1 : 0)
     }
 

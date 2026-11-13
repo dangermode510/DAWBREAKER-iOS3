@@ -222,6 +222,8 @@ status=0
 # Clip's atomics run through tools/cpu/atomics_shim.swift; only its DSP files are taken.
 rc="$app/Stock/RedClip"
 for f in RCSharedMemory RCClipDSP RCSongOverview; do sed 's/^import Atomics$/import Foundation/' "$rc/$f.swift" > "$work/$f.swift"; done
+# The shared mix curve (Red Clip's linked Mix), lifted from the engine.
+{ echo "import Foundation"; awk '/^enum MixLaw/,/^}/' "$app/Engine/AudioProcessor.swift"; } > "$work/mixlaw.swift"
 { echo "import Foundation"; awk '/^final class ClipClockState/,/^}/' "$rc/RCClipClock.swift"
   awk '/^final class WaveFeed/,/^}/' "$rc/RCWaveScreen.swift"; awk '/^struct WaveTicks/,/^}/' "$rc/RCWaveScreen.swift"; } > "$work/rcextra.swift"
 # The block-cost helper alone (bench.swift's EffectBench needs the modules).
@@ -311,7 +313,7 @@ if !over.isEmpty { print("OVER BUDGET: " + over.joined(separator: ", ")) }
 exit(over.isEmpty ? 0 : 1)
 SWIFT
 "$swiftc" -O -wmo -swift-version 5 -module-name StockCPU -o "$work/stock" "$work/stockmain/main.swift" "$here/atomics_shim.swift" "$work/budget.swift" "$work/blockcost.swift" \
-    "$work/RCSharedMemory.swift" "$work/RCClipDSP.swift" "$work/RCSongOverview.swift" "$work/rcextra.swift" \
+    "$work/RCSharedMemory.swift" "$work/RCClipDSP.swift" "$work/RCSongOverview.swift" "$work/rcextra.swift" "$work/mixlaw.swift" \
     "$app/Stock/ConsoleE/CEChannelStripDSP.swift" "$app/Stock/ConsoleE/CEConsoleParameters.swift"
 "$work/stock" || status=1
 

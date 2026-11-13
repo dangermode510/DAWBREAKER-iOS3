@@ -3,7 +3,8 @@
 # plug-in (with PRISM EQ, DOWNSHIFT, Quick Sampler) and MS26 knob rendered at min / mid / max and
 # measured (tools/knobdepth/measure.swift); controls under a score of 3 (dB, or cents / 4) are listed
 # as WEAK / LOW. A report, not a pass / fail check: about an hour for everything, so it is named
-# report.sh and is not part of the tools/*/check.sh regression pass.
+# report.sh and is not part of the tools/*/check.sh regression pass. The Mix / Dry-Wet knobs have
+# their own pass / fail sweep next to it (check.sh, about 4 minutes), which is.
 # Usage: SWIFTC=path/to/swiftc tools/knobdepth/report.sh   (KD_PART=modules|stock|ms26 for one part, KD_ONLY=NAME for one plug-in)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)

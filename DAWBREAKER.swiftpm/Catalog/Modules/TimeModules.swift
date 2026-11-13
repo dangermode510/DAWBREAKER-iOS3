@@ -16,7 +16,7 @@ final class EchoModule: ModuleBase {
         parameters: [.ms("echo.time", "TIME", 1, 2000, 375), .steps("echo.sync", label: "SYNC", names: syncNames, defaultIndex: 0),
                      .pct("echo.feedback", "FEEDBACK", 35, 0, 95), .hz("echo.tone", "TONE", 500, 20000, 6000),
                      .toggle("echo.pingpong", label: "PING PONG"), .pct("echo.mix", "MIX", 35)],
-        dryWetIsCorrelated: false, make: { EchoModule(descriptor: EchoModule.descriptor) })
+        dryWetIsCorrelated: true, make: { EchoModule(descriptor: EchoModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var tone = DAWStereoBiquad()
     private var delaySamples = SmoothedValue(0)
@@ -30,7 +30,7 @@ final class EchoModule: ModuleBase {
     }
     override func reset() { super.reset(); dl.reset(); dr.reset(); tone.reset(); delaySamples.snap() }
     override func render(_ b: StereoBlock) {
-        let fb = p(I.feedback) / 100, mix = p(I.mix) / 100, pp = on(I.pingpong)
+        let fb = p(I.feedback) / 100, mix = MixLaw.wet(p(I.mix) / 100), pp = on(I.pingpong)
         for i in 0..<b.frames {
             let d = delaySamples.step()
             let tl = tone.l.process(dl.read(d)), tr = tone.r.process(dr.read(d))
@@ -52,7 +52,7 @@ final class TapeEchoModule: ModuleBase {
         searchTags: ["tape", "echo", "delay", "tape echo", "wow", "flutter"],
         parameters: [.ms("tape.time", "TIME", 20, 1500, 420), .steps("tape.sync", label: "SYNC", names: syncNames, defaultIndex: 0),
                      .pct("tape.feedback", "REPEATS", 45, 0, 110), .pct("tape.wow", "WOW", 25), .num("tape.drive", "DRIVE", 0, 10, 3), .pct("tape.mix", "MIX", 35)],
-        dryWetIsCorrelated: false, make: { TapeEchoModule(descriptor: TapeEchoModule.descriptor) })
+        dryWetIsCorrelated: true, make: { TapeEchoModule(descriptor: TapeEchoModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var head = DAWStereoBiquad(), hp = DAWStereoBiquad()
     private var lfo = LFO(), lfo2 = LFO()
@@ -75,7 +75,7 @@ final class TapeEchoModule: ModuleBase {
     }
     override func reset() { super.reset(); dl.reset(); dr.reset(); head.reset(); hp.reset(); delaySamples.snap(); snapTime = true }
     override func render(_ b: StereoBlock) {
-        let fb = p(I.feedback) / 100, mix = p(I.mix) / 100, wow = p(I.wow) / 100, drive = 1 + p(I.drive) * 0.5
+        let fb = p(I.feedback) / 100, mix = MixLaw.wet(p(I.mix) / 100), wow = p(I.wow) / 100, drive = 1 + p(I.drive) * 0.5
         let depth = Float(sampleRate) * 0.004 * wow
         for i in 0..<b.frames {
             let mod = lfo.next() * depth + lfo2.next() * depth * 0.15
@@ -98,7 +98,7 @@ final class EnsembleModule: ModuleBase {
         typeID: "danger.ensemble", displayName: "ENSEMBLE", subtitle: "Chorus / ensemble", category: .modulation,
         searchTags: ["chorus", "ensemble", "wide", "modulation", "detune"],
         parameters: [.num("ensemble.rate", "RATE", 0.05, 5, 0.6), .pct("ensemble.depth", "DEPTH", 50), .steps("ensemble.voices", label: "VOICES", names: ["2", "4", "6"], defaultIndex: 1), .pct("ensemble.mix", "MIX", 50)],
-        dryWetIsCorrelated: false, make: { EnsembleModule(descriptor: EnsembleModule.descriptor) })
+        dryWetIsCorrelated: true, make: { EnsembleModule(descriptor: EnsembleModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var lfo = LFO()
     /// Bucket-brigade ensembles band-limit their delayed voices (the BBD's clock filters):
@@ -111,7 +111,7 @@ final class EnsembleModule: ModuleBase {
     override func update() { lfo.set(rateHz: Double(p(I.rate)), sampleRate: sampleRate) }
     override func reset() { super.reset(); dl.reset(); dr.reset(); bbd.reset() }
     override func render(_ b: StereoBlock) {
-        let mix = p(I.mix) / 100, depth = Float(sampleRate) * 0.006 * p(I.depth) / 100, voices = [2, 4, 6][step(I.voices)]
+        let mix = MixLaw.wet(p(I.mix) / 100), depth = Float(sampleRate) * 0.006 * p(I.depth) / 100, voices = [2, 4, 6][step(I.voices)]
         let center = Float(sampleRate) * 0.012
         for i in 0..<b.frames {
             dl.push(b.left[i]); dr.push(b.right[i])
@@ -210,13 +210,13 @@ final class NoteModule: ModuleBase {
         typeID: "danger.note", displayName: "NOTE", subtitle: "Pitch shifter", category: .pitch,
         searchTags: ["pitch", "shift", "transpose", "semitone", "octave"],
         parameters: [.num("note.semitones", "SEMITONES", -12, 12, 0), .num("note.cents", "CENTS", -100, 100, 0), .pct("note.mix", "MIX", 100)],
-        dryWetIsCorrelated: false, make: { NoteModule(descriptor: NoteModule.descriptor) })
+        dryWetIsCorrelated: true, make: { NoteModule(descriptor: NoteModule.descriptor) })
     private var gl = GrainShifter(), gr = GrainShifter()
     override func setup() { gl.prepare(sampleRate: sampleRate); gr.prepare(sampleRate: sampleRate) }
     override func update() { let st = p(I.semitones) + p(I.cents) / 100; gl.set(semitones: st); gr.set(semitones: st) }
     override func reset() { super.reset(); gl.reset(); gr.reset() }
     override func render(_ b: StereoBlock) {
-        let mix = p(I.mix) / 100
+        let mix = MixLaw.wet(p(I.mix) / 100)
         for i in 0..<b.frames {
             b.left[i] = lerp(b.left[i], gl.process(b.left[i]), mix); b.right[i] = lerp(b.right[i], gr.process(b.right[i]), mix)
         }
@@ -229,14 +229,14 @@ final class ShiftModule: ModuleBase {
         typeID: "danger.shift", displayName: "SHIFT", subtitle: "Micro-pitch widener", category: .pitch,
         searchTags: ["detune", "micro pitch", "wide", "doubler", "thicken"],
         parameters: [.num("shift.detune", "DETUNE", 0, 50, 12), .ms("shift.delay", "DELAY", 0, 40, 12, log: false), .pct("shift.mix", "MIX", 50)],
-        dryWetIsCorrelated: false, make: { ShiftModule(descriptor: ShiftModule.descriptor) })
+        dryWetIsCorrelated: true, make: { ShiftModule(descriptor: ShiftModule.descriptor) })
     private var up = GrainShifter(), down = GrainShifter()
     private let dl = DelayLine(), dr = DelayLine()
     override func setup() { up.prepare(sampleRate: sampleRate); down.prepare(sampleRate: sampleRate); dl.prepare(maxSeconds: 0.05, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.05, sampleRate: sampleRate) }
     override func update() { up.set(semitones: p(I.detune) / 100); down.set(semitones: -p(I.detune) / 100) }
     override func reset() { super.reset(); up.reset(); down.reset(); dl.reset(); dr.reset() }
     override func render(_ b: StereoBlock) {
-        let mix = p(I.mix) / 100, d = Float(Double(p(I.delay)) / 1000 * sampleRate)
+        let mix = MixLaw.wet(p(I.mix) / 100), d = Float(Double(p(I.delay)) / 1000 * sampleRate)
         for i in 0..<b.frames {
             let l = b.left[i], r = b.right[i]
             dl.push(up.process(l)); dr.push(down.process(r))

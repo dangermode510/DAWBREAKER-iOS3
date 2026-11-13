@@ -108,7 +108,7 @@ final class AmbienceModule: ReverbBase {
                      .pct("am.diffusion", "DIFFUSION", 70), .pct("am.damping", "DAMPING", 40), .pct("am.width", "WIDTH", 80),
                      .steps("am.mode", label: "EARLY / TAIL", names: ["EARLY", "TAIL"], defaultIndex: 1), .db("am.output", "OUTPUT", -24, 24, 0),
                      .bypass("am.bypass")],
-        dryWetIsCorrelated: false, make: { AmbienceModule(descriptor: AmbienceModule.descriptor) })
+        dryWetIsCorrelated: true, make: { AmbienceModule(descriptor: AmbienceModule.descriptor) })
     override func update() {
         let s = p(I.size) / 100
         fdn.size.target = 0.2 + s * 0.9; er.size.target = 0.4 + s * 1.6
@@ -144,7 +144,7 @@ final class ConveroomModule: ReverbBase {
                      .ms("cr.predelay", "PRE DELAY", 0, 300, 10, log: false), .num("cr.decay", "DECAY", 0.1, 60, 2.5),
                      .db("cr.early", "EARLY LEVEL", -24, 6, 0), .hz("cr.lowcut", "LOW CUT", 20, 1000, 40), .hz("cr.highcut", "HIGH CUT", 5000, 20000, 14000),
                      .db("cr.output", "OUTPUT", -24, 12, 0), .toggle("cr.stereo", label: "STEREO", defaultOn: true), .bypass("cr.bypass")],
-        dryWetIsCorrelated: false, make: { ConveroomModule(descriptor: ConveroomModule.descriptor) })
+        dryWetIsCorrelated: true, make: { ConveroomModule(descriptor: ConveroomModule.descriptor) })
     override func update() {
         let v = Self.voice[min(Self.voice.count - 1, max(0, step(I.room)))]
         let sz = min(3, v.0 * powf(p(I.size), 0.5))
@@ -183,7 +183,7 @@ final class DigitalReverbModule: ReverbBase {
                      .pct("dr.diffusion", "DIFFUSION", 75), .hz("dr.modrate", "MOD RATE", 0.1, 10, 0.8), .pct("dr.moddepth", "MOD DEPTH", 30),
                      .hz("dr.highcut", "HIGH CUT", 2500, 20000, 9000), .db("dr.output", "OUTPUT", -24, 6, 0),
                      .toggle("dr.freeze", label: "FREEZE"), .toggle("dr.tap", label: "TAP"), .bypass("dr.bypass")],
-        dryWetIsCorrelated: false, make: { DigitalReverbModule(descriptor: DigitalReverbModule.descriptor) })
+        dryWetIsCorrelated: true, make: { DigitalReverbModule(descriptor: DigitalReverbModule.descriptor) })
     private let rev = ReverseReader()
     private var gateEnv = DAWEnvelopeFollower()
     private var algo = 3, shown = 3, swap = Glide(1)
@@ -254,7 +254,7 @@ final class DirectModule: FXModule {
                      .pct("di.diffusion", "DIFFUSION", 40), .pct("di.width", "WIDTH", 60),
                      .toggle("di.link", label: "LINK"), .toggle("di.polarity", label: "POLARITY"), .db("di.output", "OUTPUT", -60, 6, 0),
                      .bypass("di.bypass")],
-        dryWetIsCorrelated: false, make: { DirectModule(descriptor: DirectModule.descriptor) })
+        dryWetIsCorrelated: true, make: { DirectModule(descriptor: DirectModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private let apL = AllpassFilter(), apR = AllpassFilter(), apL2 = AllpassFilter(), apR2 = AllpassFilter()
     private var tL = Glide(500), tR = Glide(800), gL = Glide(0.5), gR = Glide(0.5), diff = Glide(0.4), width = Glide(0.6), pol = Glide(1), outG = Glide(1)
@@ -310,7 +310,7 @@ final class GatedReverbModule: ReverbBase {
                      .db("gr.threshold", "THRESHOLD", -60, -10, -30), .ms("gr.hold", "HOLD", 10, 500, 120), .ms("gr.release", "RELEASE", 20, 1000, 80),
                      .num("gr.diffusion", "DIFFUSION", 0, 1, 0.8), .db("gr.output", "OUTPUT", -24, 12, 0),
                      .toggle("gr.trigger", label: "TRIGGER"), .toggle("gr.reverse", label: "REVERSE"), .bypass("gr.bypass")],
-        dryWetIsCorrelated: false, make: { GatedReverbModule(descriptor: GatedReverbModule.descriptor) })
+        dryWetIsCorrelated: true, make: { GatedReverbModule(descriptor: GatedReverbModule.descriptor) })
     private var det = DAWEnvelopeFollower()
     private var thr: Float = 0.03, holdS = 0, gateS = 0, left = 0, relK: Float = 0.001, trig = false, rev = false
     private var g: Float = 0, ramp: Float = 0, wasOver = false
@@ -362,7 +362,7 @@ final class HallReverbModule: ReverbBase {
         parameters: [.pct("hr.size", "SIZE", 60), .pct("hr.decay", "DECAY", 50), .pct("hr.predelay", "PRE DELAY", 20), .pct("hr.diffusion", "DIFFUSION", 80),
                      .pct("hr.lowdecay", "LOW DECAY", 50), .pct("hr.highdamp", "HIGH DAMP", 40), .pct("hr.width", "WIDTH", 80),
                      .pct("hr.output", "OUTPUT", 70), .toggle("hr.freeze", label: "FREEZE"), .bypass("hr.bypass")],
-        dryWetIsCorrelated: false, make: { HallReverbModule(descriptor: HallReverbModule.descriptor) })
+        dryWetIsCorrelated: true, make: { HallReverbModule(descriptor: HallReverbModule.descriptor) })
     override func update() {
         let s = p(I.size) / 100
         fdn.size.target = 1 + s * 2; er.size.target = 1.5 + s * 2.5
@@ -396,7 +396,7 @@ final class InverseModule: ReverbBase {
                      .toggle("iv.sync", label: "SYNC"), .toggle("iv.hold", label: "HOLD"),
                      .toggle("iv.modon", label: "MOD"), .pct("iv.mod", "MOD", 30), .toggle("iv.dampon", label: "DAMP"), .pct("iv.damp", "DAMP", 40),
                      .bypass("iv.bypass")],
-        dryWetIsCorrelated: false, make: { InverseModule(descriptor: InverseModule.descriptor) })
+        dryWetIsCorrelated: true, make: { InverseModule(descriptor: InverseModule.descriptor) })
     private let rl = ReverseReader(), rr = ReverseReader()
     private var hold = false
     /// The longest rise: the rack keeps it awake this long after the input stops.
@@ -446,7 +446,7 @@ final class RoomReverbModule: ReverbBase {
                      .pct("rr.diffusion", "DIFFUSION", 70), .db("rr.early", "EARLY LEVEL", -24, 24, 0), .pct("rr.highdamp", "HIGH DAMP", 40),
                      .pct("rr.width", "WIDTH", 80), .db("rr.output", "OUTPUT", -24, 24, 0),
                      .steps("rr.room", label: "ROOM", names: ["A", "B", "C"], defaultIndex: 1), .bypass("rr.bypass")],
-        dryWetIsCorrelated: false, make: { RoomReverbModule(descriptor: RoomReverbModule.descriptor) })
+        dryWetIsCorrelated: true, make: { RoomReverbModule(descriptor: RoomReverbModule.descriptor) })
     override func update() {
         let v = Self.voice[min(2, max(0, step(I.room)))], s = p(I.size) / 100
         fdn.size.target = v.0 * (0.5 + s); er.size.target = 0.5 + v.0 * (1 + s * 2)
@@ -475,7 +475,7 @@ final class SpringReverbModule: FXModule {
         parameters: [.dial("sr.dwell", "DWELL", 5), .dial("sr.decay", "DECAY", 5), .dial("sr.tone", "TONE", 5), .dial("sr.tension", "TENSION", 5),
                      .toggle("sr.drip", label: "DRIP"), .steps("sr.springs", label: "SPRINGS", names: ["1", "2", "3"], defaultIndex: 2),
                      .bypass("sr.bypass")],
-        dryWetIsCorrelated: false, make: { SpringReverbModule(descriptor: SpringReverbModule.descriptor) })
+        dryWetIsCorrelated: true, make: { SpringReverbModule(descriptor: SpringReverbModule.descriptor) })
     private var t1 = SpringTank(), t2 = SpringTank(), t3 = SpringTank()
     private var tone = DAWStereoBiquad(), dripHP = DAWBiquad()
     private var dwell = Glide(1), g1 = Glide(1), g2 = Glide(1), g3 = Glide(1), drip = Glide(0)
@@ -543,7 +543,7 @@ final class StudioReverbModule: ReverbBase {
                      .toggle("st.diffusion", label: "DIFFUSION", defaultOn: true), .db("st.early", "EARLY LEVEL", -12, 12, 0),
                      .dial("st.damping", "DAMPING", 4), .pct("st.width", "WIDTH", 70), .db("st.output", "OUTPUT", -12, 12, 0),
                      .steps("st.space", label: "SPACE", names: ["LIVE", "BOOTH", "SCORE"], defaultIndex: 0), .bypass("st.bypass")],
-        dryWetIsCorrelated: false, make: { StudioReverbModule(descriptor: StudioReverbModule.descriptor) })
+        dryWetIsCorrelated: true, make: { StudioReverbModule(descriptor: StudioReverbModule.descriptor) })
     override func update() {
         let v = Self.voice[min(2, max(0, step(I.space)))], s = tenths(p(I.size))
         fdn.size.target = min(3, v.0 * (0.5 + s)); er.size.target = 0.5 + v.0 * (0.8 + s * 1.5)

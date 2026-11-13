@@ -161,7 +161,7 @@ final class ChorusModule: FXModule {
         parameters: [.hz("ch.rate", "RATE", 0.05, 8, 0.8), .pct("ch.depth", "DEPTH", 40), .ms("ch.delay", "DELAY", 1, 30, 8),
                      .pct("ch.feedback", "FEEDBACK", 0, 0, 90), .pct("ch.width", "WIDTH", 100), .db("ch.output", "OUTPUT", -24, 12, 0),
                      .toggle("ch.sync", label: "SYNC"), .toggle("ch.stereo", label: "STEREO", defaultOn: true), .bypass("ch.bypass")],
-        dryWetIsCorrelated: false, make: { ChorusModule(descriptor: ChorusModule.descriptor) })
+        dryWetIsCorrelated: true, make: { ChorusModule(descriptor: ChorusModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var lfo = MorphLFO()
     private var fbLP = DAWStereoBiquad()
@@ -219,7 +219,7 @@ final class Chorus1Module: FXModule {
         parameters: [.dial("c1.input", "INPUT LEVEL", 5), .dial("c1.intensity", "INTENSITY", 5), .dial("c1.vibrate", "VIB RATE", 4),
                      .dial("c1.vibdepth", "VIB DEPTH", 4), .steps("c1.mode", label: "MODE", names: ["CHORUS", "VIBRATO"], defaultIndex: 0),
                      .steps("c1.level", label: "LEVEL", names: ["LOW", "HIGH"], defaultIndex: 0), .bypass("c1.bypass")],
-        dryWetIsCorrelated: false, make: { Chorus1Module(descriptor: Chorus1Module.descriptor) })
+        dryWetIsCorrelated: true, make: { Chorus1Module(descriptor: Chorus1Module.descriptor) })
     private let bbdL = BBDLine(), bbdR = BBDLine()
     private var lfo = MorphLFO()
     private var inG = Glide(1), depth = Glide(0), vib = Glide(0), dryAmt = Glide(1)
@@ -286,7 +286,7 @@ final class StringEnsembleModule: FXModule {
         parameters: [.dial("ens.rate", "RATE", 5), .dial("ens.depth", "DEPTH", 5), .dial("ens.voice", "VOICE", 7),
                      .dial("ens.drive", "DRIVE", 2), .dial("ens.presence", "PRESENCE", 5), .db("ens.output", "OUTPUT", -24, 12, 0),
                      .steps("ens.mode", label: "MODE", names: ["ENSEMBLE", "CHORUS"], defaultIndex: 0), .bypass("ens.bypass")],
-        dryWetIsCorrelated: false, make: { StringEnsembleModule(descriptor: StringEnsembleModule.descriptor) })
+        dryWetIsCorrelated: true, make: { StringEnsembleModule(descriptor: StringEnsembleModule.descriptor) })
     private let l1 = BBDLine(), l2 = BBDLine(), l3 = BBDLine()
     private var slow = MorphLFO(), fast = MorphLFO()
     private var depth = Glide(0), spread = Glide(1), drive = Glide(1), outG = Glide(1), fastAmt = Glide(1), third = Glide(1)

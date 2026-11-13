@@ -206,19 +206,24 @@ final class SlotNode {
 
         let l = block.left, r = block.right, dl = dryL, dr = dryR
         var lastWet: Float = 1
+        // The wet share from the knob through MixLaw (heard from the first percent); worked out
+        // once per block unless Dry/Wet is still gliding.
+        let settled = dryWet.isSettled, fixed = MixLaw.wet(dryWet.current)
         if correlated {
-            // Linear law: correct for signals that are in phase with their dry input.
+            // Signals in phase with their dry input: dry + wet = 1, so the level is kept.
             for i in 0..<n {
-                let w = dryWet.step() * inCircuit.step()
+                let x = dryWet.step()
+                let w = (settled ? fixed : MixLaw.wet(x)) * inCircuit.step()
                 let d = 1 - w
                 l[i] = l[i] * w + dl[i] * d
                 r[i] = r[i] * w + dr[i] * d
                 lastWet = w
             }
         } else {
-            // Equal-power law for decorrelated wet signals (reverb, long delay).
+            // Equal-power law for wet signals with no dry in them (the amps, AUv3s).
             for i in 0..<n {
-                let w = dryWet.step() * inCircuit.step()
+                let x = dryWet.step()
+                let w = (settled ? fixed : MixLaw.wet(x)) * inCircuit.step()
                 let theta = w * 0.5 * Float.pi
                 let gw = sinf(theta), gd = cosf(theta)
                 l[i] = l[i] * gw + dl[i] * gd

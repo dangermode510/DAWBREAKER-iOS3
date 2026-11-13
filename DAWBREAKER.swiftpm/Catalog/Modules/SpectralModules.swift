@@ -18,7 +18,7 @@ final class IRRoomModule: ModuleBase {
         parameters: [.steps("irroom.space", label: "SPACE", names: ["BOOTH", "STUDIO", "CHAMBER", "CHURCH"], defaultIndex: 1),
                      .ms("irroom.predelay", "PRE", 0, 120, 10, log: false), .hz("irroom.lowcut", "LOW CUT", 20, 800, 120),
                      .hz("irroom.highcut", "HIGH CUT", 2000, 20000, 12000), .pct("irroom.mix", "MIX", 30)],
-        dryWetIsCorrelated: false, make: { IRRoomModule(descriptor: IRRoomModule.descriptor) })
+        dryWetIsCorrelated: true, make: { IRRoomModule(descriptor: IRRoomModule.descriptor) })
     override var latencySamples: Int { 0 }
     // One convolver per side, which plays the picked space: the spaces' impulses are built once
     // for the whole app (`kernels`, shared by every IR ROOM) and a convolver holds only its own
@@ -114,7 +114,7 @@ final class IRRoomModule: ModuleBase {
     override func render(_ b: StereoBlock) {
         guard spaces.count == 4, !sendL.isEmpty else { return }
         let cl = convL, cr = convR
-        let mix = p(I.mix) / 100
+        let mix = MixLaw.wet(p(I.mix) / 100)
         // `read(d)` after `push` is d − 1 samples back, so +1 makes PRE exact (0 ms = no delay).
         let pd = Float(Double(p(I.predelay)) / 1000 * sampleRate) + 1
         let chunk = sendL.count

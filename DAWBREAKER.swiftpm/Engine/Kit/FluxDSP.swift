@@ -160,7 +160,7 @@ protocol FluxPedal: AnyObject {
     func prepare(sampleRate: Double, seed: UInt32)
     /// Clears every delay line, filter and envelope (audio thread safe: no allocation).
     func clear(seed: UInt32)
-    /// The wet gain the pedal wants now (ON × MIX, with its macros).
+    /// The wet gain the pedal wants now (ON × MixLaw of MIX, with its macros).
     func target(_ v: KitValues, _ c: FluxChunk) -> Float
     /// In place over `n` frames, wet gain ramping g0 → g1.
     func run(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ g0: Float, _ g1: Float,
@@ -191,7 +191,7 @@ final class FluxSaturation: FluxPedal {
         lpL = 0; lpR = 0; dxL = 0; dyL = 0; dxR = 0; dyR = 0; x1L = 0; x1R = 0
         drive.forget(); tone.forget(); bias.forget(); trim.forget()
     }
-    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.satOn) * pct(v, Flux.satMix) }
+    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.satOn) * MixLaw.wet(pct(v, Flux.satMix)) }
 
     /// The four curves around a bias point (`b` shifts the curve: even harmonics).
     @inline(__always) private static func shape(_ x: Float, _ b: Float, _ type: Int, _ x1: inout Float) -> Float {
@@ -269,7 +269,7 @@ final class FluxResampler: FluxPedal {
         rate.forget()
         rng.reseed(seed &+ 101)
     }
-    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.lofiOn) * pct(v, Flux.lofiMix) }
+    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.lofiOn) * MixLaw.wet(pct(v, Flux.lofiMix)) }
 
     func run(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ g0: Float, _ g1: Float,
              _ v: KitValues, _ c: FluxChunk) {
@@ -376,7 +376,7 @@ final class FluxTape: FluxPedal {
         drive.forget(); sat.forget(); center.forget(); wowD.forget(); flD.forget(); chaosD.forget(); hf.forget()
         rng.reseed(seed &+ 202)
     }
-    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.tapeOn) * pct(v, Flux.tapeMix) }
+    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.tapeOn) * MixLaw.wet(pct(v, Flux.tapeMix)) }
 
     func run(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ g0: Float, _ g1: Float,
              _ v: KitValues, _ c: FluxChunk) {
@@ -492,7 +492,7 @@ final class FluxChorus: FluxPedal {
         for k in 0..<8 { delay[k] = .nan }
         center.forget(); amp.forget()
     }
-    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.chorusOn) * pct(v, Flux.chorusMix) }
+    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.chorusOn) * MixLaw.wet(pct(v, Flux.chorusMix)) }
 
     func run(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ g0: Float, _ g1: Float,
              _ v: KitValues, _ c: FluxChunk) {
@@ -577,7 +577,7 @@ final class FluxTremolo: FluxPedal {
         phase = 0; mL = 0; mR = 0; heldL = 0.5; heldR = 0.5; lastL = 0; lastR = 0
         rng.reseed(seed &+ 303)
     }
-    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.tremOn) * pct(v, Flux.tremMix) }
+    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.tremOn) * MixLaw.wet(pct(v, Flux.tremMix)) }
 
     /// The modulator 0…1 at phase `p` (RANDOM reads its held value).
     @inline(__always) private static func shape(_ wave: Int, _ p: Float, _ held: Float) -> Float {
@@ -674,7 +674,7 @@ final class FluxReverse: FluxPedal {
         feed = 0
         rng.reseed(seed &+ 404)
     }
-    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.revOn) * pct(v, Flux.revMix) }
+    func target(_ v: KitValues, _ c: FluxChunk) -> Float { on(v, Flux.revOn) * MixLaw.wet(pct(v, Flux.revMix)) }
 
     func run(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ g0: Float, _ g1: Float,
              _ v: KitValues, _ c: FluxChunk) {
@@ -771,7 +771,7 @@ final class FluxDelay: FluxPedal {
         feed = 0
     }
     func target(_ v: KitValues, _ c: FluxChunk) -> Float {
-        on(v, Flux.delayOn) * unitClamp(pct(v, Flux.delayMix) + 0.4 * c.space)
+        on(v, Flux.delayOn) * MixLaw.wet(pct(v, Flux.delayMix) + 0.4 * c.space)
     }
 
     func run(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ g0: Float, _ g1: Float,
@@ -915,7 +915,7 @@ final class FluxReverb: FluxPedal {
         for k in 0..<8 { damp[k] = 0; pos[k] = .nan }
     }
     func target(_ v: KitValues, _ c: FluxChunk) -> Float {
-        on(v, Flux.verbOn) * unitClamp(pct(v, Flux.verbMix) + 0.45 * c.space)
+        on(v, Flux.verbOn) * MixLaw.wet(pct(v, Flux.verbMix) + 0.45 * c.space)
     }
 
     func run(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ n: Int, _ g0: Float, _ g1: Float,
@@ -1192,7 +1192,7 @@ final class FluxDSP: KitEffectDSP {
             }
             // DC blocker on the wet chain, the reorder duck, Dry/Wet, output.
             let R = 1 - 2 * Float.pi * 8 / sr
-            let (mx0, mix1) = mixGain.ramp(pct(v, Flux.mix), c.glide)
+            let (mx0, mix1) = mixGain.ramp(MixLaw.wet(pct(v, Flux.mix)), c.glide)
             let (o0, out1) = outGain.ramp(KitMath.dbGain(v.f(Flux.output)), c.glide)
             let ms = (mix1 - mx0) / Float(m), os = (out1 - o0) / Float(m)
             var mx = mx0, og = o0

@@ -14,8 +14,9 @@ func render(_ d: ProcessorDescriptor, _ values: ParameterValues, _ input: ([Floa
     var l = input.0, r = input.1
     let fl = UnsafeMutablePointer<Float>.allocate(capacity: KD.frames), fr = UnsafeMutablePointer<Float>.allocate(capacity: KD.frames)
     defer { fl.deallocate(); fr.deallocate() }
-    // The rack's Dry/Wet law: linear for correlated modules, equal power for the rest.
-    let w = Float(dryWet)
+    // The rack's Dry/Wet law (SlotNode): the MixLaw share, dry + wet = 1 for in-phase modules,
+    // equal power for the rest.
+    let w = MixLaw.wet(Float(dryWet))
     let (gd, gw): (Float, Float) = d.dryWetIsCorrelated ? (1 - w, w) : (cos(w * .pi / 2), sin(w * .pi / 2))
     var i = 0
     while i < l.count {

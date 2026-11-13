@@ -23,7 +23,7 @@ final class TuneModule: ModuleBase, SongKeyFollower {
                      .ms("tune.speed", "SPEED", 0, 400, 20, log: false), .pct("tune.amount", "AMOUNT", 100),
                      .toggle("tune.followkey", label: "SONG KEY", defaultOn: true), .pct("tune.mix", "MIX", 100),
                      .steps("tune.latency", label: "LATENCY", names: TuneModule.latencyNames, defaultIndex: 0)],
-        dryWetIsCorrelated: false, make: { TuneModule(descriptor: TuneModule.descriptor) })
+        dryWetIsCorrelated: true, make: { TuneModule(descriptor: TuneModule.descriptor) })
     /// The tracker and the note decisions (Engine/PitchCorrection.swift, shared with PITCHLINE).
     private var corrector = PitchCorrector()
     // 20 ms grains (two periods of a 100 Hz voice; corrections are small shifts, so the short
@@ -67,7 +67,7 @@ final class TuneModule: ModuleBase, SongKeyFollower {
     }
     override func reset() { super.reset(); corrector.reset(); shifter.reset(); shifterR.reset(); live.reset(); dryL.reset(); dryR.reset() }
     override func render(_ b: StereoBlock) {
-        let mix = p(I.mix) / 100
+        let mix = MixLaw.wet(p(I.mix) / 100)
         corrector.amount = p(I.amount) / 100
         let low = lowLatency
         if low != wasLow {

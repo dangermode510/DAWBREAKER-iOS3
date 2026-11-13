@@ -276,7 +276,7 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         // CLASSIC: note changes twice as fast.
         let speed = v[PitchLine.speed] * (classic ? 0.5 : 1)
         if speed != lastSpeed { lastSpeed = speed; corrector.setSpeed(milliseconds: speed) }
-        let mix = v.f(PitchLine.mix) / 100
+        let mix = MixLaw.wet(v.f(PitchLine.mix) / 100)
         let path = self.path
         let formant = !classic && v.on(PitchLine.formantOn)
         if path != playing {

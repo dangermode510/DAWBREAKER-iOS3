@@ -24,7 +24,7 @@ final class FlangerModule: FXModule {
         parameters: [.hz("fl.rate", "RATE", 0.1, 10, 0.5), .pct("fl.depth", "DEPTH", 50), .ms("fl.delay", "DELAY", 0.1, 20, 2),
                      .pct("fl.feedback", "FEEDBACK", 40, -100, 100), .steps("fl.polarity", label: "POLARITY", names: ["−", "+"], defaultIndex: 1),
                      .toggle("fl.sync", label: "SYNC"), .db("fl.output", "OUTPUT", -60, 12, 0), .bypass("fl.bypass")],
-        dryWetIsCorrelated: false, make: { FlangerModule(descriptor: FlangerModule.descriptor) })
+        dryWetIsCorrelated: true, make: { FlangerModule(descriptor: FlangerModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var phase: Double = 0, hz: Double = 0.5
     private var center = Glide(96), depth = Glide(0), fb = Glide(0), pol = Glide(1), outG = Glide(1)
@@ -281,7 +281,7 @@ final class RotarySpeakerModule: FXModule {
         parameters: [.dial("rot.slow", "SLOW SPEED", 4), .dial("rot.fast", "FAST SPEED", 6), .dial("rot.accel", "ACCEL", 5),
                      .num("rot.balance", "BALANCE", -1, 1, 0), .steps("rot.speed", label: "SPEED", names: ["SLOW", "FAST", "STOP"], defaultIndex: 0),
                      .toggle("rot.drive", label: "DRIVE"), .bypass("rot.bypass")],
-        dryWetIsCorrelated: false, make: { RotarySpeakerModule(descriptor: RotarySpeakerModule.descriptor) })
+        dryWetIsCorrelated: true, make: { RotarySpeakerModule(descriptor: RotarySpeakerModule.descriptor) })
     private var xo = LR4()
     private let hornL = DelayLine(), hornR = DelayLine(), drumL = DelayLine(), drumR = DelayLine()
     private var hornHz: Float = 0.8, drumHz: Float = 0.7, hornTarget: Float = 0.8, drumTarget: Float = 0.7
@@ -357,7 +357,7 @@ final class MultiChorusModule: FXModule {
         parameters: [.num("mc.voices", "VOICES", 1, 16, 4), .hz("mc.rate", "RATE", 0.05, 10, 0.6), .pct("mc.depth", "DEPTH", 40),
                      .ms("mc.delay", "DELAY", 0.5, 50, 12), .num("mc.detune", "DETUNE", 0, 50, 15), .pct("mc.width", "WIDTH", 80),
                      .toggle("mc.sync", label: "SYNC"), .db("mc.output", "OUTPUT", -60, 12, 0), .bypass("mc.bypass")],
-        dryWetIsCorrelated: false, make: { MultiChorusModule(descriptor: MultiChorusModule.descriptor) })
+        dryWetIsCorrelated: true, make: { MultiChorusModule(descriptor: MultiChorusModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var phases = [Double](repeating: 0, count: 16)
     private var pans = [Float](repeating: 0, count: 16)

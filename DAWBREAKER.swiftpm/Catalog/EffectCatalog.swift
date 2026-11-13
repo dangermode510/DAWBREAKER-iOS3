@@ -52,9 +52,13 @@ struct ProcessorDescriptor {
     let searchTags: [String]
     /// The module's parameters, in face order.
     let parameters: [ParameterSpec]
-    /// True when this module's wet output is phase-coherent with its dry input at low settings
-    /// (gain, EQ, saturation). Dry/Wet then uses a linear law, which is the right one for
-    /// correlated signals. Decorrelated effects (reverb, long delay) use equal-power.
+    /// True when this module's output is in phase with its dry input: gain, EQ, saturation, and
+    /// every module whose output already carries the dry (its own MIX knob, and the new-lineup
+    /// reverbs, delays and chorus / flanger family, which add their wet to the dry). Dry/Wet then
+    /// keeps dry + wet = 1 with the wet share from `MixLaw`. Only effects with no dry in their
+    /// output and little in common with it (the amps, PHONOGRAPH, TEST) use equal-power.
+    /// Before 2026-11-13 the reverbs and delays used equal-power too: their own dry was added
+    /// again (up to +3 dB at 50 %), and some got quieter between 50 and 75 %.
     let dryWetIsCorrelated: Bool
     let make: () -> AudioProcessor
 

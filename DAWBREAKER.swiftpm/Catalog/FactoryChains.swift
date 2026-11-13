@@ -83,7 +83,7 @@ enum FactoryChains {
             m("danger.roomreverb", "Vocal Room"),
         ]),
         chain("vox.adlib", "VOCALS", "Ad-Lib · Thin & Wide", "Band-limited, compressed hard, spread wide and echoed so it sits behind the lead.", [
-            m("danger.filterr", "Radio Band"), m("danger.fast", "Aggressive Vocal"), m("danger.shift", "Wide Backing Vocals"),
+            m("danger.filterr", "Radio Band"), m("danger.fast", "Aggressive Vocal", ["fast.output": -7]), m("danger.shift", "Wide Backing Vocals"),
             m("danger.digidelay", "Quarter Echo (120 BPM)"),
         ]),
         chain("vox.lofi", "VOCALS", "Lo-Fi Vocal · Telephone Tape", "A thin telephone band, sampler grit, then a worn tape wobble.", [

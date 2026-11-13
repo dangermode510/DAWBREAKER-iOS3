@@ -149,7 +149,7 @@ final class VoxformModule: ModuleBase {
         typeID: "danger.voxform", displayName: "VOXFORM", subtitle: "Formant shifter (gender / size)", category: .pitch,
         searchTags: ["formant", "gender", "vocal", "character", "size", "voice"],
         parameters: [.num("voxform.formant", "FORMANT", -12, 12, 0), .pct("voxform.mix", "MIX", 100)],
-        dryWetIsCorrelated: false, make: { VoxformModule(descriptor: VoxformModule.descriptor) })
+        dryWetIsCorrelated: true, make: { VoxformModule(descriptor: VoxformModule.descriptor) })
     private var longL = GrainShifter(), longR = GrainShifter()
     private var shortL = GrainShifter(grainSeconds: 0.006), shortR = GrainShifter(grainSeconds: 0.006)
     /// Both shifters in series: the exact sum of their delays (it was rounded to 23 ms).
@@ -168,7 +168,7 @@ final class VoxformModule: ModuleBase {
     }
     override func reset() { super.reset(); longL.reset(); longR.reset(); shortL.reset(); shortR.reset(); dryL.reset(); dryR.reset() }
     override func render(_ b: StereoBlock) {
-        let mix = p(I.mix) / 100
+        let mix = MixLaw.wet(p(I.mix) / 100)
         let dryDelay = latencySamples + 1       // read(d) after push is d − 1 back
         for i in 0..<b.frames {
             dryL.push(b.left[i]); dryR.push(b.right[i])

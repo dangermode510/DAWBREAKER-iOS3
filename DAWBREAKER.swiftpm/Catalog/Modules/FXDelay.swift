@@ -45,7 +45,7 @@ final class DigitalDelayModule: FXModule {
                      .hz("dd.lowcut", "LOW CUT", 20, 640, 80), .hz("dd.highcut", "HIGH CUT", 1000, 20000, 8000),
                      .db("dd.output", "OUTPUT", -60, 12, 0), .toggle("dd.sync", label: "SYNC"), .toggle("dd.link", label: "LINK"),
                      .toggle("dd.tap", label: "TAP"), .bypass("dd.bypass")],
-        dryWetIsCorrelated: false, make: { DigitalDelayModule(descriptor: DigitalDelayModule.descriptor) })
+        dryWetIsCorrelated: true, make: { DigitalDelayModule(descriptor: DigitalDelayModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var lc = DAWStereoBiquad(), hc = DAWStereoBiquad()
     private var tL = Glide(18000), tR = Glide(24000), fb = Glide(0.4), width = Glide(0.5), outG = Glide(1)
@@ -120,7 +120,7 @@ final class ReverseModule: FXModule {
                      .pct("rv.window", "WINDOW", 90, 10, 100), .pct("rv.crossfade", "CROSSFADE", 25),
                      .db("rv.tone", "TONE", -12, 12, 0), .db("rv.output", "OUTPUT", -12, 12, 0),
                      .toggle("rv.sync", label: "SYNC", defaultOn: true), .toggle("rv.freeze", label: "FREEZE"), .bypass("rv.bypass")],
-        dryWetIsCorrelated: false, make: { ReverseModule(descriptor: ReverseModule.descriptor) })
+        dryWetIsCorrelated: true, make: { ReverseModule(descriptor: ReverseModule.descriptor) })
     private let rl = ReverseReader(), rr = ReverseReader()
     private var split = DAWOnePole()
     private var splitR = DAWOnePole()
@@ -182,7 +182,7 @@ final class TapeEchoUnitModule: FXModule {
                      .dial("te.tone", "TONE", 6), .dial("te.wow", "WOW", 2), .dial("te.flutter", "FLUTTER", 2),
                      .db("te.output", "OUTPUT", -60, 6, 0), .toggle("te.echo", label: "ECHO ON", defaultOn: true),
                      .toggle("te.tap", label: "TAP"), .bypass("te.bypass")],
-        dryWetIsCorrelated: false, make: { TapeEchoUnitModule(descriptor: TapeEchoUnitModule.descriptor) })
+        dryWetIsCorrelated: true, make: { TapeEchoUnitModule(descriptor: TapeEchoUnitModule.descriptor) })
     private let line = DelayLine()
     private var time = Glide(18000)
     private var fb = Glide(0.4), rec = Glide(1), wow = Glide(0), flut = Glide(0), echo = Glide(1), outG = Glide(1)

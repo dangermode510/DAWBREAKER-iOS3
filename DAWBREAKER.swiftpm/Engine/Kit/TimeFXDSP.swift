@@ -137,7 +137,7 @@ final class TapGridDSP: KitEffectDSP {
         let tempo = ModuleClock.tempo
         let fb = v.f(TapGrid.feedback) / 100
         let fbIndex = min(max(v.int(TapGrid.fbTap), 1), count) - 1
-        let mix = v.f(TapGrid.mix) / 100
+        let mix = MixLaw.wet(v.f(TapGrid.mix) / 100)
         let lc = v.f(TapGrid.lowCut), hc = v.f(TapGrid.highCut)
         if filterKey.0 != lc || filterKey.1 != hc {
             filterKey = (lc, hc)
@@ -344,7 +344,7 @@ final class HaloDSP: KitEffectDSP {
         let depth = v.f(Halo.modDepth) / 100 * 0.0025 * sr
         let lfoInc = v.f(Halo.modRate) / sr
         let width = v.f(Halo.width) / 100
-        let mix = v.f(Halo.mix) / 100
+        let mix = MixLaw.wet(v.f(Halo.mix) / 100)
         let freeze = v.on(Halo.freeze)
         let room = v.int(Halo.room)
         let n = HaloDSP.lines

@@ -82,6 +82,42 @@ enum RenderContext {
     static var offline = false
 }
 
+// MARK: - The mix law
+
+/// The one curve behind every Mix / Dry-Wet knob: the rack Dry/Wet (in-phase modules), every
+/// 500-series MIX, the stock plug-ins' MIX (TAP GRID, HALO, QUAD PRESS, MANGLE, PITCHLINE), DANGER
+/// FLUX (DRY/WET and each pedal's MIX), DOWNSHIFT and Red Clip's linked Mix.
+///
+/// The knob position x (0…1, what the knob shows) is not the wet share. A straight blend
+/// (wet = x) leaves a compressor, tremolo, filter or clipper sounding dry until about half way:
+/// the dry fills in whatever the effect takes away, so the change in dB stays tiny until the dry
+/// is nearly gone. Here the wet share is
+///
+///     wet(x) = (1 − 0.25^x) / 0.75        dry = 1 − wet(x)
+///
+/// which grows the effect's dB change evenly along the travel (exact for an effect that takes
+/// 12 dB away): 1 % → 1.8 % wet, 5 % → 9 %, 10 % → 17 %, 25 % → 39 %, 50 % → 67 %, 75 % → 86 %,
+/// 100 % → 100 %. It rises from the first percent, is strictly increasing, and its slope never
+/// falls below 0.46 (at the top), so the last 10 % still moves the sound (a steeper curve left
+/// the phasers' last 10 % flat). dry + wet = 1, so a wet that is in phase with the dry keeps
+/// its level. In the rack, a wet with no dry in it and little in common with it (the amps,
+/// PHONOGRAPH, TEST, AUv3s) takes the same share w through the equal-power law instead:
+/// wet = sin(w·π/2), dry = cos(w·π/2).
+/// The check: tools/knobdepth/check.sh (every mix knob swept 0 … 100 %; none may be flat over
+/// any 10 % span, do nothing at 1 %, fall back, or leave the work to the second half).
+enum MixLaw {
+    /// ln(0.25); 1 − 0.25 = 0.75.
+    private static let k = -1.386_294_4, span = 0.75
+    @inline(__always) static func wet(_ x: Float) -> Float {
+        let u = min(max(x.isFinite ? x : 1, 0), 1)
+        return u >= 1 ? 1 : (1 - expf(Float(k) * u)) / Float(span)
+    }
+    @inline(__always) static func wet(_ x: Double) -> Double {
+        let u = min(max(x.isFinite ? x : 1, 0), 1)
+        return u >= 1 ? 1 : (1 - exp(k * u)) / span
+    }
+}
+
 // MARK: - A value that glides
 
 /// One-pole smoothing for a parameter: `a = exp(-1/(tau*sr))`, `y = target + a*(y - target)`.

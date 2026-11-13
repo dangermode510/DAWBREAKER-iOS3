@@ -180,7 +180,7 @@ final class TapeCassetteModule: FXModule {
         parameters: [.db("tc.input", "INPUT", -12, 18, 0), .dial("tc.saturation", "SATURATION", 4), .dial("tc.wow", "WOW", 2),
                      .dial("tc.flutter", "FLUTTER", 2), .dial("tc.noise", "NOISE", 2), .db("tc.output", "OUTPUT", -24, 12, 0),
                      .steps("tc.type", label: "TYPE", names: ["TYPE I", "TYPE II", "TYPE IV"], defaultIndex: 1), .bypass("tc.bypass")],
-        dryWetIsCorrelated: false, make: { TapeCassetteModule(descriptor: TapeCassetteModule.descriptor) })
+        dryWetIsCorrelated: true, make: { TapeCassetteModule(descriptor: TapeCassetteModule.descriptor) })
     private let osL = Oversampler2x(), osR = Oversampler2x()
     private var preEmph = DAWStereoBiquad(), deEmph = DAWStereoBiquad(), bump = DAWStereoBiquad(), lp = DAWStereoBiquad(), lp2 = DAWStereoBiquad(), hp = DAWStereoBiquad()
     private var hissF = DAWStereoBiquad()
@@ -415,7 +415,7 @@ final class LoFiModule: FXModule {
                      .dial("lofi.flutter", "FLUTTER", 2), .dial("lofi.noise", "NOISE", 2), .dial("lofi.tone", "TONE", 6),
                      .dial("lofi.drive", "DRIVE", 3), .db("lofi.output", "OUTPUT", -24, 12, 0),
                      .toggle("lofi.mono", label: "MONO"), .toggle("lofi.in", label: "LO-FI IN", defaultOn: true), .bypass("lofi.bypass")],
-        dryWetIsCorrelated: false, make: { LoFiModule(descriptor: LoFiModule.descriptor) })
+        dryWetIsCorrelated: true, make: { LoFiModule(descriptor: LoFiModule.descriptor) })
     private var levels = Glide(2048), drive = Glide(1), outG = Glide(1), wowD = Glide(0), flutD = Glide(0), hiss = Glide(0), mono = Glide(0), mix = Glide(1)
     private var step: Float = 1, phase: Float = 0, hl: Float = 0, hr: Float = 0
     private var aa = DAWStereoBiquad(), tone = DAWStereoBiquad(), hissBP = DAWBiquad()

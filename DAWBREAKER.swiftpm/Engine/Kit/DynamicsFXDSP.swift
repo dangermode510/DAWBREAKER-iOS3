@@ -84,7 +84,7 @@ final class QuadPressDSP: KitEffectDSP {
             }
         }
         let rms = v.int(QuadPress.detect) == 1
-        let out = KitMath.dbGain(v.f(QuadPress.output)), mix = v.f(QuadPress.mix) / 100
+        let out = KitMath.dbGain(v.f(QuadPress.output)), mix = MixLaw.wet(v.f(QuadPress.mix) / 100)
         // Each band's settings for the whole block (threshold, ratio, expander, make-up, bypass, solo).
         var anySolo = false
         var threshold: (Float, Float, Float, Float) = (0, 0, 0, 0), ratio = threshold, expand = threshold, makeup = threshold
@@ -262,7 +262,7 @@ final class MangleDSP: KitEffectDSP {
         let envAmt = v.f(Mangle.envAmt) / 100
         let lfoAmt = v.f(Mangle.lfoAmt) / 100
         let squash = v.f(Mangle.squash) / 100
-        let mix = v.f(Mangle.mix) / 100
+        let mix = MixLaw.wet(v.f(Mangle.mix) / 100)
         let out = KitMath.dbGain(v.f(Mangle.output))
         var red: Float = 0
         for i in 0..<block.frames {

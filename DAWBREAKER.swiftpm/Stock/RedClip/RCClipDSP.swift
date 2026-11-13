@@ -590,14 +590,14 @@ final class ClipDSP: @unchecked Sendable {
         sWet = levels.wet; sDry = levels.dry
     }
 
-    /// The parallel mixer's two levels (0...1). Linked, Mix crossfades them (wet = Mix,
-    /// dry = 1 - Mix); unlinked, Dry and Wet are set on their own, so 100 % dry can sit under
+    /// The parallel mixer's two levels (0...1). Linked, Mix crossfades them (wet = MixLaw of
+    /// Mix, dry = 1 - wet, so the clip is heard from the first percent); unlinked, Dry and Wet are set on their own, so 100 % dry can sit under
     /// any amount of clipped signal. Also says which control drives each level, for host ramps.
     static func mixLevels(_ p: AtomicFloats) -> (wet: Float, dry: Float, wetParam: Param, dryParam: Param) {
         if p[Param.mixUnlink.rawValue] > 0.5 {
             return (p[Param.wet.rawValue] / 100, p[Param.dry.rawValue] / 100, .wet, .dry)
         }
-        let mix = p[Param.mix.rawValue] / 100
+        let mix = MixLaw.wet(p[Param.mix.rawValue] / 100)
         return (mix, 1 - mix, .mix, .mix)
     }
 
