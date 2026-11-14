@@ -271,7 +271,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - Drag and drop by zone: sounds on headers ask Sample to Keyboard, Add, or Create new track with; each header is its own lit drop cell. TestFlight, 4575227, 26fb2f6
 - MIDI files dropped on the Library are kept in Library › MIDI Files (import, search, favorites, drag onto the tracks). Next build, 083e374
-- 200 factory MIDI patterns in Library › MIDI Files › Factory Patterns: 15 genre folders (Trap, R&B, Neo Soul, Pop, Reggaeton, Latin, Amapiano, South African, Rock, Dark Trap, West Coast, Jazz, Electronic, House, Deep House), each with 6 chord progressions (7ths to 13ths, sus, add, altered, slash and borrowed chords), 3–4 melodies, 3 basslines and a 3-track full loop; rows show chords, key, tempo and bars; search by chord or key; drag onto the tracks. Next build, PENDING
+- 200 factory MIDI patterns in Library › MIDI Files › Factory Patterns: 15 genre folders (Trap, R&B, Neo Soul, Pop, Reggaeton, Latin, Amapiano, South African, Rock, Dark Trap, West Coast, Jazz, Electronic, House, Deep House), each with 6 chord progressions (7ths to 13ths, sus, add, altered, slash and borrowed chords), 3–4 melodies, 3 basslines and a 3-track full loop; rows show chords, key, tempo and bars; search by chord or key; drag onto the tracks. Next build, de464b7
 - Search the whole Library from any page. TestFlight, ebc96a6
 - Import Audio Patches, Loops and Samples from Files; save Plug-in Presets; favorite anything. TestFlight, c3b7b1a
 - Every plug-in's presets in the Library, AUv3 factory and saved presets included. TestFlight, b3398cc
