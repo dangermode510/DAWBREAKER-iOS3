@@ -131,7 +131,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Each Step Sequencer lane has a slim name bar across its full width above its steps, so the whole track name and its sound always show; tap it to pick and hear the lane. Next build, 4586bb1
 - Lanes that are on play with the window open, hidden or closed; each lane's clip lands at the cycle's first bar on its own track. Next build, d3b6f2e
 - Pattern Mode and Song Mode (PAT / SONG key, Shift-P): Pattern plays only the sequencers; in Song each lane's track plays its clips or its steps, never both; a bypassed lane's grey lamp plays its pattern over the arrangement until Back to Arrangement (Shift-B); clips stay independent copies; click-free switching. Next build, 42b44ba
-- The Step Sequencer switches Pattern / Song by itself: while its window shows, its lanes play their steps (clips quiet) and the rest of the song keeps playing; closing or hiding it hands them back to the arrangement. Next build, e537509
+- The Step Sequencer switches Pattern / Song by itself: while its window shows, its lanes play their steps (clips quiet) and the rest of the song keeps playing; closing or hiding it hands them back to the arrangement. Next build, 2a06e4e
 - Kits sorted into Vintage, Modern and Texture; Drum Machine Era kits Vintage only. TestFlight, cb2f7f6, e2b4c12
 - 466 kits, 2,063 patterns and 1,277 one-shots (Library › Sounds), kept when the built-in drum instrument was removed. Next build, e1b1ea1
 - 28 one-shot kits (14 styles, A and B) bundled in the app. TestFlight, b8aed88

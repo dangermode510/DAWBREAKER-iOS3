@@ -63,7 +63,7 @@ struct Project: Codable, Equatable {
     var playbackMode: PlaybackMode = .song
     /// The step sequencer whose window is showing (Model/PlaybackModes.swift): its lanes play in
     /// Pattern Mode by themselves while the rest of the song stays in Song Mode. View state, set
-    /// by the Session as windows show and hide; never an undo step, never read from a saved song.
+    /// by the Session as windows show and hide (`followSequencerWindow`); never an undo step.
     var patternFocusID: UUID? = nil
 
     static func new(name: String = "Untitled") -> Project {
@@ -661,6 +661,8 @@ extension Project {
         songTranspose = ((try? c.decodeIfPresent(Int.self, forKey: .songTranspose)) ?? nil).map { max(-48, min(48, $0)) } ?? 0
         view = (try? c.decodeIfPresent(ProjectViewState.self, forKey: .view)) ?? nil
         playbackMode = ((try? c.decodeIfPresent(PlaybackMode.self, forKey: .playbackMode)) ?? nil) ?? .song
+        // The showing sequencer when it was saved; the Session sets it again as the windows show.
+        patternFocusID = (try? c.decodeIfPresent(UUID.self, forKey: .patternFocusID)) ?? nil
         stampLaneHeights()
     }
 
