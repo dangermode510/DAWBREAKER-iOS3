@@ -51,6 +51,8 @@ extension Session {
         if !selectedAutomationPoints.isEmpty { selectedAutomationPoints = [] }
         if shiftHeld { shiftTapTrackHeader(id); return }
         if trackSelectMode { toggleTrackInSelection(id); return }
+        // A step sequencer's stack header: the stack is what Delete takes, not a clip picked before.
+        if project.sequencerMainID(for: id) == id, selectedRegionID != nil || !selectedRegionIDs.isEmpty { selectedRegionID = nil }
         focusTrack(id, reveal: false)
     }
 

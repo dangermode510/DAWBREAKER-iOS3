@@ -334,12 +334,25 @@ import Foundation
         s.deleteSelection(atBeat: 0)
         s.selectedRegionIDs = []
         s.deleteSelection(atBeat: 0)
-        s.select(main.id)
-        s.selectedTrackIDs = [main.id, kickID]
-        s.deleteSelection(atBeat: 0)
-        s.selectedTrackIDs = []
         check(s.project.tracks.map(\.id) == tracksBefore && s.project.track(kickID)?.regions == kickBefore,
-              "R SEQ DELETE: Delete with a sequencer or its lane selected must never remove the sequencer, a lane or its pattern")
+              "R SEQ DELETE: Delete with a lane selected while its window shows must never remove the sequencer, a lane or its pattern")
+        // The stack header (SEQ n) selected: Delete takes the sequencer and every lane, one undo
+        // step; a clip picked before the header tap does not go instead.
+        let stackIDs = Set(s.project.withStackContents([main.id]))
+        if let otherClip = s.project.tracks.first(where: { !stackIDs.contains($0.id) && !$0.regions.isEmpty })?.regions.first?.id {
+            s.selectedRegionID = otherClip
+        }
+        let clipsBefore = Dictionary(uniqueKeysWithValues: s.project.tracks.map { ($0.id, $0.regions) })
+        s.tapTrackHeader(main.id)
+        s.deleteSelection(atBeat: 0)
+        let stackGone = s.project.tracks.allSatisfy { !stackIDs.contains($0.id) }
+            && s.project.tracks.map(\.id) == tracksBefore.filter { !stackIDs.contains($0) }
+            && s.floatingSequencerID == nil && s.project.patternFocusID == nil
+        let othersKept = s.project.tracks.allSatisfy { clipsBefore[$0.id] == $0.regions }
+        s.undo()
+        check(stackGone && othersKept && s.project.tracks.map(\.id) == tracksBefore && s.project.track(kickID)?.regions == kickBefore,
+              "R SEQ DELETE: Delete with the sequencer's stack header selected must remove the sequencer and all its lanes as one undo step, and nothing else")
+        s.select(main.id)
         s.closeSequencerWindow()
 
         // Scale Lock leaves the lanes' pads alone (E major has no C).

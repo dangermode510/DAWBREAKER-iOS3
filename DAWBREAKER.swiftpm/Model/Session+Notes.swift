@@ -237,11 +237,19 @@ extension Session {
 
     static let sequencerKeptByDelete = "DELETE KEEPS THE STEP SEQUENCER · REMOVE A LANE FROM ITS MENU"
 
-    /// The step sequencer Delete must leave alone: the focused track is its main, or one of its
-    /// lanes while its window is showing.
+    /// The step sequencer Delete must leave alone: the focused track is one of its lanes while
+    /// its window is showing. (Its stack header focused, Delete takes the whole sequencer:
+    /// `sequencerHeaderToDelete`.)
     var sequencerSparedByDelete: UUID? {
-        guard let id = selectedChannelID, let main = project.sequencerMainID(for: id) else { return nil }
-        return id == main || floatingSequencerID == main ? main : nil
+        guard let id = selectedChannelID, let main = project.sequencerMainID(for: id), id != main else { return nil }
+        return floatingSequencerID == main ? main : nil
+    }
+
+    /// The step sequencer whose stack header (the SEQ n row above its lanes) is the focused
+    /// track: Delete in the Tracks area removes it with every lane, one undo step.
+    var sequencerHeaderToDelete: UUID? {
+        guard let id = selectedChannelID, project.sequencerMainID(for: id) == id else { return nil }
+        return id
     }
 
     /// Delete: only the selection of the window with the key focus (Model/KeyFocus.swift ›
@@ -265,10 +273,14 @@ extension Session {
     }
 
     /// The Tracks area's Delete: picked automation points, else the picked clips, else the
-    /// selected tracks. A step sequencer in hand (its window showing, or its main focused) is
-    /// never removed, nor a lane or a lane's pattern region; clips picked on other tracks still go.
+    /// selected tracks. A step sequencer's stack header focused takes the sequencer and all its
+    /// lanes (one undo step). A lane focused while its window shows never removes the
+    /// sequencer, a lane or a lane's pattern region; clips picked on other tracks still go.
     private func deleteInTracksArea() {
         if !selectedAutomationPoints.isEmpty { deleteSelectedAutomationPoints(); return }
+        if let mainID = sequencerHeaderToDelete, selectedRegionIDs.isEmpty, selectedRegionID == nil {
+            deleteSequencerStack(mainID); return
+        }
         if let mainID = sequencerSparedByDelete {
             let kept = Set(project.withStackContents([mainID]))
             selectedRegionIDs = selectedRegionIDs.filter { rid in !project.tracks.contains { kept.contains($0.id) && $0.region(rid) != nil } }
@@ -283,9 +295,18 @@ extension Session {
         deleteSelectedTracks()
     }
 
+    /// The whole step sequencer: its main and every lane, one undo step.
+    private func deleteSequencerStack(_ mainID: UUID) {
+        let name = project.track(mainID)?.name ?? "SEQ"
+        let count = project.withStackContents([mainID]).count
+        if floatingSequencerID == mainID { closeSequencerWindow() }   // its lanes leave Pattern Mode first
+        deleteTracks([mainID])
+        flash("\(name.uppercased()) DELETED WITH \(count - 1) LANES")
+    }
+
     /// The selected tracks go (the mixer's Delete, and the Tracks area's with no clip picked):
     /// several as one undo step, as the track menu's Delete (a stack main takes its stack); the
-    /// master and buses stay, and so does a step sequencer in hand.
+    /// master and buses stay, and so does a step sequencer whose lane is in hand.
     private func deleteSelectedTracks() {
         if sequencerSparedByDelete != nil { flash(Self.sequencerKeptByDelete); return }
         let picked = selectedTrackList.filter { project.track($0)?.kind != .master }

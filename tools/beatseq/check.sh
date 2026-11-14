@@ -61,7 +61,11 @@ awk '/func deleteInTracksArea/,/^    }$/' "$app/Model/Session+Notes.swift" | awk
   { echo "FAIL R SEQ DELETE: the sequencer check must come before any region or track delete"; exit 1; }
 awk '/func deleteSelectedTracks/,/^    }$/' "$app/Model/Session+Notes.swift" | grep -q 'if sequencerSparedByDelete != nil' ||
   { echo "FAIL R SEQ DELETE: the mixer's Delete must spare a sequencer in hand"; exit 1; }
-echo "Delete spares a step sequencer in hand"
+awk '/func deleteInTracksArea/,/^    }$/' "$app/Model/Session+Notes.swift" | grep -q 'if let mainID = sequencerHeaderToDelete' ||
+  { echo "FAIL R SEQ DELETE: Delete with a sequencer's stack header focused must take the whole sequencer"; exit 1; }
+grep -q 'sequencerMainID(for: id) == id, selectedRegionID != nil' "$app/Model/TrackSelection.swift" ||
+  { echo "FAIL R SEQ DELETE: a tap on a sequencer's stack header must end the clip pick so Delete takes the stack"; exit 1; }
+echo "Delete spares a sequencer whose lane is in hand; its stack header takes the whole sequencer"
 # R SEQ NAMES: every lane's full name shows in its own bar across the lane, above the keys; the
 # pad's plate (ROLL, VOL / PAN, lamp) never carries the name, so knobs can't cut it short.
 view="$app/Editors/BeatSequencerView.swift"

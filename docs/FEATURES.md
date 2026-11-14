@@ -75,7 +75,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Paint tool for notes and regions. TestFlight, a3d9f7c
 - Bendable automation curves. TestFlight, 970d3e2
 - Automation lanes: Pointer drag-selects, Pencil draws. TestFlight, 1b2e7d7
-- Delete acts only on the area clicked last, never removes the Step Sequencer or lanes. TestFlight, 046dbde, b16c2fc
+- Delete acts only on the area clicked last; with a lane picked while the Step Sequencer window shows it never removes the sequencer or lanes. TestFlight, 046dbde, b16c2fc
+- Delete with a Step Sequencer's stack header (SEQ n) selected removes the sequencer and every lane, one undo. Not yet on TestFlight
 
 ## Piano roll and MIDI
 
