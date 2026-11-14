@@ -505,6 +505,7 @@ enum SelfTest {
         RegionQuantizeSelfTest.run(check)
         ClipTrimSelfTest.run(check)
         VelocityParitySelfTest.run(check)
+        VelocityColoursSelfTest.run(check)
         PluginControlsSelfTest.run(check)
         pluginControlsDSPRegressions(check)
         stockFactoryPresetRegressions(check)

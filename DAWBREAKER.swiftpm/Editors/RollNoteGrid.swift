@@ -255,8 +255,8 @@ struct NoteGrid: View {
                 // This region's notes (only those on screen are drawn: a long region scrolls and
                 // zooms at the cost of what is in view, not of every note in it).
                 let selected = session.selectedNoteIDs
-                let base = track.color.color
                 var trimBands = Path()
+                var selEdges = Path()
                 // Region Quantize on: where each moved note plays, as an outline (the notes stay
                 // where they were recorded; Apply Quantize to Notes writes the outlines in).
                 if region.params.quantizes {
@@ -275,9 +275,11 @@ struct NoteGrid: View {
                     let s = region.startBeats + n.startBeats - region.offsetBeats
                     let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
                     guard r.maxX >= 0, r.minX <= sz.width, r.maxY >= rulerHeight, r.minY <= sz.height else { continue }
+                    // Coloured by velocity, soft = purple/blue … hard = red (Model/VelocityColours.swift);
+                    // read from the note each draw, so every velocity edit shows at once. Selected:
+                    // the same colour lighter, with an edge in the text colour (white on dark tones, dark on light).
                     let sel = selected.contains(n.id)
-                    let v = Double(n.velocity) / 127
-                    let fill = sel ? Hardware.accent : base.opacity(0.45 + 0.55 * v)
+                    let fill = sel ? VelocityPaint.selected(n.velocity) : VelocityPaint.note(n.velocity)
                     let shape = Path(roundedRect: r, cornerRadius: 2)
                     ctx.fill(shape, with: .color(fill))
                     // The trim areas: a faint band inside each end, drawn as part of the note
@@ -287,9 +289,11 @@ struct NoteGrid: View {
                         trimBands.addRect(CGRect(x: r.minX, y: r.minY, width: z, height: r.height))
                         trimBands.addRect(CGRect(x: r.maxX - z, y: r.minY, width: z, height: r.height))
                     }
-                    ctx.stroke(shape, with: .color(.black.opacity(0.6)), lineWidth: 0.8)
+                    if sel { selEdges.addRoundedRect(in: r, cornerSize: CGSize(width: 2, height: 2)) }
+                    else { ctx.stroke(shape, with: .color(.black.opacity(0.6)), lineWidth: 0.8) }
                 }
                 ctx.fill(trimBands, with: .color(.black.opacity(0.16)))
+                ctx.stroke(selEdges, with: .color(Hardware.textPrimary), lineWidth: 1.6)
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
                 if let at = stampAt {
                     let len = StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar)

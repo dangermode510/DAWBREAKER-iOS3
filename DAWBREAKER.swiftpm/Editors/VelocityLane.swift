@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
-// MARK: - Velocity lane (CPTP's look: a fold arrow, Draw / Ramp, 127 · 64 · 0, one red stem
-// with a dot per note, white when selected)
+// MARK: - Velocity lane (CPTP's look: a fold arrow, Draw / Ramp, 127 · 64 · 0, one stem with a
+// dot per note in the note's velocity colour, the text colour when selected)
 
 struct VelocityLane: View {
     /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
@@ -125,7 +125,9 @@ struct VelocityLane: View {
                 let xx = x(forSongBeat: s)
                 guard xx >= -6, xx <= sz.width + 6 else { continue }
                 let top = y(forValue: n.velocity, height: h)
-                let color = session.selectedNoteIDs.contains(n.id) ? Color.white : Self.red
+                // The stem takes the note's velocity colour (as in the grid above); selected, the text
+                // colour (white on dark tones, dark on Alternate's Grey / White, where white vanished).
+                let color = session.selectedNoteIDs.contains(n.id) ? Hardware.textPrimary : VelocityPaint.note(n.velocity)
                 ctx.fill(Path(CGRect(x: xx - 1, y: top, width: 2, height: sz.height - 1 - top)), with: .color(color))
                 ctx.fill(Path(ellipseIn: CGRect(x: xx - 5, y: top - 5, width: 10, height: 10)), with: .color(color))
             }

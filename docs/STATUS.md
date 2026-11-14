@@ -21,6 +21,17 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - **Regression and CPU.** All 96 tools/*/check.sh scripts pass, including tools/names, tools/typenames, tools/chordassist, tools/autoanalysis, tools/cpu, tools/perf and tools/multicore. A 10,000-note clip is read in about 0.1 ms, once per edit; redrawing 1,000 clips from the cache costs about 0.5 % of one core at 60 redraws a second. Nothing runs on the audio thread.
 - **To try on the next build.** Drag a MIDI file onto the tracks: each clip shows its key under its name. Open one in the piano roll and transpose it up two semitones: the tag moves with it.
 
+## Piano roll notes coloured by velocity (2026-11-14)
+
+- **See how hard every note is at a glance.** Notes in the piano roll are now coloured by their velocity on one cool-to-warm scale: the softest notes purple, then blue, cyan and green through the middle, yellow, orange and finally full red at 127. A new note (127) is red.
+- **The velocity lane matches.** Each stem and dot in the velocity lane takes its note's colour, so the lane and the notes above it read the same.
+- **Changes show at once.** The colour is read from the note every time it is drawn, so it follows the velocity while you drag in the lane (Draw, Ramp or a group of selected notes), move the Vel slider or pick from the Velocity menu, and recorded notes arrive in their own colours.
+- **Selection still stands out.** A selected note keeps its own colour, a little lighter, with a bright edge (white on dark tones, dark on Alternate's Grey and White); it used to turn the accent colour. Selected stems in the lane are white on dark tones as before, and now dark on Grey and White, where a white stem could not be seen. Ghost notes from other tracks keep their track colours.
+- **Every theme.** All colours are bright enough to read on the dark grids of Classic, Alternate and Precision Dark, and stay clear colours (never a washed-out grey) on Alternate's Grey and White tones, where each note keeps its dark edge.
+- **Checks.** New R VELOCITY COLOURS lines in the self-test (purple at 1, blue, green, yellow, orange, red at 127; never cooler as velocity rises; no jumps; clamped; selected lighter) and tools/velocitycolours/check.sh. The views draw from 128 colours made once, so a note costs one look-up: about 0.01 % of one core for 2,000 notes redrawn 60 times a second.
+- **Regression and CPU.** All 97 tools/*/check.sh scripts pass (tools/drumkits/check.py too), including tools/names, tools/typenames (2,417 types, no clashes), tools/cpu, tools/perf and tools/multicore; audio CPU is unchanged (drawing-only change).
+- **To try on the next build.** Open a MIDI clip in the piano roll, unfold the velocity lane and drag a stem up and down: the note above changes from purple to red as you go.
+
 ## PITCHLINE hears pitch and snaps to the key properly; AMOUNT, HUMANIZE and KEEP VIBRATO work from 1 % (2026-11-14)
 
 - **No more octave slips.** The pitch reader ignores a loud harmonic near a vowel's formant and picks the right period on high voices. On formant-heavy test voices, readings an octave off fell from 11–16 % to under 1 %.

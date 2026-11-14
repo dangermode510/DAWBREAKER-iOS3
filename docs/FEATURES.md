@@ -97,6 +97,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Region Quantize in the clip and piano roll menus: Off, 1/1–1/64, triplets, 1/16 and 1/8 Swing A–F, tuplets; Q-Swing, Q-Strength, Q-Range, Q-Flam, Q-Velocity, Q-Length, Classic / Smart; plays without changing the notes, Apply writes them. Next build, 1e134a2
 - Region parameters (Transpose, Velocity, Dynamics, Gate Time, Delay) and the Inspector's Region page. Next build, 1e134a2
 - Velocity lane folds with an arrow and starts folded. TestFlight, f6d7afe
+- Notes coloured by velocity in the piano roll and its velocity lane: soft purple / blue, middle green / yellow, hard orange / red; the colour follows every velocity change at once; selected notes lighter with an edge in the text colour. Next build, see the velocity colours STATUS entry
 - Ghost notes: pick which tracks show, each in its own colour; ticks stay open and redraw at once. TestFlight, dbd8410, 5a24796, 41e1c72
 - Fit to Scale, Snap to Scale, Map to White and Reject Out on the edit bar. TestFlight, 21c9816, a3d9f7c
 - Scale Lock snaps drawn, dragged, pasted and arrow-moved notes on every clip, sequencer clips too. TestFlight, 52978bd, 7f7cded
