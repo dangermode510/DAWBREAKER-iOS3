@@ -132,5 +132,28 @@ enum MixerSelfTest {
             let moved = plan.configure(built: Array(repeating: true, count: 51), lead: 6, pitch: 100)
             check(moved.isEmpty && plan.count == 51, "R MIXER SCROLL: a new track on a warm mixer builds nothing else")
         }
+
+        // R SCROLL BAR: the always-shown bars (Model/ScrollSpan.swift). 10 screens of strips in a
+        // 400 pt bar: a 40 pt thumb, at the start, the middle and the end as the strips scroll;
+        // dragging the thumb puts the strips back where it says; nothing to scroll = a full thumb.
+        let wide = ScrollSpan(offset: 0, content: 10_000, viewport: 1_000)
+        var t = wide.thumb(track: 400, minimum: 28)
+        check(t.start == 0 && t.length == 40, "R SCROLL BAR: the thumb is the part on screen (got \(t))")
+        var mid = wide; mid.offset = 4_500
+        t = mid.thumb(track: 400, minimum: 28)
+        check(abs(t.start - 180) < 1e-9, "R SCROLL BAR: halfway along, the thumb is halfway (got \(t.start))")
+        var end = wide; end.offset = 9_000
+        check(abs(end.thumb(track: 400, minimum: 28).start - 360) < 1e-9, "R SCROLL BAR: at the end, the thumb is at the end")
+        var over = wide; over.offset = -50
+        check(over.thumb(track: 400, minimum: 28).start == 0, "R SCROLL BAR: a rubber-band keeps the thumb at its end")
+        check(abs(wide.offset(thumbStart: 180, track: 400, minimum: 28) - 4_500) < 1e-9
+              && wide.offset(thumbStart: 999, track: 400, minimum: 28) == 9_000 && wide.offset(thumbStart: -5, track: 400, minimum: 28) == 0,
+              "R SCROLL BAR: dragging the thumb scrolls to where it is, never past either end")
+        let many = ScrollSpan(offset: 0, content: 1_000_000, viewport: 1_000)
+        check(many.thumb(track: 400, minimum: 28).length == 28, "R SCROLL BAR: a long mixer keeps a thumb big enough to grab")
+        let fits = ScrollSpan(offset: 0, content: 900, viewport: 1_000)
+        t = fits.thumb(track: 400, minimum: 28)
+        check(!fits.scrolls && t.start == 0 && t.length == 400 && fits.offset(thumbStart: 100, track: 400, minimum: 28) == 0,
+              "R SCROLL BAR: with nothing to scroll the bar is still shown, its thumb full length")
     }
 }

@@ -155,7 +155,7 @@ for (name, pitch, screen) in [("Classic", 123.5, 1100.0), ("Alternate", 164.0, 1
 }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/types.swift" "$app/Model/AudioTrackInput.swift" "$app/Model/PluginSlotRules.swift" "$app/Model/MixerModel.swift" \
+"$swiftc" -O "$work/types.swift" "$app/Model/AudioTrackInput.swift" "$app/Model/PluginSlotRules.swift" "$app/Model/MixerModel.swift" "$app/Model/ScrollSpan.swift" \
   "$app/Tests/MixerSelfTest.swift" "$work/main.swift" -o "$work/mixer"
 "$work/mixer"
 # Trackpad two-finger scroll (R MIXER SCROLL): the first small step decides the axis from its
@@ -227,5 +227,34 @@ SWIFT
 grep -q "LaneFences.fences(inWindow)" "$app/Editors/TwoFingerGestures.swift" || { echo "  FAIL the lanes' recognizers must keep out of fenced docks"; fail=1; }
 grep -B3 -A3 "keyFocusArea(.mixer)" "$app/UI/RootView.swift" | grep -q "fencesLaneScrolls()" || { echo "  FAIL the mixer dock must fence the lanes' scrolls out"; fail=1; }
 
+# Console E / DESK only on strips whose console ON key is on: a strip with its console off builds
+# no console section (no knobs, no gain-reduction meters to lay out, scroll past or tear down).
+grep -q "DropDown(open: consoleOpen && state.consoleOn" "$app/UI/AltMixer.swift" \
+  || { echo "  FAIL the Alternate strip must build Console E only while its console is on"; fail=1; }
+grep -q "if state.consoleOn {" "$app/UI/ConsoleStrip.swift" \
+  || { echo "  FAIL the Classic strip must build its DESK section only while its console is on"; fail=1; }
+grep -q "\$0.consoleOn && (\$0.consoleOpen ?? consoleDefault)" "$app/UI/AltMixer.swift" \
+  || { echo "  FAIL the Alternate strips must only be tall when an open strip's console is on"; fail=1; }
+if grep -rn "ConsoleOffDim" "$app/UI"; then echo "  FAIL a dimmed console section is still built while off"; fail=1; fi
+grep -q "consoleOn: !ChannelConsole.isOff(t.console)" "$app/Model/Session+Mixer.swift" \
+  || { echo "  FAIL MixerStripState.consoleOn must come from the channel's ON key"; fail=1; }
+# Console E never redraws on a scroll: it reads no scroll position or geometry (only its own
+# knobs' values and its strip's meter, which a scroll never changes).
+if grep -n "GeometryReader\|MixerViewportBox\|ScrollMotion\|ScrollSpanBox\|onScrollGeometry\|contentOffset" "$app/UI/AltConsoleE.swift"; then
+  echo "  FAIL Console E must not read the scroll or its own place on screen"; fail=1
+fi
+# Always-shown scroll bars: the strips' row (both ways) and the master column (up / down). The
+# boxes are @State (a scroll never redraws the scroller), the row's own indicators are off.
+sp="$app/UI/MixerStripParts.swift"
+n=$(grep -c "@State private var bar[XY] = ScrollSpanBox()" "$sp" || true)
+[ "$n" = 3 ] || { echo "  FAIL the strip row and the master keep their scroll bar boxes in @State ($n of 3)"; fail=1; }
+n=$(grep -c "ShownScrollBar(box: bar[XY], axis:" "$sp" || true)
+[ "$n" = 3 ] || { echo "  FAIL the mixer shows a sideways and an up / down bar for the strips and one for the master ($n of 3)"; fail=1; }
+n=$(grep -c "feedsScrollBars(" "$sp" || true)
+[ "$n" = 2 ] || { echo "  FAIL both mixer scroll views feed their bars ($n of 2)"; fail=1; }
+! grep -q "showsIndicators: true" "$sp" || { echo "  FAIL the mixer's fading indicators are replaced by the shown bars"; fail=1; }
+! grep -q "@Published var span\b\|@StateObject private var bar" "$sp" "$app/UI/ShownScrollBar.swift" || { echo "  FAIL a scroll bar box must not redraw its owner"; fail=1; }
+grep -q "guard PressDown.grabMayStart(started: grab != nil)" "$app/UI/ShownScrollBar.swift" \
+  || { echo "  FAIL a trackpad scroll over a scroll bar must never grab its thumb"; fail=1; }
 [ "$fail" = 0 ] || { echo "mixer: source rules failed"; exit 1; }
 echo "mixer: source rules passed"

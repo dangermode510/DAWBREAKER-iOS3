@@ -87,6 +87,10 @@ struct MixerStripState: Equatable {
     var input: InputChannels? = nil
     /// The strip's own Console E / channel section fold (Track.consoleOpen); nil = the mixer's default.
     var consoleOpen: Bool? = nil
+    /// The strip's console ON key (Model/ChannelConsole.swift). Off: the strip builds no Console E
+    /// or DESK section at all (no knobs, no gain-reduction meters to lay out, scroll past or tear
+    /// down), and their DSP is skipped.
+    var consoleOn = true
 
     var isBus: Bool { kind == .bus }
     /// An aux return (stack mains are buses too, but sit among the tracks).

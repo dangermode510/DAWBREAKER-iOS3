@@ -5,13 +5,14 @@ import SwiftUI
 //
 // One ON / OFF key beside each strip's collapse key. Lit green while the channel's built-in
 // console (Console E + the E-series DESK section) is in; tap = off (skipped entirely, clean
-// pass-through, settings kept), tap again = on. One undo step each. Only this key and the
-// dimmed section watch its value, so switching it redraws nothing else on the strip.
+// pass-through, settings kept), tap again = on. One undo step each. Off, the strip builds no
+// console section at all (MixerStripState.consoleOn): no knobs, no gain-reduction meters,
+// nothing to lay out, redraw or tear down. Switching it redraws that strip only.
 
 /// The Classic strip's key: sits beside COLLAPSE, so it shows whether the channel section is open or not.
 struct ConsolePowerKeyClassic: View {
     let channelID: UUID
-    /// The key's value (`ChannelConsole.offID`): only this key and the dimmed section watch it.
+    /// The key's value (`ChannelConsole.offID`): only this key watches it (the section comes and goes with MixerStripState.consoleOn).
     @ObservedObject var live: ParameterLive
     var width: CGFloat = 30
     var height: CGFloat = 16
@@ -39,7 +40,14 @@ struct ConsolePowerKeyAlt: View {
 
     var body: some View {
         let on = live.value <= 0.5
-        Button { session.setConsoleOn(channelID, !on) } label: {
+        Button {
+            // ON brings the Console E section in on this strip (opened if it was folded); OFF
+            // takes it away. Its knobs keep their settings either way.
+            Motion.run(.folder) {
+                session.setConsoleOn(channelID, !on)
+                if !on { session.setConsoleOpen(true, tracks: [channelID]) }
+            }
+        } label: {
             AltKeyFace(lit: on, tint: AltShell.playGreen, width: width, height: height, corner: 6, whiteInk: true) {
                 Text(on ? "ON" : "OFF").font(.system(size: 11, weight: .bold))
             }
@@ -50,11 +58,3 @@ struct ConsolePowerKeyAlt: View {
     }
 }
 
-/// Dims a console section while the strip's console is off (its knobs still turn and keep their
-/// settings; they just aren't heard). Observes only the key's value.
-struct ConsoleOffDim: ViewModifier {
-    @ObservedObject var live: ParameterLive
-    func body(content: Content) -> some View {
-        content.opacity(live.value > 0.5 ? 0.45 : 1)
-    }
-}

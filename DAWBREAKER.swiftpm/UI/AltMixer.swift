@@ -42,8 +42,8 @@ struct AltMixerView: View {
                     let slotHeight = CGFloat(PluginSlotMetrics.alternate.totalHeight(layout.slotRows)) + 10
                     // One height for every strip (the faders line up): tall enough for any strip
                     // whose Console E is open.
-                    let anyOpen = layout.strips.contains { $0.consoleOpen ?? consoleDefault }
-                    let stripHeight: CGFloat = max(AltStrip.minimumHeight(console: anyOpen) + slotHeight, geo.size.height - 12 - railHeight)
+                    let anyOpen = layout.strips.contains { $0.consoleOn && ($0.consoleOpen ?? consoleDefault) }
+                    let stripHeight: CGFloat = max(AltStrip.minimumHeight(console: anyOpen) + slotHeight, geo.size.height - 12 - railHeight - ShownScrollBar.room)
                     MixerStripScroller(layout: layout, stripWidth: AltMixerView.stripWidth, spacing: 0, alignment: .top,
                                        rail: AltMixerView.rail, placeholderHeight: stripHeight) { s, meter in
                         AltStrip(state: s, slotRows: layout.slotRows, consoleOpen: s.consoleOpen ?? consoleDefault, live: session.live(s.id), meter: meter,
@@ -67,9 +67,9 @@ struct AltMixerView: View {
                         AltMasterSection(state: session.mixerStrip(master), slotRows: masterRows, monoCheck: session.monoCheck,
                                          meterPoint: session.meterPoint, live: session.live(master.id), meter: clock.meter(master.id))
                             .equatable()
-                            .frame(height: max(AltMasterSection.minimumHeight + CGFloat(PluginSlotMetrics.alternate.totalHeight(masterRows)) + 10, geo.size.height - 12 - railHeight))
+                            .frame(height: max(AltMasterSection.minimumHeight + CGFloat(PluginSlotMetrics.alternate.totalHeight(masterRows)) + 10, geo.size.height - 12 - railHeight - ShownScrollBar.room))
                     }
-                    .frame(width: AltMasterSection.width + 12)
+                    .frame(width: AltMasterSection.width + 12 + ShownScrollBar.room)
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             }
@@ -161,9 +161,10 @@ private struct AltStrip: View, Equatable {
                     ConsolePowerKeyAlt(channelID: id, live: session.live(instance: id, parameter: ChannelConsole.offID), width: 46, height: 28)
                 }
                 .zIndex(1)
-                DropDown(open: consoleOpen && state.stackKind != .folder) {
+                // Built only while the console is ON and the section is open: a strip with its
+                // console off carries no Console E knobs or meters at all.
+                DropDown(open: consoleOpen && state.consoleOn && state.stackKind != .folder) {
                     AltConsoleESection(channelID: id, live: live, meter: meter)
-                        .modifier(ConsoleOffDim(live: session.live(instance: id, parameter: ChannelConsole.offID)))
                         .padding(.top, 10)
                 }
             }

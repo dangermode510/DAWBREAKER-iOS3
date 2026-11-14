@@ -216,20 +216,21 @@ struct ConsoleStripView: View, Equatable {
                     ValueWindow(text: String(format: "%.1f", live.trimDecibels), width: 38)
                 }
             }
-            // The console section (HPF → LF) dims while the console ON key is off.
-            VStack(spacing: 5) {
-                HStack(spacing: 3) {
-                    caption("HPF", width: 22)
-                    ConsoleKnob(channelID: id, live: param("desk.hpf"), spec: DeskModule.descriptor.spec("desk.hpf")!, color: Hardware.popover, size: 20)
-                    ParamWindow(live: param("desk.hpf"), width: 38) { ConsoleStripView.hzText($0, off: 20) }
+            // The console section (HPF → LF): built only while the console ON key is on.
+            if state.consoleOn {
+                VStack(spacing: 5) {
+                    HStack(spacing: 3) {
+                        caption("HPF", width: 22)
+                        ConsoleKnob(channelID: id, live: param("desk.hpf"), spec: DeskModule.descriptor.spec("desk.hpf")!, color: Hardware.popover, size: 20)
+                        ParamWindow(live: param("desk.hpf"), width: 38) { ConsoleStripView.hzText($0, off: 20) }
+                    }
+                    dynamics
+                    eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
+                    eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
+                    eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
+                    eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
                 }
-                dynamics
-                eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
-                eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
-                eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
-                eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
             }
-            .modifier(ConsoleOffDim(live: param(ChannelConsole.offID)))
             // AUX 1 / AUX 2 (a Summing Stack's main sends like a track)
             if state.hasSends {
                 ForEach(0..<MixerSend.rows, id: \.self) { (i: Int) in auxRow(i) }

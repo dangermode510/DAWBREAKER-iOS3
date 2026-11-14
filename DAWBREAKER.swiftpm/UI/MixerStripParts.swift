@@ -129,6 +129,10 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
     @SessionRef private var session: Session
     /// Each strip's cell (built yet, meters live), changed by the scroll and MixerWarm; never publishes.
     @StateObject private var viewport = MixerViewportBox()
+    /// The always-shown scroll bars' boxes (UI/ShownScrollBar.swift): only the bars watch them,
+    /// so a scroll step redraws the two thumbs and no strip.
+    @State private var barX = ScrollSpanBox()
+    @State private var barY = ScrollSpanBox()
 
     init(layout: MixerLayout, stripWidth: CGFloat, spacing: CGFloat, alignment: VerticalAlignment, rail: MixerRailStyle,
          scale: CGFloat = 1, placeholderHeight: CGFloat = 1, edges: @escaping (Int) -> MixerRowEdges = { _ in .none },
@@ -146,10 +150,24 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
     }
 
     var body: some View {
+        // The strips, a vertical bar beside them and a sideways bar under them, always shown
+        // (a scroll view's own indicators fade out at rest).
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                strips
+                ShownScrollBar(box: barY, axis: .vertical)
+            }
+            ShownScrollBar(box: barX, axis: .horizontal)
+                .padding(.leading, MixerSpacing.edge)
+                .padding(.trailing, ShownScrollBar.room)
+        }
+    }
+
+    private var strips: some View {
         let count = layout.strips.count
-        GeometryReader { geo in
+        return GeometryReader { geo in
             ScrollViewReader { proxy in
-                ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                ScrollView([.horizontal, .vertical], showsIndicators: false) {
                     // A 2-D ScrollView centres content smaller than itself; the min frame pins the
                     // first strip to the left edge (and the strips to the top) instead.
                     row(viewportWidth: geo.size.width)
@@ -162,6 +180,7 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
                         .noPointerHover()
                         // Dragging a strip to the mixer's left / right edge scrolls it.
                         .mixerReorderScrollHost(session.trackReorder, scale: scale)
+                        .feedsScrollBars(x: barX, y: barY)
                 }
                 .scrollHeldDuringTrackReorder(session.trackReorder)
                 .bouncesOnlyWhereItScrolls()
@@ -225,19 +244,27 @@ private struct MixerStripReorder: ViewModifier {
 struct MixerMasterScroll<Master: View>: View {
     let railHeight: CGFloat
     @ViewBuilder let master: () -> Master
+    /// Its always-shown up / down bar (UI/ShownScrollBar.swift), level with the strips' one.
+    @State private var barY = ScrollSpanBox()
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: true) {
-            VStack(spacing: 0) {
-                Color.clear.frame(height: railHeight)
-                master()
+        HStack(spacing: 0) {
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: railHeight)
+                    master()
+                }
+                .padding(MixerSpacing.edge)
+                .stillWhileKnobsTurn()
+                .reportsScrollMotion()
+                .noPointerHover()
+                .feedsScrollBars(x: nil, y: barY)
             }
-            .padding(MixerSpacing.edge)
-            .stillWhileKnobsTurn()
-            .reportsScrollMotion()
-            .noPointerHover()
+            .bouncesOnlyWhereItScrolls()
+            ShownScrollBar(box: barY, axis: .vertical)
         }
-        .bouncesOnlyWhereItScrolls()
+        // Level with the strips, whose sideways bar sits under them.
+        .padding(.bottom, ShownScrollBar.room)
     }
 }
 

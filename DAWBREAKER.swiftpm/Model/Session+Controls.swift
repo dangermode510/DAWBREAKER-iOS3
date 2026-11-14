@@ -229,8 +229,12 @@ extension Session {
             if let p = ConsoleEStock.stripParameter(id) {
                 stored = Double(p.spec.clamp(Float(stored)))     // discrete switches land on 0 / 1
             }
+            let wasOff = project.track(instance).map { ChannelConsole.isOff($0.console) }
             project.update(instance) { $0.console[id] = stored }
             isConsole = true
+            // The ON key adds or takes away the strip's console section: only that strip redraws
+            // (MixerStripState.consoleOn changed).
+            if id == ChannelConsole.offID, let was = wasOff, was != (stored > 0.5) { structureVersion += 1 }
         }
         live(instance: instance, parameter: id).value = stored
         readoutForParameter(instance: instance, id: id, value: stored)

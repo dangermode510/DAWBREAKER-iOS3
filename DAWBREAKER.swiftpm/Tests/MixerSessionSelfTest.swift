@@ -56,6 +56,18 @@ import Foundation
         check(back?.consoleOpen == true && old != nil && old?.consoleOpen == nil,
               "R MIXER: each strip's Console E fold is saved with the song; older songs open with the mixer's default")
 
+        // The console ON key: off, the strip carries no console section; switching it redraws
+        // that strip only and nothing else.
+        s.setConsoleOn(ids[0], true)
+        before = strips()
+        s.setConsoleOn(ids[0], false)
+        check(MixerModel.redrawn(from: before, to: strips()) == 1 && strips().first { $0.id == ids[0] }?.consoleOn == false,
+              "R MIXER CONSOLE: switching a strip's console off must drop its Console E section and redraw only that strip")
+        before = strips()
+        s.setConsoleOn(ids[0], true)
+        check(MixerModel.redrawn(from: before, to: strips()) == 1 && strips().first { $0.id == ids[0] }?.consoleOn == true,
+              "R MIXER CONSOLE: switching it back on must bring the section back on that strip only")
+
         let all = s.mixerLayout(.all), tracks = s.mixerLayout(.tracks), returns = s.mixerLayout(.returns)
         check(tracks.strips.count + returns.strips.count == all.strips.count && returns.strips.allSatisfy(\.isReturn)
               && tracks.strips.count == all.trackCount,

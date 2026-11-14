@@ -57,7 +57,7 @@ extension Session {
             selected: isTrackSelected(t.id), focused: isTrackFocused(t.id), rackOpen: openRackChannelID == t.id,
             clip: mixerClip(t),
             input: t.kind == .audio && t.stackKind == nil ? t.audioInput : nil,
-            consoleOpen: t.consoleOpen)
+            consoleOpen: t.consoleOpen, consoleOn: !ChannelConsole.isOff(t.console))
     }
 
     /// The clip tile: the selected region when it is on this track, else the track's last one.
