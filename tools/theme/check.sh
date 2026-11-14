@@ -67,8 +67,8 @@ cd "$app"
 n=$(grep -rln "\.glassEffect(\|\.ultraThinMaterial\|isGlass\|GlassPane\|GlassCap\|GlassSheet\|GlassWallpaper\|LibraryPaneBackground\|onWallpaper" --include=*.swift . | wc -l)
 [ "$n" -eq 0 ] && ok || bad "Glass theme code is back ($n files)"
 grep -q "case glass" UI/ShellTheme.swift && bad "ShellTheme has no glass case" || ok
-for f in UI/EffectBrowserView.swift UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift UI/TrackInspectorPanel.swift; do
-  grep -q "LibraryFolderHeader(" "$f" && ok || bad "$f must use the rounded folder header"
+for f in UI/EffectBrowserView.swift UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift UI/TrackInspectorPanel.swift UI/LibraryAccordion.swift; do
+  grep -q "LibraryFolderHeader(\\|LibraryFolderLabel(" "$f" && ok || bad "$f must use the rounded folder header"
 done
 grep -q "LibraryChip(" UI/MS26PatchesView.swift && grep -q "LibraryChip(" UI/EffectBrowserView.swift && ok || bad "chips use LibraryChip in Alternate"
 # Every soft surface draws through the one shared shape (no copies of the shadow recipe).

@@ -8,6 +8,9 @@ import UIKit
 //
 // Folders the user picks from Files (iCloud Drive, On My iPad, a USB drive…) are kept as
 // security-scoped bookmarks, so they come back after a relaunch. Their audio files list here.
+// A folder opens in place: a tap drops its folders and sounds down under its header, another
+// slides them back up; folders inside open the same way one step in, any number at once, each
+// remembered (Model/LibraryFolderMemory.swift, UI/LibraryAccordion.swift).
 // Tap a sound to select it and hear it in the preview player at the bottom (play / stop, a
 // cursor you drag back and forth to scrub, preview volume). Nothing is added by a tap (user's
 // call, 2026-11-03): drag a sound, or a whole folder, onto a track lane, the empty space under
@@ -15,8 +18,9 @@ import UIKit
 // Sample Files › Reference in Place, Model/SampleReference.swift; OFFLINE while the drive is
 // away), or a copy in the project's Audio folder with Copy into Project.
 //
-// SELECT (in an open folder): taps pick sounds instead of previewing them; dragging any picked
-// sound drags them all, in list order: on the tracks they load as audio end to end; on a Step
+// SELECT: taps pick sounds instead of previewing them (across the open folders of one added
+// folder; a pick in another added folder starts again); dragging any picked sound drags them
+// all, in list order: on the tracks they load as audio end to end; on a Step
 // Sequencer they become one row each (Model/Session+BeatSequencer.swift).
 //
 // Security scope: only the bookmarked top folder can be opened; its subfolders and files are
@@ -138,35 +142,67 @@ final class SampleFolders: ObservableObject {
 struct SampleFoldersView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    /// A folder to open straight away (a folder picked in the Library's search results).
+    /// A folder to show open straight away (a folder picked in the Library's search results or
+    /// Favorites): its parents open too and the list scrolls to it.
     var startAt: SampleFolders.Folder? = nil
     @StateObject private var store = SampleFolders()
     @StateObject private var preview = SamplePreview()
-    @State private var open: SampleFolders.Folder? = nil
-    /// The last move went into a folder (not ‹ back): which side the next page slides in from.
-    @State private var deeper = true
+    /// Folders open in place (and remembered; UI/LibraryAccordion.swift).
+    @State private var opened = LibraryOpenFolders()
+    /// Each folder's subfolders and sounds, read once while the page is up.
+    @State private var listings = LibraryListingCache<(folders: [SampleFolders.Folder], files: [URL])>()
     @State private var showPicker = false
     /// SELECT is on: taps pick sounds (several drag together).
     @State private var picking = false
     @State private var picked: [URL] = []
+    /// The top folder the picks are in (one drag opens one folder's scope).
+    @State private var pickScope: Data? = nil
     /// Bumped when the app comes back to the front (sounds may have been saved from
-    /// another app meanwhile): the open folder lists again.
+    /// another app meanwhile) or a folder is added or removed: open folders list again.
     @State private var relist = 0
 
+    /// A row of the open tree.
+    struct Node: Identifiable {
+        enum Kind { case folder, file(URL), empty }
+        let id: String
+        let kind: Kind
+        /// The folder itself, or the folder the sound / note is in.
+        let folder: SampleFolders.Folder
+    }
+
+    private func key(_ f: SampleFolders.Folder) -> String { LibraryFolderKey.sampleFolder(f.id) }
+
+    private func listing(_ f: SampleFolders.Folder) -> (folders: [SampleFolders.Folder], files: [URL]) {
+        listings.value(f.id) { (store.subfolders(in: f), store.files(in: f)) }
+    }
+
+    /// What shows inside an open folder: its folders, then its sounds (a note when it holds neither).
+    private func nodes(in f: SampleFolders.Folder) -> [Node] {
+        let l = listing(f)
+        let inside = l.folders.map { Node(id: "d:" + $0.id, kind: .folder, folder: $0) }
+            + l.files.map { Node(id: "f:" + f.id + "/" + $0.lastPathComponent, kind: .file($0), folder: f) }
+        return inside.isEmpty ? [Node(id: "e:" + f.id, kind: .empty, folder: f)] : inside
+    }
+
     var body: some View {
-        let _ = relist
+        let _ = listings.sync(relist)
+        // The open tree as one lazy list: each folder's contents follow it while it is open.
+        let rows = LibraryFolderTree.rows(store.folders.map { Node(id: "d:" + $0.id, kind: .folder, folder: $0) },
+                                          id: { (n: Node) -> String in if case .folder = n.kind { return key(n.folder) } else { return "" } },
+                                          isOpen: { (k: String) -> Bool in !k.isEmpty && opened.isOpen(k) },
+                                          children: { (n: Node) -> [Node]? in if case .folder = n.kind { return nodes(in: n.folder) } else { return nil } })
+        // Picked sounds in the order they show (a drag brings them all, in this order).
+        let pickedInOrder: [URL] = picked.isEmpty ? [] : rows.compactMap { (r: LibraryTreeRow<Node>) -> URL? in
+            if case .file(let url) = r.node.kind, picked.contains(url) { return url } else { return nil }
+        }
         VStack(spacing: 0) {
             HStack {
-                if let open {
-                    Button { deeper = false; Motion.run(.page) { self.open = nil } } label: {
-                        HStack(spacing: 4) { Image(systemName: "chevron.left"); Text("Folders") }.font(.system(size: 13)).foregroundStyle(Hardware.accent)
-                    }.buttonStyle(.plain)
-                    Spacer()
-                    Text(open.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                    Spacer()
+                Text("Folders from Files").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                Spacer()
+                if !store.folders.isEmpty {
                     Button {
                         picking.toggle()
-                        if !picking { picked = [] }
+                        if !picking { picked = []; pickScope = nil }
                     } label: {
                         Text(picking ? (picked.isEmpty ? "DONE" : "\(picked.count) PICKED") : "SELECT").font(Hardware.label(9)).kerning(1)
                             .foregroundStyle(picking ? Hardware.accentInk : Hardware.textPrimary)
@@ -177,10 +213,7 @@ struct SampleFoldersView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(picking ? "Done picking sounds" : "Select several sounds")
                     .accessibilityValue(picked.isEmpty ? "" : "\(picked.count) picked")
-                } else {
-                    Text("Folders from Files").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                 }
-                Spacer()
                 Button { showPicker = true } label: {
                     HStack(spacing: 4) { Image(systemName: "plus"); Text("ADD FOLDER") }.font(Hardware.label(9)).kerning(1)
                         .foregroundStyle(Hardware.onAccent).padding(.horizontal, 8).frame(height: 24)
@@ -189,44 +222,30 @@ struct SampleFoldersView: View {
             }
             .padding(10)
             Rectangle().fill(Hardware.hairline).frame(height: 1)
-            // Opening a folder slides its page in from the right; ‹ Folders slides the list
-            // back in from the left (UI/Motion.swift).
-            ZStack(alignment: .top) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let open {
-                        let subs = store.subfolders(in: open)
-                        let files = store.files(in: open)
-                        ForEach(subs) { sub in folderRow(sub).dawContextMenu { FavoriteMenuButton(id: "folder." + sub.id) } }
-                        ForEach(files, id: \.self) { url in
-                            fileRow(url, in: open, files: files)
-                                .dawContextMenu { FavoriteMenuButton(id: "sound." + open.id + "/" + url.lastPathComponent) }
+            // A folder opens in place: its contents drop down under its header and slide back
+            // up into it; folders inside open the same way, one step in (UI/Motion.swift).
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if store.folders.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Add a folder from Files — iCloud Drive, On My iPad, a USB drive.").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary)
+                                Text("Tap a folder to open it in place. Tap a sound to preview it. Drag a sound, or a whole folder, onto a track, the space under the tracks, or an editor to add it.")
+                                    .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                                Text("Sounds whose names carry a tempo and key (\"Keys_Loop_90_Am\") show them.")
+                                    .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                            }.padding(14)
                         }
-                        if files.isEmpty && subs.isEmpty {
-                            Text("No audio files here.").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).padding(14)
-                        }
-                    } else if store.folders.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Add a folder from Files — iCloud Drive, On My iPad, a USB drive.").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary)
-                            Text("Tap a sound to preview it. Drag a sound, or a whole folder, onto a track, the space under the tracks, or an editor to add it.")
-                                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                            Text("Sounds whose names carry a tempo and key (\"Keys_Loop_90_Am\") show them.")
-                                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                        }.padding(14)
-                    } else {
-                        ForEach(store.folders) { f in
-                            folderRow(f).dawContextMenu {
-                                FavoriteMenuButton(id: "folder." + f.id)
-                                Button("Remove from DAWBREAKER", role: .destructive) { store.remove(f) }
-                            }
+                        ForEach(rows, id: \.node.id) { r in
+                            treeRow(r.node, depth: r.depth, pickedInOrder: pickedInOrder)
+                                .transition(.folderDrop)
+                                .zIndex(isFolder(r.node) ? 1 : 0)
                         }
                     }
+                    .reportsScrollMotion(.library)
                 }
-                .reportsScrollMotion(.library)
-            }
-            .background(LibraryPageFill())
-            .id(open?.id ?? "")
-            .transition(.pageSwap(deeper: deeper))
+                .background(LibraryPageFill())
+                .onAppear { if let startAt { show(startAt, proxy: proxy) } }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .clipped().contentShape(Rectangle())
@@ -239,46 +258,75 @@ struct SampleFoldersView: View {
         .fileImporter(isPresented: $showPicker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first { store.add(url) }
         }
-        .onAppear { if let startAt, open == nil { open = startAt } }
         .onDisappear { preview.unload() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             relist &+= 1
             // The Library search walks the added folders again (in the background) for new downloads.
             if !store.folders.isEmpty { NotificationCenter.default.post(name: SampleFolders.changed, object: nil) }
         }
-        // Picks belong to one folder.
-        .onChange(of: open?.id) { _ in picking = false; picked = [] }
+        .onChange(of: store.folders.map(\.id)) { _ in relist &+= 1 }
     }
 
-    private func folderRow(_ f: SampleFolders.Folder) -> some View {
-        Button { deeper = true; Motion.run(.page) { open = f } } label: {
-            if ShellTheme.isAlternate {
-                // The Library's rounded folder header (UI/LibraryLook.swift).
-                LibraryFolderHeader(title: f.name, icon: "folder", iconTint: Hardware.accent, goes: true, height: 44)
-                    .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
-            } else {
-            HStack(spacing: 10) {
-                Image(systemName: "folder").foregroundStyle(Hardware.accent).frame(width: 22)
-                Text(f.name).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-            }
-            .libraryRow(height: 38)
-            }
+    /// Opens `f` and every folder above it (remembered), then scrolls it to the top.
+    private func show(_ f: SampleFolders.Folder, proxy: ScrollViewProxy) {
+        guard let top = store.folders.first(where: { f.id == $0.id || f.id.hasPrefix($0.id + "/") }) else { return }
+        for id in LibraryFolderTree.ancestors(of: f.id, root: top.id) + [f.id] {
+            opened.set(LibraryFolderKey.sampleFolder(id), open: true)
+        }
+        DispatchQueue.main.async { proxy.scrollTo("d:" + f.id, anchor: .top) }
+    }
+
+    private func isFolder(_ n: Node) -> Bool { if case .folder = n.kind { return true } else { return false } }
+
+    @ViewBuilder private func treeRow(_ node: Node, depth: Int, pickedInOrder: [URL]) -> some View {
+        switch node.kind {
+        case .folder:
+            folderRow(node.folder, depth: depth)
+        case .file(let url):
+            fileRow(url, in: node.folder, depth: depth, pickedInOrder: pickedInOrder)
+                .dawContextMenu { FavoriteMenuButton(id: "sound." + node.folder.id + "/" + url.lastPathComponent) }
+        case .empty:
+            LibraryEmptyFolderRow(depth: depth, text: "No audio files here.")
+        }
+    }
+
+    /// A folder: a tap opens it in place under its header, another closes it.
+    private func folderRow(_ f: SampleFolders.Folder, depth: Int) -> some View {
+        let k = key(f)
+        let open = opened.isOpen(k)
+        let isTop = depth == 0
+        return Button { Motion.run(.folder) { opened.toggle(k) } } label: {
+            LibraryFolderLabel(title: f.name, open: open, depth: depth)
+                .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 0).padding(.top, ShellTheme.isAlternate ? 8 : 0)
         }
         .buttonStyle(.plain)
+        .dawContextMenu {
+            FavoriteMenuButton(id: "folder." + f.id)
+            if isTop {
+                Button("Remove from DAWBREAKER", role: .destructive) {
+                    if pickScope == f.scope { picked = []; pickScope = nil }
+                    if let playing = preview.fileURL, playing.path.hasPrefix(f.url.path + "/") { preview.unload() }
+                    opened.forget(k)
+                    store.remove(f)
+                }
+            }
+        }
         // A whole folder drags too: its sounds land end to end on one audio track.
         .onDrag { DragPayload(kind: .folder, fileURL: f.url, scopeBookmark: f.scope).itemProvider }
-        .accessibilityHint("Drag onto a track or an editor to add every sound in it")
+        .accessibilityHint(open ? "Tap to close. Drag onto a track or an editor to add every sound in it."
+                                : "Tap to open in place. Drag onto a track or an editor to add every sound in it.")
     }
 
-    private func fileRow(_ url: URL, in folder: SampleFolders.Folder, files: [URL]) -> some View {
+    private func fileRow(_ url: URL, in folder: SampleFolders.Folder, depth: Int, pickedInOrder: [URL]) -> some View {
         let selected = preview.fileURL == url
         let isPicked = picked.contains(url)
         // Names that carry tempo and key ("88 BPM · C# MIN"), Model/SoundNameTags.swift.
         let tag = SoundNameTags.readsName(url) ? SoundNameTags.info(name: url.lastPathComponent).tag : ""
         return Button {
             if picking {
+                // Picks share one top folder (a drag opens one folder's scope): a sound from
+                // another added folder starts the picks again.
+                if pickScope != folder.scope { picked = []; pickScope = folder.scope }
                 if let i = picked.firstIndex(of: url) { picked.remove(at: i) } else { picked.append(url) }
             } else {
                 preview.select(url, scope: folder.scope)
@@ -296,6 +344,7 @@ struct SampleFoldersView: View {
                         .lineLimit(1).fixedSize()
                 }
             }
+            .padding(.leading, LibraryIndent.of(depth))
             .libraryRow(height: 36, fill: selected || isPicked ? Hardware.accent.opacity(0.18) : Hardware.panel)
         }
         .buttonStyle(.plain)
@@ -305,7 +354,7 @@ struct SampleFoldersView: View {
                                    : "Tap to preview. Drag onto a track or an editor to add it.")
         .onDrag {
             // A picked sound brings every picked sound with it, in list order.
-            let together = isPicked && picked.count > 1 ? files.filter { picked.contains($0) } : nil
+            let together = isPicked && pickedInOrder.count > 1 ? pickedInOrder : nil
             return DragPayload(kind: .sample, fileURL: url, fileURLs: together, scopeBookmark: folder.scope).itemProvider
         }
     }

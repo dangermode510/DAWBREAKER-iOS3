@@ -71,8 +71,6 @@ struct AudioPatchesPage: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var picking = false
-    /// Factory folders dropped open.
-    @State private var open: Set<String> = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,14 +81,14 @@ struct AudioPatchesPage: View {
                     sectionTitle("YOUR AUDIO PATCHES")
                     SavedPatchRows(instrument: false)
                     sectionTitle("FACTORY")
+                    // Factory folders open in place, several at once, each remembered
+                    // (UI/LibraryAccordion.swift).
                     ForEach(FactoryChains.audioPatchFolders, id: \.self) { folder in
                         let chains = FactoryChains.chains(in: folder)
-                        Button { Motion.run(.page) { if open.contains(folder) { open.remove(folder) } else { open.insert(folder) } } } label: {
-                            LibraryFolderHeader(title: folder.capitalized, icon: "folder", count: chains.count, open: open.contains(folder))
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal, LibraryLook.inset).padding(.vertical, 4)
-                        if open.contains(folder) {
+                        LibraryAccordion(key: LibraryFolderKey.audioPatches(folder)) { open in
+                            LibraryFolderHeader(title: folder.capitalized, icon: "folder", count: chains.count, open: open)
+                                .padding(.horizontal, LibraryLook.inset).padding(.vertical, 4)
+                        } content: {
                             ForEach(chains) { chain in
                                 PatchRow(patch: chain.audioPatch, ref: PatchDefaults.factory(chain.id),
                                          favoriteID: LibraryFavorites.factoryAudioPatchID(chain.id), subtitle: chain.notes)
@@ -242,13 +240,35 @@ struct ImportedSoundsPage: View {
     @EnvironmentObject var session: Session
     let kind: ImportedSounds
     @StateObject private var preview = SamplePreview()
-    /// The folder shown (nil = the top).
-    @State private var path: [URL] = []
     @State private var picking = false
     @State private var importing = false
     @State private var version = 0
+    /// Folders open in place (and remembered; UI/LibraryAccordion.swift).
+    @State private var opened = LibraryOpenFolders()
+    /// Each folder's list, read once while the page is up.
+    @State private var listings = LibraryListingCache<(folders: [URL], files: [URL])>()
 
-    private var here: URL { path.last ?? kind.folder }
+    /// A row of the open tree: a folder, a sound, or the note under an open empty folder.
+    enum Node: Hashable {
+        case folder(URL), file(URL), empty(URL)
+    }
+
+    /// The folder's remembered key: its path under the page's own folder.
+    private func key(_ url: URL) -> String {
+        let base = kind.folder.standardizedFileURL.path, path = url.standardizedFileURL.path
+        return LibraryFolderKey.imported(kind.rawValue, relativePath: path.hasPrefix(base + "/") ? String(path.dropFirst(base.count + 1)) : path)
+    }
+
+    private func listing(_ url: URL) -> (folders: [URL], files: [URL]) {
+        listings.value(url.standardizedFileURL.path) { ImportedSounds.contents(of: url) }
+    }
+
+    /// What shows inside a folder: its folders, then its sounds (a note when it holds neither).
+    private func nodes(in url: URL) -> [Node] {
+        let l = listing(url)
+        let inside = l.folders.map(Node.folder) + l.files.map(Node.file)
+        return inside.isEmpty ? [.empty(url)] : inside
+    }
     /// Settings › General › Sample Files › Reference in Place: imports link instead of copying.
     private var linking: Bool { AppSettings.shared.sampleImportMode == .referenceInPlace }
 
@@ -261,38 +281,33 @@ struct ImportedSoundsPage: View {
     }
 
     var body: some View {
-        let _ = version
-        let listing = ImportedSounds.contents(of: here)
-        let links = path.isEmpty ? kind.links : []
+        let _ = listings.sync(version)
+        let top = listing(kind.folder)
+        let links = kind.links
+        // The open tree as one lazy list: each folder's contents follow it while it is open.
+        let rows = LibraryFolderTree.rows(top.folders.map(Node.folder) + top.files.map(Node.file),
+                                          id: { (n: Node) -> String in if case .folder(let u) = n { return key(u) } else { return "" } },
+                                          isOpen: { (k: String) -> Bool in !k.isEmpty && opened.isOpen(k) },
+                                          children: { (n: Node) -> [Node]? in if case .folder(let u) = n { return nodes(in: u) } else { return nil } })
         VStack(spacing: 0) {
             LibraryImportBar(note: kind == .loops
                              ? "No factory loops yet. Import audio loops (or whole folders) from Files; each one's tempo, key and scale are found by themselves and show here."
                              : "No factory samples yet. Import sounds (or whole folders) from Files. Your own folders on a drive stay in Sample Folders.") { picking = true }
-            if !path.isEmpty {
-                Button { _ = path.popLast() } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                        Text(path.count > 1 ? path[path.count - 2].lastPathComponent : kind.rawValue)
-                        Spacer()
-                        Text(here.lastPathComponent).fontWeight(.semibold).foregroundStyle(Hardware.textPrimary)
-                    }
-                    .font(.system(size: 13)).foregroundStyle(Hardware.accent)
-                    .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if importing {
                         Text(linking ? "Linking from Files…" : "Copying from Files…").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).padding(14)
                     }
                     // Sounds linked where they live (Model/LibraryLinks.swift), at the top.
-                    if path.isEmpty { ForEach(links) { linkRow($0) } }
-                    ForEach(listing.folders, id: \.self) { folderRow($0) }
-                    ForEach(listing.files, id: \.self) { fileRow($0) }
-                    if listing.folders.isEmpty && listing.files.isEmpty && (links.isEmpty || !path.isEmpty) && !importing {
+                    ForEach(links) { linkRow($0) }
+                    ForEach(rows, id: \.node) { r in
+                        treeRow(r.node, depth: r.depth)
+                            .transition(.folderDrop)
+                            .zIndex(isFolder(r.node) ? 1 : 0)
+                    }
+                    if rows.isEmpty && links.isEmpty && !importing {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(path.isEmpty ? "No \(kind.rawValue.lowercased()) yet." : "This folder is empty.")
+                            Text("No \(kind.rawValue.lowercased()) yet.")
                                 .font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
                             Text(linking
                                  ? "IMPORT FROM FILES links sounds where they are (nothing is copied; folders go to Sample Folders). Tap a sound to hear it; drag it onto a track, an editor or a track header to add it."
@@ -331,28 +346,35 @@ struct ImportedSoundsPage: View {
         .onDisappear { preview.unload() }
     }
 
-    private func folderRow(_ url: URL) -> some View {
-        Button { preview.unload(); path.append(url) } label: {
-            if ShellTheme.isAlternate {
-                // The Library's rounded folder header (UI/LibraryLook.swift).
-                LibraryFolderHeader(title: url.lastPathComponent, icon: "folder", iconTint: Hardware.accent, goes: true, height: 44)
-                    .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
-            } else {
-            HStack(spacing: 10) {
-                Image(systemName: "folder").foregroundStyle(Hardware.accent).frame(width: 22)
-                Text(url.lastPathComponent).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-            }
-            .libraryRow(height: 38)
-            }
+    private func isFolder(_ n: Node) -> Bool { if case .folder = n { return true } else { return false } }
+
+    @ViewBuilder private func treeRow(_ node: Node, depth: Int) -> some View {
+        switch node {
+        case .folder(let url): folderRow(url, depth: depth)
+        case .file(let url): fileRow(url, depth: depth)
+        case .empty: LibraryEmptyFolderRow(depth: depth)
+        }
+    }
+
+    /// A folder: a tap opens it in place under its header, another closes it.
+    private func folderRow(_ url: URL, depth: Int) -> some View {
+        let k = key(url)
+        let open = opened.isOpen(k)
+        return Button { Motion.run(.folder) { opened.toggle(k) } } label: {
+            LibraryFolderLabel(title: url.lastPathComponent, open: open, depth: depth)
+                .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 0).padding(.top, ShellTheme.isAlternate ? 8 : 0)
         }
         .buttonStyle(.plain)
         .dawContextMenu {
-            Button(role: .destructive) { ImportedSounds.delete(url) } label: { Label("Delete Folder", systemImage: "trash") }
+            Button(role: .destructive) {
+                if let playing = preview.fileURL, playing.path.hasPrefix(url.path + "/") { preview.unload() }
+                opened.forget(k)
+                ImportedSounds.delete(url)
+            } label: { Label("Delete Folder", systemImage: "trash") }
         }
         .onDrag { DragPayload(kind: .folder, fileURL: url).itemProvider }
-        .accessibilityHint("Tap to open. Drag onto a track or an editor to add every sound in it.")
+        .accessibilityHint(open ? "Tap to close. Drag onto a track or an editor to add every sound in it."
+                                : "Tap to open in place. Drag onto a track or an editor to add every sound in it.")
     }
 
     /// A sound linked where it lives: previewed and dragged with its bookmark; OFFLINE when its
@@ -401,7 +423,7 @@ struct ImportedSoundsPage: View {
         } label: { Label("Remove Link", systemImage: "xmark") }
     }
 
-    private func fileRow(_ url: URL) -> some View {
+    private func fileRow(_ url: URL, depth: Int) -> some View {
         let selected = preview.fileURL == url
         let name = url.deletingPathExtension().lastPathComponent
         let bpm = kind == .loops ? ImportedSounds.tempo(inName: name) : nil
@@ -415,6 +437,7 @@ struct ImportedSoundsPage: View {
                 // Tempo, key and scale found by automatic analysis (UI/AutoAnalysisViews.swift).
                 LibraryAnalysisReadout(url: url, nameTempo: bpm)
             }
+            .padding(.leading, LibraryIndent.of(depth))
             .libraryRow(height: 36, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.panel)
         }
         .buttonStyle(.plain)
@@ -436,8 +459,9 @@ struct ImportedSoundsPage: View {
 
 /// Every plug-in that has presets, one folder each (Model/LibraryPresetFolders.swift): the
 /// built-in plug-ins' factory presets, every AUv3's own presets (factory and the ones saved in
-/// its window, read by Engine/AUv3PresetCatalog.swift) and yours. Tap a folder to open it, tap
-/// a preset to load it onto that plug-in on the selected track.
+/// its window, read by Engine/AUv3PresetCatalog.swift) and yours. A folder opens in place under
+/// its header (several at once, each remembered; UI/LibraryAccordion.swift); tap a preset to
+/// load it onto that plug-in on the selected track.
 struct PluginPresetsPage: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
@@ -445,8 +469,10 @@ struct PluginPresetsPage: View {
     @ObservedObject private var catalog = AUv3PresetCatalog.shared
     @State private var picking = false
     @State private var shareURL: URL? = nil
-    /// The folder open now (a PresetFolder id, or `PluginPresetsPage.yours`).
-    @State private var open: String? = nil
+    /// Folders open on this page (and remembered).
+    @State private var opened = LibraryOpenFolders()
+    /// The rows' preview player (presets never play one; the rows share the search's row).
+    @StateObject private var preview = SamplePreview()
 
     static let yours = "yours"
 
@@ -455,78 +481,45 @@ struct PluginPresetsPage: View {
         let presets = session.savedPluginPresets
         VStack(spacing: 0) {
             LibraryImportBar(note: "Presets from every plug-in: the built-in ones, every AUv3's own presets, and yours (PRESET › Save Preset…).") { picking = true }
-            // A folder opens as a page sliding in from the right; ‹ back slides the list back
-            // in from the left (UI/Motion.swift).
-            ZStack(alignment: .top) {
-            if let open, open == PluginPresetsPage.yours {
-                VStack(spacing: 0) {
-                    backBar("Your Presets")
-                    yoursList(presets)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(LibraryPageFill())
-                .transition(.pageForward)
-            } else if let open, let folder = folders.first(where: { $0.id == open }) {
-                VStack(spacing: 0) {
-                    backBar(folder.title)
-                    LibrarySearchView(fixed: [LibraryResultGroup(group: .presets, items: folder.items)], showsEverything: true) { _ in }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(LibraryPageFill())
-                .id(open)
-                .transition(.pageForward)
-            } else {
-                VStack(spacing: 0) {
-                scanLine
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        if !presets.isEmpty {
-                            folderRow(id: PluginPresetsPage.yours, title: "Your Presets", subtitle: "Saved from any plug-in · \(count(presets.count))", icon: "person.crop.square", count: presets.count)
-                        }
-                        let builtIn = folders.filter { !$0.isAUv3 }
-                        if !builtIn.isEmpty {
-                            sectionHeader("BUILT-IN PLUG-INS")
-                            ForEach(builtIn) { f in folderRow(id: f.id, title: f.title, subtitle: "\(kindName(f.kind)) · \(count(f.items.count))", icon: icon(f.kind), count: f.items.count) }
-                        }
-                        let au = folders.filter(\.isAUv3)
-                        let companies = au.reduce(into: [String]()) { if !$0.contains($1.company) { $0.append($1.company) } }
-                        ForEach(companies, id: \.self) { company in
-                            sectionHeader(company.uppercased() + " · AUV3")
-                            ForEach(au.filter { $0.company == company }) { f in
-                                folderRow(id: f.id, title: f.title, subtitle: "\(kindName(f.kind)) · \(count(f.items.count))", icon: icon(f.kind),
-                                          count: f.items.count, appIcon: f.source.auv3Component.flatMap { session.plugins.icons[$0.fourCharCodes] })
-                            }
-                        }
-                        if folders.isEmpty && presets.isEmpty {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("No plug-in presets yet").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
-                                Text("AUv3 presets show here once they are read. Open a plug-in, set it up, then PRESET › Save Preset… to add your own.")
-                                    .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                            }
-                            .padding(14)
+            scanLine
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if !presets.isEmpty {
+                        let key = LibraryFolderKey.presetFolder(PluginPresetsPage.yours)
+                        folderRow(key: key, title: "Your Presets", subtitle: "Saved from any plug-in · \(count(presets.count))", icon: "person.crop.square", count: presets.count)
+                        if opened.isOpen(key) { yoursRows(presets) }
+                    }
+                    let builtIn = folders.filter { !$0.isAUv3 }
+                    if !builtIn.isEmpty {
+                        sectionHeader("BUILT-IN PLUG-INS")
+                        ForEach(builtIn) { f in presetFolder(f, appIcon: nil) }
+                    }
+                    let au = folders.filter(\.isAUv3)
+                    let companies = au.reduce(into: [String]()) { if !$0.contains($1.company) { $0.append($1.company) } }
+                    ForEach(companies, id: \.self) { company in
+                        sectionHeader(company.uppercased() + " · AUV3")
+                        ForEach(au.filter { $0.company == company }) { f in
+                            presetFolder(f, appIcon: f.source.auv3Component.flatMap { session.plugins.icons[$0.fourCharCodes] })
                         }
                     }
-                    .reportsScrollMotion(.library)
-                    .padding(.bottom, 12)
+                    if folders.isEmpty && presets.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("No plug-in presets yet").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
+                            Text("AUv3 presets show here once they are read. Open a plug-in, set it up, then PRESET › Save Preset… to add your own.")
+                                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                        }
+                        .padding(14)
+                    }
                 }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(LibraryPageFill())
-                .transition(.pageBack)
+                .reportsScrollMotion(.library)
+                .padding(.bottom, 12)
             }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .clipped().contentShape(Rectangle())
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { session.importLibraryFiles(urls) }
         }
         .libraryShareSheet($shareURL)
         .onAppear { catalog.prepare(session: session) }
-        // A folder that empties (its plug-in deleted, its last preset deleted) closes.
-        .onChange(of: folders.map(\.id)) { ids in
-            if let o = open, o != PluginPresetsPage.yours, !ids.contains(o) { open = nil }
-        }
     }
 
     private func count(_ n: Int) -> String { "\(n) preset\(n == 1 ? "" : "s")" }
@@ -578,66 +571,62 @@ struct PluginPresetsPage: View {
         }
     }
 
-    private func backBar(_ title: String) -> some View {
-        Button { Motion.run(.page) { open = nil } } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "chevron.left")
-                Text("Plug-in Presets")
-                Spacer()
-                Text(title).fontWeight(.semibold).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+    /// One plug-in's folder: its header, and its presets under it while open.
+    @ViewBuilder
+    private func presetFolder(_ f: PresetFolder, appIcon: UIImage?) -> some View {
+        let key = LibraryFolderKey.presetFolder(f.id)
+        folderRow(key: key, title: f.title, subtitle: "\(kindName(f.kind)) · \(count(f.items.count))", icon: icon(f.kind),
+                  count: f.items.count, appIcon: appIcon)
+        if opened.isOpen(key) {
+            ForEach(f.items) { item in
+                LibraryResultRow(item: item, preview: preview, shareURL: $shareURL, openFolder: { _ in }, depth: 1)
+                    .transition(.folderDrop)
             }
-            .font(.system(size: 13)).foregroundStyle(Hardware.accent)
-            .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
     }
 
-    private func folderRow(id: String, title: String, subtitle: String, icon: String, count: Int? = nil, appIcon: UIImage? = nil) -> some View {
-        Button { Motion.run(.page) { open = id } } label: {
+    /// A folder header: a tap opens it in place, another closes it (the chevron turns).
+    private func folderRow(key: String, title: String, subtitle: String, icon: String, count: Int? = nil, appIcon: UIImage? = nil, depth: Int = 0) -> some View {
+        let open = opened.isOpen(key)
+        return Button { Motion.run(.folder) { opened.toggle(key) } } label: {
             if ShellTheme.isAlternate {
-                // The Library's rounded folder header (UI/LibraryLook.swift).
-                LibraryFolderHeader(title: title, icon: icon, appIcon: appIcon, iconTint: Hardware.accent, count: count, goes: true, height: 44)
+                LibraryFolderLabel(title: title, icon: icon, appIcon: appIcon, count: count, open: open, depth: depth)
                     .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
             } else {
-            LibraryItemRow(icon: icon, tint: Hardware.accent, title: title, subtitle: subtitle) {
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-            }
+                LibraryItemRow(icon: icon, tint: Hardware.accent, title: title, subtitle: subtitle, depth: depth) {
+                    FolderChevron(open: open, size: 10)
+                }
             }
         }
         .buttonStyle(.plain)
+        .zIndex(1)
         .accessibilityLabel("\(title), \(subtitle)")
-        .accessibilityHint("Opens this plug-in's presets.")
+        .accessibilityValue(open ? "Expanded" : "Collapsed")
+        .accessibilityHint(open ? "Tap to close this folder." : "Tap to open this plug-in's presets in place.")
     }
 
-    /// Your .dbpreset files, by plug-in.
+    /// Your .dbpreset files, a folder per plug-in inside Your Presets.
     @ViewBuilder
-    private func yoursList(_ presets: [PluginPreset]) -> some View {
+    private func yoursRows(_ presets: [PluginPreset]) -> some View {
         let plugins = Array(Set(presets.map(\.pluginName))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         Text(session.selectedChannelID.flatMap { session.project.track($0) }.map { "Tap to load onto that plug-in on \($0.name) (added if it isn't there)" } ?? "Select a track to load onto")
             .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(plugins, id: \.self) { plugin in
-                    if ShellTheme.isAlternate {
-                        // The Library's rounded folder header (UI/LibraryLook.swift).
-                        LibraryFolderHeader(title: plugin, icon: "folder", iconTint: Hardware.accent,
-                                            count: presets.filter { $0.pluginName == plugin }.count, height: 42)
-                            .padding(.horizontal, LibraryLook.inset).padding(.top, 12).padding(.bottom, 4)
-                    } else {
-                        sectionHeader(plugin.uppercased())
-                    }
-                    ForEach(presets.filter { $0.pluginName == plugin }) { row($0) }
-                }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 12 + LibraryIndent.step).padding(.trailing, 12).padding(.vertical, 6)
+            .transition(.folderDrop)
+        ForEach(plugins, id: \.self) { plugin in
+            let mine = presets.filter { $0.pluginName == plugin }
+            let key = LibraryFolderKey.yourPresets(plugin)
+            folderRow(key: key, title: plugin, subtitle: count(mine.count), icon: "folder", count: mine.count, depth: 1)
+                .transition(.folderDrop)
+            if opened.isOpen(key) {
+                ForEach(mine) { row($0).transition(.folderDrop) }
             }
-            .reportsScrollMotion(.library)
-            .padding(.bottom, 12)
         }
     }
 
     private func row(_ p: PluginPreset) -> some View {
         Button { session.libraryLoadPluginPreset(p) } label: {
-            LibraryItemRow(icon: "slider.horizontal.3", title: p.name, subtitle: "\(p.pluginName) · \(kindName(p.kind))") {
+            LibraryItemRow(icon: "slider.horizontal.3", title: p.name, subtitle: "\(p.pluginName) · \(kindName(p.kind))", depth: 2) {
                 if LibraryFavorites.shared.contains(LibraryFavorites.presetID(p)) {
                     Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Hardware.amberInk)
                 }

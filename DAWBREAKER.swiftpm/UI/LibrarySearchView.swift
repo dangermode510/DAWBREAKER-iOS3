@@ -60,8 +60,6 @@ struct LibrarySearchView: View {
     var firstGroup: LibraryItem.Group? = nil
     /// Library › Favorites: these groups instead of the search results.
     var fixed: [LibraryResultGroup]? = nil
-    /// List every item of each group at once (Plug-in Presets folders), no "Show all".
-    var showsEverything = false
     /// A folder result was tapped: open it in Sample Folders.
     let openFolder: (SampleFolders.Folder) -> Void
     /// Share / Save to Files… for one of your presets.
@@ -104,7 +102,7 @@ struct LibrarySearchView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(groups) { g in
                             header(g)
-                            let showAll = showsEverything || expanded.contains(g.id) || g.items.count <= LibraryIndex.groupPreview
+                            let showAll = expanded.contains(g.id) || g.items.count <= LibraryIndex.groupPreview
                             ForEach(showAll ? g.items : Array(g.items.prefix(LibraryIndex.groupPreview))) { item in row(item) }
                             if !showAll {
                                 Button { Motion.run(.folder) { _ = expanded.insert(g.id) } } label: {
@@ -163,8 +161,28 @@ struct LibrarySearchView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    @ViewBuilder
     private func row(_ item: LibraryItem) -> some View {
+        LibraryResultRow(item: item, preview: preview, shareURL: $shareURL, openFolder: openFolder)
+    }
+}
+
+/// One Library item as a row that works the way it does on its own page (tap, drag, its menu):
+/// the search results, Favorites and the Plug-in Presets folders.
+struct LibraryResultRow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    let item: LibraryItem
+    /// The page's preview player (a sound's tap plays it there).
+    @ObservedObject var preview: SamplePreview
+    /// Share / Save to Files… for one of your presets.
+    @Binding var shareURL: URL?
+    let openFolder: (SampleFolders.Folder) -> Void
+    /// Steps the row in under its folder (UI/LibraryAccordion.swift).
+    var depth: Int = 0
+
+    private var alt: Bool { ShellTheme.isAlternate }
+
+    @ViewBuilder var body: some View {
         let base = Button { use(item) } label: { rowLabel(item) }
             .buttonStyle(.plain)
             .accessibilityHint(hint(item))
@@ -194,6 +212,7 @@ struct LibrarySearchView: View {
                 Image(systemName: "chevron.right").font(.system(size: alt ? 14 : 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
         }
+        .padding(.leading, LibraryIndent.of(depth))
         .padding(.horizontal, 14).frame(height: alt ? 56 : 46)
         .background(selected ? Hardware.accent.opacity(0.18) : (alt ? Color.clear : Hardware.panel))
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, alt ? 54 : 46) }

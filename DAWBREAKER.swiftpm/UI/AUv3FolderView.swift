@@ -16,7 +16,6 @@ struct AUv3FolderView: View {
     /// Its own name filter (off in the Library, whose search field covers every page).
     var showsSearch = true
     @EnvironmentObject var session: Session
-    @State private var openCompany: String? = nil
     @State private var query = ""
 
     var body: some View {
@@ -39,29 +38,13 @@ struct AUv3FolderView: View {
                         ForEach(companies) { company in
                             let plugins = company.plugins.filter { needle.isEmpty || $0.component.name.lowercased().contains(needle) || company.name.lowercased().contains(needle) }
                             if !plugins.isEmpty {
-                                // A company folder: its plug-ins drop down from under the header and
-                                // slide back up into it (UI/Motion.swift).
-                                Button { Motion.run(.folder) { openCompany = openCompany == company.name ? nil : company.name } } label: {
-                                    if alt {
-                                        // The Library's rounded folder header (UI/LibraryLook.swift).
-                                        LibraryFolderHeader(title: company.name, icon: "folder", appIcon: registry.icon(for: company), iconTint: Hardware.amber,
-                                                            count: plugins.count, open: openCompany == company.name || !needle.isEmpty)
-                                            .padding(.top, 8)
-                                    } else {
-                                    HStack(spacing: 10) {
-                                        AppIconTile(image: registry.icon(for: company), fallback: openCompany == company.name || !needle.isEmpty ? "folder.fill" : "folder",
-                                                    tint: Hardware.amber, size: 28)
-                                        Text(company.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                                        Spacer()
-                                        Text("\(plugins.count)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-                                        FolderChevron(open: openCompany == company.name || !needle.isEmpty, size: 10)
-                                    }
-                                    .padding(.horizontal, 14).frame(height: 40).background(Hardware.panel)
-                                    .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
-                                    }
-                                }.buttonStyle(.plain)
-                                .zIndex(1)
-                                DropDown(open: openCompany == company.name || !needle.isEmpty, alignment: .leading) {
+                                // A company folder that opens in place: its plug-ins drop down from
+                                // under the header and slide back up into it; several can be open,
+                                // each remembered (UI/LibraryAccordion.swift). A search shows every
+                                // matching folder open.
+                                LibraryAccordion(key: LibraryFolderKey.auv3Company("\(kind)", company.name), forcedOpen: !needle.isEmpty) { open in
+                                    companyHeader(company, count: plugins.count, open: open)
+                                } content: {
                                     ForEach(plugins) { plugin in pluginRow(plugin) }
                                 }
                             }
@@ -76,6 +59,27 @@ struct AUv3FolderView: View {
     }
 
     private var alt: Bool { ShellTheme.isAlternate }
+
+    /// A company folder's header: its app icon, name, how many, the open / closed chevron.
+    @ViewBuilder private func companyHeader(_ company: PluginCompany, count: Int, open: Bool) -> some View {
+        if alt {
+            // The Library's rounded folder header (UI/LibraryLook.swift).
+            LibraryFolderHeader(title: company.name, icon: "folder", appIcon: registry.icon(for: company), iconTint: Hardware.amber,
+                                count: count, open: open)
+                .padding(.top, 8)
+        } else {
+            HStack(spacing: 10) {
+                AppIconTile(image: registry.icon(for: company), fallback: open ? "folder.fill" : "folder", tint: Hardware.amber, size: 28)
+                Text(company.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                Spacer()
+                Text("\(count)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                FolderChevron(open: open, size: 10)
+            }
+            .padding(.horizontal, 14).frame(height: 40).background(Hardware.panel)
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+            .contentShape(Rectangle())
+        }
+    }
 
     private var kindName: String { kind == .instrument ? "instrument" : (kind == .midiEffect ? "MIDI effect" : "audio effect") }
 

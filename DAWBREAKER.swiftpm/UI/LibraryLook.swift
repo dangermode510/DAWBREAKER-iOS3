@@ -112,6 +112,8 @@ struct LibraryItemRow<Trailing: View>: View {
     var tint: Color = Hardware.amberInk
     let title: String
     let subtitle: String
+    /// Steps the row in under its folder (UI/LibraryAccordion.swift).
+    var depth: Int = 0
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
@@ -124,13 +126,14 @@ struct LibraryItemRow<Trailing: View>: View {
             Spacer(minLength: 0)
             trailing()
         }
+        .padding(.leading, LibraryIndent.of(depth))
         .libraryRow(height: 48)
     }
 }
 
 extension LibraryItemRow where Trailing == EmptyView {
-    init(icon: String, tint: Color = Hardware.amberInk, title: String, subtitle: String) {
-        self.init(icon: icon, tint: tint, title: title, subtitle: subtitle) { EmptyView() }
+    init(icon: String, tint: Color = Hardware.amberInk, title: String, subtitle: String, depth: Int = 0) {
+        self.init(icon: icon, tint: tint, title: title, subtitle: subtitle, depth: depth) { EmptyView() }
     }
 }
 

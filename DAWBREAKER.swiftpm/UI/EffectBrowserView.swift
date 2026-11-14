@@ -152,15 +152,17 @@ struct PluginListView: View {
         if showsStock && kind != .midiEffect {
             sectionHeader(isAudio ? "STOCK AUDIO FX — DANGER AUDIO" : "STOCK INSTRUMENTS — DANGER AUDIO", color: Hardware.amberInk)
             ForEach(regularFolders, id: \.key) { folder in
-                folderHeader(folder.title, count: folder.items.count)
-                ForEach(folder.items, id: \.id) { d in
-                    pluginRow(d.source, name: d.displayName, subtitle: d.subtitle,
-                              tag: isAudio ? "STOCK · AUDIO FX" : "STOCK · INSTRUMENT")
+                pluginFolder(LibraryFolderKey.pluginCategory(kindKey, folder.key), title: folder.title, count: folder.items.count) {
+                    ForEach(folder.items, id: \.id) { d in
+                        pluginRow(d.source, name: d.displayName, subtitle: d.subtitle,
+                                  tag: isAudio ? "STOCK · AUDIO FX" : "STOCK · INSTRUMENT")
+                    }
                 }
             }
             if !stockAU.isEmpty {
-                folderHeader("Danger Audio AUv3", count: stockAU.count)
-                stockAURows(stockAU)
+                pluginFolder(LibraryFolderKey.pluginCategory(kindKey, "danger-audio-auv3"), title: "Danger Audio AUv3", count: stockAU.count) {
+                    stockAURows(stockAU)
+                }
             }
             if regularFolders.isEmpty && stockAU.isEmpty {
                 nothingMatches
@@ -170,9 +172,10 @@ struct PluginListView: View {
             sectionHeader("500 SERIES — EFX RACK", color: Hardware.amberInk)
                 .padding(.top, showsStock ? 10 : 0)
             ForEach(Series500Entry.folders(series500), id: \.key) { folder in
-                folderHeader(folder.title, count: folder.items.count)
-                ForEach(folder.items, id: \.typeID) { e in
-                    pluginRow(.internalModule(typeID: e.typeID), name: e.displayName, subtitle: e.subtitle, tag: "500 SERIES")
+                pluginFolder(LibraryFolderKey.pluginCategory(kindKey, "500/" + folder.key), title: folder.title, count: folder.items.count) {
+                    ForEach(folder.items, id: \.typeID) { e in
+                        pluginRow(.internalModule(typeID: e.typeID), name: e.displayName, subtitle: e.subtitle, tag: "500 SERIES")
+                    }
                 }
             }
             if series500.isEmpty { nothingMatches }
@@ -218,13 +221,36 @@ struct PluginListView: View {
         .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(source, kind: kind)) }
     }
 
-    /// A category folder's name over its plug-ins, styled like the company names below.
-    @ViewBuilder private func folderHeader(_ title: String, count: Int) -> some View {
+    /// The page's key for remembered folders (Model/LibraryFolderMemory.swift).
+    private var kindKey: String { "\(kind)" }
+
+    /// A category or company folder that opens in place over its plug-ins (UI/LibraryAccordion.swift);
+    /// every folder shows open while the search filters the list.
+    private func pluginFolder<Rows: View>(_ key: String, title: String, tint: Color = Hardware.amberInk, count: Int,
+                                          @ViewBuilder rows: @escaping () -> Rows) -> some View {
+        LibraryAccordion(key: key, forcedOpen: !needle.isEmpty) { open in
+            folderHeader(title, count: count, tint: tint, open: open)
+        } content: {
+            VStack(alignment: .leading, spacing: 6) { rows() }.padding(.top, 6)
+        }
+    }
+
+    /// A folder's name over its plug-ins, with the open / closed chevron.
+    @ViewBuilder private func folderHeader(_ title: String, count: Int, tint: Color, open: Bool) -> some View {
         if ShellTheme.isAlternate {
-            LibraryFolderHeader(title: title, icon: "folder", iconTint: Hardware.amberInk, count: count, height: 40)
+            LibraryFolderHeader(title: title, icon: "folder", iconTint: tint, count: count, open: open, height: 40)
                 .padding(.top, 8)
         } else {
-            EngravedLabel(text: "\(title.uppercased())  ·  \(count)", size: 9, color: Hardware.textPrimary).padding(.top, 8)
+            HStack(spacing: 6) {
+                EngravedLabel(text: "\(title.uppercased())  ·  \(count)", size: 9, color: Hardware.textPrimary)
+                Spacer(minLength: 4)
+                FolderChevron(open: open, size: 9)
+            }
+            .padding(.top, 8).padding(.bottom, 2)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(open ? "Expanded" : "Collapsed")
         }
     }
 
@@ -254,19 +280,15 @@ struct PluginListView: View {
                 .font(Hardware.readout(11)).foregroundStyle(Hardware.textSecondary).padding(.vertical, 6)
         }
         ForEach(companies) { company in
-            if ShellTheme.isAlternate {
-                LibraryFolderHeader(title: company.name, icon: "folder", iconTint: Hardware.accent, count: company.plugins.count, height: 40)
-                    .padding(.top, 8)
-            } else {
-                EngravedLabel(text: company.name.uppercased(), size: 9, color: Hardware.textPrimary).padding(.top, 8)
-            }
-            ForEach(company.plugins) { plugin in
-                Button { onPick(.auv3(plugin.component)) } label: {
-                    row(name: plugin.component.name, subtitle: company.name, tag: "AUv3", enabled: true)
+            pluginFolder(LibraryFolderKey.pluginCompany(kindKey, company.name), title: company.name, tint: Hardware.accent, count: company.plugins.count) {
+                ForEach(company.plugins) { plugin in
+                    Button { onPick(.auv3(plugin.component)) } label: {
+                        row(name: plugin.component.name, subtitle: company.name, tag: "AUv3", enabled: true)
+                    }
+                    .buttonStyle(.plain)
+                    .onDrag { DragPayload(kind: .plugin, source: .auv3(plugin.component), pluginKind: kind).itemProvider }
+                    .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.auv3(plugin.component), kind: kind)) }
                 }
-                .buttonStyle(.plain)
-                .onDrag { DragPayload(kind: .plugin, source: .auv3(plugin.component), pluginKind: kind).itemProvider }
-                .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.auv3(plugin.component), kind: kind)) }
             }
         }
     }
@@ -411,8 +433,6 @@ struct BrowserPanel: View {
         }
     }
 
-    @State private var internalOpen = true
-    @State private var externalOpen = false
     /// A folder picked in the search results: Sample Folders opens on it.
     @State private var folderStart: SampleFolders.Folder? = nil
 
@@ -498,33 +518,39 @@ struct BrowserPanel: View {
                             altRow("Plug-in Presets", icon: "slider.horizontal.3", page: .pluginPresets)
                             altRow("Favorites", icon: "star", page: .favorites, last: true)
                         }
-                        // INTERNAL / EXTERNAL are folders: their cards drop down from under the
-                        // header and slide back up into it (UI/Motion.swift).
-                        VStack(spacing: 0) {
-                            altSection("INTERNAL", open: $internalOpen).zIndex(1)
-                            DropDown(open: internalOpen) {
-                                VStack(spacing: 8) {
-                                    // Stock instruments by category folder (Model/PluginFolders.swift).
-                                    ForEach(StockCatalog.folders(.instrument, registry: registry), id: \.key) { folder in
-                                        altFolderCaption(folder.title, count: folder.items.count)
-                                        ForEach(folder.items, id: \.id) { d in altInstrumentCard(d) }
+                        // INTERNAL / EXTERNAL are folders that open in place: their cards drop
+                        // down from under the header and slide back up into it, and each is
+                        // remembered (UI/LibraryAccordion.swift).
+                        LibraryAccordion(key: LibraryFolderKey.browserSection("INTERNAL"), defaultOpen: true) { open in
+                            altSection("INTERNAL", open: open)
+                        } content: {
+                            VStack(spacing: 8) {
+                                // Stock instruments by category folder (Model/PluginFolders.swift),
+                                // each one opening in place too.
+                                ForEach(StockCatalog.folders(.instrument, registry: registry), id: \.key) { folder in
+                                    LibraryAccordion(key: LibraryFolderKey.browserSection("INTERNAL/" + folder.key), defaultOpen: true) { open in
+                                        altFolderCaption(folder.title, count: folder.items.count, open: open)
+                                    } content: {
+                                        VStack(spacing: 8) {
+                                            ForEach(folder.items, id: \.id) { d in altInstrumentCard(d) }
+                                        }
+                                        .padding(.top, 8)
                                     }
                                 }
-                                .padding(.top, 8)
                             }
+                            .padding(.top, 8)
                         }
-                        VStack(spacing: 0) {
-                            altSection("EXTERNAL", open: $externalOpen).zIndex(1)
-                            DropDown(open: externalOpen) {
-                                VStack(spacing: 8) {
-                                    altRow("AUv3 Instruments", icon: "pianokeys.inverse", page: .auInstruments)
-                                    altRow("AUv3 MIDI FX", icon: "arrow.triangle.branch", page: .auMidiEffects)
-                                    altRow("AUv3 Effects", icon: "slider.vertical.3", page: .auAudioEffects, last: true)
-                                    Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
-                                }
-                                .padding(.top, 8)
+                        LibraryAccordion(key: LibraryFolderKey.browserSection("EXTERNAL")) { open in
+                            altSection("EXTERNAL", open: open)
+                        } content: {
+                            VStack(spacing: 8) {
+                                altRow("AUv3 Instruments", icon: "pianokeys.inverse", page: .auInstruments)
+                                altRow("AUv3 MIDI FX", icon: "arrow.triangle.branch", page: .auMidiEffects)
+                                altRow("AUv3 Effects", icon: "slider.vertical.3", page: .auAudioEffects, last: true)
+                                Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                             }
+                            .padding(.top, 8)
                         }
                     }
                     .reportsScrollMotion(.library)
@@ -596,24 +622,25 @@ struct BrowserPanel: View {
         .buttonStyle(.plain)
     }
 
-    /// INTERNAL / EXTERNAL: a rounded folder header that opens and closes its group.
-    private func altSection(_ title: String, open: Binding<Bool>) -> some View {
-        Button { Motion.run(.folder) { open.wrappedValue.toggle() } } label: {
-            LibraryFolderHeader(title: title, icon: title == "INTERNAL" ? "shippingbox" : "puzzlepiece.extension", open: open.wrappedValue)
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 8)
+    /// INTERNAL / EXTERNAL: the rounded folder header of a group that opens in place.
+    private func altSection(_ title: String, open: Bool) -> some View {
+        LibraryFolderHeader(title: title, icon: title == "INTERNAL" ? "shippingbox" : "puzzlepiece.extension", open: open)
+            .padding(.top, 8)
     }
 
-    /// A category's name over its instrument cards.
-    private func altFolderCaption(_ title: String, count: Int) -> some View {
-        HStack {
+    /// A category's name over its instrument cards, with the open / closed chevron.
+    private func altFolderCaption(_ title: String, count: Int, open: Bool) -> some View {
+        HStack(spacing: 8) {
             Text(title.uppercased()).font(.system(size: 12, weight: .semibold)).kerning(0.8).foregroundStyle(Hardware.textSecondary)
             Spacer()
             Text("\(count)").font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+            FolderChevron(open: open, size: 10)
         }
-        .padding(.horizontal, 6).padding(.top, 6)
+        .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 2)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(open ? "Expanded" : "Collapsed")
     }
 
     /// The card's picture for a category.

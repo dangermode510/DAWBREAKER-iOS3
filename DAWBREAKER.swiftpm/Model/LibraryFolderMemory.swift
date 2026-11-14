@@ -1,0 +1,170 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Library folders that open in place (accordion)
+//
+// Every folder in the Library opens and closes where it sits: a tap on its header drops its
+// contents down underneath (the chevron turns), another tap slides them back up. Folders inside
+// folders do the same, indented one step per level. Any number can be open at once (browsing
+// samples means hopping between folders); nothing else closes when one opens. Each folder's
+// state is remembered across launches by a key (`LibraryFolderKey`), so the Library opens the
+// way it was left.
+//
+// The pure parts (the remembered list, the tree flattening) have no SwiftUI or UIKit and are
+// checked on Linux by tools/libraryaccordion/check.sh and on the iPad by R LIBRARY ACCORDION
+// (Tests/LibraryAccordionSelfTest.swift). The views are UI/LibraryAccordion.swift.
+
+/// The remembered open / closed folders: one entry per folder that was ever toggled, "1|key"
+/// open or "0|key" closed, the most recently toggled last. Folders never toggled use the page's
+/// default. Holds at most `cap` entries; the longest-untouched go first.
+struct LibraryFolderOpenList: Equatable {
+    static let cap = 2_000
+    /// Keys, the most recently toggled last.
+    private var order: [String] = []
+    /// Key → open, for a quick look-up while a list draws.
+    private var states: [String: Bool] = [:]
+
+    /// The saved form: "1|key" open, "0|key" closed, oldest first.
+    var entries: [String] { order.map { (states[$0] == true ? "1|" : "0|") + $0 } }
+
+    init(entries: [String] = []) {
+        // Old or hand-edited lists: anything malformed is dropped, a repeated key keeps its newest.
+        for e in entries {
+            guard e.count > 2, e.hasPrefix("1|") || e.hasPrefix("0|") else { continue }
+            set(String(e.dropFirst(2)), open: e.hasPrefix("1|"))
+        }
+    }
+
+    /// Open (true), closed (false) or never toggled (nil).
+    func state(_ key: String) -> Bool? { states[key] }
+
+    func isOpen(_ key: String, default fallback: Bool) -> Bool { states[key] ?? fallback }
+
+    mutating func set(_ key: String, open: Bool) {
+        guard !key.isEmpty else { return }
+        if states.updateValue(open, forKey: key) != nil, let i = order.firstIndex(of: key) { order.remove(at: i) }
+        order.append(key)
+        if order.count > LibraryFolderOpenList.cap {
+            let gone = order.prefix(order.count - LibraryFolderOpenList.cap)
+            for k in gone { states[k] = nil }
+            order.removeFirst(gone.count)
+        }
+    }
+
+    /// Forgets a folder and every folder inside it (`key` + "/…"): a deleted or removed folder.
+    mutating func forget(_ key: String) {
+        let inside = key + "/"
+        order.removeAll { k in
+            guard k == key || k.hasPrefix(inside) else { return false }
+            states[k] = nil
+            return true
+        }
+    }
+}
+
+/// One key per Library folder, namespaced by page so two pages never share a state.
+enum LibraryFolderKey {
+    static func sampleFolder(_ folderID: String) -> String { "samplefolders:" + folderID }
+    /// A folder under Library › Loops / Samples, by its path under the page's own folder.
+    static func imported(_ page: String, relativePath: String) -> String { "imported." + page.lowercased() + ":" + relativePath }
+    static func pluginCategory(_ kind: String, _ folder: String) -> String { "plugins." + kind + ".category:" + folder }
+    static func pluginCompany(_ kind: String, _ company: String) -> String { "plugins." + kind + ".company:" + company }
+    static func auv3Company(_ kind: String, _ company: String) -> String { "auv3." + kind + ":" + company }
+    static func audioPatches(_ folder: String) -> String { "audiopatches:" + folder }
+    static func presetFolder(_ id: String) -> String { "presets:" + id }
+    static func yourPresets(_ plugin: String) -> String { "presets:yours/" + plugin }
+    static func browserSection(_ name: String) -> String { "browser:" + name }
+}
+
+/// A row of a folder tree as it shows: the node and how deep it sits (0 = top).
+struct LibraryTreeRow<Node> {
+    let node: Node
+    let depth: Int
+}
+
+enum LibraryFolderTree {
+    /// The rows that show, top to bottom: every root, and under each open folder its children
+    /// (folders first as given), recursively. `children` returns nil while a folder's list is
+    /// not read yet (it shows open, empty). `limit` stops runaway trees (links that loop).
+    static func rows<Node>(_ roots: [Node], id: (Node) -> String, isOpen: (String) -> Bool,
+                           children: (Node) -> [Node]?, maxDepth: Int = 32) -> [LibraryTreeRow<Node>] {
+        var out: [LibraryTreeRow<Node>] = []
+        func walk(_ nodes: [Node], _ depth: Int) {
+            for n in nodes {
+                out.append(LibraryTreeRow(node: n, depth: depth))
+                if depth < maxDepth, isOpen(id(n)), let kids = children(n) { walk(kids, depth + 1) }
+            }
+        }
+        walk(roots, 0)
+        return out
+    }
+
+    /// The keys of `key`'s parents, outermost first ("a/b/c" → "a", "a/b"), for a folder that
+    /// should show open (picked in the search results). `root` is the part that is one name even
+    /// if it holds "/" (a Sample Folder's bookmark id).
+    static func ancestors(of path: String, root: String) -> [String] {
+        guard path.hasPrefix(root), path.count > root.count else { return [] }
+        let rest = path.dropFirst(root.count).split(separator: "/").map(String.init)
+        var out = [root]
+        var walked = root
+        for part in rest.dropLast() {
+            walked += "/" + part
+            out.append(walked)
+        }
+        return out
+    }
+}
+
+/// The remembered list, kept in UserDefaults. Main thread only. Each folder view reads its
+/// own state once when it is made and writes it on a tap, so a toggle redraws only that folder.
+final class LibraryFolderMemory {
+    static let shared = LibraryFolderMemory()
+    static let storeKey = "DAWBREAKER.LibraryOpenFolders"
+
+    private var list: LibraryFolderOpenList
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        list = LibraryFolderOpenList(entries: defaults.stringArray(forKey: LibraryFolderMemory.storeKey) ?? [])
+    }
+
+    func isOpen(_ key: String, default fallback: Bool = false) -> Bool { list.isOpen(key, default: fallback) }
+
+    func set(_ key: String, open: Bool) {
+        guard list.state(key) != open else { return }
+        list.set(key, open: open)
+        defaults.set(list.entries, forKey: LibraryFolderMemory.storeKey)
+    }
+
+    func forget(_ key: String) {
+        list.forget(key)
+        defaults.set(list.entries, forKey: LibraryFolderMemory.storeKey)
+    }
+}
+
+/// A folder's list read once and kept while the page is up (a page redraws often: every tick
+/// of the preview player), so an open tree never lists the disk again on a redraw. `clear()`
+/// when the folders change (an import, a delete, the app back in front), or `sync` a generation
+/// number. Main thread.
+final class LibraryListingCache<Value> {
+    private var store: [String: Value] = [:]
+    private var generation = 0
+
+    /// Call at the top of the page's body with a number the page bumps whenever its folders
+    /// change: a new number drops every kept list, so the redraw reads the disk again.
+    func sync(_ generation: Int) {
+        guard generation != self.generation else { return }
+        self.generation = generation
+        store.removeAll()
+    }
+
+    func value(_ key: String, load: () -> Value) -> Value {
+        if let v = store[key] { return v }
+        let v = load()
+        store[key] = v
+        return v
+    }
+
+    func clear() { store.removeAll() }
+}

@@ -19,7 +19,7 @@ bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
 files="UI/Motion.swift UI/RootView.swift UI/Palette.swift UI/SettingsWindow.swift UI/SettingsAppPanes.swift UI/DAWMenu.swift
        UI/FloatingRackWindow.swift UI/BeatSequencerWindow.swift UI/FloatingPluginWindows.swift UI/EffectBrowserView.swift
-       UI/LibraryPages.swift UI/LibraryLook.swift UI/LibrarySearchView.swift UI/SampleFoldersView.swift UI/AUv3FolderView.swift
+       UI/LibraryPages.swift UI/LibraryLook.swift UI/LibraryAccordion.swift UI/LibrarySearchView.swift UI/SampleFoldersView.swift UI/AUv3FolderView.swift
        UI/TrackInspectorPanel.swift UI/TracksAreaView.swift UI/TracksHeaderRow.swift UI/TracksMenus.swift UI/ConsoleStrip.swift
        UI/AltMixer.swift UI/MixerView.swift UI/QuickTrackView.swift Editors/VelocityLane.swift Editors/TuneNoteEditorView.swift
        Editors/BeatSequencerView.swift Tests/SelfTest.swift"
@@ -74,10 +74,10 @@ has UI/DAWMenu.swift "presenter.wentDeeper ? .pageForward : .pageBack" 1 "one-pa
 has UI/DAWMenu.swift ".transition(pageTransition)" 1 "the menu page slides"
 has UI/EffectBrowserView.swift ".transition(.pageForward)" 2 "Library pages slide in (both layouts)"
 has UI/EffectBrowserView.swift ".transition(.pageBack)" 2 "the Library list slides back (both layouts)"
-has UI/EffectBrowserView.swift "DropDown(open:" 2 "INTERNAL / EXTERNAL drop down"
-has UI/LibraryPages.swift ".transition(.pageForward)" 2 "Plug-in Presets folders open as pages"
-has UI/SampleFoldersView.swift ".transition(.pageSwap(deeper: deeper))" 1 "Sample Folders pages slide"
-has UI/AUv3FolderView.swift "DropDown(open:" 1 "AUv3 company folders drop down"
+has UI/EffectBrowserView.swift "LibraryAccordion(key: LibraryFolderKey.browserSection(" 2 "INTERNAL / EXTERNAL drop down in place"
+has UI/LibraryPages.swift ".transition(.folderDrop)" 4 "Plug-in Presets and Loops / Samples folders drop open in place"
+has UI/SampleFoldersView.swift ".transition(.folderDrop)" 1 "Sample Folders drop open in place"
+has UI/AUv3FolderView.swift "LibraryAccordion(key:" 1 "AUv3 company folders drop down in place"
 has UI/LibraryLook.swift "FolderChevron(open:" 1 "folder headers turn their chevron"
 has UI/TrackInspectorPanel.swift "DropDown(open:" 2 "Inspector sections drop down (both themes)"
 has UI/TracksAreaView.swift ".transition(.folderDrop)" 4 "stack subtracks drop down (headers, lanes, automation)"
