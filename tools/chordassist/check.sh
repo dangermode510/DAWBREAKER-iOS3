@@ -70,7 +70,7 @@ let pctBig = msBig / debounceMS(big.count) * 100, pctSmall = msSmall / debounceM
 print(String(format: "chord assist CPU: 2,560-note region %.2f ms per analysis (%.2f %% of one core at the fastest re-analysis rate), 80-note region %.3f ms (%.3f %%) [%d]", msBig, pctBig, msSmall, pctSmall, sink % 7))
 if !failed.isEmpty || pctSmall > 2 || pctBig > 2 { exit(1) }
 SWIFT
-"$swiftc" -O "$app/Model/Scales.swift" "$app/Model/ChordAssistTheory.swift" "$app/Model/ChordAssistSuggest.swift" "$app/Tests/ChordAssistSelfTest.swift" \
+"$swiftc" -O "$app/Model/Scales.swift" "$app/Engine/ScaleDetect.swift" "$app/Model/ChordAssistTheory.swift" "$app/Model/ChordAssistSuggest.swift" "$app/Tests/ChordAssistSelfTest.swift" \
   "$work/model.swift" "$work/main.swift" -o "$work/chordassist" 2> "$work/build.log" || { cat "$work/build.log"; exit 1; }
 "$work/chordassist"
 

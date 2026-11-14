@@ -14,6 +14,44 @@ import Foundation
 // really there (`present`); anything less stays Major / Natural Minor (scale id nil, so labels
 // read "MAJ" / "MIN" and the project key keeps its plain form). Pure, any thread.
 
+/// The 24 major and minor key profiles (how strongly each degree belongs to a key), shared by
+/// audio Key Detect (Engine/AudioAnalysis.swift), MIDI clip keys (Model/MidiKeyDetect.swift) and
+/// the piano roll's chord suggestions. Pure, any thread.
+enum KeyProfile {
+    static let major: [Double] = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
+    static let minor: [Double] = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+
+    struct Score: Equatable {
+        var root: Int
+        var minor: Bool
+        var correlation: Double
+    }
+
+    /// How well twelve pitch-class weights fit the key on `root` (Pearson correlation, -1 … 1).
+    static func correlation(_ c: [Double], root: Int, minor: Bool) -> Double {
+        guard c.count == 12 else { return 0 }
+        let profile = minor ? Self.minor : Self.major
+        let mc = c.reduce(0, +) / 12, mp = profile.reduce(0, +) / 12
+        var num = 0.0, dc = 0.0, dp = 0.0
+        for i in 0..<12 {
+            let a = c[(i + root) % 12] - mc, b = profile[i] - mp
+            num += a * b; dc += a * a; dp += b * b
+        }
+        return dc > 0 && dp > 0 ? num / (dc * dp).squareRoot() : 0
+    }
+
+    /// All 24 keys, best fit first; empty for silence.
+    static func ranked(_ c: [Double]) -> [Score] {
+        guard c.count == 12, c.reduce(0, +) > 0 else { return [] }
+        var scored: [Score] = []
+        scored.reserveCapacity(24)
+        for minor in [false, true] {
+            for root in 0..<12 { scored.append(Score(root: root, minor: minor, correlation: correlation(c, root: root, minor: minor))) }
+        }
+        return scored.sorted { $0.correlation > $1.correlation }
+    }
+}
+
 enum ScaleDetect {
 
     /// How much louder a mode's note must be than the plain scale's note it replaces.
@@ -25,7 +63,11 @@ enum ScaleDetect {
 
     /// The scale id (Model/Scales.swift) for a key found at `root`, or nil for plain Major /
     /// Natural Minor.
-    static func scaleID(chroma c: [Double], root: Int, minor: Bool) -> String? {
+    ///
+    /// `present` / `missing` default to audio's; notes read from MIDI are exact, so a MIDI clip
+    /// (Model/MidiKeyDetect.swift) counts quieter shares as there.
+    static func scaleID(chroma c: [Double], root: Int, minor: Bool,
+                        present: Double = ScaleDetect.present, missing: Double = ScaleDetect.missing) -> String? {
         guard c.count == 12, let peak = c.max(), peak > 0 else { return nil }
         let r = ((root % 12) + 12) % 12
         func w(_ degree: Int) -> Double { c[(r + degree) % 12] / peak }

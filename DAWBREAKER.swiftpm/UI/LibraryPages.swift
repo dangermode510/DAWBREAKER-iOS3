@@ -787,7 +787,7 @@ struct MIDIFilesPage: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var picking = false
-    /// File → "128 BPM · 4/4 · 3 tracks", read in the background.
+    /// File → "F MIN · 128 BPM · 4/4 · 3 tracks", read in the background.
     @State private var details: [URL: String] = [:]
     @State private var files: [URL] = []
 
@@ -827,6 +827,8 @@ struct MIDIFilesPage: View {
             for url in list {
                 guard let data = try? Data(contentsOf: url), let f = try? MIDIFile.parse(data) else { continue }
                 var parts: [String] = []
+                // Key and scale of its melodic parts (Model/MidiKeyDetect.swift), as on its clips.
+                if let k = MidiKeyDetect.key(parts: f.parts.map { (channel: $0.channel, notes: $0.notes) }) { parts.append(k.label) }
                 if let t = f.openingTempo { parts.append("\(MIDIFileImport.bpmText((t * 10).rounded() / 10)) BPM") }
                 if let m = f.openingMeter { parts.append("\(m.numerator)/\(m.denominator)") }
                 parts.append(f.parts.count == 1 ? "1 track" : "\(f.parts.count) tracks")

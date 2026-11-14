@@ -347,9 +347,6 @@ struct TonalCenter: Equatable {
 }
 
 enum TonalReading {
-    static let majorProfile: [Double] = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
-    static let minorProfile: [Double] = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
-
     static func majorMask(_ root: Int) -> UInt16 { MusicScale.named("major").mask(root: ((root % 12) + 12) % 12) }
     static func minorMask(_ root: Int) -> UInt16 { MusicScale.named("minor").mask(root: ((root % 12) + 12) % 12) }
 
@@ -370,7 +367,7 @@ enum TonalReading {
         var scored: [(root: Int, minor: Bool, score: Double)] = []
         for minor in [false, true] {
             for root in 0..<12 {
-                var s = correlation(h, profile: minor ? minorProfile : majorProfile, root: root)
+                var s = KeyProfile.correlation(h, root: root, minor: minor)
                 s += 0.6 * chordFit(steps, root: root, minor: minor)
                 s += 0.25 * tonicWeight(steps, root: root, minor: minor)
                 s += 0.15 * cadenceWeight(steps, root: root, minor: minor)
@@ -392,19 +389,6 @@ enum TonalReading {
         if d.contains(3) && !d.contains(4) { return true }
         if d.contains(4) { return false }
         return key.minor
-    }
-
-    static func correlation(_ h: [Double], profile: [Double], root: Int) -> Double {
-        let n = 12.0
-        let mh = h.reduce(0, +) / n, mp = profile.reduce(0, +) / n
-        var num = 0.0, dh = 0.0, dp = 0.0
-        for i in 0..<12 {
-            let a = h[(i + root) % 12] - mh
-            let b = profile[i] - mp
-            num += a * b; dh += a * a; dp += b * b
-        }
-        guard dh > 1e-12, dp > 1e-12 else { return 0 }
-        return num / (dh * dp).squareRoot()
     }
 
     /// The share of chord time whose every tone is in the key (minor keys allow the raised

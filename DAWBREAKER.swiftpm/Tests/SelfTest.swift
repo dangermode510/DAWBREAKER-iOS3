@@ -534,6 +534,7 @@ enum SelfTest {
         redClipPanelRegressions(check)
         sessionRegressions(check)
         analysisRegressions(check)
+        MidiKeySelfTest.run(check)
         flexRegressions(check)
         noteTuneRegressions(check)
         prismEQRegressions(check)

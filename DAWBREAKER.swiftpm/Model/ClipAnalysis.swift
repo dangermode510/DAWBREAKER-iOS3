@@ -81,8 +81,14 @@ extension Session {
         return project.audioClips.first { $0.id == id }
     }
 
-    /// The tag a region shows after its clip was analysed: "F MIN · 124 BPM".
-    func analysisLabel(for region: Region) -> String? {
+    /// The tag a region shows: an audio clip's analysis ("F MIN · 124 BPM"), a MIDI clip's key
+    /// and scale from its notes ("A DOR"). Step Sequencer lanes (`trackID` given) show none:
+    /// their steps are drum hits.
+    func analysisLabel(for region: Region, trackID: UUID? = nil) -> String? {
+        if region.kind == .midi {
+            if let trackID, project.isSequencerRow(trackID) { return nil }
+            return midiKey(for: region)?.label
+        }
         guard let clip = audioClip(for: region) else { return nil }
         var parts: [String] = []
         if let k = clip.detectedKey { parts.append(k.label) }
@@ -94,6 +100,14 @@ extension Session {
             parts.append("FOLLOW \(Session.tempoText(region.sourceTempo)) \(mode.short)" + (region.warpMarkers.isEmpty ? "" : " · \(region.warpMarkers.count) WARPS"))
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// A MIDI clip's key and scale, found from the notes inside it (cached until they change).
+    func midiKey(for region: Region) -> MusicalKey? {
+        guard region.kind == .midi else { return nil }
+        let window = region.looped ? max(region.loopLengthBeats > 0 ? region.loopLengthBeats : region.lengthBeats, Region.minimumLengthBeats)
+                                   : region.lengthBeats
+        return midiKeys.key(regionID: region.id, notes: region.notes, offsetBeats: region.offsetBeats, windowBeats: window)
     }
 
     func runClipAction(_ action: ClipAction, regionID: UUID, trackID: UUID) {

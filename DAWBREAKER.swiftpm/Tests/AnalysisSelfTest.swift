@@ -152,11 +152,42 @@ import Foundation
         check(Session.ExtractionKind.notes.title == "MIDI EXTRACTION", "R CLIP PROGRESS: Extract Notes shows as MIDI EXTRACTION")
 
         extractionRegressions(check)
+        midiKeyRegressions(check, session: s)
 
         // Old projects decode without the new clip fields.
         let old = #"{"id":"\#(UUID().uuidString)","name":"X","fileName":"x.wav","sampleRate":48000,"frames":10,"channels":2}"#
         let decoded = try? JSONDecoder().decode(AudioClip.self, from: Data(old.utf8))
         check(decoded != nil && decoded?.detectedKey == nil && decoded?.detectedTempo == nil && decoded?.detectedPitch == nil, "R CLIP DECODE: a clip saved before key/tempo detection must still open")
+    }
+
+    /// MIDI clips show their key and scale from their notes; edits update it; the song's key
+    /// never moves; Step Sequencer lanes show none.
+    static func midiKeyRegressions(_ check: (Bool, String) -> Void, session s: Session) {
+        func notes(_ chords: [[Int]], beats: Double = 2) -> [MidiNote] {
+            chords.enumerated().flatMap { i, chord in chord.map { MidiNote(pitch: $0, startBeats: Double(i) * beats, lengthBeats: beats) } }
+        }
+        let songKey = s.project.key
+        var track = Track(name: "KEYS", kind: .midi)
+        var region = Region(kind: .midi, name: "CHORDS", startBeats: 0, lengthBeats: 8)
+        region.notes = notes([[45, 57, 60, 64], [50, 57, 62, 65], [52, 56, 59, 64], [45, 57, 60, 64]])   // Am Dm E Am
+        track.regions = [region]
+        s.edit("Self-test MIDI key") { $0.tracks.append(track) }
+        let shown = s.project.track(track.id)?.region(region.id).flatMap { s.analysisLabel(for: $0, trackID: track.id) }
+        check(shown == "A HAR", "R MIDI KEY: Am–Dm–E–Am must show A HAR (got \(shown ?? "nil"))")
+        check(s.project.key == songKey, "R MIDI KEY: a MIDI clip's key must never change the song's key")
+        // An edit (transpose up a whole step) reads the new key at once.
+        s.edit("Self-test transpose") { p in
+            p.update(track.id) { t in t.update(region: region.id) { r in r.notes = r.notes.map { var n = $0; n.pitch += 2; return n } } }
+        }
+        let moved = s.project.track(track.id)?.region(region.id).flatMap { s.analysisLabel(for: $0, trackID: track.id) }
+        check(moved == "B HAR", "R MIDI KEY: transposed notes must update the tag (got \(moved ?? "nil"))")
+        s.undo()
+        let back = s.project.track(track.id)?.region(region.id).flatMap { s.analysisLabel(for: $0, trackID: track.id) }
+        check(back == "A HAR", "R MIDI KEY: undo must bring the old tag back (got \(back ?? "nil"))")
+        var empty = Region(kind: .midi, name: "EMPTY", startBeats: 0, lengthBeats: 4)
+        empty.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1)]
+        check(s.analysisLabel(for: empty) == nil, "R MIDI KEY: one note is no key (no tag)")
+        s.undo()
     }
 
     /// Extract Notes, Extract Drums, Stem Separation.

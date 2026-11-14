@@ -216,6 +216,8 @@ final class Session: ObservableObject {
     @Published var browserRequestedPage: String? = nil
     /// The audio editor's own state (tool, selection, zoom, clipboard): Model/AudioEditing.swift.
     let audioEditor = AudioEditorModel()
+    /// Each MIDI clip's key and scale, read from its notes (Model/MidiKeyDetect.swift).
+    let midiKeys = MidiKeyCache()
     /// Clips being analysed or time-stretched by the region menu (Model/ClipAnalysis.swift).
     @Published var analyzingClipIDs: Set<UUID> = []
     /// Region menu › Audio jobs in progress, by region: "STEMS 35 %" (Model/AudioExtraction.swift).

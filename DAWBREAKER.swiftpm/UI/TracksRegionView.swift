@@ -125,8 +125,9 @@ struct RegionView: View {
                                 .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.black.opacity(0.45))
                                 .lineLimit(1).offset(x: 0.5, y: 0.75)
                         }
-                    // Key Detect / tempo label on an analysed audio clip.
-                    if let tag = session.analysisLabel(for: region) {
+                    // Key and scale (every clip: audio from its analysis, MIDI from its notes),
+                    // plus tempo / pitch on an analysed audio clip.
+                    if let tag = session.analysisLabel(for: region, trackID: track.id) {
                         Text(tag).font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(Color.black.opacity(0.85))
                             .padding(.horizontal, 4).padding(.vertical, 1)

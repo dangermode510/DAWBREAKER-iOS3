@@ -297,9 +297,6 @@ enum AudioAnalysis {
 
     // MARK: Key
 
-    static let majorProfile: [Double] = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
-    static let minorProfile: [Double] = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
-
     /// Twelve pitch-class weights over the whole signal (each loud frame counts once).
     static func chroma(_ x: [Float], sampleRate: Double) -> [Double] {
         let n = 8192, hop = 4096, half = n / 2
@@ -338,26 +335,13 @@ enum AudioAnalysis {
         return total
     }
 
+    /// The best of the 24 keys for the weights (Engine/ScaleDetect.swift › KeyProfile), with its scale.
     static func key(fromChroma c: [Double]) -> Key? {
-        guard c.count == 12, c.reduce(0, +) > 0 else { return nil }
-        func pearson(_ a: [Double], _ b: [Double]) -> Double {
-            let ma = a.reduce(0, +) / 12, mb = b.reduce(0, +) / 12
-            var num = 0.0, da = 0.0, db = 0.0
-            for i in 0..<12 { let x = a[i] - ma, y = b[i] - mb; num += x * y; da += x * x; db += y * y }
-            return da > 0 && db > 0 ? num / sqrt(da * db) : 0
-        }
-        var scored: [(Double, Int, Bool)] = []
-        for minor in [false, true] {
-            let profile = minor ? minorProfile : majorProfile
-            for root in 0..<12 {
-                let rotated = (0..<12).map { profile[(($0 - root) % 12 + 12) % 12] }
-                scored.append((pearson(c, rotated), root, minor))
-            }
-        }
-        scored.sort { $0.0 > $1.0 }
-        let best = scored[0]
-        return Key(root: best.1, minor: best.2, correlation: best.0, margin: best.0 - scored[1].0,
-                   scaleID: ScaleDetect.scaleID(chroma: c, root: best.1, minor: best.2))
+        let scored = KeyProfile.ranked(c)
+        guard let best = scored.first else { return nil }
+        return Key(root: best.root, minor: best.minor, correlation: best.correlation,
+                   margin: best.correlation - scored[1].correlation,
+                   scaleID: ScaleDetect.scaleID(chroma: c, root: best.root, minor: best.minor))
     }
 
     static func key(_ x: [Float], sampleRate: Double) -> Key? { key(fromChroma: chroma(x, sampleRate: sampleRate)) }
