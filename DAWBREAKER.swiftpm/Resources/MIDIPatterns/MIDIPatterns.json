@@ -1,0 +1,4532 @@
+{
+ "version": 1,
+ "genres": [
+  "Trap",
+  "R&B",
+  "Neo Soul",
+  "Pop",
+  "Reggaeton",
+  "Latin",
+  "Amapiano",
+  "South African",
+  "Rock",
+  "Dark Trap",
+  "West Coast",
+  "Jazz",
+  "Electronic",
+  "House",
+  "Deep House"
+ ],
+ "patterns": [
+  {
+   "id": "trap-chords-cold-glass",
+   "title": "Cold Glass",
+   "genre": "Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "C minor",
+   "bpm": 140,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cm9",
+    "Abmaj7",
+    "Fm9",
+    "G7b9"
+   ],
+   "tracks": [
+    "Cold Glass Chords"
+   ],
+   "file": "Trap Chords - Cold Glass - C min 140.mid"
+  },
+  {
+   "id": "trap-chords-night-ride",
+   "title": "Night Ride",
+   "genre": "Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "A minor",
+   "bpm": 145,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am(add9)",
+    "Fmaj7#11",
+    "Dm9",
+    "E7sus4",
+    "E7b9"
+   ],
+   "tracks": [
+    "Night Ride Chords"
+   ],
+   "file": "Trap Chords - Night Ride - A min 145.mid"
+  },
+  {
+   "id": "trap-chords-ice-chain",
+   "title": "Ice Chain",
+   "genre": "Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "F# minor",
+   "bpm": 150,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "F#m11",
+    "Dmaj9",
+    "Bm9",
+    "C#7#9"
+   ],
+   "tracks": [
+    "Ice Chain Chords"
+   ],
+   "file": "Trap Chords - Ice Chain - F# min 150.mid"
+  },
+  {
+   "id": "trap-chords-heavy-halo",
+   "title": "Heavy Halo",
+   "genre": "Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "G minor",
+   "bpm": 136,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm(maj7)",
+    "Ebmaj7/G",
+    "Cm9",
+    "D7b13"
+   ],
+   "tracks": [
+    "Heavy Halo Chords"
+   ],
+   "file": "Trap Chords - Heavy Halo - G min 136.mid"
+  },
+  {
+   "id": "trap-chords-glass-stairs",
+   "title": "Glass Stairs",
+   "genre": "Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "E minor",
+   "bpm": 142,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em9",
+    "Cmaj9",
+    "Am11",
+    "B7#9",
+    "Cmaj7#11",
+    "Am9",
+    "D9",
+    "Bsus4",
+    "B7b9"
+   ],
+   "tracks": [
+    "Glass Stairs Chords"
+   ],
+   "file": "Trap Chords - Glass Stairs - E min 142.mid"
+  },
+  {
+   "id": "trap-chords-purple-smoke",
+   "title": "Purple Smoke",
+   "genre": "Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "D minor",
+   "bpm": 132,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm9",
+    "Bbmaj9",
+    "Gm11",
+    "A7alt"
+   ],
+   "tracks": [
+    "Purple Smoke Chords"
+   ],
+   "file": "Trap Chords - Purple Smoke - D min 132.mid"
+  },
+  {
+   "id": "trap-melody-frozen-bells",
+   "title": "Frozen Bells",
+   "genre": "Trap",
+   "part": "Melody",
+   "style": "Half-time, straight 16ths",
+   "key": "Bb minor",
+   "bpm": 150,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbm9",
+    "Gbmaj7",
+    "Ebm11",
+    "F7b9"
+   ],
+   "tracks": [
+    "Frozen Bells"
+   ],
+   "file": "Trap Melody - Frozen Bells - Bb min 150.mid"
+  },
+  {
+   "id": "trap-melody-halo-lead",
+   "title": "Halo Lead",
+   "genre": "Trap",
+   "part": "Melody",
+   "style": "Half-time, straight 16ths",
+   "key": "D minor",
+   "bpm": 140,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm9",
+    "Bbmaj7",
+    "Gm9",
+    "A7b9"
+   ],
+   "tracks": [
+    "Halo Lead"
+   ],
+   "file": "Trap Melody - Halo Lead - D min 140.mid"
+  },
+  {
+   "id": "trap-melody-chain-hook",
+   "title": "Chain Hook",
+   "genre": "Trap",
+   "part": "Melody",
+   "style": "Half-time, straight 16ths",
+   "key": "G minor",
+   "bpm": 145,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm11",
+    "Ebmaj9",
+    "Cm9",
+    "D7#9"
+   ],
+   "tracks": [
+    "Chain Hook"
+   ],
+   "file": "Trap Melody - Chain Hook - G min 145.mid"
+  },
+  {
+   "id": "trap-melody-night-pluck",
+   "title": "Night Pluck",
+   "genre": "Trap",
+   "part": "Melody",
+   "style": "Half-time, straight 16ths",
+   "key": "C minor",
+   "bpm": 138,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cm(add9)",
+    "Abmaj7#11",
+    "Fm9",
+    "G7sus4",
+    "G7b9"
+   ],
+   "tracks": [
+    "Night Pluck"
+   ],
+   "file": "Trap Melody - Night Pluck - C min 138.mid"
+  },
+  {
+   "id": "trap-bass-slide-808",
+   "title": "Slide 808",
+   "genre": "Trap",
+   "part": "Bass",
+   "style": "Half-time, straight 16ths",
+   "key": "F minor",
+   "bpm": 140,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm9",
+    "Dbmaj7",
+    "Bbm9",
+    "C7b9"
+   ],
+   "tracks": [
+    "Slide 808"
+   ],
+   "file": "Trap Bass - Slide 808 - F min 140.mid"
+  },
+  {
+   "id": "trap-bass-bounce-808",
+   "title": "Bounce 808",
+   "genre": "Trap",
+   "part": "Bass",
+   "style": "Half-time, straight 16ths",
+   "key": "C# minor",
+   "bpm": 150,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "C#m7",
+    "Amaj9",
+    "F#m9",
+    "G#7#5"
+   ],
+   "tracks": [
+    "Bounce 808"
+   ],
+   "file": "Trap Bass - Bounce 808 - C# min 150.mid"
+  },
+  {
+   "id": "trap-bass-stair-808",
+   "title": "Stair 808",
+   "genre": "Trap",
+   "part": "Bass",
+   "style": "Half-time, straight 16ths",
+   "key": "A minor",
+   "bpm": 142,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Fmaj9",
+    "Dm11",
+    "E7#9",
+    "Fmaj7#11",
+    "Dm9",
+    "G9",
+    "Esus4",
+    "E7b9"
+   ],
+   "tracks": [
+    "Stair 808"
+   ],
+   "file": "Trap Bass - Stair 808 - A min 142.mid"
+  },
+  {
+   "id": "trap-full-loop-cold-glass-full-loop",
+   "title": "Cold Glass Full Loop",
+   "genre": "Trap",
+   "part": "Full Loop",
+   "style": "Half-time, straight 16ths",
+   "key": "C minor",
+   "bpm": 140,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cm9",
+    "Abmaj7",
+    "Fm9",
+    "G7b9"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Trap Full Loop - Cold Glass Full Loop - C min 140.mid"
+  },
+  {
+   "id": "r-b-chords-late-text",
+   "title": "Late Text",
+   "genre": "R&B",
+   "part": "Chords",
+   "style": "Slow 16ths, light swing",
+   "key": "Db major",
+   "bpm": 72,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dbmaj9",
+    "Cm7",
+    "F7b9",
+    "Bbm9",
+    "Ebm9",
+    "Ab13"
+   ],
+   "tracks": [
+    "Late Text Chords"
+   ],
+   "file": "R&B Chords - Late Text - Db maj 72.mid"
+  },
+  {
+   "id": "r-b-chords-slow-wind",
+   "title": "Slow Wind",
+   "genre": "R&B",
+   "part": "Chords",
+   "style": "Slow 16ths, light swing",
+   "key": "Eb major",
+   "bpm": 68,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Ebmaj7",
+    "Gm7",
+    "C7#9",
+    "Fm9",
+    "Abmaj7/Bb",
+    "Bb13sus4"
+   ],
+   "tracks": [
+    "Slow Wind Chords"
+   ],
+   "file": "R&B Chords - Slow Wind - Eb maj 68.mid"
+  },
+  {
+   "id": "r-b-chords-satin",
+   "title": "Satin",
+   "genre": "R&B",
+   "part": "Chords",
+   "style": "Slow 16ths, light swing",
+   "key": "C major",
+   "bpm": 80,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fmaj9",
+    "Em7",
+    "A7b13",
+    "Dm11",
+    "G13sus4",
+    "G13"
+   ],
+   "tracks": [
+    "Satin Chords"
+   ],
+   "file": "R&B Chords - Satin - C maj 80.mid"
+  },
+  {
+   "id": "r-b-chords-after-hours",
+   "title": "After Hours",
+   "genre": "R&B",
+   "part": "Chords",
+   "style": "Slow 16ths, light swing",
+   "key": "F minor",
+   "bpm": 90,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm9",
+    "Bbm9",
+    "Eb13",
+    "Abmaj9",
+    "Dbmaj7#11",
+    "Gm7b5",
+    "C7#9"
+   ],
+   "tracks": [
+    "After Hours Chords"
+   ],
+   "file": "R&B Chords - After Hours - F min 90.mid"
+  },
+  {
+   "id": "r-b-chords-silk-sheets",
+   "title": "Silk Sheets",
+   "genre": "R&B",
+   "part": "Chords",
+   "style": "Slow 16ths, light swing",
+   "key": "B major",
+   "bpm": 66,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bmaj9",
+    "G#m9",
+    "Emaj7",
+    "F#/E",
+    "D#m7",
+    "G#7b9",
+    "C#m9",
+    "F#13sus4",
+    "F#13"
+   ],
+   "tracks": [
+    "Silk Sheets Chords"
+   ],
+   "file": "R&B Chords - Silk Sheets - B maj 66.mid"
+  },
+  {
+   "id": "r-b-chords-velvet-rope",
+   "title": "Velvet Rope",
+   "genre": "R&B",
+   "part": "Chords",
+   "style": "Slow 16ths, light swing",
+   "key": "G major",
+   "bpm": 84,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gmaj7",
+    "Bm7",
+    "E7#9",
+    "Am9",
+    "Cm9",
+    "F13"
+   ],
+   "tracks": [
+    "Velvet Rope Chords"
+   ],
+   "file": "R&B Chords - Velvet Rope - G maj 84.mid"
+  },
+  {
+   "id": "r-b-melody-pillow-talk-hook",
+   "title": "Pillow Talk Hook",
+   "genre": "R&B",
+   "part": "Melody",
+   "style": "Slow 16ths, light swing",
+   "key": "E minor",
+   "bpm": 76,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em9",
+    "Cmaj7",
+    "Am9",
+    "B7sus4",
+    "B7"
+   ],
+   "tracks": [
+    "Pillow Talk Hook"
+   ],
+   "file": "R&B Melody - Pillow Talk Hook - E min 76.mid"
+  },
+  {
+   "id": "r-b-melody-satin-lead",
+   "title": "Satin Lead",
+   "genre": "R&B",
+   "part": "Melody",
+   "style": "Slow 16ths, light swing",
+   "key": "D major",
+   "bpm": 80,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gmaj9",
+    "F#m7",
+    "B7b13",
+    "Em11",
+    "A13sus4",
+    "A13"
+   ],
+   "tracks": [
+    "Satin Lead"
+   ],
+   "file": "R&B Melody - Satin Lead - D maj 80.mid"
+  },
+  {
+   "id": "r-b-melody-rooftop-run",
+   "title": "Rooftop Run",
+   "genre": "R&B",
+   "part": "Melody",
+   "style": "Slow 16ths, light swing",
+   "key": "Ab major",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Abmaj9",
+    "Fm11",
+    "Dbmaj9",
+    "Eb9sus4"
+   ],
+   "tracks": [
+    "Rooftop Run"
+   ],
+   "file": "R&B Melody - Rooftop Run - Ab maj 92.mid"
+  },
+  {
+   "id": "r-b-bass-late-text-bass",
+   "title": "Late Text Bass",
+   "genre": "R&B",
+   "part": "Bass",
+   "style": "Slow 16ths, light swing",
+   "key": "Db major",
+   "bpm": 72,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dbmaj9",
+    "Cm7",
+    "F7b9",
+    "Bbm9",
+    "Ebm9",
+    "Ab13"
+   ],
+   "tracks": [
+    "Late Text Bass"
+   ],
+   "file": "R&B Bass - Late Text Bass - Db maj 72.mid"
+  },
+  {
+   "id": "r-b-bass-rope-bass",
+   "title": "Rope Bass",
+   "genre": "R&B",
+   "part": "Bass",
+   "style": "Slow 16ths, light swing",
+   "key": "A major",
+   "bpm": 84,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Amaj7",
+    "C#m7",
+    "F#7#9",
+    "Bm9",
+    "Dm9",
+    "G13"
+   ],
+   "tracks": [
+    "Rope Bass"
+   ],
+   "file": "R&B Bass - Rope Bass - A maj 84.mid"
+  },
+  {
+   "id": "r-b-bass-rooftop-bass",
+   "title": "Rooftop Bass",
+   "genre": "R&B",
+   "part": "Bass",
+   "style": "Slow 16ths, light swing",
+   "key": "F major",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fmaj9",
+    "Dm11",
+    "Bbmaj9",
+    "C9sus4"
+   ],
+   "tracks": [
+    "Rooftop Bass"
+   ],
+   "file": "R&B Bass - Rooftop Bass - F maj 92.mid"
+  },
+  {
+   "id": "r-b-full-loop-late-text-full-loop",
+   "title": "Late Text Full Loop",
+   "genre": "R&B",
+   "part": "Full Loop",
+   "style": "Slow 16ths, light swing",
+   "key": "Eb major",
+   "bpm": 72,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Ebmaj9",
+    "Dm7",
+    "G7b9",
+    "Cm9",
+    "Fm9",
+    "Bb13"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "R&B Full Loop - Late Text Full Loop - Eb maj 72.mid"
+  },
+  {
+   "id": "neo-soul-chords-sunday-steam",
+   "title": "Sunday Steam",
+   "genre": "Neo Soul",
+   "part": "Chords",
+   "style": "Swung 16ths, laid back",
+   "key": "Eb dorian",
+   "bpm": 82,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Ebm9",
+    "Ab13",
+    "Gbmaj7#11",
+    "Fm7",
+    "Bb7#9"
+   ],
+   "tracks": [
+    "Sunday Steam Chords"
+   ],
+   "file": "Neo Soul Chords - Sunday Steam - Eb dor 82.mid"
+  },
+  {
+   "id": "neo-soul-chords-brown-paper",
+   "title": "Brown Paper",
+   "genre": "Neo Soul",
+   "part": "Chords",
+   "style": "Swung 16ths, laid back",
+   "key": "D major",
+   "bpm": 78,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dmaj9",
+    "C#m7",
+    "F#7b13",
+    "Bm9",
+    "Bbmaj7#11",
+    "A13sus4"
+   ],
+   "tracks": [
+    "Brown Paper Chords"
+   ],
+   "file": "Neo Soul Chords - Brown Paper - D maj 78.mid"
+  },
+  {
+   "id": "neo-soul-chords-rose-water",
+   "title": "Rose Water",
+   "genre": "Neo Soul",
+   "part": "Chords",
+   "style": "Swung 16ths, laid back",
+   "key": "C minor",
+   "bpm": 74,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cm11",
+    "Bbm9",
+    "Eb13",
+    "Abmaj9",
+    "Dm7b5",
+    "Db7#11"
+   ],
+   "tracks": [
+    "Rose Water Chords"
+   ],
+   "file": "Neo Soul Chords - Rose Water - C min 74.mid"
+  },
+  {
+   "id": "neo-soul-chords-velour",
+   "title": "Velour",
+   "genre": "Neo Soul",
+   "part": "Chords",
+   "style": "Swung 16ths, laid back",
+   "key": "F major",
+   "bpm": 88,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fmaj9",
+    "Am7",
+    "D7#9",
+    "Gm9",
+    "Bbm6",
+    "C13sus4"
+   ],
+   "tracks": [
+    "Velour Chords"
+   ],
+   "file": "Neo Soul Chords - Velour - F maj 88.mid"
+  },
+  {
+   "id": "neo-soul-chords-window-seat",
+   "title": "Window Seat",
+   "genre": "Neo Soul",
+   "part": "Chords",
+   "style": "Swung 16ths, laid back",
+   "key": "A dorian",
+   "bpm": 86,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "D13",
+    "Fmaj7#11",
+    "E7#9",
+    "Dm11",
+    "G13sus4",
+    "G13"
+   ],
+   "tracks": [
+    "Window Seat Chords"
+   ],
+   "file": "Neo Soul Chords - Window Seat - A dor 86.mid"
+  },
+  {
+   "id": "neo-soul-chords-clay-pot",
+   "title": "Clay Pot",
+   "genre": "Neo Soul",
+   "part": "Chords",
+   "style": "Swung 16ths, laid back",
+   "key": "Bb major",
+   "bpm": 76,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbmaj9",
+    "Ab/Bb",
+    "Gm9",
+    "Eb/F",
+    "F7b9"
+   ],
+   "tracks": [
+    "Clay Pot Chords"
+   ],
+   "file": "Neo Soul Chords - Clay Pot - Bb maj 76.mid"
+  },
+  {
+   "id": "neo-soul-melody-steam-line",
+   "title": "Steam Line",
+   "genre": "Neo Soul",
+   "part": "Melody",
+   "style": "Swung 16ths, laid back",
+   "key": "Eb dorian",
+   "bpm": 82,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Ebm9",
+    "Ab13",
+    "Gbmaj7#11",
+    "Fm7",
+    "Bb7#9"
+   ],
+   "tracks": [
+    "Steam Line"
+   ],
+   "file": "Neo Soul Melody - Steam Line - Eb dor 82.mid"
+  },
+  {
+   "id": "neo-soul-melody-paper-hum",
+   "title": "Paper Hum",
+   "genre": "Neo Soul",
+   "part": "Melody",
+   "style": "Swung 16ths, laid back",
+   "key": "E major",
+   "bpm": 78,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Emaj9",
+    "D#m7",
+    "G#7b13",
+    "C#m9",
+    "Cmaj7#11",
+    "B13sus4"
+   ],
+   "tracks": [
+    "Paper Hum"
+   ],
+   "file": "Neo Soul Melody - Paper Hum - E maj 78.mid"
+  },
+  {
+   "id": "neo-soul-melody-porch-melody",
+   "title": "Porch Melody",
+   "genre": "Neo Soul",
+   "part": "Melody",
+   "style": "Swung 16ths, laid back",
+   "key": "E dorian",
+   "bpm": 90,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em11",
+    "A13",
+    "Cmaj9",
+    "B7alt"
+   ],
+   "tracks": [
+    "Porch Melody"
+   ],
+   "file": "Neo Soul Melody - Porch Melody - E dor 90.mid"
+  },
+  {
+   "id": "neo-soul-melody-window-head",
+   "title": "Window Head",
+   "genre": "Neo Soul",
+   "part": "Melody",
+   "style": "Swung 16ths, laid back",
+   "key": "A dorian",
+   "bpm": 86,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "D13",
+    "Fmaj7#11",
+    "E7#9",
+    "Dm11",
+    "G13sus4",
+    "G13"
+   ],
+   "tracks": [
+    "Window Head"
+   ],
+   "file": "Neo Soul Melody - Window Head - A dor 86.mid"
+  },
+  {
+   "id": "neo-soul-bass-steam-bass",
+   "title": "Steam Bass",
+   "genre": "Neo Soul",
+   "part": "Bass",
+   "style": "Swung 16ths, laid back",
+   "key": "F dorian",
+   "bpm": 82,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm9",
+    "Bb13",
+    "Abmaj7#11",
+    "Gm7",
+    "C7#9"
+   ],
+   "tracks": [
+    "Steam Bass"
+   ],
+   "file": "Neo Soul Bass - Steam Bass - F dor 82.mid"
+  },
+  {
+   "id": "neo-soul-bass-paper-bass",
+   "title": "Paper Bass",
+   "genre": "Neo Soul",
+   "part": "Bass",
+   "style": "Swung 16ths, laid back",
+   "key": "D major",
+   "bpm": 78,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dmaj9",
+    "C#m7",
+    "F#7b13",
+    "Bm9",
+    "Bbmaj7#11",
+    "A13sus4"
+   ],
+   "tracks": [
+    "Paper Bass"
+   ],
+   "file": "Neo Soul Bass - Paper Bass - D maj 78.mid"
+  },
+  {
+   "id": "neo-soul-bass-rose-bass",
+   "title": "Rose Bass",
+   "genre": "Neo Soul",
+   "part": "Bass",
+   "style": "Swung 16ths, laid back",
+   "key": "C minor",
+   "bpm": 74,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cm11",
+    "Bbm9",
+    "Eb13",
+    "Abmaj9",
+    "Dm7b5",
+    "Db7#11"
+   ],
+   "tracks": [
+    "Rose Bass"
+   ],
+   "file": "Neo Soul Bass - Rose Bass - C min 74.mid"
+  },
+  {
+   "id": "neo-soul-full-loop-sunday-steam-full-loop",
+   "title": "Sunday Steam Full Loop",
+   "genre": "Neo Soul",
+   "part": "Full Loop",
+   "style": "Swung 16ths, laid back",
+   "key": "Eb dorian",
+   "bpm": 82,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Ebm9",
+    "Ab13",
+    "Gbmaj7#11",
+    "Fm7",
+    "Bb7#9"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Neo Soul Full Loop - Sunday Steam Full Loop - Eb dor 82.mid"
+  },
+  {
+   "id": "pop-chords-daylight",
+   "title": "Daylight",
+   "genre": "Pop",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "G major",
+   "bpm": 104,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gadd9",
+    "D/F#",
+    "Em7",
+    "Cmaj7",
+    "Dsus4"
+   ],
+   "tracks": [
+    "Daylight Chords"
+   ],
+   "file": "Pop Chords - Daylight - G maj 104.mid"
+  },
+  {
+   "id": "pop-chords-highway-lights",
+   "title": "Highway Lights",
+   "genre": "Pop",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "C major",
+   "bpm": 118,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am7",
+    "Fmaj9",
+    "C/E",
+    "Gsus4",
+    "G"
+   ],
+   "tracks": [
+    "Highway Lights Chords"
+   ],
+   "file": "Pop Chords - Highway Lights - C maj 118.mid"
+  },
+  {
+   "id": "pop-chords-paper-hearts",
+   "title": "Paper Hearts",
+   "genre": "Pop",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "E major",
+   "bpm": 96,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "E",
+    "B/D#",
+    "C#m7",
+    "Aadd9",
+    "E/G#",
+    "Amaj7",
+    "F#m11",
+    "Bsus4",
+    "B"
+   ],
+   "tracks": [
+    "Paper Hearts Chords"
+   ],
+   "file": "Pop Chords - Paper Hearts - E maj 96.mid"
+  },
+  {
+   "id": "pop-chords-neon-bloom",
+   "title": "Neon Bloom",
+   "genre": "Pop",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "D major",
+   "bpm": 112,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dmaj7",
+    "Bm9",
+    "Gmaj7",
+    "Gm6"
+   ],
+   "tracks": [
+    "Neon Bloom Chords"
+   ],
+   "file": "Pop Chords - Neon Bloom - D maj 112.mid"
+  },
+  {
+   "id": "pop-chords-skyline",
+   "title": "Skyline",
+   "genre": "Pop",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "F major",
+   "bpm": 122,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "F",
+    "A7/E",
+    "Dm7",
+    "Bbmaj7",
+    "C7sus4"
+   ],
+   "tracks": [
+    "Skyline Chords"
+   ],
+   "file": "Pop Chords - Skyline - F maj 122.mid"
+  },
+  {
+   "id": "pop-chords-rewind",
+   "title": "Rewind",
+   "genre": "Pop",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "Bb major",
+   "bpm": 100,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbadd9",
+    "D7/F#",
+    "Gm7",
+    "Ebmaj9",
+    "Cm9",
+    "F/Eb",
+    "Dm7",
+    "Ebmaj7",
+    "F9sus4"
+   ],
+   "tracks": [
+    "Rewind Chords"
+   ],
+   "file": "Pop Chords - Rewind - Bb maj 100.mid"
+  },
+  {
+   "id": "pop-melody-daylight-hook",
+   "title": "Daylight Hook",
+   "genre": "Pop",
+   "part": "Melody",
+   "style": "Straight 8ths",
+   "key": "A major",
+   "bpm": 104,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Aadd9",
+    "E/G#",
+    "F#m7",
+    "Dmaj7",
+    "Esus4"
+   ],
+   "tracks": [
+    "Daylight Hook"
+   ],
+   "file": "Pop Melody - Daylight Hook - A maj 104.mid"
+  },
+  {
+   "id": "pop-melody-skyline-topline",
+   "title": "Skyline Topline",
+   "genre": "Pop",
+   "part": "Melody",
+   "style": "Straight 8ths",
+   "key": "F major",
+   "bpm": 122,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "F",
+    "A7/E",
+    "Dm7",
+    "Bbmaj7",
+    "C7sus4"
+   ],
+   "tracks": [
+    "Skyline Topline"
+   ],
+   "file": "Pop Melody - Skyline Topline - F maj 122.mid"
+  },
+  {
+   "id": "pop-melody-bloom-chant",
+   "title": "Bloom Chant",
+   "genre": "Pop",
+   "part": "Melody",
+   "style": "Straight 8ths",
+   "key": "C major",
+   "bpm": 112,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cmaj7",
+    "Am9",
+    "Fmaj7",
+    "Fm6"
+   ],
+   "tracks": [
+    "Bloom Chant"
+   ],
+   "file": "Pop Melody - Bloom Chant - C maj 112.mid"
+  },
+  {
+   "id": "pop-melody-postcard-whistle",
+   "title": "Postcard Whistle",
+   "genre": "Pop",
+   "part": "Melody",
+   "style": "Straight 8ths",
+   "key": "Ab major",
+   "bpm": 98,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm7",
+    "Dbadd9",
+    "Ab/C",
+    "Eb7sus4",
+    "Eb"
+   ],
+   "tracks": [
+    "Postcard Whistle"
+   ],
+   "file": "Pop Melody - Postcard Whistle - Ab maj 98.mid"
+  },
+  {
+   "id": "pop-bass-daylight-bass",
+   "title": "Daylight Bass",
+   "genre": "Pop",
+   "part": "Bass",
+   "style": "Straight 8ths",
+   "key": "G major",
+   "bpm": 104,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gadd9",
+    "D/F#",
+    "Em7",
+    "Cmaj7",
+    "Dsus4"
+   ],
+   "tracks": [
+    "Daylight Bass"
+   ],
+   "file": "Pop Bass - Daylight Bass - G maj 104.mid"
+  },
+  {
+   "id": "pop-bass-highway-bass",
+   "title": "Highway Bass",
+   "genre": "Pop",
+   "part": "Bass",
+   "style": "Straight 8ths",
+   "key": "C major",
+   "bpm": 118,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am7",
+    "Fmaj9",
+    "C/E",
+    "Gsus4",
+    "G"
+   ],
+   "tracks": [
+    "Highway Bass"
+   ],
+   "file": "Pop Bass - Highway Bass - C maj 118.mid"
+  },
+  {
+   "id": "pop-bass-summer-bass",
+   "title": "Summer Bass",
+   "genre": "Pop",
+   "part": "Bass",
+   "style": "Straight 8ths",
+   "key": "B major",
+   "bpm": 110,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "B",
+    "F#/A#",
+    "G#m9",
+    "Emaj7",
+    "F#"
+   ],
+   "tracks": [
+    "Summer Bass"
+   ],
+   "file": "Pop Bass - Summer Bass - B maj 110.mid"
+  },
+  {
+   "id": "pop-full-loop-highway-lights-full-loop",
+   "title": "Highway Lights Full Loop",
+   "genre": "Pop",
+   "part": "Full Loop",
+   "style": "Straight 8ths",
+   "key": "D major",
+   "bpm": 118,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bm7",
+    "Gmaj9",
+    "D/F#",
+    "Asus4",
+    "A"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Pop Full Loop - Highway Lights Full Loop - D maj 118.mid"
+  },
+  {
+   "id": "reggaeton-chords-calle-mojada",
+   "title": "Calle Mojada",
+   "genre": "Reggaeton",
+   "part": "Chords",
+   "style": "Dembow 3-3-2",
+   "key": "A minor",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Fmaj7",
+    "Cadd9",
+    "Gsus4",
+    "G"
+   ],
+   "tracks": [
+    "Calle Mojada Chords"
+   ],
+   "file": "Reggaeton Chords - Calle Mojada - A min 92.mid"
+  },
+  {
+   "id": "reggaeton-chords-perreo-lento",
+   "title": "Perreo Lento",
+   "genre": "Reggaeton",
+   "part": "Chords",
+   "style": "Dembow 3-3-2",
+   "key": "C# minor",
+   "bpm": 90,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "C#m7",
+    "Amaj7",
+    "E",
+    "B/D#",
+    "B"
+   ],
+   "tracks": [
+    "Perreo Lento Chords"
+   ],
+   "file": "Reggaeton Chords - Perreo Lento - C# min 90.mid"
+  },
+  {
+   "id": "reggaeton-chords-luna-roja",
+   "title": "Luna Roja",
+   "genre": "Reggaeton",
+   "part": "Chords",
+   "style": "Dembow 3-3-2",
+   "key": "F minor",
+   "bpm": 96,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm9",
+    "Dbmaj7",
+    "Bbm7",
+    "C7b9"
+   ],
+   "tracks": [
+    "Luna Roja Chords"
+   ],
+   "file": "Reggaeton Chords - Luna Roja - F min 96.mid"
+  },
+  {
+   "id": "reggaeton-chords-brisa",
+   "title": "Brisa",
+   "genre": "Reggaeton",
+   "part": "Chords",
+   "style": "Dembow 3-3-2",
+   "key": "D minor",
+   "bpm": 94,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm(add9)",
+    "Bbmaj7",
+    "Gm7",
+    "A7sus4",
+    "A7"
+   ],
+   "tracks": [
+    "Brisa Chords"
+   ],
+   "file": "Reggaeton Chords - Brisa - D min 94.mid"
+  },
+  {
+   "id": "reggaeton-chords-noche-larga",
+   "title": "Noche Larga",
+   "genre": "Reggaeton",
+   "part": "Chords",
+   "style": "Dembow 3-3-2",
+   "key": "B minor",
+   "bpm": 88,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bm9",
+    "Gmaj7",
+    "Dmaj9",
+    "A6",
+    "Gmaj7#11",
+    "Em9",
+    "F#7#9"
+   ],
+   "tracks": [
+    "Noche Larga Chords"
+   ],
+   "file": "Reggaeton Chords - Noche Larga - B min 88.mid"
+  },
+  {
+   "id": "reggaeton-chords-va-y-ven",
+   "title": "Va y Ven",
+   "genre": "Reggaeton",
+   "part": "Chords",
+   "style": "Dembow 3-3-2",
+   "key": "G minor",
+   "bpm": 98,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm11",
+    "Ebmaj9",
+    "Cm9",
+    "D7#5",
+    "D7"
+   ],
+   "tracks": [
+    "Va y Ven Chords"
+   ],
+   "file": "Reggaeton Chords - Va y Ven - G min 98.mid"
+  },
+  {
+   "id": "reggaeton-melody-mojada-hook",
+   "title": "Mojada Hook",
+   "genre": "Reggaeton",
+   "part": "Melody",
+   "style": "Dembow 3-3-2",
+   "key": "A minor",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Fmaj7",
+    "Cadd9",
+    "Gsus4",
+    "G"
+   ],
+   "tracks": [
+    "Mojada Hook"
+   ],
+   "file": "Reggaeton Melody - Mojada Hook - A min 92.mid"
+  },
+  {
+   "id": "reggaeton-melody-luna-lead",
+   "title": "Luna Lead",
+   "genre": "Reggaeton",
+   "part": "Melody",
+   "style": "Dembow 3-3-2",
+   "key": "E minor",
+   "bpm": 96,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em9",
+    "Cmaj7",
+    "Am7",
+    "B7b9"
+   ],
+   "tracks": [
+    "Luna Lead"
+   ],
+   "file": "Reggaeton Melody - Luna Lead - E min 96.mid"
+  },
+  {
+   "id": "reggaeton-melody-brisa-flute",
+   "title": "Brisa Flute",
+   "genre": "Reggaeton",
+   "part": "Melody",
+   "style": "Dembow 3-3-2",
+   "key": "D minor",
+   "bpm": 94,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm(add9)",
+    "Bbmaj7",
+    "Gm7",
+    "A7sus4",
+    "A7"
+   ],
+   "tracks": [
+    "Brisa Flute"
+   ],
+   "file": "Reggaeton Melody - Brisa Flute - D min 94.mid"
+  },
+  {
+   "id": "reggaeton-bass-dembow-bass",
+   "title": "Dembow Bass",
+   "genre": "Reggaeton",
+   "part": "Bass",
+   "style": "Dembow 3-3-2",
+   "key": "G minor",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm9",
+    "Ebmaj7",
+    "Bbadd9",
+    "Fsus4",
+    "F"
+   ],
+   "tracks": [
+    "Dembow Bass"
+   ],
+   "file": "Reggaeton Bass - Dembow Bass - G min 92.mid"
+  },
+  {
+   "id": "reggaeton-bass-fuego-sub",
+   "title": "Fuego Sub",
+   "genre": "Reggaeton",
+   "part": "Bass",
+   "style": "Dembow 3-3-2",
+   "key": "F# minor",
+   "bpm": 90,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "F#m9",
+    "Dmaj7",
+    "Bm7",
+    "C#7"
+   ],
+   "tracks": [
+    "Fuego Sub"
+   ],
+   "file": "Reggaeton Bass - Fuego Sub - F# min 90.mid"
+  },
+  {
+   "id": "reggaeton-bass-noche-808",
+   "title": "Noche 808",
+   "genre": "Reggaeton",
+   "part": "Bass",
+   "style": "Dembow 3-3-2",
+   "key": "B minor",
+   "bpm": 88,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bm9",
+    "Gmaj7",
+    "Dmaj9",
+    "A6",
+    "Gmaj7#11",
+    "Em9",
+    "F#7#9"
+   ],
+   "tracks": [
+    "Noche 808"
+   ],
+   "file": "Reggaeton Bass - Noche 808 - B min 88.mid"
+  },
+  {
+   "id": "reggaeton-full-loop-calle-mojada-full-loop",
+   "title": "Calle Mojada Full Loop",
+   "genre": "Reggaeton",
+   "part": "Full Loop",
+   "style": "Dembow 3-3-2",
+   "key": "C minor",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cm9",
+    "Abmaj7",
+    "Ebadd9",
+    "Bbsus4",
+    "Bb"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Reggaeton Full Loop - Calle Mojada Full Loop - C min 92.mid"
+  },
+  {
+   "id": "latin-chords-montuno-en-re",
+   "title": "Montuno en Re",
+   "genre": "Latin",
+   "part": "Chords",
+   "style": "Salsa",
+   "key": "D minor",
+   "bpm": 190,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm7",
+    "C7",
+    "Fmaj7",
+    "Bbmaj7",
+    "Em7b5",
+    "A7b9",
+    "Dm6",
+    "A7b13"
+   ],
+   "tracks": [
+    "Montuno en Re Chords"
+   ],
+   "file": "Latin Chords - Montuno en Re - D min 190.mid"
+  },
+  {
+   "id": "latin-chords-areia",
+   "title": "Areia",
+   "genre": "Latin",
+   "part": "Chords",
+   "style": "Bossa",
+   "key": "C major",
+   "bpm": 132,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cmaj9",
+    "D9",
+    "Dm9",
+    "G13",
+    "G7b9",
+    "Em7",
+    "A7b13",
+    "Db7#11"
+   ],
+   "tracks": [
+    "Areia Chords"
+   ],
+   "file": "Latin Chords - Areia - C maj 132.mid"
+  },
+  {
+   "id": "latin-chords-corazon",
+   "title": "Corazon",
+   "genre": "Latin",
+   "part": "Chords",
+   "style": "Bachata",
+   "key": "A minor",
+   "bpm": 128,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am(add9)",
+    "Dm7",
+    "E7",
+    "Am",
+    "E7b9"
+   ],
+   "tracks": [
+    "Corazon Chords"
+   ],
+   "file": "Latin Chords - Corazon - A min 128.mid"
+  },
+  {
+   "id": "latin-chords-rio",
+   "title": "Rio",
+   "genre": "Latin",
+   "part": "Chords",
+   "style": "Cumbia",
+   "key": "G major",
+   "bpm": 96,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "G6",
+    "D9",
+    "D7sus4",
+    "D7"
+   ],
+   "tracks": [
+    "Rio Chords"
+   ],
+   "file": "Latin Chords - Rio - G maj 96.mid"
+  },
+  {
+   "id": "latin-chords-vela",
+   "title": "Vela",
+   "genre": "Latin",
+   "part": "Chords",
+   "style": "Bolero",
+   "key": "E minor",
+   "bpm": 78,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em9",
+    "F#m7b5",
+    "B7b9",
+    "Em(maj7)",
+    "Em7",
+    "A9",
+    "Am9",
+    "D13",
+    "Gmaj7",
+    "F#7#9",
+    "B7b13"
+   ],
+   "tracks": [
+    "Vela Chords"
+   ],
+   "file": "Latin Chords - Vela - E min 78.mid"
+  },
+  {
+   "id": "latin-chords-tumbao-azul",
+   "title": "Tumbao Azul",
+   "genre": "Latin",
+   "part": "Chords",
+   "style": "Son",
+   "key": "F minor",
+   "bpm": 104,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm9",
+    "Bb13",
+    "Ebmaj7",
+    "Db7#11",
+    "C7sus4",
+    "C7b9"
+   ],
+   "tracks": [
+    "Tumbao Azul Chords"
+   ],
+   "file": "Latin Chords - Tumbao Azul - F min 104.mid"
+  },
+  {
+   "id": "latin-melody-areia-melody",
+   "title": "Areia Melody",
+   "genre": "Latin",
+   "part": "Melody",
+   "style": "Bossa",
+   "key": "C major",
+   "bpm": 132,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cmaj9",
+    "D9",
+    "Dm9",
+    "G13",
+    "G7b9",
+    "Em7",
+    "A7b13",
+    "Db7#11"
+   ],
+   "tracks": [
+    "Areia Melody"
+   ],
+   "file": "Latin Melody - Areia Melody - C maj 132.mid"
+  },
+  {
+   "id": "latin-melody-salsa-coro",
+   "title": "Salsa Coro",
+   "genre": "Latin",
+   "part": "Melody",
+   "style": "Salsa",
+   "key": "A minor",
+   "bpm": 180,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am7",
+    "Dm7",
+    "E7b9"
+   ],
+   "tracks": [
+    "Salsa Coro"
+   ],
+   "file": "Latin Melody - Salsa Coro - A min 180.mid"
+  },
+  {
+   "id": "latin-melody-bolero-voice",
+   "title": "Bolero Voice",
+   "genre": "Latin",
+   "part": "Melody",
+   "style": "Bolero",
+   "key": "E minor",
+   "bpm": 78,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em9",
+    "F#m7b5",
+    "B7b9",
+    "Em(maj7)",
+    "Em7",
+    "A9",
+    "Am9",
+    "D13",
+    "Gmaj7",
+    "F#7#9",
+    "B7b13"
+   ],
+   "tracks": [
+    "Bolero Voice"
+   ],
+   "file": "Latin Melody - Bolero Voice - E min 78.mid"
+  },
+  {
+   "id": "latin-bass-tumbao-bass",
+   "title": "Tumbao Bass",
+   "genre": "Latin",
+   "part": "Bass",
+   "style": "Salsa",
+   "key": "A minor",
+   "bpm": 180,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am7",
+    "Dm7",
+    "E7b9"
+   ],
+   "tracks": [
+    "Tumbao Bass"
+   ],
+   "file": "Latin Bass - Tumbao Bass - A min 180.mid"
+  },
+  {
+   "id": "latin-bass-bossa-bass",
+   "title": "Bossa Bass",
+   "genre": "Latin",
+   "part": "Bass",
+   "style": "Bossa",
+   "key": "Bb major",
+   "bpm": 126,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbmaj9",
+    "Cm9",
+    "F13",
+    "Dm7",
+    "G7b13"
+   ],
+   "tracks": [
+    "Bossa Bass"
+   ],
+   "file": "Latin Bass - Bossa Bass - Bb maj 126.mid"
+  },
+  {
+   "id": "latin-bass-cumbia-bass",
+   "title": "Cumbia Bass",
+   "genre": "Latin",
+   "part": "Bass",
+   "style": "Cumbia",
+   "key": "G major",
+   "bpm": 96,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "G6",
+    "D9",
+    "D7sus4",
+    "D7"
+   ],
+   "tracks": [
+    "Cumbia Bass"
+   ],
+   "file": "Latin Bass - Cumbia Bass - G maj 96.mid"
+  },
+  {
+   "id": "latin-full-loop-areia-full-loop",
+   "title": "Areia Full Loop",
+   "genre": "Latin",
+   "part": "Full Loop",
+   "style": "Bossa",
+   "key": "F major",
+   "bpm": 132,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fmaj9",
+    "G9",
+    "Gm9",
+    "C13",
+    "C7b9",
+    "Am7",
+    "D7b13",
+    "Gb7#11"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Latin Full Loop - Areia Full Loop - F maj 132.mid"
+  },
+  {
+   "id": "amapiano-chords-taxi-rank-lights",
+   "title": "Taxi Rank Lights",
+   "genre": "Amapiano",
+   "part": "Chords",
+   "style": "Swung 16ths, log drum",
+   "key": "F# minor",
+   "bpm": 113,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "F#m9",
+    "Bm9",
+    "E13",
+    "Amaj9",
+    "C#7#9"
+   ],
+   "tracks": [
+    "Taxi Rank Lights Chords"
+   ],
+   "file": "Amapiano Chords - Taxi Rank Lights - F# min 113.mid"
+  },
+  {
+   "id": "amapiano-chords-private-keys",
+   "title": "Private Keys",
+   "genre": "Amapiano",
+   "part": "Chords",
+   "style": "Swung 16ths, log drum",
+   "key": "A minor",
+   "bpm": 112,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am11",
+    "Dm9",
+    "Fmaj9",
+    "E7#9"
+   ],
+   "tracks": [
+    "Private Keys Chords"
+   ],
+   "file": "Amapiano Chords - Private Keys - A min 112.mid"
+  },
+  {
+   "id": "amapiano-chords-shisa-nyama",
+   "title": "Shisa Nyama",
+   "genre": "Amapiano",
+   "part": "Chords",
+   "style": "Swung 16ths, log drum",
+   "key": "D minor",
+   "bpm": 114,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm9",
+    "Gm9",
+    "C9sus4",
+    "Bbmaj7#11",
+    "A7b13"
+   ],
+   "tracks": [
+    "Shisa Nyama Chords"
+   ],
+   "file": "Amapiano Chords - Shisa Nyama - D min 114.mid"
+  },
+  {
+   "id": "amapiano-chords-kasi-groove",
+   "title": "Kasi Groove",
+   "genre": "Amapiano",
+   "part": "Chords",
+   "style": "Swung 16ths, log drum",
+   "key": "C minor",
+   "bpm": 113,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cm11",
+    "Fm9",
+    "Bbm7",
+    "Eb9",
+    "Abmaj7#11",
+    "G7#5"
+   ],
+   "tracks": [
+    "Kasi Groove Chords"
+   ],
+   "file": "Amapiano Chords - Kasi Groove - C min 113.mid"
+  },
+  {
+   "id": "amapiano-chords-velvet-shebeen",
+   "title": "Velvet Shebeen",
+   "genre": "Amapiano",
+   "part": "Chords",
+   "style": "Swung 16ths, log drum",
+   "key": "G# minor",
+   "bpm": 112,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "G#m9",
+    "C#m11",
+    "F#13",
+    "Bmaj9",
+    "Emaj7#11",
+    "D#7#9",
+    "D#7sus4",
+    "D#7b9"
+   ],
+   "tracks": [
+    "Velvet Shebeen Chords"
+   ],
+   "file": "Amapiano Chords - Velvet Shebeen - G# min 112.mid"
+  },
+  {
+   "id": "amapiano-chords-sunset-log",
+   "title": "Sunset Log",
+   "genre": "Amapiano",
+   "part": "Chords",
+   "style": "Swung 16ths, log drum",
+   "key": "E minor",
+   "bpm": 115,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em11",
+    "Am9",
+    "D13",
+    "Gmaj9",
+    "B7b9"
+   ],
+   "tracks": [
+    "Sunset Log Chords"
+   ],
+   "file": "Amapiano Chords - Sunset Log - E min 115.mid"
+  },
+  {
+   "id": "amapiano-melody-kasi-flute",
+   "title": "Kasi Flute",
+   "genre": "Amapiano",
+   "part": "Melody",
+   "style": "Swung 16ths, log drum",
+   "key": "C minor",
+   "bpm": 113,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cm11",
+    "Fm9",
+    "Bbm7",
+    "Eb9",
+    "Abmaj7#11",
+    "G7#5"
+   ],
+   "tracks": [
+    "Kasi Flute"
+   ],
+   "file": "Amapiano Melody - Kasi Flute - C min 113.mid"
+  },
+  {
+   "id": "amapiano-melody-shebeen-keys",
+   "title": "Shebeen Keys",
+   "genre": "Amapiano",
+   "part": "Melody",
+   "style": "Swung 16ths, log drum",
+   "key": "G# minor",
+   "bpm": 112,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "G#m9",
+    "C#m11",
+    "F#13",
+    "Bmaj9",
+    "Emaj7#11",
+    "D#7#9",
+    "D#7sus4",
+    "D#7b9"
+   ],
+   "tracks": [
+    "Shebeen Keys"
+   ],
+   "file": "Amapiano Melody - Shebeen Keys - G# min 112.mid"
+  },
+  {
+   "id": "amapiano-melody-storm-whistle",
+   "title": "Storm Whistle",
+   "genre": "Amapiano",
+   "part": "Melody",
+   "style": "Swung 16ths, log drum",
+   "key": "Bb minor",
+   "bpm": 113,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbm9",
+    "Ebm9",
+    "Gbmaj9",
+    "F7#9"
+   ],
+   "tracks": [
+    "Storm Whistle"
+   ],
+   "file": "Amapiano Melody - Storm Whistle - Bb min 113.mid"
+  },
+  {
+   "id": "amapiano-bass-log-drum-one",
+   "title": "Log Drum One",
+   "genre": "Amapiano",
+   "part": "Bass",
+   "style": "Swung 16ths, log drum",
+   "key": "F# minor",
+   "bpm": 113,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "F#m9",
+    "Bm9",
+    "E13",
+    "Amaj9",
+    "C#7#9"
+   ],
+   "tracks": [
+    "Log Drum One"
+   ],
+   "file": "Amapiano Bass - Log Drum One - F# min 113.mid"
+  },
+  {
+   "id": "amapiano-bass-log-drum-two",
+   "title": "Log Drum Two",
+   "genre": "Amapiano",
+   "part": "Bass",
+   "style": "Swung 16ths, log drum",
+   "key": "Bb minor",
+   "bpm": 113,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbm9",
+    "Ebm9",
+    "Gbmaj9",
+    "F7#9"
+   ],
+   "tracks": [
+    "Log Drum Two"
+   ],
+   "file": "Amapiano Bass - Log Drum Two - Bb min 113.mid"
+  },
+  {
+   "id": "amapiano-bass-log-drum-slide",
+   "title": "Log Drum Slide",
+   "genre": "Amapiano",
+   "part": "Bass",
+   "style": "Swung 16ths, log drum",
+   "key": "Db major",
+   "bpm": 112,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dbmaj9",
+    "Fm7",
+    "Bbm9",
+    "Gb/Ab"
+   ],
+   "tracks": [
+    "Log Drum Slide"
+   ],
+   "file": "Amapiano Bass - Log Drum Slide - Db maj 112.mid"
+  },
+  {
+   "id": "amapiano-full-loop-private-keys-full-loop",
+   "title": "Private Keys Full Loop",
+   "genre": "Amapiano",
+   "part": "Full Loop",
+   "style": "Swung 16ths, log drum",
+   "key": "A minor",
+   "bpm": 112,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am11",
+    "Dm9",
+    "Fmaj9",
+    "E7#9"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Amapiano Full Loop - Private Keys Full Loop - A min 112.mid"
+  },
+  {
+   "id": "south-african-chords-ancestral-path",
+   "title": "Ancestral Path",
+   "genre": "South African",
+   "part": "Chords",
+   "style": "Afro house",
+   "key": "A minor",
+   "bpm": 122,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Dm11",
+    "Fmaj9",
+    "Em7"
+   ],
+   "tracks": [
+    "Ancestral Path Chords"
+   ],
+   "file": "South African Chords - Ancestral Path - A min 122.mid"
+  },
+  {
+   "id": "south-african-chords-durban-steel",
+   "title": "Durban Steel",
+   "genre": "South African",
+   "part": "Chords",
+   "style": "Gqom",
+   "key": "B phrygian",
+   "bpm": 124,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bm7",
+    "Cmaj7",
+    "Am7",
+    "Cmaj7#11"
+   ],
+   "tracks": [
+    "Durban Steel Chords"
+   ],
+   "file": "South African Chords - Durban Steel - B phr 124.mid"
+  },
+  {
+   "id": "south-african-chords-township-glide",
+   "title": "Township Glide",
+   "genre": "South African",
+   "part": "Chords",
+   "style": "Kwaito",
+   "key": "E major",
+   "bpm": 106,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "E6",
+    "C#m7",
+    "F#m9",
+    "B9sus4"
+   ],
+   "tracks": [
+    "Township Glide Chords"
+   ],
+   "file": "South African Chords - Township Glide - E maj 106.mid"
+  },
+  {
+   "id": "south-african-chords-mountain-dawn",
+   "title": "Mountain Dawn",
+   "genre": "South African",
+   "part": "Chords",
+   "style": "Afro house",
+   "key": "G minor",
+   "bpm": 120,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm11",
+    "Ebmaj9",
+    "Bbmaj9",
+    "Fsus4",
+    "F"
+   ],
+   "tracks": [
+    "Mountain Dawn Chords"
+   ],
+   "file": "South African Chords - Mountain Dawn - G min 120.mid"
+  },
+  {
+   "id": "south-african-chords-jive-sunlight",
+   "title": "Jive Sunlight",
+   "genre": "South African",
+   "part": "Chords",
+   "style": "Mbaqanga",
+   "key": "C major",
+   "bpm": 128,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "C6",
+    "Fadd9",
+    "C/G",
+    "G7"
+   ],
+   "tracks": [
+    "Jive Sunlight Chords"
+   ],
+   "file": "South African Chords - Jive Sunlight - C maj 128.mid"
+  },
+  {
+   "id": "south-african-chords-cape-night",
+   "title": "Cape Night",
+   "genre": "South African",
+   "part": "Chords",
+   "style": "Afro tech",
+   "key": "F minor",
+   "bpm": 123,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm9",
+    "Dbmaj7#11",
+    "Eb6"
+   ],
+   "tracks": [
+    "Cape Night Chords"
+   ],
+   "file": "South African Chords - Cape Night - F min 123.mid"
+  },
+  {
+   "id": "south-african-melody-path-marimba",
+   "title": "Path Marimba",
+   "genre": "South African",
+   "part": "Melody",
+   "style": "Afro house",
+   "key": "A minor",
+   "bpm": 122,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Dm11",
+    "Fmaj9",
+    "Em7"
+   ],
+   "tracks": [
+    "Path Marimba"
+   ],
+   "file": "South African Melody - Path Marimba - A min 122.mid"
+  },
+  {
+   "id": "south-african-melody-jive-guitar",
+   "title": "Jive Guitar",
+   "genre": "South African",
+   "part": "Melody",
+   "style": "Mbaqanga",
+   "key": "C major",
+   "bpm": 128,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "C6",
+    "Fadd9",
+    "C/G",
+    "G7"
+   ],
+   "tracks": [
+    "Jive Guitar"
+   ],
+   "file": "South African Melody - Jive Guitar - C maj 128.mid"
+  },
+  {
+   "id": "south-african-melody-dawn-chant",
+   "title": "Dawn Chant",
+   "genre": "South African",
+   "part": "Melody",
+   "style": "Afro house",
+   "key": "G minor",
+   "bpm": 120,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm11",
+    "Ebmaj9",
+    "Bbmaj9",
+    "Fsus4",
+    "F"
+   ],
+   "tracks": [
+    "Dawn Chant"
+   ],
+   "file": "South African Melody - Dawn Chant - G min 120.mid"
+  },
+  {
+   "id": "south-african-bass-gqom-low",
+   "title": "Gqom Low",
+   "genre": "South African",
+   "part": "Bass",
+   "style": "Gqom",
+   "key": "B phrygian",
+   "bpm": 124,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bm7",
+    "Cmaj7",
+    "Am7",
+    "Cmaj7#11"
+   ],
+   "tracks": [
+    "Gqom Low"
+   ],
+   "file": "South African Bass - Gqom Low - B phr 124.mid"
+  },
+  {
+   "id": "south-african-bass-kwaito-bass",
+   "title": "Kwaito Bass",
+   "genre": "South African",
+   "part": "Bass",
+   "style": "Kwaito",
+   "key": "E major",
+   "bpm": 106,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "E6",
+    "C#m7",
+    "F#m9",
+    "B9sus4"
+   ],
+   "tracks": [
+    "Kwaito Bass"
+   ],
+   "file": "South African Bass - Kwaito Bass - E maj 106.mid"
+  },
+  {
+   "id": "south-african-bass-afro-bass",
+   "title": "Afro Bass",
+   "genre": "South African",
+   "part": "Bass",
+   "style": "Afro house",
+   "key": "D minor",
+   "bpm": 122,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm9",
+    "Bbmaj7",
+    "C6",
+    "Am7"
+   ],
+   "tracks": [
+    "Afro Bass"
+   ],
+   "file": "South African Bass - Afro Bass - D min 122.mid"
+  },
+  {
+   "id": "south-african-full-loop-ancestral-path-full-loop",
+   "title": "Ancestral Path Full Loop",
+   "genre": "South African",
+   "part": "Full Loop",
+   "style": "Afro house",
+   "key": "A minor",
+   "bpm": 122,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Dm11",
+    "Fmaj9",
+    "Em7"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "South African Full Loop - Ancestral Path Full Loop - A min 122.mid"
+  },
+  {
+   "id": "rock-chords-garage-door",
+   "title": "Garage Door",
+   "genre": "Rock",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "E minor",
+   "bpm": 132,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "E5",
+    "G5",
+    "A5",
+    "C5",
+    "D5"
+   ],
+   "tracks": [
+    "Garage Door Chords"
+   ],
+   "file": "Rock Chords - Garage Door - E min 132.mid"
+  },
+  {
+   "id": "rock-chords-arena-sky",
+   "title": "Arena Sky",
+   "genre": "Rock",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "D major",
+   "bpm": 120,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dadd9",
+    "A/C#",
+    "Bm7",
+    "Gmaj7#11",
+    "Asus4"
+   ],
+   "tracks": [
+    "Arena Sky Chords"
+   ],
+   "file": "Rock Chords - Arena Sky - D maj 120.mid"
+  },
+  {
+   "id": "rock-chords-black-leather",
+   "title": "Black Leather",
+   "genre": "Rock",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "A blues",
+   "bpm": 100,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "A7#9",
+    "D9",
+    "E7#9"
+   ],
+   "tracks": [
+    "Black Leather Chords"
+   ],
+   "file": "Rock Chords - Black Leather - A blues 100.mid"
+  },
+  {
+   "id": "rock-chords-slow-burn",
+   "title": "Slow Burn",
+   "genre": "Rock",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "C major",
+   "bpm": 72,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "C",
+    "G/B",
+    "Am7",
+    "Am7/G",
+    "Fmaj7",
+    "C/E",
+    "Dm7",
+    "Gsus4",
+    "G"
+   ],
+   "tracks": [
+    "Slow Burn Chords"
+   ],
+   "file": "Rock Chords - Slow Burn - C maj 72.mid"
+  },
+  {
+   "id": "rock-chords-gravel",
+   "title": "Gravel",
+   "genre": "Rock",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "G blues",
+   "bpm": 140,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "G5",
+    "Bb5",
+    "C5",
+    "F5",
+    "Eb5"
+   ],
+   "tracks": [
+    "Gravel Chords"
+   ],
+   "file": "Rock Chords - Gravel - G blues 140.mid"
+  },
+  {
+   "id": "rock-chords-heartland",
+   "title": "Heartland",
+   "genre": "Rock",
+   "part": "Chords",
+   "style": "Straight 8ths",
+   "key": "B major",
+   "bpm": 116,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Badd9",
+    "E/B",
+    "G#m7",
+    "Esus2",
+    "F#sus4"
+   ],
+   "tracks": [
+    "Heartland Chords"
+   ],
+   "file": "Rock Chords - Heartland - B maj 116.mid"
+  },
+  {
+   "id": "rock-melody-garage-riff",
+   "title": "Garage Riff",
+   "genre": "Rock",
+   "part": "Melody",
+   "style": "Straight 8ths",
+   "key": "E minor",
+   "bpm": 132,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "E5",
+    "G5",
+    "A5",
+    "C5",
+    "D5"
+   ],
+   "tracks": [
+    "Garage Riff"
+   ],
+   "file": "Rock Melody - Garage Riff - E min 132.mid"
+  },
+  {
+   "id": "rock-melody-leather-lick",
+   "title": "Leather Lick",
+   "genre": "Rock",
+   "part": "Melody",
+   "style": "Straight 8ths",
+   "key": "A blues",
+   "bpm": 100,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "A7#9",
+    "D9",
+    "E7#9"
+   ],
+   "tracks": [
+    "Leather Lick"
+   ],
+   "file": "Rock Melody - Leather Lick - A blues 100.mid"
+  },
+  {
+   "id": "rock-melody-arena-lead",
+   "title": "Arena Lead",
+   "genre": "Rock",
+   "part": "Melody",
+   "style": "Straight 8ths",
+   "key": "D major",
+   "bpm": 120,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dadd9",
+    "A/C#",
+    "Bm7",
+    "Gmaj7#11",
+    "Asus4"
+   ],
+   "tracks": [
+    "Arena Lead"
+   ],
+   "file": "Rock Melody - Arena Lead - D maj 120.mid"
+  },
+  {
+   "id": "rock-bass-garage-bass",
+   "title": "Garage Bass",
+   "genre": "Rock",
+   "part": "Bass",
+   "style": "Straight 8ths",
+   "key": "E minor",
+   "bpm": 132,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "E5",
+    "G5",
+    "A5",
+    "C5",
+    "D5"
+   ],
+   "tracks": [
+    "Garage Bass"
+   ],
+   "file": "Rock Bass - Garage Bass - E min 132.mid"
+  },
+  {
+   "id": "rock-bass-gallop-bass",
+   "title": "Gallop Bass",
+   "genre": "Rock",
+   "part": "Bass",
+   "style": "Straight 8ths",
+   "key": "A major",
+   "bpm": 150,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "A5",
+    "F#5",
+    "D5",
+    "E5"
+   ],
+   "tracks": [
+    "Gallop Bass"
+   ],
+   "file": "Rock Bass - Gallop Bass - A maj 150.mid"
+  },
+  {
+   "id": "rock-bass-ballad-bass",
+   "title": "Ballad Bass",
+   "genre": "Rock",
+   "part": "Bass",
+   "style": "Straight 8ths",
+   "key": "C major",
+   "bpm": 72,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "C",
+    "G/B",
+    "Am7",
+    "Am7/G",
+    "Fmaj7",
+    "C/E",
+    "Dm7",
+    "Gsus4",
+    "G"
+   ],
+   "tracks": [
+    "Ballad Bass"
+   ],
+   "file": "Rock Bass - Ballad Bass - C maj 72.mid"
+  },
+  {
+   "id": "rock-full-loop-heartland-full-loop",
+   "title": "Heartland Full Loop",
+   "genre": "Rock",
+   "part": "Full Loop",
+   "style": "Straight 8ths",
+   "key": "B major",
+   "bpm": 116,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Badd9",
+    "E/B",
+    "G#m7",
+    "Esus2",
+    "F#sus4"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Rock Full Loop - Heartland Full Loop - B maj 116.mid"
+  },
+  {
+   "id": "dark-trap-chords-crypt",
+   "title": "Crypt",
+   "genre": "Dark Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "C# harmonic minor",
+   "bpm": 140,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "C#m(add9)",
+    "Amaj7",
+    "F#m6",
+    "G#7b9"
+   ],
+   "tracks": [
+    "Crypt Chords"
+   ],
+   "file": "Dark Trap Chords - Crypt - C# harm min 140.mid"
+  },
+  {
+   "id": "dark-trap-chords-hollow-saint",
+   "title": "Hollow Saint",
+   "genre": "Dark Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "G phrygian",
+   "bpm": 135,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm9",
+    "Abmaj7#11",
+    "Gm(maj7)",
+    "Ebmaj7",
+    "D7b9"
+   ],
+   "tracks": [
+    "Hollow Saint Chords"
+   ],
+   "file": "Dark Trap Chords - Hollow Saint - G phr 135.mid"
+  },
+  {
+   "id": "dark-trap-chords-ashen-gate",
+   "title": "Ashen Gate",
+   "genre": "Dark Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "F minor",
+   "bpm": 145,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm(maj7)",
+    "Fm7",
+    "Dbmaj7",
+    "Bdim7",
+    "C7b9"
+   ],
+   "tracks": [
+    "Ashen Gate Chords"
+   ],
+   "file": "Dark Trap Chords - Ashen Gate - F min 145.mid"
+  },
+  {
+   "id": "dark-trap-chords-grave-shift",
+   "title": "Grave Shift",
+   "genre": "Dark Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "Bb minor",
+   "bpm": 150,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbm9",
+    "Gbmaj7/Bb",
+    "Ebm9/Bb",
+    "F7b13/A",
+    "F7b9"
+   ],
+   "tracks": [
+    "Grave Shift Chords"
+   ],
+   "file": "Dark Trap Chords - Grave Shift - Bb min 150.mid"
+  },
+  {
+   "id": "dark-trap-chords-cold-ward",
+   "title": "Cold Ward",
+   "genre": "Dark Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "E minor",
+   "bpm": 138,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em",
+    "Em(maj7)",
+    "Em7",
+    "Em6",
+    "Cmaj7",
+    "Am6",
+    "F#m7b5",
+    "B7b9"
+   ],
+   "tracks": [
+    "Cold Ward Chords"
+   ],
+   "file": "Dark Trap Chords - Cold Ward - E min 138.mid"
+  },
+  {
+   "id": "dark-trap-chords-phantom-choir",
+   "title": "Phantom Choir",
+   "genre": "Dark Trap",
+   "part": "Chords",
+   "style": "Half-time, straight 16ths",
+   "key": "A minor",
+   "bpm": 142,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am(add9)",
+    "Bbmaj7#11",
+    "Dm9",
+    "E7#5",
+    "E7b9"
+   ],
+   "tracks": [
+    "Phantom Choir Chords"
+   ],
+   "file": "Dark Trap Chords - Phantom Choir - A min 142.mid"
+  },
+  {
+   "id": "dark-trap-melody-crypt-bells",
+   "title": "Crypt Bells",
+   "genre": "Dark Trap",
+   "part": "Melody",
+   "style": "Half-time, straight 16ths",
+   "key": "C# harmonic minor",
+   "bpm": 140,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "C#m(add9)",
+    "Amaj7",
+    "F#m6",
+    "G#7b9"
+   ],
+   "tracks": [
+    "Crypt Bells"
+   ],
+   "file": "Dark Trap Melody - Crypt Bells - C# harm min 140.mid"
+  },
+  {
+   "id": "dark-trap-melody-saint-choir",
+   "title": "Saint Choir",
+   "genre": "Dark Trap",
+   "part": "Melody",
+   "style": "Half-time, straight 16ths",
+   "key": "G phrygian",
+   "bpm": 135,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm9",
+    "Abmaj7#11",
+    "Gm(maj7)",
+    "Ebmaj7",
+    "D7b9"
+   ],
+   "tracks": [
+    "Saint Choir"
+   ],
+   "file": "Dark Trap Melody - Saint Choir - G phr 135.mid"
+  },
+  {
+   "id": "dark-trap-melody-ward-arp",
+   "title": "Ward Arp",
+   "genre": "Dark Trap",
+   "part": "Melody",
+   "style": "Half-time, straight 16ths",
+   "key": "E minor",
+   "bpm": 138,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em",
+    "Em(maj7)",
+    "Em7",
+    "Em6",
+    "Cmaj7",
+    "Am6",
+    "F#m7b5",
+    "B7b9"
+   ],
+   "tracks": [
+    "Ward Arp"
+   ],
+   "file": "Dark Trap Melody - Ward Arp - E min 138.mid"
+  },
+  {
+   "id": "dark-trap-bass-crypt-808",
+   "title": "Crypt 808",
+   "genre": "Dark Trap",
+   "part": "Bass",
+   "style": "Half-time, straight 16ths",
+   "key": "C# harmonic minor",
+   "bpm": 140,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "C#m(add9)",
+    "Amaj7",
+    "F#m6",
+    "G#7b9"
+   ],
+   "tracks": [
+    "Crypt 808"
+   ],
+   "file": "Dark Trap Bass - Crypt 808 - C# harm min 140.mid"
+  },
+  {
+   "id": "dark-trap-bass-gate-808",
+   "title": "Gate 808",
+   "genre": "Dark Trap",
+   "part": "Bass",
+   "style": "Half-time, straight 16ths",
+   "key": "F minor",
+   "bpm": 145,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm(maj7)",
+    "Fm7",
+    "Dbmaj7",
+    "Bdim7",
+    "C7b9"
+   ],
+   "tracks": [
+    "Gate 808"
+   ],
+   "file": "Dark Trap Bass - Gate 808 - F min 145.mid"
+  },
+  {
+   "id": "dark-trap-bass-candle-808",
+   "title": "Candle 808",
+   "genre": "Dark Trap",
+   "part": "Bass",
+   "style": "Half-time, straight 16ths",
+   "key": "D minor",
+   "bpm": 148,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm(maj7)",
+    "Bbaug",
+    "Gm6",
+    "A7b9"
+   ],
+   "tracks": [
+    "Candle 808"
+   ],
+   "file": "Dark Trap Bass - Candle 808 - D min 148.mid"
+  },
+  {
+   "id": "dark-trap-full-loop-ashen-gate-full-loop",
+   "title": "Ashen Gate Full Loop",
+   "genre": "Dark Trap",
+   "part": "Full Loop",
+   "style": "Half-time, straight 16ths",
+   "key": "F minor",
+   "bpm": 145,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm(maj7)",
+    "Fm7",
+    "Dbmaj7",
+    "Bdim7",
+    "C7b9"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Dark Trap Full Loop - Ashen Gate Full Loop - F min 145.mid"
+  },
+  {
+   "id": "west-coast-chords-lowrider-haze",
+   "title": "Lowrider Haze",
+   "genre": "West Coast",
+   "part": "Chords",
+   "style": "Swung 16ths, slides",
+   "key": "G minor",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm9",
+    "Cm9",
+    "D7#9"
+   ],
+   "tracks": [
+    "Lowrider Haze Chords"
+   ],
+   "file": "West Coast Chords - Lowrider Haze - G min 92.mid"
+  },
+  {
+   "id": "west-coast-chords-six-four-glide",
+   "title": "Six Four Glide",
+   "genre": "West Coast",
+   "part": "Chords",
+   "style": "Swung 16ths, slides",
+   "key": "D dorian",
+   "bpm": 94,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm9",
+    "G13",
+    "Bbmaj7",
+    "A7#9"
+   ],
+   "tracks": [
+    "Six Four Glide Chords"
+   ],
+   "file": "West Coast Chords - Six Four Glide - D dor 94.mid"
+  },
+  {
+   "id": "west-coast-chords-palm-avenue",
+   "title": "Palm Avenue",
+   "genre": "West Coast",
+   "part": "Chords",
+   "style": "Swung 16ths, slides",
+   "key": "Bb major",
+   "bpm": 90,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Ebmaj9",
+    "Dm7",
+    "Cm9",
+    "F13sus4",
+    "F13"
+   ],
+   "tracks": [
+    "Palm Avenue Chords"
+   ],
+   "file": "West Coast Chords - Palm Avenue - Bb maj 90.mid"
+  },
+  {
+   "id": "west-coast-chords-hydraulics",
+   "title": "Hydraulics",
+   "genre": "West Coast",
+   "part": "Chords",
+   "style": "Swung 16ths, slides",
+   "key": "E minor",
+   "bpm": 96,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em9",
+    "Am11",
+    "Cmaj7",
+    "B7#9"
+   ],
+   "tracks": [
+    "Hydraulics Chords"
+   ],
+   "file": "West Coast Chords - Hydraulics - E min 96.mid"
+  },
+  {
+   "id": "west-coast-chords-sunset-bounce",
+   "title": "Sunset Bounce",
+   "genre": "West Coast",
+   "part": "Chords",
+   "style": "Swung 16ths, slides",
+   "key": "C minor",
+   "bpm": 88,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cm9",
+    "Fm9",
+    "Bb13",
+    "Ebmaj9",
+    "Abmaj7#11",
+    "G7b9"
+   ],
+   "tracks": [
+    "Sunset Bounce Chords"
+   ],
+   "file": "West Coast Chords - Sunset Bounce - C min 88.mid"
+  },
+  {
+   "id": "west-coast-chords-bay-fog",
+   "title": "Bay Fog",
+   "genre": "West Coast",
+   "part": "Chords",
+   "style": "Swung 16ths, slides",
+   "key": "A dorian",
+   "bpm": 98,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am7",
+    "D9",
+    "Fmaj9",
+    "E7#9"
+   ],
+   "tracks": [
+    "Bay Fog Chords"
+   ],
+   "file": "West Coast Chords - Bay Fog - A dor 98.mid"
+  },
+  {
+   "id": "west-coast-melody-haze-whine",
+   "title": "Haze Whine",
+   "genre": "West Coast",
+   "part": "Melody",
+   "style": "Swung 16ths, slides",
+   "key": "G minor",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm9",
+    "Cm9",
+    "D7#9"
+   ],
+   "tracks": [
+    "Haze Whine"
+   ],
+   "file": "West Coast Melody - Haze Whine - G min 92.mid"
+  },
+  {
+   "id": "west-coast-melody-glide-whine",
+   "title": "Glide Whine",
+   "genre": "West Coast",
+   "part": "Melody",
+   "style": "Swung 16ths, slides",
+   "key": "D dorian",
+   "bpm": 94,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm9",
+    "G13",
+    "Bbmaj7",
+    "A7#9"
+   ],
+   "tracks": [
+    "Glide Whine"
+   ],
+   "file": "West Coast Melody - Glide Whine - D dor 94.mid"
+  },
+  {
+   "id": "west-coast-melody-palm-keys",
+   "title": "Palm Keys",
+   "genre": "West Coast",
+   "part": "Melody",
+   "style": "Swung 16ths, slides",
+   "key": "Bb major",
+   "bpm": 90,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Ebmaj9",
+    "Dm7",
+    "Cm9",
+    "F13sus4",
+    "F13"
+   ],
+   "tracks": [
+    "Palm Keys"
+   ],
+   "file": "West Coast Melody - Palm Keys - Bb maj 90.mid"
+  },
+  {
+   "id": "west-coast-melody-fog-hook",
+   "title": "Fog Hook",
+   "genre": "West Coast",
+   "part": "Melody",
+   "style": "Swung 16ths, slides",
+   "key": "A dorian",
+   "bpm": 98,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am7",
+    "D9",
+    "Fmaj9",
+    "E7#9"
+   ],
+   "tracks": [
+    "Fog Hook"
+   ],
+   "file": "West Coast Melody - Fog Hook - A dor 98.mid"
+  },
+  {
+   "id": "west-coast-bass-haze-bass",
+   "title": "Haze Bass",
+   "genre": "West Coast",
+   "part": "Bass",
+   "style": "Swung 16ths, slides",
+   "key": "G minor",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm9",
+    "Cm9",
+    "D7#9"
+   ],
+   "tracks": [
+    "Haze Bass"
+   ],
+   "file": "West Coast Bass - Haze Bass - G min 92.mid"
+  },
+  {
+   "id": "west-coast-bass-hydraulic-bass",
+   "title": "Hydraulic Bass",
+   "genre": "West Coast",
+   "part": "Bass",
+   "style": "Swung 16ths, slides",
+   "key": "E minor",
+   "bpm": 96,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em9",
+    "Am11",
+    "Cmaj7",
+    "B7#9"
+   ],
+   "tracks": [
+    "Hydraulic Bass"
+   ],
+   "file": "West Coast Bass - Hydraulic Bass - E min 96.mid"
+  },
+  {
+   "id": "west-coast-bass-cruise-bass",
+   "title": "Cruise Bass",
+   "genre": "West Coast",
+   "part": "Bass",
+   "style": "Swung 16ths, slides",
+   "key": "B minor",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bm9",
+    "Em9",
+    "A13",
+    "Dmaj9",
+    "F#7#9"
+   ],
+   "tracks": [
+    "Cruise Bass"
+   ],
+   "file": "West Coast Bass - Cruise Bass - B min 92.mid"
+  },
+  {
+   "id": "west-coast-full-loop-lowrider-full-loop",
+   "title": "Lowrider Full Loop",
+   "genre": "West Coast",
+   "part": "Full Loop",
+   "style": "Swung 16ths, slides",
+   "key": "F minor",
+   "bpm": 92,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm9",
+    "Bbm9",
+    "C7#9"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "West Coast Full Loop - Lowrider Full Loop - F min 92.mid"
+  },
+  {
+   "id": "jazz-chords-blue-corner",
+   "title": "Blue Corner",
+   "genre": "Jazz",
+   "part": "Chords",
+   "style": "Swing 8ths",
+   "key": "C minor",
+   "bpm": 120,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm7b5",
+    "G7b9",
+    "Cm9",
+    "Cm6",
+    "Fm9",
+    "Bb13",
+    "Ebmaj9",
+    "Abmaj7#11",
+    "G7alt"
+   ],
+   "tracks": [
+    "Blue Corner Chords"
+   ],
+   "file": "Jazz Chords - Blue Corner - C min 120.mid"
+  },
+  {
+   "id": "jazz-chords-late-set-blues",
+   "title": "Late Set Blues",
+   "genre": "Jazz",
+   "part": "Chords",
+   "style": "Swing 8ths",
+   "key": "F major blues",
+   "bpm": 132,
+   "bars": 12,
+   "beatsPerBar": 4,
+   "chords": [
+    "F7",
+    "Bb7",
+    "Cm7",
+    "F7b9",
+    "Bb9",
+    "Bdim7",
+    "F7/C",
+    "D7#9",
+    "Gm9",
+    "C7alt",
+    "D7b9",
+    "Gm7",
+    "C13"
+   ],
+   "tracks": [
+    "Late Set Blues Chords"
+   ],
+   "file": "Jazz Chords - Late Set Blues - F blues 132.mid"
+  },
+  {
+   "id": "jazz-chords-rainy-rhythm",
+   "title": "Rainy Rhythm",
+   "genre": "Jazz",
+   "part": "Chords",
+   "style": "Swing 8ths",
+   "key": "Bb major",
+   "bpm": 180,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbmaj7",
+    "G7b9",
+    "Cm9",
+    "F13",
+    "Dm7",
+    "G7#9",
+    "F7b9",
+    "Fm9",
+    "Bb13",
+    "Ebmaj7",
+    "Edim7",
+    "Bbmaj7/F",
+    "G7alt"
+   ],
+   "tracks": [
+    "Rainy Rhythm Chords"
+   ],
+   "file": "Jazz Chords - Rainy Rhythm - Bb maj 180.mid"
+  },
+  {
+   "id": "jazz-chords-lantern-modal",
+   "title": "Lantern Modal",
+   "genre": "Jazz",
+   "part": "Chords",
+   "style": "Swing 8ths",
+   "key": "D dorian",
+   "bpm": 140,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm11",
+    "Ebm11"
+   ],
+   "tracks": [
+    "Lantern Modal Chords"
+   ],
+   "file": "Jazz Chords - Lantern Modal - D dor 140.mid"
+  },
+  {
+   "id": "jazz-chords-lantern-waltz",
+   "title": "Lantern Waltz",
+   "genre": "Jazz",
+   "part": "Chords",
+   "style": "Jazz waltz 3/4",
+   "key": "G major",
+   "bpm": 150,
+   "bars": 8,
+   "beatsPerBar": 3,
+   "chords": [
+    "Gmaj9",
+    "Em9",
+    "Am9",
+    "D13",
+    "Bm7",
+    "E7b9",
+    "D7alt"
+   ],
+   "tracks": [
+    "Lantern Waltz Chords"
+   ],
+   "file": "Jazz Chords - Lantern Waltz - G maj 150.mid"
+  },
+  {
+   "id": "jazz-chords-bridge-street",
+   "title": "Bridge Street",
+   "genre": "Jazz",
+   "part": "Chords",
+   "style": "Swing 8ths",
+   "key": "Bb major",
+   "bpm": 160,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em9",
+    "A13",
+    "Dm9",
+    "G13",
+    "Cm9",
+    "F13",
+    "Bbmaj9",
+    "B7alt"
+   ],
+   "tracks": [
+    "Bridge Street Chords"
+   ],
+   "file": "Jazz Chords - Bridge Street - Bb maj 160.mid"
+  },
+  {
+   "id": "jazz-melody-corner-head",
+   "title": "Corner Head",
+   "genre": "Jazz",
+   "part": "Melody",
+   "style": "Swing 8ths",
+   "key": "C minor",
+   "bpm": 120,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm7b5",
+    "G7b9",
+    "Cm9",
+    "Cm6",
+    "Fm9",
+    "Bb13",
+    "Ebmaj9",
+    "Abmaj7#11",
+    "G7alt"
+   ],
+   "tracks": [
+    "Corner Head"
+   ],
+   "file": "Jazz Melody - Corner Head - C min 120.mid"
+  },
+  {
+   "id": "jazz-melody-bebop-blues-line",
+   "title": "Bebop Blues Line",
+   "genre": "Jazz",
+   "part": "Melody",
+   "style": "Swing 8ths",
+   "key": "F major blues",
+   "bpm": 132,
+   "bars": 12,
+   "beatsPerBar": 4,
+   "chords": [
+    "F7",
+    "Bb7",
+    "Cm7",
+    "F7b9",
+    "Bb9",
+    "Bdim7",
+    "F7/C",
+    "D7#9",
+    "Gm9",
+    "C7alt",
+    "D7b9",
+    "Gm7",
+    "C13"
+   ],
+   "tracks": [
+    "Bebop Blues Line"
+   ],
+   "file": "Jazz Melody - Bebop Blues Line - F blues 132.mid"
+  },
+  {
+   "id": "jazz-melody-rainy-line",
+   "title": "Rainy Line",
+   "genre": "Jazz",
+   "part": "Melody",
+   "style": "Swing 8ths",
+   "key": "Bb major",
+   "bpm": 180,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbmaj7",
+    "G7b9",
+    "Cm9",
+    "F13",
+    "Dm7",
+    "G7#9",
+    "F7b9",
+    "Fm9",
+    "Bb13",
+    "Ebmaj7",
+    "Edim7",
+    "Bbmaj7/F",
+    "G7alt"
+   ],
+   "tracks": [
+    "Rainy Line"
+   ],
+   "file": "Jazz Melody - Rainy Line - Bb maj 180.mid"
+  },
+  {
+   "id": "jazz-melody-waltz-theme",
+   "title": "Waltz Theme",
+   "genre": "Jazz",
+   "part": "Melody",
+   "style": "Jazz waltz 3/4",
+   "key": "G major",
+   "bpm": 150,
+   "bars": 8,
+   "beatsPerBar": 3,
+   "chords": [
+    "Gmaj9",
+    "Em9",
+    "Am9",
+    "D13",
+    "Bm7",
+    "E7b9",
+    "D7alt"
+   ],
+   "tracks": [
+    "Waltz Theme"
+   ],
+   "file": "Jazz Melody - Waltz Theme - G maj 150.mid"
+  },
+  {
+   "id": "jazz-bass-walking-blues",
+   "title": "Walking Blues",
+   "genre": "Jazz",
+   "part": "Bass",
+   "style": "Swing 8ths",
+   "key": "Bb major blues",
+   "bpm": 132,
+   "bars": 12,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bb7",
+    "Eb7",
+    "Fm7",
+    "Bb7b9",
+    "Eb9",
+    "Edim7",
+    "Bb7/F",
+    "G7#9",
+    "Cm9",
+    "F7alt",
+    "G7b9",
+    "Cm7",
+    "F13"
+   ],
+   "tracks": [
+    "Walking Blues"
+   ],
+   "file": "Jazz Bass - Walking Blues - Bb blues 132.mid"
+  },
+  {
+   "id": "jazz-bass-walking-changes",
+   "title": "Walking Changes",
+   "genre": "Jazz",
+   "part": "Bass",
+   "style": "Swing 8ths",
+   "key": "Bb major",
+   "bpm": 180,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbmaj7",
+    "G7b9",
+    "Cm9",
+    "F13",
+    "Dm7",
+    "G7#9",
+    "F7b9",
+    "Fm9",
+    "Bb13",
+    "Ebmaj7",
+    "Edim7",
+    "Bbmaj7/F",
+    "G7alt"
+   ],
+   "tracks": [
+    "Walking Changes"
+   ],
+   "file": "Jazz Bass - Walking Changes - Bb maj 180.mid"
+  },
+  {
+   "id": "jazz-bass-minor-walk",
+   "title": "Minor Walk",
+   "genre": "Jazz",
+   "part": "Bass",
+   "style": "Swing 8ths",
+   "key": "A minor",
+   "bpm": 112,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bm7b5",
+    "E7alt",
+    "Am(maj9)",
+    "Am6"
+   ],
+   "tracks": [
+    "Minor Walk"
+   ],
+   "file": "Jazz Bass - Minor Walk - A min 112.mid"
+  },
+  {
+   "id": "jazz-full-loop-blue-corner-full-loop",
+   "title": "Blue Corner Full Loop",
+   "genre": "Jazz",
+   "part": "Full Loop",
+   "style": "Swing 8ths",
+   "key": "C minor",
+   "bpm": 120,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm7b5",
+    "G7b9",
+    "Cm9",
+    "Cm6",
+    "Fm9",
+    "Bb13",
+    "Ebmaj9",
+    "Abmaj7#11",
+    "G7alt"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Jazz Full Loop - Blue Corner Full Loop - C min 120.mid"
+  },
+  {
+   "id": "electronic-chords-chrome-drive",
+   "title": "Chrome Drive",
+   "genre": "Electronic",
+   "part": "Chords",
+   "style": "Synthwave",
+   "key": "A minor",
+   "bpm": 100,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Fmaj7",
+    "Cadd9",
+    "Gsus4",
+    "G"
+   ],
+   "tracks": [
+    "Chrome Drive Chords"
+   ],
+   "file": "Electronic Chords - Chrome Drive - A min 100.mid"
+  },
+  {
+   "id": "electronic-chords-laser-horizon",
+   "title": "Laser Horizon",
+   "genre": "Electronic",
+   "part": "Chords",
+   "style": "Trance",
+   "key": "F minor",
+   "bpm": 138,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm(add9)",
+    "Dbmaj7",
+    "Absus2",
+    "Eb/G"
+   ],
+   "tracks": [
+    "Laser Horizon Chords"
+   ],
+   "file": "Electronic Chords - Laser Horizon - F min 138.mid"
+  },
+  {
+   "id": "electronic-chords-prism-drops",
+   "title": "Prism Drops",
+   "genre": "Electronic",
+   "part": "Chords",
+   "style": "Future bass",
+   "key": "D major",
+   "bpm": 150,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gmaj9",
+    "Asus4",
+    "A",
+    "F#m7",
+    "Bm9"
+   ],
+   "tracks": [
+    "Prism Drops Chords"
+   ],
+   "file": "Electronic Chords - Prism Drops - D maj 150.mid"
+  },
+  {
+   "id": "electronic-chords-concrete-pulse",
+   "title": "Concrete Pulse",
+   "genre": "Electronic",
+   "part": "Chords",
+   "style": "Techno",
+   "key": "E minor",
+   "bpm": 130,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em11",
+    "Cmaj7",
+    "Dsus2"
+   ],
+   "tracks": [
+    "Concrete Pulse Chords"
+   ],
+   "file": "Electronic Chords - Concrete Pulse - E min 130.mid"
+  },
+  {
+   "id": "electronic-chords-liquid-rail",
+   "title": "Liquid Rail",
+   "genre": "Electronic",
+   "part": "Chords",
+   "style": "Drum and bass",
+   "key": "C# minor",
+   "bpm": 174,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "C#m9",
+    "Amaj9",
+    "Emaj7",
+    "B6",
+    "F#m11",
+    "G#7#9"
+   ],
+   "tracks": [
+    "Liquid Rail Chords"
+   ],
+   "file": "Electronic Chords - Liquid Rail - C# min 174.mid"
+  },
+  {
+   "id": "electronic-chords-ambient-fold",
+   "title": "Ambient Fold",
+   "genre": "Electronic",
+   "part": "Chords",
+   "style": "Downtempo",
+   "key": "Eb major",
+   "bpm": 90,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Ebmaj7#11",
+    "Cm11",
+    "Abmaj9",
+    "Bb9sus4"
+   ],
+   "tracks": [
+    "Ambient Fold Chords"
+   ],
+   "file": "Electronic Chords - Ambient Fold - Eb maj 90.mid"
+  },
+  {
+   "id": "electronic-melody-chrome-lead",
+   "title": "Chrome Lead",
+   "genre": "Electronic",
+   "part": "Melody",
+   "style": "Synthwave",
+   "key": "A minor",
+   "bpm": 100,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Fmaj7",
+    "Cadd9",
+    "Gsus4",
+    "G"
+   ],
+   "tracks": [
+    "Chrome Lead"
+   ],
+   "file": "Electronic Melody - Chrome Lead - A min 100.mid"
+  },
+  {
+   "id": "electronic-melody-horizon-arp",
+   "title": "Horizon Arp",
+   "genre": "Electronic",
+   "part": "Melody",
+   "style": "Trance",
+   "key": "F minor",
+   "bpm": 138,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm(add9)",
+    "Dbmaj7",
+    "Absus2",
+    "Eb/G"
+   ],
+   "tracks": [
+    "Horizon Arp"
+   ],
+   "file": "Electronic Melody - Horizon Arp - F min 138.mid"
+  },
+  {
+   "id": "electronic-melody-prism-chop-lead",
+   "title": "Prism Chop Lead",
+   "genre": "Electronic",
+   "part": "Melody",
+   "style": "Future bass",
+   "key": "D major",
+   "bpm": 150,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gmaj9",
+    "Asus4",
+    "A",
+    "F#m7",
+    "Bm9"
+   ],
+   "tracks": [
+    "Prism Chop Lead"
+   ],
+   "file": "Electronic Melody - Prism Chop Lead - D maj 150.mid"
+  },
+  {
+   "id": "electronic-bass-chrome-pulse-bass",
+   "title": "Chrome Pulse Bass",
+   "genre": "Electronic",
+   "part": "Bass",
+   "style": "Synthwave",
+   "key": "A minor",
+   "bpm": 100,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Fmaj7",
+    "Cadd9",
+    "Gsus4",
+    "G"
+   ],
+   "tracks": [
+    "Chrome Pulse Bass"
+   ],
+   "file": "Electronic Bass - Chrome Pulse Bass - A min 100.mid"
+  },
+  {
+   "id": "electronic-bass-rolling-off-beat",
+   "title": "Rolling Off-Beat",
+   "genre": "Electronic",
+   "part": "Bass",
+   "style": "Progressive",
+   "key": "G minor",
+   "bpm": 128,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm9",
+    "Ebmaj7",
+    "Bbadd9",
+    "F/A"
+   ],
+   "tracks": [
+    "Rolling Off-Beat"
+   ],
+   "file": "Electronic Bass - Rolling Off-Beat - G min 128.mid"
+  },
+  {
+   "id": "electronic-bass-rail-sub",
+   "title": "Rail Sub",
+   "genre": "Electronic",
+   "part": "Bass",
+   "style": "Drum and bass",
+   "key": "C# minor",
+   "bpm": 174,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "C#m9",
+    "Amaj9",
+    "Emaj7",
+    "B6",
+    "F#m11",
+    "G#7#9"
+   ],
+   "tracks": [
+    "Rail Sub"
+   ],
+   "file": "Electronic Bass - Rail Sub - C# min 174.mid"
+  },
+  {
+   "id": "electronic-full-loop-laser-horizon-full-loop",
+   "title": "Laser Horizon Full Loop",
+   "genre": "Electronic",
+   "part": "Full Loop",
+   "style": "Trance",
+   "key": "F minor",
+   "bpm": 138,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fm(add9)",
+    "Dbmaj7",
+    "Absus2",
+    "Eb/G"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Electronic Full Loop - Laser Horizon Full Loop - F min 138.mid"
+  },
+  {
+   "id": "house-chords-warehouse-piano",
+   "title": "Warehouse Piano",
+   "genre": "House",
+   "part": "Chords",
+   "style": "Four on the floor, light swing",
+   "key": "A minor",
+   "bpm": 124,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fmaj7",
+    "G6",
+    "Em7",
+    "Am9"
+   ],
+   "tracks": [
+    "Warehouse Piano Chords"
+   ],
+   "file": "House Chords - Warehouse Piano - A min 124.mid"
+  },
+  {
+   "id": "house-chords-organ-shift",
+   "title": "Organ Shift",
+   "genre": "House",
+   "part": "Chords",
+   "style": "Four on the floor, light swing",
+   "key": "Bb minor",
+   "bpm": 125,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbm9",
+    "Gbmaj7",
+    "Ab6",
+    "Fm7"
+   ],
+   "tracks": [
+    "Organ Shift Chords"
+   ],
+   "file": "House Chords - Organ Shift - Bb min 125.mid"
+  },
+  {
+   "id": "house-chords-disco-sun",
+   "title": "Disco Sun",
+   "genre": "House",
+   "part": "Chords",
+   "style": "Four on the floor, light swing",
+   "key": "E major",
+   "bpm": 122,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Emaj9",
+    "C#m9",
+    "F#m9",
+    "B13"
+   ],
+   "tracks": [
+    "Disco Sun Chords"
+   ],
+   "file": "House Chords - Disco Sun - E maj 122.mid"
+  },
+  {
+   "id": "house-chords-gospel-lift",
+   "title": "Gospel Lift",
+   "genre": "House",
+   "part": "Chords",
+   "style": "Four on the floor, light swing",
+   "key": "Ab major",
+   "bpm": 126,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dbmaj9",
+    "C7#9",
+    "Fm9",
+    "Eb/G",
+    "Ebsus4",
+    "Eb",
+    "Cm7",
+    "F7b9",
+    "Bbm9",
+    "Eb13"
+   ],
+   "tracks": [
+    "Gospel Lift Chords"
+   ],
+   "file": "House Chords - Gospel Lift - Ab maj 126.mid"
+  },
+  {
+   "id": "house-chords-jack-street",
+   "title": "Jack Street",
+   "genre": "House",
+   "part": "Chords",
+   "style": "Four on the floor, light swing",
+   "key": "G minor",
+   "bpm": 127,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm9",
+    "F/G",
+    "Ebmaj7/G"
+   ],
+   "tracks": [
+    "Jack Street Chords"
+   ],
+   "file": "House Chords - Jack Street - G min 127.mid"
+  },
+  {
+   "id": "house-chords-soulful-steps",
+   "title": "Soulful Steps",
+   "genre": "House",
+   "part": "Chords",
+   "style": "Four on the floor, light swing",
+   "key": "D major",
+   "bpm": 123,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gmaj9",
+    "F#m7",
+    "Bm9",
+    "Em9",
+    "A13sus4",
+    "A13"
+   ],
+   "tracks": [
+    "Soulful Steps Chords"
+   ],
+   "file": "House Chords - Soulful Steps - D maj 123.mid"
+  },
+  {
+   "id": "house-melody-warehouse-riff",
+   "title": "Warehouse Riff",
+   "genre": "House",
+   "part": "Melody",
+   "style": "Four on the floor, light swing",
+   "key": "A minor",
+   "bpm": 124,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fmaj7",
+    "G6",
+    "Em7",
+    "Am9"
+   ],
+   "tracks": [
+    "Warehouse Riff"
+   ],
+   "file": "House Melody - Warehouse Riff - A min 124.mid"
+  },
+  {
+   "id": "house-melody-organ-hook",
+   "title": "Organ Hook",
+   "genre": "House",
+   "part": "Melody",
+   "style": "Four on the floor, light swing",
+   "key": "Bb minor",
+   "bpm": 125,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Bbm9",
+    "Gbmaj7",
+    "Ab6",
+    "Fm7"
+   ],
+   "tracks": [
+    "Organ Hook"
+   ],
+   "file": "House Melody - Organ Hook - Bb min 125.mid"
+  },
+  {
+   "id": "house-melody-lift-vocal",
+   "title": "Lift Vocal",
+   "genre": "House",
+   "part": "Melody",
+   "style": "Four on the floor, light swing",
+   "key": "Ab major",
+   "bpm": 126,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dbmaj9",
+    "C7#9",
+    "Fm9",
+    "Eb/G",
+    "Ebsus4",
+    "Eb",
+    "Cm7",
+    "F7b9",
+    "Bbm9",
+    "Eb13"
+   ],
+   "tracks": [
+    "Lift Vocal"
+   ],
+   "file": "House Melody - Lift Vocal - Ab maj 126.mid"
+  },
+  {
+   "id": "house-bass-off-beat-bass",
+   "title": "Off-Beat Bass",
+   "genre": "House",
+   "part": "Bass",
+   "style": "Four on the floor, light swing",
+   "key": "A minor",
+   "bpm": 124,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Fmaj7",
+    "G6",
+    "Em7",
+    "Am9"
+   ],
+   "tracks": [
+    "Off-Beat Bass"
+   ],
+   "file": "House Bass - Off-Beat Bass - A min 124.mid"
+  },
+  {
+   "id": "house-bass-disco-octaves",
+   "title": "Disco Octaves",
+   "genre": "House",
+   "part": "Bass",
+   "style": "Four on the floor, light swing",
+   "key": "E major",
+   "bpm": 122,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Emaj9",
+    "C#m9",
+    "F#m9",
+    "B13"
+   ],
+   "tracks": [
+    "Disco Octaves"
+   ],
+   "file": "House Bass - Disco Octaves - E maj 122.mid"
+  },
+  {
+   "id": "house-bass-jack-bass",
+   "title": "Jack Bass",
+   "genre": "House",
+   "part": "Bass",
+   "style": "Four on the floor, light swing",
+   "key": "G minor",
+   "bpm": 127,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm9",
+    "F/G",
+    "Ebmaj7/G"
+   ],
+   "tracks": [
+    "Jack Bass"
+   ],
+   "file": "House Bass - Jack Bass - G min 127.mid"
+  },
+  {
+   "id": "house-full-loop-soulful-steps-full-loop",
+   "title": "Soulful Steps Full Loop",
+   "genre": "House",
+   "part": "Full Loop",
+   "style": "Four on the floor, light swing",
+   "key": "D major",
+   "bpm": 123,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gmaj9",
+    "F#m7",
+    "Bm9",
+    "Em9",
+    "A13sus4",
+    "A13"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "House Full Loop - Soulful Steps Full Loop - D maj 123.mid"
+  },
+  {
+   "id": "deep-house-chords-basement-glow",
+   "title": "Basement Glow",
+   "genre": "Deep House",
+   "part": "Chords",
+   "style": "Swung 16ths, dub chords",
+   "key": "A minor",
+   "bpm": 120,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Fmaj9",
+    "G6",
+    "Em7"
+   ],
+   "tracks": [
+    "Basement Glow Chords"
+   ],
+   "file": "Deep House Chords - Basement Glow - A min 120.mid"
+  },
+  {
+   "id": "deep-house-chords-velvet-dub",
+   "title": "Velvet Dub",
+   "genre": "Deep House",
+   "part": "Chords",
+   "style": "Swung 16ths, dub chords",
+   "key": "D minor",
+   "bpm": 118,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm11",
+    "Bbmaj9",
+    "C13sus4",
+    "A7#9"
+   ],
+   "tracks": [
+    "Velvet Dub Chords"
+   ],
+   "file": "Deep House Chords - Velvet Dub - D min 118.mid"
+  },
+  {
+   "id": "deep-house-chords-late-train",
+   "title": "Late Train",
+   "genre": "Deep House",
+   "part": "Chords",
+   "style": "Swung 16ths, dub chords",
+   "key": "F# minor",
+   "bpm": 121,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "F#m9",
+    "Bm9",
+    "Dmaj7#11",
+    "C#7#9"
+   ],
+   "tracks": [
+    "Late Train Chords"
+   ],
+   "file": "Deep House Chords - Late Train - F# min 121.mid"
+  },
+  {
+   "id": "deep-house-chords-pool-lights",
+   "title": "Pool Lights",
+   "genre": "Deep House",
+   "part": "Chords",
+   "style": "Swung 16ths, dub chords",
+   "key": "C major",
+   "bpm": 122,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Cmaj9",
+    "Am11",
+    "Fmaj7#11",
+    "G13sus4"
+   ],
+   "tracks": [
+    "Pool Lights Chords"
+   ],
+   "file": "Deep House Chords - Pool Lights - C maj 122.mid"
+  },
+  {
+   "id": "deep-house-chords-long-shadows",
+   "title": "Long Shadows",
+   "genre": "Deep House",
+   "part": "Chords",
+   "style": "Swung 16ths, dub chords",
+   "key": "E minor",
+   "bpm": 119,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em9",
+    "Cmaj9",
+    "Am11",
+    "Gmaj9/D",
+    "Cmaj7#11",
+    "B7sus4",
+    "B7b9"
+   ],
+   "tracks": [
+    "Long Shadows Chords"
+   ],
+   "file": "Deep House Chords - Long Shadows - E min 119.mid"
+  },
+  {
+   "id": "deep-house-chords-dub-stab",
+   "title": "Dub Stab",
+   "genre": "Deep House",
+   "part": "Chords",
+   "style": "Swung 16ths, dub chords",
+   "key": "G minor",
+   "bpm": 120,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Gm9",
+    "Gm11",
+    "Ebmaj9",
+    "F6"
+   ],
+   "tracks": [
+    "Dub Stab Chords"
+   ],
+   "file": "Deep House Chords - Dub Stab - G min 120.mid"
+  },
+  {
+   "id": "deep-house-melody-glow-keys",
+   "title": "Glow Keys",
+   "genre": "Deep House",
+   "part": "Melody",
+   "style": "Swung 16ths, dub chords",
+   "key": "A minor",
+   "bpm": 120,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Fmaj9",
+    "G6",
+    "Em7"
+   ],
+   "tracks": [
+    "Glow Keys"
+   ],
+   "file": "Deep House Melody - Glow Keys - A min 120.mid"
+  },
+  {
+   "id": "deep-house-melody-train-voice",
+   "title": "Train Voice",
+   "genre": "Deep House",
+   "part": "Melody",
+   "style": "Swung 16ths, dub chords",
+   "key": "F# minor",
+   "bpm": 121,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "F#m9",
+    "Bm9",
+    "Dmaj7#11",
+    "C#7#9"
+   ],
+   "tracks": [
+    "Train Voice"
+   ],
+   "file": "Deep House Melody - Train Voice - F# min 121.mid"
+  },
+  {
+   "id": "deep-house-melody-shadow-pluck",
+   "title": "Shadow Pluck",
+   "genre": "Deep House",
+   "part": "Melody",
+   "style": "Swung 16ths, dub chords",
+   "key": "E minor",
+   "bpm": 119,
+   "bars": 8,
+   "beatsPerBar": 4,
+   "chords": [
+    "Em9",
+    "Cmaj9",
+    "Am11",
+    "Gmaj9/D",
+    "Cmaj7#11",
+    "B7sus4",
+    "B7b9"
+   ],
+   "tracks": [
+    "Shadow Pluck"
+   ],
+   "file": "Deep House Melody - Shadow Pluck - E min 119.mid"
+  },
+  {
+   "id": "deep-house-bass-deep-sub",
+   "title": "Deep Sub",
+   "genre": "Deep House",
+   "part": "Bass",
+   "style": "Swung 16ths, dub chords",
+   "key": "A minor",
+   "bpm": 120,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Am9",
+    "Fmaj9",
+    "G6",
+    "Em7"
+   ],
+   "tracks": [
+    "Deep Sub"
+   ],
+   "file": "Deep House Bass - Deep Sub - A min 120.mid"
+  },
+  {
+   "id": "deep-house-bass-dub-bass",
+   "title": "Dub Bass",
+   "genre": "Deep House",
+   "part": "Bass",
+   "style": "Swung 16ths, dub chords",
+   "key": "D minor",
+   "bpm": 118,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "Dm11",
+    "Bbmaj9",
+    "C13sus4",
+    "A7#9"
+   ],
+   "tracks": [
+    "Dub Bass"
+   ],
+   "file": "Deep House Bass - Dub Bass - D min 118.mid"
+  },
+  {
+   "id": "deep-house-bass-motion-bass",
+   "title": "Motion Bass",
+   "genre": "Deep House",
+   "part": "Bass",
+   "style": "Swung 16ths, dub chords",
+   "key": "C# minor",
+   "bpm": 122,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "C#m9",
+    "F#9",
+    "Amaj9",
+    "G#m7"
+   ],
+   "tracks": [
+    "Motion Bass"
+   ],
+   "file": "Deep House Bass - Motion Bass - C# min 122.mid"
+  },
+  {
+   "id": "deep-house-full-loop-late-train-full-loop",
+   "title": "Late Train Full Loop",
+   "genre": "Deep House",
+   "part": "Full Loop",
+   "style": "Swung 16ths, dub chords",
+   "key": "F# minor",
+   "bpm": 121,
+   "bars": 4,
+   "beatsPerBar": 4,
+   "chords": [
+    "F#m9",
+    "Bm9",
+    "Dmaj7#11",
+    "C#7#9"
+   ],
+   "tracks": [
+    "Chords",
+    "Bass",
+    "Melody"
+   ],
+   "file": "Deep House Full Loop - Late Train Full Loop - F# min 121.mid"
+  }
+ ]
+}

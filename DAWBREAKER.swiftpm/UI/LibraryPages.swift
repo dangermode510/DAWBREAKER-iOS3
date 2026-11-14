@@ -780,9 +780,10 @@ extension Session {
 
 // MARK: MIDI Files
 
-/// Library › MIDI Files: MIDI files kept for later (dropped on the Library from outside the app,
-/// or picked with IMPORT FROM FILES), in Documents/MIDI Files. Drag one onto the Tracks area:
-/// Import Tempo / Match Project Tempo (Model/Session+MIDIFileDrop.swift).
+/// Library › MIDI Files: the factory patterns (UI/MIDIPatternFolders.swift) over the MIDI files
+/// kept for later (dropped on the Library from outside the app, or picked with IMPORT FROM FILES),
+/// in Documents/MIDI Files. Drag one onto the Tracks area: Import Tempo / Match Project Tempo
+/// (Model/Session+MIDIFileDrop.swift).
 struct MIDIFilesPage: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
@@ -793,13 +794,18 @@ struct MIDIFilesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            LibraryImportBar(note: "MIDI files kept for later. Drop .mid files here from anywhere, or import them from Files; drag one onto the tracks.") { picking = true }
+            LibraryImportBar(note: "Factory patterns and MIDI files kept for later. Drop .mid files here from anywhere, or import them from Files; drag one onto the tracks.") { picking = true }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    // 200 chord progressions, melodies, basslines and full loops in genre
+                    // folders (UI/MIDIPatternFolders.swift).
+                    sectionTitle("FACTORY PATTERNS · \(MIDIPatternLibrary.all.count)")
+                    MIDIPatternFolders()
+                    sectionTitle("YOUR MIDI FILES")
                     ForEach(files, id: \.self) { row($0) }
                     if files.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("No MIDI files yet.").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
+                            Text("No MIDI files of your own yet.").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
                             Text("Drop a .mid file on the Library to keep it here. Drag it onto a track or the empty space below the tracks: Import Tempo or Match Project Tempo.")
                                 .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                         }
@@ -836,6 +842,11 @@ struct MIDIFilesPage: View {
             }
             DispatchQueue.main.async { details = found }
         }
+    }
+
+    private func sectionTitle(_ t: String) -> some View {
+        Text(t).font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.textSecondary)
+            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
     }
 
     private func row(_ url: URL) -> some View {

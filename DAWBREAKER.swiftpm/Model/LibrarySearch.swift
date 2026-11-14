@@ -222,7 +222,8 @@ final class LibraryIndex: ObservableObject {
         }
     }
 
-    /// The loops and samples imported from Files, and the kept MIDI files (any thread).
+    /// The loops and samples imported from Files, the factory MIDI patterns and the kept MIDI
+    /// files (any thread).
     static func importedItems() -> [LibraryItem] {
         var items: [LibraryItem] = []
         for kind in ImportedSounds.allCases {
@@ -253,6 +254,14 @@ final class LibraryIndex: ObservableObject {
                                          icon: "link", keywords: [kind.rawValue.lowercased(), "linked", url.lastPathComponent],
                                          action: .sound(url, scope: link.bookmark)))
             }
+        }
+        // The factory MIDI patterns (Model/MIDIPatternLibrary.swift): found by genre, part, key,
+        // tempo or any chord ("m9", "7#9", "slash" …).
+        for p in MIDIPatternLibrary.all {
+            guard let url = MIDIPatternLibrary.url(p) else { continue }
+            items.append(LibraryItem(id: p.favoriteID, group: .midiFiles, title: p.title,
+                                     subtitle: ["\(p.genre) \(p.part)", p.key, "\(p.bpm) BPM", p.chordLine].joined(separator: " · "),
+                                     icon: p.icon, keywords: MIDIPatternLibrary.keywords(p), action: .midiFile(url)))
         }
         for url in MIDIFileLibrary.files() {
             items.append(LibraryItem(id: LibraryFavorites.midiFileID(url), group: .midiFiles, title: url.deletingPathExtension().lastPathComponent,

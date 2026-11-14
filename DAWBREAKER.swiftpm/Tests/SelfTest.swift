@@ -558,6 +558,7 @@ enum SelfTest {
         prismSidechainSessionRegressions(check)
         libraryDragAndTempoRegressions(check)
         midiFileDropRegressions(check)
+        MIDIPatternSelfTest.run(check)
         settingsRegressions(check)
         tapeDeckRegressions(check)
         TapeReelSelfTest.run(check)

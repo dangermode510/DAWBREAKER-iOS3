@@ -74,6 +74,8 @@ enum LibraryFolderKey {
     static func presetFolder(_ id: String) -> String { "presets:" + id }
     static func yourPresets(_ plugin: String) -> String { "presets:yours/" + plugin }
     static func browserSection(_ name: String) -> String { "browser:" + name }
+    /// A genre folder of Library › MIDI Files › Factory Patterns.
+    static func midiPatterns(_ genre: String) -> String { "midipatterns:" + genre }
 }
 
 /// A row of a folder tree as it shows: the node and how deep it sits (0 = top).

@@ -267,7 +267,10 @@ struct LibraryResultRow: View {
         case .folder(let f):
             Button("Open in Sample Folders") { openFolder(f) }
         case .midiFile(let url):
-            Button(role: .destructive) { MIDIFileLibrary.delete(url) } label: { Label("Delete", systemImage: "trash") }
+            // Factory patterns ship inside the app: kept files only can be deleted.
+            if !MIDIPatternLibrary.isFactory(item.id) {
+                Button(role: .destructive) { MIDIFileLibrary.delete(url) } label: { Label("Delete", systemImage: "trash") }
+            }
         case .kit(let id):
             if let main = session.selectedSequencerMainID {
                 Button("Load on \(session.project.track(main)?.name ?? "selected sequencer")") { session.libraryLoadKit(id) }
