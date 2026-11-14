@@ -162,6 +162,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Sends carry the Audio FX, with three send modes; solo keeps its path; pan routing. TestFlight, cfc7f39, cf87758
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
 - Fader window: routing menu, moving waveform and clip light. TestFlight, cd85852, 6acc7b4
+- Fader window shows the tapped send's aux as a second strip beside the track. Next build, 42bd3ed
+- Send knobs and sliders read in dB (-∞ to 0 dB). Next build, 42bd3ed
 - Immersive mixing: 3D panning, binaural and speaker monitoring, ADM export. TestFlight, 3c8b87f
 - Every Mix / Dry-Wet knob heard from 1 %, no doubled dry on reverbs and delays. TestFlight, e8787b3
 - Two-finger scrolls stay in the mixer, one axis at a time, no strip rebuilt mid-scroll. TestFlight, 2692c2a, 9c72e0f, 24b7482
