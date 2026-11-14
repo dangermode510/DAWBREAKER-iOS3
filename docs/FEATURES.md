@@ -285,7 +285,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Quick Track (B): cards for every plug-in, tap the header to open, hold and drag to reorder, Replace on every card (swaps in place, one undo), knobs and pickers on every card. TestFlight, 03f7342, 1fd8154, 1e8c14b, 675ab1f
 - Library folders open in place, accordion style: tap a folder to drop its contents down under it, tap again to close; nested folders, several open at once, remembered across launches (Sample Folders, Loops, Samples, Plug-in Presets, Audio Patches, plug-in and AUv3 folders). Next build, c5f5b0a
 - AUv3 lists as developer folders in the Library and Browser too. Open
-- Library organised with nothing listed twice: INTERNAL (Danger Audio) and EXTERNAL (AUv3s on this iPad) at the top, each holding Instruments, MIDI FX and Audio FX in that order; then Instrument Patches, Audio Patches, Track Stack Patches, Plug-in Presets, Samples, Sample Folders, Loops, MIDI Files, Favorites. The separate Instruments, Audio Effects and MIDI Effects pages are gone; MS26 presets live in Plug-in Presets › MS26 with a folder per bank. Next build, LIBHASH
+- Library organised with nothing listed twice: INTERNAL (Danger Audio) and EXTERNAL (AUv3s on this iPad) at the top, each holding Instruments, MIDI FX and Audio FX in that order; then Instrument Patches, Audio Patches, Track Stack Patches, Plug-in Presets, Samples, Sample Folders, Loops, MIDI Files, Favorites. The separate Instruments, Audio Effects and MIDI Effects pages are gone; MS26 presets live in Plug-in Presets › MS26 with a folder per bank. Next build, 2fbc2a2
 
 ## Themes and UI
 
