@@ -5,7 +5,7 @@ import SwiftUI
 //
 // TOP: project name with a back chevron to ALL PROJECTS (title menu holds Save, New, Bounce,
 // Import, Undo/Redo) · one transport (rewind, go to beginning, stop, play, record,
-// fast-forward, cycle) · navy LCD glass (position, BPM, signature, key, SHIFT) · metronome
+// fast-forward, cycle, PAT / SONG, Back to Arrangement) · navy LCD glass (position, BPM, signature, key, SHIFT) · metronome
 // (hold: count-in, with its lamp on the key) · Settings gear.
 // BOTTOM: exactly seven icon-only metal wells in three groups — Browser / Inspector / Fader,
 // Editors / Plug-ins / Mixer, Play Surfaces. No labels, no Tracks button, no eighth icon.
@@ -77,6 +77,8 @@ struct TopBar: View {
                 key("repeat", lit: session.project.transport.loopEnabled, tint: Analog.vocalAmber) { session.toggleLoop() }
                     .labelPunchMenu(session)
                     .tourSpot(.cycle)
+                // PAT / SONG and Back to Arrangement (Model/PlaybackModes.swift).
+                ClassicPlaybackModeKeys()
             }
             .padding(5)
             .background(GraphitePanel())

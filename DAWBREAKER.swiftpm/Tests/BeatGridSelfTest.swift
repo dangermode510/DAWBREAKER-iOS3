@@ -210,29 +210,85 @@ enum BeatGridSelfTest {
         handOff(check, note: note)
     }
 
+    /// R SEQ PRIORITY, the pure part (Model/PlaybackModes.swift): one source per lane track in Song
+    /// Mode, only the steps in Pattern Mode, the lamp's four looks, a new clip hands back.
+    private static func priority(_ check: (Bool, String) -> Void, lane overriding: BeatLane, clip: Region, other: Region, audition: Region) {
+        let regions = [clip, other]
+        var off = overriding
+        off.soundOff = true
+        var bypassed = overriding
+        bypassed.overrides = false
+        // Song Mode: the four sources.
+        check(BeatGrid.laneSource(overriding, hasClips: true, mode: .song) == .override
+              && BeatGrid.laneSource(bypassed, hasClips: true, mode: .song) == .arrangement
+              && BeatGrid.laneSource(off, hasClips: true, mode: .song) == .arrangement
+              && BeatGrid.laneSource(bypassed, hasClips: false, mode: .song) == .pattern
+              && BeatGrid.laneSource(off, hasClips: false, mode: .song) == .off,
+              "R SEQ PRIORITY: Song Mode, a track with clips plays them unless its lit lane overrides; without clips the lamp decides")
+        check(BeatGrid.laneSource(nil, hasClips: true, mode: .song) == .arrangement && BeatGrid.laneSource(BeatLane(), hasClips: false, mode: .song) == .pattern,
+              "R SEQ PRIORITY: an undecided lane (old song) never overrides the arrangement")
+        // No double triggering: never a playing clip and the steps together, in any state.
+        for lane in [overriding, bypassed, off] {
+            for mode in PlaybackMode.allCases {
+                let played = BeatGrid.lanePlays(regions: regions, lane: lane, mode: mode) { audition }
+                let steps = played.contains(audition)
+                let clips = played.contains { $0.id != audition.id && !$0.muted }
+                if steps && clips { check(false, "R SEQ PRIORITY: \(mode) plays a lane's steps and its clips together") }
+            }
+        }
+        // Pattern Mode: the lamp alone; every clip quiet.
+        let pat = BeatGrid.lanePlays(regions: regions, lane: bypassed, mode: .pattern) { audition }
+        check(pat.count == 3 && pat[0].muted && pat[1].muted && pat[2] == audition
+              && BeatGrid.lanePlays(regions: regions, lane: off, mode: .pattern) { audition }.allSatisfy { $0.muted },
+              "R SEQ PRIORITY: Pattern Mode plays every lit lane's steps (bypassed or not) and holds every clip quiet")
+        check(BeatGrid.heldQuiet(clip.id, lane: bypassed, regions: regions, mode: .pattern) && bypassed.keys(regions: regions, mode: .pattern) == .updateOrNew,
+              "R SEQ PRIORITY: Pattern Mode draws the lane's clips dimmed and offers UPDATE / NEW")
+        check(BeatGrid.lanePlaysSteps(overriding, regions: regions, mode: .song) && !BeatGrid.lanePlaysSteps(bypassed, regions: regions, mode: .song)
+              && BeatGrid.lanePlaysSteps(bypassed, regions: regions, mode: .pattern),
+              "R SEQ PRIORITY: the toolbar's PIANO ROLL takes the lanes whose steps play")
+        check(BeatGrid.quieted(regions).allSatisfy(\.muted) && BeatGrid.quieted([Region(kind: .audio, name: "A", startBeats: 0, lengthBeats: 4)]).allSatisfy { !$0.muted },
+              "R SEQ PRIORITY: holding clips quiet touches MIDI clips only (audio fades through the region gate)")
+        // A new clip on an overriding lane's track hands it back; edits to its old clips don't.
+        let a = UUID(), b = UUID(), c = UUID(), lane2 = UUID()
+        check(BeatGrid.lanesGainingClips(before: [a: [b], lane2: []], after: [a: [b, c], lane2: []]) == [a]
+              && BeatGrid.lanesGainingClips(before: [a: [b, c]], after: [a: [b]]).isEmpty
+              && BeatGrid.lanesGainingClips(before: [a: [b]], after: [a: [b]]).isEmpty,
+              "R SEQ PRIORITY: a clip dropped on an overriding lane's track gives the track back to the arrangement")
+        // Saved with the song: the override and the mode.
+        let back = (try? JSONEncoder().encode(overriding)).flatMap { try? JSONDecoder().decode(BeatLane.self, from: $0) }
+        let mode = (try? JSONEncoder().encode([PlaybackMode.pattern])).flatMap { try? JSONDecoder().decode([PlaybackMode].self, from: $0) }
+        check(back?.overrides == true && mode == [.pattern], "R SEQ PRIORITY: the lane's override and the playback mode survive save and open")
+        check(LaneSource.arrangement.reason != nil && LaneSource.override.reason != nil && LaneSource.pattern.reason == nil,
+              "R SEQ PRIORITY: a bypassed lane says why in its name bar")
+    }
+
     /// R SEQ HANDOFF, the pure part: what a lane plays, which keys it shows, UPDATE.
     private static func handOff(_ check: (Bool, String) -> Void, note: (Double, Double, Int, Int) -> MidiNote) {
         let s = BeatSequencer(steps: 16)
         var clip = BeatGrid.clip(name: "KICK", notes: [note(0, 0.25, 48, 100)], settings: s, at: 16)
         let other = Region(kind: .midi, name: "PLAYED IN", startBeats: 40, lengthBeats: 4)
-        var lane = BeatLane(pad: .kick, sound: "K", pattern: [note(0, 0.25, 48, 100), note(8, 0.25, 48, 90)], soundOff: true, clipIDs: [clip.id])
+        var lane = BeatLane(pad: .kick, sound: "K", pattern: [note(0, 0.25, 48, 100), note(8, 0.25, 48, 90)], soundOff: false, clipIDs: [clip.id],
+                            overrides: false)
         let audition = Region(kind: .midi, name: "LOOP", startBeats: 0, lengthBeats: 64, looped: true, loopLengthBeats: 4)
         let regions = [clip, other]
-        check(BeatGrid.lanePlays(regions: regions, lane: lane) { audition } == regions,
-              "R SEQ HANDOFF: a lane that is off plays its clips and not its steps")
-        check(lane.keys(regions: regions) == .roll && !BeatGrid.heldQuiet(clip.id, lane: lane),
-              "R SEQ HANDOFF: a lane that is off shows ROLL and its clip is not held quiet")
-        lane.soundOff = false
+        check(BeatGrid.lanePlays(regions: regions, lane: lane) { audition } == regions
+              && BeatGrid.laneSource(lane, hasClips: true, mode: .song) == .arrangement,
+              "R SEQ HANDOFF: a lane whose track has clips gives it to the arrangement: its clips play, not its steps")
+        check(lane.keys(regions: regions) == .roll && !BeatGrid.heldQuiet(clip.id, lane: lane, regions: regions),
+              "R SEQ HANDOFF: a bypassed lane shows ROLL and its clip is not held quiet")
+        lane.overrides = true
         let on = BeatGrid.lanePlays(regions: regions, lane: lane) { audition }
-        check(on.count == 3 && on[0].id == clip.id && on[0].muted && !on[1].muted && on[2] == audition,
-              "R SEQ HANDOFF: a lane back on holds the clips it made quiet, keeps other clips and plays its steps")
-        check(lane.keys(regions: regions) == .updateOrNew && BeatGrid.heldQuiet(clip.id, lane: lane) && !BeatGrid.heldQuiet(other.id, lane: lane),
-              "R SEQ HANDOFF: a lane back on with a clip out shows UPDATE and NEW; only its own clip is quiet")
-        check(lane.keys(regions: [other]) == .roll && lane.newestClip(in: [other]) == nil,
-              "R SEQ HANDOFF: once its clips are deleted a lane shows ROLL again")
-        let fresh = BeatLane(pad: nil, sound: "S", pattern: [], soundOff: false, clipIDs: [])
+        check(on.count == 3 && on[0].id == clip.id && on[0].muted && on[1].muted && on[2] == audition,
+              "R SEQ PRIORITY: a lane playing over the arrangement holds EVERY clip on its track quiet and plays its steps (never both)")
+        check(lane.keys(regions: regions) == .updateOrNew && BeatGrid.heldQuiet(clip.id, lane: lane, regions: regions)
+              && BeatGrid.heldQuiet(other.id, lane: lane, regions: regions),
+              "R SEQ HANDOFF: a lane playing over its clip shows UPDATE and NEW; every clip on its track is quiet")
+        check(lane.keys(regions: [other]) == .roll && lane.newestClip(in: [other]) == nil && lane.keys(regions: []) == .roll,
+              "R SEQ HANDOFF: once its own clips are deleted a lane shows ROLL again")
+        let fresh = BeatLane(pad: nil, sound: "S", pattern: [], soundOff: false, clipIDs: [], overrides: false)
         check(BeatGrid.lanePlays(regions: [], lane: fresh) { audition } == [audition],
               "R SEQ HANDOFF: a lane that is on plays its steps, window open or closed")
+        priority(check, lane: lane, clip: clip, other: other, audition: audition)
 
         // UPDATE: same clip, same place; the steps and swing now; never into the next clip.
         var long = BeatSequencer(steps: 64)

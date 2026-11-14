@@ -380,8 +380,37 @@ struct AltTopBar: View {
                     .labelPunchMenu(session)
                     .tourSpot(.cycle)
             }
+            if plan.has(.playMode) { playModeKey }
+            if plan.has(.backToArrangement) { backToArrangementKey }
         }
         .tourSpot(.transport)
+    }
+
+    /// PAT / SONG (Model/PlaybackModes.swift): tap switches Pattern Mode and Song Mode (Shift-P);
+    /// lit amber in Pattern Mode. Hold or right-click: both modes and Back to Arrangement.
+    private var playModeKey: some View {
+        let mode = session.project.playbackMode
+        return Button { session.togglePlaybackMode() } label: {
+            AltKeyFace(lit: mode == .pattern, tint: PlaybackModeLook.amber, width: CGFloat(AltBarFit.width(.playMode)), height: Self.keyHeight, whiteInk: true) {
+                VStack(spacing: 3) {
+                    Text(mode.short).font(.system(size: 10, weight: .heavy)).kerning(0.5).lineLimit(1).fixedSize()
+                    Text("MODE").font(.system(size: 6.5, weight: .bold)).kerning(0.6).opacity(0.7).lineLimit(1).fixedSize()
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Playback mode")
+        .accessibilityValue(mode.title)
+        .dawContextMenu { PlaybackModeMenuItems(session: session) }
+    }
+
+    /// Back to Arrangement: lit while a sequencer lane plays its pattern over the arrangement or
+    /// Pattern Mode is on; every track goes back to its clips (Shift-B).
+    private var backToArrangementKey: some View {
+        let lit = session.project.arrangementBypassed
+        return AltIconKey(icon: "arrow.uturn.backward.circle", lit: lit, tint: PlaybackModeLook.amber, width: Self.keyWidth, height: Self.keyHeight,
+                          iconSize: Self.glyph, whiteInk: true, name: "Back to Arrangement") { session.backToArrangement() }
+            .opacity(lit ? 1 : 0.55)
     }
 
     private func key(_ icon: String, lit: Bool = false, name: String, action: @escaping () -> Void) -> some View {
@@ -597,6 +626,9 @@ struct AltTopBar: View {
             Button { session.toggleLoop() } label: {
                 if session.project.transport.loopEnabled { MenuCheckedLabel("Cycle") } else { Text("Cycle") }
             }
+        }
+        if hidden.contains(.playMode) || hidden.contains(.backToArrangement) {
+            Section("Playback") { PlaybackModeMenuItems(session: session) }
         }
         if hidden.contains(.lcdTempo) {
             let t = session.project.tempo

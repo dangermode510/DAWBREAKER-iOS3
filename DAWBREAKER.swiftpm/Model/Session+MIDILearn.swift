@@ -322,6 +322,8 @@ extension Session {
         case .rewindBar: nudge(bars: -1)
         case .undo: undo()
         case .redo: redo()
+        case .playbackMode: togglePlaybackMode()
+        case .backToArrangement: backToArrangement()
         }
     }
 

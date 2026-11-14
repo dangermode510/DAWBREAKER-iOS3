@@ -41,6 +41,8 @@ import UniformTypeIdentifiers
 enum BeatLook {
     static let red = Color(red: 0.90, green: 0.33, blue: 0.24)
     static let green = Color(red: 0.62, green: 0.95, blue: 0.30)
+    /// A lane playing its pattern over its clips in the arrangement (Model/PlaybackModes.swift).
+    static let amber = PlaybackModeLook.amber
 }
 
 /// The palette's colours, resolved once a redraw for the Canvases (keys, ruler, velocity bars).
@@ -476,12 +478,13 @@ struct BeatSequencerView: View {
         let selected = session.selectedChannelID == row.id
         let targeted = dropLane == row.id
         let color = row.color.color
+        let source = laneSource(row)
         return VStack(spacing: 0) {
-            nameBar(row, selected: selected, color: color)
+            nameBar(row, selected: selected, color: color, source: source)
                 .frame(width: Self.headerWidth + available + Self.sideWidth, height: Self.nameBarHeight)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 0) {
-                laneHeader(row, selected: selected, color: color)
+                laneHeader(row, selected: selected, color: color, source: source)
                     .frame(width: Self.headerWidth, height: Self.laneRowHeight)
                 laneKeys(row, steps: steps, settings: s, available: available, color: color, paint: paint)
                     .frame(width: available, height: Self.laneRowHeight - 6)
@@ -535,9 +538,17 @@ struct BeatSequencerView: View {
         session.auditionSequencerRow(row.id)
     }
 
+    /// Where the lane's track plays from right now (Model/PlaybackModes.swift): its steps, its
+    /// clips in the arrangement (the lane bypassed), its steps over them, or nothing.
+    private func laneSource(_ row: Track) -> LaneSource {
+        BeatGrid.laneSource(row.seqLane, hasClips: BeatGrid.hasClips(row.regions), mode: session.project.playbackMode)
+    }
+
     /// The lane's name bar, across the whole lane above its keys: its colour, its FULL name and
-    /// its sound, never cut short by the pad's knobs. Tap it to pick the lane and hear it (as the pad).
-    private func nameBar(_ row: Track, selected: Bool, color: Color) -> some View {
+    /// its sound, never cut short by the pad's knobs; at its right end, why the lane is bypassed
+    /// or that it plays over the arrangement (`LaneSource.reason`). Tap it to pick the lane and
+    /// hear it (as the pad).
+    private func nameBar(_ row: Track, selected: Bool, color: Color, source: LaneSource) -> some View {
         Button { pickAndHear(row) } label: {
             HStack(spacing: 7) {
                 Capsule().fill(color).frame(width: 4, height: 12)
@@ -546,6 +557,10 @@ struct BeatSequencerView: View {
                 Text(row.seqLane?.sound ?? "TAP TO HEAR").font(.system(size: 9, weight: .medium)).foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                if let reason = source.reason {
+                    Text(reason).font(.system(size: 8.5, weight: .heavy)).kerning(0.4).lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(source == .override ? BeatLook.amber : palette.textSecondary)
+                }
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -557,11 +572,12 @@ struct BeatSequencerView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(row.name), \(row.seqLane?.sound ?? "no sound"), select and hear")
+        .accessibilityValue(source.reason ?? "")
     }
 
     /// The lane's pad (a drum-machine pad in its colour; tap to pick and hear it), ROLL,
     /// VOL / PAN and the lamp, on one raised plate. The name lives in the bar above (nameBar).
-    private func laneHeader(_ row: Track, selected: Bool, color: Color) -> some View {
+    private func laneHeader(_ row: Track, selected: Bool, color: Color, source: LaneSource) -> some View {
         HStack(spacing: 6) {
             Button { pickAndHear(row) } label: {
                 Image(systemName: "speaker.wave.2.fill").font(.system(size: 12, weight: .semibold))
@@ -576,7 +592,7 @@ struct BeatSequencerView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(row.name), select and hear")
             rollKeys(row)
-            BeatLaneStrip(live: session.live(row.id), rowID: row.id, on: row.seqLane?.isOn ?? true)
+            BeatLaneStrip(live: session.live(row.id), rowID: row.id, source: source)
         }
         .padding(.horizontal, 8)
         .frame(maxHeight: .infinity)
@@ -590,7 +606,7 @@ struct BeatSequencerView: View {
     /// steps over as a clip), or UPDATE + NEW once the lane is back on with a clip out.
     private func rollKeys(_ row: Track) -> some View {
         HStack(spacing: 4) {
-            switch row.seqLane?.keys(regions: row.regions) ?? .roll {
+            switch row.seqLane?.keys(regions: row.regions, mode: session.project.playbackMode) ?? .roll {
             case .roll:
                 rollKey("pianokeys", "ROLL", name: "Make \(row.name)'s clip and open it in the piano roll") {
                     session.placeSequencerClips(mainID: mainID, rowID: row.id)
@@ -659,7 +675,15 @@ struct BeatSequencerView: View {
         }
         Group {
             Divider()
-            if row.seqLane?.keys(regions: row.regions) == .updateOrNew {
+            switch laneSource(row) {
+            case .arrangement:
+                Button { session.toggleSequencerLane(row.id) } label: { Label("Play Pattern Over Arrangement", systemImage: "play.circle") }
+            case .override:
+                Button { session.toggleSequencerLane(row.id) } label: { Label("Back to Arrangement (This Lane)", systemImage: "arrow.uturn.backward.circle") }
+            case .pattern, .off:
+                EmptyView()
+            }
+            if row.seqLane?.keys(regions: row.regions, mode: session.project.playbackMode) == .updateOrNew {
                 Button { session.updateSequencerClip(mainID: mainID, rowID: row.id) } label: { Label("Update Clip", systemImage: "arrow.triangle.2.circlepath") }
                 Button { session.placeSequencerClips(mainID: mainID, rowID: row.id) } label: { Label("New Clip", systemImage: "plus") }
             } else {
@@ -757,14 +781,37 @@ struct BeatSequencerView: View {
 struct BeatLaneStrip: View {
     @ObservedObject var live: ChannelLive
     let rowID: UUID
-    /// The lamp: the lane's own on / off in the sequencer (never the track's mute).
-    let on: Bool
+    /// The lamp: the lane's own on / off in the sequencer (never the track's mute), and where its
+    /// track plays from (Model/PlaybackModes.swift): green = its steps; amber = its steps over its
+    /// clips in the arrangement; grey = bypassed, the arrangement plays (tap: play the
+    /// pattern over it); dark = off.
+    let source: LaneSource
     @EnvironmentObject var session: Session
     @PaletteWatch() private var palette: ColorPalette
 
     /// The VOL knob's position for a level: 0.71 = 0 dB, the top = +6 dB, the bottom = silent.
     static func knob(fromDecibels db: Double) -> Double { db <= -119 ? 0 : min(1, sqrt(pow(10, db / 20) / 2)) }
     static func decibels(fromKnob v: Double) -> Double { v <= 0.001 ? -120 : max(-120, 20 * log10(2 * v * v)) }
+
+    private var lampStyle: NeuStyle { source == .off ? .raised : .inset }
+
+    private var lampFill: Color {
+        switch source {
+        case .pattern: return BeatLook.green
+        case .override: return BeatLook.amber
+        case .arrangement: return palette.textSecondary.opacity(0.55)
+        case .off: return palette.control
+        }
+    }
+
+    private var lampValue: String {
+        switch source {
+        case .pattern: return "On"
+        case .override: return "Pattern plays over the arrangement"
+        case .arrangement: return "Bypassed, the arrangement plays this track. Tap to play the pattern"
+        case .off: return "Off"
+        }
+    }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -780,14 +827,14 @@ struct BeatLaneStrip: View {
                       defaultValue: 0.5, name: "\(live.name) pan",
                       format: { v in PanReadout.signed(v * 2 - 1) })
             Button { session.toggleSequencerLane(rowID) } label: {
-                NeuCircle(style: on ? .inset : .raised, fill: on ? BeatLook.green : palette.control, depth: 1.5)
+                NeuCircle(style: lampStyle, fill: lampFill, depth: 1.5)
                     .frame(width: 13, height: 13)
                     .frame(width: 24, height: 40)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(live.name) on")
-            .accessibilityValue(on ? "On" : "Off")
+            .accessibilityValue(lampValue)
         }
     }
 }

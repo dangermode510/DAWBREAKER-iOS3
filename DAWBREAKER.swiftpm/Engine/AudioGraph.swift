@@ -258,6 +258,7 @@ final class ChannelNode {
         var mute = false
         var solo = false
         var testSignal: TestSignal? = nil
+        var regionGateOpen = true
     }
     var applied = Applied()
 
@@ -312,6 +313,9 @@ final class ChannelNode {
     var testTonePhase: Double = 0
     var testToneIncrement: Double = 0
     var testToneLevel = SmoothedValue(0)
+    /// Pattern Mode closes it on every track but the sequencer lanes: the track's audio clips (and a
+    /// frozen render) fade out, and back in for Song Mode (`AudioEngine.Message.regionGate`).
+    var regionGate = SmoothedValue(1)
 
     var telemetry = ChannelTelemetry()
     /// Peak of the instrument's output since the last publish (audio thread).
@@ -460,6 +464,7 @@ final class ChannelNode {
         bank.configure(sampleRate: sampleRate)
         audible.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
         testToneLevel.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        regionGate.configure(smoothingSeconds: 0.004, sampleRate: sampleRate)
     }
 
     // MARK: Audio thread
@@ -561,22 +566,35 @@ final class ChannelNode {
         // A monitoring audio track (I on, or AUTO and armed: Model/InputMonitoring.swift) adds the
         // device input on top, through its whole channel strip. `monitorInput` false = feedback
         // protection is holding every track's monitoring.
+        // The region gate (Pattern Mode, Model/PlaybackModes.swift) fades the clips in or out over
+        // a few milliseconds, never the input; shut and settled, the clips are not read at all.
         let hearsInput = entry.inputMonitor && monitorInput
-        if hearsInput || (playing && entry.regions.contains(where: { $0.buffer != nil })) {
+        let gateShut = regionGate.isSettled && regionGate.current == 0
+        let regionsPlay = playing && !gateShut && entry.regions.contains(where: { $0.buffer != nil })
+        if !regionsPlay && !regionGate.isSettled { regionGate.snap() }     // nothing to fade: no blip on the next Play
+        if hearsInput || regionsPlay {
             left.clear(frames)
             right.clear(frames)
+            if regionsPlay {
+                let blockStart = positionFrames
+                let blockEnd = positionFrames + Int64(frames)
+                for region in entry.regions {
+                    guard let buffer = region.buffer, region.endFrames > blockStart, region.startFrames < blockEnd else { continue }
+                    ChannelNode.mixRegion(region, buffer: buffer, from: max(region.startFrames, blockStart), to: min(region.endFrames, blockEnd),
+                                          blockStart: blockStart, left: l, right: r)
+                }
+                if !regionGate.isSettled {
+                    for i in 0..<frames {
+                        let g = regionGate.step()
+                        l[i] *= g
+                        r[i] *= g
+                    }
+                }
+            }
             if hearsInput {
                 let (inL, inR) = InputChannels.sides(entry.inputSide, left: inputL, right: inputR)
-                l.update(from: inL, count: frames)
-                r.update(from: inR, count: frames)
-            }
-            guard playing else { return }
-            let blockStart = positionFrames
-            let blockEnd = positionFrames + Int64(frames)
-            for region in entry.regions {
-                guard let buffer = region.buffer, region.endFrames > blockStart, region.startFrames < blockEnd else { continue }
-                ChannelNode.mixRegion(region, buffer: buffer, from: max(region.startFrames, blockStart), to: min(region.endFrames, blockEnd),
-                                      blockStart: blockStart, left: l, right: r)
+                VectorOps.add(inL, into: l, count: frames)
+                VectorOps.add(inR, into: r, count: frames)
             }
             return
         }

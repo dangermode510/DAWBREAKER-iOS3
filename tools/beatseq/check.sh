@@ -65,7 +65,7 @@ echo "Delete spares a step sequencer in hand"
 # R SEQ NAMES: every lane's full name shows in its own bar across the lane, above the keys; the
 # pad's plate (ROLL, VOL / PAN, lamp) never carries the name, so knobs can't cut it short.
 view="$app/Editors/BeatSequencerView.swift"
-grep -q 'nameBar(row, selected: selected, color: color)' "$view" ||
+grep -q 'nameBar(row, selected: selected, color: color, source: source)' "$view" ||
   { echo "FAIL R SEQ NAMES: each lane must show its name bar above its keys"; exit 1; }
 grep -q 'static let laneHeight: CGFloat = nameBarHeight + laneRowHeight' "$view" ||
   { echo "FAIL R SEQ NAMES: one lane height for every lane (name bar + row)"; exit 1; }

@@ -1,0 +1,107 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Pattern Mode and Song Mode, one source per track (2026-11-14)
+//
+// The transport has two playback states (`Project.playbackMode`, saved with the song, an undo step):
+//
+//   SONG      the arrangement plays. A step sequencer lane's track plays from ONE source, never
+//             both, so nothing is ever triggered twice (`BeatGrid.laneSource`):
+//               · no clips in the arrangement: its steps (lamp on) or nothing (lamp off);
+//               · clips in the arrangement: the arrangement has the track. The lane is bypassed:
+//                 its lamp is drawn dimmed and its name bar says why. Tapping that lamp plays the
+//                 lane's pattern over the arrangement (`BeatLane.overrides`; every clip on the
+//                 track held quiet, drawn dimmed) until Back to Arrangement. So one track can jam
+//                 a loop while the others play the arrangement.
+//             A clip put on an overriding lane's track (PIANO ROLL / UPDATE, a drag, a paste, the
+//             pencil) hands that track back to the arrangement (`yieldLanesGainingClips`, run by
+//             every edit). A take recorded while the lane overrides does not: the jam keeps
+//             playing, the take waits quiet in the arrangement.
+//   PATTERN   only the step sequencers sound: every lane with its lamp on plays its steps, every
+//             clip in the arrangement is held quiet (MIDI clips drawn dimmed; audio clips and
+//             frozen renders closed by the track's region gate, faded so the switch never
+//             clicks). Live inputs, the metronome and the lanes' own plug-ins still run.
+//
+// Back to Arrangement (control bar, lit while any lane overrides or Pattern Mode is on; Shift-B)
+// hands every track back to the arrangement and goes to Song Mode. Pattern / Song: the control
+// bar's PAT / SONG key, or Shift-P.
+//
+// Copy, not reference: a clip made from the steps is an independent copy. Editing the steps never
+// changes a clip already in the arrangement (only UPDATE rewrites the newest one, when pressed).
+//
+// Switching is click-free: a MIDI clip that stops playing releases its notes through the player
+// (`MidiTrackPlayer.releaseDropped`; one-shot sounds ring out), and audio fades through the
+// channel's region gate (`ChannelNode.regionGate`, a few milliseconds). Nothing allocates on the
+// audio thread: the switch is a new snapshot plus a gate message, like any edit.
+
+extension Project {
+    /// Any lane playing its pattern over clips in the arrangement (Song Mode).
+    var anyLaneOverriding: Bool {
+        tracks.contains { t in
+            guard let lane = t.seqLane, isSequencerRow(t.id) else { return false }
+            return BeatGrid.laneSource(lane, hasClips: BeatGrid.hasClips(t.regions), mode: .song) == .override
+        }
+    }
+
+    /// Back to Arrangement is lit: a lane overrides the arrangement, or Pattern Mode is on.
+    var arrangementBypassed: Bool { playbackMode == .pattern || anyLaneOverriding }
+
+    /// Whether a track's audio clips (and a frozen track's render) sound: closed for every track
+    /// but the sequencer lanes in Pattern Mode. The engine fades it (`ChannelNode.regionGate`).
+    func regionGateOpen(_ t: Track) -> Bool {
+        playbackMode == .song || isSequencerRow(t.id)
+    }
+
+    /// Every overriding lane's track → its MIDI clip ids (what `yieldLanesGainingClips` compares).
+    var overridingLaneClips: [UUID: Set<UUID>] {
+        var out: [UUID: Set<UUID>] = [:]
+        for t in tracks where t.seqLane?.overrides == true && isSequencerRow(t.id) {
+            out[t.id] = Set(t.regions.filter { $0.kind == .midi }.map(\.id))
+        }
+        return out
+    }
+
+    /// A lane that overrode the arrangement and got a new clip on its track in this edit (a drag,
+    /// paste, PIANO ROLL): the arrangement takes the track back. `before`: the
+    /// overriding lanes' clips before the edit (`overridingLaneClips`).
+    mutating func yieldLanesGainingClips(before: [UUID: Set<UUID>]) {
+        guard !before.isEmpty else { return }
+        var after: [UUID: Set<UUID>] = [:]
+        for id in before.keys {
+            guard let t = track(id), t.seqLane?.overrides == true else { continue }
+            after[id] = Set(t.regions.filter { $0.kind == .midi }.map(\.id))
+        }
+        for id in BeatGrid.lanesGainingClips(before: before, after: after) {
+            update(id) { $0.seqLane?.overrides = false }
+        }
+    }
+
+    /// Back to Arrangement: every lane gives its track back to the arrangement, Song Mode.
+    mutating func backToArrangement() {
+        playbackMode = .song
+        for i in tracks.indices where tracks[i].seqLane?.overrides == true && isSequencerRow(tracks[i].id) {
+            tracks[i].seqLane?.overrides = false
+        }
+    }
+}
+
+extension Session {
+    /// Pattern Mode or Song Mode (control bar PAT / SONG, Shift-P). One undo step.
+    func setPlaybackMode(_ mode: PlaybackMode) {
+        guard mode != project.playbackMode else { return }
+        learnTouched(.command(.playbackMode))
+        edit(mode == .pattern ? "Pattern Mode" : "Song Mode") { $0.playbackMode = mode }
+        flash(mode == .pattern ? "PATTERN MODE · ONLY THE STEP SEQUENCERS PLAY" : "SONG MODE · THE ARRANGEMENT PLAYS")
+    }
+
+    func togglePlaybackMode() { setPlaybackMode(project.playbackMode == .song ? .pattern : .song) }
+
+    /// Back to Arrangement (control bar, Shift-B): every lane playing its pattern over the
+    /// arrangement hands its track back, and Pattern Mode goes back to Song Mode. One undo step.
+    func backToArrangement() {
+        learnTouched(.command(.backToArrangement))
+        guard project.arrangementBypassed else { flash("THE ARRANGEMENT ALREADY PLAYS EVERY TRACK"); return }
+        edit("Back to Arrangement") { $0.backToArrangement() }
+        flash("BACK TO ARRANGEMENT · EVERY TRACK PLAYS ITS CLIPS")
+    }
+}

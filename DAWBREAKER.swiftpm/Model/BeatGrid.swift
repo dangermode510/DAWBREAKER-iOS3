@@ -11,7 +11,10 @@ import Foundation
 // reads them (`cells`) and every grid edit writes them (`withStep`, `withRepeats`, fills, humanize …).
 // The sequencer makes no MIDI clips on its own. A lane that is on plays its pattern on a loop
 // (`auditionRegion`: through the cycle when Cycle is on, else from bar 1 to the song's end),
-// window open, hidden or closed (`lanePlays`). PIANO ROLL turns the pattern into clips (`clip`),
+// window open, hidden or closed (`lanePlays`). A lane's track plays from ONE source (`laneSource`):
+// Pattern Mode plays the lanes' steps only; Song Mode plays a track's clips unless its lane
+// overrides them (`BeatLane.overrides`, back with Back to Arrangement).
+// PIANO ROLL turns the pattern into clips (`clip`),
 // one per lane with steps, each on its own lane at the cycle's first bar, or after that lane's
 // own clips already there (`lanePlaceBeat`); other lanes' clips never move it.
 //
@@ -184,22 +187,32 @@ struct BeatSequencer: Codable, Equatable {
 /// it), its sound's name and its steps as notes (pattern beats from step 1). nil pad = a sound of
 /// your own; nil pattern = a lane from before 2026-11-11 (its steps are in a region).
 ///
-/// The steps and the clips PIANO ROLL makes of them are separate things (2026-11-13):
+/// The steps and the clips PIANO ROLL makes of them are separate things (2026-11-13), and a
+/// lane's track plays from ONE source at a time (2026-11-14, `BeatGrid.laneSource`):
 ///   soundOff   the lane's green lamp, the sequencer's own on / off. It never mutes or turns off
-///              the track in the arrangement. PIANO ROLL turns it off: the clip has the pattern now.
-///              nil = a lane from before 2026-11-13 (`Project.migrateLanePatterns` decides).
-///   clipIDs    the clips PIANO ROLL / NEW made from this lane, oldest first. The sequencer never
-///              edits them, except UPDATE (which rewrites the newest from the steps). While the
-///              lane is on they are held quiet (`BeatGrid.lanePlays`), window open or not.
+///              the track in the arrangement. nil = a lane from before 2026-11-13
+///              (`Project.migrateLanePatterns` decides).
+///   overrides  Song Mode, a lane whose track has clips in the arrangement: false / nil = the
+///              arrangement has the track (its clips play, the lane is bypassed and drawn dimmed);
+///              true = the lane's pattern plays over it (every clip on the track held quiet) until
+///              Back to Arrangement. PIANO ROLL / UPDATE and any new clip on the track hand it back
+///              to the arrangement. nil on a lane from before 2026-11-14 (migrated on open).
+///   clipIDs    the clips PIANO ROLL / NEW made from this lane, oldest first: independent copies
+///              of the steps (editing the steps never changes them), except UPDATE (which
+///              rewrites the newest from the steps).
 struct BeatLane: Codable, Equatable {
     var pad: DrumPad? = nil
     var sound: String? = nil
     var pattern: [MidiNote]? = nil
     var soundOff: Bool? = nil
     var clipIDs: [UUID]? = nil
+    var overrides: Bool? = nil
 
     /// The lamp: the lane's sound plays in the sequencer.
     var isOn: Bool { !(soundOff ?? false) }
+
+    /// Song Mode: the lane plays its steps (lamp on, and its track has no clips or it overrides them).
+    func playsSteps(hasClips: Bool) -> Bool { isOn && (!hasClips || overrides == true) }
 
     /// The newest clip this lane made that is still on its track.
     func newestClip(in regions: [Region]) -> Region? {
@@ -209,12 +222,51 @@ struct BeatLane: Codable, Equatable {
         return nil
     }
 
-    /// The lane's keys: ROLL alone, or UPDATE + NEW once the lane is back on with a clip out.
-    func keys(regions: [Region]) -> BeatLaneRollKeys { isOn && newestClip(in: regions) != nil ? .updateOrNew : .roll }
+    /// The lane's keys: ROLL alone, or UPDATE + NEW while its steps play with a clip out
+    /// (overriding the arrangement, or Pattern Mode with the lamp on).
+    func keys(regions: [Region], mode: PlaybackMode = .song) -> BeatLaneRollKeys {
+        guard newestClip(in: regions) != nil else { return .roll }
+        let source = BeatGrid.laneSource(self, hasClips: true, mode: mode)
+        return source == .pattern || source == .override ? .updateOrNew : .roll
+    }
 }
 
 /// What a lane's PIANO ROLL place shows.
 enum BeatLaneRollKeys: Equatable { case roll, updateOrNew }
+
+/// The transport's two playback states (saved with the song, `Project.playbackMode`).
+///   song     the arrangement plays; each sequencer lane's track plays from one source: its clips
+///            (the arrangement has it) or its steps (no clips yet, or it overrides them).
+///   pattern  only the step sequencers sound: every lane with its lamp on plays its steps, every
+///            clip in the arrangement is held quiet (live inputs still sound).
+enum PlaybackMode: String, Codable, CaseIterable {
+    case song, pattern
+
+    var title: String { self == .song ? "Song" : "Pattern" }
+    /// The control bar key's short label.
+    var short: String { self == .song ? "SONG" : "PAT" }
+}
+
+/// Where a sequencer lane's track plays from right now (one source, never both).
+enum LaneSource: Equatable {
+    /// The lane's steps (no clips in the arrangement, or Pattern Mode).
+    case pattern
+    /// The lane's steps over its clips in the arrangement (held quiet until Back to Arrangement).
+    case override
+    /// The arrangement has the track: its clips play and the lane is bypassed (drawn dimmed).
+    case arrangement
+    /// The lamp is off: no steps (Song Mode with no clips, or Pattern Mode).
+    case off
+
+    /// The short reason the lane shows in its name bar (nil = nothing to explain).
+    var reason: String? {
+        switch self {
+        case .arrangement: return "ARRANGEMENT PLAYS · TAP LAMP TO PLAY PATTERN"
+        case .override: return "PATTERN OVER ARRANGEMENT"
+        case .pattern, .off: return nil
+        }
+    }
+}
 
 /// What the grid shows for one step, read from the lane's notes.
 struct BeatStep: Equatable {
@@ -617,26 +669,59 @@ enum BeatGrid {
         return r
     }
 
+    /// Where a lane's track plays from (`LaneSource`): Pattern Mode, the lamp alone; Song Mode, a
+    /// track with clips plays them unless the lane overrides (lamp on), else the lamp decides.
+    static func laneSource(_ lane: BeatLane?, hasClips: Bool, mode: PlaybackMode) -> LaneSource {
+        let on = lane?.isOn ?? true
+        if mode == .pattern { return on ? .pattern : .off }
+        if hasClips { return on && lane?.overrides == true ? .override : .arrangement }
+        return on ? .pattern : .off
+    }
+
+    /// Whether a lane's steps play right now (its own pattern, or over the arrangement).
+    static func lanePlaysSteps(_ lane: BeatLane?, regions: [Region], mode: PlaybackMode) -> Bool {
+        let source = laneSource(lane, hasClips: hasClips(regions), mode: mode)
+        return source == .pattern || source == .override
+    }
+
+    /// Whether a lane's track has clips in the arrangement (any MIDI clip, muted or not).
+    static func hasClips(_ regions: [Region]) -> Bool { regions.contains { $0.kind == .midi } }
+
     /// What a lane's track plays, whether its window is open, hidden or closed (the window is only
-    /// a view). A lane that is ON plays its steps (`audition`) with the clips it made held quiet
-    /// (copies marked muted; the saved clips never change), so a hit never sounds twice. A lane
-    /// that is OFF plays its clips and no steps. Other clips on the track always play.
-    static func lanePlays(regions: [Region], lane: BeatLane?, audition: () -> Region) -> [Region] {
-        guard let lane, lane.isOn else { return regions }
-        let quiet = Set(lane.clipIDs ?? [])
-        let clips = regions.map { r -> Region in
-            guard quiet.contains(r.id) else { return r }
+    /// a view): ONE source (`laneSource`). Its steps (`audition`) with every clip on the track
+    /// held quiet (copies marked muted; the saved clips never change), so nothing ever sounds
+    /// twice; or its clips and no steps.
+    static func lanePlays(regions: [Region], lane: BeatLane?, mode: PlaybackMode = .song, audition: () -> Region) -> [Region] {
+        switch laneSource(lane, hasClips: hasClips(regions), mode: mode) {
+        case .arrangement: return regions
+        case .pattern, .override: return quieted(regions) + [audition()]
+        case .off: return mode == .pattern ? quieted(regions) : regions
+        }
+    }
+
+    /// Every MIDI clip held quiet (Pattern Mode, or a lane playing its steps over them).
+    static func quieted(_ regions: [Region]) -> [Region] {
+        regions.map { r -> Region in
+            guard r.kind == .midi, !r.muted else { return r }
             var m = r
             m.muted = true
             return m
         }
-        return clips + [audition()]
     }
 
-    /// Whether a clip is held quiet right now (the arrangement draws it dimmed).
-    static func heldQuiet(_ regionID: UUID, lane: BeatLane?) -> Bool {
-        guard let lane, lane.isOn else { return false }
-        return lane.clipIDs?.contains(regionID) ?? false
+    /// Whether a lane's clip is held quiet right now (the arrangement draws it dimmed).
+    static func heldQuiet(_ regionID: UUID, lane: BeatLane?, regions: [Region], mode: PlaybackMode = .song) -> Bool {
+        guard regions.contains(where: { $0.id == regionID && $0.kind == .midi }) else { return false }
+        return laneSource(lane, hasClips: true, mode: mode) != .arrangement
+    }
+
+    /// Lanes that override the arrangement and now got a new clip on their track (dragged, pasted,
+    /// recorded, drawn): the arrangement takes the track back. `before` / `after`: each lane's
+    /// track id → its MIDI clip ids. Returns the lanes to hand back.
+    static func lanesGainingClips(before: [UUID: Set<UUID>], after: [UUID: Set<UUID>]) -> Set<UUID> {
+        var out: Set<UUID> = []
+        for (id, clips) in after where !clips.isEmpty && !clips.isSubset(of: before[id] ?? []) { out.insert(id) }
+        return out
     }
 
     /// UPDATE: the clip takes the steps again (notes, swing; its start stays). A looped clip keeps

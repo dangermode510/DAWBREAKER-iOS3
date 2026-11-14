@@ -51,8 +51,8 @@ enum SequencerMigrationSelfTest {
         check(kick.map { !Project.lanePattern($0, settings: main.sequencer!).isEmpty } == true,
               "R OLD DRUMS: the pattern's kick part must be the kick lane's steps")
         check(kick?.regions.count == 1 && kick?.regions.first?.notes.map(\.pitch) == [kick.map(Session.laneRoot) ?? -1]
-              && kick?.regions.first?.startBeats == 8 && kick?.seqLane?.isOn == false && kick?.seqLane?.clipIDs == kick?.regions.map(\.id),
-              "R OLD DRUMS: a ONE-SHOT kick note must land on the kick lane at its root, at the clip's place, the lane handed over (off)")
+              && kick?.regions.first?.startBeats == 8 && kick?.seqLane?.overrides == false && kick?.seqLane?.clipIDs == kick?.regions.map(\.id),
+              "R OLD DRUMS: a ONE-SHOT kick note must land on the kick lane at its root, at the clip's place, the lane handed over (the arrangement has it)")
         check(snare?.regions.first?.notes.count == 1 && snare?.regions.first?.notes.first?.startBeats == 0.5,
               "R OLD DRUMS: the snare note keeps its time")
         check(bass?.regions.first?.notes.first?.pitch == (bass.map(Session.laneRoot) ?? -100) + 7,
@@ -66,7 +66,7 @@ enum SequencerMigrationSelfTest {
             let k = back.sequencerRows(m.id).first { $0.seqLane?.pad == .kick }
             let clip = k?.regions.first
             check(clip?.startBeats == 8 && clip?.lengthBeats == 16 && clip?.looped == true
-                  && clip?.loopLengthBeats == m.sequencer?.patternLengthBeats && clip?.notes.isEmpty == false && k?.seqLane?.isOn == false,
+                  && clip?.loopLengthBeats == m.sequencer?.patternLengthBeats && clip?.notes.isEmpty == false && k?.seqLane?.overrides == false,
                   "R OLD DRUMS: a LOOP clip must become the pattern looped over the clip on each lane")
         } else { check(false, "R OLD DRUMS: an old LOOP song must open") }
 

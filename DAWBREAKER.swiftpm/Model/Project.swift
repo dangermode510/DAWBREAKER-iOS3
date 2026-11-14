@@ -58,6 +58,9 @@ struct Project: Codable, Equatable {
     /// Where the song was left: zoom, scroll, playhead, focus, lanes shown, panes
     /// (Model/ProjectRecall.swift). nil = never captured (songs saved before 2026-11-11).
     var view: ProjectViewState? = nil
+    /// Pattern Mode or Song Mode (Model/PlaybackModes.swift): what the transport plays. An undo
+    /// step, saved with the song; songs from before 2026-11-14 open in Song Mode.
+    var playbackMode: PlaybackMode = .song
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
@@ -653,6 +656,7 @@ extension Project {
         quickControls = (try? c.decodeIfPresent(QuickControlPicks.self, forKey: .quickControls)) ?? QuickControlPicks()
         songTranspose = ((try? c.decodeIfPresent(Int.self, forKey: .songTranspose)) ?? nil).map { max(-48, min(48, $0)) } ?? 0
         view = (try? c.decodeIfPresent(ProjectViewState.self, forKey: .view)) ?? nil
+        playbackMode = ((try? c.decodeIfPresent(PlaybackMode.self, forKey: .playbackMode)) ?? nil) ?? .song
         stampLaneHeights()
     }
 

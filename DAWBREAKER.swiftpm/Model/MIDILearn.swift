@@ -43,6 +43,7 @@ struct MIDIControlKey: Codable, Hashable {
 /// The transport and edit commands a button or pad can run.
 enum LearnCommand: String, Codable, CaseIterable {
     case playStop, record, capture, goToStart, cycle, punch, metronome, countIn, forwardBar, rewindBar, undo, redo
+    case playbackMode, backToArrangement
 
     var label: String {
         switch self {
@@ -58,6 +59,8 @@ enum LearnCommand: String, Codable, CaseIterable {
         case .rewindBar: return "REWIND 1 BAR"
         case .undo: return "UNDO"
         case .redo: return "REDO"
+        case .playbackMode: return "PATTERN / SONG MODE"
+        case .backToArrangement: return "BACK TO ARRANGEMENT"
         }
     }
 }

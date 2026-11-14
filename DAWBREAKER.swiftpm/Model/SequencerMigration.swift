@@ -189,12 +189,13 @@ extension Project {
         }
     }
 
-    /// A clip goes onto a lane the way PIANO ROLL hands one over: the lane turns OFF and plays its clips.
+    /// A clip goes onto a lane the way PIANO ROLL hands one over: the arrangement has the lane's
+    /// track (its clips play in Song Mode; the lamp stays on for Pattern Mode).
     private static func handOver(_ clip: Region, to lane: inout Track) {
         lane.regions.append(clip)
         var l = lane.seqLane ?? BeatLane()
         l.clipIDs = (l.clipIDs ?? []) + [clip.id]
-        l.soundOff = true
+        l.overrides = false
         lane.seqLane = l
     }
 }

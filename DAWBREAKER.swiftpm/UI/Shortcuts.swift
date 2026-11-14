@@ -50,6 +50,8 @@ enum ShortcutTable {
         Shortcut(.transport, "Go to Beginning", .return, label: "Return"),
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
         Shortcut(.transport, "Label Punch", "c", .shift, label: "Shift-C"),
+        Shortcut(.transport, "Pattern / Song Mode", "p", .shift, label: "Shift-P"),
+        Shortcut(.transport, "Back to Arrangement", "b", .shift, label: "Shift-B"),
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
         Shortcut(.transport, "Count In On / Off", "k", .shift, label: "Shift-K"),
         Shortcut(.transport, "Musical Typing On / Off", "t", .command, label: "⌘T"),
@@ -173,6 +175,8 @@ struct ShortcutLayer: View {
         case "Go to Beginning": session.returnToStart()
         case "Cycle Mode": session.toggleLoop()
         case "Label Punch": session.togglePunch()
+        case "Pattern / Song Mode": session.togglePlaybackMode()
+        case "Back to Arrangement": session.backToArrangement()
         case "Metronome On / Off": session.toggleMetronome()
         case "Count In On / Off": session.toggleCountIn()
         case "Musical Typing On / Off": session.editorTypingOn.toggle()

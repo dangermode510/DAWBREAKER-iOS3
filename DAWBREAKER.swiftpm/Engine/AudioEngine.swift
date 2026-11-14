@@ -1224,6 +1224,8 @@ final class AudioEngine {
             let sends = (0..<auxCount).map { track.sendLevels.count > $0 ? track.sendLevels[$0] : 0 }
             let modes = (0..<auxCount).map { track.sendMode($0) }
             let bank = n.sendBank(forAuxes: auxCount, sampleRate: sampleRate)
+            // Pattern Mode: audio clips and frozen renders fade out (Model/PlaybackModes.swift).
+            let gateOpen = project.regionGateOpen(track)
             if isNew {
                 n.trim.set(Gain.linear(fromDecibels: track.inputTrimDecibels))
                 n.fader.set(Gain.linear(fromDecibels: track.faderDecibels))
@@ -1233,6 +1235,8 @@ final class AudioEngine {
                 for i in 0..<auxCount { bank.levels[i].set(sends[i]); bank.modes[i] = modes[i] }
                 n.mute = muteSolo.mute
                 n.solo = muteSolo.solo
+                n.regionGate.set(gateOpen ? 1 : 0)
+                n.regionGate.snap()
                 if let tone = track.testSignal {
                     n.testToneEnabled = true
                     n.testToneIncrement = 2 * Double.pi * tone.frequencyHz / sampleRate
@@ -1250,6 +1254,7 @@ final class AudioEngine {
                 for i in 0..<auxCount where (i < a.sendModes.count ? a.sendModes[i] : .postPan) != modes[i] { post(.channelSendMode(bank, index: i, mode: modes[i])) }
                 if a.mute != muteSolo.mute { post(.channelMute(n, muteSolo.mute)) }
                 if a.solo != muteSolo.solo { post(.channelSolo(n, muteSolo.solo)) }
+                if a.regionGateOpen != gateOpen { post(.regionGate(n, open: gateOpen)) }
                 if a.testSignal != track.testSignal {
                     let tone = track.testSignal ?? TestSignal()
                     post(.testTone(n, enabled: track.testSignal != nil, frequencyHz: tone.frequencyHz, levelDecibels: tone.levelDecibels))
@@ -1277,7 +1282,7 @@ final class AudioEngine {
             n.appliedConsole = track.console
             n.applied = ChannelNode.Applied(trimDecibels: track.inputTrimDecibels, faderDecibels: track.faderDecibels,
                                             pan: track.pan, stereoPan: track.panMode == .stereoPan, stereoWidth: track.stereoWidth, sends: sends, sendModes: modes, mute: muteSolo.mute, solo: muteSolo.solo,
-                                            testSignal: track.testSignal)
+                                            testSignal: track.testSignal, regionGateOpen: gateOpen)
             n.chainBypassed = track.rack.chainBypassed
             // Articulation switch (Settings › App › MIDI): the key the instrument should be on.
             let articulationKey = track.articulation?.currentKey ?? -1
@@ -1798,6 +1803,8 @@ final class AudioEngine {
         case bypass(slot: SlotNode, bypassed: Bool)
         case channelTrim(ChannelNode, decibels: Double)
         case channelFader(ChannelNode, decibels: Double)
+        /// Pattern Mode / Song Mode: the track's audio clips fade out or back in.
+        case regionGate(ChannelNode, open: Bool)
         case channelPan(ChannelNode, value: Double)
         /// Pan Options: Stereo Pan (true) or Balance, and Stereo Pan's spread.
         case channelPanMode(ChannelNode, stereo: Bool, width: Double)
@@ -1898,6 +1905,8 @@ final class AudioEngine {
             c.trim.set(Gain.linear(fromDecibels: dB))
         case let .channelFader(c, dB):
             c.fader.set(Gain.linear(fromDecibels: dB))
+        case let .regionGate(c, open):
+            c.regionGate.set(open ? 1 : 0)
         case let .channelPan(c, v):
             c.pan.set(v)
         case let .channelPanMode(c, stereo, width):

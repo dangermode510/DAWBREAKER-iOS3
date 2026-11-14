@@ -550,6 +550,9 @@ final class Session: ObservableObject {
         var copy = project
         try change(&copy)
         guard copy != base else { return }
+        // A lane playing its pattern over the arrangement that got a new clip on its track
+        // hands the track back to the arrangement (Model/PlaybackModes.swift).
+        copy.yieldLanesGainingClips(before: base.overridingLaneClips)
         // A frozen track's render holds its regions and plug-ins: an edit that changes them is
         // refused (Model/TrackFreeze.swift), and a live drag goes back where it started.
         if let block = base.freezeBlock(to: copy) {

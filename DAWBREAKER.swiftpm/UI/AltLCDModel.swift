@@ -16,7 +16,7 @@ import Foundation
 enum AltBarItem: Int, CaseIterable, Comparable {
     case projectName
     case undo, redo
-    case back, start, stop, play, record, capture, forward, cycle
+    case back, start, stop, play, record, capture, forward, cycle, playMode, backToArrangement
     case lcdPosition, lcdTime, lcdTempo, lcdSigKey
     case hudSlot, telemetry
     case lowLatency, countIn, metronome, typing, dsp
@@ -30,7 +30,7 @@ enum AltBarItem: Int, CaseIterable, Comparable {
         switch self {
         case .projectName: return .project
         case .undo, .redo: return .history
-        case .back, .start, .stop, .play, .record, .capture, .forward, .cycle: return .transport
+        case .back, .start, .stop, .play, .record, .capture, .forward, .cycle, .playMode, .backToArrangement: return .transport
         case .lcdPosition, .lcdTime, .lcdTempo, .lcdSigKey: return .lcd
         case .hudSlot: return .hudSlot
         case .telemetry: return .telemetry
@@ -84,6 +84,7 @@ enum AltBarFit {
         case .projectName: return 100
         case .play: return playKey
         case .countIn: return 48
+        case .playMode: return 40
         case .typing: return 44
         case .dsp: return 62
         case .lcdPosition: return compactPosition ? 96 : 132
@@ -96,9 +97,11 @@ enum AltBarFit {
         }
     }
 
-    /// Least-used first: these leave the bar for the ••• menu in this order as it narrows.
+    /// Least-used first: these leave the bar for the ••• menu in this order as it narrows. PAT /
+    /// SONG and Back to Arrangement (Model/PlaybackModes.swift) are the first keys to go: an
+    /// 11-inch iPad keeps every other key on the bar.
     static let dropOrder: [AltBarItem] = [
-        .telemetry, .hudSlot, .lcdTime, .dsp, .lowLatency, .countIn, .back, .forward, .capture,
+        .telemetry, .hudSlot, .lcdTime, .dsp, .backToArrangement, .playMode, .lowLatency, .countIn, .back, .forward, .capture,
         .typing, .redo, .lcdSigKey, .start, .metronome, .cycle, .projectName, .record, .undo, .lcdTempo, .stop
     ]
 
@@ -130,9 +133,12 @@ enum AltBarFit {
         func fits(_ compact: Bool = false) -> Bool {
             width(of: shown, compactPosition: compact, overflow: !hidden.isEmpty) <= available
         }
-        // Precision Dark: the HUD slot goes first (the LCD shows the value instead), and its
-        // telemetry stays until the song time and the DSP readout have gone.
-        let order = hud ? [.hudSlot, .lcdTime, .dsp, .telemetry] + dropOrder.filter { !$0.hudOnly && $0 != .lcdTime && $0 != .dsp } : dropOrder
+        // Precision Dark: the HUD slot goes first (the LCD shows the value instead), then the song
+        // time, the DSP readout and the telemetry, before any key.
+        // The telemetry is a readout: it leaves before any key (PAT / SONG and Back to Arrangement
+        // included), so the bar never needs the ••• menu for it.
+        let early: [AltBarItem] = [.hudSlot, .lcdTime, .dsp, .telemetry]
+        let order = hud ? early + dropOrder.filter { !early.contains($0) } : dropOrder
         for i in order where !fits() {
             guard shown.contains(i) else { continue }
             shown.remove(i)
@@ -390,11 +396,14 @@ enum AltBarFitSelfTest {
     static func failures() -> [String] {
         var f: [String] = []
         // The whole bar fits a 13-inch iPad in landscape, Classic's full set and the Alternate keys.
-        for w in [1366.0, 1376] where !AltBarFit.plan(width: w, hud: false).hidden.isEmpty || AltBarFit.plan(width: w, hud: false).shown.count != 20 {
+        for w in [1366.0, 1376] where !AltBarFit.plan(width: w, hud: false).hidden.isEmpty || AltBarFit.plan(width: w, hud: false).shown.count != 22 {
             f.append("Bar: every piece fits at \(Int(w)) pt")
         }
-        // An 11-inch iPad in landscape keeps every key (only readouts may go).
-        if !AltBarFit.plan(width: 1194, hud: false).hidden.isEmpty { f.append("Bar: every key fits at 1194 pt") }
+        // An 11-inch iPad in landscape keeps every key (only readouts, PAT / SONG and Back to
+        // Arrangement may go; those two are in the ••• menu).
+        if !Set(AltBarFit.plan(width: 1194, hud: false).hidden).isSubset(of: [.playMode, .backToArrangement]) {
+            f.append("Bar: every key but PAT / SONG and Back to Arrangement fits at 1194 pt")
+        }
         // Never wider than the window, from Slide Over up; Play and the position always stay; a
         // wider window never shows less; anything that went is in the ••• menu unless it is a readout.
         var last: AltBarPlan? = nil
@@ -414,7 +423,10 @@ enum AltBarFitSelfTest {
             }
             if f.count > 8 { break }
         }
-        if !AltBarFit.plan(width: 1376, hud: true).has(.telemetry) { f.append("Bar: Precision Dark keeps its telemetry on a 13-inch iPad") }
+        // Precision Dark: a 13-inch iPad keeps every key (the telemetry readout gives way to PAT /
+        // SONG and Back to Arrangement); a wider window (external display) shows the telemetry too.
+        if !AltBarFit.plan(width: 1376, hud: true).hidden.isEmpty { f.append("Bar: Precision Dark keeps every key on a 13-inch iPad") }
+        if !AltBarFit.plan(width: 1460, hud: true).has(.telemetry) { f.append("Bar: Precision Dark shows its telemetry in a 1460 pt window") }
         // LCD glyphs.
         if LCDGlyphs.fit("00:12", into: "8:88:88") != [.digit(0, point: false), .colon(false), .digit(0x3F, point: false), .digit(0x3F, point: false), .colon(true), .digit(0x06, point: false), .digit(0x5B, point: false)] {
             f.append("LCD: the song time sits right-aligned in its field")
