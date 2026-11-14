@@ -25,6 +25,7 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - **Checks.** New tools/faderdock/check.sh (which aux shows, window width, dB readouts, source rules) and self-test lines R FADER AUX and R SEND DB.
 - **Regression and CPU.** All 94 tools/*/check.sh scripts pass, including tools/names, tools/typenames (2,400 types, no clashes), tools/trackpad, tools/frame, tools/mixer and tools/cpu, and so does tools/drumkits/check.py. MS26 INIT takes 0.61 % of one core for an 8-note chord; tools/perf reads 0.16 % of one core for 100 tracks' region reads. No audio code changed. The SwiftUI parts compile only in the iPad build.
 - **To try on the next build.** Open the Fader window, select a track with two sends, open Quick Track › Sends and tap each send's name: the second strip follows. Turn a send knob and read the dB value above it.
+
 ## 500 RACK: units stay in their bays, and every unit's name opens a module menu (2026-11-14)
 
 - **Nothing slides when a module goes in.** Tapping an empty bay puts the module in that bay and every other unit stays exactly where it was. The rack used to scroll the new unit to the left edge, which slid the units before it out of view; now it only scrolls when the unit you picked is off screen, and then by the least amount. A module added from somewhere else (the browser, Quick Track, a mixer slot) fills the first empty bay; Red Clip fills the last empty bay. Adding a module never pushes Red Clip or anything else along any more.
