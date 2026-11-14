@@ -121,6 +121,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Sequencer stacks: drop sounds on the Tracks area for one track per sound; headers ask Create new track with. TestFlight, 033a7f8, 3f8f7fe
 - Steps and piano roll clips kept apart: ROLL makes a clip and turns the lane off, UPDATE or NEW when the lane comes back on, steps land on C3. TestFlight, 000b98b
 - PIANO ROLL clips never land on top of a lane's clips (no double hits). TestFlight, 6f81c15
+- Scrolling the Step Sequencer redraws only the keys, ruler and velocity bars; Step Sequencer Scroll row in Smoothness, R SEQ STALL. Next build, this push
+- Always-visible scroll bar on the Step Sequencer toolbar. Open, uses the mixer's shared scroll bar once it lands
 - Lanes that are on play with the window open, hidden or closed; each lane's clip lands at the cycle's first bar on its own track. Next build, d3b6f2e
 - Kits sorted into Vintage, Modern and Texture; Drum Machine Era kits Vintage only. TestFlight, cb2f7f6, e2b4c12
 - 466 kits, 2,063 patterns and 1,277 one-shots (Library › Sounds), kept when the built-in drum instrument was removed. Next build, e1b1ea1
@@ -190,6 +192,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Two fingers over the track headers: full-height headers scroll; when windows shrink them, one swipe moves exactly one track. TestFlight, cc22524, 6854902
 - Mouse wheel scrolls every area to the end: every notch moves (Tracks area, headers, piano roll, audio editor through time, Step Sequencer, Quick Sampler, PITCHLINE notes, mixer); one notch = one track over shrunk headers; ⌘ + wheel scrolls sideways. Next build, see the Mouse wheel STATUS entry
 - Context menus only on two-finger tap, right-click or Control-click, never on a finger touch. TestFlight, 27f50d0, 5b3c7a2
+- Two-finger trackpad scrolls pass over every control in the app (step keys, keyboards, lanes, playhead, window edges, plug-in faces) and never edit, play or move anything; a check fails on any new drag that skips this. Next build, this push
 - App-drawn menus; checkbox menus that stay open with a Done key. TestFlight, c5669b8, 40ac7c5
 - Every knob is a virtual knob: click or touch and slide up / down, Shift for fine, heavy feel with break-away. TestFlight, 5e9109b, ee492c9, c80ec93
 - Three-finger swipe. Removed, ff1a219

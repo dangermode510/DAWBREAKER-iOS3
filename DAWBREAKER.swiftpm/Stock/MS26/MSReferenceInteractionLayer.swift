@@ -279,6 +279,8 @@ func noteName(_ note: UInt8) -> String {
 }
 
 struct ReferenceWheelHitZone: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let engine: AudioEngineHost
     let pitch: Bool
     @State private var value: Double = 0.5
@@ -297,6 +299,7 @@ struct ReferenceWheelHitZone: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
+                        guard pressGate.admit(drag.startLocation) else { return }
                         value = min(max(1 - Double(drag.location.y / max(proxy.size.height, 1)), 0), 1)
                         if pitch {
                             engine.setPitchBend(normalized: (value - 0.5) * 2)
@@ -304,7 +307,8 @@ struct ReferenceWheelHitZone: View {
                             engine.setModWheel(value)
                         }
                     }
-                    .onEnded { _ in
+                    .onEnded { pressStep in
+                        guard pressGate.end(pressStep.startLocation) else { return }
                         if pitch {
                             withAnimation(.interpolatingSpring(stiffness: 260, damping: 24)) { value = 0.5 }
                             engine.setPitchBend(normalized: 0)

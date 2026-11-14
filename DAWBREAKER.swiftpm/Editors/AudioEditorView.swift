@@ -435,6 +435,8 @@ struct AudioEditorView: View {
 // MARK: - Ruler (bars, cycle range; tap or drag to move the playhead)
 
 private struct AERuler: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: AudioEditorModel
     @ObservedObject var view: AEViewBox
@@ -478,6 +480,7 @@ private struct AERuler: View {
         }
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+            guard pressGate.admit(g.startLocation) else { return }
             session.locate(beats: model.scrollBeats + Double(g.location.x) / model.pointsPerBeat)
         })
         .accessibilityLabel("Ruler; tap to move the playhead")

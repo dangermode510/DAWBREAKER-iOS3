@@ -666,6 +666,8 @@ extension FaceKnob {
 /// The printed toggle, cut out and swung to the side of its value. The art is unchanged: the
 /// same pixels turn, the way the knob caps do.
 private struct FaceToggleView: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let toggle: FaceToggle
     let spec: ParameterSpec
     @ObservedObject var live: ParameterLive
@@ -692,7 +694,8 @@ private struct FaceToggleView: View {
         // Touch: the circle itself (at least 44 pt), never past it.
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2), height: max(44, r * 2)).position(c)
             .onTapGesture { set(Double((index + 1) % count)) }
-            .gesture(DragGesture(minimumDistance: 6).onEnded { g in
+            .gesture(DragGesture(minimumDistance: 6).onChanged { g in _ = pressGate.admit(g.startLocation) }.onEnded { g in
+                guard pressGate.end(g.startLocation) else { return }
                 guard abs(g.translation.width) > abs(g.translation.height) else { return }
                 let want = g.translation.width < 0 ? 0 : count - 1
                 if want != index { set(Double(want)) }
@@ -703,6 +706,8 @@ private struct FaceToggleView: View {
 }
 
 private struct FaceSliderView: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let slider: FaceSlider
     let spec: ParameterSpec
     @ObservedObject var live: ParameterLive
@@ -734,11 +739,12 @@ private struct FaceSliderView: View {
             .allowsHitTesting(!following)
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
+                    guard pressGate.admit(g.startLocation) else { return }
                     if start == nil { start = spec.normalized(live.value); begin() }
                     let nn = min(1, max(0, (start ?? 0) - Double(g.translation.height / ((slider.y1 - slider.y0) * size.height))))
                     set(spec.denormalized(nn))
                 }
-                .onEnded { _ in start = nil; end() })
+                .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; start = nil; end() })
     }
 }
 
@@ -746,6 +752,8 @@ private struct FaceSliderView: View {
 /// pushed in a little, as a real cap moves inside its bezel), and its lamp lights like a real
 /// one (FaceGlow) in the key's own printed colour.
 private struct FaceButtonView: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let button: FaceButton
     let spec: ParameterSpec?
     @ObservedObject var live: ParameterLive
@@ -780,8 +788,9 @@ private struct FaceButtonView: View {
             .frame(width: max(44, rect.width), height: max(44, rect.height))
             .position(x: rect.midX, y: rect.midY)
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in if !pressed { pressed = true } }
+                .onChanged { pressStep in guard pressGate.admit(pressStep.startLocation) else { return }; if !pressed { pressed = true } }
                 .onEnded { g in
+                    guard pressGate.end(g.startLocation) else { return }
                     pressed = false
                     // A press that ends on the key switches it (slide off to cancel, like a real key).
                     let slack = max(44, max(rect.width, rect.height))

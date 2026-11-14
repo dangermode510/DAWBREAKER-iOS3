@@ -683,6 +683,8 @@ final class RollScroll: ObservableObject {
 /// The piano roll's vertical scroll bar: the thumb is the visible rows out of all 128 notes;
 /// drag it (or tap the track) to jump anywhere from the lowest note to the highest.
 private struct RollScrollBar: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var scrollRows: Double
     let visibleRows: Double
@@ -705,6 +707,7 @@ private struct RollScrollBar: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { d in
+                    guard pressGate.admit(d.startLocation) else { return }
                     let y = min(max(0, d.location.y - thumbH / 2), travel)
                     scrollRows = RollGeometry.clampedScrollRows(127 - Double(y / travel) * range, visibleRows: visibleRows)
                 })

@@ -710,6 +710,8 @@ private struct PrismPiano: View {
 }
 
 private struct PrismDisplay: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @ObservedObject var model: PrismEQModel
     @ObservedObject var spectrum: PrismSpectrum
     @ObservedObject var match: PrismMatchState
@@ -808,6 +810,7 @@ private struct PrismDisplay: View {
     private func dragGesture(_ geo: PrismGeometry) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { v in
+                guard pressGate.admit(v.startLocation) else { return }
                 if drag == nil { begin(v, geo) }
                 guard let d = drag else { return }
                 switch d {
@@ -828,6 +831,7 @@ private struct PrismDisplay: View {
                 }
             }
             .onEnded { v in
+                guard pressGate.end(v.startLocation) else { return }
                 let moved = hypot(v.translation.width, v.translation.height) > 4
                 switch drag {
                 case .sketch?:
@@ -1547,6 +1551,8 @@ private struct PrismDynamicsControls: View {
 
 /// Hold to hear only this band's frequency range.
 private struct PrismSoloButton: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @ObservedObject var model: PrismEQModel
     let band: Int
     var body: some View {
@@ -1559,8 +1565,8 @@ private struct PrismSoloButton: View {
         .frame(width: 66, height: 52)
         .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.amber : Hardware.Art.glass))
         .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in model.setSolo(band) }
-            .onEnded { _ in model.setSolo(nil) })
+            .onChanged { pressStep in guard pressGate.admit(pressStep.startLocation) else { return }; model.setSolo(band) }
+            .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; model.setSolo(nil) })
         .onDisappear { if model.soloBand == band { model.setSolo(nil) } }
     }
 }

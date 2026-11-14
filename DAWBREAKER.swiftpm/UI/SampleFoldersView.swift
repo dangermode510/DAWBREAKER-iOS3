@@ -599,6 +599,8 @@ struct SamplePreviewPanel: View {
 /// The sound's overview with the playback cursor. Touch anywhere to put the cursor there and
 /// drag back and forth to scrub; letting go carries on playing if it was playing.
 private struct ScrubStrip: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var preview: SamplePreview
 
@@ -630,8 +632,8 @@ private struct ScrubStrip: View {
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { g in preview.scrub(to: Double(g.location.x / w), ended: false) }
-                .onEnded { g in preview.scrub(to: Double(g.location.x / w), ended: true) })
+                .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; preview.scrub(to: Double(g.location.x / w), ended: false) }
+                .onEnded { g in guard pressGate.end(g.startLocation) else { return }; preview.scrub(to: Double(g.location.x / w), ended: true) })
         }
         .accessibilityElement()
         .accessibilityLabel("Preview position")

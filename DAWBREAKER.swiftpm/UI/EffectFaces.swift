@@ -356,6 +356,8 @@ private struct TruePhaseScreen: View {
 /// TRUEPHASE's plot: the bands' curve plus the designed FIR's own error, so what is drawn is
 /// what the audio gets (a steep low cut is as gentle on screen as 8,191 taps make it).
 private struct TruePhaseCurve: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @EnvironmentObject private var face: FaceState
     @Environment(\.faceAccent) private var accent
     let instance: KitInstance
@@ -415,6 +417,7 @@ private struct TruePhaseCurve: View {
     private func drag(_ size: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
+                guard pressGate.admit(g.startLocation) else { return }
                 let r = EQPlot.rect(size, top: 12)
                 let values = (0..<face.definition.count).map { face.model.values[$0] }
                 if dragging == nil {
@@ -436,7 +439,8 @@ private struct TruePhaseCurve: View {
                     face.set("truephase.gain\(b + 1)", min(max(db, -24), 24))
                 }
             }
-            .onEnded { _ in
+            .onEnded { pressStep in
+                guard pressGate.end(pressStep.startLocation) else { return }
                 if dragging != nil { face.end() }
                 dragging = nil
             }

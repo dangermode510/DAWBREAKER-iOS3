@@ -204,6 +204,8 @@ enum ImmersiveKnobScale {
 // MARK: - The room
 
 struct ImmersiveRoomView: View {
+    /// A two-finger trackpad / mouse scroll passing over never moves a dot (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     let channels: [Track]
@@ -254,7 +256,9 @@ struct ImmersiveRoomView: View {
             }
             .frame(width: side, height: side)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { g in drag(g, room: room) }.onEnded { _ in endDrag() })
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; drag(g, room: room) }
+                .onEnded { g in guard pressGate.end(g.startLocation) else { return }; endDrag() })
             .clipped()
         }
         .accessibilityElement(children: .ignore)

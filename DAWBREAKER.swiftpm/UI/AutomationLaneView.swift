@@ -86,6 +86,8 @@ struct AutomationLaneScroll {
 }
 
 struct AutomationLaneView: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let width: CGFloat
@@ -260,8 +262,8 @@ struct AutomationLaneView: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { g in changed(g, pts, h) }
-                .onEnded { g in ended(g, pts, h) })
+                .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; changed(g, pts, h) }
+                .onEnded { g in guard pressGate.end(g.startLocation) else { return }; ended(g, pts, h) })
             .onReceive(session.copyKey.$held) { _ in
                 if let last = lastPointDrag { stepPoints(translation: last.translation, h: last.h) }
             }

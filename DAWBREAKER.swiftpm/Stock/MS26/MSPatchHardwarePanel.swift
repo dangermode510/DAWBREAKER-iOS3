@@ -19,6 +19,8 @@ import UIKit
 private let patchAccent = MS26Palette.teal
 
 struct PatchHardwarePanel: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let engine: AudioEngineHost
     let midi: MIDIManager
     /// How far down a hanging cord may sag (the bottom edge of the router area).
@@ -213,6 +215,7 @@ struct PatchHardwarePanel: View {
     private func socketGesture(_ jack: MS26Jack) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("ms26Panel"))
             .onChanged { value in
+                guard pressGate.admit(value.startLocation) else { return }
                 // Preserve the hardware-like tap method until a real drag begins.
                 guard hypot(value.translation.width, value.translation.height) > 5 else { return }
 
@@ -245,6 +248,7 @@ struct PatchHardwarePanel: View {
                 }
             }
             .onEnded { value in
+                guard pressGate.end(value.startLocation) else { return }
                 defer { cancelDrag() }
 
                 guard let anchor = dragJack else {
@@ -564,6 +568,8 @@ struct ReferenceKnobPointer: View {
 /// GATE (2). SYNC lies on its side (off left, ON right); the others move up and down.
 /// Tap to move to the next position, slide to pick one, double-tap to return to the preset.
 struct ReferenceSkinSwitch: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let engine: AudioEngineHost
     let spec: PanelKnobSpec
     @ObservedObject private var box: MS26ParameterBox
@@ -629,6 +635,7 @@ struct ReferenceSkinSwitch: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    guard pressGate.admit(g.startLocation) else { return }
                     let along = horizontal ? g.translation.width : g.translation.height
                     guard sliding || abs(along) > 4 else { return }
                     if !sliding {
@@ -639,7 +646,8 @@ struct ReferenceSkinSwitch: View {
                     let f = min(max(((horizontal ? g.location.x : g.location.y) - start) / max(1, travel), 0), 1)
                     select(Int((f * CGFloat(n - 1)).rounded()))
                 }
-                .onEnded { _ in
+                .onEnded { pressStep in
+                    guard pressGate.end(pressStep.startLocation) else { return }
                     defer { sliding = false }
                     guard !sliding else { return }
                     let now = Date()

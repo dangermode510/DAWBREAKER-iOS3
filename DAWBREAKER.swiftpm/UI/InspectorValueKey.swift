@@ -5,6 +5,8 @@ import SwiftUI
 /// drag the value up or down for many (one undo step for the drag), double-tap it for the
 /// default. Lit when away from the default.
 struct InspectorValueKey: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let value: Int
     let range: ClosedRange<Int>
     let defaultValue: Int
@@ -31,12 +33,14 @@ struct InspectorValueKey: View {
                 .onTapGesture(count: 2) { if value != defaultValue { set(defaultValue, false) } }
                 .gesture(DragGesture(minimumDistance: 4)
                     .onChanged { g in
+                        guard pressGate.admit(g.startLocation) else { return }
                         let start = dragStart ?? value
                         if dragStart == nil { dragStart = value }
                         let v = clamp(start - Int((g.translation.height / pointsPerStep).rounded()))
                         if v != value { set(v, true) }
                     }
                     .onEnded { g in
+                        guard pressGate.end(g.startLocation) else { return }
                         let start = dragStart ?? value
                         dragStart = nil
                         set(clamp(start - Int((g.translation.height / pointsPerStep).rounded())), false)

@@ -71,6 +71,8 @@ extension EnvironmentValues {
 }
 
 struct TuneNoteEditorView: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let instanceID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -323,8 +325,8 @@ struct TuneNoteEditorView: View {
                         .clipped()
                         .contentShape(Rectangle())
                         .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                            .onChanged { g in dragChanged(g, items: items) }
-                            .onEnded { g in dragEnded(g, items: items) })
+                            .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; dragChanged(g, items: items) }
+                            .onEnded { g in guard pressGate.end(g.startLocation) else { return }; dragEnded(g, items: items) })
                         .overlay(RollGestures(onPinch: { scale, horizontal, anchor in
                             zoom(scale, horizontal: horizontal, at: anchor)
                         }, onPan: { dx, dy in

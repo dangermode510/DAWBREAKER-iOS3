@@ -101,7 +101,15 @@ enum PressDown {
     /// and fader under the pointer: knobs turned, faders moved, and each knob switched the
     /// mixer's scroll off while it "turned" (R PRESS GRAB).
     static func grabMayStart(started: Bool, pressed: Bool = PressDown.isDown) -> Bool { started || pressed }
-    fileprivate static func set(_ n: Int) { count = max(0, n); if n >= 2 { multiTouched = true } }
+    fileprivate static func set(_ n: Int) {
+        if n <= 0 && count > 0 { liftedAt = ProcessInfo.processInfo.systemUptime }
+        count = max(0, n); if n >= 2 { multiTouched = true }
+    }
+    /// When the last touch lifted (uptime seconds).
+    static private(set) var liftedAt: TimeInterval = -1_000
+    /// Something is down, or the last touch lifted a moment ago (a drag's end can come just
+    /// after the tracker saw the lift). A trackpad scroll ends long after any press.
+    static var pressedLately: Bool { isDown || ProcessInfo.processInfo.systemUptime - liftedAt < 0.25 }
     /// A second touch has been down at some point since the first went down (cleared only when
     /// every touch is up): a two-finger scroll whose first finger lifts first is still a scroll.
     static private(set) var multiTouched = false
@@ -137,6 +145,40 @@ enum PressDown {
         case .indirectPointer, .indirect: return .pointer
         default: return .finger
         }
+    }
+}
+
+/// One drag's press latch, for every SwiftUI drag in the app that is not a knob / fader (those use
+/// `PressDown.grabMayStart`) or a hold-then-drag (a LongPressGesture first needs a press). A
+/// trackpad / mouse two-finger scroll puts nothing down, yet iPadOS hands it to the drag under
+/// the pointer: step keys painted, keyboards played, faders and window edges moved, and the edit
+/// was taken back a moment later, each step redrawing the whole screen (the lag in the
+/// sequencer). The drag's first step decides: something pressed = a real drag (finger, Pencil,
+/// click), nothing pressed = a scroll passing over, which the control never takes, to its end.
+/// A step from a new start point is a new drag (one the system cancelled without an end).
+/// A class held in `@State`, so a drag step never redraws the view that owns it (R PRESS GATE).
+///
+///     @State private var gate = PressGate()
+///     .onChanged { g in guard gate.admit(g.startLocation) else { return } … }
+///     .onEnded { g in guard gate.end(g.startLocation) else { return } … }
+final class PressGate {
+    private var start: CGPoint? = nil
+    private var pressed = false
+
+    /// May this step act? Not until something is seen pressed; from then on, to the drag's end.
+    /// (Each step looks again until then: the window's press tracker and SwiftUI's drag see a
+    /// touch in no fixed order, so a real press can show up a step late, as the rulers allow.)
+    func admit(_ startLocation: CGPoint, pressed now: Bool = PressDown.isDown) -> Bool {
+        if start != startLocation { start = startLocation; pressed = false }
+        if !pressed && now { pressed = true }
+        return pressed
+    }
+
+    /// The drag ended: was it a real one (act on the end)? A tap whose press the tracker saw only
+    /// as it lifted still counts. The gate is ready for the next drag.
+    func end(_ startLocation: CGPoint, pressedLately: Bool = PressDown.pressedLately) -> Bool {
+        defer { start = nil; pressed = false }
+        return (start == startLocation && pressed) || pressedLately
     }
 }
 

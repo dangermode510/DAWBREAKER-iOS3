@@ -34,11 +34,14 @@ enum WindowGrip { case soft, key, mark }
 struct WindowMover {
     let changed: (WindowFrames.Handle, CGSize) -> Void
     let ended: () -> Void
+    /// The window's press gate: a trackpad scroll over the title bar or an edge never moves or
+    /// resizes the window (UI/ToolCursor.swift).
+    let gate: PressGate
 
     func gesture(_ h: WindowFrames.Handle) -> some Gesture {
         DragGesture(minimumDistance: 2, coordinateSpace: .global)
-            .onChanged { changed(h, $0.translation) }
-            .onEnded { _ in ended() }
+            .onChanged { g in guard gate.admit(g.startLocation) else { return }; changed(h, g.translation) }
+            .onEnded { g in guard gate.end(g.startLocation) else { return }; ended() }
     }
 }
 
@@ -60,6 +63,7 @@ struct FloatingWindowFrame<Window: View>: View {
 
     @State private var live: CGRect? = nil
     @State private var start: CGRect? = nil
+    @State private var pressGate = PressGate()
 
     var body: some View {
         let f = live ?? frame
@@ -81,7 +85,7 @@ struct FloatingWindowFrame<Window: View>: View {
             if let l = live { ended(l) }
             live = nil
             start = nil
-        })
+        }, gate: pressGate)
     }
 
     private func edgeHandle(_ handle: WindowFrames.Handle) -> some View {

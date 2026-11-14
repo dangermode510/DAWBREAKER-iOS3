@@ -125,6 +125,10 @@ enum TimelineSelfTest {
             s.add(.mixer, gap: f, frameSeconds: f); s.add(.mixer, gap: 0.08, frameSeconds: f); s.add(.mixer, gap: 0.03, frameSeconds: f)
             check(s.stalls[FrameArea.mixer.rawValue] == 1 && abs(s.longestMs[FrameArea.mixer.rawValue] - 80) < 1e-6 && s.stalls[FrameArea.tracks.rawValue] == 0,
                   "R FRAME WATCH: a frame over 50 ms counts as a stall and the longest frame is kept, per area")
+            s.add(.sequencer, gap: f, frameSeconds: f); s.add(.sequencer, gap: 0.06, frameSeconds: f)
+            check(s.stalls[FrameArea.sequencer.rawValue] == 1 && s.stalls[FrameArea.mixer.rawValue] == 1
+                  && FrameArea.sequencer.title == "Step Sequencer Scroll" && FrameArea.mixer.rawValue == 2 && FrameArea.windows.rawValue == 4,
+                  "R FRAME WATCH: the Step Sequencer's scroll is its own area (R SEQ STALL), the older areas keep their places")
             let r = FreezeRecord(seconds: 14.24, doing: FreezeRule.doing(area: .mixer, kind: "", sinceMove: 0.1), playing: true, at: Date(timeIntervalSince1970: 0))
             check(FreezeRule.summary(r) == "14.2 s while Mixer Scroll, playing"
                   && FreezeRule.doing(area: .windows, kind: "folder", sinceMove: 0) == "Windows Opening / Closing (folder)"

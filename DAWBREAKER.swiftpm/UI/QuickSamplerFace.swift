@@ -332,6 +332,8 @@ private struct QSHeader: View {
 // MARK: - Waveform with markers
 
 private struct QSWaveform: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var sampler: QuickSamplerInstance
     @Binding var window: QSWaveWindow
@@ -384,8 +386,9 @@ private struct QSWaveform: View {
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dropTargeted ? Hardware.Face.accent : Color.clear, lineWidth: 2).allowsHitTesting(false))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 2)
-                .onChanged { g in drag(g, size: size) }
-                .onEnded { _ in
+                .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; drag(g, size: size) }
+                .onEnded { pressStep in
+                    guard pressGate.end(pressStep.startLocation) else { return }
                     if let h = dragging { report(h) }
                     dragging = nil
                     dragStartPatch = nil
@@ -726,6 +729,8 @@ private struct QSPlayhead: View {
 /// The whole sample under the waveform, with the shown part framed: drag or tap to move the
 /// frame, − / + zoom around the middle (or a playhead when one is in view), Fit shows it all.
 private struct QSZoomBar: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Environment(\.displayScale) private var displayScale
     @ObservedObject var sampler: QuickSamplerInstance
@@ -754,6 +759,7 @@ private struct QSZoomBar: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { g in
+                        guard pressGate.admit(g.startLocation) else { return }
                         guard w > 0, sampler.sample != nil else { return }
                         let f = Double(g.location.x / w)
                         if grab == nil {
@@ -763,7 +769,7 @@ private struct QSZoomBar: View {
                         }
                         window.move(lo: f - (grab ?? 0))
                     }
-                    .onEnded { _ in grab = nil })
+                    .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; grab = nil })
             }
             Text(String(format: "×%.0f", 1 / window.span) + (waveGain > 1.05 ? String(format: " ↕%.1f", waveGain) : ""))
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))

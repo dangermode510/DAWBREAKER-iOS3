@@ -416,6 +416,8 @@ struct RootView: View {
 
 /// The puller between docks: grip in the middle, title on the left, close on the right.
 struct DockDragBar: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     let title: String
     let onDrag: (CGFloat) -> Void
@@ -505,8 +507,8 @@ struct DockDragBar: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.edge).frame(height: 1) }
         .contentShape(Rectangle().inset(by: -8))
         .gesture(DragGesture(minimumDistance: 1)
-            .onChanged { g in onDrag(g.translation.height - last); last = g.translation.height }
-            .onEnded { _ in last = 0 })
+            .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; onDrag(g.translation.height - last); last = g.translation.height }
+            .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; last = 0 })
         .onTapGesture(count: 2) { onClose() }
         .accessibilityLabel("\(title) resize bar; double-tap to close")
     }
@@ -514,6 +516,8 @@ struct DockDragBar: View {
 
 /// The thin grabber between panels: drag to resize, double-tap to close.
 struct Grabber: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     enum Axis { case horizontal, vertical }
     let axis: Axis
@@ -532,11 +536,12 @@ struct Grabber: View {
         .gesture(
             DragGesture(minimumDistance: 1)
                 .onChanged { g in
+                    guard pressGate.admit(g.startLocation) else { return }
                     let v = axis == .horizontal ? g.translation.height : g.translation.width
                     onDrag(v - last)
                     last = v
                 }
-                .onEnded { _ in last = 0 }
+                .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; last = 0 }
         )
         .onTapGesture(count: 2) { onDoubleTap() }
         .accessibilityLabel("Resize handle; double-tap to toggle the panel")
@@ -631,6 +636,8 @@ struct ToolPieLayer: View {
 /// accent ring, the slice being pointed at is filled with the accent. Tap / click a slice, or
 /// drag a finger onto one and lift, to pick it (it becomes the pointer); the centre closes the pie.
 struct ToolPieView: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     let bubble: Session.ToolBubble
     let tools: [EditTool]
@@ -688,11 +695,13 @@ struct ToolPieView: View {
         // One gesture for tap, click and drag-and-lift: where it ends picks the slice there.
         .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { v in
+                guard pressGate.admit(v.startLocation) else { return }
                 let i = ToolPieGeometry.slice(dx: v.location.x - R, dy: v.location.y - R, count: n, reach: R + 24)
                 let t = i.map { tools[$0] }
                 if session.toolPieHover != t { session.toolPieHover = t }
             }
             .onEnded { v in
+                guard pressGate.end(v.startLocation) else { return }
                 if let i = ToolPieGeometry.slice(dx: v.location.x - R, dy: v.location.y - R, count: n, reach: R + 24) {
                     session.pickTool(tools[i])
                 } else if bubble.touch || hypot(v.location.x - R, v.location.y - R) < ToolPieGeometry.deadZone {

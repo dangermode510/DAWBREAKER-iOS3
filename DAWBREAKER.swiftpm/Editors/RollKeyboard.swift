@@ -6,6 +6,8 @@ import UIKit.UIGestureRecognizerSubclass
 // MARK: - Keyboard column (scale highlighting; plays the track)
 
 struct KeyboardColumn: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     let width: CGFloat
     let rowHeight: Double
@@ -44,12 +46,13 @@ struct KeyboardColumn: View {
         .background(Hardware.rail)
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
+                guard pressGate.admit(g.startLocation) else { return }
                 guard !twoFingers else { return }
                 let pitch = RollGeometry.pitch(forY: Double(g.location.y), scrollRows: scrollRows, rowHeight: rowHeight)
                 guard pitch >= 0 && pitch <= 127 else { return }
                 if held != pitch { if let h = held { session.liveNoteOff(h) }; held = pitch; session.liveNoteOn(pitch) }
             }
-            .onEnded { _ in if let h = held { session.liveNoteOff(h) }; held = nil })
+            .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; if let h = held { session.liveNoteOff(h) }; held = nil })
         // A second finger turns the touch into a scroll: the key the first finger was playing stops.
         .onChange(of: twoFingers) { on in if on, let h = held { session.liveNoteOff(h); held = nil } }
     }

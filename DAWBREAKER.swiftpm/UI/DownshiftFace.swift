@@ -261,6 +261,8 @@ private struct DSControls: View {
 /// The band: two handles on a log scale from 20 Hz to 20 kHz; the green span between them is
 /// what gets slowed. A handle at its end is OFF.
 private struct DSBandSlider: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: DownshiftModel
     let low: Double
@@ -297,6 +299,7 @@ private struct DSBandSlider: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
+                    guard pressGate.admit(v.startLocation) else { return }
                     if dragging == nil {
                         // The nearer handle; on a tie (both at one place) the side you drag toward.
                         let dl = abs(v.startLocation.x - xl), dh = abs(v.startLocation.x - xh)
@@ -307,7 +310,7 @@ private struct DSBandSlider: View {
                     if dragging == 0 { model.set("BAND LOW") { $0.bandLow = min(freq, $0.bandHigh / DownshiftMath.bandGap) } }
                     else { model.set("BAND HIGH") { $0.bandHigh = max(freq, $0.bandLow * DownshiftMath.bandGap) } }
                 }
-                .onEnded { _ in dragging = nil; model.endGesture() })
+                .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; dragging = nil; model.endGesture() })
             .accessibilityElement()
             .accessibilityLabel("Band")
             .accessibilityValue("\(DownshiftMath.lowText(low)) to \(DownshiftMath.highText(high))")

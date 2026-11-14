@@ -1041,6 +1041,8 @@ struct FaceActionKey: View {
 /// them. Touch plays a note (lower on the key = louder); sliding moves to the next key. Keys in
 /// `tinted` (keyswitches) are tinted with the accent and named.
 struct FacePiano: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let instance: KitInstance
@@ -1068,13 +1070,15 @@ struct FacePiano: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { gs in
+                        guard pressGate.admit(gs.startLocation) else { return }
                         let hit = key(at: gs.location, size: g.size)
                         guard hit?.note != held else { return }
                         if let h = held { instance.noteOff(h) }
                         held = hit?.note
                         if let hit { instance.noteOn(hit.note, velocity: hit.velocity) }
                     }
-                    .onEnded { _ in
+                    .onEnded { pressStep in
+                        guard pressGate.end(pressStep.startLocation) else { return }
                         if let h = held { instance.noteOff(h) }
                         held = nil
                     })

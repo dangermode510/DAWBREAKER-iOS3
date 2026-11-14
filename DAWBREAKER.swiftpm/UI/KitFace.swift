@@ -286,6 +286,8 @@ struct KitFlow: Layout {
 /// Two octaves of soft keys to play an instrument from its face (‹ › move the octave). A key
 /// pressed in sends a note on; lifting the finger (or sliding off) sends the note off.
 struct KitPlayKeys: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var palette: ColorPalette
     let instance: KitInstance
     @State private var octave = 3                 // C3 = 60
@@ -329,13 +331,15 @@ struct KitPlayKeys: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { gs in
+                        guard pressGate.admit(gs.startLocation) else { return }
                         let n = note(at: gs.location, size: g.size)
                         guard n != held else { return }
                         if let h = held { instance.noteOff(h) }
                         held = n
                         if let n { instance.noteOn(n, velocity: 100) }
                     }
-                    .onEnded { _ in
+                    .onEnded { pressStep in
+                        guard pressGate.end(pressStep.startLocation) else { return }
                         if let h = held { instance.noteOff(h) }
                         held = nil
                     })

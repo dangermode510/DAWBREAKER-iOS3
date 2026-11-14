@@ -13,6 +13,13 @@ import Foundation
 @MainActor extension SelfTest {
     static func stepSequencerRegressions(_ check: (Bool, String) -> Void) {
         BeatGridSelfTest.run(check)
+        // Live, from this session's use (Settings › General › Smoothness), like R MIXER STALL: no
+        // Step Sequencer frame may take over 50 ms while it scrolls. Skipped until it has scrolled.
+        if let t = FrameWatchBox.current?.tally, t.shown[FrameArea.sequencer.rawValue] > 0 {
+            let n = t.stalls[FrameArea.sequencer.rawValue]
+            check(n == 0, String(format: "R SEQ STALL: %d Step Sequencer frames took over %.0f ms (longest %.0f ms) while it scrolled",
+                                 n, FrameTally.stallMs, t.longestMs[FrameArea.sequencer.rawValue]))
+        }
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SEQ-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

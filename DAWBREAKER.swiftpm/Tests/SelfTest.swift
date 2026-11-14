@@ -2162,6 +2162,19 @@ enum SelfTest {
         check(!PressDown.grabMayStart(started: false, pressed: false) && PressDown.grabMayStart(started: false, pressed: true)
               && PressDown.grabMayStart(started: true, pressed: false) && released,
               "R PRESS GRAB: a two-finger trackpad scroll must never turn a knob, move a fader or switch the mixer's scroll off")
+        // Every other drag (step keys, keyboards, pads, sliders on faces, window edges, rulers'
+        // playhead, lanes): a scroll passing over is never taken, from its first step to its end;
+        // a real press seen a step late still counts; a tap seen only as it lifted still counts.
+        do {
+            let a = CGPoint(x: 10, y: 10), b = CGPoint(x: 40, y: 12)
+            let gate = PressGate()
+            let scroll = !gate.admit(a, pressed: false) && !gate.admit(a, pressed: false) && !gate.end(a, pressedLately: false)
+            let late = !gate.admit(b, pressed: false) && gate.admit(b, pressed: true) && gate.admit(b, pressed: false) && gate.end(b, pressedLately: false)
+            let tap = gate.end(a, pressedLately: true)
+            let fresh = gate.admit(a, pressed: true) && !gate.admit(b, pressed: false)
+            check(scroll && late && tap && fresh,
+                  "R PRESS GATE: a two-finger trackpad scroll must never paint a step, play a key or move a slider, fader or window edge")
+        }
         // Region grabbers read the lane's space: a clip moved by a zoom / scroll is still trimmed
         // from its edges, not dragged (the grab point is the lane x less the clip's x).
         do {

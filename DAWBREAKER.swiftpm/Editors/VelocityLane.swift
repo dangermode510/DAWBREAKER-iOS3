@@ -7,6 +7,8 @@ import UIKit.UIGestureRecognizerSubclass
 // with a dot per note, white when selected)
 
 struct VelocityLane: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let region: Region
@@ -139,6 +141,7 @@ struct VelocityLane: View {
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
+                guard pressGate.admit(g.startLocation) else { return }
                 if ramp {
                     if rampStart == nil { rampStart = g.startLocation }
                     rampNow = g.location
@@ -167,6 +170,7 @@ struct VelocityLane: View {
                 }
             }
             .onEnded { g in
+                guard pressGate.end(g.startLocation) else { return }
                 if ramp, let a = rampStart {
                     session.rampVelocities(regionID: region.id, trackID: track.id,
                                            from: contentBeat(forX: a.x), Self.value(forY: a.y, height: h, pad: pad),

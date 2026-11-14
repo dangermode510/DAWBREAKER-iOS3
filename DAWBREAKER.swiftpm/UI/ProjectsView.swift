@@ -25,6 +25,8 @@ struct ProjectSummary: Identifiable, Equatable {
 }
 
 struct ProjectsView: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var isPresented: Bool
     @EnvironmentObject var session: Session
@@ -536,6 +538,7 @@ struct ProjectsView: View {
     private func swipe(_ s: ProjectSummary) -> some Gesture {
         DragGesture(minimumDistance: 16)
             .onChanged { v in
+                guard pressGate.admit(v.startLocation) else { return }
                 let dx = v.translation.width, dy = v.translation.height
                 if swipeURL != s.url {
                     guard abs(dx) > abs(dy) * 1.5 else { return }
@@ -545,7 +548,8 @@ struct ProjectsView: View {
                 }
                 swipeReveal = min(max(0, swipeStart - dx), max(Self.fullSwipe + 40, cardWidth - 60))
             }
-            .onEnded { _ in
+            .onEnded { pressStep in
+                guard pressGate.end(pressStep.startLocation) else { return }
                 guard swipeURL == s.url else { return }
                 let reveal = swipeReveal
                 withAnimation(.easeOut(duration: 0.18)) {

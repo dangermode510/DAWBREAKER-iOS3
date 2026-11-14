@@ -206,6 +206,8 @@ struct MS26MIDILearnLayer: View {
 }
 
 private struct MS26MIDILearnSpot: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let learn: MS26MIDILearn
     let spec: PanelKnobSpec
     let picked: Bool
@@ -229,13 +231,15 @@ private struct MS26MIDILearnSpot: View {
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { _ in
+                .onChanged { pressStep in
+                    guard pressGate.admit(pressStep.startLocation) else { return }
                     guard !touching else { return }
                     touching = true
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     learn.pick(spec.id)
                 }
-                .onEnded { _ in
+                .onEnded { pressStep in
+                    guard pressGate.end(pressStep.startLocation) else { return }
                     touching = false
                     let now = Date()
                     if now.timeIntervalSince(lastTap) < 0.34 {

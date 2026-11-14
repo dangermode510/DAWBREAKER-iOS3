@@ -85,6 +85,8 @@ private extension View {
 // MARK: Header
 
 private struct QuickTrackHeader: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var editing: Bool
     @EnvironmentObject var session: Session
@@ -196,8 +198,9 @@ private struct QuickTrackHeader: View {
         .contentShape(Rectangle())
         // Slide the header down to hide Quick Track (it slides away behind the windows below).
         .gesture(DragGesture(minimumDistance: 8)
-            .onChanged { g in pull = g.translation.height }
+            .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; pull = g.translation.height }
             .onEnded { g in
+                guard pressGate.end(g.startLocation) else { return }
                 if g.translation.height > 34 || g.predictedEndTranslation.height > 90 {
                     Motion.run(.dock) { session.pluginAreaOpen = false }
                 }

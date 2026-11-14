@@ -121,7 +121,7 @@ struct RulerView: View {
         .frame(width: width, height: height, alignment: .topLeading)
         .clipped()
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
+        .gesture(DragGesture(minimumDistance: 0)   // press: RulerPress (step reads PressDown.rulerKind)
             .updating($pressing) { _, live, _ in live = true }
             .onChanged { g in step(g, cycleH: cycleH, x0: x0, x1: x1) }
             .onEnded { g in ended(g) })
@@ -381,6 +381,8 @@ struct PlayheadView: View {
     @EnvironmentObject var session: Session
     /// Where on the playhead the drag grabbed it (points from the line), so it doesn't jump.
     @State private var grabOffset: CGFloat? = nil
+    /// A two-finger trackpad / mouse scroll passing over never scrubs (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
 
     /// The coordinate space of the Tracks area's lanes (x from the lanes' left edge). The drag
     /// reads it, not the playhead's own space: the playhead moves with the finger, and reading its
@@ -412,12 +414,14 @@ struct PlayheadView: View {
         .contentShape(PlayheadGrabArea(skipPunchRow: session.project.transport.punchEnabled))
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(PlayheadView.space))
             .onChanged { g in
+                guard pressGate.admit(g.startLocation) else { return }
                 let grab = grabOffset ?? (g.startLocation.x - x)
                 if grabOffset == nil { grabOffset = grab }
                 clock.wake()   // the counter and LCDs follow at full rate while scrubbing
                 session.scrubPlayhead(to: ScrubRule.beat(fingerX: g.location.x, grabOffset: grab, map: map))
             }
-            .onEnded { _ in
+            .onEnded { g in
+                guard pressGate.end(g.startLocation) else { return }
                 grabOffset = nil
                 session.endScrub()
             })

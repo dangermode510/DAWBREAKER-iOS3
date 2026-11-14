@@ -11,7 +11,7 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
-swiftc=${1:-swiftc}
+swiftc=${1:-${SWIFTC:-swiftc}}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 fail=0
@@ -95,4 +95,45 @@ for f in UI/ConsoleStrip.swift UI/Hardware.swift UI/AltShell.swift UI/FaderDock.
   m=$(grep -c "guard PressDown.grabMayStart(started:" "$app/$f" || true)
   rule '[ "$n" -le "$m" ]' "$f: a fader drag without the press check ($n drags, $m checks)"
 done
+# Every other drag in the app (step keys, keyboards, pads, sliders on faces, window edges, the
+# playhead, rulers, lanes): a two-finger trackpad scroll passing over must never be taken. Each
+# DragGesture goes through PressDown (PressGate, grabMayStart, dragIsEdit / clipDragMayStart or a
+# PressDown read), follows a LongPressGesture (`sequenced(before:`, a hold needs a press), or says
+# on its line which rule it reads (`// press: …`). A new drag that skips all of them fails here.
+{
+  echo "import Foundation"
+  echo "enum PressDown { static var isDown = false; static var pressedLately = false }"
+  awk '/^final class PressGate/,/^}/' "$app/UI/ToolCursor.swift"
+  cat <<'SWIFT'
+var bad = 0
+func expect(_ ok: Bool, _ m: String) { if !ok { bad += 1; print("  FAIL " + m) } }
+let a = CGPoint(x: 10, y: 10), b = CGPoint(x: 40, y: 12)
+let gate = PressGate()
+expect(!gate.admit(a, pressed: false) && !gate.admit(a, pressed: false) && !gate.end(a, pressedLately: false),
+       "a trackpad scroll (nothing pressed) is never taken, to its end")
+expect(!gate.admit(b, pressed: false) && gate.admit(b, pressed: true) && gate.admit(b, pressed: false) && gate.end(b, pressedLately: false),
+       "a real press the tracker saw a step late is taken from then on, to its end")
+expect(gate.end(a, pressedLately: true), "a tap the tracker saw only as it lifted still counts")
+expect(gate.admit(a, pressed: true) && !gate.admit(b, pressed: false), "a drag from a new start is a new drag")
+print("press gate: \(bad == 0 ? "pass" : "FAIL")")
+exit(bad == 0 ? 0 : 1)
+SWIFT
+} > "$work/gate.swift"
+"$swiftc" "$work/gate.swift" -o "$work/gate" && "$work/gate" || fail=1
+ungated=$(cd "$app" && grep -rn "DragGesture(" --include=*.swift . | grep -v "^./Tests/" | while IFS=: read -r f l rest; do
+  case "$rest" in *"sequenced(before: DragGesture"*|*"// press: "*) continue;; esac
+  sed -n "$l,$((l + 14))p" "$f" | grep -q "pressGate\.admit(\|gate\.admit(\|PressDown\.grabMayStart(\|PressDown\.dragIsEdit(\|PressDown\.clipDragMayStart(\|PressDown\.isDown" || echo "$f:$l"
+done)
+rule '[ -z "$ungated" ]' "a drag that a two-finger trackpad scroll can grab (no PressDown / PressGate check):
+$ungated"
+# The Step Sequencer: a sideways scroll redraws the keys, the ruler and the velocity bars only
+# (BeatScroll, watched by BeatScrolled leaves), never the toolbar, the lane pads or the window.
+seq="$app/Editors/BeatSequencerView.swift"
+rule 'grep -q "@State private var scroll = BeatScroll()" "$seq"' "the sequencer keeps its scroll in BeatScroll, held in @State (never watched by the sequencer)"
+rule '! grep -q "@State private var scrollX\|@State private var twoFingers\|@StateObject private var scroll" "$seq"' "the sequencer's scroll / two fingers must not be view state (every step redrew the whole sequencer)"
+n=$(grep -c "BeatScrolled(scroll: scroll, available: available)" "$seq" || true)
+rule '[ "$n" = 3 ]' "the ruler, each lane's keys and the velocity bars watch the scroll, nothing else ($n found)"
+rule 'grep -q "scroll.scroll(by: dx, available: available)" "$seq"' "the sequencer's two-finger / trackpad scroll moves BeatScroll"
+rule 'grep -q "ScrollMotion.moved(.sequencer)" "$seq" && grep -q "reportsScrollMotion(.sequencer)" "$seq"' "the sequencer's scrolls count in Smoothness (R SEQ STALL)"
+rule 'grep -q "R SEQ STALL" "$app/Tests/BeatSequencerSelfTest.swift"' "the live Step Sequencer stall line (R SEQ STALL)"
 [ $fail = 0 ] && echo "trackpad: pass" || { echo "trackpad: FAIL"; exit 1; }

@@ -71,7 +71,7 @@ struct PunchRulerView: View {
         .frame(width: width, height: h, alignment: .topLeading)
         .clipped()
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
+        .gesture(DragGesture(minimumDistance: 0)   // press: RulerPress (step reads PressDown.rulerKind)
             .updating($pressing) { _, live, _ in live = true }
             .onChanged { g in step(g, px0: px0, px1: px1) }
             .onEnded { _ in ended() })

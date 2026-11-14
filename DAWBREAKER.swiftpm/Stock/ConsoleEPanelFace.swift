@@ -464,6 +464,8 @@ private struct CEPanelPeak: View {
 // MARK: Fader
 
 private struct CEPanelFader: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @ObservedObject var model: StripModel
     @State private var startY: CGFloat? = nil
 
@@ -480,11 +482,12 @@ private struct CEPanelFader: View {
         .contentShape(Rectangle().inset(by: -10))
         .gesture(DragGesture(minimumDistance: 1)
             .onChanged { g in
+                guard pressGate.admit(g.startLocation) else { return }
                 if startY == nil { startY = y; model.beginEditing() }
                 // The gesture reports panel units (before the panel's scale), so the cap follows the finger.
                 model.set(.outputGain, CEPanelLayout.faderDB(for: (startY ?? y) + g.translation.height))
             }
-            .onEnded { _ in startY = nil; model.endEditing() })
+            .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; startY = nil; model.endEditing() })
         .onTapGesture(count: 2) { model.reset(.outputGain) }
         .position(x: 140, y: y)
         .accessibilityLabel("Output fader")

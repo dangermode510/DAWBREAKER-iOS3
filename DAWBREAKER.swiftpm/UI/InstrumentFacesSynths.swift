@@ -201,6 +201,8 @@ private struct SpectraSourcePanel: View {
 /// SPECTRA's perform pad: X moves the morph from A to B, Y the brightness. The live wave
 /// (or the patch's own) runs faintly under the grid.
 private struct SpectraPad: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @EnvironmentObject private var face: FaceState
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
@@ -266,13 +268,15 @@ private struct SpectraPad: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { gs in
+                    guard pressGate.admit(gs.startLocation) else { return }
                     if !dragging { dragging = true; face.begin() }
                     let nx = Double(min(max(gs.location.x / max(g.size.width, 1), 0), 1))
                     let ny = Double(1 - min(max(gs.location.y / max(g.size.height, 1), 0), 1))
                     face.set("spectra.perfX", nx * 100)
                     face.set("spectra.perfY", ny * 100)
                 }
-                .onEnded { _ in
+                .onEnded { pressStep in
+                    guard pressGate.end(pressStep.startLocation) else { return }
                     if dragging { face.end() }
                     dragging = false
                 })
@@ -428,6 +432,8 @@ private struct VectorOsc: View {
 /// VECTOR's pad: the triangle of the three oscillators, the dot that mixes them (drag it), the
 /// live wave faintly inside, and the X / Y readouts.
 private struct VectorPad: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @EnvironmentObject private var face: FaceState
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
@@ -513,13 +519,15 @@ private struct VectorPad: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { gs in
+                    guard pressGate.admit(gs.startLocation) else { return }
                     if !dragging { dragging = true; face.begin() }
                     let nx = Double((gs.location.x - origin.x) / max(side, 1)) * 2 - 1
                     let ny = 1 - Double((gs.location.y - origin.y) / max(side, 1)) * 2
                     face.set("vector.x", min(max(nx, -1), 1))
                     face.set("vector.y", min(max(ny, -1), 1))
                 }
-                .onEnded { _ in
+                .onEnded { pressStep in
+                    guard pressGate.end(pressStep.startLocation) else { return }
                     if dragging { face.end() }
                     dragging = false
                 })

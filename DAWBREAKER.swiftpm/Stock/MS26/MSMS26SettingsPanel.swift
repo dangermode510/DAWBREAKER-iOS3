@@ -556,6 +556,8 @@ private struct MS26SettingsSection<Content: View>: View {
 /// by how far the finger moved (no jump to the touch point), snapped to `step`. Only a sideways
 /// drag moves it, so the settings still scroll up and down over it.
 private struct MS26SettingsFader: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @Binding var value: Double
     let bounds: ClosedRange<Double>
     let step: Double
@@ -609,6 +611,7 @@ private struct MS26SettingsFader: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 6)
                     .onChanged { drag in
+                        guard pressGate.admit(drag.startLocation) else { return }
                         if dragStart == nil && !dragIgnored {
                             // Decide once per drag: sideways moves the fader, up/down is a scroll.
                             if abs(drag.translation.width) > abs(drag.translation.height) {
@@ -620,7 +623,8 @@ private struct MS26SettingsFader: View {
                         guard let start = dragStart else { return }
                         set(start + Double(drag.translation.width / travel) * span)
                     }
-                    .onEnded { _ in
+                    .onEnded { pressStep in
+                        guard pressGate.end(pressStep.startLocation) else { return }
                         dragStart = nil
                         dragIgnored = false
                     }

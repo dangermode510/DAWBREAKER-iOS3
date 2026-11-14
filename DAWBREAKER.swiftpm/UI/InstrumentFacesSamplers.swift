@@ -181,6 +181,8 @@ private struct GrainFace: View {
 /// span its grains scatter over, the newest voice's play head and its grains as glowing dots.
 /// Drag a handle to move it; drag anywhere else to move POSITION.
 private struct GrainWave: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @EnvironmentObject private var face: FaceState
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
@@ -212,8 +214,9 @@ private struct GrainWave: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { gs in drag(gs, size: g.size, start: start, end: end, pos: pos) }
-                .onEnded { _ in
+                .onChanged { gs in guard pressGate.admit(gs.startLocation) else { return }; drag(gs, size: g.size, start: start, end: end, pos: pos) }
+                .onEnded { pressStep in
+                    guard pressGate.end(pressStep.startLocation) else { return }
                     if target != nil { face.end() }
                     target = nil
                 })

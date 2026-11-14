@@ -223,6 +223,8 @@ private struct ChopSmallKey: View {
 // MARK: Waveform
 
 private struct ChopWave: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @EnvironmentObject private var face: FaceState
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
@@ -249,8 +251,8 @@ private struct ChopWave: View {
             Canvas { ctx, size in picture.draw(ctx, size) }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { gs in drag(gs, size: g.size) }
-                    .onEnded { gs in end(gs, size: g.size) })
+                    .onChanged { gs in guard pressGate.admit(gs.startLocation) else { return }; drag(gs, size: g.size) }
+                    .onEnded { gs in guard pressGate.end(gs.startLocation) else { return }; end(gs, size: g.size) })
                 .accessibilityElement()
                 .accessibilityLabel("Waveform with the pads' cues")
                 .accessibilityValue("Pad \(pad + 1) selected")
@@ -436,6 +438,8 @@ private struct ChopPadGrid: View {
 }
 
 private struct ChopPad: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let number: Int
@@ -468,12 +472,14 @@ private struct ChopPad: View {
         }
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in
+            .onChanged { pressStep in
+                guard pressGate.admit(pressStep.startLocation) else { return }
                 guard !down else { return }
                 down = true
                 press()
             }
-            .onEnded { _ in
+            .onEnded { pressStep in
+                guard pressGate.end(pressStep.startLocation) else { return }
                 down = false
                 release()
             })

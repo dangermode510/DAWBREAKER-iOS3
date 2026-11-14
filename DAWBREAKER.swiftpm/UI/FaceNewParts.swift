@@ -210,6 +210,8 @@ struct FaceLEDArtView: View {
 /// A printed bat lever thrown along its own line. Tap: next position. Drag along the line: the
 /// lever goes the way it is pushed.
 struct FaceToggleLeverView: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let toggle: FaceToggle
     let spec: ParameterSpec
     @ObservedObject var live: ParameterLive
@@ -285,7 +287,8 @@ struct FaceToggleLeverView: View {
         .allowsHitTesting(false)
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2), height: max(44, r * 2)).position(c)
             .onTapGesture { if toggle.radio != nil { set(value(for: 1)) } else { set(Double((index + 1) % count)) } }
-            .gesture(DragGesture(minimumDistance: 6).onEnded { g in
+            .gesture(DragGesture(minimumDistance: 6).onChanged { g in _ = pressGate.admit(g.startLocation) }.onEnded { g in
+                guard pressGate.end(g.startLocation) else { return }
                 let along = toggle.axis == .vertical ? g.translation.height : g.translation.width
                 let across = toggle.axis == .vertical ? g.translation.width : g.translation.height
                 guard abs(along) > abs(across) else { return }

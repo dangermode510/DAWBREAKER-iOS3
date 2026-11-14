@@ -16,6 +16,8 @@ import UniformTypeIdentifiers
 // height (trackpad pinch works the same way).
 
 struct TracksAreaView: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -695,10 +697,11 @@ struct TracksAreaView: View {
                             // is all this space); a click clears the selection.
                             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
                                 .onChanged { g in
+                                    guard pressGate.admit(g.startLocation) else { return }
                                     guard session.activeTool(.tracks) == .pointer else { return }
                                     RubberBandDrag.changed(g, session: session, kind: .box, lane: nil)
                                 }
-                                .onEnded { _ in RubberBandDrag.ended(session) })
+                                .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; RubberBandDrag.ended(session) })
                             .simultaneousGesture(TapGesture().onEnded {
                                 session.selectedRegionID = nil; session.tracksMarquee = nil
                             })
@@ -831,6 +834,8 @@ private struct ArrangeFollower: View {
 /// drag: a tap, or a quick drag right / left, switches the headers between their two fixed
 /// sizes (wide and narrow).
 private struct HeaderWidthToggle: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var handled = false
@@ -845,6 +850,7 @@ private struct HeaderWidthToggle: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    guard pressGate.admit(g.startLocation) else { return }
                     // Switch as soon as the flick is clear, so it feels immediate.
                     guard !handled, abs(g.translation.width) > 12 else { return }
                     handled = true
@@ -852,6 +858,7 @@ private struct HeaderWidthToggle: View {
                     Motion.run(.panel) { session.setHeaderExpanded(open) }
                 }
                 .onEnded { g in
+                    guard pressGate.end(g.startLocation) else { return }
                     defer { handled = false }
                     guard !handled else { return }
                     // A tap (or a drag too small to count): toggle.

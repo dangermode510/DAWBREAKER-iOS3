@@ -20,6 +20,8 @@ extension InstrumentFaces {
 
 /// One drum pad: soft key, the piece's name, a small picture or bar, pressed = plays.
 private struct KitDrumPad<Picture: View>: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @EnvironmentObject private var face: FaceState
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
@@ -62,13 +64,15 @@ private struct KitDrumPad<Picture: View>: View {
         .animation(.spring(response: 0.18, dampingFraction: 0.55), value: down || lit)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in
+            .onChanged { pressStep in
+                guard pressGate.admit(pressStep.startLocation) else { return }
                 guard !down else { return }
                 down = true
                 if !selected { face.tap("\(prefix).selected", Double(index + 1)) }
                 instance.noteOn(note, velocity: 110)
             }
-            .onEnded { _ in
+            .onEnded { pressStep in
+                guard pressGate.end(pressStep.startLocation) else { return }
                 instance.noteOff(note)
                 down = false
             })

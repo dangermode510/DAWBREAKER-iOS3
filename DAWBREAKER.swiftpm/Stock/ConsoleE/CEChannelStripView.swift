@@ -434,6 +434,8 @@ private struct PressShade: ButtonStyle {
 /// A stepped rotary control. Only the pointer turns; the cap's light and
 /// shadow stay where they are in the picture.
 private struct KnobControl: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @Environment(\.faceplate) private var geo
     @ObservedObject var model: StripModel
     @ObservedObject var ui: FaceplateUIState
@@ -549,6 +551,7 @@ private struct KnobControl: View {
     private var drag: some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { gesture in
+                guard pressGate.admit(gesture.startLocation) else { return }
                 let range = scale.angleRange(limit: gainLimit)
                 if dragAngle == nil {
                     model.beginEditing()
@@ -629,6 +632,8 @@ private struct KnobControl: View {
 
 /// The output fader cap from the picture, sliding on the printed scale.
 private struct FaderControl: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @Environment(\.faceplate) private var geo
     @ObservedObject var model: StripModel
     @ObservedObject var ui: FaceplateUIState
@@ -649,6 +654,7 @@ private struct FaderControl: View {
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 1)
                     .onChanged { gesture in
+                        guard pressGate.admit(gesture.startLocation) else { return }
                         if startY == nil {
                             model.beginEditing(); startY = y; Detent.prepare()
                             ui.beginValue(.outputGain); ui.showHelp("outputGain")
@@ -662,7 +668,7 @@ private struct FaderControl: View {
                             if snapped == 0 || snapped.truncatingRemainder(dividingBy: 6) == 0 { Detent.click() }
                         }
                     }
-                    .onEnded { _ in startY = nil; model.endEditing(); ui.endValue(.outputGain) })
+                    .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; startY = nil; model.endEditing(); ui.endValue(.outputGain) })
                 // Held still for 2.5 seconds: type an exact level.
                 .simultaneousGesture(LongPressGesture(minimumDuration: 2.5, maximumDistance: 6).onEnded { _ in
                     Friction.bump()

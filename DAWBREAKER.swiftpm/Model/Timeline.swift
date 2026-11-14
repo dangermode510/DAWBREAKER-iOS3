@@ -370,7 +370,7 @@ enum FreezeRule {
 // frames and which drops them. Pure (R FRAME WATCH).
 
 enum FrameArea: Int, CaseIterable {
-    case tracks, pianoRoll, mixer, library, windows
+    case tracks, pianoRoll, mixer, library, windows, sequencer
 
     var title: String {
         switch self {
@@ -379,6 +379,7 @@ enum FrameArea: Int, CaseIterable {
         case .mixer: return "Mixer Scroll"
         case .library: return "Library Scroll"
         case .windows: return "Windows Opening / Closing"
+        case .sequencer: return "Step Sequencer Scroll"
         }
     }
 }

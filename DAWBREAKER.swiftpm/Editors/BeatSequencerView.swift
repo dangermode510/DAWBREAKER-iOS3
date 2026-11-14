@@ -87,6 +87,33 @@ struct BeatPaint {
 /// drop (UI/DragPayload.swift). Library drops travel as `DragPayload` text instead.
 typealias BeatFileDrop = FileDrop
 
+/// The grid's sideways scroll, kept out of the sequencer's view state (R SEQ REDRAW): only the
+/// ruler, each lane's keys and the velocity bars watch it, so a scroll step redraws those
+/// Canvases and nothing else (never the toolbar, the lane pads and knobs, the window or the
+/// Tracks area). Held in `@State`, never `@StateObject`, so the sequencer itself doesn't watch it.
+/// Two fingers down is a plain value the key drags read: fingers landing or lifting redraw nothing.
+final class BeatScroll: ObservableObject {
+    @Published private(set) var x: CGFloat = 0
+    var twoFingers = false
+
+    /// Two fingers moved `dx` sideways over a grid `available` points wide.
+    func scroll(by dx: CGFloat, available: CGFloat) {
+        let next = BeatViewport(available: available, scroll: x).scrolled(by: dx).scroll
+        if next != x { x = next }
+        ScrollMotion.moved(.sequencer)
+    }
+}
+
+/// Builds its content from the grid's viewport, watching the scroll on its own: the only views a
+/// sideways scroll step redraws.
+struct BeatScrolled<Content: View>: View {
+    @ObservedObject var scroll: BeatScroll
+    let available: CGFloat
+    @ViewBuilder let content: (BeatViewport) -> Content
+
+    var body: some View { content(BeatViewport(available: available, scroll: scroll.x)) }
+}
+
 struct BeatSequencerView: View {
     let mainID: UUID
     /// The pop-up window's gesture shield (its own two-finger scroll isn't blocked by it).
@@ -94,10 +121,9 @@ struct BeatSequencerView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @PaletteWatch() private var palette: ColorPalette
-    /// How far the grid is scrolled sideways (points; BeatViewport keeps it in range).
-    @State private var scrollX: CGFloat = 0
-    /// Two fingers are on the grid (or a trackpad scroll runs): key drags stand aside.
-    @State private var twoFingers = false
+    /// How far the grid is scrolled sideways, and whether two fingers (or a trackpad scroll) are
+    /// on it: key drags stand aside (BeatScroll, watched only by the keys and the ruler).
+    @State private var scroll = BeatScroll()
     /// The Files picker: open, and the lane it fills (nil = new lanes).
     @State private var importing = false
     @State private var importRow: UUID? = nil
@@ -149,26 +175,26 @@ struct BeatSequencerView: View {
         let paint = BeatPaint(palette)
         return GeometryReader { geo in
             let available = max(60, geo.size.width - Self.headerWidth - Self.sideWidth)
-            let view = BeatViewport(available: available, scroll: scrollX)
             VStack(spacing: 0) {
-                ruler(settings: s, rows: rows, view: view, paint: paint)
+                BeatScrolled(scroll: scroll, available: available) { view in ruler(settings: s, rows: rows, view: view, paint: paint) }
                 ScrollView(.vertical) {
                     VStack(spacing: 0) {
-                        ForEach(rows) { row in lane(row, settings: s, view: view, paint: paint) }
+                        ForEach(rows) { row in lane(row, settings: s, available: available, paint: paint) }
                         dropRow(empty: rows.isEmpty)
                     }
                 }
                 .stillWhileKnobsTurn()      // the lanes' VOL / PAN knobs turn; the list doesn't scroll
+                .reportsScrollMotion(.sequencer)
                 if let row = velocityRow(rows) {
-                    velocityLane(row, settings: s, view: view, paint: paint)
+                    velocityLane(row, settings: s, available: available, paint: paint)
                 }
             }
             // Two fingers sideways (or a trackpad / mouse scroll) move the grid through the steps
-            // while 2 bars show. Up / down stays with the lane list.
+            // while 2 bars show. Up / down stays with the lane list. Only BeatScroll's watchers redraw.
             .overlay(RollGestures(onPinch: { _, _, _ in }, onPan: { dx, _ in
                 guard dx != 0 else { return }
-                scrollX = BeatViewport(available: available, scroll: scrollX).scrolled(by: dx).scroll
-            }, onTwoFingers: { on in twoFingers = on }, shieldID: shieldID))
+                scroll.scroll(by: dx, available: available)
+            }, onTwoFingers: { on in scroll.twoFingers = on }, shieldID: shieldID))
         }
     }
 
@@ -427,7 +453,7 @@ struct BeatSequencerView: View {
         return (0..<BeatSequencer.maxSteps).map { i in i < cells.count ? cells[i].step : BeatStep() }
     }
 
-    private func lane(_ row: Track, settings s: BeatSequencer, view: BeatViewport, paint: BeatPaint) -> some View {
+    private func lane(_ row: Track, settings s: BeatSequencer, available: CGFloat, paint: BeatPaint) -> some View {
         let steps = laneSteps(row, settings: s)
         let selected = session.selectedChannelID == row.id
         let targeted = dropLane == row.id
@@ -435,15 +461,8 @@ struct BeatSequencerView: View {
         return HStack(spacing: 0) {
             laneHeader(row, selected: selected, color: color)
                 .frame(width: Self.headerWidth, height: Self.laneHeight)
-            BeatLaneKeys(steps: steps, view: view, patternSteps: s.steps, height: Self.laneHeight, color: color, paint: paint, twoFingers: twoFingers,
-                         onPaint: { idx, on in
-                             session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: idx, on: on, velocity: session.noteVelocity, live: true)
-                         },
-                         onRepeats: { step, n in session.setSequencerRepeats(mainID: mainID, rowID: row.id, step: step, repeats: n, live: true) },
-                         onAudition: { session.auditionAddedStep(row.id) },
-                         onEnd: { label in session.commitSequencerGesture(label) },
-                         onTakeBack: { session.cancelLiveEdit() })
-                .frame(width: view.width, height: Self.laneHeight - 6)
+            laneKeys(row, steps: steps, settings: s, available: available, color: color, paint: paint)
+                .frame(width: available, height: Self.laneHeight - 6)
                 .neuInset(paint.well, corner: 8, depth: 2)
                 .clipped()
                 .frame(height: Self.laneHeight)
@@ -468,6 +487,21 @@ struct BeatSequencerView: View {
             return DragPayload.load(from: providers) { payload in
                 if payload.kind == .plugin { session.drop(payload, onTrack: row.id, atBeat: 0) } else { session.replaceSequencerSound(payload, rowID: row.id) }
             }
+        }
+    }
+
+    /// A lane's keys: the only part of the lane a sideways scroll redraws (BeatScrolled).
+    private func laneKeys(_ row: Track, steps: [BeatStep], settings s: BeatSequencer, available: CGFloat,
+                          color: Color, paint: BeatPaint) -> some View {
+        BeatScrolled(scroll: scroll, available: available) { view in
+            BeatLaneKeys(steps: steps, view: view, patternSteps: s.steps, height: Self.laneHeight, color: color, paint: paint, fingers: scroll,
+                         onPaint: { idx, on in
+                             session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: idx, on: on, velocity: session.noteVelocity, live: true)
+                         },
+                         onRepeats: { step, n in session.setSequencerRepeats(mainID: mainID, rowID: row.id, step: step, repeats: n, live: true) },
+                         onAudition: { session.auditionAddedStep(row.id) },
+                         onEnd: { label in session.commitSequencerGesture(label) },
+                         onTakeBack: { session.cancelLiveEdit() })
         }
     }
 
@@ -615,8 +649,9 @@ struct BeatSequencerView: View {
         rows.first { $0.id == session.selectedChannelID } ?? rows.first
     }
 
-    private func velocityLane(_ row: Track, settings s: BeatSequencer, view: BeatViewport, paint: BeatPaint) -> some View {
+    private func velocityLane(_ row: Track, settings s: BeatSequencer, available: CGFloat, paint: BeatPaint) -> some View {
         let color = row.color.color
+        let steps = laneSteps(row, settings: s)
         return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -641,12 +676,8 @@ struct BeatSequencerView: View {
             }
             .padding(.horizontal, 12)
             .frame(width: Self.headerWidth, alignment: .leading)
-            BeatVelocityKeys(steps: laneSteps(row, settings: s), view: view, patternSteps: s.steps, height: Self.velocityHeight - 12,
-                             color: color, paint: paint, twoFingers: twoFingers,
-                             onSet: { values in session.setSequencerVelocities(mainID: mainID, rowID: row.id, values, live: true) },
-                             onEnd: { session.commitSequencerGesture("Step velocity") },
-                             onTakeBack: { session.cancelLiveEdit() })
-                .frame(width: view.width, height: Self.velocityHeight - 12)
+            velocityKeys(row, steps: steps, settings: s, available: available, color: color, paint: paint)
+                .frame(width: available, height: Self.velocityHeight - 12)
                 .neuInset(paint.well, corner: 8, depth: 2)
                 .clipped()
                 .accessibilityElement()
@@ -655,6 +686,18 @@ struct BeatSequencerView: View {
         }
         .frame(height: Self.velocityHeight)
         .background(NeuBar(fill: palette.panel))
+    }
+
+    /// The velocity bars: with the ruler and the keys, the only part a sideways scroll redraws.
+    private func velocityKeys(_ row: Track, steps: [BeatStep], settings s: BeatSequencer, available: CGFloat,
+                              color: Color, paint: BeatPaint) -> some View {
+        BeatScrolled(scroll: scroll, available: available) { view in
+            BeatVelocityKeys(steps: steps, view: view, patternSteps: s.steps, height: Self.velocityHeight - 12,
+                             color: color, paint: paint, fingers: scroll,
+                             onSet: { values in session.setSequencerVelocities(mainID: mainID, rowID: row.id, values, live: true) },
+                             onEnd: { session.commitSequencerGesture("Step velocity") },
+                             onTakeBack: { session.cancelLiveEdit() })
+        }
     }
 }
 
@@ -705,6 +748,8 @@ struct BeatLaneStrip: View {
 /// lane: paint (the first key decides on or off). Pull DOWN on a key: note repeats (an unlit key
 /// lights first); push up: fewer.
 struct BeatLaneKeys: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let steps: [BeatStep]
     let view: BeatViewport
     /// The pattern's length in steps: keys past it draw dimmed (they show empty).
@@ -713,8 +758,9 @@ struct BeatLaneKeys: View {
     /// The lane's colour: lit keys take it.
     let color: Color
     let paint: BeatPaint
-    /// Two fingers on the grid: a drag in progress is taken back and nothing new starts.
-    var twoFingers = false
+    /// Two fingers on the grid (read when a step comes, never watched): a drag in progress is
+    /// taken back and nothing new starts.
+    let fingers: BeatScroll
     let onPaint: ([Int], Bool) -> Void
     let onRepeats: (Int, Int) -> Void
     let onAudition: () -> Void
@@ -747,17 +793,21 @@ struct BeatLaneKeys: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    guard pressGate.admit(g.startLocation) else { return }
                     guard !takenBack else { return }
                     if twoFingers { takeBack(); return }
                     changed(g)
                 }
                 .onEnded { g in
+                    guard pressGate.end(g.startLocation) else { return }
                     if takenBack || twoFingers { takenBack = false; mode = nil; touched = []; return }
                     ended(g)
                 }
         )
-        .onChange(of: twoFingers) { on in if on && mode != nil { takeBack() } }
     }
+
+    /// Two fingers on the grid or a second touch since the first went down: a scroll, not an edit.
+    private var twoFingers: Bool { fingers.twoFingers || PressDown.multiTouched }
 
     private func takeBack() {
         switch mode {
@@ -873,13 +923,15 @@ struct BeatLaneKeys: View {
 /// (up / down, or across to draw a line through several steps) to set them; the touched step's
 /// value shows while the finger is down.
 struct BeatVelocityKeys: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let steps: [BeatStep]
     let view: BeatViewport
     var patternSteps: Int = BeatSequencer.maxSteps
     let height: CGFloat
     let color: Color
     let paint: BeatPaint
-    var twoFingers = false
+    let fingers: BeatScroll
     let onSet: ([Int: Int]) -> Void
     let onEnd: () -> Void
     var onTakeBack: () -> Void = {}
@@ -919,17 +971,21 @@ struct BeatVelocityKeys: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    guard pressGate.admit(g.startLocation) else { return }
                     guard !takenBack else { return }
                     if twoFingers { takeBack(); return }
                     draw(at: g.location)
                 }
-                .onEnded { _ in
+                .onEnded { pressStep in
+                    guard pressGate.end(pressStep.startLocation) else { return }
                     if !takenBack && !twoFingers && changed { onEnd() }
                     takenBack = false; changed = false; last = nil
                 }
         )
-        .onChange(of: twoFingers) { on in if on && last != nil { takeBack() } }
     }
+
+    /// Two fingers on the grid or a second touch since the first went down: a scroll, not an edit.
+    private var twoFingers: Bool { fingers.twoFingers || PressDown.multiTouched }
 
     private func takeBack() {
         if changed { onTakeBack() }

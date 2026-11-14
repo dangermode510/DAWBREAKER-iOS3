@@ -131,6 +131,8 @@ private struct QuadPressFace: View {
 /// The spectrum split at the crossovers (drag a line to move it), each band's gain reduction
 /// pulling down from the top as it happens.
 private struct QuadPressScreen: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @EnvironmentObject private var face: FaceState
     @Environment(\.faceAccent) private var accent
     let instance: KitInstance
@@ -195,6 +197,7 @@ private struct QuadPressScreen: View {
     private func drag(_ size: CGSize, edges: [Double]) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
+                guard pressGate.admit(g.startLocation) else { return }
                 let r = EQPlot.rect(size, top: 10)
                 if dragging == nil {
                     var best = -1, bestD = CGFloat(30)
@@ -209,7 +212,8 @@ private struct QuadPressScreen: View {
                 guard let k = dragging else { return }
                 face.set("quadpress.x\(k + 1)", EQPlot.hz(g.location.x, r))
             }
-            .onEnded { _ in
+            .onEnded { pressStep in
+                guard pressGate.end(pressStep.startLocation) else { return }
                 if dragging != nil { face.end() }
                 dragging = nil
             }
@@ -588,6 +592,8 @@ private struct TapGridFace: View {
 /// The taps on the time line: a stem per tap at its time, as tall as its level. Each tap's
 /// head flares as its echo sounds. Drag a tap: sideways = time, up / down = level.
 private struct TapGridChart: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @EnvironmentObject private var face: FaceState
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
@@ -652,6 +658,7 @@ private struct TapGridChart: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { gs in
+                    guard pressGate.admit(gs.startLocation) else { return }
                     let r = TapGridChart.plot(g.size)
                     if dragging == nil {
                         var best = 1, bestD = CGFloat.greatestFiniteMagnitude
@@ -668,7 +675,8 @@ private struct TapGridChart: View {
                     face.set("tapgrid.time\(t)", max(1, Double((gs.location.x - r.minX) / r.width) * span))
                     face.set("tapgrid.level\(t)", min(max(Double((r.maxY - gs.location.y) / r.height) * 66 - 60, -60), 6))
                 }
-                .onEnded { _ in
+                .onEnded { pressStep in
+                    guard pressGate.end(pressStep.startLocation) else { return }
                     if dragging != nil { face.end() }
                     dragging = nil
                 })

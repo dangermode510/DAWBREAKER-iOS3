@@ -438,6 +438,8 @@ struct TempoSlider: View {
 /// decides tap vs drag, so the two never fight: a touch that never travels `tapSlop` points is a
 /// tap (the Tap to Tempo pop-up); past that it drags the tempo live, and letting go is one undo step.
 private struct TempoDrag: ViewModifier {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     let session: Session
     @Binding var dragStart: Double?
     let value: String
@@ -448,6 +450,7 @@ private struct TempoDrag: ViewModifier {
         content
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    guard pressGate.admit(g.startLocation) else { return }
                     if dragStart == nil {
                         guard abs(g.translation.width) >= TempoSlider.tapSlop || abs(g.translation.height) >= TempoSlider.tapSlop else { return }
                         dragStart = t
@@ -456,7 +459,8 @@ private struct TempoDrag: ViewModifier {
                     let next = TempoSlider.tempo(start: start, dx: Double(g.translation.width))
                     if next != session.project.tempo { session.setTempoLive(next, commit: false, announce: false) }
                 }
-                .onEnded { _ in
+                .onEnded { pressStep in
+                    guard pressGate.end(pressStep.startLocation) else { return }
                     if dragStart == nil { showTapTempo = true; return }
                     dragStart = nil
                     session.setTempoLive(session.project.tempo, commit: true, announce: false)
@@ -488,6 +492,8 @@ extension View {
 /// a 20…400 slider, −1 / −0.1 / +0.1 / +1 nudges, ½× / 2×, and a field to type a tempo. Every change is one
 /// undo step and the engine follows at once. Flat palette surfaces, no glow.
 struct TapTempoPanel: View {
+    /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
+    @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var entry = ""
@@ -533,8 +539,8 @@ struct TapTempoPanel: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(padLit ? Hardware.accentInk : Hardware.accent))
             .contentShape(RoundedRectangle(cornerRadius: 8))
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { _ in if !padLit { tap() } }
-                .onEnded { _ in padLit = false })
+                .onChanged { pressStep in guard pressGate.admit(pressStep.startLocation) else { return }; if !padLit { tap() } }
+                .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; padLit = false })
             .accessibilityElement()
             .accessibilityLabel("Tap to Tempo")
             .accessibilityValue(tapHint)
