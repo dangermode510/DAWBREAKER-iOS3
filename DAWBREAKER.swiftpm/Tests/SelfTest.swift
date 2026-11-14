@@ -562,6 +562,7 @@ enum SelfTest {
         libraryDragAndTempoRegressions(check)
         midiFileDropRegressions(check)
         MIDIPatternSelfTest.run(check)
+        chordGeneratorRegressions(check)
         settingsRegressions(check)
         tapeDeckRegressions(check)
         TapeReelSelfTest.run(check)

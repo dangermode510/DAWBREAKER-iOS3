@@ -72,6 +72,9 @@ extension Session {
             sampleDropChoice = SampleDropChoice(payload: payload, trackID: trackID, point: point)
         case .folder:
             drop(payload, onTrack: nil, atBeat: 0)
+        case .chords:
+            // LOCKSMITH's clip: on that track (a new one if it isn't a MIDI track) at the playhead.
+            drop(payload, onTrack: trackID, atBeat: snapBeat(playheadBeats))
         case .midiFile:
             // A MIDI file: the tempo choice opens at the header, the clip lands at the playhead.
             drop(payload, onTrack: trackID, atBeat: snapBeat(playheadBeats), point: point, place: .headers)

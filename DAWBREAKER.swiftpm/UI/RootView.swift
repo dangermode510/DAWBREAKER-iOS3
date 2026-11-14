@@ -207,6 +207,8 @@ struct RootView: View {
             // The piano roll's ⌘S Strum & Expression window (Editors/NoteExpressionWindow.swift):
             // the same kind of window, moved and resized the same way.
             .overlay { NoteExpressionLayer() }
+            // LOCKSMITH (Shift-G, UI/ChordGeneratorWindow.swift): the same kind of window.
+            .overlay { ChordGeneratorLayer() }
             // Plug-in windows (2026-11-08, UI/FloatingPluginWindows.swift): every plug-in in its
             // own floating window, tiled side by side, tucked to the screen's edges (and back)
             // by HIDE. Intentional overlays (windows over the workspace), listed

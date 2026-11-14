@@ -57,6 +57,16 @@ def local_scale(scale_pcs, chord):
 
 # -------------------------------------------------------------------------------- chords
 
+
+def fit(v, chord, n):
+    """At most n notes of a voicing for a figure that only reaches n: the third and seventh stay,
+    then the top notes."""
+    if len(v) <= n:
+        return v
+    guide = [x for x in v if (x - chord.root) % 12 in (chord.third() % 12, chord.seventh() % 12)]
+    rest = [x for x in sorted(v, reverse=True) if x not in guide]
+    return sorted((guide + rest)[:n])
+
 # Comp rhythms: per bar (or two bars) a list of (beat, length, velocity). 'held' styles play each
 # chord once, held to its end. Arp styles break the voicing into single notes.
 COMP = {
@@ -137,8 +147,10 @@ def chords_part(tl, bars, bpb, style, voicing="close", lo=52, hi=79, left_hand=T
         return notes
     if style in ARPS:
         step, order, gate = ARPS[style]
+        reach = max(order) + 1
         for (c, s, e), v in zip(tl, voicings):
             t, i = s, 0
+            v = fit(v, c, reach)
             ext = v + [v[1] + 12] if len(v) > 2 else v + [v[0] + 12]
             steps = int(round((e - s) / step))
             # A chord too short for the whole figure plays its notes straight up, so none is lost.
@@ -160,14 +172,21 @@ def chords_part(tl, bars, bpb, style, voicing="close", lo=52, hi=79, left_hand=T
         pattern = [[0.5, 1, 1.5, 2.5, 3, 3.5], [0, 0.5, 1.5, 2, 3, 3.5]]
         order = [0, 2, 1, 2, 0, 2, 1, 3]
         i = 0
+        hits_in = {}
         for bar in range(bars):
             for b in pattern[bar % 2]:
                 t = bar * bpb + b
                 c, s, e, v = voicing_for(t + 0.5 if b == 3.5 else t)  # last 8th pushes into the next chord
-                top = v[order[i % len(order)] % len(v)]
+                # Each chord's first two hits are its third and seventh, so a quick change still names it.
+                k = hits_in.get(s, 0)
+                hits_in[s] = k + 1
+                guides = [n for n in v if (n - c.root) % 12 in (c.third() % 12, c.seventh() % 12)]
+                seq = guides + [v[o % len(v)] for o in order]
+                top = seq[k] if k < len(guides) else v[order[i % len(order)] % len(v)]
                 vel = 96 if b in (0.5, 2.5) else 80
-                notes.append((t, 0.4, top, vel, 0))
-                notes.append((t, 0.4, top - 12, vel - 10, 0))
+                length = 0.65 if b == 3.5 else 0.4      # the pushed note rings into its chord
+                notes.append((t, length, top, vel, 0))
+                notes.append((t, length, top - 12, vel - 10, 0))
                 i += 1
         return notes
     pattern = COMP[style]

@@ -300,6 +300,15 @@ final class Session: ObservableObject {
     /// The piano roll's Next Chord bubble (Model/Session+ChordAssist.swift): its own box, so the
     /// suggestions arriving never redraw the rest of the app.
     let chordAssist = ChordAssistLive()
+    /// LOCKSMITH pop-up window (UI/ChordGeneratorWindow.swift, Shift-G): open, where it
+    /// sits (saved on this iPad), and its own box for the progression and preview, so a new
+    /// progression or the preview's moving chord never redraws the rest of the app.
+    @Published var chordGeneratorOpen = false
+    @Published var chordGeneratorFrame: CGRect? = Session.savedWindowFrame(Session.chordGeneratorFrameKey) {
+        didSet { Session.saveWindowFrame(chordGeneratorFrame, Session.chordGeneratorFrameKey) }
+    }
+    static let chordGeneratorFrameKey = "DAWBREAKER.ChordGeneratorFrame.v1"
+    let chordGenerator = ChordGeneratorLive()
     var editorPointsPerBeat: Double {
         get { rollZoom.pointsPerBeat }
         set { if newValue != rollZoom.pointsPerBeat { rollZoom.pointsPerBeat = newValue } }

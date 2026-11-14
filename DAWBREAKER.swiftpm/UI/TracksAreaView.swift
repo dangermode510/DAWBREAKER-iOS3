@@ -243,6 +243,9 @@ struct TracksAreaView: View {
                 }
                 .frame(width: 106)
             }
+            // LOCKSMITH (Shift-G): chords in the project's key, dragged onto the tracks.
+            iconKey("circle.hexagongrid", lit: session.chordGeneratorOpen) { session.toggleChordGenerator() }
+                .accessibilityLabel("LOCKSMITH")
             // Snap to Scale (key and scale menu) · Map to White · Reject Out.
             ScaleSnapControls(compact: compact)
             // Follow Playhead (Catch): the Tracks area pages with the playhead while playing.
@@ -335,6 +338,10 @@ struct TracksAreaView: View {
                 AltIconKey(icon: "plus.magnifyingglass", width: k, height: 40, name: "Zoom in") { zoom(by: 1.25) }
             }
             Spacer(minLength: 4)
+            // LOCKSMITH (Shift-G): chords in the project's key, dragged onto the tracks.
+            AltIconKey(icon: "circle.hexagongrid", lit: session.chordGeneratorOpen, width: k, height: 40, name: "LOCKSMITH") {
+                session.toggleChordGenerator()
+            }
             // Snap to Scale (key and scale menu) · Map to White · Reject Out.
             ScaleSnapControls(alt: true, compact: compact)
         }

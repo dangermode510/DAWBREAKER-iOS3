@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Builds DAWBREAKER's 200 factory MIDI patterns (Library › MIDI Files › Factory Patterns).
+"""Builds DAWBREAKER's 1,700 factory MIDI patterns (Library › MIDI Files › Factory Patterns).
 
   DAWBREAKER.swiftpm/Resources/MIDIPatterns/MIDIPatterns.json   the index the app reads
   DAWBREAKER.swiftpm/Resources/MIDIPatterns/*.mid                 one Standard MIDI File each
 
 Every file is format 1 at 480 PPQ: a conductor track (tempo, time signature, key signature) and one
-named track per part (chords, bass, melody). The music is written in tools/midipatterns/catalogue.py;
-the voicing, comping, bass and melody rules are in theory.py and parts.py. The build is
+named track per part (chords, bass, melody). The first 200 are written out in
+tools/midipatterns/catalogue.py; 100 more per genre come from its progression templates in
+expansion.py. The voicing, comping, bass and melody rules are in theory.py and parts.py. The build is
 deterministic: the same catalogue always writes the same bytes (tools/midipatterns/check.sh
 rebuilds into a temporary folder and compares).
 
@@ -25,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import theory  # noqa: E402
 import parts  # noqa: E402
 import smf  # noqa: E402
+import expansion  # noqa: E402
 from catalogue import GENRES  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -54,7 +56,7 @@ def parse_key(key):
 def key_short(key):
     tonic, mode = parse_key(key)
     short = {"major": "maj", "minor": "min", "dorian": "dor", "phrygian": "phr", "harmonic minor": "harm min",
-             "blues": "blues", "major blues": "blues", "mixolydian": "mix", "lydian": "lyd"}[mode]
+             "blues": "blues", "major blues": "blues", "mixolydian": "mix", "lydian": "lyd", "phrygian dominant": "phr dom"}[mode]
     return tonic + " " + short
 
 
@@ -103,7 +105,7 @@ def build(out_dir):
         def sub_of(i):
             return progs[i][6] if len(progs[i]) > 6 else g["feel"]
 
-        def emit(part, title, key, bpm, prog, sub, tracks_spec):
+        def emit(part, title, key, bpm, prog, sub, tracks_spec, set_no=1):
             tonic, mode = parse_key(key)
             bpb = 3 if "3/4" in sub else 4
             tl, bars = parts.timeline(prog, bpb)
@@ -137,8 +139,8 @@ def build(out_dir):
             smf.write(os.path.join(out_dir, file_name), title, bpm, bpb, theory.key_signature(tonic, mode), bars, smf_parts)
             index.append({
                 "id": pid, "title": title, "genre": genre, "part": PART_TITLE[part], "style": sub,
-                "key": key, "bpm": bpm, "bars": bars, "beatsPerBar": bpb,
-                "chords": chord_list(prog), "tracks": [p["name"] for p in smf_parts], "file": file_name,
+                "set": set_no, "key": key, "bpm": bpm, "bars": bars, "beatsPerBar": bpb,
+                "chords": chord_list(prog), "progression": prog, "tracks": [p["name"] for p in smf_parts], "file": file_name,
             })
 
         for (title, key, bpm, prog, style, voicing, *rest) in progs[:6]:
@@ -154,6 +156,12 @@ def build(out_dir):
         p = progs[pi]
         emit("full", title, key, bpm, moved(p[3], p[1], key), sub_of(pi), [
             ("Chords", "chords", cstyle, p[5]), ("Bass", "bass", bstyle, None), ("Melody", "melody", mstyle, scale)])
+        # The second set: 100 more from the genre's templates (expansion.py), never repeating a
+        # progression of the first set or a name anywhere in the library.
+        taken = [expansion.shape(pr[3]) for pr in progs]
+        used = [e["title"] for e in index]
+        for part, title, key, bpm, prog, sub, spec in expansion.expand(genre, taken, used):
+            emit(part, title, key, bpm, prog, sub or g["feel"], spec, 2)
     with open(os.path.join(out_dir, "MIDIPatterns.json"), "w") as f:
         json.dump({"version": 1, "genres": [g["genre"] for g in GENRES], "patterns": index}, f, indent=1, ensure_ascii=True)
         f.write("\n")

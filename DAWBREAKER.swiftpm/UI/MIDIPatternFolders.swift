@@ -3,10 +3,10 @@ import SwiftUI
 
 // MARK: - Library › MIDI Files › Factory Patterns
 //
-// The 200 factory MIDI patterns (Model/MIDIPatternLibrary.swift), one folder per genre that opens
-// in place (UI/LibraryAccordion.swift, remembered). Inside, the genre's chord progressions,
-// melodies, basslines and full loops, each row with its chords under the name and its key, tempo
-// and length on the right. A row drags onto the Tracks area like any MIDI file: Import Tempo /
+// The 1,700 factory MIDI patterns (Model/MIDIPatternLibrary.swift), one folder per genre that
+// opens in place (UI/LibraryAccordion.swift, remembered), and inside it one folder each for the
+// chord progressions, melodies, basslines and full loops. Each row has its chords under the name
+// and its key, tempo and length on the right. A row drags onto the Tracks area like any MIDI file: Import Tempo /
 // Match Project Tempo (Model/Session+MIDIFileDrop.swift). Two-finger tap: Add to Favorites.
 
 struct MIDIPatternFolders: View {
@@ -18,12 +18,14 @@ struct MIDIPatternFolders: View {
             LibraryAccordion(key: LibraryFolderKey.midiPatterns(genre)) { open in
                 LibraryFolderLabel(title: genre, icon: "folder", count: groups.reduce(0) { $0 + $1.patterns.count }, open: open)
             } content: {
+                // Each part is its own folder (over 100 patterns a genre): rows are made only
+                // while their folder is open.
                 ForEach(groups) { group in
-                    Text(group.part.uppercased()).font(Hardware.label(9)).kerning(1).foregroundStyle(Hardware.textSecondary)
-                        .padding(.leading, LibraryIndent.of(1) + 14).padding(.top, 8).padding(.bottom, 2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(group.patterns) { MIDIPatternRow(pattern: $0) }
+                    LibraryAccordion(key: LibraryFolderKey.midiPatterns(genre + "/" + group.part)) { open in
+                        LibraryFolderLabel(title: group.title, icon: "folder", count: group.patterns.count, open: open, depth: 1)
+                    } content: {
+                        ForEach(group.patterns) { MIDIPatternRow(pattern: $0, depth: 2) }
+                    }
                 }
             }
         }
@@ -33,10 +35,11 @@ struct MIDIPatternFolders: View {
 struct MIDIPatternRow: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let pattern: MIDIPattern
+    var depth = 1
 
     var body: some View {
         LibraryItemRow(icon: pattern.icon, tint: Hardware.capBlue, title: pattern.title,
-                       subtitle: pattern.chordLine, depth: 1) {
+                       subtitle: pattern.chordLine, depth: depth) {
             Text(pattern.details).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
                 .lineLimit(1).fixedSize()
         }

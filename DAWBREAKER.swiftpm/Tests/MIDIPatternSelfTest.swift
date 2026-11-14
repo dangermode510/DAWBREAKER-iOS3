@@ -3,8 +3,8 @@ import Foundation
 
 // MARK: - Self-test: the factory MIDI patterns (R MIDI PATTERNS)
 //
-// Model/MIDIPatternLibrary.swift and Resources/MIDIPatterns: the index decodes, there are 200
-// patterns over 15 genres, every genre has chords, melodies, basslines and a full loop, and the
+// Model/MIDIPatternLibrary.swift and Resources/MIDIPatterns: the index decodes, there are 1,700
+// patterns over 15 genres (at least 113 each), every genre has chords, melodies, basslines and a full loop, and the
 // app's own reader (Model/MIDIFile.swift) opens every file with the listed tempo, meter, parts and
 // length. Placing one with Match Project Tempo gives clips of the pattern's whole bars, and the
 // placed clips get a key tag (Model/MidiKeyDetect.swift).
@@ -17,7 +17,11 @@ enum MIDIPatternSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
         if let folder { MIDIPatternLibrary.folderOverride = folder }
         let all = MIDIPatternLibrary.all
-        check(all.count == 200, "R MIDI PATTERNS: 200 factory patterns listed (\(all.count))")
+        check(all.count == 1700, "R MIDI PATTERNS: 1,700 factory patterns listed (\(all.count))")
+        for g in MIDIPatternLibrary.genres {
+            let n = all.filter { $0.genre == g }.count
+            check(n >= 113, "R MIDI PATTERNS: \(g) has at least 113 patterns (\(n))")
+        }
         check(MIDIPatternLibrary.genres.count == 15, "R MIDI PATTERNS: 15 genres")
         check(Set(all.map(\.id)).count == all.count, "R MIDI PATTERNS: pattern ids are unique")
         for g in MIDIPatternLibrary.genres {

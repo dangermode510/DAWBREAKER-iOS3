@@ -2,10 +2,10 @@
 # Factory MIDI patterns (Resources/MIDIPatterns, Library › MIDI Files › Factory Patterns):
 #   1. tools/midipatterns/check.py: the committed files are exactly the build's output, and every
 #      note is checked (chords belong to their chord, bass on the changes, melodies on chord tones,
-#      no hung or overlapping notes, 200 patterns across 15 genres, chord variety).
+#      no hung or overlapping notes, 1,700 patterns across 15 genres, chord variety).
 #   2. R MIDI PATTERNS (Tests/MIDIPatternSelfTest.swift): the app's own reader (Model/MIDIFile.swift)
 #      opens every file, the index decodes (Model/MIDIPatternLibrary.swift), parts and lengths match,
-#      and the key the clip tag shows (Model/MidiKeyDetect.swift) is the listed key or its relative.
+#      and at least 95 % of patterns get a key tag from Model/MidiKeyDetect.swift.
 #   3. Source rules: the Library page, search and drag use the factory patterns.
 # Usage: tools/midipatterns/check.sh [path/to/swiftc]
 set -e

@@ -2,7 +2,8 @@
 """Checks the factory MIDI patterns (Resources/MIDIPatterns) note by note.
 
   - the committed files are exactly what build_patterns.py writes (rebuilt into a temporary folder)
-  - 200 patterns, 15 genres, each genre with chords, melodies, basslines and a full loop
+  - 1,700 patterns, 15 genres, each genre with at least 46 chord progressions, 28 melodies,
+    28 basslines and 11 full loops; no progression shape repeats inside a genre
   - every file reads back: format 1, 480 PPQ, conductor + named parts, no hung notes, no same-pitch
     overlaps, every track ends on the pattern's last bar line and has notes in its last bar (the
     app's clip then loops at the full length), tempo / time signature as listed
@@ -51,15 +52,28 @@ with tempfile.TemporaryDirectory() as tmp:
 
 index = json.load(open(os.path.join(folder, "MIDIPatterns.json")))
 pats = index["patterns"]
-if len(pats) != 200:
-    fail("%d patterns, expected 200" % len(pats))
+if len(pats) != 1700:
+    fail("%d patterns, expected 1,700" % len(pats))
 if len(index["genres"]) != 15:
     fail("%d genres, expected 15" % len(index["genres"]))
 if len({p["id"] for p in pats}) != len(pats) or len({p["file"] for p in pats}) != len(pats):
     fail("pattern ids or file names repeat")
 by_genre = Counter((p["genre"], p["part"]) for p in pats)
+import expansion  # noqa: E402
+# The first set reuses a progression across its parts on purpose; the second set never repeats
+# one, nor any of the first set's.
+first = {(p["genre"], expansion.shape(p["progression"])) for p in pats if p.get("set") == 1}
+shapes = Counter((p["genre"], expansion.shape(p["progression"])) for p in pats if p.get("set") == 2)
+for k in shapes:
+    if k in first:
+        shapes[k] += 1
+for (g, sh), n in shapes.items():
+    if n > 1:
+        fail("%s uses one progression %d times (%s)" % (g, n, sh))
 for g in index["genres"]:
-    for part, least in (("Chords", 6), ("Melody", 3), ("Bass", 3), ("Full Loop", 1)):
+    if sum(by_genre[(g, part)] for part in ("Chords", "Melody", "Bass", "Full Loop")) < 113:
+        fail("%s has fewer than 113 patterns" % g)
+    for part, least in (("Chords", 46), ("Melody", 28), ("Bass", 28), ("Full Loop", 11)):
         if by_genre[(g, part)] < least:
             fail("%s has %d %s patterns (at least %d)" % (g, by_genre[(g, part)], part, least))
 
@@ -131,20 +145,10 @@ for p in pats:
         families[theory.family(c.quality)] += 1
         if "/" in sym:
             slash += 1
-    # Rebuild the chord timeline from the catalogue to judge the notes.
-    TL = None
-    for g in build_patterns.GENRES:
-        if g["genre"] != p["genre"]:
-            continue
-        for prog_ in g["progs"]:
-            if build_patterns.slug("%s %s %s" % (g["genre"], "Chords", prog_[0])) == p["id"]:
-                TL = prog_[3]
-        for (title, pi, key, *_r) in g["melodies"] + g["basses"] + [g["full"]]:
-            for part in ("Melody", "Bass", "Full Loop"):
-                if build_patterns.slug("%s %s %s" % (g["genre"], part, title)) == p["id"]:
-                    TL = build_patterns.moved(g["progs"][pi][3], g["progs"][pi][1], key)
-    if TL is None:
-        fail("%s: no progression found" % name)
+    # The progression the pattern was written over, as the index lists it.
+    TL = p.get("progression")
+    if not TL:
+        fail("%s: no progression listed" % name)
         continue
     tl, bars = parts.timeline(TL, bpb)
     if bars != p["bars"]:

@@ -5,9 +5,9 @@ import Foundation
 
 extension Session {
     /// Any pop-up window open (shown or hidden): plug-in windows (tabs included), the floating FX
-    /// rack, the Step Sequencer window, Strum & Expression.
+    /// rack, the Step Sequencer window, Strum & Expression, LOCKSMITH.
     var hasPopUpWindows: Bool {
-        hasPluginWindows || floatingRackID != nil || floatingSequencerID != nil || expressionOpen
+        hasPluginWindows || floatingRackID != nil || floatingSequencerID != nil || expressionOpen || chordGeneratorOpen
     }
 
     /// Shift-V: hides the pop-up windows, or brings them back. Of the docks only Quick Track goes

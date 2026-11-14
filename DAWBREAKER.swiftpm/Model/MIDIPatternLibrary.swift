@@ -3,9 +3,10 @@ import Foundation
 
 // MARK: - Factory MIDI patterns (Library › MIDI Files › Factory Patterns)
 //
-// 200 Standard MIDI Files that ship inside the app (Resources/MIDIPatterns), written by
+// 1,700 Standard MIDI Files that ship inside the app (Resources/MIDIPatterns), written by
 // tools/midipatterns/build_patterns.py: chord progressions, melodies, basslines and full loops
-// (chords + bass + melody) across 15 genres. MIDIPatterns.json lists them with their genre, part,
+// (chords + bass + melody) across 15 genres: a first set written out note for note and 100 more
+// a genre made from each genre's progression templates (tools/midipatterns/expansion.py). MIDIPatterns.json lists them with their genre, part,
 // key, tempo, length and chords. A pattern drags onto the Tracks area like any MIDI file
 // (DragPayload .midiFile with its file URL): Import Tempo / Match Project Tempo, one undo step.
 // The files are read-only: they can be favourited but not deleted.
@@ -26,6 +27,8 @@ struct MIDIPattern: Codable, Equatable, Identifiable {
     let beatsPerBar: Int
     /// The chord symbols in the order they first play (Cm9, Abmaj7#11, G7alt, F/G …).
     let chords: [String]
+    /// The chords bar by bar: "Cm9 | Abmaj7 | Fm9 | G7b9" (two in a bar share it: "Bmaj7 Db9").
+    var progression: String? = nil
     let tracks: [String]
     let file: String
 
@@ -100,6 +103,15 @@ enum MIDIPatternLibrary {
         let part: String
         let patterns: [MIDIPattern]
         var id: String { part }
+        /// The folder's name: "Chord Progressions", "Melodies", "Basslines", "Full Loops".
+        var title: String {
+            switch part {
+            case "Chords": return "Chord Progressions"
+            case "Melody": return "Melodies"
+            case "Bass": return "Basslines"
+            default: return "Full Loops"
+            }
+        }
     }
 
     /// A genre's patterns, part by part (Chords, Melody, Bass, Full Loop).
