@@ -456,6 +456,28 @@ enum ParameterDisplay {
         l["quadpress.x2"] = { _, v, below in hz(max(v, (below ?? 120) * third)) }
         l["quadpress.x3"] = { _, v, below in hz(min(max(v, (below ?? 1000) * third), 20_000)) }
 
+        // QUICK SAMPLER (Engine/QuickSamplerDSP.swift, QSAuto): the face and the host read these.
+        let qsTime: Law = { _, v, _ in ms(v * 1000) }                     // stored in seconds
+        let qsShare: Law = { _, v, _ in percent(v * 100) }                // stored 0 … 1
+        let qsCents: Law = { _, v, _ in String(format: "%+.0f ct", abs(v) < 0.5 ? 0 : v) }
+        for k in ["glide", "pitchEnvTime", "filterAttack", "filterDecay", "filterRelease", "ampAttack", "ampDecay", "ampRelease"] {
+            l[ParameterID("qs.\(k)")] = qsTime
+        }
+        for k in ["resonance", "drive", "filterKeyTracking", "filterSustain", "ampSustain", "velocity", "loopCrossfade"] {
+            l[ParameterID("qs.\(k)")] = qsShare                           // X-FADE: a share of the loop
+        }
+        for k in ["filterEnvDepth", "lfo1Amount", "lfo2Amount", "mod1Amount", "mod2Amount", "mod3Amount", "mod4Amount"] {
+            l[ParameterID("qs.\(k)")] = signedPercent
+        }
+        l["qs.start"] = { _, v, _ in String(format: "%.1f %%", v * 100) }  // of the sample
+        l["qs.end"] = { _, v, _ in String(format: "%.1f %%", v * 100) }
+        l["qs.rootCents"] = qsCents
+        l["qs.fine"] = qsCents
+        l["qs.coarse"] = semis
+        l["qs.pitchEnvDepth"] = semis
+        l["qs.lfo1Rate"] = { _, v, _ in hz(v) }
+        l["qs.lfo2Rate"] = { _, v, _ in hz(v) }
+
         return l
     }()
 

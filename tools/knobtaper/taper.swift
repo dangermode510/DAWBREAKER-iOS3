@@ -353,6 +353,8 @@ enum KnobClass {
     /// Spans where the circuit itself changes little (checked by ear and in the code), with the
     /// reason; reported, not failed. Amount, depth and mix knobs never get this.
     static let quietByDesign: [ParameterID: String] = [
+        "qs.end": "a marker: it acts only where a note plays up to it, and the 0.2 s test notes reach about half the sample",
+        "qs.filterSustain": "with ENV DEPTH at +100 % the envelope's six octaves carry a 2 kHz cutoff to the top of the range (0.45 × the sample rate) from about 60 % sustain: the filter is fully open there",
         "btl.bass": "passive tone stack: its bass pot does little near the top and at the very bottom, as the circuit does",
         "flexi.bass": "passive tone stack: its bass pot does little near the top and at the very bottom, as the circuit does",
         "btl.master": "the power stage is saturated near the top: more MASTER adds little",

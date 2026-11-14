@@ -335,7 +335,8 @@ enum QSAuto: Int, CaseIterable {
 }
 
 extension QSAuto {
-    /// Quick Sampler's automatable knobs (ranges and units as the face shows them).
+    /// Quick Sampler's automatable knobs: the one map the face, the host and automation read
+    /// (readouts: `ParameterDisplay` laws for "qs." ids).
     static let specs: [ParameterSpec] = allCases.map { a in
         func spec(_ label: String, _ lo: Double, _ hi: Double, _ d: Double, _ unit: ParameterUnit, log: Bool = false) -> ParameterSpec {
             ParameterSpec(id: ParameterID(a.id), label: label, minimum: lo, maximum: hi, defaultValue: d, unit: unit, taper: log ? .logarithmic : .linear)
@@ -356,14 +357,14 @@ extension QSAuto {
         case .drive: return spec("DRIVE", 0, 1, 0, .none)
         case .filterKeyTracking: return spec("FILTER KEY TRACK", 0, 1, 0, .none)
         case .filterEnvDepth: return spec("FILTER ENV DEPTH", -1, 1, 0, .none)
-        case .filterAttack: return spec("FILTER ATTACK", 0, 10, 0.001, .none)
+        case .filterAttack: return spec("FILTER ATTACK", 0.0001, 10, 0.001, .none, log: true)
         case .filterDecay: return spec("FILTER DECAY", 0.001, 10, 0.4, .none, log: true)
         case .filterSustain: return spec("FILTER SUSTAIN", 0, 1, 0, .none)
         case .filterRelease: return spec("FILTER RELEASE", 0.001, 10, 0.3, .none, log: true)
         case .volume: return spec("VOLUME", -60, 12, 0, .decibels)
         case .pan: return spec("PAN", -1, 1, 0, .pan)
         case .velocitySensitivity: return spec("VELOCITY", 0, 1, QSPatch.defaultVelocity, .none)
-        case .ampAttack: return spec("AMP ATTACK", 0, 10, 0.0005, .none)
+        case .ampAttack: return spec("AMP ATTACK", 0.0001, 10, 0.0005, .none, log: true)
         case .ampDecay: return spec("AMP DECAY", 0.001, 10, 0.3, .none, log: true)
         case .ampSustain: return spec("AMP SUSTAIN", 0, 1, 1, .none)
         case .ampRelease: return spec("AMP RELEASE", 0.001, 10, 0.08, .none, log: true)
@@ -380,6 +381,13 @@ extension QSAuto {
 
     /// This knob's range, label and unit.
     var spec: ParameterSpec { QSAuto.specs[rawValue] }
+
+    /// The four modulation slots' AMOUNT knobs, in slot order.
+    static let modAmounts: [QSAuto] = [.mod1Amount, .mod2Amount, .mod3Amount, .mod4Amount]
+    /// An envelope's four knobs (the face's Attack, Decay, Sustain, Release).
+    struct Stages { let attack, decay, sustain, release: QSAuto }
+    static let ampStages = Stages(attack: .ampAttack, decay: .ampDecay, sustain: .ampSustain, release: .ampRelease)
+    static let filterStages = Stages(attack: .filterAttack, decay: .filterDecay, sustain: .filterSustain, release: .filterRelease)
 }
 
 extension QSPatch {
@@ -523,6 +531,41 @@ extension QSParams {
     /// Mod Matrix slot `i` (0 … 3), without building an array on the audio thread.
     @inline(__always) func mod(_ i: Int) -> QSModSlot {
         switch i { case 0: return mod0; case 1: return mod1; case 2: return mod2; default: return mod3 }
+    }
+}
+
+/// The continuous knobs a turn glides to (`ControlGlide`, 1.5 ms, stepped every 16 frames; level
+/// and pan also ramp sample by sample), in the units the voices use. Pitch and time knobs take
+/// effect at once: a pitch is heard at once and a time sets how the next stage moves.
+struct QSGlide {
+    var gain = 1.0, pan = 0.0, cutoffOctaves = log2(20_000.0), resonance = 0.0, drive = 0.0
+    var keyTrack = 0.0, envDepth = 0.0, velocity = QSPatch.defaultVelocity
+    var ampSustain = 1.0, filterSustain = 0.0
+    var lfo1 = 0.0, lfo2 = 0.0, mod0 = 0.0, mod1 = 0.0, mod2 = 0.0, mod3 = 0.0
+
+    init() {}
+    init(_ p: QSParams) {
+        gain = Double(p.gain); pan = p.pan; cutoffOctaves = log2(max(p.cutoff, 1)); resonance = p.resonance; drive = p.drive
+        keyTrack = p.filterKeyTracking; envDepth = p.filterEnvDepth; velocity = p.velocitySensitivity
+        ampSustain = p.ampEnv.sustain; filterSustain = p.filterEnv.sustain
+        lfo1 = p.lfo1.amount; lfo2 = p.lfo2.amount
+        mod0 = p.mod0.amount; mod1 = p.mod1.amount; mod2 = p.mod2.amount; mod3 = p.mod3.amount
+    }
+
+    @inline(__always) func mod(_ i: Int) -> Double {
+        switch i { case 0: return mod0; case 1: return mod1; case 2: return mod2; default: return mod3 }
+    }
+
+    /// One step of the glide toward `t` (`k` = the share of the gap closed).
+    mutating func move(toward t: QSGlide, _ k: Double) {
+        gain += (t.gain - gain) * k; pan += (t.pan - pan) * k
+        cutoffOctaves += (t.cutoffOctaves - cutoffOctaves) * k
+        resonance += (t.resonance - resonance) * k; drive += (t.drive - drive) * k
+        keyTrack += (t.keyTrack - keyTrack) * k; envDepth += (t.envDepth - envDepth) * k
+        velocity += (t.velocity - velocity) * k
+        ampSustain += (t.ampSustain - ampSustain) * k; filterSustain += (t.filterSustain - filterSustain) * k
+        lfo1 += (t.lfo1 - lfo1) * k; lfo2 += (t.lfo2 - lfo2) * k
+        mod0 += (t.mod0 - mod0) * k; mod1 += (t.mod1 - mod1) * k; mod2 += (t.mod2 - mod2) * k; mod3 += (t.mod3 - mod3) * k
     }
 }
 
@@ -753,6 +796,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     static let maxVoices = 32
     private static let spareVoices = 8
     private static let controlInterval = 16
+    /// Stretches `glideTrack` holds: a 16,384-frame span (longer ones keep the last entry).
+    fileprivate static let glideCapacity = 1025
 
     // Main → audio hand-off.
     private let lock = RealtimeLock()
@@ -790,6 +835,12 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     private var monoTime = 0.0
     private var rng: UInt64 = 0x9E37_79B9_7F4A_7C15
     private var lastBlockFrames = 256
+    /// Where the continuous knobs are on their 1.5 ms glide (`QSGlide`), and their path over
+    /// the stretch being rendered (`planGlide`). `snapGlide`: the next span starts on the patch.
+    private var glide = QSGlide()
+    private let glideTrack: UnsafeMutablePointer<QSGlide>
+    private var glideStep = 1 - exp(-16 / (48_000 * ControlGlide.seconds))
+    private var snapGlide = true
 
     /// Read by the face each frame (whole words, no lock): one playhead per sounding voice,
     /// newest first, up to `QSPlayheads.slots` (Engine/QuickSamplerDSP.swift, `QSPlayheads`).
@@ -804,12 +855,16 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     init() {
         voices = .allocate(capacity: QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices)
         voices.initialize(repeating: QSVoice(), count: QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices)
+        glideTrack = .allocate(capacity: QuickSamplerEngine.glideCapacity)
+        glideTrack.initialize(repeating: QSGlide(), count: QuickSamplerEngine.glideCapacity)
         _ = QSAuto.byID      // built here, never first on the audio thread
     }
 
     deinit {
         voices.deinitialize(count: voiceCount)
         voices.deallocate()
+        glideTrack.deinitialize(count: QuickSamplerEngine.glideCapacity)
+        glideTrack.deallocate()
     }
 
     /// Main thread. Hands a new patch (and, when it changed, sample / slices) to the audio thread.
@@ -835,6 +890,9 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         if autoValues[a.rawValue] != value { autoValues[a.rawValue] = value; autoDirty = true }
     }
 
+    /// Every knob lands on the patch at the next block, without its glide (the checks' reference).
+    func skipGlide() { snapGlide = true }
+
     /// Main thread. Every voice stops at the next block.
     func panic() { lock.withLock { panicRequested = true } }
 
@@ -847,6 +905,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox) {
         self.clock = clock
         self.sampleRate = max(sampleRate, 8000)
+        glideStep = 1 - exp(-Double(QuickSamplerEngine.controlInterval) / (self.sampleRate * ControlGlide.seconds))
+        snapGlide = true
         onPrepare?(self.sampleRate)
     }
 
@@ -1126,11 +1186,30 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         return tempo / 60 / QSDivision.beats(l.division)
     }
 
+    /// The knobs' path over `from ..< to`, one entry per 16-frame stretch (`glideTrack[0]` where
+    /// it starts), each a `ControlGlide` step on from the last toward the patch.
+    private func planGlide(from: Int, to: Int) {
+        let target = QSGlide(params)
+        if snapGlide { glide = target; snapGlide = false }
+        let interval = QuickSamplerEngine.controlInterval
+        glideTrack[0] = glide
+        var f = from, c = 0
+        while f < to {
+            let n = min(interval, to - f)
+            let k = n == interval ? glideStep : 1 - exp(-Double(n) / (sampleRate * ControlGlide.seconds))
+            glide.move(toward: target, k)
+            if c + 1 < QuickSamplerEngine.glideCapacity { glideTrack[c + 1] = glide }
+            f += n; c += 1
+        }
+    }
+
     private func renderVoices(_ block: StereoBlock, from: Int, to: Int) {
         guard to > from, let buffer = runtime?.buffer, buffer.frames > 1 else {
             if runtime?.buffer == nil { for i in 0..<voiceCount { voices[i].active = false } }
+            snapGlide = true
             return
         }
+        planGlide(from: from, to: to)
         let p = params
         let dt = 1 / sampleRate
         let L = buffer.left, R = buffer.right
@@ -1160,8 +1239,11 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 let lfo2 = p.lfo2.on ? lfoValue(p.lfo2.wave, t2, hold: p.lfo2.poly ? v.hold2 : monoHold2) * fade2 : 0
 
                 var sum = QSModSum()
-                if p.lfo1.on { sum.add(p.lfo1.target, lfo1 * p.lfo1.amount * via(p.lfo1.via, velocity: v.velocity)) }
-                if p.lfo2.on { sum.add(p.lfo2.target, lfo2 * p.lfo2.amount * via(p.lfo2.via, velocity: v.velocity)) }
+                // The knobs as they glide (QSGlide): g0 where this stretch starts, g1 where it ends.
+                let c = min((f - from) / interval, QuickSamplerEngine.glideCapacity - 2)
+                let g0 = glideTrack[c], g1 = glideTrack[c + 1]
+                if p.lfo1.on { sum.add(p.lfo1.target, lfo1 * g1.lfo1 * via(p.lfo1.via, velocity: v.velocity)) }
+                if p.lfo2.on { sum.add(p.lfo2.target, lfo2 * g1.lfo2 * via(p.lfo2.via, velocity: v.velocity)) }
                 for mi in 0..<QSPatch.modSlots {
                     let m = p.mod(mi)
                     guard m.source != .off && m.target != .none && m.target != .sampleStart else { continue }
@@ -1179,7 +1261,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                     case .keyPosition: s = Double(v.note - 60) / 60
                     case .random: s = v.random
                     }
-                    sum.add(m.target, s * m.amount * via(m.via, velocity: v.velocity))
+                    sum.add(m.target, s * g1.mod(mi) * via(m.via, velocity: v.velocity))
                 }
                 let mPitch = sum.pitch, mCutoff = sum.cutoff, mRes = sum.resonance
                 let mVol = sum.volume, mPan = sum.pan, mDrive = sum.drive
@@ -1196,11 +1278,11 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 }
                 // Filter.
                 if p.filterOn {
-                    let key = p.filterKeyTracking * Double(v.note - 60) / 12
-                    let env = p.filterEnvDepth * 6 * v.fenv.level
-                    v.cutoffHz = min(max(p.cutoff * pow(2, key + env + mCutoff * 4), 20), sampleRate * 0.45)
-                    v.resonance = min(max(p.resonance + mRes, 0), 1)
-                    v.drive = min(max(p.drive + mDrive, 0), 1)
+                    let key = g1.keyTrack * Double(v.note - 60) / 12
+                    let env = g1.envDepth * 6 * v.fenv.level
+                    v.cutoffHz = min(max(exp2(g1.cutoffOctaves + key + env + mCutoff * 4), 20), sampleRate * 0.45)
+                    v.resonance = min(max(g1.resonance + mRes, 0), 1)
+                    v.drive = min(max(g1.drive + mDrive, 0), 1)
                 }
                 v.volumeMod = min(max(1 + mVol, 0), 2)
                 v.panMod = mPan
@@ -1211,18 +1293,27 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 let a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2
                 let k2 = 1.4142
                 let b1 = 1 / (1 + g * (g + k2)), b2 = g * b1, b3 = g * b2
-                let velGain = 1 - p.velocitySensitivity + p.velocitySensitivity * v.velocity * v.velocity
-                let panPos = min(max(p.pan + v.panMod, -1), 1)
-                let angle = (panPos + 1) * .pi / 4
-                let gl = Float(cos(angle) * 1.4142), gr = Float(sin(angle) * 1.4142)
+                // Level and pan ramp sample by sample across the stretch (no steps, no clicks).
+                let vel2 = v.velocity * v.velocity
+                let level0 = Float((1 - g0.velocity + g0.velocity * vel2) * g0.gain)
+                let level1 = Float((1 - g1.velocity + g1.velocity * vel2) * g1.gain)
+                let angle0 = (min(max(g0.pan + v.panMod, -1), 1) + 1) * .pi / 4
+                let angle1 = (min(max(g1.pan + v.panMod, -1), 1) + 1) * .pi / 4
+                var gl = Float(cos(angle0) * 1.4142), gr = Float(sin(angle0) * 1.4142), level = level0
+                let steps = Float(1) / Float(chunkEnd - f)
+                let dl = (Float(cos(angle1) * 1.4142) - gl) * steps, dr = (Float(sin(angle1) * 1.4142) - gr) * steps
+                let dLevel = (level1 - level0) * steps
+                var ampEnv = p.ampEnv, filterEnv = p.filterEnv
+                ampEnv.sustain = g1.ampSustain; filterEnv.sustain = g1.filterSustain
                 let driveGain = 1 + v.drive * 8
                 let driveNorm = v.drive > 0 ? 1 / tanh(driveGain) : 1
 
                 var i = f
                 while i < chunkEnd {
                     // Envelopes.
-                    let a = v.amp.next(p.ampEnv, dt, ampSteps)
-                    _ = v.fenv.next(p.filterEnv, dt, filterSteps)
+                    let a = v.amp.next(ampEnv, dt, ampSteps)
+                    _ = v.fenv.next(filterEnv, dt, filterSteps)
+                    gl += dl; gr += dr; level += dLevel
                     if v.amp.stage == 0 && !v.gate && !v.oneShot { v.active = false; break }
 
                     // Read the sample (4-point Hermite).
@@ -1275,7 +1366,7 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                         }
                     }
 
-                    var gain = Float(a * velGain * v.volumeMod) * p.gain * fade
+                    var gain = Float(a * v.volumeMod) * level * fade
                     if v.kill > 0 {
                         gain *= Float(v.kill) / Float(max(v.killLength, 1))
                         v.kill -= 1

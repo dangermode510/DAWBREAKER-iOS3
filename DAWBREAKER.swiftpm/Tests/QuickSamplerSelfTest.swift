@@ -221,7 +221,7 @@ extension SelfTest {
             s.select(id)
             let qs = s.engine.stockInstance(for: inst.instanceID) as? QuickSamplerInstance
             check(qs != nil, "R QUICK SAMPLER: the track's instrument must be a Quick Sampler")
-            qs?.update("Cutoff", { QSFormat.hz($0.cutoff) }) { $0.filterOn = true; $0.cutoff = 500 }
+            qs?.update("Cutoff", { QSAuto.cutoff.spec.formatted($0.cutoff) }) { $0.filterOn = true; $0.cutoff = 500 }
             check(QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState).cutoff == 500,
                   "R QUICK SAMPLER: a face edit must reach the project (saved, undoable)")
             s.undo()
@@ -229,8 +229,8 @@ extension SelfTest {
             s.redo()
             check(qs?.patch.cutoff == 500, "R QUICK SAMPLER: Redo must bring the edit back")
             qs?.beginGesture()
-            qs?.update("Volume", { QSFormat.db($0.volume) }) { $0.volume = -3 }
-            qs?.update("Volume", { QSFormat.db($0.volume) }) { $0.volume = -6 }
+            qs?.update("Volume", { QSAuto.volume.spec.formatted($0.volume) }) { $0.volume = -3 }
+            qs?.update("Volume", { QSAuto.volume.spec.formatted($0.volume) }) { $0.volume = -6 }
             qs?.endGesture()
             s.undo()
             check(qs?.patch.volume == 0, "R QUICK SAMPLER: one knob turn must be one undo step")

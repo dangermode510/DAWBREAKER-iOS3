@@ -76,18 +76,13 @@ struct QuickSamplerFace: View {
 
 // MARK: - Formatting
 
+/// Readouts for the face's controls that automation can't reach. Automatable knobs read their
+/// spec (`QSAuto.specs`, laws in `ParameterDisplay`), as Quick Track and automation do.
 enum QSFormat {
     static func time(_ s: Double) -> String {
         s < 0.001 ? String(format: "%.2f ms", s * 1000) : s < 1 ? String(format: "%.0f ms", s * 1000) : String(format: "%.2f s", s)
     }
-    static func hz(_ f: Double) -> String { f >= 1000 ? String(format: "%.2f kHz", f / 1000) : String(format: "%.0f Hz", f) }
-    static func lfoHz(_ f: Double) -> String { f < 10 ? String(format: "%.2f Hz", f) : String(format: "%.1f Hz", f) }
-    static func percent(_ v: Double) -> String { String(format: "%.0f %%", v * 100) }
-    static func signedPercent(_ v: Double) -> String { String(format: "%+.0f %%", v * 100) }
-    static func semis(_ v: Double) -> String { String(format: "%+.0f st", v) }
-    static func cents(_ v: Double) -> String { String(format: "%+.0f c", v) }
     static func db(_ v: Double) -> String { v <= -60 ? "-inf dB" : String(format: "%+.1f dB", v) }
-    static func pan(_ v: Double) -> String { PanReadout.text(v) }
     static func degrees(_ v: Double) -> String { String(format: "%.0f°", v) }
     static func bpm(_ v: Double) -> String { v > 0 ? String(format: "%.1f BPM", v) : "– BPM" }
 }
@@ -130,6 +125,17 @@ private struct QSKnob: View {
                     onBegin: { sampler.beginGesture() },
                     onEnd: { sampler.endGesture() })
             .frame(minWidth: 52)
+    }
+}
+
+extension QSKnob {
+    /// A knob over one of Quick Sampler's automatable values: range, curve, default and readout
+    /// from its spec (`QSAuto.specs`), the one map Quick Track and automation read too.
+    init(_ a: QSAuto, label: String, value: Double, bipolar: Bool = false, whole: Bool = false, diameter: CGFloat = 34,
+         set: @escaping (Double) -> Void) {
+        let s = a.spec
+        self.init(label: label, value: value, range: s.minimum...s.maximum, defaultValue: s.defaultValue, log: s.taper == .logarithmic,
+                  bipolar: bipolar, whole: whole, diameter: diameter, format: { s.formatted($0) }, set: set)
     }
 }
 
@@ -869,8 +875,7 @@ private struct QSRegionRow: View {
                     QSStepper(caption: "Root Key", value: NoteName.of(p.rootKey),
                               minus: { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey -= 1 } },
                               plus: { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey += 1 } })
-                    QSKnob(label: "Tune", value: p.rootCents, range: -50...50, defaultValue: 0, bipolar: true, diameter: 28,
-                           format: QSFormat.cents) { v in sampler.update("Root Tune", { QSFormat.cents($0.rootCents) }) { $0.rootCents = v } }
+                    QSKnob(.rootCents, label: "Tune", value: p.rootCents, bipolar: true, diameter: 28) { v in sampler.update("Root Tune", { QSAuto.rootCents.spec.formatted($0.rootCents) }) { $0.rootCents = v } }
                 }
                 VStack(spacing: 3) {
                     Text("PLAYBACK").font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)
@@ -888,8 +893,7 @@ private struct QSRegionRow: View {
                         }
                     }
                     if p.loop != .off {
-                        QSKnob(label: "X-Fade", value: p.loopCrossfade, range: 0...0.5, defaultValue: 0, diameter: 28,
-                               format: QSFormat.percent) { v in sampler.update("Loop Crossfade", { QSFormat.percent($0.loopCrossfade) }) { $0.loopCrossfade = v } }
+                        QSKnob(.loopCrossfade, label: "X-Fade", value: p.loopCrossfade, diameter: 28) { v in sampler.update("Loop Crossfade", { QSAuto.loopCrossfade.spec.formatted($0.loopCrossfade) }) { $0.loopCrossfade = v } }
                     }
                 }
                 QSKey(title: "Follow Tempo", on: p.followTempo) {
@@ -1019,6 +1023,8 @@ private struct QSLFOControls: View {
 
     var body: some View {
         let l = sampler.patch[keyPath: path]
+        let first = path == \QSPatch.lfo1
+        let rateAuto: QSAuto = first ? .lfo1Rate : .lfo2Rate, amountAuto: QSAuto = first ? .lfo1Amount : .lfo2Amount
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .bottom, spacing: 12) {
                 QSKey(title: l.on ? "On" : "Off", on: l.on, width: 44) { edit("On", { $0.on ? "ON" : "OFF" }) { $0.on.toggle() } }
@@ -1031,8 +1037,8 @@ private struct QSLFOControls: View {
                         }
                     }
                 } else {
-                    QSKnob(label: "Rate", value: l.rateHz, range: 0.05...40, defaultValue: 2, log: true, format: QSFormat.lfoHz) { v in
-                        edit("Rate", { QSFormat.lfoHz($0.rateHz) }) { $0.rateHz = v }
+                    QSKnob(rateAuto, label: "Rate", value: l.rateHz) { v in
+                        edit("Rate", { rateAuto.spec.formatted($0.rateHz) }) { $0.rateHz = v }
                     }
                 }
                 QSKey(title: "♪ Sync", on: l.sync) { edit("Sync", { $0.sync ? "ON" : "OFF" }) { $0.sync.toggle() } }
@@ -1055,8 +1061,8 @@ private struct QSLFOControls: View {
                 QSKey(title: "Key Trigger", on: l.keyTrigger) { edit("Key Trigger", { $0.keyTrigger ? "ON" : "OFF" }) { $0.keyTrigger.toggle() } }
             }
             HStack(alignment: .bottom, spacing: 12) {
-                QSKnob(label: "Amount", value: l.amount, range: -1...1, defaultValue: 0, bipolar: true, format: QSFormat.signedPercent) { v in
-                    edit("Amount", { QSFormat.signedPercent($0.amount) }) { $0.amount = v }
+                QSKnob(amountAuto, label: "Amount", value: l.amount, bipolar: true) { v in
+                    edit("Amount", { amountAuto.spec.formatted($0.amount) }) { $0.amount = v }
                 }
                 QSMenuKey(caption: "Via", value: l.via.title, width: 90) {
                     ForEach(QSVia.allCases, id: \.rawValue) { v in
@@ -1114,8 +1120,9 @@ private struct QSModMatrix: View {
                             }
                         }
                     }
-                    QSKnob(label: "Amount", value: m.amount, range: -1...1, defaultValue: 0, bipolar: true, diameter: 26,
-                           format: QSFormat.signedPercent) { v in edit(i, "Amount", { QSFormat.signedPercent($0.amount) }) { $0.amount = v } }
+                    QSKnob(QSAuto.modAmounts[i], label: "Amount", value: m.amount, bipolar: true, diameter: 26) { v in
+                        edit(i, "Amount", { QSAuto.modAmounts[i].spec.formatted($0.amount) }) { $0.amount = v }
+                    }
                 }
             }
         }
@@ -1137,22 +1144,22 @@ private struct QSPitchPanel: View {
         QSPanel(title: "Pitch") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .bottom, spacing: 12) {
-                    QSKnob(label: "Coarse", value: p.coarse, range: -24...24, defaultValue: 0, bipolar: true, whole: true, format: QSFormat.semis) { v in
-                        sampler.update("Coarse", { QSFormat.semis($0.coarse) }) { $0.coarse = v }
+                    QSKnob(.coarse, label: "Coarse", value: p.coarse, bipolar: true, whole: true) { v in
+                        sampler.update("Coarse", { QSAuto.coarse.spec.formatted($0.coarse) }) { $0.coarse = v }
                     }
-                    QSKnob(label: "Fine", value: p.fine, range: -50...50, defaultValue: 0, bipolar: true, format: QSFormat.cents) { v in
-                        sampler.update("Fine", { QSFormat.cents($0.fine) }) { $0.fine = v }
+                    QSKnob(.fine, label: "Fine", value: p.fine, bipolar: true) { v in
+                        sampler.update("Fine", { QSAuto.fine.spec.formatted($0.fine) }) { $0.fine = v }
                     }
-                    QSKnob(label: "Glide", value: p.glide, range: 0...5, defaultValue: 0, format: QSFormat.time) { v in
-                        sampler.update("Glide", { QSFormat.time($0.glide) }) { $0.glide = v }
+                    QSKnob(.glide, label: "Glide", value: p.glide) { v in
+                        sampler.update("Glide", { QSAuto.glide.spec.formatted($0.glide) }) { $0.glide = v }
                     }
                 }
                 HStack(alignment: .bottom, spacing: 12) {
-                    QSKnob(label: "Depth", value: p.pitchEnvDepth, range: -48...48, defaultValue: 0, bipolar: true, format: QSFormat.semis) { v in
-                        sampler.update("Pitch Env Depth", { QSFormat.semis($0.pitchEnvDepth) }) { $0.pitchEnvDepth = v }
+                    QSKnob(.pitchEnvDepth, label: "Depth", value: p.pitchEnvDepth, bipolar: true) { v in
+                        sampler.update("Pitch Env Depth", { QSAuto.pitchEnvDepth.spec.formatted($0.pitchEnvDepth) }) { $0.pitchEnvDepth = v }
                     }
-                    QSKnob(label: "Time", value: p.pitchEnvTime, range: 0.001...5, defaultValue: 0.1, log: true, format: QSFormat.time) { v in
-                        sampler.update("Pitch Env Time", { QSFormat.time($0.pitchEnvTime) }) { $0.pitchEnvTime = v }
+                    QSKnob(.pitchEnvTime, label: "Time", value: p.pitchEnvTime) { v in
+                        sampler.update("Pitch Env Time", { QSAuto.pitchEnvTime.spec.formatted($0.pitchEnvTime) }) { $0.pitchEnvTime = v }
                     }
                     QSStepper(caption: "Bend Range", value: "\(Int(p.bendRange))",
                               minus: { sampler.update("Bend Range", { "\(Int($0.bendRange))" }) { $0.bendRange -= 1 } },
@@ -1182,22 +1189,22 @@ private struct QSFilterPanel: View {
                             }
                         }
                     }
-                    QSKnob(label: "Cutoff", value: p.cutoff, range: 20...20_000, defaultValue: 20_000, log: true, format: QSFormat.hz) { v in
-                        sampler.update("Cutoff", { QSFormat.hz($0.cutoff) }) { $0.cutoff = v }
+                    QSKnob(.cutoff, label: "Cutoff", value: p.cutoff) { v in
+                        sampler.update("Cutoff", { QSAuto.cutoff.spec.formatted($0.cutoff) }) { $0.cutoff = v }
                     }
-                    QSKnob(label: "Resonance", value: p.resonance, range: 0...1, defaultValue: 0, format: QSFormat.percent) { v in
-                        sampler.update("Resonance", { QSFormat.percent($0.resonance) }) { $0.resonance = v }
+                    QSKnob(.resonance, label: "Resonance", value: p.resonance) { v in
+                        sampler.update("Resonance", { QSAuto.resonance.spec.formatted($0.resonance) }) { $0.resonance = v }
                     }
-                    QSKnob(label: "Drive", value: p.drive, range: 0...1, defaultValue: 0, format: QSFormat.percent) { v in
-                        sampler.update("Drive", { QSFormat.percent($0.drive) }) { $0.drive = v }
+                    QSKnob(.drive, label: "Drive", value: p.drive) { v in
+                        sampler.update("Drive", { QSAuto.drive.spec.formatted($0.drive) }) { $0.drive = v }
                     }
                 }
                 HStack(alignment: .bottom, spacing: 12) {
-                    QSKnob(label: "Key Track", value: p.filterKeyTracking, range: 0...1, defaultValue: 0, format: QSFormat.percent) { v in
-                        sampler.update("Filter Key Track", { QSFormat.percent($0.filterKeyTracking) }) { $0.filterKeyTracking = v }
+                    QSKnob(.filterKeyTracking, label: "Key Track", value: p.filterKeyTracking) { v in
+                        sampler.update("Filter Key Track", { QSAuto.filterKeyTracking.spec.formatted($0.filterKeyTracking) }) { $0.filterKeyTracking = v }
                     }
-                    QSKnob(label: "Env Depth", value: p.filterEnvDepth, range: -1...1, defaultValue: 0, bipolar: true, format: QSFormat.signedPercent) { v in
-                        sampler.update("Filter Env Depth", { QSFormat.signedPercent($0.filterEnvDepth) }) { $0.filterEnvDepth = v }
+                    QSKnob(.filterEnvDepth, label: "Env Depth", value: p.filterEnvDepth, bipolar: true) { v in
+                        sampler.update("Filter Env Depth", { QSAuto.filterEnvDepth.spec.formatted($0.filterEnvDepth) }) { $0.filterEnvDepth = v }
                     }
                     QSEnvelopeKnobs(sampler: sampler, path: \QSPatch.filterEnv, name: "Filter Env")
                 }
@@ -1218,14 +1225,14 @@ private struct QSAmpPanel: View {
         QSPanel(title: "Amp") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .bottom, spacing: 12) {
-                    QSKnob(label: "Volume", value: p.volume, range: -60...12, defaultValue: 0, format: QSFormat.db) { v in
-                        sampler.update("Volume", { QSFormat.db($0.volume) }) { $0.volume = v }
+                    QSKnob(.volume, label: "Volume", value: p.volume) { v in
+                        sampler.update("Volume", { QSAuto.volume.spec.formatted($0.volume) }) { $0.volume = v }
                     }
-                    QSKnob(label: "Pan", value: p.pan, range: -1...1, defaultValue: 0, bipolar: true, format: QSFormat.pan) { v in
-                        sampler.update("Pan", { QSFormat.pan($0.pan) }) { $0.pan = v }
+                    QSKnob(.pan, label: "Pan", value: p.pan, bipolar: true) { v in
+                        sampler.update("Pan", { QSAuto.pan.spec.formatted($0.pan) }) { $0.pan = v }
                     }
-                    QSKnob(label: "Velocity", value: p.velocitySensitivity, range: 0...1, defaultValue: QSPatch.defaultVelocity, format: QSFormat.percent) { v in
-                        sampler.update("Velocity", { QSFormat.percent($0.velocitySensitivity) }) { $0.velocitySensitivity = v }
+                    QSKnob(.velocitySensitivity, label: "Velocity", value: p.velocitySensitivity) { v in
+                        sampler.update("Velocity", { QSAuto.velocitySensitivity.spec.formatted($0.velocitySensitivity) }) { $0.velocitySensitivity = v }
                     }
                     QSStepper(caption: "Voices", value: p.voices == 1 ? "Mono" : "\(p.voices)",
                               minus: { sampler.update("Voices", { "\($0.voices)" }) { $0.voices -= 1 } },
@@ -1249,17 +1256,18 @@ private struct QSEnvelopeKnobs: View {
     var body: some View {
         let e = sampler.patch[keyPath: path]
         let path = self.path
-        QSKnob(label: "Attack", value: max(e.attack, 0.0001), range: 0.0001...10, defaultValue: path == \QSPatch.ampEnv ? 0.0005 : 0.001, log: true, format: QSFormat.time) { v in
-            sampler.update("\(name) Attack", { QSFormat.time($0[keyPath: path].attack) }) { $0[keyPath: path].attack = v }
+        let auto = path == \QSPatch.ampEnv ? QSAuto.ampStages : QSAuto.filterStages
+        QSKnob(auto.attack, label: "Attack", value: e.attack) { v in
+            sampler.update("\(name) Attack", { auto.attack.spec.formatted($0[keyPath: path].attack) }) { $0[keyPath: path].attack = v }
         }
-        QSKnob(label: "Decay", value: e.decay, range: 0.001...10, defaultValue: path == \QSPatch.ampEnv ? 0.3 : 0.4, log: true, format: QSFormat.time) { v in
-            sampler.update("\(name) Decay", { QSFormat.time($0[keyPath: path].decay) }) { $0[keyPath: path].decay = v }
+        QSKnob(auto.decay, label: "Decay", value: e.decay) { v in
+            sampler.update("\(name) Decay", { auto.decay.spec.formatted($0[keyPath: path].decay) }) { $0[keyPath: path].decay = v }
         }
-        QSKnob(label: "Sustain", value: e.sustain, range: 0...1, defaultValue: path == \QSPatch.ampEnv ? 1 : 0, format: QSFormat.percent) { v in
-            sampler.update("\(name) Sustain", { QSFormat.percent($0[keyPath: path].sustain) }) { $0[keyPath: path].sustain = v }
+        QSKnob(auto.sustain, label: "Sustain", value: e.sustain) { v in
+            sampler.update("\(name) Sustain", { auto.sustain.spec.formatted($0[keyPath: path].sustain) }) { $0[keyPath: path].sustain = v }
         }
-        QSKnob(label: "Release", value: e.release, range: 0.001...10, defaultValue: path == \QSPatch.ampEnv ? 0.08 : 0.3, log: true, format: QSFormat.time) { v in
-            sampler.update("\(name) Release", { QSFormat.time($0[keyPath: path].release) }) { $0[keyPath: path].release = v }
+        QSKnob(auto.release, label: "Release", value: e.release) { v in
+            sampler.update("\(name) Release", { auto.release.spec.formatted($0[keyPath: path].release) }) { $0[keyPath: path].release = v }
         }
     }
 }
