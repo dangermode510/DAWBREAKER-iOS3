@@ -25,6 +25,36 @@ enum NewTrackSelfTest {
               "R NEW TRACK: − never goes below 1, + adds one with no ceiling")
         check(NewTrackCount.step(String(Int.max), by: 1) == String(Int.max), "R NEW TRACK: + at the largest count stays put")
 
+        // The instrument carousel (Model/NewTrackCarousel.swift).
+        typealias C = NewTrackCarousel
+        let devs = C.developers(own: ["MS26", "GRAND"], others: [C.Developer(name: "Alpha", apps: ["A1", "A2", "A3"]),
+                                                                  C.Developer(name: "Bravo", apps: ["B1"]),
+                                                                  C.Developer(name: "Empty", apps: []),
+                                                                  C.Developer(name: "danger audio", apps: ["X"])])
+        check(devs.map(\.name) == ["Danger Audio", "Alpha", "Bravo"],
+              "R NEW TRACK: the carousel lists Danger Audio first, then the developers in order, none empty or twice")
+        check(C.developers(own: [String](), others: [C.Developer(name: "Alpha", apps: ["A1"])]).map(\.name) == ["Alpha"],
+              "R NEW TRACK: no Danger Audio card when it has no instruments")
+        let counts = devs.map(\.apps.count)
+        check(C.cards(appCounts: counts, open: nil) == [.folder(0), .folder(1), .app(2, 0)],
+              "R NEW TRACK: several-app developers are one folder card, a one-app developer is its app's card")
+        check(C.cards(appCounts: counts, open: 1) == [.folder(0), .app(1, 0), .app(1, 1), .app(1, 2), .app(2, 0)],
+              "R NEW TRACK: an open developer splits into one card per app, in place")
+        check(C.cards(appCounts: counts, open: 2) == C.cards(appCounts: counts, open: nil),
+              "R NEW TRACK: a one-app developer has nothing to split")
+        check(C.toggled(open: nil, tapped: 1) == 1 && C.toggled(open: 0, tapped: 1) == 1 && C.toggled(open: 1, tapped: 1) == nil,
+              "R NEW TRACK: one developer open at a time; its ✕ folds it back")
+        check(C.developerShowing(app: (1, 2), appCounts: counts) == 1 && C.developerShowing(app: (2, 0), appCounts: counts) == nil
+              && C.developerShowing(app: nil, appCounts: counts) == nil && C.developerShowing(app: (9, 0), appCounts: counts) == nil,
+              "R NEW TRACK: the developer holding a pick is found, lone apps and unknown picks need none")
+        check(C.jumps(["Danger Audio", "Alpha", "apex", "Bravo", "Élan", "4Pockets"]).map(\.key) == ["★", "A", "B", "E", "#"]
+              && C.jumps(["Danger Audio", "Alpha", "Bravo"]).map(\.developer) == [0, 1, 2],
+              "R NEW TRACK: the A to Z row has ★ for Danger Audio and each letter once, at its first developer")
+        check(C.initial("synth one") == "S" && C.initial("  #9 Bass") == "9" && C.initial("…") == "?",
+              "R NEW TRACK: a lettered tile shows the name's first letter or digit")
+        check(C.hue("Synth A") == C.hue("synth a") && C.hue("Synth A") != C.hue("Synth B") && (0..<1).contains(C.hue("Synth A")),
+              "R NEW TRACK: a lettered tile's colour is the same every time for a name, different between names")
+
         // Audio inputs.
         let stereo = NewTrackInputs.plan(count: 3, format: .stereo, first: .left, ascending: true, deviceChannels: 2)
         check(stereo == [.stereo, .stereo, .stereo], "R NEW TRACK: Stereo gives every track Input 1-2")

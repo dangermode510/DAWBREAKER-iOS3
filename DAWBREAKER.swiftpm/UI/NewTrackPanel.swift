@@ -4,7 +4,9 @@ import SwiftUI
 // MARK: - Create New Track (+ over the track headers, Alternate's + Add Track)
 //
 // Page one: a card per kind of track (MIDI, Audio, Sequencer) with what it starts with under its
-// name, Number of Tracks (any count, no upper limit), Patches, Loops, Samples… (the Library) and
+// name, the instrument carousel (UI/NewTrackCarouselView.swift: one card per developer by app icon,
+// Danger Audio first, several-app developers split into one card per app) with its Create key,
+// Number of Tracks (any count, no upper limit), Patches, Loops, Samples… (the Library) and
 // Stereo Out (the master track). Tapping a card makes that many tracks at once (one undo step).
 // ••• on a card opens its options page (‹ Create New Track · type · Create), its choices kept
 // for next time (NewTrackOptions). Rules: Model/NewTrackPlan.swift; creating:
@@ -37,7 +39,7 @@ struct NewTrackPanel: View {
     @State private var countText = "1"
     @State private var options = NewTrackOptions.load()
 
-    static let width: CGFloat = 480
+    static let width: CGFloat = 660
     private let rowHeight: CGFloat = 46
 
     var body: some View {
@@ -73,7 +75,10 @@ struct NewTrackPanel: View {
                 card(.audio, detail: session.newAudioSummary(options))
                 card(.sequencer, detail: session.newSequencerKit(options)?.name ?? "No kits")
             }
+            sectionTitle("INSTRUMENT")
+            NewTrackInstrumentCarousel(registry: session.plugins, developers: carouselDevelopers, selected: carouselPick) { pick($0) }
             group { countRow }
+            createMIDIKey
             group {
                 navRow("Patches, Loops, Samples…", icon: "square.stack.3d.down.right") {
                     close()
@@ -243,6 +248,41 @@ struct NewTrackPanel: View {
                 } label: { SwiftUI.Label(company.name, systemImage: "folder") }
             }
         }
+    }
+
+    // MARK: The instrument carousel
+
+    /// Danger Audio's instruments (built in, then its apps' AUv3s), then every other AUv3
+    /// developer's, as the Patch / Instrument menu lists them.
+    private var carouselDevelopers: [NewTrackCarousel.Developer<CarouselApp>] {
+        let own = StockCatalog.entries(.instrument, registry: session.plugins).map(CarouselApp.init(entry:))
+        let others = developerFolders.map { NewTrackCarousel.Developer(name: $0.name, apps: $0.plugins.map(CarouselApp.init(plugin:))) }
+        return NewTrackCarousel.developers(own: own, others: others)
+    }
+
+    /// The instrument the ring sits on: the one picked, else the default for new (MS26 unless a
+    /// default patch is set); none while a patch is picked.
+    private var carouselPick: PluginSource? {
+        guard options.midiPatch.isEmpty else { return nil }
+        if let i = options.instrument { return i }
+        return session.defaultPatch(for: .midi) == nil ? Session.defaultInstrument : nil
+    }
+
+    /// Create under the carousel: Number of Tracks MIDI tracks with the picked instrument
+    /// ("Create 2 MS26 Tracks"), the same as tapping the MIDI card.
+    private var createMIDIKey: some View {
+        let n = count
+        return Button { create(.midi) } label: {
+            Text("Create \(n) \(session.newMIDISound(options)) Track\(n == 1 ? "" : "s")")
+                .font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.onAccent)
+                .lineLimit(1).truncationMode(.middle)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(NewTrackCarouselStyle.createKey())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Creates \(NewTrackType.midi.counted(n).lowercased())")
     }
 
     private func pick(_ source: PluginSource) { options.midiPatch = ""; options.instrument = source }

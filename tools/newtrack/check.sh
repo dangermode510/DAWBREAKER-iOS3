@@ -5,6 +5,10 @@
 #   source + and Alternate's + Add Track open Create New Track; the MIDI, Audio and Sequencer cards
 #          and their ••• options pages are there; creating is one edit (one undo step); a new MIDI
 #          track never has an empty instrument slot; the self-test runs on device;
+#   carousel  the instrument carousel's rules (Model/NewTrackCarousel.swift): Danger Audio first,
+#          several-app developers fold into one card and split into one card per app, one open
+#          at a time, the A to Z row, lettered tiles for plug-ins without an icon; the source
+#          shows real AUv3 icons, picks by icon, and draws every surface through one theme switch;
 #   CPU    planning 10,000 tracks' names and inputs (once per Create, never per frame) must take
 #          under one 60 Hz frame; a Number of Tracks keystroke under 2 % of a core even every frame.
 # Usage: tools/newtrack/check.sh [path/to/swiftc]   (Swift 6.0.3 works)
@@ -37,12 +41,28 @@ need Model/Session+NewTracks.swift 'edit("Add \\(type.counted(n).lowercased())")
 need Model/Session+NewTracks.swift "if t.instrument == nil { t.instrument = InstrumentSlot(source: Session.defaultInstrument) }" "a new MIDI track must never have an empty instrument slot"
 need Model/Session+NewTracks.swift "focusTrack(first)" "the first new track must be focused"
 need Tests/SelfTest.swift "newTrackRegressions(check)" "R NEW TRACK must run in the on-device self-test"
+need UI/NewTrackPanel.swift "NewTrackInstrumentCarousel(registry: session.plugins" "the instrument carousel must be on Create New Track"
+need UI/NewTrackPanel.swift "StockCatalog.entries(.instrument, registry: session.plugins)" "the carousel must list Danger Audio's instruments"
+need UI/NewTrackPanel.swift "createMIDIKey" "the carousel's Create key is missing"
+need UI/NewTrackCarouselView.swift "registry.icons\[id\]" "the carousel must show each AUv3's own app icon"
+need UI/NewTrackCarouselView.swift "LetterTile(name: name" "a plug-in without an icon must get a lettered tile"
+need UI/NewTrackCarouselView.swift "SplitFan(x: -CGFloat(a) \* step" "a folder must split into its apps from where it stood"
+need UI/NewTrackCarouselView.swift "Motion.run(.folder)" "splitting and folding must use the app's folder motion"
+need UI/NewTrackCarouselView.swift "ShownScrollBar(box: bar, axis: .horizontal)" "the carousel needs the always-shown scroll bar"
+need Engine/PluginRegistry.swift "c.icon" "the registry must read each AUv3's icon"
+# Every surface goes through NewTrackCarouselStyle (the one theme switch): no theme case names
+# and no Neu kit calls outside it.
+awk '/^enum NewTrackCarouselStyle/{s=1} !s' "$app/UI/NewTrackCarouselView.swift" | grep -n "NeuSurface\|neuRaised\|neuInset\|neuKey\|ShellTheme\." \
+  && { echo "  FAIL the carousel draws a themed surface outside NewTrackCarouselStyle"; fail=1; }
+grep -n "case \.classic\|case \.alternate\|case \.precision\|== \.alternate" "$app/UI/NewTrackCarouselView.swift" \
+  && { echo "  FAIL the carousel's style must follow the theme flags, not theme names"; fail=1; }
 grep -q "\.prefix(10\|min(.*count.*99\|upTo: 99\|maxTracks" "$app/Model/NewTrackPlan.swift" "$app/Model/Session+NewTracks.swift" "$app/UI/NewTrackPanel.swift" && { echo "  FAIL Number of Tracks must have no upper limit"; fail=1; }
 
 {
   echo "import Foundation"
   awk '/^enum InputChannels/,/^}/' "$app/Model/AudioTrackInput.swift"
   sed '1,2d' "$app/Model/NewTrackPlan.swift"
+  sed '1,2d' "$app/Model/NewTrackCarousel.swift"
   awk '/^enum NewTrackSelfTest/,/^}/' "$app/Tests/NewTrackSelfTest.swift"
 } > "$work/model.swift"
 cat > "$work/main.swift" <<'SWIFT'
@@ -73,6 +93,13 @@ let plan = ms(20) {
 }
 var text = "1"
 let field = pct(20000) { text = NewTrackCount.step(text, by: 1); return NewTrackCount.value(NewTrackCount.sanitize(text + "x")) }
+// The carousel's row for 400 developers with 2,000 instruments, one open: rebuilt when a folder
+// opens or the panel redraws, never per frame; it must fit in a tenth of a 60 Hz frame.
+let appCounts = (0..<400).map { $0 % 3 == 0 ? 11 : 2 }
+let names = (0..<400).map { "Developer \($0)" }
+let row = ms(200) { NewTrackCarousel.cards(appCounts: appCounts, open: 37).count + NewTrackCarousel.jumps(names).count }
+print(String(format: "newtrack CPU: carousel row for 2,000 instruments %.3f ms (budget 1.67 ms)", row))
+if row < 1.67 { passed += 1 } else { failed.append("Create New Track: the carousel's row must build in a tenth of a frame") }
 print(String(format: "newtrack CPU: planning 10,000 tracks %.2f ms once (a 60 Hz frame is 16.7 ms), a keystroke %.5f %% of a core even every frame", plan, field))
 if !(plan < 16.7 && field < 2) { failed.append("Create New Track: planning 10,000 tracks must fit in a frame and a keystroke stay under 2 % of a core") } else { passed += 1 }
 print("newtrack: \(passed) passed, \(failed.count) failed")
