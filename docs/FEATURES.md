@@ -150,7 +150,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 ## Mixer and routing
 
-- Console E channel strip on every track; Console on/off key; starts folded; each strip folds its own, saved with the song. TestFlight, ed2e6665, f811d12, 093b626; Next build, 2c85881
+- Console E channel strip on every track; Console on/off key; starts folded; each strip folds its own, saved with the song. TestFlight, ed2e6665, f811d12, 093b626; Next build, 2c85881, ff962a6 (section built only while ON)
 - Console E knobs click-drag up / down, Shift for fine; LPF turns high to low, OFF at the high end. TestFlight, 0fe7110, 86b1739
 - Meters and signal trail inside the fader; real gain-reduction meters in dB. TestFlight, cfcfba6, 53ec9d9
 - MIDI FX, Instrument and Audio FX slots on every strip, hold and drag to reorder. TestFlight, a5c1224
@@ -167,6 +167,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Two-finger scrolls stay in the mixer, one axis at a time, no strip rebuilt mid-scroll. TestFlight, 2692c2a, 9c72e0f, 24b7482
 - Mixer rebuilt so each strip redraws only on its own change. TestFlight, c8b24ee; Next build, 2c85881
 - Mixer froze during two-finger trackpad scrolls (knobs and faders grabbed the scroll): fixed. Next build, 22af885
+- Always-visible mixer scroll bars (strips both ways, master up / down), shared ShownScrollBar. Next build, ff962a6
 - Mixer scrolling lag with many strips. Open, waiting on a new Smoothness reading
 
 ## Windows and gestures
