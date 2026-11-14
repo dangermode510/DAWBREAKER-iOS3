@@ -68,7 +68,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Flashback Capture (Shift-R) with its key beside Record: MIDI and audio, one take per cycle pass, mixer moves captured as automation. TestFlight, 96db379, a922849, a0168e8
 - Input monitoring, Low Latency Mode and on-time takes. TestFlight, df2ac98
 - Audio takes and folders, comp by split. TestFlight, c2e2a59
-- Recordings draw while they come in: an audio take grows on its track as a red ● REC clip with its waveform (and on the mixer's clip tile); a MIDI take grows to the playhead with every held key drawn as a growing note, in the Tracks area and the piano roll. Next build, 796b47bc
+- Recordings draw while they come in: an audio take grows on its track as a red ● REC clip with its waveform (and on the mixer's clip tile); a MIDI take grows to the playhead with every held key drawn as a growing note, in the Tracks area and the piano roll. Next build, c90f902f
 
 **Tools and automation**
 
