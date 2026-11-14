@@ -189,7 +189,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Open and close animations everywhere. TestFlight, 8ffa81c
 - Bottom bar: piano key opens Play Surfaces, 4-square opens Editors, clear of the home indicator. TestFlight, 7411a5f, 7122855, 2ad7244
 - Library and Inspector share one slot; Inspector key sits between Library and Fader. TestFlight, f374250, 58684c6
-- Resizable window: fills an external display under Stage Manager, any window size or orientation; the Tracks area and Play Surfaces size from the window, not the iPad screen. Next build, see the External display STATUS entry
+- Resizable window: fills an external display under Stage Manager, any window size or orientation; the Tracks area and Play Surfaces size from the window, not the iPad screen. Next build, e2252ff
 
 **Trackpad, mouse and touch**
 
