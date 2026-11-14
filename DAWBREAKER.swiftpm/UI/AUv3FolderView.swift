@@ -1,9 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - AUv3 folders (Browser → AUDIO UNITS ON THIS IPAD)
+// MARK: - AUv3 folders (Library › EXTERNAL › Instruments / MIDI FX / Audio FX)
 //
-// Like the AUv3 section: one folder per manufacturer, the Audio Units inside.
+// Other developers' AUv3s: one folder per manufacturer, the Audio Units inside.
 // Instruments: tap = a new track playing it (or load onto the selected MIDI track with the
 // track menu); effects: tap = into the selected track's next empty slot. Every row also drags
 // onto a lane. The list comes from the system's Audio Unit registry and refreshes when apps
@@ -19,7 +19,10 @@ struct AUv3FolderView: View {
     @State private var query = ""
 
     var body: some View {
+        // Danger Audio's own AUv3s are listed under INTERNAL (UI/LibraryInternalFolders.swift), never twice.
         let companies = registry.companies(for: kind)
+            .map { PluginCompany(name: $0.name, plugins: $0.plugins.filter { !PluginRegistry.isDangerAudio($0.component) }) }
+            .filter { !$0.plugins.isEmpty }
         VStack(spacing: 0) {
             if showsSearch { SearchField(query: $query).padding(10) }
             if companies.isEmpty {

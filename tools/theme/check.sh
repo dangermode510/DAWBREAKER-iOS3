@@ -21,7 +21,7 @@ bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 # 1. Syntax
 for f in UI/LibraryLook.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
          UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift \
-         UI/MS26PatchesView.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift UI/AltLCD.swift UI/AltLCDModel.swift UI/MixerView.swift Tests/SelfTest.swift; do
+         UI/LibraryInternalFolders.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift UI/AltLCD.swift UI/AltLCDModel.swift UI/MixerView.swift Tests/SelfTest.swift; do
   if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
 done
 
@@ -67,10 +67,10 @@ cd "$app"
 n=$(grep -rln "\.glassEffect(\|\.ultraThinMaterial\|isGlass\|GlassPane\|GlassCap\|GlassSheet\|GlassWallpaper\|LibraryPaneBackground\|onWallpaper" --include=*.swift . | wc -l)
 [ "$n" -eq 0 ] && ok || bad "Glass theme code is back ($n files)"
 grep -q "case glass" UI/ShellTheme.swift && bad "ShellTheme has no glass case" || ok
-for f in UI/EffectBrowserView.swift UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift UI/TrackInspectorPanel.swift UI/LibraryAccordion.swift; do
+for f in UI/EffectBrowserView.swift UI/LibraryInternalFolders.swift UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift UI/TrackInspectorPanel.swift UI/LibraryAccordion.swift; do
   grep -q "LibraryFolderHeader(\\|LibraryFolderLabel(" "$f" && ok || bad "$f must use the rounded folder header"
 done
-grep -q "LibraryChip(" UI/MS26PatchesView.swift && grep -q "LibraryChip(" UI/EffectBrowserView.swift && ok || bad "chips use LibraryChip in Alternate"
+grep -q "LibraryChip(" UI/EffectBrowserView.swift && ok || bad "chips use LibraryChip in Alternate"
 # Every soft surface draws through the one shared shape (no copies of the shadow recipe).
 drops=$(grep -c "^ *\.shadow(\.drop" UI/Neumorphism.swift || true)
 [ "$drops" -eq 2 ] && ok || bad "one raised shadow recipe in UI/Neumorphism.swift (found $drops .drop shadows)"

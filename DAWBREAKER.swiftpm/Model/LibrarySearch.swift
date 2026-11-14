@@ -716,7 +716,7 @@ extension Session {
         }
     }
 
-    /// An MS26 preset on a new instrument track with the built-in MS26 (Library › Instrument Patches).
+    /// An MS26 preset on a new instrument track with the built-in MS26 (Library › Plug-in Presets › MS26, hold › New Track with This Preset).
     func libraryNewMS26Track(with preset: MS26Preset) {
         let id = addInstrumentTrack(.internalModule(typeID: MS26Stock.descriptor.typeID))
         guard let found = stockInstanceID(typeID: MS26Stock.descriptor.typeID, kind: .instrument, on: id) else { return }

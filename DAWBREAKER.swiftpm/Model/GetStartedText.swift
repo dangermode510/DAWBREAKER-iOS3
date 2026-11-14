@@ -40,7 +40,7 @@ enum GetStartedText {
     static func closing(_ chapter: TourChapter) -> [TourStep] {
         switch chapter {
         case .instruments: return [S(id: "instruments.more", chapter: .instruments, title: "AUv3 instruments and patches",
-            text: "Instruments installed on the iPad as AUv3 are listed after the stock ones in the Library and in + › MIDI ••• › Patch / Instrument, grouped by company. Save a track's whole setup (instrument, MIDI FX, Audio FX, sends) with Save Patch in the track menu; it shows up under Your Instrument Patches.",
+            text: "Instruments installed on the iPad as AUv3 are in Library › EXTERNAL › Instruments and in + › MIDI ••• › Patch / Instrument, grouped by company. Save a track's whole setup (instrument, MIDI FX, Audio FX, sends) with Save Patch in the track menu; it shows up in the Library under Instrument Patches.",
             spot: .libraryPanel, panels: .library, keys: "Y")]
         case .audioFX: return [S(id: "audiofx.more", chapter: .audioFX, title: "Presets, bypass and automation",
             text: "Every plug-in window has a PRESET key: load the factory presets, save your own, find them again in Library › Plug-in Presets. The power key on a card turns that plug-in off without losing its settings. Any knob can be automated: pick LATCH in the track's automation menu, play, and move the knob.",
@@ -180,7 +180,7 @@ enum GetStartedText {
           text: "Each plug-in opens in its own window. Move it by the title bar, resize it from the edges, make it full screen with ⤢. Only the focused track's windows show, so moving to another track swaps them. HIDE tucks every window to the edges of the screen; tap a tab to bring them back.",
           spot: .pluginsWindow, panels: .plugins, keys: "⌘W"),
         S(id: "plugins.library", chapter: .plugins, title: "The Library",
-          text: "Everything you can load: Instruments, Audio Effects and MIDI Effects (stock and AUv3), the 500-series modules, Plug-in Presets, your Patches and Track Stack Patches, Loops, Samples, Sample Folders and Favorites. Search finds anything by name or kind. Tap an item to load it on the selected track, or drag it onto a track.",
+          text: "Everything you can load. INTERNAL at the top holds Danger Audio's Instruments, MIDI FX and Audio FX (the 500-series modules too); EXTERNAL holds the AUv3s on this iPad by company. Under them: Instrument, Audio and Track Stack Patches, Plug-in Presets, Samples, Sample Folders, Loops, MIDI Files and Favorites. Search finds anything by name or kind. Tap an item to load it on the selected track, or drag it onto a track.",
           spot: .libraryPanel, panels: .library, keys: "Y"),
         S(id: "plugins.files", chapter: .plugins, title: "Your own sounds",
           text: "Import loops and samples from the Files app, or link a whole folder under Sample Folders. iCloud files download first; the app keeps working meanwhile. Every sample loads with its root note on C3.",

@@ -6,14 +6,12 @@ let banks = MS26PatchList.banks(f)
 print("factory presets:", f.count, "banks:", banks)
 check(!f.isEmpty, "factory not empty")
 check(banks == MS26Banks.factory, "every factory bank in MS26 order")
-check(MS26PatchList.filtered(f, bank: nil, category: nil).count == f.count, "ALL lists every preset")
-for b in banks {
-    let cats = MS26PatchList.categories(f, bank: b)
-    check(!cats.isEmpty, "\(b) has categories")
-    var n = 0
-    for c in cats { let l = MS26PatchList.filtered(f, bank: b, category: c); n += l.count
-        check(l.allSatisfy { $0.bankName == b && $0.category.uppercased() == c }, "\(b)/\(c) only its own") }
-    check(n == f.filter { $0.bankName == b }.count, "\(b) categories cover the bank")
+let grouped = MS26PatchList.byBank(f) { $0 }
+check(grouped.map(\.name) == banks, "Plug-in Presets › MS26 has a folder per bank, in MS26 order")
+check(grouped.reduce(0) { $0 + $1.items.count } == f.count, "the bank folders hold every preset once")
+for g in grouped {
+    check(!g.items.isEmpty && g.items.allSatisfy { $0.bankName == g.name }, "\(g.name) holds only its own presets")
+    check(g.items.map(\.id) == f.filter { $0.bankName == g.name }.map(\.id), "\(g.name) keeps the bank's own order")
 }
 check(f.indices.allSatisfy { MS26PatchList.libraryID(f[$0]) == "ms26.f\($0)" }, "factory ids match Library ids")
 check(Set(f.map(\.id)).count == f.count, "factory preset ids unique")

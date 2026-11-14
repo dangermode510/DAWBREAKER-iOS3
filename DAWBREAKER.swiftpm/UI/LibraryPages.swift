@@ -578,11 +578,37 @@ struct PluginPresetsPage: View {
         folderRow(key: key, title: f.title, subtitle: "\(kindName(f.kind)) · \(count(f.items.count))", icon: icon(f.kind),
                   count: f.items.count, appIcon: appIcon)
         if opened.isOpen(key) {
-            ForEach(f.items) { item in
-                LibraryResultRow(item: item, preview: preview, shareURL: $shareURL, openFolder: { _ in }, depth: 1)
-                    .transition(.folderDrop)
+            if let banks = ms26Banks(f) {
+                // MS26: a folder per bank (factory banks in MS26's own order, then USER and
+                // imported banks), each opening in place.
+                ForEach(banks, id: \.name) { bank in
+                    let bankKey = LibraryFolderKey.presetFolder(f.id + "/" + bank.name)
+                    folderRow(key: bankKey, title: bank.name, subtitle: "MS26 bank · \(count(bank.items.count))", icon: "folder",
+                              count: bank.items.count, depth: 1)
+                        .transition(.folderDrop)
+                    if opened.isOpen(bankKey) {
+                        ForEach(bank.items) { item in
+                            LibraryResultRow(item: item, preview: preview, shareURL: $shareURL, openFolder: { _ in }, depth: 2)
+                                .transition(.folderDrop)
+                        }
+                    }
+                }
+            } else {
+                ForEach(f.items) { item in
+                    LibraryResultRow(item: item, preview: preview, shareURL: $shareURL, openFolder: { _ in }, depth: 1)
+                        .transition(.folderDrop)
+                }
             }
         }
+    }
+
+    /// MS26's presets by bank (nil for any other plug-in's folder).
+    private func ms26Banks(_ f: PresetFolder) -> [MS26PatchList.Bank<LibraryItem>]? {
+        let presets = f.items.compactMap { item -> (MS26Preset, LibraryItem)? in
+            if case .ms26Preset(let p) = item.action { return (p, item) } else { return nil }
+        }
+        guard !presets.isEmpty, presets.count == f.items.count else { return nil }
+        return MS26PatchList.byBank(presets) { $0.0 }.map { MS26PatchList.Bank(name: $0.name, items: $0.items.map { $0.1 }) }
     }
 
     /// A folder header: a tap opens it in place, another closes it (the chevron turns).

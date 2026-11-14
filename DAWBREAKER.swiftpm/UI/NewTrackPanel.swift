@@ -203,7 +203,7 @@ struct NewTrackPanel: View {
             NewTrackMIDIInputRow(midi: session.engine.midiInput, device: $options.midiInputDevice, height: rowHeight)
         }
         browserGroup(open: $options.midiOpenBrowser, page: $options.midiBrowserPage,
-                      pages: [.instrumentPatches, .yourInstrumentPatches, .instruments, .midiEffects, .pluginPresets, .midiFiles])
+                      pages: [.internalInstruments, .internalMidiEffects, .externalInstruments, .externalMidiEffects, .yourInstrumentPatches, .pluginPresets, .midiFiles])
         group {
             toggleRow("Open Play Surface", isOn: $options.openPlaySurface)
         }
@@ -295,7 +295,7 @@ struct NewTrackPanel: View {
             menuRow("Patch", value: session.newAudioPatch(options)?.name ?? "No Patch") { audioPatchMenu }
         }
         browserGroup(open: $options.audioOpenBrowser, page: $options.audioBrowserPage,
-                      pages: [.audioPatches, .yourAudioPatches, .loops, .samples, .audioEffects, .pluginPresets])
+                      pages: [.internalAudioEffects, .externalAudioEffects, .audioPatches, .pluginPresets, .samples, .sampleFolders, .loops])
     }
 
     /// The device every audio track hears (one for the whole app), as in a track's Input menu.
@@ -375,17 +375,20 @@ struct NewTrackPanel: View {
 
     /// Open Browser and, when on, the Library page it opens on.
     private func browserGroup(open: Binding<Bool>, page: Binding<String>, pages: [BrowserPanel.Page]) -> some View {
-        let shown = BrowserPanel.Page(rawValue: page.wrappedValue) ?? pages[0]
+        let shown = BrowserPanel.Page(rawValue: page.wrappedValue).flatMap { pages.contains($0) ? $0 : nil } ?? pages[0]
         return group {
             toggleRow("Open Browser", isOn: open)
             divider
-            menuRow("Type", value: shown.altTitle) {
+            menuRow("Type", value: shown.title) {
                 ForEach(pages) { p in
-                    Button { page.wrappedValue = p.rawValue } label: { checked(p.altTitle, p == shown) }
+                    Button { page.wrappedValue = p.rawValue } label: { checked(p.title, p == shown) }
                 }
             }
             .disabled(!open.wrappedValue)
         }
+        // A page the Library no longer has (kept from before) becomes the one shown, so Open
+        // Browser opens what the row says.
+        .onAppear { if shown.rawValue != page.wrappedValue { page.wrappedValue = shown.rawValue } }
     }
 
     private func group<C: View>(@ViewBuilder _ content: () -> C) -> some View {

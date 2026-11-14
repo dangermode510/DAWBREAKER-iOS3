@@ -4,7 +4,7 @@ import Foundation
 // MARK: - Plug-in folders: type, then category (pure, no UI)
 //
 // Every list that offers Danger Audio plug-ins for picking (Quick Track and mixer slot menus,
-// the Efx Rack's browser, the Library's Instruments and Audio Effects pages, the + track menu,
+// the Efx Rack's browser, the Library's INTERNAL folder and pages, the + track menu,
 // search results) groups them the same way:
 //
 //   type       Instruments, MIDI FX, Audio FX (each menu already is one type), and inside

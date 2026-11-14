@@ -23,7 +23,7 @@ struct NewTrackOptions: Codable, Equatable {
     /// MIDI Input: the one keyboard / controller the tracks take (nil = All).
     var midiInputDevice: String? = nil
     var midiOpenBrowser = false
-    var midiBrowserPage = "Instrument Patches"
+    var midiBrowserPage = "Plug-in Presets"
     var openPlaySurface = false
 
     // Audio

@@ -297,7 +297,10 @@ struct LibraryResultRow: View {
         case .channelPatch(let patch):
             // The patch menu (it has Favorites in it).
             PatchMenuItems(patch: patch, ref: item.patchRef ?? "", favoriteID: item.id)
-        case .stackPatch, .chain, .ms26Preset, .redClipPreset, .consoleEPreset, .stockPreset:
+        case .ms26Preset(let preset):
+            Button { use(item) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }
+            Button { session.libraryNewMS26Track(with: preset) } label: { Label("New Track with This Preset", systemImage: "plus.rectangle.on.rectangle") }
+        case .stackPatch, .chain, .redClipPreset, .consoleEPreset, .stockPreset:
             Button("Load") { use(item) }
         }
         if item.patchRef == nil { FavoriteMenuButton(id: item.id) }

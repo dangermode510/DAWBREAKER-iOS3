@@ -19,7 +19,7 @@ work=$(mktemp -d)
 
 fail=0
 for f in Model/LibraryFolderMemory.swift UI/LibraryAccordion.swift UI/LibraryPages.swift UI/LibrarySearchView.swift UI/SampleFoldersView.swift \
-         UI/AUv3FolderView.swift UI/EffectBrowserView.swift UI/LibraryLook.swift Tests/LibraryAccordionSelfTest.swift; do
+         UI/AUv3FolderView.swift UI/EffectBrowserView.swift UI/LibraryInternalFolders.swift UI/LibraryLook.swift Tests/LibraryAccordionSelfTest.swift; do
   if ! "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then echo "  FAIL $f does not parse"; head -20 "$work/parse.log"; fail=1; fi
 done
 
@@ -41,7 +41,9 @@ rule UI/EffectBrowserView.swift 'LibraryAccordion(key: key, forcedOpen: !needle.
 rule UI/EffectBrowserView.swift 'LibraryFolderKey.pluginCompany(kindKey, company.name)' "AUv3 company folders in the plug-in lists open in place"
 rule UI/EffectBrowserView.swift 'LibraryAccordion(key: LibraryFolderKey.browserSection("INTERNAL"), defaultOpen: true)' "INTERNAL opens in place and is remembered"
 rule UI/EffectBrowserView.swift 'LibraryAccordion(key: LibraryFolderKey.browserSection("EXTERNAL"))' "EXTERNAL opens in place and is remembered"
-rule UI/EffectBrowserView.swift 'LibraryFolderKey.browserSection("INTERNAL/" + folder.key)' "the instrument categories open in place"
+rule UI/LibraryInternalFolders.swift 'LibraryAccordion(key: key(folder.key), defaultOpen: true)' "the instrument categories open in place"
+rule UI/LibraryInternalFolders.swift 'LibraryAccordion(key: key(LibraryPluginType.title(kind)), defaultOpen: kind == .instrument)' "INTERNAL's Instruments / MIDI FX / Audio FX open in place"
+rule UI/LibraryPages.swift 'LibraryFolderKey.presetFolder(f.id + "/" + bank.name)' "Plug-in Presets › MS26 bank folders open in place and are remembered"
 rule UI/AUv3FolderView.swift 'LibraryAccordion(key: LibraryFolderKey.auv3Company(' "AUv3 company folders open in place, several at once"
 never UI/AUv3FolderView.swift 'openCompany' "AUv3 folders must not close each other"
 rule UI/LibraryPages.swift 'LibraryAccordion(key: LibraryFolderKey.audioPatches(folder))' "factory audio patch folders open in place"

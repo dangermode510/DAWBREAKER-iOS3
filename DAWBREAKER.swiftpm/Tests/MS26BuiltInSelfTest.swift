@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Self-test: MS26 built in (Stock/MS26Stock.swift, UI/MS26PatchesView.swift), R MS26 BUILT IN
+// MARK: - Self-test: MS26 built in (Stock/MS26Stock.swift, Model/MS26PatchList.swift), R MS26 BUILT IN
 
 enum MS26BuiltInSelfTest {
     @MainActor static func run(_ check: (Bool, String) -> Void) {
@@ -42,21 +42,18 @@ enum MS26BuiltInSelfTest {
         } else { check(false, "R MS26 BUILT IN: an old MS26 AUv3 project must open") }
         check(BuiltInApps.builtIn(PluginSource.auv3(otherAU)) == PluginSource.auv3(otherAU), "R MS26 BUILT IN: other plug-ins stay as they were")
 
-        // Library › Instrument Patches: every MS26 preset, by bank and category.
+        // Library › Plug-in Presets › MS26: every MS26 preset, a folder per bank.
         let factory = MS26PatchList.factory
         let banks = MS26PatchList.banks(factory)
         check(!factory.isEmpty && banks == MS26Banks.factory.filter { b in factory.contains { $0.bankName == b } } && banks.count == MS26Banks.factory.count,
               "R MS26 BUILT IN: the Library must list every MS26 factory bank in MS26's order")
-        check(MS26PatchList.filtered(factory, bank: nil, category: nil).count == factory.count,
-              "R MS26 BUILT IN: ALL must list every MS26 factory preset")
-        if let first = banks.first, let cat = MS26PatchList.categories(factory, bank: first).first {
-            let list = MS26PatchList.filtered(factory, bank: first, category: cat)
-            check(!list.isEmpty && list.allSatisfy { $0.bankName == first && $0.category.uppercased() == cat },
-                  "R MS26 BUILT IN: a bank + category must list only its presets")
-        }
+        let grouped = MS26PatchList.byBank(factory) { $0 }
+        check(grouped.map(\.name) == banks && grouped.reduce(0) { $0 + $1.items.count } == factory.count
+              && grouped.allSatisfy { g in g.items.allSatisfy { $0.bankName == g.name } },
+              "R MS26 BUILT IN: the bank folders must hold every MS26 factory preset once, each in its own bank")
         let ids = Set(LibraryIndex.builtInItems().map(\.id))
         check(factory.indices.allSatisfy { ids.contains(MS26PatchList.libraryID(factory[$0])) && MS26PatchList.libraryID(factory[$0]) == "ms26.f\($0)" },
-              "R MS26 BUILT IN: each Instrument Patches row must use its Library id so Favorites lists it")
+              "R MS26 BUILT IN: each MS26 preset row must use its Library id so Favorites lists it")
         var user = factory[0]
         user.bank = "NIGHT DRIVE"; user.isFactory = false
         var mine = factory[0]

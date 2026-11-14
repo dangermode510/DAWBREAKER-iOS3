@@ -210,6 +210,15 @@ enum StockCatalog {
         PluginFolders.group(entries(kind, registry: registry).filter(include), order: folderOrder(kind), folder: \.folderKey, name: \.displayName)
     }
 
+    /// Danger Audio's other apps still hosted as AUv3s: not compiled in and without a category
+    /// (DangerAudioApp), so they sit in their own "Danger Audio AUv3" folder.
+    static func otherApps(_ kind: PluginKind, registry: PluginRegistry) -> [InstalledPlugin] {
+        let builtInNames = Set(all.map { $0.displayName.lowercased() })
+        return registry.stock(for: kind).filter {
+            !builtInNames.contains($0.component.name.lowercased()) && DangerAudioApp.of(fourCharCodes: $0.component.fourCharCodes) == nil
+        }
+    }
+
     /// The built-in plug-ins of one kind, then the Danger Audio apps' AUv3s `registry` found.
     static func entries(_ kind: PluginKind, registry: PluginRegistry? = nil) -> [StockEntry] {
         stock(of: kind).map(StockEntry.builtIn) + (registry?.stock(for: kind) ?? []).compactMap { p in

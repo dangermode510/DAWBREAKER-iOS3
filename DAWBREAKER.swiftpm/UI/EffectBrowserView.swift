@@ -6,8 +6,9 @@ import UniformTypeIdentifiers
 //
 // Two faces of one list:
 //   EffectBrowserView  the sheet a slot opens, for one kind (instrument / MIDI FX / audio FX)
-//   BrowserPanel       the left-hand panel (Y) with all three kinds; a tap adds to the
-//                      selected track's matching section
+//   BrowserPanel       the Library (Y): INTERNAL and EXTERNAL at the top, each with the three
+//                      kinds (UI/LibraryInternalFolders.swift), then the patch, preset and sound
+//                      pages; a tap adds to the selected track's matching section
 //
 // Every list has two sections. INTERNAL: Danger Audio's own plug-ins by type, then category
 // folder (Synthesizer, Drums … / EQ, Dynamics …, A to Z inside; Model/PluginFolders.swift).
@@ -72,6 +73,8 @@ struct PluginListView: View {
     @ObservedObject var registry: PluginRegistry
     /// Audio FX for the Efx Rack: only the 500-series list (no stock audio FX, no AUv3s).
     var series500Only = false
+    /// The AUv3s from other developers too (off on the Library's INTERNAL pages).
+    var showsExternal = true
     let onPick: (PluginSource) -> Void
     @State private var audioCategory: EffectCategory? = nil
     @State private var midiCategory: MidiEffectCategory? = nil
@@ -98,7 +101,7 @@ struct PluginListView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     internalSection
-                    if !(series500Only && kind == .audioEffect) { externalSection }
+                    if showsExternal && !(series500Only && kind == .audioEffect) { externalSection }
                 }
                 .reportsScrollMotion(.library)
                 .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 16)
@@ -130,11 +133,7 @@ struct PluginListView: View {
             inCategory(d) && (matches(d.displayName) || matches(d.subtitle) || d.searchTags.contains { matches($0) })
         }
         // Danger Audio's other apps still hosted as AUv3s (not compiled in, no category yet).
-        let builtInNames = Set(StockCatalog.all.map { $0.displayName.lowercased() })
-        let stockAU = registry.stock(for: kind).filter {
-            matches($0.component.name) && !builtInNames.contains($0.component.name.lowercased())
-                && DangerAudioApp.of(fourCharCodes: $0.component.fourCharCodes) == nil
-        }
+        let stockAU = StockCatalog.otherApps(kind, registry: registry).filter { matches($0.component.name) }
         // Audio FX: regular stock plug-ins (no 500-series face) for the track's Audio FX, then
         // the 500-series modules and panels (Console E, Red Clip) as the Efx Rack's own group.
         // The Efx Rack's browser shows only the 500-series group.
@@ -360,75 +359,76 @@ struct BrowserPanel: View {
     @State private var page: Page? = nil
     @State private var query = ""
 
-    /// The Browser: a list of sections, each opening a page (UI/LibraryPages.swift holds
-    /// Audio Patches, Loops, Samples, Plug-in Presets and Favorites).
-    enum Page: String, Identifiable {
-        case instrumentPatches = "Instrument Patches", audioPatches = "Audio Patches", loops = "Loops", samples = "Samples"
-        case pluginPresets = "Plug-in Presets", midiFiles = "MIDI Files"
-        case instruments = "Instruments (stock + AUv3)", midiEffects = "MIDI Effects (stock + AUv3)", audioEffects = "Audio Effects (stock + AUv3)"
-        case auInstruments = "AUv3 Instruments", auMidiEffects = "AUv3 MIDI FX", auAudioEffects = "AUv3 Effects"
-        case sampleFolders = "Sample Folders", yourInstrumentPatches = "Your Instrument Patches", yourAudioPatches = "Your Audio Patches", yourStackPatches = "Your Track Stack Patches", favorites = "Favorites"
+    /// The Browser: INTERNAL and EXTERNAL (UI/LibraryInternalFolders.swift), then a list of
+    /// pages (UI/LibraryPages.swift holds Audio Patches, Loops, Samples, Plug-in Presets, MIDI
+    /// Files and Favorites). Every thing is listed on exactly one page. The raw value is the
+    /// page's name for requests (Track menu › Show Patches, + › Open Browser).
+    enum Page: String, Identifiable, CaseIterable {
+        case internalInstruments = "Internal Instruments", internalMidiEffects = "Internal MIDI FX", internalAudioEffects = "Internal Audio FX"
+        case externalInstruments = "External Instruments", externalMidiEffects = "External MIDI FX", externalAudioEffects = "External Audio FX"
+        case yourInstrumentPatches = "Your Instrument Patches", audioPatches = "Audio Patches", yourStackPatches = "Your Track Stack Patches"
+        case pluginPresets = "Plug-in Presets"
+        case samples = "Samples", sampleFolders = "Sample Folders", loops = "Loops", midiFiles = "MIDI Files"
+        case favorites = "Favorites"
         var id: String { rawValue }
-        /// The page's title in the Alternate layout (the names on the Library's list).
-        var altTitle: String {
+        /// The plug-in pages: INTERNAL's then EXTERNAL's, in type order.
+        static let internalPages: [Page] = [.internalInstruments, .internalMidiEffects, .internalAudioEffects]
+        static let externalPages: [Page] = [.externalInstruments, .externalMidiEffects, .externalAudioEffects]
+        /// The other pages, in the Library's order: patches and presets, then sounds and files.
+        static let soundPages: [Page] = [.yourInstrumentPatches, .audioPatches, .yourStackPatches, .pluginPresets,
+                                         .samples, .sampleFolders, .loops, .midiFiles, .favorites]
+        /// The page's title (its title bar, + › Open Browser › Type).
+        var title: String {
             switch self {
-            case .instruments: return "Instruments"
-            case .midiEffects: return "MIDI Effects"
-            case .audioEffects: return "Audio Effects"
-            case .yourInstrumentPatches: return "Patches"
+            case .yourInstrumentPatches: return "Instrument Patches"
             case .yourStackPatches: return "Track Stack Patches"
             default: return rawValue
             }
         }
+        /// Its row's name: inside INTERNAL / EXTERNAL just the type.
+        var rowTitle: String { kind.map(LibraryPluginType.title) ?? title }
         var icon: String {
+            if let kind { return LibraryPluginType.icon(kind) }
             switch self {
-            case .instrumentPatches, .yourInstrumentPatches: return "pianokeys"
-            case .audioPatches, .yourAudioPatches: return "waveform"
+            case .yourInstrumentPatches: return "pianokeys"
+            case .audioPatches: return "waveform"
             case .yourStackPatches: return "square.stack.3d.up"
-            case .loops: return "repeat"
-            case .samples, .sampleFolders: return "folder"
             case .pluginPresets: return "slider.horizontal.3"
+            case .samples: return "chart.bar.xaxis"
+            case .sampleFolders: return "folder"
+            case .loops: return "repeat"
             case .midiFiles: return "music.note.list"
-            case .instruments: return "music.note"
-            case .auInstruments: return "pianokeys.inverse"
-            case .auMidiEffects: return "arrow.triangle.branch"
-            case .auAudioEffects: return "slider.vertical.3"
-            case .midiEffects: return "arrow.triangle.branch"
-            case .audioEffects: return "dial.medium"
-            case .favorites: return "heart"
+            default: return "star"
             }
         }
         var kind: PluginKind? {
             switch self {
-            case .instruments, .auInstruments: return .instrument
-            case .midiEffects, .auMidiEffects: return .midiEffect
-            case .audioEffects, .auAudioEffects: return .audioEffect
+            case .internalInstruments, .externalInstruments: return .instrument
+            case .internalMidiEffects, .externalMidiEffects: return .midiEffect
+            case .internalAudioEffects, .externalAudioEffects: return .audioEffect
             default: return nil
             }
         }
+        var isExternal: Bool { Page.externalPages.contains(self) }
         /// The patch page for a track of `kind` when `current` is a patch page (nil: not a patch
         /// page, or no patches for that kind of track).
         static func patchPage(_ current: Page, for kind: TrackKind) -> Page? {
-            let audio: Set<Page> = [.audioPatches, .yourAudioPatches], instrument: Set<Page> = [.instrumentPatches, .yourInstrumentPatches]
-            guard audio.contains(current) || instrument.contains(current) else { return nil }
+            guard current == .audioPatches || current == .yourInstrumentPatches else { return nil }
             switch kind {
-            case .audio: return audio.contains(current) ? current : .audioPatches
-            case .midi: return instrument.contains(current) ? current : .instrumentPatches
+            case .audio: return .audioPatches
+            case .midi: return .yourInstrumentPatches
             case .bus, .master: return nil
             }
         }
         /// The search results group listed first while searching from this page.
         var searchGroup: LibraryItem.Group? {
+            if let kind { return LibraryIndex.group(for: kind) }
             switch self {
-            case .instruments, .auInstruments: return .instruments
-            case .instrumentPatches: return .presets
-            case .audioEffects, .auAudioEffects: return .audioEffects
-            case .midiEffects, .auMidiEffects: return .midiEffects
-            case .samples, .loops, .sampleFolders: return .sounds
-            case .yourInstrumentPatches, .yourAudioPatches, .yourStackPatches, .audioPatches: return .patches
+            case .yourInstrumentPatches, .audioPatches, .yourStackPatches: return .patches
             case .pluginPresets: return .presets
+            case .samples, .loops, .sampleFolders: return .sounds
             case .midiFiles: return .midiFiles
-            case .favorites: return nil
+            default: return nil
             }
         }
     }
@@ -493,7 +493,7 @@ struct BrowserPanel: View {
         }
     }
 
-    // MARK: Alternate root (UI/ShellTheme.swift): search, categories, INTERNAL cards, EXTERNAL
+    // MARK: Alternate root (UI/ShellTheme.swift): search, INTERNAL, EXTERNAL, then the pages
 
     private var altRoot: some View {
         VStack(spacing: 0) {
@@ -503,55 +503,29 @@ struct BrowserPanel: View {
             if !searching {
                 ScrollView {
                     VStack(spacing: 8) {
-                        VStack(spacing: 8) {
-                            altRow("Instruments", icon: "pianokeys", page: .instruments)
-                            altRow("Audio Effects", icon: "waveform.path", page: .audioEffects)
-                            altRow("MIDI Effects", icon: "circle.grid.3x3", page: .midiEffects)
-                            altRow("Samples", icon: "chart.bar.xaxis", page: .samples)
-                            altRow("Sample Folders", icon: "folder", page: .sampleFolders)
-                            altRow("Loops", icon: "repeat", page: .loops)
-                            altRow("MIDI Files", icon: "music.note.list", page: .midiFiles)
-                            altRow("Instrument Patches", icon: "pianokeys", page: .instrumentPatches)
-                            altRow("Patches", icon: "square.3.layers.3d", page: .yourInstrumentPatches)
-                            altRow("Audio Patches", icon: "waveform", page: .audioPatches)
-                            altRow("Track Stack Patches", icon: "square.stack.3d.up", page: .yourStackPatches)
-                            altRow("Plug-in Presets", icon: "slider.horizontal.3", page: .pluginPresets)
-                            altRow("Favorites", icon: "star", page: .favorites, last: true)
-                        }
-                        // INTERNAL / EXTERNAL are folders that open in place: their cards drop
+                        // INTERNAL / EXTERNAL are folders that open in place: their contents drop
                         // down from under the header and slide back up into it, and each is
                         // remembered (UI/LibraryAccordion.swift).
                         LibraryAccordion(key: LibraryFolderKey.browserSection("INTERNAL"), defaultOpen: true) { open in
                             altSection("INTERNAL", open: open)
                         } content: {
-                            VStack(spacing: 8) {
-                                // Stock instruments by category folder (Model/PluginFolders.swift),
-                                // each one opening in place too.
-                                ForEach(StockCatalog.folders(.instrument, registry: registry), id: \.key) { folder in
-                                    LibraryAccordion(key: LibraryFolderKey.browserSection("INTERNAL/" + folder.key), defaultOpen: true) { open in
-                                        altFolderCaption(folder.title, count: folder.items.count, open: open)
-                                    } content: {
-                                        VStack(spacing: 8) {
-                                            ForEach(folder.items, id: \.id) { d in altInstrumentCard(d) }
-                                        }
-                                        .padding(.top, 8)
-                                    }
-                                }
-                            }
-                            .padding(.top, 8)
+                            LibraryInternalFolders(registry: registry)
                         }
                         LibraryAccordion(key: LibraryFolderKey.browserSection("EXTERNAL")) { open in
                             altSection("EXTERNAL", open: open)
                         } content: {
                             VStack(spacing: 8) {
-                                altRow("AUv3 Instruments", icon: "pianokeys.inverse", page: .auInstruments)
-                                altRow("AUv3 MIDI FX", icon: "arrow.triangle.branch", page: .auMidiEffects)
-                                altRow("AUv3 Effects", icon: "slider.vertical.3", page: .auAudioEffects, last: true)
+                                ForEach(Page.externalPages) { p in altRow(p, depth: 1) }
                                 Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6 + LibraryIndent.of(1))
                             }
                             .padding(.top, 8)
                         }
+                        // Patches and presets, then sounds and files, then Favorites.
+                        VStack(spacing: 8) {
+                            ForEach(Page.soundPages) { p in altRow(p) }
+                        }
+                        .padding(.top, 8)
                     }
                     .reportsScrollMotion(.library)
                     .padding(.horizontal, LibraryLook.inset).padding(.top, 4).padding(.bottom, 12)
@@ -600,7 +574,7 @@ struct BrowserPanel: View {
     /// pages, then the page itself on the same background.
     private func altPage(_ p: Page) -> some View {
         VStack(spacing: 0) {
-            altTitleBar(p.altTitle, back: true)
+            altTitleBar(p.title, back: true)
             LibrarySearchField(query: $query)
                 .padding(.horizontal, LibraryLook.inset).padding(.bottom, 10)
             if searching {
@@ -614,70 +588,20 @@ struct BrowserPanel: View {
         .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
-    /// A page of the Library: a rounded folder header that opens it.
-    private func altRow(_ title: String, icon: String, page p: Page, last: Bool = false) -> some View {
+    /// A page of the Library: a rounded folder header that opens it (one step in, and a little
+    /// lower, inside EXTERNAL).
+    private func altRow(_ p: Page, depth: Int = 0) -> some View {
         Button { Motion.run(.page) { page = p } } label: {
-            LibraryFolderHeader(title: title, icon: icon, goes: true, height: 50)
+            LibraryFolderHeader(title: p.rowTitle, icon: p.icon, iconTint: p.isExternal ? Hardware.capBlue : nil, goes: true, height: depth == 0 ? 50 : 44)
+                .padding(.leading, LibraryIndent.of(depth))
         }
         .buttonStyle(.plain)
     }
 
     /// INTERNAL / EXTERNAL: the rounded folder header of a group that opens in place.
     private func altSection(_ title: String, open: Bool) -> some View {
-        LibraryFolderHeader(title: title, icon: title == "INTERNAL" ? "shippingbox" : "puzzlepiece.extension", open: open)
-            .padding(.top, 8)
-    }
-
-    /// A category's name over its instrument cards, with the open / closed chevron.
-    private func altFolderCaption(_ title: String, count: Int, open: Bool) -> some View {
-        HStack(spacing: 8) {
-            Text(title.uppercased()).font(.system(size: 12, weight: .semibold)).kerning(0.8).foregroundStyle(Hardware.textSecondary)
-            Spacer()
-            Text("\(count)").font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-            FolderChevron(open: open, size: 10)
-        }
-        .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 2)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityValue(open ? "Expanded" : "Collapsed")
-    }
-
-    /// The card's picture for a category.
-    private func altInstrumentIcon(_ d: StockEntry) -> String {
-        switch d.instrumentCategory ?? .synthesizer {
-        case .synthesizer: return "dial.medium"
-        case .sampler: return "waveform"
-        case .drums: return "square.grid.3x3.fill"
-        case .keyboards: return "pianokeys"
-        case .bass: return "guitars"
-        case .orchestral: return "music.quarternote.3"
-        }
-    }
-
-    /// A stock instrument: icon, name, what it is, + (a new track with it). Drag it onto a header too.
-    private func altInstrumentCard(_ d: StockEntry) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: altInstrumentIcon(d))
-                .font(.system(size: 20)).foregroundStyle(Hardware.textPrimary)
-                .frame(width: 52, height: 52)
-                .neuInset(Hardware.control, corner: AltShell.corner, depth: 2)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(d.displayName).font(.system(size: 18, weight: .medium)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Text(d.subtitle).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            Button { session.addInstrumentTrack(d.source) } label: {
-                Image(systemName: "plus").font(.system(size: 20, weight: .medium)).foregroundStyle(Hardware.textPrimary)
-                    .frame(width: 44, height: 44)
-                    .neuRaised(Hardware.control, corner: AltShell.corner, depth: 2)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("New track with \(d.displayName)")
-        }
-        .padding(8)
-        .neuRaised(paletteWatch.panelRaised, corner: 10, depth: 2)
-        .accessibilityElement(children: .contain)
+        LibraryFolderHeader(title: title, icon: title == "INTERNAL" ? "shippingbox" : "puzzlepiece.extension",
+                            iconTint: title == "INTERNAL" ? Hardware.amberInk : Hardware.capBlue, open: open)
     }
 
     private var classicBody: some View {
@@ -693,7 +617,7 @@ struct BrowserPanel: View {
                     }
                     .buttonStyle(.plain)
                     Spacer()
-                    Text(page.rawValue).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                    Text(page.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 } else {
                     Text("Browser").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                 }
@@ -755,15 +679,16 @@ struct BrowserPanel: View {
     private var sections: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                sectionHeader("DANGER AUDIO SOUNDS")
-                row(.instrumentPatches); row(.audioPatches); row(.loops); row(.samples); row(.pluginPresets)
-                sectionHeader("PLUG-INS")
-                row(.instruments); row(.midiEffects); row(.audioEffects)
-                sectionHeader("AUDIO UNITS ON THIS IPAD")
-                row(.auInstruments); row(.auMidiEffects); row(.auAudioEffects)
-                sectionHeader("YOUR SOUNDS")
-                row(.sampleFolders); row(.midiFiles); row(.yourInstrumentPatches); row(.yourAudioPatches); row(.yourStackPatches); row(.favorites)
-                Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary).padding(12)
+                sectionHeader("INTERNAL — DANGER AUDIO")
+                ForEach(Page.internalPages) { p in row(p) }
+                sectionHeader("EXTERNAL — AUv3 ON THIS iPAD")
+                ForEach(Page.externalPages) { p in row(p) }
+                Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                    .padding(.horizontal, 14).padding(.top, 6)
+                sectionHeader("PATCHES AND PRESETS")
+                ForEach(Page.soundPages.prefix(4)) { p in row(p) }
+                sectionHeader("SOUNDS AND FILES")
+                ForEach(Page.soundPages.dropFirst(4)) { p in row(p) }
             }
             .reportsScrollMotion(.library)
         }
@@ -778,7 +703,7 @@ struct BrowserPanel: View {
         Button { Motion.run(.page) { page = p } } label: {
             HStack(spacing: 10) {
                 Image(systemName: p.icon).font(.system(size: 14)).foregroundStyle(Hardware.amberInk).frame(width: 22)
-                Text(p.rawValue).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
+                Text(p.rowTitle).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
@@ -791,33 +716,29 @@ struct BrowserPanel: View {
 
     @ViewBuilder
     private func pageView(_ p: Page) -> some View {
-        if p == .sampleFolders {
-            SampleFoldersView(startAt: folderStart)
-        } else if p == .instrumentPatches {
-            MS26PatchesView()
-        } else if p == .yourInstrumentPatches || p == .yourAudioPatches {
-            SavedPatchesView(instrument: p == .yourInstrumentPatches)
-        } else if p == .yourStackPatches {
-            SavedStackPatchesView()
-        } else if p == .auInstruments || p == .auMidiEffects || p == .auAudioEffects, let kind = p.kind {
-            AUv3FolderView(kind: kind, registry: registry, showsSearch: false)
-        } else if let kind = p.kind {
-            Text(targetLine).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(.horizontal, 12).padding(.bottom, 6)
-            PluginListView(kind: kind, query: "", registry: registry) { source in
-                session.flash(session.addToSelectedTrack(source, kind: kind))
+        if let kind = p.kind {
+            if p.isExternal {
+                AUv3FolderView(kind: kind, registry: registry, showsSearch: false)
+            } else {
+                Text(targetLine).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(.horizontal, 12).padding(.bottom, 6)
+                PluginListView(kind: kind, query: "", registry: registry, showsExternal: false) { source in
+                    session.flash(session.addToSelectedTrack(source, kind: kind))
+                }
             }
-        } else if p == .audioPatches {
-            AudioPatchesPage()
-        } else if p == .loops || p == .samples {
-            ImportedSoundsPage(kind: p == .loops ? .loops : .samples).id(p)
-        } else if p == .pluginPresets {
-            PluginPresetsPage()
-        } else if p == .midiFiles {
-            MIDIFilesPage()
         } else {
-            FavoritesPage { folder in
-                folderStart = folder
-                Motion.run(.page) { page = .sampleFolders }
+            switch p {
+            case .yourInstrumentPatches: SavedPatchesView(instrument: true)
+            case .audioPatches: AudioPatchesPage()
+            case .yourStackPatches: SavedStackPatchesView()
+            case .pluginPresets: PluginPresetsPage()
+            case .samples, .loops: ImportedSoundsPage(kind: p == .loops ? .loops : .samples).id(p)
+            case .sampleFolders: SampleFoldersView(startAt: folderStart)
+            case .midiFiles: MIDIFilesPage()
+            default:
+                FavoritesPage { folder in
+                    folderStart = folder
+                    Motion.run(.page) { page = .sampleFolders }
+                }
             }
         }
     }
