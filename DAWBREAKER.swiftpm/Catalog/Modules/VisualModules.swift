@@ -45,6 +45,7 @@ final class ReelModule: ModuleBase {
     }
     private var vinyl = false
     private var crackleHold: Float = 0
+    private var driveRamp = GainRamp(), outRamp = GainRamp(), wowRamp = GainRamp(), hissRamp = GainRamp()
     /// Tape's transfer curve, aligned so −18 dBFS is the operating level: mostly third harmonic,
     /// about 0.25 % at the operating level and 3 % (the tape's maximum output level) about 11 dB
     /// above it, then a gradual squeeze toward full scale with no hard ceiling.
@@ -52,6 +53,8 @@ final class ReelModule: ModuleBase {
     override func update() {
         let ips = max(0, min(2, step(I.speed)))
         vinyl = step(I.type) == 1
+        driveRamp.set(dbToLin(p(I.drive))); outRamp.set(dbToLin(p(I.output)))
+        wowRamp.set(Float(sampleRate) * 0.0012 * p(I.wow) / 100); hissRamp.set(p(I.hiss) / 100 * 0.004)
         dc.set(cornerHz: DCBlocker.lineHz, sampleRate: sampleRate); dc2.set(cornerHz: DCBlocker.lineHz, sampleRate: sampleRate)
         if vinyl {
             // Disc: 33 / 45 / 78 RPM. Slower discs lose more top; 78s are narrow and mid-forward.
@@ -66,13 +69,16 @@ final class ReelModule: ModuleBase {
         // Wow follows the rotation: a disc wobbles once per revolution, tape at the capstan rate.
         lfo.set(rateHz: vinyl ? [0.555, 0.75, 1.3][ips] : 0.55, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); dl.reset(); dr.reset(); head.reset(); bump.reset(); hp.reset(); dc.reset(); dc2.reset() }
+    override func reset() {
+        super.reset(); dl.reset(); dr.reset(); head.reset(); bump.reset(); hp.reset(); dc.reset(); dc2.reset()
+        driveRamp.snap(); outRamp.snap(); wowRamp.snap(); hissRamp.snap()
+    }
     override func render(_ b: StereoBlock) {
-        let drive = dbToLin(p(I.drive)), out = dbToLin(p(I.output)), wow = p(I.wow) / 100, hiss = p(I.hiss) / 100 * 0.004
-        let depth = Float(sampleRate) * 0.0012 * wow
         // `read(d)` after `push` is d − 1 samples back: centre + 1 keeps the delay at `latencySamples`.
         let centre = Float(latencySamples + 1)
+        driveRamp.begin(frames: b.frames); outRamp.begin(frames: b.frames); wowRamp.begin(frames: b.frames); hissRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
+            let drive = driveRamp.next(), out = outRamp.next(), depth = wowRamp.next(), hiss = hissRamp.next()
             // Flutter is a small share of the swing: a pro transport's few hundredths of a percent.
             let mod = centre + lfo.next() * depth + flutter.next() * depth * 0.06
             dl.push(b.left[i]); dr.push(b.right[i])

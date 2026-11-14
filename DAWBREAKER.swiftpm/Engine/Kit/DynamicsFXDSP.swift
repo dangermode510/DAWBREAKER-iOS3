@@ -52,6 +52,10 @@ final class QuadPressDSP: KitEffectDSP {
     private let ap = KitStore(repeating: KitCrossoverAllpass(), count: 6)
     private let comps = KitStore(repeating: KitCompressor(), count: 4)
     private let rmsEnv = KitStore(repeating: Float(0), count: 4)
+    /// Per sample: each band's threshold (dB) and make-up, the mix and the output, so a knob
+    /// that moves never steps the gain (GainRamp).
+    private let thRamp = KitStore(repeating: GainRamp(), count: 4), mkRamp = KitStore(repeating: GainRamp(), count: 4)
+    private var mixRamp = GainRamp(), outRamp = GainRamp()
     /// The crossover frequencies and each band's attack / release (set again only when they move).
     private let watch = KitWatch([QuadPress.x1, QuadPress.x2, QuadPress.x3] + (0..<4).flatMap { b -> [Int] in
         let base = QuadPress.firstBand + b * QuadPress.fields
@@ -62,12 +66,13 @@ final class QuadPressDSP: KitEffectDSP {
     private var lv = [Float](repeating: 0, count: 4)
     var latencySamples: Int { 0 }
 
-    deinit { xo.free(); ap.free(); comps.free(); rmsEnv.free(); watch.free() }
+    deinit { xo.free(); ap.free(); comps.free(); rmsEnv.free(); watch.free(); thRamp.free(); mkRamp.free() }
 
     func prepare(sampleRate: Double, maximumFrames: Int) { rate = sampleRate; watch.forget(); reset() }
     func reset() {
         for i in xo.indices { xo[i].reset(); ap[i].reset() }
-        for b in 0..<4 { comps[b].reset(); rmsEnv[b] = 0 }
+        for b in 0..<4 { comps[b].reset(); rmsEnv[b] = 0; thRamp[b].snap(); mkRamp[b].snap() }
+        mixRamp.snap(); outRamp.snap()
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
@@ -84,29 +89,34 @@ final class QuadPressDSP: KitEffectDSP {
             }
         }
         let rms = v.int(QuadPress.detect) == 1
-        let out = KitMath.dbGain(v.f(QuadPress.output)), mix = MixLaw.wet(v.f(QuadPress.mix) / 100)
-        // Each band's settings for the whole block (threshold, ratio, expander, make-up, bypass, solo).
+        let n = block.frames
+        outRamp.set(KitMath.dbGain(v.f(QuadPress.output))); outRamp.begin(frames: n)
+        mixRamp.set(MixLaw.wet(v.f(QuadPress.mix) / 100)); mixRamp.begin(frames: n)
+        // Each band's settings for the whole block (ratio, expander, bypass, solo); threshold and
+        // make-up move per sample (thRamp, mkRamp).
         var anySolo = false
-        var threshold: (Float, Float, Float, Float) = (0, 0, 0, 0), ratio = threshold, expand = threshold, makeup = threshold
+        var ratio: (Float, Float, Float, Float) = (0, 0, 0, 0), expand = ratio
         var bypass: (Bool, Bool, Bool, Bool) = (false, false, false, false), solo = bypass
         for b in 0..<4 {
             let base = QuadPress.firstBand + b * QuadPress.fields
             let e = v.f(base + 4)
-            let t = v.f(base), r = v.f(base + 1), x: Float = e <= -89.5 ? -200 : e, m = KitMath.dbGain(v.f(base + 5))
+            thRamp[b].set(v.f(base)); thRamp[b].begin(frames: n)
+            mkRamp[b].set(KitMath.dbGain(v.f(base + 5))); mkRamp[b].begin(frames: n)
+            let r = v.f(base + 1), x: Float = e <= -89.5 ? -200 : e
             let by = v.on(base + 7), so = v.on(base + 6)
             if so { anySolo = true }
             switch b {
-            case 0: threshold.0 = t; ratio.0 = r; expand.0 = x; makeup.0 = m; bypass.0 = by; solo.0 = so
-            case 1: threshold.1 = t; ratio.1 = r; expand.1 = x; makeup.1 = m; bypass.1 = by; solo.1 = so
-            case 2: threshold.2 = t; ratio.2 = r; expand.2 = x; makeup.2 = m; bypass.2 = by; solo.2 = so
-            default: threshold.3 = t; ratio.3 = r; expand.3 = x; makeup.3 = m; bypass.3 = by; solo.3 = so
+            case 0: ratio.0 = r; expand.0 = x; bypass.0 = by; solo.0 = so
+            case 1: ratio.1 = r; expand.1 = x; bypass.1 = by; solo.1 = so
+            case 2: ratio.2 = r; expand.2 = x; bypass.2 = by; solo.2 = so
+            default: ratio.3 = r; expand.3 = x; bypass.3 = by; solo.3 = so
             }
         }
         let rmsCoef = expf(-1 / (0.01 * Float(rate)))
         var maxGR: (Float, Float, Float, Float) = (0, 0, 0, 0)
         var maxLv: (Float, Float, Float, Float) = (0, 0, 0, 0)
         /// One band's gain for a sample (its compressor, or 1 when bypassed) and its meters.
-        @inline(__always) func band(_ b: Int, _ l: Float, _ r: Float, _ t: Float, _ ra: Float, _ ex: Float, _ mk: Float,
+        @inline(__always) func band(_ b: Int, _ l: Float, _ r: Float, _ ra: Float, _ ex: Float,
                                     _ by: Bool, _ so: Bool, _ y: inout (Float, Float), _ gr: inout Float, _ lv: inout Float) {
             var g: Float = 1
             if !by {
@@ -116,7 +126,7 @@ final class QuadPressDSP: KitEffectDSP {
                     rmsEnv[b] = sq + rmsCoef * (rmsEnv[b] - sq)
                     level = sqrtf(max(rmsEnv[b], 0)) * 1.414
                 }
-                g = comps[b].gain(level: level, thresholdDB: t, ratio: ra, kneeDB: 6, expandBelowDB: ex, expandRatio: 2) * mk
+                g = comps[b].gain(level: level, thresholdDB: thRamp[b].next(), ratio: ra, kneeDB: 6, expandBelowDB: ex, expandRatio: 2) * mkRamp[b].next()
             }
             if !anySolo || so { y.0 += l * g; y.1 += r * g }
             gr = min(gr, comps[b].reductionDB)
@@ -129,10 +139,11 @@ final class QuadPressDSP: KitEffectDSP {
             let b0L = ap[1].process(ap[0].process(s1L.low)), b1L = ap[2].process(s2L.low)
             let b0R = ap[4].process(ap[3].process(s1R.low)), b1R = ap[5].process(s2R.low)
             var y: (Float, Float) = (0, 0)
-            band(0, b0L, b0R, threshold.0, ratio.0, expand.0, makeup.0, bypass.0, solo.0, &y, &maxGR.0, &maxLv.0)
-            band(1, b1L, b1R, threshold.1, ratio.1, expand.1, makeup.1, bypass.1, solo.1, &y, &maxGR.1, &maxLv.1)
-            band(2, s3L.low, s3R.low, threshold.2, ratio.2, expand.2, makeup.2, bypass.2, solo.2, &y, &maxGR.2, &maxLv.2)
-            band(3, s3L.high, s3R.high, threshold.3, ratio.3, expand.3, makeup.3, bypass.3, solo.3, &y, &maxGR.3, &maxLv.3)
+            band(0, b0L, b0R, ratio.0, expand.0, bypass.0, solo.0, &y, &maxGR.0, &maxLv.0)
+            band(1, b1L, b1R, ratio.1, expand.1, bypass.1, solo.1, &y, &maxGR.1, &maxLv.1)
+            band(2, s3L.low, s3R.low, ratio.2, expand.2, bypass.2, solo.2, &y, &maxGR.2, &maxLv.2)
+            band(3, s3L.high, s3R.high, ratio.3, expand.3, bypass.3, solo.3, &y, &maxGR.3, &maxLv.3)
+            let mix = mixRamp.next(), out = outRamp.next()
             block.left[i] = (inL * (1 - mix) + y.0 * mix) * out
             block.right[i] = (inR * (1 - mix) + y.1 * mix) * out
         }
@@ -227,6 +238,8 @@ final class MangleDSP: KitEffectDSP {
     private var dc = (DCBlocker(), DCBlocker())
     private var reduction: Float = 0
     private var cutoffNow: Float = 0
+    /// Per sample, so a knob that moves never steps the sound (GainRamp).
+    private var amountRamp = GainRamp(), squashRamp = GainRamp(), mixRamp = GainRamp(), outRamp = GainRamp()
     var latencySamples: Int { 0 }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
@@ -238,6 +251,7 @@ final class MangleDSP: KitEffectDSP {
     func reset() {
         svf[0].reset(); svf[1].reset(); tone[0].reset(); tone[1].reset(); thumpEQ.reset(); follower.reset(); comp.reset()
         lfo.reset()
+        amountRamp.snap(); squashRamp.snap(); mixRamp.snap(); outRamp.snap()
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
@@ -255,18 +269,20 @@ final class MangleDSP: KitEffectDSP {
         lfo.set(rateHz: hz, sampleRate: rate)
         let driveFirst = v.int(Mangle.order) == 0
         let type = v.int(Mangle.drive)
-        let amount = v.f(Mangle.amount) / 100
+        let n = block.frames
+        amountRamp.set(v.f(Mangle.amount) / 100); amountRamp.begin(frames: n)
         let mode = KitSVF.mode(min(v.int(Mangle.mode), 3))
         let baseCut = v.f(Mangle.cutoff)
         let reso = v.f(Mangle.reso) / 100 * 0.97
         let envAmt = v.f(Mangle.envAmt) / 100
         let lfoAmt = v.f(Mangle.lfoAmt) / 100
-        let squash = v.f(Mangle.squash) / 100
-        let mix = MixLaw.wet(v.f(Mangle.mix) / 100)
-        let out = KitMath.dbGain(v.f(Mangle.output))
+        squashRamp.set(v.f(Mangle.squash) / 100); squashRamp.begin(frames: n)
+        mixRamp.set(MixLaw.wet(v.f(Mangle.mix) / 100)); mixRamp.begin(frames: n)
+        outRamp.set(KitMath.dbGain(v.f(Mangle.output))); outRamp.begin(frames: n)
         var red: Float = 0
-        for i in 0..<block.frames {
+        for i in 0..<n {
             let dryL = block.left[i], dryR = block.right[i]
+            let amount = amountRamp.next(), squash = squashRamp.next(), mix = mixRamp.next(), out = outRamp.next()
             let env = follower.process((dryL + dryR) * 0.5)
             let l = lfo.next()
             // Cutoff moves in octaves: ±5 for the envelope, ±3 for the LFO.
@@ -440,7 +456,11 @@ final class FinisherDSP: KitEffectDSP {
     /// Gating blocks heard by LISTEN (one every 100 ms: 27 minutes).
     static let maxBlocks = 16_384
     private var eq = [DAWStereoBiquad](repeating: DAWStereoBiquad(), count: 6)
-    private var eqKey: [Double] = []
+    /// The six band gains (× EQ AMOUNT) and CHARACTER the shelves were last set for (fixed
+    /// storage: compared and refreshed without allocating on the audio thread).
+    private var eqKey = [Double](repeating: .nan, count: 7)
+    /// Per sample, so a knob that moves never steps the sound (GainRamp).
+    private var glueRamp = GainRamp(), widthRamp = GainRamp(), driveRamp = GainRamp()
     private var glue = KitCompressor()
     private var la = (KitDelay(capacity: 8), KitDelay(capacity: 8))
     private var limGain: Float = 1
@@ -482,7 +502,7 @@ final class FinisherDSP: KitEffectDSP {
         outBlocks.subFrames = listenBlocks.subFrames
         outBlocks.clear()
         peakDecay = Float(exp(-1 / (2.08 * sampleRate)))
-        eqKey = []
+        for k in eqKey.indices { eqKey[k] = .nan }
         reset()
     }
 
@@ -490,6 +510,7 @@ final class FinisherDSP: KitEffectDSP {
         for b in 0..<6 { eq[b].reset() }
         glue.reset(); la.0.reset(); la.1.reset(); limGain = 1
         for i in peakRing.indices { peakRing[i] = 0 }
+        glueRamp.snap(); widthRamp.snap(); driveRamp.snap()
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
@@ -525,23 +546,24 @@ final class FinisherDSP: KitEffectDSP {
         }
         let character = v.int(Finisher.character)
         let amount = v[Finisher.eqAmount] / 100
-        var key = (0..<6).map { v[Finisher.eq1 + $0] * amount }
-        key.append(Double(character))
-        if key != eqKey {
-            eqKey = key
-            for b in 0..<6 {
-                let kind: DAWBiquad.Kind = b == 0 ? .lowShelf : (b == 5 ? .highShelf : .peak)
-                eq[b].set(kind, frequency: Finisher.eqHz[b], q: b == 0 || b == 5 ? 0.7 : 0.9, gainDB: key[b], sampleRate: sr)
-            }
+        for b in 0..<7 {
+            let k = b < 6 ? v[Finisher.eq1 + b] * amount : Double(character)
+            guard k != eqKey[b] else { continue }
+            eqKey[b] = k
+            guard b < 6 else { continue }
+            let kind: DAWBiquad.Kind = b == 0 ? .lowShelf : (b == 5 ? .highShelf : .peak)
+            eq[b].set(kind, frequency: Finisher.eqHz[b], q: b == 0 || b == 5 ? 0.7 : 0.9, gainDB: k, sampleRate: sr)
         }
-        let glueAmt = v.f(Finisher.glue) / 100
-        let width = v.f(Finisher.width) / 100
-        let drive = KitMath.dbGain(v.f(Finisher.gain))
+        let n = block.frames
+        glueRamp.set(v.f(Finisher.glue) / 100); glueRamp.begin(frames: n)
+        widthRamp.set(v.f(Finisher.width) / 100); widthRamp.begin(frames: n)
+        driveRamp.set(KitMath.dbGain(v.f(Finisher.gain))); driveRamp.begin(frames: n)
         let ceiling = KitMath.dbGain(v.f(Finisher.ceiling))
         let release = Float(exp(-1 / (0.08 * sr)))
         var red: Float = 0
         for i in 0..<block.frames {
             var l = block.left[i], r = block.right[i]
+            let glueAmt = glueRamp.next(), width = widthRamp.next(), drive = driveRamp.next()
             for b in 0..<6 { l = eq[b].l.process(l); r = eq[b].r.process(r) }
             if glueAmt > 0 {
                 let g = glue.gain(level: max(abs(l), abs(r)), thresholdDB: -8 - glueAmt * 16, ratio: 1.5 + glueAmt * 2.5, kneeDB: 10)

@@ -341,7 +341,7 @@ private struct HaloFace: View {
                 FacePlate("MOTION", line: true, titleSize: 17, padding: 10) {
                     HStack(alignment: .top, spacing: 6) {
                         KitFaceKnob("halo.moddepth", size: 70, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
-                        KitFaceKnob("halo.modrate", size: 70, top: true, format: .plain(2), labelSize: 10.5).frame(maxWidth: .infinity)
+                        KitFaceKnob("halo.modrate", size: 70, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
                     }
                 }
             }

@@ -689,14 +689,14 @@ private struct VoltFace: View {
                     }
                     FaceDivider()
                     group("TABLE") {
-                        KitFaceKnob("volt.table", size: 34, label: "TABLE POS", top: true, format: .plain(1), labelSize: 8)
-                        KitFaceKnob("volt.tableEnv", size: 34, label: "TABLE ENV", top: true, format: .signed(1), labelSize: 8)
+                        KitFaceKnob("volt.table", size: 34, label: "TABLE POS", top: true, labelSize: 8)
+                        KitFaceKnob("volt.tableEnv", size: 34, label: "TABLE ENV", top: true, labelSize: 8)
                     }
                     FaceDivider()
                     group("FM") {
-                        KitFaceKnob("volt.fmRatio", size: 34, label: "FM RATIO", top: true, format: .plain(2), labelSize: 8)
-                        KitFaceKnob("volt.fmDepth", size: 34, label: "FM DEPTH", top: true, format: .plain(1), labelSize: 8)
-                        KitFaceKnob("volt.fmEnv", size: 34, label: "FM ENV", top: true, format: .signed(1), labelSize: 8)
+                        KitFaceKnob("volt.fmRatio", size: 34, label: "FM RATIO", top: true, labelSize: 8)
+                        KitFaceKnob("volt.fmDepth", size: 34, label: "FM DEPTH", top: true, labelSize: 8)
+                        KitFaceKnob("volt.fmEnv", size: 34, label: "FM ENV", top: true, labelSize: 8)
                     }
                 }
                 .padding(6)

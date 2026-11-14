@@ -122,7 +122,7 @@ private struct GrandFace: View {
                             KitFaceKnob("grand.hammer", size: 50, label: "HAMMER", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
                             KitFaceKnob("grand.lid", size: 50, label: "LID", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
                             KitFaceKnob("grand.stretch", size: 50, label: "STRETCH", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                            KitFaceKnob("grand.unison", size: 50, label: "STRING DETUNE", top: true, format: .plain(1), labelSize: 9.5)
+                            KitFaceKnob("grand.unison", size: 50, label: "STRING DETUNE", top: true, labelSize: 9.5)
                                 .frame(maxWidth: .infinity)
                         }
                     }
@@ -193,7 +193,7 @@ private struct HornlineFace: View {
                         FaceDivider()
                         KitFaceKnob("hornline.players", size: 56, label: "PLAYERS", caption: "1 – 6", top: true, format: .count(""))
                         FaceDivider()
-                        KitFaceKnob("hornline.spread", size: 56, label: "TUNING SPREAD", caption: "0 – 30", top: true, format: .plain(0))
+                        KitFaceKnob("hornline.spread", size: 56, label: "TUNING SPREAD", caption: "0 – 30", top: true)
                     }
                 }
             }
@@ -351,7 +351,7 @@ private struct ChamberFace: View {
                     HStack(alignment: .top, spacing: 6) {
                         KitFaceKnob("chamber.players", size: 52, label: "PLAYERS", caption: "1 – \(Chamber.maxPlayers)", top: true, format: .count(""))
                             .frame(maxWidth: .infinity)
-                        KitFaceKnob("chamber.spread", size: 52, label: "SPREAD", caption: "0 – 30", top: true, format: .plain(0))
+                        KitFaceKnob("chamber.spread", size: 52, label: "SPREAD", caption: "0 – 30", top: true)
                             .frame(maxWidth: .infinity)
                         KitFaceKnob("chamber.width", size: 52, label: "WIDTH", top: true).frame(maxWidth: .infinity)
                     }

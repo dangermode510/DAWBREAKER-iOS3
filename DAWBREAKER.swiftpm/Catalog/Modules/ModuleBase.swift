@@ -19,8 +19,29 @@ class ModuleBase: AudioProcessor {
     private(set) var sampleRate = 48000.0
     private(set) var maximumFrames = 1024
     private var targets: [Float]
+    /// Each parameter's glide, on its knob travel (0 … 1, `ParameterSpec.normalized`): a
+    /// frequency glides in octaves and a time in ratios, so 90 % of the way is 90 % of what is
+    /// heard, as for a level in dB. `values` holds the glide's value in the parameter's units.
     private var smoothed: [SmoothedValue]
+    private var values: [Float]
+    /// The specs' ranges and tapers, unpacked for the audio thread (no spec copies there).
+    private let travel: [Travel]
+    private struct Travel {
+        let lo: Double, hi: Double, log: Bool
+        init(_ s: ParameterSpec) {
+            log = s.taper == .logarithmic
+            lo = log ? max(s.minimum, 1e-6) : s.minimum
+            hi = log ? max(s.maximum, lo * 1.000001) : s.maximum
+        }
+        @inline(__always) func value(_ u: Float) -> Float {
+            let x = Double(min(max(u, 0), 1))
+            return Float(log ? lo * pow(hi / lo, x) : lo + x * (hi - lo))
+        }
+        @inline(__always) func clamped(_ v: Float) -> Float { Float(min(max(Double(v), min(lo, hi)), max(lo, hi))) }
+    }
     private var dirty = true
+    /// True while any parameter is still gliding to its target.
+    private var moving = false
 
     // Telemetry (audio thread accumulators)
     /// Subclasses with gain reduction write this (dB, positive = reduction).
@@ -29,20 +50,22 @@ class ModuleBase: AudioProcessor {
     init(descriptor: ProcessorDescriptor) {
         self.moduleDescriptor = descriptor
         targets = descriptor.parameters.map { Float($0.defaultValue) }
-        smoothed = descriptor.parameters.map { SmoothedValue($0.defaultValue) }
+        smoothed = descriptor.parameters.map { SmoothedValue($0.normalized($0.defaultValue)) }
+        values = targets
+        travel = descriptor.parameters.map(Travel.init)
     }
 
     /// Parameter value (smoothed), by descriptor index.
-    @inline(__always) final func p(_ i: Int) -> Float { smoothed[i].current }
+    @inline(__always) final func p(_ i: Int) -> Float { values[i] }
     @inline(__always) final func on(_ i: Int) -> Bool { targets[i] >= 0.5 }
     @inline(__always) final func step(_ i: Int) -> Int { Int(targets[i].rounded()) }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         self.sampleRate = sampleRate
         self.maximumFrames = maximumFrames
-        // Block-rate glide: smoothing time against ~64-sample updates.
+        // Per-sample glide; `process` moves it on by each sub-block's frames.
         for i in smoothed.indices {
-            smoothed[i].configure(smoothingSeconds: moduleDescriptor.parameters[i].smoothingSeconds, sampleRate: sampleRate / 64)
+            smoothed[i].configure(smoothingSeconds: moduleDescriptor.parameters[i].smoothingSeconds, sampleRate: sampleRate)
         }
         setup()
         dirty = true
@@ -50,27 +73,66 @@ class ModuleBase: AudioProcessor {
 
     /// Allocate buffers, size delay lines. Called from `prepare` (main thread).
     func setup() {}
-    func reset() { for i in smoothed.indices { smoothed[i].snap() }; dirty = true }
+    func reset() { skipGlide() }
 
     final func setParameter(_ id: ParameterID, value: Double) {
         for i in moduleDescriptor.parameters.indices where moduleDescriptor.parameters[i].id == id {
+            let spec = moduleDescriptor.parameters[i]
             targets[i] = Float(value)
-            smoothed[i].set(value)
+            smoothed[i].set(spec.normalized(value))
+            if smoothed[i].isSettled { values[i] = travel[i].clamped(Float(value)) } else { moving = true }
             dirty = true
             return
         }
     }
 
-    /// Rebuild coefficients from `p(_)`. Called at block start whenever a parameter is gliding.
+    /// Every gliding parameter jumps to its target at the next block (no glide). The knob audit
+    /// (tools/knobtaper) renders this as the instant reference a glide is timed against.
+    final func skipGlide() {
+        for i in smoothed.indices where !smoothed[i].isSettled {
+            smoothed[i].snap()
+            values[i] = travel[i].clamped(targets[i])
+        }
+        moving = false; dirty = true
+    }
+
+    /// Rebuild coefficients from `p(_)`. Called before each slice while a parameter glides.
     func update() {}
     /// Audio thread. In place.
     func render(_ block: StereoBlock) {}
 
+    /// Frames a moving parameter waits at most before `update()` hears it (0.7 ms at 48 kHz):
+    /// while anything glides the block is rendered in slices this long, so a knob is heard
+    /// within the glide time (`ControlGlide`) at any buffer size, not one buffer later.
+    static let sliceFrames = 16
+    /// Frames of the host's block already rendered before the current `render` call (0 unless a
+    /// glide split the block): what a module that reads the song position adds to it.
+    private(set) final var sliceOffset = 0
+
     final func process(_ block: StereoBlock) {
-        var moving = false
-        for i in smoothed.indices { _ = smoothed[i].step(); if !smoothed[i].isSettled { moving = true } }
-        if dirty || moving { update(); dirty = moving }
-        render(block)
+        sliceOffset = 0
+        if !dirty && !moving { render(block); return }
+        var done = 0
+        while done < block.frames {
+            let n = moving ? min(ModuleBase.sliceFrames, block.frames - done) : block.frames - done
+            let glided = moving
+            var still = false
+            for i in smoothed.indices where !smoothed[i].isSettled {
+                smoothed[i].advance(frames: n)
+                if smoothed[i].isSettled {
+                    values[i] = travel[i].clamped(targets[i])
+                } else {
+                    values[i] = travel[i].value(smoothed[i].current); still = true
+                }
+            }
+            moving = still
+            if dirty || glided { update() }
+            dirty = false
+            sliceOffset = done
+            render(StereoBlock(left: block.left + done, right: block.right + done, frames: n))
+            done += n
+        }
+        sliceOffset = 0
     }
 
     /// The output level is metered by the rack slot itself (after Dry/Wet, `SlotNode.process`);
@@ -97,3 +159,4 @@ extension ParameterSpec {
         ParameterSpec(id: id, label: label, minimum: lo, maximum: hi, defaultValue: def, unit: .none)
     }
 }
+

@@ -37,6 +37,16 @@ enum ParameterUnit: String, Codable {
     case steps        // integer choices (ratio buttons, stage counts)
 }
 
+/// How fast a moved control is heard: every knob, fader, send and Dry/Wet glides to a new value
+/// with this one-pole time constant, per sample (gains) or per 16-frame slice (filters and
+/// other coefficients, `ModuleBase`): 90 % of a jump within 3.5 ms, 99 % within 7 ms, and
+/// no click on a full-range jump. Before 2026-11-14 most glides were 20 to 30 ms, and the
+/// 500-series modules glided once per buffer, so a 1024-frame buffer took over half a second.
+/// The check: tools/knobtaper/check.sh (R KNOB RESPONSE).
+enum ControlGlide {
+    static let seconds = 0.0015
+}
+
 /// Everything the app needs to know about one parameter.
 struct ParameterSpec: Hashable {
     let id: ParameterID
@@ -49,13 +59,13 @@ struct ParameterSpec: Hashable {
     let taper: ParameterTaper
     /// Names for `.steps` parameters (index = value). Empty for continuous parameters.
     let stepNames: [String]
-    /// Seconds the engine takes to glide to a new value (zipper-noise protection).
-    /// 0 for switches, which change at a block boundary.
+    /// Time constant of the engine's glide to a new value (zipper-noise protection), seconds.
+    /// 0 for switches, which change at a block boundary. Knobs use `ControlGlide.seconds`.
     let smoothingSeconds: Double
 
     init(id: ParameterID, label: String, minimum: Double, maximum: Double, defaultValue: Double,
          unit: ParameterUnit, taper: ParameterTaper = .linear, stepNames: [String] = [],
-         smoothingSeconds: Double = 0.02) {
+         smoothingSeconds: Double = ControlGlide.seconds) {
         self.id = id
         self.label = label
         self.minimum = minimum
@@ -78,6 +88,20 @@ struct ParameterSpec: Hashable {
     }
 
     var isSwitch: Bool { unit == .toggle || unit == .steps }
+
+    /// The same parameter with a longer glide (time constant in seconds): for the few controls
+    /// that sweep a modulated delay, where a 1.5 ms glide would zip.
+    func gliding(_ seconds: Double) -> ParameterSpec {
+        ParameterSpec(id: id, label: label, minimum: minimum, maximum: maximum, defaultValue: defaultValue, unit: unit,
+                      taper: taper, stepNames: stepNames, smoothingSeconds: seconds)
+    }
+
+    /// The same parameter with no glide: for times the DSP reaches by its own crossfade
+    /// (`CrossfadeTap`), where a glide would sweep the pitch.
+    var instant: ParameterSpec {
+        ParameterSpec(id: id, label: label, minimum: minimum, maximum: maximum, defaultValue: defaultValue, unit: unit,
+                      taper: taper, stepNames: stepNames, smoothingSeconds: 0)
+    }
 
     func clamped(_ value: Double) -> Double {
         let v = value.isFinite ? value : defaultValue

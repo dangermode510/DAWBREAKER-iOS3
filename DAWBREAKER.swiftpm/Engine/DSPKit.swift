@@ -11,9 +11,13 @@ import Foundation
 struct DAWBiquad {
     enum Kind { case lowpass, highpass, bandpass, notch, peak, lowShelf, highShelf, allpass }
     private(set) var b0: Float = 1, b1: Float = 0, b2: Float = 0, a1: Float = 0, a2: Float = 0
-    private var z1: Float = 0, z2: Float = 0
+    /// Direct form I: the last two inputs and outputs. A knob that glides re-sets the
+    /// coefficients every slice; this form's state is the signal itself, so it holds no energy
+    /// that belongs to the old coefficients and a moving EQ makes no clicks (the transposed form
+    /// it replaced, 2026-11-14, ticked at −50 dBFS on a −18 dBFS tone while a shelf glided).
+    private var x1: Float = 0, x2: Float = 0, y1: Float = 0, y2: Float = 0
 
-    mutating func reset() { z1 = 0; z2 = 0 }
+    mutating func reset() { x1 = 0; x2 = 0; y1 = 0; y2 = 0 }
 
     /// `gainDB` matters for peak and shelves only.
     mutating func set(_ kind: Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
@@ -57,26 +61,24 @@ struct DAWBiquad {
     }
 
     @inline(__always) mutating func process(_ x: Float) -> Float {
-        let y = b0 * x + z1
-        z1 = b1 * x - a1 * y + z2
-        z2 = b2 * x - a2 * y
+        let y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2 = x1; x1 = x; y2 = y1; y1 = y
         return y
     }
 }
 
 /// The same filter on both channels of a stereo pair, side by side in one SIMD2 (one
-/// instruction works both): `DAWBiquad`'s coefficients, a pair of states.
+/// instruction works both): `DAWBiquad`'s coefficients, a pair of direct-form-I states.
 struct DAWBiquadPair {
     private var c = DAWBiquad()
-    private var z1 = SIMD2<Float>.zero, z2 = SIMD2<Float>.zero
-    mutating func reset() { z1 = .zero; z2 = .zero }
+    private var x1 = SIMD2<Float>.zero, x2 = SIMD2<Float>.zero, y1 = SIMD2<Float>.zero, y2 = SIMD2<Float>.zero
+    mutating func reset() { x1 = .zero; x2 = .zero; y1 = .zero; y2 = .zero }
     mutating func set(_ kind: DAWBiquad.Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
         c.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
     }
     @inline(__always) mutating func process(_ x: SIMD2<Float>) -> SIMD2<Float> {
-        let y = c.b0 * x + z1
-        z1 = c.b1 * x - c.a1 * y + z2
-        z2 = c.b2 * x - c.a2 * y
+        let y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2
+        x2 = x1; x1 = x; y2 = y1; y1 = y
         return y
     }
 }
@@ -224,6 +226,39 @@ final class DelayLine {
         var i0 = write - max(1, min(delay, capacity - 1))
         if i0 < 0 { i0 += capacity }
         return buffer[i0]
+    }
+}
+
+/// Where a delay line is read for a time a knob sets (a pre-delay, an echo time): a new time is
+/// reached by crossfading from the old read point to the new one over `fadeFrames` (5 ms at
+/// 48 kHz), so a turned time knob is heard at once with no click and no tape-style pitch
+/// sweep. While a fade runs, a further change waits for it to finish, then fades again.
+struct CrossfadeTap {
+    static let fadeSeconds = 0.005
+    private(set) var delay: Float = 1
+    private var from: Float = 1
+    private var target: Float = 1
+    private var mix: Float = 1
+    private var increment: Float = 0
+    private var primed = false
+    /// Sets the time to read at (samples); the first time given is taken at once.
+    @inline(__always) mutating func set(_ samples: Float, sampleRate: Double) {
+        target = max(1, samples)
+        if !primed { delay = target; from = target; primed = true }
+        if mix >= 1 && abs(target - delay) >= 0.5 {
+            from = delay; delay = target; mix = 0
+            increment = 1 / Float(max(1, CrossfadeTap.fadeSeconds * sampleRate))
+        }
+    }
+    /// Jumps to the time (reset).
+    @inline(__always) mutating func snap() { delay = target; from = target; mix = 1 }
+    @inline(__always) mutating func read(_ line: DelayLine, sampleRate: Double) -> Float {
+        guard mix < 1 else { return line.read(delay) }
+        let a = line.read(from), b = line.read(delay)
+        let m = mix
+        mix = min(1, mix + increment)
+        if mix >= 1 && abs(target - delay) >= 0.5 { set(target, sampleRate: sampleRate) }
+        return a + (b - a) * m
     }
 }
 
@@ -399,11 +434,26 @@ enum Shaper {
 
 // MARK: Reverb pieces (Schroeder / Dattorro-style)
 
+/// The ring both reverb pieces share: written once per sample at `w` across the whole
+/// capacity, read `len` samples back. `setLength` moves `len` one sample every
+/// `LengthSlew.every` samples toward the new length (a short pitch bend in the tail while SIZE
+/// turns) instead of jumping the read point, which clicked.
+struct LengthSlew {
+    static let every = 4
+    var len = 1, target = 1, count = 0
+    /// One sample on: steps `len` toward `target` when it is due.
+    @inline(__always) mutating func tick() {
+        guard len != target else { return }
+        count += 1
+        if count >= LengthSlew.every { count = 0; len += target > len ? 1 : -1 }
+    }
+}
+
 final class CombFilter {
     private var buf = UnsafeMutablePointer<Float>.allocate(capacity: 1)
     private var cap = 1
-    private var idx = 0
-    private var len = 1
+    private var w = 0
+    private var slew = LengthSlew()
     private var store: Float = 0
     var feedback: Float = 0.8
     var damp: Float = 0.2
@@ -416,40 +466,44 @@ final class CombFilter {
         cap = max(1, length, capacity)
         buf = .allocate(capacity: cap)
         buf.initialize(repeating: 0, count: cap)
-        len = max(1, length); idx = 0; store = 0
+        slew = LengthSlew(len: max(1, length), target: max(1, length)); w = 0; store = 0
     }
-    /// Audio-thread safe: never allocates.
-    func setLength(_ n: Int) { len = min(max(1, n), cap); if idx >= len { idx = 0 } }
-    func reset() { buf.update(repeating: 0, count: cap); store = 0 }
+    /// Audio-thread safe: never allocates. The delay slides there (see `LengthSlew`).
+    func setLength(_ n: Int) { slew.target = min(max(1, n), cap) }
+    func reset() { buf.update(repeating: 0, count: cap); store = 0; slew.len = slew.target }
     @inline(__always) func process(_ x: Float) -> Float {
-        let out = buf[idx]
+        var r = w - slew.len; if r < 0 { r += cap }
+        let out = buf[r]
         store = out * (1 - damp) + store * damp
-        buf[idx] = x + store * feedback
-        idx += 1
-        if idx >= len { idx = 0 }
+        buf[w] = x + store * feedback
+        w += 1
+        if w >= cap { w = 0 }
+        slew.tick()
         return out
     }
     /// `acc[i] += process(x[i])` for `n` samples (one tight loop, same results).
     func process(_ x: UnsafePointer<Float>, addInto acc: UnsafeMutablePointer<Float>, _ n: Int) {
-        let buf = self.buf, len = self.len, fb = feedback, d = damp, d1 = 1 - damp
-        var idx = self.idx, store = self.store
+        let buf = self.buf, cap = self.cap, fb = feedback, d = damp, d1 = 1 - damp
+        var w = self.w, store = self.store, slew = self.slew
         for i in 0..<n {
-            let out = buf[idx]
+            var r = w - slew.len; if r < 0 { r += cap }
+            let out = buf[r]
             store = out * d1 + store * d
-            buf[idx] = x[i] + store * fb
-            idx += 1
-            if idx >= len { idx = 0 }
+            buf[w] = x[i] + store * fb
+            w += 1
+            if w >= cap { w = 0 }
+            slew.tick()
             acc[i] += out
         }
-        self.idx = idx; self.store = store
+        self.w = w; self.store = store; self.slew = slew
     }
 }
 
 final class AllpassFilter {
     private var buf = UnsafeMutablePointer<Float>.allocate(capacity: 1)
     private var cap = 1
-    private var idx = 0
-    private var len = 1
+    private var w = 0
+    private var slew = LengthSlew()
     var feedback: Float = 0.5
     init() { buf.initialize(to: 0) }
     deinit { buf.deallocate() }
@@ -458,43 +512,48 @@ final class AllpassFilter {
         cap = max(1, length, capacity)
         buf = .allocate(capacity: cap)
         buf.initialize(repeating: 0, count: cap)
-        len = max(1, length); idx = 0
+        slew = LengthSlew(len: max(1, length), target: max(1, length)); w = 0
     }
-    /// Audio-thread safe: never allocates.
-    func setLength(_ n: Int) { len = min(max(1, n), cap); if idx >= len { idx = 0 } }
-    func reset() { buf.update(repeating: 0, count: cap) }
+    /// Audio-thread safe: never allocates. The delay slides there (see `LengthSlew`).
+    func setLength(_ n: Int) { slew.target = min(max(1, n), cap) }
+    func reset() { buf.update(repeating: 0, count: cap); slew.len = slew.target }
+    @inline(__always) private func readIndex() -> Int { let r = w - slew.len; return r < 0 ? r + cap : r }
     @inline(__always) func process(_ x: Float) -> Float {
-        let b = buf[idx]
+        let b = buf[readIndex()]
         let out = -x + b
-        buf[idx] = x + b * feedback
-        idx += 1
-        if idx >= len { idx = 0 }
+        buf[w] = x + b * feedback
+        w += 1
+        if w >= cap { w = 0 }
+        slew.tick()
         return out
     }
     /// `process` over `n` samples in place.
     func process(inPlace x: UnsafeMutablePointer<Float>, _ n: Int) {
-        let buf = self.buf, len = self.len, fb = feedback
-        var idx = self.idx
+        let buf = self.buf, cap = self.cap, fb = feedback
+        var w = self.w, slew = self.slew
         for i in 0..<n {
-            let b = buf[idx]
+            var r = w - slew.len; if r < 0 { r += cap }
+            let b = buf[r]
             let v = x[i]
-            buf[idx] = v + b * fb
+            buf[w] = v + b * fb
             x[i] = -v + b
-            idx += 1
-            if idx >= len { idx = 0 }
+            w += 1
+            if w >= cap { w = 0 }
+            slew.tick()
         }
-        self.idx = idx
+        self.w = w; self.slew = slew
     }
 
     /// A true (Schroeder lattice) allpass: flat magnitude, safe inside a feedback loop.
     /// (`process` is Freeverb's diffuser: gain peaks at (1 + g) / (1 - g).)
     @inline(__always) func processUnity(_ x: Float) -> Float {
-        let b = buf[idx]
-        let w = x + feedback * b
-        let out = b - feedback * w
-        buf[idx] = w
-        idx += 1
-        if idx >= len { idx = 0 }
+        let b = buf[readIndex()]
+        let wv = x + feedback * b
+        let out = b - feedback * wv
+        buf[w] = wv
+        w += 1
+        if w >= cap { w = 0 }
+        slew.tick()
         return out
     }
 }
@@ -571,3 +630,35 @@ final class ReverbTank {
 @inline(__always) func dbToLin(_ db: Float) -> Float { db <= -120 ? 0 : powf(10, db / 20) }
 @inline(__always) func linToDb(_ x: Float) -> Float { x <= 1e-7 ? -140 : 20 * log10f(x) }
 @inline(__always) func lerp(_ a: Float, _ b: Float, _ t: Float) -> Float { a + (b - a) * t }
+
+/// A gain set once per rendered slice and read per sample: across each slice it moves in a
+/// straight line from where it was to the new value, so a level that glides (16-frame slices:
+/// `ModuleBase.sliceFrames`, `KitMailbox.sliceFrames`) never steps and never clicks. The first
+/// value it is given is taken at once (no fade-in when a module starts).
+/// Usage: `ramp.set(g)` in update() (a stock plug-in: at the top of `process`), then
+/// `ramp.begin(frames: b.frames)` and `ramp.next()` per sample; `snap()` in reset().
+struct GainRamp {
+    private(set) var value: Float
+    private var target: Float
+    private var increment: Float = 0
+    private var left = 0
+    private var primed = false
+    init(_ g: Float = 1) { value = g; target = g }
+    @inline(__always) mutating func set(_ g: Float) {
+        target = g
+        if !primed { value = g; primed = true }
+    }
+    /// Jumps to the target (reset).
+    @inline(__always) mutating func snap() { value = target; left = 0 }
+    @inline(__always) mutating func begin(frames: Int) {
+        if value == target || frames <= 0 { left = 0; value = target; return }
+        left = frames
+        increment = (target - value) / Float(frames)
+    }
+    @inline(__always) mutating func next() -> Float {
+        guard left > 0 else { return value }
+        left -= 1
+        value = left == 0 ? target : value + increment
+        return value
+    }
+}

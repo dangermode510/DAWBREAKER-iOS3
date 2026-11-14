@@ -27,16 +27,19 @@ enum Offset {
 final class OffsetDSP: KitEffectDSP {
     private var l = KitDelay(capacity: Offset.maxSamples + 8)
     private var r = KitDelay(capacity: Offset.maxSamples + 8)
+    /// OUTPUT, per sample (a knob that moves never steps the level).
+    private var level = GainRamp()
     var latencySamples: Int { 0 }
-    func prepare(sampleRate: Double, maximumFrames: Int) { l.reset(); r.reset() }
-    func reset() { l.reset(); r.reset() }
+    func prepare(sampleRate: Double, maximumFrames: Int) { reset() }
+    func reset() { l.reset(); r.reset(); level.snap() }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         let dl = v.int(Offset.left), dr = v.int(Offset.right)
-        let gl: Float = (v.on(Offset.flipL) ? -1 : 1) * KitMath.dbGain(v.f(Offset.output))
-        let gr: Float = (v.on(Offset.flipR) ? -1 : 1) * KitMath.dbGain(v.f(Offset.output))
+        level.set(KitMath.dbGain(v.f(Offset.output))); level.begin(frames: block.frames)
+        let signL: Float = v.on(Offset.flipL) ? -1 : 1, signR: Float = v.on(Offset.flipR) ? -1 : 1
         let swap = v.on(Offset.swap)
         for i in 0..<block.frames {
+            let g = level.next(), gl = signL * g, gr = signR * g
             let inL = swap ? block.right[i] : block.left[i]
             let inR = swap ? block.left[i] : block.right[i]
             l.push(inL); r.push(inR)
@@ -50,9 +53,9 @@ final class OffsetDSP: KitEffectDSP {
 
 enum TapGrid {
     static let maxTaps = 26
-    static let maxMs = 4000.0
-    static let grids = ["1/64", "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4T", "1/4", "1/2"]
-    static let gridBeats: [Double] = [1.0 / 16, 1.0 / 8, 1.0 / 6, 1.0 / 4, 1.0 / 3, 1.0 / 2, 2.0 / 3, 1, 2]
+    static let maxMs = TapGridTiming.maxMs
+    static let grids = TapGridTiming.grids
+    static let gridBeats = TapGridTiming.beats
 
     static let params: [KitParam] = {
         var p: [KitParam] = [
@@ -91,9 +94,7 @@ enum TapGrid {
 
     /// A tap's time in ms as it plays (snapped to the grid when synced).
     static func playedMs(_ ms: Double, sync: Bool, grid: Int, tempo: Double) -> Double {
-        guard sync else { return ms }
-        let step = gridBeats[min(max(grid, 0), gridBeats.count - 1)] * 60_000 / max(tempo, 20)
-        return min(maxMs, max(step, (ms / step).rounded() * step))
+        TapGridTiming.playedMs(ms, sync: sync, grid: grid, tempo: tempo)
     }
 }
 
@@ -265,6 +266,14 @@ final class HaloDSP: KitEffectDSP {
     /// block). Per line: length, damping filters, band gains, last read, edited in place.
     private var delays: [KitDelay] = []
     private let lineLen = KitStore(repeating: Float(1), count: HaloDSP.lines)
+    /// Where SIZE puts each line and diffuser; the read lengths follow at most a quarter sample
+    /// per sample (as the 500-series reverbs' LengthSlew), so turning SIZE bends the tail instead
+    /// of jumping or scrubbing (no click).
+    private let lineAim = KitStore(repeating: Float(1), count: HaloDSP.lines)
+    private let diffAim = KitStore(repeating: Float(1), count: 4)
+    /// PRE-DELAY: the read point now and the one being faded in (5 ms crossfade, as CrossfadeTap).
+    private var preNow: Float = -1, preNext: Float = -1, preFade: Float = 1
+    private var mixRamp = GainRamp(), widthRamp = GainRamp(), earlyRamp = GainRamp()
     private let lp = KitStore(repeating: DAWOnePole(), count: HaloDSP.lines)
     private let hp = KitStore(repeating: DAWOnePole(), count: HaloDSP.lines)
     private let gLow = KitStore(repeating: Float(0), count: HaloDSP.lines)
@@ -282,11 +291,13 @@ final class HaloDSP: KitEffectDSP {
     private let watch = KitWatch([Halo.room, Halo.decay, Halo.size, Halo.lowMult, Halo.lowFreq, Halo.highMult, Halo.highFreq,
                                   Halo.lowCut, Halo.highCut, Halo.density, Halo.freeze])
     private var currentDecay: Float = 0
+    /// The first settings are taken at once (no bend when HALO starts).
+    private var primed = false
     var latencySamples: Int { 0 }
 
     deinit {
         watch.free()
-        for s in [lineLen, gLow, gMid, gHigh, state, diffLen] { s.free() }
+        for s in [lineLen, gLow, gMid, gHigh, state, diffLen, lineAim, diffAim] { s.free() }
         lp.free(); hp.free()
     }
 
@@ -295,7 +306,7 @@ final class HaloDSP: KitEffectDSP {
         delays = (0..<HaloDSP.lines).map { _ in KitDelay(capacity: Int(0.25 * sampleRate)) }
         diffusers = diffMs.map { _ in KitDelay(capacity: Int(0.05 * sampleRate)) }
         pre = KitDelay(capacity: Int(0.3 * sampleRate))
-        watch.forget()
+        watch.forget(); primed = false
         reset()
     }
 
@@ -306,6 +317,10 @@ final class HaloDSP: KitEffectDSP {
         for i in 0..<HaloDSP.lines { lp[i].reset(); hp[i].reset(); state[i] = 0 }
         outLow.reset(); outHigh.reset()
         attackEnv = 0
+        for i in 0..<HaloDSP.lines { lineLen[i] = lineAim[i] }
+        for i in 0..<4 { diffLen[i] = diffAim[i] }
+        preNow = -1; preNext = -1; preFade = 1
+        mixRamp.snap(); widthRamp.snap(); earlyRamp.snap()
     }
 
     private func configure(_ v: KitValues) {
@@ -317,7 +332,7 @@ final class HaloDSP: KitEffectDSP {
         let freeze = v.on(Halo.freeze)
         for i in 0..<HaloDSP.lines {
             let len = ms[i] * size * 0.001 * sr
-            lineLen[i] = Float(min(len, Double(delays[i].capacity - 8)))
+            lineAim[i] = Float(min(len, Double(delays[i].capacity - 8)))
             // Gain per pass for a −60 dB decay of `t` seconds: 10^(−3·len / (t·sr)).
             func g(_ t: Double) -> Float { freeze ? 1 : Float(pow(10, -3 * len / (max(t, 0.05) * sr))) }
             gMid[i] = g(decay)
@@ -326,7 +341,8 @@ final class HaloDSP: KitEffectDSP {
             lp[i].setLowpass(frequency: v[Halo.lowFreq], sampleRate: sr)
             hp[i].setLowpass(frequency: v[Halo.highFreq], sampleRate: sr)
         }
-        for (i, m) in diffMs.enumerated() { diffLen[i] = Float(m * (0.5 + size * 0.5) * 0.001 * sr) }
+        for (i, m) in diffMs.enumerated() { diffAim[i] = Float(m * (0.5 + size * 0.5) * 0.001 * sr) }
+        if !primed { primed = true; for i in 0..<HaloDSP.lines { lineLen[i] = lineAim[i] }; for i in 0..<4 { diffLen[i] = diffAim[i] } }
         outLow.set(.highpass, frequency: v[Halo.lowCut], q: 0.71, sampleRate: sr)
         outHigh.set(.lowpass, frequency: v[Halo.highCut], q: 0.71, sampleRate: sr)
         currentDecay = Float(decay)
@@ -335,16 +351,18 @@ final class HaloDSP: KitEffectDSP {
     func process(_ block: StereoBlock, _ v: KitValues) {
         configure(v)
         let sr = Float(rate)
-        let preD = max(1, v.f(Halo.predelay) * 0.001 * sr)
+        let preAim = max(1, v.f(Halo.predelay) * 0.001 * sr)
+        if preNow < 0 { preNow = preAim; preNext = preAim }
+        let fadeStep: Float = 1 / (0.005 * sr)
         let density = v.f(Halo.density) / 100
         let diffG = 0.35 + density * 0.4
-        let early = v.f(Halo.early) / 100
+        earlyRamp.set(v.f(Halo.early) / 100); earlyRamp.begin(frames: block.frames)
         let attack = v.f(Halo.attack) / 100
         let attackCoef = expf(-1 / max(0.002 + attack * attack * 0.6, 0.001) / sr)
         let depth = v.f(Halo.modDepth) / 100 * 0.0025 * sr
         let lfoInc = v.f(Halo.modRate) / sr
-        let width = v.f(Halo.width) / 100
-        let mix = MixLaw.wet(v.f(Halo.mix) / 100)
+        widthRamp.set(v.f(Halo.width) / 100); widthRamp.begin(frames: block.frames)
+        mixRamp.set(MixLaw.wet(v.f(Halo.mix) / 100)); mixRamp.begin(frames: block.frames)
         let freeze = v.on(Halo.freeze)
         let room = v.int(Halo.room)
         let n = HaloDSP.lines
@@ -353,11 +371,19 @@ final class HaloDSP: KitEffectDSP {
         tank.withUnsafeBufferPointer { delays in diffusion.withUnsafeBufferPointer { diffusers in
         for i in 0..<block.frames {
             let dryL = block.left[i], dryR = block.right[i]
+            let early = earlyRamp.next(), width = widthRamp.next(), mix = mixRamp.next()
+            // A new PRE-DELAY fades in from the old read point once the last fade is done.
+            if preFade >= 1 && abs(preAim - preNow) > 0.5 { preNext = preAim; preFade = 0 }
+            for k in 0..<n { lineLen[k] += max(-0.25, min(0.25, lineAim[k] - lineLen[k])) }
+            for d in 0..<4 { diffLen[d] += max(-0.25, min(0.25, diffAim[d] - diffLen[d])) }
             pre.push(freeze ? 0 : (dryL + dryR) * 0.5)
-            var x = pre.read(preD)
-            // Early reflections: four taps off the pre-delay, spread.
-            let e1 = pre.read(preD + 0.007 * sr), e2 = pre.read(preD + 0.013 * sr)
-            let e3 = pre.read(preD + 0.019 * sr), e4 = pre.read(preD + 0.029 * sr)
+            // The pre-delayed input and four early reflections off it, spread.
+            @inline(__always) func tap(_ at: Float) -> Float {
+                preFade >= 1 ? pre.read(preNow + at) : pre.read(preNow + at) * (1 - preFade) + pre.read(preNext + at) * preFade
+            }
+            var x = tap(0)
+            let e1 = tap(0.007 * sr), e2 = tap(0.013 * sr), e3 = tap(0.019 * sr), e4 = tap(0.029 * sr)
+            if preFade < 1 { preFade += fadeStep; if preFade >= 1 { preFade = 1; preNow = preNext } }
             let earlyL = (e1 * 0.6 + e3 * 0.4) * early, earlyR = (e2 * 0.6 + e4 * 0.4) * early
             // Diffusion: Schroeder allpasses.
             for d in 0..<4 {

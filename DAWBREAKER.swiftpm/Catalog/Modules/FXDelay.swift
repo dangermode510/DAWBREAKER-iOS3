@@ -40,7 +40,7 @@ final class DigitalDelayModule: FXModule {
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.digidelay", displayName: "DIGITAL DELAY", subtitle: "Rack digital delays",
         category: .delay, searchTags: ["delay", "echo", "digital", "stereo", "ping pong", "tap", "sync"],
-        parameters: [.ms("dd.timel", "TIME L", 20, 5000, 375), .ms("dd.timer", "TIME R", 20, 5000, 500),
+        parameters: [.ms("dd.timel", "TIME L", 20, 5000, 375).instant, .ms("dd.timer", "TIME R", 20, 5000, 500).instant,
                      .dial("dd.feedback", "FEEDBACK", 4), .pct("dd.width", "WIDTH", 50),
                      .hz("dd.lowcut", "LOW CUT", 20, 640, 80), .hz("dd.highcut", "HIGH CUT", 1000, 20000, 8000),
                      .db("dd.output", "OUTPUT", -60, 12, 0), .toggle("dd.sync", label: "SYNC"), .toggle("dd.link", label: "LINK"),
@@ -48,7 +48,8 @@ final class DigitalDelayModule: FXModule {
         dryWetIsCorrelated: true, make: { DigitalDelayModule(descriptor: DigitalDelayModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var lc = DAWStereoBiquad(), hc = DAWStereoBiquad()
-    private var tL = Glide(18000), tR = Glide(24000), fb = Glide(0.4), width = Glide(0.5), outG = Glide(1)
+    /// A new time crossfades to the new tap in 5 ms (a rack digital delay's jump, no pitch sweep).
+    private var tL = CrossfadeTap(), tR = CrossfadeTap(), fb = Glide(0.4), width = Glide(0.5), outG = Glide(1)
     private var tap = TapTempo()
     private var tapTime: Double = 0          // seconds, 0 = knobs rule
     private var knobsAtTap: (Float, Float) = (0, 0)
@@ -74,7 +75,7 @@ final class DigitalDelayModule: FXModule {
         var sl = on(I.sync) ? synced(p(I.timeL)) : Double(p(I.timeL)) / 1000
         var sr = link ? sl : (sync ? synced(p(I.timeR)) : Double(p(I.timeR)) / 1000)
         if tapTime > 0 { let r = sr / max(sl, 0.001); sl = tapTime; sr = link ? tapTime : tapTime * r }
-        tL.target = Float(min(5, sl) * fs); tR.target = Float(min(5, sr) * fs)
+        tL.set(Float(min(5, sl) * fs), sampleRate: fs); tR.set(Float(min(5, sr) * fs), sampleRate: fs)
         fb.target = tenths(p(I.feedback)) * 0.98
         width.target = p(I.width) / 100
         outG.target = p(I.output) <= -59.5 ? 0 : dbToLin(p(I.output))
@@ -84,7 +85,7 @@ final class DigitalDelayModule: FXModule {
     override func renderFX(_ b: StereoBlock) {
         tap.advance(b.frames)
         for i in 0..<b.frames {
-            let a = dl.read(tL.next(0.0006)), c = dr.read(tR.next(0.0006))
+            let a = tL.read(dl, sampleRate: sampleRate), c = tR.read(dr, sampleRate: sampleRate)
             let f = fb.next(), w = width.next() * 0.5, g = outG.next()
             let xl = b.left[i], xr = b.right[i]
             // The loop: filtered repeats, cross-fed by WIDTH, softly limited so 10 never runs away.
@@ -95,7 +96,7 @@ final class DigitalDelayModule: FXModule {
             b.left[i] = (xl + a * 0.7) * g
             b.right[i] = (xr + c * 0.7) * g
         }
-        readoutValue = tL.value / Float(sampleRate) * 1000      // ms: the TIME display and the TAP lamp's flash
+        readoutValue = tL.delay / Float(sampleRate) * 1000      // ms: the TIME display and the TAP lamp's flash
     }
 }
 
@@ -229,7 +230,7 @@ final class TapeEchoUnitModule: FXModule {
             let w = wow.next(), fl = flut.next()
             let mod = 1 + w * 0.006 * (sinf(wowPh * 2 * .pi) + drift * 2) + fl * 0.0015 * sinf(flPh * 2 * .pi)
             let play = line.read(t * mod)
-            let r = rec.next(), f = fb.next(), e = echo.next(), g = outG.next()
+            let r = rec.next(), f = fb.next(), e = echo.next(Glide.switchRate), g = outG.next()
             let xl = b.left[i], xr = b.right[i]
             // Record head: input plus feedback, saturated by the tape.
             let into = (xl + xr) * 0.5 * e + last * f

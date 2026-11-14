@@ -592,7 +592,7 @@ final class DownshiftProcessor: AudioProcessor {
             histR = .allocate(capacity: capacity); histR.initialize(repeating: 0, count: capacity)
         }
         mainL = histL; mainR = histR; mainCapacity = capacity
-        mix.configure(smoothingSeconds: 0.02, sampleRate: self.sampleRate)
+        mix.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: self.sampleRate)
         solo.configure(smoothingSeconds: 0.01, sampleRate: self.sampleRate)
         designedLow = -1; designedHigh = -1
         // Start from the face's settings (a saved POWER off stays silent from the first block).

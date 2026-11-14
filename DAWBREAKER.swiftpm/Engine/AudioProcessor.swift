@@ -154,6 +154,18 @@ struct SmoothedValue {
         settled = true
     }
 
+    /// Moves `frames` samples on at once (block-rate users: `ModuleBase` steps its parameters
+    /// once per sub-block with the per-sample coefficient, so the glide takes the same time at
+    /// any buffer size).
+    @inline(__always) mutating func advance(frames: Int) {
+        if settled { return }
+        current = target + powf(coefficient, Float(frames)) * (current - target)
+        if abs(current - target) < 1e-6 {
+            current = target
+            settled = true
+        }
+    }
+
     @inline(__always) mutating func step() -> Float {
         if settled { return current }
         current = target + coefficient * (current - target)

@@ -72,7 +72,7 @@ final class AMModulationModule: FXModule {
         for i in 0..<b.frames {
             // RATE sweeps the carrier ±1 octave around CARRIER, as deep as the knob is turned.
             let sw = MorphLFO.value(sweep.phase, shape: 0); sweep.advance()
-            let f = carrierHz.next(0.002) * powf(2, sw * rateKnob)
+            let f = carrierHz.next() * powf(2, sw * rateKnob)
             carrierPhase += Double(f / sr); if carrierPhase >= 1 { carrierPhase -= 1 }
             let sp = spread.next()
             let cL = sinf(Float(carrierPhase) * 2 * .pi), cR = sinf(Float(carrierPhase + Double(sp)) * 2 * .pi)
@@ -133,7 +133,7 @@ final class AutoPanModule: FXModule {
             let pl = clampF(off + a * d, -1, 1), pr = clampF(-off + c * d, -1, 1)
             let gl = cosf((pl + 1) * 0.25 * .pi) * 1.41421356
             let gr = cosf((pr + 1) * 0.25 * .pi) * 1.41421356
-            let mo = mono.next()
+            let mo = mono.next(Glide.switchRate)
             var l = b.left[i], r = b.right[i]
             let m = (l + r) * 0.5
             l += (m - l) * mo; r += (m - r) * mo
@@ -184,7 +184,7 @@ final class ChorusModule: FXModule {
     override func renderFX(_ b: StereoBlock) {
         lfo.set(hz: sync ? FXSync.hz(knob: Float(log(rate / 0.05) / log(160))) : rate, sampleRate: sampleRate)
         for i in 0..<b.frames {
-            let c = center.next(0.001), d = depth.next(0.001), f = fb.next(), w = width.next(), g = outG.next(), so = Double(stereoOff.next())
+            let c = center.next(Glide.delayRate), d = depth.next(), f = fb.next(), w = width.next(), g = outG.next(), so = Double(stereoOff.next(Glide.switchRate))
             let ml = MorphLFO.value(lfo.phase, shape: 0), mr = MorphLFO.value(lfo.phase + so, shape: 0)
             lfo.advance()
             let xl = b.left[i], xr = b.right[i]
@@ -253,10 +253,10 @@ final class Chorus1Module: FXModule {
             clip = max(clip, abs(ul), abs(ur))
             let m = MorphLFO.value(lfo.phase, shape: 0.5)    // the original's triangle sweep
             lfo.advance()
-            let d = depth.next(0.002)
+            let d = depth.next()
             let h = Chorus1Module.hiss
             let wl = bbdL.process(l + hissL.bipolar() * h, delay: base + m * d), wr = bbdR.process(r + hissR.bipolar() * h, delay: base + m * d)
-            let dry = dryAmt.next(), v = vib.next()
+            let dry = dryAmt.next(Glide.switchRate), v = vib.next(Glide.switchRate)
             // CHORUS: left = dry + effect (mono chorus), right = effect alone. VIBRATO: effect both sides.
             let comp = 1 / gi.squareRoot()
             b.left[i] = (l * dry + wl) * (0.6 + 0.4 * v) * comp
@@ -314,7 +314,7 @@ final class StringEnsembleModule: FXModule {
         for i in 0..<b.frames {
             let dr = drive.next()
             let x = Shaper.tanhFast((b.left[i] + b.right[i]) * 0.5 * dr) / Shaper.tanhFast(min(dr, 3))
-            let d = depth.next(0.002), fa = fastAmt.next(0.002), th = third.next(0.002), sp = spread.next()
+            let d = depth.next(), fa = fastAmt.next(0.002), th = third.next(0.002), sp = spread.next()
             // Three taps 120° apart: slow chorus sweep plus the fast vibrato shimmer.
             var mods: (Float, Float, Float) = (0, 0, 0)
             mods.0 = MorphLFO.value(slow.phase, shape: 0) * 1.6 + MorphLFO.value(fast.phase, shape: 0) * 0.25 * fa

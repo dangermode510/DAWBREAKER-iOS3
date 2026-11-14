@@ -91,6 +91,7 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
     private var monoNote = -1
     /// Output level for the face (peak of the last block).
     var level: Float = 0
+    private var volumeRamp = GainRamp()
     /// Notes started (keyswitches not counted), the newest one and its velocity: faces see a
     /// new note when the count moves (meters 61 – 63, see `meter`).
     private(set) var notesStarted = 0
@@ -216,9 +217,11 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
         }
         context.sync.rendered(to: to)
         post(l, r, from: from, to: to, v)
-        let g = KitMath.dbGain(v.f(common.volume))
+        // VOLUME per sample, so a knob that moves never steps the level.
+        volumeRamp.set(KitMath.dbGain(v.f(common.volume))); volumeRamp.begin(frames: to - from)
         var peak: Float = 0
         for i in from..<to {
+            let g = volumeRamp.next()
             l[i] *= g; r[i] *= g
             peak = max(peak, abs(l[i]), abs(r[i]))
         }

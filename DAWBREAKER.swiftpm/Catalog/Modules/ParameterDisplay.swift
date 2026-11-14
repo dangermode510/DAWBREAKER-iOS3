@@ -8,10 +8,13 @@ import Foundation
 // tells you nothing. This table holds, for each such parameter, the module's own formula, so the
 // tag (and the host's readout) shows what the audio actually gets: "+0.0 dB", "1.41 Hz", "3.5 s".
 //
-// Formatting only. Every formula here is copied from the module's update() and must change with
-// it; the DSP never reads this file. Parameters that are true dial amounts (amp tone stacks,
-// blends, "how much") keep their 0 … 10 dial reading. tools/dsp_test prints every readout at
-// minimum, default and maximum so the two can be checked side by side.
+// Where a dial's real quantity is worked out by a formula, the formula lives once in `DialLaw`
+// (bottom of this file): the module's DSP and this readout both call it, so the two can never
+// disagree. Older laws below still restate their module's formula; tools/knobtaper/check.sh
+// renders every knob at every 1 % and holds each readout to the sound (EXACT) and to its units.
+// A dial with no single physical quantity (an amount, a character: DAMP, WIDTH, a tone stack)
+// reads as a percentage of its travel, which is a percentage of its effect (EVEN in the same
+// check); a bipolar one (BIAS, BALANCE) as a signed percentage.
 //
 // A few readouts depend on another control (a SYNC key turns a rate into a note value; a ROOM
 // picks the decay multiplier). `context(of:)` names that control; the face passes its value.
@@ -21,6 +24,13 @@ enum ParameterDisplay {
 
     /// The control this parameter's readout depends on, if any.
     static func context(of id: ParameterID) -> ParameterID? { contexts[id] }
+
+    /// The context value a face passes to the readout, reading other controls with `value`.
+    /// TAPGRID's tap times read SYNC and GRID together (`TapGridTiming.context`).
+    static func contextValue(of id: ParameterID, _ value: (ParameterID) -> Double) -> Double? {
+        if id.rawValue.hasPrefix("tapgrid.time") { return TapGridTiming.context(sync: value("tapgrid.sync"), grid: value("tapgrid.grid")) }
+        return context(of: id).map(value)
+    }
 
     /// The readout for `value`, or nil to use the unit's standard formatting.
     static func text(_ spec: ParameterSpec, _ value: Double, context: Double?) -> String? {
@@ -66,6 +76,18 @@ enum ParameterDisplay {
     static func degrees(_ d: Double) -> String { String(format: "%.0f°", d) }
     static func dial(_ v: Double) -> String { String(format: "%.1f", v) }
     static func percent(_ p: Double) -> String { String(format: "%.0f %%", p) }
+    /// "1 voice", "4 voices".
+    static func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
+    /// Any control as a percentage of its travel (what a character or amount dial does, when the
+    /// module scales its effect in step with the knob).
+    static let travelPercent: Law = { spec, v, _ in percent(spec.normalized(v) * 100) }
+    /// A 0 … 10 dial as a percentage of its travel.
+    static let dialPercent: Law = { _, v, _ in percent(v * 10) }
+    /// A −1 … +1 control as a signed percentage ("+40 %", "0 %", "−40 %").
+    static let signedPercent: Law = { _, v, _ in abs(v) < 0.005 ? "0 %" : String(format: "%+.0f %%", v * 100) }
+    /// A frequency control whose bottom (or top) switches its filter out.
+    static func offBelow(_ edge: Double) -> Law { { _, v, _ in v <= edge ? "OFF" : hz(v) } }
+    static func offAbove(_ edge: Double) -> Law { { _, v, _ in v >= edge ? "OFF" : hz(v) } }
 
     /// The dial's 0 … 1 position (the modules' `tenths`).
     @inline(__always) static func t(_ v: Double) -> Double { min(1, max(0, v / 10)) }
@@ -88,9 +110,10 @@ enum ParameterDisplay {
         "am.rate": "am.sync", "ap.rate": "ap.sync", "ch.rate": "ch.sync", "fl.rate": "fl.sync",
         "fm.modrate": "fm.sync", "mc.rate": "mc.sync", "ot.rate": "ot.sync", "tr.rate": "tr.sync",
         "lf.rate": "lf.sync", "fp.rate": "fp.sync", "dd.timel": "dd.sync", "dd.timer": "dd.sync",
-        "iv.rise": "iv.sync",
-        "cr.decay": "cr.room", "rr.decay": "rr.room", "st.decay": "st.space",
+        "iv.rise": "iv.sync", "flange.rate": "flange.sync",
+        "cr.decay": "cr.room", "cr.size": "cr.room", "rr.decay": "rr.room", "st.decay": "st.space",
         "fr.env": "fr.polarity", "c1.input": "c1.level",
+        "quadpress.x2": "quadpress.x1", "quadpress.x3": "quadpress.x2",
     ]
 
     // MARK: The laws (formula source in the comment)
@@ -101,7 +124,7 @@ enum ParameterDisplay {
         // SENDS. Stored as gain 0 … 1; read in dB like every send control (SendLevel).
         l[SendLevel.parameterID] = { _, v, _ in SendLevel.text(v) }
 
-        // AMPS. Tube-amp tone stacks, gain and master are interactive: they stay 0 … 10 dials.
+        // AMPS. Tone stacks are interactive (a percentage of the pot); gain and master read the dB they apply (below).
         l["jazz.bass"] = { _, v, _ in db(t(v) * 30 - 15) }                 // FXAmps: lowShelf 120 Hz
         l["jazz.middle"] = { _, v, _ in db(t(v) * 24 - 12) }               // peak 700 Hz
         l["jazz.treble"] = { _, v, _ in db(t(v) * 30 - 15) }               // highShelf 3.2 kHz
@@ -164,16 +187,16 @@ enum ParameterDisplay {
         l["ens.presence"] = { _, v, _ in db(t(v) * 12 - 6) }               // highShelf 3.5 kHz
         l["fl.rate"] = rateHz
         l["fm.modrate"] = rateHz
-        l["fm.feedback"] = { _, v, _ in String(format: "%+.2f", v) }
+        l["fm.feedback"] = signedPercent                                  // ±1 → phase feedback × 0.6
         l["mc.rate"] = rateHz
         l["mc.detune"] = { _, v, _ in percent(v) }                         // LFO rate spread, detune / 100
-        l["mc.voices"] = { _, v, _ in String(format: "%.0f", max(1, min(16, v.rounded()))) }
+        l["mc.voices"] = { _, v, _ in count(max(1, min(16, Int(v.rounded()))), "voice") }
         l["ot.rate"] = rate { max(0.05, $0) }
-        l["ot.bias"] = { _, v, _ in String(format: "%+.2f", v) }
+        l["ot.bias"] = signedPercent
         l["p90.speed"] = { _, v, _ in hz(0.08 * pow(100, t(v))) }
         l["p90.output"] = { _, v, _ in gain(t(v) * 2) }
         l["p10.speed"] = { _, v, _ in hz(0.05 * pow(160, t(v))) }
-        l["p10.stages"] = { _, v, _ in String(format: "%d", max(2, min(10, Int((v / 2).rounded()) * 2))) }
+        l["p10.stages"] = { _, v, _ in count(max(2, min(10, Int((v / 2).rounded()) * 2)), "stage") }
         l["p10.output"] = { _, v, _ in gain(t(v) * 2) }
         l["rot.slow"] = { _, v, _ in hz(0.3 + t(v) * 1.2) }
         l["rot.fast"] = { _, v, _ in hz(4.5 + t(v) * 3) }
@@ -229,7 +252,13 @@ enum ParameterDisplay {
 
         // REVERB (RT60 in seconds, as the FDN is set)
         l["am.decay"] = { _, v, _ in seconds(v) }
-        l["cr.size"] = { _, v, _ in String(format: "×%.2f", v) }
+        // SIZE scales the room by its square root, up to the tank's ×3 limit (which a large ROOM
+        // reaches sooner): the readout is the room's real scale, so it stops where the sound does.
+        l["cr.size"] = { _, v, room in
+            let vs = ConveroomModule.voice
+            let base = Double(vs[min(vs.count - 1, max(0, Int((room ?? 1).rounded())))].0)
+            return String(format: "×%.2f", min(3, base * max(v, 0).squareRoot()) / base)
+        }
         l["cr.decay"] = { _, v, room in
             let vs = ConveroomModule.voice
             let k = Double(vs[min(vs.count - 1, max(0, Int((room ?? 1).rounded())))].1)
@@ -243,7 +272,7 @@ enum ParameterDisplay {
         l["hr.output"] = { _, v, _ in gain(v / 70) }
         l["iv.tail"] = { _, v, _ in seconds(v) }
         l["iv.rise"] = { _, v, sync in
-            guard (sync ?? 0) >= 0.5 else { return ms(v) }
+            guard (sync ?? 0) >= 0.5 else { return ms(max(10, v)) }      // the reader's shortest window: 10 ms
             var best = 0, err = Double.infinity
             for i in 0..<NoteValues.beats.count { let e = abs(log(NoteValues.seconds(i) / max(0.001, v / 1000))); if e < err { err = e; best = i } }
             return NoteValues.names[best]
@@ -258,6 +287,40 @@ enum ParameterDisplay {
             let vs = StudioReverbModule.voice
             return seconds(logScale(t(v), 0.2, 5) * Double(vs[min(2, max(0, Int((space ?? 0).rounded())))].1))
         }
+
+        // DESK / GLUE / FAST: a filter at the end of its travel is switched out.
+        l["desk.hpf"] = offBelow(21); l["desk.lpf"] = offAbove(19_900)
+        l["glue.schpf"] = offBelow(21); l["fast.hpf"] = offBelow(61)
+        l["desk.comp.ratio"] = { _, v, _ in ratio(v) }
+
+        // SPACE, PLATE, SPRING (DialLaw)
+        l["space.size"] = { _, v, _ in String(format: "×%.2f", DialLaw.spaceRoom(v)) }   // every delay in the tank scaled
+        for id in ["space.decay", "space.damp", "space.width", "plate.damp", "plate.width", "plate.mix",
+                   "spring.tension", "spring.decay", "spring.mix"] { l[ParameterID(id)] = dialPercent }
+        l["plate.decay"] = { _, v, _ in seconds(DialLaw.plateDecaySeconds(v)) }
+        l["plate.predelay"] = { _, v, _ in ms(DialLaw.platePredelayMs(v)) }
+        l["spring.tone"] = { _, v, _ in hz(DialLaw.springToneHz(v)) }
+
+        // OVER, CRUSH
+        l["over.drive"] = { _, v, _ in gain(DialLaw.overDrive(v)) }
+        l["over.tone"] = { _, v, _ in hz(DialLaw.overToneHz(v)) }
+        l["over.level"] = { _, v, _ in gain(DialLaw.overLevel(v)) }
+        l["crush.drive"] = { _, v, _ in gain(DialLaw.crushDrive(v)) }
+
+        // FOLLOW, VOWEL, SWEEP, FLANGE (retired modules that still load)
+        l["follow.resonance"] = { _, v, _ in q(DialLaw.followQ(v)) }
+        l["follow.depth"] = { _, v, _ in "+" + octaves(DialLaw.followOctaves(v)) }
+        l["vowel.morph"] = { _, v, _ in vowel(v, names: ["U", "E", "A", "I", "O"]) }
+        l["vowel.resonance"] = { _, v, _ in q(DialLaw.vowelQ(v)) }
+        l["vowel.shift"] = { _, v, _ in String(format: "%+.1f st", v) }
+        l["vowel.env"] = dialPercent
+        l["sweep.rate"] = { _, v, _ in hz(v) }
+        l["sweep.depth"] = dialPercent; l["sweep.mix"] = dialPercent
+        l["sweep.feedback"] = { _, v, _ in percent(v * 9) }                // fb = v / 10 · 0.9
+        l["flange.rate"] = { spec, v, sync in (sync ?? 0) >= 0.5 ? FlangeSync.names[FlangeSync.index(normalized: spec.normalized(v))] : hz(v) }
+        l["flange.depth"] = dialPercent; l["flange.mix"] = dialPercent
+        l["flange.delay"] = { _, v, _ in ms(DialLaw.flangeDelayMs(v)) }
+        l["flange.feedback"] = { _, v, _ in percent(v * 9) }
 
         // IMAGING
         l["im.balance"] = { _, v, _ in v == 0 ? "C" : String(format: v < 0 ? "L %.0f %%" : "R %.0f %%", abs(v)) }
@@ -301,6 +364,98 @@ enum ParameterDisplay {
         l["fm2.poles"] = named(" dB/oct")
         l["phono.rpm"] = named(" rpm")
         l["reel.speed"] = named(" ips")
+        // DIALS WITH NO SINGLE QUANTITY (2026-11-14 audit): an amount or a character the module
+        // scales in step with the knob reads as a percentage of its travel; a bipolar one as a
+        // signed percentage; a gain as the dB it applies (formula in DialLaw where the DSP shares it).
+        for id: ParameterID in ["btl.treble", "btl.middle", "btl.bass", "flexi.bass", "flexi.mid", "flexi.treble",   // passive tone stack
+                                "si.process", "phono.age", "phono.crackle", "phono.noise", "tc.noise", "lofi.noise",
+                                "c1.intensity", "ens.depth", "ens.voice", "fm.index", "ot.shape", "p10.intensity", "tr.shape",
+                                "fm2.emphasis", "fr.res", "os.tone", "st.size", "st.damping", "sr.decay"] {
+            l[id] = travelPercent
+        }
+        for id: ParameterID in ["dist.bias", "rot.balance"] { l[id] = signedPercent }
+        for id: ParameterID in ["btl.gain", "flexi.gain"] { l[id] = { _, v, _ in gain(DialLaw.ampGainPot(t(v))) } }
+        for id: ParameterID in ["btl.master", "flexi.master"] { l[id] = { _, v, _ in gain(DialLaw.ampMasterPot(t(v))) } }
+        for id: ParameterID in ["btl.presence", "flexi.presence"] { l[id] = { _, v, _ in db(t(v) * 10 - 3) } }   // presence shelf
+        l["svt.gain"] = { _, v, _ in gain(DialLaw.svtGainPot(t(v))) }
+        l["svt.master"] = { _, v, _ in gain(DialLaw.svtDrive(t(v))) }          // into the power stage
+        l["jazz.reverb"] = { _, v, _ in gain(t(v) * 0.6) }                     // spring return level
+        l["tape.drive"] = { _, v, _ in gain(1 + v * 0.5) }                     // TAPE ECHO: into the tape
+        l["sr.tension"] = { _, v, _ in String(format: "×%.2f", 1.3 - t(v) * 0.6) }   // spring length
+        // AMP ROOM: shelves and bells ±12 dB, presence ±8 dB, gain and master as applied.
+        l["amp.gain"] = { _, v, _ in gain(1 + v * v * 0.9) }
+        for id: ParameterID in ["amp.bass", "amp.mid", "amp.treble"] { l[id] = { _, v, _ in db((v - 5) * 2.4) } }
+        l["amp.presence"] = { _, v, _ in db((v - 5) * 1.6) }
+        l["amp.master"] = { _, v, _ in gain(v / 10 * 0.8) }
+        // HERITAGE: the shelves and bell in dB, BANDWIDTH as the bell's Q.
+        l["heritage.lowboost"] = { _, v, _ in db(v * 1.4) }
+        l["heritage.lowcut"] = { _, v, _ in db(-v * 1.2) }
+        l["heritage.highboost"] = { _, v, _ in db(v * 1.5) }
+        l["heritage.highcut"] = { _, v, _ in db(-v * 1.6) }
+        l["heritage.bandwidth"] = { _, v, _ in q(0.4 + (10 - v) * 0.2) }
+        l["field.rotate"] = { _, v, _ in abs(v) < 0.5 ? "0°" : String(format: "%+.0f°", v) }
+        for id: ParameterID in ["ensemble.rate", "motion.rate"] { l[id] = { _, v, _ in hz(v) } }
+        // Clamps the DSP applies, shown where they act.
+        l["sl.duty"] = { _, v, _ in percent(max(5, v)) }                  // the gate stays open 5 % at least
+        l["rv.crossfade"] = { _, v, _ in percent(max(4, v)) }             // seams soften over 2 % of the window at least
+        l["cs.hpf"] = offBelow(21)                                         // hpOn = hz > 21
+        l["field.bassmono"] = offBelow(25)                                 // monoOn = hz > 25
+
+        // STOCK PLUG-INS (Engine/Kit): plain-number knobs read what the DSP does with them.
+        let secondsLaw: Law = { _, v, _ in seconds(v) }                    // envelope and decay times, in seconds
+        for id in ["grand.release", "subline.release", "chamber.attack", "chamber.release", "hornline.attack", "hornline.release",
+                   "grain.aA", "grain.aD", "grain.aR", "vault.aA", "vault.aD", "vault.aR", "vault.fA", "vault.fD",
+                   "spectra.mA", "spectra.mD", "spectra.mR", "spectra.aA", "spectra.aD", "spectra.aR", "spectra.pA", "spectra.pD",
+                   "spectra.pR", "spectra.fA", "spectra.fD", "spectra.fR", "vector.fA", "vector.fD", "vector.fR", "vector.aA",
+                   "vector.aD", "vector.aR", "volt.fA", "volt.fD", "volt.fR", "volt.aA", "volt.aD", "volt.aR", "halo.decay"] {
+            l[ParameterID(id)] = secondsLaw
+        }
+        let semis: Law = { _, v, _ in String(format: abs(v - v.rounded()) < 0.05 ? "%+.0f st" : "%+.1f st", abs(v) < 0.05 ? 0 : v) }
+        for id in ["vault.tune", "volt.detune", "volt.syncEnv"] { l[ParameterID(id)] = semis }
+        l["chop.bend"] = { _, v, _ in String(format: "%.0f st", v) }       // pitch-bend range
+        l["volt.syncPitch"] = { _, v, _ in String(format: "%.1f st", v) }  // slave above the master
+        l["grain.pitchScatter"] = { _, v, _ in String(format: "%.1f st", v) }
+        l["volt.fine"] = { _, v, _ in String(format: "%+.0f ct", v) }
+        l["grand.unison"] = { _, v, _ in String(format: "%.1f ct", v) }    // unison strings' detune (cents)
+        l["chamber.spread"] = { _, v, _ in String(format: "%.0f ct", v) }  // each player ± spread / 100 st
+        l["hornline.spread"] = { _, v, _ in String(format: "%.0f ct", v) }
+        l["halo.lowmult"] = { _, v, _ in String(format: "%.2f×", v) }      // low decay = DECAY × this
+        l["halo.highmult"] = { _, v, _ in String(format: "%.2f×", v) }
+        l["halo.modrate"] = { _, v, _ in hz(v) }
+        l["volt.fmRatio"] = { _, v, _ in String(format: "%.2f×", v) }      // modulator = carrier × ratio
+        l["grain.density"] = { _, v, _ in String(format: "%.0f /s", v) }   // grains a second
+        l["mirror.smooth"] = travelPercent
+        l["vector.x"] = signedPercent
+        l["vector.y"] = signedPercent
+        // VOLT's table and FM: the share of the table (0 … 15 frames) and of the full FM index (0 … 10).
+        l["volt.table"] = { _, v, _ in percent(v / 15 * 100) }
+        l["volt.tableEnv"] = { spec, v, c in signedPercent(spec, v / 15, c) }
+        l["volt.fmDepth"] = { _, v, _ in percent(v * 10) }
+        l["volt.fmEnv"] = { spec, v, c in signedPercent(spec, v / 10, c) }
+        l["chop.bpm"] = { _, v, _ in v <= 0 ? "AUTO" : String(format: "%.2f BPM", v) }
+        for p in ["volt", "vector", "spectra", "grain", "vault", "kitroom", "pulse", "subline", "grand", "chamber", "hornline"] {
+            l[ParameterID("\(p).bend")] = { _, v, _ in String(format: "%.0f st", v) }   // pitch-bend range
+        }
+        for id in ["vector.coarse1", "vector.coarse2", "vector.coarse3", "spectra.tuneA", "spectra.tuneB"] { l[ParameterID(id)] = semis }
+        for k in 1...13 { l[ParameterID("kitroom.tune\(k)")] = semis }
+        for k in 1...11 { l[ParameterID("pulse.tune\(k)")] = semis }
+        for o in 1...3 { l[ParameterID("vector.fine\(o)")] = { _, v, _ in String(format: "%+.0f ct", v) } }
+        for b in 1...8 { l[ParameterID("truephase.q\(b)")] = { _, v, _ in String(format: v < 1 ? "Q %.2f" : "Q %.1f", v) } }
+        for b in 1...4 { l[ParameterID("quadpress.ratio\(b)")] = { _, v, _ in ratio(v) } }
+        for t in 1...26 {
+            l[ParameterID("tapgrid.pitch\(t)")] = semis
+            // With SYNC on (context GRID + 1) the time the tap plays: whole steps of GRID at the tempo.
+            l[ParameterID("tapgrid.time\(t)")] = { _, v, c in
+                let g = Int((c ?? 0).rounded())
+                return ms(g > 0 ? TapGridTiming.playedMs(v, sync: true, grid: g - 1, tempo: ModuleClock.tempo) : v)
+            }
+        }
+        // QUADPRESS keeps its crossovers a third of an octave apart (QuadPress.crossovers): a
+        // crossover set under the one below it plays (and reads) a third above that one.
+        let third = pow(2, 1.0 / 3)
+        l["quadpress.x2"] = { _, v, below in hz(max(v, (below ?? 120) * third)) }
+        l["quadpress.x3"] = { _, v, below in hz(min(max(v, (below ?? 1000) * third), 20_000)) }
+
         return l
     }()
 
@@ -313,9 +468,8 @@ enum ParameterDisplay {
         return syncDivisions[i].0
     }
 
-    /// FILTER FORMANT: position 0 … 4 across A E I O U.
-    static func vowel(_ x: Double) -> String {
-        let v = ["A", "E", "I", "O", "U"]
+    /// FILTER FORMANT: position 0 … 4 across A E I O U (VOWEL's dial runs U E A I O).
+    static func vowel(_ x: Double, names v: [String] = ["A", "E", "I", "O", "U"]) -> String {
         let i = min(3, max(0, Int(x.rounded(.down)))), f = x - Double(i)
         if f < 0.15 { return v[i] }
         if f > 0.85 { return v[i + 1] }
@@ -333,4 +487,66 @@ enum TapeWobble {
     /// reaches the same chewed tape as `dial`.
     @inline(__always) static func deck(_ x: Double) -> Double { let t = min(1, max(0, x / 10)); return t * t }
     @inline(__always) static func deck(_ x: Float) -> Float { Float(deck(Double(x))) }
+}
+
+/// TAPGRID's grid (the stock plug-in, Engine/Kit/TimeFXDSP.swift): with SYNC on every tap plays
+/// at whole steps of GRID. Here so its DSP and its TIME readouts share one rule.
+enum TapGridTiming {
+    static let grids = ["1/64", "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4T", "1/4", "1/2"]
+    /// Each grid step in quarter notes.
+    static let beats: [Double] = [1.0 / 16, 1.0 / 8, 1.0 / 6, 1.0 / 4, 1.0 / 3, 1.0 / 2, 2.0 / 3, 1, 2]
+    static let maxMs = 4000.0
+    /// A tap's time in ms as it plays (snapped to the grid when synced, at least one step).
+    static func playedMs(_ ms: Double, sync: Bool, grid: Int, tempo: Double) -> Double {
+        guard sync else { return ms }
+        let step = beats[min(max(grid, 0), beats.count - 1)] * 60_000 / max(tempo, 20)
+        return min(maxMs, max(step, (ms / step).rounded() * step))
+    }
+    /// The readout's context for a tap time: 0 with SYNC off, GRID + 1 with it on.
+    static func context(sync: Double, grid: Double) -> Double { sync >= 0.5 ? grid + 1 : 0 }
+}
+
+/// The formulas that turn a dial into what the DSP uses, shared by the module and its readout
+/// (`ParameterDisplay`), so the number shown is the number the sound gets. Pure functions of the
+/// stored value; add one here instead of writing a formula twice.
+enum DialLaw {
+    @inline(__always) static func t(_ v: Double) -> Double { min(1, max(0, v / 10)) }
+    /// SPACE SIZE: every delay in the tank scaled ×0.4 … ×1.6.
+    static func spaceRoom(_ v: Double) -> Double { 0.4 + t(v) * 1.2 }
+    /// PLATE DECAY: 0.5 s (damper on the plate) … 6 s, log scale.
+    static func plateDecaySeconds(_ v: Double) -> Double { 0.5 * pow(12, t(v)) }
+    /// PLATE PRE-DELAY: 0 … 120 ms.
+    static func platePredelayMs(_ v: Double) -> Double { t(v) * 120 }
+    /// SPRING TONE: the tank's low-pass, 1 … 6 kHz.
+    static func springToneHz(_ v: Double) -> Double { 1000 * pow(6, t(v)) }
+    /// OVER DRIVE: the stage's gain ×1 … ×81 (0 … +38 dB).
+    static func overDrive(_ v: Double) -> Double { 1 + v * v * 0.8 }
+    /// OVER TONE: the low-pass corner, 800 Hz … 12.8 kHz.
+    static func overToneHz(_ v: Double) -> Double { 800 * pow(16, t(v)) }
+    /// OVER LEVEL: output gain, silent … ×0.9.
+    static func overLevel(_ v: Double) -> Double { t(v) * 0.9 }
+    /// CRUSH DRIVE: gain into the quantiser ×1 … ×7.
+    static func crushDrive(_ v: Double) -> Double { 1 + v * 0.6 }
+    /// FOLLOW RESONANCE: Q 0.5 … 11.5; ENV DEPTH: the sweep's top, 0 … 4 octaves above CUTOFF.
+    static func followQ(_ v: Double) -> Double { 0.5 + v * 1.1 }
+    static func followOctaves(_ v: Double) -> Double { t(v) * 4 }
+    /// VOWEL RESONANCE: Q 2 … 20.
+    static func vowelQ(_ v: Double) -> Double { 2 + v * 1.8 }
+    /// FLANGE DELAY: the sweep's shortest delay, 0.2 … 10.2 ms.
+    static func flangeDelayMs(_ v: Double) -> Double { 0.2 + v }
+    /// Tube heads' GAIN pot (audio taper, after the first stage) and MASTER (into the power
+    /// stage), from the dial's 0 … 1 position.
+    static func ampGainPot(_ t: Double) -> Double { pow(max(t, 0), 2) * 0.98 + 0.02 }
+    static func ampMasterPot(_ t: Double) -> Double { pow(max(t, 0), 1.6) }
+    /// SVT CLASSIC: GAIN pot and the drive MASTER gives the power stage.
+    static func svtGainPot(_ t: Double) -> Double { t * t * 0.95 + 0.05 }
+    static func svtDrive(_ t: Double) -> Double { 0.6 + t * 2.4 }
+}
+
+/// FLANGE's SYNC note values (slowest first), picked by where RATE sits on its travel; the
+/// module and its readout both read this.
+enum FlangeSync {
+    static let names = ["4 BARS", "2 BARS", "1 BAR", "1/2", "1/4", "1/8", "1/16"]
+    static let beats: [Double] = [16, 8, 4, 2, 1, 0.5, 0.25]
+    static func index(normalized n: Double) -> Int { min(names.count - 1, max(0, Int((n * Double(names.count)).rounded(.down)))) }
 }

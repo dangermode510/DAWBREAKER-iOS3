@@ -27,6 +27,8 @@ enum KitLinearPhase {
 final class KitLinearPhaseCore {
     private let conv = KitConvolver(block: KitLinearPhase.block, maxPartitions: KitLinearPhase.partitions)
     private var started = false
+    /// OUTPUT, per sample (a knob that moves never steps the level).
+    private var level = GainRamp()
 
     func prepare() {
         if !started {
@@ -34,15 +36,18 @@ final class KitLinearPhaseCore {
             started = true
         }
         conv.reset()
+        level.snap()
     }
-    func reset() { conv.reset() }
+    func reset() { conv.reset(); level.snap() }
     func take(_ k: KitKernel) { conv.setKernel(k) }
 
     @inline(__always) func process(_ block: StereoBlock, gain: Float) {
+        level.set(gain); level.begin(frames: block.frames)
         for i in 0..<block.frames {
             let (l, r) = conv.process(block.left[i], block.right[i])
-            block.left[i] = l * gain
-            block.right[i] = r * gain
+            let g = level.next()
+            block.left[i] = l * g
+            block.right[i] = r * g
         }
     }
 }

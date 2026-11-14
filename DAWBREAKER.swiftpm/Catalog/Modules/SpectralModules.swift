@@ -16,7 +16,7 @@ final class IRRoomModule: ModuleBase {
         typeID: "danger.irroom", displayName: "IR ROOM", subtitle: "Convolution reverb (built-in spaces)", category: .reverb,
         searchTags: ["convolution", "impulse", "ir", "room", "hall", "church", "booth"],
         parameters: [.steps("irroom.space", label: "SPACE", names: ["BOOTH", "STUDIO", "CHAMBER", "CHURCH"], defaultIndex: 1),
-                     .ms("irroom.predelay", "PRE", 0, 120, 10, log: false), .hz("irroom.lowcut", "LOW CUT", 20, 800, 120),
+                     .ms("irroom.predelay", "PRE", 0, 120, 10, log: false).instant, .hz("irroom.lowcut", "LOW CUT", 20, 800, 120),
                      .hz("irroom.highcut", "HIGH CUT", 2000, 20000, 12000), .pct("irroom.mix", "MIX", 30)],
         dryWetIsCorrelated: true, make: { IRRoomModule(descriptor: IRRoomModule.descriptor) })
     override var latencySamples: Int { 0 }
@@ -27,6 +27,11 @@ final class IRRoomModule: ModuleBase {
     private var spaces: [(left: ZeroLatencyKernel, right: ZeroLatencyKernel)] = []
     private let pre = DelayLine(), preR = DelayLine()
     private var lowcut = DAWStereoBiquad(), highcut = DAWStereoBiquad()
+    /// A new PRE crossfades to the new tap in 5 ms; MIX ramps per sample.
+    private var tapL = CrossfadeTap(), tapR = CrossfadeTap(), mixRamp = GainRamp()
+    /// The ramp rounded off per sample (0.5 ms): wet and dry differ so much here (a dense
+    /// zero-latency tail against the dry) that the ramp's corners alone ticked.
+    private var mixNow: Float = -1
     private var space = 1
     // Block scratch (allocated in setup): pre-delayed input and the convolver's output. Blocks
     // run through in chunks of this size (the convolution is exact whatever the chunk).
@@ -109,14 +114,20 @@ final class IRRoomModule: ModuleBase {
         space = picked
         lowcut.set(.highpass, frequency: Double(p(I.lowcut)), q: 0.7, sampleRate: sampleRate)
         highcut.set(.lowpass, frequency: Double(p(I.highcut)), q: 0.7, sampleRate: sampleRate)
+        // `read(d)` after `push` is d − 1 samples back, so +1 makes PRE exact (0 ms = no delay).
+        let pd = Float(Double(p(I.predelay)) / 1000 * sampleRate) + 1
+        tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
+        mixRamp.set(MixLaw.wet(p(I.mix) / 100))
     }
-    override func reset() { super.reset(); convL.reset(); convR.reset(); pre.reset(); preR.reset(); lowcut.reset(); highcut.reset() }
+    override func reset() {
+        super.reset(); convL.reset(); convR.reset(); pre.reset(); preR.reset(); lowcut.reset(); highcut.reset()
+        tapL.snap(); tapR.snap(); mixRamp.snap(); mixNow = -1
+    }
     override func render(_ b: StereoBlock) {
         guard spaces.count == 4, !sendL.isEmpty else { return }
         let cl = convL, cr = convR
-        let mix = MixLaw.wet(p(I.mix) / 100)
-        // `read(d)` after `push` is d − 1 samples back, so +1 makes PRE exact (0 ms = no delay).
-        let pd = Float(Double(p(I.predelay)) / 1000 * sampleRate) + 1
+        mixRamp.begin(frames: b.frames)
+        let round = Float(1 - exp(-1 / (0.0005 * sampleRate)))
         let chunk = sendL.count
         var start = 0
         while start < b.frames {
@@ -127,13 +138,16 @@ final class IRRoomModule: ModuleBase {
                     let sL = sl.baseAddress!, sR = sr.baseAddress!, wL = wl.baseAddress!, wR = wr.baseAddress!
                     for i in 0..<n {
                         pre.push(l0[i]); preR.push(r0[i])
-                        sL[i] = pre.read(pd); sR[i] = preR.read(pd)
+                        sL[i] = tapL.read(pre, sampleRate: sampleRate); sR[i] = tapR.read(preR, sampleRate: sampleRate)
                     }
                     cl.process(sL, wL, count: n)
                     cr.process(sR, wR, count: n)
                     for i in 0..<n {
                         let wetLeft = highcut.l.process(lowcut.l.process(wL[i]))
                         let wetRight = highcut.r.process(lowcut.r.process(wR[i]))
+                        let target = mixRamp.next()
+                        if mixNow < 0 { mixNow = target } else { mixNow += (target - mixNow) * round }
+                        let mix = mixNow
                         l0[i] = lerp(l0[i], wetLeft, mix); r0[i] = lerp(r0[i], wetRight, mix)
                     }
                 } }

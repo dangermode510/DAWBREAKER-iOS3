@@ -44,7 +44,7 @@ final class FlangerModule: FXModule {
     override func renderFX(_ b: StereoBlock) {
         let inc = lfoHz(free: hz, sync: sync, knob01: rateKnob) / sampleRate
         for i in 0..<b.frames {
-            let c = center.next(0.002), d = depth.next(), f = fb.next(), s = pol.next(), g = outG.next()
+            let c = center.next(), d = depth.next(), f = fb.next(), s = pol.next(), g = outG.next()
             // Triangle sweep (the classic flanger's smooth jet), both sides a quarter apart.
             let ml = LFOShape.triangle(phase), mr = LFOShape.triangle(phase + 0.25)
             phase += inc; if phase >= 1 { phase -= 1 }
@@ -196,7 +196,7 @@ final class PhazerModule: FXModule {
             }
             ctl += 1; if ctl >= controlEvery { ctl = 0 }
             phase += inc; if phase >= 1 { phase -= 1 }
-            let f = fb.next(), w = wet.next(), g = outG.next()
+            let f = fb.next(), w = wet.next(Glide.switchRate), g = outG.next()
             let xl = b.left[i], xr = b.right[i]
             yl = stL.process(xl + yl * f, count: n); yr = stR.process(xr + yr * f, count: n)
             yl = Shaper.tanhFast(yl); yr = Shaper.tanhFast(yr)
@@ -243,7 +243,7 @@ final class FMModulationModule: FXModule {
         let mInc = lfoHz(free: modHz, sync: sync, knob01: Float(log(modHz / 0.1) / log(500))) / sampleRate
         for i in 0..<b.frames {
             let sweep = LFOShape.sine(mPhase); mPhase += mInc; if mPhase >= 1 { mPhase -= 1 }
-            let fc = carrier.next(0.002) * powf(2, sweep * 0.5)
+            let fc = carrier.next(Glide.delayRate) * powf(2, sweep * 0.5)
             let fbk = fbG.next()
             cPhase += Double(fc / fs); if cPhase >= 1 { cPhase -= 1 }
             let pc = cPhase + Double(lastC * fbk * 0.25)
@@ -319,7 +319,7 @@ final class RotarySpeakerModule: FXModule {
             hornHz += (hornTarget - hornHz) * hornK; drumHz += (drumTarget - drumHz) * drumK
             hornPh += hornHz / fs; if hornPh >= 1 { hornPh -= 1 }
             drumPh += drumHz / fs; if drumPh >= 1 { drumPh -= 1 }
-            let d = driveAmt.next()
+            let d = driveAmt.next(Glide.switchRate)
             let m = Shaper.tanhFast((b.left[i] + b.right[i]) * 0.5 * d) / Shaper.tanhFast(d) * 1.1
             pk = max(pk, abs(m))
             let (lo, hi) = xo.split(m)
@@ -381,7 +381,7 @@ final class MultiChorusModule: FXModule {
         let base = lfoHz(free: hz, sync: sync, knob01: Float(log(hz / 0.05) / log(200))) / sampleRate
         let n = voices
         for i in 0..<b.frames {
-            let c = center.next(0.002), d = min(depth.next(), c * 0.9), w = width.next(), g = outG.next()
+            let c = center.next(Glide.delayRate), d = min(depth.next(), c * 0.9), w = width.next(), g = outG.next()
             let cnt = count.next(0.002)
             let xl = b.left[i], xr = b.right[i]
             dl.push(xl); dr.push(xr)
@@ -488,7 +488,7 @@ final class SlicerModule: FXModule {
             let openStep = (pattern >> (15 - stepNow)) & 1 == 1
             let target: Float = openStep && pos < max(0.05, duty) ? 1 : 0
             gate += (target - gate) * atk
-            let a = active.next(), d = depth.next(), g = outG.next()
+            let a = active.next(Glide.switchRate), d = depth.next(), g = outG.next()
             let gain = 1 - a * d * (1 - gate)
             b.left[i] *= gain * g; b.right[i] *= gain * g
         }

@@ -42,7 +42,7 @@ import Foundation
         // SYNC keys: the TIME / RATE knob keeps working while synced.
         do {
             let f = FlangeModule.descriptor.parameters[FlangeModule.I.rate]
-            check(FlangeModule.syncIndex(rate: Float(f.minimum)) == 0 && FlangeModule.syncIndex(rate: Float(f.maximum)) == FlangeModule.syncNames.count - 1,
+            check(FlangeModule.syncIndex(rate: Float(f.minimum)) == 0 && FlangeModule.syncIndex(rate: Float(f.maximum)) == FlangeSync.names.count - 1,
                   "R FLANGE SYNC: RATE must pick the note value (4 BARS … 1/16) along its travel while SYNC is lit")
             let echo = ApprovedFaces.layout(for: "danger.echo")?.knobs.first { $0.id == "echo.time" }
             let tape = ApprovedFaces.layout(for: "danger.tapeecho")?.knobs.first { $0.id == "tape.time" }

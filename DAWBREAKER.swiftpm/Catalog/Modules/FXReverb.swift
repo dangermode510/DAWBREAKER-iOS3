@@ -73,7 +73,7 @@ class ReverbBase: FXModule {
             }
             wl = hc.l.process(lc.l.process(wl)); wr = hc.r.process(lc.r.process(wr))
             // WIDTH on the wet: 0 = mono, 1 = as is, 2 = extra wide. STEREO off folds to mono.
-            let w = width.next() * stereo.next()
+            let w = width.next() * stereo.next(Glide.switchRate)
             let mid = (wl + wr) * 0.5, side = (wl - wr) * 0.5 * w
             wl = mid + side; wr = mid - side
             let g = wetGain.next(), o = outG.next()
@@ -288,7 +288,7 @@ final class DirectModule: FXModule {
             er += (apR2.process(apR.process(er)) - er) * d
             let g = outG.next()
             b.left[i] = (xl + el * gL.next()) * g
-            b.right[i] = (xr + er * gR.next() * pol.next()) * g
+            b.right[i] = (xr + er * gR.next() * pol.next(Glide.switchRate)) * g
         }
     }
 }
@@ -501,19 +501,21 @@ final class SpringReverbModule: FXModule {
     }
     override func renderFX(_ b: StereoBlock) {
         let fs = Float(sampleRate)
-        let L = len.next(0.05)
-        t1.lenA = 0.0337 * fs * L; t1.lenB = 0.0413 * fs * L
-        t2.lenA = 0.0291 * fs * L; t2.lenB = 0.0467 * fs * L
-        t3.lenA = 0.0383 * fs * L; t3.lenB = 0.0521 * fs * L
+        // TENSION: the spring lengths glide per sample (about 1 ms), so a turn never steps the taps.
+        let lenK = min(1, 1 / (0.001 * fs))
         t1.fbA = fb; t1.fbB = fb * 0.95; t2.fbA = fb * 0.97; t2.fbB = fb * 0.93; t3.fbA = fb * 0.96; t3.fbB = fb * 0.94
         var pk: Float = 0
         for i in 0..<b.frames {
+            let L = len.next(lenK)
+            t1.lenA = 0.0337 * fs * L; t1.lenB = 0.0413 * fs * L
+            t2.lenA = 0.0291 * fs * L; t2.lenB = 0.0467 * fs * L
+            t3.lenA = 0.0383 * fs * L; t3.lenB = 0.0521 * fs * L
             let xl = b.left[i], xr = b.right[i]
-            let d = dwell.next(), dr = drip.next()
+            let d = dwell.next(), dr = drip.next(Glide.switchRate)
             var x = Shaper.tanhFast((xl + xr) * 0.5 * d)
             x += dripHP.process(x) * dr * 1.5                 // the drip: the tank kicked hard in the treble
             let (a1, b1) = t1.process(x, mix: 1), (a2, b2) = t2.process(x, mix: 1), (a3, b3) = t3.process(x, mix: 1)
-            let k1 = g1.next(), k2 = g2.next(), k3 = g3.next()
+            let k1 = g1.next(Glide.switchRate), k2 = g2.next(Glide.switchRate), k3 = g3.next(Glide.switchRate)
             let n = 1 / sqrtf(max(1, k1 + k2 + k3))
             let wl = (a1 * k1 + a2 * k2 + b3 * k3) * n, wr = (b1 * k1 + b2 * k2 + a3 * k3) * n
             let tl = tone.l.process(wl), tr = tone.r.process(wr)
@@ -601,7 +603,7 @@ final class StereoImagerModule: FXModule {
             var l = b.left[i], r = b.right[i]
             // BASS MONO: the lows of both sides summed (the crossover is flat when summed, so off is clean).
             let (ll, lh) = xl.split(l), (rl, rh) = xr.split(r)
-            let bm = bassMono.next()
+            let bm = bassMono.next(Glide.switchRate)
             let lowM = (ll + rl) * 0.5
             l = lh + ll + (lowM - ll) * bm; r = rh + rl + (lowM - rl) * bm
             // WIDTH: mid / side.
@@ -611,9 +613,9 @@ final class StereoImagerModule: FXModule {
             haas.push(r)
             let d = delay.next(0.002)
             r = haas.read(1 + d)                 // read(1) is the sample just pushed
-            r *= phase.next()
+            r *= phase.next(Glide.switchRate)
             l *= balL.next(); r *= balR.next()
-            let m = mono.next(), sum = (l + r) * 0.5
+            let m = mono.next(Glide.switchRate), sum = (l + r) * 0.5
             l += (sum - l) * m; r += (sum - r) * m
             let g = outG.next()
             l *= g; r *= g

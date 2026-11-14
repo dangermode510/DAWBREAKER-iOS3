@@ -218,6 +218,19 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
    a button on every strip, never a page.
 7. **Say what is not built.** Placeholders are labelled. Unbuilt effects are greyed. The
    matrix in `docs/STATUS.md` is the truth.
+8. **A knob is heard in about 5 ms and shows what the sound gets.** Every control glides with
+   `ControlGlide.seconds` (1.5 ms, Catalog/ParameterMap.swift), in its travel (a frequency in
+   octaves); a stock plug-in gets the same glide from its host (`KitMailbox`, 16-frame slices
+   while a knob moves; notes start at the target values). Gains, mixes and widths ramp per
+   sample (`GainRamp`, Engine/DSPKit.swift),
+   delay and pre-delay times crossfade (`CrossfadeTap` with an `.instant` spec, Engine/DSPKit.swift),
+   filters glide per 16-frame slice (biquads are Direct Form I, so a moving coefficient never
+   clicks), FX `Glide`s default to 0.7 ms and switches pass `Glide.switchRate`. Only a modulated
+   delay (`Glide.delayRate`) or a resonant sweep (`Glide.sweepRate`) glides longer. A dial whose
+   number isn't the quantity reads the real one through a law in `ParameterDisplay`; when the
+   module needs the same formula, put it in `DialLaw` and call it from both. Taper changes never
+   change what a stored value means (presets and automation store values, not travel).
+   `tools/knobtaper/check.sh` (R KNOB TAPER) holds every knob to this at every 1 %.
 
 ## Before you change anything
 

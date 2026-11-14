@@ -454,7 +454,8 @@ enum FaceFormat {
     /// A step parameter whose names start with a number ("24 dB"): the number, then `unit`.
     case stepUnit(String)
 
-    func parts(_ v: Double, _ spec: ParameterSpec) -> (value: String, unit: String?) {
+    /// `context`: the value of the control the readout depends on (`ParameterDisplay.context`).
+    func parts(_ v: Double, _ spec: ParameterSpec, context: Double? = nil) -> (value: String, unit: String?) {
         switch self {
         case .semitones:
             let whole = abs(v - v.rounded()) < 0.05
@@ -482,6 +483,8 @@ enum FaceFormat {
             let name = spec.stepNames.indices.contains(i) ? spec.stepNames[i] : "\(i)"
             return (String(name.split(separator: " ").first ?? Substring(name)), unit)
         case .auto:
+            // A knob with a readout law reads what its DSP does (ParameterDisplay); others by unit.
+            if ParameterDisplay.laws[spec.id] != nil { return FaceFormat.split(spec.formatted(v, context: context)) }
             return FaceFormat.automatic(v, spec)
         }
     }
@@ -513,8 +516,16 @@ enum FaceFormat {
             if spec.stepNames.indices.contains(i) { return (spec.stepNames[i], nil) }
             return ("\(i)", nil)
         case .none:
-            return (String(format: "%.2f", v), nil)
+            return split(spec.formatted(v))
         }
+    }
+
+    /// A readout ("2.40 s", "+3 st", "Q 0.71") as the cap's number and unit line.
+    static func split(_ text: String) -> (value: String, unit: String?) {
+        guard let cut = text.lastIndex(of: " ") else { return (text, nil) }
+        let head = String(text[..<cut]), tail = String(text[text.index(after: cut)...])
+        // A unit written first ("Q 0.71") keeps its order.
+        return Double(head.replacingOccurrences(of: "+", with: "")) == nil && Double(tail) != nil ? (text, nil) : (head, tail)
     }
 }
 
@@ -688,14 +699,15 @@ struct KitFaceKnob: View {
     var body: some View {
         let spec = face.spec(id)
         let value = face.value(id)
-        let parts = format.parts(value, spec)
+        let context = ParameterDisplay.contextValue(of: spec.id) { face.value($0.rawValue) }
+        let parts = format.parts(value, spec, context: context)
         let state = face
         let id = self.id
         FaceValueKnob(normalized: spec.normalized(value), value: parts.value, unit: parts.unit, label: label ?? spec.label,
                       caption: caption, size: size, top: top, inside: inside, labelSize: labelSize,
                       origin: VirtualKnobStyle.origin(minimum: spec.minimum, maximum: spec.maximum, defaultNormalized: spec.normalized(spec.defaultValue)),
                       defaultNormalized: spec.normalized(spec.defaultValue),
-                      accessibilityValue: spec.formatted(value),
+                      accessibilityValue: spec.formatted(value, context: context),
                       onBegin: { state.begin() },
                       onChange: { state.set(id, spec.denormalized($0)) },
                       onEnd: { state.end() })

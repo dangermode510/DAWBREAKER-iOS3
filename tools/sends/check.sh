@@ -10,6 +10,7 @@ SWIFTC=${1:-swiftc}
 OUT=$(mktemp -d)
 awk '/^enum SendMode:/,/^}/' "$APP/Model/SendModes.swift" > "$OUT/mode.swift"
 awk '/^final class SampleBuffer/,/^}/; /^final class SampleDelay/,/^}/' "$APP/Engine/RealtimeLock.swift" > "$OUT/buf.swift"
+awk '/^enum ControlGlide/,/^}/' "$APP/Catalog/ParameterMap.swift" >> "$OUT/buf.swift"   # the knobs' glide time
 sed -i.bak '1s/^/import Foundation\n/' "$OUT/mode.swift" "$OUT/buf.swift" && rm -f "$OUT"/*.bak
 {
   echo "import Foundation"

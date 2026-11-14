@@ -243,7 +243,7 @@ final class TapeCassetteModule: FXModule {
             var r = osR.downsample(tape(c0, d, &preEmph.r, &deEmph.r), tape(c1, d, &preEmph.r, &deEmph.r))
             // Transport: slow wow and irregular flutter, same for both tracks.
             let fl = flutterLP.process(flutterNoise.bipolar()) * 8
-            let mod = (wow.next() * 0.7 + wow2.next() * 0.3 + 1) * wowD.next() + (fl + 1) * flutD.next() + 3
+            let mod = (wow.next() * 0.7 + wow2.next() * 0.3 + 1) * wowD.next(Glide.delayRate) + (fl + 1) * flutD.next(Glide.delayRate) + 3
             dl.push(l); dr.push(r)
             l = dl.read(mod); r = dr.read(mod)
             l = hp.l.process(lp2.l.process(lp.l.process(bump.l.process(l))))
@@ -345,13 +345,16 @@ final class DistortionModule: FXModule {
     }
     private let chans: [Chan] = [Chan(), Chan()]
     private var gain: Float = 10, bias: Float = 0, hard = true
+    /// DRIVE and BIAS ramp per sample (they set the stage's gain and clipping point).
+    private var gainRamp = GainRamp(10), biasRamp = GainRamp(0)
     private var outG = Glide(0.25), fx = Glide(1)
-    override func reset() { super.reset(); for c in chans { c.reset() } }
+    override func reset() { super.reset(); for c in chans { c.reset() }; gainRamp.snap(); biasRamp.snap() }
     override func update() {
         let f2 = sampleRate * 2
         let d = tenths(p(I.drive))
-        gain = powf(10, d * 3.35 * 0.98 + 0.05)                   // ~1 … 2200 (≈ 67 dB)
-        let bw = min(f2 * 0.24, 1_000_000 / Double(gain))         // LM308-style GBW: 1 MHz / gain
+        let target = powf(10, d * 3.35 * 0.98 + 0.05)             // ~1 … 2200 (≈ 67 dB)
+        gainRamp.set(target)
+        let bw = min(f2 * 0.24, 1_000_000 / Double(target))         // LM308-style GBW: 1 MHz / gain
         // TONE: the pedal's passive low-pass, 32 kHz (open) … 475 Hz (closed), reversed as printed.
         let toneHz = 475 * pow(67, Double(tenths(p(I.tone))))
         for c in chans {
@@ -364,7 +367,7 @@ final class DistortionModule: FXModule {
         // BIAS shifts the clipping point against the op-amp's swing, so one half-wave clips
         // sooner and longer than the other: the waveform loses its symmetry and gains even
         // harmonics (and a DC step, which the output coupling takes out).
-        bias = p(I.bias) * 3.5
+        biasRamp.set(p(I.bias) * 3.5)
         hard = step(I.mode) == 1
         outG.target = dbToLin(p(I.output))
         fx.target = on(I.effectIn) ? 1 : 0
@@ -379,8 +382,10 @@ final class DistortionModule: FXModule {
     }
     override func renderFX(_ b: StereoBlock) {
         let lat = Float(Oversampler2x.latency)
+        gainRamp.begin(frames: b.frames); biasRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
-            let g = outG.next(), m = fx.next()
+            let g = outG.next(), m = fx.next(Glide.switchRate)
+            gain = gainRamp.next(); bias = biasRamp.next()
             let cl = chans[0], cr = chans[1]
             let xl = b.left[i], xr = b.right[i]
             let (a0, a1) = cl.os.upsample(xl), (c0, c1) = cr.os.upsample(xr)
@@ -448,7 +453,7 @@ final class LoFiModule: FXModule {
         for i in 0..<b.frames {
             let xl = b.left[i], xr = b.right[i]
             var l = xl, r = xr
-            let mo = mono.next(), m = (l + r) * 0.5
+            let mo = mono.next(Glide.switchRate), m = (l + r) * 0.5
             l += (m - l) * mo; r += (m - r) * mo
             let d = drive.next()
             l = Shaper.tanhFast(l * d) / Shaper.tanhFast(min(d, 3)); r = Shaper.tanhFast(r * d) / Shaper.tanhFast(min(d, 3))
@@ -457,13 +462,13 @@ final class LoFiModule: FXModule {
             phase += step
             if phase >= 1 || step >= 1 { phase -= floorf(phase); hl = (l * q).rounded() / q; hr = (r * q).rounded() / q }
             l = hl; r = hr
-            let mod = (wow.next() + 1) * wowD.next() + (flutLP.process(noise.bipolar()) * 6 + 1) * flutD.next() + 3
+            let mod = (wow.next() + 1) * wowD.next(Glide.delayRate) + (flutLP.process(noise.bipolar()) * 6 + 1) * flutD.next(Glide.delayRate) + 3
             dl.push(l); dr.push(r)
             l = dl.read(mod); r = dr.read(mod)
             let h = hiss.next()
             let n = hissBP.process(noise.bipolar()) * h + hum.next() * h * 0.15
             l = tone.l.process(l + n); r = tone.r.process(r + n)
-            let g = outG.next(), mx = mix.next()
+            let g = outG.next(), mx = mix.next(Glide.switchRate)
             b.left[i] = (xl + (l * g - xl) * mx)
             b.right[i] = (xr + (r * g - xr) * mx)
         }
@@ -495,14 +500,14 @@ final class OverscreamModule: FXModule {
         func reset() { os.reset(); hp720.reset(); fbLP.reset(); toneLP.reset(); inHP.reset(); outHP.reset(); clean.reset() }
     }
     private let chans: [Chan] = [Chan(), Chan()]
-    private var gain: Float = 10, toneMix = Glide(0.5), level = Glide(1), fx = Glide(1)
+    private var gain: Float = 10, gainRamp = GainRamp(10), toneMix = Glide(0.5), level = Glide(1), fx = Glide(1)
     override func prepareFX() { for c in chans { c.clean.prepare(maxSeconds: 0.01, sampleRate: sampleRate) } }
-    override func reset() { super.reset(); for c in chans { c.reset() } }
+    override func reset() { super.reset(); for c in chans { c.reset() }; gainRamp.snap() }
     override func update() {
         let f2 = sampleRate * 2
         let d = tenths(p(I.drive))
         let pot = d * d * 500_000                                       // audio-taper 500 k
-        gain = 1 + (51_000 + pot) / 4_700
+        gainRamp.set(1 + (51_000 + pot) / 4_700)
         let fbHz = 1 / (2 * Double.pi * (51_000 + Double(pot)) * 51e-12)   // 51 pF across the feedback
         for c in chans {
             c.inHP.setLowpass(frequency: 20, sampleRate: f2)
@@ -525,7 +530,9 @@ final class OverscreamModule: FXModule {
     override func renderFX(_ b: StereoBlock) {
         let lat = Float(Oversampler2x.latency)
         var drive: Float = 0
+        gainRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
+            gain = gainRamp.next()
             let cl = chans[0], cr = chans[1]
             let xl = b.left[i], xr = b.right[i]
             let (a0, a1) = cl.os.upsample(xl), (c0, c1) = cr.os.upsample(xr)
@@ -540,7 +547,7 @@ final class OverscreamModule: FXModule {
             l = cl.outHP.highpass(l) * g; r = cr.outHP.highpass(r) * g
             // EFFECT IN: buffered bypass, time-aligned with the processed path.
             cl.clean.push(xl); cr.clean.push(xr)
-            let m = fx.next()
+            let m = fx.next(Glide.switchRate)
             let dl = cl.clean.read(lat + 1), dr = cr.clean.read(lat + 1)
             b.left[i] = dl + (l - dl) * m
             b.right[i] = dr + (r - dr) * m

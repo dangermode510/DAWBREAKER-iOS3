@@ -152,7 +152,7 @@ private struct GrainFace: View {
                 FaceDivider()
                 KitFaceKnob("grain.scan", size: 42, label: "SCAN", caption: "±200%", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
                 KitFaceKnob("grain.size", size: 42, label: "GRAIN SIZE", caption: "10 – 500 ms", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                KitFaceKnob("grain.density", size: 42, label: "DENSITY", caption: "2 – 120", top: true, format: .plain(0), labelSize: 9.5)
+                KitFaceKnob("grain.density", size: 42, label: "DENSITY", caption: "2 – 120", top: true, labelSize: 9.5)
                     .frame(maxWidth: .infinity)
                 KitFaceKnob("grain.reverse", size: 42, label: "REVERSE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
             }

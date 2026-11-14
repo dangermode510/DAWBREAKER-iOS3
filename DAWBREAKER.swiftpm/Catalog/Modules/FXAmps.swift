@@ -43,10 +43,15 @@ struct TubeAmpCore {
     var stages = 2
     var gainPot: Float = 0.5, masterPot: Float = 0.5, powerDrive: Float = 3, sagAmount: Float = 0.25
     var sagAttack: Float = 0, sagRelease: Float = 0
+    /// GAIN and MASTER as they play: they follow the knobs per 2x sample (about 0.5 ms), so the
+    /// 16-frame steps of a turn never reach the tubes as a step. Negative: take the knob at once.
+    var gainNow: Float = -1, topNow: Float = -1
+    static let potGlide: Float = 0.02
 
     mutating func reset() {
         inHP.reset(); bright.reset(); s1.reset(); s2.reset(); s3.reset(); s4.reset()
         stack.reset(); presence.reset(); resonance.reset(); xHP.reset(); xLP.reset(); sagEnv = .zero
+        gainNow = -1; topNow = -1
     }
 
     /// `gain`, `master` 0…1; tone 0…1; presence 0…1.
@@ -69,8 +74,8 @@ struct TubeAmpCore {
         xHP.set(.highpass, frequency: v.transformerLowHz, q: 0.6, sampleRate: base)
         xLP.set(.lowpass, frequency: v.transformerHighHz, q: 0.6, sampleRate: fs)
         // Audio-taper GAIN: most of the action in the top half, like the pot.
-        gainPot = powf(max(gain, 0), 2.0) * 0.98 + 0.02
-        masterPot = powf(max(master, 0), 1.6)
+        gainPot = Float(DialLaw.ampGainPot(Double(gain)))
+        masterPot = Float(DialLaw.ampMasterPot(Double(master)))
         powerDrive = v.powerDrive
         sagAmount = v.sag
         sagAttack = Float(1 - exp(-1 / (0.012 * fs)))
@@ -89,15 +94,18 @@ struct TubeAmpCore {
     /// neighbouring samples instead of waiting on four stages in a row.
     mutating func run(_ wl: UnsafeMutablePointer<Float>, _ wr: UnsafeMutablePointer<Float>, _ n: Int, pairs: UnsafeMutablePointer<Pair>) {
         var first = s1
-        let g = gainPot
-        for i in 0..<n { pairs[i] = first.process(Pair(wl[i], wr[i])) * g }
-        s1 = first
+        let gTarget = gainPot, k = TubeAmpCore.potGlide
+        var g = gainNow < 0 ? gTarget : gainNow
+        for i in 0..<n { g += (gTarget - g) * k; pairs[i] = first.process(Pair(wl[i], wr[i])) * g }
+        s1 = first; gainNow = g
         if stages > 1 { s2.run(pairs, n) }
         if stages > 2 { s3.run(pairs, n) }
         if stages > 3 { s4.run(pairs, n) }
         var tone = stack, lp = xLP, env = sagEnv
-        let top = masterPot * powerDrive, sagDepth = sagAmount * 0.5, attack = sagAttack, release = Pair(repeating: sagRelease)
+        let topTarget = masterPot * powerDrive, sagDepth = sagAmount * 0.5, attack = sagAttack, release = Pair(repeating: sagRelease)
+        var top = topNow < 0 ? topTarget : topNow
         for i in 0..<n {
+            top += (topTarget - top) * k
             // The tone stack is passive: it loses about 10 dB, which the next stage makes back up.
             let v = tone.process(pairs[i]) * 3
             // Power stage: the master sets how hard it is driven; the supply sags with the load.
@@ -109,7 +117,7 @@ struct TubeAmpCore {
             let out = lp.process(y)
             wl[i] = out.x; wr[i] = out.y
         }
-        stack = tone; xLP = lp; sagEnv = env
+        stack = tone; xLP = lp; sagEnv = env; topNow = top
     }
 
     /// A stereo block in place: `pre` at the base rate, `run` at 2x through the two
@@ -365,7 +373,7 @@ final class CabinetModule: FXModule {
             // STEREO: the right side from a second mic, off-axis and ~0.3 ms further back.
             offAxis.push(r)
             let second = mic2.r.process(offAxis.read(offD))
-            let sm = stereoMix.next()
+            let sm = stereoMix.next(Glide.switchRate)
             r += (second - r) * sm
             l = air.l.process(l); r = air.r.process(r)
             roomL.push(l); roomR.push(r)
@@ -522,24 +530,31 @@ final class SVTClassicModule: FXModule {
         var bass = DAWBiquadPair(), mid = DAWBiquadPair(), treb = DAWBiquadPair(), ulLo = DAWBiquadPair(), ulScoop = DAWBiquadPair(), ulHi = DAWBiquadPair()
         var xLP = DAWBiquadPair(), sag = Pair.zero
         var gainPot: Float = 0.5, drive: Float = 1
-        mutating func reset() { inHP.reset(); s1.reset(); s2.reset(); bass.reset(); mid.reset(); treb.reset(); ulLo.reset(); ulScoop.reset(); ulHi.reset(); xLP.reset(); sag = .zero }
+        /// GAIN and MASTER as they play (per 2x sample, as in TubeAmpCore). Negative: at once.
+        var gainNow: Float = -1, driveNow: Float = -1
+        mutating func reset() { inHP.reset(); s1.reset(); s2.reset(); bass.reset(); mid.reset(); treb.reset(); ulLo.reset(); ulScoop.reset(); ulHi.reset(); xLP.reset(); sag = .zero; gainNow = -1; driveNow = -1 }
         /// A 2x block (`wl`, `wr`, in place), a stage at a time over the block (in `pairs`), as
         /// `TubeAmpCore.run` does.
         mutating func run(_ wl: UnsafeMutablePointer<Float>, _ wr: UnsafeMutablePointer<Float>, _ n: Int, pairs: UnsafeMutablePointer<Pair>) {
             var hp = inHP, first = s1
-            let g = gainPot
-            for i in 0..<n { pairs[i] = first.process(hp.process(Pair(wl[i], wr[i]))) * g }
-            inHP = hp; s1 = first
+            let gTarget = gainPot, k = TubeAmpCore.potGlide
+            var g = gainNow < 0 ? gTarget : gainNow
+            for i in 0..<n { g += (gTarget - g) * k; pairs[i] = first.process(hp.process(Pair(wl[i], wr[i]))) * g }
+            inHP = hp; s1 = first; gainNow = g
             s2.run(pairs, n)
             var c = self
+            let dTarget = drive
+            var d = driveNow < 0 ? dTarget : driveNow
             for i in 0..<n {
+                d += (dTarget - d) * k
                 let v = c.ulHi.process(c.ulScoop.process(c.ulLo.process(c.treb.process(c.mid.process(c.bass.process(pairs[i]))))))
                 let sagged: Pair = 1 - 0.25 * pointwiseMin(c.sag, Pair(repeating: 1))
-                let y = Tube.pushPull(v * c.drive * sagged)
+                let y = Tube.pushPull(v * d * sagged)
                 c.sag += (pointwiseMax(y, -y) - c.sag) * 0.0005
                 let out = c.xLP.process(y)
                 wl[i] = out.x; wr[i] = out.y
             }
+            c.driveNow = d
             self = c
         }
     }
@@ -567,8 +582,8 @@ final class SVTClassicModule: FXModule {
         core.ulHi.set(.highShelf, frequency: 3500, q: 0.7, gainDB: on(I.ultraHi) ? 9 : 0, sampleRate: fs)
         core.xLP.set(.lowpass, frequency: 9000, q: 0.6, sampleRate: fs)
         let g = tenths(p(I.gain))
-        core.gainPot = g * g * 0.95 + 0.05
-        core.drive = 0.6 + tenths(p(I.master)) * 2.4
+        core.gainPot = Float(DialLaw.svtGainPot(Double(g)))
+        core.drive = Float(DialLaw.svtDrive(Double(tenths(p(I.master)))))
         // Output trim: the full low end (the tube stages pass the bass their coupling caps allow)
         // sits about 4.5 dB hotter than the thinned one these levels were set against.
         out.target = 0.108
@@ -643,7 +658,9 @@ final class PreAmpModule: FXModule {
     private var core = Core()
     private var inG = Glide(1), outG = Glide(1)
     private var drive: Float = 1
-    override func reset() { super.reset(); osL.reset(); osR.reset(); core.reset() }
+    /// DRIVE as it plays: follows the knob per 2x sample (about 0.5 ms). Negative: at once.
+    private var driveNow: Float = -1
+    override func reset() { super.reset(); osL.reset(); osR.reset(); core.reset(); driveNow = -1 }
     override func update() {
         let fs = sampleRate * 2
         let hpHz: [Double] = [20, 40, 80, 160, 250]
@@ -680,11 +697,12 @@ final class PreAmpModule: FXModule {
         }
         inG = gIn
         var c = core
-        let drive = self.drive
+        let dTarget = drive, k = TubeAmpCore.potGlide
+        var d = driveNow < 0 ? dTarget : driveNow
         Oversampler2x.oversampled(osL, b.left, osR, b.right, b.frames) { wl, wr, n in
-            for i in 0..<n { let y = c.run(Core.Pair(wl[i], wr[i]), drive: drive); wl[i] = y.x; wr[i] = y.y }
+            for i in 0..<n { d += (dTarget - d) * k; let y = c.run(Core.Pair(wl[i], wr[i]), drive: d); wl[i] = y.x; wr[i] = y.y }
         }
-        core = c
+        core = c; driveNow = d
         var gOut = outG
         for i in 0..<b.frames { let go = gOut.next(); b.left[i] *= go; b.right[i] *= go }
         outG = gOut
@@ -717,7 +735,7 @@ final class ToneControlModule: FXModule {
     }
     override func renderFX(_ b: StereoBlock) {
         for i in 0..<b.frames {
-            let g = out.next(), m = eqMix.next()
+            let g = out.next(), m = eqMix.next(Glide.switchRate)
             let l = b.left[i], r = b.right[i]
             let el = treb.l.process(mid.l.process(bass.l.process(l)))
             let er = treb.r.process(mid.r.process(bass.r.process(r)))

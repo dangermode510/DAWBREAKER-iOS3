@@ -39,6 +39,7 @@ final class TuneModule: ModuleBase, SongKeyFollower {
     /// Latency Mode on, so LATENCY AUTO uses the low-latency shifter.
     var lowLatencyWanted = false
     private var live = PeriodShifter()
+    private var mixRamp = GainRamp()
     /// The path the last render used (switching resets the other one).
     private var wasLow = false
     /// LATENCY as the project has it (0 AUTO, 1 LOW, 2 STUDIO), set by the engine with the
@@ -64,10 +65,11 @@ final class TuneModule: ModuleBase, SongKeyFollower {
         // SPEED 0 is hard tune: the note snaps at once (the robotic effect). Otherwise the
         // correction glides over SPEED milliseconds.
         corrector.setSpeed(milliseconds: Double(p(I.speed)))
+        mixRamp.set(MixLaw.wet(p(I.mix) / 100))
     }
-    override func reset() { super.reset(); corrector.reset(); shifter.reset(); shifterR.reset(); live.reset(); dryL.reset(); dryR.reset() }
+    override func reset() { super.reset(); corrector.reset(); shifter.reset(); shifterR.reset(); live.reset(); dryL.reset(); dryR.reset(); mixRamp.snap() }
     override func render(_ b: StereoBlock) {
-        let mix = MixLaw.wet(p(I.mix) / 100)
+        mixRamp.begin(frames: b.frames)
         corrector.amount = p(I.amount) / 100
         let low = lowLatency
         if low != wasLow {
@@ -76,13 +78,14 @@ final class TuneModule: ModuleBase, SongKeyFollower {
             dryL.reset(); dryR.reset()
             wasLow = low
         }
-        if low { renderLowLatency(b, mix: mix); return }
+        if low { renderLowLatency(b); return }
         let dryDelay = shifter.latency + 1      // read(d) after push is d − 1 back
         for i in 0..<b.frames {
             if corrector.push((b.left[i] + b.right[i]) * 0.5) {
                 shifter.set(semitones: corrector.shift); shifterR.set(semitones: corrector.shift)
             }
             dryL.push(b.left[i]); dryR.push(b.right[i])
+            let mix = mixRamp.next()
             b.left[i] = lerp(dryL.readInt(dryDelay), shifter.process(b.left[i]), mix)
             b.right[i] = lerp(dryR.readInt(dryDelay), shifterR.process(b.right[i]), mix)
         }
@@ -91,13 +94,14 @@ final class TuneModule: ModuleBase, SongKeyFollower {
     }
 
     /// The low-latency path: the same tracker and decisions, the period shifter instead of grains.
-    private func renderLowLatency(_ b: StereoBlock, mix: Float) {
+    private func renderLowLatency(_ b: StereoBlock) {
         let dryDelay = live.baseDelay           // read(d) after push is d − 1 back
         for i in 0..<b.frames {
             let l = b.left[i], r = b.right[i]
             if corrector.push((l + r) * 0.5) { live.set(semitones: corrector.shift) }
             let (wl, wr) = live.process(l, r, period: corrector.period)
             dryL.push(l); dryR.push(r)
+            let mix = mixRamp.next()
             b.left[i] = lerp(dryL.readInt(dryDelay), wl, mix)
             b.right[i] = lerp(dryR.readInt(dryDelay), wr, mix)
         }

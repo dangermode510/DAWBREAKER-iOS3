@@ -73,9 +73,22 @@ struct Glide {
     var value: Float
     var target: Float
     init(_ v: Float = 0) { value = v; target = v }
-    /// ~5 ms at 48 kHz.
-    @inline(__always) mutating func next(_ k: Float = 0.004) -> Float { value += (target - value) * k; return value }
+    /// About 0.7 ms at 48 kHz. The knob values that feed it already glide over 1.5 ms
+    /// (ControlGlide), so this only rounds off the 16-frame steps of that glide; switch fades
+    /// (EFFECT IN, EQ IN, MONO) pass their own, longer rate.
+    @inline(__always) mutating func next(_ k: Float = 0.03) -> Float { value += (target - value) * k; return value }
+    /// The rate for a switch's crossfade (about 5 ms at 48 kHz).
+    static let switchRate: Float = 0.004
+    /// The rate for a knob that moves a modulated delay (a chorus's centre, a wobble's depth,
+    /// an FM swing): about 20 ms, so a turn bends the pitch instead of zipping it.
+    static let delayRate: Float = 0.001
+    /// The rate for a resonant filter's cutoff knob (about 3.5 ms at 48 kHz): a faster sweep
+    /// throws the ringing at the old frequency out as a zap.
+    static let sweepRate: Float = 0.006
     mutating func snap() { value = target }
+    /// Still on its way (more than 0.01 % of the target off): a filter refreshes its
+    /// coefficients every sample while its frequency glides, not every `controlEvery`.
+    var settling: Bool { abs(target - value) > 1e-4 * max(abs(target), 1e-3) }
 }
 
 // MARK: 2× oversampling (linear-phase half-band FIR, 47 taps, −81 dB stopband)

@@ -1428,9 +1428,9 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
             preScratch = .allocate(capacity: preCapacity)
             preScratch.initialize(repeating: 0, count: preCapacity)
         }
-        output.configure(smoothingSeconds: 0.02, sampleRate: self.sampleRate)
-        panL.configure(smoothingSeconds: 0.02, sampleRate: self.sampleRate)
-        panR.configure(smoothingSeconds: 0.02, sampleRate: self.sampleRate)
+        output.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: self.sampleRate)
+        panL.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: self.sampleRate)
+        panR.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: self.sampleRate)
         updateDetectorTimes()
         for b in 0..<Self.bands { needsDesign[b] = true }
         // A convolver or stage made at another rate is replaced (main thread, before the audio sees it).

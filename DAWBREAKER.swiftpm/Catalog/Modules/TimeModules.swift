@@ -13,27 +13,31 @@ final class EchoModule: ModuleBase {
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.echo", displayName: "ECHO", subtitle: "Stereo delay, tempo sync", category: .delay,
         searchTags: ["delay", "echo", "ping pong", "sync", "stereo"],
-        parameters: [.ms("echo.time", "TIME", 1, 2000, 375), .steps("echo.sync", label: "SYNC", names: syncNames, defaultIndex: 0),
+        parameters: [.ms("echo.time", "TIME", 1, 2000, 375).instant, .steps("echo.sync", label: "SYNC", names: syncNames, defaultIndex: 0),
                      .pct("echo.feedback", "FEEDBACK", 35, 0, 95), .hz("echo.tone", "TONE", 500, 20000, 6000),
                      .toggle("echo.pingpong", label: "PING PONG"), .pct("echo.mix", "MIX", 35)],
         dryWetIsCorrelated: true, make: { EchoModule(descriptor: EchoModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var tone = DAWStereoBiquad()
-    private var delaySamples = SmoothedValue(0)
+    /// A new TIME crossfades to the new tap in 5 ms (a digital delay's jump, no pitch sweep).
+    private var tapL = CrossfadeTap(), tapR = CrossfadeTap(), fbRamp = GainRamp(), mixRamp = GainRamp()
     override var silentTailSeconds: Double { 2.2 }
-    override func setup() { dl.prepare(maxSeconds: 2.2, sampleRate: sampleRate); dr.prepare(maxSeconds: 2.2, sampleRate: sampleRate); delaySamples.configure(smoothingSeconds: 0.05, sampleRate: sampleRate) }
+    override func setup() { dl.prepare(maxSeconds: 2.2, sampleRate: sampleRate); dr.prepare(maxSeconds: 2.2, sampleRate: sampleRate) }
     override func update() {
         let sync = step(I.sync)
         let ms = sync == 0 ? Double(p(I.time)) : syncDivisions[sync].1 * 60000 / ModuleClock.tempo
-        delaySamples.set(min(2.0, ms / 1000) * sampleRate)
+        let d = Float(min(2.0, ms / 1000) * sampleRate)
+        tapL.set(d, sampleRate: sampleRate); tapR.set(d, sampleRate: sampleRate)
+        fbRamp.set(p(I.feedback) / 100); mixRamp.set(MixLaw.wet(p(I.mix) / 100))
         tone.set(.lowpass, frequency: Double(p(I.tone)), q: 0.6, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); dl.reset(); dr.reset(); tone.reset(); delaySamples.snap() }
+    override func reset() { super.reset(); dl.reset(); dr.reset(); tone.reset(); tapL.snap(); tapR.snap(); fbRamp.snap(); mixRamp.snap() }
     override func render(_ b: StereoBlock) {
-        let fb = p(I.feedback) / 100, mix = MixLaw.wet(p(I.mix) / 100), pp = on(I.pingpong)
+        let pp = on(I.pingpong)
+        fbRamp.begin(frames: b.frames); mixRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
-            let d = delaySamples.step()
-            let tl = tone.l.process(dl.read(d)), tr = tone.r.process(dr.read(d))
+            let fb = fbRamp.next(), mix = mixRamp.next()
+            let tl = tone.l.process(tapL.read(dl, sampleRate: sampleRate)), tr = tone.r.process(tapR.read(dr, sampleRate: sampleRate))
             let l = b.left[i], r = b.right[i]
             if pp {
                 dl.push((l + r) * 0.5 + tr * fb); dr.push(tl * fb)
@@ -57,6 +61,7 @@ final class TapeEchoModule: ModuleBase {
     private var head = DAWStereoBiquad(), hp = DAWStereoBiquad()
     private var lfo = LFO(), lfo2 = LFO()
     private var delaySamples = SmoothedValue(0)
+    private var fbRamp = GainRamp(), mixRamp = GainRamp(), wowRamp = GainRamp(), driveRamp = GainRamp()
     /// The first time after a reset is taken at once (no 0.25 s glide from zero: on load the
     /// first echoes came early and swept in pitch).
     private var snapTime = true
@@ -72,12 +77,17 @@ final class TapeEchoModule: ModuleBase {
         let ms = sync == 0 ? Double(p(I.time)) : syncDivisions[sync].1 * 60000 / ModuleClock.tempo
         delaySamples.set(min(1.5, ms / 1000) * sampleRate)
         if snapTime { delaySamples.snap(); snapTime = false }
+        fbRamp.set(p(I.feedback) / 100); mixRamp.set(MixLaw.wet(p(I.mix) / 100))
+        wowRamp.set(Float(sampleRate) * 0.004 * p(I.wow) / 100); driveRamp.set(1 + p(I.drive) * 0.5)
     }
-    override func reset() { super.reset(); dl.reset(); dr.reset(); head.reset(); hp.reset(); delaySamples.snap(); snapTime = true }
+    override func reset() {
+        super.reset(); dl.reset(); dr.reset(); head.reset(); hp.reset(); delaySamples.snap(); snapTime = true
+        fbRamp.snap(); mixRamp.snap(); wowRamp.snap(); driveRamp.snap()
+    }
     override func render(_ b: StereoBlock) {
-        let fb = p(I.feedback) / 100, mix = MixLaw.wet(p(I.mix) / 100), wow = p(I.wow) / 100, drive = 1 + p(I.drive) * 0.5
-        let depth = Float(sampleRate) * 0.004 * wow
+        fbRamp.begin(frames: b.frames); mixRamp.begin(frames: b.frames); wowRamp.begin(frames: b.frames); driveRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
+            let fb = fbRamp.next(), mix = mixRamp.next(), depth = wowRamp.next(), drive = driveRamp.next()
             let mod = lfo.next() * depth + lfo2.next() * depth * 0.15
             let d = max(8, delaySamples.step() + mod)
             var tl = dl.read(d), tr = dr.read(d)
@@ -104,16 +114,22 @@ final class EnsembleModule: ModuleBase {
     /// Bucket-brigade ensembles band-limit their delayed voices (the BBD's clock filters):
     /// the wet is darker than the dry, which is much of the classic ensemble sound.
     private var bbd = DAWStereoBiquad()
+    private var depthRamp = GainRamp(), mixRamp = GainRamp()
     override func setup() {
         dl.prepare(maxSeconds: 0.06, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.06, sampleRate: sampleRate)
         bbd.set(.lowpass, frequency: min(9000, sampleRate * 0.45), q: 0.6, sampleRate: sampleRate)
     }
-    override func update() { lfo.set(rateHz: Double(p(I.rate)), sampleRate: sampleRate) }
-    override func reset() { super.reset(); dl.reset(); dr.reset(); bbd.reset() }
+    override func update() {
+        lfo.set(rateHz: Double(p(I.rate)), sampleRate: sampleRate)
+        depthRamp.set(Float(sampleRate) * 0.006 * p(I.depth) / 100); mixRamp.set(MixLaw.wet(p(I.mix) / 100))
+    }
+    override func reset() { super.reset(); dl.reset(); dr.reset(); bbd.reset(); depthRamp.snap(); mixRamp.snap() }
     override func render(_ b: StereoBlock) {
-        let mix = MixLaw.wet(p(I.mix) / 100), depth = Float(sampleRate) * 0.006 * p(I.depth) / 100, voices = [2, 4, 6][step(I.voices)]
+        let voices = [2, 4, 6][step(I.voices)]
         let center = Float(sampleRate) * 0.012
+        depthRamp.begin(frames: b.frames); mixRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
+            let depth = depthRamp.next(), mix = mixRamp.next()
             dl.push(b.left[i]); dr.push(b.right[i])
             var wl: Float = 0, wr: Float = 0
             _ = lfo.next()
@@ -185,7 +201,7 @@ final class PulseModule: ModuleBase {
         guard let host = ModuleClock.host else { return }
         let div = syncDivisions[step(I.sync) + 1].1, depth = p(I.depth) / 100, pat = step(I.pattern)
         let framesPerBeat = sampleRate * 60 / ModuleClock.tempo
-        let beat = host.playing ? host.beat : freeBeat
+        let beat = host.playing ? host.beat + Double(sliceOffset) / framesPerBeat : freeBeat
         for i in 0..<b.frames {
             let pos = beat + Double(i) / framesPerBeat
             let stepIndex = Int(floor(pos / div))
@@ -214,10 +230,12 @@ final class NoteModule: ModuleBase {
     private var gl = GrainShifter(), gr = GrainShifter()
     override func setup() { gl.prepare(sampleRate: sampleRate); gr.prepare(sampleRate: sampleRate) }
     override func update() { let st = p(I.semitones) + p(I.cents) / 100; gl.set(semitones: st); gr.set(semitones: st) }
-    override func reset() { super.reset(); gl.reset(); gr.reset() }
+    private var mixRamp = GainRamp()
+    override func reset() { super.reset(); gl.reset(); gr.reset(); mixRamp.snap() }
     override func render(_ b: StereoBlock) {
-        let mix = MixLaw.wet(p(I.mix) / 100)
+        mixRamp.set(MixLaw.wet(p(I.mix) / 100)); mixRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
+            let mix = mixRamp.next()
             b.left[i] = lerp(b.left[i], gl.process(b.left[i]), mix); b.right[i] = lerp(b.right[i], gr.process(b.right[i]), mix)
         }
     }
@@ -228,19 +246,25 @@ final class ShiftModule: ModuleBase {
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.shift", displayName: "SHIFT", subtitle: "Micro-pitch widener", category: .pitch,
         searchTags: ["detune", "micro pitch", "wide", "doubler", "thicken"],
-        parameters: [.num("shift.detune", "DETUNE", 0, 50, 12), .ms("shift.delay", "DELAY", 0, 40, 12, log: false), .pct("shift.mix", "MIX", 50)],
+        parameters: [.num("shift.detune", "DETUNE", 0, 50, 12), .ms("shift.delay", "DELAY", 0, 40, 12, log: false).instant, .pct("shift.mix", "MIX", 50)],
         dryWetIsCorrelated: true, make: { ShiftModule(descriptor: ShiftModule.descriptor) })
     private var up = GrainShifter(), down = GrainShifter()
     private let dl = DelayLine(), dr = DelayLine()
+    private var tapL = CrossfadeTap(), tapR = CrossfadeTap(), mixRamp = GainRamp()
     override func setup() { up.prepare(sampleRate: sampleRate); down.prepare(sampleRate: sampleRate); dl.prepare(maxSeconds: 0.05, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.05, sampleRate: sampleRate) }
-    override func update() { up.set(semitones: p(I.detune) / 100); down.set(semitones: -p(I.detune) / 100) }
-    override func reset() { super.reset(); up.reset(); down.reset(); dl.reset(); dr.reset() }
+    override func update() {
+        up.set(semitones: p(I.detune) / 100); down.set(semitones: -p(I.detune) / 100)
+        let d = Float(Double(p(I.delay)) / 1000 * sampleRate)
+        tapL.set(max(1, d), sampleRate: sampleRate); tapR.set(max(1, d * 1.3), sampleRate: sampleRate)
+        mixRamp.set(MixLaw.wet(p(I.mix) / 100))
+    }
+    override func reset() { super.reset(); up.reset(); down.reset(); dl.reset(); dr.reset(); tapL.snap(); tapR.snap(); mixRamp.snap() }
     override func render(_ b: StereoBlock) {
-        let mix = MixLaw.wet(p(I.mix) / 100), d = Float(Double(p(I.delay)) / 1000 * sampleRate)
+        mixRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
-            let l = b.left[i], r = b.right[i]
+            let l = b.left[i], r = b.right[i], mix = mixRamp.next()
             dl.push(up.process(l)); dr.push(down.process(r))
-            b.left[i] = lerp(l, dl.read(max(1, d)), mix); b.right[i] = lerp(r, dr.read(max(1, d * 1.3)), mix)
+            b.left[i] = lerp(l, tapL.read(dl, sampleRate: sampleRate), mix); b.right[i] = lerp(r, tapR.read(dr, sampleRate: sampleRate), mix)
         }
     }
 }

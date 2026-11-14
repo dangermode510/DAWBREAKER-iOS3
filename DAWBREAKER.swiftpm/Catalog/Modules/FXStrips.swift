@@ -132,7 +132,7 @@ final class ChannelStripModule: FXModule {
             let gi = inG.next()
             var l = b.left[i] * gi, r = b.right[i] * gi
             if hpOn { l = hp2.l.process(hp1.l.process(l)); r = hp2.r.process(hp1.r.process(r)) }
-            let m = eqMix.next()
+            let m = eqMix.next(Glide.switchRate)
             let el = hi.l.process(mid.l.process(lo.l.process(l))), er = hi.r.process(mid.r.process(lo.r.process(r)))
             l += (el - l) * m; r += (er - r) * m
             // Gate (expander, 30 dB range).
@@ -140,7 +140,7 @@ final class ChannelStripModule: FXModule {
             gateEnv += (x - gateEnv) * (x > gateEnv ? 0.3 : 0.0008)
             let open: Float = linToDb(gateEnv) > -50 ? 1 : 0.0316
             gateGain += (open - gateGain) * (open > gateGain ? gOpen : gClose)
-            let gm = gateMix.next()
+            let gm = gateMix.next(Glide.switchRate)
             let gg = 1 + (gateGain - 1) * gm
             l *= gg; r *= gg
             // Compressor: RMS detector, soft knee, attack/release that follow the program.
@@ -206,7 +206,7 @@ final class EQCompModule: FXModule {
         var worst: Float = 0
         for i in 0..<b.frames {
             var l = b.left[i], r = b.right[i]
-            let em = eqMix.next()
+            let em = eqMix.next(Glide.switchRate)
             let el = hi.l.process(mid.l.process(lo.l.process(l))), er = hi.r.process(mid.r.process(lo.r.process(r)))
             l += (el - l) * em; r += (er - r) * em
             // The cell's light follows the program arriving at it (a peak detector, 12 ms
@@ -220,7 +220,7 @@ final class EQCompModule: FXModule {
             gr += (target - gr) * (target > gr ? atkK : release)
             memory += ((gr > 4 ? 1 : 0) - memory) * 0.00001
             cellGain = dbToLin(-gr)
-            let cm = compMix.next()
+            let cm = compMix.next(Glide.switchRate)
             let g = 1 + (cellGain * makeup - 1) * cm
             let go = outG.next()
             b.left[i] = l * g * go; b.right[i] = r * g * go
@@ -274,7 +274,7 @@ final class ProgramEQModule: FXModule {
     override func renderFX(_ b: StereoBlock) {
         var pk: Float = 0
         for i in 0..<b.frames {
-            let m = eqMix.next()
+            let m = eqMix.next(Glide.switchRate)
             var l = b.left[i], r = b.right[i]
             let el = ha.l.process(hb.l.process(la.l.process(lb.l.process(l))))
             let er = ha.r.process(hb.r.process(la.r.process(lb.r.process(r))))
@@ -363,7 +363,7 @@ final class SoundImprovedModule: FXModule {
             let gL = excHP.l.process(abs(hiL) * 7.5), gR = excHP.r.process(abs(hiR) * 7.5)
             let pl = lo2L * (1 + la * 0.6) + mi2L + hiL * hiGain + gL * ex
             let pr = lo2R * (1 + la * 0.6) + mi2R + hiR * hiGain + gR * ex
-            let m = procMix.next(), go = outG.next()
+            let m = procMix.next(Glide.switchRate), go = outG.next()
             // The dry path is the band sum without the time alignment, so PROCESS IN is click-free.
             let flatL = aLowL + midL + hiL, flatR = aLowR + midR + hiR
             b.left[i] = (flatL + (pl - flatL) * m) * go

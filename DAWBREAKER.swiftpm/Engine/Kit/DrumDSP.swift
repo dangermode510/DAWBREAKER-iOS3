@@ -481,9 +481,13 @@ final class KitRoomSynth: KitPolySynth<KitDrumVoice<KitRoomMap>> {
     }
     override func post(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int, _ v: KitValues) {
         let drive = v.f(KitRoomKit.drive) / 100
-        if drive > 0.01 {
-            let g = 1 + drive * 4
-            for i in from..<to { l[i] = Shaper.tanhFast(l[i] * g) / Shaper.tanhFast(g * 0.5) * 0.5; r[i] = Shaper.tanhFast(r[i] * g) / Shaper.tanhFast(g * 0.5) * 0.5 }
+        if drive > 0 {
+            // The first 1 % fades the 1 % drive in (no step from clean); above it, as always.
+            let g = 1 + max(drive, 0.01) * 4, w = min(1, drive / 0.01), norm = 0.5 / Shaper.tanhFast(g * 0.5)
+            for i in from..<to {
+                let a = Shaper.tanhFast(l[i] * g) * norm, b = Shaper.tanhFast(r[i] * g) * norm
+                l[i] += (a - l[i]) * w; r[i] += (b - r[i]) * w
+            }
         }
         roomFX.process(l, r, from: from, to: to, amount: v.f(KitRoomKit.room) / 100 * 0.6, size: 0.35)
     }
@@ -568,16 +572,21 @@ final class PulseSynth: KitPolySynth<KitDrumVoice<PulseMap>> {
     }
     override func post(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int, _ v: KitValues) {
         let drive = v.f(Pulse.drive) / 100, crush = v.f(Pulse.crush) / 100
-        let g = 1 + drive * 6
-        let q = powf(2, 16 - crush * 12)
-        let hold = 1 + Int(crush * 12)
+        // The first 1 % of DRIVE fades the 1 % drive in (no step from clean); above it, as always.
+        let g = 1 + max(drive, 0.01) * 6, w = min(1, drive / 0.01), lift = 1 + max(drive, 0.01)
+        // Below 1/12 the sample hold would stay at 1 (only 16-bit rounding, unheard): fade the
+        // first held step (hold 2) in instead, so the first per cent already crushes; from 1/12
+        // up the same as always.
+        let step = max(crush, 1 / 12)
+        let q = powf(2, 16 - step * 12)
+        let hold = 1 + Int(step * 12), wc = min(1, crush * 12)
         for i in from..<to {
             var a = l[i], b = r[i]
-            if drive > 0.01 { a = Shaper.tanhFast(a * g) / g * (1 + drive); b = Shaper.tanhFast(b * g) / g * (1 + drive) }
-            if crush > 0.01 {
+            if drive > 0 { a += (Shaper.tanhFast(a * g) / g * lift - a) * w; b += (Shaper.tanhFast(b * g) / g * lift - b) * w }
+            if crush > 0 {
                 count += 1
                 if count >= hold { count = 0; held = ((a * q).rounded() / q, (b * q).rounded() / q) }
-                a = held.0; b = held.1
+                a += (held.0 - a) * wc; b += (held.1 - b) * wc
             }
             l[i] = a; r[i] = b
         }

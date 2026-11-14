@@ -121,7 +121,7 @@ final class SlotNode {
     private var sleepRate = 48_000.0
 
     func configureSmoothing(sampleRate: Double) {
-        dryWet.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
+        dryWet.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: sampleRate)
         inCircuit.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
         sleepRate = sampleRate
         sleepAfter = SlotNode.sleepWait(processor, sampleRate)
@@ -457,10 +457,10 @@ final class ChannelNode {
     func configureSmoothing(sampleRate: Double) {
         console.prepare(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames)
         channelE.prepare(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames)
-        trim.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
-        fader.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
-        pan.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
-        stereoWidth.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        trim.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: sampleRate)
+        fader.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: sampleRate)
+        pan.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: sampleRate)
+        stereoWidth.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: sampleRate)
         bank.configure(sampleRate: sampleRate)
         audible.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
         testToneLevel.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
@@ -969,7 +969,7 @@ final class SendBank {
     }
 
     func configure(sampleRate: Double) {
-        for k in 0..<capacity { levels[k].configure(smoothingSeconds: 0.02, sampleRate: sampleRate) }
+        for k in 0..<capacity { levels[k].configure(smoothingSeconds: ControlGlide.seconds, sampleRate: sampleRate) }
     }
 }
 

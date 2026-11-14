@@ -5,7 +5,8 @@ import Foundation
 //
 // Every filter here is zero-latency. Cutoffs that move (envelopes, LFOs, the wah pedal) refresh
 // their coefficients every `controlEvery` samples from glided values, which keeps CPU low and the
-// sweeps smooth. Envelopes listen to the input (left + right), so both sides sweep together.
+// sweeps smooth; while a knob's frequency glides they refresh every sample (no zipper).
+// Envelopes listen to the input (left + right), so both sides sweep together.
 
 /// A cheap pitch guess for KEY TRACK: rising zero crossings of the low-passed input, counted over
 /// 1024 samples and smoothed. 0 while the input is quiet.
@@ -121,13 +122,13 @@ final class EnvFilterModule: FXModule {
         for i in 0..<b.frames {
             let xl = b.left[i], xr = b.right[i]
             e = min(1, env.process((xl + xr) * 0.5) * sens)
-            let c = cutoff.next(0.002), d = depth.next(0.002), qq = q.next(0.002)
-            if ctl == 0 {
+            let c = cutoff.next(), d = depth.next(), qq = q.next()
+            if ctl == 0 || cutoff.settling {
                 let f = sweep(c, e * sign, octaves: d)
                 fl.set(cutoff: f, q: qq, sampleRate: fs); fr.set(cutoff: f, q: qq, sampleRate: fs)
             }
             ctl += 1; if ctl >= controlEvery { ctl = 0 }
-            let a = lpG.next(), bb = bpG.next() / sqrtf(qq) * 1.5, h = hpG.next()
+            let a = lpG.next(Glide.switchRate), bb = bpG.next(Glide.switchRate) / sqrtf(qq) * 1.5, h = hpG.next(Glide.switchRate)
             let (l1, b1, h1) = fl.process(xl), (l2, b2, h2) = fr.process(xr)
             b.left[i] = l1 * a + b1 * bb + h1 * h
             b.right[i] = l2 * a + b2 * bb + h2 * h
@@ -168,12 +169,12 @@ final class FilterCModule: FXModule {
     override func renderFX(_ b: StereoBlock) {
         let fs = Float(sampleRate)
         for i in 0..<b.frames {
-            let d = drive.next(), g = outG.next(), s2 = second.next(), qq = q.next(0.002)
+            let d = drive.next(), g = outG.next(), s2 = second.next(), qq = q.next()
             let xl = Shaper.tanhFast(b.left[i] * d) / d, xr = Shaper.tanhFast(b.right[i] * d) / d
             let m = (xl + xr) * 0.5
             let e = env.process(m); pitch.process(m)
-            let c = cutoff.next(0.002), ea = envAmt.next(0.002)
-            if ctl == 0 {
+            let c = cutoff.next(Glide.sweepRate), ea = envAmt.next()
+            if ctl == 0 || cutoff.settling {
                 let f = sweep(c * pitch.factor(track), min(1, e * 3), octaves: ea)
                 a1.set(cutoff: f, q: qq, sampleRate: fs); a2.set(cutoff: f, q: qq, sampleRate: fs)
                 b1.set(cutoff: f, q: 0.707, sampleRate: fs); b2.set(cutoff: f, q: 0.707, sampleRate: fs)
@@ -223,8 +224,8 @@ final class FilterFormantModule: FXModule {
     override func renderFX(_ b: StereoBlock) {
         let fs = Float(sampleRate)
         for i in 0..<b.frames {
-            let x = pos.next(0.002), qq = q.next(0.002)
-            if ctl == 0 {
+            let x = pos.next(), qq = q.next()
+            if ctl == 0 || pos.settling {
                 let a = Self.at(Self.f1, x), c = Self.at(Self.f2, x), d = Self.at(Self.f3, x)
                 l1.set(cutoff: a, q: qq, sampleRate: fs); r1.set(cutoff: a, q: qq, sampleRate: fs)
                 l2.set(cutoff: c, q: qq, sampleRate: fs); r2.set(cutoff: c, q: qq, sampleRate: fs)
@@ -274,8 +275,8 @@ final class FilterMModule: FXModule {
         for i in 0..<b.frames {
             let xl = b.left[i], xr = b.right[i], m = (xl + xr) * 0.5
             let e = env.process(m); pitch.process(m)
-            let c = cutoff.next(0.002), ct = contour.next(0.002)
-            if ctl == 0 {
+            let c = cutoff.next(), ct = contour.next()
+            if ctl == 0 || cutoff.settling {
                 let f = sweep(c * pitch.factor(track), min(1, e * 3), octaves: ct)
                 ll.set(cutoff: f, sampleRate: fs); lr.set(cutoff: f, sampleRate: fs)
             }
@@ -333,8 +334,8 @@ final class FilterPhazerModule: FXModule {
         for i in 0..<b.frames {
             let lfo = LFOShape.triangle(phase)
             phase += inc; if phase >= 1 { phase -= 1 }
-            let c = centre.next(0.002), d = depth.next(0.002), qq = q.next(0.002)
-            if ctl == 0 {
+            let c = centre.next(), d = depth.next(), qq = q.next()
+            if ctl == 0 || centre.settling {
                 // CUTOFF 0…10 → 60 Hz … 12 kHz, swept ± DEPTH × 3 octaves.
                 let f = 60 * powf(200, c) * powf(2, lfo * d * 3)
                 svl.set(cutoff: f, q: qq, sampleRate: fs); svr.set(cutoff: f, q: qq, sampleRate: fs)
@@ -386,8 +387,8 @@ final class FilterRModule: FXModule {
         for i in 0..<b.frames {
             let xl = hp.l.process(b.left[i]), xr = hp.r.process(b.right[i]), m = (xl + xr) * 0.5
             let e = env.process(m); pitch.process(m)
-            let c = cutoff.next(0.002), ea = envAmt.next(0.002)
-            if ctl == 0 {
+            let c = cutoff.next(), ea = envAmt.next()
+            if ctl == 0 || cutoff.settling {
                 let f = sweep(c * pitch.factor(track), min(1, e * 3), octaves: ea)
                 ll.set(cutoff: f, sampleRate: fs); lr.set(cutoff: f, sampleRate: fs)
             }
@@ -434,11 +435,13 @@ final class LFOFilterModule: FXModule {
         let inc = (sync ? FXSync.hz(knob: Float(log(hz / 0.05) / log(200))) : hz) / sampleRate
         for i in 0..<b.frames {
             phase += inc; if phase >= 1 { phase -= 1 }
-            let c = cutoff.next(0.002), d = depth.next(0.002), qq = q.next(0.002), off = offset.next(0.002)
+            let c = cutoff.next(Glide.sweepRate), d = depth.next(), qq = q.next(), off = offset.next()
             if ctl == 0 {
                 // A touch of slew (about 1 ms): a new WAVE or a square's edge never jumps.
                 lfoL += (LFOShape.value(phase, wave) - lfoL) * 0.2
                 lfoR += (LFOShape.value(phase + Double(off), wave) - lfoR) * 0.2
+            }
+            if ctl == 0 || cutoff.settling || depth.settling {
                 fl.set(cutoff: c * powf(2, lfoL * d), q: qq, sampleRate: fs)
                 fr.set(cutoff: c * powf(2, lfoR * d), q: qq, sampleRate: fs)
             }
@@ -487,8 +490,8 @@ final class WahModule: FXModule {
         for i in 0..<b.frames {
             let xl = b.left[i], xr = b.right[i]
             let e = env.process((xl + xr) * 0.5)
-            let manual = pos.next(0.0015), qq = q.next(0.002)
-            if ctl == 0 {
+            let manual = pos.next(), qq = q.next()
+            if ctl == 0 || pos.settling {
                 pedal = auto ? min(1, e * 6) : manual
                 let f = lo * powf(hi / lo, pedal)
                 fl.set(cutoff: f, q: qq, sampleRate: fs); fr.set(cutoff: f, q: qq, sampleRate: fs)

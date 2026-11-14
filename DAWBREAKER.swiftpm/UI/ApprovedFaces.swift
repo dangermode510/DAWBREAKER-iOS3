@@ -318,7 +318,7 @@ enum ApprovedFaces {
             lfoLamps: [FaceLayout.n(236, 143, 288, 877)])
 
         m["danger.flange"] = FaceLayout(image: "fxface_flange", size: CGSize(width: 310, height: 877),
-            knobs: [FaceKnob(id: "flange.rate", x: 0.268, y: 0.242, r: 0.142, printed: 0.4, sync: .toggle("flange.sync", names: FlangeModule.syncNames)), FaceKnob(id: "flange.depth", x: 0.742, y: 0.242, r: 0.142, printed: 0.65),
+            knobs: [FaceKnob(id: "flange.rate", x: 0.268, y: 0.242, r: 0.142, printed: 0.4, sync: .toggle("flange.sync", names: FlangeSync.names)), FaceKnob(id: "flange.depth", x: 0.742, y: 0.242, r: 0.142, printed: 0.65),
                     FaceKnob(id: "flange.delay", x: 0.268, y: 0.465, r: 0.142, printed: 0.4), FaceKnob(id: "flange.feedback", x: 0.742, y: 0.465, r: 0.142, printed: 0.4),
                     FaceKnob(id: "flange.mix", x: 0.268, y: 0.686, r: 0.142, printed: 0.4)],
             buttons: [FaceButton(id: "flange.polarity", x: 0.703, y: 0.659, w: 0.077, h: 0.027, value: 0, printedLit: true), FaceButton(id: "flange.polarity", x: 0.703, y: 0.699, w: 0.077, h: 0.027, value: 1),

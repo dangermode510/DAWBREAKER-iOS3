@@ -165,6 +165,17 @@ final class KitMailbox {
     private let effective: UnsafeMutablePointer<Double>
     private let auto: UnsafeMutablePointer<Double>
     private let mask: UnsafeMutablePointer<Bool>
+    /// What the DSP hears: `effective` after each knob's glide (`advance`).
+    private let played: UnsafeMutablePointer<Double>
+    private let glides: UnsafeMutablePointer<SmoothedValue>
+    private let travel: UnsafeMutablePointer<KitTravel>
+    /// The target each glide was last set to (a new `effective` value starts a glide).
+    private let aimed: UnsafeMutablePointer<Double>
+    /// True while any knob is still gliding.
+    private(set) var moving = false
+    /// Set by `prepareGlide` and `skipGlide`: the next block takes every value at once (what is
+    /// there when the sound starts, a lane's value at the playhead after a seek, is not glided to).
+    private var fresh = true
     private var seen: UInt64 = 0
     private var maskSeen: UInt64 = 0
     private var objectSeen: UInt64 = 0
@@ -219,12 +230,32 @@ final class KitMailbox {
         shown = .allocate(capacity: max(count, 1)); shown.initialize(repeating: .nan, count: max(count, 1))
         pendingMask = .allocate(capacity: max(count, 1)); pendingMask.initialize(repeating: false, count: max(count, 1))
         mask = .allocate(capacity: max(count, 1)); mask.initialize(repeating: false, count: max(count, 1))
-        for i in 0..<count { pending[i] = values[i]; base[i] = values[i]; effective[i] = values[i] }
+        played = .allocate(capacity: max(count, 1)); played.initialize(repeating: 0, count: max(count, 1))
+        aimed = .allocate(capacity: max(count, 1)); aimed.initialize(repeating: 0, count: max(count, 1))
+        glides = .allocate(capacity: max(count, 1)); glides.initialize(repeating: SmoothedValue(0), count: max(count, 1))
+        travel = .allocate(capacity: max(count, 1)); travel.initialize(repeating: KitTravel(), count: max(count, 1))
+        for i in 0..<count { pending[i] = values[i]; base[i] = values[i]; effective[i] = values[i]; played[i] = values[i]; aimed[i] = values[i] }
+    }
+
+    /// Main thread, from the host's `prepare`: every continuous knob glides on its travel for
+    /// `ControlGlide.seconds` (1.5 ms; a frequency in octaves, a time in ratios); switches, steps
+    /// and counts change at once. Without this call (the self-tests' bare mailboxes) every value
+    /// changes at the block it arrives in.
+    func prepareGlide(_ index: KitIndex, sampleRate: Double) {
+        for i in 0..<min(count, index.count) {
+            let s = index.params[i].spec
+            travel[i] = KitTravel(s)
+            glides[i] = SmoothedValue(travel[i].unit(effective[i]))
+            glides[i].configure(smoothingSeconds: s.isSwitch ? 0 : s.smoothingSeconds, sampleRate: sampleRate)
+            played[i] = effective[i]; aimed[i] = effective[i]
+        }
+        moving = false; fresh = true
     }
 
     deinit {
         pending.deallocate(); base.deallocate(); effective.deallocate(); auto.deallocate()
         shown.deallocate(); pendingMask.deallocate(); mask.deallocate(); meters.deallocate()
+        played.deallocate(); aimed.deallocate(); glides.deallocate(); travel.deallocate()
         auditionQueue.deallocate()
     }
 
@@ -287,16 +318,71 @@ final class KitMailbox {
         if let object { take(object) }
         if dirty {
             dirty = false
-            for i in 0..<count { effective[i] = mask[i] && !auto[i].isNaN ? auto[i] : base[i] }
+            for i in 0..<count {
+                let e = mask[i] && !auto[i].isNaN ? auto[i] : base[i]
+                effective[i] = e
+                guard e != aimed[i] else { continue }
+                aimed[i] = e
+                glides[i].set(travel[i].unit(e))
+                if fresh { glides[i].snap() }
+                if glides[i].isSettled { played[i] = e } else { moving = true }
+            }
         }
-        return KitValues(base: UnsafePointer(effective))
+        fresh = false
+        return KitValues(base: UnsafePointer(played))
     }
+
+    /// Audio thread, after `pull`: the values the knobs are gliding to. A note takes these when it
+    /// starts (its tuning, envelope times, velocity response), so a note played as a knob or lane
+    /// moves starts at the new setting, not part-way through the 1.5 ms glide.
+    var targets: KitValues { KitValues(base: UnsafePointer(effective)) }
+
+    /// Audio thread, before each slice while `moving`: every gliding knob moves `frames` on.
+    /// The hosts render in `KitMailbox.sliceFrames` slices while anything glides, so a knob is
+    /// heard within the glide time at any buffer size, as `ModuleBase` does for the 500-series.
+    @inline(__always) func advance(frames: Int) {
+        guard moving else { return }
+        var still = false
+        for i in 0..<count where !glides[i].isSettled {
+            glides[i].advance(frames: frames)
+            if glides[i].isSettled { played[i] = aimed[i] } else { played[i] = travel[i].value(glides[i].current); still = true }
+        }
+        moving = still
+    }
+
+    /// Audio thread (a reset): every glide jumps to its target.
+    func skipGlide() {
+        for i in 0..<count where !glides[i].isSettled { glides[i].snap(); played[i] = aimed[i] }
+        moving = false; fresh = true
+    }
+
+    static let sliceFrames = 16  // as ModuleBase.sliceFrames
 
     /// Audio thread: an automation lane's value (already in the parameter's units).
     @inline(__always) func setAutomated(index i: Int, _ value: Double) {
         guard i >= 0, i < count, value.isFinite, auto[i] != value else { return }
         auto[i] = value
         dirty = true
+    }
+}
+
+/// A kit knob's range and taper, unpacked for the audio thread.
+struct KitTravel {
+    var lo = 0.0, hi = 1.0, log = false
+    init() {}
+    init(_ s: ParameterSpec) {
+        log = s.taper == .logarithmic
+        lo = log ? max(s.minimum, 1e-6) : s.minimum
+        hi = log ? max(s.maximum, lo * 1.000001) : max(s.maximum, s.minimum)
+    }
+    @inline(__always) func unit(_ v: Double) -> Double {
+        guard hi > lo else { return 0 }
+        let c = min(max(v, lo), hi)
+        return log ? Foundation.log(c / lo) / Foundation.log(hi / lo) : (c - lo) / (hi - lo)
+    }
+    @inline(__always) func value(_ u: Float) -> Double {
+        let x = min(max(Double(u), 0), 1)
+        return log ? lo * pow(hi / lo, x) : lo + x * (hi - lo)
     }
 }
 
@@ -319,8 +405,11 @@ final class KitEffectProcessor: AudioProcessor {
 
     var latencySamples: Int { dsp.latencySamples }
     var silentTailSeconds: Double { dsp.silentTailSeconds }
-    func prepare(sampleRate: Double, maximumFrames: Int) { dsp.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames) }
-    func reset() { dsp.reset() }
+    func prepare(sampleRate: Double, maximumFrames: Int) {
+        dsp.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames)
+        mailbox.prepareGlide(index, sampleRate: sampleRate)
+    }
+    func reset() { mailbox.skipGlide(); dsp.reset() }
 
     func setParameter(_ id: ParameterID, value: Double) {
         guard let i = index.lookup(id.rawValue) else { return }
@@ -330,7 +419,18 @@ final class KitEffectProcessor: AudioProcessor {
     func process(_ block: StereoBlock) {
         let dsp = self.dsp
         let v = mailbox.pull { dsp.take($0) }
-        dsp.process(block, v)
+        if mailbox.moving {
+            // A knob is gliding: short slices, each with the glide moved on (see `advance`).
+            var done = 0
+            while done < block.frames {
+                let n = mailbox.moving ? min(KitMailbox.sliceFrames, block.frames - done) : block.frames - done
+                mailbox.advance(frames: n)
+                dsp.process(StereoBlock(left: block.left + done, right: block.right + done, frames: n), v)
+                done += n
+            }
+        } else {
+            dsp.process(block, v)
+        }
         mailbox.scope.write(block.left, block.right, frames: block.frames)
         var pl: Float = 0, pr: Float = 0
         for i in 0..<block.frames { pl = max(pl, abs(block.left[i])); pr = max(pr, abs(block.right[i])) }
@@ -379,6 +479,7 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument, StockMultiO
 
     func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox) {
         dsp.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames, clock: clock)
+        mailbox.prepareGlide(index, sampleRate: sampleRate)
         sleepAfter = Int(sampleRate * 2)
         quietFrames = 0
     }
@@ -390,26 +491,28 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument, StockMultiO
             for k in 0..<aux.auxCount { VectorOps.clear(aux.auxLeft(k), count: n); VectorOps.clear(aux.auxRight(k), count: n) }
         }
         let dsp = self.dsp
-        let v = mailbox.pull { dsp.take($0) }
+        let v = mailbox.pull { dsp.take($0) }, notes = mailbox.targets
         if panic { panic = false; dsp.allNotesOff() }
         var heard = midiCount > 0
-        mailbox.drainAudition { heard = true; dsp.midi(KitMIDI.decode(status: $0, $1, $2), v) }
+        mailbox.drainAudition { heard = true; dsp.midi(KitMIDI.decode(status: $0, $1, $2), notes) }
         // Asleep: nothing played and nothing sounding for two seconds; the block stays silent.
         if !heard && quietFrames >= sleepAfter { return }
         var done = 0, e = 0
         while done < n {
             while e < midiCount && Int(max(0, midi[e].sampleOffset)) <= done {
                 let m = midi[e]
-                if m.length > 0 { dsp.midi(KitMIDI.decode(status: m.b0, m.b1, m.b2), v) }
+                if m.length > 0 { dsp.midi(KitMIDI.decode(status: m.b0, m.b1, m.b2), notes) }
                 e += 1
             }
-            let next = e < midiCount ? min(n, max(done + 1, Int(midi[e].sampleOffset))) : n
+            var next = e < midiCount ? min(n, max(done + 1, Int(midi[e].sampleOffset))) : n
+            // A knob is gliding: short slices, each with the glide moved on (see `advance`).
+            if mailbox.moving { next = min(next, done + KitMailbox.sliceFrames); mailbox.advance(frames: next - done) }
             dsp.render(block.left, block.right, from: done, to: next, v)
             done = next
         }
         while e < midiCount {
             let m = midi[e]
-            if m.length > 0 { dsp.midi(KitMIDI.decode(status: m.b0, m.b1, m.b2), v) }
+            if m.length > 0 { dsp.midi(KitMIDI.decode(status: m.b0, m.b1, m.b2), notes) }
             e += 1
         }
         mailbox.scope.write(block.left, block.right, frames: n)

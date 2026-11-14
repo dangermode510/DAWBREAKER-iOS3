@@ -51,9 +51,13 @@ final class EdgeModule: ModuleBase {
         searchTags: ["clip", "clipper", "hard", "loud", "edge"],
         parameters: [.db("edge.drive", "DRIVE", 0, 30, 6), .pct("edge.shape", "SOFT", 30), .db("edge.output", "OUTPUT", -24, 0, -6)],
         dryWetIsCorrelated: true, make: { EdgeModule(descriptor: EdgeModule.descriptor) })
+    private var drive = GainRamp(), out = GainRamp(), softness = GainRamp()
+    override func update() { drive.set(dbToLin(p(I.drive))); out.set(dbToLin(p(I.output))); softness.set(p(I.shape) / 100) }
+    override func reset() { super.reset(); drive.snap(); out.snap(); softness.snap() }
     override func render(_ b: StereoBlock) {
-        let d = dbToLin(p(I.drive)), o = dbToLin(p(I.output)), soft = p(I.shape) / 100
+        drive.begin(frames: b.frames); out.begin(frames: b.frames); softness.begin(frames: b.frames)
         for i in 0..<b.frames {
+            let d = drive.next(), o = out.next(), soft = softness.next()
             let l = b.left[i] * d, r = b.right[i] * d
             b.left[i] = lerp(max(-1, min(1, l)), Shaper.tanhFast(l), soft) * o
             b.right[i] = lerp(max(-1, min(1, r)), Shaper.tanhFast(r), soft) * o
@@ -70,14 +74,17 @@ final class HeatModule: ModuleBase {
         dryWetIsCorrelated: true, make: { HeatModule(descriptor: HeatModule.descriptor) })
     private var tone = DAWStereoBiquad(), bump = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
+    private var drive = GainRamp(), out = GainRamp(), biasRamp = GainRamp()
     override func update() {
+        drive.set(dbToLin(p(I.drive))); out.set(dbToLin(p(I.output))); biasRamp.set((p(I.bias) - 50) / 100 * 0.3)
         tone.set(.lowpass, frequency: Double(p(I.tone)), q: 0.6, sampleRate: sampleRate)
         bump.set(.lowShelf, frequency: 90, q: 0.7, gainDB: 1.5 + Double(p(I.drive)) * 0.1, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); tone.reset(); bump.reset(); dc.reset(); dc2.reset() }
+    override func reset() { super.reset(); tone.reset(); bump.reset(); dc.reset(); dc2.reset(); drive.snap(); out.snap(); biasRamp.snap() }
     override func render(_ b: StereoBlock) {
-        let d = dbToLin(p(I.drive)), o = dbToLin(p(I.output)), bias = (p(I.bias) - 50) / 100 * 0.3
+        drive.begin(frames: b.frames); out.begin(frames: b.frames); biasRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
+            let d = drive.next(), o = out.next(), bias = biasRamp.next()
             var l = bump.l.process(b.left[i]) * d, r = bump.r.process(b.right[i]) * d
             l = dc.process(Shaper.tape(l + bias)); r = dc2.process(Shaper.tape(r + bias))
             b.left[i] = tone.l.process(l) * o; b.right[i] = tone.r.process(r) * o
@@ -98,7 +105,9 @@ final class AmpRoomModule: ModuleBase {
     private var pre = DAWStereoBiquad(), bass = DAWStereoBiquad(), mid = DAWStereoBiquad(), treble = DAWStereoBiquad(), presence = DAWStereoBiquad()
     private var cabLow = DAWStereoBiquad(), cabHigh = DAWStereoBiquad(), cabBump = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
+    private var gainRamp = GainRamp(), masterRamp = GainRamp()
     override func update() {
+        gainRamp.set(1 + p(I.gain) * p(I.gain) * 0.9); masterRamp.set(p(I.master) / 10 * 0.8)
         pre.set(.highpass, frequency: 70, q: 0.7, sampleRate: sampleRate)
         bass.set(.lowShelf, frequency: 120, q: 0.7, gainDB: Double(p(I.bass) - 5) * 2.4, sampleRate: sampleRate)
         mid.set(.peak, frequency: 700, q: 0.8, gainDB: Double(p(I.mid) - 5) * 2.4, sampleRate: sampleRate)
@@ -110,10 +119,11 @@ final class AmpRoomModule: ModuleBase {
         cabHigh.set(.lowpass, frequency: highs[cab], q: 1.1, sampleRate: sampleRate)
         cabBump.set(.peak, frequency: bumps[cab], q: 1.2, gainDB: cab == 4 ? 0 : 3, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); pre.reset(); bass.reset(); mid.reset(); treble.reset(); presence.reset(); cabLow.reset(); cabHigh.reset(); cabBump.reset(); dc.reset(); dc2.reset() }
+    override func reset() { super.reset(); pre.reset(); bass.reset(); mid.reset(); treble.reset(); presence.reset(); cabLow.reset(); cabHigh.reset(); cabBump.reset(); dc.reset(); dc2.reset(); gainRamp.snap(); masterRamp.snap() }
     override func render(_ b: StereoBlock) {
-        let g = 1 + p(I.gain) * p(I.gain) * 0.9, m = p(I.master) / 10 * 0.8
+        gainRamp.begin(frames: b.frames); masterRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
+            let g = gainRamp.next(), m = masterRamp.next()
             var l = pre.l.process(b.left[i]) * g, r = pre.r.process(b.right[i]) * g
             l = Shaper.tube(l, bias: 0.2); r = Shaper.tube(r, bias: 0.2)                 // preamp stage
             l = treble.l.process(mid.l.process(bass.l.process(l))); r = treble.r.process(mid.r.process(bass.r.process(r)))
@@ -133,16 +143,21 @@ final class FieldModule: ModuleBase {
         parameters: [.pct("field.width", "WIDTH", 100, 0, 200), .hz("field.bassmono", "BASS MONO", 20, 400, 20), .pct("field.balance", "BALANCE", 0, -100, 100), .num("field.rotate", "ROTATE", -45, 45, 0)],
         dryWetIsCorrelated: true, make: { FieldModule(descriptor: FieldModule.descriptor) })
     private var lowL = DAWBiquad(), lowR = DAWBiquad()
+    private var width = GainRamp(), gainL = GainRamp(), gainR = GainRamp(), cosR = GainRamp(), sinR = GainRamp()
     override func update() {
+        let bal = p(I.balance) / 100, ang = p(I.rotate) / 180 * Float.pi
+        width.set(p(I.width) / 100); gainL.set(bal > 0 ? 1 - bal : 1); gainR.set(bal < 0 ? 1 + bal : 1)
+        cosR.set(cosf(ang)); sinR.set(sinf(ang))
         lowL.set(.lowpass, frequency: Double(p(I.bassMono)), q: 0.707, sampleRate: sampleRate)
         lowR.set(.lowpass, frequency: Double(p(I.bassMono)), q: 0.707, sampleRate: sampleRate)   // own memory, no click
     }
-    override func reset() { super.reset(); lowL.reset(); lowR.reset() }
+    override func reset() { super.reset(); lowL.reset(); lowR.reset(); width.snap(); gainL.snap(); gainR.snap(); cosR.snap(); sinR.snap() }
     override func render(_ b: StereoBlock) {
-        let w = p(I.width) / 100, monoOn = p(I.bassMono) > 25, bal = p(I.balance) / 100
-        let ang = p(I.rotate) / 180 * Float.pi, c = cosf(ang), s = sinf(ang)
-        let gl = bal > 0 ? 1 - bal : 1, gr = bal < 0 ? 1 + bal : 1
+        let monoOn = p(I.bassMono) > 25
+        width.begin(frames: b.frames); gainL.begin(frames: b.frames); gainR.begin(frames: b.frames)
+        cosR.begin(frames: b.frames); sinR.begin(frames: b.frames)
         for i in 0..<b.frames {
+            let w = width.next(), gl = gainL.next(), gr = gainR.next(), c = cosR.next(), s = sinR.next()
             var l = b.left[i], r = b.right[i]
             if monoOn {
                 let bl = lowL.process(l), br = lowR.process(r), bm = (bl + br) * 0.5
@@ -164,9 +179,14 @@ final class SplitModule: ModuleBase {
         parameters: [.steps("split.mode", label: "MODE", names: ["M/S GAIN", "ENCODE", "DECODE", "SOLO MID", "SOLO SIDE"], defaultIndex: 0),
                      .db("split.mid", "MID", -24, 12, 0), .db("split.side", "SIDE", -24, 12, 0)],
         dryWetIsCorrelated: true, make: { SplitModule(descriptor: SplitModule.descriptor) })
+    private var midRamp = GainRamp(), sideRamp = GainRamp()
+    override func update() { midRamp.set(dbToLin(p(I.midGain))); sideRamp.set(dbToLin(p(I.sideGain))) }
+    override func reset() { super.reset(); midRamp.snap(); sideRamp.snap() }
     override func render(_ b: StereoBlock) {
-        let mode = step(I.mode), gm = dbToLin(p(I.midGain)), gs = dbToLin(p(I.sideGain))
+        let mode = step(I.mode)
+        midRamp.begin(frames: b.frames); sideRamp.begin(frames: b.frames)
         for i in 0..<b.frames {
+            let gm = midRamp.next(), gs = sideRamp.next()
             let l = b.left[i], r = b.right[i]
             let m = (l + r) * 0.5 * gm, s = (l - r) * 0.5 * gs
             switch mode {
