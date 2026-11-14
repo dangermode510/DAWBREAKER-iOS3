@@ -32,9 +32,10 @@ final class MS26Instance: StockInstance {
         synth = MS26Synth(engine: engine)
         let readout = self.readout
         let touches = self.touches
-        engine.onParameterChangedForHost = { index, value in
+        engine.onParameterChangedForHost = { [weak engine] index, value in
             guard let spec = MS26Stock.spec(index) else { return }
-            readout.report(spec.label.uppercased(), MS26Stock.text(spec, value))
+            let synced = (engine?.parameterValueForHost(MS26ParamID.lfoSync.rawValue) ?? 0) > 0.5
+            readout.report(spec.label.uppercased(), MS26Stock.text(spec, value, lfoSynced: synced))
             touches.report(MS26Stock.parameterID(index))
         }
     }
@@ -180,17 +181,19 @@ enum MS26Stock {
                           defaultIndex: values.indices.min { abs(values[$0] - k.defaultValue) < abs(values[$1] - k.defaultValue) } ?? 0)
         }
         return ParameterSpec(id: parameterID(k.parameter), label: label, minimum: k.minimum, maximum: max(k.maximum, k.minimum + 1e-6),
-                             defaultValue: k.defaultValue, unit: .none, taper: k.law == "log" && k.minimum > 0 ? .logarithmic : .linear)
+                             defaultValue: k.defaultValue, unit: .none,
+                             taper: k.law == "log" && k.minimum > 0 ? .logarithmic : k.law == "time" ? .cubic : .linear)
     }
 
     /// Every panel control, in parameter order (OUTPUT included).
     static let specs: [ParameterSpec] = AudioEngineHost.hostParameterSpecs.map(parameterSpec)
 
-    /// The control's value as the control bar's readout shows it: a selector's position
-    /// (1, 2, 3…), otherwise the knob's own number.
-    static func text(_ spec: PanelKnobSpec, _ v: Float) -> String {
+    /// The control's value as every readout shows it (control bar, Quick Track, automation):
+    /// a selector's position (1, 2, 3…), otherwise the panel's own text with its unit
+    /// (`MS26ValueText`). `lfoSynced`: SYNC is on, so LFO RATE reads as a note length.
+    static func text(_ spec: PanelKnobSpec, _ v: Float, lfoSynced: Bool = false) -> String {
         if let values = spec.values, let i = values.firstIndex(where: { abs($0 - Double(v)) < 1e-4 }) { return "\(i + 1)" }
-        return StockReadoutCoalescer.number(Double(v), "")
+        return MS26ValueText.text(for: spec, value: Double(v), lfoSynced: lfoSynced)
     }
 
     static let descriptor = StockDescriptor(

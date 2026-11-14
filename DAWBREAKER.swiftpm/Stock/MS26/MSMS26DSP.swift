@@ -150,6 +150,14 @@ enum MS26ParamDefaults {
     }
 }
 
+/// How fast a turned knob reaches the sound: the de-zipper's time constant (levels, cutoffs,
+/// resonance, drive, SUSTAIN). The same 1.5 ms as every other DAWBREAKER knob
+/// (`ControlGlide.seconds`), so a turn is heard within a few ms; the filters still glide their
+/// coefficients sample by sample inside each control stretch, so a fast turn never clicks.
+enum MS26ControlGlide {
+    static let seconds = 0.0015
+}
+
 /// LFO SYNC: with the SYNC switch on, LFO RATE picks one of these note lengths instead of a
 /// speed in Hz, and the LFO runs at the tempo: the DAW's in the plug-in (and on its beat while
 /// the DAW plays), the sequencer's TEMPO in the app. The knob keeps its Hz value, so turning
@@ -421,7 +429,7 @@ struct EnvelopeGenerator {
     private var releaseRate = 1.0
     private var cachedSustainTime = -1.0
     private var sustainFadeRate = 0.0
-    /// Turning SUSTAIN while a note is held glides the level over ~5 ms instead of stepping
+    /// Turning SUSTAIN while a note is held glides the level (`MS26ControlGlide`) instead of stepping
     /// (a step in the amp level is an audible click).
     private var sustainGlide = 1.0
     /// What's left of the sustain fade / glide after one control stretch of `stretchFrames`.
@@ -456,7 +464,7 @@ struct EnvelopeGenerator {
         if cachedSustainTime == sustainTime && cachedRate == sampleRate { return }
         cachedSustainTime = sustainTime
         sustainFadeRate = sustainTime >= 29.5 ? 0 : 1.0 - exp(-4.6 / max(1.0, sustainTime * sampleRate))
-        sustainGlide = 1.0 - exp(-1.0 / max(1.0, 0.005 * sampleRate))
+        sustainGlide = 1.0 - exp(-1.0 / max(1.0, MS26ControlGlide.seconds * sampleRate))
         stretchFrames = 0
     }
 
@@ -736,7 +744,7 @@ struct MS26Voice {
     private var smHPF = 40.0, smLPF = 4_000.0, smHPk = 0.0, smLPk = 0.0
     private var smV1 = 0.8, smV2 = 0.7, smMaster = 0.8, smNoise = 0.0, smRing = 0.0
     private var smInit = 0.0, smDrive = 0.0
-    /// The smoothing step for one control stretch of `smoothFrames` (~5 ms time constant).
+    /// The smoothing step for one control stretch of `smoothFrames` (`MS26ControlGlide`).
     private var smoothFrames = 0
     private var smoothStretch = 0.06
 
@@ -879,7 +887,6 @@ struct MS26Voice {
         eg1.setSampleRate(value)
         eg2.setSampleRate(value)
         lfoFadeStep = lfoFade > 0.001 ? 1.0 / (lfoFade * value) : 1.0
-        // ~5 ms time constant.
         smoothFrames = 0
         followListenGlide = 1.0 - exp(-1.0 / max(1.0, 0.005 * value))
         cachedGlideTime = -1
@@ -1188,7 +1195,7 @@ struct MS26Voice {
         let n = Double(frames)
         if frames != smoothFrames {
             smoothFrames = frames
-            smoothStretch = 1.0 - exp(-n / max(1.0, 0.005 * sampleRate))
+            smoothStretch = 1.0 - exp(-n / max(1.0, MS26ControlGlide.seconds * sampleRate))
         }
         advanceSmoothing(smoothStretch)
         let keyGate = keyboardGate

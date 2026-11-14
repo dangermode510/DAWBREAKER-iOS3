@@ -479,51 +479,6 @@ struct PanelKnob: View {
     }
 }
 
-/// Readable values for the red matrix display and VoiceOver.
-enum MS26ValueText {
-    /// `lfoSynced`: SYNC is on, so LFO RATE reads as a note length.
-    static func text(for spec: PanelKnobSpec, value: Double, lfoSynced: Bool = false) -> String {
-        switch spec.id {
-        case "modRate" where lfoSynced:
-            return MS26LFOSync.name(knobHz: value)
-        case "oscAOct", "oscBOct":
-            let v = Int(value.rounded())
-            return "OCT " + (v > 0 ? "+\(v)" : "\(v)")
-        case "oscAWave", "oscBWave":
-            return [6: "ARC WT", 0: "SAW", 1: "SQUARE", 2: "TRI", 7: "EDGE WT"][Int(value)] ?? "SAW"
-        case "oscAPWMSrc", "oscBPWMSrc":
-            return ["MANUAL", "LFO", "ENV 2"][min(max(Int(value.rounded()), 0), 2)]
-        case "lfoShape":
-            return ["SINE", "TRIANGLE", "SQUARE", "SAW"][min(max(Int(value.rounded()), 0), 3)]
-        case "lfoRetrig", "lfoSync", "followGateSwitch":
-            return value > 0.5 ? "ON" : "OFF"
-        case "masterTune", "oscBDetune":
-            return String(format: "%+.2f ST", value)
-        case "env1SustainTime", "env2SustainTime":
-            return value >= 29.5 ? "HOLD" : seconds(value)
-        default:
-            break
-        }
-        if spec.law == "time" { return seconds(value) }
-        if spec.law == "log" {
-            return value >= 1000 ? String(format: "%.2f kHz", value / 1000) : String(format: "%.0f Hz", value)
-        }
-        if spec.id == "followGain" { return String(format: "×%.1f", value) }
-        if spec.isModAmount { return String(format: "%+.0f%%", value * 100) }
-        if spec.maximum <= 1.0001 && spec.minimum >= 0 && spec.id != "oscAPW" && spec.id != "oscBPW" {
-            return String(format: "%.1f", value * 10)
-        }
-        if spec.id == "oscAPW" || spec.id == "oscBPW" {
-            return String(format: "%.0f%%", value * 100)
-        }
-        return String(format: "%.2f", value)
-    }
-
-    private static func seconds(_ v: Double) -> String {
-        v < 1 ? String(format: "%.0f ms", v * 1000) : String(format: "%.2f s", v)
-    }
-}
-
 /// The ivory pointer line painted on the MS26 knobs: it runs from the rim of the knob's top
 /// face toward its center, with a dark seat and a lit edge, like the faceplate art. On knobs
 /// that are part of the faceplate art (`onFaceplate`), Platinum's chrome knobs get a black one.

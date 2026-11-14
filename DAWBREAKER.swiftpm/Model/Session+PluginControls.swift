@@ -252,6 +252,7 @@ extension Session {
     /// The readout text for a control's value: the AUv3's own words when it has them.
     func pluginControlText(_ instance: UUID, _ spec: ParameterSpec, _ value: Double) -> String {
         if let a = AUv3Parameter.address(of: spec.id), let text = auv3Unit(instance)?.parameterText(a, value), !text.isEmpty { return text }
+        if let h = engine.stockInstance(for: instance) as? StockHostControl, let text = h.hostText(spec.id, value) { return text }
         return spec.formatted(value)
     }
 }

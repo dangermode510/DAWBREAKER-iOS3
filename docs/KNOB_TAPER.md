@@ -34,6 +34,8 @@ Stored values keep their meaning everywhere: old songs, presets and automation s
   unsmoothed at the next audio block). While a knob glides the host renders 16-frame slices; a
   note starts at the knob's new value, not part-way through the glide; a song start or seek takes
   every value at once. Output, mix, width and threshold gains ramp per sample (`GainRamp`).
+- MS26's de-zipper (levels, cutoffs, resonance, drive, DRONE, SUSTAIN) has a 1.5 ms time
+  constant (`MS26ControlGlide`, was 5 ms).
 - Readouts of stock plug-ins show st / ct / × / Hz / Q / ratio and the value a limit holds them at;
   TAPGRID tap times show the grid step they play when SYNC is on.
 
@@ -1145,6 +1147,77 @@ measured with the switch or band that makes it act turned on.
 | HORNLINE | RELEASE | 20 ms / 200 ms / 2.00 s | readout had no unit ("0.02" has no unit) | readout 0.02 / 0.20 / 2.00 → 20 ms / 200 ms / 2.00 s | pass, settles with the sound |
 | HORNLINE | ROOM | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 2.5 ms |
 
+## MS26 (53 knobs: 0 failing, 27 notes)
+
+Rendered on the real voice bank in POLY with a four-note chord. On the code before this change
+9 knobs were heard in 12 to 17 ms (the de-zipper had a 5 ms time constant; now 1.5 ms, with the
+filters still gliding their coefficients sample by sample), 19 panel readouts were a 0 to 10 dial
+number with no unit, LFO RATE read "0 Hz" at its bottom, and every MS26 readout in Quick Track and
+automation was a bare number. Those now all use the panel's text (`MS26ValueText`). The time knobs
+in Quick Track also turned linearly (10 % of the knob was already 1 s); they now follow the
+panel's curve. Stored values are unchanged.
+
+A knob shown "(in patch …)" is measured in the first factory patch where it changes the sound (a
+MOD AMOUNT knob only in a patch with a cord in its jack). EXT IN, the FOLLOW section, GLIDE (the
+test plays chords in POLY) and ENV 1 TRIG are heard only with outside audio or in a patch the
+factory bank doesn't have; for those the readout and the click test still ran.
+
+| Unit | Knob | Reads 0 / 50 / 100 % | What was wrong | What changed | Result |
+|---|---|---|---|---|---|
+| MS26 | TUNE | -12.00 st / +0.00 st / +12.00 st | Quick Track / automation readout had no unit | unit st (was ST); every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | PW | 5 % / 50 % / 95 % | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | PWM AMOUNT | 0 % / 50 % / 100 % | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | TUNE | -12.00 st / +0.00 st / +12.00 st | Quick Track / automation readout had no unit | unit st (was ST); every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | PW | 5 % / 50 % / 95 % | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | PWM AMOUNT | 0 % / 50 % / 100 % | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | OSC A | 0 % / 50 % / 100 % | heard after 13.5 ms to 90 %; panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text; de-zipper 1.5 ms, heard in 3.0 ms (was 13.5) | pass, 3.0 ms |
+| MS26 | OSC B | 0 % / 50 % / 100 % | heard after 13.5 ms to 90 %; panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text; de-zipper 1.5 ms, heard in 3.0 ms (was 13.5) | pass, 3.0 ms |
+| MS26 | NOISE | 0 % / 50 % / 100 % | heard after 12.5 ms to 90 %; panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text; de-zipper 1.5 ms, heard in 3.5 ms (was 12.5) | pass, 3.5 ms |
+| MS26 | EXT IN | 0 % / 50 % / 100 % | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | CUTOFF | 50.0 Hz / 866 Hz / 15.00 kHz | heard after 17.0 ms to 90 %; Quick Track / automation readout had no unit | every readout uses the panel's text; de-zipper 1.5 ms, heard in 1.0 ms (was 17.0) | pass, 1.0 ms |
+| MS26 | RESONANCE | 0 % / 50 % / 100 % | heard after 13.5 ms to 90 %; panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text; de-zipper 1.5 ms, heard in 3.0 ms (was 13.5) | pass, 3.0 ms |
+| MS26 | CUTOFF | 50.0 Hz / 866 Hz / 15.00 kHz | heard after 14.0 ms to 90 %; Quick Track / automation readout had no unit | every readout uses the panel's text; de-zipper 1.5 ms, heard in 3.5 ms (was 14.0) | pass, 3.5 ms |
+| MS26 | RESONANCE | 0 % / 50 % / 100 % | heard after 12.5 ms to 90 %; panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text; de-zipper 1.5 ms, heard in 3.5 ms (was 12.5) | pass, 3.5 ms |
+| MS26 | KEY TRACK | 0 % / 50 % / 100 % | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | ENV AMT | 0 % / 50 % / 100 % | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text | pass, 0.0 ms; note: the envelope pushes the cutoff past the top of its range there, where it stops |
+| MS26 | MOD AMT | 0 % / 50 % / 100 % | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | DRIVE | 0 % / 50 % / 100 % | heard after 12.0 ms to 90 %; panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text; de-zipper 1.5 ms, heard in 0.5 ms (was 12.0) | pass, 0.5 ms |
+| MS26 | LFO RATE | 0.10 Hz / 1.41 Hz / 20.0 Hz  (in patch Pulse Weight) | read "0 Hz" at the bottom (0.10 Hz); Quick Track / automation readout had no unit | Hz with two decimals under 10 Hz; every readout uses the panel's text | pass, 0.0 ms; note: a rate whose cycle (6 s) is far longer than the 0.25 s test render; a rate whose cycle (9 s) is far longer than the 0.25 s test render |
+| MS26 | FADE | 0 ms / 1.25 s / 10.00 s  (in patch Pulse Weight) | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear; the readout stays 0 ms across it |
+| MS26 | GLIDE | 0 ms / 1.25 s / 10.00 s | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | DRONE | 0 % / 50 % / 100 % | heard after 14.0 ms to 90 %; panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text; de-zipper 1.5 ms, heard in 3.5 ms (was 14.0) | pass, 3.5 ms |
+| MS26 | ATTACK | 1 ms / 1.25 s / 10.00 s | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms; note: the readout stays 1 ms across it |
+| MS26 | DECAY | 1 ms / 1.25 s / 10.00 s  (in patch Copper Sub) | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear; the readout stays 1 ms across it |
+| MS26 | SUSTAIN | 0 % / 50 % / 100 %  (in DECAY 10 ms) | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text; de-zipper 1.5 ms (was 5 ms) | pass, 0.0 ms |
+| MS26 | SUS TIME | 50 ms / 3.79 s / HOLD | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear |
+| MS26 | RELEASE | 1 ms / 1.25 s / 10.00 s | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, settles with the sound; note: a time past what the 0.25 s test render can hear; the readout stays 1 ms across it |
+| MS26 | ATTACK | 1 ms / 1.25 s / 10.00 s  (in patch Copper Sub) | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear; the readout stays 1 ms across it |
+| MS26 | DECAY | 1 ms / 1.25 s / 10.00 s  (in patch Copper Sub) | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear; the readout stays 1 ms across it |
+| MS26 | SUSTAIN | 0 % / 50 % / 100 %  (in patch Copper Sub) | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text; de-zipper 1.5 ms (was 5 ms) | pass, 0.0 ms |
+| MS26 | SUS TIME | 50 ms / 3.79 s / HOLD  (in patch Random Stepper) | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear; the readout stays 50 ms across it |
+| MS26 | RELEASE | 1 ms / 1.25 s / 10.00 s  (in patch Copper Sub) | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear; the readout stays 1 ms across it |
+| MS26 | INPUT GAIN | ×0.0 / ×5.0 / ×10.0 | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | SENSITIVITY | 0 % / 50 % / 100 % | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | FOLLOW | 1 ms / 32 ms / 250 ms | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | RELEASE | 5 ms / 317 ms / 2.50 s | Quick Track / automation knob was linear in time (10 % of it = 1 s); Quick Track / automation readout had no unit | Quick Track knob follows the panel's curve; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | THRESHOLD | 0 % / 50 % / 100 % | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | ENV OUT | 0 % / 50 % / 100 % | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | PITCHENV | 0 % / 50 % / 100 % | panel read a 0–10 dial number (5.0) with no unit; Quick Track / automation readout had no unit | reads the share of its effect in %; every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | FOLLOWHIGHCUT | 200 Hz / 1.79 kHz / 16.00 kHz | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | A PITCH | -100 % / +0 % / +100 %  (in patch Valve Bass) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | B PITCH | -100 % / +0 % / +100 %  (in patch Deep Relay) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | PWM A | -100 % / +0 % / +100 %  (in patch Pulse Weight) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | PWM B | -100 % / +0 % / +100 %  (in patch Iron Floor) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | HP CUTOFF | -100 % / +0 % / +100 %  (in patch Iron Floor) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | LP CUTOFF | -100 % / +0 % / +100 %  (in patch Copper Sub) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | HP RES | -100 % / +0 % / +100 %  (in patch Tube Pressure) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms; note: in the patch it sits at the bottom |
+| MS26 | LP RES | -100 % / +0 % / +100 %  (in patch Brown Wire) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms; note: the cord pushes the resonance to its top there, where it stops |
+| MS26 | FILTER DRIVE | -100 % / +0 % / +100 %  (in patch Copper Sub) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms; note: in the patch it sits at the bottom |
+| MS26 | AMP | -100 % / +0 % / +100 %  (in patch Rubber Floor) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms; note: the cord pushes the amp to full there, where it stops |
+| MS26 | PAN | -100 % / +0 % / +100 %  (in patch Arc Pointer) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | ENV 1 TRIG | -100 % / +0 % / +100 % | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
+| MS26 | ENV 2 TRIG | -100 % / +0 % / +100 %  (in patch Mono Torch) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms; note: a negative depth never crosses the trigger level |
+
 ## Open questions
 
 - PULSE clap and cowbell SNAP add no click below about 40 %. Kept as it is so old songs sound the
@@ -1152,5 +1225,5 @@ measured with the switch or band that makes it act turned on.
 
 ## Not covered yet
 
-MS26, Red Clip, Console E, Quick Sampler, DANGER CHOP, the mixer and send knobs, the inspector and
-the sequencer lane knobs are the next part of this audit.
+Red Clip, Console E, Quick Sampler, DANGER CHOP, the mixer and send knobs, the inspector and the
+sequencer lane knobs are the next part of this audit.

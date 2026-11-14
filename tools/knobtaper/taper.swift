@@ -26,6 +26,10 @@ enum Taper {
         return (l, l)
     }()
     static let percents = Array(0...100)
+    /// The readout a knob shows: its spec's formatting, unless a family's face has its own text
+    /// (MS26's panel readouts, `MS26ValueText`), which its runner sets here.
+    nonisolated(unsafe) static var face: ((ParameterSpec, Double, Double?) -> String)? = nil
+    static func text(_ s: ParameterSpec, _ v: Double, context: Double?) -> String { face?(s, v, context) ?? s.formatted(v, context: context) }
 
     // MARK: READOUT
 
@@ -54,7 +58,7 @@ enum Taper {
     static let units = ["%", "dB", "Hz", "ms", "µs", " s", "st", "ct", "oct", ":1", "°", "×", "bit", "Q ", " m", "ips", "rpm", "Ω", "voice", "stage", "taps", "cents", "semitones", "BPM", " /s"]
     /// A readout that is a name rather than a quantity (a note value, a vowel, a pan position).
     static func isName(_ text: String) -> Bool {
-        text.range(of: #"^(FREE|OFF|AUTO|C|[LR] ?[0-9]+( %)?|1/[0-9]+[TD]?|[0-9]+ BARS?|1 BAR|[AEIOU](–[AEIOU] [0-9]+%)?)$"#, options: .regularExpression) != nil
+        text.range(of: #"^(FREE|OFF|AUTO|HOLD|C|[LR] ?[0-9]+( %)?|[0-9]+/[0-9]+[TD.]?|[0-9]+ BARS?|1 BAR|[AEIOU](–[AEIOU] [0-9]+%)?)$"#, options: .regularExpression) != nil
     }
 
     /// Problems with the readout over the whole travel.
@@ -65,7 +69,7 @@ enum Taper {
             let u = Double(p) / 100, v = s.denormalized(u)
             let back = s.normalized(v)
             if abs(back - u) > 1e-6 { out.append(String(format: "%d %% reads back as %.4f %%", p, back * 100)); break }
-            let text = s.formatted(v, context: context)
+            let text = Taper.text(s, v, context: context)
             if !units.contains(where: { text.contains($0) }) && !isName(text) { out.append("\(p) %: \"\(text)\" has no unit"); break }
             guard !isName(text), let n = number(text) else { continue }
             if let l = last, n != l {
@@ -317,7 +321,7 @@ enum KnobClass {
             let parts = problem[r].split(separator: "→").compactMap { Int($0) }
             if parts.count == 2 { from = parts[0]; to = parts[1] }
         } else if !problem.hasPrefix("1 %") { return nil }
-        let a = s.formatted(s.denormalized(Double(from) / 100), context: context), b = s.formatted(s.denormalized(Double(to) / 100), context: context)
+        let a = Taper.text(s, s.denormalized(Double(from) / 100), context: context), b = Taper.text(s, s.denormalized(Double(to) / 100), context: context)
         if a == b { return "stepped: the readout stays \(a) across it" }
         if a.hasSuffix("Hz"), let hz = Taper.number(b), hz > 0, 1 / hz > 2 * renderSeconds { return "a rate whose cycle (\(String(format: "%.0f", 1 / hz)) s) is far longer than the \(String(format: "%.2f", renderSeconds)) s test render" }
         if setsATime(s), let x = Taper.number(b), (b.hasSuffix(" ms") || b.hasSuffix("µs")), x <= 12 { return "an envelope segment of 12 ms or less (\(a) … \(b)): shorter than a cycle of most notes" }
@@ -377,6 +381,12 @@ enum KnobClass {
         "vector.fEnv": "the envelope pushes the cutoff past the top of its range there, where it stops",
         "spectra.fEnv": "the envelope pushes the cutoff past the top of its range there, where it stops",
         "vault.fEnv": "the envelope pushes the cutoff past the top of its range there, where it stops",
+        "ms26.52": "the envelope pushes the cutoff past the top of its range there, where it stops",
+        "ms26.85": "the cord pushes the resonance to its top there, where it stops",
+        "ms26.87": "the cord pushes the amp to full there, where it stops",
+        "ms26.84": "a negative depth pulls the high-pass resonance below zero, where it stops: in the patch it sits at the bottom",
+        "ms26.86": "a negative depth pulls the filter drive below zero, where it stops: in the patch it sits at the bottom",
+        "ms26.90": "ENV 2 TRIG fires on a rising cord: a negative depth never crosses the trigger level",
         "spectra.morph": "MORPH ENV adds to MORPH: near the top the sum passes B, where it stops",
         "spectra.perfX": "PERFORM X adds −50 … +50 % to MORPH (30 %): its bottom pushes the morph past A, where it stops",
         "spectra.perfY": "PERFORM Y moves the cutoff ±2 octaves: at the top it opens past what the notes have there",

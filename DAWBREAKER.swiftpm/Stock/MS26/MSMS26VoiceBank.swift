@@ -502,6 +502,12 @@ final class MS26VoiceBank {
         }
     }
 
+    /// Every voice's smoothed controls jump to their targets (any thread that owns the bank; no
+    /// allocation). tools/knobtaper uses it as the instant reference a turned knob is timed against.
+    func skipGlide() {
+        for i in 0..<Self.poolSize { pool[i].snapSmoothing() }
+    }
+
     /// Keeps the silent mono voice up to date, so its next note starts with the latest knobs.
     func prepareIdle(parameters: [Float]?, routing: PanelRouting?, flags: PanelRoutingFlags, espNeeded: Bool) {
         prepare(mono, parameters: parameters, routing: routing, flags: flags, espNeeded: espNeeded)

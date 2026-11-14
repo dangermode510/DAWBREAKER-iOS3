@@ -20,10 +20,13 @@ struct ParameterID: Hashable, Codable, RawRepresentable, ExpressibleByStringLite
 
 /// How a control's travel maps to the value. Linear covers most things; `.decibels` is still
 /// linear in dB (the value *is* dB) and only changes the readout; `.logarithmic` is for
-/// frequencies, where the middle of the knob should sit at the geometric middle of the range.
+/// frequencies, where the middle of the knob should sit at the geometric middle of the range;
+/// `.cubic` is for times that start near zero (an MS26 envelope: value = min + travel³ × span),
+/// so the short times get most of the knob.
 enum ParameterTaper: String, Codable {
     case linear
     case logarithmic
+    case cubic
 }
 
 enum ParameterUnit: String, Codable {
@@ -120,6 +123,8 @@ struct ParameterSpec: Hashable {
         case .logarithmic:
             let lo = max(minimum, 1e-6), hi = max(maximum, lo * 1.000001)
             return log(max(v, lo) / lo) / log(hi / lo)
+        case .cubic:
+            return cbrt((v - minimum) / (maximum - minimum))
         }
     }
 
@@ -131,6 +136,8 @@ struct ParameterSpec: Hashable {
         case .logarithmic:
             let lo = max(minimum, 1e-6), hi = max(maximum, lo * 1.000001)
             return clamped(lo * pow(hi / lo, u))
+        case .cubic:
+            return clamped(minimum + u * u * u * (maximum - minimum))
         }
     }
 

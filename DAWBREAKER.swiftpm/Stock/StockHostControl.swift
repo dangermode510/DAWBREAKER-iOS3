@@ -23,6 +23,13 @@ protocol StockHostControl: AnyObject {
     func hostSpec(_ id: ParameterID) -> ParameterSpec?
     @MainActor func hostValue(_ id: ParameterID) -> Double?
     @MainActor func hostSet(_ id: ParameterID, _ value: Double)
+    /// The face's own readout for a value, when the spec's standard formatting can't say it
+    /// (MS26's panel texts); nil uses `ParameterSpec.formatted`.
+    func hostText(_ id: ParameterID, _ value: Double) -> String?
+}
+
+extension StockHostControl {
+    func hostText(_ id: ParameterID, _ value: Double) -> String? { nil }
 }
 
 /// Passes on a touched control only when one (or a linked pair) moved in a run-loop turn, so a
@@ -100,6 +107,10 @@ extension MS26Instance: StockHostControl {
     }
 
     var hostSpecs: [ParameterSpec] { MS26Stock.specs }
+    func hostText(_ id: ParameterID, _ value: Double) -> String? {
+        guard let i = MS26Stock.index(of: id), let k = MS26Stock.spec(i) else { return nil }
+        return MS26Stock.text(k, Float(value), lfoSynced: engine.parameterValueForHost(MS26ParamID.lfoSync.rawValue) > 0.5)
+    }
     func hostSpec(_ id: ParameterID) -> ParameterSpec? { MS26Stock.index(of: id).flatMap { MS26Stock.spec($0).map(MS26Stock.parameterSpec) } }
 
     @MainActor func hostValue(_ id: ParameterID) -> Double? {

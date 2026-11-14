@@ -502,7 +502,7 @@ enum MS26SelfTest {
             expect(glideKnob.actual(0) == 0 && abs(glideKnob.actual(1) - 10) < 1e-4
                    && droneKnob.actual(0) == 0 && droneKnob.actual(1) == 1,
                    "GLIDE doesn't run from 0 to 10 s, or DRONE from 0 to 10")
-            expect(MS26ValueText.text(for: glideKnob, value: 0.05) == "50 ms" && MS26ValueText.text(for: droneKnob, value: 1) == "10.0",
+            expect(MS26ValueText.text(for: glideKnob, value: 0.05) == "50 ms" && MS26ValueText.text(for: droneKnob, value: 1) == "100 %",
                    "the GLIDE or DRONE readout doesn't match its scale")
         }
         let glideIndex = MS26ParamID.portamento.rawValue, droneIndex = MS26ParamID.initialGain.rawValue
