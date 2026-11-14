@@ -144,7 +144,7 @@ private struct AltStrip: View, Equatable {
             namePlate
             // The clip preview (tap: open it in its editor), as on the Classic strip.
             if state.hasClipTile {
-                ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip).frame(height: 34)
+                ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip, armedAudio: state.armed && state.kind == .audio).frame(height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             // The plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift),

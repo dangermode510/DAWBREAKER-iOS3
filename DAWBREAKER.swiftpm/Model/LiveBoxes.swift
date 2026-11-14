@@ -234,3 +234,47 @@ final class LoopDragBox: ObservableObject {
     /// The punch band as drawn: under the finger while dragged, else the project's.
     func shownPunch(_ t: TransportState) -> Span { punchShown ?? Span(start: t.punchInBeats, end: t.punchOutBeats) }
 }
+
+/// The take being recorded, drawn while it comes in (Model/LiveTake.swift). Only the growing
+/// clip in the Tracks area, the armed audio tracks' mixer clip tiles and the piano roll's held
+/// notes watch it; it publishes only while a take runs and only when something new came in
+/// (at most 30 times a second, from the record loop, never from the audio thread).
+final class LiveTakeBox: ObservableObject {
+    /// Audio: the take's peaks, and the tracks it records onto.
+    let wave = LiveTakeWave()
+    private(set) var audioTracks: Set<UUID> = []
+    /// MIDI: the track recording, where its clip starts, the keys held down.
+    private(set) var midiTrack: UUID? = nil
+    private(set) var midiStart: Double = 0
+    private(set) var held: [LiveHeldNote] = []
+    private var shownFrames = -1
+    private var shownTake = -1
+
+    /// An audio take began (its files are open).
+    func beginAudio(startFrame: Int64, sampleRate: Double, tracks: Set<UUID>) {
+        wave.begin(startFrame: startFrame, sampleRate: sampleRate)
+        audioTracks = tracks
+    }
+
+    /// The audio take ended (its clip is in the song).
+    func endAudio() {
+        guard wave.active else { return }
+        wave.end()
+        audioTracks = []
+        objectWillChange.send()
+    }
+
+    /// The MIDI take now: the track (nil = none), its clip's start and the keys held.
+    func setMIDI(track: UUID?, start: Double, held: [LiveHeldNote]) {
+        guard track != midiTrack || start != midiStart || held != self.held else { return }
+        midiTrack = track; midiStart = start; self.held = held
+        objectWillChange.send()
+    }
+
+    /// Record loop tick: redraw if more audio came in or a new take began.
+    func tick() {
+        guard wave.active, wave.frames != shownFrames || wave.take != shownTake else { return }
+        shownFrames = wave.frames; shownTake = wave.take
+        objectWillChange.send()
+    }
+}

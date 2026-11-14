@@ -145,7 +145,7 @@ struct ConsoleStripView: View, Equatable {
         } else if state.isBus {
             plate("AUX → \(state.returnPlugin ?? "EMPTY")", "SEND \((state.busIndex ?? 0) + 1)")
         } else {
-            ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip).frame(height: 34)
+            ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip, armedAudio: state.armed && state.kind == .audio).frame(height: 34)
         }
     }
 

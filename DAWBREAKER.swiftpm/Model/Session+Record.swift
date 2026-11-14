@@ -141,6 +141,7 @@ extension Session {
         recordTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
             self?.drainRecording()
             self?.drainAudioRecording()
+            self?.refreshLiveTake()
         }
     }
 
@@ -151,6 +152,18 @@ extension Session {
         finishAudioTake()
         recordTimer?.invalidate(); recordTimer = nil
         engine.setRecording(false)
+        refreshLiveTake()
+    }
+
+    /// Record loop tick: what the growing clip draws (Model/LiveTake.swift). MIDI: the track the
+    /// take records onto, its first bar and the keys held down; audio: redraw if more came in.
+    func refreshLiveTake() {
+        let tr = project.transport
+        let midiTrack = takeInProgress && recordArmed ? selectedChannelID.flatMap { id in project.track(id)?.kind == .midi ? id : nil } : nil
+        let start = midiTrack == nil ? 0 : LiveMidiTake.bandStart(punch: tr.punchEnabled, punchIn: tr.punchInBeats, cycling: tr.loopEnabled,
+                                                                  cycleStart: tr.loopStartBeats, takeStart: takeStartBeat, beatsPerBar: beatsPerBar)
+        liveTake.setMIDI(track: midiTrack, start: start, held: midiTrack == nil ? [] : LiveMidiTake.held(openRecordNotes))
+        liveTake.tick()
     }
 
     /// Record button / R key. Starts a take on the selected track: from the start of the cycle
@@ -237,6 +250,7 @@ extension Session {
         drainRecording()
         closeOpenRecordNotes(atBeat: nil)
         recordArmed = false
+        refreshLiveTake()
         engine.setRecording(false)
         // The audio take closes on the record loop's next tick (it sees recording stop).
         drainAudioRecording()
@@ -255,7 +269,7 @@ extension Session {
         if let w = audioTake, w.pass != t.recordPass {
             let due = PunchPasses.framesToDrain(writerPass: w.pass, publishedPass: t.recordPass, passStartTotal: t.recordPassStartTotal,
                                                 pushedTotal: t.recordPushedTotal, drained: ring.drainedTotal).frames
-            ring.drain(chunk: 8192, limit: due) { l, r, n in w.append(l, r, count: n) }
+            ring.drain(chunk: 8192, limit: due) { l, r, n in w.append(l, r, count: n); liveTake.wave.append(l, r, count: n) }
             finishAudioTake()
         }
         if t.recordingAudio && audioTake == nil {
@@ -271,6 +285,11 @@ extension Session {
                                        bitDepth: depth.rawValue, isFloat: depth.isFloat)
             }
             audioTake?.pass = t.recordPass
+            // The clip grows on the armed tracks from here, drawn as the take comes in.
+            if let take = audioTake {
+                liveTake.beginAudio(startFrame: take.any.startFrame, sampleRate: take.any.sampleRate,
+                                    tracks: Set(project.tracks.filter { $0.kind == .audio && $0.recordArmed }.map(\.id)))
+            }
             // Anything older than this pass (a pass already closed) is not part of the new take.
             ring.discard(upTo: t.recordPassStartTotal)
         }
@@ -279,7 +298,7 @@ extension Session {
             // belong to the next pass.
             let due = PunchPasses.framesToDrain(writerPass: w.pass, publishedPass: t.recordPass, passStartTotal: t.recordPassStartTotal,
                                                 pushedTotal: t.recordPushedTotal, drained: ring.drainedTotal).frames
-            ring.drain(chunk: 8192, limit: due) { l, r, n in w.append(l, r, count: n) }
+            ring.drain(chunk: 8192, limit: due) { l, r, n in w.append(l, r, count: n); liveTake.wave.append(l, r, count: n) }
             if !t.recordingAudio { finishAudioTake() }
         }
     }
@@ -288,6 +307,8 @@ extension Session {
         guard let take = audioTake else { return }
         audioTake = nil
         take.finish()
+        // The finished clip takes the growing one's place (the edit below draws it).
+        defer { liveTake.endAudio() }
         let w = take.any
         guard w.framesWritten > Int64(w.sampleRate * 0.05) else {
             for f in take.files.values { try? FileManager.default.removeItem(at: f.url) }

@@ -165,6 +165,9 @@ final class Session: ObservableObject {
     let playheadScrub = PlayheadScrub()
     /// The cycle / punch locators while a ruler drag runs (Model/LiveBoxes.swift).
     let loopDrag = LoopDragBox()
+    /// The take being recorded, drawn while it comes in (Model/LiveTake.swift). Only the growing
+    /// clip, the armed tracks' mixer clip tiles and the piano roll's held notes watch it.
+    let liveTake = LiveTakeBox()
     /// Follow Playhead (Catch): while playing, the Tracks area / piano roll page along
     /// so the playhead stays in view. Scrolling by hand while playing only pauses it: the view
     /// catches the playhead again a moment after the fingers stop (`FollowPause`), so the

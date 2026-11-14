@@ -359,6 +359,12 @@ struct NoteGrid: View {
                 if case .active(let p) = phase, tool == .pointer || tool == .pencil { ToolCursor.setResizePointer(trimGrab(at: p) != nil) }
                 else { ToolCursor.setResizePointer(false) }
             }
+            // Keys held down while a take records on this track: notes growing with the playhead
+            // until each key comes up and is written in (UI/LiveTakeViews.swift).
+            if session.takeInProgress {
+                LiveRollNotes(trackID: track.id, scrollBeats: scrollBeats, scrollRows: scrollRows, ppb: ppb, rowH: rowH, rulerHeight: rulerHeight)
+                    .frame(width: size.width, height: size.height)
+            }
             // Chord Assist: the Next Chord sparkle / bubble (Editors/ChordAssistBubble.swift).
             ChordAssistLayer(live: session.chordAssist, trackID: track.id, region: region, key: session.project.key,
                              selectedIDs: session.selectedNoteIDs, sequencerLane: session.project.isSequencerRow(track.id),

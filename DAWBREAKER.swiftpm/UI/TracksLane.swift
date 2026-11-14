@@ -140,6 +140,13 @@ struct TrackLaneView: View {
                     // Track On/Off (Model/TrackPower.swift): a switched-off track's regions show dimmed.
                     .opacity(regionDim)
             }
+            // A take recording onto this track: its clip grows here as it comes in, audio with its
+            // waveform, MIDI with the keys held down (UI/LiveTakeViews.swift). Armed audio lanes
+            // watch it until the take's clip is written (a tick after Stop).
+            if track.kind == .audio ? track.recordArmed : (session.takeInProgress && track.id == session.selectedChannelID) {
+                LiveTakeLane(track: track, startBeat: startBeat, pointsPerBeat: pointsPerBeat, width: width)
+                    .allowsHitTesting(false)
+            }
             marqueeOverlay
             if let stroke = paintStroke {
                 ForEach(stroke.starts, id: \.self) { s in

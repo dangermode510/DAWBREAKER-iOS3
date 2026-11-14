@@ -278,6 +278,8 @@ struct ClipTile: View {
     let kind: TrackKind
     let color: TrackColor
     let clip: MixerClipPreview?
+    /// An armed audio track: while a take records, the tile shows it coming in (UI/LiveTakeViews.swift).
+    var armedAudio = false
     @SessionRef private var session: Session
 
     var body: some View {
@@ -311,6 +313,7 @@ struct ClipTile: View {
                 } else {
                     Text("NO CLIP").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                 }
+                if armedAudio && state == .idle { LiveTakeTile(trackID: trackID, tint: color.color) }
             }
         }
         .buttonStyle(.plain)

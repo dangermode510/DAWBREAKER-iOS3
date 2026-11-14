@@ -319,7 +319,15 @@ struct RegionView: View {
                     RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: tint.lighter(0.45),
                                        markers: session.sliceMarkerBeats(for: region), fullWidth: w, from: s.from)
                 } else if region.kind == .midi {
-                    MiniNotesView(region: region, beatsPerBar: session.beatsPerBar, color: tint.lighter(0.55), fullWidth: w, from: s.from)
+                    if session.takeInProgress, region.id == session.recordRegionID {
+                        // Being recorded into: drawn on the rows that include the keys held now.
+                        Watching(session.liveTake) {
+                            MiniNotesView(region: region, beatsPerBar: session.beatsPerBar, color: tint.lighter(0.55), fullWidth: w, from: s.from,
+                                          heldPitches: session.liveTake.midiTrack == track.id ? session.liveTake.held.map(\.pitch) : [])
+                        }
+                    } else {
+                        MiniNotesView(region: region, beatsPerBar: session.beatsPerBar, color: tint.lighter(0.55), fullWidth: w, from: s.from)
+                    }
                 }
             }
             .frame(width: s.to - s.from, height: height)
@@ -633,6 +641,9 @@ struct MiniNotesView: View {
     /// clip on screen is drawn (RegionView.slice). nil: this view is the whole clip.
     var fullWidth: CGFloat? = nil
     var from: CGFloat = 0
+    /// The clip a take is recording into: the keys still held count for its rows, so its notes
+    /// and the held ones (UI/LiveTakeViews.swift) sit on the same rows.
+    var heldPitches: [Int] = []
 
     var body: some View {
         Canvas { context, size in
@@ -640,9 +651,8 @@ struct MiniNotesView: View {
             let notes = region.playbackNotes
             guard !notes.isEmpty, size.width > 0 else { return }
             let full = fullWidth ?? size.width
-            var lowest = Int.max, highest = Int.min
-            for n in notes { lowest = min(lowest, n.pitch); highest = max(highest, n.pitch) }
-            let lo = lowest, hi = max(highest + 1, lo + 12)
+            guard let range = LiveMidiTake.pitchRange(notes.map(\.pitch) + heldPitches) else { return }
+            let lo = range.lo, hi = range.hi
             let rowH = (size.height - 14) / CGFloat(hi - lo)
             let ppb = full / CGFloat(max(region.lengthBeats, 0.001))
             let period = region.looped ? max(region.loopLengthBeats > 0 ? region.loopLengthBeats : region.lengthBeats, Region.minimumLengthBeats) : .infinity
