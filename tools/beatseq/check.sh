@@ -62,5 +62,15 @@ awk '/func deleteInTracksArea/,/^    }$/' "$app/Model/Session+Notes.swift" | awk
 awk '/func deleteSelectedTracks/,/^    }$/' "$app/Model/Session+Notes.swift" | grep -q 'if sequencerSparedByDelete != nil' ||
   { echo "FAIL R SEQ DELETE: the mixer's Delete must spare a sequencer in hand"; exit 1; }
 echo "Delete spares a step sequencer in hand"
+# R SEQ NAMES: every lane's full name shows in its own bar across the lane, above the keys; the
+# pad's plate (ROLL, VOL / PAN, lamp) never carries the name, so knobs can't cut it short.
+view="$app/Editors/BeatSequencerView.swift"
+grep -q 'nameBar(row, selected: selected, color: color)' "$view" ||
+  { echo "FAIL R SEQ NAMES: each lane must show its name bar above its keys"; exit 1; }
+grep -q 'static let laneHeight: CGFloat = nameBarHeight + laneRowHeight' "$view" ||
+  { echo "FAIL R SEQ NAMES: one lane height for every lane (name bar + row)"; exit 1; }
+awk '/private func laneHeader/,/^    }$/' "$view" | grep -q 'Text(row.name)' &&
+  { echo "FAIL R SEQ NAMES: the lane pad must not carry the name (it is cut short there)"; exit 1; }
+echo "lane names: full, in a bar across each lane"
 "$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Tests/BeatGridSelfTest.swift" "$work/main.swift" -o "$work/seq"
 "$work/seq"

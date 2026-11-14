@@ -14,6 +14,8 @@ case:Logic
 case:LOGIC
 logic ?pro
 logicpro
+drum machine designer
+sample alchemy
 fl ?studio
 image-line
 fruity

@@ -16,7 +16,7 @@ import Foundation
 //                               sound on a Quick Sampler track that is not a sequencer lane: its
 //                               sample swapped, clips and settings kept), Cancel. Nothing happens
 //                               until one is picked. A sound never replaces any other instrument.
-//   Lane header   ← one sound   a sequencer lane's header (like a Drum Machine Designer pad): the
+//   Lane header   ← one sound   a sequencer lane's header (a drum-machine pad): the
 //                               lane plays the sound at once, its pattern kept (no menu).
 //   Track headers ← instrument  on a MIDI track (not a sequencer lane): replaces its instrument,
 //                               Quick Sampler or AUv3 or stock, keeping its clips. Elsewhere (an

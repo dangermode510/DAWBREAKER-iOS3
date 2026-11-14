@@ -233,7 +233,7 @@ struct BeatCell: Equatable {
     var start = 0.0
 }
 
-/// The window's view of the steps, like Drum Machine Designer's: it shows 2 bars (32 steps) and,
+/// The window's view of the steps: it shows 2 bars (32 steps) and,
 /// once the window is stretched wide enough for 64 keys of `fourBarKeyWidth`, all 4 bars. The keys
 /// stretch to fill the width shown. While 2 bars show, two fingers (or a trackpad / mouse scroll)
 /// move to bars 3–4.

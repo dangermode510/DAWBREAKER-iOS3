@@ -9,7 +9,7 @@ import SwiftUI
 // title bar to move it; drag its left, right or bottom edge, or the grip in its lower-right corner,
 // to resize it. It stays inside the workspace and never gets smaller than `minimumSize`.
 //
-//   resizing   like Drum Machine Designer: it opens 2 bars wide (32 steps, `twoBarWidth`) every
+//   resizing   like a drum-machine pad window: it opens 2 bars wide (32 steps, `twoBarWidth`) every
 //              time. Stretch it and the 2 bars' keys grow; stretch it past `fourBarWidth` and it
 //              shows all 4 bars (64 steps), the keys filling the width. Never narrower than 2 bars
 //              at the smallest key (`minimumSize`). While 2 bars show, two fingers sideways (or a

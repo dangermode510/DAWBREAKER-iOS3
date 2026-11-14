@@ -145,7 +145,7 @@ enum BeatGridSelfTest {
         check(BeatGrid.patternRegion(in: [oldRegion], at: 8)?.id == oldRegion.id && BeatGrid.patternRegion(in: [oldRegion], at: 30) == nil,
               "R SEQ GRID: an old lane's steps are read from its region at the old pattern start")
 
-        // The window's view, like Drum Machine Designer: 2 bars to start, 4 bars once stretched,
+        // The window's view: 2 bars to start, 4 bars once stretched,
         // the keys filling the width; while 2 bars show, two fingers move to bars 3–4.
         let two = BeatViewport(available: BeatViewport.twoBarOpening, scroll: 0)
         check(two.visibleSteps == 0..<32 && two.barsShown == 2 && two.keyWidth == BeatViewport.openKeyWidth,

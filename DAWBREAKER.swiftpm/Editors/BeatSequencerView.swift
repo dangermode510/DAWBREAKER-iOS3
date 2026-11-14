@@ -2,7 +2,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - The Step Sequencer grid (rebuilt 2026-11-09, Drum Machine Designer look 2026-11-10)
+// MARK: - The Step Sequencer grid (rebuilt 2026-11-09, drum-machine pad look 2026-11-10)
 //
 // Lives in its pop-up window (UI/BeatSequencerWindow.swift). Every lane is a Quick Sampler track
 // whose steps are notes kept in the lane (Model/BeatGrid.swift); MIDI clips are made only by
@@ -134,7 +134,10 @@ struct BeatSequencerView: View {
 
     static let headerWidth: CGFloat = 236
     static let sideWidth: CGFloat = 44
-    static let laneHeight: CGFloat = 64
+    /// Every lane is the same height: its name bar plus its row of pad, keys and side keys.
+    static let nameBarHeight: CGFloat = 20
+    static let laneRowHeight: CGFloat = 64
+    static let laneHeight: CGFloat = nameBarHeight + laneRowHeight
     static let rulerHeight: CGFloat = 30
     static let velocityHeight: CGFloat = 92
 
@@ -473,20 +476,26 @@ struct BeatSequencerView: View {
         let selected = session.selectedChannelID == row.id
         let targeted = dropLane == row.id
         let color = row.color.color
-        return HStack(spacing: 0) {
-            laneHeader(row, selected: selected, color: color)
-                .frame(width: Self.headerWidth, height: Self.laneHeight)
-            laneKeys(row, steps: steps, settings: s, available: available, color: color, paint: paint)
-                .frame(width: available, height: Self.laneHeight - 6)
-                .neuInset(paint.well, corner: 8, depth: 2)
-                .clipped()
-                .frame(height: Self.laneHeight)
-                .accessibilityElement()
-                .accessibilityLabel("\(row.name) steps")
-                .accessibilityValue(steps.prefix(s.steps).enumerated().filter { $0.element.on }.map { "\($0.offset + 1)" }.joined(separator: ", "))
-            laneSide(row)
-                .frame(width: Self.sideWidth, height: Self.laneHeight)
-            Spacer(minLength: 0)
+        return VStack(spacing: 0) {
+            nameBar(row, selected: selected, color: color)
+                .frame(width: Self.headerWidth + available + Self.sideWidth, height: Self.nameBarHeight)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                laneHeader(row, selected: selected, color: color)
+                    .frame(width: Self.headerWidth, height: Self.laneRowHeight)
+                laneKeys(row, steps: steps, settings: s, available: available, color: color, paint: paint)
+                    .frame(width: available, height: Self.laneRowHeight - 6)
+                    .neuInset(paint.well, corner: 8, depth: 2)
+                    .clipped()
+                    .frame(height: Self.laneRowHeight)
+                    .accessibilityElement()
+                    .accessibilityLabel("\(row.name) steps")
+                    .accessibilityValue(steps.prefix(s.steps).enumerated().filter { $0.element.on }.map { "\($0.offset + 1)" }.joined(separator: ", "))
+                laneSide(row)
+                    .frame(width: Self.sideWidth, height: Self.laneRowHeight)
+                Spacer(minLength: 0)
+            }
+            .frame(height: Self.laneRowHeight)
         }
         .frame(height: Self.laneHeight)
         .background(targeted ? color.opacity(0.25) : Color.clear)
@@ -509,7 +518,7 @@ struct BeatSequencerView: View {
     private func laneKeys(_ row: Track, steps: [BeatStep], settings s: BeatSequencer, available: CGFloat,
                           color: Color, paint: BeatPaint) -> some View {
         BeatScrolled(scroll: scroll, available: available) { view in
-            BeatLaneKeys(steps: steps, view: view, patternSteps: s.steps, height: Self.laneHeight, color: color, paint: paint, fingers: scroll,
+            BeatLaneKeys(steps: steps, view: view, patternSteps: s.steps, height: Self.laneRowHeight, color: color, paint: paint, fingers: scroll,
                          onPaint: { idx, on in
                              session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: idx, on: on, velocity: session.noteVelocity, live: true)
                          },
@@ -520,23 +529,49 @@ struct BeatSequencerView: View {
         }
     }
 
-    /// The lane's pad (Drum Machine Designer style: its colour, name and sound; tap to pick and
-    /// hear it), ROLL, VOL / PAN and the lamp, on one raised plate.
+    /// A tap on a lane's name bar or pad: pick the lane and hear its sound.
+    private func pickAndHear(_ row: Track) {
+        session.select(row.id)
+        session.auditionSequencerRow(row.id)
+    }
+
+    /// The lane's name bar, across the whole lane above its keys: its colour, its FULL name and
+    /// its sound, never cut short by the pad's knobs. Tap it to pick the lane and hear it (as the pad).
+    private func nameBar(_ row: Track, selected: Bool, color: Color) -> some View {
+        Button { pickAndHear(row) } label: {
+            HStack(spacing: 7) {
+                Capsule().fill(color).frame(width: 4, height: 12)
+                Text(row.name).font(.system(size: 12, weight: .bold)).foregroundStyle(selected ? color : palette.textPrimary)
+                    .lineLimit(1).layoutPriority(1)
+                Text(row.seqLane?.sound ?? "TAP TO HEAR").font(.system(size: 9, weight: .medium)).foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(
+                NeuSurface(style: selected ? .inset : .raised, fill: palette.control, corner: 6, depth: 1)
+                    .padding(.top, 3).padding(.horizontal, 6)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(row.name), \(row.seqLane?.sound ?? "no sound"), select and hear")
+    }
+
+    /// The lane's pad (a drum-machine pad in its colour; tap to pick and hear it), ROLL,
+    /// VOL / PAN and the lamp, on one raised plate. The name lives in the bar above (nameBar).
     private func laneHeader(_ row: Track, selected: Bool, color: Color) -> some View {
         HStack(spacing: 6) {
-            Button {
-                session.select(row.id)
-                session.auditionSequencerRow(row.id)
-            } label: {
-                HStack(spacing: 7) {
-                    Capsule().fill(color).frame(width: 5, height: 36)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.name).font(.system(size: 13, weight: .bold)).foregroundStyle(selected ? color : palette.textPrimary).lineLimit(1)
-                        Text(row.seqLane?.sound ?? "TAP TO HEAR").font(.system(size: 8, weight: .medium)).foregroundStyle(palette.textSecondary).lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+            Button { pickAndHear(row) } label: {
+                Image(systemName: "speaker.wave.2.fill").font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(selected ? palette.textPrimary : color)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(
+                        NeuSurface(style: selected ? .lit : .raised, fill: selected ? color.opacity(0.55) : palette.control, corner: 7, depth: 1.5)
+                            .padding(.vertical, 10)
+                    )
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(row.name), select and hear")
