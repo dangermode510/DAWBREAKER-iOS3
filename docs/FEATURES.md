@@ -121,12 +121,13 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Lighting a step while playing never sounds twice. TestFlight, a6c1606
 - Drop Library sounds or files on a sound name; right-click, Import from Files. TestFlight, 368cd22
 - Sequencer stacks: drop sounds on the Tracks area for one track per sound; headers ask Create new track with. TestFlight, 033a7f8, 3f8f7fe
-- Steps and piano roll clips kept apart: ROLL makes a clip and turns the lane off, UPDATE or NEW when the lane comes back on, steps land on C3. TestFlight, 000b98b
+- Steps and piano roll clips kept apart: ROLL makes a clip and turns the lane off (since 42b44ba it gives the track to the arrangement and keeps the lamp lit), UPDATE or NEW when the lane comes back on, steps land on C3. TestFlight, 000b98b
 - PIANO ROLL clips never land on top of a lane's clips (no double hits). TestFlight, 6f81c15
 - Scrolling the Step Sequencer redraws only the keys, ruler and velocity bars; Step Sequencer Scroll row in Smoothness, R SEQ STALL. Next build, 6af641c
 - Always-visible scroll bar on the Step Sequencer toolbar: two fingers, trackpad or the bar scroll it sideways; only the bar redraws. Next build, a6a7b7f
 - Each Step Sequencer lane has a slim name bar across its full width above its steps, so the whole track name and its sound always show; tap it to pick and hear the lane. Next build, 4586bb1
 - Lanes that are on play with the window open, hidden or closed; each lane's clip lands at the cycle's first bar on its own track. Next build, d3b6f2e
+- Pattern Mode and Song Mode (PAT / SONG key, Shift-P): Pattern plays only the sequencers; in Song each lane's track plays its clips or its steps, never both; a bypassed lane's grey lamp plays its pattern over the arrangement until Back to Arrangement (Shift-B); clips stay independent copies; click-free switching. Next build, 42b44ba
 - Kits sorted into Vintage, Modern and Texture; Drum Machine Era kits Vintage only. TestFlight, cb2f7f6, e2b4c12
 - 466 kits, 2,063 patterns and 1,277 one-shots (Library › Sounds), kept when the built-in drum instrument was removed. Next build, e1b1ea1
 - 28 one-shot kits (14 styles, A and B) bundled in the app. TestFlight, b8aed88
