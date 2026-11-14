@@ -1,0 +1,134 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Self-test: trimming a clip's edges (Region.trimmingStart / trimmingEnd), R CLIP TRIM
+//
+// A trim moves only the grabbed edge: the other edge stays, the clip never slides, and every
+// note plays on the same song beat as before, including when the start is pulled earlier than
+// the clip's first content (the notes used to ride along with the edge). Live drags apply the
+// trim step by step, so a drag out and back must land where it started. Pure enough to run on
+// Linux: tools/cliptrim/check.sh.
+
+enum ClipTrimSelfTest {
+    static func run(_ check: (Bool, String) -> Void) {
+        edges(check)
+        notesStay(check)
+        liveDrag(check)
+        looped(check)
+        audio(check)
+        grabZone(check)
+    }
+
+    private static func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+
+    /// A 2-bar MIDI clip at bar 2 (beat 4) with notes on song beats 4, 6 and 9.
+    private static func clip() -> Region {
+        var r = Region(kind: .midi, name: "SNARE", startBeats: 4, lengthBeats: 8)
+        r.notes = [MidiNote(pitch: 38, startBeats: 0, lengthBeats: 0.5),
+                   MidiNote(pitch: 38, startBeats: 2, lengthBeats: 0.5),
+                   MidiNote(pitch: 38, startBeats: 5, lengthBeats: 0.5)]
+        r.controls = [MidiControl(beat: 1, controller: 64, value: 127)]
+        r.midiTakes = [MidiRegionTake(name: "Take 1", notes: r.notes, controls: r.controls)]
+        return r
+    }
+
+    private static func songBeats(_ r: Region) -> [Double] { r.playedNotes().map(\.startBeats).sorted() }
+
+    private static func edges(_ check: (Bool, String) -> Void) {
+        let o = clip()
+        let a = o.trimmingStart(to: 6)
+        check(near(a.startBeats, 6) && near(a.endBeats, 12) && near(a.offsetBeats, 2),
+              "R CLIP TRIM: dragging the start later must move only the start (got \(a.startBeats)…\(a.endBeats))")
+        let b = o.trimmingStart(to: 1)
+        check(near(b.startBeats, 1) && near(b.endBeats, 12),
+              "R CLIP TRIM: dragging the start earlier must keep the end where it was (got \(b.startBeats)…\(b.endBeats))")
+        let c = o.trimmingEnd(to: 7)
+        check(near(c.startBeats, 4) && near(c.endBeats, 7) && c.notes == o.notes && near(c.offsetBeats, 0),
+              "R CLIP TRIM: dragging the end must move only the end (got \(c.startBeats)…\(c.endBeats))")
+        let d = o.trimmingEnd(to: 20)
+        check(near(d.startBeats, 4) && near(d.endBeats, 20),
+              "R CLIP TRIM: dragging the end later must lengthen the clip, start unchanged")
+        let e = o.trimmingStart(to: -3)
+        check(near(e.startBeats, 0) && near(e.endBeats, 12),
+              "R CLIP TRIM: the start never goes before bar 1")
+        let f = o.trimmingStart(to: 30)
+        check(near(f.endBeats, 12) && near(f.lengthBeats, Region.minimumLengthBeats),
+              "R CLIP TRIM: the start never passes the end")
+        let g = o.trimmingEnd(to: 2)
+        check(near(g.startBeats, 4) && near(g.lengthBeats, Region.minimumLengthBeats),
+              "R CLIP TRIM: the end never passes the start")
+    }
+
+    private static func notesStay(_ check: (Bool, String) -> Void) {
+        let o = clip()
+        let before = songBeats(o)
+        let early = o.trimmingStart(to: 1)
+        check(songBeats(early) == before,
+              "R CLIP TRIM: opening the start earlier must leave every note on its song beat (was \(before), now \(songBeats(early)))")
+        check(early.controls.map(\.beat) == [4] && early.midiTakes.first?.notes.map(\.startBeats) == [3, 5, 8],
+              "R CLIP TRIM: controls and takes must move with the notes when the start opens earlier")
+        let late = o.trimmingStart(to: 5)
+        check(songBeats(late) == [6, 9], "R CLIP TRIM: trimming the start past a note must drop only that note, the rest stay")
+        let back = late.trimmingStart(to: 2)
+        check(songBeats(back) == before && near(back.endBeats, 12),
+              "R CLIP TRIM: trimming in and back out must bring the same notes back on the same beats")
+    }
+
+    /// A live drag: one trim per finger move, each from the clip as the last move left it.
+    private static func liveDrag(_ check: (Bool, String) -> Void) {
+        let o = clip()
+        let before = songBeats(o)
+        var r = o
+        var ok = true
+        for x in [3.5, 2, 1, 0, -2, 0.5, 3, 5, 7, 4.5, 2, 4] {
+            r = r.trimmingStart(to: x)
+            let want = before.filter { $0 >= r.startBeats - 1e-9 }
+            if !near(r.endBeats, 12) || songBeats(r) != want { ok = false }
+        }
+        check(ok && near(r.startBeats, 4) && songBeats(r) == before,
+              "R CLIP TRIM: a start drag out past the content and back must never slide the notes or the end (now \(songBeats(r)), \(r.startBeats)…\(r.endBeats))")
+        var e = o
+        for x in [10.0, 14, 18, 9, 6, 12] { e = e.trimmingEnd(to: x) }
+        check(near(e.startBeats, 4) && near(e.endBeats, 12) && songBeats(e) == before,
+              "R CLIP TRIM: an end drag back and forth must never move the start or the notes")
+    }
+
+    private static func looped(_ check: (Bool, String) -> Void) {
+        var o = Region(kind: .midi, name: "LOOP", startBeats: 4, lengthBeats: 8)
+        o.notes = [MidiNote(pitch: 36, startBeats: 0, lengthBeats: 0.5), MidiNote(pitch: 36, startBeats: 1, lengthBeats: 0.5)]
+        o.looped = true
+        o.loopLengthBeats = 4
+        let before = songBeats(o)
+        let early = o.trimmingStart(to: 2)
+        check(songBeats(early) == before && near(early.endBeats, 12),
+              "R CLIP TRIM: opening a looped clip's start earlier must keep every repeat on its beats (was \(before), now \(songBeats(early)))")
+        // The loop carries on earlier: a note in the repeat's last beat now also plays one repeat early.
+        var w = o
+        w.notes.append(MidiNote(pitch: 36, startBeats: 3, lengthBeats: 0.5))
+        let wide = w.trimmingStart(to: 2)
+        check(songBeats(wide) == [3, 4, 5, 7, 8, 9, 11] && near(wide.loopLengthBeats, 4),
+              "R CLIP TRIM: a looped clip opened earlier must loop on into the new room, same repeat length (got \(songBeats(wide)))")
+        var live = w
+        for x in [3.0, 1, 0, 2.5, 5, 4] { live = live.trimmingStart(to: x) }
+        check(songBeats(live) == songBeats(w) && near(live.endBeats, 12),
+              "R CLIP TRIM: a looped clip's start dragged out and back must play as before (got \(songBeats(live)))")
+    }
+
+    private static func audio(_ check: (Bool, String) -> Void) {
+        var o = Region(kind: .audio, name: "VOX", startBeats: 4, lengthBeats: 8)
+        o.offsetBeats = 1
+        let a = o.trimmingStart(to: 0)
+        check(near(a.startBeats, 3) && near(a.offsetBeats, 0) && near(a.endBeats, 12),
+              "R CLIP TRIM: an audio clip's start stops at its file's start (got \(a.startBeats), offset \(a.offsetBeats))")
+        let b = o.trimmingStart(to: 6)
+        check(near(b.startBeats, 6) && near(b.offsetBeats, 3) && near(b.endBeats, 12),
+              "R CLIP TRIM: trimming an audio clip's start keeps the audio where it plays")
+    }
+
+    private static func grabZone(_ check: (Bool, String) -> Void) {
+        // The recording: a grab ~20 pt in from the left edge, just right of the grip line, moved the clip.
+        check(RegionEdge.hit(x: 20, width: 300) == .start && RegionEdge.hit(x: 280, width: 300) == .end
+              && RegionEdge.hit(x: 150, width: 300) == .middle && RegionEdge.hit(x: 10, width: 24) == .middle,
+              "R CLIP TRIM: a grab within 24 pt of a clip's edge must trim it, the middle must still move it")
+    }
+}

@@ -503,6 +503,7 @@ enum SelfTest {
         MIDIKeyboardSelfTest.run(check)
         TrackPlaybackSelfTest.run(check)
         RegionQuantizeSelfTest.run(check)
+        ClipTrimSelfTest.run(check)
         VelocityParitySelfTest.run(check)
         PluginControlsSelfTest.run(check)
         pluginControlsDSPRegressions(check)

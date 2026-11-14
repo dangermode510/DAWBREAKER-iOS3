@@ -197,13 +197,72 @@ struct Region: Codable, Equatable, Identifiable {
         }
         return r
     }
+
+    /// Trim of the start edge (left grabber, Start to Playhead, group trims): the clip begins at
+    /// `newStart`, never past bar 1 or its own end, and everything in it keeps its song beat.
+    /// Opening a MIDI clip earlier than its content start moves its notes, controls and takes
+    /// later by the difference (the clip gains empty room in front); an audio clip stops at its
+    /// file's start. Pure; checked by tools/cliptrim/check.sh (R CLIP TRIM).
+    func trimmingStart(to newStart: Double) -> Region {
+        var r = self
+        var start = min(max(0, newStart), endBeats - Region.minimumLengthBeats)
+        if kind == .audio { start = max(start, startBeats - offsetBeats) }
+        let delta = start - startBeats
+        r.startBeats = start
+        r.lengthBeats = lengthBeats - delta
+        if looped && kind == .midi {
+            // A looped clip's start, either way: the loop carries on earlier (or begins later),
+            // the repeat keeps its length and its content turns round by the move, so every
+            // repeat plays on the beats it did. The offset stays (it cuts the front of each repeat).
+            let period = max(loopLengthBeats > 0 ? loopLengthBeats : lengthBeats, Region.minimumLengthBeats)
+            r.loopLengthBeats = period
+            var turn = (-delta).truncatingRemainder(dividingBy: period)
+            if turn < 0 { turn += period }
+            r.shiftContent(by: turn, wrap: period)
+            return r
+        }
+        let offset = offsetBeats + delta
+        // Opened earlier than its content: a MIDI clip's content moves later by the difference.
+        if offset < 0, kind == .midi { r.shiftContent(by: -offset, wrap: nil) }
+        r.offsetBeats = max(0, offset)
+        return r
+    }
+
+    /// Trim of the end edge: the clip ends at `newEnd`, at least the minimum length; content stays.
+    func trimmingEnd(to newEnd: Double) -> Region {
+        var r = self
+        r.lengthBeats = max(Region.minimumLengthBeats, newEnd - startBeats)
+        return r
+    }
+
+    /// Moves a MIDI clip's content (notes, controls, every take) later inside the clip; with
+    /// `wrap` (a looped clip's repeat length) what passes the repeat's end comes round to its
+    /// start, and content already past the repeat (never heard) stays where it is.
+    private mutating func shiftContent(by d: Double, wrap: Double?) {
+        func moved(_ x: Double) -> Double {
+            guard let p = wrap else { return x + d }
+            guard x < p else { return x }
+            let y = x + d
+            return y >= p ? y - p : y
+        }
+        for i in notes.indices { notes[i].startBeats = moved(notes[i].startBeats) }
+        for i in controls.indices { controls[i].beat = moved(controls[i].beat) }
+        if wrap != nil { controls.sort { $0.beat < $1.beat } }      // controls stay in time order
+        for t in midiTakes.indices {
+            for i in midiTakes[t].notes.indices { midiTakes[t].notes[i].startBeats = moved(midiTakes[t].notes[i].startBeats) }
+            for i in midiTakes[t].controls.indices { midiTakes[t].controls[i].beat = moved(midiTakes[t].controls[i].beat) }
+            if wrap != nil { midiTakes[t].controls.sort { $0.beat < $1.beat } }
+        }
+    }
 }
 
 /// The start / end grabbers every clip has (Pointer tool): a strip on each edge, never more
 /// than a quarter of the clip so a short clip can still be moved from its middle.
 enum RegionEdge {
     case start, end, middle
-    static let grabWidth: Double = 16
+    /// Points from each edge that trim instead of move (a quarter of a short clip). 24: a grab
+    /// just right of the grip line trims; at 16 it moved the clip (screen recording 2026-11-13).
+    static let grabWidth: Double = 24
     static func zone(width w: Double) -> Double { min(grabWidth, w / 4) }
     static func hit(x: Double, width w: Double) -> RegionEdge {
         let z = zone(width: w)

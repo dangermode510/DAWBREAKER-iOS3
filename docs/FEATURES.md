@@ -44,6 +44,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - Clips stay on their bars at every zoom; bar 1 stays on the left edge. TestFlight, 02fda85, ef0ba2f
 - Each clip's grabbers trim only that clip, at every zoom. TestFlight, 1d87b4b, 3a2ab51
+- Trimming a clip moves only that edge: notes stay on their beats even when the start is pulled earlier than the first note; looped clips loop on into the new room; 24 pt edge grab. Next build
 - Touch, hold, then drag to move a clip; drag up or down onto any track. TestFlight, efa18af
 - Cut, copy and paste clips onto another track. TestFlight, 9947dfe
 - Shift-drag to copy regions, notes, automation, plug-ins and strips. TestFlight, 7ce4f2c

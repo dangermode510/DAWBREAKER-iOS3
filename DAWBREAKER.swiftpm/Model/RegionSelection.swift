@@ -283,16 +283,8 @@ extension Session {
     /// content stays put, the start never passes bar 1 or the end.
     static func trimmed(_ o: Region, leftDelta: Double?, rightDelta: Double?) -> Region {
         var r = o
-        if let d = leftDelta {
-            let newStart = min(max(0, o.startBeats + d), o.endBeats - Region.minimumLengthBeats)
-            let shift = newStart - o.startBeats
-            r.startBeats = newStart
-            r.lengthBeats = o.lengthBeats - shift
-            r.offsetBeats = max(0, o.offsetBeats + shift)
-        }
-        if let d = rightDelta {
-            r.lengthBeats = max(Region.minimumLengthBeats, o.endBeats + d - r.startBeats)
-        }
+        if let d = leftDelta { r = r.trimmingStart(to: o.startBeats + d) }
+        if let d = rightDelta { r = r.trimmingEnd(to: o.endBeats + d) }
         return r
     }
 

@@ -223,16 +223,8 @@ extension Session {
         // Snap first: snapBeat reads `project`, which must not happen inside project.update.
         let left = leftEdgeTo.map { snapBeat($0) }, right = rightEdgeTo.map { snapBeat($0) }
         func apply(_ r: inout Region) {
-            if let x = left {
-                let newStart = min(x, r.endBeats - Region.minimumLengthBeats)
-                let delta = newStart - r.startBeats
-                r.startBeats = newStart
-                r.lengthBeats -= delta
-                r.offsetBeats = max(0, r.offsetBeats + delta)
-            }
-            if let x = right {
-                r.lengthBeats = max(Region.minimumLengthBeats, x - r.startBeats)
-            }
+            if let x = left { r = r.trimmingStart(to: x) }
+            if let x = right { r = r.trimmingEnd(to: x) }
         }
         if commit {
             edit("Trim region") { $0.update(trackID) { $0.update(region: id, apply) } }
