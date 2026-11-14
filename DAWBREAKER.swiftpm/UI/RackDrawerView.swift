@@ -50,7 +50,7 @@ struct RackDrawerView: View {
             .padding(.horizontal, 12)
         }
         .padding(.vertical, 10)
-        .background(Hardware.surround)
+        .background(Hardware.workspace)
         .overlay(alignment: .top) { Rectangle().fill(sectionColor.opacity(0.8)).frame(height: 2) }
         .sheet(isPresented: $showBrowser) {
             EffectBrowserView(kind: .audioEffect, series500Only: true) { source in

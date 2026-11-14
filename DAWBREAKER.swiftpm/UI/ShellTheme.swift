@@ -7,12 +7,14 @@ import SwiftUI
 //
 //   Classic     the console shell as it was: LCD control bar, platinum channel strips, slim
 //               dock bars, the 28 pt glyph rail at the bottom.
-//   Alternate   the "alternate view" mockups (2026-11-04): the // DAWBREAKER wordmark bar
-//               with flat rounded transport keys and a big position readout, a titled header
-//               on each window (Tracks, Mixer, Piano Roll), rounded flat strips with
-//               segmented meters and arc VUs, card lists in the Browser and Projects, a
-//               Settings window with an Appearance page, and cascading context menus.
-//   Precision   Precision Dark (2026-11-11): the Alternate layout drawn as an instrument
+//   Spatial     the default (2026-11-14, replacing the soft "Alternate" look): the layout
+//               from the 2026-11-04 mockups (one top bar with the transport in the middle, a
+//               titled header on each window, rounded strips with segmented meters and arc VUs,
+//               card lists in the Browser and Projects, cascading context menus) drawn as
+//               layered glass (UI/SpatialShell.swift): translucent frosted panels and keys
+//               floating over a softly lit backdrop, wide soft shadows, thin light rims, lit
+//               keys that lift and glow, knobs with glowing value arcs.
+//   Precision   Precision Dark (2026-11-11): the same layout drawn as an instrument
 //               display (UI/PrecisionShell.swift). Charcoal, obsidian and slate surfaces
 //               (#121212 … #1E1E1E), flat vector keys with hairline edges and glowing lit
 //               rings, knobs and VUs as glowing arcs, hairline grids, monospaced readouts, a
@@ -20,13 +22,15 @@ import SwiftUI
 //               analyser and vector scope in the top bar, and neon functional colours
 //               (amber, cyan, magenta, emerald) on the matte greys.
 //
-// A Glass theme existed from 2026-11-08 to 2026-11-09; a saved "glass" now opens as Alternate.
+// Saved IDs from older builds: "alternate" (the soft look, 2026-11-04 … 2026-11-14) and
+// "glass" (2026-11-08 … 2026-11-09) both open as Spatial.
 //
 // Every theme uses the same colour palette roles (UI/Palette.swift), so Studio Black /
 // Graphite / Midnight Blue recolour any of them (in Precision Dark they pick the neon accent:
 // cyan, amber or emerald; its surfaces are always its own charcoal, whatever the tone). The theme never touches the project or the
 // engine: switching it is not an undo step and every window keeps its state. The plug-in
-// faces (500-series, the stock plug-ins, PRISM EQ, the gear faces) are the same in both.
+// 500-series faces (and anything inside `.pluginFace()`) are the same in every theme; the stock
+// plug-in faces follow the shell (Spatial draws their plates, keys and knob caps in glass).
 //
 // How a view follows it: every app-owned view already carries `@PaletteWatch()`, which now
 // re-evaluates on a theme change too; a view that has an alternate look branches on
@@ -34,7 +38,7 @@ import SwiftUI
 
 enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     case classic
-    case alternate
+    case spatial
     case precision
 
     var id: String { rawValue }
@@ -42,7 +46,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     var name: String {
         switch self {
         case .classic: return "Classic"
-        case .alternate: return "Alternate"
+        case .spatial: return "Spatial"
         case .precision: return "Precision Dark"
         }
     }
@@ -50,7 +54,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     var summary: String {
         switch self {
         case .classic: return "The console: LCD control bar, platinum strips, slim dock bars."
-        case .alternate: return "The default: soft keys, a backlit LCD control bar, titled windows, segmented meters and arc VUs."
+        case .spatial: return "The default: floating glass panels, glowing keys, a backlit LCD control bar."
         case .precision: return "Charcoal HUD, vector rings, live analyser, neon accents."
         }
     }
@@ -61,21 +65,25 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     /// The theme every view reads. Written only by `PaletteStore` on the main thread.
     static var current: ShellTheme = ShellTheme.loadSaved()
 
-    /// True while the Alternate layout is on (Alternate and Precision Dark share it). The
-    /// short form views use.
+    /// True while the Alternate layout is on (Spatial and Precision Dark share it: one top bar,
+    /// titled windows, the shared Library / Inspector slot). The short form views use.
     static var isAlternate: Bool { current != .classic }
+
+    /// True while Spatial draws the Alternate layout in glass (UI/SpatialShell.swift).
+    static var isSpatial: Bool { current == .spatial }
 
     /// True while Precision Dark draws the Alternate layout (UI/PrecisionShell.swift).
     static var isPrecision: Bool { current == .precision }
 
-    /// The theme a new install starts in (2026-11-13: Alternate; the app is designed around it).
-    static let standard: ShellTheme = .alternate
+    /// The theme a new install starts in (2026-11-14: Spatial; the app is designed around it).
+    static let standard: ShellTheme = .spatial
 
-    /// The removed Glass theme was the Alternate layout drawn in glass: its saved ID opens as
-    /// Alternate. A missing ID (nothing picked yet) or an unknown one (a corrupted preference)
-    /// is the default, Alternate. A theme someone picked stays picked.
+    /// The soft "alternate" look was replaced by Spatial (2026-11-14) and the old Glass theme was
+    /// the same layout in glass: both saved IDs open as Spatial. A missing ID (nothing picked
+    /// yet) or an unknown one (a corrupted preference) is the default, Spatial. A theme someone
+    /// picked stays picked.
     static func resolve(_ raw: String?) -> ShellTheme {
-        if raw == "glass" { return .alternate }
+        if raw == "glass" || raw == "alternate" { return .spatial }
         guard let raw, let t = ShellTheme(rawValue: raw) else { return standard }
         return t
     }
@@ -87,7 +95,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
 
 // MARK: - Settings › Appearance › Theme
 
-/// Two named cards, each a miniature of the shell in that theme, drawn in the current palette.
+/// Three named cards, each a miniature of the shell in that theme, drawn in the current palette.
 struct ShellThemePicker: View {
     @ObservedObject private var store = PaletteStore.shared
     @FocusState private var focused: ShellTheme?
@@ -147,7 +155,7 @@ struct AltTonePicker: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            Text("Works with Classic and Alternate. Grey and White draw the shell with dark text. Plug-in faces and 500-series units stay as they are; meters, track colours and Record red do not change.")
+            Text("Works with Classic and Spatial. Grey and White draw the shell with dark text. Plug-in faces and 500-series units stay as they are; meters, track colours and Record red do not change.")
                 .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -196,7 +204,7 @@ private struct ShellThemeCard: View {
     let theme: ShellTheme
     let selected: Bool
     let palette: ColorPalette
-    /// The colours this theme draws in (Alternate: its current tone).
+    /// The colours this theme draws in (Classic and Spatial: the current tone).
     let preview: ColorPalette
     let action: () -> Void
 
@@ -260,6 +268,7 @@ private struct ShellThemeMiniature: View {
     var body: some View {
         let alt = theme != .classic
         let hud = theme == .precision
+        let glass = theme == .spatial
         VStack(spacing: 3) {
             // Top bar
             HStack(spacing: 3) {
@@ -285,8 +294,9 @@ private struct ShellThemeMiniature: View {
             }
             .padding(.horizontal, 4)
             .frame(height: 11)
-            .background(palette.panel)
-            // Window header (Alternate) or dock bar (Classic)
+            .background(glass ? palette.panel.opacity(SpatialLook.paneOpacity(palette)) : palette.panel)
+            .overlay(alignment: .top) { if glass { Rectangle().fill(Color.white.opacity(palette.isLight ? 0.85 : 0.18)).frame(height: 0.5) } }
+            // Window header (Spatial, Precision Dark) or dock bar (Classic)
             HStack(spacing: 3) {
                 if alt {
                     RoundedRectangle(cornerRadius: 1).fill(palette.textPrimary).frame(width: 16, height: 4)
@@ -302,17 +312,32 @@ private struct ShellThemeMiniature: View {
             .background(alt ? Color.clear : palette.control.opacity(0.6))
             // Strips
             HStack(spacing: alt ? 3 : 2) {
-                ForEach(0..<3, id: \.self) { i in strip(i, alt: alt, hud: hud) }
+                ForEach(0..<3, id: \.self) { i in strip(i, alt: alt, hud: hud, glass: glass) }
             }
             .padding(.horizontal, 4)
             .frame(maxHeight: .infinity)
         }
         .padding(.bottom, 3)
-        .background(palette.canvas)
+        .background(backdrop(glass: glass))
         .accessibilityHidden(true)
     }
 
-    private func strip(_ i: Int, alt: Bool, hud: Bool) -> some View {
+    /// Spatial's miniature sits on its softly lit backdrop; the others on the plain canvas.
+    @ViewBuilder private func backdrop(glass: Bool) -> some View {
+        if glass {
+            ZStack {
+                palette.canvas
+                RadialGradient(colors: [palette.accent.opacity(palette.isLight ? 0.22 : 0.30), palette.accent.opacity(0)],
+                               center: UnitPoint(x: 0.1, y: 0), startRadius: 0, endRadius: 110)
+                RadialGradient(colors: [Color.white.opacity(palette.isLight ? 0.6 : 0.08), Color.white.opacity(0)],
+                               center: UnitPoint(x: 0.95, y: 1), startRadius: 0, endRadius: 90)
+            }
+        } else {
+            palette.canvas
+        }
+    }
+
+    private func strip(_ i: Int, alt: Bool, hud: Bool, glass: Bool) -> some View {
         let levels: [CGFloat] = [0.6, 0.8, 0.45]
         let colors: [Color] = [Color(red: 0.42, green: 0.66, blue: 0.86), Color(red: 0.70, green: 0.55, blue: 0.95), Color(red: 0.95, green: 0.60, blue: 0.50)]
         return VStack(spacing: 2) {
@@ -345,8 +370,26 @@ private struct ShellThemeMiniature: View {
         }
         .padding(3)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: alt ? 4 : 1).fill(alt ? palette.panel : Color(red: 0.72, green: 0.73, blue: 0.75).opacity(0.35)))
-        .overlay(RoundedRectangle(cornerRadius: alt ? 4 : 1).strokeBorder(alt && i == 1 ? palette.accent : (hud ? palette.divider : Color.clear), lineWidth: 1))
+        .background(stripFill(alt: alt, glass: glass))
+        .overlay(RoundedRectangle(cornerRadius: glass ? 5 : (alt ? 4 : 1)).strokeBorder(stripEdge(i, alt: alt, hud: hud, glass: glass), lineWidth: 1))
+    }
+
+    /// A strip's plate: Spatial a floating glass pane with a soft shade, Precision Dark and the
+    /// old layout a flat panel, Classic the platinum strip.
+    @ViewBuilder private func stripFill(alt: Bool, glass: Bool) -> some View {
+        if glass {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(palette.panel.opacity(SpatialLook.paneOpacity(palette))
+                    .shadow(.drop(color: SpatialLook.shade(palette), radius: 4, x: 0, y: 2)))
+        } else {
+            RoundedRectangle(cornerRadius: alt ? 4 : 1).fill(alt ? palette.panel : Color(red: 0.72, green: 0.73, blue: 0.75).opacity(0.35))
+        }
+    }
+
+    private func stripEdge(_ i: Int, alt: Bool, hud: Bool, glass: Bool) -> AnyShapeStyle {
+        if alt && i == 1 { return AnyShapeStyle(palette.accent) }
+        if glass { return AnyShapeStyle(SpatialLook.rim(palette)) }
+        return AnyShapeStyle(hud ? palette.divider : Color.clear)
     }
 
     /// A meter segment's colour in the miniature's own theme (not the one in use).
@@ -378,36 +421,41 @@ private struct ShellThemeTrace: View {
 enum ShellThemeSelfTest {
     @MainActor static func failures() -> [String] {
         var f: [String] = []
-        if ShellTheme.resolve(nil) != .alternate || ShellTheme.resolve("vaporwave") != .alternate { f.append("Theme: a new install (or an unknown ID) starts in Alternate, the default") }
-        if ShellTheme.resolve("alternate") != .alternate || ShellTheme.resolve("classic") != .classic { f.append("Theme: stable IDs must round-trip") }
-        if ShellTheme.resolve("glass") != .alternate { f.append("Theme: a saved Glass theme must open as Alternate") }
-        if ShellTheme.allCases != [.classic, .alternate, .precision] { f.append("Theme: the picker lists Classic, Alternate and Precision Dark, in that order") }
+        if ShellTheme.resolve(nil) != .spatial || ShellTheme.resolve("vaporwave") != .spatial { f.append("Theme: a new install (or an unknown ID) starts in Spatial, the default") }
+        if ShellTheme.resolve("spatial") != .spatial || ShellTheme.resolve("classic") != .classic { f.append("Theme: stable IDs must round-trip") }
+        if ShellTheme.resolve("alternate") != .spatial { f.append("Theme: a saved Alternate (soft) theme must open as Spatial") }
+        if ShellTheme.resolve("glass") != .spatial { f.append("Theme: a saved Glass theme must open as Spatial") }
+        if ShellTheme.allCases != [.classic, .spatial, .precision] { f.append("Theme: the picker lists Classic, Spatial and Precision Dark, in that order") }
         if ShellTheme.resolve("precision") != .precision { f.append("Theme: Precision Dark's ID must round-trip") }
         // Selecting a theme saves it, publishes it and moves the token every view reads;
         // selecting it back restores everything. It never touches the palette.
         let store = PaletteStore.shared
         let before = store.theme, palette = store.paletteID
-        let other: ShellTheme = before == .classic ? .alternate : .classic
+        let other: ShellTheme = before == .classic ? .spatial : .classic
         store.selectTheme(other)
         if ShellTheme.current != other || store.theme != other || ShellTheme.loadSaved() != other { f.append("Theme: selecting a theme must save it and move ShellTheme.current") }
         if store.paletteID != palette { f.append("Theme: switching the theme must leave the colour palette alone") }
         store.selectTheme(before)
         if ShellTheme.current != before || ShellTheme.loadSaved() != before { f.append("Theme: selecting the old theme must restore it") }
-        store.selectTheme(.alternate)
-        if !ShellTheme.isAlternate { f.append("Theme: Alternate uses the Alternate layout") }
+        store.selectTheme(.spatial)
+        if !ShellTheme.isAlternate || !ShellTheme.isSpatial { f.append("Theme: Spatial uses the Alternate layout") }
+        if !ColorPalette.current.spatial || ColorPalette.current.hud { f.append("Theme: Spatial must draw glass (and no HUD)") }
+        if ColorPalette.face.spatial { f.append("Theme: plug-in faces read the plain dark palette, never glass") }
         store.selectTheme(.classic)
-        if ShellTheme.isAlternate { f.append("Theme: Classic is not the Alternate layout") }
+        if ShellTheme.isAlternate || ShellTheme.isSpatial { f.append("Theme: Classic is not the Alternate layout") }
+        if ColorPalette.current.spatial { f.append("Theme: Classic keeps its own soft look (no glass)") }
         store.selectTheme(.precision)
-        if !ShellTheme.isAlternate || !ShellTheme.isPrecision { f.append("Theme: Precision Dark draws the Alternate layout") }
+        if !ShellTheme.isAlternate || !ShellTheme.isPrecision || ShellTheme.isSpatial { f.append("Theme: Precision Dark draws the Alternate layout") }
+        if ColorPalette.current.spatial { f.append("Theme: Precision Dark draws no glass") }
         if !ColorPalette.current.hud || ColorPalette.current.isLight { f.append("Theme: Precision Dark must draw its own charcoal") }
         store.selectTheme(before)
         // The tones: selecting one saves it and recolours the shell in both themes.
         let tone = store.altTone
         let otherTone: AltTone = tone == .white ? .grey : .white
-        store.selectTheme(.alternate)
+        store.selectTheme(.spatial)
         store.selectTone(otherTone)
-        if AltTone.loadSaved() != otherTone || !ColorPalette.current.isLight || ColorPalette.current.tone != otherTone { f.append("Theme: selecting Alternate \(otherTone.name) must save it and draw the light shell") }
-        if ColorPalette.face.isLight { f.append("Theme: plug-in faces must stay dark in Alternate \(otherTone.name)") }
+        if AltTone.loadSaved() != otherTone || !ColorPalette.current.isLight || ColorPalette.current.tone != otherTone { f.append("Theme: selecting Spatial \(otherTone.name) must save it and draw the light shell") }
+        if ColorPalette.face.isLight { f.append("Theme: plug-in faces must stay dark in Spatial \(otherTone.name)") }
         store.selectTheme(.classic)
         if !ColorPalette.current.isLight || ColorPalette.current.tone != otherTone { f.append("Theme: Classic must draw the picked tone (\(otherTone.name)) too") }
         if ColorPalette.face.isLight { f.append("Theme: plug-in faces must stay dark in Classic \(otherTone.name)") }

@@ -59,7 +59,7 @@ struct EditorPaneView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Hardware.surround)
+        .background(Hardware.workspace)
     }
 
     private func placeholder(_ title: String, _ text: String) -> some View {
@@ -70,7 +70,7 @@ struct EditorPaneView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Hardware.surround)
+        .background(Hardware.workspace)
     }
 }
 

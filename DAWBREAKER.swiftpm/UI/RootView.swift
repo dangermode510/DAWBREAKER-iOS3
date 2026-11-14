@@ -39,8 +39,8 @@ struct RootView: View {
 
     private var workspace: some View {
         VStack(spacing: 0) {
-            // Settings › Appearance › Theme (UI/ShellTheme.swift): the Classic or Alternate shell
-            // (Precision Dark draws the Alternate one).
+            // Settings › Appearance › Theme (UI/ShellTheme.swift): the Classic shell or the Alternate layout
+            // (Spatial and Precision Dark both draw the Alternate layout).
             if ShellTheme.isAlternate {
                 AltTopBar(showSettings: $showSettings, showOpen: $showOpen, history: session.history)
             } else {
@@ -241,7 +241,7 @@ struct RootView: View {
         .readWindowHeight($windowHeight)
         // A tap on the bottom bar is a tap; a swipe up there needs a second swipe to go home.
         .defersSystemGestures(on: .bottom)
-        .background(Hardware.surround.ignoresSafeArea())
+        .background(ShellBackdrop().ignoresSafeArea())
         // Freeze / Bounce / Join / Export Mix render in the background: the screen keeps moving
         // and this card shows how far it is. It takes the touches meanwhile, because an edit
         // mid-render would change what is being rendered.

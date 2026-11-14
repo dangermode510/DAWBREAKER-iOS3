@@ -552,7 +552,7 @@ struct FaceDial: View {
                 .stroke(palette.textPrimary.opacity(palette.isLight ? 0.13 : 0.2), style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: size - ring, height: size - ring)
             KnobArc(from: origin, to: normalized)
-                .stroke(accent, style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                .stroke(VirtualKnobStyle.arc(accent, glow: palette.spatial, ring: ring), style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: size - ring, height: size - ring)
                 .animation(turning ? nil : .easeOut(duration: 0.22), value: normalized)
             Capsule()

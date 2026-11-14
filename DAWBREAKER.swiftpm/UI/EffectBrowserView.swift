@@ -535,7 +535,7 @@ struct BrowserPanel: View {
                 searchResults
             }
         }
-        .background(Hardware.panel)
+        .background(Hardware.sidePanel)
         .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
@@ -584,7 +584,7 @@ struct BrowserPanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Hardware.panel)
+        .background(Hardware.sidePanel)
         .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 

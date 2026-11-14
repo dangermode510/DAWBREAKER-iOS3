@@ -47,7 +47,7 @@ struct TrackInspectorPanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background { ShellTheme.isAlternate ? Hardware.panel : Hardware.rail }
+        .background { ShellTheme.isAlternate ? Hardware.sidePanel : Hardware.rail }
         .overlay(alignment: .trailing) { if ShellTheme.isAlternate { Rectangle().fill(Hardware.hairline).frame(width: 1) } }
     }
 

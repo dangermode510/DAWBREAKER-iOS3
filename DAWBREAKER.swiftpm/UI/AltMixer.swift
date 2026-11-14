@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - The Alternate theme's mixer (UI/ShellTheme.swift)
+// MARK: - The Alternate layout's mixer (Spatial and Precision Dark; UI/ShellTheme.swift)
 //
 // Header: Mixer · Tracks / Returns · + Add Track. One rounded strip per channel: the track's
 // icon and name on a plate edged in its colour (hold it for the strip menu), the plug-in slots
@@ -74,7 +74,7 @@ struct AltMixerView: View {
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             }
         }
-        .background(paletteWatch.canvas)
+        .background(Hardware.workspace)
         .onAppear { clock.wake() }
     }
 

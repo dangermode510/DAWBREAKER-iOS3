@@ -1,10 +1,12 @@
 #!/bin/sh
-# Shell themes (Classic / Alternate / Precision Dark) and the Library look, on Linux (no Xcode):
+# Shell themes (Classic / Spatial / Precision Dark) and the Library look, on Linux (no Xcode):
 #   1. every Swift file this area touches parses (swiftc -parse);
-#   2. the ShellTheme enum, lifted out of UI/ShellTheme.swift, runs its rules (IDs, order, a
-#      saved Glass theme from older builds opens as Alternate);
-#   3. the removed Glass theme stays removed: no system glass or material panes anywhere in the
-#      shell, no Glass views; Library pages use the shared rounded folder header;
+#   2. the ShellTheme enum, lifted out of UI/ShellTheme.swift, runs its rules (IDs, order, saved
+#      "alternate" (the old soft look) and "glass" IDs from older builds open as Spatial);
+#   3. Spatial's glass is painted, never a live blur: no system material or glass-effect panes
+#      anywhere (they re-blur every frame something moves underneath), none of the old Glass
+#      theme's views; Spatial's shadows are shape-style (one pass); 500-series faces keep the
+#      soft look; Library pages use the shared rounded folder header;
 #   4. Precision Dark stays the Alternate layout drawn another way: faces keep the soft look,
 #      no view-modifier shadows, the telemetry rests, the master tap only copies while listened to,
 #      and the value being changed has its own fixed HUD slot in the top bar (no overlay).
@@ -19,7 +21,7 @@ ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
 # 1. Syntax
-for f in UI/LibraryLook.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
+for f in UI/LibraryLook.swift UI/ShellTheme.swift UI/Neumorphism.swift UI/SpatialShell.swift UI/Palette.swift UI/PrecisionShell.swift UI/VirtualKnob.swift UI/EffectBrowserView.swift \
          UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift \
          UI/LibraryInternalFolders.swift UI/TrackInspectorPanel.swift UI/QuickTrackView.swift UI/RootView.swift UI/AltShell.swift UI/AltLCD.swift UI/AltLCDModel.swift UI/MixerView.swift Tests/SelfTest.swift; do
   if "$swiftc" -parse "$app/$f" > "$work/parse.log" 2>&1; then ok; else bad "$f does not parse"; head -20 "$work/parse.log"; fi
@@ -34,19 +36,21 @@ cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 func check(_ c: Bool, _ m: String) { if c { passed += 1 } else { failed.append(m) } }
-check(ShellTheme.allCases == [.classic, .alternate, .precision], "picker order Classic, Alternate, Precision Dark")
-check(ShellTheme.resolve("alternate") == .alternate && ShellTheme.resolve("classic") == .classic && ShellTheme.resolve("precision") == .precision, "IDs round-trip")
-check(ShellTheme.precision.name == "Precision Dark", "Precision Dark is named in the picker")
-check(ShellTheme.resolve("glass") == .alternate, "a saved Glass theme opens as Alternate")
-check(ShellTheme.resolve(nil) == .alternate && ShellTheme.resolve("liquid") == .alternate, "a new install (and an unknown ID) starts in Alternate, the default")
-check(ShellTheme.standard == .alternate, "Alternate is the default theme")
-ShellTheme.current = .alternate
-check(ShellTheme.isAlternate, "Alternate uses the Alternate layout")
-check(!ShellTheme.isPrecision, "Alternate is not Precision Dark")
+check(ShellTheme.allCases == [.classic, .spatial, .precision], "picker order Classic, Spatial, Precision Dark")
+check(ShellTheme.resolve("spatial") == .spatial && ShellTheme.resolve("classic") == .classic && ShellTheme.resolve("precision") == .precision, "IDs round-trip")
+check(ShellTheme.spatial.name == "Spatial" && ShellTheme.precision.name == "Precision Dark" && ShellTheme.classic.name == "Classic", "the picker names Classic, Spatial, Precision Dark")
+check(ShellTheme.resolve("alternate") == .spatial, "a saved Alternate (the old soft look) opens as Spatial")
+check(ShellTheme.resolve("glass") == .spatial, "a saved Glass theme opens as Spatial")
+check(ShellTheme.resolve(nil) == .spatial && ShellTheme.resolve("liquid") == .spatial, "a new install (and an unknown ID) starts in Spatial, the default")
+check(ShellTheme.standard == .spatial, "Spatial is the default theme")
+check(!ShellTheme.allCases.map(\.name).contains("Alternate"), "no theme is called Alternate any more")
+ShellTheme.current = .spatial
+check(ShellTheme.isAlternate && ShellTheme.isSpatial, "Spatial uses the Alternate layout, drawn in glass")
+check(!ShellTheme.isPrecision, "Spatial is not Precision Dark")
 ShellTheme.current = .precision
-check(ShellTheme.isAlternate && ShellTheme.isPrecision, "Precision Dark draws the Alternate layout")
+check(ShellTheme.isAlternate && ShellTheme.isPrecision && !ShellTheme.isSpatial, "Precision Dark draws the Alternate layout, no glass")
 ShellTheme.current = .classic
-check(!ShellTheme.isAlternate && !ShellTheme.isPrecision, "Classic is not Alternate")
+check(!ShellTheme.isAlternate && !ShellTheme.isPrecision && !ShellTheme.isSpatial, "Classic is not Alternate")
 print("theme rules: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
@@ -61,12 +65,22 @@ echo 'import Foundation; let f = AltBarFitSelfTest.failures(); for m in f { prin
 "$swiftc" "$app/UI/AltLCDModel.swift" "$work/barsrc/main.swift" -o "$work/bar" 2> "$work/build.log" || { cat "$work/build.log"; exit 1; }
 if "$work/bar"; then ok; else bad "control bar fit / LCD rules"; fi
 
-# 3. Glass stays removed; Library look
+# 3. Spatial: painted glass, never a live blur; the old Glass theme stays removed; Library look
 cd "$app"
 [ ! -f UI/Glass.swift ] && ok || bad "UI/Glass.swift must stay deleted"
-n=$(grep -rln "\.glassEffect(\|\.ultraThinMaterial\|isGlass\|GlassPane\|GlassCap\|GlassSheet\|GlassWallpaper\|LibraryPaneBackground\|onWallpaper" --include=*.swift . | wc -l)
-[ "$n" -eq 0 ] && ok || bad "Glass theme code is back ($n files)"
-grep -q "case glass" UI/ShellTheme.swift && bad "ShellTheme has no glass case" || ok
+n=$(grep -rln "\.glassEffect(\|\.ultraThinMaterial\|\.thinMaterial\|\.regularMaterial\|\.thickMaterial\|\.ultraThickMaterial\|UIBlurEffect\|UIVisualEffectView\|isGlass\|GlassPane\|GlassCap\|GlassSheet\|GlassWallpaper\|LibraryPaneBackground\|onWallpaper" --include=*.swift . | wc -l)
+[ "$n" -eq 0 ] && ok || bad "a live blur / material or old Glass theme code is in the app ($n files)"
+grep -q "case glass\|case alternate" UI/ShellTheme.swift && bad "ShellTheme has no glass or alternate case" || ok
+grep -q "\.blur(" UI/SpatialShell.swift && bad "Spatial paints its frost (no .blur)" || ok
+grep -q "\.shadow(color" UI/SpatialShell.swift && bad "Spatial's shadows are shape-style (no .shadow view modifier)" || ok
+grep -q "TimelineView\|RestingTimeline\|DisplayClock" UI/SpatialShell.swift && bad "Spatial's glass and backdrop never redraw with the clock" || ok
+grep -q "} else if paletteWatch.spatial && !onFace {" UI/Neumorphism.swift && ok || bad "every soft surface draws glass in Spatial, except on a 500-series face"
+grep -q "SpatialBar(palette: paletteWatch, fill: fill)" UI/Neumorphism.swift && ok || bad "bars draw glass in Spatial"
+grep -q ".background(ShellBackdrop().ignoresSafeArea())" UI/RootView.swift && ok || bad "the workspace sits on the Spatial backdrop"
+for f in UI/FloatingPluginWindows.swift UI/BeatSequencerWindow.swift Editors/NoteExpressionWindow.swift UI/FloatingRackWindow.swift UI/ChordGeneratorWindow.swift; do
+  grep -q "\.windowShade(corner:" "$f" && grep -q "\.windowBody(corner:" "$f" && ok || bad "$f draws its body and shade through windowBody / windowShade"
+done
+grep -q "var face: ColorPalette = make(" UI/Palette.swift && ok || bad "the 500-series faces read the plain palette (never glass)"
 for f in UI/EffectBrowserView.swift UI/LibraryInternalFolders.swift UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift UI/TrackInspectorPanel.swift UI/LibraryAccordion.swift; do
   grep -q "LibraryFolderHeader(\\|LibraryFolderLabel(" "$f" && ok || bad "$f must use the rounded folder header"
 done
@@ -86,7 +100,7 @@ grep -q "frame(width: 150)" UI/TrackInspectorPanel.swift && bad "the Inspector's
 awk '/private func row<Content: View>/,/^    }$/' UI/TrackInspectorPanel.swift | grep -q "ViewThatFits(in: .horizontal)" && ok || bad "Inspector rows stack their control under the label when narrow"
 
 # 4. Precision Dark
-grep -q "if paletteWatch.hud && !onFace { vector } else { soft }" UI/Neumorphism.swift && ok || bad "soft surfaces on a plug-in face must keep the soft look in Precision Dark"
+grep -q "if paletteWatch.hud && !onFace {" UI/Neumorphism.swift && ok || bad "soft surfaces on a plug-in face must keep the soft look in Precision Dark"
 grep -q "if paletteWatch.hud && !onFace { vector } else { flat }" UI/VirtualKnob.swift && ok || bad "knobs on a plug-in face must keep their look in Precision Dark"
 grep -q "\.shadow(" UI/PrecisionShell.swift && bad "UI/PrecisionShell.swift must not use shadows (glows are two strokes)" || ok
 grep -q "RestingTimeline(minimumInterval: 1.0 / 30.0" UI/PrecisionShell.swift && ok || bad "the telemetry draws at most 30 a second and rests"

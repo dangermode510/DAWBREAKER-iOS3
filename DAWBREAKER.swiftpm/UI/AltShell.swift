@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - The Alternate theme's shell (UI/ShellTheme.swift)
+// MARK: - The Alternate layout's shell (Spatial and Precision Dark; UI/ShellTheme.swift)
 //
 // TOP     ‹ project over ALL PROJECTS · undo, redo · transport · the backlit LCD (position,
 //         song time, ‹ tempo ›, metre over key) · Low Latency, Count-in, Metronome, TYPING,
@@ -9,8 +9,9 @@ import SwiftUI
 // BOTTOM  Fader · Browser · Inspector on the left, Editors · Plug-ins · Mixer in the middle,
 //         Play Surfaces on the right: the same seven views as the Classic rail, as flat keys.
 //
-// Everything here is flat: one fill and one hairline per key, rounded 8 pt, palette roles
-// only. Fixed colours are the ones the design rules fix (play green, record red, the orange
+// Keys, bars and plates draw through the shared surface kit (UI/Neumorphism.swift), so Spatial
+// draws them as glass (UI/SpatialShell.swift) and Precision Dark as vector hardware; rounded
+// 8 pt, palette roles only. Fixed colours are the ones the design rules fix (play green, record red, the orange
 // mark, meter thresholds).
 
 enum AltShell {

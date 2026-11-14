@@ -123,13 +123,11 @@ struct ChordGeneratorWindow: View {
             .padding(.bottom, G.edge)
         }
         .frame(width: f.width, height: f.height)
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(paletteWatch.popover))
+        .windowBody(corner: corner)
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Neu.rim(paletteWatch), lineWidth: 1).allowsHitTesting(false))
         .shieldsGestures()
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .fill(paletteWatch.popover.shadow(.drop(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)))
-            .allowsHitTesting(false))
+        .windowShade(corner: corner, opacity: 0.5, radius: 18, y: 8)
     }
 
     // MARK: Title

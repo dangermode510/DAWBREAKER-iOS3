@@ -143,7 +143,7 @@ struct ColorPalette: Equatable {
     let controlRGB: PaletteRGB
     let wellRGB: PaletteRGB
     let accentRGB: PaletteRGB
-    /// Dark, Grey or White. Only the Alternate theme ever builds a light one.
+    /// Dark, Grey or White (Classic and Spatial; Precision Dark is always its own charcoal).
     var tone: AltTone = .dark
     var textPrimaryRGB: PaletteRGB = ColorPalette.darkTextPrimaryRGB
     var textSecondaryRGB: PaletteRGB = ColorPalette.darkTextSecondaryRGB
@@ -151,6 +151,9 @@ struct ColorPalette: Equatable {
     /// Precision Dark's surfaces (UI/PrecisionShell.swift): hairline edges are light lines on
     /// the charcoal instead of black seams.
     var hud = false
+    /// Spatial's surfaces (UI/SpatialShell.swift): keys, panels and bars drawn as layered glass.
+    /// Never set on `ColorPalette.face` (500-series faces never change).
+    var spatial = false
 
     // Text on the dark palettes.
     static let darkTextPrimaryRGB = PaletteRGB(hex: 0xF3F4F6)
@@ -192,10 +195,17 @@ struct ColorPalette: Equatable {
     }
 
     /// The palette the shell draws in for a theme: Precision Dark always has its own charcoal
-    /// surfaces (the tone does not apply) with the palette's neon accent; Classic and Alternate
-    /// draw the palette in the tone.
+    /// surfaces (the tone does not apply) with the palette's neon accent; Classic and Spatial
+    /// draw the palette in the tone, Spatial in glass.
     static func shell(_ id: PaletteID, tone: AltTone, theme: ShellTheme) -> ColorPalette {
-        theme == .precision ? precision(id) : make(id, tone: tone)
+        switch theme {
+        case .precision: return precision(id)
+        case .spatial:
+            var p = make(id, tone: tone)
+            p.spatial = true
+            return p
+        case .classic: return make(id, tone: tone)
+        }
     }
 
     /// Precision Dark: deep charcoal canvas (#121212), obsidian panels (#181818), slate
@@ -295,7 +305,7 @@ final class PaletteStore: ObservableObject {
     static let shared = PaletteStore()
 
     @Published private(set) var paletteID: PaletteID
-    /// The shell's look (Settings › App Settings › Appearance › Theme): Classic, Alternate or Precision Dark (UI/ShellTheme.swift).
+    /// The shell's look (Settings › App Settings › Appearance › Theme): Classic, Spatial or Precision Dark (UI/ShellTheme.swift).
     @Published private(set) var theme: ShellTheme
     /// The shell's tone: Dark, Grey or White (Classic and Alternate; Precision Dark is always its own charcoal).
     @Published private(set) var altTone: AltTone
@@ -766,7 +776,9 @@ enum PaletteSelfTest {
             for tone in AltTone.allCases where ColorPalette.shell(id, tone: tone, theme: .precision) != p {
                 f.append("Palette: Precision Dark must ignore the \(tone.name) tone")
             }
-            if ColorPalette.shell(id, tone: .white, theme: .alternate) != ColorPalette.make(id, tone: .white) { f.append("Palette: Alternate must keep the tone") }
+            var glass = ColorPalette.make(id, tone: .white); glass.spatial = true
+            if ColorPalette.shell(id, tone: .white, theme: .spatial) != glass { f.append("Palette: Spatial must keep the tone and draw glass") }
+            if ColorPalette.shell(id, tone: .grey, theme: .classic) != ColorPalette.make(id, tone: .grey) { f.append("Palette: Classic must keep the tone, no glass") }
             if p.isLight || !p.hud { f.append("Palette: Precision Dark \(id.name) must be dark with hairline edges") }
             for (name, s) in [("canvas", p.canvasRGB), ("panel", p.panelRGB), ("popover", p.popoverRGB), ("control", p.controlRGB)] {
                 if s.luminance < PaletteRGB(hex: 0x121212).luminance - 1e-9 || s.luminance > PaletteRGB(hex: 0x1E1E1E).luminance + 1e-9 {

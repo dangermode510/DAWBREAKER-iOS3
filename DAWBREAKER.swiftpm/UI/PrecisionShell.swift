@@ -380,8 +380,8 @@ enum PrecisionSelfTest {
         if ColorPalette.current.canvasRGB != PaletteRGB(hex: 0x121212) || ColorPalette.current.popoverRGB != PaletteRGB(hex: 0x1E1E1E) { f.append("Precision: the shell must be #121212 … #1E1E1E") }
         if ColorPalette.current.accentRGB != PrecisionHUD.accentRGB(store.paletteID) { f.append("Precision: the palette picks the neon accent") }
         if ColorPalette.face.hud || ColorPalette.face.canvasRGB == PaletteRGB(hex: 0x121212) { f.append("Precision: plug-in faces must keep their own palette") }
-        store.selectTheme(.alternate)
-        if PrecisionHUD.isOn || ShellTheme.isPrecision || !ShellTheme.isAlternate { f.append("Precision: Alternate must not draw the HUD") }
+        store.selectTheme(.spatial)
+        if PrecisionHUD.isOn || ShellTheme.isPrecision || !ShellTheme.isAlternate { f.append("Precision: Spatial must not draw the HUD") }
         store.selectTheme(before)
         // Neon: four distinct, high-saturation colours that read on the matte canvas.
         let neon = [PrecisionHUD.amberRGB, PrecisionHUD.cyanRGB, PrecisionHUD.magentaRGB, PrecisionHUD.emeraldRGB]

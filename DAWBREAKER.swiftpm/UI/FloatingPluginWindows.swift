@@ -117,7 +117,7 @@ private struct FloatingPluginWindow: View {
                 .padding(.bottom, L.edge)
         }
         .frame(width: f.width, height: f.height)
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(paletteWatch.popover))
+        .windowBody(corner: corner)
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
             .strokeBorder(front ? kind.tint.opacity(0.9) : paletteWatch.highlight, lineWidth: front ? 1.5 : 1)
@@ -126,9 +126,7 @@ private struct FloatingPluginWindow: View {
         // The window's shade is drawn by a shape behind it (one pass). A .shadow on the window
         // itself drew the whole live face (meters, screens, step lights) off screen again on every
         // change while music played.
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .fill(paletteWatch.popover.shadow(.drop(color: .black.opacity(front ? 0.5 : 0.3), radius: front ? 18 : 10, x: 0, y: 6)))
-            .allowsHitTesting(false))
+        .windowShade(corner: corner, opacity: front ? 0.5 : 0.3, radius: front ? 18 : 10, y: 6)
         // A touch anywhere on a back window brings it forward (the face still gets the touch).
         .simultaneousGesture(TapGesture().onEnded { session.bringPluginWindowToFront(instanceID) })
         .accessibilityElement(children: .contain)

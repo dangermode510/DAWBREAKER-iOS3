@@ -123,13 +123,13 @@ struct VirtualKnobDial: View {
         let capLight = VirtualKnobStyle.luminance(cap) > 0.55
         return ZStack {
             marks(d)
-            // The track: the whole range of values.
+            // The track: the whole range of values (Spatial: a glass groove).
             KnobArc(from: 0, to: 1)
-                .stroke(pal.well, style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                .stroke(pal.spatial ? pal.well.opacity(SpatialLook.wellOpacity(pal)) : pal.well, style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: d - ring, height: d - ring)
-            // The value, filled along the ring from its origin.
+            // The value, filled along the ring from its origin (Spatial: it glows softly).
             KnobArc(from: origin, to: normalized)
-                .stroke(fill, style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                .stroke(VirtualKnobStyle.arc(fill, glow: pal.spatial, ring: ring), style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: d - ring, height: d - ring)
             // A dot at the origin of a centred knob, so "centre" reads at a glance.
             if origin > 0 {
@@ -138,9 +138,9 @@ struct VirtualKnobDial: View {
                     .offset(y: -(d - ring) / 2)
                     .rotationEffect(.degrees(KnobTurn.angle(origin)))
             }
-            // Cap (flat) with its pointer.
+            // Cap (flat; Spatial: a glass cap with a light rim) with its pointer.
             Circle().fill(cap)
-                .overlay(Circle().strokeBorder(turning ? fill : pal.divider, lineWidth: 1))
+                .overlay(Circle().strokeBorder(VirtualKnobStyle.capEdge(pal, turning: turning, fill: fill), lineWidth: 1))
                 .frame(width: capD, height: capD)
             Capsule()
                 .fill(capLight ? Color.black.opacity(0.85) : pal.textPrimary)

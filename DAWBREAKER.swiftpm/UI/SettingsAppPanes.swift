@@ -847,7 +847,7 @@ struct AppAppearancePane: View {
                 ShellThemePicker()
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
-                Text("Classic is the original DAWBREAKER shell. Alternate is the flat studio layout: a single top bar with the transport in the middle, big tiles for Editors, Plug-ins and Mixer, and wide mixer strips with segment meters. Plug-in faces and the 500-series modules look the same in both.")
+                Text("Classic is the original DAWBREAKER shell. Spatial (the default) is the studio layout in layered glass: one top bar with the transport in the middle, floating see-through panels with soft depth, keys that lift and glow when lit, and wide mixer strips with segment meters. Precision Dark draws the same layout as a charcoal instrument display. The 500-series modules look the same in every theme.")
                     .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14)

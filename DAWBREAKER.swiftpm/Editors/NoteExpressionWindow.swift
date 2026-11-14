@@ -105,16 +105,14 @@ struct NoteExpressionWindow: View {
             .padding(.bottom, G.edge)
         }
         .frame(width: f.width, height: f.height)
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(paletteWatch.popover))
+        .windowBody(corner: corner)
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         // Soft rim (light top left, shade bottom right) like every soft surface in the shell.
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Neu.rim(paletteWatch), lineWidth: 1).allowsHitTesting(false))
         // Scrolls in here stay in here; menus behind never open through it (UI/GestureShield.swift).
         .shieldsGestures()
         // The shade is a shape behind the window (one pass), never a .shadow on the live controls.
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .fill(paletteWatch.popover.shadow(.drop(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)))
-            .allowsHitTesting(false))
+        .windowShade(corner: corner, opacity: 0.5, radius: 18, y: 8)
     }
 
     // MARK: Layouts

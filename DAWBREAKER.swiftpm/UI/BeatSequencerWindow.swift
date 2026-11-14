@@ -122,15 +122,13 @@ private struct BeatSequencerWindow: View {
                 .padding(.bottom, G.bottomMargin)
         }
         .frame(width: f.width, height: f.height)
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(paletteWatch.popover))
+        .windowBody(corner: corner)
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(paletteWatch.highlight, lineWidth: 1).allowsHitTesting(false))
         // Two-finger scroll, pinch and trackpad / mouse scrolls in here stay in here.
         .shieldsGestures(id: shieldID)
         // The window's shade is a shape behind it (one pass), never a .shadow on the live face.
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .fill(paletteWatch.popover.shadow(.drop(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)))
-            .allowsHitTesting(false))
+        .windowShade(corner: corner, opacity: 0.5, radius: 18, y: 8)
     }
 
     private var title: String {

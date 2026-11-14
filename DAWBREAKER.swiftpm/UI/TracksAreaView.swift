@@ -73,7 +73,7 @@ struct TracksAreaView: View {
             .onChange(of: fit) { layOut(area: area, fit: $0) }
             .onChange(of: session.selectedChannelID) { _ in keepFocusInView() }
         }
-        .background(Hardware.surround)
+        .background(Hardware.workspace)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first {
                 let target = session.selectedChannelID.flatMap { id in session.project.track(id)?.kind == .audio ? id : nil }
@@ -278,7 +278,7 @@ struct TracksAreaView: View {
             ScrollView(.horizontal, showsIndicators: false) { altToolbarRow(compact: true) }
         }
         .frame(height: Self.altToolbarHeight)
-        .background(Hardware.surround)
+        .background(Hardware.workspace)
     }
 
     private func altToolbarRow(compact: Bool) -> some View {

@@ -99,7 +99,7 @@ private struct FloatingRackWindow: View {
                 .clipped().dawMenuClip().contentShape(Rectangle())
         }
         .frame(width: f.width, height: f.height)
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(paletteWatch.popover))
+        .windowBody(corner: corner)
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         // Soft rim (light top left, shade bottom right) like every soft surface in the shell.
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Neu.rim(paletteWatch), lineWidth: 1).allowsHitTesting(false))
@@ -109,9 +109,7 @@ private struct FloatingRackWindow: View {
         // The window's shade is drawn by a shape behind it (one pass). A .shadow on the window
         // itself drew the whole live face (meters, screens, step lights) off screen again on every
         // change while music played.
-        .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .fill(paletteWatch.popover.shadow(.drop(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)))
-            .allowsHitTesting(false))
+        .windowShade(corner: corner, opacity: 0.5, radius: 18, y: 8)
     }
 
     private var title: String {

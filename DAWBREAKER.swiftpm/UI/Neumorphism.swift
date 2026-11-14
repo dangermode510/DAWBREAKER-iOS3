@@ -1,9 +1,13 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - Soft (neumorphic) surfaces
+// MARK: - Soft surfaces (the shared surface kit)
 //
-// The shell's look in both themes: keys, caps, panels and plates are soft shapes pushed out
+// Every shell key, cap, panel, plate, well and bar draws through this kit, so a theme changes the
+// whole shell in one place. Classic draws the soft recipe below; Spatial (the default) draws
+// glass (UI/SpatialShell.swift); Precision Dark draws flat vector hardware.
+//
+// Classic's soft look: keys, caps, panels and plates are soft shapes pushed out
 // of the surface they sit on, lit from the upper left (a light glow up and left, a soft shade
 // down and right); wells, slots, readouts and lit keys are pressed into it. No outlines.
 //
@@ -20,8 +24,8 @@ import SwiftUI
 // one fill, a crisp 1 pt hairline edge and a short soft drop; a lit key glows in its own
 // colour; wells are flat with a hairline. Same shapes, same frames, same single pass.
 //
-// Plug-in faces (500-series, the stock plug-ins, PRISM EQ, the gear faces) never change: inside
-// a face (`.pluginFace()`) the soft look is drawn in every theme.
+// 500-series faces never change: inside a face (`.pluginFace()`) the soft look is drawn in every
+// theme. The stock plug-in faces are drawn outside `.pluginFace()` and follow the theme.
 
 enum Neu {
     /// How far a raised key stands out (points of shadow offset).
@@ -38,8 +42,10 @@ enum Neu {
         p.isLight ? Color.black.opacity(p.tone == .white ? 0.16 : 0.28) : Color.black.opacity(0.62)
     }
     /// The soft rim on a raised edge: light at the top left, fading out, dark at the bottom right.
+    /// Spatial: the glass rim (light along the top).
     static func rim(_ p: ColorPalette) -> LinearGradient {
-        LinearGradient(colors: [p.isLight ? Color.white.opacity(0.7) : Color.white.opacity(0.10), .clear,
+        if p.spatial { return SpatialLook.rim(p) }
+        return LinearGradient(colors: [p.isLight ? Color.white.opacity(0.7) : Color.white.opacity(0.10), .clear,
                                 Color.black.opacity(p.isLight ? 0.08 : 0.35)],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
     }
@@ -85,6 +91,7 @@ struct NeuCapsule: View {
 
 /// The one drawing every soft surface shares: raised = two drop shadows inside the fill and a
 /// light rim; inset and lit = two inner shadows. Precision Dark: the flat vector recipe.
+/// Spatial: glass (`SpatialGlass`, UI/SpatialShell.swift).
 /// Shape-style shadows only (never the view modifier).
 private struct NeuShape<S: InsettableShape>: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -96,7 +103,13 @@ private struct NeuShape<S: InsettableShape>: View {
     var rim = true
 
     var body: some View {
-        if paletteWatch.hud && !onFace { vector } else { soft }
+        if paletteWatch.hud && !onFace {
+            vector
+        } else if paletteWatch.spatial && !onFace {
+            SpatialGlass(palette: paletteWatch, shape: shape, style: style, fill: fill, depth: depth, rim: rim)
+        } else {
+            soft
+        }
     }
 
     @ViewBuilder private var soft: some View {
@@ -138,7 +151,7 @@ private struct NeuShape<S: InsettableShape>: View {
 }
 
 /// A full-width bar (top bar, bottom bar, header rails): its fill with a soft light edge on top
-/// and a soft shade line at the bottom, both inside the bar's own frame.
+/// and a soft shade line at the bottom, both inside the bar's own frame. Spatial: a glass bar.
 struct NeuBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var fill: Color
@@ -146,6 +159,8 @@ struct NeuBar: View {
         if paletteWatch.hud {
             // Precision Dark: the flat bar with one hairline along its foot.
             fill.overlay(alignment: .bottom) { Rectangle().fill(PrecisionHUD.edge).frame(height: 1) }
+        } else if paletteWatch.spatial {
+            SpatialBar(palette: paletteWatch, fill: fill)
         } else {
             soft
         }

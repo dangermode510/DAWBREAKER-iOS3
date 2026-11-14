@@ -14,6 +14,12 @@ enum Hardware {
     // app-owned screen reads these, so Settings › Appearance › Color Palette recolours all of
     // them. Never write a literal grey for a surface; pick the role.
     static var surround: Color { ColorPalette.current.canvas }      // the workspace behind everything
+    /// The big work areas (Tracks area, its toolbar, the mixer, the piano roll, the docked rack).
+    /// Classic and Precision Dark: the canvas. Spatial: the canvas half see-through, so the
+    /// softly lit backdrop (`ShellBackdrop`) glows faintly behind them; still hit-testable.
+    /// The Library / Inspector slot (Alternate layout). Spatial: a frosted pane over the backdrop.
+    static var sidePanel: Color { ColorPalette.current.spatial ? ColorPalette.current.panel.opacity(SpatialLook.paneOpacity(ColorPalette.current)) : ColorPalette.current.panel }
+    static var workspace: Color { ColorPalette.current.spatial ? ColorPalette.current.canvas.opacity(0.45) : ColorPalette.current.canvas }
     static var panel: Color { ColorPalette.current.panel }          // strips, docks, side panels
     static var panelLight: Color { ColorPalette.current.control }   // raised keys, rows, caps
     static var strip: Color { ColorPalette.current.panelRaised }    // a strip a step above the panel
