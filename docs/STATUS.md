@@ -18,7 +18,7 @@ Last updated: Milestone 1.7 (Console E BROWN EQ to ±18 dB, even Red Clip BROIL,
 - Quick Sampler VELOCITY works like a classic sampler's: the knob sets how much of the level the strike controls, in a straight line, so at 25 % the softest note plays at 75 % and the hardest at 100 % (soft notes used to follow the square of the velocity and came out quieter).
 - Quick Sampler LOOP X-FADE runs from no crossfade to the longest one the loop allows (half the loop, or all the audio before it). It stopped early when the loop started near the sample's start, so the top of the knob did nothing.
 - Saved songs and presets keep their stored values, which may now sound a little different on these knobs.
-- **Checks.** tools/knobtaper/check.sh passes with these knobs no longer excused; tools/qsplayhead adds R QS X-FADE and R QS VELOCITY. REGRESSION_PLACEHOLDER
+- **Checks.** tools/knobtaper/check.sh passes with these knobs no longer excused; tools/qsplayhead adds R QS X-FADE and R QS VELOCITY. Full regression: all 101 tools/*/check.sh pass (the CPU check, over budget only while running beside another check, passes alone). CPU: Red Clip 0.39 % at 1x / 1.88 % at 4x, Console E and Quick Sampler unchanged, every plug-in under 2 %.
 
 ## Control-↓ / Control-↑ re-voice chords with a doubled note (2026-11-14)
 
