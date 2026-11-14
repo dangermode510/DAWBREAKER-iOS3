@@ -122,7 +122,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Steps and piano roll clips kept apart: ROLL makes a clip and turns the lane off, UPDATE or NEW when the lane comes back on, steps land on C3. TestFlight, 000b98b
 - PIANO ROLL clips never land on top of a lane's clips (no double hits). TestFlight, 6f81c15
 - Scrolling the Step Sequencer redraws only the keys, ruler and velocity bars; Step Sequencer Scroll row in Smoothness, R SEQ STALL. Next build, 6af641c
-- Always-visible scroll bar on the Step Sequencer toolbar: two fingers, trackpad or the bar scroll it sideways; only the bar redraws. Next build, this push
+- Always-visible scroll bar on the Step Sequencer toolbar: two fingers, trackpad or the bar scroll it sideways; only the bar redraws. Next build, a6a7b7f
 - Lanes that are on play with the window open, hidden or closed; each lane's clip lands at the cycle's first bar on its own track. Next build, d3b6f2e
 - Kits sorted into Vintage, Modern and Texture; Drum Machine Era kits Vintage only. TestFlight, cb2f7f6, e2b4c12
 - 466 kits, 2,063 patterns and 1,277 one-shots (Library › Sounds), kept when the built-in drum instrument was removed. Next build, e1b1ea1
