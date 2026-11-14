@@ -142,5 +142,19 @@ do {
           "R QS ONE SHOT: VELOCITY starts at 100 %")
 }
 
+// LOOP X-FADE spans the longest crossfade the loop allows (half the loop, or the audio before it),
+// so every per cent lengthens it; VELOCITY hands its share of the level back in a straight line.
+do {
+    let roomy = (0...100).map { QSParams.crossfadeFrames(share: Double($0) / 100, loopStart: 20_000, loopEnd: 30_000) }
+    check(roomy[100] == 5_000 && roomy[10] == 500 && roomy[50] == 2_500 && zip(roomy, roomy.dropFirst()).allSatisfy { $0 < $1 },
+          "R QS X-FADE: 100 % is half the loop, 10 % a tenth of it, every per cent longer (\(roomy[10]), \(roomy[100]))")
+    let early = (0...100).map { QSParams.crossfadeFrames(share: Double($0) / 100, loopStart: 1_000, loopEnd: 30_000) }
+    check(early[100] == 1_000 && early[10] == 100 && zip(early, early.dropFirst()).allSatisfy { $0 < $1 },
+          "R QS X-FADE: a loop that starts early: 100 % is all the audio before it, no dead top (\(early[100]))")
+    check(QSPatch.velocityLevel(0, sensitivity: 0.25) == 0.75 && QSPatch.velocityLevel(1, sensitivity: 0.25) == 1
+          && abs(QSPatch.velocityLevel(0.5, sensitivity: 1) - 0.5) < 1e-12 && QSPatch.velocityLevel(0.3, sensitivity: 0) == 1,
+          "R QS VELOCITY: 25 % plays a velocity-0 note at 75 %, full at 127, half way at 64 with 100 %")
+}
+
 print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

@@ -168,8 +168,8 @@ struct KitDrumCore {
             bp.set(cutoff: 2500 + h.tone * 7000, resonance: 0.1, sampleRate: sr)
             hp.set(cutoff: 900, resonance: 0, sampleRate: sr)
         case .clap:
-            // SNAP past its middle adds the hands' crack on the attack (the default adds none).
-            ampNoise = 1; noiseDecay = 0.08 + h.decay * 0.5; ampClick = max(0, h.snap - 0.4) * 1.2
+            // SNAP adds the hands' crack on the attack evenly from its first per cent.
+            ampNoise = 1; noiseDecay = 0.08 + h.decay * 0.5; ampClick = h.snap * 0.72
             bp.set(cutoff: (900 + h.tone * 1800) * h.tune, resonance: 0.45, sampleRate: sr)
             hp.set(cutoff: 500, resonance: 0, sampleRate: sr)
         case .rim:
@@ -193,7 +193,7 @@ struct KitDrumCore {
             setMetal(390 * h.tune, decay: 0.4 + h.decay * 3, band: 6000 + h.tone * 5000, high: 3500)
             noiseDecay = metalDecay * 0.7
         case .cowbell:
-            ampMetal = 1; ampClick = max(0, h.snap - 0.4) * 0.8     // SNAP past its middle: a stick click
+            ampMetal = 1; ampClick = h.snap * 0.48     // SNAP: a stick click, evenly from its first per cent
             metalHz[0] = 540 * h.tune; metalHz[1] = 800 * h.tune
             for k in 2..<8 { metalHz[k] = 0 }
             metalDecay = 0.05 + h.decay * 0.5

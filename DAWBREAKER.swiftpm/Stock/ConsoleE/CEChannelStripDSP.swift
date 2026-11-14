@@ -20,11 +20,11 @@ import Foundation
 ///   output for a few milliseconds around the change, so nothing clicks.
 ///
 /// EQ TYPE selects one of two topologies:
-/// * Brown 02: gains clamp to ±15 dB, the mid bands use proportional Q (the
+/// * Brown 02: gains reach ±18 dB like the knob, the mid bands use proportional Q (the
 ///   bell narrows as its gain rises and widens toward 0 dB), the high-pass is
 ///   12 dB/oct, and the filters never leave the signal path: at OUT they park
 ///   at the ends of their ranges and keep shaping the phase.
-/// * Black 242: gains clamp to ±18 dB, the mid bands keep the knob's Q at any
+/// * Black 242: gains reach ±18 dB, the mid bands keep the knob's Q at any
 ///   gain (constant Q), the high-pass is an 18 dB/oct third-order Butterworth,
 ///   and a filter at OUT is skipped completely, so the path stays clean.
 /// Holding the HPF knob can override the EQ type's high-pass slope with a
@@ -625,7 +625,8 @@ final class ChannelStripDSP {
                               firstOrder, steep: steep)
         detectorFilters.configure(hpCoefficients, hpSecond, hpOrder: hpOrder, lpCoefficients, lpSecond,
                                   firstOrder, steep: steep)
-        let maximum = black ? 18.0 : 15.0
+        // Both types reach the knob's full ±18 dB.
+        let maximum = 18.0
         func bandGain(_ parameter: StripParameter) -> Double {
             min(maximum, max(-maximum, p(parameter)))
         }

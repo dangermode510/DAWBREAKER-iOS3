@@ -1052,7 +1052,7 @@ measured with the switch or band that makes it act turned on.
 | PULSE | CLAP TUNE | -24 st / +0 st / +24 st | readout had no unit ("-24.00" has no unit) | readout -24.00 / 0.00 / 24.00 → -24 st / +0 st / +24 st | pass, 0.0 ms |
 | PULSE | CLAP DECAY | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
 | PULSE | CLAP TONE | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
-| PULSE | CLAP SNAP | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, settles with the sound; note: SNAP adds the clap's click only past 40 % (kept so old songs sound the same; open question) |
+| PULSE | CLAP SNAP | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, settles with the sound; SNAP now adds the clap's crack evenly from 1 % (it added none below 40 %) |
 | PULSE | CLAP LEVEL | -40.0 dB / -17.0 dB / +6.0 dB | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms; note: a level near silence (-40.0 dB) |
 | PULSE | CLAP PAN | L64 / C / R63 | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
 | PULSE | LOW TOM TUNE | -24 st / +0 st / +24 st | readout had no unit ("-24.00" has no unit) | readout -24.00 / 0.00 / 24.00 → -24 st / +0 st / +24 st | pass, 0.0 ms |
@@ -1088,7 +1088,7 @@ measured with the switch or band that makes it act turned on.
 | PULSE | COWBELL TUNE | -24 st / +0 st / +24 st | readout had no unit ("-24.00" has no unit) | readout -24.00 / 0.00 / 24.00 → -24 st / +0 st / +24 st | pass, 0.0 ms |
 | PULSE | COWBELL DECAY | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
 | PULSE | COWBELL TONE | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
-| PULSE | COWBELL SNAP | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms; note: SNAP adds the cowbell's stick click only past 40 % (kept so old songs sound the same; open question) |
+| PULSE | COWBELL SNAP | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms; SNAP now adds the stick click evenly from 1 % (it added none below 40 %) |
 | PULSE | COWBELL LEVEL | -40.0 dB / -17.0 dB / +6.0 dB | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms; note: a level near silence (-40.0 dB) |
 | PULSE | COWBELL PAN | L64 / C / R63 | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
 | PULSE | PERC TUNE | -24 st / +0 st / +24 st | readout had no unit ("-24.00" has no unit) | readout -24.00 / 0.00 / 24.00 → -24 st / +0 st / +24 st | pass, 0.0 ms |
@@ -1247,7 +1247,7 @@ it has nothing to act on (a compressor needs a ratio, a gate its range).
 | RED CLIP | ALCHEMY | 0% / 50% / 100% | heard after 35.5 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.0 ms (was 35.5); Quick Track and automation read the panel's text and names | pass, 2.0 ms |
 | RED CLIP | DRY | 0% / 50% / 100%  (with MIXER UNLINK ON) | heard after 36.0 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.5 ms (was 36.0); Quick Track and automation read the panel's text and names | pass, 2.5 ms |
 | RED CLIP | WET | 0% / 50% / 100%  (with MIXER UNLINK ON) | heard after 36.0 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.5 ms (was 36.0); Quick Track and automation read the panel's text and names | pass, 2.5 ms |
-| RED CLIP | BROIL | 0% / 50% / 100% | heard after 41.0 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.5 ms (was 41.0); Quick Track and automation read the panel's text and names | pass, 2.5 ms; note: BROIL's soft curve bends with the square of the amount, so the first per cent is all but straight (open question in docs/KNOB_TAPER.md) |
+| RED CLIP | BROIL | 0% / 50% / 100% | heard after 41.0 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.5 ms (was 41.0); Quick Track and automation read the panel's text and names | pass, 2.5 ms; BROIL now sets its lift in dB evenly (10 % = 10 % of the full +8.1 dB on quiet material; it bent with the square, so 10 % gave about 2 %) |
 | CONSOLE E | LINE TRIM | -20.0 dB / +0.0 dB / +20.0 dB | heard after 23.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 0.0 ms (was 23.0); one readout everywhere (the panel's), with its unit | pass, 0.0 ms |
 | CONSOLE E | MIC GAIN | 0.0 dB / 25.0 dB / 50.0 dB | heard after 23.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 0.0 ms (was 23.0); one readout everywhere (the panel's), with its unit | pass, 0.0 ms |
 | CONSOLE E | HIGH-PASS | OUT / 70 Hz / 350 Hz | heard after 19.5 ms to 90 %; Quick Track showed a bare number; Quick Track knob spent most of its travel below 1 Hz (a log scale from 0) | glide 1.5 ms, heard in 2.5 ms (was 19.5); one readout everywhere (the panel's), with its unit; Quick Track knob: OUT for the first 4 %, then the panel's curve; filters are Direct Form I, so a fast turn never clicks | pass, 2.5 ms; note: the readout stays OUT across it |
@@ -1258,15 +1258,15 @@ it has nothing to act on (a compressor needs a ratio, a gate its range).
 | CONSOLE E | GATE THRESHOLD | -30.0 dB / -10.0 dB / +10.0 dB  (with GATE RANGE 40.0 dB) | Quick Track showed a bare number | one readout everywhere (the panel's), with its unit | pass, 0.0 ms; note: little to act on in the test program there |
 | CONSOLE E | GATE RANGE | 0.0 dB / 20.0 dB / 40.0 dB  (with GATE THRESHOLD +10.0 dB) | Quick Track showed a bare number | one readout everywhere (the panel's), with its unit | pass, 0.0 ms; note: little to act on in the test program there |
 | CONSOLE E | GATE RELEASE | 100 ms / 632 ms / 4.00 s | Quick Track showed a bare number | one readout everywhere (the panel's), with its unit; reads ms under 1 s | pass, 0.0 ms |
-| CONSOLE E | HF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 31.0 ms to 90 %; click: +33 dB above 8 kHz (-52 dBFS); Quick Track showed a bare number | glide 1.5 ms, heard in 4.5 ms (was 31.0); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 4.5 ms; note: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md) |
+| CONSOLE E | HF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 31.0 ms to 90 %; click: +33 dB above 8 kHz (-52 dBFS); Quick Track showed a bare number | glide 1.5 ms, heard in 4.5 ms (was 31.0); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 4.5 ms; BROWN now reaches ±18 dB too, so the outer 3 dB act in both types |
 | CONSOLE E | HF FREQUENCY | 1.50 kHz / 4.90 kHz / 16.00 kHz  (with EQ SOLO ON) | heard after 45.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 4.0 ms (was 45.0); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 4.0 ms |
-| CONSOLE E | HMF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 28.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 2.5 ms (was 28.0); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 2.5 ms; note: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md) |
+| CONSOLE E | HMF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 28.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 2.5 ms (was 28.0); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 2.5 ms; BROWN now reaches ±18 dB too, so the outer 3 dB act in both types |
 | CONSOLE E | HMF FREQUENCY | 600 Hz / 2.05 kHz / 7.00 kHz  (with HMF GAIN +18.0 dB) | heard after 41.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 5.5 ms (was 41.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 5.5 ms |
 | CONSOLE E | HMF Q | Q 0.10 / Q 0.59 / Q 3.50  (with HMF GAIN +18.0 dB) | heard after 37.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 5.0 ms (was 37.5); one readout everywhere (the panel's), with its unit; reads Q 0.59 (was 0.6 Q) | pass, 5.0 ms |
-| CONSOLE E | LMF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 26.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 2.0 ms (was 26.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 2.0 ms; note: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md) |
+| CONSOLE E | LMF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 26.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 2.0 ms (was 26.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 2.0 ms; BROWN now reaches ±18 dB too, so the outer 3 dB act in both types |
 | CONSOLE E | LMF FREQUENCY | 200 Hz / 707 Hz / 2.50 kHz  (with LMF GAIN +18.0 dB) | heard after 41.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 3.0 ms (was 41.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 3.0 ms |
 | CONSOLE E | LMF Q | Q 0.10 / Q 0.59 / Q 3.50  (with LMF GAIN +18.0 dB) | heard after 39.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 4.5 ms (was 39.0); one readout everywhere (the panel's), with its unit; reads Q 0.59 (was 0.6 Q) | pass, 4.5 ms |
-| CONSOLE E | LF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 32.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 5.0 ms (was 32.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 5.0 ms; note: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md) |
+| CONSOLE E | LF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 32.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 5.0 ms (was 32.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 5.0 ms; BROWN now reaches ±18 dB too, so the outer 3 dB act in both types |
 | CONSOLE E | LF FREQUENCY | 30 Hz / 116 Hz / 450 Hz  (with LF GAIN +18.0 dB) | heard after 12.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 3.0 ms (was 12.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 3.0 ms |
 | CONSOLE E | OUTPUT FADER | -48.0 dB / -18.0 dB / +12.0 dB | heard after 36.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 6.0 ms (was 36.0); one readout everywhere (the panel's), with its unit | pass, 6.0 ms |
 | CONSOLE E | STEREO WIDTH | -100 % REV / MONO / +100 % | heard after 24.0 ms to 90 %; Quick Track showed a bare number; panel read 100% for both full and reversed | glide 1.5 ms, heard in 3.0 ms (was 24.0); one readout everywhere (the panel's), with its unit; reads a signed %, REV when reversed | pass, 3.0 ms |
@@ -1292,7 +1292,7 @@ LOOP X-FADE is "n/a" here because the test loop is seamless, so crossfading it c
 | QUICK SAMPLER | SAMPLE START | 0.0 % / 50.0 % / 100.0 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
 | QUICK SAMPLER | SAMPLE END | 0.0 % / 50.0 % / 100.0 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms; note: it acts only where a note plays up to it, and the 0.2 s test notes reach about half the sample |
 | QUICK SAMPLER | ROOT TUNE | -50 ct / +0 ct / +50 ct | Quick Track and automation showed a bare number (-50.00) | Quick Track and automation read the face's text; reads ct (was c) | pass, 0.0 ms |
-| QUICK SAMPLER | LOOP X-FADE | 0 % / 25 % / 50 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
+| QUICK SAMPLER | LOOP X-FADE | 0 % / 50 % / 100 % | Quick Track and automation showed a bare number (0.00); stopped early when the loop started near the sample's start | Quick Track and automation read the face's text; spans the longest crossfade the loop allows | pass, 0.0 ms (R QS X-FADE in tools/qsplayhead) |
 | QUICK SAMPLER | COARSE | -24 st / +0 st / +24 st | Quick Track and automation showed a bare number (-24.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
 | QUICK SAMPLER | FINE | -50 ct / +0 ct / +50 ct | Quick Track and automation showed a bare number (-50.00) | Quick Track and automation read the face's text; reads ct (was c) | pass, 0.0 ms |
 | QUICK SAMPLER | GLIDE | 0 ms / 2.50 s / 5.00 s | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
@@ -1309,7 +1309,7 @@ LOOP X-FADE is "n/a" here because the test loop is seamless, so crossfading it c
 | QUICK SAMPLER | FILTER RELEASE | 1.00 ms / 100.0 ms / 10.0 s  (with FILTER ON, FILTER ENV DEPTH +100 %) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear |
 | QUICK SAMPLER | VOLUME | -60.0 dB / -24.0 dB / +12.0 dB | click: +28 dB above 8 kHz (-46 dBFS); the face read -inf dB at the bottom, where the sound is -60 dB | glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample; reads -60.0 dB there | pass, 4.0 ms |
 | QUICK SAMPLER | PAN | L64 / C / R63 | click: +25 dB above 8 kHz (-44 dBFS) | glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.0 ms |
-| QUICK SAMPLER | VELOCITY | 0 % / 50 % / 100 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.0 ms |
+| QUICK SAMPLER | VELOCITY | 0 % / 50 % / 100 % | Quick Track and automation showed a bare number (0.00); soft notes followed the square of the velocity | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample; level straight in velocity | pass, 4.0 ms (R QS VELOCITY in tools/qsplayhead) |
 | QUICK SAMPLER | AMP ATTACK | 100 µs / 31.6 ms / 10.0 s | Quick Track and automation showed a bare number (0.0); Quick Track knob turned in a straight line (10 % was already 1 s) | Quick Track and automation read the face's text; Quick Track turns it on the face's curve | pass, 0.0 ms; note: shorter than a cycle of most notes |
 | QUICK SAMPLER | AMP DECAY | 1.00 ms / 100.0 ms / 10.0 s  (with AMP SUSTAIN 0 %) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
 | QUICK SAMPLER | AMP SUSTAIN | 0 % / 50 % / 100 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 0.0 ms |
@@ -1375,19 +1375,29 @@ their level and pan are the strip's (here).
 | MIXER | INPUT TRIM | -24.0 dB / +0.0 dB / +24.0 dB | none | none needed | pass, 2.5 ms |
 | MIXER | SEND | -∞ dB / -6.0 dB / 0.0 dB | the sends panel's aux level read -120.0 dB at the bottom | reads -∞ dB | pass, 2.5 ms |
 
-## Open questions
+## Fixed after the audit (2026-11-14)
 
-- PULSE clap and cowbell SNAP add no click below about 40 %. Kept as it is so old songs sound the
-  same; it can start lower if wanted.
-- Console E's EQ gain knobs go to ±18 dB, but in BROWN the bands stop at ±15 dB, so the last
-  3 dB at each end change nothing there (BLACK uses the full ±18). Options: let BROWN reach
-  ±18 dB, spread ±15 dB over the whole knob in BROWN, or keep it and show the limit on the
-  readout.
-- Quick Sampler LOOP X-FADE reads its share of the loop (0 to 50 %), but the crossfade can't reach
-  back past the start of the sample, so with a loop that starts early the top of the knob does
-  less than it reads. Showing that limit needs the loop's start in the readout.
-- Red Clip BROIL bends its curve with the square of the amount, so 10 % gives about 2 % of the
-  effect. Kept so old songs sound the same; it can be made even if wanted.
+The four open questions were settled: there are no saved songs to keep sounding the same, so each
+knob now does what it reads across its whole range.
+
+- Console E's BROWN EQ reaches the knob's ±18 dB (it stopped at ±15 dB, so the last 3 dB at each
+  end did nothing in BROWN). Stored gains above ±15 dB now play louder or quieter in BROWN.
+- Red Clip BROIL sets its lift evenly in dB: 10 % of the knob is 10 % of the full lift (+8.1 dB on
+  quiet material at 100 %). It bent its curve with the square of the amount, so 10 % gave about
+  2 % of the lift and 25 % about 13 %. The checker now hears it move 7 % at 10 % and 42 % at 50 % on
+  its test program, where louder parts are lifted less.
+- PULSE clap and cowbell SNAP add their click evenly from the first per cent (none below 40 %
+  before). The default 40 % now has some click.
+- Quick Sampler, matched to the reference sampler's documented behaviour:
+  - VELOCITY: the knob's share of the level is handed back in a straight line with the strike:
+    at 25 % a velocity-0 note plays at 75 % and a full one at 100 %. It followed the square of the
+    velocity, so soft notes were quieter than the reading said.
+  - LOOP X-FADE: 0 to 100 % of the longest crossfade the loop allows (half the loop, or all the
+    audio before the loop when that is shorter). It read 0 to 50 % of the loop but stopped early
+    when the loop started near the sample's start, so the top of the knob did nothing there. Now
+    every per cent lengthens it. A loop that starts at the very start of the sample has no audio
+    to crossfade from, so the knob has nothing to do there (the same is true of the reference).
+  - Checks: tools/qsplayhead (R QS X-FADE, R QS VELOCITY).
 
 ## Not changed
 

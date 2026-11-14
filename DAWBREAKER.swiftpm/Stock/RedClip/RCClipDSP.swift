@@ -310,8 +310,30 @@ enum Curves {
     /// or release to pump or smear; every sample is shaped on its own. The ceiling maps to itself,
     /// so peaks and transients that reach it stay exactly where they are, while everything under
     /// it is lifted, quiet material most (up to a / tanh(a), about +8 dB at 100 %). No filter is
-    /// involved, so the tonal balance stays put. a = Broil (0...1) * broilMax.
+    /// involved, so the tonal balance stays put. The knob sets that lift in dB evenly: 10 % gives
+    /// 10 % of the full lift (broilSteepness finds the a that gives it).
     static let broilMax: Float = 2.5
+
+    /// The steepness a whose quiet-signal lift a / tanh(a) is `amount` (0...1) of the full lift
+    /// at broilMax, evenly in dB. Newton's method on ln(a / tanh a) = amount * ln(full lift),
+    /// started from `near` (the last answer while the knob glides). Render-safe: no allocation.
+    static func broilSteepness(_ amount: Float, near: Float) -> Float {
+        let t = min(max(amount, 0), 1)
+        if t <= 0 { return 0 }
+        let fullLift = log(broilMax / tanh(broilMax))
+        let target = t * fullLift
+        var a = near > 0 ? near : (3 * target).squareRoot()   // a^2 / 3 for small a
+        for _ in 0..<8 {
+            let th = tanh(a)
+            let f = log(a / th) - target
+            let d = 1 / a - 2 / sinh(2 * a)
+            if d <= 0 { break }
+            let next = max(a - f / d, a * 0.5)
+            if abs(next - a) < 1e-6 { a = next; break }
+            a = next
+        }
+        return min(a, broilMax)
+    }
 
     @inline(__always) static func broil(_ x: Float, ceiling c: Float, a: Float, norm: Float) -> Float {
         c * tanh(a * x / c) * norm
@@ -502,7 +524,7 @@ final class ClipDSP: @unchecked Sendable {
 
     // Broil (per base-rate sample, like Red): the curve's steepness and its 1 / tanh(steepness)
     private var broilOn = false
-    private var broilA: Float = 0, broilNorm: Float = 1
+    private var broilA: Float = 0, broilNorm: Float = 1, broilAmount: Float = 0
     /// Largest |into the clipper| / |out of the clipper| of any sample this block (1 = untouched).
     /// Measured on each oversampled sample with the clip curve that is actually selected, so a
     /// soft knee's gentle reduction under the ceiling counts as much as Hard's flat top; 20 log10
@@ -769,8 +791,13 @@ final class ClipDSP: @unchecked Sendable {
             // Broil for this sample (see shape())
             broilOn = sBroil > 0.0005
             if broilOn {
-                broilA = sBroil * Curves.broilMax
-                broilNorm = 1 / tanh(broilA)
+                if sBroil != broilAmount {
+                    broilAmount = sBroil
+                    broilA = Curves.broilSteepness(sBroil, near: broilA)
+                    broilNorm = 1 / tanh(broilA)
+                }
+            } else {
+                broilAmount = 0; broilA = 0
             }
 
             // Red for this sample: up to G dB of gain fading to 0 dB at the ceiling; Unity takes

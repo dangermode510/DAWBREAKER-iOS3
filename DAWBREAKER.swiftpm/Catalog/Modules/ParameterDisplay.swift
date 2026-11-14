@@ -469,7 +469,7 @@ enum ParameterDisplay {
             l[ParameterID("qs.\(k)")] = qsTime
         }
         for k in ["resonance", "drive", "filterKeyTracking", "filterSustain", "ampSustain", "velocity", "loopCrossfade"] {
-            l[ParameterID("qs.\(k)")] = qsShare                           // X-FADE: a share of the loop
+            l[ParameterID("qs.\(k)")] = qsShare                           // X-FADE: a share of the longest crossfade the loop allows
         }
         for k in ["filterEnvDepth", "lfo1Amount", "lfo2Amount", "mod1Amount", "mod2Amount", "mod3Amount", "mod4Amount"] {
             l[ParameterID("qs.\(k)")] = signedPercent

@@ -117,6 +117,13 @@ struct QSPatch: Codable, Equatable {
     /// VELOCITY's starting value: 100 %, the full velocity response (127 plays at full level).
     static let defaultVelocity = 1.0
 
+    /// The level a note plays at for its velocity (0 … 1) under VELOCITY (0 … 1): the knob takes
+    /// that share of the level away from the softest note and hands it back in a straight line as
+    /// the strike gets harder, so 25 % means a velocity-0 note at 75 % and a full one at 100 %.
+    @inline(__always) static func velocityLevel(_ velocity: Double, sensitivity: Double) -> Double {
+        1 - sensitivity + sensitivity * velocity
+    }
+
     var mode: QSMode = .classic
     /// File name in the project's Audio folder (nil = no sample yet).
     var sampleFile: String? = nil
@@ -133,7 +140,7 @@ struct QSPatch: Codable, Equatable {
     var loop: QSLoopMode = .off
     var loopStart: Double = 0
     var loopEnd: Double = 1
-    var loopCrossfade: Double = 0           // fraction of the loop, 0 … 0.5
+    var loopCrossfade: Double = 0           // share of the longest crossfade the loop allows, 0 … 1
     var snapZeroCrossing = true
 
     // Follow Tempo
@@ -195,7 +202,7 @@ struct QSPatch: Codable, Equatable {
         c(&loopStart, 0, 1, 0); c(&loopEnd, 0, 1, 1)
         loopStart = min(max(loopStart, start), end); loopEnd = min(max(loopEnd, start), end)
         if loopEnd - loopStart < 0.0005 { loopStart = start; loopEnd = end }
-        c(&loopCrossfade, 0, 0.5, 0)
+        c(&loopCrossfade, 0, 1, 0)
         c(&originalTempo, 0, 400, 0)
         speed = min(max(speed, 0), QSSpeed.values.count - 1)
         c(&sliceSensitivity, 0, 100, 50)
@@ -345,7 +352,7 @@ extension QSAuto {
         case .start: return spec("SAMPLE START", 0, 1, 0, .none)
         case .end: return spec("SAMPLE END", 0, 1, 1, .none)
         case .rootCents: return spec("ROOT TUNE", -50, 50, 0, .none)
-        case .loopCrossfade: return spec("LOOP X-FADE", 0, 0.5, 0, .none)
+        case .loopCrossfade: return spec("LOOP X-FADE", 0, 1, 0, .none)
         case .coarse: return spec("COARSE", -24, 24, 0, .none)
         case .fine: return spec("FINE", -50, 50, 0, .none)
         case .glide: return spec("GLIDE", 0, 5, 0, .none)
@@ -440,6 +447,15 @@ struct QSParams {
 
     init() {}
 
+    /// LOOP X-FADE in frames. The crossfade blends the loop's end into the audio just before its
+    /// start, so it can be no longer than half the loop or than the audio before the loop. The
+    /// knob spans exactly that: 100 % is the longest crossfade this loop allows, 10 % a tenth of
+    /// it, so every per cent lengthens it and the readout is what plays.
+    static func crossfadeFrames(share: Double, loopStart: Int, loopEnd: Int) -> Int {
+        let longest = min(max(loopEnd - loopStart, 0) / 2, max(loopStart, 0))
+        return Int((min(max(share, 0), 1) * Double(longest)).rounded())
+    }
+
     /// Audio thread: an automation lane's value replaces the patch's (units as in `QSAuto`).
     mutating func apply(_ a: QSAuto, _ v: Double) {
         func frame(_ x: Double) -> Int { min(max(Int((min(max(x, 0), 1) * Double(frames)).rounded()), 0), frames) }
@@ -448,8 +464,7 @@ struct QSParams {
         case .end: endFrame = max(frame(v), min(startFrame + 1, frames))
         case .rootCents: rootCents = min(max(v, -50), 50)
         case .loopCrossfade:
-            let len = max(loopEndFrame - loopStartFrame, 0)
-            loopCrossfadeFrames = min(Int(min(max(v, 0), 0.5) * Double(len)), max(loopStartFrame, 0), len / 2)
+            loopCrossfadeFrames = QSParams.crossfadeFrames(share: v, loopStart: loopStartFrame, loopEnd: loopEndFrame)
         case .coarse: coarse = min(max(v.rounded(), -24), 24)
         case .fine: fine = min(max(v, -50), 50)
         case .glide: glide = min(max(v, 0), 5)
@@ -497,8 +512,7 @@ struct QSParams {
         loopStartFrame = min(max(f(p.loopStart), startFrame), endFrame)
         loopEndFrame = min(max(f(p.loopEnd), loopStartFrame + 1), endFrame)
         if loopEndFrame - loopStartFrame < 2 { loop = .off }
-        let loopLen = max(loopEndFrame - loopStartFrame, 0)
-        loopCrossfadeFrames = min(Int(p.loopCrossfade * Double(loopLen)), max(loopStartFrame - 0, 0), loopLen / 2)
+        loopCrossfadeFrames = QSParams.crossfadeFrames(share: p.loopCrossfade, loopStart: loopStartFrame, loopEnd: loopEndFrame)
         sliceStartKey = p.sliceStartKey; sliceGate = p.sliceGate
         sliceFadeFrames = 64
         coarse = p.coarse; fine = p.fine; glide = p.glide
@@ -1294,9 +1308,10 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 let k2 = 1.4142
                 let b1 = 1 / (1 + g * (g + k2)), b2 = g * b1, b3 = g * b2
                 // Level and pan ramp sample by sample across the stretch (no steps, no clicks).
-                let vel2 = v.velocity * v.velocity
-                let level0 = Float((1 - g0.velocity + g0.velocity * vel2) * g0.gain)
-                let level1 = Float((1 - g1.velocity + g1.velocity * vel2) * g1.gain)
+                // VELOCITY sets how much of the level the strike controls, straight in velocity:
+                // at 25 % a velocity-0 note plays at 75 % and 127 at 100 % (QSPatch.velocityLevel).
+                let level0 = Float(QSPatch.velocityLevel(v.velocity, sensitivity: g0.velocity) * g0.gain)
+                let level1 = Float(QSPatch.velocityLevel(v.velocity, sensitivity: g1.velocity) * g1.gain)
                 let angle0 = (min(max(g0.pan + v.panMod, -1), 1) + 1) * .pi / 4
                 let angle1 = (min(max(g1.pan + v.panMod, -1), 1) + 1) * .pi / 4
                 var gl = Float(cos(angle0) * 1.4142), gr = Float(sin(angle0) * 1.4142), level = level0
