@@ -111,8 +111,39 @@ extension Session {
                 }
             }
         }
-        // Every transposed note plays at its new pitch on its own track (a chord is heard as a
-        // chord). The next press stops these first, so a run of presses walks.
+        auditionMovedNotes(ids, regionID: regionID, trackID: trackID)
+    }
+
+    /// ⌃↓ / ⌃↑ (Model/ChordInversion.swift): each selected chord turns to its next inversion
+    /// down (the top note drops below the lowest) or up (the lowest goes above the top), on the
+    /// chord's own note names so it stays in key. Starts, lengths and velocities stay; one undo
+    /// step; nothing happens when the selection holds no chord.
+    func invertSelectedChords(down: Bool, regionID: UUID, trackID: UUID) {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty, let region = project.track(trackID)?.region(regionID) else { flash("SELECT A CHORD TO INVERT"); return }
+        let picked = region.notes.filter { ids.contains($0.id) }
+        let moves = ChordInversion.pitches(picked, down: down)
+        guard !moves.isEmpty else {
+            flash(ChordInversion.chords(in: picked).isEmpty ? "SELECT A CHORD TO INVERT" : "CHORD AT THE END OF THE NOTE RANGE")
+            return
+        }
+        edit(down ? "Invert Chord Down" : "Invert Chord Up") { p in
+            p.update(trackID) { t in
+                t.update(region: regionID) { r in
+                    for i in r.notes.indices { if let to = moves[r.notes[i].id] { r.notes[i].pitch = to } }
+                }
+            }
+        }
+        let now = (project.track(trackID)?.region(regionID)?.notes ?? []).filter { ids.contains($0.id) }
+        let turned = ChordInversion.chords(in: now).filter { chord in chord.contains { moves[$0.id] != nil } }
+        flash(ChordInversion.summary(turned, down: down,
+                                     flats: ChordSpelling.usesFlats(root: project.key.root, minor: TonalReading.minorQuality(project.key))))
+        auditionMovedNotes(ids, regionID: regionID, trackID: trackID)
+    }
+
+    /// Notes the arrows just moved play at their new pitch on their own track (a chord is heard
+    /// as a chord). The next press stops these first, so a run of presses walks.
+    private func auditionMovedNotes(_ ids: Set<UUID>, regionID: UUID, trackID: UUID) {
         let moved = (project.track(trackID)?.region(regionID)?.notes ?? []).filter { ids.contains($0.id) }
         transposeAuditionPress += 1
         let press = transposeAuditionPress

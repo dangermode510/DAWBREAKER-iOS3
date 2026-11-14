@@ -154,7 +154,7 @@ enum GetStartedText {
           text: "Editors opens the editor for the selected track: the Piano Roll for a MIDI track, the Audio Editor for an audio track; select a region to edit it there. The drag bar resizes it; the grabber makes it full screen.",
           spot: .editorWindow, panels: .editor, keys: "E"),
         S(id: "editors.roll", chapter: .editors, title: "Piano Roll",
-          text: "Tap with the Pencil to add a note, drag to move, drag an end to change its length. Paint draws a note on every snap step you pass. Arrows step through notes and transpose (Shift for octaves); ⌥↑ / ⌥↓ pick the top or bottom notes of chords. ⌘Q quantizes to the Snap.",
+          text: "Tap with the Pencil to add a note, drag to move, drag an end to change its length. Paint draws a note on every snap step you pass. Arrows step through notes and transpose (Shift for octaves); ⌥↑ / ⌥↓ pick the top or bottom notes of chords; ⌃↓ / ⌃↑ turn a selected chord to its next inversion down or up, staying in key. ⌘Q quantizes to the Snap.",
           spot: .editorWindow, panels: .editor, keys: "⌘Q · ⌘A"),
         S(id: "editors.velocity", chapter: .editors, title: "Velocity, Strum and Expression",
           text: "Open the velocity lane under the notes to draw how hard each note plays. ⌘S opens Strum & Expression: strum chords, add flams and shape velocity, previewed live; Accept keeps it as one undo step.",

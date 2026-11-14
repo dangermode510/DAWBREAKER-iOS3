@@ -93,6 +93,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Scissors: every cut piece plays. TestFlight, 037e5b2
 - Stamp Chord tool with all chords in a dropdown, chords at least one bar. TestFlight, 0c86a89, 5f1ea65
 - Next Chord (Chord Assist): a sparkle at the end of the last chord while a progression is being built (never while drawing melody or editing single notes); four ideas (Resolve, Movement, Tension, Color) read from the progression and key; hold to hear, tap to insert as normal notes with voice leading, one undo; styles, Simple / Advanced and borrowed chords in Settings › Chord Assist. Next build, see the Next Chord STATUS entry
+- Control-↓ / Control-↑ turn the selected chord to its next inversion down / up: the top note drops below the lowest (or the lowest goes above the top) on the same note name, so it stays in key; lengths, velocities and starts kept; several chords at once; one undo; nothing happens without a chord. Next build, see the Chord inversion STATUS entry
 - Command-Q quantizes to Snap; Command-S opens Strum & Expression, a floating window that moves and resizes, Flam on every note. TestFlight, 83c037d, 7c4f101
 - Region Quantize in the clip and piano roll menus: Off, 1/1–1/64, triplets, 1/16 and 1/8 Swing A–F, tuplets; Q-Swing, Q-Strength, Q-Range, Q-Flam, Q-Velocity, Q-Length, Classic / Smart; plays without changing the notes, Apply writes them. Next build, 1e134a2
 - Region parameters (Transpose, Velocity, Dynamics, Gate Time, Delay) and the Inspector's Region page. Next build, 1e134a2

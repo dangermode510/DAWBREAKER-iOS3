@@ -126,6 +126,31 @@ enum KeyFocusSelfTest {
         s.arrowKey(.down, atBeat: 0)
         check(s.selectedChannelID == picked, "R KEY FOCUS: ↓ in the piano roll never changes the track")
 
+        // Control-↓ / Control-↑: the selected chord's next inversion, one undo (R CHORD INVERSION).
+        ChordInversionSelfTest.run(check)
+        let saved = s.project.track(two)?.region(rid)?.notes ?? []
+        let triad = [MidiNote(pitch: 60, startBeats: 2, lengthBeats: 2, velocity: 90), MidiNote(pitch: 64, startBeats: 2, lengthBeats: 1, velocity: 80),
+                     MidiNote(pitch: 67, startBeats: 2, lengthBeats: 0.5, velocity: 70)]
+        s.edit("KF chord") { p in p.update(two) { $0.update(region: rid) { r in r.notes += triad } } }
+        s.selectedNoteIDs = Set(triad.map(\.id))
+        s.arrowKey(.down, control: true, atBeat: 0)
+        let inverted = (s.project.track(two)?.region(rid)?.notes ?? []).filter { s.selectedNoteIDs.contains($0.id) }
+        check(inverted.map(\.pitch).sorted() == [55, 60, 64]
+              && inverted.allSatisfy { n in triad.contains { $0.id == n.id && $0.velocity == n.velocity && $0.lengthBeats == n.lengthBeats && $0.startBeats == n.startBeats } },
+              "R CHORD INVERSION: Control-↓ in the piano roll turns the selected chord down, keeping lengths and velocities")
+        s.undo()
+        check((s.project.track(two)?.region(rid)?.notes ?? []).filter { s.selectedNoteIDs.contains($0.id) }.map(\.pitch).sorted() == [60, 64, 67],
+              "R CHORD INVERSION: one undo puts the chord back")
+        s.arrowKey(.up, control: true, atBeat: 0)
+        check((s.project.track(two)?.region(rid)?.notes ?? []).filter { s.selectedNoteIDs.contains($0.id) }.map(\.pitch).sorted() == [64, 67, 72],
+              "R CHORD INVERSION: Control-↑ turns it up")
+        s.selectedNoteIDs = [saved[0].id]
+        let lonely = s.project.track(two)?.region(rid)?.notes
+        s.arrowKey(.down, control: true, atBeat: 0)
+        check(s.project.track(two)?.region(rid)?.notes == lonely, "R CHORD INVERSION: with no chord selected nothing moves")
+        s.edit("KF chord off") { p in p.update(two) { $0.update(region: rid) { r in r.notes = saved } } }
+        s.selectedNoteIDs = []
+
         // Mixer and Tab.
         s.mixerPaneOpen = true
         check(s.keyFocus == .mixer, "R KEY FOCUS: opening the mixer gives it the focus")
