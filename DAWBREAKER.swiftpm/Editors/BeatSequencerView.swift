@@ -124,6 +124,8 @@ struct BeatSequencerView: View {
     /// How far the grid is scrolled sideways, and whether two fingers (or a trackpad scroll) are
     /// on it: key drags stand aside (BeatScroll, watched only by the keys and the ruler).
     @State private var scroll = BeatScroll()
+    /// The toolbar's sideways scroll, for its always-shown bar (only the bar watches it).
+    @State private var toolbarBar = ScrollSpanBox()
     /// The Files picker: open, and the lane it fills (nil = new lanes).
     @State private var importing = false
     @State private var importRow: UUID? = nil
@@ -200,12 +202,25 @@ struct BeatSequencerView: View {
 
     // MARK: Toolbar
 
+    /// The toolbar scrolls sideways (two fingers, trackpad, mouse wheel) when the window is too
+    /// narrow for it, with an always-shown scroll bar under it (UI/ShownScrollBar.swift): drag the
+    /// thumb or tap the bar. A scroll moves the toolbar alone; only the bar redraws.
     private func toolbar(main: Track, settings s: BeatSequencer, rows: [Track]) -> some View {
-        ViewThatFits(in: .horizontal) {
-            toolbarRow(main: main, settings: s, rows: rows)
-            ScrollView(.horizontal, showsIndicators: false) { toolbarRow(main: main, settings: s, rows: rows) }.stillWhileKnobsTurn()
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    toolbarRow(main: main, settings: s, rows: rows)
+                        .frame(minWidth: geo.size.width, alignment: .leading)
+                        .feedsScrollBars(x: toolbarBar, y: nil)
+                }
+                .stillWhileKnobsTurn()
+                .reportsScrollMotion(.sequencer)
+            }
+            .frame(height: 56)
+            ShownScrollBar(box: toolbarBar, axis: .horizontal)
+                .padding(.horizontal, 12)
+                .frame(height: ShownScrollBar.room)
         }
-        .frame(height: 56)
         .background(NeuBar(fill: palette.panel))
     }
 

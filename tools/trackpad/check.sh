@@ -136,4 +136,6 @@ rule '[ "$n" = 3 ]' "the ruler, each lane's keys and the velocity bars watch the
 rule 'grep -q "scroll.scroll(by: dx, available: available)" "$seq"' "the sequencer's two-finger / trackpad scroll moves BeatScroll"
 rule 'grep -q "ScrollMotion.moved(.sequencer)" "$seq" && grep -q "reportsScrollMotion(.sequencer)" "$seq"' "the sequencer's scrolls count in Smoothness (R SEQ STALL)"
 rule 'grep -q "R SEQ STALL" "$app/Tests/BeatSequencerSelfTest.swift"' "the live Step Sequencer stall line (R SEQ STALL)"
+rule 'grep -q "@State private var toolbarBar = ScrollSpanBox()" "$seq" && grep -q "feedsScrollBars(x: toolbarBar, y: nil)" "$seq" && grep -q "ShownScrollBar(box: toolbarBar, axis: .horizontal)" "$seq"' "the sequencer toolbar scrolls sideways with an always-shown bar, its box in @State (only the bar redraws)"
+rule '! grep -q "ViewThatFits" "$seq"' "the sequencer toolbar is always one scroll view (its bar always shows)"
 [ $fail = 0 ] && echo "trackpad: pass" || { echo "trackpad: FAIL"; exit 1; }
