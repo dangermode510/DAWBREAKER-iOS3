@@ -487,7 +487,13 @@ final class ClipDSP: @unchecked Sendable {
     private var sCeil: Float = 1, sGold: Float = 0, sAlch: Float = 0, sBypass: Float = 0
     private var sBroil: Float = 0
     private var sUnity: Float = 0
-    private let smooth: Float          // 15 ms: knob moves and immediate automation, click-free
+    /// Knob moves and immediate automation: a 1.5 ms time constant (DAWBREAKER's knob glide,
+    /// `ControlGlide.seconds`), heard at once; the levels move per sample, so no click.
+    private let smooth: Float
+    /// BYPASS and UNITY switch over 15 ms, a crossfade rather than a knob.
+    private let switchSmooth: Float
+    /// Set by `skipGlide`: the next block lands every control on its target at once.
+    private var snapNext = false
 
     // Gold (per base-rate sample, shared by both channels and every oversampled sub-sample)
     private var goldOn = false
@@ -559,7 +565,8 @@ final class ClipDSP: @unchecked Sendable {
     init(sampleRate: Double, shared: SharedState) {
         self.sampleRate = sampleRate
         self.shared = shared
-        smooth = 1 - Float(exp(-1 / (0.015 * sampleRate)))
+        smooth = 1 - Float(exp(-1 / (0.0015 * sampleRate)))
+        switchSmooth = 1 - Float(exp(-1 / (0.015 * sampleRate)))
         lufsBlock = max(1, Int((sampleRate / 10).rounded()))
         colSamples = max(1, Int((sampleRate / 100).rounded()))
         shared.sampleRate.value = Float(sampleRate)
@@ -634,12 +641,16 @@ final class ClipDSP: @unchecked Sendable {
     /// now. Those move in a straight line from where they are to this block's target, sample by
     /// sample, landing on it at the block's last sample (the render cuts ramps into short
     /// blocks), so the host's ramp comes through with its exact shape and length, no lag.
-    /// Everything else uses the 15 ms smoother, which keeps knob moves click-free.
+    /// Everything else uses the 1.5 ms smoother (`smooth`), which keeps knob moves click-free.
     /// How many frames the output trails the input at an Oversampling setting (0 / 1 / 2 =
     /// 1x / 2x / 4x), not bypassed: the oversampling filters' delay to the nearest frame.
     static func latencyFrames(oversampling: Float) -> Int {
         [0, 4, 5][Int(oversampling.rounded()).clamped(0, 2)]
     }
+
+    /// Every smoothed control lands on its target in the next block (tools/knobtaper's instant
+    /// reference a turned knob is timed against).
+    func skipGlide() { snapNext = true }
 
     func process(inL: UnsafePointer<Float>, inR: UnsafePointer<Float>,
                  outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, frames: Int,
@@ -730,7 +741,8 @@ final class ClipDSP: @unchecked Sendable {
         let gIn = ramps(.inputDB), gOut = ramps(.outputDB), gDrive = ramps(.driveDB)
         let gWet = ramps(levels.wetParam), gDry = ramps(levels.dryParam)
         let gCeil = ramps(.ceilingDB), gGold = ramps(.gold), gAlch = ramps(.alchemy), gBroil = ramps(.broil)
-        let ks = smooth
+        let ks: Float = snapNext ? 1 : smooth, kSwitch: Float = snapNext ? 1 : switchSmooth
+        snapNext = false
         var ringPos = shared.ringTotal.value          // only this thread writes it
         // WAVEFORM taps (WaveScreen.swift), gathered only while the screen shows them: the
         // original input, the clipper's gain reduction and the final output. The output comes
@@ -749,8 +761,8 @@ final class ClipDSP: @unchecked Sendable {
             sDrive += gDrive ? dDrive : ks * (tDrive - sDrive)
             sWet += gWet ? dWet : ks * (tWet - sWet); sDry += gDry ? dDry : ks * (tDry - sDry)
             sCeil += gCeil ? dCeil : ks * (tCeil - sCeil); sGold += gGold ? dGold : ks * (tGold - sGold)
-            sAlch += gAlch ? dAlch : ks * (tAlch - sAlch); sBypass += ks * (tBypass - sBypass)
-            sUnity += ks * (tUnity - sUnity)
+            sAlch += gAlch ? dAlch : ks * (tAlch - sAlch); sBypass += kSwitch * (tBypass - sBypass)
+            sUnity += kSwitch * (tUnity - sUnity)
             sBroil += gBroil ? dBroil : ks * (tBroil - sBroil)
             let c = sCeil
 

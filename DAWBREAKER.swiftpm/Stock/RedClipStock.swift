@@ -182,10 +182,11 @@ enum RedClipStock {
     /// Red Clip's parameters on the DAW's map, so presets, A/B and MIDI learn can reach them.
     static let parameters: [ParameterSpec] = Param.allCases.map { p in
         let isSwitch = p.range.upperBound - p.range.lowerBound <= 2 && p.range.lowerBound == 0 && p.range.upperBound.rounded() == p.range.upperBound
-        return ParameterSpec(id: ParameterID("redclip.\(p.rawValue)"), label: String(describing: p).uppercased(),
+        // The panel's names: INPUT, DRIVE, … and each switch position's own word (HARD, 2x, ON …).
+        return ParameterSpec(id: ParameterID("redclip.\(p.rawValue)"), label: name(p),
                              minimum: Double(p.range.lowerBound), maximum: Double(p.range.upperBound),
                              defaultValue: Double(p.defaultValue), unit: isSwitch ? .steps : .none,
-                             stepNames: isSwitch ? (0...Int(p.range.upperBound)).map { "\($0)" } : [],
+                             stepNames: isSwitch ? (0...Int(p.range.upperBound)).map { text(p, Float($0)) } : [],
                              smoothingSeconds: 0)
     }
 }

@@ -22,11 +22,16 @@ struct ParameterID: Hashable, Codable, RawRepresentable, ExpressibleByStringLite
 /// linear in dB (the value *is* dB) and only changes the readout; `.logarithmic` is for
 /// frequencies, where the middle of the knob should sit at the geometric middle of the range;
 /// `.cubic` is for times that start near zero (an MS26 envelope: value = min + travel³ × span),
-/// so the short times get most of the knob.
+/// so the short times get most of the knob; `.offThenLog` is a filter that switches OUT at 0
+/// (Console E's HPF / LPF): its first `offStretch` of travel is OUT, the rest logarithmic from
+/// the spec's `logFloor` up to its maximum.
 enum ParameterTaper: String, Codable {
     case linear
     case logarithmic
     case cubic
+    case offThenLog
+
+    static let offStretch = 0.04
 }
 
 enum ParameterUnit: String, Codable {
@@ -65,10 +70,12 @@ struct ParameterSpec: Hashable {
     /// Time constant of the engine's glide to a new value (zipper-noise protection), seconds.
     /// 0 for switches, which change at a block boundary. Knobs use `ControlGlide.seconds`.
     let smoothingSeconds: Double
+    /// `.offThenLog` only: the lowest frequency past OUT.
+    let logFloor: Double
 
     init(id: ParameterID, label: String, minimum: Double, maximum: Double, defaultValue: Double,
          unit: ParameterUnit, taper: ParameterTaper = .linear, stepNames: [String] = [],
-         smoothingSeconds: Double = ControlGlide.seconds) {
+         smoothingSeconds: Double = ControlGlide.seconds, logFloor: Double = 0) {
         self.id = id
         self.label = label
         self.minimum = minimum
@@ -78,6 +85,7 @@ struct ParameterSpec: Hashable {
         self.taper = taper
         self.stepNames = stepNames
         self.smoothingSeconds = smoothingSeconds
+        self.logFloor = logFloor
     }
 
     static func toggle(_ id: ParameterID, label: String, defaultOn: Bool = false) -> ParameterSpec {
@@ -125,6 +133,9 @@ struct ParameterSpec: Hashable {
             return log(max(v, lo) / lo) / log(hi / lo)
         case .cubic:
             return cbrt((v - minimum) / (maximum - minimum))
+        case .offThenLog:
+            let f = ParameterTaper.offStretch, lo = max(logFloor, 1e-6)
+            return v < lo ? 0 : f + (1 - f) * log(v / lo) / log(max(maximum, lo * 1.000001) / lo)
         }
     }
 
@@ -138,6 +149,9 @@ struct ParameterSpec: Hashable {
             return clamped(lo * pow(hi / lo, u))
         case .cubic:
             return clamped(minimum + u * u * u * (maximum - minimum))
+        case .offThenLog:
+            let f = ParameterTaper.offStretch, lo = max(logFloor, 1e-6)
+            return u < f ? minimum : clamped(lo * pow(max(maximum, lo * 1.000001) / lo, (u - f) / (1 - f)))
         }
     }
 

@@ -1218,12 +1218,71 @@ factory bank doesn't have; for those the readout and the click test still ran.
 | MS26 | ENV 1 TRIG | -100 % / +0 % / +100 % | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms |
 | MS26 | ENV 2 TRIG | -100 % / +0 % / +100 %  (in patch Mono Torch) | Quick Track / automation readout had no unit | every readout uses the panel's text | pass, 0.0 ms; note: a negative depth never crosses the trigger level |
 
+## Red Clip and Console E (32 knobs: 0 failing)
+
+Rendered on the real DSP (Red Clip through its shared parameter memory, as the face writes it;
+Console E through its strip, as the mixer runs it) with the test program in. On the code before
+this change 26 of the 32 knobs failed: Red Clip knobs were heard after 35 to
+50 ms, Console E knobs after 12 to 45 ms, and turning a Console E EQ gain fast clicked (up to
++33 dB above 8 kHz) because its filters recomputed their coefficients under the old history.
+Both now glide in 1.5 ms (Red Clip's BYPASS and UNITY fades keep their 15 ms), Console E's
+filters are Direct Form I and a band left at 0 dB keeps its history in step so turning it back in
+is clean. In Quick Track and automation every readout was a bare number (Red Clip's under code
+names such as INPUTDB); they now read the panel's own text and names. Console E's high- and
+low-pass knobs in Quick Track spent most of their travel below 1 Hz; they now read OUT for the
+first 4 % and follow the panel's curve after. Console E's switches show as switches there, not
+knobs. Stored values are unchanged.
+
+A knob shown "(with …)" is measured with that one other setting changed, because at the defaults
+it has nothing to act on (a compressor needs a ratio, a gate its range).
+
+| Unit | Knob | Reads 0 / 50 / 100 % | What was wrong | What changed | Result |
+|---|---|---|---|---|---|
+| RED CLIP | INPUT | -12.0 dB / +0.0 dB / +12.0 dB | heard after 35.5 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.0 ms (was 35.5); Quick Track and automation read the panel's text and names | pass, 2.0 ms |
+| RED CLIP | DRIVE | +0.0 dB / +6.0 dB / +12.0 dB | heard after 35.5 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.0 ms (was 35.5); Quick Track and automation read the panel's text and names | pass, 2.0 ms |
+| RED CLIP | CEILING | -36.0 dB / -18.0 dB / 0.0 dB | heard after 50.5 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 4.0 ms (was 50.5); Quick Track and automation read the panel's text and names | pass, 4.0 ms; note: little to act on in the test program there |
+| RED CLIP | MIX | 0% / 50% / 100%  (with BOX TONE MODERN) | heard after 36.5 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 3.5 ms (was 36.5); Quick Track and automation read the panel's text and names | pass, 3.5 ms |
+| RED CLIP | OUTPUT | -12.0 dB / +0.0 dB / +12.0 dB | heard after 36.0 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.5 ms (was 36.0); Quick Track and automation read the panel's text and names | pass, 2.5 ms |
+| RED CLIP | GOLD | 0% / 50% / 100% | heard after 35.5 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.0 ms (was 35.5); Quick Track and automation read the panel's text and names | pass, 2.0 ms |
+| RED CLIP | ALCHEMY | 0% / 50% / 100% | heard after 35.5 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.0 ms (was 35.5); Quick Track and automation read the panel's text and names | pass, 2.0 ms |
+| RED CLIP | DRY | 0% / 50% / 100%  (with MIXER UNLINK ON) | heard after 36.0 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.5 ms (was 36.0); Quick Track and automation read the panel's text and names | pass, 2.5 ms |
+| RED CLIP | WET | 0% / 50% / 100%  (with MIXER UNLINK ON) | heard after 36.0 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.5 ms (was 36.0); Quick Track and automation read the panel's text and names | pass, 2.5 ms |
+| RED CLIP | BROIL | 0% / 50% / 100% | heard after 41.0 ms to 90 %; Quick Track showed a bare number under the code name (e.g. INPUTDB) | glide 1.5 ms, heard in 2.5 ms (was 41.0); Quick Track and automation read the panel's text and names | pass, 2.5 ms; note: BROIL's soft curve bends with the square of the amount, so the first per cent is all but straight (open question in docs/KNOB_TAPER.md) |
+| CONSOLE E | LINE TRIM | -20.0 dB / +0.0 dB / +20.0 dB | heard after 23.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 0.0 ms (was 23.0); one readout everywhere (the panel's), with its unit | pass, 0.0 ms |
+| CONSOLE E | MIC GAIN | 0.0 dB / 25.0 dB / 50.0 dB | heard after 23.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 0.0 ms (was 23.0); one readout everywhere (the panel's), with its unit | pass, 0.0 ms |
+| CONSOLE E | HIGH-PASS | OUT / 70 Hz / 350 Hz | heard after 19.5 ms to 90 %; Quick Track showed a bare number; Quick Track knob spent most of its travel below 1 Hz (a log scale from 0) | glide 1.5 ms, heard in 2.5 ms (was 19.5); one readout everywhere (the panel's), with its unit; Quick Track knob: OUT for the first 4 %, then the panel's curve; filters are Direct Form I, so a fast turn never clicks | pass, 2.5 ms; note: the readout stays OUT across it |
+| CONSOLE E | LOW-PASS | OUT / 7.79 kHz / 22.00 kHz  (with BLACK 242 EQ ON) | heard after 29.5 ms to 90 %; Quick Track showed a bare number; Quick Track knob spent most of its travel below 1 Hz (a log scale from 0) | glide 1.5 ms, heard in 3.5 ms (was 29.5); one readout everywhere (the panel's), with its unit; Quick Track knob: OUT for the first 4 %, then the panel's curve; filters are Direct Form I, so a fast turn never clicks | pass, 3.5 ms; note: the readout stays OUT across it |
+| CONSOLE E | COMPRESSOR THRESHOLD | -20.0 dB / -5.0 dB / +10.0 dB  (with COMPRESSOR RATIO ∞:1) | Quick Track showed a bare number | one readout everywhere (the panel's), with its unit | pass, settles with the sound; note: little to act on in the test program there |
+| CONSOLE E | COMPRESSOR RATIO | 1.0:1 / 4.5:1 / ∞:1 | Quick Track showed a bare number | one readout everywhere (the panel's), with its unit | pass, settles with the sound |
+| CONSOLE E | COMPRESSOR RELEASE | 100 ms / 632 ms / 4.00 s  (with COMPRESSOR RATIO ∞:1) | Quick Track showed a bare number | one readout everywhere (the panel's), with its unit; reads ms under 1 s | pass, settles with the sound |
+| CONSOLE E | GATE THRESHOLD | -30.0 dB / -10.0 dB / +10.0 dB  (with GATE RANGE 40.0 dB) | Quick Track showed a bare number | one readout everywhere (the panel's), with its unit | pass, 0.0 ms; note: little to act on in the test program there |
+| CONSOLE E | GATE RANGE | 0.0 dB / 20.0 dB / 40.0 dB  (with GATE THRESHOLD +10.0 dB) | Quick Track showed a bare number | one readout everywhere (the panel's), with its unit | pass, 0.0 ms; note: little to act on in the test program there |
+| CONSOLE E | GATE RELEASE | 100 ms / 632 ms / 4.00 s | Quick Track showed a bare number | one readout everywhere (the panel's), with its unit; reads ms under 1 s | pass, 0.0 ms |
+| CONSOLE E | HF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 31.0 ms to 90 %; click: +33 dB above 8 kHz (-52 dBFS); Quick Track showed a bare number | glide 1.5 ms, heard in 4.5 ms (was 31.0); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 4.5 ms; note: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md) |
+| CONSOLE E | HF FREQUENCY | 1.50 kHz / 4.90 kHz / 16.00 kHz  (with EQ SOLO ON) | heard after 45.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 4.0 ms (was 45.0); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 4.0 ms |
+| CONSOLE E | HMF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 28.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 2.5 ms (was 28.0); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 2.5 ms; note: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md) |
+| CONSOLE E | HMF FREQUENCY | 600 Hz / 2.05 kHz / 7.00 kHz  (with HMF GAIN +18.0 dB) | heard after 41.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 5.5 ms (was 41.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 5.5 ms |
+| CONSOLE E | HMF Q | Q 0.10 / Q 0.59 / Q 3.50  (with HMF GAIN +18.0 dB) | heard after 37.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 5.0 ms (was 37.5); one readout everywhere (the panel's), with its unit; reads Q 0.59 (was 0.6 Q) | pass, 5.0 ms |
+| CONSOLE E | LMF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 26.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 2.0 ms (was 26.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 2.0 ms; note: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md) |
+| CONSOLE E | LMF FREQUENCY | 200 Hz / 707 Hz / 2.50 kHz  (with LMF GAIN +18.0 dB) | heard after 41.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 3.0 ms (was 41.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 3.0 ms |
+| CONSOLE E | LMF Q | Q 0.10 / Q 0.59 / Q 3.50  (with LMF GAIN +18.0 dB) | heard after 39.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 4.5 ms (was 39.0); one readout everywhere (the panel's), with its unit; reads Q 0.59 (was 0.6 Q) | pass, 4.5 ms |
+| CONSOLE E | LF GAIN | -18.0 dB / +0.0 dB / +18.0 dB | heard after 32.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 5.0 ms (was 32.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 5.0 ms; note: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md) |
+| CONSOLE E | LF FREQUENCY | 30 Hz / 116 Hz / 450 Hz  (with LF GAIN +18.0 dB) | heard after 12.5 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 3.0 ms (was 12.5); one readout everywhere (the panel's), with its unit; filters are Direct Form I, so a fast turn never clicks | pass, 3.0 ms |
+| CONSOLE E | OUTPUT FADER | -48.0 dB / -18.0 dB / +12.0 dB | heard after 36.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 6.0 ms (was 36.0); one readout everywhere (the panel's), with its unit | pass, 6.0 ms |
+| CONSOLE E | STEREO WIDTH | -100 % REV / MONO / +100 % | heard after 24.0 ms to 90 %; Quick Track showed a bare number; panel read 100% for both full and reversed | glide 1.5 ms, heard in 3.0 ms (was 24.0); one readout everywhere (the panel's), with its unit; reads a signed %, REV when reversed | pass, 3.0 ms |
+
 ## Open questions
 
 - PULSE clap and cowbell SNAP add no click below about 40 %. Kept as it is so old songs sound the
   same; it can start lower if wanted.
+- Console E's EQ gain knobs go to ±18 dB, but in BROWN the bands stop at ±15 dB, so the last
+  3 dB at each end change nothing there (BLACK uses the full ±18). Options: let BROWN reach
+  ±18 dB, spread ±15 dB over the whole knob in BROWN, or keep it and show the limit on the
+  readout.
+- Red Clip BROIL bends its curve with the square of the amount, so 10 % gives about 2 % of the
+  effect. Kept so old songs sound the same; it can be made even if wanted.
 
 ## Not covered yet
 
-Red Clip, Console E, Quick Sampler, DANGER CHOP, the mixer and send knobs, the inspector and the
+Quick Sampler, DANGER CHOP, the mixer and send knobs, the inspector and the
 sequencer lane knobs are the next part of this audit.

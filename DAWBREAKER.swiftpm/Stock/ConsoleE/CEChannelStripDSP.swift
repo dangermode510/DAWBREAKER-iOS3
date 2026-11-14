@@ -118,7 +118,9 @@ final class ChannelStripDSP {
 
     func prepare(sampleRate: Double) {
         self.sampleRate = sampleRate.isFinite && sampleRate >= 8_000 && sampleRate <= 384_000 ? sampleRate : 48_000
-        tickSmoothing = exp(-Double(Self.controlInterval) / (0.010 * self.sampleRate))
+        // A 1.5 ms time constant (DAWBREAKER's knob glide, `ControlGlide.seconds`): a turn is
+        // heard at once; gains still ramp per sample between ticks, so it never clicks.
+        tickSmoothing = exp(-Double(Self.controlInterval) / (0.0015 * self.sampleRate))
         fastCoefficient = timeCoefficient(0.001)
         slowAttackCoefficient = timeCoefficient(0.030)
         transientAttackCoefficient = timeCoefficient(0.008)
@@ -153,6 +155,15 @@ final class ChannelStripDSP {
         widthRunning = widthNeeded
         quietSamples = 0
         resetMeters()
+    }
+
+    /// Every control lands on its target now, audio history kept (tools/knobtaper's instant
+    /// reference a turned knob is timed against).
+    func skipGlide() {
+        for index in smoothed.indices { smoothed[index] = target[index] }
+        brownLowPassHz = brownLowPassGoal
+        updateCoefficients(); snapRamps()
+        controlsMoving = false
     }
 
     func setParameter(_ parameter: StripParameter, value: Float) {
@@ -772,24 +783,38 @@ private struct BiquadCoefficients {
     }
 }
 
+/// Direct Form I: the filter's memory is its own past input and output, so a coefficient that
+/// glides every 16 samples (a turned frequency, gain or Q) never makes the output jump.
 private struct StereoBiquad {
     var coefficients = BiquadCoefficients()
-    private var l1 = 0.0, l2 = 0.0, r1 = 0.0, r2 = 0.0
-    mutating func reset() { l1 = 0; l2 = 0; r1 = 0; r2 = 0 }
-    var isQuiet: Bool { abs(l1) < 1e-12 && abs(l2) < 1e-12 && abs(r1) < 1e-12 && abs(r2) < 1e-12 }
+    private var lx1 = 0.0, lx2 = 0.0, ly1 = 0.0, ly2 = 0.0
+    private var rx1 = 0.0, rx2 = 0.0, ry1 = 0.0, ry2 = 0.0
+    mutating func reset() { lx1 = 0; lx2 = 0; ly1 = 0; ly2 = 0; rx1 = 0; rx2 = 0; ry1 = 0; ry2 = 0 }
+    /// True when the output has been the input (an identity filter at rest): skipping it then is
+    /// sample-identical.
+    var isQuiet: Bool {
+        abs(ly1 - lx1) < 1e-12 && abs(ly2 - lx2) < 1e-12 && abs(ry1 - rx1) < 1e-12 && abs(ry2 - rx2) < 1e-12
+    }
     /// Called at control rate: clears denormal residue so silence never
     /// triggers the slow floating-point path.
     mutating func flush() {
-        if abs(l1) < 1e-24 { l1 = 0 }; if abs(l2) < 1e-24 { l2 = 0 }
-        if abs(r1) < 1e-24 { r1 = 0 }; if abs(r2) < 1e-24 { r2 = 0 }
-        if !l1.isFinite || !l2.isFinite || !r1.isFinite || !r2.isFinite { reset() }
+        if abs(lx1) < 1e-24 { lx1 = 0 }; if abs(lx2) < 1e-24 { lx2 = 0 }; if abs(ly1) < 1e-24 { ly1 = 0 }; if abs(ly2) < 1e-24 { ly2 = 0 }
+        if abs(rx1) < 1e-24 { rx1 = 0 }; if abs(rx2) < 1e-24 { rx2 = 0 }; if abs(ry1) < 1e-24 { ry1 = 0 }; if abs(ry2) < 1e-24 { ry2 = 0 }
+        if !ly1.isFinite || !ly2.isFinite || !ry1.isFinite || !ry2.isFinite { reset() }
     }
     @inline(__always) mutating func process(_ l: Double, _ r: Double) -> (Double, Double) {
         let c = coefficients
-        let ol = c.b0 * l + l1, or = c.b0 * r + r1
-        l1 = c.b1 * l - c.a1 * ol + l2; l2 = c.b2 * l - c.a2 * ol
-        r1 = c.b1 * r - c.a1 * or + r2; r2 = c.b2 * r - c.a2 * or
+        let ol = c.b0 * l + c.b1 * lx1 + c.b2 * lx2 - c.a1 * ly1 - c.a2 * ly2
+        let or = c.b0 * r + c.b1 * rx1 + c.b2 * rx2 - c.a1 * ry1 - c.a2 * ry2
+        lx2 = lx1; lx1 = l; ly2 = ly1; ly1 = ol
+        rx2 = rx1; rx1 = r; ry2 = ry1; ry1 = or
         return (ol, or)
+    }
+    /// A skipped band (an identity at 0 dB): its memory follows the signal as if it had passed it,
+    /// so turning the band up again starts from where the audio is, not from silence.
+    @inline(__always) mutating func follow(_ l: Double, _ r: Double) {
+        lx2 = lx1; lx1 = l; ly2 = ly1; ly1 = l
+        rx2 = rx1; rx1 = r; ry2 = ry1; ry1 = r
     }
 }
 
@@ -856,21 +881,19 @@ private struct Equalizer {
                             _ lowMid: BiquadCoefficients, _ low: BiquadCoefficients,
                             used: (Bool, Bool, Bool, Bool)) {
         hf.coefficients = high; hmf.coefficients = highMid; lmf.coefficients = lowMid; lf.coefficients = low
-        // A band returning to 0 dB is skipped only once its memory has
-        // drained; until then it keeps running so its tail never cuts off.
+        // A band returning to 0 dB is skipped only once its output has settled on its input;
+        // until then it keeps running so its tail never cuts off.
         useHF = used.0 || !hf.isQuiet; useHMF = used.1 || !hmf.isQuiet
         useLMF = used.2 || !lmf.isQuiet; useLF = used.3 || !lf.isQuiet
-        if !useHF { hf.reset() }; if !useHMF { hmf.reset() }
-        if !useLMF { lmf.reset() }; if !useLF { lf.reset() }
     }
     mutating func reset() { hf.reset(); hmf.reset(); lmf.reset(); lf.reset() }
     mutating func flush() { hf.flush(); hmf.flush(); lmf.flush(); lf.flush() }
     @inline(__always) mutating func process(_ l: Double, _ r: Double) -> (Double, Double) {
         var x = (l, r)
-        if useHF { x = hf.process(x.0, x.1) }
-        if useHMF { x = hmf.process(x.0, x.1) }
-        if useLMF { x = lmf.process(x.0, x.1) }
-        if useLF { x = lf.process(x.0, x.1) }
+        if useHF { x = hf.process(x.0, x.1) } else { hf.follow(x.0, x.1) }
+        if useHMF { x = hmf.process(x.0, x.1) } else { hmf.follow(x.0, x.1) }
+        if useLMF { x = lmf.process(x.0, x.1) } else { lmf.follow(x.0, x.1) }
+        if useLF { x = lf.process(x.0, x.1) } else { lf.follow(x.0, x.1) }
         return x
     }
 }

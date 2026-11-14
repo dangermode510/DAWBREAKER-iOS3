@@ -120,7 +120,12 @@ struct CEParameterSpec {
         if identifier == "compRatio" && value >= 19.9 { return "∞:1" }
         if identifier == "hpf" || identifier == "lpf", value == 0 { return "OUT" }
         if unit == "Hz" { return value >= 1000 ? String(format: "%.2f kHz", value / 1000) : String(format: "%.0f Hz", value) }
-        if identifier == "width" { return abs(value) < 0.02 ? "MONO" : String(format: "%.0f%%%@", abs(value) * 100, value < 0 ? " REV" : "") }
+        // Width: a signed share of full stereo, REV when the sides are flipped.
+        if identifier == "width" { return abs(value) < 0.005 ? "MONO" : String(format: "%+.0f %%%@", value * 100, value < 0 ? " REV" : "") }
+        if unit == "s" { return value < 1 ? String(format: "%.0f ms", value * 1000) : String(format: "%.2f s", value) }
+        if unit == "Q" { return String(format: "Q %.2f", value) }
+        if unit == ":1" { return String(format: "%.1f:1", value) }
+        if unit == "dB" && minValue < 0 { return String(format: "%+.1f dB", value) }
         return String(format: "%.1f %@", value, unit)
     }
 

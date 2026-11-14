@@ -36,7 +36,7 @@ enum Taper {
     /// The number in a readout, signed the way the knob moves (L / R and cut / boost), or nil
     /// when the text is a name (a note value, a vowel, OFF).
     static func number(_ text: String) -> Double? {
-        if text.contains("inf") || text.contains("∞") { return text.hasPrefix("+") ? .infinity : -.infinity }
+        if text.contains("inf") || text.contains("∞") { return text.hasPrefix("-") || text.hasPrefix("−") ? -.infinity : .infinity }
         var t = text
         var sign = 1.0
         if t.hasPrefix("L") && !t.hasPrefix("LO") { sign = -1; t.removeFirst() } else if t.hasPrefix("R") && !t.hasPrefix("RE") { t.removeFirst() }
@@ -58,7 +58,7 @@ enum Taper {
     static let units = ["%", "dB", "Hz", "ms", "µs", " s", "st", "ct", "oct", ":1", "°", "×", "bit", "Q ", " m", "ips", "rpm", "Ω", "voice", "stage", "taps", "cents", "semitones", "BPM", " /s"]
     /// A readout that is a name rather than a quantity (a note value, a vowel, a pan position).
     static func isName(_ text: String) -> Bool {
-        text.range(of: #"^(FREE|OFF|AUTO|HOLD|C|[LR] ?[0-9]+( %)?|[0-9]+/[0-9]+[TD.]?|[0-9]+ BARS?|1 BAR|[AEIOU](–[AEIOU] [0-9]+%)?)$"#, options: .regularExpression) != nil
+        text.range(of: #"^(FREE|OFF|OUT|MONO|AUTO|HOLD|C|[LR] ?[0-9]+( %)?|[0-9]+/[0-9]+[TD.]?|[0-9]+ BARS?|1 BAR|[AEIOU](–[AEIOU] [0-9]+%)?)$"#, options: .regularExpression) != nil
     }
 
     /// Problems with the readout over the whole travel.
@@ -68,8 +68,9 @@ enum Taper {
         for p in percents {
             let u = Double(p) / 100, v = s.denormalized(u)
             let back = s.normalized(v)
-            if abs(back - u) > 1e-6 { out.append(String(format: "%d %% reads back as %.4f %%", p, back * 100)); break }
             let text = Taper.text(s, v, context: context)
+            // A detent (a filter's OUT stretch) reads back to its start: fine when it shows the same.
+            if abs(back - u) > 1e-6 && Taper.text(s, s.denormalized(back), context: context) != text { out.append(String(format: "%d %% reads back as %.4f %%", p, back * 100)); break }
             if !units.contains(where: { text.contains($0) }) && !isName(text) { out.append("\(p) %: \"\(text)\" has no unit"); break }
             guard !isName(text), let n = number(text) else { continue }
             if let l = last, n != l {
@@ -384,6 +385,11 @@ enum KnobClass {
         "ms26.52": "the envelope pushes the cutoff past the top of its range there, where it stops",
         "ms26.85": "the cord pushes the resonance to its top there, where it stops",
         "ms26.87": "the cord pushes the amp to full there, where it stops",
+        "consolee.22": "BROWN's EQ stops at ±15 dB: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md)",
+        "consolee.25": "BROWN's EQ stops at ±15 dB: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md)",
+        "consolee.28": "BROWN's EQ stops at ±15 dB: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md)",
+        "consolee.31": "BROWN's EQ stops at ±15 dB: the knob's outer 3 dB at each end act only in BLACK (open question in docs/KNOB_TAPER.md)",
+        "redclip.18": "BROIL's soft curve bends with the square of the amount, so the first per cent is all but straight (open question in docs/KNOB_TAPER.md)",
         "ms26.84": "a negative depth pulls the high-pass resonance below zero, where it stops: in the patch it sits at the bottom",
         "ms26.86": "a negative depth pulls the filter drive below zero, where it stops: in the patch it sits at the bottom",
         "ms26.90": "ENV 2 TRIG fires on a rising cord: a negative depth never crosses the trigger level",

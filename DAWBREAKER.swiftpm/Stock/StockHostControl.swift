@@ -68,6 +68,7 @@ extension RedClipInstance: StockHostControl {
 
     var hostSpecs: [ParameterSpec] { RedClipStock.parameters }
     func hostSpec(_ id: ParameterID) -> ParameterSpec? { RedClipStock.parameters.first { $0.id == id } }
+    func hostText(_ id: ParameterID, _ value: Double) -> String? { Self.param(id).map { RedClipStock.text($0, Float(value)) } }
 
     @MainActor func hostValue(_ id: ParameterID) -> Double? {
         Self.param(id).map { Double(face.params[$0]) }
@@ -87,6 +88,7 @@ extension ConsoleEInstance: StockHostControl {
 
     var hostSpecs: [ParameterSpec] { ConsoleEStock.parameters }
     func hostSpec(_ id: ParameterID) -> ParameterSpec? { ConsoleEStock.channelSpec(id) }
+    func hostText(_ id: ParameterID, _ value: Double) -> String? { ConsoleEStock.stripParameter(id).map { ConsoleEStock.text($0, Float(value)) } }
 
     @MainActor func hostValue(_ id: ParameterID) -> Double? {
         ConsoleEStock.stripParameter(id).map { Double(model.values[$0.rawValue]) }

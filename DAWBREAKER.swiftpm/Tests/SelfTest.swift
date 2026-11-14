@@ -2740,7 +2740,7 @@ enum SelfTest {
         // Control bar readout: plug-in faces' value text (Red Clip, Console E) and the tempo.
         check(RedClipStock.text(.inputDB, 3) == "+3.0 dB" && RedClipStock.text(.clipMode, 0) == "HARD" && RedClipStock.text(.mix, 75) == "75%"
               && ConsoleEStock.text(.hfGain, -4.5) == "-4.5 dB" && ConsoleEStock.text(.pad, 1) == "ON"
-              && ConsoleEStock.text(.hfFrequency, 8000) == "8.00 kHz" && ConsoleEStock.text(.hpf, 0) == "OFF"
+              && ConsoleEStock.text(.hfFrequency, 8000) == "8.00 kHz" && ConsoleEStock.text(.hpf, 0) == "OUT"
               && Session.tempoText(120) == "120 BPM" && Session.tempoText(97.3) == "97.3 BPM",
               "R READOUT: plug-in and tempo values must read as the panel shows them")
 
