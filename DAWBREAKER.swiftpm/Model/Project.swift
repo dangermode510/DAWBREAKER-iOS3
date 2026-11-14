@@ -407,23 +407,19 @@ struct Rack: Codable, Equatable {
 
     /// Put the effect in the first empty slot. Audio FX always find one (the zone grows); the
     /// Efx Rack throws `.full` at eight.
-    /// Red Clip goes to the end of the chain instead, and anything added after it is placed
-    /// in front of it, so the clipper stays last. (Dragging a module by hand still wins.)
+    /// Red Clip goes to the last empty bay instead, so the clipper ends up last. Adding never
+    /// moves a module that is already in the rack (2026-11-14): every bay keeps its place, the
+    /// new one only fills an empty bay. (Dragging a module by hand still moves it.)
     @discardableResult
     mutating func add(_ source: PluginSource) throws -> RackSlot {
         let zone = Rack.zone(for: source)
         if zone == .quick { makeQuickRoom() }
         guard let i = firstEmptyIndex(in: zone) else { throw RackError.full }
-        if zone == .quick { return try load(source, into: i) }
-        if Rack.isLastInChain(source) {
+        if zone == .efx, Rack.isLastInChain(source) {
             let last = Rack.efxRange.last { slots[$0] == nil } ?? i
             return try load(source, into: last)
         }
-        let slot = try load(source, into: i)
-        if let clip = Rack.efxRange.first(where: { slots[$0].map { Rack.isLastInChain($0.source) } ?? false }), clip < i {
-            try move(from: i, to: clip)
-        }
-        return slot
+        return try load(source, into: i)
     }
 
     @discardableResult

@@ -310,6 +310,17 @@ struct Series500Entry {
         }
         return PluginFolders.group(entries + seconds, order: EffectCategory.allCases.map(\.rawValue), folder: { $0.category.rawValue }, name: \.displayName)
     }
+
+    /// The folders of a 500 RACK unit's header menu (RackModuleMenu, Model/PluginFolders.swift):
+    /// DANGER AUDIO (the original DAWBREAKER modules and the Console E / Red Clip panels), then
+    /// every module by category. Built once: the catalog never changes while the app runs.
+    static let menuFolders: [PluginFolder<Series500Entry>] = {
+        let own = Set(EffectCatalog.original.map(\.typeID)).union(Rack.series500StockTypeIDs)
+        return RackModuleMenu.folders(all,
+                                      categories: { e in [e.category.rawValue] + (EffectCatalog.alsoIn[e.typeID] ?? []).map(\.rawValue) },
+                                      isOwn: { own.contains($0.typeID) },
+                                      name: \.displayName)
+    }()
 }
 
 /// Tall stock panels (Red Clip, Console E) drawn larger than "fits the height": `zoom` × the

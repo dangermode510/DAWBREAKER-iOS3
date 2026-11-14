@@ -20,6 +20,17 @@ extension Rack {
         slots[index] = slot
         return slot
     }
+
+    /// The 500 RACK unit header's module menu: `source` takes bay `index` (the other bays never
+    /// move), keeping the unit's IN (bypass) and Dry / Wet. Throws like `replace`.
+    @discardableResult
+    mutating func swapModule(at index: Int, with source: PluginSource) throws -> RackSlot {
+        guard slots.indices.contains(index), let old = slots[index] else { throw RackError.badIndex }
+        var slot = try replace(at: index, with: source)
+        slot.dryWet = old.dryWet
+        slots[index] = slot
+        return slot
+    }
 }
 
 extension MidiRack {

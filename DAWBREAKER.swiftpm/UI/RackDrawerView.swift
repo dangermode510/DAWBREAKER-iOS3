@@ -17,6 +17,9 @@ struct RackDrawerView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @State private var browserSlot: Int? = nil
+    /// The browser was opened from a unit's header menu (Search All Modules…): its pick
+    /// swaps that unit's module in place instead of loading into an empty bay.
+    @State private var browserReplaces = false
     @State private var showBrowser = false
     @State private var selectedSlot: Int? = nil
     @State private var chainNameEntry = ""
@@ -68,6 +71,12 @@ struct RackDrawerView: View {
     /// Loads an Audio FX into a bay. Anything that is not an Audio FX (an instrument, a MIDI
     /// FX) is refused: the FX rack is for Audio FX only.
     private func load(_ source: PluginSource) {
+        if browserReplaces, let i = browserSlot {
+            session.replaceModule(channelID: channelID, at: i, with: source)
+            fullMessage = nil
+            selectedSlot = i
+            return
+        }
         let error: Rack.RackError? = session.loadEffect(source, channelID: channelID, into: browserSlot)
         if error == .full {
             fullMessage = "EFX RACK FULL (8/8) — REPLACE OR REMOVE A MODULE"
@@ -77,12 +86,13 @@ struct RackDrawerView: View {
             fullMessage = "\(source.displayName.uppercased()) IS NOT AN AUDIO FX — THE FX RACK HOLDS AUDIO FX ONLY"
         } else {
             fullMessage = nil
-            if let i = browserSlot { selectedSlot = i; session.rackBank = i / 4 }
+            if let i = browserSlot { selectedSlot = i }
         }
     }
 
-    private func openBrowser(slot: Int?) {
+    private func openBrowser(slot: Int?, replacing: Bool = false) {
         browserSlot = slot
+        browserReplaces = replacing
         showBrowser = true
     }
 
@@ -242,8 +252,10 @@ struct RackDrawerView: View {
                 .background(Rectangle().fill(Hardware.rail))
                 // A unit Shift-dragged and let go inside the rack stays in the rack (no track).
                 .trackDropShield(in: session.trackTargets)
+                // Only a unit that is off screen scrolls into view, by the least amount: adding,
+                // swapping or tapping a unit that already shows never slides the rack (2026-11-14).
                 .onChange(of: selectedSlot) { s in
-                    if let s { withAnimation { proxy.scrollTo(s, anchor: .leading) } }
+                    if let s { withAnimation { proxy.scrollTo(s) } }
                 }
             }
             .onAppear { unitWidth = size.unit.width }
@@ -290,7 +302,8 @@ struct RackDrawerView: View {
                                               plan: { reorderPlan(from: index) },
                                               onDrop: { target in finishReorder(from: index, to: target) },
                                               onTrackDrop: { point in dropOnTrack(from: index, at: point) },
-                                              copyKey: session.copyKey))
+                                              copyKey: session.copyKey),
+                           onSearchModules: { openBrowser(slot: index, replacing: true) })
                 .onTapGesture { selectedSlot = index }
         } else {
             EmptyBay(number: index + 1, color: sectionColor) { openBrowser(slot: index) }
@@ -430,6 +443,8 @@ struct ModuleFaceView: View {
     let isSelected: Bool
     /// Hold-and-drag on the unit's bar (nil: the face isn't in the rack's row).
     var grip: ChainUnitGrip? = nil
+    /// Search All Modules… in the header's module menu: the rack's browser, swapping this unit.
+    var onSearchModules: (() -> Void)? = nil
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
@@ -453,7 +468,9 @@ struct ModuleFaceView: View {
                     onBypass: { session.setBypass(channelID: channelID, at: slotIndex, !slot.bypassed) },
                     onRemove: { session.removeEffect(channelID: channelID, at: slotIndex) },
                     onReset: { session.resetModule(instance: slot.instanceID) },
-                    onAB: { session.toggleAB(instance: slot.instanceID) }) {
+                    onAB: { session.toggleAB(instance: slot.instanceID) },
+                    onPickModule: { session.replaceModule(channelID: channelID, at: slotIndex, with: $0) },
+                    onSearchModules: onSearchModules) {
             switch slot.source {
             case .internalModule(let typeID) where typeID == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: typeID) == nil:
                 TrimFaceView(instanceID: slot.instanceID)
@@ -497,12 +514,15 @@ private struct ModuleFrame<Content: View>: View {
     let onRemove: () -> Void
     let onReset: () -> Void
     let onAB: () -> Void
+    let onPickModule: (PluginSource) -> Void
+    let onSearchModules: (() -> Void)?
     let content: Content
     @EnvironmentObject var session: Session
 
     init(slot: RackSlot, slotIndex: Int, isSelected: Bool, dryWet: ParameterLive, grip: ChainUnitGrip?,
          onBypass: @escaping () -> Void, onRemove: @escaping () -> Void, onReset: @escaping () -> Void,
-         onAB: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+         onAB: @escaping () -> Void, onPickModule: @escaping (PluginSource) -> Void, onSearchModules: (() -> Void)?,
+         @ViewBuilder content: () -> Content) {
         self.slot = slot
         self.slotIndex = slotIndex
         self.isSelected = isSelected
@@ -512,6 +532,8 @@ private struct ModuleFrame<Content: View>: View {
         self.onRemove = onRemove
         self.onReset = onReset
         self.onAB = onAB
+        self.onPickModule = onPickModule
+        self.onSearchModules = onSearchModules
         self.content = content()
     }
 
@@ -521,8 +543,7 @@ private struct ModuleFrame<Content: View>: View {
             HStack(spacing: 6) {
                 Image(systemName: "line.3.horizontal").font(.system(size: 10, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
                 Text("\(slotIndex + 1)").font(Hardware.label(9)).foregroundStyle(paletteWatch.accent)
-                Text(slot.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(paletteWatch.textPrimary)
-                    .lineLimit(1).minimumScaleFactor(0.6)
+                moduleMenu
                 Spacer()
                 SquareSwitch(title: "IN", isOn: !slot.bypassed, onColor: Hardware.capGreen, width: 28, height: 18, action: onBypass)
                 if !slot.source.isExternal {
@@ -570,6 +591,38 @@ private struct ModuleFrame<Content: View>: View {
         // Flush with its neighbours like rack units: a plain panel, no border, no selection outline.
         .background(Rectangle().fill(paletteWatch.panel))
         .opacity(slot.bypassed ? 0.75 : 1)
+    }
+
+    /// The module's name with ⌄: a tap opens the module menu (as on the standalone 500 RACK):
+    /// Search All Modules…, then DANGER AUDIO and the category folders. A pick swaps this unit's
+    /// module in place (Session.replaceModule): the other units stay put, IN and Dry / Wet stay.
+    private var moduleMenu: some View {
+        let current: String? = slot.source.internalTypeID
+        return Menu {
+            if let onSearchModules {
+                Button(action: onSearchModules) { Label("Search All Modules…", systemImage: "magnifyingglass") }
+                Divider()
+            }
+            ForEach(Series500Entry.menuFolders, id: \.key) { folder in
+                Menu {
+                    ForEach(folder.items, id: \.typeID) { entry in
+                        if entry.typeID == current {
+                            Button {} label: { Label(entry.displayName, systemImage: "checkmark") }
+                        } else {
+                            Button(entry.displayName) { onPickModule(.internalModule(typeID: entry.typeID)) }
+                        }
+                    }
+                } label: { Label(folder.key, systemImage: "folder") }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(slot.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(paletteWatch.textPrimary)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Replace \(slot.displayName)")
     }
 }
 

@@ -114,3 +114,34 @@ enum PluginFolders {
             || (id.hasPrefix("au.") && DangerAudioApp.of(fourCharCodes: id) != nil)
     }
 }
+
+// MARK: - The 500 RACK module menu (a unit's header ⌄)
+//
+// The menu on every 500 RACK unit's header that swaps the module in place, laid out like the
+// standalone 500 RACK's: Search All Modules… first, then DANGER AUDIO (Danger Audio's own
+// module designs), then the category folders in the rack's own order (dynamics and EQ first,
+// the utilities last), not A to Z. A module sits in DANGER AUDIO and in its category folder;
+// a module with a second category (`EffectCatalog.alsoIn`) shows in both. Empty folders are
+// left out; a category not named below goes after them, A to Z.
+
+enum RackModuleMenu {
+    /// The first folder: Danger Audio's own module designs.
+    static let ownFolder = "DANGER AUDIO"
+
+    /// The category folders, in the rack's order (raw `EffectCategory` names).
+    static let categoryOrder: [String] = [
+        "DYNAMICS", "EQ", "AMPS", "CHANNEL STRIP", "SATURATION", "DISTORTION", "MODULATION",
+        "DELAY", "FILTER", "REVERB", "IMAGING", "PITCH", "METERING", "UTILITY", "AMPS AND PEDALS",
+    ]
+
+    /// The menu's folders: DANGER AUDIO (the items `isOwn` picks) first, then every item under
+    /// each of its `categories`, A to Z inside a folder.
+    static func folders<Item>(_ items: [Item], categories: (Item) -> [String], isOwn: (Item) -> Bool,
+                              name: (Item) -> String) -> [PluginFolder<Item>] {
+        let placed: [(category: String, item: Item)] = items.flatMap { item in categories(item).map { (category: $0, item: item) } }
+        let byCategory = PluginFolders.group(placed, order: categoryOrder, folder: { $0.category }, name: { name($0.item) })
+            .map { PluginFolder(key: $0.key, items: $0.items.map(\.item)) }
+        let own = PluginFolders.group(items.filter(isOwn), order: [ownFolder], folder: { _ in ownFolder }, name: name)
+        return own + byCategory
+    }
+}

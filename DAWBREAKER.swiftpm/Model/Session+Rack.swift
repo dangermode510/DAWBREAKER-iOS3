@@ -24,14 +24,12 @@ extension Session {
             // Its own floating window (UI/FloatingRackWindow.swift): the docks stay as they are.
             popUpsHidden = false
             openRackChannelID = channelID
-            rackBank = 0
             pluginWindowFullScreen = false
             return
         }
         if openRackChannelID == nil { rackOpenedPluginArea = !pluginAreaOpen }
         pluginAreaOpen = true
         openRackChannelID = channelID
-        rackBank = 0
         pluginWindowFullScreen = false
     }
 
@@ -163,6 +161,24 @@ extension Session {
         // as a newly inserted plug-in should; Console E and Red Clip show in the bay.
         if error == nil, let added, Session.opensWindowOnLoad(source) { openPluginWindow(added) }
         return error
+    }
+
+    /// A 500 RACK unit's header menu: `source` (a 500-series module) swaps in at bay `index`,
+    /// one undo step. The other bays stay where they are; the unit keeps its IN and Dry / Wet
+    /// (Rack.swapModule, Model/PluginReplace.swift) and Commit Through follows the swap.
+    func replaceModule(channelID: UUID, at index: Int, with source: PluginSource) {
+        guard Rack.zone(for: source) == .efx, Rack.efxRange.contains(index) else { return }
+        if refusePlugins(on: channelID) { return }
+        var swapped = false
+        edit("Replace with \(source.displayName)") { p in
+            p.update(channelID) { t in
+                let old = t.rack.slots.indices.contains(index) ? t.rack.slots[index]?.instanceID : nil
+                guard let slot = try? t.rack.swapModule(at: index, with: source) else { return }
+                swapped = true
+                if let old, t.freezeThrough == old { t.freezeThrough = slot.instanceID }
+            }
+        }
+        if swapped { noteRecent(source, kind: .audioEffect) }
     }
 
     /// Stock audio effects drawn in a plug-in window rather than in the rack bay.

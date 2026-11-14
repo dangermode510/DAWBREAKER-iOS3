@@ -587,6 +587,7 @@ enum SelfTest {
         latencyRegressions(check)
         sendModeRegressions(check)
         pluginSlotRegressions(check)
+        rackBayRegressions(check)
         pluginSlotDropRegressions(check)
         midiRecordPointRegressions(check)
         waveformRegressions(check)

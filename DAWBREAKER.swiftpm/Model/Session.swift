@@ -51,8 +51,6 @@ final class Session: ObservableObject {
     @Published var openRackChannelID: UUID? {
         didSet { if rackFloating, let id = openRackChannelID, id != oldValue { trackWindows.racks.insert(id) } }
     }
-    /// Slots 1-4 or 5-8 shown as full faces in the drawer.
-    @Published var rackBank = 0
     /// The left side: Library / Browser (Y) or Inspector (I), plus the
     /// Fader / VU strip (V), slide out from the left. Together they never take more than `leftSideMaxFraction` of the width, so the Tracks
     /// area (the arrangement) always stays on screen.
