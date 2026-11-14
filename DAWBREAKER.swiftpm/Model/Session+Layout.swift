@@ -44,7 +44,8 @@ extension Session {
     /// `browser` whichever page shows and `inspector` is 0, so switching pages never moves or
     /// resizes anything else on screen.
     func leftWidths(total: CGFloat, sharedSlot: Bool = ShellTheme.isAlternate) -> (browser: CGFloat, inspector: CGFloat, fader: CGFloat) {
-        let fader: CGFloat = faderDockOpen ? 64 : 0
+        // The Fader window: one strip, or two with a send's aux beside the track (Model/FaderDockStrips.swift).
+        let fader: CGFloat = faderDockOpen ? FaderDockStrips.width(showsAux: faderDockAuxID != nil) : 0
         if sharedSlot {
             guard browserOpen || inspectorOpen else { return (0, 0, fader) }
             let room = max(0, total * CGFloat(Self.leftSideMaxFraction) - fader - 12)

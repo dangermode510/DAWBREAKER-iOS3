@@ -334,7 +334,7 @@ private struct AltStrip: View, Equatable {
                         .lineLimit(1).minimumScaleFactor(0.6).frame(width: 26, alignment: .leading)
                     AltHSlider(value: level,
                                onChange: { session.setSend(id, index: b, level: $0) },
-                               name: "Send to Bus \(b + 1)",
+                               name: "Send to Bus \(b + 1)", valueText: SendLevel.text,
                                onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") })
                     // The send's mode ring: green Post Pan, blue Post Fader, blue with a line Pre
                     // Fader. Tap it for the mode menu.

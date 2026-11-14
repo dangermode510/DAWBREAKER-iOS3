@@ -169,3 +169,19 @@ enum Gain {
         g <= 1e-6 ? -120 : 20 * log10(g)
     }
 }
+
+/// A send's level: stored as gain, 0 (off) … 1 (unity), the same value the Mixer's send
+/// knobs and sliders, Quick Track's send knobs, automation and MIDI Learn move. Every send
+/// control reads it in dB: "-∞ dB" at zero, "0.0 dB" at unity, "-6.0 dB" at half.
+enum SendLevel {
+    /// The parameter the send knobs use (`SendsView.sendSpec`): its readout is `text`.
+    static let parameterID: ParameterID = "send.level"
+    /// Below this the send is silent and reads -∞ (-80 dB).
+    static let silent = 0.0001
+
+    static func text(_ gain: Double) -> String {
+        guard gain > silent else { return "-∞ dB" }
+        let rounded = (Gain.decibels(fromLinear: gain) * 10).rounded() / 10
+        return String(format: "%.1f dB", rounded == 0 ? 0 : rounded)
+    }
+}

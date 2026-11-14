@@ -98,6 +98,9 @@ enum ParameterDisplay {
     static let laws: [ParameterID: Law] = {
         var l = [ParameterID: Law]()
 
+        // SENDS. Stored as gain 0 … 1; read in dB like every send control (SendLevel).
+        l[SendLevel.parameterID] = { _, v, _ in SendLevel.text(v) }
+
         // AMPS. Tube-amp tone stacks, gain and master are interactive: they stay 0 … 10 dials.
         l["jazz.bass"] = { _, v, _ in db(t(v) * 30 - 15) }                 // FXAmps: lowShelf 120 Hz
         l["jazz.middle"] = { _, v, _ in db(t(v) * 24 - 12) }               // peak 700 Hz

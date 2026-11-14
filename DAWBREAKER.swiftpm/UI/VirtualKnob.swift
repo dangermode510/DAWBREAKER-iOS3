@@ -174,6 +174,9 @@ struct VirtualKnob: View {
     var travel: Double = KnobTurn.standardTravel
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
+    /// false: no tag above the knob while it turns, for a knob whose value already shows in
+    /// its own fixed slot beside it (Quick Track's send knobs).
+    var turningTag = true
 
     @State private var turning = false
 
@@ -196,7 +199,7 @@ struct VirtualKnob: View {
                 // No label row: the value shows in a tag above the knob, only while it turns.
                 // It is a transient readout (never takes touches), listed in docs/STATUS.md.
                 .overlay(alignment: .top) {
-                    if label == nil && turning {
+                    if label == nil && turning && turningTag {
                         KnobValueTag(text: valueText, active: true, fontSize: max(8, min(11, diameter * 0.3)))
                             .offset(y: -max(14, diameter * 0.45))
                             .allowsHitTesting(false)

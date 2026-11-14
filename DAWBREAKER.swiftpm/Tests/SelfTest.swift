@@ -2035,6 +2035,19 @@ enum SelfTest {
                 check(s.project.buses.count == busesBefore + 1 && t1?.sendSlots.last == busesBefore && lvl1 > 0
                       && s.quickAuxID == s.project.buses.last?.id,
                       "R SENDS: Create New Bus must add an aux, feed it from this send and show it")
+                // The Fader window: the shown send's aux joins as a second strip, one strip wider.
+                let wasSelected = s.selectedChannelID, wasOpen = s.pluginAreaOpen, wasFader = s.faderDockOpen
+                s.select(src); s.quickAuxID = s.project.buses.last?.id; s.pluginAreaOpen = true; s.faderDockOpen = true
+                let paired = s.faderDockAuxID == s.project.buses.last?.id
+                let wide = s.leftWidths(total: 1366, sharedSlot: false).fader == FaderDockStrips.stripWidth * 2
+                s.pluginAreaOpen = false
+                let hidden = s.faderDockAuxID == nil && s.leftWidths(total: 1366, sharedSlot: false).fader == FaderDockStrips.stripWidth
+                check(paired && wide && hidden,
+                      "R FADER AUX: a send shown in Quick Track puts its aux beside the track in the Fader window (closing Quick Track takes it away)")
+                check(SendLevel.text(0) == "-∞ dB" && SendLevel.text(1) == "0.0 dB" && SendLevel.text(0.5) == "-6.0 dB"
+                      && SendsView.sendSpec.formatted(0.5) == "-6.0 dB",
+                      "R SEND DB: send knobs read in dB (-∞ at zero, 0 dB at unity)")
+                s.pluginAreaOpen = wasOpen; s.faderDockOpen = wasFader; s.select(wasSelected)
                 s.removeSend(src, slot: (t1?.sendSlots.count ?? 1) - 1)
                 let t2 = s.project.track(src)
                 let lvl = t2.flatMap { $0.sendLevels.indices.contains(busesBefore) ? $0.sendLevels[busesBefore] : nil } ?? 1

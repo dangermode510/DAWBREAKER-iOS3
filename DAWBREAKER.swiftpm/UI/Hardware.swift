@@ -170,6 +170,8 @@ struct HardwareKnob: View {
     var onEnd: () -> Void = {}
     /// The readout's words for a value (an AUv3's own: "Saw", "440 Hz"); nil = the spec's.
     var text: ((Double) -> String)? = nil
+    /// false: no tag over the knob while it turns (its value has its own slot beside it).
+    var turningTag = true
 
     var body: some View {
         let dn = spec.normalized(spec.defaultValue)
@@ -184,7 +186,7 @@ struct HardwareKnob: View {
                     origin: VirtualKnobStyle.origin(minimum: spec.minimum, maximum: spec.maximum, defaultNormalized: dn),
                     ticks: VirtualKnobStyle.tickCount(steps: spec.unit == .steps ? spec.stepNames.count : nil),
                     defaultNormalized: dn,
-                    onBegin: onBegin, onEnd: onEnd)
+                    onBegin: onBegin, onEnd: onEnd, turningTag: turningTag)
     }
 }
 

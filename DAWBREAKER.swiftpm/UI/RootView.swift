@@ -188,6 +188,8 @@ struct RootView: View {
             .motion(.panel, value: session.browserOpen)
             .motion(.panel, value: session.inspectorOpen)
             .motion(.panel, value: session.faderDockOpen)
+            // A send's aux joins the Fader window as a second strip: the window widens, the Tracks area glides.
+            .motion(.panel, value: session.faderDockAuxID)
             .motion(.panel, value: session.fullScreenDock)
             // B: floating windows over Quick Track move up above its top bar (UI/QuickTrackClearance.swift).
             .clearsQuickTrack(session, size: outer.size)

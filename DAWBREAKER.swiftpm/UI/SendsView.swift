@@ -126,7 +126,8 @@ struct SendsView: View {
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.shade(0.6)))
     }
 
-    static let sendSpec = ParameterSpec(id: "send.level", label: "SEND", minimum: 0, maximum: 1, defaultValue: 0, unit: .percent)
+    /// Gain 0 … 1; its readout is dB (SendLevel.text, through ParameterDisplay).
+    static let sendSpec = ParameterSpec(id: SendLevel.parameterID, label: "SEND", minimum: 0, maximum: 1, defaultValue: 0, unit: .none)
 }
 
 

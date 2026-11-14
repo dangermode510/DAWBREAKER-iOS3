@@ -300,7 +300,7 @@ struct ConsoleStripView: View, Equatable {
                         .lineLimit(1).minimumScaleFactor(0.6).frame(width: 26, alignment: .leading)
                     ColorKnob(value: Binding(get: { live.sends.count > b ? live.sends[b] : 0 }, set: { session.setSend(id, index: b, level: $0) }),
                               color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") }, defaultValue: 0,
-                              name: "Send to Bus \(b + 1)")
+                              name: "Send to Bus \(b + 1)", format: SendLevel.text)
                     // The send's mode ring (tap: Post Pan · Post Fader · Pre Fader).
                     SendModeButton(channelID: id, bus: b, mode: send.mode, size: 10, hit: 20, dim: level <= 0)
                     Spacer(minLength: 0)

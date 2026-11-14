@@ -1026,14 +1026,18 @@ private struct QuickSendLevel: View {
 
     var body: some View {
         let v = live.sends.count > bus ? live.sends[bus] : 0
+        // The send level in dB, always shown in its own slot above the knob (amber while it
+        // turns); the knob draws no second tag over it. Slow drag for fine moves, double-tap for
+        // -∞ (the knob's own rules).
         VStack(spacing: 2) {
-            Text(v <= 0.0001 ? "-∞ dB" : String(format: "%.1f dB", 20 * log10(v)))
-                .font(.system(size: 9, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
-                .opacity(turning ? 1 : 0)
+            Text(SendLevel.text(v))
+                .font(.system(size: 9, design: .monospaced)).foregroundStyle(turning ? Hardware.amber : Hardware.textPrimary)
+                .lineLimit(1).fixedSize()
             HardwareKnob(value: Binding(get: { v }, set: { session.setSend(channelID, index: bus, level: $0) }),
                          spec: SendsView.sendSpec, cap: Hardware.capBlue, diameter: 40, showLabel: false,
                          onBegin: { turning = true; session.beginGesture() },
-                         onEnd: { session.endGesture(label: "Send"); withAnimation(.easeOut(duration: 0.6)) { turning = false } })
+                         onEnd: { session.endGesture(label: "Send"); turning = false },
+                         turningTag: false)
         }
     }
 }

@@ -10,6 +10,8 @@ import SwiftUI
 // Double-tap the cap for 0 dB; drag slowly near the cap for fine moves.
 // Above the fader: the selected clip's moving waveform and the peak / clip light
 // (UI/FaderDockScope.swift).
+// While Quick Track shows one of the channel's sends, the aux that send feeds gets a second,
+// full strip beside it and the window widens by one strip (Model/FaderDockStrips.swift).
 
 struct FaderDock: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -18,9 +20,21 @@ struct FaderDock: View {
 
     var body: some View {
         let id = session.selectedChannelID
+        let aux = session.faderDockAuxID
         VStack(spacing: 8) {
             if let id, session.project.track(id) != nil {
-                DockBody(channelID: id, live: session.live(id), meter: clock.meter(id))
+                HStack(spacing: 0) {
+                    DockBody(channelID: id, live: session.live(id), meter: clock.meter(id))
+                        .frame(width: FaderDockStrips.stripWidth)
+                    if let aux, session.project.track(aux) != nil {
+                        // The aux the tapped send feeds: its own strip, same keys and fader.
+                        Rectangle().fill(Hardware.shade(0.8)).frame(width: 1)
+                        DockBody(channelID: aux, live: session.live(aux), meter: clock.meter(aux))
+                            .frame(width: FaderDockStrips.stripWidth - 1)
+                            .id(aux)
+                            .transition(.opacity)
+                    }
+                }
             } else {
                 Spacer()
                 Text("SELECT\nA TRACK").font(.system(size: 9, weight: .bold)).multilineTextAlignment(.center).foregroundStyle(Hardware.textSecondary)
