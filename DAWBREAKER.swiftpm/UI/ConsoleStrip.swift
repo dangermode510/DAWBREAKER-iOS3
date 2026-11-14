@@ -663,7 +663,7 @@ struct MasterConsoleStrip: View, Equatable {
                     Text("MON").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 }
             }
-            Watching(live) { ValueWindow(text: String(format: "%.1f", live.faderDecibels), width: 70) }
+            Watching(live) { ValueWindow(text: StripLevel.text(live.faderDecibels) + " dB", width: 70) }
         }
         .padding(8)
         .frame(width: 168)

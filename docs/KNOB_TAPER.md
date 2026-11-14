@@ -1349,6 +1349,32 @@ ORIGINAL BPM read "n/a" because the test plays no pitch bend and SYNC is off.
 | DANGER CHOP | PAD 1 ATTACK | 500 µs / 31.6 ms / 2.00 s | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: shorter than a cycle of most notes |
 | DANGER CHOP | PAD 1 RELEASE | 2.00 ms / 100.0 ms / 5.00 s  (with PLAY GATE) | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: shorter than a cycle of most notes |
 
+## Mixer, sends, inspector and sequencer lanes (5 controls: 0 failing)
+
+Rendered on the channel strip's own code (ChannelNode's fader, pan and send loops lifted from
+Engine/AudioGraph.swift with its glide settings) with the program material in. The strip's
+gains already glide in 1.5 ms per sample since the first part of this audit (they glided 20 to
+30 ms before); this rig measures them. Each control is read as the mixer draws it: FADER on the
+console curve (LongFader: 0 dB at 75 % of the travel, -60 dB at 5 %, -∞ below that) with
+StripLevel's text, PAN on its knob (L64 … C … R63), SPREAD (Pan Options › Stereo Pan) in %,
+INPUT TRIM (the inspector) in dB, a SEND on its knob in dB (SendLevel).
+
+The Fader Dock's and the console strip's fader readouts showed a bare number ("-6.0"), the
+console strip's read -120.0 at the bottom, and an aux's level in the sends panel read -120.0 dB;
+all now read like the mixer ("-6.0 dB", "-∞ dB"). The fader's curve is the console's (most of
+its travel above -12 dB), not an amount, so EVEN does not apply to it.
+
+Step Sequencer lanes are Quick Sampler tracks: their sound knobs are Quick Sampler's (above) and
+their level and pan are the strip's (here).
+
+| Unit | Control | Reads 0 / 50 / 100 % | What was wrong | What changed | Result |
+|---|---|---|---|---|---|
+| MIXER | FADER | -∞ dB / -10.0 dB / 6.0 dB | Fader Dock and console strip readouts had no unit; the console strip read -120.0 at the bottom | every fader readout reads "-6.0 dB" and "-∞ dB" | pass, 2.5 ms |
+| MIXER | PAN | L64 / C / R63 | none | none needed | pass, 4.0 ms |
+| MIXER | SPREAD | 0% / 50% / 100% | none | none needed | pass, 3.5 ms |
+| MIXER | INPUT TRIM | -24.0 dB / +0.0 dB / +24.0 dB | none | none needed | pass, 2.5 ms |
+| MIXER | SEND | -∞ dB / -6.0 dB / 0.0 dB | the sends panel's aux level read -120.0 dB at the bottom | reads -∞ dB | pass, 2.5 ms |
+
 ## Open questions
 
 - PULSE clap and cowbell SNAP add no click below about 40 %. Kept as it is so old songs sound the
@@ -1363,7 +1389,8 @@ ORIGINAL BPM read "n/a" because the test plays no pitch bend and SYNC is off.
 - Red Clip BROIL bends its curve with the square of the amount, so 10 % gives about 2 % of the
   effect. Kept so old songs sound the same; it can be made even if wanted.
 
-## Not covered yet
+## Not changed
 
-The mixer and send knobs, the inspector and the
-sequencer lane knobs are the next part of this audit.
+- The inspector's test tone LEVEL glides 20 ms: the same glide fades the tone in and out when it
+  is switched, so it stays as it is.
+- PITCHLINE is audited on its own (tools/pitchline).

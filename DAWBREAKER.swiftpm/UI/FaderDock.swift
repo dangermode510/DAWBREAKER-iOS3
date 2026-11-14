@@ -116,8 +116,9 @@ struct FaderDock: View {
                 DockFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }), meter: meter,
                           onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
                     .padding(.bottom, 4)
-                Text(live.faderDecibels <= -119 ? "-∞" : String(format: "%.1f", live.faderDecibels))
+                Text(StripLevel.text(live.faderDecibels) + " dB")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(Analog.cream)
+                    .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(width: 50, height: 18).background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.85)))
                     .padding(.bottom, 14)
             }

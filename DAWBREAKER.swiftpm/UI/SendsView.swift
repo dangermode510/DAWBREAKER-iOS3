@@ -93,7 +93,7 @@ struct SendsView: View {
             // The aux return itself: its level, mute, and its own eight-slot rack.
             HStack(spacing: 6) {
                 EngravedLabel(text: "RETURN", size: 7, color: Hardware.textSecondary)
-                Text(String(format: "%.1f dB", busLive.faderDecibels)).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.amberInk)
+                Text(StripLevel.text(busLive.faderDecibels) + " dB").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.amberInk)
             }
             Slider(value: Binding(get: { LongFader.position(forDecibels: busLive.faderDecibels) },
                                   set: { session.setFader(bus.id, decibels: LongFader.decibels(forPosition: $0)) }),
