@@ -14,6 +14,44 @@ extension Session {
         edit("Rename project") { $0.name = name }
     }
 
+    /// The project name's menu › Rename…: the open song takes the typed name, its file is moved
+    /// to the new name (everything inside, bookmarks and autosave kept: they go by the song's
+    /// id, not its name) and the title, the Projects page and its tapes follow. One undo step;
+    /// undo / redo move the file back and forth too (`fileFollowsName`). Returns what is wrong
+    /// with the name instead (Model/ProjectRename.swift), changing nothing.
+    @discardableResult
+    func renameOpenProject(to typed: String) -> String? {
+        let name = ProjectRename.cleaned(typed)
+        if let problem = ProjectRename.problem(name, current: project.name, takenStems: store.projectStems()) { return problem }
+        guard name != project.name else { return nil }
+        let before = project.name
+        renameProject(name)
+        fileFollowsName(from: before)
+        // A song never saved gets its file now, under the name just given.
+        if !FileManager.default.fileExists(atPath: store.url(for: project).path) { save() }
+        flash("RENAMED \(name.uppercased())")
+        return nil
+    }
+
+    /// After the song's name changed (Rename…, or undo / redo of one): its saved file moves to
+    /// the new name and is written again, so the file, the title and the Projects page agree.
+    /// A song with no file yet has nothing to move. A name that has since become another
+    /// project's file (a tape renamed on the Projects page) is not taken: the song keeps `old`.
+    func fileFollowsName(from old: String) {
+        guard old != project.name else { return }
+        let from = store.url(forName: old)
+        guard FileManager.default.fileExists(atPath: from.path) else { return }
+        if ProjectRename.problem(project.name, current: old, takenStems: store.projectStems()) != nil {
+            var p = project
+            p.name = old
+            commit(p)
+            flash("ANOTHER PROJECT HAS THAT NAME")
+            return
+        }
+        store.moveProjectFile(from, toName: project.name)
+        save()
+    }
+
     /// Saves the project on screen (if it has anything in it) and loads `url` onto the deck.
     func load(projectAt url: URL) {
         stop()

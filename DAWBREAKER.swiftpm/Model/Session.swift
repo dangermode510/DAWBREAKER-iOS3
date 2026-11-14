@@ -527,6 +527,8 @@ final class Session: ObservableObject {
     @Published var exportURL: URL? = nil
     /// The Export Mix window (project menu › Export Mix…, the top bar's share key).
     @Published var exportWindowOpen = false
+    /// The project name's menu › Rename… is asking for a name (UI/ProjectRenameAlert.swift).
+    @Published var renamingProject = false
     @Published var bounceProgress: Double? = nil
     @Published var renderJob: RenderJob? = nil
 
@@ -683,7 +685,9 @@ final class Session: ObservableObject {
         p.quickControls = project.quickControls
         p.view = project.view
         restorePresetLoadStates(label: label, from: project, to: p)
+        let name = project.name
         commit(p)
+        fileFollowsName(from: name)      // undo / redo of Rename… moves the file too
     }
 
     // MARK: Automation state (Model/Session+Controls.swift)

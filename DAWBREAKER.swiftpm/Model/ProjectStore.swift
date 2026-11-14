@@ -52,8 +52,17 @@ final class ProjectStore {
     // MARK: Projects
 
     func url(for project: Project) -> URL {
-        let safe = project.name.replacingOccurrences(of: "/", with: "-")
-        return documents.appendingPathComponent("\(safe.isEmpty ? "Untitled" : safe).dawbreaker")
+        url(forName: project.name)
+    }
+
+    /// The file a project called `name` is saved as (Model/ProjectRename.swift).
+    func url(forName name: String) -> URL {
+        documents.appendingPathComponent("\(ProjectRename.fileStem(name)).dawbreaker")
+    }
+
+    /// The file names (without `.dawbreaker`) of every saved project, for the rename rule.
+    func projectStems() -> [String] {
+        listProjects().map { $0.deletingPathExtension().lastPathComponent }
     }
 
     func save(_ project: Project) throws {
@@ -79,13 +88,32 @@ final class ProjectStore {
         }
     }
 
-    /// Renames the project inside the file and the file itself.
+    /// Renames the project inside the file and the file itself (moved, never copied, so a
+    /// change of case only keeps the one file).
     func rename(_ url: URL, to name: String) throws -> URL {
         var p = try load(url)
         p.name = name
-        let target = self.url(for: p)
+        let target = moveProjectFile(url, toName: name)
         try save(p)
-        if target.standardizedFileURL != url.standardizedFileURL { try? FileManager.default.removeItem(at: url) }
+        return target
+    }
+
+    /// Moves a project's file to the file for `name` (nothing to move: just that file's URL).
+    /// Never moves onto another project's file; the rename rule refuses those names first.
+    @discardableResult
+    func moveProjectFile(_ url: URL, toName name: String) -> URL {
+        let target = self.url(forName: name)
+        let fm = FileManager.default
+        guard target.standardizedFileURL != url.standardizedFileURL, fm.fileExists(atPath: url.path) else { return target }
+        let sameFile = target.path.lowercased() == url.path.lowercased()
+        guard sameFile || !fm.fileExists(atPath: target.path) else { return target }
+        if sameFile {
+            // Only the case changed: through a temporary name, so any file system takes it.
+            let step = url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).dawbreaker")
+            if (try? fm.moveItem(at: url, to: step)) != nil { try? fm.moveItem(at: step, to: target) }
+        } else {
+            try? fm.moveItem(at: url, to: target)
+        }
         return target
     }
 

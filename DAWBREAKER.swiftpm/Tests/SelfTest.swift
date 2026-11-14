@@ -565,6 +565,8 @@ enum SelfTest {
         chordGeneratorRegressions(check)
         settingsRegressions(check)
         tapeDeckRegressions(check)
+        ProjectRenameSelfTest.run(check)
+        projectRenameRegressions(check)
         TapeReelSelfTest.run(check)
         DownshiftSelfTest.run(check)
         KitSelfTest.run(check)

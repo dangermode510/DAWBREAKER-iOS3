@@ -21,6 +21,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Display shows full BAR:BEAT:TICK plus song time. TestFlight, a0b7f1e
 - Tap to Tempo pop-up under the BPM, with a 20 to 400 BPM slider. TestFlight, a115e82, ebf636c, 729d2e5
 - Undo and Redo keys in the top bar. TestFlight, 03371d5
+- Rename… in the project name's menu (both themes, right after Save): a name prompt prefilled with the current name; renames the song and its file, the title and the Projects page follow, everything inside stays; an empty name or another project's name is refused with the reason and the typed name kept; one undo step, and undo / redo move the file too. Renaming a tape on the Projects page follows the same rule. Next build
 - Space plays and pauses, Return goes to the cycle start, from every window. TestFlight, cd07902
 - SOLO / TAP TO CLEAR key removed from the top bar; Tracks title removed from the toolbar. TestFlight, 6f8a0c5, 623aaf3
 - Control bar shows every value that changes. TestFlight

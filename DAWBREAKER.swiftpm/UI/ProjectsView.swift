@@ -42,8 +42,9 @@ struct ProjectsView: View {
     @State private var query = ""
     @State private var sort: Sort = .recent
     @State private var loadedURL: URL? = nil
+    /// Rename…: the tape being renamed while its name prompt is up (UI/ProjectRenameAlert.swift).
     @State private var renameTarget: ProjectSummary? = nil
-    @State private var renameText = ""
+    @State private var renaming = false
     @State private var deleteTarget: ProjectSummary? = nil
     /// Swipe to delete: the tape showing its DELETE key, the one under the finger and how far
     /// it is pulled, and the width of a card (the row's frame, so nothing is drawn over it).
@@ -107,11 +108,7 @@ struct ProjectsView: View {
             clock.wake()
         }
         .onDisappear { deck.leave() }
-        .alert("Rename tape", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
-            TextField("Name", text: $renameText)
-            Button("Rename") { rename() }
-            Button("Cancel", role: .cancel) { renameTarget = nil }
-        }
+        .modifier(ProjectNamePrompt(title: "Rename tape", isPresented: $renaming, current: renameTarget?.name ?? "") { rename(to: $0) })
         .confirmationDialog("Delete \(deleteTarget?.name ?? "")?", isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }), titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 if let t = deleteTarget { delete(t) }
@@ -227,7 +224,7 @@ struct ProjectsView: View {
         Group {
             Button("Open") { open(s.url) }
             Menu("Dub (export audio)") { dubMenu(for: s) }
-            Button("Rename…") { renameText = s.name; renameTarget = s }
+            Button("Rename…") { renameTarget = s; renaming = true }
             Button("Duplicate") { if let u = try? session.store.duplicate(s.url) { reload(); _ = u } }
             Divider()
             Button("Delete…", role: .destructive) { deleteTarget = s }
@@ -482,7 +479,7 @@ struct ProjectsView: View {
             Rectangle().fill(DeckLook.separator).frame(width: 1, height: 34)
             Button {
                 if let s = summaries.first(where: { $0.url.standardizedFileURL == loadedURL?.standardizedFileURL }) {
-                    renameText = s.name; renameTarget = s
+                    renameTarget = s; renaming = true
                 }
             } label: {
                 DeckKeyFace(width: 140, height: 51) {
@@ -785,16 +782,24 @@ struct ProjectsView: View {
         if isOpen { deck.whenIdle(note: "DELETING AFTER THE TAPE IS THREADED", work) } else { work() }
     }
 
-    private func rename() {
-        guard let t = renameTarget else { return }
-        let name = renameText.trimmingCharacters(in: .whitespaces)
-        renameTarget = nil
-        guard !name.isEmpty, let newURL = try? session.store.rename(t.url, to: name) else { return }
-        if loadedURL?.standardizedFileURL == t.url.standardizedFileURL {
-            session.renameProject(name)
-            loadedURL = newURL
+    /// Rename… on a tape: the same name rule as the project menu's Rename… (no empty name, no
+    /// other project's name). The open song goes through `renameOpenProject` (one undo step);
+    /// another tape is renamed in its file. Returns what is wrong with the name, or nil.
+    private func rename(to typed: String) -> String? {
+        guard let t = renameTarget else { return nil }
+        let isOpen = session.store.url(for: session.project).standardizedFileURL == t.url.standardizedFileURL
+        if isOpen {
+            if let problem = session.renameOpenProject(to: typed) { return problem }
+        } else {
+            let name = ProjectRename.cleaned(typed)
+            if let problem = ProjectRename.problem(name, current: t.name, takenStems: session.store.projectStems()) { return problem }
+            guard name != t.name else { renameTarget = nil; return nil }
+            guard (try? session.store.rename(t.url, to: name)) != nil else { return "That project could not be renamed." }
         }
+        if loadedURL?.standardizedFileURL == t.url.standardizedFileURL { loadedURL = session.store.url(forName: ProjectRename.cleaned(typed)) }
+        renameTarget = nil
         reload()
+        return nil
     }
 
     private func edited(_ d: Date?) -> String {

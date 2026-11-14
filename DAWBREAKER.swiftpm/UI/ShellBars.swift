@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - The shell bars from the analog handoff
 //
-// TOP: project name with a back chevron to ALL PROJECTS (title menu holds Save, New, Bounce,
+// TOP: project name with a back chevron to ALL PROJECTS (title menu holds Save, Rename, New, Bounce,
 // Import, Undo/Redo) · one transport (rewind, go to beginning, stop, play, record,
 // fast-forward, cycle, PAT / SONG, Back to Arrangement) · navy LCD glass (position, BPM, signature, key, SHIFT) · metronome
 // (hold: count-in, with its lamp on the key) · Settings gear.
@@ -724,7 +724,7 @@ struct DSPLoadLamp: View {
 
 // MARK: - Menus both control bars share
 
-/// The project name's menu (both themes): Save, New, All Projects, Export Mix, Immersive, Undo / Redo.
+/// The project name's menu (both themes): Save, Rename…, New, All Projects, Export Mix, Immersive, Undo / Redo.
 struct ProjectMenuItems: View {
     @EnvironmentObject var session: Session
     @ObservedObject var history: UndoHistory
@@ -732,6 +732,7 @@ struct ProjectMenuItems: View {
 
     var body: some View {
         Button("Save") { session.save(); session.flash("SAVED") }
+        Button("Rename…") { session.renamingProject = true }
         Button("New Project") { session.newProject() }
         Button("All Projects…") { session.save(); showOpen = true }
         // The guided tour (Model/Session+GetStarted.swift): picks up where it was left.
