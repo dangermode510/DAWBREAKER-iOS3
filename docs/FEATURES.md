@@ -234,6 +234,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Efx Rack docked in the Plug-ins window, Audio FX only, 8 modules, faces bigger and one size, flush side by side, hold to reorder. TestFlight, 2891c1f, 42b2957, 16f6623, 3376e9b
 - Rack synced with the 500 RACK app: 52 new modules, faces matching the app. TestFlight, 3eea1f8
 - Only plug-ins with a 500-series face are 500-series plug-ins; modules only go in the Efx Rack. TestFlight, 07d2368
+- Adding a module never slides the other units: tapped bay, else first empty bay (Red Clip last empty bay). Next build, a75535c
+- Module menu on every unit's name: Search All Modules…, DANGER AUDIO and category folders; swaps in the same bay keeping IN and Dry / Wet, one undo. Next build, a75535c
 - About 100 audio modules: channel strips, compressors (BLACK 76, GLOW, GLUE, FAST, PRESS), EQs, reverbs, delays, amps, filters, modulation, TUNE, TUNER, SCOPE. On main
 - Every control works like its hardware; real lamps and key, knob and switch motion. TestFlight, 54f04e0, 814129a
 - Knobs click-drag up / down (left / right with a mouse too), value tags below the printed names. TestFlight, dc82732, 0c383db
