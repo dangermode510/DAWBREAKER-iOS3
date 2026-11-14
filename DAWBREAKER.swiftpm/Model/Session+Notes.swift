@@ -116,7 +116,8 @@ extension Session {
 
     /// ⌃↓ / ⌃↑ (Model/ChordInversion.swift): each selected chord turns to its next inversion
     /// down (the top note drops below the lowest) or up (the lowest goes above the top), on the
-    /// chord's own note names so it stays in key. Starts, lengths and velocities stay; one undo
+    /// chord's own note names so it stays in key; a chord doubling a note name (C E G C) is
+    /// re-voiced, every note to the next chord tone. Starts, lengths and velocities stay; one undo
     /// step; nothing happens when the selection holds no chord.
     func invertSelectedChords(down: Bool, regionID: UUID, trackID: UUID) {
         let ids = selectedNoteIDs

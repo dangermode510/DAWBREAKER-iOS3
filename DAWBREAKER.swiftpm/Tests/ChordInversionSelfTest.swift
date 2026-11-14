@@ -63,9 +63,19 @@ enum ChordInversionSelfTest {
         check(moves.count == 2 && moves[lone.id] == nil && moves[two[2].id] == 55 && moves[two[5].id] == 60,
               "R CHORD INVERSION: each selected chord turns on its own; a lone note stays")
 
-        // Doubled top note: both copies move together.
-        let doubled = chord([60, 64, 67, 67])
-        check(ChordInversion.pitches(doubled, down: true).values.sorted() == [55, 55], "R CHORD INVERSION: a doubled top note moves with its twin")
+        // A doubled note name re-voices: every note to the next chord tone, the doubling moves along.
+        let doubled = chord([60, 64, 67, 72])                  // C E G C
+        let dd1 = apply(doubled, down: true)
+        check(sorted(dd1) == [55, 60, 64, 67], "R CHORD INVERSION: a doubled root re-voices down: C E G C → G C E G")
+        let dd2 = apply(dd1, down: true)
+        check(sorted(dd2) == [52, 55, 60, 64] && sorted(apply(dd2, down: true)) == [48, 52, 55, 60],
+              "R CHORD INVERSION: pressed again: G C E G → E G C E → C E G C an octave down")
+        check(sorted(apply(doubled, down: false)) == [64, 67, 72, 76] && sorted(apply(dd1, down: false)) == [60, 64, 67, 72],
+              "R CHORD INVERSION: Control-↑ re-voices up (C E G C → E G C E) and undoes Control-↓")
+        check(names(dd1) == names(doubled) && Set(dd1.map(\.id)) == Set(doubled.map(\.id)),
+              "R CHORD INVERSION: a re-voiced chord keeps its note names (in key) and its notes")
+        check(sorted(apply(chord([60, 64, 67, 67]), down: true)) == [55, 55, 60, 64], "R CHORD INVERSION: a doubled top note moves with its twin")
+        check(ChordInversion.pitches(chord([0, 4, 7, 12]), down: true).isEmpty, "R CHORD INVERSION: a re-voice that would leave the note range stays")
 
         // The note range.
         check(ChordInversion.pitches(chord([2, 6, 9]), down: true).isEmpty && ChordInversion.pitches(chord([120, 124, 127]), down: false).isEmpty,

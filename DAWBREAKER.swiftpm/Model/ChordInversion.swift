@@ -10,6 +10,11 @@ import Foundation
 // and on the chord's own tones; starts, lengths and velocities never change. Pressed again it
 // keeps walking: C E G → G C E → E G C → C E G an octave down.
 //
+// A chord with a doubled note name (C E G C) is re-voiced instead: every note steps to the next
+// chord tone below (above for Control-↑), so the doubling moves with the inversion and the shape
+// stays: C E G C → G C E G → E G C E → C E G C an octave down. (Dropping only the top C would
+// just stack two Cs at the bottom.)
+//
 // What counts as a chord is Chord Assist's rule (Model/ChordAssistTheory.swift › ChordGrouping):
 // notes starting within a strum of each other (an eighth of a beat, so a loose hand still
 // counts) that sound three or more note names, or a root and fifth. Several chords in the
@@ -25,6 +30,10 @@ enum ChordInversion {
         var out: [UUID: Int] = [:]
         for chord in chords(in: notes) {
             guard let low = chord.map(\.pitch).min(), let high = chord.map(\.pitch).max() else { continue }
+            if let moves = revoiced(chord, down: down) {
+                for (id, to) in moves { out[id] = to }
+                continue
+            }
             // Every note sitting on the moving pitch moves (a doubled top or bottom note).
             let from = down ? high : low
             // The same note name just past the other end: an octave, or more for wide voicings.
@@ -32,6 +41,23 @@ enum ChordInversion {
             let to = from + (down ? -12 : 12) * octaves
             guard (0...127).contains(to) else { continue }
             for n in chord where n.pitch == from { out[n.id] = to }
+        }
+        return out
+    }
+
+    /// A chord that doubles a note name: every note to the next chord tone below (or above),
+    /// all or nothing (nil when nothing is doubled, or a note would leave the note range).
+    static func revoiced(_ chord: [MidiNote], down: Bool) -> [UUID: Int]? {
+        var mask: UInt16 = 0
+        for n in chord { mask |= UInt16(1) << UInt16(((n.pitch % 12) + 12) % 12) }
+        // Twins (the same pitch twice) are one voice, not a doubling.
+        guard mask.nonzeroBitCount < Set(chord.map(\.pitch)).count else { return nil }
+        var out: [UUID: Int] = [:]
+        for n in chord {
+            var to = n.pitch
+            repeat { to += down ? -1 : 1 } while (0...127).contains(to) && mask & (UInt16(1) << UInt16(to % 12)) == 0
+            guard (0...127).contains(to) else { return nil }
+            out[n.id] = to
         }
         return out
     }
