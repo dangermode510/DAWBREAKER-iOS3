@@ -214,9 +214,10 @@ extension Session {
         }
     }
 
-    /// A new main (SEQ n), not yet in the project: 32 steps (2 bars).
-    private func newSeqMain() -> Track {
-        let count = project.tracks.filter { $0.sequencer != nil }.count + 1
+    /// A new main (SEQ n), not yet in the project: 32 steps (2 bars). `offset`: how many other
+    /// new mains come before it in the same edit (Create New Track's Number of Tracks).
+    func newSeqMain(offset: Int = 0) -> Track {
+        let count = project.tracks.filter { $0.sequencer != nil }.count + 1 + offset
         var main = Track(name: "SEQ \(count)", kind: .bus)
         main.stackKind = .summing
         main.icon = "square.grid.4x3.fill"

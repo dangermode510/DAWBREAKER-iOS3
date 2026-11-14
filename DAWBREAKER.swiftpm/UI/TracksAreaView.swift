@@ -369,7 +369,7 @@ struct TracksAreaView: View {
     private func headers(_ fit: TracksAreaFit) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                addTrackMenu {
+                NewTrackButton {
                     Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary).frame(width: 28, height: 28)
                 }
                 .tourSpot(.addTrack)
@@ -431,9 +431,9 @@ struct TracksAreaView: View {
                             AutomationHeaderCell(track: master).frame(height: automationLaneHeight)
                         }
                     }
-                    // Alternate theme: + Add Track under the last header (the same choices as +).
+                    // Alternate theme: + Add Track under the last header (Create New Track, as +).
                     if ShellTheme.isAlternate {
-                        addTrackMenu {
+                        NewTrackButton {
                             AltKeyFace(height: 44) {
                                 HStack(spacing: 10) {
                                     Image(systemName: "plus").font(.system(size: 18, weight: .medium))
@@ -484,46 +484,6 @@ struct TracksAreaView: View {
             .background(Color.clear.midiFileDropChoice(.headers))
         }
         .background(Hardware.panel)
-    }
-
-    /// The AUv3 instruments by developer, without the ones already in the Danger Audio folder.
-    private var developerFolders: [PluginCompany] {
-        let stock = Set(StockCatalog.entries(.instrument, registry: session.plugins).map(\.source))
-        return session.plugins.instruments
-            .map { PluginCompany(name: $0.name, plugins: $0.plugins.filter { !stock.contains(.auv3($0.component)) }) }
-            .filter { !$0.plugins.isEmpty }
-    }
-
-    /// + / Add Track: audio, MIDI, the master track, then instruments in developer folders.
-    private func addTrackMenu<L: View>(@ViewBuilder label: () -> L) -> some View {
-        Menu {
-            Button { session.addTrack(kind: .audio) } label: { Text("Audio track"); Text(session.newAudioTrackSubtitle) }
-            Button { session.addTrack(kind: .midi) } label: { Label("MIDI track (preview synth)", systemImage: "pianokeys") }
-            Button { session.createDrumSequencer() } label: { Label("Step Sequencer (drum kit)", systemImage: "square.grid.4x3.fill") }
-            Button { session.showMasterTrack.toggle() } label: {
-                Label(session.showMasterTrack ? "Hide Stereo Out (master track)" : "Stereo Out (master track)", systemImage: "speaker.wave.2")
-            }
-            // Instruments in folders by developer: Danger Audio first (its categories inside:
-            // Synthesizer, Sampler, Drums …), then each AUv3 developer A to Z, Other last.
-            Section("Instruments") {
-                Menu {
-                    ForEach(StockCatalog.folders(.instrument, registry: session.plugins), id: \.key) { folder in
-                        Menu {
-                            ForEach(folder.items, id: \.id) { d in
-                                Button { session.addInstrumentTrack(d.source) } label: { Text(d.displayName); Text(d.subtitle) }
-                            }
-                        } label: { Label(folder.title, systemImage: "folder") }
-                    }
-                } label: { Label("Danger Audio", systemImage: "folder") }
-                ForEach(developerFolders) { company in
-                    Menu {
-                        ForEach(company.plugins) { p in
-                            Button(p.component.name) { session.addInstrumentTrack(.auv3(p.component)) }
-                        }
-                    } label: { Label(company.name, systemImage: "folder") }
-                }
-            }
-        } label: { label() }
     }
 
     /// The tracks drawn in full: those within a view's height above or below what is in view, plus

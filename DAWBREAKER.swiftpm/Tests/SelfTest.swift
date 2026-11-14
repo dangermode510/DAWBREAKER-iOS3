@@ -528,6 +528,7 @@ enum SelfTest {
         audioTrackRegressions(check)
         mixerRegressions(check)
         trackFocusRegressions(check)
+        newTrackRegressions(check)
         keyFocusRegressions(check)
         getStartedRegressions(check)
         immersiveRegressions(check)

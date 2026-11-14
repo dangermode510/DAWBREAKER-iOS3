@@ -40,7 +40,7 @@ enum GetStartedText {
     static func closing(_ chapter: TourChapter) -> [TourStep] {
         switch chapter {
         case .instruments: return [S(id: "instruments.more", chapter: .instruments, title: "AUv3 instruments and patches",
-            text: "Instruments installed on the iPad as AUv3 are listed after the stock ones in the Library and in the + menus, grouped by company. Save a track's whole setup (instrument, MIDI FX, Audio FX, sends) with Save Patch in the track menu; it shows up under Your Instrument Patches.",
+            text: "Instruments installed on the iPad as AUv3 are listed after the stock ones in the Library and in + › MIDI ••• › Patch / Instrument, grouped by company. Save a track's whole setup (instrument, MIDI FX, Audio FX, sends) with Save Patch in the track menu; it shows up under Your Instrument Patches.",
             spot: .libraryPanel, panels: .library, keys: "Y")]
         case .audioFX: return [S(id: "audiofx.more", chapter: .audioFX, title: "Presets, bypass and automation",
             text: "Every plug-in window has a PRESET key: load the factory presets, save your own, find them again in Library › Plug-in Presets. The power key on a card turns that plug-in off without losing its settings. Any knob can be automated: pick LATCH in the track's automation menu, play, and move the knob.",
@@ -96,7 +96,7 @@ enum GetStartedText {
 
     private static let tracks: [TourStep] = [
         S(id: "tracks.add", chapter: .tracks, title: "Add a track",
-          text: "+ adds an Audio Track (for microphones and audio files), a Software Instrument (a MIDI track that plays an instrument), a Step Sequencer (a drum machine with a lane per sound) or an Aux (a return for sends). New tracks appear at the bottom, selected.",
+          text: "+ opens Create New Track: tap MIDI (a track that plays an instrument, MS26 to start), Audio (for microphones and audio files) or Sequencer (a drum machine with a lane per sound). Number of Tracks makes as many as you like at once; ••• on a card sets its options first (instrument or patch, input, kit, what opens afterwards). New tracks appear at the bottom, selected.",
           spot: .addTrack, panels: .closed, tryIt: .newInstrumentTrack),
         S(id: "tracks.headers", chapter: .tracks, title: "Track headers",
           text: "Tap a header to select the track. The green light turns a track off completely (no CPU), then Mute, Solo, Record Enable, Input Monitoring and Freeze. Touch and hold, then drag to move a track; pinch to change the height of every track. Two fingers up or down over the headers move the focus a track at a time.",
