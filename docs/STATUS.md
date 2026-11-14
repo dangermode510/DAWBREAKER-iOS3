@@ -32,6 +32,16 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - **Regression and CPU.** All 97 tools/*/check.sh scripts pass (tools/drumkits/check.py too), including tools/names, tools/typenames (2,417 types, no clashes), tools/cpu, tools/perf and tools/multicore; audio CPU is unchanged (drawing-only change).
 - **To try on the next build.** Open a MIDI clip in the piano roll, unfold the velocity lane and drag a stem up and down: the note above changes from purple to red as you go.
 
+## External display: the app fills the screen under Stage Manager (2026-11-14)
+
+- **Fills an external display.** With Stage Manager on and the app moved to an external display, its window can now be made full screen (or any size you like) and everything lays out to the display's own size. Before, the app was stuck in the iPad's fixed full-screen mode, so on the display it stayed the size of the iPad's screen in a box and could not be resized.
+- **Any window size.** The same applies to Stage Manager windows on the iPad itself and to Split View: the control bar's ••• key takes whatever does not fit, as before.
+- **Turning the iPad.** A resizable iPad app has to support every orientation, so on the iPad's own screen the app now also turns to portrait when the iPad does. Lock rotation in Control Center to keep it landscape.
+- **Tall windows draw every track.** The Tracks area used to work out which rows to draw from the iPad screen's height, so on a taller external display the bottom tracks could show empty. It now uses its own height. Play Surfaces' height (half the window, or about a third while another window is open) is also taken from the window, not the iPad's screen.
+- **Checks.** New tools/windowsize/check.sh: no full-screen-only flag, all four orientations in both Info.plist paths (Swift Playgrounds and the Codemagic build), scenes on, no layout sized from the iPad's screen, Tracks area rows and Play Surfaces sized from the window.
+- **Regression and CPU.** All 99 tools/*/check.sh scripts pass, including tools/names, tools/typenames (2,422 types, no clashes), tools/cpu, tools/perf and tools/multicore; no audio code changed, audio CPU is unchanged. Not compiled for iPad here (Codemagic builds it).
+- **To try on the next build.** Turn on Stage Manager, connect a display, drag DAWBREAKER's window onto it and make it full screen: the whole app should fill the display. Resize the window: the control bar and side panels follow. Add enough tracks to fill the display's height and scroll: every row draws.
+
 ## PITCHLINE hears pitch and snaps to the key properly; AMOUNT, HUMANIZE and KEEP VIBRATO work from 1 % (2026-11-14)
 
 - **No more octave slips.** The pitch reader ignores a loud harmonic near a vowel's formant and picks the right period on high voices. On formant-heavy test voices, readings an octave off fell from 11–16 % to under 1 %.

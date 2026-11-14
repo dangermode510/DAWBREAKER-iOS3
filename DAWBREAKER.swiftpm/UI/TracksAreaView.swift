@@ -392,7 +392,7 @@ struct TracksAreaView: View {
                     // A collapsed stack hides its subtracks (Model/TrackStacks.swift); the
                     // numbers stay the tracks' own.
                     let allTracks = session.project.tracks
-                    let shown = shownRows
+                    let shown = shownRows(viewHeight: geo.size.height)
                     ForEach(session.drawnArrangeTracks(fit)) { track in
                         Group {
                             if shown.contains(track.id) {
@@ -526,14 +526,17 @@ struct TracksAreaView: View {
         } label: { label() }
     }
 
-    /// The tracks drawn in full: those within a screen above or below what is in view, plus the
-    /// selected track and any lane a clip is being dragged out of. The rest keep their height as
-    /// empty space and draw nothing, so scrolling a big session redraws only what can be seen
+    /// The tracks drawn in full: those within a view's height above or below what is in view, plus
+    /// the selected track and any lane a clip is being dragged out of. The rest keep their height
+    /// as empty space and draw nothing, so scrolling a big session redraws only what can be seen
     /// (every lane and header used to redraw on each scroll step, 100+ tracks at 120 Hz).
     /// Worked out from the scroll's page (ArrangePage), so it changes only when the page does;
     /// the window reaches a page further down to cover every scroll inside the page.
-    private var shownRows: Set<UUID> {
-        let screen = Double(UIScreen.main.bounds.height)
+    /// `viewHeight` is the Tracks area's own height on screen, never the iPad screen's: on a tall
+    /// external display (Stage Manager) the window is taller than the iPad, and rows past the
+    /// iPad's height would otherwise show empty.
+    private func shownRows(viewHeight: CGFloat) -> Set<UUID> {
+        let screen = Double(viewHeight)
         let pageTop = session.arrangeScroll.page.value.anchorY
         let lo = pageTop - screen, hi = pageTop + ArrangePage.quantum + 2 * screen
         var top = 0.0
@@ -638,7 +641,7 @@ struct TracksAreaView: View {
                     if AppSettings.shared.gridPlacement == .background {
                         ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb) }
                     }
-                    let shown = shownRows
+                    let shown = shownRows(viewHeight: size.height)
                     VStack(spacing: 2) {
                         ForEach(session.drawnArrangeTracks(fit)) { track in
                             Group {

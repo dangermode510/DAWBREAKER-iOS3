@@ -24,6 +24,9 @@ struct RootView: View {
     @State private var showOpen = false
     /// The screen's home-indicator strip (bottom safe-area inset), for the bottom bar.
     @State private var homeInset: CGFloat = 0
+    /// The window's own height (not the iPad's screen): under Stage Manager the window can be any
+    /// size, on the iPad or an external display. Sizes Play Surfaces.
+    @State private var windowHeight: CGFloat = 0
 
     // The body is split in two (workspace + the dialogs and covers) so the compiler checks it in time.
     var body: some View {
@@ -221,7 +224,7 @@ struct RootView: View {
             if session.playSurfaceOpen {
                 VStack(spacing: 0) {
                     dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
-                    PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: UIScreen.main.bounds.height)).clipped().dawMenuClip().contentShape(Rectangle())
+                    PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: windowHeight)).clipped().dawMenuClip().contentShape(Rectangle())
                 }
                 .tourSpot(.playSurfaceWindow)
                 .transition(.dockWindow)
@@ -233,6 +236,7 @@ struct RootView: View {
         // home-indicator strip with its own surface (`BottomBar`). The keyboard inset still applies.
         .ignoresSafeArea(.container, edges: .bottom)
         .readHomeInset($homeInset)
+        .readWindowHeight($windowHeight)
         // A tap on the bottom bar is a tap; a swipe up there needs a second swipe to go home.
         .defersSystemGestures(on: .bottom)
         .background(Hardware.surround.ignoresSafeArea())

@@ -57,7 +57,9 @@ def main():
         json.dump({"colors": [{"color": {"platform": "universal", "reference": "systemOrangeColor"}, "idiom": "universal"}],
                    "info": {"author": "xcode", "version": 1}}, handle, indent=2)
 
-    landscape = ["UIInterfaceOrientationLandscapeRight", "UIInterfaceOrientationLandscapeLeft"]
+    # Package.swift's supportedInterfaceOrientations: all four (a resizable iPad window).
+    orientations = ["UIInterfaceOrientationLandscapeRight", "UIInterfaceOrientationLandscapeLeft",
+                    "UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown"]
     app = {
         "CFBundleDevelopmentRegion": "$(DEVELOPMENT_LANGUAGE)",
         "CFBundleExecutable": "$(EXECUTABLE_NAME)",
@@ -72,7 +74,7 @@ def main():
         "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": True, "UISceneConfigurations": {}},
         "UIApplicationSupportsIndirectInputEvents": True,
         "UILaunchScreen": {"UILaunchScreen": {}},
-        "UISupportedInterfaceOrientations~ipad": landscape,
+        "UISupportedInterfaceOrientations~ipad": orientations,
     }
     with open(EXTRA, "rb") as handle:
         app.update(plistlib.load(handle))

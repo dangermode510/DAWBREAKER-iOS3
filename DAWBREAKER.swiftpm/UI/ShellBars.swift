@@ -297,9 +297,26 @@ struct HomeInsetReader: ViewModifier {
     }
 }
 
+/// Measures the height of the view it is on (the workspace, which reaches the window's top and
+/// bottom) and writes it to `height`: the window's own height, wherever the window is and however
+/// big (Stage Manager, an external display, Split View), never the iPad screen's. Only writes when
+/// the value changes, so it costs nothing per frame.
+struct WindowHeightReader: ViewModifier {
+    @Binding var height: CGFloat
+    func body(content: Content) -> some View {
+        content.background(GeometryReader { g in
+            Color.clear
+                .onAppear { if height != g.size.height { height = g.size.height } }
+                .onChange(of: g.size.height) { v in if height != v { height = v } }
+        })
+    }
+}
+
 extension View {
     /// See `HomeInsetReader`.
     func readHomeInset(_ inset: Binding<CGFloat>) -> some View { modifier(HomeInsetReader(inset: inset)) }
+    /// See `WindowHeightReader`.
+    func readWindowHeight(_ height: Binding<CGFloat>) -> some View { modifier(WindowHeightReader(height: height)) }
 }
 
 /// Bottom view control bar: seven wells, three groups.

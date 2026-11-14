@@ -20,9 +20,13 @@ let package = Package(
             appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.orange),
             supportedDeviceFamilies: [.pad],
+            // All four: the window is resizable (Stage Manager, external displays, Split View),
+            // and a resizable iPad app must list every orientation (Info.plist explains).
             supportedInterfaceOrientations: [
                 .landscapeRight,
-                .landscapeLeft
+                .landscapeLeft,
+                .portrait,
+                .portraitUpsideDown
             ],
             appCategory: .music,
             additionalInfoPlistContentFilePath: "Info.plist"
