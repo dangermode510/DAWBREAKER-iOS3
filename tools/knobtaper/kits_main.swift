@@ -3,7 +3,7 @@ import Foundation
 // RESPONSE) on the real DSP through the real host (KitEffectProcessor / KitSynthHost and their
 // mailbox, so the glide is the one the app runs), 256-frame blocks. Effects play the program
 // material; instruments a four-note chord struck every 0.23 s (drum kits: every piece at once, as often).
-// PITCHLINE is left out here (its own engine, its own thread of work).
+// PITCHLINE is left out here (its own engine, its own thread of work). DANGER CHOP plays a made-up song (chopRig).
 // KT_ONLY=NAME[,NAME…] for some plug-ins, KT_SKIP=travel|response to leave a part out.
 let env = ProcessInfo.processInfo.environment
 // Every noise source starts from the same seed, so two renders of one setting are identical.
@@ -17,10 +17,39 @@ struct Rig {
     let effect: (() -> KitEffectDSP)?
     let synth: (() -> KitSynthDSP)?
     let pitched: Bool
+    /// Values set before the audit (DANGER CHOP's chops), and which knobs it audits.
+    var preset: [String: Double] = [:]
+    var audits: (ParameterSpec) -> Bool = { _ in true }
+
+    var defaults: [Double] {
+        var d = index.defaults
+        for (id, v) in preset { d[index[id]] = v }
+        return d
+    }
 }
 
 let rigs: [Rig] = KitSelfTest.allEffects.filter { !$0.0.hasPrefix("PITCHLINE") }.map { Rig(name: $0.0, index: $0.2, effect: $0.1, synth: nil, pitched: false) }
     + KitInstrumentList.all.map { Rig(name: $0.0, index: $0.2, effect: nil, synth: $0.1, pitched: $0.3 != nil) }
+    + [chopRig]
+
+/// DANGER CHOP on a made-up four-second song: four stems (tones at 880, 440, 110 and 1320 Hz) and
+/// a mix that is their sum plus a 220 Hz tone (a split never sums back exactly), every pad holding
+/// a 0.3 s chop, played by the chord's keys. Pads 2 to 32 run pad 1's code, so pad 1 stands for them.
+var chopRig: Rig {
+    let n = Int(4 * Taper.rate)
+    let stems: [[Float]] = [880.0, 440.0, 110.0, 1320.0].map { hz in (0..<n).map { Float(0.15 * sin(2 * Double.pi * hz * Double($0) / Taper.rate)) } }
+    var mix = (0..<n).map { Float(0.1 * sin(2 * Double.pi * 220 * Double($0) / Taper.rate)) }
+    for st in stems { for i in 0..<n { mix[i] += st[i] } }
+    let song = ChopSource(mix: KitSampleData(left: mix, right: mix, name: "mix"), stems: stems.map { KitSampleData(left: $0, right: $0, name: "stem") })!
+    var preset: [String: Double] = [:]
+    for pad in 0..<Chop.padCount {
+        let start = 0.05 + 0.02 * Double(pad)
+        preset[Chop.padID(pad, .start)] = start
+        preset[Chop.padID(pad, .end)] = start + 0.075        // 0.3 s of the 4 s song
+    }
+    return Rig(name: "DANGER CHOP", index: Chop.ix, effect: nil, synth: { let d = ChopSynth(); d.take(song); return d }, pitched: true,
+               preset: preset, audits: { s in !s.id.rawValue.hasPrefix("chop.p") || s.id.rawValue.hasPrefix("chop.p1.") })
+}
 
 /// Plug-ins whose curve is designed on the main thread and handed over (the app does it when a
 /// knob moves; here it is handed with the value).
@@ -106,7 +135,7 @@ func context(_ rig: Rig, _ pi: Int) -> ([Double], String?) {
         let a = render(rig, base, (pi, s.minimum), Taper.music), b = render(rig, base, (pi, s.maximum), Taper.music)
         return KD.db(Taper.power(b, minus: a) / max(Taper.power(a), 1e-12)) > -60
     }
-    let defaults = rig.index.defaults
+    let defaults = rig.defaults
     if heard(defaults) { return (defaults, nil) }
     let id = s.id.rawValue
     let digits = String(id.reversed().prefix { $0.isNumber }.reversed())
@@ -151,7 +180,7 @@ var failed: [String] = []
 var audited = 0, notesCount = 0
 for rig in rigs where only == nil || only!.contains(rig.name) {
     print("== \(rig.name)")
-    for (pi, p) in rig.index.params.enumerated() where !p.spec.isSwitch {
+    for (pi, p) in rig.index.params.enumerated() where !p.spec.isSwitch && rig.audits(p.spec) {
         let s = p.spec
         audited += 1
         var problems: [String] = []

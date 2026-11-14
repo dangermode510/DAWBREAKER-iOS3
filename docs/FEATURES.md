@@ -236,7 +236,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Factory presets for PRISM, DOWNSHIFT, Quick Sampler and every kit plug-in (159). TestFlight, 675ab1f
 - Commit Through This Effect (freeze up to a chosen effect). TestFlight, 675ab1f
 - Knobs that did too little now sweep a clearly audible range; a check fails on weak knobs. TestFlight, aced2e1
-- Every 500-series, stock plug-in, MS26, Red Clip, Console E and Quick Sampler knob heard within a few ms (1.5 ms glide), reads its real value with a unit, no dead zones; per-knob report docs/KNOB_TAPER.md. Next build
+- Every 500-series, stock plug-in, MS26, Red Clip, Console E, Quick Sampler and DANGER CHOP knob heard within a few ms (1.5 ms glide), reads its real value with a unit, no dead zones; per-knob report docs/KNOB_TAPER.md. Next build
 - DANGER FLUX eight-pedal multi-effect. Removed, d16e53c (old songs open with that slot empty)
 
 ## 500 RACK and its modules

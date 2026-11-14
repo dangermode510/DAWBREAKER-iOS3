@@ -1323,6 +1323,32 @@ LOOP X-FADE is "n/a" here because the test loop is seamless, so crossfading it c
 | QUICK SAMPLER | MOD 3 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 0.0 ms |
 | QUICK SAMPLER | MOD 4 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 3.5 ms |
 
+## DANGER CHOP (14 knobs: 0 failing, 8 notes)
+
+Rendered through the plug-in host on a made-up four-second song (four stems of steady tones and a
+mix), every pad holding a 0.3 s chop, played by the chord's keys. DANGER CHOP was not in the stock
+plug-in pass; its knobs already glided through the plug-in host from that pass. Pads 2 to 32 run
+pad 1's code, so pad 1 stands for them. The one fault: the pads' START and END showed a bare
+number (0.25) in Quick Track; they now read their place in the song (25.0 %). BEND RANGE and
+ORIGINAL BPM read "n/a" because the test plays no pitch bend and SYNC is off.
+
+| Unit | Knob | Reads 0 / 50 / 100 % | What was wrong | What changed | Result |
+|---|---|---|---|---|---|
+| DANGER CHOP | VOLUME | -40.0 dB / -14.0 dB / +12.0 dB | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 3.5 ms |
+| DANGER CHOP | VELOCITY | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
+| DANGER CHOP | BEND RANGE | 0 st / 12 st / 24 st | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
+| DANGER CHOP | VOCALS LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 2.0 ms |
+| DANGER CHOP | MELODY LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 1.5 ms |
+| DANGER CHOP | BASS LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.5 ms |
+| DANGER CHOP | DRUMS LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 2.0 ms |
+| DANGER CHOP | ORIGINAL BPM | AUTO / 150.00 BPM / 300.00 BPM | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
+| DANGER CHOP | PAD 1 START | 0.0 % / 50.0 % / 100.0 % | Quick Track showed a bare number (0.00) | reads its place in the song in % | pass, 0.0 ms; note: past the pad's END (12.5 % in the test) the pad holds no chop; the face keeps START before END |
+| DANGER CHOP | PAD 1 END | 0.0 % / 50.0 % / 100.0 % | Quick Track showed a bare number (0.00) | reads its place in the song in % | pass, 0.0 ms; note: before the pad's START (5 % in the test) the pad holds no chop, and past what the test's notes play of it nothing changes |
+| DANGER CHOP | PAD 1 LEVEL | -60.0 dB / -24.0 dB / +12.0 dB | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: a level near silence (-60.0 dB) |
+| DANGER CHOP | PAD 1 FILTER | -100 % / 0 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
+| DANGER CHOP | PAD 1 ATTACK | 500 µs / 31.6 ms / 2.00 s | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: shorter than a cycle of most notes |
+| DANGER CHOP | PAD 1 RELEASE | 2.00 ms / 100.0 ms / 5.00 s  (with PLAY GATE) | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: shorter than a cycle of most notes |
+
 ## Open questions
 
 - PULSE clap and cowbell SNAP add no click below about 40 %. Kept as it is so old songs sound the
@@ -1339,5 +1365,5 @@ LOOP X-FADE is "n/a" here because the test loop is seamless, so crossfading it c
 
 ## Not covered yet
 
-DANGER CHOP, the mixer and send knobs, the inspector and the
+The mixer and send knobs, the inspector and the
 sequencer lane knobs are the next part of this audit.
