@@ -1387,7 +1387,9 @@ knob now does what it reads across its whole range.
   2 % of the lift and 25 % about 13 %. The checker now hears it move 7 % at 10 % and 42 % at 50 % on
   its test program, where louder parts are lifted less.
 - PULSE clap and cowbell SNAP add their click evenly from the first per cent (none below 40 %
-  before). The default 40 % now has some click.
+  before). The default 40 % now has some click. The click draws its noise even at 0 %, so the
+  clap's noise after it no longer reshuffles when SNAP leaves 0 (the checker heard that as the
+  whole clap changing at 1 %); every PULSE hit's noise is a new random run because of it.
 - Quick Sampler, matched to the reference sampler's documented behaviour:
   - VELOCITY: the knob's share of the level is handed back in a straight line with the strike:
     at 25 % a velocity-0 note plays at 75 % and a full one at 100 %. It followed the square of the

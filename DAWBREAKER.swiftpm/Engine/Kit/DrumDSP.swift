@@ -282,8 +282,10 @@ struct KitDrumCore {
         } else {
             out.update(repeating: 0, count: n)
         }
-        // Click (first 6 ms) and mode excitation (first 2 ms) share one noise source.
-        if ampClick > 0 && t0 < 0.006 {
+        // Click (first 6 ms) and mode excitation (first 2 ms) share one noise source. The click
+        // draws its noise even at 0, so the noise that follows never depends on SNAP: turning SNAP
+        // up from 0 adds only the click, it doesn't reshuffle the clap's or snare's noise.
+        if t0 < 0.006 {
             let m = min(n, Int(((0.006 - t0) * sr).rounded(.up)))
             let a = ampClick * (1 + hit.velocity)
             for i in 0..<m {
