@@ -216,7 +216,7 @@ extension Session {
     /// (while stopped), and the suggestions move on to the next chord.
     func chordAssistInsert(_ index: Int, trackID: UUID, regionID: UUID) {
         guard chordAssist.resultRegionID == regionID, let notes = chordAssistNotes(index),
-              let region = project.track(trackID)?.region(regionID), let first = notes.first else { return }
+              let region = rollRegion(regionID, trackID: trackID), let first = notes.first else { return }
         let end = first.startBeats + first.lengthBeats
         if end > region.offsetBeats + region.lengthBeats + 1e-9 && region.looped {
             flash("NO ROOM FOR THE CHORD IN THIS LOOPED REGION")
@@ -224,14 +224,13 @@ extension Session {
         }
         chordAssistAuditionStop()
         edit("Add Chord") { p in
-            p.update(trackID) { t in
-                t.update(region: regionID) { r in
-                    r.notes.append(contentsOf: notes)
-                    if end > r.offsetBeats + r.lengthBeats { r.lengthBeats = end - r.offsetBeats }
-                }
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { r in
+                r.notes.append(contentsOf: notes)
+                // A chord past the clip's end lengthens it (one clip; picked clips keep their bounds).
+                if end > r.offsetBeats + r.lengthBeats { r.lengthBeats = end - r.offsetBeats }
             }
         }
-        guard project.track(trackID)?.region(regionID)?.notes.contains(where: { $0.id == first.id }) == true else { return }
+        guard rollRegion(regionID, trackID: trackID)?.notes.contains(where: { $0.id == first.id }) == true else { return }
         selectedNoteIDs = Set(notes.map(\.id))
         if chordAssistOptions.audition {
             auditionAdded(notes.map { (pitch: $0.pitch, velocity: $0.velocity) }, trackID: trackID, seconds: 0.45)

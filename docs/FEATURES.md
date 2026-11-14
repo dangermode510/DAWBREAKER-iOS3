@@ -86,6 +86,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - Own piano roll with two-finger scrolling (screen and trackpad) and pinch zoom like the Tracks area. TestFlight, fcbbb0f, 4a005c0, b68fad0
 - Edit all selected notes together. TestFlight, a9e78a2
+- Several clips picked on a track (Select then tap, Shift-tap, a drag box): the piano roll shows every picked clip's notes as real notes at their song places and edits them together with every tool, key and menu; a new note goes into the clip under it, a note dragged into another picked clip moves to that clip, no drawing in the gaps; ghost notes stay for unpicked clips and other tracks. Next build, see the Several clips in the piano roll STATUS entry
 - Pointer selects, trims, moves and auditions; Pencil draws and trims, a second tap deletes. TestFlight, d803ac7
 - 16 pt trim zone at both ends of every note; several selected notes trim together. TestFlight, bf13844
 - New notes copy the last note's length (1 beat to start) and start at velocity 127, sounding like played keys. TestFlight, f32c966, 7626b8f

@@ -10,13 +10,23 @@ import UIKit
 extension Session {
     // MARK: Notes in regions
 
-    /// The region the piano roll edits: the selected one on the selected track, else the one
-    /// under the playhead, else the track's first.
+    /// The region the piano roll edits: two or more clips picked on the track = all of them,
+    /// joined (Model/RollJoin.swift); else the selected one on the track, else the one under the
+    /// playhead, else the track's first.
     func editingRegion(for trackID: UUID, atBeat: Double) -> Region? {
+        if let members = rollJoinMembers(trackID) { return rollJoinCache.joined(members).region }
+        guard let t = project.track(trackID), let id = editingRegionID(for: trackID, atBeat: atBeat) else { return nil }
+        return t.region(id)
+    }
+
+    /// `editingRegion`'s id without building the joined notes: the roll asks every display
+    /// frame whether the playhead has reached another clip.
+    func editingRegionID(for trackID: UUID, atBeat: Double) -> UUID? {
         guard let t = project.track(trackID) else { return nil }
-        if let id = selectedRegionID, let r = t.region(id), r.kind == .midi { return r }
-        if let r = t.regions.first(where: { $0.kind == .midi && atBeat >= $0.startBeats && atBeat < $0.endBeats }) { return r }
-        return t.sortedRegions.first { $0.kind == .midi }
+        if rollJoinMembers(trackID) != nil { return RollJoin.id }
+        if let id = selectedRegionID, let r = t.region(id), r.kind == .midi { return r.id }
+        if let r = t.regions.first(where: { $0.kind == .midi && atBeat >= $0.startBeats && atBeat < $0.endBeats }) { return r.id }
+        return t.sortedRegions.first { $0.kind == .midi }?.id
     }
 
     // MARK: Scale Lock on the piano roll
@@ -35,7 +45,7 @@ extension Session {
     func scaleLockPitch(_ pitch: Int, startBeats: Double, lengthBeats: Double, regionID: UUID, trackID: UUID) -> Int {
         let mask = scaleLockMask(for: trackID)
         guard mask != 0 else { return pitch }
-        let others = project.track(trackID)?.region(regionID)?.notes ?? []
+        let others = rollRegion(regionID, trackID: trackID)?.notes ?? []
         let end = startBeats + lengthBeats
         return MusicScale.fitPitch(pitch, mask: mask, previous: nil) { p in
             others.contains { $0.pitch == p && $0.startBeats < end && $0.endBeats > startBeats }
@@ -64,7 +74,7 @@ extension Session {
     func addNote(_ note: MidiNote, regionID: UUID, trackID: UUID) {
         var note = note
         note.pitch = scaleLockPitch(note.pitch, startBeats: note.startBeats, lengthBeats: note.lengthBeats, regionID: regionID, trackID: trackID)
-        edit("Add note") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(note) } } }
+        edit("Add note") { updateRollRegion(&$0, regionID: regionID, trackID: trackID) { $0.notes.append(note) } }
         selectedNoteIDs = [note.id]
     }
 
@@ -75,7 +85,7 @@ extension Session {
             let before = gestureBefore ?? project
             gestureBefore = nil
             var copy = project
-            copy.update(trackID) { $0.update(region: regionID) { change(&$0.notes) } }
+            updateRollRegion(&copy, regionID: regionID, trackID: trackID) { change(&$0.notes) }
             if copy != before {
                 history.push(before, label: label)
                 self.commit(copy)
@@ -85,7 +95,9 @@ extension Session {
             }
         } else {
             if gestureBefore == nil { gestureBefore = project }
-            project.update(trackID) { $0.update(region: regionID) { change(&$0.notes) } }
+            var copy = project
+            updateRollRegion(&copy, regionID: regionID, trackID: trackID) { change(&$0.notes) }
+            project = copy
             gesture.touched()
         }
     }
@@ -97,17 +109,15 @@ extension Session {
         guard !ids.isEmpty else { flash("SELECT NOTES TO TRANSPOSE"); return }
         let mask = scaleLockMask(for: trackID), lock = mask != 0
         edit(abs(semitones) >= 12 ? "Transpose octave" : "Transpose") { p in
-            p.update(trackID) { t in
-                t.update(region: regionID) { r in
-                    for i in r.notes.indices where ids.contains(r.notes[i].id) {
-                        var pitch = max(0, min(127, r.notes[i].pitch + semitones))
-                        if lock && abs(semitones) < 12 {
-                            // The next in-scale pitch in the arrow's direction (a drag's rule).
-                            pitch = MusicScale.directedPitch(max(0, min(127, r.notes[i].pitch + (semitones > 0 ? 1 : -1))),
-                                                             up: semitones > 0, mask: mask)
-                        }
-                        r.notes[i].pitch = pitch
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { r in
+                for i in r.notes.indices where ids.contains(r.notes[i].id) {
+                    var pitch = max(0, min(127, r.notes[i].pitch + semitones))
+                    if lock && abs(semitones) < 12 {
+                        // The next in-scale pitch in the arrow's direction (a drag's rule).
+                        pitch = MusicScale.directedPitch(max(0, min(127, r.notes[i].pitch + (semitones > 0 ? 1 : -1))),
+                                                         up: semitones > 0, mask: mask)
                     }
+                    r.notes[i].pitch = pitch
                 }
             }
         }
@@ -121,7 +131,7 @@ extension Session {
     /// step; nothing happens when the selection holds no chord.
     func invertSelectedChords(down: Bool, regionID: UUID, trackID: UUID) {
         let ids = selectedNoteIDs
-        guard !ids.isEmpty, let region = project.track(trackID)?.region(regionID) else { flash("SELECT A CHORD TO INVERT"); return }
+        guard !ids.isEmpty, let region = rollRegion(regionID, trackID: trackID) else { flash("SELECT A CHORD TO INVERT"); return }
         let picked = region.notes.filter { ids.contains($0.id) }
         let moves = ChordInversion.pitches(picked, down: down)
         guard !moves.isEmpty else {
@@ -129,13 +139,11 @@ extension Session {
             return
         }
         edit(down ? "Invert Chord Down" : "Invert Chord Up") { p in
-            p.update(trackID) { t in
-                t.update(region: regionID) { r in
-                    for i in r.notes.indices { if let to = moves[r.notes[i].id] { r.notes[i].pitch = to } }
-                }
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { r in
+                for i in r.notes.indices { if let to = moves[r.notes[i].id] { r.notes[i].pitch = to } }
             }
         }
-        let now = (project.track(trackID)?.region(regionID)?.notes ?? []).filter { ids.contains($0.id) }
+        let now = (rollRegion(regionID, trackID: trackID)?.notes ?? []).filter { ids.contains($0.id) }
         let turned = ChordInversion.chords(in: now).filter { chord in chord.contains { moves[$0.id] != nil } }
         flash(ChordInversion.summary(turned, down: down,
                                      flats: ChordSpelling.usesFlats(root: project.key.root, minor: TonalReading.minorQuality(project.key))))
@@ -145,7 +153,7 @@ extension Session {
     /// Notes the arrows just moved play at their new pitch on their own track (a chord is heard
     /// as a chord). The next press stops these first, so a run of presses walks.
     private func auditionMovedNotes(_ ids: Set<UUID>, regionID: UUID, trackID: UUID) {
-        let moved = (project.track(trackID)?.region(regionID)?.notes ?? []).filter { ids.contains($0.id) }
+        let moved = (rollRegion(regionID, trackID: trackID)?.notes ?? []).filter { ids.contains($0.id) }
         transposeAuditionPress += 1
         let press = transposeAuditionPress
         transposeAudition.play(moved.map { (pitch: $0.pitch, velocity: $0.velocity) },
@@ -194,7 +202,7 @@ extension Session {
     }
 
     func selectAllNotes(regionID: UUID, trackID: UUID) {
-        selectedNoteIDs = Set(project.track(trackID)?.region(regionID)?.notes.map(\.id) ?? [])
+        selectedNoteIDs = Set(rollRegion(regionID, trackID: trackID)?.notes.map(\.id) ?? [])
     }
 
     /// Deletes the selected notes (a chord is its notes) wherever they sit on the track, as one
@@ -207,7 +215,7 @@ extension Session {
     }
 
     func copySelectedNotes(regionID: UUID, trackID: UUID) {
-        guard let r = project.track(trackID)?.region(regionID) else { return }
+        guard let r = rollRegion(regionID, trackID: trackID) else { return }
         let picked = r.notes.filter { selectedNoteIDs.contains($0.id) }
         guard let first = picked.map(\.startBeats).min() else { return }
         noteClipboard = picked.map { var n = $0; n.startBeats -= first; return n }
@@ -219,11 +227,11 @@ extension Session {
         guard !noteClipboard.isEmpty else { flash("NOTHING TO PASTE"); return }
         let mask = scaleLockMask(for: trackID)
         let pasted = noteClipboard.map { var n = $0; n.id = UUID(); n.startBeats += atBeat; return n }
-        edit("Paste notes") { $0.update(trackID) { $0.update(region: regionID) { r in
+        edit("Paste notes") { updateRollRegion(&$0, regionID: regionID, trackID: trackID) { r in
             r.notes.append(contentsOf: pasted)
             // Scale Lock: pasted notes are fitted to the scale (Fit to Scale's rules) among the region's notes.
             if mask != 0 { r.notes = ScaleFit.fit(r.notes, targets: Set(pasted.map(\.id)), mask: mask).notes }
-        } } }
+        } }
         selectedNoteIDs = Set(pasted.map(\.id))
     }
 
@@ -339,10 +347,10 @@ extension Session {
     /// the region, that are out of the project's key move to the nearest scale note (`ScaleFit`).
     /// Works whether Scale Lock is on or off. Pitch only; one undo step; the notice says what moved.
     func fitToScale(regionID: UUID, trackID: UUID) {
-        guard let r = project.track(trackID)?.region(regionID) else { return }
+        guard let r = rollRegion(regionID, trackID: trackID) else { return }
         let result = ScaleFit.fit(r.notes, targets: rollTargets(r), mask: project.key.mask)
         if result.notes != r.notes {
-            edit("Fit to Scale") { $0.update(trackID) { $0.update(region: regionID) { $0.notes = result.notes } } }
+            edit("Fit to Scale") { updateRollRegion(&$0, regionID: regionID, trackID: trackID) { $0.notes = result.notes } }
             let left = Set(result.notes.map(\.id))
             selectedNoteIDs = selectedNoteIDs.filter { left.contains($0) }
         }
@@ -351,16 +359,16 @@ extension Session {
 
     /// Quantize: note starts to the nearest `step` (song beats, the roll's snap).
     func quantizeNotes(regionID: UUID, trackID: UUID, step: Double) {
-        guard step > 0, let r = project.track(trackID)?.region(regionID) else { return }
+        guard step > 0, let r = rollRegion(regionID, trackID: trackID) else { return }
         let ids = rollTargets(r)
         edit("Quantize") { p in
-            p.update(trackID) { $0.update(region: regionID) { r in
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { r in
                 for i in r.notes.indices where ids.contains(r.notes[i].id) {
                     let song = r.startBeats + r.notes[i].startBeats - r.offsetBeats
                     let q = (song / step).rounded() * step
                     r.notes[i].startBeats = max(0, q - r.startBeats + r.offsetBeats)
                 }
-            } }
+            }
         }
     }
 
@@ -381,7 +389,7 @@ extension Session {
     /// ⌘Q in the piano roll: the selected notes (all of them when none is selected) to the Snap
     /// setting, and say so on the control bar.
     func quantizeRoll(regionID: UUID, trackID: UUID) {
-        guard let r = project.track(trackID)?.region(regionID), !r.notes.isEmpty else { flash("NO NOTES TO QUANTIZE"); return }
+        guard let r = rollRegion(regionID, trackID: trackID), !r.notes.isEmpty else { flash("NO NOTES TO QUANTIZE"); return }
         let count = selectedNoteIDs.isEmpty ? r.notes.count : selectedNoteIDs.count
         let step = rollCommandStep
         quantizeNotes(regionID: regionID, trackID: trackID, step: step)
@@ -390,19 +398,19 @@ extension Session {
 
     /// Nudge: the notes move by `beats` (one grid step left or right).
     func nudgeNotes(regionID: UUID, trackID: UUID, by beats: Double) {
-        guard let r = project.track(trackID)?.region(regionID) else { return }
+        guard let r = rollRegion(regionID, trackID: trackID) else { return }
         let ids = rollTargets(r)
         edit(beats < 0 ? "Nudge left" : "Nudge right") { p in
-            p.update(trackID) { $0.update(region: regionID) { r in
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { r in
                 for i in r.notes.indices where ids.contains(r.notes[i].id) { r.notes[i].startBeats = max(0, r.notes[i].startBeats + beats) }
-            } }
+            }
         }
     }
 
     /// Velocity: every target note to `value` (1…127); live while the slider moves, one undo
     /// step when it lets go.
     func setNoteVelocity(regionID: UUID, trackID: UUID, value: Int, commit: Bool) {
-        guard let r = project.track(trackID)?.region(regionID) else { return }
+        guard let r = rollRegion(regionID, trackID: trackID) else { return }
         let ids = rollTargets(r), v = max(1, min(127, value))
         updateNotes(regionID: regionID, trackID: trackID, commit: commit) { notes in
             for i in notes.indices where ids.contains(notes[i].id) { notes[i].velocity = v }
@@ -450,7 +458,7 @@ extension Session {
             }
         }
         updateNotes(regionID: regionID, trackID: trackID, commit: true) { _ in }
-        if let r = project.track(trackID)?.region(regionID) {
+        if let r = rollRegion(regionID, trackID: trackID) {
             selectedNoteIDs = Set(r.notes.filter { $0.startBeats >= a - 1e-6 && $0.endBeats <= b + 1e-6 }.map(\.id))
         }
         rollMarquee = nil
@@ -465,7 +473,7 @@ extension Session {
         // ⌘S again: accept and close (hidden by Shift-V: show it first).
         guard !expressionOpen else { if popUpsHidden { popUpsHidden = false } else { acceptExpression() }; return }
         popUpsHidden = false                 // hidden pop-up windows (Shift-V) come back with it
-        guard let r = project.track(trackID)?.region(regionID), !r.notes.isEmpty else { flash("NO NOTES TO STRUM"); return }
+        guard let r = rollRegion(regionID, trackID: trackID), !r.notes.isEmpty else { flash("NO NOTES TO STRUM"); return }
         expressionBase = ExpressionBase(regionID: regionID, trackID: trackID, notes: r.notes, targets: rollTargets(r),
                                         swingGrid: rollCommandStep, songOffset: r.startBeats - r.offsetBeats)
         expressionSettings = .neutral

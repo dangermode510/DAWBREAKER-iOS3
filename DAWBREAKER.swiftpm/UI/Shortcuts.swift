@@ -223,7 +223,7 @@ struct ShortcutLayer: View {
         case "Paste (clips at the playhead, or a plug-in, on the selected track)":
             switch session.lastCopySource {
             case .notes where editingRegion != nil:
-                if let (rid, tid) = editingRegion, let r = session.project.track(tid)?.region(rid) {
+                if let (rid, tid) = editingRegion, let r = session.rollRegion(rid, trackID: tid) {
                     session.pasteNotes(regionID: rid, trackID: tid, atBeat: max(0, clock.transport.positionBeats - r.startBeats + r.offsetBeats))
                 }
             case .audioEditor where audioEditorTrack != nil:

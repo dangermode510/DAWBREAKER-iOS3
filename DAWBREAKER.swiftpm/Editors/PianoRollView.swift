@@ -6,7 +6,8 @@ import UIKit.UIGestureRecognizerSubclass
 // MARK: - DAWBREAKER's piano roll
 //
 // The Editor pane (E) for a MIDI track. It edits the notes of one region (the selected one,
-// else the one under the playhead) straight in the project, through the session's edit
+// else the one under the playhead), or of every picked clip on the track at once when two or
+// more are picked (Model/RollJoin.swift), straight in the project, through the session's edit
 // funnel, so Undo, autosave and the engine all see every change. Scale highlighting and
 // Scale Lock read the project's key; ghost notes are the other regions on this track and the
 // other MIDI tracks (each in its colour; hold or right-click Ghost to pick the tracks), drawn
@@ -170,7 +171,7 @@ struct PianoRollView: View {
         }
         .onReceive(clock.position.$value) { t in
             let beat = t.positionBeats
-            if session.editingRegion(for: trackID, atBeat: beat)?.id != session.editingRegion(for: trackID, atBeat: regionBeat)?.id {
+            if session.editingRegionID(for: trackID, atBeat: beat) != session.editingRegionID(for: trackID, atBeat: regionBeat) {
                 regionBeat = beat
             }
         }
@@ -182,6 +183,11 @@ struct PianoRollView: View {
             arrive(session.editingRegion(for: trackID, atBeat: regionBeat))
         }
         .onChange(of: region?.id) { _ in if let region { scrollBeats = max(0, region.startBeats) } }
+    }
+
+    /// Header keys that act on "the region" pick it first; the joined clips are already picked.
+    private func pick(_ region: Region) {
+        if region.id != RollJoin.id { session.selectedRegionID = region.id }
     }
 
     /// Zoom time (`horizontal`) or the rows by `scale`, keeping the beat / pitch under `p`
@@ -237,8 +243,9 @@ struct PianoRollView: View {
         Button { session.quantizeNotes(regionID: region.id, trackID: track.id, step: commandStep) } label: {
             Label("Quantize to \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))  ⌘Q", systemImage: "square.grid.3x3")
         }
-        // The region's own Quantize grid and playback rows (same items as the clip menu).
-        RegionParameterMenuItems(region: region, trackID: track.id)
+        // The region's own Quantize grid and playback rows (same items as the clip menu; with
+        // several clips picked they set every picked clip).
+        if let region = session.rollClipForCommands(region, trackID: track.id) { RegionParameterMenuItems(region: region, trackID: track.id) }
         Divider()
         Button { session.fitToScale(regionID: region.id, trackID: track.id) } label: {
             Label("Fit to Scale (\(session.project.key.label))", systemImage: "music.note.list")
@@ -291,13 +298,18 @@ struct PianoRollView: View {
             })
             .tint(VelocityLane.red)
             .onChange(of: menuVelocity) { _ in applyMenuVelocity(track: track, region: region, commit: false) }
-            Text((session.selectedNoteIDs.isEmpty ? "All notes in the region" : "\(session.selectedNoteIDs.count) selected notes")
-                 + (menuOrigin.count > 1 ? ", moved together" : ""))
+            Text(velocityScope(region) + (menuOrigin.count > 1 ? ", moved together" : ""))
                 .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
         }
         .padding(18)
         .frame(width: 300)
         .background(Hardware.popover.ignoresSafeArea())
+    }
+
+    /// Which notes Velocity… sets: the selected ones, else every note shown.
+    private func velocityScope(_ region: Region) -> String {
+        if !session.selectedNoteIDs.isEmpty { return "\(session.selectedNoteIDs.count) selected notes" }
+        return region.id == RollJoin.id ? "All notes in the picked clips" : "All notes in the region"
     }
 
     /// Velocity…'s slider: one note takes the value; several move together by the slider's change
@@ -392,7 +404,7 @@ struct PianoRollView: View {
                 .accessibilityHint("Snaps notes to the key and highlights the scale")
             if let region {
                 altIcon("music.note.list", on: false, name: "Fit to Scale") {
-                    session.selectedRegionID = region.id; session.fitToScale(regionID: region.id, trackID: trackID)
+                    pick(region); session.fitToScale(regionID: region.id, trackID: trackID)
                 }
             }
             altToggle("Ghost", icon: "square.on.square.dashed", on: session.ghostNotesOn) { session.ghostNotesOn.toggle() }
@@ -423,7 +435,7 @@ struct PianoRollView: View {
             altIcon("plus.magnifyingglass", on: false, name: "Zoom in") { zoomKey(1.25) }
             if let region {
                 altIcon("trash", on: false, name: "Delete selected notes") {
-                    session.selectedRegionID = region.id; session.deleteSelectedNotes(trackID: trackID)
+                    pick(region); session.deleteSelectedNotes(trackID: trackID)
                 }
             }
         }
@@ -511,7 +523,7 @@ struct PianoRollView: View {
             toggle("SCALE LOCK", on: key.scaleLock, tint: Hardware.accent) { session.setKey(scaleLock: !key.scaleLock) }
             if let region {
                 toggle("FIT TO SCALE", on: false, tint: Hardware.accent) {
-                    session.selectedRegionID = region.id; session.fitToScale(regionID: region.id, trackID: trackID)
+                    pick(region); session.fitToScale(regionID: region.id, trackID: trackID)
                 }
             }
             // Two-finger tap or right-click GHOST: tick which tracks' notes show (Editors/GhostTracksMenu.swift).
@@ -544,7 +556,7 @@ struct PianoRollView: View {
                 small("plus.magnifyingglass") { zoomKey(1.25) }
             }
             if let region {
-                small("trash") { session.selectedRegionID = region.id; session.deleteSelectedNotes(trackID: trackID) }
+                small("trash") { pick(region); session.deleteSelectedNotes(trackID: trackID) }
             }
         }
         .padding(.horizontal, 10).frame(height: 40)

@@ -36,10 +36,16 @@ enum GhostNotes {
     /// beats) are returned, so a long song costs only what is on screen.
     static func notes(in project: Project, editing regionID: UUID?,
                       window: ClosedRange<Double>? = nil) -> [GhostNote] {
+        notes(in: project, editing: regionID.map { Set([$0]) } ?? Set<UUID>(), window: window)
+    }
+
+    /// The same for several clips edited at once (Model/RollJoin.swift): none of them ghosts.
+    static func notes(in project: Project, editing regionIDs: Set<UUID>,
+                      window: ClosedRange<Double>? = nil) -> [GhostNote] {
         var out: [GhostNote] = []
         let hidden = project.ghostHiddenTrackIDs
         for t in project.tracks where t.kind == .midi && !hidden.contains(t.id) {
-            for r in t.regions where r.kind == .midi && r.id != regionID {
+            for r in t.regions where r.kind == .midi && !regionIDs.contains(r.id) {
                 let rEnd = r.startBeats + r.lengthBeats
                 if let window, rEnd < window.lowerBound || r.startBeats > window.upperBound { continue }
                 for n in r.playbackNotes {

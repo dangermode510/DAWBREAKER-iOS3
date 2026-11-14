@@ -61,9 +61,19 @@ struct NoteGrid: View {
     }
     /// The next Pencil note copies this one's length (a note drawn, trimmed or tapped).
     private func rememberLength(_ id: UUID) {
-        if let n = session.project.track(track.id)?.region(region.id)?.notes.first(where: { $0.id == id }) { session.lastNoteLength = n.lengthBeats }
+        if let n = session.rollRegion(region.id, trackID: track.id)?.notes.first(where: { $0.id == id }) { session.lastNoteLength = n.lengthBeats }
     }
     private var beatsPerBar: Double { session.beatsPerBar }
+
+    /// The clips on show: every picked clip when several are edited at once (Model/RollJoin.swift),
+    /// else just the region.
+    private var clips: [Region] {
+        region.id == RollJoin.id ? (session.rollJoinMembers(track.id) ?? [region]) : [region]
+    }
+    /// Song beat `b` is inside a clip on show (never in a gap between picked clips).
+    private func inClip(_ b: Double) -> Bool {
+        clips.contains { b >= $0.startBeats && b < $0.endBeats }
+    }
 
     private func x(forBeat b: Double) -> CGFloat { CGFloat((b - scrollBeats) * ppb) }
     private func beat(forX x: CGFloat) -> Double { scrollBeats + Double(x) / ppb }
@@ -116,7 +126,7 @@ struct NoteGrid: View {
         guard pt.y >= rulerHeight else { return nil }
         let b = snap(beat(forX: pt.x))
         let p = pitch(forY: pt.y)
-        guard (0...127).contains(p), b >= region.startBeats, b < region.endBeats else { return nil }
+        guard (0...127).contains(p), inClip(b) else { return nil }
         return (p, b)
     }
 
@@ -147,7 +157,7 @@ struct NoteGrid: View {
         let before = paintBefore
         var adds: [MidiNote] = []
         var repitch: [UUID: Int] = [:]
-        for var c in cells where (0...127).contains(c.pitch) {
+        for var c in cells where (0...127).contains(c.pitch) && inClip(c.beat) {
             c.pitch = session.scaleLockPitch(c.pitch, startBeats: c.beat - offset, lengthBeats: painter.length,
                                              regionID: region.id, trackID: track.id)
             let action = painter.paint(c) { pitch, s, e in
@@ -197,7 +207,7 @@ struct NoteGrid: View {
     /// key's menu, in song beats, only those on screen (Model/GhostNotes.swift).
     private func ghosts(from: Double, to: Double) -> [GhostNote] {
         guard session.ghostNotesOn else { return [] }
-        return GhostNotes.notes(in: session.project, editing: region.id, window: from...max(from, to))
+        return GhostNotes.notes(in: session.project, editing: Set(clips.map(\.id)), window: from...max(from, to))
     }
 
     // Redraws on drag steps too (Model/GestureBox.swift).
@@ -222,10 +232,14 @@ struct NoteGrid: View {
                     if inScale { c = p % 12 == root ? Hardware.capAmber.opacity(0.10) : Hardware.wash(0.09) }
                     ctx.fill(Path(CGRect(x: 0, y: yy, width: sz.width, height: rowH - 0.5)), with: .color(c))
                 }
-                // Region bounds shaded; outside is dim.
-                let rx0 = x(forBeat: region.startBeats), rx1 = x(forBeat: region.endBeats)
-                if rx0 > 0 { ctx.fill(Path(CGRect(x: 0, y: rulerHeight, width: rx0, height: sz.height)), with: .color(.black.opacity(0.35))) }
-                if rx1 < sz.width { ctx.fill(Path(CGRect(x: rx1, y: rulerHeight, width: sz.width - rx1, height: sz.height)), with: .color(.black.opacity(0.35))) }
+                // Region bounds shaded; outside is dim (with several clips, the gaps between them too).
+                var lit: CGFloat = 0
+                for c in clips.sorted(by: { $0.startBeats < $1.startBeats }) {
+                    let rx0 = x(forBeat: c.startBeats), rx1 = x(forBeat: c.endBeats)
+                    if rx0 > lit { ctx.fill(Path(CGRect(x: lit, y: rulerHeight, width: rx0 - lit, height: sz.height)), with: .color(.black.opacity(0.35))) }
+                    lit = max(lit, rx1)
+                }
+                if lit < sz.width { ctx.fill(Path(CGRect(x: lit, y: rulerHeight, width: sz.width - lit, height: sz.height)), with: .color(.black.opacity(0.35))) }
                 // Grid lines + ruler.
                 ctx.fill(Path(CGRect(x: 0, y: 0, width: sz.width, height: rulerHeight)), with: .color(Hardware.rail))
                 var b = (scrollBeats / drawStep).rounded(.down) * drawStep
@@ -259,13 +273,14 @@ struct NoteGrid: View {
                 var selEdges = Path()
                 // Region Quantize on: where each moved note plays, as an outline (the notes stay
                 // where they were recorded; Apply Quantize to Notes writes the outlines in).
-                if region.params.quantizes {
+                // Each picked clip has its own Quantize, so each draws its own outlines.
+                for clip in clips where clip.params.quantizes {
                     var outlines = Path()
-                    let stored = Dictionary(region.notes.map { ($0.id, $0.startBeats) }, uniquingKeysWith: { a, _ in a })
-                    for n in region.playbackNotes {
+                    let stored = Dictionary(clip.notes.map { ($0.id, $0.startBeats) }, uniquingKeysWith: { a, _ in a })
+                    for n in clip.playbackNotes {
                         guard let was = stored[n.id], abs(was - n.startBeats) > 1e-6 else { continue }
-                        let s = region.startBeats + n.startBeats - region.offsetBeats
-                        let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch - region.params.transpose) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
+                        let s = clip.startBeats + n.startBeats - clip.offsetBeats
+                        let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch - clip.params.transpose) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
                         guard r.maxX >= 0, r.minX <= sz.width, r.maxY >= rulerHeight, r.minY <= sz.height else { continue }
                         outlines.addRoundedRect(in: r, cornerSize: CGSize(width: 2, height: 2))
                     }
@@ -447,7 +462,7 @@ struct NoteGrid: View {
             guard case .lasso = drag else { return }
             if let f = selectFinger, abs(f.x - p.x) > 8 || abs(f.y - p.y) > 8 { return }
             let at = snap(beat(forX: p.x))
-            guard at >= region.startBeats, at < region.endBeats else { return }
+            guard inClip(at) else { return }
             chordHoldOpened = true
             drag = .done
             selectFinger = nil
@@ -573,7 +588,7 @@ struct NoteGrid: View {
                         // Pencil: a new note under the finger; dragging sets its length.
                         let b = snap(beat(forX: g.startLocation.x))
                         var p = pitch(forY: g.startLocation.y)
-                        guard p >= 0 && p <= 127 && b >= region.startBeats && b < region.endBeats else { drag = .done; return }
+                        guard p >= 0 && p <= 127 && inClip(b) else { drag = .done; return }
                         let start = b - region.startBeats + region.offsetBeats
                         p = session.scaleLockPitch(p, startBeats: start, lengthBeats: drawnLength(at: start, pitch: p),
                                                    regionID: region.id, trackID: track.id)

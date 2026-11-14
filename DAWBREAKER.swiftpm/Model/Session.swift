@@ -179,6 +179,8 @@ final class Session: ObservableObject {
     /// Shift-drag to copy (Model/CopyDrag.swift): the copy key's state (keyboard Shift or ⌥)
     /// in its own box, so only the views that draw a copy watch it.
     let copyKey = CopyKeyLive()
+    /// The piano roll's last join of several picked clips (Model/RollJoin.swift). Not published.
+    let rollJoinCache = RollJoin.Cache()
     /// Where each track sits on screen (track headers, mixer strips, Quick Track rows), for a
     /// plug-in or a channel strip Shift-dragged onto another track.
     let trackTargets = TrackDropTargets()

@@ -120,7 +120,7 @@ extension Session {
 
     /// ← / →: the note after the last selected (before the first), alone, and heard.
     func stepNote(forward: Bool, regionID: UUID, trackID: UUID, atBeat: Double) {
-        guard let r = project.track(trackID)?.region(regionID) else { return }
+        guard let r = rollRegion(regionID, trackID: trackID) else { return }
         let notes = r.notes.sorted { $0.startBeats != $1.startBeats ? $0.startBeats < $1.startBeats : $0.pitch < $1.pitch }
         let local = atBeat - (r.startBeats - r.offsetBeats)
         guard let next = ArrowStep.onTimeline(notes.map { (id: $0.id, start: $0.startBeats) }, picked: selectedNoteIDs, at: local, forward: forward),
@@ -132,7 +132,7 @@ extension Session {
     /// ⌥↑ / ⌥↓: the highest (lowest) note of each chord in the selection, or in the region when
     /// nothing is selected.
     func selectExtremeNotes(highest: Bool, regionID: UUID, trackID: UUID) {
-        guard let r = project.track(trackID)?.region(regionID) else { return }
+        guard let r = rollRegion(regionID, trackID: trackID) else { return }
         let pool = selectedNoteIDs.isEmpty ? r.notes : r.notes.filter { selectedNoteIDs.contains($0.id) }
         guard !pool.isEmpty else { return }
         selectedNoteIDs = ArrowStep.extremes(pool.map { (id: $0.id, start: $0.startBeats, pitch: $0.pitch) }, highest: highest)
