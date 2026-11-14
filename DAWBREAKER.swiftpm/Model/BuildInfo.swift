@@ -4,13 +4,14 @@ import Foundation
 /// This build's version, build number and what's new in it (Settings › General › This Build).
 ///
 /// Codemagic writes the real numbers into Info.plist (the build number is one above every build in
-/// App Store Connect) and bundles `WhatsNew.txt`: the docs/STATUS.md entries added since the last
-/// build (`codemagic/scripts/whats_new.py`). A Swift Playgrounds run has Package.swift's numbers
+/// App Store Connect; the version carries it in the middle, build 68 = 0.68.0) and bundles
+/// `WhatsNew.txt`: the docs/STATUS.md entries added since the last build
+/// (`codemagic/scripts/whats_new.py`). A Swift Playgrounds run has Package.swift's numbers
 /// ("0.1.0", build 1) and no WhatsNew.txt.
 enum BuildInfo {
     static var version: String { info("CFBundleShortVersionString") ?? "?" }
     static var build: String { info("CFBundleVersion") ?? "?" }
-    /// "Version 0.1.0 (build 42)".
+    /// "Version 0.68.0 (build 68)".
     static var label: String { "Version \(version) (build \(build))" }
 
     /// True when this copy came from Codemagic (TestFlight / App Store), not Swift Playgrounds.

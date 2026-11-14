@@ -15,6 +15,8 @@ let package = Package(
             name: "DAWBREAKER",
             targets: ["AppModule"],
             bundleIdentifier: "com.tabdnger.dawbreaker",
+            // TestFlight builds use only the first number here: version = <first>.<build>.0
+            // (build 68 → 0.68.0, xcode/generate.py). Raise it to 1 for the 1.0 release.
             displayVersion: "0.1.0",
             bundleVersion: "1",
             appIcon: .asset("AppIcon"),

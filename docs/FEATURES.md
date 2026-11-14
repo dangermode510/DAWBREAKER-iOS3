@@ -322,7 +322,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Export Mix: WAV first (16, 24 or 32-bit float, sample rate, dither), MP3 from DAWBREAKER's own encoder. TestFlight, 3611305
 - Export Clip from the audio clip menu. Next build, efead8c
 - ADM export for immersive mixes. TestFlight, 3c8b87f
-- TestFlight builds: build number = highest + 1, version 0.1.0, changelog as What to Test, crash reports that name the code. TestFlight, bc64843, 943dc69
+- TestFlight builds: build number = highest + 1, changelog as What to Test, crash reports that name the code. TestFlight, bc64843, 943dc69
+- Version follows the build number: build N is version 0.N.0 (TestFlight and Settings › General › This Build). Next build
 - Mix renders on every CPU core; far less memory for big sessions; 100+ tracks at low CPU. TestFlight, d9a65c5, 638e856, 3200745
 - Website and privacy policy page (site/). On main, 324faf2; not published yet
 - Build on every push to main by itself. Open, needs the build-service webhook

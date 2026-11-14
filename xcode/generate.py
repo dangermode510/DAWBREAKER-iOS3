@@ -6,6 +6,11 @@ workflow. Run from the repository root on the build machine, then
 Copies every Swift file (keeping the folder layout) and the Resources folder into xcode/build/app,
 writes the app's Info.plist (what Swift Playgrounds generates from Package.swift, plus the extra
 keys in DAWBREAKER.swiftpm/Info.plist) and prints the version and build numbers for xcodebuild.
+
+The version follows the build number: build 68 is version 0.68.0. Only the first number of
+Package.swift's displayVersion is used (the major version, 0 until release); the middle number is
+always the build, so version and build never drift apart and nobody has to remember a bump.
+`python3 xcode/generate.py --version 68` prints that version alone (the Codemagic build-number step).
 """
 import json
 import os
@@ -29,9 +34,20 @@ def package_value(name):
     return match.group(1)
 
 
+def marketing_version(build):
+    """"<major>.<build>.0": the major from Package.swift's displayVersion, the build in the middle."""
+    major = package_value("displayVersion").split(".")[0]
+    if not major.isdigit() or not str(build).isdigit():
+        sys.exit(f"Can't make a version from major '{major}' and build '{build}'")
+    return f"{int(major)}.{int(build)}.0"
+
+
 def main():
-    version = package_value("displayVersion")
+    if len(sys.argv) == 3 and sys.argv[1] == "--version":
+        print(marketing_version(sys.argv[2]))
+        return
     build = os.environ.get("DAWBREAKER_BUILD") or package_value("bundleVersion")
+    version = marketing_version(build)
     os.makedirs(OUT, exist_ok=True)
 
     sources = os.path.join(OUT, "app", "Sources")
