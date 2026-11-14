@@ -294,20 +294,20 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Themes and UI
 
 - Three looks: Classic (Dark, Grey, White), Spatial (Dark, Grey, White) and Precision Dark. TestFlight, c656503, d832e3d, 23e3baf
-- Spatial theme replaces the soft (neumorphic) look: frosted see-through panels, keys and bars floating over a softly lit backdrop, wide soft shadows, thin light rims, lit keys that lift and glow, knobs with glowing value arcs, frosted floating windows; stock plug-in faces follow it, 500-series faces unchanged; painted glass (no live blur). Saved Alternate opens as Spatial. Next build, SPATIAL_HASH
-- Spatial is the default theme for new installs (a picked theme stays picked). Next build, 86796d0, SPATIAL_HASH
+- Spatial theme replaces the soft (neumorphic) look: frosted see-through panels, keys and bars floating over a softly lit backdrop, wide soft shadows, thin light rims, lit keys that lift and glow, knobs with glowing value arcs, frosted floating windows; stock plug-in faces follow it, 500-series faces unchanged; painted glass (no live blur). Saved Alternate opens as Spatial. Next build, a751f19
+- Spatial is the default theme for new installs (a picked theme stays picked). Next build, 86796d0, a751f19
 - Control bar in the console layout with a backlit LCD (seven-segment position, song time and ‹ tempo ›, dot-matrix metre and key, glass, pixel grid and sheen), smaller keys; never scrolls: what does not fit goes into •••, Settings always at the right edge. Next build, 86796d0
 - Open and close animations about a fifth quicker. Next build, 86796d0
 - Colour palettes: Studio Black, Graphite, Midnight Blue and Red. TestFlight, 018f4d1, 3a57127
 - Rounded clips; old hardware look removed; no overlays or cover-ups. TestFlight, b6b12cb, 35880d9
-- New stock plug-ins get a spatial face with their own accent. Next build, SPATIAL_HASH
+- New stock plug-ins get a spatial face with their own accent. Next build, a751f19
 - Projects page (Spatial and Precision Dark): tape deck with real tape animation, built from the mockup; each song plays as a WAV tape with VU needles, DUB adds FLAC; swipe a tape to delete. TestFlight, 7c08a9e, 69aa7c2, bd0348e, cb38c62
 - Window buttons and edit-bar icons as small bare glyphs; bottom window bar flush on the edge. TestFlight, c5e29f9, 64a798a, a1b0c08
 - Get Started: one-time guided tour of the screen, workflows and every stock plug-in. TestFlight, be1eb95
 - New app icon. TestFlight, 86999be
 - No other companies' names anywhere in the app. TestFlight, fc0501c
 - Glass theme. Removed, 7ba9fea (saved Glass opens as Spatial)
-- Soft (neumorphic) Alternate theme. Removed, SPATIAL_HASH (replaced by Spatial; Classic keeps its soft keys)
+- Soft (neumorphic) Alternate theme. Removed, a751f19 (replaced by Spatial; Classic keeps its soft keys)
 - Red as its own theme card or a palette. Open
 
 ## Settings and self-tests
@@ -345,7 +345,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Old Trap, Alt, Dark and ATL Trap patterns. ff036ba
 - MODERN TUBE LEAD 500 module. c98adf0
 - Glass theme. 7ba9fea
-- Soft (neumorphic) Alternate theme, replaced by Spatial. SPATIAL_HASH
+- Soft (neumorphic) Alternate theme, replaced by Spatial. a751f19
 - Marquee tool in the tool pie. 81a5f37
 - Text (Aa) tool, replaced by Rename. 9b69f05
 - SOLO / TAP TO CLEAR top-bar key. 6f8a0c5
