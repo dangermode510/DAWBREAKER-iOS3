@@ -271,6 +271,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Tempo and key read from sound names; BPM and key shown on rows after analysis. TestFlight, 192db8e; Next build, d175d06
 - Sample preview, with the preview crash fixed. TestFlight, 011408a
 - Quick Track (B): cards for every plug-in, tap the header to open, hold and drag to reorder, Replace on every card (swaps in place, one undo), knobs and pickers on every card. TestFlight, 03f7342, 1fd8154, 1e8c14b, 675ab1f
+- Library folders open in place, accordion style: tap a folder to drop its contents down under it, tap again to close; nested folders, several open at once, remembered across launches (Sample Folders, Loops, Samples, Plug-in Presets, Audio Patches, plug-in and AUv3 folders). Next build, c5f5b0a
 - AUv3 lists as developer folders in the Library and Browser too. Open
 
 ## Themes and UI
