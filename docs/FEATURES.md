@@ -79,6 +79,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Piano roll and MIDI
 
 - Drag MIDI files from anywhere (Files, other apps, Mail, iCloud Drive, the Library) onto a track, empty space or a header; a pop-up asks Import Tempo or Match Project Tempo; one undo. Next build, 083e374
+- Key and scale on every MIDI clip (imported, recorded, drawn, rolled), read from its notes and updated as you edit; same tag as audio clips; Library › MIDI Files rows show each file's key; never changes the song's key. Next build, eccfd9e
 - MS26 is the default instrument for every new software instrument track unless a default patch is set. Next build, 083e374
 
 **Piano roll**
