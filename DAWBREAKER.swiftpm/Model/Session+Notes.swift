@@ -128,14 +128,15 @@ extension Session {
     /// down (the top note drops below the lowest) or up (the lowest goes above the top), on the
     /// chord's own note names so it stays in key; a chord doubling a note name (C E G C) is
     /// re-voiced, every note to the next chord tone. Starts, lengths and velocities stay; one undo
-    /// step; nothing happens when the selection holds no chord.
+    /// step. Any selected notes count (a melody line inverts as one chord); a single note never
+    /// moves.
     func invertSelectedChords(down: Bool, regionID: UUID, trackID: UUID) {
         let ids = selectedNoteIDs
-        guard !ids.isEmpty, let region = rollRegion(regionID, trackID: trackID) else { flash("SELECT A CHORD TO INVERT"); return }
+        guard !ids.isEmpty, let region = rollRegion(regionID, trackID: trackID) else { flash("SELECT TWO OR MORE NOTES TO INVERT"); return }
         let picked = region.notes.filter { ids.contains($0.id) }
         let moves = ChordInversion.pitches(picked, down: down)
         guard !moves.isEmpty else {
-            flash(ChordInversion.chords(in: picked).isEmpty ? "SELECT A CHORD TO INVERT" : "CHORD AT THE END OF THE NOTE RANGE")
+            flash(ChordInversion.chords(in: picked).isEmpty ? "SELECT TWO OR MORE NOTES TO INVERT" : "CHORD AT THE END OF THE NOTE RANGE")
             return
         }
         edit(down ? "Invert Chord Down" : "Invert Chord Up") { p in

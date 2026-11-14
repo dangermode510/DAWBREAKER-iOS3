@@ -147,7 +147,7 @@ enum KeyFocusSelfTest {
         s.selectedNoteIDs = [saved[0].id]
         let lonely = s.project.track(two)?.region(rid)?.notes
         s.arrowKey(.down, control: true, atBeat: 0)
-        check(s.project.track(two)?.region(rid)?.notes == lonely, "R CHORD INVERSION: with no chord selected nothing moves")
+        check(s.project.track(two)?.region(rid)?.notes == lonely, "R CHORD INVERSION: a single selected note never moves")
         s.edit("KF chord off") { p in p.update(two) { $0.update(region: rid) { r in r.notes = saved } } }
         s.selectedNoteIDs = []
 

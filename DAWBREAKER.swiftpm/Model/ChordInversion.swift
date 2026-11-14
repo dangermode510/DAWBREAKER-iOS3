@@ -15,17 +15,19 @@ import Foundation
 // stays: C E G C → G C E G → E G C E → C E G C an octave down. (Dropping only the top C would
 // just stack two Cs at the bottom.)
 //
-// What counts as a chord is Chord Assist's rule (Model/ChordAssistTheory.swift › ChordGrouping):
-// notes starting within a strum of each other (an eighth of a beat, so a loose hand still
-// counts) that sound three or more note names, or a root and fifth. Several chords in the
-// selection each turn on their own; selected notes that are not part of a chord stay where they
-// are. A chord that would leave the 0…127 note range is left alone.
+// Any selected notes invert: whatever is selected is the chord. Notes starting within a strum of
+// each other (an eighth of a beat, Chord Assist's ChordGrouping.strum, so a loose hand still
+// counts) with two or more different pitches are one chord, so a selected progression turns
+// chord by chord and a lone note between them stays. When no two selected notes sound together
+// (a melody line, an arpeggio), the whole selection is one chord and turns as one: its top note
+// drops below its lowest. A single note never moves. A chord that would leave the 0…127 note
+// range is left alone.
 //
 // Pure: no SwiftUI, no Session. Also run on Linux by tools/chordinversion/check.sh.
 
 enum ChordInversion {
-    /// The selected notes' new pitches (by note id) for one press; empty when the notes hold no
-    /// chord (or every chord would leave the note range). `down` = Control-↓.
+    /// The selected notes' new pitches (by note id) for one press; empty when fewer than two
+    /// different pitches are selected (or every chord would leave the note range). `down` = Control-↓.
     static func pitches(_ notes: [MidiNote], down: Bool) -> [UUID: Int] {
         var out: [UUID: Int] = [:]
         for chord in chords(in: notes) {
@@ -62,8 +64,9 @@ enum ChordInversion {
         return out
     }
 
-    /// The chords among `notes`: Chord Assist's clusters (notes starting within a strum of the
-    /// cluster's first) that read as a chord. Each chord's notes, in the given order.
+    /// The chords among `notes`: every cluster (notes starting within a strum of the cluster's
+    /// first) with two or more pitches; with none, the whole selection when it has two or more
+    /// pitches. Each chord's notes, in time order.
     static func chords(in notes: [MidiNote]) -> [[MidiNote]] {
         let sorted = notes.sorted { $0.startBeats != $1.startBeats ? $0.startBeats < $1.startBeats : $0.pitch < $1.pitch }
         var out: [[MidiNote]] = []
@@ -75,17 +78,22 @@ enum ChordInversion {
                 cluster.append(sorted[i])
                 i += 1
             }
-            if ChordGrouping.isChordal(cluster) { out.append(cluster) }
+            if pitchCount(cluster) >= 2 { out.append(cluster) }
         }
+        if out.isEmpty && pitchCount(sorted) >= 2 { out = [sorted] }
         return out
     }
+
+    private static func pitchCount(_ notes: [MidiNote]) -> Int { Set(notes.map(\.pitch)).count }
 
     /// What the flash line calls the result: the first inverted chord's name with its bass
     /// ("C/E"), or how many chords turned.
     static func summary(_ inverted: [[MidiNote]], down: Bool, flats: Bool) -> String {
         let arrow = down ? "↓" : "↑"
-        guard inverted.count == 1, let chord = ChordGrouping.recognize(inverted[0]) else {
-            return "\(inverted.count) CHORDS INVERTED \(arrow)"
+        guard inverted.count == 1 else { return "\(inverted.count) CHORDS INVERTED \(arrow)" }
+        // Two notes, or notes no chord explains, are named by count.
+        guard ChordGrouping.isChordal(inverted[0]), let chord = ChordGrouping.recognize(inverted[0]) else {
+            return "\(inverted[0].count) NOTES INVERTED \(arrow)"
         }
         return "CHORD INVERTED \(arrow) · \(chord.name(flats: flats))"
     }

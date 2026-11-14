@@ -3,7 +3,8 @@
 #   1. the pure rules (Model/ChordInversion.swift, on Chord Assist's chord reading in
 #      Model/ChordAssistTheory.swift) with every R CHORD INVERSION line of
 #      Tests/ChordInversionSelfTest.swift: walking down and up, note names kept (in key), lengths
-#      and velocities kept, wide voicings, non-chords left alone, several chords, the note range;
+#      and velocities kept, wide voicings, doubled notes, any selected notes (two notes, melody lines),
+#      single notes left alone, several chords, the note range;
 #   2. the CPU test: one press over a selection of 4,000 notes (1,000 chords), against a frame;
 #   3. source rules: the keys go through the key focus, the edit is one undo step, the shortcut
 #      list and the Get Started text name the keys.
@@ -48,6 +49,6 @@ rule UI/Shortcuts.swift 'arrow(.down, control: true)' "Control-↓ must go throu
 rule Model/Session+KeyFocus.swift 'invertSelectedChords(down: key == .down' "the piano roll's Control-arrows must invert the chord"
 rule Model/Session+Notes.swift 'edit(down ? "Invert Chord Down" : "Invert Chord Up")' "an inversion must be one undo step"
 rule Model/GetStartedText.swift '⌃↓ / ⌃↑' "the piano roll tip must name Control-↓ / Control-↑"
-rule Model/ChordInversion.swift 'ChordGrouping.isChordal' "a chord must be Chord Assist's chord (one rule)"
+rule Model/ChordInversion.swift 'ChordGrouping.strum' "notes played together must group by Chord Assist's strum (one rule)"
 [ $fail -eq 0 ] && echo "chord inversion sources: ok"
 exit $fail

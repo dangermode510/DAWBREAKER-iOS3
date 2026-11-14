@@ -48,13 +48,20 @@ enum ChordInversionSelfTest {
         let wide = chord([48, 55, 64])   // C3 G3 E4
         check(sorted(apply(wide, down: true)) == [40, 48, 55], "R CHORD INVERSION: a voicing wider than an octave goes below the lowest note")
 
-        // Not a chord: nothing moves.
-        check(ChordInversion.pitches(chord([60]), down: true).isEmpty, "R CHORD INVERSION: one note is not a chord")
-        check(ChordInversion.pitches(chord([60, 64]), down: true).isEmpty, "R CHORD INVERSION: two notes a third apart are not a chord")
+        // Any selected notes invert: two notes, a melody line, an arpeggio. One note never moves.
+        check(ChordInversion.pitches(chord([60]), down: true).isEmpty && ChordInversion.pitches(chord([60, 60]), down: true).isEmpty,
+              "R CHORD INVERSION: a single note (or one pitch twice) never moves")
+        check(sorted(apply(chord([60, 64]), down: true)) == [52, 60] && sorted(apply(chord([60, 64]), down: false)) == [64, 72],
+              "R CHORD INVERSION: two notes invert too (C E → E C)")
         let melody = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1), MidiNote(pitch: 64, startBeats: 1, lengthBeats: 1),
                       MidiNote(pitch: 67, startBeats: 2, lengthBeats: 1)]
-        check(ChordInversion.pitches(melody, down: true).isEmpty, "R CHORD INVERSION: a melody (notes one after another) is not a chord")
+        let line = apply(melody, down: true)
+        check(line.map(\.pitch) == [60, 64, 55] && zip(melody, line).allSatisfy { $0.startBeats == $1.startBeats },
+              "R CHORD INVERSION: notes one after another invert as one chord (the top note drops below, times kept)")
+        check(apply(melody, down: false).map(\.pitch) == [72, 64, 67], "R CHORD INVERSION: Control-↑ lifts a melody's lowest note above")
         check(ChordInversion.pitches(chord([60, 67]), down: true).count == 1, "R CHORD INVERSION: a power chord (root and fifth) turns")
+        check(ChordInversion.summary([chord([60, 64])], down: true, flats: false) == "2 NOTES INVERTED ↓",
+              "R CHORD INVERSION: notes no chord explains are counted in the flash")
 
         // Several chords at once; melody notes in the selection stay put.
         let two = chord([60, 64, 67]) + chord([65, 69, 72], at: 4)
