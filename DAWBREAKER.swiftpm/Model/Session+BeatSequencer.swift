@@ -68,7 +68,7 @@ extension Project {
               let main = track(mainID), main.stackKind == .summing, let s = main.sequencer else {
             return playbackMode == .pattern && t.kind == .midi ? BeatGrid.quieted(t.regions) : t.regions
         }
-        return BeatGrid.lanePlays(regions: t.regions, lane: t.seqLane, mode: playbackMode) {
+        return BeatGrid.lanePlays(regions: t.regions, lane: t.seqLane, mode: laneMode(mainID)) {
             let span = BeatGrid.auditionSpan(cycleOn: transport.loopEnabled, cycleStart: transport.loopStartBeats,
                                              cycleEnd: transport.loopEndBeats, songEnd: songEndBeats)
             return BeatGrid.auditionRegion(id: t.id, name: t.name, notes: Project.lanePattern(t, settings: s), settings: s,
@@ -80,7 +80,7 @@ extension Project {
     /// arrangement draws it dimmed.
     func clipHeldQuiet(_ regionID: UUID, on t: Track) -> Bool {
         guard t.seqLane != nil, t.stackParentID != nil, isSequencerRow(t.id) else { return playbackMode == .pattern && t.kind.isTrack }
-        return BeatGrid.heldQuiet(regionID, lane: t.seqLane, regions: t.regions, mode: playbackMode)
+        return BeatGrid.heldQuiet(regionID, lane: t.seqLane, regions: t.regions, mode: laneMode(t.stackParentID))
     }
 
     /// A lane's steps as notes (pattern beats): its pattern, or for a lane from before 2026-11-11
@@ -710,7 +710,7 @@ extension Session {
     /// again to give the track back to the arrangement. Never the track's mute. One undo step.
     func toggleSequencerLane(_ rowID: UUID) {
         guard let row = project.track(rowID), project.isSequencerRow(rowID) else { return }
-        let mode = project.playbackMode
+        let mode = project.laneMode(row.stackParentID)
         let hasClips = BeatGrid.hasClips(row.regions)
         let source = BeatGrid.laneSource(row.seqLane, hasClips: hasClips, mode: mode)
         let next: BeatLane = {
@@ -764,12 +764,12 @@ extension Session {
     func placeSequencerClips(mainID: UUID, rowID: UUID? = nil, focus: UUID? = nil) {
         guard let main = project.track(mainID), let s = main.sequencer else { return }
         if let rowID, let row = project.track(rowID), let lane = row.seqLane, let clip = lane.newestClip(in: row.regions),
-           lane.keys(regions: row.regions, mode: project.playbackMode) == .roll {
+           lane.keys(regions: row.regions, mode: project.laneMode(mainID)) == .roll {
             openSequencerClip(mainID: mainID, rowID: rowID, clipID: clip.id)
             return
         }
         let rows = project.sequencerRows(mainID).filter { r in
-            (rowID.map { r.id == $0 } ?? BeatGrid.lanePlaysSteps(r.seqLane, regions: r.regions, mode: project.playbackMode))
+            (rowID.map { r.id == $0 } ?? BeatGrid.lanePlaysSteps(r.seqLane, regions: r.regions, mode: project.laneMode(mainID)))
                 && !Project.lanePattern(r, settings: s).isEmpty
         }
         guard !rows.isEmpty else { flash(rowID == nil ? "LIGHT SOME STEPS ON A LANE THAT IS ON FIRST" : "LIGHT SOME STEPS FIRST"); return }

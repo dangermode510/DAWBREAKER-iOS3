@@ -22,8 +22,16 @@ import Foundation
 //             frozen renders closed by the track's region gate, faded so the switch never
 //             clicks). Live inputs, the metronome and the lanes' own plug-ins still run.
 //
-// Back to Arrangement (control bar, lit while any lane overrides or Pattern Mode is on; Shift-B)
-// hands every track back to the arrangement and goes to Song Mode. Pattern / Song: the control
+// AUTOMATIC (2026-11-14): while a Step Sequencer's window shows, THAT sequencer's lanes are in
+// Pattern Mode by themselves (`Project.patternFocusID`, `laneMode`): every lit lane plays its
+// steps, its clips held quiet; the rest of the song keeps playing its clips. When the window
+// closes or hides (✕, E, Shift-V, another track focused, ROLL / PIANO ROLL opening the piano
+// roll) those lanes go back to Song Mode on their own (`Session.followSequencerWindow`). The
+// PAT / SONG key still switches the whole song by hand.
+//
+// Back to Arrangement (control bar, lit while any lane overrides, a sequencer window shows or
+// Pattern Mode is on; Shift-B) closes the sequencer window, hands every track back to the
+// arrangement and goes to Song Mode. Pattern / Song: the control
 // bar's PAT / SONG key, or Shift-P.
 //
 // Copy, not reference: a clip made from the steps is an independent copy. Editing the steps never
@@ -44,7 +52,13 @@ extension Project {
     }
 
     /// Back to Arrangement is lit: a lane overrides the arrangement, or Pattern Mode is on.
-    var arrangementBypassed: Bool { playbackMode == .pattern || anyLaneOverriding }
+    var arrangementBypassed: Bool { playbackMode == .pattern || patternFocusID != nil || anyLaneOverriding }
+
+    /// The mode a sequencer's lanes play in (`mainID`: the sequencer's main): Pattern while the
+    /// whole song is, or while that sequencer's window shows; else Song.
+    func laneMode(_ mainID: UUID?) -> PlaybackMode {
+        playbackMode == .pattern || (mainID != nil && mainID == patternFocusID) ? .pattern : .song
+    }
 
     /// Whether a track's audio clips (and a frozen track's render) sound: closed for every track
     /// but the sequencer lanes in Pattern Mode. The engine fades it (`ChannelNode.regionGate`).
@@ -79,6 +93,7 @@ extension Project {
     /// Back to Arrangement: every lane gives its track back to the arrangement, Song Mode.
     mutating func backToArrangement() {
         playbackMode = .song
+        patternFocusID = nil
         for i in tracks.indices where tracks[i].seqLane?.overrides == true && isSequencerRow(tracks[i].id) {
             tracks[i].seqLane?.overrides = false
         }
@@ -101,7 +116,21 @@ extension Session {
     func backToArrangement() {
         learnTouched(.command(.backToArrangement))
         guard project.arrangementBypassed else { flash("THE ARRANGEMENT ALREADY PLAYS EVERY TRACK"); return }
+        if floatingSequencerID != nil { closeSequencerWindow() }      // its lanes leave Pattern Mode
         edit("Back to Arrangement") { $0.backToArrangement() }
         flash("BACK TO ARRANGEMENT · EVERY TRACK PLAYS ITS CLIPS")
+    }
+
+    /// The sequencer whose window shows now (nil while Shift-V hides the pop-ups): its lanes play
+    /// in Pattern Mode, everything else in Song Mode. Runs whenever a window opens, closes, hides
+    /// or the focus moves; the engine hears it only when the showing sequencer changes. Not an
+    /// undo step.
+    func followSequencerWindow() {
+        let shown = popUpsHidden ? nil : floatingSequencerID
+        guard project.patternFocusID != shown else { return }
+        changeViewState(\.patternFocusID, shown)
+        loadNeededDeferredPlugins()          // a lane whose steps now play loads its plug-ins
+        engine.apply(project)
+        structureVersion += 1
     }
 }

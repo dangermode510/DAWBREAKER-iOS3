@@ -45,7 +45,7 @@ final class Session: ObservableObject {
     @Published var selectedChannelID: UUID? { didSet { if let id = selectedChannelID { windowTrackID = id } } }
     /// The track whose windows show (Model/Session+TrackWindows.swift): the focused track, kept
     /// while nothing is selected.
-    var windowTrackID: UUID?   // set only by Session (Model/Session*.swift)
+    var windowTrackID: UUID? { didSet { if windowTrackID != oldValue { followSequencerWindow() } } }   // set only by Session (Model/Session*.swift)
     /// The track whose rack is showing (docked or floating), or nil. A floating rack shown on a
     /// track is that track's own window (Model/Session+TrackWindows.swift).
     @Published var openRackChannelID: UUID? {
@@ -551,6 +551,7 @@ final class Session: ObservableObject {
         liveEditBase = nil
         var copy = project
         try change(&copy)
+        copy.patternFocusID = project.patternFocusID      // view state: only the windows move it
         guard copy != base else { return }
         // A lane playing its pattern over the arrangement that got a new clip on its track
         // hands the track back to the arrangement (Model/PlaybackModes.swift).
@@ -666,6 +667,7 @@ final class Session: ObservableObject {
         p.settings = project.settings
         p.ghostHiddenTrackIDs = project.ghostHiddenTrackIDs
         p.windows = project.windows
+        p.patternFocusID = project.patternFocusID
         p.quickControls = project.quickControls
         p.view = project.view
         restorePresetLoadStates(label: label, from: project, to: p)
@@ -820,7 +822,12 @@ final class Session: ObservableObject {
     /// Shift-V hid every pop-up window (plug-in windows and tabs, floating FX rack, Step
     /// Sequencer, Strum & Expression); they stay open (Model/Session+PopUpWindows.swift).
     /// Opening a pop-up window brings them all back.
-    @Published var popUpsHidden = false { didSet { if !popUpsHidden { quickTrackHiddenWithPopUps = false } } }
+    @Published var popUpsHidden = false {
+        didSet {
+            if !popUpsHidden { quickTrackHiddenWithPopUps = false }
+            if popUpsHidden != oldValue { followSequencerWindow() }
+        }
+    }
     /// Hiding the pop-ups (E or Shift-V) also slid the Quick Track window down; Shift-V
     /// bringing the pop-ups back reopens it. Opening the Plug-ins dock any other way forgets it.
     var quickTrackHiddenWithPopUps = false

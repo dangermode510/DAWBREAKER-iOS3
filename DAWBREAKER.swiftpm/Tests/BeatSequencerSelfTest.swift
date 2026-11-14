@@ -117,28 +117,24 @@ import Foundation
               "R SEQ HANDOFF: PIANO ROLL must give the lane's track to the arrangement (lamp kept for Pattern Mode) and remember the clip it made")
         s.editorOpen = false
         s.openSequencerWindow(main.id)
-        s.toggleSequencerLane(kickID)
         s.placeSequencerClips(mainID: main.id)
         check(s.project.track(kickID)?.regions.map(\.startBeats).sorted() == [16, 24], "R SEQ PLACE: the next press must put the clips right after the last ones")
         s.edit("Cycle") { $0.transport.loopStartBeats = 64; $0.transport.loopEndBeats = 72 }
         s.openSequencerWindow(main.id)
-        s.toggleSequencerLane(kickID)
         s.placeSequencerClips(mainID: main.id)
         s.openSequencerWindow(main.id)
-        s.toggleSequencerLane(kickID)
         s.placeSequencerClips(mainID: main.id)
         check(s.project.track(kickID)?.regions.map(\.startBeats).sorted() == [16, 24, 64, 72],
               "R SEQ PLACE: after the cycle moves, clips must land at its start and then follow on from there")
         s.edit("Cycle back") { $0.transport.loopStartBeats = 16; $0.transport.loopEndBeats = 32 }
         s.openSequencerWindow(main.id)
-        s.toggleSequencerLane(kickID)
         s.placeSequencerClips(mainID: main.id)
         let kickStarts = s.project.track(kickID)?.regions.map(\.startBeats).sorted() ?? []
         check(kickStarts == [16, 24, 32, 64, 72] && Set(kickStarts).count == kickStarts.count,
               "R SEQ PLACE: back at an old cycle, PIANO ROLL must not lay clips over the ones there (every hit would sound twice)")
-        for _ in 0..<11 { s.undo() }
+        for _ in 0..<7 { s.undo() }
         check(s.project.track(kickID)?.regions.isEmpty == true && notes(kickID).count == 2 && s.project.track(kickID)?.seqLane?.isOn == true,
-              "R SEQ PLACE: each PIANO ROLL press (and each lamp press) must be one undo step")
+              "R SEQ PLACE: each PIANO ROLL press must be one undo step (the open window plays the lanes' steps by itself: no lamp press needed)")
 
         // A song from before 2026-11-11: the lane's steps sat in a region at the pattern start.
         // Opening it copies them into the lane, and PIANO ROLL puts its clip after that region, never on it.
@@ -161,7 +157,6 @@ import Foundation
             let saved = s.project
             s.edit("Old song") { $0 = opened }
             s.openSequencerWindow(main.id)
-            s.toggleSequencerLane(kickID)
             s.placeSequencerClips(mainID: main.id, rowID: kickID)
             check(s.project.track(kickID)?.regions.map(\.startBeats).sorted() == [0, 8],
                   "R SEQ PLACE: an old lane's PIANO ROLL clip must land after its old region, never on top of it")
@@ -456,18 +451,34 @@ import Foundation
         check(kick()?.seqLane?.overrides == false && kick()?.seqLane?.isOn == true && kick()?.seqLane?.clipIDs == [clip.id] && kick()?.mute == false
               && s.project.track(snareID)?.regions.isEmpty == true,
               "R SEQ HANDOFF: ROLL must hand that lane's steps over as a clip and give just that lane's track to the arrangement")
+        check(s.floatingSequencerID == nil && s.project.patternFocusID == nil && played() == kick()?.regions
+              && kick()?.seqLane?.keys(regions: kick()?.regions ?? []) == .roll,
+              "R SEQ HANDOFF: with the window closed, a bypassed lane must play its clip (not its pattern) and show ROLL")
+
+        // AUTOMATIC: the window open puts this sequencer's lanes in Pattern Mode by themselves.
         s.editorOpen = false
         s.openSequencerWindow(main)
-        check(played() == kick()?.regions && kick()?.seqLane?.keys(regions: kick()?.regions ?? []) == .roll,
-              "R SEQ HANDOFF: with the window open, a bypassed lane must play its clip (not its pattern) and show ROLL")
+        let auto = played()
+        check(s.project.patternFocusID == main && s.project.playbackMode == .song
+              && auto.first { $0.id == clip.id }?.muted == true && auto.contains { $0.looped && !$0.muted }
+              && kick()?.seqLane?.keys(regions: kick()?.regions ?? []) == .updateOrNew && s.project.arrangementBypassed,
+              "R SEQ AUTO: opening the sequencer window must play its lanes' steps (their clips quiet) without touching the song's mode")
+        s.popUpsHidden = true
+        check(s.project.patternFocusID == nil && played() == kick()?.regions,
+              "R SEQ AUTO: hiding the window (Shift-V) must give the lanes back to the arrangement")
+        s.popUpsHidden = false
+        check(s.project.patternFocusID == main, "R SEQ AUTO: the window back must put its lanes in Pattern Mode again")
 
         // Copy, not reference: the sequencer never edits the clip.
         s.setSequencerSteps(mainID: main, rowID: kickID, steps: [4], on: true, velocity: 90)
         s.setSequencerVelocities(mainID: main, rowID: kickID, [0: 20])
         s.humanizeSequencer(mainID: main)
         check(kick()?.region(clip.id) == clip, "R SEQ HANDOFF: step, velocity and humanize edits must never change a clip already made")
+        s.closeSequencerWindow()
+        check(s.project.patternFocusID == nil && played() == kick()?.regions,
+              "R SEQ AUTO: closing the window must give the lanes back to the arrangement")
 
-        // The lamp of a bypassed lane: its pattern plays over the arrangement, the clip held quiet; UPDATE + NEW show.
+        // The lamp of a bypassed lane (window closed): its pattern plays over the arrangement, the clip held quiet.
         s.toggleSequencerLane(kickID)
         let p = played()
         check(kick()?.seqLane?.overrides == true && p.count == 2 && p.first { $0.id == clip.id }?.muted == true && p.contains { $0.looped && !$0.muted }
@@ -475,11 +486,6 @@ import Foundation
               "R SEQ PRIORITY: pressing a bypassed lane's lamp must play its pattern over the arrangement, its clip quiet (not saved muted)")
         check(kick()?.seqLane?.keys(regions: kick()?.regions ?? []) == .updateOrNew && s.project.anyLaneOverriding && s.project.arrangementBypassed,
               "R SEQ PRIORITY: a lane playing over its clip shows UPDATE and NEW, and Back to Arrangement lights")
-        s.closeSequencerWindow()
-        let closed = played()
-        check(closed.count == 2 && closed.first { $0.id == clip.id }?.muted == true && closed.contains { $0.looped && !$0.muted }
-              && kick().map { s.project.clipHeldQuiet(clip.id, on: $0) } == true,
-              "R SEQ HANDOFF: with the window closed an overriding lane must still play its steps, its clip still quiet")
         s.openSequencerWindow(main)
 
         // UPDATE: the same clip, same place, the steps as they are now; the arrangement has the track again.
@@ -487,13 +493,13 @@ import Foundation
         let updated = kick()?.region(clip.id)
         let steps = kick()?.seqLane?.pattern ?? []
         check(kick()?.regions.count == 1 && updated?.startBeats == clip.startBeats && updated?.notes.count == steps.count
-              && updated?.notes.map(\.velocity).sorted() == steps.map(\.velocity).sorted() && kick()?.seqLane?.overrides == false,
+              && updated?.notes.map(\.velocity).sorted() == steps.map(\.velocity).sorted() && kick()?.seqLane?.overrides == false
+              && s.project.patternFocusID == nil,
               "R SEQ HANDOFF: UPDATE must rewrite the lane's clip in place from its steps and give the track back to the arrangement")
 
-        // NEW: another clip in the first free bar; both remembered, the arrangement has the track.
+        // NEW (window open: the lane already plays its steps): another clip in the first free bar.
         s.editorOpen = false
         s.openSequencerWindow(main)
-        s.toggleSequencerLane(kickID)
         s.placeSequencerClips(mainID: main, rowID: kickID)
         let starts = kick()?.sortedRegions.map(\.startBeats) ?? []
         check(starts.count == 2 && starts[1] >= starts[0] + (updated?.lengthBeats ?? 0) - 1e-9 && kick()?.seqLane?.clipIDs?.count == 2
@@ -501,11 +507,17 @@ import Foundation
               "R SEQ HANDOFF: NEW must add another clip after the first (never on it) and give the track back to the arrangement")
 
         // Over the arrangement, then the lamp again: the clips play as they were.
-        s.openSequencerWindow(main)
+        s.closeSequencerWindow()
         s.toggleSequencerLane(kickID)
         s.toggleSequencerLane(kickID)
         check(played() == kick()?.regions && played().allSatisfy { !$0.muted } && !s.project.anyLaneOverriding,
               "R SEQ HANDOFF: a lane's lamp pressed again must give its clips back")
+
+        // Back to Arrangement with the window open closes it.
+        s.openSequencerWindow(main)
+        s.backToArrangement()
+        check(s.floatingSequencerID == nil && s.project.patternFocusID == nil && played() == kick()?.regions,
+              "R SEQ AUTO: Back to Arrangement must close the sequencer window and give its lanes back to the arrangement")
 
         priority(s, main: main, kickID: kickID, snareID: snareID, check: check)
 

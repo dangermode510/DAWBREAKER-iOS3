@@ -29,8 +29,7 @@ extension Session {
     func trackWindowsChanged() {
         changeViewState(\.windows, trackWindows)
         watchExternalPluginWindows()
-        // A Step Sequencer window is only a view: its lanes play the same open or closed
-        // (`Project.playedRegions`), so a window never changes what the engine plays.
+        followSequencerWindow()            // its lanes switch to Pattern Mode while it shows (Model/PlaybackModes.swift)
     }
 
     /// A project opened, recovered or started: its own windows, each where it was left. Nothing

@@ -61,6 +61,10 @@ struct Project: Codable, Equatable {
     /// Pattern Mode or Song Mode (Model/PlaybackModes.swift): what the transport plays. An undo
     /// step, saved with the song; songs from before 2026-11-14 open in Song Mode.
     var playbackMode: PlaybackMode = .song
+    /// The step sequencer whose window is showing (Model/PlaybackModes.swift): its lanes play in
+    /// Pattern Mode by themselves while the rest of the song stays in Song Mode. View state, set
+    /// by the Session as windows show and hide; never an undo step, never read from a saved song.
+    var patternFocusID: UUID? = nil
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()

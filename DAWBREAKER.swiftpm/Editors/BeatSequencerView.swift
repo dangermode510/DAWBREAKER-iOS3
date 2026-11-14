@@ -541,7 +541,7 @@ struct BeatSequencerView: View {
     /// Where the lane's track plays from right now (Model/PlaybackModes.swift): its steps, its
     /// clips in the arrangement (the lane bypassed), its steps over them, or nothing.
     private func laneSource(_ row: Track) -> LaneSource {
-        BeatGrid.laneSource(row.seqLane, hasClips: BeatGrid.hasClips(row.regions), mode: session.project.playbackMode)
+        BeatGrid.laneSource(row.seqLane, hasClips: BeatGrid.hasClips(row.regions), mode: session.project.laneMode(mainID))
     }
 
     /// The lane's name bar, across the whole lane above its keys: its colour, its FULL name and
@@ -606,7 +606,7 @@ struct BeatSequencerView: View {
     /// steps over as a clip), or UPDATE + NEW once the lane is back on with a clip out.
     private func rollKeys(_ row: Track) -> some View {
         HStack(spacing: 4) {
-            switch row.seqLane?.keys(regions: row.regions, mode: session.project.playbackMode) ?? .roll {
+            switch row.seqLane?.keys(regions: row.regions, mode: session.project.laneMode(mainID)) ?? .roll {
             case .roll:
                 rollKey("pianokeys", "ROLL", name: "Make \(row.name)'s clip and open it in the piano roll") {
                     session.placeSequencerClips(mainID: mainID, rowID: row.id)
@@ -683,7 +683,7 @@ struct BeatSequencerView: View {
             case .pattern, .off:
                 EmptyView()
             }
-            if row.seqLane?.keys(regions: row.regions, mode: session.project.playbackMode) == .updateOrNew {
+            if row.seqLane?.keys(regions: row.regions, mode: session.project.laneMode(mainID)) == .updateOrNew {
                 Button { session.updateSequencerClip(mainID: mainID, rowID: row.id) } label: { Label("Update Clip", systemImage: "arrow.triangle.2.circlepath") }
                 Button { session.placeSequencerClips(mainID: mainID, rowID: row.id) } label: { Label("New Clip", systemImage: "plus") }
             } else {
