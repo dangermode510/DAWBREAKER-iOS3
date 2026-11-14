@@ -897,7 +897,7 @@ enum KitSelfTest {
     }
 
     /// PITCHLINE's MODEs at every sample rate from 44.1 to 192 kHz: the delay each reports is the
-    /// delay its sound really has (an impulse, wet and dry lined up), LIVE stays under 1 ms, each
+    /// delay its sound really has (an impulse through the shifter), LIVE stays under 1 ms, each
     /// mode corrects a sharp A, and the tracker hears a bass voice at 192 kHz.
     static func pitchLineModes(_ check: (Bool, String) -> Void) {
         let ix = PitchLine.ix
@@ -911,7 +911,6 @@ enum KitSelfTest {
                 let at = 2000
                 var set = base
                 set["pitchline.amount"] = 0
-                set["pitchline.mix"] = 50
                 // FORMANT levels the voice to the singer's loudness: an impulse is no voice
                 // (the timbre tests below cover FORMANT in every mode).
                 set["pitchline.formanton"] = 0
@@ -919,7 +918,7 @@ enum KitSelfTest {
                 let peak = o.indices.max { abs(o[$0]) < abs(o[$1]) } ?? 0
                 let ms = Double(lat) / sr * 1000
                 let measured = peak - at
-                // Wet and dry land on the same sample: one impulse of full height.
+                // The shifted sound lands on the reported delay: one impulse of full height.
                 check(measured == lat && abs(o[peak] - 1) < 0.02,
                       "R KIT: PITCHLINE \(PitchLine.modes[mode]) at \(sr / 1000) kHz: reports \(lat) samples (\(String(format: "%.2f", ms)) ms), sound arrives \(measured) later, height \(o[peak])")
                 if mode == 0 { check(ms < 1, "R KIT: PITCHLINE LIVE stays under 1 ms at \(sr / 1000) kHz (\(String(format: "%.3f", ms)) ms)") }

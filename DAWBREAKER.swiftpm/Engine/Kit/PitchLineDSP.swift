@@ -82,7 +82,9 @@ enum PitchLine {
             .toggle("pitchline.songkey", "SONG KEY", on: true),
             .steps("pitchline.range", "VOICE", voices, 0, auto: false),
             .toggle("pitchline.learn", "LEARN", auto: false),
-            .knob("pitchline.speed", "SPEED", 0, 400, 20, .milliseconds),
+            // SPEED: how fast a note lands (it always lands). Cubic: 25 % of the knob = 6 ms,
+            // 50 % = 50 ms, 75 % = 170 ms, 100 % = 400 ms.
+            .time("pitchline.speed", "SPEED", 400, 20),
             .knob("pitchline.amount", "AMOUNT", 0, 100, 100, .percent),
             .knob("pitchline.humanize", "HUMANIZE", 0, 100, 0, .percent),
             .knob("pitchline.flex", "FLEX TUNE", 0, 100, 0, .percent),
@@ -285,7 +287,13 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         // CLASSIC: note changes twice as fast.
         let speed = v[PitchLine.speed] * (classic ? 0.5 : 1)
         if speed != lastSpeed { lastSpeed = speed; corrector.setSpeed(milliseconds: speed) }
-        let mix = MixLaw.wet(v.f(PitchLine.mix) / 100)
+        // MIX is how much of PITCHLINE's move is heard, always as ONE voice: it scales the pitch
+        // move (correction, DETUNE, TRANSPOSE), the formant shift and CLASSIC's colour on the
+        // shared early-in curve. Blending the input under a pitch-moved copy would sound two
+        // voices a few cents apart (a chorus), so the input is only heard as it is at 0.
+        let mixKnob = v.f(PitchLine.mix) / 100
+        let mix = MixLaw.wet(mixKnob)
+        let wet = min(1, mixKnob * 100)
         let path = self.path
         let formant = !classic && v.on(PitchLine.formantOn)
         if path != playing {
@@ -299,24 +307,25 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
         let lookAhead = PitchLine.lookAhead(mode: path, sampleRate: sampleRate)
         corrector.aheadSamples = lookAhead
         if formant {
-            formants.factor = powf(2, v.f(PitchLine.formant) / 12)
+            formants.factor = powf(2, v.f(PitchLine.formant) * mix / 12)
             // The colouring waits as long as the shifter does (not the look-ahead: the analysis
             // already hears the delayed sound).
             formants.colourDelay = latency - lookAhead
         }
         // TRANSPOSE moves even before the first decision.
-        schedule.hold(ratio: powf(2, corrector.shift / 12))
+        schedule.hold(ratio: powf(2, corrector.shift * mix / 12))
         var top: Float = 0
         for i in 0..<block.frames {
             let l = block.left[i], r = block.right[i]
             let a = max(abs(l), abs(r))
             if a > top { top = a }
             if corrector.push((l + r) * 0.5) {
-                schedule.add(ratio: powf(2, corrector.shift / 12), period: corrector.period,
+                let moved = corrector.shift * mix
+                schedule.add(ratio: powf(2, moved / 12), period: corrector.period,
                              heardAgo: corrector.heardSamplesAgo, ahead: lookAhead)
                 let sung = corrector.sung
                 if learning && learned < 0 && sung > 0 { listen(sung) }
-                history.write(.init(sung: sung, out: sung > 0 ? sung + corrector.shift : 0, target: Float(corrector.target)))
+                history.write(.init(sung: sung, out: sung > 0 ? sung + moved : 0, target: Float(corrector.target)))
             }
             schedule.advance()
             shifter.ratio = schedule.ratio
@@ -334,12 +343,12 @@ final class PitchLineDSP: KitEffectDSP, SongKeyFollower, KitLatencyModes {
             if formant { (wl, wr) = formants.color(wl, wr) }
             if classic {
                 shelfL += (wl - shelfL) * shelfCoef; shelfR += (wr - shelfR) * shelfCoef
-                wl += (wl - shelfL) * 0.26; wr += (wr - shelfR) * 0.26
+                wl += (wl - shelfL) * 0.26 * mix; wr += (wr - shelfR) * 0.26 * mix
             }
             dryL.push(l); dryR.push(r)
             let dl = dryL.readInt(dryDelay), dr = dryR.readInt(dryDelay)
-            block.left[i] = dl + (wl - dl) * mix
-            block.right[i] = dr + (wr - dr) * mix
+            block.left[i] = dl + (wl - dl) * wet
+            block.right[i] = dr + (wr - dr) * wet
         }
         blockPeak = top
     }

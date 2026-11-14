@@ -387,6 +387,41 @@ func run() {
             if mode == 2 && speed == 20 { wav("steady-hq-20ms", out) }
         }
     }
+    // RETUNE SPEED: how much of the distance to the note is taken out at each speed (over each
+    // note from 100 ms in), and how soon the note lands. SPEED sets how fast the note lands, never
+    // whether it does.
+    var speedLine = "", landLine = ""
+    var speedPull: [Double] = []
+    for speed in [0.0, 5, 10, 20, 50, 100, 200, 400] {
+        let set: [String: Double] = ["pitchline.scale": majorIx, "pitchline.root": 0, "pitchline.songkey": 0, "pitchline.range": 1,
+                                     "pitchline.speed": speed]
+        let dsp = PitchLineDSP.inMode(0)
+        let out = aligned(runEffect(dsp, set, steadyVoice), dsp.latencySamples)
+        var before = 0.0, after = 0.0, frames = 0.0
+        for n in steady.notes {
+            let target = Double(nearestNote(Double(n.note) + n.off, mask: cMajor))
+            let hz = 440 * pow(2, (target - 69) / 12)
+            var t = n.start + 0.1
+            while t < n.end - 0.03 {
+                if let a = readPitch(steadyVoice, Int(t * rate), lo: hz / 1.6, hi: hz * 1.6),
+                   let b = readPitch(out, Int(t * rate), lo: hz / 1.6, hi: hz * 1.6) {
+                    before += abs(a - target); after += abs(b - target); frames += 1
+                }
+                t += 0.005
+            }
+        }
+        let pulled = 100 * (1 - after / max(before, 1e-9))
+        speedPull.append(pulled)
+        let s = snapping(out, steady, mask: cMajor, steadyFrom: 0.1)
+        speedLine += "\(Int(speed)): \(f(pulled, 0))% (\(f(100 * before / max(frames, 1), 0))→\(f(100 * after / max(frames, 1), 1)) c)  "
+        landLine += "\(Int(speed)): \(f(s.settle, 0))  "
+        if speed == 50 { wav("steady-live-speed50", out) }
+        if speed == 200 { wav("steady-live-speed200", out) }
+    }
+    report("RETUNE SPEED (ms): share of the distance to the note taken out", speedLine)
+    report("RETUNE SPEED (ms): lands within 15 c of the note after (ms)", landLine)
+    require(speedPull[0] > 95 && speedPull[3] > 92 && speedPull[4] > 88 && speedPull[5] > 80 && speedPull[6] > 65 && speedPull[7] > 45,
+            "RETUNE SPEED dies off: \(speedPull.map { f($0, 0) })")
     // Vibrato voice, hard tune: should come out flat on the notes.
     for mode in modes {
         let set: [String: Double] = ["pitchline.scale": majorIx, "pitchline.root": 0, "pitchline.songkey": 0, "pitchline.range": 1,
@@ -523,24 +558,35 @@ func run() {
     let amountSteps = (1...100).filter { amountCurve[$0] > amountCurve[$0 - 1] + 0.01 }.count
     report("AMOUNT steps 1…100 that pull further than the step before", "\(amountSteps) of 100")
     require(amountSteps == 100 && amountCurve[0] < 0.05, "AMOUNT: \(amountSteps) of 100 steps move, 0 pulls \(amountCurve[0])")
-    // MIX: how much of the corrected voice is heard; measured as the level of the correction
-    // (output minus the delayed input) against the full correction.
-    let dsp100 = PitchLineDSP()
-    let set0: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.range": 1]
-    let full = aligned(runEffect(dsp100, set0, sharp), dsp100.latencySamples)
-    func energy(_ a: [Float], _ b: [Float]) -> Double { var e = 0.0; for i in Int(0.6 * rate)..<Int(1.5 * rate) { let d = Double(a[i] - b[i]); e += d * d }; return e }
-    let fullE = energy(full, sharp)
-    var mixCurve: [Double] = []
-    for m in 0...100 {
-        var s = set0; s["pitchline.mix"] = Double(m)
+    // MIX: how much of PITCHLINE's move is heard, as one voice. Measured as the pull at every
+    // step, and as "two voices": how much the level of a steady tone beats (a voice blended with
+    // a moved copy of itself beats at the gap between them; one voice does not).
+    func beating(_ set: [String: Double]) -> Double {
+        var all: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.range": 1]
+        for (k, v) in set { all[k] = v }
         let d = PitchLineDSP()
-        mixCurve.append(energy(aligned(runEffect(d, s, sharp), d.latencySamples), sharp) / fullE)
+        let o = runEffect(d, all, sharp)
+        let w = Int(0.004 * rate)
+        var levels: [Double] = []
+        var i = Int(0.6 * rate)
+        while i + w < Int(1.5 * rate) {
+            var e = 0.0
+            for j in i..<(i + w) { e += Double(o[j] * o[j]) }
+            levels.append((e / Double(w)).squareRoot()); i += w
+        }
+        let mean = levels.reduce(0, +) / Double(levels.count)
+        return 20 * log10((levels.max()! + 1e-9) / (levels.min()! + 1e-9)) * (mean > 0 ? 1 : 0)
     }
-    report("MIX corrected share heard (dB) at 1 / 5 / 10 / 25 / 50 / 100",
-           [1, 5, 10, 25, 50, 100].map { f(10 * log10(max(mixCurve[$0], 1e-12)), 1) }.joined(separator: " / "))
-    let mixSteps = (1...100).filter { mixCurve[$0] > mixCurve[$0 - 1] * 1.0005 }.count
-    report("MIX steps 1…100 that are wetter than the step before", "\(mixSteps) of 100")
-    require(mixSteps == 100 && mixCurve[0] < 1e-6 && 10 * log10(mixCurve[1]) > -40, "MIX: \(mixSteps) of 100 steps move, 1% at \(10 * log10(mixCurve[1])) dB")
+    var mixCurve: [Double] = []
+    for m in 0...100 { mixCurve.append(pulled(["pitchline.mix": Double(m)])) }
+    report("MIX pull (cents of 40) at 1 / 5 / 10 / 25 / 50 / 75 / 100",
+           [1, 5, 10, 25, 50, 75, 100].map { f(mixCurve[$0], 2) }.joined(separator: " / "))
+    let mixSteps = (1...100).filter { mixCurve[$0] > mixCurve[$0 - 1] + 0.01 }.count
+    report("MIX steps 1…100 that pull further than the step before", "\(mixSteps) of 100")
+    require(mixSteps == 100 && abs(mixCurve[0]) < 0.05 && mixCurve[1] > 0.3, "MIX: \(mixSteps) of 100 steps move, 0 pulls \(mixCurve[0]), 1 % \(mixCurve[1])")
+    let beats = [0, 25, 50, 75, 100].map { beating(["pitchline.mix": Double($0)]) }
+    report("MIX two-voice beating (level swing dB) at 0 / 25 / 50 / 75 / 100", beats.map { f($0, 2) }.joined(separator: " / "))
+    require(beats.allSatisfy { $0 < 1 }, "MIX beats like two voices: \(beats)")
     // HUMANIZE: a held note (2.5 s) 30 cents sharp with a slow natural drift (±12 cents) and a light
     // vibrato (±15). Measured: how much of the singer's movement is left on the held part.
     let drift = sing(2.6, vowel: .ah, breath: 0, seed: 41) { t in 69.3 + 0.12 * sin(2 * Double.pi * 0.9 * t) + 0.15 * sin(2 * Double.pi * 5.2 * t) }
@@ -586,7 +632,55 @@ func run() {
     }
 }
 
+/// PL_VOICE=<48 kHz mono 16-bit wav>: a recorded voice through HIGH QUALITY instead of the audit
+/// (key and settings from PL_KEY=root,scale-id, default A phrygian). Writes voice-mix50 / -mix100 to
+/// PL_WAV and prints how far the result sits from the key's notes. Not part of the limits.
+func voiceRun(_ path: String) {
+    guard let d = FileManager.default.contents(atPath: path), d.count > 44 else { print("PL_VOICE: cannot read \(path)"); exit(1) }
+    var at = 12, x: [Float] = []
+    while at + 8 <= d.count {
+        let id = String(decoding: d[at..<(at + 4)], as: UTF8.self)
+        let n = Int(d[at + 4]) | Int(d[at + 5]) << 8 | Int(d[at + 6]) << 16 | Int(d[at + 7]) << 24
+        if id == "data" {
+            var i = at + 8
+            while i + 1 < min(d.count, at + 8 + n) { x.append(Float(Int16(bitPattern: UInt16(d[i]) | UInt16(d[i + 1]) << 8)) / 32768); i += 2 }
+            break
+        }
+        at += 8 + n + (n & 1)
+    }
+    let key = (ProcessInfo.processInfo.environment["PL_KEY"] ?? "9,phrygian").split(separator: ",")
+    let root = Double(key[0]) ?? 9
+    let scale = Double(MusicScale.all.firstIndex { $0.id == String(key.count > 1 ? key[1] : "phrygian") } ?? 0)
+    var mask: UInt16 = 0
+    for deg in MusicScale.all[Int(scale)].degrees { mask |= 1 << UInt16((Int(root) + deg) % 12) }
+    func share(_ o: [Float]) -> (median: Double, within: Double, count: Int) {
+        var cents: [Double] = []
+        var i = Int(0.05 * rate)
+        while i < o.count - 4096 {
+            if let p = readPitch(o, i, lo: 70, hi: 900) {
+                let n = nearestNote(p, mask: mask)
+                cents.append(abs(p - Double(n)) * 100)
+            }
+            i += Int(0.005 * rate)
+        }
+        let within = Double(cents.filter { $0 < 15 }.count) / Double(max(1, cents.count)) * 100
+        return (percentile(cents, 0.5), within, cents.count)
+    }
+    let sung = share(x)
+    print("voice: \(f(Double(x.count) / rate)) s, \(sung.count) pitched readings, as sung: median \(f(sung.median)) c from the key, \(f(sung.within))% within 15 c")
+    for mix in [50.0, 100.0] {
+        let set: [String: Double] = ["pitchline.scale": scale, "pitchline.root": root, "pitchline.songkey": 0, "pitchline.range": 1,
+                                     "pitchline.speed": 0, "pitchline.mode": 2, "pitchline.mix": mix]
+        let dsp = PitchLineDSP.inMode(2)
+        let o = aligned(runEffect(dsp, set, x), dsp.latencySamples)
+        let r = share(o)
+        print("HQ hard tune, MIX \(Int(mix)): median \(f(r.median)) c from the key, \(f(r.within))% within 15 c")
+        wav("voice-mix\(Int(mix))", o)
+    }
+}
+
 let started = Date()
+if let voice = ProcessInfo.processInfo.environment["PL_VOICE"] { voiceRun(voice); exit(0) }
 run()
 print(String(format: "audit took %.0f s", Date().timeIntervalSince(started)))
 if failures.isEmpty { print("pitchline: all limits met") } else {

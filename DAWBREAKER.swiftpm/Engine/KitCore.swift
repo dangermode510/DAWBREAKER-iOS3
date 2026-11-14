@@ -17,6 +17,12 @@ struct KitParam {
         KitParam(spec: ParameterSpec(id: ParameterID(id), label: label, minimum: lo, maximum: hi, defaultValue: d,
                                      unit: unit, taper: log ? .logarithmic : .linear), automatable: auto)
     }
+    /// A time knob that starts at zero: value = travel³ × range, so the short times (where most of
+    /// the sound changes) get most of the knob.
+    static func time(_ id: String, _ label: String, _ hi: Double, _ d: Double, auto: Bool = true) -> KitParam {
+        KitParam(spec: ParameterSpec(id: ParameterID(id), label: label, minimum: 0, maximum: hi, defaultValue: d,
+                                     unit: .milliseconds, taper: .cubic), automatable: auto)
+    }
     static func steps(_ id: String, _ label: String, _ names: [String], _ d: Int = 0, auto: Bool = true) -> KitParam {
         KitParam(spec: .steps(ParameterID(id), label: label, names: names, defaultIndex: d), automatable: auto)
     }

@@ -328,7 +328,7 @@ enum StockFactoryPresets {
             ("Deep Bass Voice", ["pitchline.range": 2, "pitchline.speed": 45, "pitchline.humanize": 40]),
         ]) + set("danger.pitchline", "Effects", [
             ("Octave Down", ["pitchline.transpose": -12, "pitchline.speed": 20]),
-            ("Fifth Up Double", ["pitchline.transpose": 7, "pitchline.mix": 50, "pitchline.speed": 20]),
+            ("Fifth Up", ["pitchline.transpose": 7, "pitchline.speed": 20]),
             ("Big Voice", ["pitchline.formant": -5, "pitchline.speed": 30, "pitchline.humanize": 30]),
             ("Small Voice", ["pitchline.formant": 5, "pitchline.speed": 30, "pitchline.humanize": 30]),
         ])

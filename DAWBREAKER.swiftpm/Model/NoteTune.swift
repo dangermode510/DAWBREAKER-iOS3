@@ -211,9 +211,10 @@ struct NoteTuneDoc: Codable, Equatable, Hashable {
         b.cents = Array(n.cents.dropFirst(cut))
         a.pitch = TunedNote.centre(of: a.cents) ?? n.pitch
         b.pitch = TunedNote.centre(of: b.cents) ?? n.pitch
-        // The edited target pitch stays where it was for both halves.
-        a.pitchShift = n.targetPitch - a.pitch
-        b.pitchShift = n.targetPitch - b.pitch
+        // An unedited note splits into two unedited halves (the sound doesn't change); an edited
+        // one keeps its target pitch on both halves.
+        a.pitchShift = n.pitchShift == 0 ? 0 : n.targetPitch - a.pitch
+        b.pitchShift = n.pitchShift == 0 ? 0 : n.targetPitch - b.pitch
         // Timing: the halves keep their place in the stretched note.
         b.move = n.move + (t - n.start) * (n.stretch - 1)
         notes[i] = a
@@ -222,7 +223,7 @@ struct NoteTuneDoc: Codable, Equatable, Hashable {
     }
 
     /// Joins notes that follow each other into one (gaps between them become unpitched). The
-    /// first note's edits stay; the pitch is re-centred.
+    /// first note's edits stay; the pitch is re-centred (unedited notes keep their sound).
     mutating func join(_ ids: Set<UUID>) -> UUID? {
         let idx = notes.indices.filter { ids.contains(notes[$0].id) }
         guard idx.count >= 2, let first = idx.first, let last = idx.last else { return nil }
@@ -238,7 +239,9 @@ struct NoteTuneDoc: Codable, Equatable, Hashable {
         j.end = run.last!.end
         j.cents = cents
         j.pitch = TunedNote.centre(of: cents) ?? j.pitch
-        j.pitchShift = target - j.pitch
+        // Notes without a pitch edit join as sung (the sound doesn't change); otherwise the
+        // joined note takes the first one's target pitch.
+        j.pitchShift = run.allSatisfy { $0.pitchShift == 0 } ? 0 : target - j.pitch
         notes.replaceSubrange(first...last, with: [j])
         return j.id
     }

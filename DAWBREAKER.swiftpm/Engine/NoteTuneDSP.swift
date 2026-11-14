@@ -358,14 +358,6 @@ enum NoteTuneDSP {
         var norm = [Float](repeating: 0, count: n)
         let marks = analysis.marks
         let unvoiced = max(16, Int(0.006 * sampleRate))
-        var windows: [Int: [Float]] = [:]
-        func hann(_ half: Int) -> [Float] {
-            if let w = windows[half] { return w }
-            let len = 2 * half + 1
-            let w = (0..<len).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0 + 1) / Double(len + 1))) }
-            windows[half] = w
-            return w
-        }
         @inline(__always) func sample(_ p: UnsafePointer<Float>, _ x: Double) -> Float {
             let i = Int(x.rounded(.down))
             guard i >= 0, i + 1 < frames else { return i >= 0 && i < frames ? p[i] : 0 }
@@ -373,48 +365,52 @@ enum NoteTuneDSP {
             return p[i] + (p[i + 1] - p[i]) * f
         }
         if !marks.isEmpty && need.contains(where: { $0 > 0 }) {
-            var to = 0
+            // The output grain centre, in fractional frames: the spacing between grains is the
+            // exact period over the ratio, so a pitch edit lands on the cent (whole-frame spacing
+            // would move it in steps of 1/period, about 9 cents at 220 Hz).
+            var place = 0.0
             var mi = 0
             var steps = 0
-            while to < n {
+            while place < Double(n) {
+                let to = Int(place)
                 let hop = min(outHops - 1, to / H)
-                if need[hop] == 0 { to = (hop + 1) * H; continue }
-                let s = timeline.source(atTarget: Double(to))
+                if need[hop] == 0 { place = Double((hop + 1) * H); continue }
+                let s = timeline.source(atTarget: place)
                 while mi + 1 < marks.count && Double(marks[mi + 1].position) <= s { mi += 1 }
                 var m = marks[mi]
                 if mi + 1 < marks.count && abs(Double(marks[mi + 1].position) - s) < abs(Double(m.position) - s) { m = marks[mi + 1] }
                 let semis = at(ctl.semis, s)
                 let phi = Double(powf(2, at(ctl.formant, s) / 12))
-                let center: Double, srcHalf: Int, step: Int
+                let center: Double, srcHalf: Int, step: Double
                 if m.voiced && abs(Double(m.position) - s) <= Double(m.period) {
                     let ratio = Double(powf(2, semis / 12))
                     center = Double(m.position); srcHalf = m.period
-                    step = max(1, Int((Double(m.period) / ratio).rounded()))
+                    step = max(1, Double(m.period) / ratio)
                 } else {
-                    center = s; srcHalf = unvoiced; step = unvoiced
+                    center = s; srcHalf = unvoiced; step = Double(unvoiced)
                 }
                 // The grain in the output: two source periods read at `phi` (formant). Lowered
                 // notes leave thin gaps between grains (as TD-PSOLA does); the level match below
                 // makes up their loudness.
                 let half = max(Int((Double(srcHalf) / phi).rounded()), 8)
-                let w = hann(half)
-                // Source frames per output frame inside the grain: the formant shift alone.
-                let stretchRead = phi
-                for k in -half...half {
-                    let dst = to + k
+                // A Hann window round the fractional centre; source frames per output frame
+                // inside the grain: the formant shift alone.
+                let width = Double.pi / Double(half + 1)
+                for dst in (Int(place.rounded(.up)) - half)...(Int(place) + half) {
                     guard dst >= 0, dst < n else { continue }
-                    let src = center + Double(k) * stretchRead
+                    let k = Double(dst) - place
+                    let src = center + k * phi
                     guard src >= 0, src < Double(frames - 1) else { continue }
-                    let g = w[k + half]
+                    let g = Float(0.5 + 0.5 * cos(k * width))
                     wl[dst] += sample(left, src) * g
                     wr[dst] += sample(right, src) * g
                     norm[dst] += g
                 }
-                to += step
+                place += step
                 steps += 1
                 if steps % 4096 == 0 {
                     if cancelled() { return false }
-                    progress(0.9 * Double(to) / Double(n))
+                    progress(0.9 * place / Double(n))
                 }
             }
         }

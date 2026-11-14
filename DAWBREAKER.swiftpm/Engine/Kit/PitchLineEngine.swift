@@ -44,8 +44,16 @@ struct PitchLineCorrector {
     private(set) var coef: Float = 0
     private var hop = 0
     private var speedHops: Double = 0
-    /// Decisions the same note has been held for (HUMANIZE).
+    /// Decisions since the note now pulled to began (its landing, HUMANIZE).
     private var held = 0
+    /// The landing: the offset correction it starts from, where it is now, the offset when the
+    /// note landed (HUMANIZE holds it), the wobble correction, and SPEED in decisions.
+    private var landing = false
+    private var offsetFrom: Float = 0, offsetNow: Float = 0, offsetLanded: Float = 0, wobbleNow: Float = 0
+    private var landHops: Float = 0
+    private var landSeconds: Float = 0
+    /// 120 ms in decisions (HUMANIZE's slowest evening-out on top of SPEED).
+    private var relaxedHops: Double = 22
     /// The note's pitch centre: the mean of the readings since the note began, over at most one
     /// vibrato cycle (`centreHops`, about 180 ms). The NOTE is chosen from it, so a wide vibrato or
     /// a wobble never flips the target to the next note; KEEP VIBRATO measures the wobble from it.
@@ -98,11 +106,13 @@ struct PitchLineCorrector {
         self.sampleRate = sampleRate
         hopSize = max(1, Int((sampleRate * 256 / 48_000).rounded()))
         holdHops = Int((0.05 * sampleRate / Double(hopSize)).rounded())
+        relaxedHops = 0.12 * sampleRate / Double(hopSize)
         tracker.prepare(sampleRate: sampleRate)
         reset()
     }
 
     mutating func reset() {
+        landing = false; offsetFrom = 0; offsetNow = 0; offsetLanded = 0; wobbleNow = 0
         tracker.reset(); hop = 0; correction = 0; sung = 0; target = -1; period = 0; centre = 0; voiced = false; held = 0
         restartCentre(0); silentHops = 0; run = 0; slope = 0
     }
@@ -138,7 +148,11 @@ struct PitchLineCorrector {
     /// SPEED in milliseconds (0 = hard tune).
     mutating func setSpeed(milliseconds: Double) {
         speedHops = milliseconds / 1000 * sampleRate / Double(hopSize)
-        coef = PitchLineCorrector.glide(speedHops)
+        landHops = Float(speedHops)
+        landSeconds = Float(milliseconds / 1000)
+        // The wobble is evened out with a time constant of a third of SPEED: at 20 ms most of a
+        // vibrato is taken out, at 200 ms most of it stays (a natural sound), the note lands either way.
+        coef = PitchLineCorrector.glide(speedHops / 3)
     }
 
     /// The pitches the voice is looked for in (a voice range), in Hz.
@@ -177,7 +191,6 @@ struct PitchLineCorrector {
     }
 
     private mutating func decide() {
-        var goal: Float = 0
         if tracker.hz > 0 {
             let midi = 69 + 12 * log2f(tracker.hz / 440)
             silentHops = 0
@@ -210,11 +223,36 @@ struct PitchLineCorrector {
             if bypass & (1 << UInt16(nearest % 12)) != 0 {
                 target = -1; held = 0
             } else {
-                if nearest == target { held += 1 } else { held = 0 }
+                if nearest == target && landing { held += 1 } else {
+                    // A new note (or the voice coming back): the landing starts from the note as
+                    // sung (the last note's correction is not carried onto this one).
+                    held = 0; offsetFrom = landHops <= 0 ? 0 : (landing ? 0 : offsetNow); landing = true
+                }
                 target = nearest
-                // KEEP VIBRATO: the wobble round the centre (that share of it) rides on the note.
-                let heard = predicted - detune + keepVibrato * (centre - predicted)
-                let distance = Float(nearest) - heard
+                // The distance splits in two. The OFFSET (the note against the voice's pitch
+                // centre: how far off the singer is) always lands in full, in exactly SPEED ms,
+                // eased out, so a slow SPEED is a slower landing, never a weaker correction. The
+                // WOBBLE (the voice against its centre: vibrato, scoops, jitter) is evened out as
+                // fast as SPEED allows; KEEP VIBRATO keeps that share of it.
+                let offset = Float(nearest) - (centre - detune)
+                let wobble = (centre - predicted) * (1 - keepVibrato)
+                let landed = landHops <= 0 ? Float(1) : min(1, Float(held + 1) / landHops)
+                // Eased out: most of the way early, settling gently onto the note.
+                let s = 1 - (1 - landed) * (1 - landed)
+                // HUMANIZE: once a held note has landed, its offset stops following the voice's slow
+                // drift (up to all of it at 100 %, over a quarter of a second) and its wobble is
+                // left more and more as sung: the note stays in tune, the sustain breathes.
+                var ramp: Float = 0
+                if humanize > 0 && landed >= 1 {
+                    let heldSeconds = Float(Double(held * hopSize) / sampleRate) - landSeconds
+                    ramp = humanize * min(1, max(0, heldSeconds) / 0.25)
+                }
+                if ramp == 0 { offsetLanded = offset }
+                let aim = offset + (offsetLanded - offset) * ramp
+                offsetNow = offsetFrom + (aim - offsetFrom) * s
+                // (HUMANIZE also slows the evening-out: up to five times as slow plus 120 ms.)
+                let c = ramp > 0 ? PitchLineCorrector.glide(Double(landHops) / 3 * Double(1 + 4 * ramp) + relaxedHops * Double(ramp)) : coef
+                wobbleNow = wobble * (1 - ramp) + c * (wobbleNow - wobble * (1 - ramp))
                 var weight = amount
                 if flex > 0 {
                     // FLEX TUNE: full correction inside the window, none at twice its width. The
@@ -223,10 +261,11 @@ struct PitchLineCorrector {
                     // so a vibrato does not switch it on and off.
                     let open = 1 - flex
                     let window = 0.05 + 0.45 * open * open
-                    let off = abs(Float(nearest) - (centre - detune))
+                    let off = abs(offset)
                     if off > window { weight *= max(0, 1 - (off - window) / window) }
                 }
-                goal = distance * weight
+                correction = (offsetNow + wobbleNow) * weight
+                return
             }
         } else {
             silentHops += 1
@@ -237,17 +276,9 @@ struct PitchLineCorrector {
             }
             voiced = false; target = -1; held = 0; run = 0
         }
-        var c = coef
-        if humanize > 0 && held > 0 {
-            // HUMANIZE: short notes take SPEED, held notes ease off to a slower speed over a quarter
-            // of a second (up to five times SPEED plus 120 ms), so a sustain keeps its natural
-            // movement. It works on hard tune too: the note still snaps, the sustain relaxes.
-            let heldSeconds = Double(held * hopSize) / sampleRate
-            let ramp = Double(humanize) * min(1, heldSeconds / 0.25)
-            let relaxedHops = 0.12 * sampleRate / Double(hopSize)
-            c = PitchLineCorrector.glide(speedHops * (1 + 4 * ramp) + relaxedHops * ramp * ramp)
-        }
-        correction = goal + c * (correction - goal)
+        // No note to pull to (silence, or a bypassed note): the correction lets go at SPEED.
+        landing = false
+        offsetNow *= coef; wobbleNow *= coef; correction *= coef
     }
 }
 
