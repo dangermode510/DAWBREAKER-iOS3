@@ -221,6 +221,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - **PRISM EQ**: 24 bands, dynamic and spectral, natural and linear phase, EQ match, sketch, ±36 dB grid, sidechain from a key or the device input, every band control automatable. TestFlight, 0dd00ab, 5a85316, 1a4e033, 929f3f9, 675ab1f
 - **PITCHLINE** pitch correction: Live under 1 ms, Low Latency and High Quality modes, Modern / Classic, formant, HUMANIZE, FLEX TUNE, VOICE ranges starting on Soprano, LEARN VOICE, note editor with SELECT and TIME tools. TestFlight, 039845c, 9db9a47, 4fdc18c, 9dd4349
+- PITCHLINE detection and snapping rebuilt after a measured audit: no octave slips, vibrato stays on its note, chords left alone, corrections on time in every MODE (HIGH QUALITY 25.5 ms), one clean shifter; AMOUNT, HUMANIZE and KEEP VIBRATO heard from 1 % on the MIX curve; tools/pitchline check. Next build, 360b737
 - **DOWNSHIFT** half-time: GEAR 1.5×, 2×, 4×, no loop-length cap, LOOP ALL as the default. TestFlight, f644d3e, f9fc4ee, 5d5d574
 - **RED CLIP** clipper (4× oversampling on bounce) and **CONSOLE E** channel strip as stock plug-ins. TestFlight, 57894ad, 0feba02
 - **TRUEPHASE EQ**, **MIRROR EQ**, **QUADPRESS**, **HALO**, **TAPGRID**, **OFFSET**, **MANGLE**, **FINISHER**, each with its own face. TestFlight, 55a14a5, 66ff8c0, 0ec3dd4
