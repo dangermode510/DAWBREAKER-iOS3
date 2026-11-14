@@ -1,0 +1,596 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - PITCHLINE audit: detection, snapping, latency, artefacts and every knob, measured
+//
+// Renders sung-style test voices (a glottal source through vowel formants, with jitter, breath,
+// vibrato, scoops and glides), off-pitch sines, chords and low male lines through the real
+// PitchLineDSP, then measures the result with an independent offline pitch reader (full-rate YIN
+// with a 21 ms window, searched near the known sung pitch, so its own octave slips never count
+// against PITCHLINE). Prints a table and fails on the limits at the bottom of `run()`.
+// tools/pitchline/check.sh compiles it with the kit sources. PL_WAV=<dir> also writes renders.
+
+let rate = 48_000.0
+let block = 128
+let chromatic = Double(MusicScale.all.firstIndex { $0.id == "chromatic" } ?? 12)
+let majorIx = Double(MusicScale.all.firstIndex { $0.id == "major" } ?? 0)
+
+// MARK: Rendering
+
+func runEffect(_ dsp: PitchLineDSP, _ set: [String: Double], _ input: [Float], perDecision: ((PitchLineDSP) -> Void)? = nil) -> [Float] {
+    let index = PitchLine.ix
+    var values = index.defaults
+    for (k, v) in set { values[index[k]] = v }
+    let mailbox = KitMailbox(values: values)
+    dsp.prepare(sampleRate: rate, maximumFrames: block)
+    var out = [Float](repeating: 0, count: input.count)
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
+    defer { l.deallocate(); r.deallocate() }
+    var n = 0
+    while n < input.count {
+        let frames = min(block, input.count - n)
+        for i in 0..<frames { l[i] = input[n + i]; r[i] = input[n + i] }
+        let v = mailbox.pull { dsp.take($0) }
+        dsp.process(StereoBlock(left: l, right: r, frames: frames), v)
+        for i in 0..<frames { out[n + i] = 0.5 * (l[i] + r[i]) }
+        n += frames
+    }
+    return out
+}
+
+/// The output moved back by the plug-in's reported delay (what delay compensation does).
+func aligned(_ out: [Float], _ latency: Int) -> [Float] {
+    Array(out[min(latency, out.count)...]) + [Float](repeating: 0, count: min(latency, out.count))
+}
+
+struct Voice {
+    var formants: [(f: Double, bw: Double, gain: Double)]
+    /// Narrow, peaky formants: one harmonic near F1 towers over the rest (the octave trap).
+    var narrow = false
+    var peaky: Voice { var v = self; v.narrow = true; return v }
+    static let ah = Voice(formants: [(730, 90, 1), (1090, 110, 0.5), (2440, 160, 0.25), (3400, 250, 0.1)])
+    static let ee = Voice(formants: [(270, 60, 1), (2290, 100, 0.35), (3010, 150, 0.25), (3700, 250, 0.1)])
+    static let oo = Voice(formants: [(300, 70, 1), (870, 90, 0.4), (2240, 150, 0.1), (3300, 250, 0.05)])
+    func envelope(_ f: Double) -> Double {
+        var g = 0.0
+        for fm in formants { let x = (f - fm.f) / (fm.bw / 2); g += fm.gain / (narrow ? 1 + x * x : (1 + x * x).squareRoot()) }
+        return g + 0.02
+    }
+}
+
+/// A sung voice: `midi(t)` the pitch, harmonics from a glottal source (−12 dB/octave) shaped by
+/// the vowel, 0.4 % jitter, a little breath, and `amp(t)` for the phrasing.
+func sing(_ seconds: Double, vowel: Voice = .ah, weakFundamental: Double = 1, breath: Float = 0.006, seed: UInt64 = 7,
+          amp: (Double) -> Double = { _ in 1 }, midi: (Double) -> Double) -> [Float] {
+    let n = Int(seconds * rate)
+    var out = [Float](repeating: 0, count: n)
+    var rng = seed
+    func noise() -> Double { rng = rng &* 6364136223846793005 &+ 1442695040888963407; return Double(Int64(bitPattern: rng >> 1) % 1_000_000) / 1_000_000 }
+    var phase = 0.0, jit = 0.0
+    // Harmonic amplitudes are re-read every 64 samples (the envelope moves with the pitch).
+    var amps = [Double](repeating: 0, count: 200)
+    var count = 0
+    for i in 0..<n {
+        let t = Double(i) / rate
+        jit += (noise() * 2 - 1 - jit) * 0.002
+        let f0 = 440 * pow(2, (midi(t) - 69) / 12) * (1 + 0.004 * jit)
+        if i % 64 == 0 {
+            count = min(199, Int(7_000 / f0))
+            for k in 1...count {
+                let src = 1 / pow(Double(k), 1.0) * (k == 1 ? weakFundamental : 1)
+                amps[k] = src * Voice.envelope(vowel)(Double(k) * f0)
+            }
+        }
+        phase += 2 * Double.pi * f0 / rate
+        if phase > 2 * Double.pi * 1000 { phase -= 2 * Double.pi * 1000 }
+        var s = 0.0
+        for k in 1...count { s += amps[k] * sin(Double(k) * phase) }
+        out[i] = Float(0.12 * s * amp(t)) + breath * Float(noise() * 2 - 1)
+    }
+    let peak = out.map(abs).max() ?? 1
+    return out.map { $0 * 0.5 / max(peak, 1e-6) }
+}
+
+extension Voice { static func envelope(_ v: Voice) -> (Double) -> Double { v.envelope } }
+
+// MARK: Measuring
+
+/// Offline YIN at the full rate (21 ms window) on the frame centred at `c`, searched between
+/// `lo` and `hi` Hz. Returns MIDI with cents, or nil (unvoiced).
+func readPitch(_ x: [Float], _ c: Int, lo: Double, hi: Double, threshold: Float = 0.2) -> Double? {
+    let w = 1024
+    let minT = max(2, Int(rate / hi)), maxT = Int(rate / lo) + 2
+    let s = c - w / 2
+    guard s >= 0, s + w + maxT + 1 < x.count else { return nil }
+    var d = [Float](repeating: 0, count: maxT + 2)
+    var energy: Float = 0
+    for j in 0..<w { energy += x[s + j] * x[s + j] }
+    guard energy > 1e-4 else { return nil }
+    x.withUnsafeBufferPointer { p in
+        for tau in 1...(maxT + 1) {
+            var acc: Float = 0
+            for j in 0..<w { let e = p[s + j] - p[s + j + tau]; acc += e * e }
+            d[tau] = acc
+        }
+    }
+    var running: Float = 0
+    var cmnd = [Float](repeating: 1, count: maxT + 2)
+    for tau in 1...(maxT + 1) { running += d[tau]; cmnd[tau] = running > 0 ? d[tau] * Float(tau) / running : 1 }
+    var best = -1
+    var tau = minT
+    while tau <= maxT {
+        if cmnd[tau] < threshold {
+            while tau + 1 <= maxT && cmnd[tau + 1] < cmnd[tau] { tau += 1 }
+            best = tau; break
+        }
+        tau += 1
+    }
+    if best < 0 {
+        var bv: Float = 0.5
+        for t in minT...maxT where cmnd[t] < bv { bv = cmnd[t]; best = t }
+        guard best > 0 else { return nil }
+    }
+    var lag = Double(best)
+    let a = Double(d[best - 1]), b = Double(d[best]), cc = Double(d[best + 1])
+    let den = a - 2 * b + cc
+    if abs(den) > 1e-12 { lag += max(-0.5, min(0.5, 0.5 * (a - cc) / den)) }
+    return 69 + 12 * log2(rate / lag / 440)
+}
+
+/// Precise frequency of a steady tone between two times, from interpolated rising zero crossings.
+func toneHz(_ x: [Float], from a: Double, to b: Double) -> Double {
+    var first = -1.0, last = -1.0, n = 0
+    for i in Int(a * rate)..<min(x.count - 1, Int(b * rate)) where x[i] <= 0 && x[i + 1] > 0 {
+        let t = Double(i) + Double(-x[i] / (x[i + 1] - x[i]))
+        if first < 0 { first = t } else { n += 1 }
+        last = t
+    }
+    return n > 0 ? Double(n) * rate / (last - first) : 0
+}
+
+func percentile(_ v: [Double], _ p: Double) -> Double {
+    guard !v.isEmpty else { return .nan }
+    let s = v.sorted()
+    return s[min(s.count - 1, Int(Double(s.count - 1) * p))]
+}
+
+/// The spread of a pitch list round its mean, in cents (rms).
+func rms(_ ps: [Double]) -> Double {
+    guard !ps.isEmpty else { return 0 }
+    let mean: Double = ps.reduce(0, +) / Double(ps.count)
+    var sum = 0.0
+    for p in ps { sum += (p - mean) * (p - mean) }
+    return (sum / Double(ps.count)).squareRoot() * 100
+}
+
+func nearestNote(_ p: Double, mask: UInt16) -> Int { PitchLineCorrector.nearest(Float(p), mask: mask) }
+
+let cMajor: UInt16 = MusicScale.named("major").mask(root: 0)
+
+func f(_ x: Double, _ d: Int = 1) -> String { String(format: "%.\(d)f", x) }
+
+// MARK: Test material
+
+/// A melody in C major, every note sung off by up to 45 cents, scooped into (80 ms glides),
+/// vibrato after 250 ms on the longer notes. Returns the sung pitch and each note's span and note.
+struct Phrase {
+    var notes: [(start: Double, end: Double, note: Int, off: Double)]
+    var vibrato: Double
+    func midi(_ t: Double) -> Double {
+        guard let k = notes.lastIndex(where: { $0.start <= t }) else { return Double(notes[0].note) + notes[0].off }
+        let n = notes[k]
+        var p = Double(n.note) + n.off
+        if k > 0 {
+            let prev = notes[k - 1]
+            let g = (t - n.start) / 0.08
+            if g < 1 { let s = 0.5 - 0.5 * cos(Double.pi * g); p = (Double(prev.note) + prev.off) * (1 - s) + p * s }
+        }
+        let held = t - n.start
+        if held > 0.25 && vibrato > 0 { p += vibrato / 100 * min(1, (held - 0.25) / 0.2) * sin(2 * Double.pi * 5.5 * held) }
+        return p
+    }
+}
+
+func phrase(_ notes: [Int], offs: [Double], length: Double = 0.42, vibrato: Double) -> Phrase {
+    var list: [(Double, Double, Int, Double)] = []
+    var t = 0.15
+    for (i, n) in notes.enumerated() {
+        let len = i % 3 == 2 ? length * 2 : length
+        list.append((t, t + len, n, offs[i % offs.count])); t += len
+    }
+    return Phrase(notes: list.map { (start: $0.0, end: $0.1, note: $0.2, off: $0.3) }, vibrato: vibrato)
+}
+
+// MARK: Audit
+
+struct Result { var name: String; var value: String }
+var table: [Result] = []
+var failures: [String] = []
+func report(_ name: String, _ value: String) { table.append(Result(name: name, value: value)); print("  " + name.padding(toLength: 66, withPad: " ", startingAt: 0) + value) }
+func require(_ ok: Bool, _ msg: String) { if !ok { failures.append(msg) } }
+
+let wavDir = ProcessInfo.processInfo.environment["PL_WAV"]
+func wav(_ name: String, _ x: [Float]) {
+    guard let dir = wavDir else { return }
+    var d = Data()
+    func u32(_ v: UInt32) { var le = v.littleEndian; d.append(Data(bytes: &le, count: 4)) }
+    func u16(_ v: UInt16) { var le = v.littleEndian; d.append(Data(bytes: &le, count: 2)) }
+    d.append("RIFF".data(using: .ascii)!); u32(UInt32(36 + x.count * 2)); d.append("WAVEfmt ".data(using: .ascii)!)
+    u32(16); u16(1); u16(1); u32(48_000); u32(96_000); u16(2); u16(16); d.append("data".data(using: .ascii)!); u32(UInt32(x.count * 2))
+    for s in x { u16(UInt16(bitPattern: Int16(max(-1, min(1, s)) * 32_000))) }
+    try? d.write(to: URL(fileURLWithPath: dir + "/" + name + ".wav"))
+}
+
+/// Detection: the tracker's readings against the sung pitch. Gross = over 50 cents out,
+/// octave = over 600 cents out.
+/// How far behind the voice the tracker's readings are: the delay (ms) that best lines its
+/// readings up with the sung pitch.
+func trackerDelay(_ x: [Float], voice: Int, truth: (Double) -> Double?) -> Double {
+    var c = PitchLineCorrector()
+    c.prepare(sampleRate: rate)
+    c.setRange(low: PitchLine.voiceHz[voice].low, high: PitchLine.voiceHz[voice].high)
+    var readings: [(t: Double, p: Double)] = []
+    for i in 0..<x.count where c.push(x[i]) { if c.tracker.hz > 0 { readings.append((Double(i) / rate, 69 + 12 * log2(Double(c.tracker.hz) / 440))) } }
+    var best = 0.0, bestErr = Double.greatestFiniteMagnitude
+    for ms in stride(from: 0.0, through: 40, by: 0.5) {
+        var e = 0.0, n = 0
+        for r in readings { if let m = truth(r.t - ms / 1000), abs(m - r.p) < 0.5 { e += abs(m - r.p); n += 1 } }
+        if n > readings.count / 2, e / Double(n) < bestErr { bestErr = e / Double(n); best = ms }
+    }
+    return best
+}
+
+func detection(_ name: String, _ x: [Float], voice: Int, truth: (Double) -> Double?, voicedSpans: Double) -> (median: Double, p95: Double, gross: Double, octave: Double, voiced: Double) {
+    var c = PitchLineCorrector()
+    c.prepare(sampleRate: rate)
+    c.setRange(low: PitchLine.voiceHz[voice].low, high: PitchLine.voiceHz[voice].high)
+    var errs: [Double] = [], gross = 0, octave = 0, voicedReadings = 0, truthVoiced = 0
+    // Compared with the pitch sung as long ago as the tracker hears (its delay is measured and
+    // reported on its own).
+    let delay = trackerDelay(x, voice: voice, truth: truth) / 1000
+    for i in 0..<x.count where c.push(x[i]) {
+        let t = Double(i) / rate
+        guard let m = truth(t - delay) else { continue }
+        let sum = m, k = 1
+        truthVoiced += 1
+        guard c.sung > 0 else { continue }
+        voicedReadings += 1
+        let e = abs(Double(c.sung) - sum / Double(k)) * 100
+        errs.append(e)
+        if e > 50 { gross += 1 }
+        if e > 600 { octave += 1 }
+    }
+    let n = Double(max(1, errs.count))
+    return (percentile(errs, 0.5), percentile(errs, 0.95), 100 * Double(gross) / n, 100 * Double(octave) / n,
+            100 * Double(voicedReadings) / Double(max(1, truthVoiced)))
+}
+
+/// Snapping: the corrected output's pitch on the steady part of every note (from 120 ms after the
+/// note starts), against the scale note nearest what was sung. Returns the median and 95th
+/// percentile distance in cents, the share of frames on the right note (within 15 cents), and the
+/// median time from a note's start until the output stays within 15 cents of it.
+func snapping(_ out: [Float], _ ph: Phrase, mask: UInt16, steadyFrom: Double = 0.12) -> (median: Double, p95: Double, onNote: Double, settle: Double, wrong: Double) {
+    var dist: [Double] = [], on = 0, wrong = 0, total = 0, settles: [Double] = []
+    for n in ph.notes {
+        let target = nearestNote(Double(n.note) + n.off, mask: mask)
+        let hz = 440 * pow(2, (Double(target) - 69) / 12)
+        var settledAt = -1.0
+        var t = n.start
+        while t < n.end - 0.03 {
+            if let p = readPitch(out, Int(t * rate), lo: hz / 1.6, hi: hz * 1.6) {
+                let d = abs(p - Double(target)) * 100
+                if d > 15 { settledAt = -1 } else if settledAt < 0 { settledAt = t - n.start }
+                if t - n.start >= steadyFrom {
+                    dist.append(d); total += 1
+                    if d <= 15 { on += 1 }
+                    if d > 50 { wrong += 1 }
+                }
+            }
+            t += 0.005
+        }
+        if settledAt >= 0 { settles.append(settledAt * 1000) }
+    }
+    let tt = Double(max(1, total))
+    return (percentile(dist, 0.5), percentile(dist, 0.95), 100 * Double(on) / tt, percentile(settles, 0.5), 100 * Double(wrong) / tt)
+}
+
+/// Harmonics-to-noise ratio (dB) of a steady stretch: the normalised autocorrelation at the
+/// period found near `hz`.
+func hnr(_ x: [Float], from a: Double, to b: Double, hz: Double) -> Double {
+    let s = Int(a * rate), e = Int(b * rate)
+    var best = 0.0
+    let p0 = rate / hz
+    for lag in Int(p0 * 0.97)...Int(p0 * 1.03) + 1 {
+        var xy = 0.0, xx = 0.0, yy = 0.0
+        for i in s..<(e - lag) { let u = Double(x[i]), v = Double(x[i + lag]); xy += u * v; xx += u * u; yy += v * v }
+        best = max(best, xy / max(1e-12, (xx * yy).squareRoot()))
+    }
+    let r = min(best, 0.999_999)
+    return 10 * log10(r / (1 - r))
+}
+
+func run() {
+    let modes = [0, 1, 2]
+    let modeNames = ["LIVE", "LOW LAT", "HQ"]
+
+    print("PITCHLINE audit (48 kHz)")
+    print("1. Detection: the tracker against the sung pitch")
+    // Steady sung notes, no vibrato: accuracy.
+    let steady = phrase([60, 62, 64, 65, 67, 69, 71, 72, 69, 65, 62, 60], offs: [0.3, -0.25, 0.4, -0.35, 0.1, -0.15, 0.2, -0.35, 0.35, -0.3, 0.05, -0.2], vibrato: 0)
+    let steadyVoice = sing(steady.notes.last!.end + 0.2, vowel: .ah) { steady.midi($0) }
+    func inNote(_ ph: Phrase) -> (Double) -> Double? { { t in ph.notes.contains { t >= $0.start && t < $0.end } ? ph.midi(t) : nil } }
+    let det1 = detection("steady", steadyVoice, voice: 1, truth: inNote(steady), voicedSpans: 0)
+    report("Sung vowel (C4–C5, ALTO/TENOR): median / 95th error", "\(f(det1.median)) / \(f(det1.p95)) cents")
+    report("   gross (>50 c) / octave errors / voiced found", "\(f(det1.gross))% / \(f(det1.octave))% / \(f(det1.voiced))%")
+    // Same melody with vibrato and an 'ee' vowel.
+    let vib = phrase([60, 62, 64, 65, 67, 69, 71, 72], offs: [0.3, -0.25, 0.4, -0.35, 0.1, -0.15, 0.2, -0.35], length: 0.5, vibrato: 45)
+    let vibVoice = sing(vib.notes.last!.end + 0.2, vowel: .ee, seed: 11) { vib.midi($0) }
+    let det2 = detection("vibrato", vibVoice, voice: 1, truth: inNote(vib), voicedSpans: 0)
+    report("Vibrato ±45 c, 'ee' vowel: median / 95th error", "\(f(det2.median)) / \(f(det2.p95)) cents")
+    report("   gross / octave / voiced", "\(f(det2.gross))% / \(f(det2.octave))% / \(f(det2.voiced))%")
+    for (v, name) in [(0, "SOPRANO"), (1, "ALTO/TENOR"), (2, "LOW MALE"), (3, "INSTRUMENT")] {
+        report("Tracker reads the pitch of … ms ago (vibrato voice), \(name)", "\(f(trackerDelay(vibVoice, voice: v, truth: inNote(vib)))) ms")
+    }
+    // Low male: E2–A3, weak fundamental (the octave trap).
+    let low = phrase([40, 43, 45, 47, 48, 52, 55, 57, 52, 45], offs: [0.3, -0.3, 0.2, -0.4, 0.15, -0.2, 0.35, -0.1, 0.25, -0.35], vibrato: 25)
+    let lowVoice = sing(low.notes.last!.end + 0.2, vowel: .ah, weakFundamental: 0.15, seed: 3) { low.midi($0) }
+    for (v, name) in [(2, "LOW MALE"), (3, "INSTRUMENT"), (1, "ALTO/TENOR")] {
+        let d = detection("low", lowVoice, voice: v, truth: inNote(low), voicedSpans: 0)
+        report("Low male E2–A3, weak fundamental, VOICE \(name): median / 95th", "\(f(d.median)) / \(f(d.p95)) cents")
+        report("   gross / octave / voiced", "\(f(d.gross))% / \(f(d.octave))% / \(f(d.voiced))%")
+        if v == 2 { require(d.octave < 1 && d.gross < 3 && d.voiced > 95, "low male on LOW MALE: octave \(d.octave)%, gross \(d.gross)%, voiced \(d.voiced)%") }
+        if v == 3 { require(d.octave < 2 && d.gross < 5, "low male on INSTRUMENT: octave \(d.octave)%, gross \(d.gross)%") }
+    }
+    // Narrow formants: one harmonic near the first formant towers over the others.
+    for (vowel, vname, ph, v, wf) in [(Voice.ah.peaky, "'ah'", low, 2, 0.15), (Voice.ee.peaky, "'ee'", vib, 1, 1.0), (Voice.oo.peaky, "'oo'", phrase([72, 74, 76, 77, 79, 81, 83, 84], offs: [0.3, -0.25, 0.4, -0.35, 0.1, -0.15, 0.2, -0.45], vibrato: 35), 0, 1.0)] {
+        let x = sing(ph.notes.last!.end + 0.2, vowel: vowel, weakFundamental: wf, seed: 9) { ph.midi($0) }
+        let d = detection("peaky", x, voice: v, truth: inNote(ph), voicedSpans: 0)
+        report("Narrow-formant \(vname) (\(PitchLine.voices[v])): median / gross / octave", "\(f(d.median)) c / \(f(d.gross))% / \(f(d.octave))%")
+        require(d.octave < 1 && d.gross < 4, "narrow-formant \(vname): gross \(d.gross)%, octave \(d.octave)%")
+    }
+    // Soprano range with 'oo' (a strong fundamental, weak upper harmonics).
+    let high = phrase([72, 74, 76, 77, 79, 81, 83, 84], offs: [0.3, -0.25, 0.4, -0.35, 0.1, -0.15, 0.2, -0.45], vibrato: 35)
+    let highVoice = sing(high.notes.last!.end + 0.2, vowel: .oo, seed: 5) { high.midi($0) }
+    let det3 = detection("high", highVoice, voice: 0, truth: inNote(high), voicedSpans: 0)
+    report("Soprano C5–C6, 'oo', SOPRANO: median / 95th", "\(f(det3.median)) / \(f(det3.p95)) cents")
+    report("   gross / octave / voiced", "\(f(det3.gross))% / \(f(det3.octave))% / \(f(det3.voiced))%")
+    require(det1.median < 3 && det1.gross < 2 && det1.voiced > 97, "steady vowel detection: median \(det1.median) c, gross \(det1.gross)%, voiced \(det1.voiced)%")
+    require(det2.gross < 3 && det2.octave < 0.5 && det2.voiced > 97, "vibrato detection: gross \(det2.gross)%, voiced \(det2.voiced)%")
+    require(det3.gross < 3 && det3.octave < 0.5 && det3.voiced > 97, "soprano detection: gross \(det3.gross)%, voiced \(det3.voiced)%")
+    // A note change heard: time until the tracker reads the new note (within 20 cents).
+    for (v, name) in [(1, "ALTO/TENOR"), (2, "LOW MALE"), (3, "INSTRUMENT")] {
+        var c = PitchLineCorrector()
+        c.prepare(sampleRate: rate)
+        c.setRange(low: PitchLine.voiceHz[v].low, high: PitchLine.voiceHz[v].high)
+        let a = v == 1 ? 57 : 45, b = a + 5
+        let jump = sing(1, vowel: .ah, weakFundamental: v == 1 ? 1 : 0.3) { $0 < 0.5 ? Double(a) : Double(b) }
+        var heard = -1.0
+        for i in 0..<jump.count where c.push(jump[i]) {
+            if i > Int(0.5 * rate), heard < 0, c.sung > 0, abs(Double(c.sung) - Double(b)) < 0.2 { heard = (Double(i) / rate - 0.5) * 1000 }
+        }
+        report("Hears a new note (\(name), a fourth up)", "\(f(heard)) ms")
+        require(heard >= 0 && heard < (v == 1 ? 20 : 32), "\(name) hears a new note in \(heard) ms")
+    }
+
+    print("2. Snapping: the corrected voice against the scale (C major), SPEED 0 / 20 ms")
+    for mode in modes {
+        for speed in [0.0, 20.0] {
+            let set: [String: Double] = ["pitchline.scale": majorIx, "pitchline.root": 0, "pitchline.songkey": 0, "pitchline.range": 1,
+                                         "pitchline.speed": speed, "pitchline.mode": Double(mode)]
+            let dsp = PitchLineDSP.inMode(mode)
+            let out = aligned(runEffect(dsp, set, steadyVoice), dsp.latencySamples)
+            let s = snapping(out, steady, mask: cMajor)
+            report("\(modeNames[mode]) SPEED \(Int(speed)): median / 95th from the note", "\(f(s.median)) / \(f(s.p95)) cents, \(f(s.onNote))% on note")
+            report("   settles on the note in / wrong-note frames", "\(f(s.settle)) ms / \(f(s.wrong))%")
+            if speed == 0 { require(s.median < 4 && s.onNote > 95 && s.wrong < 1, "\(modeNames[mode]) hard tune: median \(s.median), on note \(s.onNote)%") }
+            if mode == 0 && speed == 0 { wav("steady-in", steadyVoice); wav("steady-live-hard", out) }
+            if mode == 2 && speed == 20 { wav("steady-hq-20ms", out) }
+        }
+    }
+    // Vibrato voice, hard tune: should come out flat on the notes.
+    for mode in modes {
+        let set: [String: Double] = ["pitchline.scale": majorIx, "pitchline.root": 0, "pitchline.songkey": 0, "pitchline.range": 1,
+                                     "pitchline.speed": 0, "pitchline.mode": Double(mode)]
+        let dsp = PitchLineDSP.inMode(mode)
+        let out = aligned(runEffect(dsp, set, vibVoice), dsp.latencySamples)
+        let s = snapping(out, vib, mask: cMajor)
+        report("Vibrato voice, \(modeNames[mode]) hard: median / 95th", "\(f(s.median)) / \(f(s.p95)) cents, \(f(s.onNote))% on note, wrong \(f(s.wrong))%")
+        // (A note sung 35 cents flat straight after one 20 cents sharp, only 45 cents of
+        // movement inside a vibrato, can be recognised late: the few wrong-note frames.)
+        require(s.median < 4 && s.wrong < 3 && s.onNote > 95, "\(modeNames[mode]) vibrato hard tune: median \(s.median), wrong \(s.wrong)%")
+        if mode == 0 { wav("vibrato-in", vibVoice); wav("vibrato-live-hard", out) }
+    }
+    // Low male through LOW MALE.
+    for mode in modes {
+        let set: [String: Double] = ["pitchline.scale": majorIx, "pitchline.root": 0, "pitchline.songkey": 0, "pitchline.range": 2,
+                                     "pitchline.speed": 0, "pitchline.mode": Double(mode)]
+        let dsp = PitchLineDSP.inMode(mode)
+        let out = aligned(runEffect(dsp, set, lowVoice), dsp.latencySamples)
+        let s = snapping(out, low, mask: cMajor)
+        report("Low male, \(modeNames[mode]) hard: median / 95th", "\(f(s.median)) / \(f(s.p95)) cents, \(f(s.onNote))% on note, wrong \(f(s.wrong))%")
+        require(s.median < 6 && s.wrong < 2, "\(modeNames[mode]) low male: median \(s.median), wrong \(s.wrong)%")
+        if mode == 0 { wav("lowmale-in", lowVoice); wav("lowmale-live-hard", out) }
+    }
+    // Song key followed: the same voice with the song set to A minor (same notes as C major),
+    // then to D major (F and C move to F# and C#).
+    do {
+        let dMajor = MusicScale.named("major").mask(root: 2)
+        let dsp = PitchLineDSP()
+        dsp.songMask = dMajor
+        let out = aligned(runEffect(dsp, ["pitchline.songkey": 1, "pitchline.range": 1, "pitchline.speed": 0], steadyVoice), dsp.latencySamples)
+        let s = snapping(out, steady, mask: dMajor)
+        report("SONG KEY D major followed: median / on note", "\(f(s.median)) cents, \(f(s.onNote))%")
+        require(s.median < 4 && s.onNote > 95, "song key D major: median \(s.median), on note \(s.onNote)%")
+    }
+
+    print("3. Chords and noise are left alone")
+    do {
+        // C, E and G sung together, each 20 cents sharp. Not one voice: it must not warble. In
+        // the low ranges the three notes read as one low C (their common bass, a steady and
+        // honest reading of the waveform) and move together as a block; in the voice ranges the
+        // tracker must keep quiet or hold one steady shift, never flip between notes.
+        let a = sing(2, vowel: .ah, seed: 21) { _ in 60.2 }, b = sing(2, vowel: .ee, seed: 22) { _ in 64.2 }, c = sing(2, vowel: .oo, seed: 23) { _ in 67.2 }
+        var chord = [Float](repeating: 0, count: a.count)
+        for i in 0..<a.count { let sum: Float = a[i] + b[i] + c[i]; chord[i] = sum / 3 }
+        for v in 0..<4 {
+            let dsp = PitchLineDSP()
+            let set: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.range": Double(v), "pitchline.speed": 0]
+            let out = aligned(runEffect(dsp, set, chord), dsp.latencySamples)
+            // The shift it plays, decision by decision (the same corrector, the same settings).
+            var c = PitchLineCorrector()
+            c.prepare(sampleRate: rate)
+            c.setRange(low: PitchLine.voiceHz[v].low, high: PitchLine.voiceHz[v].high)
+            c.setSpeed(milliseconds: 0)
+            var shifts: [Double] = [], targets = Set<Int>()
+            for i in 0..<chord.count where c.push(chord[i]) {
+                guard i > Int(0.1 * rate) else { continue }
+                shifts.append(Double(c.shift) * 100)
+                if c.target >= 0 { targets.insert(c.target) }
+            }
+            var steps = 0
+            for k in 1..<shifts.count where abs(shifts[k] - shifts[k - 1]) > 8 { steps += 1 }
+            report("Chord C-E-G (+20 c), \(PitchLine.voices[v]): notes / shift jumps over 8 c", "\(targets.sorted()) / \(steps)")
+            require(targets.count <= 1 && steps <= 2, "chord on \(PitchLine.voices[v]): notes \(targets.sorted()), \(steps) jumps")
+            if v == 1 { wav("chord-in", chord); wav("chord-out-alto", out) }
+        }
+        // Breath noise alone.
+        var rng: UInt64 = 99
+        let noise = (0..<Int(rate)).map { _ -> Float in rng = rng &* 6364136223846793005 &+ 1; return Float(Int64(bitPattern: rng) % 1000) / 10_000 }
+        let n2 = PitchLineDSP()
+        let nOut = aligned(runEffect(n2, ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.range": 3, "pitchline.speed": 0], noise), n2.latencySamples)
+        var nd = 0.0, nr = 0.0
+        for i in 2_000..<(noise.count - 2_000) { let e = Double(nOut[i] - noise[i]); nd += e * e; nr += Double(noise[i] * noise[i]) }
+        let nres = 10 * log10(max(nd, 1e-20) / nr)
+        report("Breath noise: change", "\(f(nres)) dB")
+        require(nres < -30, "noise changed \(nres) dB")
+    }
+
+    print("4. Off-pitch sines and sound quality")
+    for (hz, want) in [(445.0, 440.0), (452.0, 440.0), (101.0, 103.83), (261.0, 261.63), (1_010.0, 987.77)] {
+        var line = ""
+        for mode in modes {
+            let dsp = PitchLineDSP.inMode(mode)
+            let s = (0..<Int(1.5 * rate)).map { Float(0.4 * sin(2 * Double.pi * hz * Double($0) / rate)) }
+            let out = runEffect(dsp, ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.range": 3, "pitchline.speed": 0], s)
+            let got = toneHz(out, from: 0.5, to: 1.45)
+            let c = 1200 * log2(got / want)
+            line += "\(modeNames[mode]) \(f(c, 2)) c  "
+            require(abs(c) < 3, "\(hz) Hz sine in \(modeNames[mode]): \(c) cents from \(want)")
+        }
+        report("Sine \(Int(hz)) Hz → \(want) Hz, cents off", line)
+    }
+    for mode in modes {
+        let set: [String: Double] = ["pitchline.scale": majorIx, "pitchline.root": 0, "pitchline.songkey": 0, "pitchline.range": 1,
+                                     "pitchline.speed": 0, "pitchline.mode": Double(mode)]
+        let held = sing(1.5, vowel: .ah, breath: 0, seed: 31) { _ in 57.35 }
+        let dsp = PitchLineDSP.inMode(mode)
+        let out = aligned(runEffect(dsp, set, held), dsp.latencySamples)
+        let hIn = hnr(held, from: 0.5, to: 1.3, hz: 220 * pow(2, 0.35 / 12)), hOut = hnr(out, from: 0.5, to: 1.3, hz: 220)
+        report("Held vowel 35 c sharp, \(modeNames[mode]): clean-ness in / out", "\(f(hIn)) / \(f(hOut)) dB")
+        require(hOut > 18, "\(modeNames[mode]) held vowel comes out rough: \(hOut) dB")
+    }
+    for semis in [7.0, -7.0] {
+        var line = ""
+        for mode in modes {
+            let set: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.range": 1,
+                                         "pitchline.speed": 0, "pitchline.transpose": semis]
+            let held = sing(1.5, vowel: .ah, breath: 0, seed: 33) { _ in 57 }
+            let dsp = PitchLineDSP.inMode(mode)
+            let out = aligned(runEffect(dsp, set, held), dsp.latencySamples)
+            let h = hnr(out, from: 0.5, to: 1.3, hz: 220 * pow(2, semis / 12))
+            line += "\(modeNames[mode]) \(f(h)) dB  "
+            if mode == 0 { wav("transpose\(Int(semis))-live", out) }
+            if mode == 2 { wav("transpose\(Int(semis))-hq", out) }
+        }
+        report("TRANSPOSE \(Int(semis)) on a held vowel: clean-ness", line)
+    }
+    for mode in modes {
+        let dsp = PitchLineDSP.inMode(mode)
+        report("Delay compensation reported, \(modeNames[mode])", "\(f(Double(dsp.latencySamples) / rate * 1000, 2)) ms")
+    }
+
+    print("5. Knobs across their range (a held note 40 cents sharp unless said)")
+    let sharp = (0..<Int(1.6 * rate)).map { Float(0.4 * sin(2 * Double.pi * 440 * pow(2, 40.0 / 1200) * Double($0) / rate)) }
+    func pulled(_ set: [String: Double], _ x: [Float] = sharp) -> Double {
+        var all: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.range": 1]
+        for (k, v) in set { all[k] = v }
+        return 40 - 1200 * log2(toneHz(runEffect(PitchLineDSP(), all, x), from: 0.6, to: 1.55) / 440)
+    }
+    var amountCurve: [Double] = []
+    for a in 0...100 { amountCurve.append(pulled(["pitchline.amount": Double(a)])) }
+    report("AMOUNT pull (cents of 40) at 1 / 5 / 10 / 25 / 50 / 75 / 100",
+           [1, 5, 10, 25, 50, 75, 100].map { f(amountCurve[$0], 2) }.joined(separator: " / "))
+    let amountSteps = (1...100).filter { amountCurve[$0] > amountCurve[$0 - 1] + 0.01 }.count
+    report("AMOUNT steps 1…100 that pull further than the step before", "\(amountSteps) of 100")
+    require(amountSteps == 100 && amountCurve[0] < 0.05, "AMOUNT: \(amountSteps) of 100 steps move, 0 pulls \(amountCurve[0])")
+    // MIX: how much of the corrected voice is heard; measured as the level of the correction
+    // (output minus the delayed input) against the full correction.
+    let dsp100 = PitchLineDSP()
+    let set0: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.range": 1]
+    let full = aligned(runEffect(dsp100, set0, sharp), dsp100.latencySamples)
+    func energy(_ a: [Float], _ b: [Float]) -> Double { var e = 0.0; for i in Int(0.6 * rate)..<Int(1.5 * rate) { let d = Double(a[i] - b[i]); e += d * d }; return e }
+    let fullE = energy(full, sharp)
+    var mixCurve: [Double] = []
+    for m in 0...100 {
+        var s = set0; s["pitchline.mix"] = Double(m)
+        let d = PitchLineDSP()
+        mixCurve.append(energy(aligned(runEffect(d, s, sharp), d.latencySamples), sharp) / fullE)
+    }
+    report("MIX corrected share heard (dB) at 1 / 5 / 10 / 25 / 50 / 100",
+           [1, 5, 10, 25, 50, 100].map { f(10 * log10(max(mixCurve[$0], 1e-12)), 1) }.joined(separator: " / "))
+    let mixSteps = (1...100).filter { mixCurve[$0] > mixCurve[$0 - 1] * 1.0005 }.count
+    report("MIX steps 1…100 that are wetter than the step before", "\(mixSteps) of 100")
+    require(mixSteps == 100 && mixCurve[0] < 1e-6 && 10 * log10(mixCurve[1]) > -40, "MIX: \(mixSteps) of 100 steps move, 1% at \(10 * log10(mixCurve[1])) dB")
+    // HUMANIZE: a held note (2.5 s) 30 cents sharp with a slow natural drift (±12 cents) and a light
+    // vibrato (±15). Measured: how much of the singer's movement is left on the held part.
+    let drift = sing(2.6, vowel: .ah, breath: 0, seed: 41) { t in 69.3 + 0.12 * sin(2 * Double.pi * 0.9 * t) + 0.15 * sin(2 * Double.pi * 5.2 * t) }
+    func movement(_ set: [String: Double]) -> Double {
+        var all: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 20, "pitchline.range": 1]
+        for (k, v) in set { all[k] = v }
+        let d = PitchLineDSP()
+        let o = aligned(runEffect(d, all, drift), d.latencySamples)
+        var ps: [Double] = []
+        var t = 1.0
+        while t < 2.4 { if let p = readPitch(o, Int(t * rate), lo: 300, hi: 700) { ps.append(p) }; t += 0.005 }
+        return rms(ps)
+    }
+    var sung: [Double] = []
+    do { var t = 1.0; while t < 2.4 { if let p = readPitch(drift, Int(t * rate), lo: 300, hi: 700) { sung.append(p) }; t += 0.005 } }
+    let sungMove = rms(sung)
+    let humanCurve = [0, 1, 5, 10, 25, 50, 75, 100].map { movement(["pitchline.humanize": Double($0)]) }
+    report("HUMANIZE movement kept (rms cents of \(f(sungMove))) 0/1/5/10/25/50/75/100", humanCurve.map { f($0) }.joined(separator: " / "))
+    require(zip(humanCurve, humanCurve.dropFirst()).allSatisfy { $1 > $0 } && humanCurve[1] > humanCurve[0] + 0.1 && humanCurve.last! > sungMove * 0.6,
+            "HUMANIZE: \(humanCurve)")
+    // KEEP VIBRATO: a ±45 cent vibrato on a held note, hard tune.
+    let vibHeld = sing(2.6, vowel: .ah, breath: 0, seed: 43) { t in 69.25 + 0.45 * sin(2 * Double.pi * 5.5 * t) }
+    func depth(_ set: [String: Double], mode: Int) -> Double {
+        var all: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.range": 1]
+        for (k, v) in set { all[k] = v }
+        let d = PitchLineDSP.inMode(mode)
+        let o = aligned(runEffect(d, all, vibHeld), d.latencySamples)
+        var ps: [Double] = []
+        var t = 1.0
+        while t < 2.4 { if let p = readPitch(o, Int(t * rate), lo: 300, hi: 700) { ps.append(p) }; t += 0.0025 }
+        return (percentile(ps, 0.97) - percentile(ps, 0.03)) / 2 * 100
+    }
+    let vibSteps = [0, 1, 5, 10, 25, 50, 75, 100]
+    for mode in [2, 0] {
+        let curve = vibSteps.map { depth(["pitchline.vibrato": Double($0)], mode: mode) }
+        report("KEEP VIBRATO depth kept (of ±45 c), \(modeNames[mode]), " + vibSteps.map(String.init).joined(separator: "/"), curve.map { f($0) }.joined(separator: " / "))
+        // HIGH QUALITY flattens the vibrato (corrections on time), so every step is heard. LIVE
+        // corrects 9 ms behind the voice and leaves about ±9 cents of a fast vibrato at 0: the
+        // knob is heard over that from 10 %.
+        let from = mode == 2 ? 0 : 3
+        require(zip(curve[from...], curve[from...].dropFirst()).allSatisfy { $1 > $0 } && curve.last! > 38 && (mode != 2 || curve[1] > curve[0]),
+                "KEEP VIBRATO \(modeNames[mode]): \(curve)")
+    }
+}
+
+let started = Date()
+run()
+print(String(format: "audit took %.0f s", Date().timeIntervalSince(started)))
+if failures.isEmpty { print("pitchline: all limits met") } else {
+    print("pitchline: \(failures.count) limits missed")
+    for m in failures { print("  FAIL " + m) }
+}
+exit(failures.isEmpty ? 0 : 1)

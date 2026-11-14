@@ -10,8 +10,8 @@ import Foundation
 //   PitchLineTracker      YIN on the newest samples, a reading every 5.3 ms, 44.1–192 kHz.
 //   PitchLineCorrector    the decisions: nearest note of the key, AMOUNT, FLEX TUNE, SPEED,
 //                         HUMANIZE, KEEP VIBRATO, DETUNE, per-note bypass, TRANSPOSE.
-//   PitchLineLiveShifter  LIVE: a pitch-synchronous delay line, about 0.5 ms.
-//   PitchLineGrains       LOW LATENCY and HIGH QUALITY: two crossfaded grains.
+//   PitchLineShifter      every MODE: a pitch-synchronous delay line, about 0.5 ms of its own.
+//   PitchLineSchedule     plays each decision on the audio it was heard in (after the look-ahead).
 //   FormantLPC            FORMANT: keeps and moves the voice's formants round any shifter.
 //
 // Foundation only: tools/kit/check.sh compiles it with Engine/Kit/*.swift.
@@ -42,13 +42,32 @@ struct PitchLineCorrector {
     var flex: Float = 0
     /// Per-hop glide toward the target (0 = hard tune, the note snaps at once).
     private(set) var coef: Float = 0
-    private var centreCoef: Float = 0
     private var hop = 0
     private var speedHops: Double = 0
     /// Decisions the same note has been held for (HUMANIZE).
     private var held = 0
-    private var centre: Float = 0
+    /// The note's pitch centre: the mean of the readings since the note began, over at most one
+    /// vibrato cycle (`centreHops`, about 180 ms). The NOTE is chosen from it, so a wide vibrato or
+    /// a wobble never flips the target to the next note; KEEP VIBRATO measures the wobble from it.
+    private var recent = [Float](repeating: 0, count: PitchLineCorrector.centreHops)
+    private var recentCount = 0, recentPos = 0
+    private var recentSum: Float = 0
+    private(set) var centre: Float = 0
+    /// Decisions in a row the voice has been far from its centre (a new note once it reaches 2).
+    private var away = 0
+    /// The last two readings and the pitch's slope (semitones per decision), and how
+    /// many readings in a row there have been on this note.
+    private var last1: Float = 0, last2: Float = 0, slope: Float = 0
+    private var run = 0
+    /// Samples the sound waits before it is shifted (the MODE's look-ahead). Where the tracker's
+    /// delay is longer (LIVE; low voices in LOW LATENCY) the pitch is predicted that far ahead from
+    /// its slope, so a vibrato or a scoop is corrected where it is now, not where it was.
+    var aheadSamples = 0
     private var voiced = false
+    /// Decisions without a voice; the correction is held through short gaps (a consonant, a
+    /// breath between legato notes, a glide the tracker cannot follow) before it lets go.
+    private var silentHops = 0
+    private var holdHops = 10
     private var sampleRate: Double = 48000
     /// The correction now (semitones, without TRANSPOSE).
     private(set) var correction: Float = 0
@@ -60,19 +79,60 @@ struct PitchLineCorrector {
     private(set) var period: Float = 0
     /// Input samples per decision: 256 at 48 kHz, the same 5.3 ms at every rate.
     private(set) var hopSize = 256
+    /// How long ago (input samples) the voice the last decision heard was sung: the tracker's
+    /// own delay. The look-ahead modes apply each decision that much later, on the audio it heard.
+    var heardSamplesAgo: Int { tracker.delaySamples }
+
+    /// The decisions averaged into the pitch centre: 34 hops, one cycle of a 5.5 Hz vibrato.
+    static let centreHops = 34
+    /// A steady voice: the last `steadyHops` readings within `steadySpread` semitones, and the
+    /// whole centre window within `steadyCycle` (a vibrato's swing is wider).
+    static let steadyHops = 8
+    static let steadySpread: Float = 0.1, steadyCycle: Float = 0.5
+    /// Semitones from the centre that mean a new note (held for two decisions).
+    static let newNote: Float = 0.6
+    /// The most the prediction may move a reading, in semitones.
+    static let leadLimit: Float = 0.35
 
     mutating func prepare(sampleRate: Double) {
         self.sampleRate = sampleRate
         hopSize = max(1, Int((sampleRate * 256 / 48_000).rounded()))
+        holdHops = Int((0.05 * sampleRate / Double(hopSize)).rounded())
         tracker.prepare(sampleRate: sampleRate)
-        // The pitch centre: a one-pole over about 150 ms of decisions (slower than vibrato's
-        // 4–7 Hz, faster than a note change).
-        centreCoef = Float(exp(-Double(hopSize) / (0.15 * sampleRate)))
         reset()
     }
 
     mutating func reset() {
         tracker.reset(); hop = 0; correction = 0; sung = 0; target = -1; period = 0; centre = 0; voiced = false; held = 0
+        restartCentre(0); silentHops = 0; run = 0; slope = 0
+    }
+
+    private mutating func restartCentre(_ midi: Float) {
+        recentCount = 0; recentPos = 0; recentSum = 0; away = 0; centre = midi
+    }
+
+    private mutating func addToCentre(_ midi: Float) {
+        if recentCount == PitchLineCorrector.centreHops { recentSum -= recent[recentPos] } else { recentCount += 1 }
+        recent[recentPos] = midi
+        recentSum += midi
+        recentPos += 1; if recentPos == PitchLineCorrector.centreHops { recentPos = 0 }
+        centre = recentSum / Float(recentCount)
+        // A steady voice (no vibrato: the last ~40 ms within 10 cents, the whole cycle within 50)
+        // is followed sooner: its centre is those last readings, so a small step to the next note
+        // (a sloppy semitone, 25 cents of movement) is heard in about 40 ms, not after a vibrato
+        // cycle. A vibrato's turning points are steady for a moment too, but its cycle is not.
+        var low = Float.greatestFiniteMagnitude, high = -Float.greatestFiniteMagnitude
+        var lowAll = low, highAll = high, sum: Float = 0
+        var j = recentPos
+        for n in 0..<recentCount {
+            j -= 1; if j < 0 { j = PitchLineCorrector.centreHops - 1 }
+            let m = recent[j]
+            lowAll = min(lowAll, m); highAll = max(highAll, m)
+            if n < PitchLineCorrector.steadyHops { low = min(low, m); high = max(high, m); sum += m }
+        }
+        if recentCount > 0 && high - low < PitchLineCorrector.steadySpread && highAll - lowAll < PitchLineCorrector.steadyCycle {
+            centre = sum / Float(min(recentCount, PitchLineCorrector.steadyHops))
+        }
     }
 
     /// SPEED in milliseconds (0 = hard tune).
@@ -118,19 +178,33 @@ struct PitchLineCorrector {
 
     private mutating func decide() {
         var goal: Float = 0
-        if tracker.hz > 0 && tracker.confidence > 0.5 {
+        if tracker.hz > 0 {
             let midi = 69 + 12 * log2f(tracker.hz / 440)
-            if !voiced { centre = midi; voiced = true }
-            centre = midi + centreCoef * (centre - midi)
+            silentHops = 0
+            if !voiced { restartCentre(midi); voiced = true; held = 0 }
+            // A new note: the voice has left the centre by more than a vibrato swings, two
+            // decisions running; the centre starts again from it (until then the note is chosen
+            // from the voice itself, so a new note is never pulled back to the last one).
+            let leaving = abs(midi - centre) > PitchLineCorrector.newNote && recentCount > 0
+            away = leaving ? away + 1 : 0
+            if away >= 2 { restartCentre(midi); run = 0 }
+            addToCentre(midi)
+            // Slope over the last two decisions; only within one note.
+            slope = run >= 2 ? 0.5 * (midi - last2) : 0
+            last2 = run >= 1 ? last1 : midi; last1 = midi
+            run = leaving ? 0 : run + 1
+            // 70 % of the way: the slope is itself a decision old, and a full lead overshoots a
+            // vibrato's turn (measured: the least wobble left on a 5.5 Hz vibrato).
+            let lead = 0.7 * (Float(max(0, tracker.delaySamples - aheadSamples)) / Float(hopSize) + 0.5)
+            let predicted = midi + max(-PitchLineCorrector.leadLimit, min(PitchLineCorrector.leadLimit, slope * lead))
             sung = midi
             period = Float(sampleRate) / tracker.hz
-            // Vibrato kept: the note is chosen, and the distance measured, from the slow centre.
-            let heard = midi + keepVibrato * (centre - midi) - detune
-            var nearest = PitchLineCorrector.nearest(heard, mask: mask)
-            // Hysteresis: a voice right between two notes stays on the one it was on until it is
-            // 12 cents past the half-way point (no warble flipping between notes at the edge).
+            let chooseFrom = (leaving ? midi : centre) - detune
+            var nearest = PitchLineCorrector.nearest(chooseFrom, mask: mask)
+            // Hysteresis: a voice right between two notes stays on the one it was on until its
+            // centre is 12 cents past the half-way point (no warble flipping between notes at the edge).
             if target >= 0, nearest != target, mask & (1 << UInt16(target % 12)) != 0,
-               abs(heard - Float(target)) < abs(heard - Float(nearest)) + 2 * PitchLineCorrector.hysteresis {
+               abs(chooseFrom - Float(target)) < abs(chooseFrom - Float(nearest)) + 2 * PitchLineCorrector.hysteresis {
                 nearest = target
             }
             if bypass & (1 << UInt16(nearest % 12)) != 0 {
@@ -138,21 +212,30 @@ struct PitchLineCorrector {
             } else {
                 if nearest == target { held += 1 } else { held = 0 }
                 target = nearest
+                // KEEP VIBRATO: the wobble round the centre (that share of it) rides on the note.
+                let heard = predicted - detune + keepVibrato * (centre - predicted)
                 let distance = Float(nearest) - heard
                 var weight = amount
                 if flex > 0 {
                     // FLEX TUNE: full correction inside the window, none at twice its width. The
                     // window narrows on a curve (50 cents at 0, 30 at 25 %, 16 at 50 %, 5 at 100 %)
-                    // so the whole knob is heard, not only its top half.
+                    // so the whole knob is heard, not only its top half. Measured from the centre,
+                    // so a vibrato does not switch it on and off.
                     let open = 1 - flex
                     let window = 0.05 + 0.45 * open * open
-                    let off = abs(distance)
+                    let off = abs(Float(nearest) - (centre - detune))
                     if off > window { weight *= max(0, 1 - (off - window) / window) }
                 }
                 goal = distance * weight
             }
         } else {
-            voiced = false; sung = 0; target = -1; period = 0; held = 0
+            silentHops += 1
+            sung = 0; period = 0
+            if silentHops <= holdHops && voiced {
+                // A short gap: hold the correction where it is.
+                return
+            }
+            voiced = false; target = -1; held = 0; run = 0
         }
         var c = coef
         if humanize > 0 && held > 0 {
@@ -161,7 +244,6 @@ struct PitchLineCorrector {
             // movement. It works on hard tune too: the note still snaps, the sustain relaxes.
             let heldSeconds = Double(held * hopSize) / sampleRate
             let ramp = Double(humanize) * min(1, heldSeconds / 0.25)
-            // The added slowness grows with the square of the knob, so it builds evenly to the top.
             let relaxedHops = 0.12 * sampleRate / Double(hopSize)
             c = PitchLineCorrector.glide(speedHops * (1 + 4 * ramp) + relaxedHops * ramp * ramp)
         }
@@ -199,6 +281,12 @@ struct PitchLineTracker {
     private var halfRate: Double = 24000
     private(set) var hz: Float = 0
     private(set) var confidence: Float = 0
+    /// How long ago (input samples) the voice the last reading describes was sung.
+    private(set) var delaySamples = 0
+    /// While no voice is heard: the last reading that passed (a voice starts when the next agrees),
+    /// and readings in a row without a voice.
+    private var candidate: Float = 0
+    private var quietReadings = 99
     /// Half-rate samples analysed (the coarse pass reads half as many).
     static let windowSize = 1280
     /// Analysis samples between readings: 128 (about 5.3 ms), one fresh reading per correction decision.
@@ -206,12 +294,25 @@ struct PitchLineTracker {
     /// Quarter-rate integration window and the widest lags: 1,200 Hz … 40 Hz at 12 kHz.
     static let coarseN = 320
     static let minLag = 10, maxLag = 300
+    /// How shallow the normalised dip may be and still count as one pitched voice (deeper = more
+    /// periodic: a clean sung vowel reads under 0.01, a breathy one 0.04 – 0.1; a chord or two
+    /// voices in a voice range read 0.17 – 0.25). A voice starts under `onsetDip` and is followed
+    /// down to `voicedDip` (the mixed readings across a legato note change read 0.3 – 0.4).
+    static let onsetDip: Float = 0.15, voicedDip: Float = 0.4
     /// The lags searched (a voice range narrows them: fewer octave mistakes, less work).
     private var lowLag = PitchLineTracker.minLag, highLag = PitchLineTracker.maxLag
     private var rangeHz: (low: Float, high: Float) = (40, 1200)
     /// The coarse and fine integration windows in use (quarter and half rate; the fine one is
     /// always twice the coarse, the same span of time).
     private var coarseLen = PitchLineTracker.coarseN
+    /// The ear's low-pass at the analysis rate (two second-order sections, cut at the top of the
+    /// voice range): one loud harmonic near a formant (a low male "ah": the ninth harmonic far over
+    /// the fundamental) can no longer pass for the pitch, and the coarse pass reads fewer
+    /// half-rate sharp edges between its integer lags.
+    private var lp = (b0: Float(1), b1: Float(0), b2: Float(0), a1: Float(0), a2: Float(0))
+    private var lpState: (Float, Float, Float, Float) = (0, 0, 0, 0)
+    /// The low-pass's delay at low frequencies, in input samples (0.45 / cutoff seconds).
+    private var lowPassDelay = 0
 
     mutating func prepare(sampleRate: Double) {
         decimation = PitchLineTracker.decimation(sampleRate)
@@ -219,7 +320,7 @@ struct PitchLineTracker {
         ring = [Float](repeating: 0, count: PitchLineTracker.windowSize)
         window = [Float](repeating: 0, count: PitchLineTracker.windowSize)
         quarter = [Float](repeating: 0, count: PitchLineTracker.windowSize / 2)
-        diff = [Float](repeating: 0, count: PitchLineTracker.maxLag + 2)
+        diff = [Float](repeating: 0, count: PitchLineTracker.maxLag + 3)
         fill = 0; hop = 0; ringPos = 0; hz = 0; confidence = 0; acc = 0; accCount = 0
         setRange(low: rangeHz.low, high: rangeHz.high)
     }
@@ -233,9 +334,26 @@ struct PitchLineTracker {
         // Integrate over a little more than the longest period looked for: a high voice is heard
         // in 8 ms, a bass in about 20 ms, the full 40 Hz range in 27 ms.
         coarseLen = min(PitchLineTracker.coarseN, max(96, highLag + highLag / 4))
+        // The low-pass sits at the top of the range (about −6 dB there, −24 dB an octave above).
+        let cutoff = Double(min(high, 1600))
+        lowPassDelay = Int(0.45 / cutoff * halfRate * Double(decimation))
+        let w = 2 * Double.pi * cutoff / halfRate
+        let alpha = sin(w) / (2 * 0.7071), cw = cos(w), a0 = 1 + alpha
+        lp = (Float((1 - cw) / 2 / a0), Float((1 - cw) / a0), Float((1 - cw) / 2 / a0), Float(-2 * cw / a0), Float((1 - alpha) / a0))
     }
 
-    mutating func reset() { fill = 0; hop = 0; hz = 0; confidence = 0; acc = 0; accCount = 0 }
+    mutating func reset() { fill = 0; hop = 0; hz = 0; confidence = 0; acc = 0; accCount = 0; lpState = (0, 0, 0, 0); candidate = 0; quietReadings = 99 }
+
+    /// Two passes of the low-pass (transposed direct form II).
+    @inline(__always) private mutating func lowPass(_ x: Float) -> Float {
+        let y1 = lp.b0 * x + lpState.0
+        lpState.0 = lp.b1 * x - lp.a1 * y1 + lpState.1
+        lpState.1 = lp.b2 * x - lp.a2 * y1
+        let y2 = lp.b0 * y1 + lpState.2
+        lpState.2 = lp.b1 * y1 - lp.a1 * y2 + lpState.3
+        lpState.3 = lp.b2 * y1 - lp.a2 * y2
+        return y2
+    }
 
     /// Input samples per analysis sample: the power of two that brings the rate nearest 24 kHz.
     static func decimation(_ sampleRate: Double) -> Int {
@@ -249,7 +367,7 @@ struct PitchLineTracker {
         acc += x
         accCount += 1
         guard accCount >= decimation else { return }
-        let sample = acc / Float(decimation)
+        let sample = lowPass(acc / Float(decimation))
         acc = 0; accCount = 0
         let size = PitchLineTracker.windowSize
         ring[ringPos] = sample
@@ -264,17 +382,17 @@ struct PitchLineTracker {
         }
     }
 
+    private mutating func noVoice() { hz = 0; confidence = 0; quietReadings += 1 }
+
     private mutating func analyse() {
         let qn = coarseLen, minLag = lowLag, maxLag = highLag
         for j in 0..<(PitchLineTracker.windowSize / 2) { quarter[j] = (window[2 * j] + window[2 * j + 1]) * 0.5 }
         var energy: Float = 0
         for i in (PitchLineTracker.windowSize / 2 - qn)..<(PitchLineTracker.windowSize / 2) { energy += quarter[i] * quarter[i] }
-        guard energy > 1e-5 * Float(qn) else { hz = 0; confidence = 0; return }
+        guard energy > 1e-5 * Float(qn) else { noVoice(); return }
         // Coarse: YIN's cumulative mean normalised difference.
         var running: Float = 0
         diff[0] = 1
-        var bestLag = 0
-        var bestValue: Float = 1
         // The newest `qn` samples against those `tau` before them: the decision hears the voice as
         // it is now (comparing the oldest part of the window heard every change ~50 ms late).
         let qEnd = PitchLineTracker.windowSize / 2 - qn
@@ -285,27 +403,37 @@ struct PitchLineTracker {
             let a = base + qEnd
             let ea = Double(VectorOps.dot(a, a, count: qn))
             var eb = Double(VectorOps.dot(a - 1, a - 1, count: qn))
-            for tau in 1...maxLag {
+            for tau in 1...(maxLag + 1) {
                 if tau > 1 {
                     let enter = Double(q[qEnd - tau]), leave = Double(q[qEnd - tau + qn])
                     eb += enter * enter - leave * leave
                 }
                 let d = Float(max(0, ea + eb - 2 * Double(VectorOps.dot(a, a - tau, count: qn))))
                 running += d
-                let cmnd = running > 0 ? d * Float(tau) / running : 1
-                diff[tau] = cmnd
-                if tau >= minLag && cmnd < 0.15 && bestLag == 0 {
-                    // First dip under the threshold: walk to its minimum.
-                    bestLag = tau; bestValue = cmnd
-                } else if bestLag != 0 && tau == bestLag + 1 && cmnd < bestValue {
-                    bestLag = tau; bestValue = cmnd
-                }
+                diff[tau] = running > 0 ? d * Float(tau) / running : 1
             }
         }
-        if bestLag == 0 {
-            for tau in minLag...maxLag where diff[tau] < bestValue { bestValue = diff[tau]; bestLag = tau }
-            guard bestValue < 0.4 else { hz = 0; confidence = 0; return }
+        // The period: the SHORTEST lag whose dip is nearly as deep as the deepest. Each dip is read
+        // between lags (a parabola), so a high voice whose period falls between two quarter-rate
+        // samples is not out-scored by its own double period (an octave-down slip), and a lag a
+        // little deeper further out (one period of a loud upper harmonic, or two periods) cannot win
+        // on its own.
+        var deepest: Float = 1
+        for tau in minLag...maxLag where diff[tau] < deepest { deepest = diff[tau] }
+        // A voice must be clearly periodic to start (`onsetDip`) and may then turn breathier
+        // (`voicedDip`) without being dropped: a chord or two voices at once rarely start.
+        let limit = hz > 0 ? PitchLineTracker.voicedDip : PitchLineTracker.onsetDip
+        guard deepest < limit else { noVoice(); candidate = 0; return }
+        let accept = min(limit, deepest + 0.1)
+        var bestLag = 0
+        var bestValue: Float = 1
+        for tau in minLag...maxLag where diff[tau] <= diff[tau - 1] && diff[tau] <= diff[tau + 1] {
+            let a = diff[tau - 1], b = diff[tau], c = diff[tau + 1]
+            let den = a - 2 * b + c
+            let floor = den > 1e-9 ? max(0, b - (a - c) * (a - c) / (8 * den)) : b
+            if floor <= accept { bestLag = tau; bestValue = floor; break }
         }
+        guard bestLag > 0 else { noVoice(); return }
         // Fine: the plain difference at half rate around twice the coarse lag (±3 samples, wider
         // when the minimum sits on an edge), then a parabola through the minimum and its neighbours.
         let fn = 2 * coarseLen, fEnd = PitchLineTracker.windowSize - fn, top = fEnd - 1
@@ -336,28 +464,49 @@ struct PitchLineTracker {
             let denom = a - 2 * b + c
             if abs(denom) > 1e-12 { lag += max(-0.5, min(0.5, 0.5 * (a - c) / denom)) }
         }
-        hz = Float(halfRate) / lag
+        let found = Float(halfRate) / lag
+        if hz == 0 && quietReadings > 2 * qn / PitchLineTracker.analysisHop + 1 {
+            // After a silence a voice starts on two readings in a row that agree (within 30
+            // cents): a chord or a room can line up for one reading by chance, a voice does it
+            // every time. (A gap no longer than the window inside a phrase, the mixed readings of
+            // a legato note change, needs only the one.)
+            let agree = candidate > 0 && abs(log2f(found / candidate)) < 0.025
+            candidate = found
+            guard agree else { confidence = 0; return }
+        }
+        candidate = 0
+        quietReadings = 0
+        hz = found
         confidence = 1 - bestValue
+        // The reading describes the middle of what it compared (the newest `qn` quarter-rate
+        // samples and those one period before them), plus the low-pass's own delay.
+        delaySamples = (qn + bestLag) * decimation + lowPassDelay
     }
 }
 
-/// PITCHLINE's LIVE shifter (for singing through it live). A pitch-synchronous delay line:
-/// one read head moves at the corrected speed, and when it has drifted a whole sung period
-/// away from where it started it jumps back by exactly that period, cross-faded over a fraction
-/// of a period. Because the jump is one period of the voice, the splice lands on the same point
-/// of the waveform and is not heard as a grain. The head never sits more than one period behind
-/// the input (half a period on average, 1–5 ms for most voices) and rests at `baseDelay`
-/// (about 0.5 ms) when nothing is corrected, which is the delay it reports. No look-ahead, no
-/// block of its own: it works sample by sample at any I/O buffer, 64 samples included.
-struct PitchLineLiveShifter {
+/// PITCHLINE's shifter, every MODE. A pitch-synchronous delay line: one read head moves at the
+/// corrected speed, and when it has drifted a whole sung period away from where it started it
+/// jumps back by exactly that period, cross-faded. Because the jump is one period of the voice,
+/// the splice lands on the same point of the waveform and is not heard as a grain (a held vowel
+/// comes out as clean as it went in, where two free-running grains measured 15–25 dB rougher on a
+/// fifth's shift). The head never sits more than one period behind the input (half a period on
+/// average, 1–5 ms for most voices) and rests at `baseDelay` (about 0.5 ms) when nothing is
+/// corrected, which is the delay it reports. No block of its own: it works sample by sample at
+/// any I/O buffer, 64 samples included. The look-ahead MODEs feed it audio that has waited for
+/// the tracker, and splice with longer fades.
+struct PitchLineShifter {
     let lineL = DelayLine(), lineR = DelayLine()
     private(set) var baseDelay: Int = 25
     private var delay: Float = 25
-    private var ratio: Float = 1
+    /// Read speed (1 = unshifted); the engine moves it sample by sample.
+    var ratio: Float = 1
     /// The read head being faded out after a jump (its delay), and how far the fade is.
     private var fromDelay: Float = 0
     private var fadeLeft = 0
     private var fadeLength = 1
+    /// A splice fades over this share of a period, up to `fadeLongest` samples.
+    private var fadePeriods: Float = 0.5
+    private var fadeLongest: Float = 72
     private var fallbackPeriod: Float = 240
     private var maxPeriod: Float = 1200
     private var quiet = 0
@@ -366,15 +515,21 @@ struct PitchLineLiveShifter {
     mutating func prepare(sampleRate: Double) {
         self.sampleRate = sampleRate
         lineL.prepare(maxSeconds: 0.06, sampleRate: sampleRate); lineR.prepare(maxSeconds: 0.06, sampleRate: sampleRate)
-        baseDelay = PitchLineLiveShifter.baseDelay(sampleRate)
+        baseDelay = PitchLineShifter.baseDelay(sampleRate)
         fallbackPeriod = Float(0.005 * sampleRate)
         maxPeriod = Float(0.025 * sampleRate)
+        setFades(smooth: false)
         reset()
     }
     mutating func reset() { lineL.reset(); lineR.reset(); delay = Float(baseDelay); fadeLeft = 0; ratio = 1; quiet = 0 }
+    /// LIVE and LOW LATENCY fade a splice over half a period (at most 1.5 ms); HIGH QUALITY over
+    /// a whole one (at most 4 ms): smoother still where the voice changes from period to period.
+    mutating func setFades(smooth: Bool) {
+        fadePeriods = smooth ? 1 : 0.5
+        fadeLongest = Float((smooth ? 0.004 : 0.0015) * sampleRate)
+    }
     /// Where the read head rests: about 0.5 ms behind the input at any sample rate.
     static func baseDelay(_ sampleRate: Double) -> Int { Int(0.0005 * sampleRate) + 1 }
-    mutating func set(semitones: Float) { ratio = powf(2, semitones / 12) }
 
     /// One stereo sample. `period` is the sung period in samples (0 = none found).
     @inline(__always) mutating func process(_ l: Float, _ r: Float, period: Float) -> (Float, Float) {
@@ -384,15 +539,18 @@ struct PitchLineLiveShifter {
         if quiet > 256 && fadeLeft == 0 { delay = Float(baseDelay) }
         delay += 1 - ratio
         if fadeLeft > 0 { fromDelay += 1 - ratio }
-        let base = Float(baseDelay)
         let p = period > 8 ? min(period, maxPeriod) : fallbackPeriod
+        let fade = max(16, Int(min(p * fadePeriods, fadeLongest)))
+        // Shifting up, the head closes on the input: it jumps early enough that the head fading
+        // out never passes the resting point (it would read sound not yet written).
+        let base = Float(baseDelay) + Float(fade) * max(0, ratio - 1)
         if fadeLeft == 0 && (delay < base || delay > base + p) {
-            // Jump back by whole periods to the band [base, base + period].
+            // Jump by whole periods into the band [base, base + period].
             fromDelay = delay
             if delay < base { delay += p * (((base - delay) / p).rounded(.up)) }
             else { delay -= p * (((delay - base - p) / p).rounded(.up)) }
             delay = max(base, delay)
-            fadeLength = max(16, Int(min(p * 0.5, Float(0.0015 * sampleRate))))
+            fadeLength = fade
             fadeLeft = fadeLength
         }
         var outL = lineL.read(delay), outR = lineR.read(delay)
@@ -408,39 +566,56 @@ struct PitchLineLiveShifter {
     }
 }
 
-/// PITCHLINE's granular shifter (LOW LATENCY and HIGH QUALITY): two grains reading a delay line at a sweeping rate, crossfaded.
-struct PitchLineGrains {
-    let line = DelayLine()
-    private var phase: Float = 0
-    private var grain: Float = 2048
-    private var ratio: Float = 1
-    private let grainSeconds: Double
-    init(grainSeconds: Double = 0.04) { self.grainSeconds = grainSeconds }
-    mutating func prepare(sampleRate: Double) {
-        line.prepare(maxSeconds: 0.1, sampleRate: sampleRate)
-        // A whole, even number of samples: the resting tap sits exactly half a grain back, so an
-        // unshifted sound comes out whole (not smeared between two samples) at every rate.
-        grain = Float(PitchLineGrains.samples(grainSeconds: grainSeconds, sampleRate: sampleRate))
+/// The decisions in time order, played on the audio they describe. Each decision is due when
+/// the sound the tracker heard for it leaves the look-ahead (at once in LIVE, which has none), and
+/// the read speed moves to it in a straight line over one decision's length, so it never steps.
+/// Allocation-free after `prepare`.
+struct PitchLineSchedule {
+    private var due: [Int] = [], ratios: [Float] = [], periods: [Float] = []
+    private var head = 0, count = 0
+    /// Input samples since the start.
+    private(set) var now = 0
+    private(set) var ratio: Float = 1
+    private(set) var period: Float = 0
+    private var step: Float = 0
+    private var stepsLeft = 0
+    private var rampLength = 256
+    static let capacity = 32
+
+    mutating func prepare(hopSize: Int) {
+        due = [Int](repeating: 0, count: PitchLineSchedule.capacity)
+        ratios = [Float](repeating: 1, count: PitchLineSchedule.capacity)
+        periods = [Float](repeating: 0, count: PitchLineSchedule.capacity)
+        rampLength = max(1, hopSize)
+        reset(ratio: 1)
     }
-    static func samples(grainSeconds: Double, sampleRate: Double) -> Int { 2 * Int(sampleRate * grainSeconds / 2) }
-    mutating func set(semitones: Float) { ratio = powf(2, semitones / 12) }
-    mutating func reset() { line.reset(); phase = 0 }
-    /// Average delay: the two read heads sit half a grain apart and swap at the crossfade, so
-    /// the output is half a grain (plus the one-sample read) behind the input.
-    var latency: Int { Int(grain / 2) + 1 }
-    /// The same, before a shifter is prepared (delay compensation for a mode not playing yet).
-    static func latency(grainSeconds: Double, sampleRate: Double) -> Int { samples(grainSeconds: grainSeconds, sampleRate: sampleRate) / 2 + 1 }
-    @inline(__always) mutating func process(_ x: Float) -> Float {
-        line.push(x)
-        // The read head moves at (1 - ratio): behind the write head for up-shifts, sawtooth.
-        phase += (1 - ratio)
-        if phase >= grain { phase -= grain } else if phase < 0 { phase += grain }
-        let d1 = phase + 2, d2 = phase + 2 + grain / 2
-        let a = line.read(d1 > grain ? d1 - grain : d1), c = line.read(d2 > grain ? d2 - grain : d2)
-        // Raised-cosine crossfade. Each tap must be silent where its read point wraps (tap a
-        // at phase 0, tap c at half a grain), so a's weight is w and c's is 1 − w.
-        let w = Float(0.5 - 0.5 * cosf(2 * .pi * (phase / grain)))
-        return a * w + c * (1 - w)
+    mutating func reset(ratio: Float) { head = 0; count = 0; now = 0; self.ratio = ratio; period = 0; step = 0; stepsLeft = 0 }
+
+    /// Sets the speed outright (nothing decided yet: TRANSPOSE alone).
+    mutating func hold(ratio: Float) { if count == 0 && stepsLeft == 0 { self.ratio = ratio } }
+
+    /// A decision made now, about sound heard `heardAgo` samples back, played through a look-ahead of `ahead`.
+    mutating func add(ratio: Float, period: Float, heardAgo: Int, ahead: Int) {
+        guard count < PitchLineSchedule.capacity else { return }
+        // Centred: the ramp's middle lands on the sound the decision was made from.
+        let at = now + max(0, ahead - heardAgo - rampLength / 2)
+        let i = (head + count) % PitchLineSchedule.capacity
+        due[i] = at; ratios[i] = ratio; periods[i] = period
+        count += 1
+    }
+
+    /// One sample on: the speed for the sample leaving the look-ahead now.
+    @inline(__always) mutating func advance() {
+        if count > 0 && due[head] <= now {
+            let target = ratios[head]
+            period = periods[head]
+            step = (target - ratio) / Float(rampLength)
+            stepsLeft = rampLength
+            head = (head + 1) % PitchLineSchedule.capacity
+            count -= 1
+        }
+        if stepsLeft > 0 { ratio += step; stepsLeft -= 1 }
+        now += 1
     }
 }
 
