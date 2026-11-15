@@ -270,7 +270,7 @@ enum PluginDSPSelfTest {
     static var rigs: [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
-                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline"]
+                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse"]
         let instrumentTypes = ["VOLT": "danger.volt", "VECTOR": "danger.vector", "SPECTRA": "danger.spectra", "GRAIN": "danger.grain",
                                "VAULT": "danger.vault", "KITROOM": "danger.kitroom", "PULSE": "danger.pulse", "SUBLINE": "danger.subline",
                                "GRAND": "danger.grand", "CHAMBER": "danger.chamber", "HORNLINE": "danger.hornline"]

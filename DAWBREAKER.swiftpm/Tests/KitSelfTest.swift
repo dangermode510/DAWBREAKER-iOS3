@@ -266,6 +266,7 @@ enum KitSelfTest {
 
     static func effects(_ check: (Bool, String) -> Void) {
         pitchLine(check)
+        defuse(check)
         // TRUEPHASE: identity until a curve arrives, then the curve.
         do {
             let dsp = TruePhaseDSP()
@@ -638,7 +639,43 @@ enum KitSelfTest {
          ("MANGLE", { MangleDSP() }, Mangle.ix), ("FINISHER", { FinisherDSP() }, Finisher.ix),
          ("PITCHLINE", { PitchLineDSP() }, PitchLine.ix),
          ("PITCHLINE LOW", { PitchLineDSP.inMode(1) }, PitchLine.ix), ("PITCHLINE HQ", { PitchLineDSP.inMode(2) }, PitchLine.ix),
-         ("PITCHLINE CLASSIC", { PitchLineDSP.inMode(0, classic: true) }, PitchLine.ix)]
+         ("PITCHLINE CLASSIC", { PitchLineDSP.inMode(0, classic: true) }, PitchLine.ix),
+         ("DEFUSE", { DefuseDSP() }, Defuse.ix)]
+    }
+
+    /// DEFUSE: DEPTH 0 is a wire delayed by its latency; a ring in noise is cut by DEPTH while the
+    /// noise around it stays; DELTA plus the normal output is the input. The full audit (every
+    /// knob across its range, every CHANNELS mode and rate) is tools/defuse/check.sh.
+    static func defuse(_ check: (Bool, String) -> Void) {
+        var seed = UInt32(5)
+        var noise = [Float](repeating: 0, count: Int(rate * 1.2))
+        for i in noise.indices { seed = seed &* 1_664_525 &+ 1_013_904_223; noise[i] = Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.05 }
+        let ring: (Int) -> (Float, Float) = { i in
+            let s = noise[min(i, noise.count - 1)] + 0.3 * Float(sin(2 * Double.pi * 3000 * Double(i) / rate))
+            return (s, s)
+        }
+        let lat = DefuseDSP().latencySamples
+        let (wire, _) = runEffect(DefuseDSP(), Defuse.ix, ["defuse.depth": 0], seconds: 1.2, signal: ring)
+        var worst: Float = 0
+        for i in lat + 2000..<wire.count { worst = max(worst, abs(wire[i] - ring(i - lat).0)) }
+        check(worst < 1e-4, "R KIT: DEFUSE DEPTH 0 is a wire delayed \(lat) samples (error \(worst))")
+        /// The level of `hz` over the last half second (dB).
+        func level(_ x: [Float], _ hz: Double) -> Double {
+            let n = Int(rate / 2), start = x.count - n
+            var re = 0.0, im = 0.0
+            for j in 0..<n {
+                let ph = 2 * Double.pi * hz * Double(start + j) / rate
+                re += Double(x[start + j]) * cos(ph); im += Double(x[start + j]) * sin(ph)
+            }
+            return 20 * log10(max(2 * (re * re + im * im).squareRoot() / Double(n), 1e-12))
+        }
+        let (cut, _) = runEffect(DefuseDSP(), Defuse.ix, ["defuse.depth": 9], seconds: 1.2, signal: ring)
+        let ringCut = level(wire, 3000) - level(cut, 3000)
+        check(ringCut > 8 && ringCut < 9.5, "R KIT: DEFUSE cuts a ring by DEPTH (9 dB: \(ringCut))")
+        let (delta, _) = runEffect(DefuseDSP(), Defuse.ix, ["defuse.depth": 9, "defuse.delta": 1], seconds: 1.2, signal: ring)
+        worst = 0
+        for i in lat + 2000..<cut.count { worst = max(worst, abs(cut[i] + delta[i] - wire[i])) }
+        check(worst < 1e-4, "R KIT: DEFUSE DELTA + output = the input (error \(worst))")
     }
 
     /// The pitch of the last half second of a signal (the shared tracker), in Hz (0 = none).

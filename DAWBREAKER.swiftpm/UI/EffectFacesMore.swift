@@ -32,8 +32,9 @@ extension InstrumentFaces {
     }
 }
 
-/// A plug-in's meters as numbers, polled 60 times a second (publishes only on change).
-private final class FaceMeterRow: ObservableObject {
+/// A plug-in's meters as numbers, polled 60 times a second (publishes only on change). QUADPRESS,
+/// TAPGRID and DEFUSE.
+final class FaceMeterRow: ObservableObject {
     @Published private(set) var values: [Float]
     private weak var instance: KitInstance?
     private var timer: Timer?
@@ -221,7 +222,7 @@ private struct QuadPressScreen: View {
 }
 
 /// A frequency as the faces write it: "120 Hz", "1.20 kHz", "12.0 kHz".
-private func faceHzText(_ hz: Double) -> String {
+func faceHzText(_ hz: Double) -> String {
     if hz < 1000 { return "\(Int(hz.rounded())) Hz" }
     return String(format: hz < 10_000 ? "%.2f kHz" : "%.1f kHz", hz / 1000)
 }

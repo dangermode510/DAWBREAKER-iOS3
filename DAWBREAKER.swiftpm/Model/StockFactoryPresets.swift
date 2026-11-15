@@ -332,6 +332,25 @@ enum StockFactoryPresets {
             ("Big Voice", ["pitchline.formant": -5, "pitchline.speed": 30, "pitchline.humanize": 30]),
             ("Small Voice", ["pitchline.formant": 5, "pitchline.speed": 30, "pitchline.humanize": 30]),
         ])
+        + set("danger.defuse", "Vocals", [
+            ("Smooth Vocal", ["defuse.depth": 5, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 150, "defuse.high": 12_000]),
+            ("Harsh Vocal Fix", ["defuse.depth": 9, "defuse.sharp": 60, "defuse.select": 30, "defuse.attack": 2, "defuse.release": 40,
+                                 "defuse.low": 1500, "defuse.high": 9000, "defuse.highweight": 140]),
+            ("Soft Sibilance", ["defuse.depth": 8, "defuse.sharp": 40, "defuse.select": 30, "defuse.attack": 0, "defuse.release": 50,
+                                "defuse.low": 2000, "defuse.high": 12_000, "defuse.lowweight": 0]),
+        ]) + set("danger.defuse", "Instruments", [
+            ("Boxy Room Cleanup", ["defuse.depth": 7, "defuse.sharp": 30, "defuse.select": 40, "defuse.attack": 20, "defuse.release": 150,
+                                   "defuse.low": 120, "defuse.high": 1200]),
+            ("Tame Bright Guitar", ["defuse.depth": 6, "defuse.sharp": 60, "defuse.select": 40, "defuse.low": 1500, "defuse.high": 8000]),
+            ("Ringing Snare", ["defuse.depth": 10, "defuse.sharp": 80, "defuse.select": 30, "defuse.attack": 0, "defuse.release": 120,
+                               "defuse.low": 150, "defuse.high": 6000]),
+        ]) + set("danger.defuse", "Mix and Master", [
+            ("Gentle Master", ["defuse.depth": 2.5, "defuse.sharp": 50, "defuse.select": 50, "defuse.attack": 10, "defuse.release": 120,
+                               "defuse.low": 200, "defuse.high": 16_000, "defuse.mix": 70]),
+            ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
+            ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
+                                     "defuse.high": 10_000]),
+        ])
 
     // MARK: Kit instruments
 

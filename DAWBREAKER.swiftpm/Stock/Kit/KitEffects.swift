@@ -3,14 +3,14 @@ import SwiftUI
 
 // MARK: - The kit effects: definitions, main-thread designs and displays
 //
-// DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift and PitchLineDSP.swift.
+// DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift, PitchLineDSP.swift and DefuseDSP.swift.
 // Each is a regular stock Audio FX (Quick Track's Audio FX slots, its own window), never
 // 500-series. TRUEPHASE EQ, MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift);
 // QUADPRESS, HALO, TAPGRID and MANGLE draw theirs in UI/EffectFacesMore.swift, PITCHLINE in
-// UI/EffectFacesPitch.swift. Only OFFSET still uses KitFace (with its display).
+// UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift. Only OFFSET still uses KitFace (with its display).
 
 enum KitEffects {
-    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine]
+    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse]
 
     // MARK: TRUEPHASE EQ
 
@@ -254,6 +254,24 @@ enum KitEffects {
         d.accent = Color(red: 0.95, green: 0.20, blue: 0.27)
         d.migrate = PitchLine.migrate
         d.face = { InstrumentFaces.pitchLine($0) }
+        return d
+    }()
+
+    // MARK: DEFUSE
+
+    static let defuse: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.defuse", name: "DEFUSE",
+                              subtitle: "Resonance suppressor · finds and tames harsh rings across the whole spectrum", kind: .audioEffect, category: .eq,
+                              tags: ["resonance", "resonance suppressor", "harsh", "harshness", "ring", "ringing", "whistle", "boxy", "sibilance",
+                                     "de-ess", "de-harsh", "smooth", "tame", "dynamic eq", "spectral", "vocal", "mastering", "mid side", "delta"],
+                              params: Defuse.params,
+                              sections: [KitSection("DETECT", [.big("defuse.depth"), .knob("defuse.sharp"), .knob("defuse.select")]),
+                                         KitSection("TIMING", [.knob("defuse.attack"), .knob("defuse.release")]),
+                                         KitSection("FOCUS", [.knob("defuse.low"), .knob("defuse.high"), .knob("defuse.lowweight"), .knob("defuse.highweight")]),
+                                         KitSection("OUTPUT", [.keys("defuse.mode"), .toggle("defuse.delta"), .big("defuse.mix")])],
+                              effect: { DefuseDSP() })
+        d.accent = Color(red: 0.70, green: 0.95, blue: 0.25)
+        d.face = { InstrumentFaces.defuse($0) }
         return d
     }()
 }

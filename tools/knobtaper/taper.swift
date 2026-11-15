@@ -353,6 +353,7 @@ enum KnobClass {
     /// Spans where the circuit itself changes little (checked by ear and in the code), with the
     /// reason; reported, not failed. Amount, depth and mix knobs never get this.
     static let quietByDesign: [ParameterID: String] = [
+        "defuse.low": "the bottom of the range DEFUSE cuts in: moving it through a stretch where the test program holds no ring changes nothing, as it should",
         "chop.p1.start": "a marker: past the pad's END (12.5 % in the test) the pad holds no chop; the face keeps START before END",
         "chop.p1.end": "a marker: before the pad's START (5 % in the test) the pad holds no chop, and past what the test's notes play of it nothing changes",
         "qs.end": "a marker: it acts only where a note plays up to it, and the 0.2 s test notes reach about half the sample",
