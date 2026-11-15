@@ -159,7 +159,7 @@ struct TrackHeaderRow: View {
         }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
     }
 
-    // MARK: Alternate (UI/ShellTheme.swift): icon, name, M S R, volume, pan, FX
+    // MARK: Alternate layout (UI/ShellTheme.swift): icon, name, M S R, Volume and Pan knobs, FX
 
     private func altBody(selected: Bool, focused: Bool) -> some View {
         let wide = session.headerWidth >= 300
@@ -196,17 +196,19 @@ struct TrackHeaderRow: View {
             }
             .opacity(dim)
             if wide {
-                // Volume: the same fader law as every fader; green up to the level.
-                AltHSlider(value: LongFader.position(forDecibels: live.faderDecibels),
-                           onChange: { session.setFader(track.id, decibels: LongFader.decibels(forPosition: $0)) },
-                           defaultValue: LongFader.position(forDecibels: 0), thumb: 16, name: "Volume",
-                           valueText: { p in let d = LongFader.decibels(forPosition: p); return d <= -119 ? "minus infinity" : String(format: "%.1f dB", d) },
-                           onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
-                    .frame(width: 80)
+                // Volume and Pan: two knobs, each with its value on a fixed line under it
+                // (2026-11-14). Volume turns on the same fader law as every fader.
+                let lane = CGFloat(track.laneHeight)
+                HeaderMixKnob(title: "VOL", normalized: LongFader.position(forDecibels: live.faderDecibels), origin: 0,
+                              defaultNormalized: LongFader.position(forDecibels: 0),
+                              valueText: HeaderMixKnob.volumeText(live.faderDecibels), fill: AltShell.sendGreen, lane: lane,
+                              onChange: { session.setFader(track.id, decibels: LongFader.decibels(forPosition: $0)) },
+                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
                     .opacity(dim)
-                ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(track.id, $0 * 2 - 1) }),
-                          color: Hardware.control, size: 28, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
-                          name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+                HeaderMixKnob(title: "PAN", normalized: (live.pan + 1) / 2, origin: 0.5, defaultNormalized: 0.5,
+                              valueText: PanReadout.text(live.pan), fill: Hardware.accent, lane: lane,
+                              onChange: { session.setPan(track.id, min(1, max(0, $0)) * 2 - 1) },
+                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
                     .opacity(dim)
                 if track.canHostPlugins {
                     Button { session.openRack(track.id) } label: {
@@ -488,5 +490,53 @@ struct SoloAllKey: View {
         }
         .disabled(!anySolo)
         .opacity(anySolo ? 1 : 0.45)
+    }
+}
+
+/// A track header's Volume or Pan knob (Alternate layout, wide headers): the knob, its value on
+/// a fixed line under it (never a tag that moves), and its name over it when the track is tall
+/// enough. Sized from the track's height, so nothing is cut off at any track height.
+struct HeaderMixKnob: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let title: String
+    let normalized: Double
+    let origin: Double
+    let defaultNormalized: Double
+    let valueText: String
+    let fill: Color
+    /// The track's height (32 … 200 pt).
+    let lane: CGFloat
+    let onChange: (Double) -> Void
+    let onBegin: () -> Void
+    let onEnd: () -> Void
+
+    static let width: CGFloat = 54
+
+    /// Volume's line: one decimal in dB, −∞ at the bottom.
+    static func volumeText(_ decibels: Double) -> String {
+        decibels <= -119 ? "-\u{221E} dB" : String(format: "%.1f dB", decibels)
+    }
+
+    var body: some View {
+        let line = HeaderMixKnobFit.showsLine(lane: Double(lane))
+        let titled = HeaderMixKnobFit.showsTitle(lane: Double(lane))
+        VStack(spacing: 1) {
+            if titled {
+                Text(title).font(.system(size: 8, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
+                    .frame(height: 9)
+            }
+            VirtualKnob(normalized: normalized, onChange: onChange, valueText: valueText,
+                        name: title == "VOL" ? "Volume" : "Pan", cap: paletteWatch.control, fill: fill,
+                        diameter: CGFloat(HeaderMixKnobFit.diameter(lane: Double(lane))), origin: origin,
+                        defaultNormalized: defaultNormalized, onBegin: onBegin, onEnd: onEnd, turningTag: !line)
+            if line {
+                Text(valueText)
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(paletteWatch.textPrimary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(width: HeaderMixKnob.width, height: 11)
+            }
+        }
+        .frame(width: HeaderMixKnob.width)
     }
 }

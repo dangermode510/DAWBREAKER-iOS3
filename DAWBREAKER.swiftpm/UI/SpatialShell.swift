@@ -33,8 +33,10 @@ enum SpatialLook {
     static func paneOpacity(_ p: ColorPalette) -> Double { p.isLight ? 0.72 : 0.80 }
     /// A knob's groove lets more through.
     static func wellOpacity(_ p: ColorPalette) -> Double { p.isLight ? 0.50 : 0.58 }
-    /// A floating window: content behind shows faintly, never enough to fight the window's own.
-    static func windowOpacity(_ p: ColorPalette) -> Double { p.isLight ? 0.90 : 0.92 }
+    /// A floating window: clearly see-through (2026-11-14: windows have an opacity look), so
+    /// the arrangement behind shows through the frame, the title bar and the gaps round the
+    /// controls; the plates and keys inside are panes of their own, so labels stay readable.
+    static func windowOpacity(_ p: ColorPalette) -> Double { p.isLight ? 0.70 : 0.72 }
 
     /// The wide soft shadow under a floating pane.
     static func shade(_ p: ColorPalette) -> Color {

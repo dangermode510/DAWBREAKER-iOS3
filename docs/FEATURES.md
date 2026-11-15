@@ -37,6 +37,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Hold and drag a track to reorder it, with edge auto-scroll. TestFlight, d2d182c, 3db8bbb
 - One shared lane height for every track type; headers resize together. TestFlight, fc8fadd
 - Track header divider: tap or flick between two widths. TestFlight, fae69a3
+- Volume and Pan knobs on every wide track header (Spatial and Precision Dark), each with its value on a line under it (dB; C, L64 … R63) and its name above on tall tracks; the volume slider is gone. Next build, HK_HASH
 - Folder and Summing Stacks; save a whole stack as one patch. TestFlight, 13f8dbf, 73f5a9d
 - Rename from the clip and track menus (Text tool removed). TestFlight, 9b69f05
 - Audio tracks: Audio FX only, Input picker, yellow I (input monitoring) key before R. TestFlight, 3a09748, 912d3c8
@@ -147,6 +148,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - Full audio editor (E on an audio track) with pinch zoom and a Follow Playhead key. TestFlight, 0a98ffb, bf13844
 - Waveforms sharp at every zoom, down to single samples. TestFlight, 934f94c
+- Waveforms show more detail: peaks on a detail curve (quiet tails, room and hi-hats stand up), the RMS body at its true height so hits stand out, red clip marks at −0.1 dBFS; live recording draws per device pixel with the same curve and marks. Next build, HK_HASH
 - Time-stretch, Fit to Tempo, Follow Tempo and slicing on the audio right-click menu. TestFlight, 56f40d0, 1f5b122
 - Audio region menu: Tempo Detect, Pitch Detection, Stem Separation, Extract Notes, Extract Drums. TestFlight, c8317e6, 0cb455f
 - On-device stem separation (6 stems) and note detection on the Neural Engine. TestFlight, f2358fd, 25d69a4
@@ -295,6 +297,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Themes and UI
 
 - Three looks: Classic (Dark, Grey, White), Spatial (Dark, Grey, White) and Precision Dark. TestFlight, c656503, d832e3d, 23e3baf
+- Spatial windows clearly see-through (plug-in windows, Efx Rack, Step Sequencer, Strum & Expression, LOCKSMITH at 72 %, plug-in faces with nothing behind them). Next build, HK_HASH
 - Spatial theme replaces the soft (neumorphic) look: frosted see-through panels, keys and bars floating over a softly lit backdrop, wide soft shadows, thin light rims, lit keys that lift and glow, knobs with glowing value arcs, frosted floating windows; stock plug-in faces follow it, 500-series faces unchanged; painted glass (no live blur). Saved Alternate opens as Spatial. Next build, a751f19
 - Spatial is the default theme for new installs (a picked theme stays picked). Next build, 86796d0, a751f19
 - Control bar in the console layout with a backlit LCD (seven-segment position, song time and ‹ tempo ›, dot-matrix metre and key, glass, pixel grid and sheen), smaller keys; never scrolls: what does not fit goes into •••, Settings always at the right edge. Next build, 86796d0

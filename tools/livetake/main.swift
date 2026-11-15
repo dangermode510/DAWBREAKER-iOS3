@@ -116,7 +116,7 @@ check(!w.active && w.bytes == 0, "ended: inactive, memory gone")
 let inPerSecond = inSec / (Double(n) / 48_000)
 check(inPerSecond < 0.002, String(format: "taking in 1 s of stereo audio costs %.3f ms (under 2 ms = 0.2 %% of a core)", inPerSecond * 1000))
 
-// Cost: a full redraw of a 30 s take across a 1,366-point lane (one column per point), two lanes (stereo), and the
+// Cost: a full redraw of a 30 s take across a 1,366-point lane at 2× (one column per device pixel, 2,732), two lanes (stereo), and the
 // same zoomed in on the newest 2 s; at 30 redraws a second it must stay under 2 % of a core
 // for the span reads (≤ 0.66 ms a redraw).
 func redraw(_ wave: LiveTakeWave, from a0: Int, frames f: Int, cols: Int) -> Double {
@@ -137,15 +137,15 @@ func redraw(_ wave: LiveTakeWave, from a0: Int, frames f: Int, cols: Int) -> Dou
 let wDraw = LiveTakeWave()
 wDraw.begin(startFrame: 0, sampleRate: 48_000)
 wDraw.append(l, r, count: n)
-let full = redraw(wDraw, from: 0, frames: n, cols: 1_366)
-let near = redraw(wDraw, from: n - 96_000, frames: 96_000, cols: 1_366)
+let full = redraw(wDraw, from: 0, frames: n, cols: 2_732)
+let near = redraw(wDraw, from: n - 96_000, frames: 96_000, cols: 2_732)
 check(full * 30 < 0.02, String(format: "whole-take redraw %.3f ms (×30/s = %.2f %% of a core)", full * 1000, full * 30 * 100))
 check(near * 30 < 0.02, String(format: "zoomed-in redraw %.3f ms (×30/s = %.2f %% of a core)", near * 1000, near * 30 * 100))
 // A 10-minute take costs the same per redraw (coarse levels): never grows with the take.
 let long = LiveTakeWave()
 long.begin(startFrame: 0, sampleRate: 48_000)
 for _ in 0..<20 { long.append(l, r, count: n) }
-let longCost = redraw(long, from: 0, frames: long.frames, cols: 1_366)
+let longCost = redraw(long, from: 0, frames: long.frames, cols: 2_732)
 print(String(format: "  cost: take-in %.3f ms per second of audio; redraw whole %.3f ms, zoomed %.3f ms, 10-min %.3f ms", inPerSecond * 1000, full * 1000, near * 1000, longCost * 1000))
 check(longCost * 30 < 0.02, String(format: "10-minute take redraw %.3f ms (×30/s = %.2f %% of a core)", longCost * 1000, longCost * 30 * 100))
 

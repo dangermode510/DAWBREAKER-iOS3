@@ -168,5 +168,18 @@ check(worstMs < 25, "a full-screen redraw of 20 regions reads its peaks in under
 print(String(format: "  build: %.1f ms for %.0f s of stereo (%d KB)", buildSec * 1000, Double(n) / 48000, wave.bytes / 1024))
 check(buildSec < 0.5, "building the cache for 20 s of stereo takes under 0.5 s")
 
+// Detail curve (2026-11-14): full scale reaches the edge, sign and order kept, quiet detail stands up.
+check(WaveLayout.display(1) == 1 && WaveLayout.display(-1) == -1 && WaveLayout.display(0) == 0, "detail curve: 0 stays 0, full scale reaches the lane's edge")
+check(WaveLayout.display(2) == 1 && WaveLayout.display(-3) == -1, "detail curve: over full scale stops at the edge")
+var mono = true
+var prev: Float = -2
+for i in -1000...1000 { let v = WaveLayout.display(Float(i) / 1000); if v < prev { mono = false }; prev = v }
+check(mono, "detail curve keeps every level in order")
+let m20 = WaveLayout.display(0.1), m40 = WaveLayout.display(0.01)
+check(m20 > 0.2 && m20 < 0.3, "−20 dBFS draws at about a quarter of the height (\(m20))")
+check(m40 > 0.05, "−40 dBFS still shows (\(m40))")
+check(abs(WaveLayout.display(-0.3) + WaveLayout.display(0.3)) < 1e-7, "detail curve is symmetric")
+check(WaveLayout.clipLevel > 0.98 && WaveLayout.clipLevel < 1, "clip marks from −0.1 dBFS")
+
 print("WAVEFORM: \(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

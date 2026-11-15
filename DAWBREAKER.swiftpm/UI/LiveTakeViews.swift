@@ -62,29 +62,35 @@ struct LiveTakeLane: View {
                                                   splitHeight: Double(RegionWaveformView.splitHeight))
             let laneH = h / CGFloat(channels.count)
             let framesPerPoint = wave.sampleRate * 60 / max(tempo, 1) / pointsPerBeat
-            // One column per point (the finished clip draws per pixel; while it grows, a point
-            // is plenty and halves the redraw), the centre line one pixel thin.
+            // One column per device pixel, like the finished clip (2026-11-14: full detail while
+            // it records), heights through the same detail curve, clip marks at the edges.
             let px = 1 / max(displayScale, 1)
             let from = max(0, x0), to = min(size.width, x1)
-            let n = Int((to - from).rounded(.up))
+            let n = Int(((to - from) / px).rounded(.up))
             guard n > 0 else { return }
-            var path = Path(), centre = Path()
+            let mark = max(px * 2, 1.5)
+            var path = Path(), centre = Path(), clips = Path()
             for (i, ch) in channels.enumerated() {
                 let mid = top + laneH * (CGFloat(i) + 0.5), half = laneH / 2 - 1
                 centre.addRect(CGRect(x: from, y: mid - px / 2, width: to - from, height: px))
                 for c in 0..<n {
-                    let cx = from + CGFloat(c)
+                    let cx = from + CGFloat(c) * px
                     let a = Int((Double(cx - x0) * framesPerPoint).rounded(.down))
-                    let b = max(a + 1, Int((Double(cx + 1 - x0) * framesPerPoint).rounded(.down)))
+                    let b = max(a + 1, Int((Double(cx + px - x0) * framesPerPoint).rounded(.down)))
                     let s = wave.column(channel: ch, from: a, to: b)
                     guard !s.isEmpty else { continue }
-                    let yTop = mid - min(half, max(-half, CGFloat(s.hi) * half))
-                    let yBot = mid - min(half, max(-half, CGFloat(s.lo) * half))
-                    path.addRect(CGRect(x: cx, y: min(yTop, yBot), width: 1, height: max(px, abs(yBot - yTop))))
+                    let yTop = mid - min(half, max(-half, CGFloat(WaveLayout.display(s.hi)) * half))
+                    let yBot = mid - min(half, max(-half, CGFloat(WaveLayout.display(s.lo)) * half))
+                    path.addRect(CGRect(x: cx, y: min(yTop, yBot), width: px, height: max(px, abs(yBot - yTop))))
+                    if max(s.hi, -s.lo) >= WaveLayout.clipLevel {
+                        clips.addRect(CGRect(x: cx, y: mid - half, width: px, height: mark))
+                        clips.addRect(CGRect(x: cx, y: mid + half - mark, width: px, height: mark))
+                    }
                 }
             }
             ctx.fill(centre, with: .color(Color.white.opacity(0.35)))
             ctx.fill(path, with: .color(Color.white.opacity(0.92)))
+            ctx.fill(clips, with: .color(WaveformPainter.clipRed))
         }
         .frame(width: width)
     }

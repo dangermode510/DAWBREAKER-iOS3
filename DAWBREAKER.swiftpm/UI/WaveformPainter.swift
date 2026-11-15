@@ -10,6 +10,10 @@ import SwiftUI
 //     one-pixel outline along the peaks, so it is crisp rather than a clump of grey bars;
 //   • zoomed in past one sample per pixel: the samples themselves joined by a line;
 //   • further in (≥ 4 pt between samples): a dot on every sample.
+// Peak and sample heights go through `WaveLayout.display` (a gentle curve: quiet detail stands
+// up, full scale still reaches the edge) while the RMS body stays at its true height, so hits
+// stand out of the body; every pixel whose peak reaches −0.1 dBFS gets a red clip mark at
+// the lane's edges, so loud hits and overs read at a glance.
 // Only the part of the clip on screen is ever drawn (callers pass the visible window).
 
 /// One lane of a drawing: which channel (0 left, 1 right, -1 both) and where its centre line is.
@@ -21,6 +25,9 @@ struct WaveLane {
 }
 
 enum WaveformPainter {
+    /// The clip marks' colour (fixed, like Record red).
+    static let clipRed = Color(red: 1.0, green: 0.27, blue: 0.23)
+
     /// Draws `buffer` along `segments` into each lane. `amp(x)` scales the height at drawing x
     /// (region gain, fades, waveform zoom); `color` is the waveform's colour.
     static func draw(_ ctx: inout GraphicsContext, buffer: ClipBuffer, segments: [WaveSegment], lanes: [WaveLane],
@@ -30,10 +37,17 @@ enum WaveformPainter {
         let body = color.opacity(0.55)
         for lane in lanes {
             func y(_ v: Float, _ a: CGFloat) -> CGFloat {
+                let d = CGFloat(WaveLayout.display(v)) * lane.half * a
+                return lane.mid - min(lane.half, max(-lane.half, d))
+            }
+            // The body (RMS) at its true height, inside the curved peaks: loud hits stand out of
+            // the body, quiet tails and room still show in the peaks.
+            func yTrue(_ v: Float, _ a: CGFloat) -> CGFloat {
                 let d = CGFloat(v) * lane.half * a
                 return lane.mid - min(lane.half, max(-lane.half, d))
             }
-            var envelope = Path(), core = Path(), outline = Path(), dots = Path()
+            var envelope = Path(), core = Path(), outline = Path(), dots = Path(), clips = Path()
+            let mark = max(px * 2, 1.5)
             for seg in segments {
                 switch WaveLayout.mode(framesPerPoint: seg.framesPerPoint, scale: Double(scale)) {
                 case .envelope:
@@ -60,8 +74,12 @@ enum WaveformPainter {
                         let r = min(s.rms, max(abs(s.lo), abs(s.hi)))
                         xs.append(CGFloat(x))
                         top.append(y(s.hi, g)); bot.append(y(s.lo, g))
+                        if max(s.hi, -s.lo) >= WaveLayout.clipLevel {
+                            clips.addRect(CGRect(x: CGFloat(x), y: lane.mid - lane.half, width: px, height: mark))
+                            clips.addRect(CGRect(x: CGFloat(x), y: lane.mid + lane.half - mark, width: px, height: mark))
+                        }
                         // RMS sits inside the peaks, centred on the line, never past them.
-                        rTop.append(max(y(s.hi, g), y(r, g))); rBot.append(min(y(s.lo, g), y(-r, g)))
+                        rTop.append(max(y(s.hi, g), yTrue(r, g))); rBot.append(min(y(s.lo, g), yTrue(-r, g)))
                     }
                     flush()
                 case .line, .dots:
@@ -91,6 +109,7 @@ enum WaveformPainter {
             ctx.fill(core, with: .color(color))
             ctx.stroke(outline, with: .color(color), lineWidth: px)
             ctx.fill(dots, with: .color(color))
+            ctx.fill(clips, with: .color(WaveformPainter.clipRed))
         }
     }
 

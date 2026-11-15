@@ -152,7 +152,8 @@ struct PluginWindowView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(Hardware.surround)
+        // Spatial: nothing behind the face, so the window's frosted glass shows through.
+        .background(paletteWatch.spatial ? Color.clear : paletteWatch.canvas)
     }
 }
 

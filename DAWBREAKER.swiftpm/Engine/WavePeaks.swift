@@ -281,6 +281,22 @@ enum WaveLayout {
     /// Points between two samples at which each one gets its own dot.
     static let dotSpacing = 4.0
 
+    /// How tall a sample draws, as a share of its lane's half height (2026-11-14: waveforms
+    /// show far more detail). A gentle power curve, sign kept: full scale still reaches the
+    /// lane's edge and the order of every level is kept, but quiet detail (tails, breaths,
+    /// room, hi-hats under a kick) stands up instead of hugging the centre line: −20 dBFS
+    /// draws at about a quarter of the height instead of a tenth, −40 dBFS still shows.
+    static let detailCurve: Float = 0.6
+    @inline(__always) static func display(_ v: Float) -> Float {
+        let m = min(abs(v), 1)
+        guard m > 0 else { return 0 }
+        let d = Float(pow(Double(m), Double(detailCurve)))
+        return v < 0 ? -d : d
+    }
+
+    /// A peak at or over this level is marked as clipping (−0.1 dBFS).
+    static let clipLevel: Float = 0.9886
+
     static func mode(framesPerPoint fpp: Double, scale: Double) -> Mode {
         if fpp / max(scale, 1) >= 1 { return .envelope }
         return 1 / max(fpp, 1e-9) >= dotSpacing ? .dots : .line
