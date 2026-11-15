@@ -51,6 +51,7 @@ grep -q '"LOCKSMITH (chord generator)", "g", .shift' "$app/UI/Shortcuts.swift" |
 grep -q "DragPayload(kind: .chords, chordClip: clip)" "$app/UI/ChordGeneratorWindow.swift" || fail "the sphere doesn't drag the chords"
 grep -q "case .chords:" "$app/UI/DragPayload.swift" || fail "a chords drop on the tracks isn't placed"
 grep -q "case .chords:" "$app/Model/HeaderDrop.swift" || fail "a chords drop on a header isn't placed"
+grep -q "case .plugin, .midiFile, .chords: return \[\]" "$app/Model/Session+BeatSequencer.swift" || fail "DragPayload.soundFiles() must list .chords (iPad compile: switch must be exhaustive)"
 grep -q "FloatingWindowFrame(" "$app/UI/ChordGeneratorWindow.swift" || fail "the window must move and resize like the other floating windows"
 grep -q "chordGeneratorRegressions(check)" "$app/Tests/SelfTest.swift" || fail "R CHORD PLACE is not in the self-test"
 # The preview never stays on: closing the window or hiding it stops it.

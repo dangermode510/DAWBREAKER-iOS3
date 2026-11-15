@@ -29,6 +29,11 @@ Last updated: Milestone 1.7 (header Volume and Pan knobs, detailed waveforms, se
 - **Checks.** R NEW TRACK adds 10 carousel checks (Danger Audio first, folders and splitting, one open at a time, the A to Z row, lettered tiles) and source rules (real icons, lettered tiles, the split, every surface through one theme switch); the row for 2,000 instruments builds in about 0.5 ms.
 - **To try on the next build.** Tap +: the Danger Audio card wears the ring (MS26). Tap it: it splits into its instruments. Tap GRAND, set Number of Tracks to 2, tap Create: two GRAND tracks appear and one Undo removes them. Tap ✕ above MS26 to fold Danger Audio back. Switch themes in Settings and open + again in each.
 
+## iPad build fix: LOCKSMITH chord drags in the sound-file list (2026-11-14)
+
+- **The iPad build compiles again.** Dragging LOCKSMITH's chords added a new kind of drag; the list that collects the sound files a drag brings now knows that a chords drag brings none, like a plug-in or a MIDI file.
+- **Checks.** `tools/chordgen/check.sh` now also checks that line. All 109 tools/*/check.sh scripts pass, including the CPU check (IR ROOM 1.27 %, under the 2 % budget, when run alone).
+
 ## Spatial: the default theme is now layered glass (2026-11-14)
 
 - **Spatial replaces the soft look.** Settings › App Settings › Appearance › Theme now offers Classic, Spatial and Precision Dark. Spatial is the default and keeps the same layout as before (one top bar with the backlit LCD, titled windows, the Library / Inspector slot, segment meters and arc VUs); only the look changes. If the old soft theme was picked, the app opens in Spatial with the same palette and tone.
