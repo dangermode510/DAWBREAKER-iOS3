@@ -30,7 +30,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - Track focus: new tracks selected, focused and scrolled into view; Select key, track search, Select Track. TestFlight, 47e3e6e
 - Create New Track: + opens MIDI / Audio / Sequencer cards with their default shown, Number of Tracks with no upper limit (4 or 100 in one undo step), and a ••• options page per type (instrument or patch, MIDI input, audio device / format / channel / Ascending, kit, Open Browser, Play Surface, Editor). Next build
-- Create New Track instrument carousel: one card per developer by app icon (real AUv3 icons, lettered tile fallback), Danger Audio first with MS26 picked, several-app developers split into one card per app with a fan-out animation and fold back with ✕, A to Z jump keys, Create key naming the pick; drawn for Classic, Spatial and Precision Dark. Next build
+- Create New Track instrument carousel: one card per developer by app icon (real AUv3 icons, lettered tile fallback), Danger Audio first with MS26 picked, several-app developers split into one card per app with a fan-out animation and fold back with ✕, A to Z jump keys, Create key naming the pick; drawn for Classic, Spatial and Precision Dark. Next build, 30f3bbc
 - Track On/Off power light on every header. TestFlight, dc51d32
 - Track Freeze on every header, Freeze modes, frozen-track locks. TestFlight, 045b032
 - Solo All key above the headers. TestFlight, a9b8548
