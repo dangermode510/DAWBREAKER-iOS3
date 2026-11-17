@@ -236,7 +236,7 @@ struct NoteExpressionWindow: View {
             sliderRow("Strum", value: $s.strumMs, range: NoteExpressionSettings.strumRange, unit: "ms")
             sliderRow("Flam", value: $s.flamMs, range: NoteExpressionSettings.flamRange, unit: "ms")
             sliderRow("Flam vel", value: Binding(get: { s.flamVelocity * 100 }, set: { s.flamVelocity = $0 / 100 }),
-                      range: 10.0...100.0,
+                      range: 1.0...100.0,
                       unit: "%", name: "Flam velocity", defaultValue: 100)
                 .opacity(s.flamMs > 0 ? 1 : 0.45)
             sliderRow("Swing", value: $s.swingPercent, range: NoteExpressionSettings.swingRange, unit: "%")

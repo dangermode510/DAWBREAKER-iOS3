@@ -53,7 +53,7 @@ struct NoteExpressionSettings: Equatable, Codable {
     var humanizeMs = 0.0
     var strumMs = 0.0
     var flamMs = 0.0
-    var flamVelocity = 1.0            // the notes Flam trails, × their velocity (0.1…1)
+    var flamVelocity = 1.0            // the notes Flam trails, × their velocity (0.01…1, every 1 %)
     var swingPercent = 50.0
 
     static let neutral = NoteExpressionSettings()
@@ -61,7 +61,7 @@ struct NoteExpressionSettings: Equatable, Codable {
     static let humanizeRange = 0.0...50.0
     static let strumRange = 0.0...200.0
     static let flamRange = 0.0...60.0
-    static let flamVelocityRange = 0.1...1.0
+    static let flamVelocityRange = 0.01...1.0
     static let swingRange = 50.0...75.0
 
     /// Nothing would change a note.
