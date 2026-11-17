@@ -2507,8 +2507,20 @@ enum SelfTest {
                     s.setExpression(flamOnly)
                     let flamPreview = s.project.track(tid)?.region(rid)?.notes ?? []
                     s.cancelExpression()
-                    check(flamPreview.count > beforeStrum.count && (s.project.track(tid)?.region(rid)?.notes ?? []) == beforeStrum,
-                          "R EXPRESSION WINDOW: Flam must add grace notes in the preview and ✕ must take them away again")
+                    check(flamPreview.count == beforeStrum.count && Set(flamPreview.map(\.id)) == Set(beforeStrum.map(\.id))
+                          && (s.project.track(tid)?.region(rid)?.notes ?? []) == beforeStrum,
+                          "R EXPRESSION WINDOW: Flam must never add a note, and ✕ must put the notes back")
+                    // Every move of the controls, again and again, keeps the same notes.
+                    s.openExpression(regionID: rid, trackID: tid)
+                    for ms in [10.0, 30, 50, 20, 50] {
+                        var k = NoteExpressionSettings.neutral
+                        k.flamMs = ms; k.humanizeMs = ms; k.strumMs = ms
+                        s.setExpression(k)
+                    }
+                    let moved = s.project.track(tid)?.region(rid)?.notes ?? []
+                    s.cancelExpression()
+                    check(moved.count == beforeStrum.count && Set(moved.map(\.id)) == Set(beforeStrum.map(\.id)),
+                          "R EXPRESSION WINDOW: repeated Humanize / Strum / Flam moves must never add or stack notes (got \(moved.count))")
                     s.openExpression(regionID: rid, trackID: tid)
                     s.setExpression(strum)
                     s.setExpression(strum)            // more moves, still one step

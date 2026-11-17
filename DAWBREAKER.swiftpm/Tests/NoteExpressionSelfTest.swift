@@ -83,21 +83,10 @@ enum NoteExpressionSelfTest {
         check(abs(flam[a[0].id]!.startBeats) < 1e-9 && abs(flam[a[1].id]!.startBeats - 0.1) < 1e-9 && abs(flam[a[3].id]!.startBeats - 0.1) < 1e-9,
               "R EXPRESSION: Flam must land every note after the first a fixed time behind it")
         check(go(s).count == notes.count, "R EXPRESSION: Flam on chords must not add notes")
-        // A lone note gets a flam stroke: a softer grace note of the same pitch 50 ms (0.1 beat) before it.
+        // A lone note is left alone by Flam: no grace note, nothing added.
         let hits = [MidiNote(pitch: 36, startBeats: 1, lengthBeats: 0.5, velocity: 100),
                     MidiNote(pitch: 38, startBeats: 2, lengthBeats: 0.5, velocity: 80)]
-        let flammed = go(s, hits)
-        let grace1 = flammed.first { $0.id == NoteExpression.graceID(hits[0].id) }
-        check(flammed.count == 4 && grace1 != nil, "R EXPRESSION: Flam must give a lone note a grace note (got \(flammed.count) notes)")
-        if let g = grace1 {
-            check(g.pitch == 36 && abs(g.startBeats - 0.9) < 1e-9 && abs(g.endBeats - 1) < 1e-9 && g.velocity == 60,
-                  "R EXPRESSION: the grace note must be the same pitch, Flam ms before, ending on the hit, softer")
-        }
-        check(byID(flammed)[hits[0].id] == hits[0], "R EXPRESSION: Flam must leave a lone note itself where it was")
-        check(flammed == go(s, hits), "R EXPRESSION: grace notes must keep the same ID on every preview")
-        s.flamVelocity = 1
-        check(go(s, hits).first { $0.id == NoteExpression.graceID(hits[1].id) }?.velocity == 80,
-              "R EXPRESSION: Flam Velocity must set the grace note's velocity")
+        check(go(s, hits) == hits, "R EXPRESSION: Flam must not add a note to (or move) a lone note (got \(go(s, hits).count) notes)")
         s = .neutral
 
         // Humanize: within ± the amount, the same every time.
@@ -130,6 +119,56 @@ enum NoteExpressionSelfTest {
         let partial = byID(go(s, notes, targets: Set(a.map(\.id))))
         check(b.allSatisfy { partial[$0.id] == $0 }, "R EXPRESSION: notes outside the selection must stay put")
         check(NoteExpression.curve(0.5, tension: 0) == 0.5 && NoteExpression.curve(1, tension: 1) == 1, "R EXPRESSION: the ramp must run 0 to 1")
+
+        // Every control, at every setting, moved again and again: the notes are only changed in
+        // place. Same count, same IDs, same pitches, never a new or doubled note; unselected notes untouched.
+        let mixed = notes + hits + line + [MidiNote(pitch: 50, startBeats: 9, lengthBeats: 1, velocity: 90)]
+        let picked = Set(mixed.prefix(9).map(\.id))
+        let controls: [(String, (inout NoteExpressionSettings, Double) -> Void)] = [
+            ("START Time", { $0.startTimeStrength = $1 }), ("START Tension", { $0.startTimeStrength = 0.5; $0.startTimeTension = $1 * 2 - 1 }),
+            ("Velocity", { $0.velocityStrength = $1 }), ("Velocity Tension", { $0.velocityStrength = 0.5; $0.velocityTension = $1 * 2 - 1 }),
+            ("START switch", { $0.startTimeStrength = 0.5; $0.startOn = $1 < 0.5 }),
+            ("END Time", { $0.endOn = true; $0.endTimeStrength = $1 }), ("END Tension", { $0.endOn = true; $0.endTimeStrength = 0.5; $0.endTimeTension = $1 * 2 - 1 }),
+            ("Preserve End", { $0.startTimeStrength = 0.5; $0.preserveEnd = $1 > 0.5 }), ("Trigger Ahead", { $0.startTimeStrength = 0.5; $0.triggerAhead = $1 > 0.5 }),
+            ("Chop Chords", { $0.chopChords = $1 > 0.5 }), ("Alternate Direction", { $0.startTimeStrength = 0.5; $0.alternateDirection = $1 > 0.5 }),
+            ("Humanize", { $0.humanizeMs = $1 * NoteExpressionSettings.humanizeRange.upperBound }),
+            ("Strum", { $0.strumMs = $1 * NoteExpressionSettings.strumRange.upperBound }),
+            ("Flam", { $0.flamMs = $1 * NoteExpressionSettings.flamRange.upperBound }),
+            ("Swing", { $0.swingPercent = 50 + $1 * 25 }),
+            ("Everything", { $0.startTimeStrength = $1; $0.velocityStrength = $1; $0.endOn = true; $0.endTimeStrength = $1; $0.chopChords = true
+                             $0.humanizeMs = $1 * 50; $0.strumMs = $1 * 200; $0.flamMs = $1 * 60; $0.swingPercent = 50 + $1 * 25 }),
+        ]
+        func same(_ out: [MidiNote], _ base: [MidiNote]) -> Bool {
+            out.count == base.count && out.map(\.id) == base.map(\.id) && out.map(\.pitch) == base.map(\.pitch)
+                && zip(out, base).allSatisfy { picked.contains($1.id) || $0 == $1 }
+        }
+        for (name, set) in controls {
+            var live = mixed, ok = true, sweeps = 0
+            for step in [0.1, 0.4, 1.0, 0.0, 0.7, 0.7, 1.0, 0.25] {      // knob dragged up, down, back, held
+                var c = NoteExpressionSettings.neutral
+                set(&c, step)
+                let out = NoteExpression.apply(c, to: mixed, targets: picked, beatsPerSecond: 2, swingGrid: 0.25, songOffset: 0)
+                live = NoteExpression.inPlace(out, onto: live)
+                ok = ok && same(out, mixed) && same(live, mixed)
+                sweeps += 1
+            }
+            check(ok && sweeps == 8, "R EXPRESSION: \(name) must only change the selected notes in place, never add one (got \(live.count) of \(mixed.count))")
+        }
+        // Accept, then open the window again on the result and move the controls again: still no new notes.
+        var again = mixed
+        for _ in 0..<5 {
+            var c = NoteExpressionSettings.neutral
+            c.flamMs = 40; c.humanizeMs = 20; c.strumMs = 60
+            again = NoteExpression.inPlace(NoteExpression.apply(c, to: again, targets: picked, beatsPerSecond: 2, swingGrid: 0.25, songOffset: 0), onto: again)
+        }
+        check(again.count == mixed.count && Set(again.map(\.id)) == Set(mixed.map(\.id)), "R EXPRESSION: reopening and shaping again must never stack notes")
+        // A note drawn or deleted in the roll while the window is open stays drawn / deleted on the next move.
+        let drawn = MidiNote(pitch: 80, startBeats: 3, lengthBeats: 1)
+        var s2 = NoteExpressionSettings.neutral; s2.startTimeStrength = 0.3
+        let shaped = NoteExpression.apply(s2, to: mixed, targets: picked, beatsPerSecond: 2, swingGrid: 0.25, songOffset: 0)
+        let roll = NoteExpression.inPlace(shaped, onto: Array(mixed.dropFirst()) + [drawn])
+        check(roll.count == mixed.count && roll.last == drawn && !roll.contains { $0.id == mixed[0].id },
+              "R EXPRESSION: a control move must not bring back a deleted note or wipe a newly drawn one")
 
         // The window: moves, resizes, stays in the workspace, reflows to its width.
         typealias G = ExpressionWindowGeometry

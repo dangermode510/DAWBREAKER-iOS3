@@ -26,11 +26,11 @@ import Foundation
 //                    a little); the same note always gets the same nudge, so previews stay still.
 //   Strum (ms)       more strum spread, in milliseconds (adds to START Time).
 //   Flam (ms)        in a chord, every note after the first lands that many ms behind it. A note
-//                    on its own gets a flam stroke: a softer grace note of the same pitch that many
-//                    ms before it (velocity × Flam Velocity), so drum hits and single-note lines
-//                    flam too. Grace notes take an ID made from their note's ID, so a preview never
-//                    churns IDs, and they are the only notes the window ever adds.
+//                    on its own is left where it is.
 //   Swing (%)        50 % is straight; above, every second snap step is pushed late (66 % ≈ triplet).
+//
+// The window never adds, removes, duplicates or redraws a note: every control only moves, shortens
+// or re-weights the selected notes in place, each keeping its ID (`inPlace` enforces it).
 //
 // curve(x) = x ^ (3 ^ tension): tension 0 is a straight ramp, + bunches the notes early,
 // − bunches them late.
@@ -51,7 +51,6 @@ struct NoteExpressionSettings: Equatable, Codable {
     var humanizeMs = 0.0
     var strumMs = 0.0
     var flamMs = 0.0
-    var flamVelocity = 0.6            // a lone note's grace note, × its velocity (0.1…1)
     var swingPercent = 50.0
 
     static let neutral = NoteExpressionSettings()
@@ -59,7 +58,6 @@ struct NoteExpressionSettings: Equatable, Codable {
     static let humanizeRange = 0.0...50.0
     static let strumRange = 0.0...200.0
     static let flamRange = 0.0...60.0
-    static let flamVelocityRange = 0.1...1.0
     static let swingRange = 50.0...75.0
 
     /// Nothing would change a note.
@@ -138,7 +136,6 @@ enum NoteExpression {
 
         var groups = chords(chosen)
         var result: [UUID: MidiNote] = [:]
-        var graces: [UUID: MidiNote] = [:]        // a lone note's flam stroke, keyed by that note
         var placed: [[MidiNote]] = []
         for k in groups.indices {
             if settings.alternateDirection && k % 2 == 1 { groups[k].reverse() }
@@ -169,7 +166,6 @@ enum NoteExpression {
                 if velHumanize > 0 { v += jitter(note.id, salt: 2) * velHumanize }
                 m.velocity = max(1, min(127, Int(v.rounded())))
                 out.append(m)
-                if n == 1 && flam > 0 { graces[m.id] = flamStroke(for: m, flam: flam, velocity: settings.flamVelocity) }
             }
             placed.append(out)
         }
@@ -182,30 +178,15 @@ enum NoteExpression {
             }
         }
         for chord in placed { for m in chord { result[m.id] = m } }
-        var out: [MidiNote] = []
-        out.reserveCapacity(notes.count + graces.count)
-        for note in notes {
-            if let g = graces[note.id] { out.append(g) }
-            out.append(result[note.id] ?? note)
-        }
-        return out
+        return notes.map { result[$0.id] ?? $0 }
     }
 
-    /// A lone note's flam: a softer grace note of the same pitch `flam` beats before it, as long
-    /// as the gap (never past the note, never before the region). Its ID comes from the note's.
-    static func flamStroke(for note: MidiNote, flam: Double, velocity: Double) -> MidiNote {
-        let start = max(0, note.startBeats - flam)
-        let length = max(minimumLength, min(note.startBeats - start, note.lengthBeats))
-        let v = Double(note.velocity) * min(max(velocity, NoteExpressionSettings.flamVelocityRange.lowerBound), NoteExpressionSettings.flamVelocityRange.upperBound)
-        return MidiNote(id: graceID(note.id), pitch: note.pitch, startBeats: start, lengthBeats: length,
-                        velocity: max(1, min(127, Int(v.rounded()))))
-    }
-
-    /// The grace note's ID: the note's own UUID with its bytes mixed, the same on every preview.
-    static func graceID(_ id: UUID) -> UUID {
-        var u = id.uuid
-        u.0 ^= 0x5A; u.5 ^= 0xC3; u.10 ^= 0x3C; u.15 ^= 0xA5
-        return UUID(uuid: u)
+    /// `current` with each note that `shaped` also has (same ID) replaced by the shaped one.
+    /// Never adds or removes a note: notes added or deleted in the roll while the window is open
+    /// stay added or deleted, and anything in `shaped` that `current` no longer has is dropped.
+    static func inPlace(_ shaped: [MidiNote], onto current: [MidiNote]) -> [MidiNote] {
+        let byID = Dictionary(shaped.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return current.map { byID[$0.id] ?? $0 }
     }
 }
 

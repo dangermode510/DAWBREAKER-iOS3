@@ -508,7 +508,8 @@ extension Session {
         guard let b = expressionBase else { return }
         let out = NoteExpression.apply(settings, to: b.notes, targets: b.targets, beatsPerSecond: project.tempo / 60,
                                        swingGrid: b.swingGrid, songOffset: b.songOffset)
-        updateNotes(regionID: b.regionID, trackID: b.trackID, commit: false) { $0 = out }
+        // In place by ID: never adds, removes or redraws a note, however often a control moves.
+        updateNotes(regionID: b.regionID, trackID: b.trackID, commit: false) { $0 = NoteExpression.inPlace(out, onto: $0) }
     }
 
     /// Accept: the previewed notes stay, as one undo step ("Strum / Expression").
@@ -523,7 +524,7 @@ extension Session {
     /// Close (✕) without Accept: the notes go back, nothing lands in Undo.
     func cancelExpression() {
         if let b = expressionBase, gestureBefore != nil {
-            updateNotes(regionID: b.regionID, trackID: b.trackID, commit: false) { $0 = b.notes }
+            updateNotes(regionID: b.regionID, trackID: b.trackID, commit: false) { $0 = NoteExpression.inPlace(b.notes, onto: $0) }
             updateNotes(regionID: b.regionID, trackID: b.trackID, commit: true) { _ in }
         }
         expressionBase = nil
