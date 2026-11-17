@@ -15,6 +15,14 @@ import UIKit.UIGestureRecognizerSubclass
 // is over (Session.pointerWindow, set by each window's hover) and that window's active tool
 // (⌘ held flips to the alternate, so the shape follows ⌘ too). Session / AudioEditorModel call
 // ToolCursor.refresh() whenever any of that changes, and the pointer re-reads its shape.
+//
+// Intelligent Cursor (Settings › View, on by default; UI/CursorEngine.swift, Model/CursorRules.swift):
+// views under the pointer claim a shape for what a press there will do (trim, fade, move, turn a
+// knob…), a press holds its shape until it lets go, and the tool's shape is what is left when
+// nothing claims. Off: exactly the tool shapes and resize pointer described above.
+// iPadOS draws every shape in the system pointer's colour and morphs between shapes itself; an
+// app can't colour the pointer, hide it outright or turn the morph off, so nothing is drawn in
+// its place (no second pointer).
 
 final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     static let shared = ToolCursor()
@@ -53,14 +61,31 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         resizePointer = on
         refresh()
     }
-    private static let resizePointerID = "resizePointer" as NSString
 
-    /// The tool, the window or ⌘ changed: the pointer re-reads its shape.
+    /// The tool, the window, a modifier key or a setting changed: the hover claims are looked at
+    /// again and the pointer re-reads its shape.
     static func refresh() {
-        if Thread.isMainThread { shared.interaction?.invalidate() }
-        else { DispatchQueue.main.async { shared.interaction?.invalidate() } }
+        if Thread.isMainThread { shared.refreshNow() }
+        else { DispatchQueue.main.async { shared.refreshNow() } }
     }
 
+    private func refreshNow() {
+        CursorEngine.shared.reresolve()
+        interaction?.invalidate()
+        shownID = nil
+    }
+
+    /// The Intelligent Cursor's claims changed: re-read the shape only when what is shown changes.
+    func claimsChanged() {
+        let id = identifier(shown(at: lastLocation))
+        guard id != shownID else { return }
+        interaction?.invalidate()
+    }
+
+    /// Where the pointer was last seen (window points), for the floating-window test.
+    private var lastLocation: CGPoint? = nil
+    /// The region identifier handed out last.
+    private var shownID: String? = nil
 
     /// The tool the pointer shows now (nil = the system pointer): only over an editing window,
     /// never while the pie is open (picking in the pie uses the normal pointer).
@@ -70,20 +95,62 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         return t == .pointer ? nil : t
     }
 
+    /// What the pointer shows at `p` (nil = the system pointer).
+    /// Intelligent Cursor on: a press holds its shape; else the top claim under the pointer; else
+    /// a ruler's resize pointer; else the window's tool. Off: the tool's shape and the resize
+    /// pointer, as before.
+    func shown(at p: CGPoint?) -> CursorKind? {
+        let engine = CursorEngine.shared
+        guard engine.options.enabled else {
+            if ToolCursor.resizePointer { return .resizeH }
+            return shownTool.flatMap(CursorKind.init(tool:))
+        }
+        if session?.toolBubble != nil { return nil }
+        if let held = engine.latch.held { return held == .select ? nil : held }
+        if let k = engine.pick(at: p) { return k == .select ? nil : k }
+        if ToolCursor.resizePointer { return .resizeH }
+        return shownTool.flatMap(CursorKind.init(tool:))
+    }
+
+    private func identifier(_ k: CursorKind?) -> String {
+        guard let k else { return "system" }
+        return k.rawValue + "." + CursorEngine.shared.options.style.rawValue
+    }
+
+    /// A trackpad / mouse press went down: the shape under it holds until it lets go.
+    func pressBegan() {
+        guard CursorEngine.shared.options.enabled, session?.toolBubble == nil else { return }
+        CursorEngine.shared.latch.press(showing: shown(at: lastLocation) ?? .select)
+        claimsChanged()
+    }
+
+    /// Every touch is up: the pointer shows what is under it again.
+    func pressEnded() {
+        guard CursorEngine.shared.latch.isHeld else { return }
+        CursorEngine.shared.latch.release()
+        claimsChanged()
+    }
+
     func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest,
                             defaultRegion: UIPointerRegion) -> UIPointerRegion? {
-        if ToolCursor.resizePointer { return UIPointerRegion(rect: defaultRegion.rect, identifier: ToolCursor.resizePointerID) }
-        guard let t = shownTool else { return nil }
-        // The identifier changes with the tool, so a change of tool asks for a new style.
-        return UIPointerRegion(rect: defaultRegion.rect, identifier: t.rawValue as NSString)
+        lastLocation = request.location
+        let k = shown(at: request.location)
+        let id = identifier(k)
+        shownID = id
+        guard k != nil else { return nil }
+        // The identifier changes with the shape, so a change asks for a new style.
+        return UIPointerRegion(rect: defaultRegion.rect, identifier: id as NSString)
     }
 
     func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
-        if (region.identifier as? NSString) == ToolCursor.resizePointerID {
-            return UIPointerStyle(shape: .path(ToolCursorShape.resizePath()), constrainedAxes: [])
-        }
-        guard let t = shownTool, let path = ToolCursorShape.path(t) else { return nil }
+        guard let k = shown(at: lastLocation),
+              let path = ToolCursorShape.path(k, style: CursorEngine.shared.options.enabled ? CursorEngine.shared.options.style : .standard)
+        else { return nil }
         return UIPointerStyle(shape: .path(path), constrainedAxes: [])
+    }
+
+    func pointerInteraction(_ interaction: UIPointerInteraction, willExit region: UIPointerRegion, animator: UIPointerInteractionAnimating) {
+        lastLocation = nil
     }
 }
 
@@ -203,6 +270,7 @@ final class PressDownTracker: UIGestureRecognizer {
             first = f
             firstAt = f.location(in: nil)
             PressDown.begin(PressDown.kind(of: f))
+            if PressDown.kind == .pointer { ToolCursor.shared.pressBegan() }
         }
         touches.formUnion(t)
         PressDown.set(touches.count)
@@ -220,7 +288,7 @@ final class PressDownTracker: UIGestureRecognizer {
     private func lift(_ t: Set<UITouch>) {
         touches.subtract(t)
         PressDown.set(touches.count)
-        if touches.isEmpty { state = .failed; PressDown.clear(); first = nil; KnobTurnActivity.releaseAll(); TrackReorderHold.end() }
+        if touches.isEmpty { state = .failed; PressDown.clear(); first = nil; KnobTurnActivity.releaseAll(); TrackReorderHold.end(); ToolCursor.shared.pressEnded() }
     }
     override func reset() {
         super.reset()
@@ -228,6 +296,7 @@ final class PressDownTracker: UIGestureRecognizer {
         PressDown.set(0)
         PressDown.clear()
         first = nil
+        ToolCursor.shared.pressEnded()
     }
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
@@ -278,136 +347,38 @@ struct ToolCursorHost: UIViewRepresentable {
 
 // MARK: - The shapes
 
-/// Each tool's pointer outline, in points, with the click point (hot spot) at (0, 0): the
-/// crosshair's centre, the pencil's tip, the scissors' blade crossing, the arrows' middle.
-/// Every piece is a polygon wound the same way, so overlapping pieces fill as one shape.
+/// Each tool's pointer outline (Model/CursorGlyphs.swift holds every shape), as an iPadOS path.
 enum ToolCursorShape {
     /// The loop-point pointer: a bar with an arrow out to each side (|↔|).
-    static func resizePath() -> UIBezierPath {
-        let p = UIBezierPath()
-        add([pt(-12, 0), pt(-6.5, -5.5), pt(-6.5, -1.6), pt(6.5, -1.6), pt(6.5, -5.5), pt(12, 0),
-             pt(6.5, 5.5), pt(6.5, 1.6), pt(-6.5, 1.6), pt(-6.5, 5.5)], to: p)
-        add([pt(-1.2, -9), pt(1.2, -9), pt(1.2, 9), pt(-1.2, 9)], to: p)
-        p.usesEvenOddFillRule = false
-        return p
-    }
+    static func resizePath() -> UIBezierPath { path(CursorGlyphs.barArrow()) }
 
     static func path(_ t: EditTool) -> UIBezierPath? {
         let pieces = polygons(t)
-        guard !pieces.isEmpty else { return nil }
+        return pieces.isEmpty ? nil : path(pieces)
+    }
+
+    /// An Intelligent Cursor shape at a style's size (nil: the system pointer).
+    static func path(_ kind: CursorKind, style: CursorStyle) -> UIBezierPath? {
+        let pieces = CursorGlyphs.polygons(kind, style: style)
+        return pieces.isEmpty ? nil : path(pieces)
+    }
+
+    /// The pieces of the outline (empty for the Pointer: the system pointer).
+    static func polygons(_ t: EditTool) -> [[CGPoint]] { CursorGlyphs.tool(t) }
+
+    static func signedArea(_ poly: [CGPoint]) -> CGFloat { CursorGlyphs.signedArea(poly) }
+    static func clockwise(_ poly: [CGPoint]) -> [CGPoint] { CursorGlyphs.clockwise(poly) }
+
+    private static func path(_ pieces: [[CGPoint]]) -> UIBezierPath {
         let p = UIBezierPath()
-        for poly in pieces { add(poly, to: p) }
+        for poly in pieces {
+            let c = CursorGlyphs.clockwise(poly)
+            guard let first = c.first else { continue }
+            p.move(to: first)
+            for q in c.dropFirst() { p.addLine(to: q) }
+            p.close()
+        }
         p.usesEvenOddFillRule = false
         return p
-    }
-
-    /// The pieces of the outline (nil / empty for the Pointer: the system pointer).
-    static func polygons(_ t: EditTool) -> [[CGPoint]] {
-        switch t {
-        case .pointer:
-            return []
-        case .marquee:
-            // A thin crosshair.
-            let a: CGFloat = 11, w: CGFloat = 1.2
-            return [[pt(-w, -a), pt(w, -a), pt(w, -w), pt(a, -w), pt(a, w), pt(w, w), pt(w, a), pt(-w, a),
-                     pt(-w, w), pt(-a, w), pt(-a, -w), pt(-w, -w)]]
-        case .pencil:
-            // Tip at the hot spot, the body running up and to the right.
-            let d = CGPoint(x: 0.7071, y: -0.7071), n = CGPoint(x: 0.7071, y: 0.7071)
-            func along(_ u: CGFloat, _ v: CGFloat) -> CGPoint { CGPoint(x: u * d.x + v * n.x, y: u * d.y + v * n.y) }
-            return [[along(0, 0), along(6, 3.2), along(20, 3.2), along(22, 2), along(22, -2), along(20, -3.2), along(6, -3.2)],
-                    [along(23, 3.2), along(26, 3.2), along(26, -3.2), along(23, -3.2)]]
-        case .paint:
-            // A brush: the bristles' tip at the hot spot, a ferrule band, the handle running up
-            // and to the right (the Pencil's angle, so the two read as a pair).
-            let d = CGPoint(x: 0.7071, y: -0.7071), n = CGPoint(x: 0.7071, y: 0.7071)
-            func along(_ u: CGFloat, _ v: CGFloat) -> CGPoint { CGPoint(x: u * d.x + v * n.x, y: u * d.y + v * n.y) }
-            return [[along(0, 0), along(3, 2.6), along(8, 4), along(10, 4), along(10, -4), along(8, -4), along(3, -2.6)],
-                    [along(11, 3.4), along(14, 3.4), along(14, -3.4), along(11, -3.4)],
-                    [along(15, 2), along(27, 1.4), along(28, 0), along(27, -1.4), along(15, -2)]]
-        case .scissors:
-            // Two blades crossing at the hot spot, tips up, handles below.
-            func blade(from base: CGPoint, to tip: CGPoint, width: CGFloat) -> [CGPoint] {
-                let dx = tip.x - base.x, dy = tip.y - base.y
-                let len = max((dx * dx + dy * dy).squareRoot(), 0.001)
-                let nx = -dy / len * width / 2, ny = dx / len * width / 2
-                return [CGPoint(x: base.x + nx, y: base.y + ny), CGPoint(x: tip.x + nx * 0.25, y: tip.y + ny * 0.25),
-                        CGPoint(x: tip.x - nx * 0.25, y: tip.y - ny * 0.25), CGPoint(x: base.x - nx, y: base.y - ny)]
-            }
-            return [blade(from: pt(-4.5, 7.5), to: pt(4.5, -13), width: 3),
-                    blade(from: pt(4.5, 7.5), to: pt(-4.5, -13), width: 3),
-                    circle(centre: pt(-6, 10.5), radius: 4),
-                    circle(centre: pt(6, 10.5), radius: 4)]
-        case .stamp:
-            // A stacked chord: three note heads, the lowest (the root) on the hot spot, and a stem.
-            return [circle(centre: pt(0, 0), radius: 3), circle(centre: pt(0, -6.5), radius: 3),
-                    circle(centre: pt(0, -13), radius: 3), [pt(1.8, -13), pt(3.2, -13), pt(3.2, -24), pt(1.8, -24)]]
-        case .fade:
-            // A falling ramp (the fade glyph) with a short stem marking the hot spot.
-            return [[pt(-10, -9), pt(10, 7), pt(-10, 7)],
-                    [pt(-1, -12), pt(1, -12), pt(1, 0), pt(-1, 0)]]
-        case .loop:
-            // A thick circular arrow.
-            let ro: CGFloat = 9, ri: CGFloat = 5.8
-            let a0 = -Double.pi * 0.15, a1 = Double.pi * 1.45
-            var ring: [CGPoint] = []
-            let steps = 20
-            for i in 0...steps {
-                let a = a0 + (a1 - a0) * Double(i) / Double(steps)
-                ring.append(CGPoint(x: ro * CGFloat(cos(a)), y: ro * CGFloat(sin(a))))
-            }
-            for i in stride(from: steps, through: 0, by: -1) {
-                let a = a0 + (a1 - a0) * Double(i) / Double(steps)
-                ring.append(CGPoint(x: ri * CGFloat(cos(a)), y: ri * CGFloat(sin(a))))
-            }
-            // Arrowhead at the start of the arc, pointing back along it.
-            let rm = (ro + ri) / 2, ca = CGFloat(cos(a0)), sa = CGFloat(sin(a0))
-            let head = [CGPoint(x: (rm + 5) * ca, y: (rm + 5) * sa),
-                        CGPoint(x: (rm - 5) * ca, y: (rm - 5) * sa),
-                        CGPoint(x: rm * ca + 5 * sa, y: rm * sa - 5 * ca)]
-            return [ring, head]
-        case .stretch:
-            // A double arrow with end bars.
-            return [[pt(-11, 0), pt(-6, -5.5), pt(-6, -1.3), pt(6, -1.3), pt(6, -5.5), pt(11, 0),
-                     pt(6, 5.5), pt(6, 1.3), pt(-6, 1.3), pt(-6, 5.5)],
-                    [pt(-13.5, -7), pt(-12, -7), pt(-12, 7), pt(-13.5, 7)],
-                    [pt(12, -7), pt(13.5, -7), pt(13.5, 7), pt(12, 7)]]
-        case .copy:
-            // A bold plus.
-            let a: CGFloat = 9, w: CGFloat = 2.4
-            return [[pt(-w, -a), pt(w, -a), pt(w, -w), pt(a, -w), pt(a, w), pt(w, w), pt(w, a), pt(-w, a),
-                     pt(-w, w), pt(-a, w), pt(-a, -w), pt(-w, -w)]]
-        }
-    }
-
-    /// Twice the polygon's signed area, y down: positive = clockwise on screen.
-    static func signedArea(_ poly: [CGPoint]) -> CGFloat {
-        guard poly.count > 2 else { return 0 }
-        var s: CGFloat = 0
-        for i in poly.indices {
-            let a = poly[i], b = poly[(i + 1) % poly.count]
-            s += a.x * b.y - b.x * a.y
-        }
-        return s
-    }
-
-    /// Every piece clockwise, so overlaps add up under the non-zero fill rule.
-    static func clockwise(_ poly: [CGPoint]) -> [CGPoint] { signedArea(poly) < 0 ? Array(poly.reversed()) : poly }
-
-    private static func add(_ poly: [CGPoint], to path: UIBezierPath) {
-        let c = clockwise(poly)
-        guard let first = c.first else { return }
-        path.move(to: first)
-        for p in c.dropFirst() { path.addLine(to: p) }
-        path.close()
-    }
-
-    private static func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
-
-    private static func circle(centre c: CGPoint, radius r: CGFloat) -> [CGPoint] {
-        (0..<20).map { i in
-            let a = Double(i) / 20 * 2 * .pi
-            return CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * CGFloat(sin(a)))
-        }
     }
 }

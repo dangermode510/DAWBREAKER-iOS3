@@ -232,3 +232,14 @@ enum RollGeometry {
     /// `delta` from where it was when the edit started, held inside 1…127.
     static func offsetVelocity(_ v: Int, by delta: Int) -> Int { max(1, min(127, v + delta)) }
 }
+
+extension RollNotePart {
+    /// The rule's name for the grid's note part (Model/CursorRules.swift).
+    init(_ g: RollGeometry.NoteGrab) {
+        switch g {
+        case .head: self = .head
+        case .tail: self = .tail
+        case .body: self = .body
+        }
+    }
+}

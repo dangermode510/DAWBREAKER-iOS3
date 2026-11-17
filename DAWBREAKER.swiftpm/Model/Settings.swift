@@ -462,6 +462,11 @@ final class AppSettings: ObservableObject {
     @Published var regionColor: RegionColorMode { didSet { save("regionColor", regionColor.rawValue) } }
     @Published var gridPlacement: GridPlacement { didSet { save("gridPlacement", gridPlacement.rawValue) } }
     @Published var midiValueDisplay: MIDIValueDisplay { didSet { save("midiValueDisplay", midiValueDisplay.rawValue) } }
+    // View › Intelligent Cursor (Model/CursorRules.swift, UI/CursorEngine.swift)
+    @Published var intelligentCursor: Bool { didSet { save("intelligentCursor", intelligentCursor) } }
+    @Published var cursorStyle: CursorStyle { didSet { save("cursorStyle", cursorStyle.rawValue) } }
+    @Published var cursorTransitions: Bool { didSet { save("cursorTransitions", cursorTransitions) } }
+    @Published var contextualToolSwitching: Bool { didSet { save("contextualToolSwitching", contextualToolSwitching) } }
     // Export (Export Mix window, the Projects deck's DUB): WAV 24-bit at the project rate by default.
     @Published var exportOptions: ExportOptions {
         didSet { if let data = try? JSONEncoder().encode(exportOptions) { save("exportOptions", data) } }
@@ -523,6 +528,10 @@ final class AppSettings: ObservableObject {
         regionColor = RegionColorMode(rawValue: string("regionColor", "")) ?? .asTrackColor
         gridPlacement = GridPlacement(rawValue: string("gridPlacement", "")) ?? .background
         midiValueDisplay = MIDIValueDisplay(rawValue: string("midiValueDisplay", "")) ?? .midi1
+        intelligentCursor = bool("intelligentCursor", true)
+        cursorStyle = CursorStyle(rawValue: string("cursorStyle", "")) ?? .standard
+        cursorTransitions = bool("cursorTransitions", true)
+        contextualToolSwitching = bool("contextualToolSwitching", true)
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
         immersiveMonitor = ImmersiveMonitor(rawValue: string("immersiveMonitor", "")) ?? .binaural
         immersiveHeadTracking = bool("immersiveHeadTracking", false)

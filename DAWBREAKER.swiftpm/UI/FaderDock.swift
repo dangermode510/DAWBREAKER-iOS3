@@ -168,6 +168,8 @@ struct DockFader: View {
             }
             .frame(width: geo.size.width)
             .contentShape(Rectangle())
+            // Trackpad / mouse: the fader pointer (Intelligent Cursor).
+            .cursorZone(.fader)
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     guard PressDown.grabMayStart(started: start != nil) else { return }

@@ -717,6 +717,8 @@ private struct RollScrollBar: View {
             }
             .frame(width: 14, height: h)
             .contentShape(Rectangle())
+            // Trackpad / mouse: the hand (the bar pans the rows; Intelligent Cursor).
+            .cursorZone(.hand, level: CursorLevel.border)
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { d in
                     guard pressGate.admit(d.startLocation) else { return }

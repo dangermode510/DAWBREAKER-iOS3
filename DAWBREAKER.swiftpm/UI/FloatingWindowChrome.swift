@@ -104,6 +104,8 @@ struct FloatingWindowFrame<Window: View>: View {
         return Color.clear
             .contentShape(OutsetRect(left: handle == .left ? r : 0, right: handle == .right ? r : 0,
                                      bottom: handle == .bottom ? r : 0))
+            // Trackpad / mouse: the resize pointer along the edge's drag (Intelligent Cursor).
+            .cursorZone(handle == .bottom ? .resizeV : .resizeH, level: CursorLevel.window)
             .gesture(mover.gesture(handle))
             .accessibilityHidden(true)
     }
@@ -133,6 +135,7 @@ struct FloatingWindowFrame<Window: View>: View {
         }
         .frame(width: gripSize.width, height: gripSize.height)
         .contentShape(OutsetRect(right: Self.pointerReach, bottom: Self.pointerReach))
+        .cursorZone(.windowResize, level: CursorLevel.window)
         .gesture(mover.gesture(.corner))
         .accessibilityLabel("Resize the \(handles.name) window")
     }

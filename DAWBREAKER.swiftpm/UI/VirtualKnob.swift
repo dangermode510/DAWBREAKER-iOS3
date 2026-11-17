@@ -196,7 +196,8 @@ struct VirtualKnob: View {
                           onBegin: { turning = true; onBegin() },
                           onChange: onChange,
                           onEnd: { turning = false; onEnd() },
-                          onDoubleTap: resetAction)
+                          onDoubleTap: resetAction,
+                          cursor: ControlCursor.knob(named: label ?? name))
                 // No label row: the value shows in a tag above the knob, only while it turns.
                 // It is a transient readout (never takes touches), listed in docs/STATUS.md.
                 .overlay(alignment: .top) {

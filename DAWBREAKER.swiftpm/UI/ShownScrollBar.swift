@@ -126,6 +126,8 @@ struct ShownScrollBar: View {
     var body: some View {
         ShownScrollBarLayers(box: box, axis: axis)
             .frame(width: axis == .vertical ? Self.room : nil, height: axis == .horizontal ? Self.room : nil)
+            // Trackpad / mouse: the hand (the bar pans the view; Intelligent Cursor).
+            .cursorZone(.hand, level: CursorLevel.border)
     }
 }
 

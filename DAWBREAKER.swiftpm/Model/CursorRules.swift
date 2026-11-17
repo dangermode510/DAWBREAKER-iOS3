@@ -1,0 +1,333 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+import Foundation
+
+// MARK: - Intelligent Cursor: the rules (UI/CursorEngine.swift draws them)
+//
+// With a trackpad or mouse the pointer shows what a click or drag at that spot will do: trim a
+// clip's start, pull its fade, move a note, turn a knob. Each editor asks the same pure rule its
+// drag uses to pick the action, so the shape shown and the edit made can never disagree. Pure
+// (no UIKit) so tools/cursor/check.sh runs every rule on Linux.
+//
+// Priority, from the top:
+//  1. A press holds the shape it started with until every touch is up (`CursorLatch`).
+//  2. Explicit handles (a clip's fade handles, an automation curve handle, window edges).
+//  3. Boundaries (a clip's or note's trim edges).
+//  4. The object's body (move).
+//  5. The window's tool (the ⌘ / pie tool's shape), else the system pointer.
+// 2–4 are decided inside each object's rule. Between objects the one drawn on top wins
+// (`CursorPick`): the same view that takes the press, so overlapping clips agree too.
+
+/// What the pointer shows. `.select` is the system pointer.
+enum CursorKind: String, CaseIterable {
+    case select
+    // General editing
+    case move, hand, grab, grabbing, copy, resizeH, resizeV, windowResize
+    // Audio editing
+    case trimLeft, trimRight, fadeIn, fadeOut, razor, stretch, loop, fadeTool
+    // MIDI and automation
+    case pencil, paint, stamp, marquee, moveNote, resizeNote, velocity, automationPencil
+    // Mixer and plug-ins
+    case rotary, fader, pan, parameter
+
+    /// A window tool's shape over empty space (nil: the Pointer, the system pointer).
+    init?(tool: EditTool) {
+        switch tool {
+        case .pointer: return nil
+        case .marquee: self = .marquee
+        case .pencil: self = .pencil
+        case .paint: self = .paint
+        case .scissors: self = .razor
+        case .fade: self = .fadeTool
+        case .stamp: self = .stamp
+        case .loop: self = .loop
+        case .stretch: self = .stretch
+        case .copy: self = .copy
+        }
+    }
+
+    /// The shape while the press that started on it is down: an open hand closes.
+    var pressed: CursorKind {
+        switch self {
+        case .grab, .hand, .move, .moveNote: return .grabbing
+        default: return self
+        }
+    }
+}
+
+/// Settings › App › View › Intelligent Cursor › Cursor Style.
+enum CursorStyle: String, CaseIterable, Identifiable {
+    /// Bold shapes, easy to see at a glance.
+    case standard = "Standard"
+    /// Smaller, finer shapes for close editing.
+    case precision = "Precision"
+    var id: String { rawValue }
+    /// How large the shapes are drawn.
+    var scale: CGFloat { self == .standard ? 1 : 0.78 }
+}
+
+/// Which band of the screen a claim sits in: higher bands are drawn over lower ones.
+enum CursorLevel {
+    /// An editor's whole surface (piano roll grid, velocity lane, automation lane, audio editor lane).
+    static let surface = 1
+    /// One object on a surface (a clip). Clips that overlap order by start: the later on top.
+    static let object = 2
+    /// Borders between panels, ruler handles.
+    static let border = 3
+    /// Knobs, faders, sliders.
+    static let control = 4
+    /// A floating window's edges and corner.
+    static let window = 5
+}
+
+/// One view's claim on the pointer while the pointer is over it.
+struct CursorClaim: Equatable {
+    var kind: CursorKind
+    var level: Int
+    /// Drawing order inside the level (larger is on top).
+    var order: Double = 0
+    /// The floating window the view is drawn in (nil: the workspace itself).
+    var layer: UUID? = nil
+}
+
+/// Which claim the pointer shows: only views not covered by a floating window answer
+/// (GestureShieldRule), then the highest level, then the highest order; ties go to the source
+/// name so the answer never depends on the order claims came in.
+enum CursorPick {
+    static func choose(_ claims: [String: CursorClaim], covering: Set<UUID>) -> CursorKind? {
+        var best: (key: String, claim: CursorClaim)? = nil
+        for (k, c) in claims where GestureShieldRule.answers(layer: c.layer, covering: covering) {
+            guard let b = best else { best = (k, c); continue }
+            if (c.level, c.order) > (b.claim.level, b.claim.order) || ((c.level, c.order) == (b.claim.level, b.claim.order) && k > b.key) {
+                best = (k, c)
+            }
+        }
+        return best?.claim.kind
+    }
+}
+
+/// Rule 1: a click holds the shape it started on until it lets go, whatever it passes over.
+struct CursorLatch: Equatable {
+    private(set) var held: CursorKind? = nil
+    var isHeld: Bool { held != nil }
+    /// A trackpad / mouse press went down while `showing` was shown.
+    mutating func press(showing: CursorKind) { if held == nil { held = showing.pressed } }
+    mutating func release() { held = nil }
+}
+
+/// Leaving a view takes its claim off a moment later, unless another view claims first: moving
+/// from one clip to the next never flashes the system pointer between them.
+enum CursorGrace {
+    static let seconds = 0.06
+}
+
+/// The settings, read once when they change (AppSettings).
+struct CursorOptions: Equatable {
+    var enabled = true
+    var style: CursorStyle = .standard
+    var transitions = true
+    var contextual = true
+    /// Contextual zones exist only while the pointer can show them.
+    var contextualActive: Bool { enabled && contextual }
+}
+
+// MARK: - Tracks area clips
+
+/// What a press on a clip does (the drag in UI/TracksRegionView.swift switches on this).
+enum ClipAction: Equatable {
+    case move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut
+
+    var cursor: CursorKind {
+        switch self {
+        case .move: return .move
+        case .copy: return .copy
+        case .trimLeft: return .trimLeft
+        case .trimRight: return .trimRight
+        case .stretchLeft, .stretchRight: return .stretch
+        case .scissors: return .razor
+        case .loop: return .loop
+        case .marquee: return .marquee
+        case .fadeIn: return .fadeIn
+        case .fadeOut: return .fadeOut
+        }
+    }
+}
+
+/// Everything about a clip and the keys that decides its action.
+struct ClipPointerContext: Equatable {
+    var tool: EditTool = .pointer
+    var trackTool: TrackTool = .pointer
+    var isAudio = false
+    /// ⌥ held: the edges stretch.
+    var optionHeld = false
+    /// Shift or ⌥ held: the middle copies.
+    var copyHeld = false
+    /// Contextual Tool Switching is on (fade handles on audio clips).
+    var contextual = false
+    /// The clip's fade lengths on screen (points).
+    var fadeInWidth: Double = 0
+    var fadeOutWidth: Double = 0
+}
+
+enum ClipPointerRule {
+    /// The band along a clip's top where its fade handles sit (never more than a third of it).
+    static let fadeBand = 14.0
+    /// How close to an existing fade's end its handle catches (points).
+    static let handleReach = 8.0
+    /// The zone shown last grows by this much, so a pointer resting on a border never flickers
+    /// between two shapes. A press reads the same zone, so the shape and the edit still agree.
+    static let stickyMargin = 3.0
+
+    static func fadeBandHeight(_ h: Double) -> Double { min(fadeBand, h / 3) }
+
+    /// The action at (x, y) on a clip `w` × `h` points (x from its left edge, y from its top).
+    /// `pointer`: the press is a trackpad / mouse (the fade handles are a pointer feature; a finger
+    /// keeps the touch rules). `sticky`: the action shown last on this clip.
+    static func action(x: Double, y: Double, width w: Double, height h: Double, _ c: ClipPointerContext,
+                       pointer: Bool, sticky: ClipAction? = nil) -> ClipAction {
+        if c.tool == .scissors || c.trackTool == .split { return .scissors }
+        switch c.tool {
+        case .marquee: return .marquee
+        case .fade where c.isAudio: return x < w / 2 ? .fadeIn : .fadeOut
+        default: break
+        }
+        if c.trackTool == .loop { return .loop }
+        let stretch = c.optionHeld || c.trackTool == .stretch
+        if !stretch, c.contextual, pointer, c.isAudio, let f = fadeHandle(x: x, y: y, width: w, height: h, c, sticky: sticky) {
+            return f
+        }
+        let m = stickyMargin
+        let z = RegionEdge.zone(width: w)
+        let start = x <= z || (x <= z + m && (sticky == .trimLeft || sticky == .stretchLeft))
+        let end = x >= w - z || (x >= w - z - m && (sticky == .trimRight || sticky == .stretchRight))
+        switch (start, end) {
+        case (true, false): return stretch ? .stretchLeft : .trimLeft
+        case (false, true): return stretch ? .stretchRight : .trimRight
+        case (true, true): return x < w / 2 ? (stretch ? .stretchLeft : .trimLeft) : (stretch ? .stretchRight : .trimRight)
+        default: return c.copyHeld ? .copy : .move
+        }
+    }
+
+    /// The fade handle under the pointer: the clip's top corners, or the end of a fade already
+    /// drawn (both along the top band). The nearer one when both reach.
+    static func fadeHandle(x: Double, y: Double, width w: Double, height h: Double, _ c: ClipPointerContext,
+                           sticky: ClipAction?) -> ClipAction? {
+        let band = fadeBandHeight(h) + (sticky == .fadeIn || sticky == .fadeOut ? stickyMargin : 0)
+        guard y >= 0, y <= band, w >= 24 else { return nil }
+        let z = RegionEdge.zone(width: w)
+        func reach(_ a: ClipAction) -> Double { handleReach + (sticky == a ? stickyMargin : 0) }
+        var inDist = Double.infinity, outDist = Double.infinity
+        if x <= z + (sticky == .fadeIn ? stickyMargin : 0) { inDist = x }
+        if c.fadeInWidth > 0, abs(x - c.fadeInWidth) <= reach(.fadeIn) { inDist = min(inDist, abs(x - c.fadeInWidth)) }
+        if x >= w - z - (sticky == .fadeOut ? stickyMargin : 0) { outDist = w - x }
+        if c.fadeOutWidth > 0, abs(x - (w - c.fadeOutWidth)) <= reach(.fadeOut) { outDist = min(outDist, abs(x - (w - c.fadeOutWidth))) }
+        if inDist == .infinity && outDist == .infinity { return nil }
+        return inDist <= outDist ? .fadeIn : .fadeOut
+    }
+}
+
+// MARK: - Piano roll
+
+/// What a press on the piano roll grid does (Editors/RollNoteGrid.swift switches on this).
+enum RollPointerAction: Equatable {
+    case stamp, paint, marquee, cut, resizeEnd, trimStart, move, draw, lasso
+}
+
+/// The part of a note under the pointer (RollGeometry.NoteGrab, apart from the editor).
+enum RollNotePart: Equatable { case head, body, tail }
+
+enum RollPointerRule {
+    /// Mirrors the grid's press, in its order: the tool's own action first (Stamp, Paint,
+    /// Marquee), then a note (Scissors cut, its ends trim, its body moves), then empty grid
+    /// (Pencil draws, every other tool drag-selects).
+    static func action(tool: EditTool, note: RollNotePart?) -> RollPointerAction {
+        switch tool {
+        case .stamp: return .stamp
+        case .paint: return .paint
+        case .marquee: return .marquee
+        default: break
+        }
+        if let note {
+            if tool == .scissors { return .cut }
+            switch note {
+            case .tail: return .resizeEnd
+            case .head: return .trimStart
+            case .body: return .move
+            }
+        }
+        return tool == .pencil ? .draw : .lasso
+    }
+
+    static func cursor(_ a: RollPointerAction, copyHeld: Bool) -> CursorKind {
+        switch a {
+        case .stamp: return .stamp
+        case .paint: return .paint
+        case .marquee: return .marquee
+        case .cut: return .razor
+        case .resizeEnd, .trimStart: return .resizeNote
+        case .move: return copyHeld ? .copy : .moveNote
+        case .draw: return .pencil
+        case .lasso: return .select
+        }
+    }
+}
+
+// MARK: - Automation lanes
+
+enum AutomationPointerAction: Equatable { case point, bend, draw, select }
+
+enum AutomationPointerRule {
+    /// Mirrors the lane's press: a point, then a curve handle, then empty lane (the Pencil
+    /// draws, the Pointer drag-selects).
+    static func action(onPoint: Bool, onHandle: Bool, pencil: Bool) -> AutomationPointerAction {
+        if onPoint { return .point }
+        if onHandle { return .bend }
+        return pencil ? .draw : .select
+    }
+
+    static func cursor(_ a: AutomationPointerAction, copyHeld: Bool) -> CursorKind {
+        switch a {
+        case .point: return copyHeld ? .copy : .grab
+        case .bend: return .resizeV
+        case .draw: return .automationPencil
+        case .select: return .select
+        }
+    }
+}
+
+// MARK: - Audio editor
+
+enum AudioEditorPointerRule {
+    /// Mirrors the editor lane's press (Editors/AudioEditorView.swift › begin).
+    /// `edge`: where on the region under the pointer (nil: no region); `leftHalf`: in its left half.
+    static func cursor(selectMode: Bool, tool: AudioEditorTool, edge: RegionEdge?, leftHalf: Bool, copyHeld: Bool) -> CursorKind {
+        if selectMode { return .marquee }
+        if tool == .split { return .razor }
+        guard let edge else { return .select }
+        switch tool {
+        case .trim:
+            switch edge {
+            case .start: return .trimLeft
+            case .end: return .trimRight
+            case .middle: return copyHeld ? .copy : .move
+            }
+        case .loop: return .loop
+        case .stretch: return .stretch
+        case .copy: return .copy
+        case .fade: return leftHalf ? .fadeIn : .fadeOut
+        case .split: return .razor
+        }
+    }
+}
+
+// MARK: - Controls
+
+enum ControlCursor {
+    /// A knob's shape from its name: pan knobs show the pan pointer, every other knob the rotary.
+    static func knob(named name: String?) -> CursorKind {
+        guard let n = name?.lowercased() else { return .rotary }
+        return n == "pan" || n.hasSuffix(" pan") || n.hasPrefix("pan ") ? .pan : .rotary
+    }
+}

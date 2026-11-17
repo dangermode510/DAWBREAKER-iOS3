@@ -1,0 +1,52 @@
+#!/bin/sh
+# Intelligent Cursor on Linux (no Xcode): the pure rules in Model/CursorRules.swift and the
+# shapes in Model/CursorGlyphs.swift (R CURSOR). Every editor's press reads the same rule the
+# pointer shows, so the checks walk each rule over every tool, key and zone: the shape shown is
+# the action taken, a press holds its shape, zones don't flicker at a border, the top view wins,
+# Contextual Tool Switching off (or a finger) leaves the old actions exactly. Then the shapes
+# (wound one way, small, hot spot inside), the cost, and source rules: the editors' drags switch
+# on the rules, nothing is drawn in place of the system pointer, nothing runs on the audio thread.
+# Usage: tools/cursor/check.sh [path/to/swiftc]
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+app="$here/../../DAWBREAKER.swiftpm"
+swiftc=${1:-${SWIFTC:-swiftc}}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+{ echo "import Foundation"
+  awk '/^enum EditTool/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum TrackTool/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum RegionEdge/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum AudioEditorTool/,/^}/' "$app/Model/AudioEditing.swift"
+  echo "struct Region { var startBeats: Double }"
+} > "$work/types.swift"
+"$swiftc" -O "$app/Model/CursorRules.swift" "$app/Model/CursorGlyphs.swift" "$app/Model/GestureShieldRule.swift" \
+  "$work/types.swift" "$here/main.swift" -o "$work/cursor"
+"$work/cursor"
+
+# Source rules.
+bad=0
+rule() { if ! eval "$1"; then echo "  FAIL R CURSOR SOURCE: $2"; bad=1; fi; }
+region="$app/UI/TracksRegionView.swift"; grid="$app/Editors/RollNoteGrid.swift"
+lane="$app/UI/AutomationLaneView.swift"; ae="$app/Editors/AudioEditorView.swift"; tc="$app/UI/ToolCursor.swift"
+rule '[ $(grep -c "ClipPointerRule.action(" "$region") -ge 2 ]' "a clip's press and its pointer must both read ClipPointerRule"
+rule 'grep -q "sticky: CursorEngine.shared.stickyClip(region.id)" "$region"' "a clip press must read the zone the pointer showed"
+rule '! grep -q "RegionEdge.hit(" "$region"' "the clip drag must not decide its edges apart from the rule"
+rule '[ $(grep -c "RollPointerRule.action(" "$grid") -ge 2 ]' "the piano roll's press and its pointer must both read RollPointerRule"
+rule 'grep -q "switch pressAction(at: g.startLocation, pts, h)" "$lane"' "the automation press must switch on the rule the pointer shows"
+rule 'grep -q "AudioEditorPointerRule.cursor(" "$ae"' "the audio editor's pointer must read its rule"
+rule '! grep -q "addSubview\|UIImageView" "$tc" "$app/UI/CursorEngine.swift"' "no drawn pointer may stand in for the system pointer"
+rule '! grep -rq "CursorEngine\|ToolCursor" "$app/Engine"' "nothing on the audio side may touch the cursor"
+rule 'grep -q "if PressDown.kind == .pointer { ToolCursor.shared.pressBegan() }" "$tc"' "a trackpad press must hold its shape"
+rule 'grep -q "ToolCursor.shared.pressEnded()" "$tc"' "letting go must free the shape"
+rule 'grep -q "guard engine.options.enabled else {" "$tc"' "Intelligent Cursor off must keep the old tool shapes"
+rule 'grep -q "\.cursorZone(cursor)" "$app/UI/KnobTurn.swift"' "every turning knob shows the rotary pointer"
+rule 'grep -q "\.cursorZone(.parameter)" "$app/UI/KnobTurn.swift"' "every short slider shows the parameter pointer"
+rule '[ $(grep -l "\.cursorZone(.fader)" "$app"/UI/*.swift | wc -l) -ge 4 ]' "the faders show the fader pointer"
+rule 'grep -q "cursorZone(vertical ? .resizeV : .resizeH, level: CursorLevel.border)" "$app/UI/RootView.swift"' "panel borders show the resize pointer"
+rule 'grep -q "cursorZone(.windowResize, level: CursorLevel.window)" "$app/UI/FloatingWindowChrome.swift"' "window corners show the window resize pointer"
+rule 'grep -q "intelligentCursor = bool(\"intelligentCursor\", true)" "$app/Model/Settings.swift"' "Intelligent Cursor is on by default and kept"
+rule 'grep -q "SettingsSection(header: \"Intelligent Cursor\"" "$app/UI/SettingsAppPanes.swift"' "the settings section is missing"
+echo "cursor source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
+exit $bad

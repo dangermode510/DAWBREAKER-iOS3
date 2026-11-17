@@ -413,6 +413,8 @@ struct StripFader: View {
             }
             .frame(width: geo.size.width)
             .contentShape(Rectangle())
+            // Trackpad / mouse: the fader pointer (Intelligent Cursor).
+            .cursorZone(.fader)
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     guard PressDown.grabMayStart(started: start != nil) else { return }
@@ -460,6 +462,8 @@ struct MeteredStripFader: View {
                     .position(x: w / 2, y: Self.y(forDecibels: decibels, height: h))
             }
             .contentShape(Rectangle())
+            // Trackpad / mouse: the fader pointer (Intelligent Cursor).
+            .cursorZone(.fader)
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     guard PressDown.grabMayStart(started: start != nil) else { return }

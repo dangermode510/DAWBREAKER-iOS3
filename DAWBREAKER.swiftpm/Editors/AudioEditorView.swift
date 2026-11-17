@@ -559,6 +559,26 @@ private struct AELane: View {
     private func beat(_ x: CGFloat) -> Double { model.scrollBeats + Double(x) / ppb }
     private func x(_ beat: Double) -> CGFloat { CGFloat((beat - model.scrollBeats) * ppb) }
 
+    @Environment(\.gestureShieldLayer) private var shieldLayer
+    /// This lane's name in the Intelligent Cursor's claims.
+    @State private var cursorSource = "audioEditor." + UUID().uuidString
+
+    /// Trackpad / mouse over the lane: the shape of what a press here does, by the same tests as
+    /// `begin` (AudioEditorPointerRule, Model/CursorRules.swift).
+    private func cursorHover(_ phase: HoverPhase) {
+        let engine = CursorEngine.shared
+        guard engine.options.enabled, case .active(let p) = phase, mode == .none else { engine.leave(cursorSource); return }
+        let view = self
+        let resolve: () -> CursorKind = {
+            let r = view.region(at: p)
+            let edge = r.map { RegionEdge.hit(x: Double(p.x - view.x($0.startBeats)), width: $0.lengthBeats * view.ppb) }
+            let left = r.map { p.x < view.x($0.startBeats + $0.lengthBeats / 2) } ?? false
+            return AudioEditorPointerRule.cursor(selectMode: view.model.selectMode, tool: view.model.tool, edge: edge,
+                                                 leftHalf: left, copyHeld: view.session.copyHeld)
+        }
+        engine.claim(cursorSource, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve)
+    }
+
     // Redraws on drag steps too (Model/GestureBox.swift).
     var body: some View { Watching(session.gesture) { gestureBody } }
 
@@ -576,6 +596,9 @@ private struct AELane: View {
         .frame(width: width, height: height)
         .contentShape(Rectangle())
         .gesture(drag)
+        // Trackpad / mouse: the pointer shows what a press here does (Intelligent Cursor).
+        .onContinuousHover(coordinateSpace: .local) { cursorHover($0) }
+        .onDisappear { CursorEngine.shared.leave(cursorSource) }
         // Shift going down or up mid-drag: ghosts or the regions themselves follow at once.
         .onReceive(session.copyKey.$held) { _ in
             guard keyDecides, let d = lastDelta else { return }

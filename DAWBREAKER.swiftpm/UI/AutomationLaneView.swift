@@ -96,6 +96,9 @@ struct AutomationLaneView: View {
     let pointsPerBeat: Double
     let edge: AutomationLaneScroll
     @EnvironmentObject var session: Session
+    @Environment(\.gestureShieldLayer) private var shieldLayer
+    /// This lane's name in the Intelligent Cursor's claims.
+    @State private var cursorSource = "automation." + UUID().uuidString
 
     /// What the one pointer / finger is doing in the lane (UI/Trackpad.swift has the rules).
     private enum LaneDrag {
@@ -267,6 +270,8 @@ struct AutomationLaneView: View {
             .onReceive(session.copyKey.$held) { _ in
                 if let last = lastPointDrag { stepPoints(translation: last.translation, h: last.h) }
             }
+            .onContinuousHover(coordinateSpace: .local) { cursorHover($0, pts, h) }
+            .onDisappear { CursorEngine.shared.leave(cursorSource) }
             // Right-click / Control-click / two-finger click: the lane's menu; the point under
             // the pointer is selected first when it isn't already.
             .dawContextMenu { AutomationLaneMenu(track: track, target: target) }
@@ -278,6 +283,26 @@ struct AutomationLaneView: View {
         }
         .frame(width: width)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+    }
+
+    /// What a press at `p` does: a point, then a curve handle, then empty lane (the tool).
+    private func pressAction(at p: CGPoint, _ pts: [AutomationPoint], _ h: CGFloat) -> AutomationPointerAction {
+        let onPoint = point(at: p, pts, h) != nil
+        return AutomationPointerRule.action(onPoint: onPoint, onHandle: !onPoint && handle(at: p, pts, h) != nil, pencil: tool == .pencil)
+    }
+
+    /// Trackpad / mouse over the lane: the pointer shows the action a press here takes
+    /// (Intelligent Cursor): a hand over a point, ↕ over a curve handle, the automation pencil
+    /// over empty lane with the Pencil.
+    private func cursorHover(_ phase: HoverPhase, _ pts: [AutomationPoint], _ h: CGFloat) {
+        let engine = CursorEngine.shared
+        let source = cursorSource
+        guard engine.options.enabled, case .active(let p) = phase, case .none = drag else { engine.leave(source); return }
+        let view = self
+        let resolve: () -> CursorKind = {
+            AutomationPointerRule.cursor(view.pressAction(at: p, pts, h), copyHeld: view.session.copyHeld)
+        }
+        engine.claim(source, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve)
     }
 
     private func changed(_ g: DragGesture.Value, _ pts: [AutomationPoint], _ h: CGFloat) {
@@ -296,16 +321,21 @@ struct AutomationLaneView: View {
         }
         switch drag {
         case .none:
-            if let hit = point(at: g.startLocation, pts, h) {
+            // The action is the one the pointer shows here (AutomationPointerRule, Model/CursorRules.swift).
+            switch pressAction(at: g.startLocation, pts, h) {
+            case .point:
+                guard let hit = point(at: g.startLocation, pts, h) else { drag = .done; return }
                 let wasSelected = session.selectedAutomationPoints.contains(hit.id)
                 // Shift: the point joins the selection; a plain press on an unpicked point picks it alone.
                 if !wasSelected { session.selectAutomationPoint(hit.id, extend: session.shiftHeld) }
                 let sel = session.selectedAutomationPoints
                 let group = pts.filter { sel.contains($0.id) }
                 drag = .point(grab: hit, originals: group.isEmpty ? [hit] : group, copy: false, wasSelected: wasSelected)
-            } else if let seg = handle(at: g.startLocation, pts, h), let i = pts.firstIndex(where: { $0.id == seg.id }), i + 1 < pts.count {
+            case .bend:
+                guard let seg = handle(at: g.startLocation, pts, h), let i = pts.firstIndex(where: { $0.id == seg.id }), i + 1 < pts.count
+                else { drag = .empty(tool); return }
                 drag = .bend(from: seg, rising: pts[i + 1].value >= seg.value)
-            } else {
+            case .draw, .select:
                 drag = .empty(tool)
             }
         case .point:

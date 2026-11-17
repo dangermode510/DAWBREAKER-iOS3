@@ -142,6 +142,8 @@ struct VelocityLane: View {
                               clampAtZero: true, color: Hardware.textPrimary.opacity(0.6)))
         .clipShape(Rectangle())
         .contentShape(Rectangle())
+        // Trackpad / mouse: the velocity pointer (Intelligent Cursor); every press here sets velocities.
+        .cursorZone(.velocity, level: CursorLevel.surface)
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
                 guard pressGate.admit(g.startLocation) else { return }

@@ -344,6 +344,8 @@ struct LongFader: View {
                     .offset(y: travel * (1 - pos))
             }
             .contentShape(Rectangle())
+            // Trackpad / mouse: the fader pointer (Intelligent Cursor).
+            .cursorZone(.fader)
             .gesture(
                 DragGesture(minimumDistance: 1)
                     .onChanged { g in
@@ -562,6 +564,8 @@ struct DryWetSlider: View {
                 }
                 .frame(height: 18)
                 .contentShape(Rectangle())
+                // Trackpad / mouse: the parameter pointer (Intelligent Cursor).
+                .cursorZone(.parameter)
                 .gesture(
                     DragGesture(minimumDistance: 1)
                         .onChanged { g in

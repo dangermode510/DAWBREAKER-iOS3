@@ -40,6 +40,10 @@ struct RegionView: View {
     /// The last step of a middle drag, so the drawing can follow the copy key (Shift) going
     /// down or up while the finger keeps still.
     @State private var lastDrag: DragGesture.Value? = nil
+    /// The pointer is over this audio clip (Intelligent Cursor): .fadeIn / .fadeOut = that fade
+    /// handle would be pulled, .move = anywhere else on the clip; nil = not hovered.
+    @State private var hoverAction: ClipAction? = nil
+    @Environment(\.gestureShieldLayer) private var shieldLayer
 
     /// Another selected region is being dragged: how far this one is drawn from where it sits.
     private var follow: CGSize {
@@ -161,6 +165,10 @@ struct RegionView: View {
                 }
             }
             .overlay(alignment: .topLeading) { fades(height: h, lo: lo, width: sw) }
+            .overlay(alignment: .topLeading) {
+                fadeHandles(lo: lo)
+                    .animation(CursorEngine.shared.options.transitions ? .easeOut(duration: 0.12) : nil, value: hoverAction)
+            }
             // Grabbers, fades and the progress bar stay inside the rounded corners.
             .clipShape(shape)
             .overlay(alignment: .topLeading) { cutLine(height: h).offset(x: -lo) }
@@ -174,6 +182,9 @@ struct RegionView: View {
             .overlay(alignment: .bottomTrailing) { if region.kind == .audio { OfflineClipBadge(clipID: region.audioClipID) } }
             .opacity(track.frozenClipID != nil ? 0.7 : 1)
             .frame(width: sw, height: h)
+            // Trackpad / mouse: the pointer shows what a press here does (Intelligent Cursor).
+            .onContinuousHover(coordinateSpace: .local) { hover($0, lo: lo, height: h) }
+            .onDisappear { CursorEngine.shared.leave("clip." + region.id.uuidString) }
             // Two-finger tap, right-click or two-finger trackpad click: the region menu. Set
             // before the offset so the menu's area sits where the region is drawn (after it, the
             // area stayed at the lane's left edge and the lane's menu opened instead).
@@ -397,6 +408,63 @@ struct RegionView: View {
     /// comes straight from the shared map. (Reading the region's own space put the grabbers in
     /// the wrong place as soon as a zoom or scroll moved the clip off the lane's left edge, so
     /// a grab on an edge moved the clip instead of trimming it.)
+    /// What decides a press's action on this clip now (the tool, the keys, the fades on screen).
+    private var clipContext: ClipPointerContext {
+        ClipPointerContext(tool: session.activeTool(.tracks), trackTool: session.trackTool, isAudio: region.kind == .audio,
+                           optionHeld: session.optionHeld, copyHeld: session.copyHeld,
+                           contextual: CursorEngine.shared.options.contextualActive,
+                           fadeInWidth: region.fadeInBeats * pointsPerBeat, fadeOutWidth: region.fadeOutBeats * pointsPerBeat)
+    }
+
+    /// Trackpad / mouse over the clip: the pointer shows the action a press here takes
+    /// (Intelligent Cursor, UI/CursorEngine.swift). `p` is in the slice on screen.
+    private func hover(_ phase: HoverPhase, lo: CGFloat, height h: CGFloat) {
+        let engine = CursorEngine.shared
+        let source = "clip." + region.id.uuidString
+        guard engine.options.enabled, case .active(let p) = phase else {
+            engine.leave(source)
+            if hoverAction != nil { hoverAction = nil }
+            return
+        }
+        let id = region.id, x = Double(p.x + lo), y = Double(p.y), width = Double(w), height = Double(h)
+        let view = self
+        let resolve: () -> ClipAction = {
+            let sticky = engine.clipHover.flatMap { $0.id == id ? $0.action : nil }
+            return ClipPointerRule.action(x: x, y: y, width: width, height: height, view.clipContext, pointer: true, sticky: sticky)
+        }
+        let a = resolve()
+        engine.setClipHover(id, a)
+        engine.claim(source, CursorClaim(kind: a.cursor, level: CursorLevel.object, order: region.startBeats, layer: shieldLayer),
+                     again: { resolve().cursor })
+        // The fade handles show on a hovered audio clip; the one under the pointer lights.
+        let hint: ClipAction? = region.kind == .audio && engine.options.contextualActive
+            ? (a == .fadeIn || a == .fadeOut ? a : .move) : nil
+        if hint != hoverAction { hoverAction = hint }
+    }
+
+    /// The fade handles of a hovered audio clip (Contextual Tool Switching): a small key at each
+    /// top corner, or at the end of a fade already drawn; the one a press would pull is lit.
+    /// Drawn only while the pointer is over the clip; takes no touches.
+    @ViewBuilder private func fadeHandles(lo: CGFloat) -> some View {
+        if let a = hoverAction, region.kind == .audio, w >= 24 {
+            let fi = CGFloat(region.fadeInBeats * pointsPerBeat), fo = CGFloat(region.fadeOutBeats * pointsPerBeat)
+            let inX = min(max(fi, 4), w / 2), outX = max(min(w - fo, w - 4), w / 2)
+            ZStack(alignment: .topLeading) {
+                fadeKey(lit: a == .fadeIn).offset(x: inX - 3.5 - lo, y: 1.5)
+                fadeKey(lit: a == .fadeOut).offset(x: outX - 3.5 - lo, y: 1.5)
+            }
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+    }
+
+    private func fadeKey(lit: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 1.5)
+            .fill(lit ? paletteWatch.accent : Hardware.textPrimary.opacity(0.7))
+            .overlay(RoundedRectangle(cornerRadius: 1.5).strokeBorder(Color.black.opacity(0.55), lineWidth: 1))
+            .frame(width: 7, height: 7)
+    }
+
     private func regionDrag(height: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(TrackLaneView.space))
             .updating($dragLive) { _, live, _ in live = true }
@@ -443,35 +511,34 @@ struct RegionView: View {
                     dragStartBeat = region.startBeats
                     // Where on the clip the drag began (points from its left edge).
                     let start = CGPoint(x: g.startLocation.x - x, y: g.startLocation.y)
-                    let tool = session.activeTool(.tracks)
-                    if tool == .scissors || session.trackTool == .split {
+                    // The action is the one the pointer shows here (ClipPointerRule, Model/CursorRules.swift):
+                    // Scissors / Split cut, Marquee selects, the Fade tool fades by half, Loop loops;
+                    // otherwise the edges trim (⌥ or the Stretch tool: stretch), the top corners of an
+                    // audio clip pull its fades (trackpad / mouse, Contextual Tool Switching), the
+                    // middle moves (Shift or ⌥: copies).
+                    let action = ClipPointerRule.action(x: Double(start.x), y: Double(start.y), width: Double(w), height: Double(height),
+                                                        clipContext, pointer: PressDown.kind == .pointer,
+                                                        sticky: CursorEngine.shared.stickyClip(region.id))
+                    switch action {
+                    case .scissors:
                         // Hold and slide: the cut line follows the finger on the snap; let go to cut.
                         dragMode = .scissors
                         cutPreviewBeat = session.scissorsBeat(beatAtFinger)
                         return
-                    }
-                    switch tool {
-                    case .marquee:
-                        dragMode = .marquee
-                    case .fade where region.kind == .audio:
-                        dragMode = start.x < w / 2 ? .fadeIn : .fadeOut
-                    default:
-                        switch session.trackTool {
-                        case .loop:
-                            dragMode = .loop
-                        default:
-                            // Start / end grabbers: resize; with ⌥ (or the Stretch tool) a MIDI clip's notes
-                            // stretch to fit, and an audio clip is time-stretched (Follow Tempo, pitch kept).
-                            let stretch = session.optionHeld || session.trackTool == .stretch
-                            switch RegionEdge.hit(x: Double(start.x), width: Double(w)) {
-                            case .start: dragMode = stretch ? .stretchLeft : .trimLeft
-                            case .end: dragMode = stretch ? .stretchRight : .trimRight
-                            // The middle moves; with Shift (or ⌥) down it copies. Let go of
-                            // Shift before the drag ends and it is a move again.
-                            case .middle: dragMode = session.copyHeld ? .copy : .move
-                            }
-                            if stretch { stretchOriginal = region }
-                        }
+                    case .marquee: dragMode = .marquee
+                    case .fadeIn: dragMode = .fadeIn
+                    case .fadeOut: dragMode = .fadeOut
+                    case .loop: dragMode = .loop
+                    case .trimLeft: dragMode = .trimLeft
+                    case .trimRight: dragMode = .trimRight
+                    // Start / end grabbers with ⌥ (or the Stretch tool): a MIDI clip's notes stretch to
+                    // fit, and an audio clip is time-stretched (Follow Tempo, pitch kept).
+                    case .stretchLeft: dragMode = .stretchLeft; stretchOriginal = region
+                    case .stretchRight: dragMode = .stretchRight; stretchOriginal = region
+                    // The middle moves; with Shift (or ⌥) down it copies. Let go of Shift before the
+                    // drag ends and it is a move again.
+                    case .move: dragMode = .move
+                    case .copy: dragMode = .copy
                     }
                     // Part of a multi-selection: moves, copies and trims carry the others along.
                     // Trims never carry other clips along: a clip's left grabber moves only its own

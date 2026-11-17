@@ -371,10 +371,12 @@ extension View {
     func knobTurn(value: Double, travel: Double = KnobTurn.standardTravel, sweep: Double = KnobTurn.sweepDegrees, center: CGPoint? = nil,
                   highPriority: Bool = false, minimumDistance: CGFloat = 0, onBegin: @escaping () -> Void = {},
                   onChange: @escaping (Double) -> Void, onEnd: @escaping () -> Void = {},
-                  onDoubleTap: (() -> Void)? = nil) -> some View {
+                  onDoubleTap: (() -> Void)? = nil, cursor: CursorKind = .rotary) -> some View {
         modifier(KnobTurnModifier(value: value, travel: travel, sweep: sweep, center: center, highPriority: highPriority,
                                   minimumDistance: minimumDistance,
                                   onBegin: onBegin, onChange: onChange, onEnd: onEnd, onDoubleTap: onDoubleTap))
+            // Trackpad / mouse over the knob: the rotary (or pan) pointer (Intelligent Cursor).
+            .cursorZone(cursor)
     }
 }
 
@@ -395,6 +397,8 @@ struct SliderDrag: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // Trackpad / mouse over the slider: the parameter pointer (Intelligent Cursor).
+            .cursorZone(.parameter)
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     guard PressDown.grabMayStart(started: start != nil) else { return }

@@ -19,7 +19,12 @@ extension Session {
     /// A copy key is down: keyboard Shift or ⌥. Every Shift-drag reads this when it is let go.
     var copyHeld: Bool { shiftHeld || optionHeld }
 
-    func syncCopyKey() { copyKey.set(copyHeld); copyKey.setShift(shiftHeld) }
+    /// Also re-reads the pointer's shape: Shift / ⌥ turn a move into a copy and an edge trim
+    /// into a stretch (Intelligent Cursor).
+    func syncCopyKey() {
+        copyKey.set(copyHeld); copyKey.setShift(shiftHeld)
+        if CursorEngine.shared.options.enabled { ToolCursor.refresh() }
+    }
 
     // MARK: Automation onto another parameter
 

@@ -27,6 +27,7 @@ struct NoteGrid: View {
     /// (UI/EdgeScroller.swift).
     let edgeScroll: (Double, Double) -> Void
     @EnvironmentObject var session: Session
+    @Environment(\.gestureShieldLayer) private var shieldLayer
     @EnvironmentObject var clock: DisplayClock
 
     private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(grab: UUID, originals: [UUID: MidiNote]),
@@ -395,6 +396,7 @@ struct NoteGrid: View {
                 else if stampAt != nil { stampAt = nil }
                 if case .active(let p) = phase, tool == .pointer || tool == .pencil { ToolCursor.setResizePointer(trimGrab(at: p) != nil) }
                 else { ToolCursor.setResizePointer(false) }
+                cursorHover(phase)
             }
             // Keys held down while a take records on this track: notes growing with the playhead
             // until each key comes up and is written in (UI/LiveTakeViews.swift).
@@ -422,8 +424,25 @@ struct NoteGrid: View {
             }
         }
         // A drag cut short by the window closing never ends: no note is left hanging.
-        .onDisappear { stopAudition(); stopSelectAudition(); ToolCursor.setResizePointer(false) }
+        .onDisappear { stopAudition(); stopSelectAudition(); ToolCursor.setResizePointer(false); CursorEngine.shared.leave(cursorSource) }
     }
+
+    /// Trackpad / mouse over the grid: the pointer shows the action a press here takes
+    /// (Intelligent Cursor): Pencil over empty grid, a move over a note's body, |↔| over its
+    /// ends, the tool's own shape for Stamp, Paint and Marquee; the ruler keeps the system pointer.
+    private func cursorHover(_ phase: HoverPhase) {
+        let engine = CursorEngine.shared
+        guard engine.options.enabled, case .active(let p) = phase, p.y >= rulerHeight else { engine.leave(cursorSource); return }
+        let view = self
+        let resolve: () -> CursorKind = {
+            let action = RollPointerRule.action(tool: view.session.activeTool(.pianoRoll),
+                                                note: view.note(at: p).map { RollNotePart(view.grab($0, atX: p.x)) })
+            return RollPointerRule.cursor(action, copyHeld: view.session.copyHeld)
+        }
+        engine.claim(cursorSource, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve)
+    }
+
+    private var cursorSource: String { "roll.grid." + region.id.uuidString }
 
     /// The part of note `n` at grid x `px`: its start trim area, its end trim area or its body.
     private func grab(_ n: MidiNote, atX px: CGFloat) -> RollGeometry.NoteGrab {
@@ -580,12 +599,15 @@ struct NoteGrid: View {
                     pressedNote = nil
                     marqueeAtStart = session.rollMarquee
                     session.beginGesture()
-                    if tool == .stamp {
+                    // The action is the one the pointer shows here (RollPointerRule, Model/CursorRules.swift).
+                    let hitNote = note(at: g.startLocation)
+                    let action = RollPointerRule.action(tool: tool, note: hitNote.map { RollNotePart(grab($0, atX: g.startLocation.x)) })
+                    if action == .stamp {
                         // Stamp Chord: the chord shows under the finger and is placed where it lifts
                         // (on top of notes too: the tool always stamps).
                         stampAt = stampSpot(g.startLocation)
                         drag = .stamp
-                    } else if tool == .paint {
+                    } else if action == .paint {
                         // Paint: a note on every snap step the finger passes (over notes too: a
                         // step where that pitch already sounds is left as it is).
                         paintStroke = PaintStroke.NotePainter(step: newNoteLength, length: newNoteLength,
@@ -595,10 +617,10 @@ struct NoteGrid: View {
                         paintLast = (beat(forX: g.startLocation.x), pitch(forY: g.startLocation.y))
                         drag = .paint
                         paintTo(g.startLocation)
-                    } else if tool == .marquee {
+                    } else if action == .marquee {
                         drag = .marquee(beat: beat(forX: g.startLocation.x))
-                    } else if let n = note(at: g.startLocation) {
-                        if tool == .scissors {
+                    } else if let n = hitNote, action != .draw, action != .lasso {
+                        if action == .cut {
                             // Scissors: cut the note where it was touched (on the snap). On a
                             // selected note, every selected note crossing that beat is cut too.
                             // Each piece is its own note and plays its own note-on.
@@ -609,11 +631,10 @@ struct NoteGrid: View {
                             return
                         }
                         pressedNote = n.id
-                        let part = grab(n, atX: g.startLocation.x)
-                        if part == .tail {
+                        if action == .resizeEnd {
                             // End trim area: length. A selected note takes every selected note with it.
                             drag = .resize(grab: n.id, originals: grabbedSelection(n))
-                        } else if part == .head {
+                        } else if action == .trimStart {
                             // Start trim area: trim the start, end kept; every selected note's start with it.
                             drag = .trimStart(grab: n.id, originals: grabbedSelection(n))
                         } else {
@@ -631,7 +652,7 @@ struct NoteGrid: View {
                             heardPitches = Array(originals.values.map(\.pitch))
                             drag = .move(ids: Array(ids), originals: originals)
                         }
-                    } else if tool == .pencil {
+                    } else if action == .draw {
                         // Pencil: a new note under the finger; dragging sets its length.
                         let b = snap(beat(forX: g.startLocation.x))
                         var p = pitch(forY: g.startLocation.y)

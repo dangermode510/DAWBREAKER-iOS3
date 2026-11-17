@@ -242,7 +242,12 @@ final class Session: ObservableObject {
     lazy var liveAnalyzer = LiveInputAnalyzer(engine: engine)
     /// The Tracks toolbar's mode. Loop / Split / Text hand the pointer back from a pie tool, so
     /// the toolbar and the pie never fight over what a click does.
-    @Published var trackTool: TrackTool = .pointer { didSet { if trackTool != .pointer, tracksTool != .pointer { tracksTool = .pointer } } }
+    @Published var trackTool: TrackTool = .pointer {
+        didSet {
+            if trackTool != .pointer, tracksTool != .pointer { tracksTool = .pointer }
+            if trackTool != oldValue { ToolCursor.refresh() }
+        }
+    }
     // Every dock has its own height (drag its bar; double-tap the bar to close it). Several docks
     // can be open at once; the Tracks area keeps whatever height is left (never below 120 pt).
     @Published var editorHeight: Double = 564

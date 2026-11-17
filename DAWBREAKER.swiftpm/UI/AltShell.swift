@@ -860,6 +860,8 @@ struct AltFader: View {
             }
             .frame(width: geo.size.width, height: h)
             .contentShape(Rectangle())
+            // Trackpad / mouse: the fader pointer (Intelligent Cursor).
+            .cursorZone(.fader)
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     guard PressDown.grabMayStart(started: dragStart != nil) else { return }

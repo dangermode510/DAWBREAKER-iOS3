@@ -558,7 +558,9 @@ extension View {
     /// the border, each step came out short and the border fell behind the pointer.)
     func borderDrag(gate: PressGate, press: BorderPress, vertical: Bool,
                     began: @escaping () -> Void, moved: @escaping (CGFloat) -> Void) -> some View {
-        gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+        // Trackpad / mouse over the border: the resize pointer along its drag (Intelligent Cursor).
+        cursorZone(vertical ? .resizeV : .resizeH, level: CursorLevel.border)
+        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { g in
                 guard gate.admit(g.startLocation) else { return }
                 if press.start != g.startLocation { press.start = g.startLocation; began() }
