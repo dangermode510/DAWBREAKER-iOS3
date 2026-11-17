@@ -1,4 +1,5 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVFoundation
 import SwiftUI
 
 // MARK: - DANGER CHOP as a stock instrument
@@ -7,8 +8,10 @@ import SwiftUI
 // IMPORT AUDIO or a Library drop (copied into the Audio folder like every sampler's), then, off
 // the main thread and once per sound:
 //   1. it is decoded (mapped from a file, so a whole song costs little memory), its tempo, key,
-//      onsets and coloured overview are found, and, the first time, FIND chops it onto the pads;
-//   2. it is split into its four stems (Engine/ChopAudio.swift), which then switch on and off at once;
+//      onsets and coloured overview are found, and, the first time, FIND chops it onto bank 1;
+//   2. it is split into its four stems (Engine/ChopAudio.swift), which then switch on and off at
+//      once; the first time, every bank is chopped from its own stem (1 MELODY, 2 VOCALS, 3 BASS,
+//      4 DRUMS: `chopStems`), each stem's own onsets and colours found first;
 //   3. KEY SHIFT or SYNC (the song's tempo over the sound's, × SPEED) renders the sound and its
 //      stems again, and the voices move over to the render where they are.
 // While a step runs the pads already play what is there. The tempo found, the key and the stems
@@ -19,7 +22,7 @@ extension KitInstruments {
         var stems: [KitControl] = [.toggle("chop.stems")]
         for k in Chop.stemKeys { stems += [.toggle("chop.\(k)On"), .knob("chop.\(k)")] }
         let d = KitDefinition(typeID: Chop.typeID, name: "DANGER CHOP",
-                              subtitle: "Stem sampler · split, chop and play any sound on 32 pads",
+                              subtitle: "Stem sampler · split, chop and play any sound on 4 banks of 16 pads",
                               kind: .instrument, category: nil,
                               tags: ["sampler", "stems", "stem separation", "acapella", "instrumental", "chop", "chopper", "slicer",
                                      "cue", "pads", "keys", "key shift", "time stretch", "bpm", "sample flip", "loop"],
@@ -55,6 +58,8 @@ final class ChopWork: ObservableObject, KitSampleReloading {
     }
 
     @Published private(set) var overview = ChopSlicer.Overview()
+    /// Each stem's coloured overview (VOCALS, MELODY, BASS, DRUMS), once split.
+    @Published private(set) var stemOverviews: [ChopSlicer.Overview] = []
     @Published private(set) var detectedBPM: Double = 0
     @Published private(set) var key: AudioAnalysis.Key? = nil
     @Published private(set) var stems: StemState = .none
@@ -69,8 +74,14 @@ final class ChopWork: ObservableObject, KitSampleReloading {
     private var mix: ClipBuffer?
     private var stemBuffers: [ClipBuffer] = []
     private var onsets: [ChopOnset] = []
+    private var stemOnsets: [[ChopOnset]] = []
     private var rate = 48_000.0
-    private var generation = 0
+    private var generation = 0 {
+        didSet { let g = generation; generationLock.withLock { latestGeneration = g } }
+    }
+    /// The newest sound, for a split running in the background to stop early on (under the lock).
+    private let generationLock = NSLock()
+    private var latestGeneration = 0
     private var shiftGeneration = 0 {
         didSet { let g = shiftGeneration; shiftLock.withLock { latestShift = g } }
     }
@@ -82,7 +93,6 @@ final class ChopWork: ObservableObject, KitSampleReloading {
     private var seed: UInt64 = 0x51ED_2026
     private var tempoTimer: Timer?
     private let loadQueue = DispatchQueue(label: "DAWBREAKER.ChopLoad", qos: .userInitiated)
-    private let stemQueue = DispatchQueue(label: "DAWBREAKER.ChopStems", qos: .utility)
 
     deinit { tempoTimer?.invalidate() }
 
@@ -118,17 +128,24 @@ final class ChopWork: ObservableObject, KitSampleReloading {
 
     // MARK: Loading
 
-    /// A sound was imported: it replaces the last one, the pads empty and KEY SHIFT / ORIGINAL BPM reset.
+    /// A sound was imported: it replaces the last one, every bank empties and plays the whole
+    /// sound again, bank 1 shows, and KEY SHIFT / ORIGINAL BPM reset.
     func take(_ inst: KitInstance, file: String, name: String) {
         inst.model.setMany("load sample") { v, x in
             x.strings["file"] = file
             x.strings["name"] = name
+            x.strings.removeValue(forKey: ChopWork.stemChopsKey)
             v[Chop.bpm] = QuickSamplerHost.tempo(fromName: name) ?? 0
             v[Chop.key] = 0
             v[Chop.selected] = 1
+            v[Chop.bankIndex] = 1
+            for i in Chop.bankSource { v[i] = 0 }
             Chop.place([], into: &v)
         }
     }
+
+    /// The state's extra naming the sound whose stems were chopped onto the banks (once per sound).
+    static let stemChopsKey = "stemChops"
 
     /// After every edit, restore or automation move: load what is missing, render what changed.
     func update(_ inst: KitInstance) {
@@ -148,8 +165,8 @@ final class ChopWork: ObservableObject, KitSampleReloading {
         generation += 1
         let gen = generation
         rate = r
-        mix = nil; stemBuffers = []; onsets = []; playingKey = ""
-        overview = ChopSlicer.Overview(); detectedBPM = 0; key = nil; stems = .none; seconds = 0
+        mix = nil; stemBuffers = []; onsets = []; stemOnsets = []; playingKey = ""
+        overview = ChopSlicer.Overview(); stemOverviews = []; detectedBPM = 0; key = nil; stems = .none; seconds = 0
         guard !file.isEmpty else {
             busy = nil
             inst.hand(ChopEmpty())
@@ -172,10 +189,11 @@ final class ChopWork: ObservableObject, KitSampleReloading {
                 self.key = analysis.key
                 self.seconds = Double(buffer.frames) / r
                 self.busy = nil
-                // A new sound with empty pads: FIND chops it once.
+                // A new sound with empty pads: FIND chops it onto bank 1 once.
                 let values = inst.model.values
                 if self.autoChopped != file, !(0..<Chop.padCount).contains(where: { Chop.isSet(values, pad: $0) }) {
-                    self.findSamples(inst)
+                    self.place(inst, "Find Samples", ChopSlicer.find(analysis.onsets, frames: buffer.frames, sampleRate: r,
+                                                                     bpm: self.bpm(inst), count: Chop.bankSize), bank: 0)
                 }
                 self.autoChopped = file
                 self.refresh(inst)
@@ -186,27 +204,59 @@ final class ChopWork: ObservableObject, KitSampleReloading {
     }
 
     /// The four stems: read when they exist, else split (once per sound, kept in the Audio folder).
+    /// One split at a time across every DANGER CHOP; a split whose sound was replaced stops. Each
+    /// stem's onsets and colours are found here too, off the main thread.
     private func split(_ inst: KitInstance, file: String, generation gen: Int) {
         stems = ChopAudio.stemsExist(file) ? .splitting(1) : .splitting(0)
         let r = rate
-        stemQueue.async { [weak self, weak inst] in
+        let lock = generationLock
+        ChopAudio.splitQueue.async { [weak self, weak inst] in
+            let current: () -> Bool = { [weak self] in
+                guard let self else { return false }
+                return lock.withLock { self.latestGeneration == gen }
+            }
+            guard current() else { return }
             var last = -1
-            let result = ChopAudio.separate(file) { f in
+            let result = ChopAudio.separate(file, progress: { f in
                 let p = Int(f * 100)
                 guard p != last else { return }
                 last = p
                 DispatchQueue.main.async { if let self, self.generation == gen { self.stems = .splitting(f) } }
-            }
+            }, keepGoing: current)
+            guard current() else { return }
             let buffers = result.ok ? ChopAudio.stemURLs(file).compactMap { AudioClipStore.decode($0, to: r, toFile: true) } : []
+            let analyses = buffers.count == 4 ? buffers.map { ChopAudio.analyseStem($0, sampleRate: r) } : []
             DispatchQueue.main.async {
                 guard let self, let inst, self.generation == gen else { return }
-                guard result.ok, buffers.count == 4 else { self.stems = .failed; return }
+                guard result.ok, buffers.count == 4, analyses.count == 4 else { self.stems = .failed; return }
                 self.stemBuffers = buffers
+                self.stemOnsets = analyses.map(\.onsets)
+                self.stemOverviews = analyses.map(\.overview)
                 self.stems = .ready(model: result.model || FileManager.default.fileExists(atPath: ChopAudio.modelMarker(file).path))
                 if result.model { FileManager.default.createFile(atPath: ChopAudio.modelMarker(file).path, contents: Data()) }
                 self.playingKey = ""
+                self.chopStems(inst, file: file)
                 self.refresh(inst)
             }
+        }
+    }
+
+    /// The stems are there for the first time for this sound: every bank is chopped from its own
+    /// stem (1 MELODY, 2 VOCALS, 3 BASS, 4 DRUMS), 16 chops each at the stem's strongest starts.
+    /// Once per sound (the state remembers it), so later edits are never chopped over.
+    private func chopStems(_ inst: KitInstance, file: String) {
+        guard inst.model.extras.strings[ChopWork.stemChopsKey] != file, frames > 0, stemOnsets.count == 4 else { return }
+        let n = frames, r = rate, b = bpm(inst)
+        let cuts: [[ChopCut]] = Chop.stemBanks.map { source in
+            ChopSlicer.find(stemOnsets[source - 1], frames: n, sampleRate: r, bpm: b, count: Chop.bankSize)
+        }
+        inst.model.setMany("Chop Stems") { v, x in
+            x.strings[ChopWork.stemChopsKey] = file
+            for (bank, source) in Chop.stemBanks.enumerated() {
+                v[Chop.bankSource[bank]] = Double(source)
+                Chop.place(cuts[bank], into: &v, bank: bank)
+            }
+            v[Chop.selected] = Double(Chop.pads(ofBank: Chop.shownBank(v)).lowerBound + 1)
         }
     }
 
@@ -271,22 +321,39 @@ final class ChopWork: ObservableObject, KitSampleReloading {
 
     private var frames: Int { mix?.frames ?? 0 }
 
-    /// FIND: chops at the strongest starts (as many as FIND).
+    /// The bank shown (0 … 3).
+    private func shownBank(_ inst: KitInstance) -> Int { Chop.shownBank(inst.model.values) }
+
+    /// Where the shown bank's chops are found: its stem's onsets, or the whole sound's.
+    private func bankOnsets(_ inst: KitInstance) -> [ChopOnset] {
+        guard let stem = Chop.stem(ofBank: shownBank(inst), inst.model.values), stem < stemOnsets.count else { return onsets }
+        return stemOnsets[stem]
+    }
+
+    /// The colours drawn for bank `bank`: its stem's once split, else the whole sound's.
+    func bankOverview(_ bank: Int, _ values: [Double]) -> ChopSlicer.Overview {
+        guard let stem = Chop.stem(ofBank: bank, values), stem < stemOverviews.count else { return overview }
+        return stemOverviews[stem]
+    }
+
+    /// FIND: chops at the strongest starts (as many as FIND) onto the shown bank.
     func findSamples(_ inst: KitInstance) {
         guard frames > 0 else { return }
         let count = Int(inst.model.values[Chop.find].rounded())
-        place(inst, "Find Samples", ChopSlicer.find(onsets, frames: frames, sampleRate: rate, bpm: bpm(inst), count: count))
+        place(inst, "Find Samples", ChopSlicer.find(bankOnsets(inst), frames: frames, sampleRate: rate, bpm: bpm(inst), count: count),
+              bank: shownBank(inst))
     }
 
-    /// RANDOM: chops at random starts.
+    /// RANDOM: chops at random starts onto the shown bank.
     func randomChops(_ inst: KitInstance) {
         guard frames > 0 else { return }
         seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
         let count = Int(inst.model.values[Chop.find].rounded())
-        place(inst, "Random Chops", ChopSlicer.random(onsets, frames: frames, sampleRate: rate, bpm: bpm(inst), count: count, seed: seed))
+        place(inst, "Random Chops", ChopSlicer.random(bankOnsets(inst), frames: frames, sampleRate: rate, bpm: bpm(inst), count: count, seed: seed),
+              bank: shownBank(inst))
     }
 
-    /// SLICER: equal slices from the selected pad's start.
+    /// SLICER: equal slices from the selected pad's start onto the shown bank.
     func slice(_ inst: KitInstance) {
         guard frames > 0 else { return }
         let v = inst.model.values
@@ -294,24 +361,66 @@ final class ChopWork: ObservableObject, KitSampleReloading {
         let from = Chop.isSet(v, pad: pad) ? v[Chop.padIndex(pad, .start)] : 0
         let cuts = ChopSlicer.slicer(from: from, frames: frames, sampleRate: rate, bpm: bpm(inst),
                                      count: Chop.sliceCount(Int(v[Chop.slices].rounded())), beats: Chop.sliceBeats(Int(v[Chop.sliceLen].rounded())))
-        place(inst, "Slicer", cuts)
+        place(inst, "Slicer", Array(cuts.prefix(Chop.bankSize)), bank: shownBank(inst))
     }
 
-    func clearPads(_ inst: KitInstance) { place(inst, "Clear Pads", []) }
+    /// CLEAR: the shown bank's pads empty.
+    func clearPads(_ inst: KitInstance) { place(inst, "Clear Pads", [], bank: shownBank(inst)) }
 
-    private func place(_ inst: KitInstance, _ label: String, _ cuts: [ChopCut]) {
+    private func place(_ inst: KitInstance, _ label: String, _ cuts: [ChopCut], bank: Int) {
         inst.model.setMany(label) { v, _ in
-            Chop.place(cuts, into: &v)
-            v[Chop.selected] = 1
+            Chop.place(cuts, into: &v, bank: bank)
+            v[Chop.selected] = Double(Chop.pads(ofBank: bank).lowerBound + 1)
         }
     }
 
-    /// Sets the selected pad's chop: a new cue at `fraction`, running to the next pad's cue (or a phrase).
+    // MARK: Banks and the typing keyboard
+
+    /// [ / ] and the BANK keys: bank `bank` (0 … 3) shows; the selected pad keeps its place in it.
+    func showBank(_ inst: KitInstance, _ bank: Int) {
+        let b = min(max(bank, 0), Chop.bankCount - 1)
+        let v = inst.model.values
+        guard b != Chop.shownBank(v) else { return }
+        let local = (Int(v[Chop.selected].rounded()) - 1) % Chop.bankSize
+        inst.model.setMany("Bank \(b + 1)") { v, _ in
+            v[Chop.bankIndex] = Double(b + 1)
+            v[Chop.selected] = Double(b * Chop.bankSize + max(local, 0) + 1)
+        }
+    }
+
+    /// A bank's SOURCE (0 MIX, 1 … 4 a stem).
+    func setSource(_ inst: KitInstance, bank: Int, _ source: Int) {
+        let b = min(max(bank, 0), Chop.bankCount - 1)
+        inst.model.setMany("Bank \(b + 1) \(Chop.sources[min(max(source, 0), Chop.sources.count - 1)].capitalized)") { v, _ in
+            v[Chop.bankSource[b]] = Double(min(max(source, 0), Chop.sources.count - 1))
+        }
+    }
+
+    /// A pad key (Model/ChopKeys.swift) went down: that pad of the shown bank is selected (so ← / →
+    /// move its cut). Returns the note it plays.
+    func padKeyDown(_ inst: KitInstance, local: Int) -> Int {
+        let pad = Chop.pads(ofBank: shownBank(inst)).lowerBound + min(max(local, 0), Chop.bankSize - 1)
+        if Int(inst.model.values[Chop.selected].rounded()) != pad + 1 { inst.model.set("chop.pad", Double(pad + 1)) }
+        return Chop.rootNote + pad
+    }
+
+    /// ← / →: the selected pad's cut moves one snap step (`beats` at the sound's tempo).
+    func moveCut(_ inst: KitInstance, steps: Int, beats: Double, songTempo: Double) {
+        guard frames > 0 else { return }
+        let b = bpm(inst)
+        let step = Chop.snapStep(beats: beats, bpm: b > 0 ? b : songTempo, frames: frames, sampleRate: rate) * Double(steps)
+        let pad = Int(inst.model.values[Chop.selected].rounded()) - 1
+        var probe = inst.model.values
+        guard Chop.moveCut(&probe, pad: pad, by: step) else { return }
+        inst.model.setMany("Move Cut") { v, _ in Chop.moveCut(&v, pad: pad, by: step) }
+    }
+
+    /// Sets the selected pad's chop: a new cue at `fraction`, running to the next cue of its bank (or a phrase).
     func setCue(_ inst: KitInstance, pad: Int, at fraction: Double) {
         guard frames > 0 else { return }
         let v = inst.model.values
         let f = min(max(fraction, 0), 1)
-        let starts = (0..<Chop.padCount).filter { $0 != pad && Chop.isSet(v, pad: $0) }.map { v[Chop.padIndex($0, .start)] }
+        let starts = Chop.pads(ofBank: Chop.bank(ofPad: pad)).filter { $0 != pad && Chop.isSet(v, pad: $0) }.map { v[Chop.padIndex($0, .start)] }
         let phrase = Double(ChopSlicer.phraseFrames(bpm: bpm(inst), sampleRate: rate)) / Double(frames)
         let next = starts.filter { $0 > f + 0.0001 }.min() ?? 1
         let end = min(next, f + phrase * 2, 1)
@@ -319,6 +428,57 @@ final class ChopWork: ObservableObject, KitSampleReloading {
             v[Chop.padIndex(pad, .start)] = f
             v[Chop.padIndex(pad, .end)] = max(end, min(1, f + 0.001))
             v[Chop.selected] = Double(pad + 1)
+        }
+    }
+
+    // MARK: IMPORT LINK
+
+    /// Downloads a link to an audio file into the Audio folder and loads it like an imported file
+    /// (Engine/Kit/ChopLink.swift says what counts). A web page, or anything not audio, is refused
+    /// with a line on the face; nothing is ever pulled out of a page.
+    func importLink(_ inst: KitInstance, _ text: String) {
+        guard let url = ChopLink.url(text) else { note("THAT ISN'T A WEB LINK"); return }
+        busy = "DOWNLOADING \(ChopLink.name(url).uppercased())…"
+        let folder = ChopAudio.audioFolder
+        let task = URLSession.shared.downloadTask(with: url) { [weak self, weak inst] temp, response, error in
+            // The download's file goes when this returns: move it into the Audio folder first.
+            var saved: String? = nil
+            var refusal: String? = nil
+            if let temp, error == nil, (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true {
+                let ext = url.pathExtension.isEmpty ? (response?.suggestedFilename.map { ($0 as NSString).pathExtension } ?? "") : url.pathExtension
+                switch ChopLink.kind(mime: response?.mimeType, pathExtension: ext) {
+                case .audio(let e):
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    let name = "QuickSampler-\(UUID().uuidString).\(e)"
+                    let target = folder.appendingPathComponent(name)
+                    if (try? FileManager.default.moveItem(at: temp, to: target)) != nil {
+                        if (try? AVAudioFile(forReading: target)) != nil { saved = name } else {
+                            try? FileManager.default.removeItem(at: target)
+                            refusal = ChopLink.refusal(.other)
+                        }
+                    }
+                case let kind:
+                    refusal = ChopLink.refusal(kind)
+                }
+            }
+            DispatchQueue.main.async {
+                guard let self, let inst else { return }
+                self.busy = nil
+                if let saved {
+                    inst.definition.onImport?(inst, saved, ChopLink.name(url))
+                } else {
+                    self.note(refusal ?? "COULDN'T DOWNLOAD THAT LINK")
+                }
+            }
+        }
+        task.resume()
+    }
+
+    /// A line on the face for a few seconds.
+    private func note(_ text: String) {
+        busy = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            if self?.busy == text { self?.busy = nil }
         }
     }
 
@@ -340,8 +500,8 @@ final class ChopWork: ObservableObject, KitSampleReloading {
         inst.model.setMany("Match Key") { v, _ in v[Chop.key] = Double(shift) }
     }
 
-    /// The pad's colour on the face: the overview's hue across its chop.
-    func hue(start: Double, end: Double) -> Float? {
+    /// The pad's colour on the face: the hue of its bank's overview across its chop.
+    func hue(start: Double, end: Double, in overview: ChopSlicer.Overview) -> Float? {
         let n = overview.hues.count
         guard n > 0, end > start else { return nil }
         let a = min(max(Int(start * Double(n)), 0), n - 1), b = min(max(Int(end * Double(n)), a + 1), n)

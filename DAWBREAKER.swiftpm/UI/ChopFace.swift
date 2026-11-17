@@ -4,25 +4,30 @@ import SwiftUI
 // MARK: - DANGER CHOP: the face
 //
 // Soft (neumorphic) face on the stock plug-in kit's pieces, with its own lime accent.
-//   Header    DANGER CHOP, what it is doing (loading, splitting, shifting), IMPORT AUDIO.
+//   Header    DANGER CHOP, what it is doing (loading, splitting, shifting), IMPORT LINK, IMPORT AUDIO.
 //   Info      the sound's BPM (½× / 2×), its KEY and KEY SHIFT (‹ › and MATCH KEY to the song),
 //             SYNC with SPEED, and the stems' state.
-//   Waveform  the whole sound coloured by where its energy sits (lows red … highs blue), every
-//             pad's cue numbered, the selected pad's chop lit with START / END handles, the
-//             playheads. Tap to cue the selected pad there; drag a handle to trim. Takes Library drops.
+//   Waveform  the shown bank's source (the whole sound, or its stem) coloured by where its energy
+//             sits (lows red … highs blue), the bank's cues numbered 1 … 16, the selected pad's
+//             chop lit with START / END handles, the playheads. Tap to cue the selected pad
+//             there; drag a handle to trim; ← / → move its cut by the Snap. Takes Library drops.
 //   Stems     STEMS, then VOCALS, MELODY, BASS, DRUMS: each a switch and a level.
-//   Pads      32 pads (4 rows of 8, pad 1 = C3), each coloured like its chop and lit while it
+//   Banks     BANK 1 … 4 ([ / ] on the typing keyboard), each named by what it plays, and the
+//             shown bank's SOURCE (MIX, VOCALS, MELODY, BASS, DRUMS).
+//   Pads      the shown bank's 16 pads (4 × 4, pad 1 bottom left, each with its typing key:
+//             Z X C V / A S D F / Q W E R / 1 2 3 4), each coloured like its chop and lit while it
 //             plays; touch plays it (and selects it). The selected pad's LEVEL, FILTER, ATTACK,
 //             RELEASE, PITCH, REVERSE and OUTPUT beside them.
-//   Chop      FIND (how many), RANDOM, SLICER (SLICES, SLICE LENGTH), CLEAR; MODE (PADS / KEYS)
+//   Chop      FIND (how many), RANDOM, SLICER (SLICES, SLICE LENGTH), CLEAR (all on the shown
+//             bank); MODE (PADS / KEYS)
 //             with the pad KEYS plays, PLAY (TRIGGER / GATE / LOOP), CHOKE, VOLUME.
 //   Outputs   OUT 2 … OUT 5, each to an aux of the song.
-//   Keyboard  the pads' keys tinted.
+//   Keyboard  the shown bank's keys tinted.
 // Every value sits in its own fixed slot; nothing is drawn over anything else. Knobs are the
 // kit's virtual knobs. Nothing here takes the trackpad's two-finger scroll.
 
 enum ChopFaces {
-    static let canvas = CGSize(width: 1020, height: 830)
+    static let canvas = CGSize(width: 1020, height: 868)
     @MainActor static func face(_ i: KitInstance) -> AnyView {
         AnyView(InstrumentFaceRoot(instance: i, accent: .chop, design: canvas) { ChopFace(instance: i) })
     }
@@ -35,7 +40,8 @@ extension FaceAccent {
 /// The playheads and pad lights, polled 30 times a second (publishes only on change).
 private final class ChopMeterPoll: ObservableObject {
     @Published private(set) var heads: [Float] = []
-    @Published private(set) var pads: [Float] = Array(repeating: 0, count: Chop.padCount)
+    /// The shown bank's 16 pads.
+    @Published private(set) var pads: [Float] = Array(repeating: 0, count: Chop.bankSize)
     private weak var instance: KitInstance?
     private var timer: Timer?
 
@@ -50,7 +56,7 @@ private final class ChopMeterPoll: ObservableObject {
     private func tick() {
         guard let m = instance?.mailbox.meters else { return }
         let h = (0..<ChopMeters.headCount).map { m[ChopMeters.heads + $0] }.filter { $0 >= 0 }.map { ($0 * 2000).rounded() / 2000 }
-        let p = (0..<Chop.padCount).map { (m[ChopMeters.pads + $0] * 10).rounded() / 10 }
+        let p = (0..<Chop.bankSize).map { (m[ChopMeters.pads + $0] * 10).rounded() / 10 }
         if h != heads { heads = h }
         if p != pads { pads = p }
     }
@@ -62,6 +68,7 @@ private struct ChopFace: View {
     @ObservedObject private var work: ChopWork
     @StateObject private var meters: ChopMeterPoll
     @State private var importing = false
+    @State private var linking = false
 
     init(instance: KitInstance) {
         self.instance = instance
@@ -80,7 +87,10 @@ private struct ChopFace: View {
     var body: some View {
         VStack(spacing: KitFaceLayout.gap) {
             FaceHeader("DANGER CHOP", "Stem sampler", status: status, lamp: !file.isEmpty) {
-                FaceActionKey(title: "IMPORT AUDIO", symbol: "square.and.arrow.up", width: 178) { importing = true }
+                HStack(spacing: 10) {
+                    FaceActionKey(title: "IMPORT LINK", symbol: "link", width: 160) { linking = true }
+                    FaceActionKey(title: "IMPORT AUDIO", symbol: "square.and.arrow.up", width: 178) { importing = true }
+                }
             }
             ChopInfoStrip(instance: instance, work: work)
                 .frame(height: 74)
@@ -90,20 +100,29 @@ private struct ChopFace: View {
             ChopStemsRow()
                 .frame(height: 76)
             HStack(spacing: KitFaceLayout.gap) {
+                ChopBankColumn(instance: instance, work: work)
+                    .frame(width: 150)
                 ChopPadGrid(instance: instance, work: work, lights: meters.pads)
-                    .frame(width: 560)
+                    .frame(width: 400)
                 ChopPadPanel()
             }
-            .frame(height: 200)
+            .frame(height: 230)
             // Tall enough for the FIND / PAD steppers and the slice-length menu at full size
             // (drawn smaller, their touch areas shrank to ~20 pt).
             ChopToolsRow(instance: instance, work: work)
                 .frame(height: 84)
             ChopOutputsRow(instance: instance)
                 .frame(height: 50)
-            FacePiano(instance: instance, lowest: 36, whites: 36, tinted: Chop.rootNote..<(Chop.rootNote + Chop.padCount))
+            FacePiano(instance: instance, lowest: 36, whites: 36, tinted: shownKeys)
         }
         .modifier(SampleImport(instance: instance, importing: $importing))
+        .modifier(ChopLinkImport(instance: instance, asking: $linking))
+    }
+
+    /// The shown bank's notes.
+    private var shownKeys: Range<Int> {
+        let pads = Chop.pads(ofBank: face.index("chop.bank") - 1)
+        return (Chop.rootNote + pads.lowerBound)..<(Chop.rootNote + pads.upperBound)
     }
 }
 
@@ -244,10 +263,13 @@ private struct ChopWave: View {
     var body: some View {
         let values = face.model.values
         let pad = selected
-        let cues = (0..<Chop.padCount).compactMap { p -> (Int, Double, Double)? in
-            Chop.isSet(values, pad: p) ? (p, values[Chop.padIndex(p, .start)], values[Chop.padIndex(p, .end)]) : nil
+        let bank = Chop.shownBank(values)
+        let first = Chop.pads(ofBank: bank).lowerBound
+        // The shown bank's cues, numbered 1 … 16 like its pads.
+        let cues = Chop.pads(ofBank: bank).compactMap { p -> (Int, Double, Double)? in
+            Chop.isSet(values, pad: p) ? (p - first, values[Chop.padIndex(p, .start)], values[Chop.padIndex(p, .end)]) : nil
         }
-        let picture = ChopWavePicture(overview: work.overview, cues: cues, selected: pad, heads: heads,
+        let picture = ChopWavePicture(overview: work.bankOverview(bank, values), cues: cues, selected: pad - first, heads: heads,
                                       accent: accent, ink: palette.textPrimary)
         GeometryReader { g in
             Canvas { ctx, size in picture.draw(ctx, size) }
@@ -405,6 +427,59 @@ private struct ChopStemsRow: View {
     }
 }
 
+// MARK: Banks
+
+/// BANK 1 … 4, each named by what it plays, and the shown bank's SOURCE.
+private struct ChopBankColumn: View {
+    @EnvironmentObject private var face: FaceState
+    let instance: KitInstance
+    @ObservedObject var work: ChopWork
+
+    var body: some View {
+        let values = face.model.values
+        let shown = Chop.shownBank(values)
+        FacePlate(padding: 8, fit: false) {
+            VStack(alignment: .leading, spacing: 6) {
+                FaceTitle("BANKS  [ ]", size: 13, rule: true)
+                ForEach(0..<Chop.bankCount, id: \.self) { b in
+                    ChopBankKey(title: "\(b + 1)  \(Chop.sources[Chop.stem(ofBank: b, values).map { $0 + 1 } ?? 0])", on: b == shown) {
+                        work.showBank(instance, b)
+                    }
+                }
+                FaceLabel("SOURCE", size: 9.5, secondary: true)
+                FaceMenu("chop.b\(shown + 1).source", width: 134) { Chop.sources[min(max($0, 0), Chop.sources.count - 1)] }
+                    .frame(height: 26)
+            }
+        }
+    }
+}
+
+/// One bank key: lit when it is the bank shown.
+private struct ChopBankKey: View {
+    @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.faceAccent) private var accent
+    let title: String
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11, weight: .heavy))
+                .foregroundStyle(on ? accent : palette.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
+                .background(NeuSurface(style: on ? .inset : .raised, fill: palette.control, corner: 6, depth: 2))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Bank \(title)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
 // MARK: Pads
 
 private struct ChopPadGrid: View {
@@ -416,15 +491,19 @@ private struct ChopPadGrid: View {
     var body: some View {
         let values = face.model.values
         let selected = face.index("chop.pad") - 1
+        let bank = Chop.shownBank(values)
+        let first = Chop.pads(ofBank: bank).lowerBound
+        let overview = work.bankOverview(bank, values)
         FacePlate(padding: 8, fit: false) {
             VStack(spacing: 6) {
                 ForEach(0..<4, id: \.self) { row in
                     HStack(spacing: 6) {
-                        ForEach(0..<8, id: \.self) { col in
-                            let p = (3 - row) * 8 + col          // pad 1 bottom left, like a pad controller
-                            ChopPad(number: p + 1, set: Chop.isSet(values, pad: p), selected: p == selected,
-                                    light: p < lights.count ? lights[p] : 0,
-                                    hue: work.hue(start: values[Chop.padIndex(p, .start)], end: values[Chop.padIndex(p, .end)]),
+                        ForEach(0..<4, id: \.self) { col in
+                            let k = (3 - row) * 4 + col          // pad 1 bottom left, like a pad controller
+                            let p = first + k
+                            ChopPad(number: k + 1, key: ChopKeys.padLetters[k], set: Chop.isSet(values, pad: p), selected: p == selected,
+                                    light: k < lights.count ? lights[k] : 0,
+                                    hue: work.hue(start: values[Chop.padIndex(p, .start)], end: values[Chop.padIndex(p, .end)], in: overview),
                                     press: { press(p) }, release: { instance.noteOff(Chop.rootNote + p) })
                         }
                     }
@@ -445,6 +524,8 @@ private struct ChopPad: View {
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let number: Int
+    /// The typing key that plays it.
+    let key: String
     let set: Bool
     let selected: Bool
     let light: Float
@@ -468,6 +549,11 @@ private struct ChopPad: View {
                 .monospacedDigit()
                 .foregroundStyle(set ? palette.textPrimary : palette.textDisabled)
                 .padding(.leading, 8).padding(.top, 11)
+            Text(key)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(palette.textSecondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, 8).padding(.bottom, 6)
             if selected {
                 RoundedRectangle(cornerRadius: 8).strokeBorder(accent, lineWidth: 2)
             }
@@ -486,7 +572,7 @@ private struct ChopPad: View {
                 release()
             })
         .accessibilityElement()
-        .accessibilityLabel("Pad \(number)")
+        .accessibilityLabel("Pad \(number), key \(key)")
         .accessibilityValue(set ? (selected ? "Selected" : "Has a chop") : "Empty")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { press(); release() }
@@ -499,7 +585,7 @@ private struct ChopPadPanel: View {
 
     var body: some View {
         let pad = min(max(face.index("chop.pad") - 1, 0), Chop.padCount - 1)
-        FacePlate("PAD \(pad + 1)", rule: true, titleSize: 16, padding: 10, fit: false) {
+        FacePlate("BANK \(Chop.bank(ofPad: pad) + 1) · PAD \(pad % Chop.bankSize + 1)", rule: true, titleSize: 16, padding: 10, fit: false) {
             VStack(spacing: 8) {
                 HStack(alignment: .top, spacing: 6) {
                     KitFaceKnob(Chop.padID(pad, .level), size: 50, label: "LEVEL", top: true).frame(maxWidth: .infinity)
@@ -619,6 +705,32 @@ private struct ChopOutputsRow: View {
     private func route(_ k: Int, _ id: String) {
         instance.model.setMany("Output \(k + 2)") { _, x in
             if id.isEmpty { x.strings.removeValue(forKey: "out\(k + 2)") } else { x.strings["out\(k + 2)"] = id }
+        }
+    }
+}
+
+// MARK: IMPORT LINK
+
+/// IMPORT LINK: a box for a link to an audio file (Engine/Kit/ChopLink.swift).
+private struct ChopLinkImport: ViewModifier {
+    let instance: KitInstance
+    @Binding var asking: Bool
+    @State private var text = ""
+
+    func body(content: Content) -> some View {
+        content.alert("Import from a link", isPresented: $asking) {
+            TextField("https://…/sound.wav", text: $text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+            Button("Import") {
+                let link = text
+                text = ""
+                ChopWork.of(instance).importLink(instance, link)
+            }
+            Button("Cancel", role: .cancel) { text = "" }
+        } message: {
+            Text("Paste a link to an audio file (WAV, AIFF, MP3, M4A, FLAC) you have the rights to use. Web pages and streaming sites can't be imported.")
         }
     }
 }

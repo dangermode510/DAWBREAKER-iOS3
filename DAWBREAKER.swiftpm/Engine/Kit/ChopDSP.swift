@@ -14,8 +14,14 @@ import Foundation
 //
 // Stems: with STEMS on and the split done, each sample is the four stems weighted by their
 // switches and levels (gains glide over ~5 ms, so switching a stem off mid-note never clicks);
-// while all four sit at 100 % the original sound is read instead (one read, not four). Controls
-// run per 16-frame chunk. No allocation on the audio thread.
+// while all four sit at 100 % the original sound is read instead (one read, not four). A pad in a
+// bank whose SOURCE is a stem reads that stem alone (× its switch and level while STEMS is on),
+// and the whole sound until the split is there. Controls run per 16-frame chunk. No allocation
+// on the audio thread.
+//
+// Safety: every read is kept inside the sound, whatever the pitch, bend, loop length or a new
+// render's length (a voice is moved into a new render and clamped there), so no setting can read
+// past a buffer.
 
 /// The sound the voices read: the sample (or its KEY SHIFT / SYNC render) and, once split, its
 /// four stems (VOCALS, MELODY, BASS, DRUMS), all cut to one length. Never changed once made.
@@ -46,13 +52,13 @@ final class ChopSource {
 enum ChopMeters {
     static let level = 0
     static let voices = 1
-    /// 32 pads: how loud each pad sounds now (0 … 1).
+    /// The shown bank's 16 pads: how loud each sounds now (0 … 1).
     static let pads = 2
-    /// Up to 8 playheads (fraction of the sound, newest first, −1 = none).
-    static let heads = 34
+    /// Up to 8 playheads of the shown bank's pads (fraction of the sound, newest first, −1 = none).
+    static let heads = 18
     static let headCount = 8
     /// 1 while the voices play the stems, 0 the original.
-    static let stemsPlaying = 42
+    static let stemsPlaying = 26
 }
 
 struct ChopVoice {
@@ -69,6 +75,8 @@ struct ChopVoice {
     var lo = 0
     var hi = 0
     var semis = 0.0
+    /// The stem this voice reads (0 … 3), −1 = the whole sound (or the stems' mix).
+    var stem = -1
     // Envelope: 1 attack, 2 hold, 3 release; `kill` > 0 = a fast fade (stolen / choked).
     var stage = 0
     var env: Float = 0
@@ -107,9 +115,12 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
     private var lastVelocity = 0
     private var peak: Float = 0
     private var playingStems = false
+    /// The bank the face shows (its pads light, its playheads draw).
+    private var shownBank = 0
     // Parameter indices, copied once (the audio thread never touches a static array).
     private let stemOn: [Int] = Chop.stemOn
     private let stemLevel: [Int] = Chop.stemLevel
+    private let bankSource: [Int] = Chop.bankSource
     // OUT 2 … OUT 5.
     private var auxCapacity = 4096
     private var aux: UnsafeMutablePointer<Float>
@@ -152,14 +163,18 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
             if object is ChopEmpty { source = nil; allNotesOff() }
             return
         }
-        // A new render of the same sound (KEY SHIFT, SYNC) keeps the voices at the same place in it.
-        if let old = source, old.frames != s.frames, old.frames > 0 {
-            let scale = Double(s.frames) / Double(old.frames)
-            for i in 0..<voiceCount where voices[i].active {
-                voices[i].pos *= scale
-                voices[i].lo = Int(Double(voices[i].lo) * scale)
-                voices[i].hi = min(Int(Double(voices[i].hi) * scale), s.frames)
-            }
+        // A new render of the same sound (KEY SHIFT, SYNC, the stems arriving cut to one length)
+        // keeps the voices at the same place in it, every one clamped inside the new buffers.
+        let scale = source.map { $0.frames > 0 ? Double(s.frames) / Double($0.frames) : 1 } ?? 1
+        for i in 0..<voiceCount where voices[i].active {
+            var x = voices[i]
+            if s.frames < 4 { x.active = false; voices[i] = x; continue }
+            let lo = min(max(Int(Double(x.lo) * scale), 0), s.frames - 3)
+            let hi = min(max(Int(Double(x.hi) * scale), lo + 2), s.frames)
+            x.lo = lo
+            x.hi = hi
+            x.pos = min(max(x.pos * scale, Double(lo)), Double(hi - 1))
+            voices[i] = x
         }
         source = s
     }
@@ -237,6 +252,8 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
         x.dir = reverse ? -1 : 1
         x.pos = reverse ? Double(hi - 1) : Double(lo)
         x.semis = v[Chop.padIndex(pad, .pitch)].rounded() + (keys ? Double(note - Chop.rootNote) : 0)
+        let source = v.int(bankSource[Chop.bank(ofPad: pad)])
+        x.stem = source >= 1 && source <= 4 ? source - 1 : -1
         x.stage = 1
         x.env = 0
         x.attackStep = Float(1 / max(v[Chop.padIndex(pad, .attack)] * 0.001 * rate, 1))
@@ -301,6 +318,7 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
         let mL = s.mixL, mR = s.mixR
         let l0 = s.hasStems ? s.stemL[0] : mL, l1 = s.hasStems ? s.stemL[1] : mL, l2 = s.hasStems ? s.stemL[2] : mL, l3 = s.hasStems ? s.stemL[3] : mL
         let r0 = s.hasStems ? s.stemR[0] : mR, r1 = s.hasStems ? s.stemR[1] : mR, r2 = s.hasStems ? s.stemR[2] : mR, r3 = s.hasStems ? s.stemR[3] : mR
+        shownBank = min(max(v.int(Chop.bankIndex) - 1, 0), Chop.bankCount - 1)
         var f = from
         while f < to {
             let end = min(to, f + ChopSynth.chunk)
@@ -325,7 +343,11 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
                 let whole = inc == 1 && x.pos == x.pos.rounded()
                 let outL = x.out == 0 ? l : auxLeft(x.out - 1)
                 let outR = x.out == 0 ? r : auxRight(x.out - 1)
-                let lo = Double(x.lo), hiLast = Double(x.hi - 1)
+                let lo = Double(x.lo), hiLast = Double(x.hi - 1), span = max(hiLast - lo, 1)
+                // A stem bank's pad: that stem alone, at its switch and level while STEMS is on.
+                let solo = s.hasStems && x.stem >= 0
+                let soloL = solo ? s.stemL[x.stem] : mL, soloR = solo ? s.stemR[x.stem] : mR
+                let soloGain: Float = !solo || !stemsActive ? 1 : (x.stem == 0 ? g.0 : x.stem == 1 ? g.1 : x.stem == 2 ? g.2 : g.3)
                 let filtering = x.filterMode != 0
                 let fmode: KitSVF.Mode = x.filterMode == 2 ? .highpass : .lowpass
                 var i = f
@@ -355,8 +377,13 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
                     if !x.active { break }
                     // Read.
                     var sl: Float, sr: Float
-                    let ip = Int(x.pos)
-                    if whole {
+                    let ip = min(max(Int(x.pos), 0), frames - 1)
+                    if solo {
+                        let j = min(ip + 1, frames - 1)
+                        let fr = whole ? 0 : Float(x.pos - Double(ip))
+                        sl = (soloL[ip] + (soloL[j] - soloL[ip]) * fr) * soloGain
+                        sr = (soloR[ip] + (soloR[j] - soloR[ip]) * fr) * soloGain
+                    } else if whole {
                         if readMix {
                             sl = mL[ip]; sr = mR[ip]
                         } else {
@@ -386,12 +413,14 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
                     outR[i] += sr * amp
                     // Move on.
                     x.pos += inc * x.dir
+                    // LOOP wraps by the loop's length however far one step went (a short chop
+                    // played high), so the next read is always inside the chop.
                     if x.dir > 0 {
                         if x.pos > hiLast {
-                            if x.loop { x.pos -= hiLast - lo } else { x.active = false }
+                            if x.loop { x.pos = lo + (x.pos - lo).truncatingRemainder(dividingBy: span) } else { x.active = false }
                         }
                     } else if x.pos < lo {
-                        if x.loop { x.pos += hiLast - lo } else { x.active = false }
+                        if x.loop { x.pos = hiLast - (hiLast - x.pos).truncatingRemainder(dividingBy: span) } else { x.active = false }
                     }
                     i += 1
                 }
@@ -408,19 +437,22 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
 
     func meter(_ out: UnsafeMutablePointer<Float>) {
         var count = 0
-        for p in 0..<Chop.padCount { out[ChopMeters.pads + p] = 0 }
+        let first = shownBank * Chop.bankSize
+        for p in 0..<Chop.bankSize { out[ChopMeters.pads + p] = 0 }
         for i in 0..<voiceCount where voices[i].active {
             count += 1
-            let p = voices[i].pad
+            let p = voices[i].pad - first
+            guard p >= 0, p < Chop.bankSize else { continue }
             let level = voices[i].env * (voices[i].kill > 0 ? Float(voices[i].kill) / Float(voices[i].killLength) : 1)
             out[ChopMeters.pads + p] = max(out[ChopMeters.pads + p], level)
         }
-        // Playheads, newest first.
+        // Playheads of the shown bank's pads, newest first.
         var below = UInt64.max
         let frames = Double(max(source?.frames ?? 1, 1))
+        let bank = first..<(first + Chop.bankSize)
         for h in 0..<ChopMeters.headCount {
             var pick = -1, best: UInt64 = 0
-            for i in 0..<voiceCount where voices[i].active && voices[i].age < below && (pick < 0 || voices[i].age > best) {
+            for i in 0..<voiceCount where voices[i].active && bank.contains(voices[i].pad) && voices[i].age < below && (pick < 0 || voices[i].age > best) {
                 pick = i; best = voices[i].age
             }
             if pick >= 0 {

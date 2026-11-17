@@ -198,13 +198,57 @@ enum ChopSlicer {
 }
 
 extension Chop {
-    /// Writes chops onto pads 1, 2, …; the pads after them are emptied (their sound settings stay).
+    /// Writes chops onto pads 1, 2, … of every bank; the pads after them are emptied (their sound
+    /// settings stay).
     static func place(_ cuts: [ChopCut], into values: inout [Double]) {
         for p in 0..<padCount {
             let c = p < cuts.count ? cuts[p] : ChopCut(start: 0, end: 0)
             values[padIndex(p, .start)] = min(max(c.start, 0), 1)
             values[padIndex(p, .end)] = min(max(c.end, 0), 1)
         }
+    }
+
+    /// Writes chops onto bank `bank`'s pads 1 … 16; its pads after them are emptied. The other
+    /// banks stay as they are.
+    static func place(_ cuts: [ChopCut], into values: inout [Double], bank: Int) {
+        let pads = pads(ofBank: bank)
+        for (k, p) in pads.enumerated() {
+            let c = k < cuts.count ? cuts[k] : ChopCut(start: 0, end: 0)
+            values[padIndex(p, .start)] = min(max(c.start, 0), 1)
+            values[padIndex(p, .end)] = min(max(c.end, 0), 1)
+        }
+    }
+
+    /// The shortest chop a moved cut leaves (a fraction of the sound).
+    static let shortestChop = 0.0005
+
+    /// ← / →: the selected pad's cut (its START) moves `step` (a fraction of the sound, negative
+    /// = earlier). A pad of the same bank that ended exactly at the old cut follows it with its
+    /// END, so the chops stay joined; the pad's own END stays, and the cut never passes it, the
+    /// previous pad's START, or the sound's ends. False when nothing moved (no chop, at an end).
+    @discardableResult
+    static func moveCut(_ values: inout [Double], pad: Int, by step: Double) -> Bool {
+        guard pad >= 0, pad < padCount, isSet(values, pad: pad), step.isFinite, step != 0 else { return false }
+        let start = values[padIndex(pad, .start)], end = values[padIndex(pad, .end)]
+        let joined = pads(ofBank: bank(ofPad: pad)).filter { p in
+            p != pad && isSet(values, pad: p) && abs(values[padIndex(p, .end)] - start) < 1e-9
+        }
+        var lowest = 0.0
+        for p in joined { lowest = max(lowest, values[padIndex(p, .start)] + shortestChop) }
+        let moved = min(max(start + step, lowest), end - shortestChop)
+        guard abs(moved - start) > 1e-12 else { return false }
+        values[padIndex(pad, .start)] = moved
+        for p in joined { values[padIndex(p, .end)] = moved }
+        return true
+    }
+
+    /// One snap step as a fraction of the sound: `beats` at the sound's tempo (`bpm`, the song's
+    /// when the sound has none), over a sound of `frames` at `sampleRate`.
+    static func snapStep(beats: Double, bpm: Double, frames: Int, sampleRate: Double) -> Double {
+        guard frames > 0, sampleRate > 0 else { return 0 }
+        let b = beats.isFinite && beats > 0 ? beats : 0.25
+        let tempo = bpm.isFinite && bpm > 0 ? bpm : 120
+        return b * 60 / tempo * sampleRate / Double(frames)
     }
 
     /// The auxes OUT 2 … OUT 5 feed (aux IDs, "" = not routed): the state's extras `out2` … `out5`.

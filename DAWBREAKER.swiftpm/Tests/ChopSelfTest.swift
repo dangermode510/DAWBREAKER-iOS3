@@ -9,6 +9,9 @@ import Foundation
 // KEYS mode, stems switch off without clicks, chops end without clicks, OUT 2 … OUT 5 leave the
 // main output, the host sleeps and wakes; auto-chop (FIND, RANDOM, SLICER) keeps to its rules;
 // the coloured overview puts lows at red and highs at blue; a saved state comes back exactly.
+// Banks: 4 × 16 pads, a stem bank's pad plays its stem alone, tools write one bank, the shown
+// bank's pads light; no pitch, loop length or new render can read outside the sound; ← / → move
+// a cut by the snap; the typing keyboard's pad / bank / cut keys (R CHOP KEYS); IMPORT LINK's rules.
 // Pure: also run on Linux by tools/chop/check.sh (`--cpu` prints the cost while playing).
 
 enum ChopSelfTest {
@@ -118,13 +121,18 @@ enum ChopSelfTest {
         routing(check)
         slicing(check)
         colours(check)
+        banks(check)
+        safety(check)
+        cuts(check)
+        keys(check)
+        links(check)
     }
 
     // MARK: The map
 
     static func mapping(_ check: (Bool, String) -> Void) {
         let ids = Chop.params.map(\.spec.id.rawValue)
-        check(Set(ids).count == ids.count && Chop.params.count == 25 + Chop.padCount * Chop.fieldCount,
+        check(Set(ids).count == ids.count && Chop.params.count == 30 + Chop.padCount * Chop.fieldCount && Chop.padCount == 64,
               "R CHOP: one parameter map, every id once (\(Chop.params.count) parameters)")
         var allAt = true
         for p in 0..<Chop.padCount {
@@ -346,6 +354,153 @@ enum ChopSelfTest {
               "R CHOP: the waveform is red in the lows, blue in the highs (\(low), \(mid), \(high))")
         let red = ChopSlicer.rgb(0), blue = ChopSlicer.rgb(1)
         check(red.0 > 0.9 && red.2 < 0.2 && blue.2 > 0.9 && blue.0 < 0.2, "R CHOP: hue 0 is red, 1 is blue")
+    }
+
+    // MARK: Banks
+
+    static func banks(_ check: (Bool, String) -> Void) {
+        check(Chop.bankCount == 4 && Chop.bankSize == 16 && Chop.pads(ofBank: 2) == 32..<48 && Chop.bank(ofPad: 47) == 2,
+              "R CHOP: 4 banks of 16 pads")
+        check(Chop.stemBanks.map { Chop.sources[$0] } == ["MELODY", "VOCALS", "BASS", "DRUMS"],
+              "R CHOP: stems go to bank 1 MELODY, 2 VOCALS, 3 BASS, 4 DRUMS")
+        // Bank 2 (pads 17 …, from E4) plays its stem alone: VOCALS 880 Hz, nothing of the others.
+        var v = values(["chop.b2.source": 1])
+        Chop.place([ChopCut(start: 0.1, end: 0.2)], into: &v, bank: 1)
+        let w = 4000..<20000
+        let vox = Rig(v).run(0.5, [(0, 0x90, 48 + 16)])
+        check(tone(vox.0[w], 880) > 0.05 && tone(vox.0[w], 440) < tone(vox.0[w], 880) * 0.01 && tone(vox.0[w], 110) < tone(vox.0[w], 880) * 0.01,
+              "R CHOP: a VOCALS bank's pad plays the vocal alone")
+        var bassBank = values(["chop.b3.source": 3])
+        Chop.place([ChopCut(start: 0.1, end: 0.2)], into: &bassBank, bank: 2)
+        let bass = Rig(bassBank).run(0.5, [(0, 0x90, 48 + 32)])
+        check(tone(bass.0[w], 110) > 0.05 && tone(bass.0[w], 880) < tone(bass.0[w], 110) * 0.01, "R CHOP: a BASS bank's pad plays the bass alone")
+        // Its stem's switch and level still count while STEMS is on.
+        var quiet = v
+        quiet[Chop.stemLevel[0]] = 50
+        let half = Rig(quiet).run(0.5, [(0, 0x90, 48 + 16)])
+        let ratio = tone(half.0[w], 880) / max(tone(vox.0[w], 880), 1e-9)
+        check(abs(ratio - 0.5) < 0.03, "R CHOP: VOCALS LEVEL 50 % halves a VOCALS bank's pad (\(ratio))")
+        // Before the split a stem bank plays the whole sound.
+        let early = Rig(v, stems: false).run(0.5, [(0, 0x90, 48 + 16)])
+        check(tone(early.0[w], 440) > 0.05 && tone(early.0[w], 880) > 0.05, "R CHOP: before the split a stem bank plays the whole sound")
+        // A MIX bank is untouched by another bank's source.
+        let mix = Rig(v).run(0.5, [(0, 0x90, 48)])
+        check(tone(mix.0[w], 440) > 0.05 && tone(mix.0[w], 880) > 0.05, "R CHOP: bank 1 on MIX still plays every stem")
+        // Tools write one bank; the others stay.
+        var t = values()
+        Chop.place([ChopCut(start: 0.3, end: 0.4)], into: &t, bank: 3)
+        check(Chop.isSet(t, pad: 0) && Chop.isSet(t, pad: 1) && Chop.isSet(t, pad: 48) && !Chop.isSet(t, pad: 49) && !Chop.isSet(t, pad: 16),
+              "R CHOP: chops placed on bank 4 leave banks 1 … 3 alone")
+        Chop.place([], into: &t, bank: 0)
+        check(!Chop.isSet(t, pad: 0) && Chop.isSet(t, pad: 48), "R CHOP: CLEAR empties the shown bank only")
+        // The shown bank's pads light; another bank's voice doesn't.
+        var lit = v
+        lit[Chop.bankIndex] = 2
+        let rig = Rig(lit)
+        _ = rig.run(0.05, [(0, 0x90, 48 + 16)])
+        check(rig.mailbox.meters[ChopMeters.pads] > 0.1, "R CHOP: the shown bank's pad 1 lights while it plays")
+        let other = Rig(v)
+        _ = other.run(0.05, [(0, 0x90, 48 + 16)])
+        check(other.mailbox.meters[ChopMeters.pads] == 0, "R CHOP: …and a pad of a bank not shown doesn't light the shown one")
+        check(ChopMeters.stemsPlaying < KitFaceMeters.held && ChopMeters.heads + ChopMeters.headCount <= ChopMeters.stemsPlaying,
+              "R CHOP: the meters fit the mailbox")
+        check(Chop.keptByPresets("chop.b3.source") && Chop.keptByPresets("chop.bank") && !Chop.keptByPresets("chop.bass"),
+              "R CHOP: presets keep the banks and their sources")
+    }
+
+    // MARK: Nothing reads outside the sound
+
+    static func safety(_ check: (Bool, String) -> Void) {
+        // A 3-frame chop looped two octaves up with the pitch wheel all the way up: every step is
+        // far longer than the loop. The reads stay inside (a read outside would crash here).
+        let n = Int(seconds * rate)
+        let tiny = ChopCut(start: Double(n - 3) / Double(n), end: 1)
+        var v = values(["chop.play": 2, "chop.stems": 0, "chop.bend": 24, "chop.p1.pitch": 24], pads: [tiny, ChopCut(start: 0, end: 3.0 / Double(n))])
+        v[Chop.padIndex(1, .reverse)] = 1
+        let rig = Rig(v)
+        let bent = rig.run(0.3, [(0, 0x90, 48), (0, 0x90, 49)])
+        check(bent.0.allSatisfy { $0.isFinite }, "R CHOP: a tiny chop looped high forwards and backwards stays inside the sound")
+        // A new, shorter render arrives while voices play (the stems cut to one length).
+        let s = song()
+        let short = KitSampleData(left: Array(UnsafeBufferPointer(start: s.mix.left, count: 1000)), right: Array(UnsafeBufferPointer(start: s.mix.right, count: 1000)), name: "short")
+        let moving = Rig(values(["chop.play": 2, "chop.stems": 0], pads: [ChopCut(start: 0.9, end: 1)]))
+        _ = moving.run(0.1, [(0, 0x90, 48)])
+        moving.dsp.take(ChopSource(mix: short, stems: []) ?? ChopEmpty())
+        let after = moving.run(0.1)
+        check(after.0.allSatisfy { $0.isFinite }, "R CHOP: voices moved into a shorter render stay inside it")
+        let tooShort = KitSampleData(left: [0, 0, 0], right: [0, 0, 0], name: "tiny")
+        moving.dsp.take(ChopSource(mix: tooShort, stems: []) ?? ChopEmpty())
+        _ = moving.run(0.05, [(0, 0x90, 48)])
+        check(moving.mailbox.meters[ChopMeters.voices] == 0, "R CHOP: a sound too short to play stops its voices")
+    }
+
+    // MARK: ← / →
+
+    static func cuts(_ check: (Bool, String) -> Void) {
+        // Pads 1 … 3 joined: 0.1–0.2, 0.2–0.3, 0.3–0.4.
+        var v = values(pads: [ChopCut(start: 0.1, end: 0.2), ChopCut(start: 0.2, end: 0.3), ChopCut(start: 0.3, end: 0.4)])
+        check(Chop.moveCut(&v, pad: 1, by: 0.01), "R CHOP: → moves the selected pad's cut")
+        check(abs(v[Chop.padIndex(1, .start)] - 0.21) < 1e-12 && abs(v[Chop.padIndex(0, .end)] - 0.21) < 1e-12
+              && abs(v[Chop.padIndex(1, .end)] - 0.3) < 1e-12, "R CHOP: …the pad before it follows, its own end stays")
+        _ = Chop.moveCut(&v, pad: 1, by: -0.03)
+        check(abs(v[Chop.padIndex(1, .start)] - 0.18) < 1e-12 && abs(v[Chop.padIndex(0, .end)] - 0.18) < 1e-12, "R CHOP: ← moves it back earlier")
+        _ = Chop.moveCut(&v, pad: 1, by: -1)
+        check(v[Chop.padIndex(1, .start)] > v[Chop.padIndex(0, .start)], "R CHOP: a cut never passes the pad before's start")
+        _ = Chop.moveCut(&v, pad: 1, by: 1)
+        check(v[Chop.padIndex(1, .start)] < v[Chop.padIndex(1, .end)], "R CHOP: …nor its own end")
+        var first = values(pads: [ChopCut(start: 0, end: 0.1)])
+        check(!Chop.moveCut(&first, pad: 0, by: -0.01), "R CHOP: a cut at the start doesn't move earlier")
+        var empty = values(pads: [])
+        check(!Chop.moveCut(&empty, pad: 0, by: 0.01), "R CHOP: an empty pad has no cut to move")
+        // One step = the snap at the sound's tempo: a 1/16 at 120 BPM in an 8 s sound.
+        let step = Chop.snapStep(beats: 0.25, bpm: 120, frames: Int(8 * rate), sampleRate: rate)
+        check(abs(step - 0.125 / 8) < 1e-12, "R CHOP: one step is the snap length at the sound's tempo")
+        check(Chop.snapStep(beats: .infinity, bpm: 0, frames: 48_000, sampleRate: rate) > 0, "R CHOP: without a snap or tempo a step is still a 1/16")
+    }
+
+    // MARK: Typing keyboard
+
+    static func keys(_ check: (Bool, String) -> Void) {
+        let order = [29, 27, 6, 25, 4, 22, 7, 9, 20, 26, 8, 21, 30, 31, 32, 33]     // Z X C V A S D F Q W E R 1 2 3 4
+        check(order.enumerated().allSatisfy { ChopKeys.role(hid: $1, modified: false, typing: false) == .pad($0) },
+              "R CHOP KEYS: Z X C V / A S D F / Q W E R / 1 2 3 4 play pads 1 … 16")
+        check(ChopKeys.padLetters.joined() == "ZXCVASDFQWER1234", "R CHOP KEYS: the pads are labelled with their keys")
+        check(ChopKeys.role(hid: 47, modified: false, typing: false) == .bankDown && ChopKeys.role(hid: 48, modified: false, typing: true) == .bankUp,
+              "R CHOP KEYS: [ and ] change bank")
+        check(ChopKeys.role(hid: 80, modified: false, typing: false) == .cutLeft && ChopKeys.role(hid: 79, modified: false, typing: false) == .cutRight,
+              "R CHOP KEYS: ← and → move the cut")
+        check(ChopKeys.role(hid: 44, modified: false, typing: true) == .none && ChopKeys.role(hid: 44, modified: false, typing: false) == .none,
+              "R CHOP KEYS: Space is never a pad (always Play / Stop)")
+        check(ChopKeys.role(hid: 10, modified: false, typing: true) == .blocked && ChopKeys.role(hid: 51, modified: false, typing: true) == .blocked
+              && ChopKeys.role(hid: 18, modified: false, typing: true) == .blocked,
+              "R CHOP KEYS: with musical typing on, the other note keys (G ; O …) do nothing")
+        check(ChopKeys.role(hid: 10, modified: false, typing: false) == .none && ChopKeys.role(hid: 16, modified: false, typing: false) == .none,
+              "R CHOP KEYS: with typing off, the other keys keep their shortcuts")
+        check(ChopKeys.role(hid: 6, modified: true, typing: false) == .none && ChopKeys.role(hid: 80, modified: true, typing: false) == .none,
+              "R CHOP KEYS: with ⌘ / ⌥ / ⌃ / Shift held a key is its shortcut")
+        check(ChopKeys.standsAside(input: "c", modified: false) && ChopKeys.standsAside(input: "R", modified: false)
+              && ChopKeys.standsAside(input: "]", modified: false) && !ChopKeys.standsAside(input: "c", modified: true)
+              && !ChopKeys.standsAside(input: " ", modified: false) && !ChopKeys.standsAside(input: "m", modified: false),
+              "R CHOP KEYS: C, R, [ ] … stand aside from their shortcuts; Space, M and ⌘C don't")
+        check(ChopKeys.bank(from: 0, up: false) == 0 && ChopKeys.bank(from: 0, up: true) == 1 && ChopKeys.bank(from: 3, up: true) == 3,
+              "R CHOP KEYS: [ and ] stop at banks 1 and 4")
+        check(Set(ChopKeys.padHID.keys).count == 16 && Set(ChopKeys.padHID.values) == Set(0..<16), "R CHOP KEYS: one key per pad")
+    }
+
+    // MARK: IMPORT LINK
+
+    static func links(_ check: (Bool, String) -> Void) {
+        check(ChopLink.url("example.com/beats/loop.wav")?.absoluteString == "https://example.com/beats/loop.wav"
+              && ChopLink.url("  https://example.com/a.mp3 \n") != nil && ChopLink.url("not a link") == nil && ChopLink.url("ftp://x.com/a.wav") == nil,
+              "R CHOP: IMPORT LINK takes web links only")
+        check(ChopLink.kind(mime: "audio/wav", pathExtension: "") == .audio("wav") && ChopLink.kind(mime: "audio/mpeg", pathExtension: "x") == .audio("mp3")
+              && ChopLink.kind(mime: "application/octet-stream", pathExtension: "AIFF") == .audio("aiff")
+              && ChopLink.kind(mime: nil, pathExtension: "m4a") == .audio("m4a"),
+              "R CHOP: an audio file is taken, by its type or its name")
+        check(ChopLink.kind(mime: "text/html; charset=utf-8", pathExtension: "wav") == .page && ChopLink.kind(mime: "video/mp4", pathExtension: "") == .other
+              && ChopLink.kind(mime: "application/zip", pathExtension: "zip") == .other,
+              "R CHOP: a web page or a video is refused")
+        check(ChopLink.name(URL(string: "https://example.com/a/My%20Loop%2090bpm.wav")!) == "My Loop 90bpm", "R CHOP: the sound is named after the link's file")
     }
 
     // MARK: CPU
