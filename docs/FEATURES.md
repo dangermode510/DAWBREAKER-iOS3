@@ -295,7 +295,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - 42 hardware-modelling modules measured and brought inside their circuit class (docs/EMULATION_AUDIT.md). TestFlight, 3a370cf, ce4f277
 - 498 factory presets on 81 modules, 58 rack chains under CHAIN PRESET. TestFlight, 2a0286e
 - MODERN TUBE LEAD. Removed, c98adf0 (old songs get BRITISH TUBE LEAD)
-- CONSOLE E as a 500 RACK module and plug-in (its panel, plug-in window and Library presets); Console E stays on every mixer channel strip. Removed, Next build (old songs open with that bay empty)
+- CONSOLE E as a 500 RACK module and plug-in (its panel, plug-in window and Library presets); Console E stays on every mixer channel strip. Removed, Next build, 7d0f63f (old songs open with that bay empty)
 - Same mix curve and knob depths in the 500 RACK app. Open
 
 ## MIDI FX
@@ -388,7 +388,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - DANGER FLUX eight-pedal multi-effect; old songs open with that slot empty. d16e53c
 - Built-in drum instrument (pad face, bus FX, presets, AUv3 listing), e1b1ea1; brought back as BreaKing with the pad face only (see Stock instruments).
 - SUBLINE, GRAND, PULSE, KITROOM and VAULT stock instruments; old songs open with that slot empty. Next build, 82ce61b
-- CONSOLE E in the 500 RACK (module, plug-in window, Library presets); the channel strip's Console E stays. Old songs open with that bay empty. Next build
+- CONSOLE E in the 500 RACK (module, plug-in window, Library presets); the channel strip's Console E stays. Old songs open with that bay empty. Next build, 7d0f63f
 - Three-finger swipe. ff1a219
 - Old Trap, Alt, Dark and ATL Trap patterns. ff036ba
 - MODERN TUBE LEAD 500 module. c98adf0
