@@ -103,7 +103,7 @@ struct GetStartedDock: View {
                     .transition(.dockWindow)
             }
         }
-        .motion(.dock, value: guide.isRunning)
+        .motion(.dock, open: guide.isRunning)
     }
 }
 

@@ -75,9 +75,18 @@ enum MotionSpec {
     /// Reduce Motion: a plain cross-fade this long, whatever opened.
     static let reducedDuration = 0.15
 
-    static func curve(_ k: Kind, reduced: Bool) -> Curve {
+    /// A close runs this share of its open: things leave quicker than they arrive.
+    static let closeShare = 0.75
+    /// A move started from the hardware keyboard runs this share: a key is pressed over and over,
+    /// so its panels still slide, only faster.
+    static let keyShare = 0.7
+    /// No move is ever shorter than this (a quick key close is still seen).
+    static let shortest = 0.1
+
+    static func curve(_ k: Kind, reduced: Bool, closing: Bool = false, fromKey: Bool = false) -> Curve {
         if reduced { return Curve(c0x: 0.42, c0y: 0, c1x: 0.58, c1y: 1, duration: reducedDuration) }
-        return Curve(c0x: settle.c0x, c0y: settle.c0y, c1x: settle.c1x, c1y: settle.c1y, duration: duration(k))
+        let d = max(shortest, duration(k) * (closing ? closeShare : 1) * (fromKey ? keyShare : 1))
+        return Curve(c0x: settle.c0x, c0y: settle.c0y, c1x: settle.c1x, c1y: settle.c1y, duration: d)
     }
 
     /// How far a floating window rises while it opens (and sinks while it closes), in points.
@@ -154,6 +163,19 @@ enum MotionSelfTest {
             f.append("Motion: a window sinks less than it rises; a modal card travels further than a window")
         }
         if !(MotionSpec.folderSpill > 0 && MotionSpec.folderSpill <= 12) { f.append("Motion: folder spill must cover the plates' shadows and no more") }
+        // Closes are quicker than opens, keyboard moves quicker than touched ones, never too quick to see.
+        for k in MotionSpec.Kind.allCases {
+            let open = MotionSpec.curve(k, reduced: false).duration
+            let close = MotionSpec.curve(k, reduced: false, closing: true).duration
+            let key = MotionSpec.curve(k, reduced: false, fromKey: true).duration
+            let keyClose = MotionSpec.curve(k, reduced: false, closing: true, fromKey: true).duration
+            if !(close < open) { f.append("Motion: \(k.rawValue) must close quicker than it opens") }
+            if !(key < open) { f.append("Motion: \(k.rawValue) from a key must be quicker than from a touch") }
+            if min(close, key, keyClose) < MotionSpec.shortest - 1e-9 { f.append("Motion: \(k.rawValue) shorter than \(MotionSpec.shortest) s") }
+            if MotionSpec.curve(k, reduced: true, closing: true, fromKey: true).duration != MotionSpec.reducedDuration {
+                f.append("Motion: Reduce Motion stays one short fade for \(k.rawValue), opening or closing, key or touch")
+            }
+        }
         return f
     }
 }
@@ -162,12 +184,21 @@ enum MotionSelfTest {
 enum Motion {
     static var reduced: Bool { UIAccessibility.isReduceMotionEnabled }
 
-    static func animation(_ k: MotionSpec.Kind) -> Animation {
-        let c = MotionSpec.curve(k, reduced: reduced)
+    static func animation(_ k: MotionSpec.Kind, closing: Bool = false) -> Animation {
+        let c = MotionSpec.curve(k, reduced: reduced, closing: closing, fromKey: fromKey)
         return .timingCurve(c.c0x, c.c0y, c.c1x, c.c1y, duration: c.duration)
     }
 
-    static func duration(_ k: MotionSpec.Kind) -> Double { MotionSpec.curve(k, reduced: reduced).duration }
+    static func duration(_ k: MotionSpec.Kind, closing: Bool = false) -> Double {
+        MotionSpec.curve(k, reduced: reduced, closing: closing, fromKey: fromKey).duration
+    }
+
+    /// When the last hardware-keyboard shortcut ran (UI/KeyHost.swift). The change it makes is
+    /// drawn within a frame, so a move picked within `keyWindow` of it is the key's.
+    private static var keyPressedAt: CFTimeInterval = -1
+    private static let keyWindow: CFTimeInterval = 0.05
+    static func markKeyPress() { keyPressedAt = CACurrentMediaTime() }
+    static var fromKey: Bool { keyPressedAt >= 0 && CACurrentMediaTime() - keyPressedAt < keyWindow }
 
 
     /// Makes a change with a kind's move: a folder opening, a page pushed, a panel shown.
@@ -184,6 +215,13 @@ extension View {
     func motion<V: Equatable>(_ k: MotionSpec.Kind, value: V) -> some View {
         animation(Motion.animation(k), value: value)
             .onChange(of: value) { _ in ScrollMotion.animated(seconds: Motion.duration(k), kind: k.rawValue) }
+    }
+
+    /// The same for something that opens and closes: `open` is true while it is shown. The
+    /// close runs quicker than the open (`MotionSpec.closeShare`).
+    func motion(_ k: MotionSpec.Kind, open: Bool) -> some View {
+        animation(Motion.animation(k, closing: !open), value: open)
+            .onChange(of: open) { now in ScrollMotion.animated(seconds: Motion.duration(k, closing: !now), kind: k.rawValue) }
     }
 }
 

@@ -58,8 +58,8 @@ struct ChordGeneratorLayer: View {
                     .transition(.popUpWindow(edge: .trailing))
             }
         }
-        .motion(.window, value: session.chordGeneratorOpen)
-        .motion(.window, value: session.popUpsHidden)
+        .motion(.window, open: session.chordGeneratorOpen)
+        .motion(.window, open: !session.popUpsHidden)
     }
 }
 

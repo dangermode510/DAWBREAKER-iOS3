@@ -188,9 +188,9 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Side panels slide in from the left and back out; the Tracks area glides to make room.
-            .motion(.panel, value: session.browserOpen)
-            .motion(.panel, value: session.inspectorOpen)
-            .motion(.panel, value: session.faderDockOpen)
+            .motion(.panel, open: session.browserOpen)
+            .motion(.panel, open: session.inspectorOpen)
+            .motion(.panel, open: session.faderDockOpen)
             // A send's aux joins the Fader window as a second strip: the window widens, the Tracks area glides.
             .motion(.panel, value: session.faderDockAuxID)
             .motion(.panel, value: session.fullScreenDock)
@@ -232,7 +232,7 @@ struct RootView: View {
                 .transition(.dockWindow)
             }
         }
-        .motion(.dock, value: session.playSurfaceOpen)
+        .motion(.dock, open: session.playSurfaceOpen)
         // The bottom bar (or Play Surfaces) reaches the screen's bottom edge: no empty strip of
         // background under it. The bar keeps its keys above the home indicator by filling the
         // home-indicator strip with its own surface (`BottomBar`). The keyboard inset still applies.
@@ -249,7 +249,7 @@ struct RootView: View {
             ZStack {
                 if let job = session.renderJob { RenderProgressCard(job: job) }
             }
-            .motion(.modal, value: session.renderJob == nil)
+            .motion(.modal, open: session.renderJob != nil)
         }
         .overlay(alignment: .bottom) {
             // Learn MIDI keeps its line up while it listens (⌘L ends it).
@@ -284,7 +284,7 @@ struct RootView: View {
                     .transition(.modalCard)
             }
         }
-        .motion(.modal, value: session.exportWindowOpen)
+        .motion(.modal, open: session.exportWindowOpen)
         // The Immersive panner (UI/ImmersiveWindow.swift): the room, the selected channel's place,
         // monitoring and the immersive meters, on the same scrim as every modal card.
         .overlay {
@@ -292,7 +292,7 @@ struct RootView: View {
                 ImmersiveWindow().transition(.modalCard)
             }
         }
-        .motion(.modal, value: session.immersiveWindowOpen)
+        .motion(.modal, open: session.immersiveWindowOpen)
         // The wrench: the Settings window (UI/SettingsWindow.swift), drawn over the workspace with
         // its scrim (the one intentional cover: a tap on it closes the window).
         .overlay {
@@ -301,7 +301,7 @@ struct RootView: View {
                     .transition(.modalCard)
             }
         }
-        .motion(.modal, value: showSettings)
+        .motion(.modal, open: showSettings)
     }
 
     private var automationMoveShown: Binding<Bool> {

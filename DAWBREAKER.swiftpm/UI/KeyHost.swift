@@ -193,6 +193,7 @@ struct KeyHost: UIViewRepresentable {
             let mappable = KeyHost.input(for: s.key).map { KeyHost.gcInputs.contains($0.lowercased()) } ?? false
             guard gate.allow(s.name, source: source, now: ProcessInfo.processInfo.systemUptime,
                              gameControllerCanSee: mappable, repeats: KeyHost.repeatable(s)) else { return }
+            Motion.markKeyPress()       // what this key opens or closes slides quicker (UI/Motion.swift)
             perform?(s)
         }
 

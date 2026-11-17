@@ -71,7 +71,7 @@ struct BeatSequencerLayer: View {
             }
         }
         .motion(.window, value: session.floatingSequencerID)
-        .motion(.window, value: session.popUpsHidden)
+        .motion(.window, open: !session.popUpsHidden)
     }
 }
 

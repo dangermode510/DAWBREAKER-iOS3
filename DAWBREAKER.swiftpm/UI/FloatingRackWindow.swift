@@ -56,7 +56,7 @@ struct FloatingRackLayer: View {
             }
         }
         .motion(.window, value: session.floatingRackID)
-        .motion(.window, value: session.popUpsHidden)
+        .motion(.window, open: !session.popUpsHidden)
     }
 }
 

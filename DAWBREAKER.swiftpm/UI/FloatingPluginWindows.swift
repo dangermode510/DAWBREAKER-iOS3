@@ -62,8 +62,8 @@ struct FloatingPluginLayer: View {
                 }
             }
         }
-        .motion(.window, value: session.pluginWindowsTucked)
-        .motion(.window, value: session.popUpsHidden)
+        .motion(.window, open: !session.pluginWindowsTucked)
+        .motion(.window, open: !session.popUpsHidden)
         .motion(.window, value: session.openPluginWindows)
         .motion(.window, value: session.windowTrackID)
         .motion(.window, value: session.pluginWindowFrames)

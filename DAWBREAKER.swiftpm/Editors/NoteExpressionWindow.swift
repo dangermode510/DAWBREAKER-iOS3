@@ -39,8 +39,8 @@ struct NoteExpressionLayer: View {
                     .transition(.popUpWindow(edge: .trailing))
             }
         }
-        .motion(.window, value: session.expressionOpen)
-        .motion(.window, value: session.popUpsHidden)
+        .motion(.window, open: session.expressionOpen)
+        .motion(.window, open: !session.popUpsHidden)
     }
 
     /// "4 selected notes" / "All 12 notes", from the notes as they were when the window opened.
