@@ -40,6 +40,10 @@ struct Shortcut: Identifiable {
     var isTypingKey: Bool {
         modifiers.isEmpty && Self.typingKeys.contains(Character(key.character.lowercased()))
     }
+
+    /// One of BreaKing's pad keys (Z X C V, A S D F, Q W E R) with no modifier: stands aside while
+    /// BreaKing's window is in front (Stock/BreaKingPadKeys.swift).
+    var isPadKey: Bool { modifiers.isEmpty && BreaKingPadKeys.owns(key.character) }
 }
 
 enum ShortcutTable {

@@ -7,8 +7,8 @@ import Foundation
 // factory presets, next to the ones MS26, Red Clip and Console E already had. A preset is the
 // values it sets, by the plug-in's own parameter IDs (the one parameter map: automation, Learn
 // and cards use the same IDs); everything it doesn't name goes back to the plug-in's default.
-// What the plug-in holds that is not a knob stays: a loaded sample (Quick Sampler, GRAIN,
-// VAULT), learned curves (MIRROR EQ), PRISM EQ's analyzer and display settings.
+// What the plug-in holds that is not a knob stays: a loaded sample (Quick Sampler,
+// GRAIN), learned curves (MIRROR EQ), PRISM EQ's analyzer and display settings.
 //
 // PRISM EQ presets name the bands they draw ("prismeq.2.freq" …): a band a preset names is
 // switched on (a node on the display), the others are off.
@@ -444,42 +444,6 @@ enum StockFactoryPresets {
                                     "vector.mono": 1, "vector.glide": 50, "vector.cut1": 5000, "vector.res1": 35]),
             ("Vox Sweep", ["vector.shape1": 7, "vector.shape2": 7, "vector.coarse2": 7, "vector.motion": 2, "vector.motionRate": 0.2,
                            "vector.routing": 1, "vector.mode2": 1, "vector.cut2": 1200, "vector.aA": 0.4, "vector.aR": 1.2]),
-        ])
-        + set("danger.vault", "Playback", [
-            ("Natural", [:]),
-            ("Soft and Dark", ["vault.cutoff": 3500, "vault.velCut": 50, "vault.aA": 0.01, "vault.aR": 0.6]),
-            ("Plucked Short", ["vault.aD": 0.4, "vault.aS": 0, "vault.aR": 0.15]),
-            ("Long Release", ["vault.aR": 2.5]),
-            ("Mono Lead", ["vault.mono": 1, "vault.voices": 1, "vault.glide": 60]),
-        ])
-        + set("danger.kitroom", "Kits", [
-            ("Studio Tight", ["kitroom.style": 0, "kitroom.room": 15, "kitroom.overheads": 45, "kitroom.drive": 5]),
-            ("Vintage Warm", ["kitroom.style": 1, "kitroom.room": 30, "kitroom.drive": 25]),
-            ("Rock Room", ["kitroom.style": 2, "kitroom.room": 60, "kitroom.overheads": 70, "kitroom.drive": 20]),
-            ("Jazz Club", ["kitroom.style": 3, "kitroom.room": 35, "kitroom.snares": 50, "kitroom.beater": 30]),
-            ("Brushes Ballad", ["kitroom.style": 4, "kitroom.room": 40, "kitroom.drive": 0]),
-        ])
-        + set("danger.pulse", "Drum Machines", [
-            ("Boom Kit", ["pulse.decay1": 75, "pulse.tone1": 30, "pulse.tune1": -3, "pulse.drive": 25]),
-            ("Tight Electro", ["pulse.decay1": 30, "pulse.snap1": 60, "pulse.decay3": 25, "pulse.snap3": 70, "pulse.decay6": 20]),
-            ("Lo-Fi Crunch", ["pulse.crush": 45, "pulse.drive": 35, "pulse.tone6": 35, "pulse.tone7": 35]),
-            ("Trap Hats & Long Kick", ["pulse.decay1": 90, "pulse.tune1": -5, "pulse.decay6": 12, "pulse.tone6": 75, "pulse.decay7": 55]),
-            ("Clean Classic", ["pulse.drive": 0, "pulse.crush": 0]),
-        ])
-        + set("danger.subline", "Basses", [
-            ("Fingered Round", ["subline.style": 0, "subline.tone": 45, "subline.pickup": 35]),
-            ("Picked Bright", ["subline.style": 1, "subline.tone": 70, "subline.pickup": 60, "subline.amp": 30]),
-            ("Slap Funk", ["subline.style": 2, "subline.tone": 75, "subline.noise": 40]),
-            ("Muted Sixties Soul", ["subline.style": 3, "subline.tone": 35, "subline.sustain": 40]),
-            ("Upright Jazz", ["subline.style": 4, "subline.tone": 40, "subline.noise": 45, "subline.sustain": 80]),
-            ("Driven Rock", ["subline.style": 1, "subline.amp": 75, "subline.tone": 60]),
-        ])
-        + set("danger.grand", "Pianos", [
-            ("Concert Grand", ["grand.lid": 90, "grand.room": 35, "grand.width": 70]),
-            ("Soft Felt", ["grand.tone": 25, "grand.hammer": 20, "grand.lid": 30, "grand.noise": 45, "grand.room": 20]),
-            ("Bright Pop", ["grand.tone": 75, "grand.hammer": 70, "grand.dynamics": 50]),
-            ("Honky Tonk", ["grand.unison": 5, "grand.tone": 65, "grand.room": 15]),
-            ("Intimate Close", ["grand.room": 5, "grand.width": 40, "grand.noise": 50]),
         ])
         + set("danger.chamber", "Strings", [
             ("Full Section Legato", ["chamber.section": 4, "chamber.artic": 0, "chamber.attack": 0.25, "chamber.room": 45]),

@@ -52,8 +52,7 @@ enum KitParamCatalog {
         "danger.mangle": Mangle.params, "danger.finisher": Finisher.params, "danger.pitchline": PitchLine.params,
         "danger.defuse": Defuse.params,
         "danger.spectra": Spectra.params, "danger.grain": Grain.params, "danger.volt": Volt.params, "danger.vector": Vector.params,
-        "danger.vault": Vault.params, "danger.kitroom": KitRoomKit.params, "danger.pulse": Pulse.params,
-        "danger.subline": Subline.params, "danger.grand": Grand.params, "danger.chamber": Chamber.params,
+        "danger.chamber": Chamber.params,
         "danger.hornline": Hornline.params, Chop.typeID: Chop.params,
     ].mapValues(KitIndex.init)
 }

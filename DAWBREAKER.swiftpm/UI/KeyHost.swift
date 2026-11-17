@@ -23,6 +23,9 @@ import UIKit
 // GameController keyboard path sees it whatever has the keyboard, and the window's root view
 // controller carries a Space key command too, for when something else in the window (a plug-in
 // window's view, a focused control) is first responder (`WindowSpace`).
+// While BreaKing's window is the front plug-in window, Z X C V / A S D F / Q W E R play its 12
+// pads (C3 up, Stock/BreaKingPadKeys.swift) the same way, through the same held-key path; only
+// those 12 letters stand aside, and BreaKing in front wins over a DANGER CHOP window behind it.
 
 struct KeyHost: UIViewRepresentable {
     @ObservedObject var session: Session
@@ -41,7 +44,9 @@ struct KeyHost: UIViewRepresentable {
         v.perform = perform
         v.session = session
         v.typingActive = session.typingOwnsKeys
-        v.chopActive = session.chopWithKeys != nil
+        let breaKing = session.breaKingPadsOwnKeys
+        v.breaKingActive = breaKing
+        v.chopActive = !breaKing && session.chopWithKeys != nil
         v.reclaimIfNeeded()
     }
 
@@ -62,6 +67,14 @@ struct KeyHost: UIViewRepresentable {
             didSet {
                 guard chopActive != oldValue else { return }
                 if !chopActive { releaseChop() }
+                refreshKeyCommands()
+            }
+        }
+        /// BreaKing's window is in front: Z X C V / A S D F / Q W E R are its pads 1 – 12.
+        var breaKingActive = false {
+            didSet {
+                guard breaKingActive != oldValue else { return }
+                if !breaKingActive { releaseChop() }
                 refreshKeyCommands()
             }
         }
@@ -166,6 +179,7 @@ struct KeyHost: UIViewRepresentable {
 
         /// Does this shortcut stand aside because a DANGER CHOP window has its key?
         private func chopTakes(_ s: Shortcut) -> Bool {
+            if breaKingActive { return s.isPadKey }
             guard chopActive, let input = KeyHost.input(for: s.key) else { return false }
             return ChopKeys.standsAside(input: input, modified: !s.modifiers.isEmpty,
                                         arrow: (input == UIKeyCommand.inputLeftArrow, input == UIKeyCommand.inputRightArrow))
@@ -293,7 +307,7 @@ struct KeyHost: UIViewRepresentable {
             }
             // DANGER CHOP's keys first (pads, [ ], ← →), before musical typing.
             var pending = presses
-            if chopActive {
+            if chopActive || breaKingActive {
                 pending = presses.filter { press in
                     guard let key = press.key else { return true }
                     let modified = !key.modifierFlags.intersection([.command, .control, .alternate, .shift]).isEmpty
@@ -349,8 +363,20 @@ struct KeyHost: UIViewRepresentable {
         /// and cut keys go through the same one-press gate as the shortcuts.
         @discardableResult
         private func chopKeyDown(_ hid: Int, modified: Bool, source: Source) -> Bool {
-            guard chopActive, let session, session.renderJob == nil else { return false }
+            guard chopActive || breaKingActive, let session, session.renderJob == nil else { return false }
             if let first = window?.firstResponderView, first is UITextField || first is UITextView { return false }
+            if breaKingActive {
+                // BreaKing's 12 pads into the focused track's MIDI input (plays and records);
+                // with musical typing on, its other note keys stay silent under the pads.
+                guard !modified, let note = BreaKingPadKeys.note(forKeyCode: hid) else {
+                    return !modified && typingActive && ChopKeys.typingHID.contains(hid)
+                }
+                if chopHeld[hid] == nil {
+                    session.liveNoteOn(note, velocity: session.noteVelocity)
+                    chopHeld[hid] = ChopPress(note: note, instance: nil)
+                }
+                return true
+            }
             let role = ChopKeys.role(hid: hid, modified: modified, typing: typingActive)
             let now = ProcessInfo.processInfo.systemUptime
             switch role {

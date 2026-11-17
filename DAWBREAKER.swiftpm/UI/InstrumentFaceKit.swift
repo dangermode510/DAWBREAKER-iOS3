@@ -4,9 +4,9 @@ import Combine
 
 // MARK: - The stock instruments' own faces: shared pieces
 //
-// SPECTRA, VECTOR, VOLT, GRAIN, VAULT, KITROOM, PULSE, SUBLINE, GRAND and HORNLINE each draw
-// their own face (UI/InstrumentFacesSynths.swift, InstrumentFacesSamplers.swift,
-// InstrumentFacesDrums.swift, InstrumentFacesModelled.swift) from the pieces here:
+// SPECTRA, VECTOR, VOLT, GRAIN, CHAMBER and HORNLINE each draw their own face
+// (UI/InstrumentFacesSynths.swift, InstrumentFacesSamplers.swift, InstrumentFacesModelled.swift)
+// from the pieces here:
 //
 //   InstrumentFaceRoot   the face's state, accent and theme; lays the face out on its design
 //                        canvas (1020 × 680) and scales it to the window (scrolls when the
@@ -1340,11 +1340,9 @@ struct FaceVoiceControls: View {
     var inside: Bool
     var voicesUnit: String
     var spacing: CGFloat
-    /// False for instruments whose sound cannot glide (GRAND): no GLIDE knob.
-    var glide: Bool
 
     init(_ prefix: String, legato: FaceLegatoLook = .latch, menus: Bool = false, knob: CGFloat = 40, volume: CGFloat = 60,
-         top: Bool = false, inside: Bool = false, voicesUnit: String = "", spacing: CGFloat = 10, glide: Bool = true) {
+         top: Bool = false, inside: Bool = false, voicesUnit: String = "", spacing: CGFloat = 10) {
         self.prefix = prefix
         self.legato = legato
         self.menus = menus
@@ -1354,7 +1352,6 @@ struct FaceVoiceControls: View {
         self.inside = inside
         self.voicesUnit = voicesUnit
         self.spacing = spacing
-        self.glide = glide
     }
 
     var body: some View {
@@ -1368,7 +1365,7 @@ struct FaceVoiceControls: View {
                 KitFaceKnob("\(prefix).voices", size: knob, label: "VOICES", top: top, inside: inside, format: .count(voicesUnit))
                 KitFaceKnob("\(prefix).bend", size: knob, label: "BEND RANGE", top: top, inside: inside, format: .count("st"))
             }
-            if glide { KitFaceKnob("\(prefix).glide", size: knob, label: "GLIDE", top: top, inside: inside) }
+            KitFaceKnob("\(prefix).glide", size: knob, label: "GLIDE", top: top, inside: inside)
             if menus || legato != .latch { FaceDivider() }
             legatoView
             FaceDivider()

@@ -397,6 +397,6 @@ final class KitPoll<T: Equatable>: ObservableObject {
 }
 
 extension KitDefinition {
-    /// How many files one import takes (VAULT maps many, GRAIN takes one).
-    var importLimit: Int { takesAudio ? (importsMany ? 128 : 1) : 0 }
+    /// How many files one import takes (GRAIN takes one).
+    var importLimit: Int { takesAudio ? 1 : 0 }
 }

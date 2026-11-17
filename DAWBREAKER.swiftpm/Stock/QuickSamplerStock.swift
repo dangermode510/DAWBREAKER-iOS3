@@ -597,17 +597,24 @@ enum QuickSamplerStock {
 
 extension QSPatch {
     /// A new sound in the sampler, un-edited: the whole file played forward as a One Shot (every
-    /// note plays it through to its end), no trim, fades, loop, reverse or tempo stretch, mapped
+    /// note plays it through to its end, MONO: a new hit cuts the last), no trim, fades, loop, reverse or tempo stretch, mapped
     /// from C3 (NoteName.sampleRoot) so it pitches 3 octaves up and down. Slice mode stays Slice
     /// (the new sound is sliced again); the tone settings (filter, envelopes, modulation) stay.
     mutating func takeSample(fileName: String, name: String) {
         sampleFile = fileName
         sampleName = name
-        if mode != .slice { mode = .oneShot }
+        if mode != .slice { choose(.oneShot) }
         start = 0; end = 1; fadeIn = 0; fadeOut = 0; reverse = false; followTempo = false
         loop = .off; loopStart = 0; loopEnd = 1; loopCrossfade = 0
         slices = []
         rootKey = NoteName.sampleRoot; rootCents = 0; sliceStartKey = NoteName.sampleRoot
         originalTempo = QuickSamplerHost.tempo(fromName: name) ?? 0
+    }
+
+    /// Switches the play mode. One Shot always starts MONO (Voices 1: a new hit cuts the one
+    /// before, as drums and Step Sequencer lanes want, 2026-11-17); Voices can be raised again after.
+    mutating func choose(_ m: QSMode) {
+        mode = m
+        if m == .oneShot { voices = 1 }
     }
 }

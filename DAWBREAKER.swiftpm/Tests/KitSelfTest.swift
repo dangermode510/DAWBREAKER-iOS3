@@ -506,22 +506,22 @@ enum KitSelfTest {
         // HORNLINE: C#0 picks STAB, which stops while the key is held.
         let horn = play(HornlineSynth(), Hornline.ix, seconds: 2, notes: [(KitKeyswitch.first + 1, 0.02, 0.05, 100), (57, 0.1, 1.8, 100)])
         check(rms(horn[Int(1.2 * rate)..<Int(1.8 * rate)]) < 0.001, "R KIT: HORNLINE C#0 keyswitch plays a stab")
-        // A note from the face (drum pad, keys) sounds through the host.
-        let mailbox = KitMailbox(values: Pulse.ix.defaults)
-        let host = KitSynthHost(index: Pulse.ix, dsp: PulseSynth(), mailbox: mailbox)
+        // A note from the face (its keys) sounds through the host.
+        let mailbox = KitMailbox(values: Volt.ix.defaults)
+        let host = KitSynthHost(index: Volt.ix, dsp: VoltSynth(), mailbox: mailbox)
         let clock = HostClockBox()
         clock.sampleRate = rate
         host.prepare(sampleRate: rate, maximumFrames: block, clock: clock)
         let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
         let events = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 1)
         defer { l.deallocate(); r.deallocate(); events.deallocate() }
-        mailbox.audition(0x90, 36, 110)
+        mailbox.audition(0x90, 57, 110)
         var energy: Float = 0
         for _ in 0..<20 {
             host.render(StereoBlock(left: l, right: r, frames: block), midi: events, midiCount: 0)
             for i in 0..<block { energy += l[i] * l[i] }
         }
-        check(energy > 0.01, "R KIT: a pad tapped on the face sounds (\(energy))")
+        check(energy > 0.01, "R KIT: a key played on the face sounds (\(energy))")
     }
 
     /// CPU: seconds of work per second of audio at 48 kHz, 256-frame blocks. Instruments play

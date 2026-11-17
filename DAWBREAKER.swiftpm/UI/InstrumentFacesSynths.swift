@@ -12,11 +12,6 @@ extension FaceAccent {
     static let vector = FaceAccent(light: Color(red: 0.15, green: 0.62, blue: 0.45), dark: Color(red: 0.35, green: 0.88, blue: 0.66))
     static let volt = FaceAccent(light: Color(red: 0.90, green: 0.45, blue: 0.12), dark: Color(red: 0.98, green: 0.58, blue: 0.28))
     static let grain = FaceAccent(light: Color(red: 0.80, green: 0.55, blue: 0.15), dark: Color(red: 0.97, green: 0.72, blue: 0.32))
-    static let vault = FaceAccent(light: Color(red: 0.55, green: 0.35, blue: 0.80), dark: Color(red: 0.78, green: 0.62, blue: 0.98))
-    static let kitRoom = FaceAccent(light: Color(red: 0.74, green: 0.58, blue: 0.20), dark: Color(red: 0.92, green: 0.76, blue: 0.38))
-    static let pulse = FaceAccent(light: Color(red: 0.86, green: 0.30, blue: 0.45), dark: Color(red: 0.98, green: 0.45, blue: 0.58))
-    static let subline = FaceAccent(light: Color(red: 0.76, green: 0.45, blue: 0.25), dark: Color(red: 0.92, green: 0.62, blue: 0.42))
-    static let grand = FaceAccent(light: Color(red: 0.72, green: 0.57, blue: 0.24), dark: Color(red: 0.90, green: 0.76, blue: 0.45))
     static let hornline = FaceAccent(light: Color(red: 0.75, green: 0.55, blue: 0.18), dark: Color(red: 0.95, green: 0.75, blue: 0.35))
 }
 

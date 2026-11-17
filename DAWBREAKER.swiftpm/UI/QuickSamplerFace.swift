@@ -293,7 +293,7 @@ private struct QSHeader: View {
         HStack(spacing: 10) {
             HStack(spacing: 2) {
                 ForEach(QSMode.allCases, id: \.rawValue) { m in
-                    Button { sampler.update("Mode", { $0.mode.title }) { $0.mode = m } } label: {
+                    Button { sampler.update("Mode", { $0.mode.title }) { $0.choose(m) } } label: {
                         Text(m.title).font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(p.mode == m ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
                             .padding(.horizontal, 10).frame(height: 30)

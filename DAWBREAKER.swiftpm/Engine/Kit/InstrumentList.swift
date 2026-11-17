@@ -16,15 +16,6 @@ enum KitInstrumentList {
          ("VECTOR", { VectorSynth() }, Vector.ix, 57),
          ("SPECTRA", { SpectraSynth() }, Spectra.ix, 57),
          ("GRAIN", { let g = GrainSynth(); g.take(GrainSource(testTone)); return g }, Grain.ix, 57),
-         ("VAULT", {
-             let s = VaultSynth()
-             s.take(VaultMap(zones: [VaultZone(file: "", name: "tone", root: NoteName.sampleRoot, low: 0, high: 127)], samples: [testTone]))
-             return s
-         }, Vault.ix, 57),
-         ("KITROOM", { KitRoomSynth() }, KitRoomKit.ix, nil),
-         ("PULSE", { PulseSynth() }, Pulse.ix, nil),
-         ("SUBLINE", { SublineSynth() }, Subline.ix, 57),
-         ("GRAND", { GrandSynth() }, Grand.ix, 57),
          ("CHAMBER", { ChamberSynth() }, Chamber.ix, 57),
          ("HORNLINE", { HornlineSynth() }, Hornline.ix, 57)]
     }

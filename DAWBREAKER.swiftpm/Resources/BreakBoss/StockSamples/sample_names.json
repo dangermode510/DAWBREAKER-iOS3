@@ -1,0 +1,4478 @@
+{
+"version": 1,
+"stock": {
+"accrashl3r1": "ac_crash_l3_r1.wav",
+"achalfhatl4r1": "ac_halfhat_l4_r1.wav",
+"achatl4r1": "ac_hat_l4_r1.wav",
+"achitoml4r1": "ac_hitom_l4_r1.wav",
+"ackickl4r1": "ac_kick_l4_r1.wav",
+"aclotoml4r1": "ac_lotom_l4_r1.wav",
+"acoffctrl6r1": "ac_offctr_l6_r1.wav",
+"acopenhatl4r1": "ac_openhat_l4_r1.wav",
+"acridel3r1": "ac_ride_l3_r1.wav",
+"acrimshotl6r1": "ac_rimshot_l6_r1.wav",
+"acsnarel8r1": "ac_snare_l8_r1.wav",
+"acxstickl6r1": "ac_xstick_l6_r1.wav",
+"bb2000srnbp00": "bb_kick_knock_15.wav",
+"bb2000srnbp01": "bb_snare_room_09.wav",
+"bb2000srnbp02": "bb_clap_tight_05.wav",
+"bb2000srnbp03": "bb_rim_20.wav",
+"bb2000srnbp04": "bb_hat_crisp_32.wav",
+"bb2000srnbp05": "bb_open_hat_short_06.wav",
+"bb2000srnbp06": "bb_808_g1_05.wav",
+"bb2000srnbp07": "bb_perc_hit_13.wav",
+"bb2000srnbp08": "bb_perc_hit_15.wav",
+"bb2000srnbp09": "bb_tom_low_09.wav",
+"bb2000srnbp10": "bb_tom_high_09.wav",
+"bb2000srnbp11": "bb_shaker_13.wav",
+"bb808a101": "bb_808_a1_01.wav",
+"bb808a1long01": "bb_808_a1_long_01.wav",
+"bb808a1short01": "bb_808_a1_short_01.wav",
+"bb808d101": "bb_808_d1_01.wav",
+"bb808d102": "bb_808_d1_02.wav",
+"bb808d103": "bb_808_d1_03.wav",
+"bb808d104": "bb_808_d1_04.wav",
+"bb808d105": "bb_808_d1_05.wav",
+"bb808d106": "bb_808_d1_06.wav",
+"bb808d107": "bb_808_d1_07.wav",
+"bb808d108": "bb_808_d1_08.wav",
+"bb808d109": "bb_808_d1_09.wav",
+"bb808d1long01": "bb_808_d1_long_01.wav",
+"bb808d1long02": "bb_808_d1_long_02.wav",
+"bb808d1long03": "bb_808_d1_long_03.wav",
+"bb808d1long04": "bb_808_d1_long_04.wav",
+"bb808d1long05": "bb_808_d1_long_05.wav",
+"bb808d1short01": "bb_808_d1_short_01.wav",
+"bb808d1short02": "bb_808_d1_short_02.wav",
+"bb808d1short03": "bb_808_d1_short_03.wav",
+"bb808ds1long01": "bb_808_ds1_long_01.wav",
+"bb808e101": "bb_808_e1_01.wav",
+"bb808e102": "bb_808_e1_02.wav",
+"bb808e103": "bb_808_e1_03.wav",
+"bb808e104": "bb_808_e1_04.wav",
+"bb808e105": "bb_808_e1_05.wav",
+"bb808e106": "bb_808_e1_06.wav",
+"bb808e107": "bb_808_e1_07.wav",
+"bb808e108": "bb_808_e1_08.wav",
+"bb808e109": "bb_808_e1_09.wav",
+"bb808e110": "bb_808_e1_10.wav",
+"bb808e1long01": "bb_808_e1_long_01.wav",
+"bb808e1long02": "bb_808_e1_long_02.wav",
+"bb808e1long03": "bb_808_e1_long_03.wav",
+"bb808e1long04": "bb_808_e1_long_04.wav",
+"bb808e1long05": "bb_808_e1_long_05.wav",
+"bb808e1short01": "bb_808_e1_short_01.wav",
+"bb808e1short02": "bb_808_e1_short_02.wav",
+"bb808e1short03": "bb_808_e1_short_03.wav",
+"bb808e1short04": "bb_808_e1_short_04.wav",
+"bb808e1short05": "bb_808_e1_short_05.wav",
+"bb808f101": "bb_808_f1_01.wav",
+"bb808f102": "bb_808_f1_02.wav",
+"bb808f103": "bb_808_f1_03.wav",
+"bb808f104": "bb_808_f1_04.wav",
+"bb808f105": "bb_808_f1_05.wav",
+"bb808f106": "bb_808_f1_06.wav",
+"bb808f107": "bb_808_f1_07.wav",
+"bb808f108": "bb_808_f1_08.wav",
+"bb808f109": "bb_808_f1_09.wav",
+"bb808f110": "bb_808_f1_10.wav",
+"bb808f1long01": "bb_808_f1_long_01.wav",
+"bb808f1long02": "bb_808_f1_long_02.wav",
+"bb808f1long03": "bb_808_f1_long_03.wav",
+"bb808f1long04": "bb_808_f1_long_04.wav",
+"bb808f1long05": "bb_808_f1_long_05.wav",
+"bb808f1short01": "bb_808_f1_short_01.wav",
+"bb808fs101": "bb_808_fs1_01.wav",
+"bb808fs102": "bb_808_fs1_02.wav",
+"bb808fs1short01": "bb_808_fs1_short_01.wav",
+"bb808fs1short02": "bb_808_fs1_short_02.wav",
+"bb808g101": "bb_808_g1_01.wav",
+"bb808g102": "bb_808_g1_02.wav",
+"bb808g103": "bb_808_g1_03.wav",
+"bb808g104": "bb_808_g1_04.wav",
+"bb808g105": "bb_808_g1_05.wav",
+"bb808g106": "bb_808_g1_06.wav",
+"bb808g1long01": "bb_808_g1_long_01.wav",
+"bb808g1short01": "bb_808_g1_short_01.wav",
+"bb808g1short02": "bb_808_g1_short_02.wav",
+"bb808g1short03": "bb_808_g1_short_03.wav",
+"bb808g1short04": "bb_808_g1_short_04.wav",
+"bb808g1short05": "bb_808_g1_short_05.wav",
+"bb808gs101": "bb_808_gs1_01.wav",
+"bb808gs102": "bb_808_gs1_02.wav",
+"bb80spopp00": "bb_kick_knock_12.wav",
+"bb80spopp06": "bb_808_d1_03.wav",
+"bb80spopp09": "bb_tom_low_20.wav",
+"bb80spopp10": "bb_tom_high_01.wav",
+"bb90spopp06": "bb_808_e1_07.wav",
+"bbafrobeatsp01": "bb_snare_crack_24.wav",
+"bbafrobeatsp02": "bb_clap_tight_11.wav",
+"bbafrobeatsp03": "bb_rim_03.wav",
+"bbafrobeatsp04": "bb_hat_crisp_03.wav",
+"bbafrobeatsp05": "bb_open_hat_short_23.wav",
+"bbafrobeatsp06": "bb_808_fs1_01.wav",
+"bbafrobeatsp07": "bb_perc_wood_21.wav",
+"bbafrobeatsp08": "bb_perc_wood_12.wav",
+"bbamapianop00": "bb_kick_knock_10.wav",
+"bbamapianop01": "bb_snare_crack_03.wav",
+"bbamapianop02": "bb_clap_wide_12.wav",
+"bbamapianop03": "bb_rim_26.wav",
+"bbamapianop04": "bb_hat_crisp_13.wav",
+"bbamapianop05": "bb_open_hat_short_10.wav",
+"bbamapianop06": "bb_808_e1_short_01.wav",
+"bbamapianop07": "bb_perc_wood_19.wav",
+"bbamapianop08": "bb_perc_wood_09.wav",
+"bbamapianop09": "bb_tom_low_11.wav",
+"bbamapianop11": "bb_cymbal_short_03.wav",
+"bbatltrapp00": "bb_kick_knock_13.wav",
+"bbatltrapp01": "bb_snare_crack_28.wav",
+"bbatltrapp02": "bb_clap_tight_13.wav",
+"bbatltrapp03": "bb_rim_04.wav",
+"bbatltrapp04": "bb_hat_crisp_04.wav",
+"bbatltrapp05": "bb_open_hat_short_24.wav",
+"bbatltrapp06": "bb_808_e1_05.wav",
+"bbatltrapp07": "bb_perc_hit_05.wav",
+"bbatltrapp08": "bb_perc_wood_13.wav",
+"bbatltrapp09": "bb_tom_low_18.wav",
+"bbatltrapp10": "bb_tom_high_04.wav",
+"bbatltrapp11": "bb_cymbal_short_04.wav",
+"bbbayslapp06": "bb_808_fs1_02.wav",
+"bbbeads01": "bb_beads_01.wav",
+"bbbeads02": "bb_beads_02.wav",
+"bbboombapp06": "bb_808_e1_06.wav",
+"bbboombapp09": "bb_tom_low_19.wav",
+"bbboombapp10": "bb_tom_high_05.wav",
+"bbclapdusty01": "bb_clap_dusty_01.wav",
+"bbclaproom01": "bb_clap_room_01.wav",
+"bbclaproom02": "bb_clap_room_02.wav",
+"bbclaproom03": "bb_clap_room_03.wav",
+"bbclaproom04": "bb_clap_room_04.wav",
+"bbclaproom05": "bb_clap_room_05.wav",
+"bbclaproom06": "bb_clap_room_06.wav",
+"bbclaptight01": "bb_clap_tight_01.wav",
+"bbclaptight02": "bb_clap_tight_02.wav",
+"bbclaptight03": "bb_clap_tight_03.wav",
+"bbclaptight04": "bb_clap_tight_04.wav",
+"bbclaptight05": "bb_clap_tight_05.wav",
+"bbclaptight06": "bb_clap_tight_06.wav",
+"bbclaptight07": "bb_clap_tight_07.wav",
+"bbclaptight08": "bb_clap_tight_08.wav",
+"bbclaptight09": "bb_clap_tight_09.wav",
+"bbclaptight10": "bb_clap_tight_10.wav",
+"bbclaptight11": "bb_clap_tight_11.wav",
+"bbclaptight12": "bb_clap_tight_12.wav",
+"bbclaptight13": "bb_clap_tight_13.wav",
+"bbclaptight14": "bb_clap_tight_14.wav",
+"bbclaptight15": "bb_clap_tight_15.wav",
+"bbclaptight16": "bb_clap_tight_16.wav",
+"bbclaptight17": "bb_clap_tight_17.wav",
+"bbclaptight18": "bb_clap_tight_18.wav",
+"bbclaptight19": "bb_clap_tight_19.wav",
+"bbclaptight20": "bb_clap_tight_20.wav",
+"bbclaptight21": "bb_clap_tight_21.wav",
+"bbclaptight22": "bb_clap_tight_22.wav",
+"bbclaptight23": "bb_clap_tight_23.wav",
+"bbclaptight24": "bb_clap_tight_24.wav",
+"bbclaptight25": "bb_clap_tight_25.wav",
+"bbclaptight26": "bb_clap_tight_26.wav",
+"bbclaptight27": "bb_clap_tight_27.wav",
+"bbclaptight28": "bb_clap_tight_28.wav",
+"bbclaptight29": "bb_clap_tight_29.wav",
+"bbclaptight30": "bb_clap_tight_30.wav",
+"bbclaptight31": "bb_clap_tight_31.wav",
+"bbclaptight32": "bb_clap_tight_32.wav",
+"bbclaptight33": "bb_clap_tight_33.wav",
+"bbclapwide01": "bb_clap_wide_01.wav",
+"bbclapwide02": "bb_clap_wide_02.wav",
+"bbclapwide03": "bb_clap_wide_03.wav",
+"bbclapwide04": "bb_clap_wide_04.wav",
+"bbclapwide05": "bb_clap_wide_05.wav",
+"bbclapwide06": "bb_clap_wide_06.wav",
+"bbclapwide07": "bb_clap_wide_07.wav",
+"bbclapwide08": "bb_clap_wide_08.wav",
+"bbclapwide09": "bb_clap_wide_09.wav",
+"bbclapwide10": "bb_clap_wide_10.wav",
+"bbclapwide11": "bb_clap_wide_11.wav",
+"bbclapwide12": "bb_clap_wide_12.wav",
+"bbclapwide13": "bb_clap_wide_13.wav",
+"bbclapwide14": "bb_clap_wide_14.wav",
+"bbclapwide15": "bb_clap_wide_15.wav",
+"bbclapwide16": "bb_clap_wide_16.wav",
+"bbclave01": "bb_clave_01.wav",
+"bbcoleworldp00": "bb_shaker_01.wav",
+"bbcoleworldp06": "bb_808_d1_long_03.wav",
+"bbcoleworldp09": "bb_shaker_03.wav",
+"bbcoleworldp10": "bb_shaker_02.wav",
+"bbcymbalcrash01": "bb_cymbal_crash_01.wav",
+"bbcymbalcrash02": "bb_cymbal_crash_02.wav",
+"bbcymbalcrash03": "bb_cymbal_crash_03.wav",
+"bbcymbalcrash04": "bb_cymbal_crash_04.wav",
+"bbcymbalcrash05": "bb_cymbal_crash_05.wav",
+"bbcymbalcrash06": "bb_cymbal_crash_06.wav",
+"bbcymbalcrash07": "bb_cymbal_crash_07.wav",
+"bbcymbalcrash08": "bb_cymbal_crash_08.wav",
+"bbcymbalcrash09": "bb_cymbal_crash_09.wav",
+"bbcymbalride01": "bb_cymbal_ride_01.wav",
+"bbcymbalride02": "bb_cymbal_ride_02.wav",
+"bbcymbalride03": "bb_cymbal_ride_03.wav",
+"bbcymbalride04": "bb_cymbal_ride_04.wav",
+"bbcymbalride05": "bb_cymbal_ride_05.wav",
+"bbcymbalride06": "bb_cymbal_ride_06.wav",
+"bbcymbalride07": "bb_cymbal_ride_07.wav",
+"bbcymbalride08": "bb_cymbal_ride_08.wav",
+"bbcymbalshort01": "bb_cymbal_short_01.wav",
+"bbcymbalshort02": "bb_cymbal_short_02.wav",
+"bbcymbalshort03": "bb_cymbal_short_03.wav",
+"bbcymbalshort04": "bb_cymbal_short_04.wav",
+"bbcymbalshort05": "bb_cymbal_short_05.wav",
+"bbdarkexperimentalp00": "bb_kick_knock_14.wav",
+"bbdarkexperimentalp01": "bb_snare_fat_19.wav",
+"bbdarkexperimentalp02": "bb_clap_wide_11.wav",
+"bbdarkexperimentalp03": "bb_rim_25.wav",
+"bbdarkexperimentalp04": "bb_hat_crisp_11.wav",
+"bbdarkexperimentalp05": "bb_open_hat_short_09.wav",
+"bbdarkexperimentalp06": "bb_808_d1_01.wav",
+"bbdarkexperimentalp07": "bb_perc_wood_23.wav",
+"bbdarkexperimentalp08": "bb_perc_wood_08.wav",
+"bbdarkexperimentalp09": "bb_tom_low_13.wav",
+"bbdarkexperimentalp10": "bb_tom_high_02.wav",
+"bbdarkexperimentalp11": "bb_cymbal_short_01.wav",
+"bbdirtysoulp06": "bb_808_g1_04.wav",
+"bbdirtysoulp09": "bb_tom_low_15.wav",
+"bbdirtysoulp10": "bb_tom_high_03.wav",
+"bbdrummasteryp00": "bb_kick_knock_11.wav",
+"bbdrummasteryp01": "bb_snare_room_08.wav",
+"bbdrummasteryp02": "bb_clap_tight_06.wav",
+"bbdrummasteryp03": "bb_rim_14.wav",
+"bbdrummasteryp04": "bb_hat_crisp_33.wav",
+"bbdrummasteryp05": "bb_open_hat_short_07.wav",
+"bbdrummasteryp06": "bb_808_f1_02.wav",
+"bbdrummasteryp07": "bb_perc_hit_14.wav",
+"bbdrummasteryp08": "bb_perc_wood_07.wav",
+"bbdrummasteryp09": "bb_tom_low_08.wav",
+"bbdrummasteryp10": "bb_tom_high_07.wav",
+"bbfxatmos01": "bb_fx_atmos_01.wav",
+"bbfxatmos02": "bb_fx_atmos_02.wav",
+"bbfxatmos03": "bb_fx_atmos_03.wav",
+"bbfxatmos04": "bb_fx_atmos_04.wav",
+"bbfxatmos05": "bb_fx_atmos_05.wav",
+"bbfxhit01": "bb_fx_hit_01.wav",
+"bbfxhit02": "bb_fx_hit_02.wav",
+"bbfxhit03": "bb_fx_hit_03.wav",
+"bbfxhit04": "bb_fx_hit_04.wav",
+"bbfxhit05": "bb_fx_hit_05.wav",
+"bbfxhit06": "bb_fx_hit_06.wav",
+"bbfxhit07": "bb_fx_hit_07.wav",
+"bbfxreverse01": "bb_fx_reverse_01.wav",
+"bbfxreverse02": "bb_fx_reverse_02.wav",
+"bbfxreverse03": "bb_fx_reverse_03.wav",
+"bbfxreverse04": "bb_fx_reverse_04.wav",
+"bbfxreverse05": "bb_fx_reverse_05.wav",
+"bbfxreverse06": "bb_fx_reverse_06.wav",
+"bbgactionb1bf10p00": "bb_perc_hit_09.wav",
+"bbganigma040811p00": "bb_open_hat_long_14.wav",
+"bbganigma983be2p00": "bb_kick_knock_19.wav",
+"bbgbackyard3de3eap00": "bb_cymbal_crash_08.wav",
+"bbgbasedc848f9p00": "bb_hat_crisp_35.wav",
+"bbgbeadshit040811p00": "bb_beads_02.wav",
+"bbgbeadshitb1bf10p00": "bb_beads_02.wav",
+"bbgbellrimshotb1bf10p00": "bb_rim_18.wav",
+"bbgbluelockc848f9p00": "bb_hat_dark_31.wav",
+"bbgbones698758p00": "bb_hat_crisp_26.wav",
+"bbgbounce040811p00": "bb_open_hat_long_07.wav",
+"bbgbrickb1bf10p00": "bb_kick_knock_08.wav",
+"bbgbritishsnareb1bf10p00": "bb_snare_room_02.wav",
+"bbgcascade698758p00": "bb_hat_crisp_29.wav",
+"bbgcascadec848f9p00": "bb_hat_crisp_34.wav",
+"bbgcharmc848f9p00": "bb_hat_dark_30.wav",
+"bbgchosen00aebfp00": "bb_808_e1_short_05.wav",
+"bbgchosenbe89dbp00": "bb_808_d1_long_04.wav",
+"bbgclapaloneb1bf10p00": "bb_clap_wide_13.wav",
+"bbgclapclockb1bf10p00": "bb_clap_tight_10.wav",
+"bbgclapibizab1bf10p00": "bb_clap_tight_24.wav",
+"bbgclapmindfulecb346p00": "bb_clap_tight_26.wav",
+"bbgclapmotiveb1bf10p00": "bb_clap_dusty_01.wav",
+"bbgclaprivalb1bf10p00": "bb_clap_tight_08.wav",
+"bbgclassics3de3eap00": "bb_cymbal_crash_02.wav",
+"bbgclickedhihatc848f9p00": "bb_hat_dark_14.wav",
+"bbgclickedrevhihatb1bf10p00": "bb_fx_reverse_05.wav",
+"bbgclicketyengine040811p00": "bb_fx_hit_07.wav",
+"bbgclicketyengineb1bf10p00": "bb_fx_hit_07.wav",
+"bbgcompressedride3de3eap00": "bb_cymbal_ride_07.wav",
+"bbgcompressedride9177fdp00": "bb_cymbal_ride_05.wav",
+"bbgcoolcatsnare18fed2dp00": "bb_snare_fat_16.wav",
+"bbgcoolcatsnare1b1bf10p00": "bb_snare_fat_14.wav",
+"bbgcoolcatsnare2b1bf10p00": "bb_snare_fat_13.wav",
+"bbgcrackedb1bf10p00": "bb_snare_crack_26.wav",
+"bbgdistort040811p00": "bb_open_hat_long_26.wav",
+"bbgdramaticclapsnareb1bf10p00": "bb_clap_tight_01.wav",
+"bbgdriftersb1bf10p00": "bb_snare_crack_15.wav",
+"bbgearthquake040811p00": "bb_fx_hit_01.wav",
+"bbgearthquakeb1bf10p00": "bb_fx_atmos_01.wav",
+"bbgenigmac848f9p00": "bb_hat_dark_13.wav",
+"bbgentranceb1bf10p00": "bb_snare_crack_25.wav",
+"bbgessentialb1bf10p00": "bb_perc_hit_02.wav",
+"bbgexcuses040811p00": "bb_open_hat_long_22.wav",
+"bbgexpansionkickb1bf10p00": "bb_kick_punch_05.wav",
+"bbgexpress3de3eap00": "bb_cymbal_crash_09.wav",
+"bbgfantasyb1bf10p00": "bb_perc_hit_16.wav",
+"bbgfinesseshaker2b1bf10p00": "bb_shaker_16.wav",
+"bbgfinesseshakerb1bf10p00": "bb_shaker_10.wav",
+"bbgflicker698758p00": "bb_hat_crisp_16.wav",
+"bbgflintb1bf10p00": "bb_rim_22.wav",
+"bbgfujib1bf10p00": "bb_perc_wood_26.wav",
+"bbgfunctionb1bf10p00": "bb_kick_thump_11.wav",
+"bbgfunksnarecb8e03p00": "bb_snare_fat_05.wav",
+"bbggametimekickecb346p00": "bb_kick_boom_19.wav",
+"bbggeodee487p00": "bb_808_fs1_short_01.wav",
+"bbgghoul8ff503p00": "bb_snare_room_14.wav",
+"bbggo2spinz5eddbap00": "bb_808_g1_short_02.wav",
+"bbggo2spinz619311p00": "bb_808_f1_09.wav",
+"bbggo2spinzbe89dbp00": "bb_808_d1_08.wav",
+"bbggo2spinze84ef9p00": "bb_808_g1_short_04.wav",
+"bbggo2zay2a1dd0p00": "bb_808_f1_short_01.wav",
+"bbggo2zay3dbc48p00": "bb_808_a1_short_01.wav",
+"bbggo2zay5edbd7p00": "bb_808_e1_short_04.wav",
+"bbggoldenhihat1a0b91p00": "bb_hat_dark_08.wav",
+"bbggoldenhihatc848f9p00": "bb_hat_dark_10.wav",
+"bbggotob1bf10p00": "bb_clap_room_03.wav",
+"bbggripsnare9f2621p00": "bb_snare_fat_10.wav",
+"bbggroaningwildanimalb1bf10p00": "bb_fx_hit_06.wav",
+"bbggroove040811p00": "bb_open_hat_long_15.wav",
+"bbggrounded00aebfp00": "bb_808_e1_short_02.wav",
+"bbggrounded2a1dd0p00": "bb_808_f1_long_03.wav",
+"bbggroundedb97c63p00": "bb_808_d1_short_01.wav",
+"bbggundamb1bf10p00": "bb_perc_click_02.wav",
+"bbghallsb1bf10p00": "bb_rim_23.wav",
+"bbghands5edbd7p00": "bb_808_e1_03.wav",
+"bbghands619311p00": "bb_808_f1_05.wav",
+"bbghandsbe89dbp00": "bb_808_d1_04.wav",
+"bbghealingb1bf10p00": "bb_perc_hit_06.wav",
+"bbghellsingb1bf10p00": "bb_perc_hit_10.wav",
+"bbghihatcasesc848f9p00": "bb_hat_crisp_07.wav",
+"bbghihatintro0ebe9fp00": "bb_hat_dark_17.wav",
+"bbghihatintro92e7c5p00": "bb_hat_dark_16.wav",
+"bbghihatintroc848f9p00": "bb_hat_dark_18.wav",
+"bbghihatknightc848f9p00": "bb_hat_dark_19.wav",
+"bbghihatlamp92e7c5p00": "bb_hat_crisp_22.wav",
+"bbghihatlampc848f9p00": "bb_hat_crisp_24.wav",
+"bbghihatname1a0b91p00": "bb_hat_dark_27.wav",
+"bbghihatrightthrough698758p00": "bb_hat_crisp_21.wav",
+"bbghihatsonicc848f9p00": "bb_hat_crisp_27.wav",
+"bbghihatwhathappenedc848f9p00": "bb_hat_dark_02.wav",
+"bbghomeb1bf10p00": "bb_clap_tight_30.wav",
+"bbghomeecb346p00": "bb_clap_tight_27.wav",
+"bbghungerb1bf10p00": "bb_rim_06.wav",
+"bbghushclapb1bf10p00": "bb_clap_room_01.wav",
+"bbgindustrial8ff503p00": "bb_snare_room_15.wav",
+"bbgintegrab1bf10p00": "bb_snare_crack_17.wav",
+"bbgissabounceclapsnareb1bf10p00": "bb_clap_wide_07.wav",
+"bbgitadori5edbd7p00": "bb_808_e1_02.wav",
+"bbgitadoribe89dbp00": "bb_808_d1_long_02.wav",
+"bbgjiro2a1dd0p00": "bb_808_f1_long_04.wav",
+"bbgjiro3dbc48p00": "bb_808_a1_long_01.wav",
+"bbgjiro5edbd7p00": "bb_808_e1_long_03.wav",
+"bbgjogo5eddbap00": "bb_808_g1_short_03.wav",
+"bbgjogodee487p00": "bb_808_fs1_short_02.wav",
+"bbgjogoe84ef9p00": "bb_808_g1_03.wav",
+"bbgk9b1bf10p00": "bb_snare_room_13.wav",
+"bbgkenzob1bf10p00": "bb_clap_tight_18.wav",
+"bbgkiab1bf10p00": "bb_clap_tight_17.wav",
+"bbgkickcallme11753cp00": "bb_kick_boom_18.wav",
+"bbgkickcallmede9893p00": "bb_kick_boom_17.wav",
+"bbgkickface031ab0p00": "bb_kick_knock_20.wav",
+"bbgkickhonestb1bf10p00": "bb_kick_boom_11.wav",
+"bbgkickwhateverb1bf10p00": "bb_kick_boom_02.wav",
+"bbgkindarolls040811p00": "bb_open_hat_long_23.wav",
+"bbgknockgangkick11753cp00": "bb_kick_knock_04.wav",
+"bbgknockgangkickb1bf10p00": "bb_kick_knock_03.wav",
+"bbgkunai040811p00": "bb_open_hat_short_08.wav",
+"bbglevelsb1bf10p00": "bb_clap_wide_16.wav",
+"bbglocks3de3eap00": "bb_cymbal_crash_03.wav",
+"bbglofi1kick1c3f15p00": "bb_kick_boom_10.wav",
+"bbglofiwarmsnareb1bf10p00": "bb_snare_fat_04.wav",
+"bbgmade2a1dd0p00": "bb_808_f1_07.wav",
+"bbgmade5edbd7p00": "bb_808_e1_01.wav",
+"bbgmarching3de3eap00": "bb_cymbal_crash_01.wav",
+"bbgmassiveclapsnareb1bf10p00": "bb_clap_tight_09.wav",
+"bbgmetalsb1bf10p00": "bb_rim_19.wav",
+"bbgmiragec848f9p00": "bb_hat_crisp_25.wav",
+"bbgmyherob1bf10p00": "bb_rim_11.wav",
+"bbgnewestleafsnareecb346p00": "bb_snare_fat_01.wav",
+"bbgnews3de3eap00": "bb_cymbal_short_05.wav",
+"bbgniceasskick290255p00": "bb_kick_punch_06.wav",
+"bbgniceasskickb1bf10p00": "bb_kick_punch_07.wav",
+"bbgniceasskickde9893p00": "bb_kick_punch_09.wav",
+"bbgninjab1bf10p00": "bb_rim_10.wav",
+"bbgopenhatanti040811p00": "bb_open_hat_short_01.wav",
+"bbgopenhatbetweenus040811p00": "bb_open_hat_short_04.wav",
+"bbgopenhatex040811p00": "bb_open_hat_short_11.wav",
+"bbgopenhatlastcall040811p00": "bb_open_hat_short_02.wav",
+"bbgopenhatopinion040811p00": "bb_open_hat_short_03.wav",
+"bbgopenhatshawty040811p00": "bb_open_hat_short_14.wav",
+"bbgopenhatversion040811p00": "bb_open_hat_short_16.wav",
+"bbgopinionsc848f9p00": "bb_hat_crisp_01.wav",
+"bbgorganic3de3eap00": "bb_cymbal_crash_07.wav",
+"bbgospelchopsp06": "bb_808_f1_06.wav",
+"bbgoysterlayerb1bf10p00": "bb_perc_metal_01.wav",
+"bbgpercussionactuallyb1bf10p00": "bb_perc_wood_22.wav",
+"bbgpercussionblocked040811p00": "bb_perc_wood_01.wav",
+"bbgpercussionblockedb1bf10p00": "bb_perc_wood_01.wav",
+"bbgpercussiondialb1bf10p00": "bb_perc_hit_12.wav",
+"bbgpercussionlight040811p00": "bb_perc_hit_21.wav",
+"bbgpercussionlightb1bf10p00": "bb_perc_hit_21.wav",
+"bbgpercussionpaint1ab1bf10p00": "bb_fx_hit_02.wav",
+"bbgpercussionpaint2ab1bf10p00": "bb_fx_atmos_02.wav",
+"bbgpercussiontom1040811p00": "bb_tom_low_06.wav",
+"bbgpercussiontom1b1bf10p00": "bb_tom_low_06.wav",
+"bbgplanes3de3eap00": "bb_cymbal_crash_06.wav",
+"bbgpocketsnareb1bf10p00": "bb_snare_fat_24.wav",
+"bbgpoprevhihatb1bf10p00": "bb_fx_reverse_03.wav",
+"bbgpressingb1bf10p00": "bb_rim_09.wav",
+"bbgprimarysnarewverbb1bf10p00": "bb_snare_crack_12.wav",
+"bbgprismhihat1a0b91p00": "bb_hat_dark_23.wav",
+"bbgprismhihatc848f9p00": "bb_hat_dark_25.wav",
+"bbgpunch031ab0p00": "bb_kick_knock_05.wav",
+"bbgpunch8fed2dp00": "bb_kick_knock_07.wav",
+"bbgpunchb1bf10p00": "bb_kick_knock_05.wav",
+"bbgpureknocksnare92203cp00": "bb_snare_crack_01.wav",
+"bbgpureknocksnareecb346p00": "bb_snare_crack_06.wav",
+"bbgquickknocksnare92203cp00": "bb_snare_fat_11.wav",
+"bbgquickknocksnareb1bf10p00": "bb_snare_fat_18.wav",
+"bbgradiantc848f9p00": "bb_hat_crisp_19.wav",
+"bbgrageb1bf10p00": "bb_snare_room_10.wav",
+"bbgreasonanalogkickb1bf10p00": "bb_kick_punch_04.wav",
+"bbgreversekickmadness040811p00": "bb_fx_reverse_01.wav",
+"bbgreversekickmadnessb1bf10p00": "bb_fx_reverse_01.wav",
+"bbgriftclapsnareb1bf10p00": "bb_clap_tight_03.wav",
+"bbgriftsnareb1bf10p00": "bb_snare_fat_09.wav",
+"bbgrimbangerb1bf10p00": "bb_rim_17.wav",
+"bbgrimmachineb1bf10p00": "bb_rim_01.wav",
+"bbgrimpayb1bf10p00": "bb_rim_21.wav",
+"bbgrimriddleb1bf10p00": "bb_rim_29.wav",
+"bbgrimspecialb1bf10p00": "bb_rim_16.wav",
+"bbgrimwholeb1bf10p00": "bb_rim_05.wav",
+"bbgrulersb1bf10p00": "bb_clap_tight_19.wav",
+"bbgsealed2a1dd0p00": "bb_808_f1_03.wav",
+"bbgsealede84ef9p00": "bb_808_g1_01.wav",
+"bbgshapedkick759dcfp00": "bb_kick_knock_25.wav",
+"bbgshiftedhihatc848f9p00": "bb_hat_crisp_10.wav",
+"bbgshoutsnare8fed2dp00": "bb_snare_room_11.wav",
+"bbgshoutsnareb1bf10p00": "bb_snare_room_12.wav",
+"bbgsmalltambourinedoublehit2b1bf10p00": "bb_tamb_01.wav",
+"bbgsmitherhihat2c848f9p00": "bb_hat_dark_05.wav",
+"bbgsmitheropenhihat040811p00": "bb_open_hat_long_03.wav",
+"bbgsnarecookedb1bf10p00": "bb_snare_crack_23.wav",
+"bbgsnareemotionb1bf10p00": "bb_snare_fat_22.wav",
+"bbgsnarezoneb1bf10p00": "bb_snare_crack_19.wav",
+"bbgsofter8fed2dp00": "bb_kick_knock_17.wav",
+"bbgsofter983be2p00": "bb_kick_knock_16.wav",
+"bbgsorcererclapb1bf10p00": "bb_clap_wide_06.wav",
+"bbgspiriclapsnare9f2621p00": "bb_clap_wide_01.wav",
+"bbgsplashecb346p00": "bb_kick_knock_06.wav",
+"bbgstr8upanalogkick290255p00": "bb_kick_punch_02.wav",
+"bbgstr8upanalogkickb1bf10p00": "bb_kick_punch_01.wav",
+"bbgstream3de3eap00": "bb_cymbal_short_02.wav",
+"bbgsubs040811p00": "bb_open_hat_long_24.wav",
+"bbgsukuna2a1dd0p00": "bb_808_f1_long_05.wav",
+"bbgsukunae84ef9p00": "bb_808_g1_long_01.wav",
+"bbgsungjinwoob1bf10p00": "bb_clap_tight_16.wav",
+"bbgsuperfreakkickb1bf10p00": "bb_kick_boom_23.wav",
+"bbgsuperpowerkick759dcfp00": "bb_kick_boom_09.wav",
+"bbgsuperpowerkickb1bf10p00": "bb_kick_boom_05.wav",
+"bbgtambchachingb1bf10p00": "bb_tamb_04.wav",
+"bbgtambourinedoublehitb1bf10p00": "bb_tamb_02.wav",
+"bbgtambroll1b1bf10p00": "bb_tamb_05.wav",
+"bbgtankb1bf10p00": "bb_clap_room_02.wav",
+"bbgtechb1bf10p00": "bb_rim_07.wav",
+"bbgtfb1bf10p00": "bb_kick_knock_24.wav",
+"bbgthiccnesssnarecb8e03p00": "bb_snare_crack_21.wav",
+"bbgthoughtsc848f9p00": "bb_hat_crisp_30.wav",
+"bbgthronehihatc848f9p00": "bb_hat_dark_15.wav",
+"bbgthroneopenhihat040811p00": "bb_open_hat_long_06.wav",
+"bbgties040811p00": "bb_open_hat_short_17.wav",
+"bbgtight040811p00": "bb_open_hat_long_16.wav",
+"bbgtoji5edbd7p00": "bb_808_e1_04.wav",
+"bbgtojib97c63p00": "bb_808_d1_short_02.wav",
+"bbgtojibe89dbp00": "bb_808_d1_long_01.wav",
+"bbgtrapknocksnare2b1bf10p00": "bb_snare_fat_12.wav",
+"bbgtrippedopenhihat040811p00": "bb_open_hat_long_10.wav",
+"bbgtrippedrevhihatb1bf10p00": "bb_fx_reverse_06.wav",
+"bbgtrippyride3de3eap00": "bb_cymbal_ride_03.wav",
+"bbgtrippyride9177fdp00": "bb_cymbal_ride_02.wav",
+"bbgtrueindeedanalogkick1c3f15p00": "bb_kick_knock_01.wav",
+"bbgtwilight0ebe9fp00": "bb_hat_dark_20.wav",
+"bbgtwilightc848f9p00": "bb_hat_dark_24.wav",
+"bbgultimateb1bf10p00": "bb_perc_hit_07.wav",
+"bbgvampiresb1bf10p00": "bb_snare_fat_17.wav",
+"bbgvelvetc848f9p00": "bb_hat_crisp_12.wav",
+"bbgwayymorethumpierkickb1bf10p00": "bb_kick_knock_26.wav",
+"bbgwhitenoise040811p00": "bb_open_hat_long_25.wav",
+"bbgwhoopishlayerb1bf10p00": "bb_perc_hit_20.wav",
+"bbgwrittingsc848f9p00": "bb_hat_crisp_06.wav",
+"bbgyoto3de3eap00": "bb_cymbal_crash_04.wav",
+"bbhatcrisp01": "bb_hat_crisp_01.wav",
+"bbhatcrisp02": "bb_hat_crisp_02.wav",
+"bbhatcrisp03": "bb_hat_crisp_03.wav",
+"bbhatcrisp04": "bb_hat_crisp_04.wav",
+"bbhatcrisp05": "bb_hat_crisp_05.wav",
+"bbhatcrisp06": "bb_hat_crisp_06.wav",
+"bbhatcrisp07": "bb_hat_crisp_07.wav",
+"bbhatcrisp08": "bb_hat_crisp_08.wav",
+"bbhatcrisp09": "bb_hat_crisp_09.wav",
+"bbhatcrisp10": "bb_hat_crisp_10.wav",
+"bbhatcrisp11": "bb_hat_crisp_11.wav",
+"bbhatcrisp12": "bb_hat_crisp_12.wav",
+"bbhatcrisp13": "bb_hat_crisp_13.wav",
+"bbhatcrisp14": "bb_hat_crisp_14.wav",
+"bbhatcrisp15": "bb_hat_crisp_15.wav",
+"bbhatcrisp16": "bb_hat_crisp_16.wav",
+"bbhatcrisp17": "bb_hat_crisp_17.wav",
+"bbhatcrisp18": "bb_hat_crisp_18.wav",
+"bbhatcrisp19": "bb_hat_crisp_19.wav",
+"bbhatcrisp20": "bb_hat_crisp_20.wav",
+"bbhatcrisp21": "bb_hat_crisp_21.wav",
+"bbhatcrisp22": "bb_hat_crisp_22.wav",
+"bbhatcrisp23": "bb_hat_crisp_23.wav",
+"bbhatcrisp24": "bb_hat_crisp_24.wav",
+"bbhatcrisp25": "bb_hat_crisp_25.wav",
+"bbhatcrisp26": "bb_hat_crisp_26.wav",
+"bbhatcrisp27": "bb_hat_crisp_27.wav",
+"bbhatcrisp28": "bb_hat_crisp_28.wav",
+"bbhatcrisp29": "bb_hat_crisp_29.wav",
+"bbhatcrisp30": "bb_hat_crisp_30.wav",
+"bbhatcrisp31": "bb_hat_crisp_31.wav",
+"bbhatcrisp32": "bb_hat_crisp_32.wav",
+"bbhatcrisp33": "bb_hat_crisp_33.wav",
+"bbhatcrisp34": "bb_hat_crisp_34.wav",
+"bbhatcrisp35": "bb_hat_crisp_35.wav",
+"bbhatdark01": "bb_hat_dark_01.wav",
+"bbhatdark02": "bb_hat_dark_02.wav",
+"bbhatdark03": "bb_hat_dark_03.wav",
+"bbhatdark04": "bb_hat_dark_04.wav",
+"bbhatdark05": "bb_hat_dark_05.wav",
+"bbhatdark06": "bb_hat_dark_06.wav",
+"bbhatdark07": "bb_hat_dark_07.wav",
+"bbhatdark08": "bb_hat_dark_08.wav",
+"bbhatdark09": "bb_hat_dark_09.wav",
+"bbhatdark10": "bb_hat_dark_10.wav",
+"bbhatdark11": "bb_hat_dark_11.wav",
+"bbhatdark12": "bb_hat_dark_12.wav",
+"bbhatdark13": "bb_hat_dark_13.wav",
+"bbhatdark14": "bb_hat_dark_14.wav",
+"bbhatdark15": "bb_hat_dark_15.wav",
+"bbhatdark16": "bb_hat_dark_16.wav",
+"bbhatdark17": "bb_hat_dark_17.wav",
+"bbhatdark18": "bb_hat_dark_18.wav",
+"bbhatdark19": "bb_hat_dark_19.wav",
+"bbhatdark20": "bb_hat_dark_20.wav",
+"bbhatdark21": "bb_hat_dark_21.wav",
+"bbhatdark22": "bb_hat_dark_22.wav",
+"bbhatdark23": "bb_hat_dark_23.wav",
+"bbhatdark24": "bb_hat_dark_24.wav",
+"bbhatdark25": "bb_hat_dark_25.wav",
+"bbhatdark26": "bb_hat_dark_26.wav",
+"bbhatdark27": "bb_hat_dark_27.wav",
+"bbhatdark28": "bb_hat_dark_28.wav",
+"bbhatdark29": "bb_hat_dark_29.wav",
+"bbhatdark30": "bb_hat_dark_30.wav",
+"bbhatdark31": "bb_hat_dark_31.wav",
+"bbhatdark32": "bb_hat_dark_32.wav",
+"bbhatdusty01": "bb_hat_dusty_01.wav",
+"bbhatdusty02": "bb_hat_dusty_02.wav",
+"bbheavybreakp06": "bb_808_d1_06.wav",
+"bbheavybreakp09": "bb_tom_low_14.wav",
+"bbkickboom01": "bb_kick_boom_01.wav",
+"bbkickboom02": "bb_kick_boom_02.wav",
+"bbkickboom03": "bb_kick_boom_03.wav",
+"bbkickboom04": "bb_kick_boom_04.wav",
+"bbkickboom05": "bb_kick_boom_05.wav",
+"bbkickboom06": "bb_kick_boom_06.wav",
+"bbkickboom07": "bb_kick_boom_07.wav",
+"bbkickboom08": "bb_kick_boom_08.wav",
+"bbkickboom09": "bb_kick_boom_09.wav",
+"bbkickboom10": "bb_kick_boom_10.wav",
+"bbkickboom11": "bb_kick_boom_11.wav",
+"bbkickboom12": "bb_kick_boom_12.wav",
+"bbkickboom13": "bb_kick_boom_13.wav",
+"bbkickboom14": "bb_kick_boom_14.wav",
+"bbkickboom15": "bb_kick_boom_15.wav",
+"bbkickboom16": "bb_kick_boom_16.wav",
+"bbkickboom17": "bb_kick_boom_17.wav",
+"bbkickboom18": "bb_kick_boom_18.wav",
+"bbkickboom19": "bb_kick_boom_19.wav",
+"bbkickboom20": "bb_kick_boom_20.wav",
+"bbkickboom21": "bb_kick_boom_21.wav",
+"bbkickboom22": "bb_kick_boom_22.wav",
+"bbkickboom23": "bb_kick_boom_23.wav",
+"bbkickboom24": "bb_kick_boom_24.wav",
+"bbkickboom25": "bb_kick_boom_25.wav",
+"bbkickknock01": "bb_kick_knock_01.wav",
+"bbkickknock02": "bb_kick_knock_02.wav",
+"bbkickknock03": "bb_kick_knock_03.wav",
+"bbkickknock04": "bb_kick_knock_04.wav",
+"bbkickknock05": "bb_kick_knock_05.wav",
+"bbkickknock06": "bb_kick_knock_06.wav",
+"bbkickknock07": "bb_kick_knock_07.wav",
+"bbkickknock08": "bb_kick_knock_08.wav",
+"bbkickknock09": "bb_kick_knock_09.wav",
+"bbkickknock10": "bb_kick_knock_10.wav",
+"bbkickknock11": "bb_kick_knock_11.wav",
+"bbkickknock12": "bb_kick_knock_12.wav",
+"bbkickknock13": "bb_kick_knock_13.wav",
+"bbkickknock14": "bb_kick_knock_14.wav",
+"bbkickknock15": "bb_kick_knock_15.wav",
+"bbkickknock16": "bb_kick_knock_16.wav",
+"bbkickknock17": "bb_kick_knock_17.wav",
+"bbkickknock18": "bb_kick_knock_18.wav",
+"bbkickknock19": "bb_kick_knock_19.wav",
+"bbkickknock20": "bb_kick_knock_20.wav",
+"bbkickknock21": "bb_kick_knock_21.wav",
+"bbkickknock22": "bb_kick_knock_22.wav",
+"bbkickknock23": "bb_kick_knock_23.wav",
+"bbkickknock24": "bb_kick_knock_24.wav",
+"bbkickknock25": "bb_kick_knock_25.wav",
+"bbkickknock26": "bb_kick_knock_26.wav",
+"bbkickpunch01": "bb_kick_punch_01.wav",
+"bbkickpunch02": "bb_kick_punch_02.wav",
+"bbkickpunch03": "bb_kick_punch_03.wav",
+"bbkickpunch04": "bb_kick_punch_04.wav",
+"bbkickpunch05": "bb_kick_punch_05.wav",
+"bbkickpunch06": "bb_kick_punch_06.wav",
+"bbkickpunch07": "bb_kick_punch_07.wav",
+"bbkickpunch08": "bb_kick_punch_08.wav",
+"bbkickpunch09": "bb_kick_punch_09.wav",
+"bbkickthump01": "bb_kick_thump_01.wav",
+"bbkickthump02": "bb_kick_thump_02.wav",
+"bbkickthump03": "bb_kick_thump_03.wav",
+"bbkickthump04": "bb_kick_thump_04.wav",
+"bbkickthump05": "bb_kick_thump_05.wav",
+"bbkickthump06": "bb_kick_thump_06.wav",
+"bbkickthump07": "bb_kick_thump_07.wav",
+"bbkickthump08": "bb_kick_thump_08.wav",
+"bbkickthump09": "bb_kick_thump_09.wav",
+"bbkickthump10": "bb_kick_thump_10.wav",
+"bbkickthump11": "bb_kick_thump_11.wav",
+"bbkickthump12": "bb_kick_thump_12.wav",
+"bbkp2actionb1bf10p07": "bb_perc_hit_09.wav",
+"bbkp2basedc848f9p04": "bb_hat_crisp_35.wav",
+"bbkp2beadshitb1bf10p10": "bb_beads_02.wav",
+"bbkp2birdambience43a62ap11": "bb_fx_atmos_04.wav",
+"bbkp2body040811p05": "bb_open_hat_long_19.wav",
+"bbkp2bounce040811p05": "bb_open_hat_long_07.wav",
+"bbkp2brickb1bf10p00": "bb_kick_knock_08.wav",
+"bbkp2casperb1bf10p03": "bb_rim_15.wav",
+"bbkp2chosen2a1dd0p06": "bb_808_f1_long_02.wav",
+"bbkp2clapmindfulb1bf10p02": "bb_clap_tight_29.wav",
+"bbkp2claprivalb1bf10p02": "bb_clap_tight_08.wav",
+"bbkp2classics3de3eap11": "bb_cymbal_crash_02.wav",
+"bbkp2clicketyengineb1bf10p10": "bb_fx_hit_07.wav",
+"bbkp2clippedb1bf10p00": "bb_kick_knock_21.wav",
+"bbkp2coldwinter43a62ap09": "bb_fx_atmos_03.wav",
+"bbkp2dealsb1bf10p08": "bb_perc_hit_04.wav",
+"bbkp2distort040811p05": "bb_open_hat_long_26.wav",
+"bbkp2dramaticclapsnareb1bf10p02": "bb_clap_tight_01.wav",
+"bbkp2earthquakeb1bf10p09": "bb_fx_atmos_01.wav",
+"bbkp2encoreb1bf10p07": "bb_perc_hit_01.wav",
+"bbkp2flickerc848f9p04": "bb_hat_crisp_17.wav",
+"bbkp2flintb1bf10p01": "bb_snare_crack_31.wav",
+"bbkp2flintb1bf10p03": "bb_rim_22.wav",
+"bbkp2funksnareb1bf10p01": "bb_snare_fat_07.wav",
+"bbkp2gametimekickb1bf10p00": "bb_kick_boom_21.wav",
+"bbkp2geo5edbd7p06": "bb_808_e1_long_02.wav",
+"bbkp2ghosts43a62ap10": "bb_fx_reverse_04.wav",
+"bbkp2gotob1bf10p02": "bb_clap_room_03.wav",
+"bbkp2groaningwildanimalb1bf10p08": "bb_fx_hit_06.wav",
+"bbkp2groove040811p05": "bb_open_hat_long_15.wav",
+"bbkp2grounded5edbd7p06": "bb_808_e1_long_04.wav",
+"bbkp2hands369faap06": "bb_808_e1_03.wav",
+"bbkp2hellsingb1bf10p07": "bb_perc_hit_10.wav",
+"bbkp2hihatintroc848f9p04": "bb_hat_dark_18.wav",
+"bbkp2hihatsonicc848f9p04": "bb_hat_crisp_27.wav",
+"bbkp2hungerb1bf10p03": "bb_rim_06.wav",
+"bbkp2issabounceclapsnareb1bf10p02": "bb_clap_wide_07.wav",
+"bbkp2jogoe84ef9p06": "bb_808_g1_03.wav",
+"bbkp2k9b1bf10p01": "bb_snare_room_13.wav",
+"bbkp2kenzob1bf10p02": "bb_clap_tight_18.wav",
+"bbkp2kickbookedb1bf10p00": "bb_kick_thump_10.wav",
+"bbkp2kickfaceb1bf10p09": "bb_kick_knock_20.wav",
+"bbkp2kickprimeb1bf10p00": "bb_kick_thump_02.wav",
+"bbkp2knockgangkickb1bf10p00": "bb_kick_knock_03.wav",
+"bbkp2kunai040811p05": "bb_open_hat_short_08.wav",
+"bbkp2lofi1kickb1bf10p10": "bb_kick_boom_12.wav",
+"bbkp2lofiwarmsnareb1bf10p01": "bb_snare_fat_04.wav",
+"bbkp2made2a1dd0p06": "bb_808_f1_07.wav",
+"bbkp2marching3de3eap11": "bb_cymbal_crash_01.wav",
+"bbkp2metalsb1bf10p03": "bb_rim_19.wav",
+"bbkp2miragec848f9p04": "bb_hat_crisp_25.wav",
+"bbkp2netherb1bf10p09": "bb_tom_low_05.wav",
+"bbkp2news3de3eap11": "bb_cymbal_short_05.wav",
+"bbkp2ninjab1bf10p08": "bb_rim_10.wav",
+"bbkp2openhatlastcall040811p05": "bb_open_hat_short_02.wav",
+"bbkp2openhatshawty040811p05": "bb_open_hat_short_14.wav",
+"bbkp2organic3de3eap11": "bb_cymbal_crash_07.wav",
+"bbkp2oysterlayerb1bf10p07": "bb_perc_metal_01.wav",
+"bbkp2percussionactuallyb1bf10p08": "bb_perc_wood_22.wav",
+"bbkp2percussionblockedb1bf10p10": "bb_perc_wood_01.wav",
+"bbkp2percussionclaveb1bf10p07": "bb_clave_01.wav",
+"bbkp2percussiondialb1bf10p07": "bb_perc_hit_12.wav",
+"bbkp2percussionlightb1bf10p08": "bb_perc_hit_21.wav",
+"bbkp2percussionpaint1ab1bf10p10": "bb_fx_hit_02.wav",
+"bbkp2percussiontom1b1bf10p09": "bb_tom_low_06.wav",
+"bbkp2planes3de3eap11": "bb_cymbal_crash_06.wav",
+"bbkp2pressingb1bf10p03": "bb_rim_09.wav",
+"bbkp2pureknocksnareb1bf10p01": "bb_snare_crack_09.wav",
+"bbkp2quickknocksnareb1bf10p03": "bb_snare_fat_18.wav",
+"bbkp2radiantc848f9p04": "bb_hat_crisp_19.wav",
+"bbkp2rageb1bf10p01": "bb_snare_room_10.wav",
+"bbkp2reasonanalogkickb1bf10p00": "bb_kick_punch_04.wav",
+"bbkp2reversekickmadnessb1bf10p09": "bb_fx_reverse_01.wav",
+"bbkp2riftclapsnareb1bf10p02": "bb_clap_tight_03.wav",
+"bbkp2rimbangerb1bf10p03": "bb_rim_17.wav",
+"bbkp2rimspecialb1bf10p03": "bb_rim_16.wav",
+"bbkp2roomsb1bf10p08": "bb_perc_wood_14.wav",
+"bbkp2smalltambourinedoublehit2b1bf10p08": "bb_tamb_01.wav",
+"bbkp2snarecookedb1bf10p01": "bb_snare_crack_23.wav",
+"bbkp2snarefreshb1bf10p01": "bb_snare_dusty_01.wav",
+"bbkp2softerb1bf10p09": "bb_tom_low_04.wav",
+"bbkp2str8upanalogkickb1bf10p00": "bb_kick_punch_01.wav",
+"bbkp2stream3de3eap11": "bb_cymbal_short_02.wav",
+"bbkp2sukuna5edbd7p06": "bb_808_e1_long_05.wav",
+"bbkp2tambchachingb1bf10p10": "bb_tamb_04.wav",
+"bbkp2tambourinedoublehitb1bf10p07": "bb_tamb_02.wav",
+"bbkp2tankb1bf10p02": "bb_clap_room_02.wav",
+"bbkp2techb1bf10p08": "bb_rim_07.wav",
+"bbkp2toji2a1dd0p06": "bb_808_f1_08.wav",
+"bbkp2tubekickb1bf10p09": "bb_kick_boom_03.wav",
+"bbkp2twilightc848f9p04": "bb_hat_dark_24.wav",
+"bbkp2ultimateb1bf10p07": "bb_perc_hit_07.wav",
+"bbkp2velvetc848f9p04": "bb_hat_crisp_12.wav",
+"bbkp2whitenoise040811p05": "bb_open_hat_long_25.wav",
+"bbkp2whoopishlayerb1bf10p10": "bb_perc_hit_20.wav",
+"bbkp2yoto3de3eap11": "bb_cymbal_crash_04.wav",
+"bblivepopp06": "bb_808_f1_01.wav",
+"bblofip06": "bb_808_d1_02.wav",
+"bblofip09": "bb_tom_low_17.wav",
+"bblofip10": "bb_tom_high_11.wav",
+"bbloosebreakp06": "bb_808_g1_02.wav",
+"bbloosebreakp09": "bb_tom_low_07.wav",
+"bbloosebreakp10": "bb_tom_high_06.wav",
+"bbmemphistrapp00": "bb_kick_thump_12.wav",
+"bbmemphistrapp01": "bb_snare_crack_37.wav",
+"bbmemphistrapp02": "bb_clap_tight_14.wav",
+"bbmemphistrapp03": "bb_rim_08.wav",
+"bbmemphistrapp04": "bb_hat_dark_32.wav",
+"bbmemphistrapp05": "bb_open_hat_short_21.wav",
+"bbmemphistrapp07": "bb_perc_wood_17.wav",
+"bbmemphistrapp08": "bb_perc_wood_11.wav",
+"bbmemphistrapp09": "bb_tom_low_16.wav",
+"bbmemphistrapp10": "bb_tom_high_10.wav",
+"bbmodernrnbp01": "bb_snare_crack_36.wav",
+"bbmodernrnbp02": "bb_clap_tight_12.wav",
+"bbmodernrnbp03": "bb_rim_28.wav",
+"bbmodernrnbp04": "bb_hat_dark_28.wav",
+"bbmodernrnbp05": "bb_open_hat_short_19.wav",
+"bbmodernrnbp07": "bb_perc_wood_16.wav",
+"bbmodernrnbp08": "bb_perc_hit_18.wav",
+"bbmoderntrapp00": "bb_kick_knock_09.wav",
+"bbmoderntrapp01": "bb_snare_crack_05.wav",
+"bbmoderntrapp02": "bb_clap_wide_15.wav",
+"bbmoderntrapp03": "bb_rim_27.wav",
+"bbmoderntrapp04": "bb_hat_crisp_15.wav",
+"bbmoderntrapp05": "bb_open_hat_short_15.wav",
+"bbmoderntrapp07": "bb_perc_wood_25.wav",
+"bbmoderntrapp08": "bb_perc_wood_10.wav",
+"bbmoderntrapp09": "bb_tom_low_12.wav",
+"bbopenhatlong01": "bb_open_hat_long_01.wav",
+"bbopenhatlong02": "bb_open_hat_long_02.wav",
+"bbopenhatlong03": "bb_open_hat_long_03.wav",
+"bbopenhatlong04": "bb_open_hat_long_04.wav",
+"bbopenhatlong05": "bb_open_hat_long_05.wav",
+"bbopenhatlong06": "bb_open_hat_long_06.wav",
+"bbopenhatlong07": "bb_open_hat_long_07.wav",
+"bbopenhatlong08": "bb_open_hat_long_08.wav",
+"bbopenhatlong09": "bb_open_hat_long_09.wav",
+"bbopenhatlong10": "bb_open_hat_long_10.wav",
+"bbopenhatlong11": "bb_open_hat_long_11.wav",
+"bbopenhatlong12": "bb_open_hat_long_12.wav",
+"bbopenhatlong13": "bb_open_hat_long_13.wav",
+"bbopenhatlong14": "bb_open_hat_long_14.wav",
+"bbopenhatlong15": "bb_open_hat_long_15.wav",
+"bbopenhatlong16": "bb_open_hat_long_16.wav",
+"bbopenhatlong17": "bb_open_hat_long_17.wav",
+"bbopenhatlong18": "bb_open_hat_long_18.wav",
+"bbopenhatlong19": "bb_open_hat_long_19.wav",
+"bbopenhatlong20": "bb_open_hat_long_20.wav",
+"bbopenhatlong21": "bb_open_hat_long_21.wav",
+"bbopenhatlong22": "bb_open_hat_long_22.wav",
+"bbopenhatlong23": "bb_open_hat_long_23.wav",
+"bbopenhatlong24": "bb_open_hat_long_24.wav",
+"bbopenhatlong25": "bb_open_hat_long_25.wav",
+"bbopenhatlong26": "bb_open_hat_long_26.wav",
+"bbopenhatshort01": "bb_open_hat_short_01.wav",
+"bbopenhatshort02": "bb_open_hat_short_02.wav",
+"bbopenhatshort03": "bb_open_hat_short_03.wav",
+"bbopenhatshort04": "bb_open_hat_short_04.wav",
+"bbopenhatshort05": "bb_open_hat_short_05.wav",
+"bbopenhatshort06": "bb_open_hat_short_06.wav",
+"bbopenhatshort07": "bb_open_hat_short_07.wav",
+"bbopenhatshort08": "bb_open_hat_short_08.wav",
+"bbopenhatshort09": "bb_open_hat_short_09.wav",
+"bbopenhatshort10": "bb_open_hat_short_10.wav",
+"bbopenhatshort11": "bb_open_hat_short_11.wav",
+"bbopenhatshort12": "bb_open_hat_short_12.wav",
+"bbopenhatshort13": "bb_open_hat_short_13.wav",
+"bbopenhatshort14": "bb_open_hat_short_14.wav",
+"bbopenhatshort15": "bb_open_hat_short_15.wav",
+"bbopenhatshort16": "bb_open_hat_short_16.wav",
+"bbopenhatshort17": "bb_open_hat_short_17.wav",
+"bbopenhatshort18": "bb_open_hat_short_18.wav",
+"bbopenhatshort19": "bb_open_hat_short_19.wav",
+"bbopenhatshort20": "bb_open_hat_short_20.wav",
+"bbopenhatshort21": "bb_open_hat_short_21.wav",
+"bbopenhatshort22": "bb_open_hat_short_22.wav",
+"bbopenhatshort23": "bb_open_hat_short_23.wav",
+"bbopenhatshort24": "bb_open_hat_short_24.wav",
+"bbopenhatshort25": "bb_open_hat_short_25.wav",
+"bbpercclick01": "bb_perc_click_01.wav",
+"bbpercclick02": "bb_perc_click_02.wav",
+"bbperchit01": "bb_perc_hit_01.wav",
+"bbperchit02": "bb_perc_hit_02.wav",
+"bbperchit03": "bb_perc_hit_03.wav",
+"bbperchit04": "bb_perc_hit_04.wav",
+"bbperchit05": "bb_perc_hit_05.wav",
+"bbperchit06": "bb_perc_hit_06.wav",
+"bbperchit07": "bb_perc_hit_07.wav",
+"bbperchit08": "bb_perc_hit_08.wav",
+"bbperchit09": "bb_perc_hit_09.wav",
+"bbperchit10": "bb_perc_hit_10.wav",
+"bbperchit11": "bb_perc_hit_11.wav",
+"bbperchit12": "bb_perc_hit_12.wav",
+"bbperchit13": "bb_perc_hit_13.wav",
+"bbperchit14": "bb_perc_hit_14.wav",
+"bbperchit15": "bb_perc_hit_15.wav",
+"bbperchit16": "bb_perc_hit_16.wav",
+"bbperchit17": "bb_perc_hit_17.wav",
+"bbperchit18": "bb_perc_hit_18.wav",
+"bbperchit19": "bb_perc_hit_19.wav",
+"bbperchit20": "bb_perc_hit_20.wav",
+"bbperchit21": "bb_perc_hit_21.wav",
+"bbpercmetal01": "bb_perc_metal_01.wav",
+"bbpercmetal02": "bb_perc_metal_02.wav",
+"bbpercmetal03": "bb_perc_metal_03.wav",
+"bbpercwood01": "bb_perc_wood_01.wav",
+"bbpercwood02": "bb_perc_wood_02.wav",
+"bbpercwood03": "bb_perc_wood_03.wav",
+"bbpercwood04": "bb_perc_wood_04.wav",
+"bbpercwood05": "bb_perc_wood_05.wav",
+"bbpercwood06": "bb_perc_wood_06.wav",
+"bbpercwood07": "bb_perc_wood_07.wav",
+"bbpercwood08": "bb_perc_wood_08.wav",
+"bbpercwood09": "bb_perc_wood_09.wav",
+"bbpercwood10": "bb_perc_wood_10.wav",
+"bbpercwood11": "bb_perc_wood_11.wav",
+"bbpercwood12": "bb_perc_wood_12.wav",
+"bbpercwood13": "bb_perc_wood_13.wav",
+"bbpercwood14": "bb_perc_wood_14.wav",
+"bbpercwood15": "bb_perc_wood_15.wav",
+"bbpercwood16": "bb_perc_wood_16.wav",
+"bbpercwood17": "bb_perc_wood_17.wav",
+"bbpercwood18": "bb_perc_wood_18.wav",
+"bbpercwood19": "bb_perc_wood_19.wav",
+"bbpercwood20": "bb_perc_wood_20.wav",
+"bbpercwood21": "bb_perc_wood_21.wav",
+"bbpercwood22": "bb_perc_wood_22.wav",
+"bbpercwood23": "bb_perc_wood_23.wav",
+"bbpercwood24": "bb_perc_wood_24.wav",
+"bbpercwood25": "bb_perc_wood_25.wav",
+"bbpercwood26": "bb_perc_wood_26.wav",
+"bbresampledtexturesp00": "bb_kick_knock_18.wav",
+"bbresampledtexturesp01": "bb_snare_room_06.wav",
+"bbresampledtexturesp02": "bb_clap_tight_02.wav",
+"bbresampledtexturesp03": "bb_rim_12.wav",
+"bbresampledtexturesp04": "bb_hat_crisp_28.wav",
+"bbresampledtexturesp05": "bb_open_hat_long_11.wav",
+"bbresampledtexturesp06": "bb_808_g1_06.wav",
+"bbresampledtexturesp07": "bb_perc_hit_11.wav",
+"bbresampledtexturesp08": "bb_perc_wood_05.wav",
+"bbresampledtexturesp09": "bb_tom_low_10.wav",
+"bbresampledtexturesp10": "bb_tom_high_08.wav",
+"bbrim01": "bb_rim_01.wav",
+"bbrim02": "bb_rim_02.wav",
+"bbrim03": "bb_rim_03.wav",
+"bbrim04": "bb_rim_04.wav",
+"bbrim05": "bb_rim_05.wav",
+"bbrim06": "bb_rim_06.wav",
+"bbrim07": "bb_rim_07.wav",
+"bbrim08": "bb_rim_08.wav",
+"bbrim09": "bb_rim_09.wav",
+"bbrim10": "bb_rim_10.wav",
+"bbrim11": "bb_rim_11.wav",
+"bbrim12": "bb_rim_12.wav",
+"bbrim13": "bb_rim_13.wav",
+"bbrim14": "bb_rim_14.wav",
+"bbrim15": "bb_rim_15.wav",
+"bbrim16": "bb_rim_16.wav",
+"bbrim17": "bb_rim_17.wav",
+"bbrim18": "bb_rim_18.wav",
+"bbrim19": "bb_rim_19.wav",
+"bbrim20": "bb_rim_20.wav",
+"bbrim21": "bb_rim_21.wav",
+"bbrim22": "bb_rim_22.wav",
+"bbrim23": "bb_rim_23.wav",
+"bbrim24": "bb_rim_24.wav",
+"bbrim25": "bb_rim_25.wav",
+"bbrim26": "bb_rim_26.wav",
+"bbrim27": "bb_rim_27.wav",
+"bbrim28": "bb_rim_28.wav",
+"bbrim29": "bb_rim_29.wav",
+"bbsbeadshit040811p00": "bb_beads_02.wav",
+"bbsbellrimshotb1bf10p00": "bb_rim_18.wav",
+"bbsbritishsnare342846p00": "bb_snare_room_01.wav",
+"bbsclaprivalb1bf10p00": "bb_clap_tight_08.wav",
+"bbsclickedhihat0ebe9fp00": "bb_hat_dark_12.wav",
+"bbsclickedopenhihat040811p00": "bb_open_hat_long_05.wav",
+"bbsclickedrevhihatb1bf10p00": "bb_fx_reverse_05.wav",
+"bbsclicketyengine040811p00": "bb_fx_hit_07.wav",
+"bbscompressedride3de3eap00": "bb_cymbal_ride_07.wav",
+"bbsdemon80813b37b45p00": "bb_808_d1_05.wav",
+"bbsdemon80813dc0d88p00": "bb_808_f1_04.wav",
+"bbsdemon808143525fep00": "bb_808_gs1_01.wav",
+"bbsdemon80815b37b45p00": "bb_808_d1_09.wav",
+"bbsdemon80815e24837p00": "bb_808_e1_10.wav",
+"bbsdemon80816e84ef9p00": "bb_808_gs1_02.wav",
+"bbsdemon80817e8bc4ep00": "bb_808_e1_short_03.wav",
+"bbsdemon8082e8bc4ep00": "bb_808_e1_08.wav",
+"bbsdemon80835edbd7p00": "bb_808_e1_long_01.wav",
+"bbsdemon80838d4a11p00": "bb_808_d1_long_05.wav",
+"bbsdemon8084e24837p00": "bb_808_e1_09.wav",
+"bbsdemon8085dc0d88p00": "bb_808_f1_10.wav",
+"bbsdemon80863525fep00": "bb_808_g1_short_01.wav",
+"bbsdemon80898d4a11p00": "bb_808_d1_07.wav",
+"bbsdemonclap158ff503p00": "bb_clap_tight_23.wav",
+"bbsdemonclap15b1bf10p00": "bb_clap_tight_20.wav",
+"bbsdemonclap17b1bf10p00": "bb_clap_room_06.wav",
+"bbsdemonclap17ecb346p00": "bb_clap_room_04.wav",
+"bbsdemonclap19b1bf10p00": "bb_clap_tight_22.wav",
+"bbsdemonclap2b1bf10p00": "bb_clap_room_05.wav",
+"bbsdemonclap3b1bf10p00": "bb_clap_tight_21.wav",
+"bbsdemonhh10ebe9fp00": "bb_hat_dark_03.wav",
+"bbsdemonhh11a0b91p00": "bb_hat_dark_04.wav",
+"bbsdemonhh1c848f9p00": "bb_hat_dark_09.wav",
+"bbsdemonhh2c848f9p00": "bb_hat_dark_29.wav",
+"bbsdemonhh3698758p00": "bb_hat_crisp_02.wav",
+"bbsdemonhh50ebe9fp00": "bb_hat_crisp_18.wav",
+"bbsdemonhh5c848f9p00": "bb_hat_crisp_23.wav",
+"bbsdemonhh61a0b91p00": "bb_hat_crisp_05.wav",
+"bbsdemonhh7c848f9p00": "bb_hat_crisp_08.wav",
+"bbsdemonkick10b1bf10p00": "bb_kick_thump_03.wav",
+"bbsdemonkick11c3f15p00": "bb_kick_thump_05.wav",
+"bbsdemonkick3a34c02p00": "bb_kick_thump_07.wav",
+"bbsdemonkick3b1bf10p00": "bb_kick_thump_08.wav",
+"bbsdemonkick51c3f15p00": "bb_kick_boom_24.wav",
+"bbsdemonkick5a34c02p00": "bb_kick_boom_25.wav",
+"bbsdemonkick7b1bf10p00": "bb_kick_boom_20.wav",
+"bbsdemonkick8b1bf10p00": "bb_kick_boom_13.wav",
+"bbsdemonohh1040811p00": "bb_open_hat_short_25.wav",
+"bbsdemonohh6040811p00": "bb_open_hat_long_21.wav",
+"bbsdemonohh7040811p00": "bb_open_hat_long_13.wav",
+"bbsdemonohh8040811p00": "bb_open_hat_short_22.wav",
+"bbsdemonpercs10b1bf10p00": "bb_perc_wood_04.wav",
+"bbsdemonpercs11b1bf10p00": "bb_perc_metal_02.wav",
+"bbsdemonpercs12b1bf10p00": "bb_perc_click_01.wav",
+"bbsdemonpercs15b1bf10p00": "bb_perc_hit_19.wav",
+"bbsdemonpercs17b1bf10p00": "bb_perc_wood_02.wav",
+"bbsdemonpercs19b1bf10p00": "bb_perc_metal_03.wav",
+"bbsdemonpercs2b1bf10p00": "bb_perc_wood_15.wav",
+"bbsdemonpercs3b1bf10p00": "bb_perc_wood_20.wav",
+"bbsdemonpercs6b1bf10p00": "bb_perc_hit_08.wav",
+"bbsdemonpercs7b1bf10p00": "bb_perc_hit_03.wav",
+"bbsdemonpercs9b1bf10p00": "bb_perc_wood_03.wav",
+"bbsdemonsnare23ecb346p00": "bb_snare_crack_22.wav",
+"bbsdemonsnare28ff503p00": "bb_snare_crack_33.wav",
+"bbsdemonsnare6b1bf10p00": "bb_snare_fat_08.wav",
+"bbsearthquake040811p00": "bb_fx_hit_01.wav",
+"bbsfinesseshaker2b1bf10p00": "bb_shaker_16.wav",
+"bbsfunkkickb1bf10p00": "bb_kick_boom_06.wav",
+"bbsgoldenhihat0ebe9fp00": "bb_hat_dark_07.wav",
+"bbsgroaningwildanimalb1bf10p00": "bb_fx_hit_06.wav",
+"bbshaker01": "bb_shaker_01.wav",
+"bbshaker02": "bb_shaker_02.wav",
+"bbshaker03": "bb_shaker_03.wav",
+"bbshaker04": "bb_shaker_04.wav",
+"bbshaker05": "bb_shaker_05.wav",
+"bbshaker06": "bb_shaker_06.wav",
+"bbshaker07": "bb_shaker_07.wav",
+"bbshaker08": "bb_shaker_08.wav",
+"bbshaker09": "bb_shaker_09.wav",
+"bbshaker10": "bb_shaker_10.wav",
+"bbshaker11": "bb_shaker_11.wav",
+"bbshaker12": "bb_shaker_12.wav",
+"bbshaker13": "bb_shaker_13.wav",
+"bbshaker14": "bb_shaker_14.wav",
+"bbshaker15": "bb_shaker_15.wav",
+"bbshaker16": "bb_shaker_16.wav",
+"bbshakersp01": "bb_shaker_11.wav",
+"bbshakersp02": "bb_shaker_07.wav",
+"bbshakersp03": "bb_shaker_06.wav",
+"bbshakersp04": "bb_shaker_14.wav",
+"bbshakersp05": "bb_open_hat_short_20.wav",
+"bbshakersp07": "bb_shaker_05.wav",
+"bbshakersp08": "bb_shaker_04.wav",
+"bbshihatknightc848f9p00": "bb_hat_dark_19.wav",
+"bbshihatsonic219f41p00": "bb_hat_crisp_20.wav",
+"bbshihatwhathappened698758p00": "bb_hat_dark_01.wav",
+"bbskickhonestfc4e1fp00": "bb_kick_boom_14.wav",
+"bbskicknevermind8fed2dp00": "bb_kick_boom_15.wav",
+"bbsknockgangkickb1bf10p00": "bb_kick_knock_03.wav",
+"bbslofi1kick8fed2dp00": "bb_kick_boom_08.wav",
+"bbslofiwarmsnareb1bf10p00": "bb_snare_fat_04.wav",
+"bbsnarecrack01": "bb_snare_crack_01.wav",
+"bbsnarecrack02": "bb_snare_crack_02.wav",
+"bbsnarecrack03": "bb_snare_crack_03.wav",
+"bbsnarecrack04": "bb_snare_crack_04.wav",
+"bbsnarecrack05": "bb_snare_crack_05.wav",
+"bbsnarecrack06": "bb_snare_crack_06.wav",
+"bbsnarecrack07": "bb_snare_crack_07.wav",
+"bbsnarecrack08": "bb_snare_crack_08.wav",
+"bbsnarecrack09": "bb_snare_crack_09.wav",
+"bbsnarecrack10": "bb_snare_crack_10.wav",
+"bbsnarecrack11": "bb_snare_crack_11.wav",
+"bbsnarecrack12": "bb_snare_crack_12.wav",
+"bbsnarecrack13": "bb_snare_crack_13.wav",
+"bbsnarecrack14": "bb_snare_crack_14.wav",
+"bbsnarecrack15": "bb_snare_crack_15.wav",
+"bbsnarecrack16": "bb_snare_crack_16.wav",
+"bbsnarecrack17": "bb_snare_crack_17.wav",
+"bbsnarecrack18": "bb_snare_crack_18.wav",
+"bbsnarecrack19": "bb_snare_crack_19.wav",
+"bbsnarecrack20": "bb_snare_crack_20.wav",
+"bbsnarecrack21": "bb_snare_crack_21.wav",
+"bbsnarecrack22": "bb_snare_crack_22.wav",
+"bbsnarecrack23": "bb_snare_crack_23.wav",
+"bbsnarecrack24": "bb_snare_crack_24.wav",
+"bbsnarecrack25": "bb_snare_crack_25.wav",
+"bbsnarecrack26": "bb_snare_crack_26.wav",
+"bbsnarecrack27": "bb_snare_crack_27.wav",
+"bbsnarecrack28": "bb_snare_crack_28.wav",
+"bbsnarecrack29": "bb_snare_crack_29.wav",
+"bbsnarecrack30": "bb_snare_crack_30.wav",
+"bbsnarecrack31": "bb_snare_crack_31.wav",
+"bbsnarecrack32": "bb_snare_crack_32.wav",
+"bbsnarecrack33": "bb_snare_crack_33.wav",
+"bbsnarecrack34": "bb_snare_crack_34.wav",
+"bbsnarecrack35": "bb_snare_crack_35.wav",
+"bbsnarecrack36": "bb_snare_crack_36.wav",
+"bbsnarecrack37": "bb_snare_crack_37.wav",
+"bbsnaredusty01": "bb_snare_dusty_01.wav",
+"bbsnarefat01": "bb_snare_fat_01.wav",
+"bbsnarefat02": "bb_snare_fat_02.wav",
+"bbsnarefat03": "bb_snare_fat_03.wav",
+"bbsnarefat04": "bb_snare_fat_04.wav",
+"bbsnarefat05": "bb_snare_fat_05.wav",
+"bbsnarefat06": "bb_snare_fat_06.wav",
+"bbsnarefat07": "bb_snare_fat_07.wav",
+"bbsnarefat08": "bb_snare_fat_08.wav",
+"bbsnarefat09": "bb_snare_fat_09.wav",
+"bbsnarefat10": "bb_snare_fat_10.wav",
+"bbsnarefat11": "bb_snare_fat_11.wav",
+"bbsnarefat12": "bb_snare_fat_12.wav",
+"bbsnarefat13": "bb_snare_fat_13.wav",
+"bbsnarefat14": "bb_snare_fat_14.wav",
+"bbsnarefat15": "bb_snare_fat_15.wav",
+"bbsnarefat16": "bb_snare_fat_16.wav",
+"bbsnarefat17": "bb_snare_fat_17.wav",
+"bbsnarefat18": "bb_snare_fat_18.wav",
+"bbsnarefat19": "bb_snare_fat_19.wav",
+"bbsnarefat20": "bb_snare_fat_20.wav",
+"bbsnarefat21": "bb_snare_fat_21.wav",
+"bbsnarefat22": "bb_snare_fat_22.wav",
+"bbsnarefat23": "bb_snare_fat_23.wav",
+"bbsnarefat24": "bb_snare_fat_24.wav",
+"bbsnareroom01": "bb_snare_room_01.wav",
+"bbsnareroom02": "bb_snare_room_02.wav",
+"bbsnareroom03": "bb_snare_room_03.wav",
+"bbsnareroom04": "bb_snare_room_04.wav",
+"bbsnareroom05": "bb_snare_room_05.wav",
+"bbsnareroom06": "bb_snare_room_06.wav",
+"bbsnareroom07": "bb_snare_room_07.wav",
+"bbsnareroom08": "bb_snare_room_08.wav",
+"bbsnareroom09": "bb_snare_room_09.wav",
+"bbsnareroom10": "bb_snare_room_10.wav",
+"bbsnareroom11": "bb_snare_room_11.wav",
+"bbsnareroom12": "bb_snare_room_12.wav",
+"bbsnareroom13": "bb_snare_room_13.wav",
+"bbsnareroom14": "bb_snare_room_14.wav",
+"bbsnareroom15": "bb_snare_room_15.wav",
+"bbsnewestleafsnare342846p00": "bb_snare_fat_02.wav",
+"bbsog808rim2b1bf10p00": "bb_rim_02.wav",
+"bbsogclap11b1bf10p00": "bb_clap_tight_32.wav",
+"bbsogclap12b1bf10p00": "bb_clap_tight_15.wav",
+"bbsogclap3ecb346p00": "bb_clap_tight_28.wav",
+"bbsogclap5b1bf10p00": "bb_clap_tight_31.wav",
+"bbsogclap7b1bf10p00": "bb_clap_tight_25.wav",
+"bbsogclap8b1bf10p00": "bb_clap_tight_33.wav",
+"bbsogdemonsfavorite80835edbd7p00": "bb_808_f1_long_01.wav",
+"bbsogdemonsfavorite8083b37b45p00": "bb_808_ds1_long_01.wav",
+"bbsogdistressed909toms012040811p00": "bb_tom_low_03.wav",
+"bbsogdistressed909toms102040811p00": "bb_tom_low_01.wav",
+"bbsogdistressed909toms112040811p00": "bb_tom_low_02.wav",
+"bbsogdopeboyv1e84ef9p00": "bb_808_g1_short_05.wav",
+"bbsogdopeboyv3b37b45p00": "bb_808_d1_short_03.wav",
+"bbsogharddddb1bf10p00": "bb_fx_atmos_05.wav",
+"bbsogkick1b1bf10p00": "bb_kick_thump_01.wav",
+"bbsogohh2040811p00": "bb_open_hat_long_12.wav",
+"bbsogohh4574ffap00": "bb_open_hat_long_20.wav",
+"bbsogohh4e841dfp00": "bb_open_hat_long_18.wav",
+"bbsogohh5040811p00": "bb_open_hat_long_17.wav",
+"bbsogohh6040811p00": "bb_open_hat_long_09.wav",
+"bbsogohh6574ffap00": "bb_open_hat_long_08.wav",
+"bbsogohh7040811p00": "bb_open_hat_short_18.wav",
+"bbsogohh7e841dfp00": "bb_open_hat_short_13.wav",
+"bbsogrealcymbal3de3eap00": "bb_cymbal_crash_05.wav",
+"bbsogsnare1141818dp00": "bb_snare_fat_23.wav",
+"bbsogsnare1211753cp00": "bb_snare_crack_29.wav",
+"bbsogsnare132fbfb6p00": "bb_snare_crack_27.wav",
+"bbsogsnare14current41818dp00": "bb_snare_fat_15.wav",
+"bbsogsnare14master8ff503p00": "bb_snare_crack_14.wav",
+"bbsogsnare152fbfb6p00": "bb_snare_crack_20.wav",
+"bbsogsnare5ecb346p00": "bb_snare_crack_10.wav",
+"bbsogsnare611753cp00": "bb_snare_crack_11.wav",
+"bbsogsnare8b1bf10p00": "bb_snare_crack_07.wav",
+"bbsogspshak052b1bf10p00": "bb_shaker_12.wav",
+"bbsogsrfx2b1bf10p00": "bb_fx_hit_05.wav",
+"bbsogsrfx2dirtyb1bf10p00": "bb_fx_hit_04.wav",
+"bbsogsrfx4b1bf10p00": "bb_fx_hit_03.wav",
+"bbsogweirdtriangleb1bf10p00": "bb_triangle_01.wav",
+"bbsopenhatbetweenus040811p00": "bb_open_hat_short_04.wav",
+"bbsopenhatlastcall040811p00": "bb_open_hat_short_02.wav",
+"bbsopenhatshawty040811p00": "bb_open_hat_short_14.wav",
+"bbsoysterlayerb1bf10p00": "bb_perc_metal_01.wav",
+"bbspercussionblocked040811p00": "bb_perc_wood_01.wav",
+"bbspercussionclaveb1bf10p00": "bb_clave_01.wav",
+"bbspercussionlight040811p00": "bb_perc_hit_21.wav",
+"bbspercussiontom1040811p00": "bb_tom_low_06.wav",
+"bbspercussiontom1b1bf10p00": "bb_tom_low_06.wav",
+"bbspouncesnare1c3f15p00": "bb_snare_fat_06.wav",
+"bbsprismhihat219f41p00": "bb_hat_dark_22.wav",
+"bbsquickknocksnare1c3f15p00": "bb_snare_fat_21.wav",
+"bbsreasonanalogkickb1bf10p00": "bb_kick_punch_04.wav",
+"bbsriftclapsnare8ff503p00": "bb_clap_tight_07.wav",
+"bbsriftclapsnareb1bf10p00": "bb_clap_tight_03.wav",
+"bbsrimbangerb1bf10p00": "bb_rim_17.wav",
+"bbsrimmachineb1bf10p00": "bb_rim_01.wav",
+"bbsrimpayb1bf10p00": "bb_rim_21.wav",
+"bbsrimriddleb1bf10p00": "bb_rim_29.wav",
+"bbsrimspecialb1bf10p00": "bb_rim_16.wav",
+"bbsrimwholeb1bf10p00": "bb_rim_05.wav",
+"bbsshoutsnareb1bf10p00": "bb_snare_room_12.wav",
+"bbssmalltambourinedoublehit2b1bf10p00": "bb_tamb_01.wav",
+"bbssoftmetalclapb1bf10p00": "bb_clap_wide_08.wav",
+"bbssuperpowerkickfc4e1fp00": "bb_kick_boom_04.wav",
+"bbstambchachingb1bf10p00": "bb_tamb_04.wav",
+"bbstambminirollb1bf10p00": "bb_tamb_03.wav",
+"bbsthroneopenhihat040811p00": "bb_open_hat_long_06.wav",
+"bbstrippyride3de3eap00": "bb_cymbal_ride_03.wav",
+"bbstubekickb1bf10p00": "bb_kick_boom_03.wav",
+"bbtamb01": "bb_tamb_01.wav",
+"bbtamb02": "bb_tamb_02.wav",
+"bbtamb03": "bb_tamb_03.wav",
+"bbtamb04": "bb_tamb_04.wav",
+"bbtamb05": "bb_tamb_05.wav",
+"bbtomhigh01": "bb_tom_high_01.wav",
+"bbtomhigh02": "bb_tom_high_02.wav",
+"bbtomhigh03": "bb_tom_high_03.wav",
+"bbtomhigh04": "bb_tom_high_04.wav",
+"bbtomhigh05": "bb_tom_high_05.wav",
+"bbtomhigh06": "bb_tom_high_06.wav",
+"bbtomhigh07": "bb_tom_high_07.wav",
+"bbtomhigh08": "bb_tom_high_08.wav",
+"bbtomhigh09": "bb_tom_high_09.wav",
+"bbtomhigh10": "bb_tom_high_10.wav",
+"bbtomhigh11": "bb_tom_high_11.wav",
+"bbtomlow01": "bb_tom_low_01.wav",
+"bbtomlow02": "bb_tom_low_02.wav",
+"bbtomlow03": "bb_tom_low_03.wav",
+"bbtomlow04": "bb_tom_low_04.wav",
+"bbtomlow05": "bb_tom_low_05.wav",
+"bbtomlow06": "bb_tom_low_06.wav",
+"bbtomlow07": "bb_tom_low_07.wav",
+"bbtomlow08": "bb_tom_low_08.wav",
+"bbtomlow09": "bb_tom_low_09.wav",
+"bbtomlow10": "bb_tom_low_10.wav",
+"bbtomlow11": "bb_tom_low_11.wav",
+"bbtomlow12": "bb_tom_low_12.wav",
+"bbtomlow13": "bb_tom_low_13.wav",
+"bbtomlow14": "bb_tom_low_14.wav",
+"bbtomlow15": "bb_tom_low_15.wav",
+"bbtomlow16": "bb_tom_low_16.wav",
+"bbtomlow17": "bb_tom_low_17.wav",
+"bbtomlow18": "bb_tom_low_18.wav",
+"bbtomlow19": "bb_tom_low_19.wav",
+"bbtomlow20": "bb_tom_low_20.wav",
+"bbtrapsoulp01": "bb_snare_crack_04.wav",
+"bbtrapsoulp02": "bb_clap_wide_14.wav",
+"bbtrapsoulp03": "bb_rim_24.wav",
+"bbtrapsoulp04": "bb_hat_crisp_14.wav",
+"bbtrapsoulp05": "bb_open_hat_short_12.wav",
+"bbtrapsoulp07": "bb_perc_wood_24.wav",
+"bbtrapsoulp08": "bb_perc_hit_17.wav",
+"bbtriangle01": "bb_triangle_01.wav",
+"bbvtgalchemykick0bfdcdp00": "bb_kick_thump_09.wav",
+"bbvtgalchemysnare0bfdcdp01": "bb_snare_crack_32.wav",
+"bbvtgarribasnare0bfdcdp01": "bb_snare_crack_13.wav",
+"bbvtgbeadskick0bfdcdp00": "bb_beads_01.wav",
+"bbvtgbellrimshot0bfdcdp03": "bb_rim_18.wav",
+"bbvtgbritishsnare0bfdcdp01": "bb_snare_room_02.wav",
+"bbvtgbritishsnare20bfdcdp01": "bb_snare_crack_16.wav",
+"bbvtgcahonessnare37c3fdcp01": "bb_snare_crack_35.wav",
+"bbvtgcheatcodekick0bfdcdp00": "bb_kick_boom_22.wav",
+"bbvtgclickedhihat0bfdcdp04": "bb_hat_dark_14.wav",
+"bbvtgclickedopenhihat0bfdcdp05": "bb_open_hat_long_05.wav",
+"bbvtgclickedrevhihat0bfdcdp08": "bb_fx_reverse_05.wav",
+"bbvtgclickedrevhihat68627ep08": "bb_fx_reverse_02.wav",
+"bbvtgcompressedride43a62ap11": "bb_cymbal_ride_08.wav",
+"bbvtgcompressedridea7b03dp11": "bb_cymbal_ride_06.wav",
+"bbvtgdepthsnare0bfdcdp01": "bb_snare_room_05.wav",
+"bbvtgdepthsnare4dc1e3p01": "bb_snare_room_04.wav",
+"bbvtgdepthsnareaf56cap01": "bb_snare_room_03.wav",
+"bbvtgengulfedclap0bfdcdp02": "bb_clap_wide_10.wav",
+"bbvtgfinesseshaker2a7b203p07": "bb_shaker_15.wav",
+"bbvtgfinesseshakera7b203p07": "bb_shaker_09.wav",
+"bbvtgfinesseshakerff9d59p07": "bb_shaker_08.wav",
+"bbvtgfisttofacekick0bfdcdp00": "bb_kick_boom_16.wav",
+"bbvtgforshitsandgigglessnare0bfdcdp03": "bb_snare_crack_08.wav",
+"bbvtgforshitsandgigglessnareaf56cap03": "bb_snare_crack_02.wav",
+"bbvtgfunsnarewverb0bfdcdp01": "bb_snare_fat_20.wav",
+"bbvtggoldenhihat0bfdcdp04": "bb_hat_dark_11.wav",
+"bbvtgheavyweightkick0c6096p00": "bb_kick_thump_06.wav",
+"bbvtgheavyweightkickc57dcap00": "bb_kick_thump_04.wav",
+"bbvtghushclap0bfdcdp02": "bb_clap_room_01.wav",
+"bbvtgidksnare40bfdcdp01": "bb_snare_crack_18.wav",
+"bbvtglowpitchhihat819ba1p04": "bb_hat_dusty_02.wav",
+"bbvtglowpitchhihatc7503cp04": "bb_hat_dusty_01.wav",
+"bbvtgmegakick20bfdcdp00": "bb_kick_punch_08.wav",
+"bbvtgpiercesnare0bfdcdp03": "bb_snare_crack_34.wav",
+"bbvtgpopkick0bfdcdp00": "bb_kick_boom_01.wav",
+"bbvtgpopopenhihat0bfdcdp05": "bb_open_hat_long_04.wav",
+"bbvtgpoprevhihat0bfdcdp07": "bb_fx_reverse_03.wav",
+"bbvtgpoprevhihat0bfdcdp08": "bb_fx_reverse_03.wav",
+"bbvtgprimarysnarewverb0bfdcdp01": "bb_snare_crack_12.wav",
+"bbvtgprismhihat819ba1p04": "bb_hat_dark_26.wav",
+"bbvtgquietpowerkick0bfdcdp00": "bb_kick_punch_03.wav",
+"bbvtgshapedkick0bfdcdp00": "bb_kick_knock_23.wav",
+"bbvtgshapedkickb0bfdcdp00": "bb_kick_knock_22.wav",
+"bbvtgshiftedhihat819ba1p04": "bb_hat_crisp_09.wav",
+"bbvtgsmitherhihat20bfdcdp04": "bb_hat_dark_06.wav",
+"bbvtgsmitheropenhihat9b737cp05": "bb_open_hat_long_01.wav",
+"bbvtgsmitheropenhihatb27828p05": "bb_open_hat_long_02.wav",
+"bbvtgsoftmetalclap1939b8p02": "bb_clap_wide_09.wav",
+"bbvtgsorcererclap0bfdcdp02": "bb_clap_wide_06.wav",
+"bbvtgsorcererclap3b27828p02": "bb_clap_wide_04.wav",
+"bbvtgsorcererclapaf56cap02": "bb_clap_wide_05.wav",
+"bbvtgspiriclapsnare0bfdcdp02": "bb_clap_wide_02.wav",
+"bbvtgthronehihat0bfdcdp04": "bb_hat_dark_15.wav",
+"bbvtgthroneopenhihat0bfdcdp05": "bb_open_hat_long_06.wav",
+"bbvtgtimelesskick0bfdcdp00": "bb_kick_knock_02.wav",
+"bbvtgtrapclapsnare0bfdcdp02": "bb_clap_wide_03.wav",
+"bbvtgtrapknocksnare0bfdcdp01": "bb_snare_fat_03.wav",
+"bbvtgtrapknocksnare20bfdcdp01": "bb_snare_fat_12.wav",
+"bbvtgtrippedhihat0bfdcdp04": "bb_hat_dark_21.wav",
+"bbvtgtrippedopenhihat0bfdcdp05": "bb_open_hat_long_10.wav",
+"bbvtgtrippedrevhihat0bfdcdp08": "bb_fx_reverse_06.wav",
+"bbvtgtrippyride090c57p11": "bb_cymbal_ride_01.wav",
+"bbvtgtrippyride43a62ap11": "bb_cymbal_ride_04.wav",
+"bbvtgwavessnare0bfdcdp01": "bb_snare_crack_30.wav",
+"bbvtgwayymorethumpierkick0bfdcdp00": "bb_kick_knock_26.wav",
+"bbvtgwholeclubthumpkick0bfdcdp00": "bb_kick_boom_07.wav",
+"bbwest90sp06": "bb_808_a1_01.wav",
+"bbworldlatinp01": "bb_snare_room_07.wav",
+"bbworldlatinp02": "bb_clap_tight_04.wav",
+"bbworldlatinp03": "bb_rim_13.wav",
+"bbworldlatinp04": "bb_hat_crisp_31.wav",
+"bbworldlatinp05": "bb_open_hat_short_05.wav",
+"bbworldlatinp07": "bb_perc_wood_18.wav",
+"bbworldlatinp08": "bb_perc_wood_06.wav",
+"bkclap01": "bk_clap_01.wav",
+"bkclap02": "bk_clap_02.wav",
+"bkclap03": "bk_clap_03.wav",
+"bkclap04": "bk_clap_04.wav",
+"bkclap05": "bk_clap_05.wav",
+"bkclap06": "bk_clap_06.wav",
+"bkclap07": "bk_clap_07.wav",
+"bkcrash01": "bk_crash_01.wav",
+"bkcrash02": "bk_crash_02.wav",
+"bkcrash03": "bk_crash_03.wav",
+"bkcrash04": "bk_crash_04.wav",
+"bkcrash05": "bk_crash_05.wav",
+"bkcrash06": "bk_crash_06.wav",
+"bkcrash07": "bk_crash_07.wav",
+"bkcrash08": "bk_crash_08.wav",
+"bkcrash09": "bk_crash_09.wav",
+"bkcrash10": "bk_crash_10.wav",
+"bkcrash11": "bk_crash_11.wav",
+"bkcrash12": "bk_crash_12.wav",
+"bkcrash13": "bk_crash_13.wav",
+"bkcrash14": "bk_crash_14.wav",
+"bkcrash15": "bk_crash_15.wav",
+"bkcrash16": "bk_crash_16.wav",
+"bkcrash17": "bk_crash_17.wav",
+"bkcrash18": "bk_crash_18.wav",
+"bkcrash19": "bk_crash_19.wav",
+"bkcrash20": "bk_crash_20.wav",
+"bkcymbal01": "bk_cymbal_01.wav",
+"bkcymbal02": "bk_cymbal_02.wav",
+"bkcymbal03": "bk_cymbal_03.wav",
+"bkcymbal04": "bk_cymbal_04.wav",
+"bkhihat01": "bk_hihat_01.wav",
+"bkhihat02": "bk_hihat_02.wav",
+"bkhihat03": "bk_hihat_03.wav",
+"bkhihat04": "bk_hihat_04.wav",
+"bkhihat05": "bk_hihat_05.wav",
+"bkhihat06": "bk_hihat_06.wav",
+"bkhihat07": "bk_hihat_07.wav",
+"bkhihat08": "bk_hihat_08.wav",
+"bkhihat09": "bk_hihat_09.wav",
+"bkhihat10": "bk_hihat_10.wav",
+"bkhihat11": "bk_hihat_11.wav",
+"bkhihat12": "bk_hihat_12.wav",
+"bkhihat13": "bk_hihat_13.wav",
+"bkhihat14": "bk_hihat_14.wav",
+"bkhihat15": "bk_hihat_15.wav",
+"bkhihat16": "bk_hihat_16.wav",
+"bkhihat17": "bk_hihat_17.wav",
+"bkhihat18": "bk_hihat_18.wav",
+"bkhihat19": "bk_hihat_19.wav",
+"bkhihat20": "bk_hihat_20.wav",
+"bkhihat21": "bk_hihat_21.wav",
+"bkhihat22": "bk_hihat_22.wav",
+"bkhihat23": "bk_hihat_23.wav",
+"bkhihat24": "bk_hihat_24.wav",
+"bkhihat25": "bk_hihat_25.wav",
+"bkhihat26": "bk_hihat_26.wav",
+"bkkick01": "bk_kick_01.wav",
+"bkkick02": "bk_kick_02.wav",
+"bkkick03": "bk_kick_03.wav",
+"bkkick04": "bk_kick_04.wav",
+"bkkick05": "bk_kick_05.wav",
+"bkkick06": "bk_kick_06.wav",
+"bkkick07": "bk_kick_07.wav",
+"bkopenhat01": "bk_openhat_01.wav",
+"bkopenhat02": "bk_openhat_02.wav",
+"bkopenhat03": "bk_openhat_03.wav",
+"bkopenhat04": "bk_openhat_04.wav",
+"bkopenhat05": "bk_openhat_05.wav",
+"bkopenhat06": "bk_openhat_06.wav",
+"bkopenhat07": "bk_openhat_07.wav",
+"bkopenhat08": "bk_openhat_08.wav",
+"bkopenhat09": "bk_openhat_09.wav",
+"bkopenhat10": "bk_openhat_10.wav",
+"bkopenhat11": "bk_openhat_11.wav",
+"bkopenhat12": "bk_openhat_12.wav",
+"bkopenhat13": "bk_openhat_13.wav",
+"bkopenhat14": "bk_openhat_14.wav",
+"bkopenhat15": "bk_openhat_15.wav",
+"bkopenhat16": "bk_openhat_16.wav",
+"bkopenhat17": "bk_openhat_17.wav",
+"bkopenhat18": "bk_openhat_18.wav",
+"bkopenhat19": "bk_openhat_19.wav",
+"bkopenhat20": "bk_openhat_20.wav",
+"bkopenhat21": "bk_openhat_21.wav",
+"bkopenhat22": "bk_openhat_22.wav",
+"bkopenhat23": "bk_openhat_23.wav",
+"bkopenhat24": "bk_openhat_24.wav",
+"bkopenhat25": "bk_openhat_25.wav",
+"bkperc01": "bk_perc_01.wav",
+"bkperc02": "bk_perc_02.wav",
+"bkperc03": "bk_perc_03.wav",
+"bkperc04": "bk_perc_04.wav",
+"bkperc05": "bk_perc_05.wav",
+"bkperc06": "bk_perc_06.wav",
+"bkrim01": "bk_rim_01.wav",
+"bkrim02": "bk_rim_02.wav",
+"bkrim03": "bk_rim_03.wav",
+"bkrim04": "bk_rim_04.wav",
+"bkrim05": "bk_rim_05.wav",
+"bkrim06": "bk_rim_06.wav",
+"bkrim07": "bk_rim_07.wav",
+"bkrim08": "bk_rim_08.wav",
+"bkrim09": "bk_rim_09.wav",
+"bkrim10": "bk_rim_10.wav",
+"bkrim11": "bk_rim_11.wav",
+"bkrim12": "bk_rim_12.wav",
+"bkrim13": "bk_rim_13.wav",
+"bkrim14": "bk_rim_14.wav",
+"bkrim15": "bk_rim_15.wav",
+"bkrim16": "bk_rim_16.wav",
+"bkrim17": "bk_rim_17.wav",
+"bksnare01": "bk_snare_01.wav",
+"bksnare02": "bk_snare_02.wav",
+"bksnare03": "bk_snare_03.wav",
+"bksnare04": "bk_snare_04.wav",
+"bksnare05": "bk_snare_05.wav",
+"bksnare06": "bk_snare_06.wav",
+"bksnare07": "bk_snare_07.wav",
+"bksnare08": "bk_snare_08.wav",
+"bksnare09": "bk_snare_09.wav",
+"bksnare10": "bk_snare_10.wav",
+"bksnare11": "bk_snare_11.wav",
+"bksnare12": "bk_snare_12.wav",
+"bksnare13": "bk_snare_13.wav",
+"bksnare14": "bk_snare_14.wav",
+"bksnare15": "bk_snare_15.wav",
+"bksnare16": "bk_snare_16.wav",
+"bksnare17": "bk_snare_17.wav",
+"bksnare18": "bk_snare_18.wav",
+"bksnare19": "bk_snare_19.wav",
+"bksnare20": "bk_snare_20.wav",
+"bksnare21": "bk_snare_21.wav",
+"bksnare22": "bk_snare_22.wav",
+"bksnare23": "bk_snare_23.wav",
+"bksnare24": "bk_snare_24.wav",
+"bksnare25": "bk_snare_25.wav",
+"bksnare26": "bk_snare_26.wav",
+"bksnare27": "bk_snare_27.wav",
+"bktom01": "bk_tom_01.wav",
+"vachoke18l5r1": "va_choke18_l5_r1.wav",
+"vacrash14l5r1": "va_crash14_l5_r1.wav",
+"vacrash18l5r1": "va_crash18_l5_r1.wav",
+"vacrashbell14l3r1": "va_crashbell14_l3_r1.wav",
+"vacrashbell18l3r1": "va_crashbell18_l3_r1.wav",
+"vadragl3r1": "va_drag_l3_r1.wav",
+"vaflameql3r1": "va_flameq_l3_r1.wav",
+"vaflaml3r1": "va_flam_l3_r1.wav",
+"vahatbelll3r1": "va_hatbell_l3_r1.wav",
+"vahatcldl5r1": "va_hatcld_l5_r1.wav",
+"vahatcrashl3r1": "va_hatcrash_l3_r1.wav",
+"vahatl5r1": "va_hat_l5_r1.wav",
+"vahatpedal2l3r1": "va_hatpedal2_l3_r1.wav",
+"vahatpedall3r1": "va_hatpedal_l3_r1.wav",
+"vahatshakel5r1": "va_hatshake_l5_r1.wav",
+"vakick16l5r1": "va_kick16_l5_r1.wav",
+"vakickeql5r1": "va_kickeq_l5_r1.wav",
+"vaopenhat2l5r1": "va_openhat2_l5_r1.wav",
+"vaopenhatl5r1": "va_openhat_l5_r1.wav",
+"varidebelll5r1": "va_ridebell_l5_r1.wav",
+"varidel5r1": "va_ride_l5_r1.wav",
+"variff1l1r1": "va_riff1_l1_r1.wav",
+"variff2l1r1": "va_riff2_l1_r1.wav",
+"variff3l1r1": "va_riff3_l1_r1.wav",
+"varimshoteql5r1": "va_rimshoteq_l5_r1.wav",
+"varimshotl5r1": "va_rimshot_l5_r1.wav",
+"varoll1l1r1": "va_roll1_l1_r1.wav",
+"varoll2l1r1": "va_roll2_l1_r1.wav",
+"varoll3l1r1": "va_roll3_l1_r1.wav",
+"vasnareeql5r1": "va_snareeq_l5_r1.wav",
+"vasnarel5r1": "va_snare_l5_r1.wav",
+"vasnareoffl5r1": "va_snareoff_l5_r1.wav",
+"vasplashchokel3r1": "va_splashchoke_l3_r1.wav",
+"vasplashl5r1": "va_splash_l5_r1.wav",
+"vasstickeql5r1": "va_sstickeq_l5_r1.wav",
+"vasstickl5r1": "va_sstick_l5_r1.wav",
+"vatom10l5r1": "va_tom10_l5_r1.wav",
+"vatom12l5r1": "va_tom12_l5_r1.wav",
+"vatom13l5r1": "va_tom13_l5_r1.wav",
+"vatomflam10l3r1": "va_tomflam10_l3_r1.wav",
+"vatomflam12l3r1": "va_tomflam12_l3_r1.wav",
+"vatomflam13l3r1": "va_tomflam13_l3_r1.wav",
+"bke808001": "bke_808_001.wav",
+"bke808002": "bke_808_002.wav",
+"bke808003": "bke_808_003.wav",
+"bke808004": "bke_808_004.wav",
+"bke808005": "bke_808_005.wav",
+"bkeclap001": "bke_clap_001.wav",
+"bkeclap002": "bke_clap_002.wav",
+"bkeclap003": "bke_clap_003.wav",
+"bkeclap004": "bke_clap_004.wav",
+"bkeclap005": "bke_clap_005.wav",
+"bkeclap006": "bke_clap_006.wav",
+"bkeclap007": "bke_clap_007.wav",
+"bkeclap008": "bke_clap_008.wav",
+"bkeclap009": "bke_clap_009.wav",
+"bkefx001": "bke_fx_001.wav",
+"bkefx002": "bke_fx_002.wav",
+"bkefx003": "bke_fx_003.wav",
+"bkefx004": "bke_fx_004.wav",
+"bkefx005": "bke_fx_005.wav",
+"bkefx006": "bke_fx_006.wav",
+"bkehihat001": "bke_hihat_001.wav",
+"bkehihat002": "bke_hihat_002.wav",
+"bkehihat003": "bke_hihat_003.wav",
+"bkehihat004": "bke_hihat_004.wav",
+"bkehihat005": "bke_hihat_005.wav",
+"bkehihat006": "bke_hihat_006.wav",
+"bkehihat007": "bke_hihat_007.wav",
+"bkehihat008": "bke_hihat_008.wav",
+"bkehihat009": "bke_hihat_009.wav",
+"bkehihat010": "bke_hihat_010.wav",
+"bkehihat011": "bke_hihat_011.wav",
+"bkehihat012": "bke_hihat_012.wav",
+"bkekick001": "bke_kick_001.wav",
+"bkekick002": "bke_kick_002.wav",
+"bkekick003": "bke_kick_003.wav",
+"bkekick004": "bke_kick_004.wav",
+"bkekick005": "bke_kick_005.wav",
+"bkekick006": "bke_kick_006.wav",
+"bkekick007": "bke_kick_007.wav",
+"bkekick008": "bke_kick_008.wav",
+"bkekick009": "bke_kick_009.wav",
+"bkekick010": "bke_kick_010.wav",
+"bkekick011": "bke_kick_011.wav",
+"bkekick012": "bke_kick_012.wav",
+"bkekick013": "bke_kick_013.wav",
+"bkekick014": "bke_kick_014.wav",
+"bkekick015": "bke_kick_015.wav",
+"bkekick016": "bke_kick_016.wav",
+"bkekick017": "bke_kick_017.wav",
+"bkekick018": "bke_kick_018.wav",
+"bkekick019": "bke_kick_019.wav",
+"bkeopenhat001": "bke_openhat_001.wav",
+"bkeopenhat002": "bke_openhat_002.wav",
+"bkeopenhat003": "bke_openhat_003.wav",
+"bkeopenhat004": "bke_openhat_004.wav",
+"bkeopenhat005": "bke_openhat_005.wav",
+"bkeopenhat006": "bke_openhat_006.wav",
+"bkeperc001": "bke_perc_001.wav",
+"bkeperc002": "bke_perc_002.wav",
+"bkeperc003": "bke_perc_003.wav",
+"bkeperc004": "bke_perc_004.wav",
+"bkeperc005": "bke_perc_005.wav",
+"bkeperc006": "bke_perc_006.wav",
+"bkeperc007": "bke_perc_007.wav",
+"bkeperc008": "bke_perc_008.wav",
+"bkeperc009": "bke_perc_009.wav",
+"bkeperc010": "bke_perc_010.wav",
+"bkeperc011": "bke_perc_011.wav",
+"bkeperc012": "bke_perc_012.wav",
+"bkeperc013": "bke_perc_013.wav",
+"bkeperc014": "bke_perc_014.wav",
+"bkeperc015": "bke_perc_015.wav",
+"bkeperc016": "bke_perc_016.wav",
+"bkeperc017": "bke_perc_017.wav",
+"bkeperc018": "bke_perc_018.wav",
+"bkeperc019": "bke_perc_019.wav",
+"bkeperc020": "bke_perc_020.wav",
+"bkerim001": "bke_rim_001.wav",
+"bkerim002": "bke_rim_002.wav",
+"bkerim003": "bke_rim_003.wav",
+"bkerim004": "bke_rim_004.wav",
+"bkerim005": "bke_rim_005.wav",
+"bkesnare001": "bke_snare_001.wav",
+"bkesnare002": "bke_snare_002.wav",
+"bkesnare003": "bke_snare_003.wav",
+"bkesnare004": "bke_snare_004.wav",
+"bkesnare005": "bke_snare_005.wav",
+"bkesnare006": "bke_snare_006.wav",
+"bkesnare007": "bke_snare_007.wav",
+"bkesnare008": "bke_snare_008.wav",
+"bkesnare009": "bke_snare_009.wav",
+"bkesnare010": "bke_snare_010.wav",
+"bkesnare011": "bke_snare_011.wav",
+"bkesnare012": "bke_snare_012.wav",
+"bkesnare013": "bke_snare_013.wav",
+"bkesnare014": "bke_snare_014.wav",
+"bkesnare015": "bke_snare_015.wav",
+"bkesnare016": "bke_snare_016.wav",
+"bkesnare017": "bke_snare_017.wav",
+"bkesnare018": "bke_snare_018.wav",
+"bkesnare019": "bke_snare_019.wav",
+"bkesnare020": "bke_snare_020.wav",
+"bkesnare021": "bke_snare_021.wav",
+"bkesnare022": "bke_snare_022.wav",
+"bkesnare023": "bke_snare_023.wav",
+"bkesnare024": "bke_snare_024.wav",
+"bkesnare025": "bke_snare_025.wav",
+"bkesnare026": "bke_snare_026.wav",
+"bkesnare027": "bke_snare_027.wav",
+"bkesnare028": "bke_snare_028.wav",
+"bkesnare029": "bke_snare_029.wav",
+"bkesnare030": "bke_snare_030.wav",
+"bkesnare031": "bke_snare_031.wav",
+"bkesnare032": "bke_snare_032.wav",
+"bkesnare033": "bke_snare_033.wav",
+"bketom001": "bke_tom_001.wav",
+"bketom002": "bke_tom_002.wav",
+"bketom003": "bke_tom_003.wav",
+"bketom004": "bke_tom_004.wav",
+"bketom005": "bke_tom_005.wav",
+"bketom006": "bke_tom_006.wav",
+"bketom007": "bke_tom_007.wav",
+"bke808006": "bke_808_006.wav",
+"bke808007": "bke_808_007.wav",
+"bke808008": "bke_808_008.wav",
+"bke808009": "bke_808_009.wav",
+"bke808010": "bke_808_010.wav",
+"bke808011": "bke_808_011.wav",
+"bke808012": "bke_808_012.wav",
+"bke808013": "bke_808_013.wav",
+"bke808014": "bke_808_014.wav",
+"bke808015": "bke_808_015.wav",
+"bke808016": "bke_808_016.wav",
+"bke808017": "bke_808_017.wav",
+"bke808018": "bke_808_018.wav",
+"bke808019": "bke_808_019.wav",
+"bke808020": "bke_808_020.wav",
+"bke808021": "bke_808_021.wav",
+"bke808022": "bke_808_022.wav",
+"bke808023": "bke_808_023.wav",
+"bkeclap010": "bke_clap_010.wav",
+"bkeclap011": "bke_clap_011.wav",
+"bkeclap012": "bke_clap_012.wav",
+"bkeclap013": "bke_clap_013.wav",
+"bkeclap014": "bke_clap_014.wav",
+"bkefx007": "bke_fx_007.wav",
+"bkefx008": "bke_fx_008.wav",
+"bkefx009": "bke_fx_009.wav",
+"bkefx010": "bke_fx_010.wav",
+"bkefx011": "bke_fx_011.wav",
+"bkefx012": "bke_fx_012.wav",
+"bkehihat013": "bke_hihat_013.wav",
+"bkehihat014": "bke_hihat_014.wav",
+"bkehihat015": "bke_hihat_015.wav",
+"bkehihat016": "bke_hihat_016.wav",
+"bkehihat017": "bke_hihat_017.wav",
+"bkekick020": "bke_kick_020.wav",
+"bkekick021": "bke_kick_021.wav",
+"bkekick022": "bke_kick_022.wav",
+"bkekick023": "bke_kick_023.wav",
+"bkekick024": "bke_kick_024.wav",
+"bkekick025": "bke_kick_025.wav",
+"bkekick026": "bke_kick_026.wav",
+"bkekick027": "bke_kick_027.wav",
+"bkeperc021": "bke_perc_021.wav",
+"bkeperc022": "bke_perc_022.wav",
+"bkeperc023": "bke_perc_023.wav",
+"bkeperc024": "bke_perc_024.wav",
+"bkeperc025": "bke_perc_025.wav",
+"bkeperc026": "bke_perc_026.wav",
+"bkeperc027": "bke_perc_027.wav",
+"bkeperc028": "bke_perc_028.wav",
+"bkeperc029": "bke_perc_029.wav",
+"bkeperc030": "bke_perc_030.wav",
+"bkeperc031": "bke_perc_031.wav",
+"bkeperc032": "bke_perc_032.wav",
+"bkeperc033": "bke_perc_033.wav",
+"bkeperc034": "bke_perc_034.wav",
+"bkeperc035": "bke_perc_035.wav",
+"bkeperc036": "bke_perc_036.wav",
+"bkeperc037": "bke_perc_037.wav",
+"bkeperc038": "bke_perc_038.wav",
+"bkeperc039": "bke_perc_039.wav",
+"bkeperc040": "bke_perc_040.wav",
+"bkeperc041": "bke_perc_041.wav",
+"bkeperc042": "bke_perc_042.wav",
+"bkerim006": "bke_rim_006.wav",
+"bkerim007": "bke_rim_007.wav",
+"bkerim008": "bke_rim_008.wav",
+"bkerim009": "bke_rim_009.wav",
+"bkesnare034": "bke_snare_034.wav",
+"bkesnare035": "bke_snare_035.wav",
+"bkesnare036": "bke_snare_036.wav",
+"bkesnare037": "bke_snare_037.wav",
+"bkesnare038": "bke_snare_038.wav",
+"bkesnare039": "bke_snare_039.wav",
+"bkesnare040": "bke_snare_040.wav",
+"bkesnare041": "bke_snare_041.wav",
+"bkesnare042": "bke_snare_042.wav",
+"bkesnare043": "bke_snare_043.wav",
+"bkesnare044": "bke_snare_044.wav",
+"bkesnare045": "bke_snare_045.wav",
+"bketom008": "bke_tom_008.wav",
+"bke808024": "bke_808_024.wav",
+"bke808025": "bke_808_025.wav",
+"bke808026": "bke_808_026.wav",
+"bke808027": "bke_808_027.wav",
+"bke808028": "bke_808_028.wav",
+"bke808029": "bke_808_029.wav",
+"bke808030": "bke_808_030.wav",
+"bke808031": "bke_808_031.wav",
+"bke808032": "bke_808_032.wav",
+"bke808033": "bke_808_033.wav",
+"bke808034": "bke_808_034.wav",
+"bke808035": "bke_808_035.wav",
+"bke808036": "bke_808_036.wav",
+"bke808037": "bke_808_037.wav",
+"bke808038": "bke_808_038.wav",
+"bke808039": "bke_808_039.wav",
+"bke808040": "bke_808_040.wav",
+"bke808041": "bke_808_041.wav",
+"bke808042": "bke_808_042.wav",
+"bke808043": "bke_808_043.wav",
+"bke808044": "bke_808_044.wav",
+"bkeclap015": "bke_clap_015.wav",
+"bkeclap016": "bke_clap_016.wav",
+"bkeclap017": "bke_clap_017.wav",
+"bkeclap018": "bke_clap_018.wav",
+"bkeclap019": "bke_clap_019.wav",
+"bkeclap020": "bke_clap_020.wav",
+"bkeclap021": "bke_clap_021.wav",
+"bkefx013": "bke_fx_013.wav",
+"bkefx014": "bke_fx_014.wav",
+"bkefx015": "bke_fx_015.wav",
+"bkefx016": "bke_fx_016.wav",
+"bkefx017": "bke_fx_017.wav",
+"bkefx018": "bke_fx_018.wav",
+"bkefx019": "bke_fx_019.wav",
+"bkefx020": "bke_fx_020.wav",
+"bkekick028": "bke_kick_028.wav",
+"bkekick029": "bke_kick_029.wav",
+"bkekick030": "bke_kick_030.wav",
+"bkekick031": "bke_kick_031.wav",
+"bkekick032": "bke_kick_032.wav",
+"bkekick033": "bke_kick_033.wav",
+"bkekick034": "bke_kick_034.wav",
+"bkekick035": "bke_kick_035.wav",
+"bkekick036": "bke_kick_036.wav",
+"bkekick037": "bke_kick_037.wav",
+"bkeopenhat007": "bke_openhat_007.wav",
+"bkeopenhat008": "bke_openhat_008.wav",
+"bkeopenhat009": "bke_openhat_009.wav",
+"bkeopenhat010": "bke_openhat_010.wav",
+"bkerim010": "bke_rim_010.wav",
+"bkerim011": "bke_rim_011.wav",
+"bkesnare046": "bke_snare_046.wav",
+"bkesnare047": "bke_snare_047.wav",
+"bkesnare048": "bke_snare_048.wav",
+"bkesnare049": "bke_snare_049.wav",
+"bkesnare050": "bke_snare_050.wav",
+"bkesnare051": "bke_snare_051.wav",
+"bkesnare052": "bke_snare_052.wav",
+"bkesnare053": "bke_snare_053.wav",
+"bkesnare054": "bke_snare_054.wav",
+"bkesnare055": "bke_snare_055.wav",
+"bkesnare056": "bke_snare_056.wav",
+"bkesnare057": "bke_snare_057.wav",
+"bkesnare058": "bke_snare_058.wav",
+"bkesnare059": "bke_snare_059.wav",
+"bkesnare060": "bke_snare_060.wav",
+"bkesnare061": "bke_snare_061.wav",
+"bkesnare062": "bke_snare_062.wav",
+"bkesnare063": "bke_snare_063.wav",
+"bkesnare064": "bke_snare_064.wav",
+"bkesnare065": "bke_snare_065.wav",
+"bkesnare066": "bke_snare_066.wav",
+"bkesnare067": "bke_snare_067.wav",
+"bke808045": "bke_808_045.wav",
+"bke808046": "bke_808_046.wav",
+"bke808047": "bke_808_047.wav",
+"bke808048": "bke_808_048.wav",
+"bke808049": "bke_808_049.wav",
+"bke808050": "bke_808_050.wav",
+"bke808051": "bke_808_051.wav",
+"bke808052": "bke_808_052.wav",
+"bke808053": "bke_808_053.wav",
+"bke808054": "bke_808_054.wav",
+"bke808055": "bke_808_055.wav",
+"bke808056": "bke_808_056.wav",
+"bke808057": "bke_808_057.wav",
+"bke808058": "bke_808_058.wav",
+"bke808059": "bke_808_059.wav",
+"bke808060": "bke_808_060.wav",
+"bke808061": "bke_808_061.wav",
+"bke808062": "bke_808_062.wav",
+"bke808063": "bke_808_063.wav",
+"bkeclap022": "bke_clap_022.wav",
+"bkeclap023": "bke_clap_023.wav",
+"bkeclap024": "bke_clap_024.wav",
+"bkeclap025": "bke_clap_025.wav",
+"bkeclap026": "bke_clap_026.wav",
+"bkeclap027": "bke_clap_027.wav",
+"bkeclap028": "bke_clap_028.wav",
+"bkeclap029": "bke_clap_029.wav",
+"bkeclap030": "bke_clap_030.wav",
+"bkehihat018": "bke_hihat_018.wav",
+"bkehihat019": "bke_hihat_019.wav",
+"bkehihat020": "bke_hihat_020.wav",
+"bkehihat021": "bke_hihat_021.wav",
+"bkehihat022": "bke_hihat_022.wav",
+"bkehihat023": "bke_hihat_023.wav",
+"bkehihat024": "bke_hihat_024.wav",
+"bkehihat025": "bke_hihat_025.wav",
+"bkehihat026": "bke_hihat_026.wav",
+"bkehihat027": "bke_hihat_027.wav",
+"bkehihat028": "bke_hihat_028.wav",
+"bkehihat029": "bke_hihat_029.wav",
+"bkehihat030": "bke_hihat_030.wav",
+"bkehihat031": "bke_hihat_031.wav",
+"bkekick038": "bke_kick_038.wav",
+"bkekick039": "bke_kick_039.wav",
+"bkekick040": "bke_kick_040.wav",
+"bkekick041": "bke_kick_041.wav",
+"bkekick042": "bke_kick_042.wav",
+"bkekick043": "bke_kick_043.wav",
+"bkekick044": "bke_kick_044.wav",
+"bkekick045": "bke_kick_045.wav",
+"bkekick046": "bke_kick_046.wav",
+"bkekick047": "bke_kick_047.wav",
+"bkekick048": "bke_kick_048.wav",
+"bkekick049": "bke_kick_049.wav",
+"bkekick050": "bke_kick_050.wav",
+"bkekick051": "bke_kick_051.wav",
+"bkekick052": "bke_kick_052.wav",
+"bkekick053": "bke_kick_053.wav",
+"bkekick054": "bke_kick_054.wav",
+"bkekick055": "bke_kick_055.wav",
+"bkekick056": "bke_kick_056.wav",
+"bkekick057": "bke_kick_057.wav",
+"bkeopenhat011": "bke_openhat_011.wav",
+"bkeopenhat012": "bke_openhat_012.wav",
+"bkeopenhat013": "bke_openhat_013.wav",
+"bkeopenhat014": "bke_openhat_014.wav",
+"bkeopenhat015": "bke_openhat_015.wav",
+"bkeopenhat016": "bke_openhat_016.wav",
+"bkeopenhat017": "bke_openhat_017.wav",
+"bkeopenhat018": "bke_openhat_018.wav",
+"bkeopenhat019": "bke_openhat_019.wav",
+"bkeopenhat020": "bke_openhat_020.wav",
+"bkeopenhat021": "bke_openhat_021.wav",
+"bkeopenhat022": "bke_openhat_022.wav",
+"bkeopenhat023": "bke_openhat_023.wav",
+"bkeopenhat024": "bke_openhat_024.wav",
+"bkeopenhat025": "bke_openhat_025.wav",
+"bkeperc043": "bke_perc_043.wav",
+"bkeperc044": "bke_perc_044.wav",
+"bkeperc045": "bke_perc_045.wav",
+"bkeperc046": "bke_perc_046.wav",
+"bkeperc047": "bke_perc_047.wav",
+"bkeperc048": "bke_perc_048.wav",
+"bkeperc049": "bke_perc_049.wav",
+"bkeperc050": "bke_perc_050.wav",
+"bkeperc051": "bke_perc_051.wav",
+"bkeperc052": "bke_perc_052.wav",
+"bkeperc053": "bke_perc_053.wav",
+"bkeperc054": "bke_perc_054.wav",
+"bkeperc055": "bke_perc_055.wav",
+"bkeperc056": "bke_perc_056.wav",
+"bkeperc057": "bke_perc_057.wav",
+"bkeperc058": "bke_perc_058.wav",
+"bkeperc059": "bke_perc_059.wav",
+"bkeperc060": "bke_perc_060.wav",
+"bkeperc061": "bke_perc_061.wav",
+"bkerim012": "bke_rim_012.wav",
+"bkerim013": "bke_rim_013.wav",
+"bkerim014": "bke_rim_014.wav",
+"bkerim015": "bke_rim_015.wav",
+"bkerim016": "bke_rim_016.wav",
+"bkerim017": "bke_rim_017.wav",
+"bkesnare068": "bke_snare_068.wav",
+"bkesnare069": "bke_snare_069.wav",
+"bkesnare070": "bke_snare_070.wav",
+"bkesnare071": "bke_snare_071.wav",
+"bkesnare072": "bke_snare_072.wav",
+"bkesnare073": "bke_snare_073.wav",
+"bkesnare074": "bke_snare_074.wav",
+"bkesnare075": "bke_snare_075.wav",
+"bkesnare076": "bke_snare_076.wav",
+"bkesnare077": "bke_snare_077.wav",
+"bkesnare078": "bke_snare_078.wav",
+"bkesnare079": "bke_snare_079.wav",
+"bkesnare080": "bke_snare_080.wav",
+"bkesnare081": "bke_snare_081.wav",
+"bkesnare082": "bke_snare_082.wav",
+"bkesnare083": "bke_snare_083.wav",
+"bkesnare084": "bke_snare_084.wav",
+"bkesnare085": "bke_snare_085.wav",
+"bkesnare086": "bke_snare_086.wav",
+"bkesnare087": "bke_snare_087.wav",
+"bkesnare088": "bke_snare_088.wav",
+"bkesnare089": "bke_snare_089.wav",
+"bkesnare090": "bke_snare_090.wav",
+"bkesnare091": "bke_snare_091.wav",
+"bke808064": "bke_808_064.wav",
+"bke808065": "bke_808_065.wav",
+"bke808066": "bke_808_066.wav",
+"bke808067": "bke_808_067.wav",
+"bke808068": "bke_808_068.wav",
+"bke808069": "bke_808_069.wav",
+"bke808070": "bke_808_070.wav",
+"bke808071": "bke_808_071.wav",
+"bke808072": "bke_808_072.wav",
+"bke808073": "bke_808_073.wav",
+"bkefx021": "bke_fx_021.wav",
+"bkefx022": "bke_fx_022.wav",
+"bkefx023": "bke_fx_023.wav",
+"bkefx024": "bke_fx_024.wav",
+"bkefx025": "bke_fx_025.wav",
+"bkefx026": "bke_fx_026.wav",
+"bkefx027": "bke_fx_027.wav",
+"bkefx028": "bke_fx_028.wav",
+"bkefx029": "bke_fx_029.wav",
+"bkefx030": "bke_fx_030.wav",
+"bkefx031": "bke_fx_031.wav",
+"bkefx032": "bke_fx_032.wav",
+"bkefx033": "bke_fx_033.wav",
+"bkefx034": "bke_fx_034.wav",
+"bkefx035": "bke_fx_035.wav",
+"bkefx036": "bke_fx_036.wav",
+"bkefx037": "bke_fx_037.wav",
+"bkefx038": "bke_fx_038.wav",
+"bkefx039": "bke_fx_039.wav",
+"bkefx040": "bke_fx_040.wav",
+"bkefx041": "bke_fx_041.wav",
+"bkeopenhat026": "bke_openhat_026.wav",
+"bkeopenhat027": "bke_openhat_027.wav",
+"bkeperc062": "bke_perc_062.wav",
+"bkeperc063": "bke_perc_063.wav",
+"bkeriser001": "bke_riser_001.wav",
+"bkeriser002": "bke_riser_002.wav",
+"bkeriser003": "bke_riser_003.wav",
+"bkeriser004": "bke_riser_004.wav",
+"bkeriser005": "bke_riser_005.wav",
+"bkeriser006": "bke_riser_006.wav",
+"bkeriser007": "bke_riser_007.wav",
+"bketexture001": "bke_texture_001.wav",
+"bketexture002": "bke_texture_002.wav",
+"bketexture003": "bke_texture_003.wav",
+"bketexture004": "bke_texture_004.wav",
+"bketexture005": "bke_texture_005.wav",
+"bketexture006": "bke_texture_006.wav",
+"bketexture007": "bke_texture_007.wav",
+"bketexture008": "bke_texture_008.wav",
+"bketom009": "bke_tom_009.wav",
+"bke808074": "bke_808_074.wav",
+"bke808075": "bke_808_075.wav",
+"bke808076": "bke_808_076.wav",
+"bkeclap031": "bke_clap_031.wav",
+"bkeclap032": "bke_clap_032.wav",
+"bkeclap033": "bke_clap_033.wav",
+"bkeclap034": "bke_clap_034.wav",
+"bkeclap035": "bke_clap_035.wav",
+"bkehihat032": "bke_hihat_032.wav",
+"bkehihat033": "bke_hihat_033.wav",
+"bkehihat034": "bke_hihat_034.wav",
+"bkehihat035": "bke_hihat_035.wav",
+"bkehihat036": "bke_hihat_036.wav",
+"bkekick058": "bke_kick_058.wav",
+"bkekick059": "bke_kick_059.wav",
+"bkekick060": "bke_kick_060.wav",
+"bkekick061": "bke_kick_061.wav",
+"bkekick062": "bke_kick_062.wav",
+"bkekick063": "bke_kick_063.wav",
+"bkekick064": "bke_kick_064.wav",
+"bkesnare092": "bke_snare_092.wav",
+"bkesnare093": "bke_snare_093.wav",
+"bkesnare094": "bke_snare_094.wav",
+"bkesnare095": "bke_snare_095.wav",
+"bkesnare096": "bke_snare_096.wav",
+"bkesnare097": "bke_snare_097.wav",
+"bkesnare098": "bke_snare_098.wav",
+"bkesnare099": "bke_snare_099.wav",
+"bkesnare100": "bke_snare_100.wav",
+"bkesnare101": "bke_snare_101.wav",
+"bkesnare102": "bke_snare_102.wav",
+"bkesnare103": "bke_snare_103.wav",
+"bkesnare104": "bke_snare_104.wav",
+"bkesnare105": "bke_snare_105.wav",
+"bkesnare106": "bke_snare_106.wav",
+"bkesnare107": "bke_snare_107.wav",
+"bkesnare108": "bke_snare_108.wav",
+"bkesnare109": "bke_snare_109.wav",
+"bkesnare110": "bke_snare_110.wav",
+"bkeclap036": "bke_clap_036.wav",
+"bkeclap037": "bke_clap_037.wav",
+"bkeclap038": "bke_clap_038.wav",
+"bkeclap039": "bke_clap_039.wav",
+"bkeclap040": "bke_clap_040.wav",
+"bkehihat037": "bke_hihat_037.wav",
+"bkehihat038": "bke_hihat_038.wav",
+"bkehihat039": "bke_hihat_039.wav",
+"bkehihat040": "bke_hihat_040.wav",
+"bkehihat041": "bke_hihat_041.wav",
+"bkehihat042": "bke_hihat_042.wav",
+"bkehihat043": "bke_hihat_043.wav",
+"bkehihat044": "bke_hihat_044.wav",
+"bkekick065": "bke_kick_065.wav",
+"bkekick066": "bke_kick_066.wav",
+"bkekick067": "bke_kick_067.wav",
+"bkekick068": "bke_kick_068.wav",
+"bkekick069": "bke_kick_069.wav",
+"bkekick070": "bke_kick_070.wav",
+"bkekick071": "bke_kick_071.wav",
+"bkekick072": "bke_kick_072.wav",
+"bkeopenhat028": "bke_openhat_028.wav",
+"bkeopenhat029": "bke_openhat_029.wav",
+"bkeopenhat030": "bke_openhat_030.wav",
+"bkeopenhat031": "bke_openhat_031.wav",
+"bkeopenhat032": "bke_openhat_032.wav",
+"bkeopenhat033": "bke_openhat_033.wav",
+"bkeopenhat034": "bke_openhat_034.wav",
+"bkeopenhat035": "bke_openhat_035.wav",
+"bkeperc064": "bke_perc_064.wav",
+"bkeperc065": "bke_perc_065.wav",
+"bkeperc066": "bke_perc_066.wav",
+"bkeperc067": "bke_perc_067.wav",
+"bkeperc068": "bke_perc_068.wav",
+"bkeperc069": "bke_perc_069.wav",
+"bkeperc070": "bke_perc_070.wav",
+"bkeperc071": "bke_perc_071.wav",
+"bkeperc072": "bke_perc_072.wav",
+"bkerim018": "bke_rim_018.wav",
+"bkerim019": "bke_rim_019.wav",
+"bkerim020": "bke_rim_020.wav",
+"bkerim021": "bke_rim_021.wav",
+"bkerim022": "bke_rim_022.wav",
+"bkerim023": "bke_rim_023.wav",
+"bkerim024": "bke_rim_024.wav",
+"bkerim025": "bke_rim_025.wav",
+"bkeshaker001": "bke_shaker_001.wav",
+"bkeshaker002": "bke_shaker_002.wav",
+"bkeshaker003": "bke_shaker_003.wav",
+"bkesnap001": "bke_snap_001.wav",
+"bkesnap002": "bke_snap_002.wav",
+"bkesnap003": "bke_snap_003.wav",
+"bkesnare111": "bke_snare_111.wav",
+"bkesnare112": "bke_snare_112.wav",
+"bkesnare113": "bke_snare_113.wav",
+"bkesnare114": "bke_snare_114.wav",
+"bkesnare115": "bke_snare_115.wav",
+"bkesnare116": "bke_snare_116.wav",
+"bkesnare117": "bke_snare_117.wav",
+"bkesnare118": "bke_snare_118.wav",
+"bkesnare119": "bke_snare_119.wav",
+"bkesnare120": "bke_snare_120.wav",
+"bkesnare121": "bke_snare_121.wav",
+"bkesnare122": "bke_snare_122.wav",
+"bkesnare123": "bke_snare_123.wav",
+"bkesnare124": "bke_snare_124.wav",
+"bkesnare125": "bke_snare_125.wav",
+"bkesnare126": "bke_snare_126.wav",
+"bketamb001": "bke_tamb_001.wav",
+"bketamb002": "bke_tamb_002.wav",
+"bketamb003": "bke_tamb_003.wav",
+"bketamb004": "bke_tamb_004.wav",
+"bketamb005": "bke_tamb_005.wav",
+"bketom010": "bke_tom_010.wav",
+"bketom011": "bke_tom_011.wav",
+"bke808077": "bke_808_077.wav",
+"bke808078": "bke_808_078.wav",
+"bke808079": "bke_808_079.wav",
+"bke808080": "bke_808_080.wav",
+"bke808081": "bke_808_081.wav",
+"bke808082": "bke_808_082.wav",
+"bke808083": "bke_808_083.wav",
+"bke808084": "bke_808_084.wav",
+"bkeclap041": "bke_clap_041.wav",
+"bkeclap042": "bke_clap_042.wav",
+"bkeclap043": "bke_clap_043.wav",
+"bkeclap044": "bke_clap_044.wav",
+"bkeclap045": "bke_clap_045.wav",
+"bkehihat045": "bke_hihat_045.wav",
+"bkehihat046": "bke_hihat_046.wav",
+"bkehihat047": "bke_hihat_047.wav",
+"bkehihat048": "bke_hihat_048.wav",
+"bkehihat049": "bke_hihat_049.wav",
+"bkekick073": "bke_kick_073.wav",
+"bkekick074": "bke_kick_074.wav",
+"bkekick075": "bke_kick_075.wav",
+"bkekick076": "bke_kick_076.wav",
+"bkekick077": "bke_kick_077.wav",
+"bkeopenhat036": "bke_openhat_036.wav",
+"bkeopenhat037": "bke_openhat_037.wav",
+"bkeopenhat038": "bke_openhat_038.wav",
+"bkeopenhat039": "bke_openhat_039.wav",
+"bkeopenhat040": "bke_openhat_040.wav",
+"bkeopenhat041": "bke_openhat_041.wav",
+"bkeopenhat042": "bke_openhat_042.wav",
+"bkeopenhat043": "bke_openhat_043.wav",
+"bkeopenhat044": "bke_openhat_044.wav",
+"bkeopenhat045": "bke_openhat_045.wav",
+"bkeopenhat046": "bke_openhat_046.wav",
+"bkeopenhat047": "bke_openhat_047.wav",
+"bkeperc073": "bke_perc_073.wav",
+"bkeperc074": "bke_perc_074.wav",
+"bkeperc075": "bke_perc_075.wav",
+"bkeperc076": "bke_perc_076.wav",
+"bkeperc077": "bke_perc_077.wav",
+"bkeperc078": "bke_perc_078.wav",
+"bkeperc079": "bke_perc_079.wav",
+"bkeperc080": "bke_perc_080.wav",
+"bkerim026": "bke_rim_026.wav",
+"bkerim027": "bke_rim_027.wav",
+"bkerim028": "bke_rim_028.wav",
+"bkerim029": "bke_rim_029.wav",
+"bkerim030": "bke_rim_030.wav",
+"bkerim031": "bke_rim_031.wav",
+"bkerim032": "bke_rim_032.wav",
+"bkerim033": "bke_rim_033.wav",
+"bkerim034": "bke_rim_034.wav",
+"bkerim035": "bke_rim_035.wav",
+"bkesnap004": "bke_snap_004.wav",
+"bkesnap005": "bke_snap_005.wav",
+"bkesnap006": "bke_snap_006.wav",
+"bkesnap007": "bke_snap_007.wav",
+"bkesnap008": "bke_snap_008.wav",
+"bkesnare127": "bke_snare_127.wav",
+"bkesnare128": "bke_snare_128.wav",
+"bkesnare129": "bke_snare_129.wav",
+"bkesnare130": "bke_snare_130.wav",
+"bkesnare131": "bke_snare_131.wav",
+"bkesnare132": "bke_snare_132.wav",
+"bkesnare133": "bke_snare_133.wav",
+"bkesnare134": "bke_snare_134.wav",
+"bkesnare135": "bke_snare_135.wav",
+"bkesnare136": "bke_snare_136.wav",
+"bkesnare137": "bke_snare_137.wav",
+"bkesnare138": "bke_snare_138.wav",
+"bkesnare139": "bke_snare_139.wav",
+"bkeclap046": "bke_clap_046.wav",
+"bkeclap047": "bke_clap_047.wav",
+"bkeclap048": "bke_clap_048.wav",
+"bkeclap049": "bke_clap_049.wav",
+"bkeclap050": "bke_clap_050.wav",
+"bkehihat050": "bke_hihat_050.wav",
+"bkehihat051": "bke_hihat_051.wav",
+"bkehihat052": "bke_hihat_052.wav",
+"bkehihat053": "bke_hihat_053.wav",
+"bkehihat054": "bke_hihat_054.wav",
+"bkehihat055": "bke_hihat_055.wav",
+"bkehihat056": "bke_hihat_056.wav",
+"bkehihat057": "bke_hihat_057.wav",
+"bkehihat058": "bke_hihat_058.wav",
+"bkekick078": "bke_kick_078.wav",
+"bkekick079": "bke_kick_079.wav",
+"bkekick080": "bke_kick_080.wav",
+"bkekick081": "bke_kick_081.wav",
+"bkekick082": "bke_kick_082.wav",
+"bkekick083": "bke_kick_083.wav",
+"bkeopenhat048": "bke_openhat_048.wav",
+"bkeopenhat049": "bke_openhat_049.wav",
+"bkeopenhat050": "bke_openhat_050.wav",
+"bkeopenhat051": "bke_openhat_051.wav",
+"bkeopenhat052": "bke_openhat_052.wav",
+"bkeopenhat053": "bke_openhat_053.wav",
+"bkeopenhat054": "bke_openhat_054.wav",
+"bkeopenhat055": "bke_openhat_055.wav",
+"bkeopenhat056": "bke_openhat_056.wav",
+"bkeopenhat057": "bke_openhat_057.wav",
+"bkeperc081": "bke_perc_081.wav",
+"bkeperc082": "bke_perc_082.wav",
+"bkeperc083": "bke_perc_083.wav",
+"bkeperc084": "bke_perc_084.wav",
+"bkeperc085": "bke_perc_085.wav",
+"bkeperc086": "bke_perc_086.wav",
+"bkerim036": "bke_rim_036.wav",
+"bkerim037": "bke_rim_037.wav",
+"bkerim038": "bke_rim_038.wav",
+"bkerim039": "bke_rim_039.wav",
+"bkerim040": "bke_rim_040.wav",
+"bkerim041": "bke_rim_041.wav",
+"bkerim042": "bke_rim_042.wav",
+"bkerim043": "bke_rim_043.wav",
+"bkerim044": "bke_rim_044.wav",
+"bkesnap009": "bke_snap_009.wav",
+"bkesnap010": "bke_snap_010.wav",
+"bkesnap011": "bke_snap_011.wav",
+"bkesnap012": "bke_snap_012.wav",
+"bkesnap013": "bke_snap_013.wav",
+"bkesnare140": "bke_snare_140.wav",
+"bkesnare141": "bke_snare_141.wav",
+"bkesnare142": "bke_snare_142.wav",
+"bkesnare143": "bke_snare_143.wav",
+"bkesnare144": "bke_snare_144.wav",
+"bkesnare145": "bke_snare_145.wav",
+"bkesnare146": "bke_snare_146.wav",
+"bkesnare147": "bke_snare_147.wav",
+"bkesnare148": "bke_snare_148.wav",
+"bkesnare149": "bke_snare_149.wav",
+"bkesnare150": "bke_snare_150.wav",
+"bkesnare151": "bke_snare_151.wav",
+"bkesnare152": "bke_snare_152.wav",
+"bkesnare153": "bke_snare_153.wav",
+"bkesnare154": "bke_snare_154.wav",
+"bkesnare155": "bke_snare_155.wav",
+"bkesnare156": "bke_snare_156.wav",
+"bkesnare157": "bke_snare_157.wav",
+"bke808085": "bke_808_085.wav",
+"bke808086": "bke_808_086.wav",
+"bke808087": "bke_808_087.wav",
+"bke808088": "bke_808_088.wav",
+"bke808089": "bke_808_089.wav",
+"bke808090": "bke_808_090.wav",
+"bke808091": "bke_808_091.wav",
+"bke808092": "bke_808_092.wav",
+"bke808093": "bke_808_093.wav",
+"bkeclap051": "bke_clap_051.wav",
+"bkecrash001": "bke_crash_001.wav",
+"bkecrash002": "bke_crash_002.wav",
+"bkecrash003": "bke_crash_003.wav",
+"bkecrash004": "bke_crash_004.wav",
+"bkecrash005": "bke_crash_005.wav",
+"bkecrash006": "bke_crash_006.wav",
+"bkecrash007": "bke_crash_007.wav",
+"bkecrash008": "bke_crash_008.wav",
+"bkecrash009": "bke_crash_009.wav",
+"bkecrash010": "bke_crash_010.wav",
+"bkecrash011": "bke_crash_011.wav",
+"bkecrash012": "bke_crash_012.wav",
+"bkecrash013": "bke_crash_013.wav",
+"bkecrash014": "bke_crash_014.wav",
+"bkecrash015": "bke_crash_015.wav",
+"bkefx042": "bke_fx_042.wav",
+"bkefx043": "bke_fx_043.wav",
+"bkefx044": "bke_fx_044.wav",
+"bkefx045": "bke_fx_045.wav",
+"bkefx046": "bke_fx_046.wav",
+"bkefx047": "bke_fx_047.wav",
+"bkefx048": "bke_fx_048.wav",
+"bkekick084": "bke_kick_084.wav",
+"bkekick085": "bke_kick_085.wav",
+"bkekick086": "bke_kick_086.wav",
+"bkekick087": "bke_kick_087.wav",
+"bkeperc087": "bke_perc_087.wav",
+"bkeperc088": "bke_perc_088.wav",
+"bkeperc089": "bke_perc_089.wav",
+"bkeperc090": "bke_perc_090.wav",
+"bkeperc091": "bke_perc_091.wav",
+"bkeperc092": "bke_perc_092.wav",
+"bkeriser008": "bke_riser_008.wav",
+"bkeriser009": "bke_riser_009.wav",
+"bkeriser010": "bke_riser_010.wav",
+"bkeriser011": "bke_riser_011.wav",
+"bkeriser012": "bke_riser_012.wav",
+"bkeriser013": "bke_riser_013.wav",
+"bkeriser014": "bke_riser_014.wav",
+"bkescratch001": "bke_scratch_001.wav",
+"bkeshaker004": "bke_shaker_004.wav",
+"bkeshaker005": "bke_shaker_005.wav",
+"bkesnare158": "bke_snare_158.wav",
+"bkesnare159": "bke_snare_159.wav",
+"bkesnare160": "bke_snare_160.wav",
+"bkesnare161": "bke_snare_161.wav",
+"bke808094": "bke_808_094.wav",
+"bke808095": "bke_808_095.wav",
+"bke808096": "bke_808_096.wav",
+"bke808097": "bke_808_097.wav",
+"bke808098": "bke_808_098.wav",
+"bke808099": "bke_808_099.wav",
+"bke808100": "bke_808_100.wav",
+"bkeclap052": "bke_clap_052.wav",
+"bkeclap053": "bke_clap_053.wav",
+"bkeclap054": "bke_clap_054.wav",
+"bkeclap055": "bke_clap_055.wav",
+"bkeclap056": "bke_clap_056.wav",
+"bkeclap057": "bke_clap_057.wav",
+"bkeclap058": "bke_clap_058.wav",
+"bkeclap059": "bke_clap_059.wav",
+"bkeclap060": "bke_clap_060.wav",
+"bkeclap061": "bke_clap_061.wav",
+"bkehihat059": "bke_hihat_059.wav",
+"bkehihat060": "bke_hihat_060.wav",
+"bkehihat061": "bke_hihat_061.wav",
+"bkehihat062": "bke_hihat_062.wav",
+"bkehihat063": "bke_hihat_063.wav",
+"bkehihat064": "bke_hihat_064.wav",
+"bkekick088": "bke_kick_088.wav",
+"bkekick089": "bke_kick_089.wav",
+"bkekick090": "bke_kick_090.wav",
+"bkekick091": "bke_kick_091.wav",
+"bkeopenhat058": "bke_openhat_058.wav",
+"bkeopenhat059": "bke_openhat_059.wav",
+"bkeopenhat060": "bke_openhat_060.wav",
+"bkeopenhat061": "bke_openhat_061.wav",
+"bkeopenhat062": "bke_openhat_062.wav",
+"bkeopenhat063": "bke_openhat_063.wav",
+"bkeopenhat064": "bke_openhat_064.wav",
+"bkeperc093": "bke_perc_093.wav",
+"bkeperc094": "bke_perc_094.wav",
+"bkeperc095": "bke_perc_095.wav",
+"bkeperc096": "bke_perc_096.wav",
+"bkeperc097": "bke_perc_097.wav",
+"bkeperc098": "bke_perc_098.wav",
+"bkeperc099": "bke_perc_099.wav",
+"bkeperc100": "bke_perc_100.wav",
+"bkerim045": "bke_rim_045.wav",
+"bkerim046": "bke_rim_046.wav",
+"bkerim047": "bke_rim_047.wav",
+"bkerim048": "bke_rim_048.wav",
+"bkerim049": "bke_rim_049.wav",
+"bkesnare162": "bke_snare_162.wav",
+"bkesnare163": "bke_snare_163.wav",
+"bkesnare164": "bke_snare_164.wav",
+"bkesnare165": "bke_snare_165.wav",
+"bkesnare166": "bke_snare_166.wav",
+"bkesnare167": "bke_snare_167.wav",
+"bkesnare168": "bke_snare_168.wav",
+"bkesnare169": "bke_snare_169.wav",
+"bkesnare170": "bke_snare_170.wav",
+"bkesnare171": "bke_snare_171.wav",
+"bkesnare172": "bke_snare_172.wav",
+"bkesnare173": "bke_snare_173.wav",
+"bkesnare174": "bke_snare_174.wav",
+"bkesnare175": "bke_snare_175.wav",
+"bkesnare176": "bke_snare_176.wav",
+"bkesnare177": "bke_snare_177.wav",
+"bkesnare178": "bke_snare_178.wav",
+"bkesnare179": "bke_snare_179.wav",
+"bke808101": "bke_808_101.wav",
+"bke808102": "bke_808_102.wav",
+"bke808103": "bke_808_103.wav",
+"bke808104": "bke_808_104.wav",
+"bkeclap062": "bke_clap_062.wav",
+"bkeclap063": "bke_clap_063.wav",
+"bkeclap064": "bke_clap_064.wav",
+"bkeclap065": "bke_clap_065.wav",
+"bkeclap066": "bke_clap_066.wav",
+"bkeclap067": "bke_clap_067.wav",
+"bkehihat065": "bke_hihat_065.wav",
+"bkehihat066": "bke_hihat_066.wav",
+"bkehihat067": "bke_hihat_067.wav",
+"bkehihat068": "bke_hihat_068.wav",
+"bkehihat069": "bke_hihat_069.wav",
+"bkehihat070": "bke_hihat_070.wav",
+"bkehihat071": "bke_hihat_071.wav",
+"bkehihat072": "bke_hihat_072.wav",
+"bkekick092": "bke_kick_092.wav",
+"bkekick093": "bke_kick_093.wav",
+"bkekick094": "bke_kick_094.wav",
+"bkekick095": "bke_kick_095.wav",
+"bkekick096": "bke_kick_096.wav",
+"bkekick097": "bke_kick_097.wav",
+"bkeopenhat065": "bke_openhat_065.wav",
+"bkeopenhat066": "bke_openhat_066.wav",
+"bkeopenhat067": "bke_openhat_067.wav",
+"bkeopenhat068": "bke_openhat_068.wav",
+"bkeopenhat069": "bke_openhat_069.wav",
+"bkeperc101": "bke_perc_101.wav",
+"bkeperc102": "bke_perc_102.wav",
+"bkeperc103": "bke_perc_103.wav",
+"bkeperc104": "bke_perc_104.wav",
+"bkeperc105": "bke_perc_105.wav",
+"bkeperc106": "bke_perc_106.wav",
+"bkesnare180": "bke_snare_180.wav",
+"bkesnare181": "bke_snare_181.wav",
+"bkesnare182": "bke_snare_182.wav",
+"bkesnare183": "bke_snare_183.wav",
+"bkesnare184": "bke_snare_184.wav",
+"bkesnare185": "bke_snare_185.wav",
+"bkesnare186": "bke_snare_186.wav",
+"bkesnare187": "bke_snare_187.wav",
+"bkesnare188": "bke_snare_188.wav",
+"bkesnare189": "bke_snare_189.wav",
+"bkesnare190": "bke_snare_190.wav",
+"bkesnare191": "bke_snare_191.wav",
+"bkesnare192": "bke_snare_192.wav",
+"bkesnare193": "bke_snare_193.wav",
+"bkesnare194": "bke_snare_194.wav",
+"bke808105": "bke_808_105.wav",
+"bke808106": "bke_808_106.wav",
+"bke808107": "bke_808_107.wav",
+"bke808108": "bke_808_108.wav",
+"bkeclap068": "bke_clap_068.wav",
+"bkeclap069": "bke_clap_069.wav",
+"bkeclap070": "bke_clap_070.wav",
+"bkeclap071": "bke_clap_071.wav",
+"bkehihat073": "bke_hihat_073.wav",
+"bkehihat074": "bke_hihat_074.wav",
+"bkehihat075": "bke_hihat_075.wav",
+"bkehihat076": "bke_hihat_076.wav",
+"bkeopenhat070": "bke_openhat_070.wav",
+"bkeopenhat071": "bke_openhat_071.wav",
+"bkeopenhat072": "bke_openhat_072.wav",
+"bkeopenhat073": "bke_openhat_073.wav",
+"bkeopenhat074": "bke_openhat_074.wav",
+"bkeopenhat075": "bke_openhat_075.wav",
+"bkeopenhat076": "bke_openhat_076.wav",
+"bkeopenhat077": "bke_openhat_077.wav",
+"bkeperc107": "bke_perc_107.wav",
+"bkeperc108": "bke_perc_108.wav",
+"bkeperc109": "bke_perc_109.wav",
+"bkeperc110": "bke_perc_110.wav",
+"bkeperc111": "bke_perc_111.wav",
+"bkeperc112": "bke_perc_112.wav",
+"bkeperc113": "bke_perc_113.wav",
+"bkeperc114": "bke_perc_114.wav",
+"bkesnare195": "bke_snare_195.wav",
+"bkesnare196": "bke_snare_196.wav",
+"bkesnare197": "bke_snare_197.wav",
+"bkesnare198": "bke_snare_198.wav",
+"bkesnare199": "bke_snare_199.wav",
+"bkesnare200": "bke_snare_200.wav",
+"bkesnare201": "bke_snare_201.wav",
+"bkesnare202": "bke_snare_202.wav",
+"bke808109": "bke_808_109.wav",
+"bke808110": "bke_808_110.wav",
+"bke808111": "bke_808_111.wav",
+"bke808112": "bke_808_112.wav",
+"bke808113": "bke_808_113.wav",
+"bke808114": "bke_808_114.wav",
+"bke808115": "bke_808_115.wav",
+"bke808116": "bke_808_116.wav",
+"bkeclap072": "bke_clap_072.wav",
+"bkeclap073": "bke_clap_073.wav",
+"bkeclap074": "bke_clap_074.wav",
+"bkeclap075": "bke_clap_075.wav",
+"bkeclap076": "bke_clap_076.wav",
+"bkeclap077": "bke_clap_077.wav",
+"bkehihat077": "bke_hihat_077.wav",
+"bkehihat078": "bke_hihat_078.wav",
+"bkehihat079": "bke_hihat_079.wav",
+"bkehihat080": "bke_hihat_080.wav",
+"bkehihat081": "bke_hihat_081.wav",
+"bkehihat082": "bke_hihat_082.wav",
+"bkehihat083": "bke_hihat_083.wav",
+"bkehihat084": "bke_hihat_084.wav",
+"bkekick098": "bke_kick_098.wav",
+"bkekick099": "bke_kick_099.wav",
+"bkekick100": "bke_kick_100.wav",
+"bkekick101": "bke_kick_101.wav",
+"bkekick102": "bke_kick_102.wav",
+"bkekick103": "bke_kick_103.wav",
+"bkekick104": "bke_kick_104.wav",
+"bkekick105": "bke_kick_105.wav",
+"bkeopenhat078": "bke_openhat_078.wav",
+"bkeopenhat079": "bke_openhat_079.wav",
+"bkeopenhat080": "bke_openhat_080.wav",
+"bkeopenhat081": "bke_openhat_081.wav",
+"bkeopenhat082": "bke_openhat_082.wav",
+"bkeopenhat083": "bke_openhat_083.wav",
+"bkeopenhat084": "bke_openhat_084.wav",
+"bkeopenhat085": "bke_openhat_085.wav",
+"bkeopenhat086": "bke_openhat_086.wav",
+"bkeperc115": "bke_perc_115.wav",
+"bkeperc116": "bke_perc_116.wav",
+"bkeperc117": "bke_perc_117.wav",
+"bkeperc118": "bke_perc_118.wav",
+"bkeperc119": "bke_perc_119.wav",
+"bkeperc120": "bke_perc_120.wav",
+"bkeperc121": "bke_perc_121.wav",
+"bkeperc122": "bke_perc_122.wav",
+"bkeperc123": "bke_perc_123.wav",
+"bkeperc124": "bke_perc_124.wav",
+"bkeperc125": "bke_perc_125.wav",
+"bkeperc126": "bke_perc_126.wav",
+"bkeperc127": "bke_perc_127.wav",
+"bkerim050": "bke_rim_050.wav",
+"bkerim051": "bke_rim_051.wav",
+"bkerim052": "bke_rim_052.wav",
+"bkerim053": "bke_rim_053.wav",
+"bkerim054": "bke_rim_054.wav",
+"bkerim055": "bke_rim_055.wav",
+"bkerim056": "bke_rim_056.wav",
+"bkerim057": "bke_rim_057.wav",
+"bkerim058": "bke_rim_058.wav",
+"bkerim059": "bke_rim_059.wav",
+"bkesnare203": "bke_snare_203.wav",
+"bkesnare204": "bke_snare_204.wav",
+"bkesnare205": "bke_snare_205.wav",
+"bkesnare206": "bke_snare_206.wav",
+"bkesnare207": "bke_snare_207.wav",
+"bkesnare208": "bke_snare_208.wav",
+"bkesnare209": "bke_snare_209.wav",
+"bkesnare210": "bke_snare_210.wav",
+"bkesnare211": "bke_snare_211.wav",
+"bkesnare212": "bke_snare_212.wav",
+"bkesnare213": "bke_snare_213.wav",
+"bkesnare214": "bke_snare_214.wav",
+"bkesnare215": "bke_snare_215.wav",
+"bkesnare216": "bke_snare_216.wav",
+"bkesnare217": "bke_snare_217.wav",
+"bke808117": "bke_808_117.wav",
+"bke808118": "bke_808_118.wav",
+"bke808119": "bke_808_119.wav",
+"bke808120": "bke_808_120.wav",
+"bke808121": "bke_808_121.wav",
+"bke808122": "bke_808_122.wav",
+"bke808123": "bke_808_123.wav",
+"bke808124": "bke_808_124.wav",
+"bkefx049": "bke_fx_049.wav",
+"bkefx050": "bke_fx_050.wav",
+"bkefx051": "bke_fx_051.wav",
+"bkefx052": "bke_fx_052.wav",
+"bkefx053": "bke_fx_053.wav",
+"bkeperc128": "bke_perc_128.wav",
+"bkeperc129": "bke_perc_129.wav",
+"bkeperc130": "bke_perc_130.wav",
+"bkeperc131": "bke_perc_131.wav",
+"bkeriser015": "bke_riser_015.wav",
+"bkeriser016": "bke_riser_016.wav",
+"bkeriser017": "bke_riser_017.wav",
+"bkeriser018": "bke_riser_018.wav",
+"bkeriser019": "bke_riser_019.wav",
+"bkeriser020": "bke_riser_020.wav",
+"bkeriser021": "bke_riser_021.wav",
+"bkeriser022": "bke_riser_022.wav",
+"bkeriser023": "bke_riser_023.wav",
+"bkeriser024": "bke_riser_024.wav",
+"bkeriser025": "bke_riser_025.wav",
+"bkeriser026": "bke_riser_026.wav",
+"bkeriser027": "bke_riser_027.wav",
+"bkehihat085": "bke_hihat_085.wav",
+"bkehihat086": "bke_hihat_086.wav",
+"bkehihat087": "bke_hihat_087.wav",
+"bkehihat088": "bke_hihat_088.wav",
+"bkehihat089": "bke_hihat_089.wav",
+"bkehihat090": "bke_hihat_090.wav",
+"bkehihat091": "bke_hihat_091.wav",
+"bkehihat092": "bke_hihat_092.wav",
+"bkehihat093": "bke_hihat_093.wav",
+"bkehihat094": "bke_hihat_094.wav",
+"bkehihat095": "bke_hihat_095.wav",
+"bkehihat096": "bke_hihat_096.wav",
+"bkehihat097": "bke_hihat_097.wav",
+"bkehihat098": "bke_hihat_098.wav",
+"bkehihat099": "bke_hihat_099.wav",
+"bkehihat100": "bke_hihat_100.wav",
+"bkehihat101": "bke_hihat_101.wav",
+"bkekick106": "bke_kick_106.wav",
+"bkekick107": "bke_kick_107.wav",
+"bkekick108": "bke_kick_108.wav",
+"bkekick109": "bke_kick_109.wav",
+"bkekick110": "bke_kick_110.wav",
+"bkekick111": "bke_kick_111.wav",
+"bkekick112": "bke_kick_112.wav",
+"bkekick113": "bke_kick_113.wav",
+"bkekick114": "bke_kick_114.wav",
+"bkekick115": "bke_kick_115.wav",
+"bkekick116": "bke_kick_116.wav",
+"bkerim060": "bke_rim_060.wav",
+"bkerim061": "bke_rim_061.wav",
+"bkesnare218": "bke_snare_218.wav",
+"bkesnare219": "bke_snare_219.wav",
+"bkesnare220": "bke_snare_220.wav",
+"bkesnare221": "bke_snare_221.wav",
+"bkesnare222": "bke_snare_222.wav",
+"bkesnare223": "bke_snare_223.wav",
+"bkesnare224": "bke_snare_224.wav",
+"bkesnare225": "bke_snare_225.wav",
+"bkesnare226": "bke_snare_226.wav",
+"bkesnare227": "bke_snare_227.wav",
+"bkesnare228": "bke_snare_228.wav",
+"bkesnare229": "bke_snare_229.wav",
+"bkesnare230": "bke_snare_230.wav",
+"bkesnare231": "bke_snare_231.wav",
+"bkesnare232": "bke_snare_232.wav",
+"bkesnare233": "bke_snare_233.wav",
+"bkesnare234": "bke_snare_234.wav",
+"bkesnare235": "bke_snare_235.wav",
+"bkesnare236": "bke_snare_236.wav",
+"bkesnare237": "bke_snare_237.wav",
+"bkesnare238": "bke_snare_238.wav",
+"bkesnare239": "bke_snare_239.wav",
+"bkesnare240": "bke_snare_240.wav",
+"bkesnare241": "bke_snare_241.wav",
+"bkesnare242": "bke_snare_242.wav",
+"bkesnare243": "bke_snare_243.wav",
+"bkesnare244": "bke_snare_244.wav",
+"bkesnare245": "bke_snare_245.wav",
+"bkesnare246": "bke_snare_246.wav",
+"bkesnare247": "bke_snare_247.wav",
+"bkesnare248": "bke_snare_248.wav",
+"bkesnare249": "bke_snare_249.wav",
+"bkehihat102": "bke_hihat_102.wav",
+"bkehihat103": "bke_hihat_103.wav",
+"bkehihat104": "bke_hihat_104.wav",
+"bkehihat105": "bke_hihat_105.wav",
+"bkehihat106": "bke_hihat_106.wav",
+"bkehihat107": "bke_hihat_107.wav",
+"bkehihat108": "bke_hihat_108.wav",
+"bkehihat109": "bke_hihat_109.wav",
+"bkehihat110": "bke_hihat_110.wav",
+"bkehihat111": "bke_hihat_111.wav",
+"bkehihat112": "bke_hihat_112.wav",
+"bkehihat113": "bke_hihat_113.wav",
+"bkehihat114": "bke_hihat_114.wav",
+"bkehihat115": "bke_hihat_115.wav",
+"bkehihat116": "bke_hihat_116.wav",
+"bkehihat117": "bke_hihat_117.wav",
+"bkehihat118": "bke_hihat_118.wav",
+"bkehihat119": "bke_hihat_119.wav",
+"bkehihat120": "bke_hihat_120.wav",
+"bkehihat121": "bke_hihat_121.wav",
+"bkehihat122": "bke_hihat_122.wav",
+"bkehihat123": "bke_hihat_123.wav",
+"bkehihat124": "bke_hihat_124.wav",
+"bkehihat125": "bke_hihat_125.wav",
+"bkehihat126": "bke_hihat_126.wav",
+"bkehihat127": "bke_hihat_127.wav",
+"bkehihat128": "bke_hihat_128.wav",
+"bkehihat129": "bke_hihat_129.wav",
+"bkehihat130": "bke_hihat_130.wav",
+"bkehihat131": "bke_hihat_131.wav",
+"bkehihat132": "bke_hihat_132.wav",
+"bkehihat133": "bke_hihat_133.wav",
+"bkehihat134": "bke_hihat_134.wav",
+"bkehihat135": "bke_hihat_135.wav",
+"bkehihat136": "bke_hihat_136.wav",
+"bkehihat137": "bke_hihat_137.wav",
+"bkehihat138": "bke_hihat_138.wav",
+"bkehihat139": "bke_hihat_139.wav",
+"bkehihat140": "bke_hihat_140.wav",
+"bkehihat141": "bke_hihat_141.wav",
+"bkehihat142": "bke_hihat_142.wav",
+"bkeclap078": "bke_clap_078.wav",
+"bkeclap079": "bke_clap_079.wav",
+"bkeclap080": "bke_clap_080.wav",
+"bkeclap081": "bke_clap_081.wav",
+"bkehihat143": "bke_hihat_143.wav",
+"bkehihat144": "bke_hihat_144.wav",
+"bkehihat145": "bke_hihat_145.wav",
+"bkehihat146": "bke_hihat_146.wav",
+"bkehihat147": "bke_hihat_147.wav",
+"bkehihat148": "bke_hihat_148.wav",
+"bkehihat149": "bke_hihat_149.wav",
+"bkekick117": "bke_kick_117.wav",
+"bkekick118": "bke_kick_118.wav",
+"bkekick119": "bke_kick_119.wav",
+"bkekick120": "bke_kick_120.wav",
+"bkekick121": "bke_kick_121.wav",
+"bkekick122": "bke_kick_122.wav",
+"bkekick123": "bke_kick_123.wav",
+"bkekick124": "bke_kick_124.wav",
+"bkekick125": "bke_kick_125.wav",
+"bkekick126": "bke_kick_126.wav",
+"bkerim062": "bke_rim_062.wav",
+"bkerim063": "bke_rim_063.wav",
+"bkerim064": "bke_rim_064.wav",
+"bkerim065": "bke_rim_065.wav",
+"bkerim066": "bke_rim_066.wav",
+"bkerim067": "bke_rim_067.wav",
+"bkerim068": "bke_rim_068.wav",
+"bkerim069": "bke_rim_069.wav",
+"bkerim070": "bke_rim_070.wav",
+"bkerim071": "bke_rim_071.wav",
+"bkerim072": "bke_rim_072.wav",
+"bkerim073": "bke_rim_073.wav",
+"bkesnare250": "bke_snare_250.wav",
+"bkesnare251": "bke_snare_251.wav",
+"bkesnare252": "bke_snare_252.wav",
+"bkesnare253": "bke_snare_253.wav",
+"bkesnare254": "bke_snare_254.wav",
+"bkesnare255": "bke_snare_255.wav",
+"bkesnare256": "bke_snare_256.wav",
+"bkesnare257": "bke_snare_257.wav",
+"bkesnare258": "bke_snare_258.wav",
+"bkesnare259": "bke_snare_259.wav",
+"bkesnare260": "bke_snare_260.wav",
+"bkesnare261": "bke_snare_261.wav",
+"bkesnare262": "bke_snare_262.wav",
+"bkesnare263": "bke_snare_263.wav",
+"bkesnare264": "bke_snare_264.wav",
+"bkesnare265": "bke_snare_265.wav",
+"bkesnare266": "bke_snare_266.wav",
+"bkesnare267": "bke_snare_267.wav",
+"bkesnare268": "bke_snare_268.wav",
+"bkesnare269": "bke_snare_269.wav",
+"bkesnare270": "bke_snare_270.wav",
+"bkesnare271": "bke_snare_271.wav",
+"bkesnare272": "bke_snare_272.wav",
+"bkesnare273": "bke_snare_273.wav",
+"bkesnare274": "bke_snare_274.wav",
+"bkesnare275": "bke_snare_275.wav",
+"bkesnare276": "bke_snare_276.wav",
+"bkesnare277": "bke_snare_277.wav",
+"bkesnare278": "bke_snare_278.wav",
+"bkesnare279": "bke_snare_279.wav",
+"bkesnare280": "bke_snare_280.wav",
+"bkesnare281": "bke_snare_281.wav",
+"bke808125": "bke_808_125.wav",
+"bke808126": "bke_808_126.wav",
+"bke808127": "bke_808_127.wav",
+"bke808128": "bke_808_128.wav",
+"bke808129": "bke_808_129.wav",
+"bke808130": "bke_808_130.wav",
+"bke808131": "bke_808_131.wav",
+"bke808132": "bke_808_132.wav",
+"bke808133": "bke_808_133.wav",
+"bke808134": "bke_808_134.wav",
+"bke808135": "bke_808_135.wav",
+"bke808136": "bke_808_136.wav",
+"bke808137": "bke_808_137.wav",
+"bke808138": "bke_808_138.wav",
+"bke808139": "bke_808_139.wav",
+"bke808140": "bke_808_140.wav",
+"bke808141": "bke_808_141.wav",
+"bkecrash016": "bke_crash_016.wav",
+"bkecrash017": "bke_crash_017.wav",
+"bkecrash018": "bke_crash_018.wav",
+"bkecrash019": "bke_crash_019.wav",
+"bkecrash020": "bke_crash_020.wav",
+"bkecrash021": "bke_crash_021.wav",
+"bkeopenhat087": "bke_openhat_087.wav",
+"bkeopenhat088": "bke_openhat_088.wav",
+"bkeopenhat089": "bke_openhat_089.wav",
+"bkeopenhat090": "bke_openhat_090.wav",
+"bkeopenhat091": "bke_openhat_091.wav",
+"bkeopenhat092": "bke_openhat_092.wav",
+"bkeopenhat093": "bke_openhat_093.wav",
+"bkeopenhat094": "bke_openhat_094.wav",
+"bkeopenhat095": "bke_openhat_095.wav",
+"bkeopenhat096": "bke_openhat_096.wav",
+"bkeopenhat097": "bke_openhat_097.wav",
+"bkeopenhat098": "bke_openhat_098.wav",
+"bkeopenhat099": "bke_openhat_099.wav",
+"bkeopenhat100": "bke_openhat_100.wav",
+"bkeopenhat101": "bke_openhat_101.wav",
+"bkeopenhat102": "bke_openhat_102.wav",
+"bkeopenhat103": "bke_openhat_103.wav",
+"bkeopenhat104": "bke_openhat_104.wav",
+"bkeopenhat105": "bke_openhat_105.wav",
+"bkeperc132": "bke_perc_132.wav",
+"bkeperc133": "bke_perc_133.wav",
+"bkeperc134": "bke_perc_134.wav",
+"bkeperc135": "bke_perc_135.wav",
+"bkeperc136": "bke_perc_136.wav",
+"bkeperc137": "bke_perc_137.wav",
+"bkeperc138": "bke_perc_138.wav",
+"bkeride001": "bke_ride_001.wav",
+"bkeride002": "bke_ride_002.wav",
+"bkeride003": "bke_ride_003.wav",
+"bkeriser028": "bke_riser_028.wav",
+"bkeriser029": "bke_riser_029.wav",
+"bkeriser030": "bke_riser_030.wav",
+"bkeriser031": "bke_riser_031.wav",
+"bkeriser032": "bke_riser_032.wav",
+"bkeriser033": "bke_riser_033.wav",
+"bkescratch002": "bke_scratch_002.wav",
+"bkescratch003": "bke_scratch_003.wav",
+"bkescratch004": "bke_scratch_004.wav",
+"bkescratch005": "bke_scratch_005.wav",
+"bkescratch006": "bke_scratch_006.wav",
+"bkescratch007": "bke_scratch_007.wav",
+"bkescratch008": "bke_scratch_008.wav",
+"bkescratch009": "bke_scratch_009.wav",
+"bkescratch010": "bke_scratch_010.wav",
+"bkescratch011": "bke_scratch_011.wav",
+"bkeshaker006": "bke_shaker_006.wav",
+"bketamb006": "bke_tamb_006.wav",
+"bketamb007": "bke_tamb_007.wav",
+"bketexture009": "bke_texture_009.wav",
+"bketexture010": "bke_texture_010.wav",
+"bketexture011": "bke_texture_011.wav",
+"bketexture012": "bke_texture_012.wav",
+"bketexture013": "bke_texture_013.wav",
+"bketexture014": "bke_texture_014.wav",
+"bketexture015": "bke_texture_015.wav",
+"bketexture016": "bke_texture_016.wav",
+"bketexture017": "bke_texture_017.wav",
+"bketom012": "bke_tom_012.wav",
+"bketom013": "bke_tom_013.wav",
+"bketom014": "bke_tom_014.wav",
+"bketom015": "bke_tom_015.wav",
+"bketom016": "bke_tom_016.wav",
+"bketom017": "bke_tom_017.wav",
+"bketom018": "bke_tom_018.wav",
+"bketom019": "bke_tom_019.wav"
+},
+"sources": {
+"808neptune": "bb_808_d1_01.wav",
+"alchemykick": "bb_kick_thump_09.wav",
+"alchemysnare": "bb_snare_crack_32.wav",
+"arribasnare": "bb_snare_crack_13.wav",
+"beadshit": "bb_beads_02.wav",
+"beadskick": "bb_beads_01.wav",
+"bellrimshot": "bb_rim_18.wav",
+"britishsnare2": "bb_snare_crack_16.wav",
+"cahonessnare3": "bb_snare_crack_35.wav",
+"cheatcodekick": "bb_kick_boom_22.wav",
+"clapgoto": "bb_clap_room_03.wav",
+"clapkenzo": "bb_clap_tight_18.wav",
+"claprival": "bb_clap_tight_08.wav",
+"claptank": "bb_clap_room_02.wav",
+"clickedopenhihat": "bb_open_hat_long_05.wav",
+"clicketyengine": "bb_fx_hit_07.wav",
+"crashmarching": "bb_cymbal_crash_01.wav",
+"crashplanes": "bb_cymbal_crash_06.wav",
+"crashyoto": "bb_cymbal_crash_04.wav",
+"cymbalclassics": "bb_cymbal_crash_02.wav",
+"cymbalnews": "bb_cymbal_short_05.wav",
+"cymbalorganic": "bb_cymbal_crash_07.wav",
+"cymbalstream": "bb_cymbal_short_02.wav",
+"dramaticclapsnare": "bb_clap_tight_01.wav",
+"engulfedclap": "bb_clap_wide_10.wav",
+"fisttofacekick": "bb_kick_boom_16.wav",
+"funsnarewverb": "bb_snare_fat_20.wav",
+"groaningwildanimal1": "bb_fx_hit_06.wav",
+"hihatbased": "bb_hat_crisp_35.wav",
+"hihatmirage": "bb_hat_crisp_25.wav",
+"hihatradiant": "bb_hat_crisp_19.wav",
+"hihatvelvet": "bb_hat_crisp_12.wav",
+"hushclap": "bb_clap_room_01.wav",
+"idksnare4": "bb_snare_crack_18.wav",
+"issabounceclapsnare": "bb_clap_wide_07.wav",
+"kickbooked": "bb_kick_thump_10.wav",
+"kickbrick": "bb_kick_knock_08.wav",
+"kickclipped": "bb_kick_knock_21.wav",
+"kickface": "bb_kick_knock_20.wav",
+"kicknether": "bb_tom_low_05.wav",
+"kickprime": "bb_kick_thump_02.wav",
+"lofiwarmsnare1": "bb_snare_fat_04.wav",
+"megakick2": "bb_kick_punch_08.wav",
+"openhatbody": "bb_open_hat_long_19.wav",
+"openhatbounce": "bb_open_hat_long_07.wav",
+"openhatdistort": "bb_open_hat_long_26.wav",
+"openhatgroove": "bb_open_hat_long_15.wav",
+"openhatkunai": "bb_open_hat_short_08.wav",
+"openhatlastcall": "bb_open_hat_short_02.wav",
+"openhatshawty": "bb_open_hat_short_14.wav",
+"openhatwhitenoise": "bb_open_hat_long_25.wav",
+"oysterlayer": "bb_perc_metal_01.wav",
+"percussionactually": "bb_perc_wood_22.wav",
+"percussionblocked": "bb_perc_wood_01.wav",
+"percussionclave": "bb_clave_01.wav",
+"percussiondial": "bb_perc_hit_12.wav",
+"percussionlight": "bb_perc_hit_21.wav",
+"percussionpaint1a": "bb_fx_hit_02.wav",
+"percussiontom1": "bb_tom_low_06.wav",
+"piercesnare": "bb_snare_crack_34.wav",
+"popkick": "bb_kick_boom_01.wav",
+"popopenhihat": "bb_open_hat_long_04.wav",
+"poprevhihat": "bb_fx_reverse_03.wav",
+"primarysnarewverb": "bb_snare_crack_12.wav",
+"quietpowerkick": "bb_kick_punch_03.wav",
+"reasonanalogkick1": "bb_kick_punch_04.wav",
+"reversekickmadness1": "bb_fx_reverse_01.wav",
+"rimbanger": "bb_rim_17.wav",
+"rimcasper": "bb_rim_15.wav",
+"rimdeals": "bb_perc_hit_04.wav",
+"rimflint": "bb_rim_22.wav",
+"rimhunger": "bb_rim_06.wav",
+"rimmetals": "bb_rim_19.wav",
+"rimninja": "bb_rim_10.wav",
+"rimpressing": "bb_rim_09.wav",
+"rimrooms": "bb_perc_wood_14.wav",
+"rimspecial": "bb_rim_16.wav",
+"rimtech": "bb_rim_07.wav",
+"shapedkick": "bb_kick_knock_23.wav",
+"smalltambourinedoublehit21": "bb_tamb_01.wav",
+"snapaction": "bb_perc_hit_09.wav",
+"snapcraft": "bb_rim_20.wav",
+"snapelevate": "bb_rim_24.wav",
+"snapencore": "bb_perc_hit_01.wav",
+"snapgalactic": "bb_rim_28.wav",
+"snaphellsing": "bb_perc_hit_10.wav",
+"snapultimate": "bb_perc_hit_07.wav",
+"snarecooked": "bb_snare_crack_23.wav",
+"snareflint": "bb_snare_crack_31.wav",
+"snarefresh": "bb_snare_dusty_01.wav",
+"snarek9": "bb_snare_room_13.wav",
+"snarerage": "bb_snare_room_10.wav",
+"sorcererclap3": "bb_clap_wide_04.wav",
+"tambchaching1": "bb_tamb_04.wav",
+"tambourinedoublehit": "bb_tamb_02.wav",
+"texturebirdambience": "bb_fx_atmos_04.wav",
+"texturecoldwinter": "bb_fx_atmos_03.wav",
+"thronehihat": "bb_hat_dark_15.wav",
+"throneopenhihat": "bb_open_hat_long_06.wav",
+"timelesskick": "bb_kick_knock_02.wav",
+"trapclapsnare": "bb_clap_wide_03.wav",
+"trapknocksnare": "bb_snare_fat_03.wav",
+"trapknocksnare2": "bb_snare_fat_12.wav",
+"triangleriserghosts": "bb_fx_reverse_04.wav",
+"trippedhihat": "bb_hat_dark_21.wav",
+"trippedopenhihat": "bb_open_hat_long_10.wav",
+"trippedrevhihat": "bb_fx_reverse_06.wav",
+"tubekick": "bb_kick_boom_03.wav",
+"wavessnare": "bb_snare_crack_30.wav",
+"wayymorethumpierkick": "bb_kick_knock_26.wav",
+"wholeclubthumpkick": "bb_kick_boom_07.wav",
+"whoopishlayer": "bb_perc_hit_20.wav"
+},
+"families": {
+"14current": {
+"SNARE": "BK NO 42"
+},
+"14master": {
+"SNARE": "BK NO 43"
+},
+"action": {
+"SNAP": "BK NO 1"
+},
+"actually": {
+"PERC": "BK NO 7"
+},
+"agency": {
+"SNARE": "BK NO 28"
+},
+"alchemy": {
+"KICK": "BK NO 21",
+"SNARE": "BK NO 44"
+},
+"alone": {
+"CLAP": "BK NO 20"
+},
+"anigma": {
+"KICK": "BK NO 8",
+"OPEN HAT": "BK NO 26"
+},
+"anti": {
+"OPEN HAT": "BK NO 42"
+},
+"architecture": {
+"OPEN HAT": "BK NO 27"
+},
+"arriba": {
+"SNARE": "BK NO 45"
+},
+"asteroids": {
+"CLAP": "BK NO 8"
+},
+"astronomy": {
+"KICK": "BK NO 9"
+},
+"backyard": {
+"CYMBAL": "BK NO 5"
+},
+"banger": {
+"RIM": "BK NO 33"
+},
+"based": {
+"HIHAT": "BK NO 27"
+},
+"beads": {
+"KICK": "BK NO 22"
+},
+"beadshit": {
+"PERC": "BK NO 8"
+},
+"bell": {
+"RIMSHOT": "BK NO 1"
+},
+"betweenus": {
+"OPEN HAT": "BK NO 43"
+},
+"birdambience": {
+"TEXTURE": "BK NO 1"
+},
+"blocked": {
+"PERC": "BK NO 9"
+},
+"bluelock": {
+"HIHAT": "BK NO 28"
+},
+"body": {
+"OPEN HAT": "BK NO 28"
+},
+"bones": {
+"HIHAT": "BK NO 29"
+},
+"booked": {
+"KICK": "BK NO 23"
+},
+"bounce": {
+"OPEN HAT": "BK NO 29"
+},
+"brick": {
+"KICK": "BK NO 10"
+},
+"british": {
+"SNARE": "BK NO 46"
+},
+"british2": {
+"SNARE": "BK NO 47"
+},
+"britishsnare": {
+"SNARE": "BK NO 46"
+},
+"cahones3": {
+"SNARE": "BK NO 48"
+},
+"callme": {
+"KICK": "BK NO 24"
+},
+"cascade": {
+"HIHAT": "BK NO 30"
+},
+"cases": {
+"HIHAT": "BK NO 45"
+},
+"casper": {
+"RIM": "BK NO 18"
+},
+"chaching": {
+"TAMB": "BK NO 1"
+},
+"charm": {
+"HIHAT": "BK NO 31"
+},
+"cheatcode": {
+"KICK": "BK NO 25"
+},
+"chosen": {
+"808": "BK NO 1"
+},
+"clapalone": {
+"CLAP": "BK NO 20"
+},
+"clapclock": {
+"CLAP": "BK NO 21"
+},
+"clapibiza": {
+"CLAP": "BK NO 29"
+},
+"clapmindful": {
+"CLAP": "BK NO 30"
+},
+"clapmotive": {
+"CLAP": "BK NO 31"
+},
+"classics": {
+"CYMBAL": "BK NO 6"
+},
+"clicked": {
+"HIHAT": "BK NO 46",
+"OPEN HAT": "BK NO 44"
+},
+"clickedhihat": {
+"HIHAT": "BK NO 46"
+},
+"clickedrev": {
+"HIHAT": "BK NO 47"
+},
+"clicketyengine": {
+"PERC": "BK NO 10"
+},
+"clipped": {
+"KICK": "BK NO 11"
+},
+"clock": {
+"CLAP": "BK NO 21"
+},
+"coldwinter": {
+"TEXTURE": "BK NO 2"
+},
+"compressed": {
+"RIDE": "BK NO 1"
+},
+"compressedride": {
+"RIDE": "BK NO 1"
+},
+"control": {
+"HIHAT": "BK NO 32"
+},
+"cooked": {
+"SNARE": "BK NO 49"
+},
+"coolcat1": {
+"SNARE": "BK NO 50"
+},
+"coolcat2": {
+"SNARE": "BK NO 51"
+},
+"coolcatsnare1": {
+"SNARE": "BK NO 50"
+},
+"coolcatsnare2": {
+"SNARE": "BK NO 51"
+},
+"cosmic": {
+"808": "BK NO 2"
+},
+"cracked": {
+"SNARE": "BK NO 29"
+},
+"craft": {
+"SNAP": "BK NO 2"
+},
+"crown": {
+"808": "BK NO 3"
+},
+"cryo": {
+"SNARE": "BK NO 30"
+},
+"danger": {
+"CLAVE": "BK NO 1"
+},
+"danger1": {
+"TOM": "BK NO 5"
+},
+"deals": {
+"RIM": "BK NO 19"
+},
+"demon1": {
+"HIHAT": "BK NO 48",
+"KICK": "BK NO 26",
+"OPEN HAT": "BK NO 45"
+},
+"demon10": {
+"KICK": "BK NO 27",
+"PERC": "BK NO 11"
+},
+"demon11": {
+"PERC": "BK NO 12"
+},
+"demon12": {
+"PERC": "BK NO 13"
+},
+"demon13": {
+"808": "BK NO 18"
+},
+"demon14": {
+"808": "BK NO 19"
+},
+"demon15": {
+"808": "BK NO 20",
+"CLAP": "BK NO 22",
+"PERC": "BK NO 14"
+},
+"demon16": {
+"808": "BK NO 21"
+},
+"demon17": {
+"808": "BK NO 22",
+"CLAP": "BK NO 23",
+"PERC": "BK NO 15"
+},
+"demon19": {
+"CLAP": "BK NO 24",
+"PERC": "BK NO 16"
+},
+"demon2": {
+"808": "BK NO 23",
+"CLAP": "BK NO 25",
+"HIHAT": "BK NO 49",
+"PERC": "BK NO 17",
+"SNARE": "BK NO 52"
+},
+"demon23": {
+"SNARE": "BK NO 53"
+},
+"demon3": {
+"808": "BK NO 24",
+"CLAP": "BK NO 26",
+"HIHAT": "BK NO 50",
+"KICK": "BK NO 28",
+"PERC": "BK NO 18"
+},
+"demon4": {
+"808": "BK NO 25"
+},
+"demon5": {
+"808": "BK NO 26",
+"HIHAT": "BK NO 51",
+"KICK": "BK NO 29"
+},
+"demon6": {
+"808": "BK NO 27",
+"HIHAT": "BK NO 52",
+"OPEN HAT": "BK NO 46",
+"PERC": "BK NO 19",
+"SNARE": "BK NO 54"
+},
+"demon7": {
+"HIHAT": "BK NO 53",
+"KICK": "BK NO 30",
+"OPEN HAT": "BK NO 47",
+"PERC": "BK NO 20"
+},
+"demon8": {
+"KICK": "BK NO 31",
+"OPEN HAT": "BK NO 48"
+},
+"demon80813": {
+"808": "BK NO 18"
+},
+"demon80814": {
+"808": "BK NO 19"
+},
+"demon80815": {
+"808": "BK NO 20"
+},
+"demon80816": {
+"808": "BK NO 21"
+},
+"demon80817": {
+"808": "BK NO 22"
+},
+"demon8082": {
+"808": "BK NO 23"
+},
+"demon8083": {
+"808": "BK NO 24"
+},
+"demon8084": {
+"808": "BK NO 25"
+},
+"demon8085": {
+"808": "BK NO 26"
+},
+"demon8086": {
+"808": "BK NO 27"
+},
+"demon8089": {
+"808": "BK NO 28"
+},
+"demon9": {
+"808": "BK NO 28",
+"PERC": "BK NO 21"
+},
+"demonclap15": {
+"CLAP": "BK NO 22"
+},
+"demonclap17": {
+"CLAP": "BK NO 23"
+},
+"demonclap19": {
+"CLAP": "BK NO 24"
+},
+"demonclap2": {
+"CLAP": "BK NO 25"
+},
+"demonclap3": {
+"CLAP": "BK NO 26"
+},
+"demonhh1": {
+"HIHAT": "BK NO 48"
+},
+"demonhh2": {
+"HIHAT": "BK NO 49"
+},
+"demonhh3": {
+"HIHAT": "BK NO 50"
+},
+"demonhh5": {
+"HIHAT": "BK NO 51"
+},
+"demonhh6": {
+"HIHAT": "BK NO 52"
+},
+"demonhh7": {
+"HIHAT": "BK NO 53"
+},
+"demonkick1": {
+"KICK": "BK NO 26"
+},
+"demonkick10": {
+"KICK": "BK NO 27"
+},
+"demonkick3": {
+"KICK": "BK NO 28"
+},
+"demonkick5": {
+"KICK": "BK NO 29"
+},
+"demonkick7": {
+"KICK": "BK NO 30"
+},
+"demonkick8": {
+"KICK": "BK NO 31"
+},
+"demonohh1": {
+"OPEN HAT": "BK NO 45"
+},
+"demonohh6": {
+"OPEN HAT": "BK NO 46"
+},
+"demonohh7": {
+"OPEN HAT": "BK NO 47"
+},
+"demonohh8": {
+"OPEN HAT": "BK NO 48"
+},
+"demonpercs10": {
+"PERC": "BK NO 11"
+},
+"demonpercs11": {
+"PERC": "BK NO 12"
+},
+"demonpercs12": {
+"PERC": "BK NO 13"
+},
+"demonpercs15": {
+"PERC": "BK NO 14"
+},
+"demonpercs17": {
+"PERC": "BK NO 15"
+},
+"demonpercs19": {
+"PERC": "BK NO 16"
+},
+"demonpercs2": {
+"PERC": "BK NO 17"
+},
+"demonpercs3": {
+"PERC": "BK NO 18"
+},
+"demonpercs6": {
+"PERC": "BK NO 19"
+},
+"demonpercs7": {
+"PERC": "BK NO 20"
+},
+"demonpercs9": {
+"PERC": "BK NO 21"
+},
+"demonsfavorite3": {
+"808": "BK NO 29"
+},
+"demonsnare2": {
+"SNARE": "BK NO 52"
+},
+"demonsnare23": {
+"SNARE": "BK NO 53"
+},
+"demonsnare6": {
+"SNARE": "BK NO 54"
+},
+"depth": {
+"SNARE": "BK NO 55"
+},
+"dial": {
+"PERC": "BK NO 22"
+},
+"distort": {
+"OPEN HAT": "BK NO 30"
+},
+"distressed909012": {
+"TOM": "BK NO 6"
+},
+"distressed909102": {
+"TOM": "BK NO 7"
+},
+"distressed909112": {
+"TOM": "BK NO 8"
+},
+"dopeboy": {
+"808": "BK NO 30"
+},
+"doublehit": {
+"TAMB": "BK NO 2"
+},
+"dramaticclap": {
+"SNARE": "BK NO 56"
+},
+"drifters": {
+"SNARE": "BK NO 31"
+},
+"earthquake": {
+"PERC": "BK NO 23"
+},
+"elevate": {
+"SNAP": "BK NO 3"
+},
+"emotion": {
+"SNARE": "BK NO 57"
+},
+"encore": {
+"SNAP": "BK NO 4"
+},
+"engulfed": {
+"CLAP": "BK NO 27"
+},
+"enigma": {
+"HIHAT": "BK NO 33"
+},
+"entrance": {
+"SNARE": "BK NO 32"
+},
+"essential": {
+"SNAP": "BK NO 5"
+},
+"ex": {
+"OPEN HAT": "BK NO 49"
+},
+"excuses": {
+"OPEN HAT": "BK NO 31"
+},
+"expansion": {
+"KICK": "BK NO 32"
+},
+"expansionkick": {
+"KICK": "BK NO 32"
+},
+"explorer": {
+"HIHAT": "BK NO 34"
+},
+"express": {
+"CYMBAL": "BK NO 7"
+},
+"face": {
+"KICK": "BK NO 33"
+},
+"fantasy": {
+"SNAP": "BK NO 6"
+},
+"finesse": {
+"SHAKER": "BK NO 2"
+},
+"finesse2": {
+"SHAKER": "BK NO 3"
+},
+"finesseshaker": {
+"SHAKER": "BK NO 2"
+},
+"finesseshaker2": {
+"SHAKER": "BK NO 3"
+},
+"fisttoface": {
+"KICK": "BK NO 34"
+},
+"flicker": {
+"HIHAT": "BK NO 35"
+},
+"flights": {
+"RIM": "BK NO 20"
+},
+"flint": {
+"RIM": "BK NO 21",
+"SNARE": "BK NO 33"
+},
+"forshitsandgiggles": {
+"SNARE": "BK NO 58"
+},
+"fresh": {
+"SNARE": "BK NO 59"
+},
+"fuji": {
+"SNAP": "BK NO 7"
+},
+"function": {
+"KICK": "BK NO 12"
+},
+"funk": {
+"KICK": "BK NO 35",
+"SNARE": "BK NO 61"
+},
+"funkkick": {
+"KICK": "BK NO 35"
+},
+"funksnare": {
+"SNARE": "BK NO 61"
+},
+"funwverb": {
+"SNARE": "BK NO 60"
+},
+"galactic": {
+"CLAP": "BK NO 9",
+"SNAP": "BK NO 8"
+},
+"gametime": {
+"KICK": "BK NO 36"
+},
+"gametimekick": {
+"KICK": "BK NO 36"
+},
+"geo": {
+"808": "BK NO 4"
+},
+"ghosts": {
+"TRIANGLE RISER": "BK NO 1"
+},
+"ghoul": {
+"SNARE": "BK NO 34"
+},
+"go2spinz": {
+"808": "BK NO 5"
+},
+"go2zay": {
+"808": "BK NO 6"
+},
+"golden": {
+"HIHAT": "BK NO 54"
+},
+"goldenhihat": {
+"HIHAT": "BK NO 54"
+},
+"goto": {
+"CLAP": "BK NO 10"
+},
+"gravity": {
+"SNARE": "BK NO 35"
+},
+"grip": {
+"SNARE": "BK NO 62"
+},
+"gripsnare": {
+"SNARE": "BK NO 62"
+},
+"groaningwildanimal": {
+"PERC": "BK NO 24"
+},
+"groove": {
+"OPEN HAT": "BK NO 32"
+},
+"grounded": {
+"808": "BK NO 7"
+},
+"gundam": {
+"SNAP": "BK NO 9"
+},
+"halls": {
+"RIM": "BK NO 22"
+},
+"hands": {
+"808": "BK NO 8"
+},
+"hardddd": {
+"PERC": "BK NO 25"
+},
+"healing": {
+"SNAP": "BK NO 10"
+},
+"heavyweight": {
+"KICK": "BK NO 37"
+},
+"heliosphere": {
+"OPEN HAT": "BK NO 33"
+},
+"hellsing": {
+"SNAP": "BK NO 11"
+},
+"hihatcases": {
+"HIHAT": "BK NO 45"
+},
+"hihatintro": {
+"HIHAT": "BK NO 55"
+},
+"hihatknight": {
+"HIHAT": "BK NO 56"
+},
+"hihatlamp": {
+"HIHAT": "BK NO 57"
+},
+"hihatname": {
+"HIHAT": "BK NO 59"
+},
+"hihatrightthrough": {
+"HIHAT": "BK NO 62"
+},
+"hihatsonic": {
+"HIHAT": "BK NO 65"
+},
+"hihatwhathappened": {
+"HIHAT": "BK NO 70"
+},
+"home": {
+"CLAP": "BK NO 11"
+},
+"honest": {
+"KICK": "BK NO 38"
+},
+"hunger": {
+"RIM": "BK NO 23"
+},
+"hush": {
+"CLAP": "BK NO 28"
+},
+"ibiza": {
+"CLAP": "BK NO 29"
+},
+"idk4": {
+"SNARE": "BK NO 63"
+},
+"industrial": {
+"SNARE": "BK NO 36"
+},
+"integra": {
+"SNARE": "BK NO 37"
+},
+"interstellar": {
+"CLAP": "BK NO 12"
+},
+"intro": {
+"HIHAT": "BK NO 55"
+},
+"issabounceclap": {
+"SNARE": "BK NO 64"
+},
+"itadori": {
+"808": "BK NO 9"
+},
+"jiro": {
+"808": "BK NO 10"
+},
+"jogo": {
+"808": "BK NO 11"
+},
+"k9": {
+"SNARE": "BK NO 38"
+},
+"kenzo": {
+"CLAP": "BK NO 13"
+},
+"kia": {
+"CLAP": "BK NO 14"
+},
+"kickcallme": {
+"KICK": "BK NO 24"
+},
+"kickhonest": {
+"KICK": "BK NO 38"
+},
+"kicknevermind": {
+"KICK": "BK NO 42"
+},
+"kickwhatever": {
+"KICK": "BK NO 58"
+},
+"kindarolls": {
+"OPEN HAT": "BK NO 34"
+},
+"knight": {
+"HIHAT": "BK NO 56"
+},
+"knockgang": {
+"KICK": "BK NO 39"
+},
+"knockgangkick": {
+"KICK": "BK NO 39"
+},
+"kunai": {
+"OPEN HAT": "BK NO 35"
+},
+"lamp": {
+"HIHAT": "BK NO 57"
+},
+"lastcall": {
+"OPEN HAT": "BK NO 50"
+},
+"laws": {
+"RIM": "BK NO 24"
+},
+"levels": {
+"CLAP": "BK NO 15"
+},
+"light": {
+"PERC": "BK NO 26"
+},
+"locks": {
+"CYMBAL": "BK NO 8"
+},
+"lofi1": {
+"KICK": "BK NO 40"
+},
+"lofi1kick": {
+"KICK": "BK NO 40"
+},
+"lofiwarm": {
+"SNARE": "BK NO 65"
+},
+"lowpitch": {
+"HIHAT": "BK NO 58"
+},
+"lunar": {
+"SNARE": "BK NO 39"
+},
+"machine": {
+"RIM": "BK NO 34"
+},
+"made": {
+"808": "BK NO 12"
+},
+"marching": {
+"CRASH": "BK NO 21"
+},
+"massiveclap": {
+"SNARE": "BK NO 66"
+},
+"massiveclapsnare": {
+"SNARE": "BK NO 66"
+},
+"mechanics": {
+"KICK": "BK NO 13"
+},
+"mega2": {
+"KICK": "BK NO 41"
+},
+"metals": {
+"RIM": "BK NO 25"
+},
+"mindful": {
+"CLAP": "BK NO 30"
+},
+"miniroll": {
+"TAMB": "BK NO 3"
+},
+"mirage": {
+"HIHAT": "BK NO 36"
+},
+"motive": {
+"CLAP": "BK NO 31"
+},
+"myhero": {
+"RIM": "BK NO 26"
+},
+"name": {
+"HIHAT": "BK NO 59"
+},
+"neptune": {
+"808": "BK NO 13"
+},
+"nether": {
+"KICK": "BK NO 14"
+},
+"nevermind": {
+"KICK": "BK NO 42"
+},
+"newestleaf": {
+"SNARE": "BK NO 67"
+},
+"newestleafsnare": {
+"SNARE": "BK NO 67"
+},
+"newland": {
+"RIM": "BK NO 27"
+},
+"news": {
+"CYMBAL": "BK NO 9"
+},
+"niceass": {
+"KICK": "BK NO 43"
+},
+"niceasskick": {
+"KICK": "BK NO 43"
+},
+"ninja": {
+"RIM": "BK NO 28"
+},
+"no1": {
+"COWBELL": "BK NO 1",
+"SHAKER": "BK NO 1",
+"TOM": "BK NO 2"
+},
+"no3": {
+"TOM": "BK NO 3",
+"TRIANGLE": "BK NO 1"
+},
+"no4": {
+"TOM": "BK NO 4"
+},
+"og1": {
+"KICK": "BK NO 44"
+},
+"og11": {
+"CLAP": "BK NO 32",
+"SNARE": "BK NO 68"
+},
+"og12": {
+"CLAP": "BK NO 33",
+"SNARE": "BK NO 69"
+},
+"og13": {
+"SNARE": "BK NO 70"
+},
+"og15": {
+"SNARE": "BK NO 71"
+},
+"og2": {
+"OPEN HAT": "BK NO 51"
+},
+"og3": {
+"CLAP": "BK NO 34"
+},
+"og4": {
+"OPEN HAT": "BK NO 52"
+},
+"og5": {
+"CLAP": "BK NO 35",
+"OPEN HAT": "BK NO 53",
+"SNARE": "BK NO 72"
+},
+"og6": {
+"OPEN HAT": "BK NO 54",
+"SNARE": "BK NO 73"
+},
+"og7": {
+"CLAP": "BK NO 36",
+"OPEN HAT": "BK NO 55"
+},
+"og8": {
+"CLAP": "BK NO 37",
+"SNARE": "BK NO 74"
+},
+"og8082": {
+"RIM": "BK NO 35"
+},
+"og808rim2": {
+"RIM": "BK NO 35"
+},
+"ogclap11": {
+"CLAP": "BK NO 32"
+},
+"ogclap12": {
+"CLAP": "BK NO 33"
+},
+"ogclap3": {
+"CLAP": "BK NO 34"
+},
+"ogclap5": {
+"CLAP": "BK NO 35"
+},
+"ogclap7": {
+"CLAP": "BK NO 36"
+},
+"ogclap8": {
+"CLAP": "BK NO 37"
+},
+"ogdemonsfavorite8083": {
+"808": "BK NO 29"
+},
+"ogdistressed909toms012": {
+"TOM": "BK NO 6"
+},
+"ogdistressed909toms102": {
+"TOM": "BK NO 7"
+},
+"ogdistressed909toms112": {
+"TOM": "BK NO 8"
+},
+"ogdopeboyv1": {
+"808": "BK NO 30"
+},
+"ogdopeboyv3": {
+"808": "BK NO 30"
+},
+"oghardddd": {
+"PERC": "BK NO 25"
+},
+"ogkick1": {
+"KICK": "BK NO 44"
+},
+"ogohh2": {
+"OPEN HAT": "BK NO 51"
+},
+"ogohh4": {
+"OPEN HAT": "BK NO 52"
+},
+"ogohh5": {
+"OPEN HAT": "BK NO 53"
+},
+"ogohh6": {
+"OPEN HAT": "BK NO 54"
+},
+"ogohh7": {
+"OPEN HAT": "BK NO 55"
+},
+"ogrealcymbal": {
+"CYMBAL": "BK NO 12"
+},
+"ogsnare11": {
+"SNARE": "BK NO 68"
+},
+"ogsnare12": {
+"SNARE": "BK NO 69"
+},
+"ogsnare13": {
+"SNARE": "BK NO 70"
+},
+"ogsnare14current": {
+"SNARE": "BK NO 42"
+},
+"ogsnare14master": {
+"SNARE": "BK NO 43"
+},
+"ogsnare15": {
+"SNARE": "BK NO 71"
+},
+"ogsnare5": {
+"SNARE": "BK NO 72"
+},
+"ogsnare6": {
+"SNARE": "BK NO 73"
+},
+"ogsnare8": {
+"SNARE": "BK NO 74"
+},
+"ogspshak052": {
+"SHAKER": "BK NO 4"
+},
+"ogsrfx2": {
+"FX": "BK NO 1"
+},
+"ogsrfx2dirty": {
+"FX": "BK NO 2"
+},
+"ogsrfx4": {
+"FX": "BK NO 3"
+},
+"ogweirdtriangle": {
+"TRIANGLE": "BK NO 2"
+},
+"openhatanti": {
+"OPEN HAT": "BK NO 42"
+},
+"openhatbetweenus": {
+"OPEN HAT": "BK NO 43"
+},
+"openhatex": {
+"OPEN HAT": "BK NO 49"
+},
+"openhatopinion": {
+"OPEN HAT": "BK NO 56"
+},
+"openhatversion": {
+"OPEN HAT": "BK NO 62"
+},
+"opinion": {
+"OPEN HAT": "BK NO 56"
+},
+"opinions": {
+"HIHAT": "BK NO 37"
+},
+"organic": {
+"CYMBAL": "BK NO 10"
+},
+"oysterlayer": {
+"PERC": "BK NO 27"
+},
+"paint1a": {
+"PERC": "BK NO 28"
+},
+"paint2a": {
+"PERC": "BK NO 29"
+},
+"parallax": {
+"OPEN HAT": "BK NO 36"
+},
+"patterns": {
+"OPEN HAT": "BK NO 37"
+},
+"pay": {
+"RIM": "BK NO 36"
+},
+"percussionpaint2a": {
+"PERC": "BK NO 29"
+},
+"pierce": {
+"SNARE": "BK NO 75"
+},
+"planes": {
+"CRASH": "BK NO 22"
+},
+"planets": {
+"CLAP": "BK NO 16"
+},
+"pocket": {
+"SNARE": "BK NO 76"
+},
+"pocketsnare": {
+"SNARE": "BK NO 76"
+},
+"pop": {
+"KICK": "BK NO 45",
+"OPEN HAT": "BK NO 57"
+},
+"poprev": {
+"HIHAT": "BK NO 60"
+},
+"pounce": {
+"SNARE": "BK NO 77"
+},
+"pouncesnare": {
+"SNARE": "BK NO 77"
+},
+"pressing": {
+"RIM": "BK NO 29"
+},
+"primarywverb": {
+"SNARE": "BK NO 78"
+},
+"prime": {
+"KICK": "BK NO 46"
+},
+"prism": {
+"HIHAT": "BK NO 61"
+},
+"prismhihat": {
+"HIHAT": "BK NO 61"
+},
+"punch": {
+"KICK": "BK NO 15"
+},
+"pureknock": {
+"SNARE": "BK NO 79"
+},
+"pureknocksnare": {
+"SNARE": "BK NO 79"
+},
+"quickknock": {
+"SNARE": "BK NO 80"
+},
+"quickknocksnare": {
+"SNARE": "BK NO 80"
+},
+"quietpower": {
+"KICK": "BK NO 47"
+},
+"radiant": {
+"HIHAT": "BK NO 38"
+},
+"rage": {
+"SNARE": "BK NO 40"
+},
+"real": {
+"CYMBAL": "BK NO 12"
+},
+"reasonanalog": {
+"KICK": "BK NO 48"
+},
+"research": {
+"RIM": "BK NO 30"
+},
+"reversekickmadness": {
+"PERC": "BK NO 30"
+},
+"riddle": {
+"RIM": "BK NO 37"
+},
+"rift": {
+"SNARE": "BK NO 81"
+},
+"riftclap": {
+"SNARE": "BK NO 82"
+},
+"riftclapsnare": {
+"SNARE": "BK NO 82"
+},
+"riftsnare": {
+"SNARE": "BK NO 81"
+},
+"rightthrough": {
+"HIHAT": "BK NO 62"
+},
+"rimmachine": {
+"RIM": "BK NO 34"
+},
+"rimpay": {
+"RIM": "BK NO 36"
+},
+"rimriddle": {
+"RIM": "BK NO 37"
+},
+"rimwhole": {
+"RIM": "BK NO 40"
+},
+"rival": {
+"CLAP": "BK NO 38"
+},
+"rocket": {
+"HIHAT": "BK NO 39"
+},
+"roll1": {
+"TAMB": "BK NO 4"
+},
+"rooms": {
+"RIM": "BK NO 31"
+},
+"rulers": {
+"CLAP": "BK NO 17"
+},
+"sealed": {
+"808": "BK NO 14"
+},
+"shaped": {
+"KICK": "BK NO 49"
+},
+"shapedkick": {
+"KICK": "BK NO 49"
+},
+"shawty": {
+"OPEN HAT": "BK NO 58"
+},
+"shifted": {
+"HIHAT": "BK NO 63"
+},
+"shiftedhihat": {
+"HIHAT": "BK NO 63"
+},
+"shout": {
+"SNARE": "BK NO 83"
+},
+"shoutsnare": {
+"SNARE": "BK NO 83"
+},
+"smalldoublehit2": {
+"TAMB": "BK NO 5"
+},
+"smither": {
+"OPEN HAT": "BK NO 59"
+},
+"smither2": {
+"HIHAT": "BK NO 64"
+},
+"smitherhihat2": {
+"HIHAT": "BK NO 64"
+},
+"smitheropenhihat": {
+"OPEN HAT": "BK NO 59"
+},
+"snareemotion": {
+"SNARE": "BK NO 57"
+},
+"snarezone": {
+"SNARE": "BK NO 93"
+},
+"softer": {
+"KICK": "BK NO 16"
+},
+"softmetal": {
+"CLAP": "BK NO 39"
+},
+"softmetalclap": {
+"CLAP": "BK NO 39"
+},
+"sonic": {
+"HIHAT": "BK NO 65"
+},
+"sorcerer": {
+"CLAP": "BK NO 40"
+},
+"sorcerer3": {
+"CLAP": "BK NO 41"
+},
+"sp052": {
+"SHAKER": "BK NO 4"
+},
+"special": {
+"RIM": "BK NO 38"
+},
+"spheres": {
+"KICK": "BK NO 17"
+},
+"spiriclap": {
+"SNARE": "BK NO 84"
+},
+"spiriclapsnare": {
+"SNARE": "BK NO 84"
+},
+"splash": {
+"KICK": "BK NO 18"
+},
+"sr2": {
+"FX": "BK NO 1"
+},
+"sr2dirty": {
+"FX": "BK NO 2"
+},
+"sr4": {
+"FX": "BK NO 3"
+},
+"str8upanalog": {
+"KICK": "BK NO 50"
+},
+"str8upanalogkick": {
+"KICK": "BK NO 50"
+},
+"stream": {
+"CYMBAL": "BK NO 11"
+},
+"subs": {
+"OPEN HAT": "BK NO 38"
+},
+"sukuna": {
+"808": "BK NO 15"
+},
+"sungjinwoo": {
+"CLAP": "BK NO 18"
+},
+"superfreak": {
+"KICK": "BK NO 51"
+},
+"superfreakkick": {
+"KICK": "BK NO 51"
+},
+"superpower": {
+"KICK": "BK NO 52"
+},
+"superpowerkick": {
+"KICK": "BK NO 52"
+},
+"tambminiroll": {
+"TAMB": "BK NO 3"
+},
+"tambroll1": {
+"TAMB": "BK NO 4"
+},
+"tank": {
+"CLAP": "BK NO 19"
+},
+"tech": {
+"HIHAT": "BK NO 40",
+"RIM": "BK NO 32"
+},
+"tf": {
+"KICK": "BK NO 19"
+},
+"thiccness": {
+"SNARE": "BK NO 85"
+},
+"thiccnesssnare": {
+"SNARE": "BK NO 85"
+},
+"thoughts": {
+"HIHAT": "BK NO 41"
+},
+"throne": {
+"HIHAT": "BK NO 66",
+"OPEN HAT": "BK NO 60"
+},
+"ties": {
+"OPEN HAT": "BK NO 39"
+},
+"tight": {
+"OPEN HAT": "BK NO 40"
+},
+"timeless": {
+"KICK": "BK NO 53"
+},
+"toji": {
+"808": "BK NO 16"
+},
+"trapclap": {
+"SNARE": "BK NO 86"
+},
+"trapknock": {
+"SNARE": "BK NO 87"
+},
+"trapknock2": {
+"SNARE": "BK NO 88"
+},
+"tripped": {
+"HIHAT": "BK NO 67",
+"OPEN HAT": "BK NO 61"
+},
+"trippedrev": {
+"HIHAT": "BK NO 68"
+},
+"trippy": {
+"RIDE": "BK NO 2"
+},
+"trippyride": {
+"RIDE": "BK NO 2"
+},
+"trueindeedanalog": {
+"KICK": "BK NO 54"
+},
+"trueindeedanalogkick": {
+"KICK": "BK NO 54"
+},
+"tube": {
+"KICK": "BK NO 55"
+},
+"twilight": {
+"HIHAT": "BK NO 42"
+},
+"ultimate": {
+"SNAP": "BK NO 12"
+},
+"vacuum": {
+"808": "BK NO 17"
+},
+"vampires": {
+"SNARE": "BK NO 41"
+},
+"velvet": {
+"HIHAT": "BK NO 43"
+},
+"version": {
+"OPEN HAT": "BK NO 62"
+},
+"virtuosity": {
+"CRASH": "BK NO 24",
+"HIHAT": "BK NO 69",
+"KICK": "BK NO 56",
+"OPEN HAT": "BK NO 63",
+"RIDE": "BK NO 3",
+"SNARE": "BK NO 89"
+},
+"virtuositycrossstick": {
+"RIM": "BK NO 39"
+},
+"virtuosityhalf": {
+"OPEN HAT": "BK NO 64"
+},
+"virtuosityhigh": {
+"TOM": "BK NO 9"
+},
+"virtuositylow": {
+"TOM": "BK NO 10"
+},
+"virtuosityoffcenter": {
+"SNARE": "BK NO 90"
+},
+"virtuosityrimshot": {
+"SNARE": "BK NO 91"
+},
+"waves": {
+"KICK": "BK NO 20",
+"SNARE": "BK NO 92"
+},
+"wayymorethumpier": {
+"KICK": "BK NO 57"
+},
+"weird": {
+"TRIANGLE": "BK NO 2"
+},
+"whatever": {
+"KICK": "BK NO 58"
+},
+"whathappened": {
+"HIHAT": "BK NO 70"
+},
+"whitenoise": {
+"OPEN HAT": "BK NO 41"
+},
+"whole": {
+"RIM": "BK NO 40"
+},
+"wholeclubthump": {
+"KICK": "BK NO 59"
+},
+"whoopishlayer": {
+"PERC": "BK NO 31"
+},
+"writtings": {
+"HIHAT": "BK NO 44"
+},
+"yoto": {
+"CRASH": "BK NO 23"
+},
+"zone": {
+"SNARE": "BK NO 93"
+}
+},
+"kinds": {
+"bb2000srnbp12": "SHAKER",
+"bb2000srnbp13": "TAMB",
+"bb2000srnbp14": "TOM",
+"bb2000srnbp15": "FX",
+"bb80spopp01": "SNARE",
+"bb80spopp02": "CLAP",
+"bb80spopp03": "RIM",
+"bb80spopp04": "HIHAT",
+"bb80spopp05": "OPEN HAT",
+"bb80spopp11": "CYMBAL",
+"bb80spopp12": "SHAKER",
+"bb80spopp13": "TAMB",
+"bb80spopp15": "FX",
+"bb90spopp01": "SNARE",
+"bb90spopp02": "CLAP",
+"bb90spopp03": "RIM",
+"bb90spopp04": "HIHAT",
+"bb90spopp05": "OPEN HAT",
+"bb90spopp12": "SHAKER",
+"bb90spopp13": "TAMB",
+"bb90spopp15": "FX",
+"bbafrobeatsp12": "SHAKER",
+"bbafrobeatsp13": "TAMB",
+"bbafrobeatsp15": "FX",
+"bbamapianop12": "SHAKER",
+"bbamapianop13": "TAMB",
+"bbamapianop15": "FX",
+"bbatltrapp12": "SHAKER",
+"bbatltrapp13": "TAMB",
+"bbatltrapp14": "TOM",
+"bbatltrapp15": "FX",
+"bbboombapp00": "KICK",
+"bbboombapp01": "SNARE",
+"bbboombapp02": "CLAP",
+"bbboombapp03": "RIM",
+"bbboombapp04": "HIHAT",
+"bbboombapp05": "OPEN HAT",
+"bbboombapp11": "CYMBAL",
+"bbboombapp12": "SHAKER",
+"bbboombapp13": "TAMB",
+"bbboombapp14": "TOM",
+"bbboombapp15": "FX",
+"bbcoleworldp01": "SNARE",
+"bbcoleworldp02": "CLAP",
+"bbcoleworldp03": "RIM",
+"bbcoleworldp04": "HIHAT",
+"bbcoleworldp05": "OPEN HAT",
+"bbcoleworldp11": "CYMBAL",
+"bbcoleworldp12": "SHAKER",
+"bbcoleworldp13": "TAMB",
+"bbcoleworldp15": "FX",
+"bbdarkexperimentalp12": "SHAKER",
+"bbdarkexperimentalp13": "TAMB",
+"bbdarkexperimentalp14": "TOM",
+"bbdarkexperimentalp15": "FX",
+"bbdirtysoulp00": "KICK",
+"bbdirtysoulp01": "SNARE",
+"bbdirtysoulp02": "CLAP",
+"bbdirtysoulp03": "RIM",
+"bbdirtysoulp04": "HIHAT",
+"bbdirtysoulp05": "OPEN HAT",
+"bbdirtysoulp11": "CYMBAL",
+"bbdirtysoulp12": "SHAKER",
+"bbdirtysoulp13": "TAMB",
+"bbdirtysoulp14": "TOM",
+"bbdirtysoulp15": "FX",
+"bbdrummasteryp12": "SHAKER",
+"bbdrummasteryp13": "TAMB",
+"bbdrummasteryp15": "FX",
+"bbheavybreakp00": "KICK",
+"bbheavybreakp01": "SNARE",
+"bbheavybreakp02": "CLAP",
+"bbheavybreakp03": "RIM",
+"bbheavybreakp04": "HIHAT",
+"bbheavybreakp05": "OPEN HAT",
+"bbheavybreakp12": "SHAKER",
+"bbheavybreakp13": "TAMB",
+"bbheavybreakp15": "FX",
+"bblivepopp01": "SNARE",
+"bblivepopp02": "CLAP",
+"bblivepopp03": "RIM",
+"bblivepopp04": "HIHAT",
+"bblivepopp05": "OPEN HAT",
+"bblivepopp12": "SHAKER",
+"bblivepopp13": "TAMB",
+"bblivepopp15": "FX",
+"bblofip00": "KICK",
+"bblofip01": "SNARE",
+"bblofip02": "CLAP",
+"bblofip03": "RIM",
+"bblofip04": "HIHAT",
+"bblofip05": "OPEN HAT",
+"bblofip12": "SHAKER",
+"bblofip13": "TAMB",
+"bblofip15": "FX",
+"bbloosebreakp00": "KICK",
+"bbloosebreakp01": "SNARE",
+"bbloosebreakp02": "CLAP",
+"bbloosebreakp03": "RIM",
+"bbloosebreakp04": "HIHAT",
+"bbloosebreakp05": "OPEN HAT",
+"bbloosebreakp12": "SHAKER",
+"bbloosebreakp13": "TAMB",
+"bbloosebreakp15": "FX",
+"bbmemphistrapp12": "SHAKER",
+"bbmemphistrapp13": "TAMB",
+"bbmemphistrapp15": "FX",
+"bbmodernrnbp12": "SHAKER",
+"bbmodernrnbp13": "TAMB",
+"bbmodernrnbp15": "FX",
+"bbmoderntrapp12": "SHAKER",
+"bbmoderntrapp13": "TAMB",
+"bbmoderntrapp15": "FX",
+"bbneosoulp01": "SNARE",
+"bbneosoulp02": "CLAP",
+"bbneosoulp03": "RIM",
+"bbneosoulp04": "HIHAT",
+"bbneosoulp05": "OPEN HAT",
+"bbneosoulp12": "SHAKER",
+"bbneosoulp13": "TAMB",
+"bbneosoulp15": "FX",
+"bbresampledtexturesp12": "SHAKER",
+"bbresampledtexturesp13": "TAMB",
+"bbresampledtexturesp15": "FX",
+"bbtrapsoulp12": "SHAKER",
+"bbtrapsoulp13": "TAMB",
+"bbtrapsoulp15": "FX",
+"bbvintage32boombapp00": "KICK",
+"bbvintage32boombapp01": "SNARE",
+"bbvintage32boombapp03": "RIM",
+"bbvintage32dirtysoulp00": "KICK",
+"bbvintage32dirtysoulp01": "SNARE",
+"bbvintage32dirtysoulp03": "RIM",
+"bbvintage32funkbreakp00": "KICK",
+"bbvintage32funkbreakp01": "SNARE",
+"bbvintage32funkbreakp03": "RIM",
+"bbvintage32livesoulp00": "KICK",
+"bbvintage32livesoulp01": "SNARE",
+"bbvintage32livesoulp03": "RIM",
+"bbvintage32loosebreakp00": "KICK",
+"bbvintage32loosebreakp01": "SNARE",
+"bbvintage32loosebreakp03": "RIM",
+"bbvintage32vintagernbp00": "KICK",
+"bbvintage32vintagernbp01": "SNARE",
+"bbvintage32vintagernbp03": "RIM",
+"bbvintagernbp01": "SNARE",
+"bbvintagernbp02": "CLAP",
+"bbvintagernbp03": "RIM",
+"bbvintagernbp04": "HIHAT",
+"bbvintagernbp05": "OPEN HAT",
+"bbvintagernbp12": "SHAKER",
+"bbvintagernbp13": "TAMB",
+"bbvintagernbp15": "FX"
+}
+}

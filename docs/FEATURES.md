@@ -228,14 +228,14 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - DANGER STEMS own stem model: training kit in tools/stemtrain, waiting on multitrack stems and a cloud GPU run. Open
 - DANGER CHOP FIND / PAD steppers and slice-length menu at full size (full touch areas). Next build, b6157ed
 - **SPECTRA** morphing synth, with tempo SYNC on the LFO, MORPH LFO and MOD ENVELOPE (4 bars to 1/64). TestFlight, 55a14a5, cb2abc0
-- **GRAIN** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth, **VAULT** multi-sampler. TestFlight, 55a14a5
-- **KITROOM** acoustic kit, **PULSE** synthesised drums. TestFlight, 55a14a5
-- **SUBLINE** bass, **GRAND** piano, **CHAMBER** strings, **HORNLINE** brass and sax. TestFlight, 55a14a5
-- GRAND rebuilt as a modelled concert grand: stiff string loops (stretch within 10 % of a concert grand), stretch tuning, 1 to 3 beating strings per key, two-stage decay, felt hammers brighter with velocity, dampers, soundboard, pedal resonance, duplex shimmer. Next build, 67622c5
+- **GRAIN** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth. TestFlight, 55a14a5
+- **CHAMBER** strings, **HORNLINE** brass and sax. TestFlight, 55a14a5
 - Own faces with live waveform screens for every stock instrument. TestFlight, 8e82981, 0ec3dd4
 - Add Track lists instruments in developer folders, Danger Audio first by category, then each AUv3 developer A to Z. TestFlight, fb68c3d
 - Red Clip, Console E, MS26 and the 500 series owned in-app, no outside app needed; old songs migrate. TestFlight, 57894ad
-- Built-in drum instrument. Removed, e1b1ea1 (the Step Sequencer keeps every kit and pattern)
+- **BreaKing** back as the stock drum pads, Library › INTERNAL › Instruments › DRUMS: the pad face only, no sequencer face; pad 1 is C3 and the 12 pads run up the octave to B3 (808 from C4); keys Z X C V / A S D F / Q W E R play pads 1 to 12 while its window is in front; drag a sample from the Library onto a pad to load it. Next build
+- Quick Sampler switches to MONO when you pick One Shot and when a sequencer lane loads a sound. Next build
+- DESK listed under CHANNEL STRIP in the 500 RACK (was under Dynamics). Next build
 - PHASE, STRINGLAB, PADWORK, TINES, ROTARY, POCKET, VOXFORM instruments. Open, planned, not built
 
 ## Stock effects
@@ -254,7 +254,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Factory presets for PRISM, DOWNSHIFT, Quick Sampler and every kit plug-in (159). TestFlight, 675ab1f
 - Commit Through This Effect (freeze up to a chosen effect). TestFlight, 675ab1f
 - Knobs that did too little now sweep a clearly audible range; a check fails on weak knobs. TestFlight, aced2e1
-- Every 500-series, stock plug-in, MS26, Red Clip, Console E, Quick Sampler and DANGER CHOP knob and every mixer fader, pan and send heard within a few ms (1.5 ms glide), reads its real value with a unit, no dead zones (Console E BROWN to ±18 dB, even Red Clip BROIL, PULSE SNAP from 1 %, Quick Sampler VELOCITY straight and LOOP X-FADE to the longest crossfade); per-knob report docs/KNOB_TAPER.md. Next build
+- Every 500-series, stock plug-in, MS26, Red Clip, Console E, Quick Sampler and DANGER CHOP knob and every mixer fader, pan and send heard within a few ms (1.5 ms glide), reads its real value with a unit, no dead zones (Console E BROWN to ±18 dB, even Red Clip BROIL, Quick Sampler VELOCITY straight and LOOP X-FADE to the longest crossfade); per-knob report docs/KNOB_TAPER.md. Next build
 - DANGER FLUX eight-pedal multi-effect. Removed, d16e53c (old songs open with that slot empty)
 
 ## 500 RACK and its modules
@@ -354,7 +354,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Removed
 
 - DANGER FLUX eight-pedal multi-effect; old songs open with that slot empty. d16e53c
-- Built-in drum instrument (pad face, bus FX, presets, AUv3 listing); the Step Sequencer keeps every kit, pattern and one-shot, old tracks open as sequencer stacks. e1b1ea1
+- Built-in drum instrument (pad face, bus FX, presets, AUv3 listing), e1b1ea1; brought back as BreaKing with the pad face only (see Stock instruments).
+- SUBLINE, GRAND, PULSE, KITROOM and VAULT stock instruments; old songs open with that slot empty. Next build
 - Three-finger swipe. ff1a219
 - Old Trap, Alt, Dark and ATL Trap patterns. ff036ba
 - MODERN TUBE LEAD 500 module. c98adf0

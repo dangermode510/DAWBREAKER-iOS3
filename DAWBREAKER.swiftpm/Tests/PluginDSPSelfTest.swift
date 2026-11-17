@@ -272,8 +272,7 @@ enum PluginDSPSelfTest {
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
                            "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse"]
         let instrumentTypes = ["VOLT": "danger.volt", "VECTOR": "danger.vector", "SPECTRA": "danger.spectra", "GRAIN": "danger.grain",
-                               "VAULT": "danger.vault", "KITROOM": "danger.kitroom", "PULSE": "danger.pulse", "SUBLINE": "danger.subline",
-                               "GRAND": "danger.grand", "CHAMBER": "danger.chamber", "HORNLINE": "danger.hornline"]
+                               "CHAMBER": "danger.chamber", "HORNLINE": "danger.hornline"]
         // MIRROR with learned spectra (a darker reference), so its curve has something to shape.
         var mirror = KitState()
         mirror.extras.numbers["reference"] = (0..<MirrorEQ.bands).map { MirrorEQ.bandHz($0) > 2000 ? 0.01 : 1 }

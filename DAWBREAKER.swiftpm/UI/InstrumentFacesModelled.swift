@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - SUBLINE, GRAND, HORNLINE and CHAMBER faces
+// MARK: - HORNLINE and CHAMBER faces
 //
 // The modelled instruments, laid out after their approved face designs. Each screen draws the
 // newest note from its onset as it plays (a pluck's decay, a piano note's hammer and ring, a
@@ -10,12 +10,6 @@ import SwiftUI
 // articulation playing now over the section's strings, drawn as ribbons from the live sound.
 
 extension InstrumentFaces {
-    @MainActor static func subline(_ i: KitInstance) -> AnyView {
-        AnyView(InstrumentFaceRoot(instance: i, accent: .subline) { SublineFace(instance: i) })
-    }
-    @MainActor static func grand(_ i: KitInstance) -> AnyView {
-        AnyView(InstrumentFaceRoot(instance: i, accent: .grand) { GrandFace(instance: i) })
-    }
     @MainActor static func hornline(_ i: KitInstance) -> AnyView {
         AnyView(InstrumentFaceRoot(instance: i, accent: .hornline) { HornlineFace(instance: i) })
     }
@@ -26,136 +20,6 @@ extension InstrumentFaces {
 
 extension FaceAccent {
     static let chamber = FaceAccent(light: Color(red: 0.30, green: 0.55, blue: 0.35), dark: Color(red: 0.55, green: 0.80, blue: 0.58))
-}
-
-// MARK: SUBLINE
-
-private struct SublineFace: View {
-    @EnvironmentObject private var face: FaceState
-    @PaletteWatch() private var palette: ColorPalette
-    let instance: KitInstance
-    @StateObject private var meters: FaceMeterPoll
-
-    init(instance: KitInstance) {
-        self.instance = instance
-        _meters = StateObject(wrappedValue: FaceMeterPoll(instance))
-    }
-
-    private var style: String { Subline.styles[min(max(face.index("subline.style"), 0), Subline.styles.count - 1)] }
-
-    var body: some View {
-        let playing = meters.voices > 0
-        VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("SUBLINE", "Modelled bass",
-                       status: "LIVE: \(playing ? "PLAYING" : "READY")   |   VOICES \(face.index("subline.voices"))   |   MODE \(style)",
-                       lamp: playing, rule: false)
-            FacePlate(padding: 10, fit: false) {
-                VStack(spacing: 10) {
-                    FaceStrikeScreen(instance: instance, right: "\(style)  ·  PHYSICAL MODEL", note: 40, seconds: 2, hold: 1.2)
-                    HStack(spacing: 14) {
-                        FaceTitle("STYLE", size: 19).frame(width: 110, alignment: .leading)
-                        Rectangle().fill(palette.textPrimary.opacity(0.2)).frame(width: 1, height: 26)
-                        FaceKeys("subline.style", height: 34, fontSize: 13.5)
-                    }
-                    .frame(height: 38)
-                }
-            }
-            .frame(height: 232)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate("TONE", titleSize: 19, padding: 10) {
-                    HStack(spacing: 10) {
-                        KitFaceKnob("subline.tone", size: 96, label: "TONE", inside: true)
-                        FaceDivider()
-                        KitFaceKnob("subline.pickup", size: 74, label: "PICKUP", inside: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("subline.position", size: 74, label: "PLUCK POSITION", inside: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("subline.amp", size: 74, label: "AMP", inside: true).frame(maxWidth: .infinity)
-                    }
-                }
-                .frame(width: 494)
-                FacePlate("PLAYING", titleSize: 19, padding: 10) {
-                    HStack(spacing: 8) {
-                        KitFaceKnob("subline.sustain", size: 80, label: "SUSTAIN", inside: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("subline.noise", size: 80, label: "FINGER NOISE", inside: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("subline.velocity", size: 80, label: "VELOCITY", inside: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("subline.release", size: 80, label: "RELEASE", inside: true, format: .seconds).frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            .frame(height: 150)
-            FacePlate(padding: 10) {
-                HStack(spacing: 16) {
-                    FaceTitle("VOICE", size: 22).frame(width: 110, alignment: .leading)
-                    FaceVoiceControls("subline", legato: .keys, knob: 70, volume: 80, inside: true, voicesUnit: "voices", spacing: 16)
-                }
-            }
-            .frame(height: 104)
-            FacePiano(instance: instance, lowest: 24, whites: 36)
-        }
-    }
-}
-
-// MARK: GRAND
-
-private struct GrandFace: View {
-    @EnvironmentObject private var face: FaceState
-    let instance: KitInstance
-    @StateObject private var meters: FaceMeterPoll
-
-    init(instance: KitInstance) {
-        self.instance = instance
-        _meters = StateObject(wrappedValue: FaceMeterPoll(instance))
-    }
-
-    var body: some View {
-        let playing = meters.voices > 0
-        VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("GRAND", "Modelled grand piano",
-                       status: "LIVE   |   VOICES \(face.index("grand.voices"))   |   LEGATO \(face.on("grand.mono") ? "ON" : "OFF")",
-                       lamp: playing)
-            FaceStrikeScreen(instance: instance, center: "HAMMERS  ·  STRINGS  ·  ROOM", note: 60, seconds: 3, hold: 2, columns: 360, strings: true)
-                .frame(height: 136)
-            HStack(spacing: KitFaceLayout.gap) {
-                FacePlate("TONE", line: true, titleSize: 20, padding: 10) {
-                    VStack(spacing: 6) {
-                        KitFaceKnob("grand.tone", size: 92, label: "TONE", inside: true)
-                        HStack(alignment: .top, spacing: 4) {
-                            KitFaceKnob("grand.hammer", size: 50, label: "HAMMER", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                            KitFaceKnob("grand.lid", size: 50, label: "LID", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                            KitFaceKnob("grand.stretch", size: 50, label: "STRETCH", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                            KitFaceKnob("grand.unison", size: 50, label: "STRING DETUNE", top: true, labelSize: 9.5)
-                                .frame(maxWidth: .infinity)
-                        }
-                    }
-                }
-                .frame(width: 350)
-                FacePlate("PLAYING", line: true, titleSize: 20, padding: 10) {
-                    HStack(alignment: .top, spacing: 6) {
-                        KitFaceKnob("grand.dynamics", size: 66, label: "DYNAMICS", top: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("grand.sustain", size: 66, label: "SUSTAIN", top: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("grand.release", size: 66, label: "RELEASE", top: true, format: .seconds).frame(maxWidth: .infinity)
-                        KitFaceKnob("grand.noise", size: 66, label: "MECHANICS", top: true).frame(maxWidth: .infinity)
-                    }
-                    .padding(.top, 18)
-                }
-                .frame(width: 364)
-                FacePlate("SPACE", line: true, titleSize: 20, padding: 10) {
-                    HStack(alignment: .center, spacing: 8) {
-                        KitFaceKnob("grand.width", size: 70, label: "WIDTH", top: true).frame(maxWidth: .infinity)
-                        KitFaceKnob("grand.room", size: 112, label: "ROOM", top: true).frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            .frame(height: 232)
-            FacePlate(padding: 10) {
-                HStack(spacing: 16) {
-                    FaceTitle("VOICE", size: 22).frame(width: 110, alignment: .leading)
-                    FaceVoiceControls("grand", legato: .keys, knob: 62, volume: 70, top: true, voicesUnit: "voices", spacing: 16, glide: false)
-                }
-            }
-            .frame(height: 112)
-            FacePiano(instance: instance, lowest: 36, whites: 36)
-        }
-    }
 }
 
 // MARK: HORNLINE

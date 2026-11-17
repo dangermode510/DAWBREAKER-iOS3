@@ -403,20 +403,19 @@ enum ParameterDisplay {
 
         // STOCK PLUG-INS (Engine/Kit): plain-number knobs read what the DSP does with them.
         let secondsLaw: Law = { _, v, _ in seconds(v) }                    // envelope and decay times, in seconds
-        for id in ["grand.release", "subline.release", "chamber.attack", "chamber.release", "hornline.attack", "hornline.release",
-                   "grain.aA", "grain.aD", "grain.aR", "vault.aA", "vault.aD", "vault.aR", "vault.fA", "vault.fD",
+        for id in ["chamber.attack", "chamber.release", "hornline.attack", "hornline.release",
+                   "grain.aA", "grain.aD", "grain.aR",
                    "spectra.mA", "spectra.mD", "spectra.mR", "spectra.aA", "spectra.aD", "spectra.aR", "spectra.pA", "spectra.pD",
                    "spectra.pR", "spectra.fA", "spectra.fD", "spectra.fR", "vector.fA", "vector.fD", "vector.fR", "vector.aA",
                    "vector.aD", "vector.aR", "volt.fA", "volt.fD", "volt.fR", "volt.aA", "volt.aD", "volt.aR", "halo.decay"] {
             l[ParameterID(id)] = secondsLaw
         }
         let semis: Law = { _, v, _ in String(format: abs(v - v.rounded()) < 0.05 ? "%+.0f st" : "%+.1f st", abs(v) < 0.05 ? 0 : v) }
-        for id in ["vault.tune", "volt.detune", "volt.syncEnv"] { l[ParameterID(id)] = semis }
+        for id in ["volt.detune", "volt.syncEnv"] { l[ParameterID(id)] = semis }
         l["chop.bend"] = { _, v, _ in String(format: "%.0f st", v) }       // pitch-bend range
         l["volt.syncPitch"] = { _, v, _ in String(format: "%.1f st", v) }  // slave above the master
         l["grain.pitchScatter"] = { _, v, _ in String(format: "%.1f st", v) }
         l["volt.fine"] = { _, v, _ in String(format: "%+.0f ct", v) }
-        l["grand.unison"] = { _, v, _ in String(format: "%.1f ct", v) }    // unison strings' detune (cents)
         l["chamber.spread"] = { _, v, _ in String(format: "%.0f ct", v) }  // each player ± spread / 100 st
         l["hornline.spread"] = { _, v, _ in String(format: "%.0f ct", v) }
         l["halo.lowmult"] = { _, v, _ in String(format: "%.2f×", v) }      // low decay = DECAY × this
@@ -438,12 +437,10 @@ enum ParameterDisplay {
             l[ParameterID("chop.p\(pad).start")] = { _, v, _ in String(format: "%.1f %%", v * 100) }
             l[ParameterID("chop.p\(pad).end")] = { _, v, _ in String(format: "%.1f %%", v * 100) }
         }
-        for p in ["volt", "vector", "spectra", "grain", "vault", "kitroom", "pulse", "subline", "grand", "chamber", "hornline"] {
+        for p in ["volt", "vector", "spectra", "grain", "chamber", "hornline"] {
             l[ParameterID("\(p).bend")] = { _, v, _ in String(format: "%.0f st", v) }   // pitch-bend range
         }
         for id in ["vector.coarse1", "vector.coarse2", "vector.coarse3", "spectra.tuneA", "spectra.tuneB"] { l[ParameterID(id)] = semis }
-        for k in 1...13 { l[ParameterID("kitroom.tune\(k)")] = semis }
-        for k in 1...11 { l[ParameterID("pulse.tune\(k)")] = semis }
         for o in 1...3 { l[ParameterID("vector.fine\(o)")] = { _, v, _ in String(format: "%+.0f ct", v) } }
         for b in 1...8 { l[ParameterID("truephase.q\(b)")] = { _, v, _ in String(format: v < 1 ? "Q %.2f" : "Q %.1f", v) } }
         for b in 1...4 { l[ParameterID("quadpress.ratio\(b)")] = { _, v, _ in ratio(v) } }

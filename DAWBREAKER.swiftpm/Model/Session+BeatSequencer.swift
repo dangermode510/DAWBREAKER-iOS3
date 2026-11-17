@@ -150,8 +150,7 @@ extension DragPayload {
     }
 }
 
-/// Lanes and patterns as data, shared by the Session's edits and `ProjectStore.migrate`
-/// (Model/SequencerMigration.swift), which builds stacks while a song opens.
+/// Lanes and patterns as data, for the Session's Step Sequencer edits.
 enum SequencerLanes {
     /// Quick Sampler, one shot, on this file (in the lane's own slot when it already has Quick Sampler).
     static func slot(file: String, sound: String, reusing old: InstrumentSlot?) -> InstrumentSlot {

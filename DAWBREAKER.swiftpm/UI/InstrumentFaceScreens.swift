@@ -9,7 +9,7 @@ import Combine
 //   SCOPE   (VOLT, SPECTRA's pad, VECTOR's pad)  a few periods of the output, started on an
 //           upward zero crossing so a held note stands still: the timbre itself. Turn a knob
 //           and the wave changes shape under your finger.
-//   STRIKE  (SUBLINE, GRAND, HORNLINE, PULSE)  the newest note from its first sample: the
+//   STRIKE  (HORNLINE)  the newest note from its first sample: the
 //           write head draws it across the screen as it plays (attack, body, decay, a fall or
 //           a swell), and it stays there after the note ends.
 //
@@ -418,11 +418,9 @@ struct FaceStrikeScreen: View {
     let seconds: Double
     let hold: Double
     let columns: Int
-    /// Also draw the live wave faintly across the screen (GRAND's strings).
-    let strings: Bool
 
     init(instance: KitInstance, caption: String? = nil, right: String? = nil, center: String? = nil, note: Int = 48, seconds: Double = 2,
-         hold: Double = 1.2, columns: Int = 320, strings: Bool = false) {
+         hold: Double = 1.2, columns: Int = 320) {
         _feed = StateObject(wrappedValue: FaceWaveFeed(instance: instance, mode: .strike(seconds: seconds, columns: columns)))
         self.caption = caption
         self.right = right
@@ -431,7 +429,6 @@ struct FaceStrikeScreen: View {
         self.seconds = seconds
         self.hold = hold
         self.columns = columns
-        self.strings = strings
     }
 
     var body: some View {
@@ -439,7 +436,6 @@ struct FaceStrikeScreen: View {
         let ghost = preview.shot.envelope
         let color = accent
         let total = columns
-        let strings = self.strings
         let hasCaption = caption != nil || right != nil || center != nil
         FaceScreen(glow: live.energy) {
             ZStack {
@@ -451,13 +447,6 @@ struct FaceStrikeScreen: View {
                     if live.filled > 1 { peak = max(peak, KitPreview.peak(Array(live.columns.prefix(live.filled * 2)), floor: 0.05)) }
                     FaceWaveDraw.envelope(ctx, ghost, count: ghost.count / 2, total: ghost.count / 2, in: r, color: color,
                                           peak: peak, fill: live.filled > 1 ? 0.10 : 0.22, edge: live.filled <= 1)
-                    if strings && live.live {
-                        for k in 0..<3 {
-                            let band = r.insetBy(dx: 0, dy: r.height * CGFloat(0.12 + 0.1 * Double(k)))
-                            FaceWaveDraw.line(ctx, live.scope, in: band, color: color.opacity((0.22 - 0.05 * Double(k)) * (0.6 + Double(live.energy))),
-                                              glow: false, width: 0.8)
-                        }
-                    }
                     if live.filled > 1 {
                         FaceWaveDraw.envelope(ctx, live.columns, count: live.filled, total: total, in: r, color: color, peak: peak,
                                               fill: 0.42 + 0.3 * Double(live.energy))

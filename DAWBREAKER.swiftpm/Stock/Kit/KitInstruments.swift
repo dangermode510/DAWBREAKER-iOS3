@@ -4,18 +4,17 @@ import SwiftUI
 // MARK: - The kit instruments: definitions and sample loading
 //
 // DSP in Engine/Kit/VoltDSP.swift, VectorDSP.swift, SpectraDSP.swift, SampleDSP.swift,
-// DrumDSP.swift, ModelledDSP.swift, GrandDSP.swift. SPECTRA, GRAIN, VOLT, VECTOR, VAULT, KITROOM, PULSE,
-// SUBLINE, GRAND, CHAMBER and HORNLINE draw their own faces (`face`: UI/InstrumentFaces*.swift).
+// ModelledDSP.swift. SPECTRA, GRAIN, VOLT, VECTOR, CHAMBER and HORNLINE draw their own faces
+// (`face`: UI/InstrumentFaces*.swift).
 // Their sections still describe the controls for the generic views (automation, MIDI Learn).
 
 enum KitInstruments {
-    static let all: [KitDefinition] = [spectra, grain, volt, vector, vault, kitRoom, pulse, subline, grand, chamber, hornline, chop]
+    static let all: [KitDefinition] = [spectra, grain, volt, vector, chamber, hornline, chop]
 
     // MARK: Shared sections
 
-    static func voice(_ p: String, glide: Bool = true) -> KitSection {
-        KitSection("VOICE", [.knob("\(p).voices"), .knob("\(p).bend")] + (glide ? [.knob("\(p).glide")] : [])
-                   + [.toggle("\(p).mono"), .big("\(p).volume")])
+    static func voice(_ p: String) -> KitSection {
+        KitSection("VOICE", [.knob("\(p).voices"), .knob("\(p).bend"), .knob("\(p).glide"), .toggle("\(p).mono"), .big("\(p).volume")])
     }
 
     static func adsr(_ title: String, _ p: String, _ a: String, _ d: String, _ s: String, _ r: String, extra: [KitControl] = []) -> KitSection {
@@ -161,126 +160,6 @@ enum KitInstruments {
         return d
     }()
 
-    // MARK: VAULT
-
-    static let vault: KitDefinition = {
-        let d = instrument("danger.vault", "VAULT", "Multi-sampler · zones across keys and velocity",
-                           ["sampler", "multisample", "zones", "keymap", "sample", "instrument", "exs", "velocity layers"],
-                           Vault.params,
-                           [KitSection("PITCH", [.knob("vault.tune")]),
-                            KitSection("FILTER", [.keys("vault.mode"), .big("vault.cutoff"), .knob("vault.reso"), .knob("vault.fEnv"), .knob("vault.velCut")]),
-                            KitSection("FILTER ENVELOPE", [.knob("vault.fA"), .knob("vault.fD")]),
-                            adsr("AMP ENVELOPE", "vault", "aA", "aD", "aS", "aR", extra: [.knob("vault.velocity")]),
-                            voice("vault")],
-                           folder: .sampler, accent: Color(red: 0.78, green: 0.62, blue: 0.98)) { VaultSynth() }
-        d.takesAudio = true
-        d.importsMany = true
-        d.face = { InstrumentFaces.vault($0) }
-        d.onImport = { inst, file, name in
-            // Files of one import arrive one after another: map them together.
-            var waiting = inst.cache["vaultImports"] as? [(file: String, name: String)] ?? []
-            waiting.append((file, name))
-            inst.cache["vaultImports"] = waiting
-            guard waiting.count == 1 else { return }
-            DispatchQueue.main.async {
-                let files = inst.cache["vaultImports"] as? [(file: String, name: String)] ?? []
-                inst.cache["vaultImports"] = nil
-                guard !files.isEmpty else { return }
-                var zones = VaultZones.decode(inst.model.extras)
-                let next = zones.isEmpty ? NoteName.sampleRoot : min(127, (zones.map { $0.high }.max() ?? NoteName.sampleRoot - 1) + 1)
-                zones += VaultMap.autoMap(files, startingAt: next)
-                inst.model.setMany(files.count == 1 ? "add zone" : "add \(files.count) zones") { v, x in
-                    x.strings["zones"] = VaultZones.encode(zones)
-                    v[Vault.ix["vault.selected"]] = Double(zones.count)
-                }
-            }
-        }
-        d.onChange = { inst in
-            let zones = VaultZones.decode(inst.model.extras)
-            let rate = inst.sampleRate
-            let key = (inst.model.extras.strings["zones"] ?? "") + "@\(rate)"
-            guard inst.cache["vaultKey"] as? String != key else { return }
-            inst.cache["vaultKey"] = key
-            let files = inst.cache["vaultFiles"] as? KitSampleFiles ?? KitSampleFiles()
-            inst.cache["vaultFiles"] = files
-            if !zones.isEmpty { inst.model.status = "Loading \(zones.count) zone\(zones.count == 1 ? "" : "s")…" }
-            inst.design("vault:" + key, {
-                VaultMap(zones: zones, samples: zones.map { files.sample($0.file, name: $0.name, rate: rate) })
-            }, done: { object in
-                guard let map = object as? VaultMap else { return }
-                let missing = zip(map.zones, map.samples).filter { $0.1 == nil }.map { $0.0.name }
-                if map.zones.isEmpty { inst.model.status = "Import sounds or drop them from the Library" }
-                else if let first = missing.first {
-                    let more = missing.count > 1 ? " +\(missing.count - 1)" : ""
-                    let file = map.zones.first { $0.name == first }?.file ?? ""
-                    inst.model.status = SampleReferences.shared.missingNote(fileName: file, name: first + more, missing: "Missing: \(first)\(more)")
-                }
-                else { inst.model.status = "\(map.zones.count) zone\(map.zones.count == 1 ? "" : "s")" }
-            })
-        }
-        return d
-    }()
-
-    // MARK: KITROOM
-
-    static let kitRoom: KitDefinition = {
-        let d = instrument("danger.kitroom", "KITROOM", "Acoustic drum kit · modelled shells, cymbals and room",
-                           ["drums", "drum kit", "acoustic", "kit", "kick", "snare", "toms", "cymbals", "brushes", "jazz", "rock"],
-                           KitRoomKit.params,
-                           [KitSection("KIT", [.keys("kitroom.style")]),
-                            KitSection("SHELLS", [.knob("kitroom.snares"), .knob("kitroom.beater"), .knob("kitroom.drive")]),
-                            KitSection("MICS", [.knob("kitroom.overheads"), .big("kitroom.room")]),
-                            KitSection("VOICE", [.knob("kitroom.voices"), .big("kitroom.volume")])],
-                           folder: .drums, accent: Color(red: 0.92, green: 0.76, blue: 0.38)) { KitRoomSynth() }
-        d.keyboard = false
-        d.face = { InstrumentFaces.kitRoom($0) }
-        return d
-    }()
-
-    // MARK: PULSE
-
-    static let pulse: KitDefinition = {
-        let d = instrument("danger.pulse", "PULSE", "Synthesised drums · eleven tunable pads",
-                           ["drums", "drum machine", "synth drums", "808", "electronic", "kick", "clap", "hat", "beat", "percussion"],
-                           Pulse.params,
-                           [KitSection("MASTER", [.knob("pulse.drive"), .knob("pulse.crush")]),
-                            KitSection("VOICE", [.knob("pulse.voices"), .big("pulse.volume")])],
-                           folder: .drums, accent: Color(red: 0.98, green: 0.45, blue: 0.58)) { PulseSynth() }
-        d.keyboard = false
-        d.face = { InstrumentFaces.pulse($0) }
-        return d
-    }()
-
-    // MARK: SUBLINE
-
-    static let subline: KitDefinition = {
-        let d = instrument("danger.subline", "SUBLINE", "Modelled bass · finger, pick, slap, muted, upright",
-                           ["bass", "electric bass", "upright", "slap", "finger", "pick", "modelled", "physical model"],
-                           Subline.params,
-                           [KitSection("STYLE", [.keys("subline.style")]),
-                            KitSection("TONE", [.big("subline.tone"), .knob("subline.pickup"), .knob("subline.position"), .knob("subline.amp")]),
-                            KitSection("PLAYING", [.knob("subline.sustain"), .knob("subline.noise"), .knob("subline.velocity"), .knob("subline.release")]),
-                            voice("subline")],
-                           folder: .bass, accent: Color(red: 0.92, green: 0.62, blue: 0.42)) { SublineSynth() }
-        d.face = { InstrumentFaces.subline($0) }
-        return d
-    }()
-
-    // MARK: GRAND
-
-    static let grand: KitDefinition = {
-        let d = instrument("danger.grand", "GRAND", "Modelled grand piano · hammers, strings, lid and room",
-                           ["piano", "grand", "keys", "acoustic piano", "modelled", "physical model"],
-                           Grand.params,
-                           [KitSection("TONE", [.big("grand.tone"), .knob("grand.hammer"), .knob("grand.lid"), .knob("grand.stretch"), .knob("grand.unison")]),
-                            KitSection("PLAYING", [.knob("grand.dynamics"), .knob("grand.sustain"), .knob("grand.release"), .knob("grand.noise")]),
-                            KitSection("SPACE", [.knob("grand.width"), .big("grand.room")]),
-                            voice("grand", glide: false)],
-                           folder: .keyboards, accent: Color(red: 0.90, green: 0.76, blue: 0.45)) { GrandSynth() }
-        d.face = { InstrumentFaces.grand($0) }
-        return d
-    }()
-
     // MARK: CHAMBER
 
     static let chamber: KitDefinition = {
@@ -327,8 +206,7 @@ protocol KitSampleReloading: AnyObject {
 }
 
 /// Decodes sounds (the app's Audio folder, or referenced where they live) at the engine's rate
-/// and keeps them by file (VAULT reuses a file's sound when zones change). Used only on the
-/// design queue.
+/// and keeps them by file. Used only on the design queue.
 final class KitSampleFiles {
     private var loaded: [String: KitSampleData] = [:]
 
@@ -348,17 +226,3 @@ final class KitSampleFiles {
     }
 }
 
-/// VAULT's zones as the project saves them (JSON in the state's extras).
-enum VaultZones {
-    static func decode(_ x: KitExtras) -> [VaultZone] {
-        guard let s = x.strings["zones"], let data = s.data(using: .utf8) else { return [] }
-        return (try? JSONDecoder().decode([VaultZone].self, from: data)) ?? []
-    }
-
-    static func encode(_ zones: [VaultZone]) -> String {
-        let e = JSONEncoder()
-        e.outputFormatting = [.sortedKeys]
-        return (try? e.encode(zones)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-    }
-
-}

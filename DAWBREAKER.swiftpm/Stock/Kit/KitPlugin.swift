@@ -5,7 +5,7 @@ import SwiftUI
 // MARK: - The stock plug-in kit
 //
 // The DAW's own instruments and effects written after Quick Sampler and DOWNSHIFT (SPECTRA,
-// VOLT, VECTOR, GRAIN, VAULT, KITROOM, PULSE, SUBLINE, GRAND, CHAMBER, HORNLINE; TRUEPHASE EQ,
+// VOLT, VECTOR, GRAIN, CHAMBER, HORNLINE; TRUEPHASE EQ,
 // MIRROR EQ, QUADPRESS, HALO, TAPGRID, OFFSET, MANGLE, FINISHER, PITCHLINE, DEFUSE) share one plumbing:
 //
 //   KitDefinition   name, parameter list (the one parameter map for the face, automation,
@@ -65,10 +65,8 @@ final class KitDefinition {
     /// Main thread, after any edit, restore or automation move: rebuild what the DSP needs
     /// from the values and extras (kernels, decoded samples) and hand it over.
     var onChange: ((KitInstance) -> Void)?
-    /// The face takes audio files (import key, Library drop): GRAIN, VAULT.
+    /// The face takes an audio file (import key, Library drop): GRAIN.
     var takesAudio = false
-    /// One import can bring many files (VAULT maps them across the keys).
-    var importsMany = false
     /// Main thread: a file was copied into the app's Audio folder (`fileName`) for this instance.
     var onImport: ((KitInstance, _ fileName: String, _ name: String) -> Void)?
     /// Instruments: a soft keyboard under the display to play the sound from the face.

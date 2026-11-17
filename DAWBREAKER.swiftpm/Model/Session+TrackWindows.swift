@@ -56,6 +56,13 @@ extension Session {
         }
     }
 
+    /// BreaKing's window is the front plug-in window (shown, not tucked or hidden by Shift-V): its
+    /// pads own Z X C V, A S D F, Q W E R and play into the focused track (Stock/BreaKingPadKeys.swift).
+    var breaKingPadsOwnKeys: Bool {
+        guard !popUpsHidden, !pluginWindowsTucked, let front = shownPluginWindows.last else { return false }
+        return stockDescriptor(for: front)?.typeID == BreaKingStock.typeID
+    }
+
     /// The focus moved to `channelID` (already the selected track): its windows show, the
     /// previous track's go away. A floating FX rack is per track; a rack docked in the Plug-ins
     /// window is a dock, so it shows the focused track's rack.

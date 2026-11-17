@@ -138,6 +138,10 @@ extension SelfTest {
         var sliced = QSPatch(); sliced.mode = .slice
         sliced.takeSample(fileName: "loop.wav", name: "Loop")
         check(sliced.mode == .slice, "R QS ONE SHOT: a sound loaded in Slice mode stays in Slice mode")
+        var switched = QSPatch(); switched.voices = 12
+        switched.choose(.oneShot)
+        check(edited.voices == 1 && switched.voices == 1 && QuickSamplerHost.patch(fileName: "kick.caf", sampleName: "KICK").voices == 1,
+              "R QS MONO: One Shot (a loaded sound, a sequencer lane, a switch to One Shot) plays MONO")
 
         p.mode = .oneShot
         o = qsRender(p, buffer: sine, notes: [(0, root), (500, -root)], frames: 24_000)

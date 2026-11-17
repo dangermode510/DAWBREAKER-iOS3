@@ -65,8 +65,8 @@ final class PluginRegistry: ObservableObject {
     }
 
     /// Danger Audio's own apps installed as AUv3s are shown as stock, ahead of other companies.
-    /// The ones compiled into DAWBREAKER (BuiltInApps: MS26, Red Clip, Console E, 500 RACK) are
-    /// never listed, nor is BreaKing's (the Step Sequencer has its kits and patterns).
+    /// The ones compiled into DAWBREAKER (BuiltInApps: MS26, Red Clip, Console E, BreaKing,
+    /// 500 RACK) are never listed.
     static func isDangerAudio(_ c: AUv3Component) -> Bool {
         c.manufacturerName.lowercased().contains("danger") || AUv3Component.fourCC(c.manufacturer) == "Tdgr"
     }

@@ -27,7 +27,7 @@ enum NewTrackSelfTest {
 
         // The instrument carousel (Model/NewTrackCarousel.swift).
         typealias C = NewTrackCarousel
-        let devs = C.developers(own: ["MS26", "GRAND"], others: [C.Developer(name: "Alpha", apps: ["A1", "A2", "A3"]),
+        let devs = C.developers(own: ["MS26", "CHAMBER"], others: [C.Developer(name: "Alpha", apps: ["A1", "A2", "A3"]),
                                                                   C.Developer(name: "Bravo", apps: ["B1"]),
                                                                   C.Developer(name: "Empty", apps: []),
                                                                   C.Developer(name: "danger audio", apps: ["X"])])
