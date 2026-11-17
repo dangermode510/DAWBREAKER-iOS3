@@ -74,7 +74,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Input monitoring, Low Latency Mode and on-time takes. TestFlight, df2ac98
 - Audio takes and folders, comp by split. TestFlight, c2e2a59
 - Recordings draw while they come in: an audio take grows on its track as a red ● REC clip with its waveform (and on the mixer's clip tile); a MIDI take grows to the playhead with every held key drawn as a growing note, in the Tracks area and the piano roll. Next build, c90f902f
-- Recorded clips come up selected when the take ends, replacing the old selection: the MIDI clip, every armed audio track's new clip, several tracks at once; nothing recorded leaves the selection alone; one undo still removes the take. Next build, (this commit)
+- Recorded clips come up selected when the take ends, replacing the old selection: the MIDI clip, every armed audio track's new clip, several tracks at once; nothing recorded leaves the selection alone; one undo still removes the take. Next build, 972f395
 
 **Tools and automation**
 
