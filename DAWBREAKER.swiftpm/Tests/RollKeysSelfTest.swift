@@ -8,7 +8,7 @@ import Foundation
 //   • Every key on the roll's keyboard is named (RollKeyLabel, Editors/RollKeyboard.swift) and the
 //     name fits its key at every row height the roll zooms to.
 //   • \ = Trim Note End to Remove Overlaps (Model/NoteOverlaps.swift).
-//   • Shift-I = Invert Selection (NoteSelection.inverted).
+//   • Shift-I = invert the selected notes upside down (NoteFlip), every other note left alone.
 
 enum RollKeysSelfTest {
     /// The keyboard column's width in the piano roll (PianoRollView.keyWidth) less the key's 2 pt edge.
@@ -62,12 +62,21 @@ enum RollKeysSelfTest {
         check(NoteOverlaps.trimmed(apart, targets: Set(apart.map(\.id))).count == 0, "R ROLL KEYS: notes that already touch are left alone")
         check(NoteOverlaps.trimmed(line, targets: []).count == 0, "R ROLL KEYS: no selection changes nothing")
 
-        // Shift-I Invert Selection.
-        let picked: Set<UUID> = [line[0].id, line[2].id]
-        let inv = NoteSelection.inverted(picked, in: line)
-        check(inv == [line[1].id, line[3].id], "R ROLL KEYS: Shift-I selects the unselected notes and lets go of the rest")
-        check(NoteSelection.inverted(inv, in: line) == picked, "R ROLL KEYS: Shift-I twice gives the first selection back")
-        check(NoteSelection.inverted([], in: line) == all && NoteSelection.inverted(all, in: line).isEmpty,
-              "R ROLL KEYS: nothing selected selects every note; everything selected clears")
+        // Shift-I inverts the selected notes only.
+        let dMinor: UInt16 = (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 10) | (1 << 0)
+        let rise = [n(62, 0, 1), n(64, 1, 1), n(65, 2, 1), n(69, 3, 1), n(50, 4, 1)]
+        let sel: Set<UUID> = Set(rise.prefix(4).map(\.id))
+        let flip = NoteFlip.pitches(rise, selected: sel, mask: dMinor)
+        func flipped(_ notes: [MidiNote], _ m: [UUID: Int]) -> [Int] { notes.map { m[$0.id] ?? $0.pitch } }
+        check(flipped(rise, flip) == [69, 67, 65, 62, 50],
+              "R ROLL KEYS: Shift-I turns the selected notes upside down in scale steps (D E F A → A G F D), staying in key")
+        check(flip[rise[4].id] == nil, "R ROLL KEYS: Shift-I leaves every unselected note alone")
+        var once = rise; for i in once.indices { if let t = flip[once[i].id] { once[i].pitch = t } }
+        let back = NoteFlip.pitches(once, selected: sel, mask: dMinor)
+        check(flipped(once, back) == rise.map(\.pitch), "R ROLL KEYS: Shift-I twice puts the notes back")
+        let chromatic = [n(60, 0, 1), n(61, 1, 1), n(67, 2, 1)]
+        check(flipped(chromatic, NoteFlip.pitches(chromatic, selected: Set(chromatic.map(\.id)), mask: dMinor)) == [67, 66, 60],
+              "R ROLL KEYS: notes out of the key mirror by semitones, keeping the exact shape")
+        check(NoteFlip.pitches(rise, selected: [rise[0].id], mask: dMinor).isEmpty, "R ROLL KEYS: a single selected note never moves")
     }
 }

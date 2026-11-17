@@ -126,32 +126,9 @@ enum KeyFocusSelfTest {
         s.arrowKey(.down, atBeat: 0)
         check(s.selectedChannelID == picked, "R KEY FOCUS: ↓ in the piano roll never changes the track")
 
-        // Control-↓ / Control-↑: the selected chord's next inversion, one undo (R CHORD INVERSION).
-        ChordInversionSelfTest.run(check)
         let saved = s.project.track(two)?.region(rid)?.notes ?? []
-        let triad = [MidiNote(pitch: 60, startBeats: 2, lengthBeats: 2, velocity: 90), MidiNote(pitch: 64, startBeats: 2, lengthBeats: 1, velocity: 80),
-                     MidiNote(pitch: 67, startBeats: 2, lengthBeats: 0.5, velocity: 70)]
-        s.edit("KF chord") { p in p.update(two) { $0.update(region: rid) { r in r.notes += triad } } }
-        s.selectedNoteIDs = Set(triad.map(\.id))
-        s.arrowKey(.down, control: true, atBeat: 0)
-        let inverted = (s.project.track(two)?.region(rid)?.notes ?? []).filter { s.selectedNoteIDs.contains($0.id) }
-        check(inverted.map(\.pitch).sorted() == [55, 60, 64]
-              && inverted.allSatisfy { n in triad.contains { $0.id == n.id && $0.velocity == n.velocity && $0.lengthBeats == n.lengthBeats && $0.startBeats == n.startBeats } },
-              "R CHORD INVERSION: Control-↓ in the piano roll turns the selected chord down, keeping lengths and velocities")
-        s.undo()
-        check((s.project.track(two)?.region(rid)?.notes ?? []).filter { s.selectedNoteIDs.contains($0.id) }.map(\.pitch).sorted() == [60, 64, 67],
-              "R CHORD INVERSION: one undo puts the chord back")
-        s.arrowKey(.up, control: true, atBeat: 0)
-        check((s.project.track(two)?.region(rid)?.notes ?? []).filter { s.selectedNoteIDs.contains($0.id) }.map(\.pitch).sorted() == [64, 67, 72],
-              "R CHORD INVERSION: Control-↑ turns it up")
-        s.selectedNoteIDs = [saved[0].id]
-        let lonely = s.project.track(two)?.region(rid)?.notes
-        s.arrowKey(.down, control: true, atBeat: 0)
-        check(s.project.track(two)?.region(rid)?.notes == lonely, "R CHORD INVERSION: a single selected note never moves")
-        s.edit("KF chord off") { p in p.update(two) { $0.update(region: rid) { r in r.notes = saved } } }
-        s.selectedNoteIDs = []
 
-        // \ Trim Note End to Remove Overlaps and Shift-I Invert Selection (R ROLL KEYS).
+        // \ Trim Note End to Remove Overlaps and Shift-I inverting the selected notes (R ROLL KEYS).
         RollKeysSelfTest.run(check)
         let legato = [MidiNote(pitch: 60, startBeats: 8, lengthBeats: 1.5), MidiNote(pitch: 62, startBeats: 9, lengthBeats: 1)]
         s.edit("KF legato") { p in p.update(two) { $0.update(region: rid) { r in r.notes += legato } } }
@@ -162,9 +139,14 @@ enum KeyFocusSelfTest {
         s.undo()
         check(s.project.track(two)?.region(rid)?.notes.first { $0.id == legato[0].id }?.lengthBeats == 1.5,
               "R ROLL KEYS: one undo puts the note end back")
-        let everyNote = Set(s.project.track(two)?.region(rid)?.notes.map(\.id) ?? [])
-        s.invertNoteSelection(regionID: rid, trackID: two)
-        check(s.selectedNoteIDs == everyNote.subtracting([legato[0].id]), "R ROLL KEYS: Shift-I selects every other note in the clip")
+        let others = (s.project.track(two)?.region(rid)?.notes ?? []).filter { !legato.map(\.id).contains($0.id) }
+        s.selectedNoteIDs = Set(legato.map(\.id))
+        s.invertSelectedNotes(regionID: rid, trackID: two)
+        let now = s.project.track(two)?.region(rid)?.notes ?? []
+        check(now.first { $0.id == legato[0].id }?.pitch == 62 && now.first { $0.id == legato[1].id }?.pitch == 60
+              && others.allSatisfy { o in now.contains(o) },
+              "R ROLL KEYS: Shift-I inverts the selected notes and leaves every other note alone")
+        s.undo()
         s.edit("KF legato off") { p in p.update(two) { $0.update(region: rid) { r in r.notes = saved } } }
         s.selectedNoteIDs = []
 

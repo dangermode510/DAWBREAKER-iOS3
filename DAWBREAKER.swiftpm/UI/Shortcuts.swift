@@ -93,10 +93,8 @@ enum ShortcutTable {
         Shortcut(.editing, "Nudge notes right (Nudge Value)", .rightArrow, .shift, label: "Shift-→"),
         Shortcut(.editing, "Select highest notes", .upArrow, .option, label: "Opt-↑"),
         Shortcut(.editing, "Select lowest notes", .downArrow, .option, label: "Opt-↓"),
-        Shortcut(.editing, "Invert chord down (piano roll)", .downArrow, .control, label: "Ctrl-↓"),
-        Shortcut(.editing, "Invert chord up (piano roll)", .upArrow, .control, label: "Ctrl-↑"),
         Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
-        Shortcut(.editing, "Invert Selection (piano roll)", "i", .shift, label: "Shift-I"),
+        Shortcut(.editing, "Invert selected notes (piano roll)", "i", .shift, label: "Shift-I"),
         Shortcut(.editing, "Trim Note End to Remove Overlaps (piano roll)", "\\", label: "\\"),
         Shortcut(.editing, "Quantize notes to Snap (piano roll)", "q", .command, label: "Cmd-Q"),
         Shortcut(.editing, "Strum & Expression (piano roll)", "s", .command, label: "Cmd-S"),
@@ -148,8 +146,8 @@ struct ShortcutLayer: View {
         return (rid, t.id)
     }
 
-    private func arrow(_ key: ArrowKey, shift: Bool = false, option: Bool = false, control: Bool = false) {
-        session.arrowKey(key, shift: shift, option: option, control: control, atBeat: clock.transport.positionBeats)
+    private func arrow(_ key: ArrowKey, shift: Bool = false, option: Bool = false) {
+        session.arrowKey(key, shift: shift, option: option, atBeat: clock.transport.positionBeats)
     }
 
     private func perform(_ s: Shortcut) {
@@ -260,13 +258,11 @@ struct ShortcutLayer: View {
         case "Nudge notes right (Nudge Value)": arrow(.right, shift: true)
         case "Select highest notes": arrow(.up, option: true)
         case "Select lowest notes": arrow(.down, option: true)
-        case "Invert chord down (piano roll)": arrow(.down, control: true)
-        case "Invert chord up (piano roll)": arrow(.up, control: true)
         case "Select all notes" where audioEditorTrack != nil: session.audioSelectAll(audioEditorTrack!)
         case "Select all notes": if let (rid, tid) = editingRegion { session.selectAllNotes(regionID: rid, trackID: tid) }
-        case "Invert Selection (piano roll)":
-            if let (rid, tid) = editingRegion { session.invertNoteSelection(regionID: rid, trackID: tid) }
-            else { session.flash("OPEN THE PIANO ROLL (E) TO INVERT THE SELECTION") }
+        case "Invert selected notes (piano roll)":
+            if let (rid, tid) = editingRegion { session.invertSelectedNotes(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO INVERT NOTES") }
         case "Trim Note End to Remove Overlaps (piano roll)":
             if let (rid, tid) = editingRegion { session.trimNoteEndsToRemoveOverlaps(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }

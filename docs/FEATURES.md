@@ -103,9 +103,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Scissors: every cut piece plays. TestFlight, 037e5b2
 - Stamp Chord tool with all chords in a dropdown, chords at least one bar. TestFlight, 0c86a89, 5f1ea65
 - Next Chord (Chord Assist): a sparkle at the end of the last chord while a progression is being built (never while drawing melody or editing single notes); four ideas (Resolve, Movement, Tension, Color) read from the progression and key; hold to hear, tap to insert as normal notes with voice leading, one undo; styles, Simple / Advanced and borrowed chords in Settings › Chord Assist. Next build, see the Next Chord STATUS entry
-- Control-↓ / Control-↑ invert any selected notes like a chord, down / up: the top note drops below the lowest (or the lowest goes above the top) on the same note name, so it stays in key; chords with a doubled note (C E G C) re-voice, every note to the next chord tone (G C E G); notes played together turn chord by chord, a melody line or two notes turn as one; lengths, velocities and starts kept; one undo; a single note never moves. Next build, 33aa252, 4398e0dc, see the STATUS entry
+- Control-↓ / Control-↑ chord inversion keys. Removed, see the STATUS entry (Shift-I inverts the selected notes instead)
 - Every key on the piano roll's keyboard shows its note name (C3, C#3, D3 …), sized to fit its row at every vertical zoom; Cs stay bold. Next build, 108291e
-- Shift-I Invert Selection in the piano roll: the clip's unselected notes become the selection. Next build, 108291e
+- Shift-I in the piano roll inverts the selected notes: they turn upside down across their own span (the highest becomes the lowest), in scale steps when all are in key so they stay in key, by semitones otherwise; every other note is left alone; one undo; a single note never moves. Next build, see the STATUS entry
 - \ Trim Note End to Remove Overlaps in the piano roll: each selected note still sounding when a later note starts ends where that note begins; chords keep their notes whole; one undo. Next build, 108291e
 - ⌘Q is the piano roll's Quantize and never quits or closes the app: the iPad menu's own ⌘Q command is taken out. Next build, 108291e
 - Command-Q quantizes to Snap; Command-S opens Strum & Expression, a floating window that moves and resizes, Flam on every note. TestFlight, 83c037d, 7c4f101

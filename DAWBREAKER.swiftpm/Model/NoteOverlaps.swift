@@ -43,12 +43,29 @@ enum NoteOverlaps {
     }
 }
 
-// MARK: - Invert Selection (the piano roll's Shift-I)
+// MARK: - Invert the selected notes (the piano roll's Shift-I)
+//
+// The selected notes turn upside down: the highest becomes the lowest and every note in between
+// mirrors across the middle, so a line rising C D E falls E D C over the same span. When every
+// selected note is in the project's scale the mirror counts scale steps, so the notes stay in key;
+// otherwise it counts semitones and keeps the exact shape. Only pitch changes, only on selected
+// notes; starts, lengths, velocities, ids and every other note stay. A single note never moves.
 
-enum NoteSelection {
-    /// Every note of the clip that is not selected now becomes the selection; the selected ones
-    /// are let go.
-    static func inverted(_ selected: Set<UUID>, in notes: [MidiNote]) -> Set<UUID> {
-        Set(notes.lazy.map(\.id).filter { !selected.contains($0) })
+enum NoteFlip {
+    /// The new pitch of every selected note that moves (by id).
+    static func pitches(_ notes: [MidiNote], selected: Set<UUID>, mask: UInt16) -> [UUID: Int] {
+        let picked = notes.filter { selected.contains($0.id) }
+        guard let lo = picked.map(\.pitch).min(), let hi = picked.map(\.pitch).max(), lo < hi else { return [:] }
+        var out: [UUID: Int] = [:]
+        if mask != 0, picked.allSatisfy({ MusicScale.inScale($0.pitch, mask: mask) }) {
+            let scale = (0...127).filter { MusicScale.inScale($0, mask: mask) }
+            var index: [Int: Int] = [:]
+            for (i, p) in scale.enumerated() { index[p] = i }
+            let sum = index[lo]! + index[hi]!
+            for n in picked { let to = scale[sum - index[n.pitch]!]; if to != n.pitch { out[n.id] = to } }
+        } else {
+            for n in picked { let to = lo + hi - n.pitch; if to != n.pitch { out[n.id] = to } }
+        }
+        return out
     }
 }

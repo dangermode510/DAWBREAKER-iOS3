@@ -16,7 +16,6 @@ import Foundation
 //   Piano roll    ← / →  previous / next note           ↑ / ↓  notes up / down a semitone
 //                 ⇧↑ / ⇧↓ notes up / down an octave     ⇧← / ⇧→ nudge notes by the Nudge Value
 //                 ⌥↑ / ⌥↓ the highest / lowest notes of the selection (of the region with none)
-//                 ⌃↓ / ⌃↑ the selected chord's next inversion down / up (Model/ChordInversion.swift)
 //   Mixer         ← / →  previous / next channel strip  ↑ / ↓  nothing (faders never jump)
 //
 // Pure: no SwiftUI, no Session. Also run on Linux by tools/keyfocus/check.sh.

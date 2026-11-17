@@ -125,33 +125,6 @@ extension Session {
         auditionMovedNotes(ids, regionID: regionID, trackID: trackID)
     }
 
-    /// ⌃↓ / ⌃↑ (Model/ChordInversion.swift): each selected chord turns to its next inversion
-    /// down (the top note drops below the lowest) or up (the lowest goes above the top), on the
-    /// chord's own note names so it stays in key; a chord doubling a note name (C E G C) is
-    /// re-voiced, every note to the next chord tone. Starts, lengths and velocities stay; one undo
-    /// step. Any selected notes count (a melody line inverts as one chord); a single note never
-    /// moves.
-    func invertSelectedChords(down: Bool, regionID: UUID, trackID: UUID) {
-        let ids = selectedNoteIDs
-        guard !ids.isEmpty, let region = rollRegion(regionID, trackID: trackID) else { flash("SELECT TWO OR MORE NOTES TO INVERT"); return }
-        let picked = region.notes.filter { ids.contains($0.id) }
-        let moves = ChordInversion.pitches(picked, down: down)
-        guard !moves.isEmpty else {
-            flash(ChordInversion.chords(in: picked).isEmpty ? "SELECT TWO OR MORE NOTES TO INVERT" : "CHORD AT THE END OF THE NOTE RANGE")
-            return
-        }
-        edit(down ? "Invert Chord Down" : "Invert Chord Up") { p in
-            updateRollRegion(&p, regionID: regionID, trackID: trackID) { r in
-                for i in r.notes.indices { if let to = moves[r.notes[i].id] { r.notes[i].pitch = to } }
-            }
-        }
-        let now = (rollRegion(regionID, trackID: trackID)?.notes ?? []).filter { ids.contains($0.id) }
-        let turned = ChordInversion.chords(in: now).filter { chord in chord.contains { moves[$0.id] != nil } }
-        flash(ChordInversion.summary(turned, down: down,
-                                     flats: ChordSpelling.usesFlats(root: project.key.root, minor: TonalReading.minorQuality(project.key))))
-        auditionMovedNotes(ids, regionID: regionID, trackID: trackID)
-    }
-
     /// Notes the arrows just moved play at their new pitch on their own track (a chord is heard
     /// as a chord). The next press stops these first, so a run of presses walks.
     private func auditionMovedNotes(_ ids: Set<UUID>, regionID: UUID, trackID: UUID) {
@@ -430,12 +403,21 @@ extension Session {
         flash("TRIMMED \(result.count) NOTE END\(result.count == 1 ? "" : "S") · NO OVERLAPS")
     }
 
-    /// Shift-I in the piano roll: the clip's unselected notes become the selection.
-    func invertNoteSelection(regionID: UUID, trackID: UUID) {
-        guard let r = rollRegion(regionID, trackID: trackID), !r.notes.isEmpty else { flash("NO NOTES TO SELECT"); return }
-        selectedNoteIDs = NoteSelection.inverted(selectedNoteIDs, in: r.notes)
-        let n = selectedNoteIDs.count
-        flash(n == 0 ? "SELECTION CLEARED" : "\(n) NOTE\(n == 1 ? "" : "S") SELECTED")
+    /// Shift-I in the piano roll (Model/NoteOverlaps.swift › NoteFlip): the selected notes turn
+    /// upside down across their own span, in scale steps when they are all in key; every other
+    /// note stays. One undo step; the moved notes sound like a transpose.
+    func invertSelectedNotes(regionID: UUID, trackID: UUID) {
+        let ids = selectedNoteIDs
+        guard ids.count > 1, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT TWO OR MORE NOTES TO INVERT"); return }
+        let moves = NoteFlip.pitches(r.notes, selected: ids, mask: project.key.mask)
+        guard !moves.isEmpty else { flash("NOTHING TO INVERT"); return }
+        edit("Invert Notes") { p in
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { r in
+                for i in r.notes.indices { if let to = moves[r.notes[i].id] { r.notes[i].pitch = to } }
+            }
+        }
+        flash("\(ids.count) NOTES INVERTED")
+        auditionMovedNotes(ids, regionID: regionID, trackID: trackID)
     }
 
     /// Nudge: the notes move by `beats` (one grid step left or right).

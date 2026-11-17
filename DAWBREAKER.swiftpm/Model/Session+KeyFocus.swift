@@ -42,30 +42,25 @@ extension Session {
 
     // MARK: The arrow keys
 
-    /// An arrow key (with ⇧ / ⌥ / ⌃) in the window that has the key focus. `atBeat`: the playhead.
-    func arrowKey(_ key: ArrowKey, shift: Bool = false, option: Bool = false, control: Bool = false, atBeat: Double) {
+    /// An arrow key (with ⇧ / ⌥) in the window that has the key focus. `atBeat`: the playhead.
+    func arrowKey(_ key: ArrowKey, shift: Bool = false, option: Bool = false, atBeat: Double) {
         switch keyFocus {
         case .tracks:
-            guard !shift && !option && !control else { return }
+            guard !shift && !option else { return }
             switch key {
             case .up, .down: stepTrack(by: key == .down ? 1 : -1)
             case .left, .right: stepRegion(forward: key == .right, atBeat: atBeat)
             }
         case .editor:
             if let (rid, tid) = rollRegion(atBeat: atBeat) {
-                if control {
-                    // ⌃↓ / ⌃↑: the selected chord's next inversion down / up (⌃← / ⌃→ do nothing).
-                    if key == .up || key == .down { invertSelectedChords(down: key == .down, regionID: rid, trackID: tid) }
-                } else {
-                    rollArrow(key, shift: shift, option: option, regionID: rid, trackID: tid, atBeat: atBeat)
-                }
-            } else if !shift && !option && !control && (key == .left || key == .right) {
+                rollArrow(key, shift: shift, option: option, regionID: rid, trackID: tid, atBeat: atBeat)
+            } else if !shift && !option && (key == .left || key == .right) {
                 // The audio editor: its track's regions, as in the Tracks area.
                 stepRegion(forward: key == .right, atBeat: atBeat)
             }
         case .mixer:
             // Up / down never move a fader (no sudden level jumps).
-            guard !shift && !option && !control, key == .left || key == .right else { return }
+            guard !shift && !option, key == .left || key == .right else { return }
             stepStrip(by: key == .right ? 1 : -1)
         }
     }
