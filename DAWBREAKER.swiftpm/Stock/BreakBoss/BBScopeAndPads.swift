@@ -422,6 +422,8 @@ struct PadView: View {
     let openEditor: (Bool) -> Void
 
     @State private var pressed = false
+    /// The press went into the track's MIDI input (it records): its note ends the same way.
+    @State private var viaTrack = false
     @State private var dropping = false
     @State private var memory = FlashMemory()
     @State private var hold: DispatchWorkItem?
@@ -477,7 +479,7 @@ struct PadView: View {
         .accessibilityLabel("Pad \(pad + 1)")
         .onDisappear {
             hold?.cancel()
-            if pressed { if holdToPlay { controller.gateUp(pad) } else { controller.padRelease(pad) } }
+            if pressed { release() }
             pressed = false
             pressedChanged?(false)
         }
@@ -494,8 +496,14 @@ struct PadView: View {
             // LOOP mode gates the loop once for the whole press; one-shot hits every finger
             if first || controller.playMode != .loop { controller.gateDown(pad, velocity: velocity) }
         } else {
+            // ONE-SHOT pads go through the track (they record); NOTE REPEAT and LOOP play here.
             // held: with the pad's NOTE REPEAT on it repeats until the last finger lifts
-            controller.padDown(pad, velocity: velocity, held: true)
+            if controller.playMode != .loop, !controller.padRepeats(pad), controller.powerOn,
+               KnockController.dawPadNote?(controller, Pad.firstNote + pad, max(1, Int((velocity * 127).rounded()))) == true {
+                viaTrack = true
+            } else {
+                controller.padDown(pad, velocity: velocity, held: true)
+            }
         }
         // the flash starts with the finger, every finger, not at the next meter tick
         if !holdToPlay, controller.lightPadOnTouch(pad) {
@@ -527,7 +535,15 @@ struct PadView: View {
         guard last, pressed else { return }
         pressed = false
         pressedChanged?(false)
-        if holdToPlay { controller.gateUp(pad) } else { controller.padRelease(pad) }
+        release()
+    }
+
+    /// The pad's press ends, the way it started (the track's note, a gate or a held hit).
+    private func release() {
+        if viaTrack {
+            viaTrack = false
+            _ = KnockController.dawPadNote?(controller, Pad.firstNote + pad, 0)
+        } else if holdToPlay { controller.gateUp(pad) } else { controller.padRelease(pad) }
     }
 
     /// Modern red, Vintage light yellow, Texture blue.

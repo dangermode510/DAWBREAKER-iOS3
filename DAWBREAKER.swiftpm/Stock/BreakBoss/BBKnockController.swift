@@ -311,6 +311,12 @@ final class KnockController: ObservableObject {
 
     // MARK: Pads and transport
 
+    /// Inside DAWBREAKER: a pad tapped on the face goes into the track's MIDI input as its note
+    /// (pad 1 = C3 …), so it plays through the track and records like a key, when this BreaKing's
+    /// track is where the MIDI goes (Model/Session+BreaKingPads.swift). Returns true when the app
+    /// took the note; false = play the pad here as before. `velocity` 0 = note off.
+    static var dawPadNote: ((KnockController, _ note: Int, _ velocity: Int) -> Bool)?
+
     /// `held`: a finger that stays on the pad until padRelease (Face 1's pads), so the pad's NOTE
     /// REPEAT can run while it's down. Buttons that just play the pad leave it false.
     func padDown(_ pad: Int, velocity: Float, held: Bool = false) {

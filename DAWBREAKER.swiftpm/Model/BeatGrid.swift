@@ -687,6 +687,14 @@ enum BeatGrid {
     /// Whether a lane's track has clips in the arrangement (any MIDI clip, muted or not).
     static func hasClips(_ regions: [Region]) -> Bool { regions.contains { $0.kind == .midi } }
 
+    /// KIT: does a lane stay when a kit with sounds on `kitPads` loads? A kit lane the kit has no
+    /// sound for goes (a kit of 5 sounds is 5 lanes, nothing extra); a lane with clips in the
+    /// arrangement stays (the clips are the song), and so does a lane of your own sound (no pad).
+    static func laneStaysForKit(_ lane: BeatLane?, regions: [Region], kitPads: Set<DrumPad>) -> Bool {
+        guard let pad = lane?.pad else { return true }
+        return kitPads.contains(pad) || hasClips(regions)
+    }
+
     /// What a lane's track plays, whether its window is open, hidden or closed (the window is only
     /// a view): ONE source (`laneSource`). Its steps (`audition`) with every clip on the track
     /// held quiet (copies marked muted; the saved clips never change), so nothing ever sounds

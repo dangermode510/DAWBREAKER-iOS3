@@ -16,6 +16,16 @@ for f in DSPBasics DrumSynth KitBuffers KitLibrary KnockEngine KnockParams ModeP
 done
 cp "$here/linux_stubs.swift" "$here/bench_main.swift" "$OUT/"
 cp "$here/../../DAWBREAKER.swiftpm/Stock/BreaKingPadKeys.swift" "$OUT/"
+# R BREAKING FACE: a face pad tap goes into the track's MIDI input (it records) when BreaKing's
+# track is where the MIDI goes; its note off goes the same way; the Face 2 slider is gone.
+APP="$here/../../DAWBREAKER.swiftpm"
+face_fail=0
+grep -q 'KnockController.dawPadNote?(controller, Pad.firstNote + pad' "$BB/BBScopeAndPads.swift" || { echo "FAIL R BREAKING FACE: a pad tap must offer its note to the track"; face_fail=1; }
+grep -q 'if viaTrack {' "$BB/BBScopeAndPads.swift" || { echo "FAIL R BREAKING FACE: a taken press must end through the track"; face_fail=1; }
+grep -q 'installBreaKingPadNotes()' "$APP/Model/Session.swift" || { echo "FAIL R BREAKING FACE: the session must take face pad notes"; face_fail=1; }
+grep -q 'self.liveNoteOn(note, velocity: velocity)' "$APP/Model/Session+BreaKingPads.swift" || { echo "FAIL R BREAKING FACE: face pad notes go into the MIDI input"; face_fail=1; }
+ls "$APP"/Resources/BreakBoss/BreakBossAssets.xcassets | grep -q '^slider_' && { echo "FAIL R BREAKING FACE: the Face 2 slider art must be gone"; face_fail=1; }
+[ $face_fail = 0 ] && echo "ok   R BREAKING FACE: pad taps record through the track; no Face 2 slider" || exit 1
 mode=${2:-}
 mv "$OUT/bench_main.swift" "$OUT/main.swift"
 export BREAKING_STOCK="$here/../../DAWBREAKER.swiftpm/Resources/BreakBoss/StockSamples"

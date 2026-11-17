@@ -185,6 +185,11 @@ enum SequencerLanes {
         return rows
     }
 
+    /// The kit lanes a new kit has no sound for: they go when it loads (`BeatGrid.laneStaysForKit`).
+    static func lanesWithoutSound(_ rows: [Track], kitPads: Set<DrumPad>) -> [UUID] {
+        rows.filter { !BeatGrid.laneStaysForKit($0.seqLane, regions: $0.regions, kitPads: kitPads) }.map(\.id)
+    }
+
     /// A pattern's part for a kit lane's pad, at the lane's own pitch (`root`; the 808 part's
     /// numbers go up and down from it). Empty when the pattern has no part for the pad; `notes`
     /// unchanged for a lane with no pad (your own sound).
@@ -616,7 +621,9 @@ extension Session {
     // MARK: Kits and patterns
 
     /// KIT: every kit lane takes the new kit's sound for its pad (its notes stay); pads the stack
-    /// has no lane for get one. A lane the kit has no sound for keeps its own. One undo step.
+    /// has no lane for get one. A kit lane whose pad the new kit has no sound for goes, so a kit of
+    /// 5 sounds is 5 lanes, nothing extra; only a lane with clips in the arrangement stays (the
+    /// clips are the song), and lanes of your own sounds stay. One undo step.
     func loadDrumKit(mainID: UUID, kitID: String) {
         guard let kit = DrumKitLibrary.kit(kitID), project.track(mainID)?.sequencer != nil else { return }
         let rows = project.sequencerRows(mainID)
@@ -634,8 +641,11 @@ extension Session {
                 missing.insert(pad)
             }
         }
-        let room = max(0, BeatSequencer.maxLanes - rows.count)
-        let added = Array(SequencerLanes.kitLanes(kit, pads: missing, mainID: mainID, firstColor: rows.count + 1).prefix(room))
+        let kitPads = Set(kit.sounds.compactMap { DrumPad(rawValue: $0.pad) })
+        let dropped = Set(SequencerLanes.lanesWithoutSound(rows, kitPads: kitPads))
+        let staying = rows.filter { !dropped.contains($0.id) }
+        let room = max(0, BeatSequencer.maxLanes - staying.count)
+        let added = Array(SequencerLanes.kitLanes(kit, pads: missing, mainID: mainID, firstColor: staying.count + 1).prefix(room))
         guard !swaps.isEmpty || !added.isEmpty else {
             flash(handedOver.isEmpty ? "COULDN'T READ \(kit.name)'S SOUNDS" : "EVERY LANE HAS HANDED ITS SOUND TO A CLIP · TURN ONE ON FOR THE KIT")
             return
@@ -648,11 +658,17 @@ extension Session {
                     t.seqLane?.sound = swap.sound
                 }
             }
+            p.tracks.removeAll { dropped.contains($0.id) }
             p.tracks.append(contentsOf: added)
             p.normalizeStacks()
         }
-        let kept = rows.filter { r in r.seqLane?.pad != nil && swaps[r.id] == nil && !handedOver.contains(r.id) }.count
+        if !dropped.isEmpty {
+            forgetRacks(dropped)
+            if let sel = selectedChannelID, dropped.contains(sel) { select(mainID) }
+        }
+        let kept = staying.filter { r in r.seqLane?.pad != nil && swaps[r.id] == nil && !handedOver.contains(r.id) }.count
         flash("KIT \(kit.name)" + (added.isEmpty ? "" : " · \(added.count) NEW LANE\(added.count == 1 ? "" : "S")")
+              + (dropped.isEmpty ? "" : " · \(dropped.count) LANE\(dropped.count == 1 ? "" : "S") REMOVED")
               + (kept > 0 ? " · \(kept) KEPT THEIR SOUND" : "")
               + (handedOver.isEmpty ? "" : " · \(handedOver.count) WITH CLIPS KEPT THEIR SOUND"))
     }

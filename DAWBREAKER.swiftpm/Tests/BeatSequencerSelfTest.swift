@@ -401,6 +401,22 @@ import Foundation
                     check(s.project.track(seq)?.sequencer?.kitID == other.id && after?.seqLane?.pattern == kickNotes
                           && after?.instrument?.auState != kickLane?.instrument?.auState, "R SEQ KITS: a new kit must swap the sounds and keep the notes")
                 }
+                // A kit of N sounds is N lanes, nothing extra: a big kit then a small one leaves the
+                // small kit's lanes only (no blank lanes in the sequencer or the arrangement).
+                let bySize = DrumKitLibrary.kits.sorted { $0.sounds.count < $1.sounds.count }
+                if let small = bySize.first, let big = bySize.last, small.sounds.count < big.sounds.count {
+                    s.loadDrumKit(mainID: seq, kitID: big.id)
+                    s.loadDrumKit(mainID: seq, kitID: small.id)
+                    let lanes = s.project.sequencerRows(seq)
+                    let pads = Set(small.sounds.map(\.pad))
+                    check(lanes.count == small.sounds.count && lanes.allSatisfy { $0.seqLane?.pad.map { pads.contains($0.rawValue) } ?? false },
+                          "R SEQ KITS: a kit of \(small.sounds.count) sounds must leave \(small.sounds.count) lanes, nothing extra (got \(lanes.count))")
+                }
+                if let fresh = s.createDrumSequencer(kitID: bySize.first?.id) {
+                    check(s.project.sequencerRows(fresh).count == bySize.first?.sounds.count,
+                          "R SEQ KITS: + Step Sequencer makes one lane per sound in the kit")
+                    s.deleteTracks([fresh] + s.project.sequencerRows(fresh).map(\.id))
+                }
                 s.deleteTracks([seq] + s.project.sequencerRows(seq).map(\.id))
             } else { check(false, "R SEQ KITS: + Step Sequencer must make a sequencer") }
         } else { check(false, "R SEQ KITS: the kits and patterns must be in the app") }

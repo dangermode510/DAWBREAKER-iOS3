@@ -10,6 +10,20 @@ import Foundation
 enum BeatGridSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
         let step = BeatSequencer.stepBeats
+        // R SEQ KIT LANES: a kit of N sounds is N lanes; nothing blank is kept.
+        let fivePads: Set<DrumPad> = [.kick, .snare, .hat, .openHat, .bass808]
+        let laneClip = Region(kind: .midi, name: "CLIP", startBeats: 0, lengthBeats: 4)
+        check(BeatGrid.laneStaysForKit(BeatLane(pad: .kick), regions: [], kitPads: fivePads),
+              "R SEQ KIT LANES: a lane the kit has a sound for stays")
+        check(!BeatGrid.laneStaysForKit(BeatLane(pad: .tomLow), regions: [], kitPads: fivePads),
+              "R SEQ KIT LANES: a kit lane the new kit has no sound for goes (no blank lanes)")
+        check(BeatGrid.laneStaysForKit(BeatLane(pad: .tomLow), regions: [laneClip], kitPads: fivePads),
+              "R SEQ KIT LANES: a lane with clips in the arrangement stays")
+        check(BeatGrid.laneStaysForKit(BeatLane(pad: nil), regions: [], kitPads: fivePads),
+              "R SEQ KIT LANES: a lane of your own sound stays")
+        let all = DrumPad.allCases.map { BeatLane(pad: $0) }
+        check(all.filter { BeatGrid.laneStaysForKit($0, regions: [], kitPads: fivePads) }.count == 5,
+              "R SEQ KIT LANES: 12 lanes then a 5-sound kit leaves 5 lanes")
         func note(_ i: Double, _ len: Double = 0.25, pitch: Int = 24, vel: Int = 100) -> MidiNote {
             MidiNote(pitch: pitch, startBeats: i * step, lengthBeats: len, velocity: vel)
         }
