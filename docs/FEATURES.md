@@ -181,6 +181,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Fader window shows the tapped send's aux as a second strip beside the track. Next build, 42bd3ed
 - Tapping the clip above the fader in the Fader window opens it in its editor (MIDI: the piano roll), the same as tapping a strip's clip in the Mixer. Next build, c931856
 - Send knobs and sliders read in dB (-∞ to 0 dB). Next build, 42bd3ed
+- Spatial mixer send rows show the aux's name (not B1 / B2); Post Pan ring has a dot so modes differ by shape. Next build, b6157ed
 - Immersive mixing: 3D panning, binaural and speaker monitoring, ADM export. TestFlight, 3c8b87f
 - Every Mix / Dry-Wet knob heard from 1 %, no doubled dry on reverbs and delays. TestFlight, e8787b3
 - Two-finger scrolls stay in the mixer, one axis at a time, no strip rebuilt mid-scroll. TestFlight, 2692c2a, 9c72e0f, 24b7482
@@ -223,6 +224,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - **MS26** semi-modular synth fully built in, every preset in the Library, OUTPUT 10 on every patch, Tilt off, own CPU readout, chords at about a third of the CPU. TestFlight, fc601af, 27c38a9, a73a323
 - **QUICK SAMPLER**: Classic, One Shot, Slice, Recorder; a playhead per voice, zoom, undo and automation, VELOCITY starts at 100; flashes the played region on every note. TestFlight, 5b383b7, 0cc6c29, cddabaa, b342f22
 - **DANGER CHOP** stem sampler: 32 pads, 4 stems, FIND / RANDOM / SLICER, KEY SHIFT and SYNC, outputs 2 to 5 to auxes. TestFlight, 0828504
+- DANGER CHOP FIND / PAD steppers and slice-length menu at full size (full touch areas). Next build, b6157ed
 - **SPECTRA** morphing synth, with tempo SYNC on the LFO, MORPH LFO and MOD ENVELOPE (4 bars to 1/64). TestFlight, 55a14a5, cb2abc0
 - **GRAIN** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth, **VAULT** multi-sampler. TestFlight, 55a14a5
 - **KITROOM** acoustic kit, **PULSE** synthesised drums. TestFlight, 55a14a5
@@ -309,6 +311,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Colour palettes: Studio Black, Graphite, Midnight Blue and Red. TestFlight, 018f4d1, 3a57127
 - Rounded clips; old hardware look removed; no overlays or cover-ups. TestFlight, b6b12cb, 35880d9
 - New stock plug-ins get a spatial face with their own accent. Next build, a751f19
+- 44 pt touch on track header keys (M S I R Freeze, gap round R), Classic input menu; drawn Freeze snowflake; dark letter on lit amber keys; long project, track and instrument names take two lines. Next build, b6157ed
+- Spatial glass readability self-test (text on panes and keys over pure white and black behind a window). Next build, b6157ed
 - Projects page (Spatial and Precision Dark): tape deck with real tape animation, built from the mockup; each song plays as a WAV tape with VU needles, DUB adds FLAC; swipe a tape to delete. TestFlight, 7c08a9e, 69aa7c2, bd0348e, cb38c62
 - Window buttons and edit-bar icons as small bare glyphs; bottom window bar flush on the edge. TestFlight, c5e29f9, 64a798a, a1b0c08
 - Get Started: one-time guided tour of the screen, workflows and every stock plug-in. TestFlight, be1eb95
