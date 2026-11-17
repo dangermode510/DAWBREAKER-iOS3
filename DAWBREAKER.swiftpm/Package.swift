@@ -50,7 +50,8 @@ let package = Package(
                 "Info.plist",
                 "Stock/RedClip/PORT_NOTES.md",
                 "Stock/ConsoleE/PORT_NOTES.md",
-                "Stock/MS26/PORT_NOTES.md"
+                "Stock/MS26/PORT_NOTES.md",
+                "Stock/BreakBoss/PORT_NOTES.md"
             ],
             resources: [.process("Resources")]
         )

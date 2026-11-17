@@ -11,18 +11,17 @@ struct P { let name: String; let folder: String }
 // The stock instruments as the catalog files them.
 let instruments = [
     P(name: "SPECTRA", folder: "SYNTHESIZER"), P(name: "GRAIN", folder: "SAMPLER"), P(name: "VOLT", folder: "SYNTHESIZER"),
-    P(name: "VECTOR", folder: "SYNTHESIZER"), P(name: "VAULT", folder: "SAMPLER"), P(name: "KITROOM", folder: "DRUMS"),
-    P(name: "PULSE", folder: "DRUMS"), P(name: "SUBLINE", folder: "BASS"), P(name: "GRAND", folder: "KEYBOARDS"),
+    P(name: "VECTOR", folder: "SYNTHESIZER"), P(name: "DANGER CHOP", folder: "SAMPLER"), P(name: "BREAKING", folder: "DRUMS"),
     P(name: "CHAMBER", folder: "ORCHESTRAL"), P(name: "HORNLINE", folder: "ORCHESTRAL"), P(name: "MS26", folder: "SYNTHESIZER"),
     P(name: "QUICK SAMPLER", folder: "SAMPLER")
 ]
 let order = InstrumentCategory.allCases.map(\.rawValue)
 let f = PluginFolders.group(instruments, order: order, folder: \.folder, name: \.name)
-check(f.map(\.key) == ["SYNTHESIZER", "SAMPLER", "DRUMS", "KEYBOARDS", "BASS", "ORCHESTRAL"], "R PLUGIN FOLDERS: instrument folders in order")
+check(f.map(\.key) == ["SYNTHESIZER", "SAMPLER", "DRUMS", "ORCHESTRAL"], "R PLUGIN FOLDERS: instrument folders in order, empty ones left out")
 check(f[0].items.map(\.name) == ["MS26", "SPECTRA", "VECTOR", "VOLT"], "R PLUGIN FOLDERS: A to Z inside Synthesizer")
-check(f[1].items.map(\.name) == ["GRAIN", "QUICK SAMPLER", "VAULT"], "R PLUGIN FOLDERS: A to Z inside Sampler")
+check(f[1].items.map(\.name) == ["DANGER CHOP", "GRAIN", "QUICK SAMPLER"], "R PLUGIN FOLDERS: A to Z inside Sampler")
 check(f.flatMap(\.items).count == instruments.count, "R PLUGIN FOLDERS: every instrument listed once")
-check(f[0].title == "Synthesizer" && f[3].title == "Keyboards", "R PLUGIN FOLDERS: folder titles")
+check(f[0].title == "Synthesizer" && f[3].title == "Orchestral", "R PLUGIN FOLDERS: folder titles")
 
 // Effects: empty folders dropped, an unknown category goes last.
 let effects = [P(name: "PRISM EQ", folder: "EQ"), P(name: "HALO", folder: "REVERB"), P(name: "QUADPRESS", folder: "DYNAMICS"),

@@ -86,6 +86,65 @@ final class NoteAudition {
     }
 }
 
+// MARK: - Hearing a drag-select (each note plays as the box reaches it)
+
+/// The notes a drag-select box has reached. Each step gets the notes now inside the box: the
+/// ones that just came in play at once (lowest first, one voice per pitch at the louder
+/// velocity, at most `NoteAudition.limit` per step); a note that leaves the box and comes back
+/// plays again. A pitch that is still ringing from earlier stops first, so it is heard again.
+/// Each note rings for a short time: the caller stops it with `release(_:token:off:)` after
+/// that, and the release only stops the pitch if nothing played it again since. Checked by
+/// tools/rollselect/check.sh.
+final class SelectAudition {
+    /// Notes inside the box at the last step.
+    private(set) var inside: Set<UUID> = []
+    /// Pitches ringing now, each with the token of the step that last played it.
+    private(set) var ringing: [Int: Int] = [:]
+    private var token = 0
+
+    /// The box moved: `hits` is every note inside it now. Returns the pitches played this step
+    /// and the token to release them with.
+    @discardableResult
+    func step(_ hits: [(id: UUID, pitch: Int, velocity: Int)], on: (Int, Int) -> Void, off: (Int) -> Void) -> (pitches: [Int], token: Int) {
+        var now = Set<UUID>()
+        now.reserveCapacity(hits.count)
+        var loudest: [Int: Int] = [:]
+        for h in hits {
+            now.insert(h.id)
+            guard !inside.contains(h.id), (0...127).contains(h.pitch) else { continue }
+            loudest[h.pitch] = max(loudest[h.pitch] ?? 0, h.velocity)
+        }
+        inside = now
+        guard !loudest.isEmpty else { return ([], token) }
+        token &+= 1
+        let played = Array(loudest.keys.sorted().prefix(NoteAudition.limit))
+        for p in played {
+            if ringing[p] != nil { off(p) }
+            ringing[p] = token
+            on(p, max(1, min(127, loudest[p] ?? 100)))
+        }
+        return (played, token)
+    }
+
+    /// Stops `pitches` played at `token`, unless a later step played that pitch again.
+    func release(_ pitches: [Int], token: Int, off: (Int) -> Void) {
+        for p in pitches where ringing[p] == token {
+            ringing[p] = nil
+            off(p)
+        }
+    }
+
+    /// The box is gone (a two-finger take-back, the window closing): every ringing note stops.
+    func stop(_ off: (Int) -> Void) {
+        for p in ringing.keys.sorted() { off(p) }
+        ringing.removeAll()
+        inside.removeAll()
+    }
+
+    /// A new box: nothing is inside yet (notes still ringing from the last box ring out).
+    func begin() { inside.removeAll() }
+}
+
 // MARK: - Rows ↔ pitches (shared by the grid and the keyboard column; checked by the self-test)
 
 enum RollGeometry {

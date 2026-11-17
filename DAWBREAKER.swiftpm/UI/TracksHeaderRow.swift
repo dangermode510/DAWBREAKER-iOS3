@@ -56,7 +56,7 @@ struct TrackHeaderRow: View {
                         TrackIconMenu(track: track) {
                             Image(systemName: trackIcon).font(.system(size: 13, weight: .bold)).foregroundStyle(track.color.color).opacity(dim)
                         }
-                        Text(live.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1).opacity(dim)
+                        Text(live.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1).minimumScaleFactor(0.7).opacity(dim)
                     }
                     HStack(spacing: 4) {
                         if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue) { session.setMute(track.id, !live.mute) } }
@@ -106,13 +106,17 @@ struct TrackHeaderRow: View {
                     HStack { Text("IN \(index + 1)").font(.system(size: 11, weight: .semibold)); Spacer(); Image(systemName: "arrowtriangle.down.fill").font(.system(size: 7)) }
                         .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 8).frame(width: 104, height: 22)
                         .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
+                        // 44 pt of touch over a 22 pt drawn menu; the layout keeps 22 pt.
+                        .padding(.vertical, 11).contentShape(Rectangle()).padding(.vertical, -11)
                 }
             } else if let kind = track.stackKind {
                 Text(kind.title.uppercased()).font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                     .padding(.horizontal, 8).frame(width: 104, height: 22, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
             } else {
+                // A long instrument name takes two lines (and shrinks a little) rather than being cut.
                 Text(live.instrumentName ?? "NO INSTRUMENT").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                    .lineLimit(2).minimumScaleFactor(0.85).lineSpacing(-1)
                     .padding(.horizontal, 8).frame(width: 104, height: 22, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
             }
@@ -173,8 +177,9 @@ struct TrackHeaderRow: View {
             Rectangle().fill(FocusInk.edge(selected: selected, focused: focused, accent: Hardware.accent)).frame(width: 4)
             altIconColumn(wide: wide)
             Text(live.name).font(.system(size: 17, weight: .medium)).foregroundStyle(Hardware.textPrimary)
-                .lineLimit(1).minimumScaleFactor(0.75)
-                .frame(maxWidth: wide ? 120 : .infinity, alignment: .leading)
+                // A long name takes a second line where the row is tall enough, else shrinks.
+                .lineLimit(track.laneHeight >= 56 ? 2 : 1).minimumScaleFactor(0.75)
+                .frame(maxWidth: wide ? 160 : .infinity, alignment: .leading)
                 .opacity(dim)
             HStack(spacing: tight ? 3 : 4) {
                 if session.headerButtons.contains(.mute) { altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute", size: k) { session.setMute(track.id, !live.mute) } }
@@ -186,12 +191,15 @@ struct TrackHeaderRow: View {
                     altKey("R", on: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id), color: Analog.recordRed, name: "Record arm", size: k) {
                         session.select(track.id); session.toggleRecord()
                     }
+                    // A clear gap round R: a touch that misses S or M never arms recording.
+                    .padding(.horizontal, 4)
                 }
                 if track.stackKind == .summing && session.headerButtons.contains(.record) {
                     altKey("R", on: session.stackArmed(track.id), color: Analog.recordRed, name: "Arm every track in \(track.name)", size: k) { session.toggleStackArm(track.id) }
+                        .padding(.horizontal, 4)
                 }
                 if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.freeze) {
-                    altKey("❄", on: track.frozenClipID != nil, color: Analog.audioBlue, name: track.frozenClipID != nil ? "Unfreeze \(track.name)" : "Freeze \(track.name)", size: k) { session.toggleFreeze(track.id) }
+                    altKey("F", on: track.frozenClipID != nil, color: Analog.audioBlue, name: track.frozenClipID != nil ? "Unfreeze \(track.name)" : "Freeze \(track.name)", size: k, symbol: "snowflake") { session.toggleFreeze(track.id) }
                 }
             }
             .opacity(dim)
@@ -261,8 +269,8 @@ struct TrackHeaderRow: View {
         }
     }
 
-    private func altKey(_ t: String, on: Bool, color: Color, name: String, size: CGFloat = 26, action: @escaping () -> Void) -> some View {
-        AltSwitchKey(title: t, on: on, color: color, name: name, size: size, action: action)
+    private func altKey(_ t: String, on: Bool, color: Color, name: String, size: CGFloat = 26, symbol: String? = nil, action: @escaping () -> Void) -> some View {
+        AltSwitchKey(title: t, on: on, color: color, name: name, size: size, symbol: symbol, action: action)
     }
 
     // MARK: Track On/Off (Model/TrackPower.swift)
@@ -453,14 +461,24 @@ struct AltSwitchKey: View {
     let color: Color
     let name: String
     var size: CGFloat = 26
+    /// A drawn symbol in place of the letter (Freeze's snowflake).
+    var symbol: String? = nil
     let action: () -> Void
+    /// The touch reaches 44 pt tall whatever the key's drawn size (DESIGN_RULES: 44 pt
+    /// targets); the layout keeps the drawn size, so short rows do not grow.
+    private var reach: CGFloat { max(0, (44 - size) / 2) }
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(on ? Color.white : Hardware.textPrimary)
+            Group {
+                if let symbol { Image(systemName: symbol).font(.system(size: 12, weight: .semibold)) }
+                else { Text(title).font(.system(size: 13, weight: .semibold)) }
+            }
+                .foregroundStyle(on ? SwitchInk.on(color) : Hardware.textPrimary)
                 .frame(width: size, height: size)
                 .neuKey(on: on, fill: Hardware.control, onFill: color, corner: 5, depth: 1.5)
+                .padding(.vertical, reach)
                 .contentShape(Rectangle())
+                .padding(.vertical, -reach)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)

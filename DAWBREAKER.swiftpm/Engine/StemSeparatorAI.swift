@@ -135,131 +135,138 @@ enum DemucsStems {
         let chunks = max(1, Int(ceil(Double(count) / Double(stride))))
 
         var offset = 0, done = 0
+        // Each segment's model outputs are autoreleased objects (tens of MB): a pool per segment
+        // frees them as it goes. Without it a whole song's segments stayed in memory until the
+        // split ended, and a long song ran the iPad out of memory (the app was closed).
+        var failed = false
         while offset < count {
             guard keepGoing() else { return false }
-            let length = min(count - offset, L)
-            let delta = L - length
-            let start = offset - delta / 2
+            autoreleasepool {
+                let length = min(count - offset, L)
+                let delta = L - length
+                let start = offset - delta / 2
 
-            // The (padded) chunk, normalised.
-            var chunk = [[Float]](repeating: [Float](repeating: 0, count: L), count: 2)
-            for j in 0..<L {
-                let s = start + j
-                guard s >= 0 && s < count else { continue }
-                chunk[0][j] = (left[s] - fMean) / fStd
-                chunk[1][j] = (right[s] - fMean) / fStd
-            }
-
-            // Inputs: the mix, and its spectrogram as four channels.
-            let sStrides = specIn.strides.map(\.intValue), mStrides = mixIn.strides.map(\.intValue)
-            let sp = specIn.dataPointer.bindMemory(to: Float.self, capacity: specIn.count)
-            let mp = mixIn.dataPointer.bindMemory(to: Float.self, capacity: mixIn.count)
-            for c in 0..<2 {
-                for j in 0..<L { mp[c * mStrides[1] + j * mStrides[2]] = chunk[c][j] }
-                let padded = reflect(reflect(chunk[c], left: pad, right: pad + le * hop - L), left: nfft / 2, right: nfft / 2)
-                for t in 0..<le {
-                    let s0 = (t + 2) * hop
-                    for i in 0..<nfft { frame[i] = padded[s0 + i] * window[i] }
-                    re.withUnsafeMutableBufferPointer { rp in
-                        im.withUnsafeMutableBufferPointer { ip in
-                            frame.withUnsafeBufferPointer { fp in fft.forward(fp.baseAddress!, realp: rp.baseAddress!, imagp: ip.baseAddress!) }
-                        }
-                    }
-                    // vDSP's forward is 2 × the DFT; bin 0's imaginary slot holds Nyquist (dropped).
-                    for k in 0..<bins {
-                        let r = re[k] * 0.5 * scale, q = k == 0 ? 0 : im[k] * 0.5 * scale
-                        sp[(c * 2) * sStrides[1] + k * sStrides[2] + t * sStrides[3]] = r
-                        sp[(c * 2 + 1) * sStrides[1] + k * sStrides[2] + t * sStrides[3]] = q
-                    }
+                // The (padded) chunk, normalised.
+                var chunk = [[Float]](repeating: [Float](repeating: 0, count: L), count: 2)
+                for j in 0..<L {
+                    let s = start + j
+                    guard s >= 0 && s < count else { continue }
+                    chunk[0][j] = (left[s] - fMean) / fStd
+                    chunk[1][j] = (right[s] - fMean) / fStd
                 }
-            }
 
-            func predict(_ m: MLModel) -> (MLMultiArray, MLMultiArray)? {
-                guard let features = try? MLDictionaryFeatureProvider(dictionary: ["spec": MLFeatureValue(multiArray: specIn),
-                                                                                   "mix": MLFeatureValue(multiArray: mixIn)]),
-                      let result = try? m.prediction(from: features),
-                      let zspec = result.featureValue(for: "zspec")?.multiArrayValue,
-                      let wave = result.featureValue(for: "wave")?.multiArrayValue,
-                      zspec.shape.count == 4, zspec.shape[1].intValue == S * 4, wave.shape.count == 3,
-                      Reader(zspec).allFinite, Reader(wave).allFinite else { return nil }
-                return (zspec, wave)
-            }
-            // Neural Engine first; the CPU if that fails; else give up and let the caller use
-            // the signal-processing splitter (nil).
-            guard let predicted = predict(model) ?? cpuLoader.model(computeUnits: .cpuOnly).flatMap(predict) else { return nil }
-            let (zspec, wave) = predicted
-            let z = Reader(zspec), w = Reader(wave)
-
-            // Each source: iSTFT of its spectrogram + its waveform branch.
-            for s in 0..<S {
+                // Inputs: the mix, and its spectrogram as four channels.
+                let sStrides = specIn.strides.map(\.intValue), mStrides = mixIn.strides.map(\.intValue)
+                let sp = specIn.dataPointer.bindMemory(to: Float.self, capacity: specIn.count)
+                let mp = mixIn.dataPointer.bindMemory(to: Float.self, capacity: mixIn.count)
                 for c in 0..<2 {
-                    for i in 0..<olaLength { ola[i] = 0 }
-                    let rc = s * 4 + c * 2, ic = rc + 1
+                    for j in 0..<L { mp[c * mStrides[1] + j * mStrides[2]] = chunk[c][j] }
+                    let padded = reflect(reflect(chunk[c], left: pad, right: pad + le * hop - L), left: nfft / 2, right: nfft / 2)
                     for t in 0..<le {
-                        // Packed for vDSP's inverse (its input is 2 × the spectrum); × √4096 undoes
-                        // the normalised STFT; Nyquist is the zero bin HTDemucs pads in.
-                        for k in 0..<bins {
-                            re[k] = 2 * z.value(rc, k, t) / scale
-                            im[k] = k == 0 ? 0 : 2 * z.value(ic, k, t) / scale
-                        }
+                        let s0 = (t + 2) * hop
+                        for i in 0..<nfft { frame[i] = padded[s0 + i] * window[i] }
                         re.withUnsafeMutableBufferPointer { rp in
                             im.withUnsafeMutableBufferPointer { ip in
-                                y.withUnsafeMutableBufferPointer { yp in fft.inverse(realp: rp.baseAddress!, imagp: ip.baseAddress!, output: yp.baseAddress!) }
+                                frame.withUnsafeBufferPointer { fp in fft.forward(fp.baseAddress!, realp: rp.baseAddress!, imagp: ip.baseAddress!) }
                             }
                         }
-                        let f0 = (t + 2) * hop
-                        for i in 0..<nfft { ola[f0 + i] += y[i] * window[i] }
-                    }
-                    let wc = s * 2 + c
-                    for j in 0..<L {
-                        let e = envelope[olaStart + j]
-                        sourceOut[wc][j] = (e > 1e-11 ? ola[olaStart + j] / e : 0) + w.value(wc, j)
+                        // vDSP's forward is 2 × the DFT; bin 0's imaginary slot holds Nyquist (dropped).
+                        for k in 0..<bins {
+                            let r = re[k] * 0.5 * scale, q = k == 0 ? 0 : im[k] * 0.5 * scale
+                            sp[(c * 2) * sStrides[1] + k * sStrides[2] + t * sStrides[3]] = r
+                            sp[(c * 2 + 1) * sStrides[1] + k * sStrides[2] + t * sStrides[3]] = q
+                        }
                     }
                 }
-            }
 
-            // Sum the sources of each output; weight the part of the chunk that is real audio.
-            let lead = delta / 2
-            for (o, members) in picks.enumerated() {
-                for c in 0..<2 {
-                    for j in 0..<length {
-                        var v: Float = 0
-                        for s in members { v += sourceOut[s * 2 + c][lead + j] }
-                        acc[o * 2 + c][offset - base + j] += weight[j] * v
-                    }
+                func predict(_ m: MLModel) -> (MLMultiArray, MLMultiArray)? {
+                    guard let features = try? MLDictionaryFeatureProvider(dictionary: ["spec": MLFeatureValue(multiArray: specIn),
+                                                                                       "mix": MLFeatureValue(multiArray: mixIn)]),
+                          let result = try? m.prediction(from: features),
+                          let zspec = result.featureValue(for: "zspec")?.multiArrayValue,
+                          let wave = result.featureValue(for: "wave")?.multiArrayValue,
+                          zspec.shape.count == 4, zspec.shape[1].intValue == S * 4, wave.shape.count == 3,
+                          Reader(zspec).allFinite, Reader(wave).allFinite else { return nil }
+                    return (zspec, wave)
                 }
-            }
-            for j in 0..<length { sumWeight[offset - base + j] += weight[j] }
+                // Neural Engine first; the CPU if that fails; else give up and let the caller use
+                // the signal-processing splitter (nil).
+                guard let predicted = predict(model) ?? cpuLoader.model(computeUnits: .cpuOnly).flatMap(predict) else { failed = true; return }
+                let (zspec, wave) = predicted
+                let z = Reader(zspec), w = Reader(wave)
 
-            // Everything before the next chunk is final: write it, then slide the window.
-            let next = min(offset + stride, count)
-            let finished = next - base
-            if finished > 0 {
-                var outL = [Float](repeating: 0, count: finished), outR = [Float](repeating: 0, count: finished)
-                for (o, writer) in writers.enumerated() {
-                    for j in 0..<finished {
-                        let sw = max(sumWeight[j], 1e-8)
-                        // separate.py: each source × std + mean, so a sum of n sources gets n × mean.
-                        outL[j] = acc[o * 2][j] / sw * fStd + fMean * Float(picks[o].count)
-                        outR[j] = acc[o * 2 + 1][j] / sw * fStd + fMean * Float(picks[o].count)
+                // Each source: iSTFT of its spectrogram + its waveform branch.
+                for s in 0..<S {
+                    for c in 0..<2 {
+                        for i in 0..<olaLength { ola[i] = 0 }
+                        let rc = s * 4 + c * 2, ic = rc + 1
+                        for t in 0..<le {
+                            // Packed for vDSP's inverse (its input is 2 × the spectrum); × √4096 undoes
+                            // the normalised STFT; Nyquist is the zero bin HTDemucs pads in.
+                            for k in 0..<bins {
+                                re[k] = 2 * z.value(rc, k, t) / scale
+                                im[k] = k == 0 ? 0 : 2 * z.value(ic, k, t) / scale
+                            }
+                            re.withUnsafeMutableBufferPointer { rp in
+                                im.withUnsafeMutableBufferPointer { ip in
+                                    y.withUnsafeMutableBufferPointer { yp in fft.inverse(realp: rp.baseAddress!, imagp: ip.baseAddress!, output: yp.baseAddress!) }
+                                }
+                            }
+                            let f0 = (t + 2) * hop
+                            for i in 0..<nfft { ola[f0 + i] += y[i] * window[i] }
+                        }
+                        let wc = s * 2 + c
+                        for j in 0..<L {
+                            let e = envelope[olaStart + j]
+                            sourceOut[wc][j] = (e > 1e-11 ? ola[olaStart + j] / e : 0) + w.value(wc, j)
+                        }
                     }
-                    outL.withUnsafeBufferPointer { l in outR.withUnsafeBufferPointer { r in writer.append(l.baseAddress!, r.baseAddress!, count: finished) } }
                 }
-                for k in 0..<(O * 2) {
-                    acc[k].withUnsafeMutableBufferPointer { b in
+
+                // Sum the sources of each output; weight the part of the chunk that is real audio.
+                let lead = delta / 2
+                for (o, members) in picks.enumerated() {
+                    for c in 0..<2 {
+                        for j in 0..<length {
+                            var v: Float = 0
+                            for s in members { v += sourceOut[s * 2 + c][lead + j] }
+                            acc[o * 2 + c][offset - base + j] += weight[j] * v
+                        }
+                    }
+                }
+                for j in 0..<length { sumWeight[offset - base + j] += weight[j] }
+
+                // Everything before the next chunk is final: write it, then slide the window.
+                let next = min(offset + stride, count)
+                let finished = next - base
+                if finished > 0 {
+                    var outL = [Float](repeating: 0, count: finished), outR = [Float](repeating: 0, count: finished)
+                    for (o, writer) in writers.enumerated() {
+                        for j in 0..<finished {
+                            let sw = max(sumWeight[j], 1e-8)
+                            // separate.py: each source × std + mean, so a sum of n sources gets n × mean.
+                            outL[j] = acc[o * 2][j] / sw * fStd + fMean * Float(picks[o].count)
+                            outR[j] = acc[o * 2 + 1][j] / sw * fStd + fMean * Float(picks[o].count)
+                        }
+                        outL.withUnsafeBufferPointer { l in outR.withUnsafeBufferPointer { r in writer.append(l.baseAddress!, r.baseAddress!, count: finished) } }
+                    }
+                    for k in 0..<(O * 2) {
+                        acc[k].withUnsafeMutableBufferPointer { b in
+                            b.baseAddress!.update(from: b.baseAddress! + finished, count: L - finished)
+                            (b.baseAddress! + (L - finished)).update(repeating: 0, count: finished)
+                        }
+                    }
+                    sumWeight.withUnsafeMutableBufferPointer { b in
                         b.baseAddress!.update(from: b.baseAddress! + finished, count: L - finished)
                         (b.baseAddress! + (L - finished)).update(repeating: 0, count: finished)
                     }
+                    base = next
                 }
-                sumWeight.withUnsafeMutableBufferPointer { b in
-                    b.baseAddress!.update(from: b.baseAddress! + finished, count: L - finished)
-                    (b.baseAddress! + (L - finished)).update(repeating: 0, count: finished)
-                }
-                base = next
+                done += 1
+                progress(Double(done) / Double(chunks))
+                offset += stride
             }
-            done += 1
-            progress(Double(done) / Double(chunks))
-            offset += stride
+            if failed { return nil }
         }
         return true
     }

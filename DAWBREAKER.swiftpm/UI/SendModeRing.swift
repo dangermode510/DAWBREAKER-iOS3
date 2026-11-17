@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - Send mode ring and pickers (Model/SendModes.swift)
 //
 // The ring is how a send shows its mode everywhere:
-//   Post Pan    green ring
+//   Post Pan    green ring with a dot in the middle
 //   Post Fader  blue ring
 //   Pre Fader   blue ring with a line through it
 // Tap a ring for the mode menu (Post Pan · Post Fader · Pre Fader, a check on the current one).
@@ -16,7 +16,7 @@ enum SendModeColors {
     static func color(_ m: SendMode) -> Color { m == .postPan ? postPan : post }
 }
 
-/// The ring itself: a stroke in the mode's colour; Pre Fader adds a line across it.
+/// The ring itself: a stroke in the mode's colour; Post Pan adds a dot, Pre Fader a line across it.
 struct SendModeRing: View {
     let mode: SendMode
     var size: CGFloat = 14
@@ -36,6 +36,9 @@ struct SendModeRing: View {
                     p.addLine(to: CGPoint(x: size - inset, y: inset))
                 }
                 .stroke(c, style: StrokeStyle(lineWidth: w, lineCap: .round))
+            } else if mode == .postPan {
+                // A dot in the middle: Post Pan tells from Post Fader by shape, not colour alone.
+                Circle().fill(c).frame(width: size * 0.3, height: size * 0.3)
             }
         }
         .frame(width: size, height: size)

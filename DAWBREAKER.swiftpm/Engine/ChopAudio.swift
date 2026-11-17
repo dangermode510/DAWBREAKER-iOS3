@@ -11,11 +11,15 @@ import Foundation
 //             splitter (Engine/StemSeparator.swift), VOCALS / GUITAR + OTHER / BASS / DRUMS. The
 //             files sit next to the sample in the Audio folder, named after it
 //             (`Chop-<sample>-vocals.wav` …), written under a temporary name and moved into place
-//             when whole, so a split is done once per sample and reused by every song using it;
+//             when whole, so a split is done once per sample and reused by every song using it.
+//             Splits run one at a time across every DANGER CHOP (`splitQueue`), and a split whose
+//             sound was replaced stops at its next segment (`keepGoing`);
 //   shift     KEY SHIFT and SYNC: the stretch engine (Engine/StretchEngine.swift, its algorithm
 //             picked from the sound) stretches by tempo ratio × pitch factor, then plain
 //             resampling by the pitch factor brings the length back, so the key moves and the
-//             tempo holds (or follows the song). Renders are cached by sound, ratio and shift.
+//             tempo holds (or follows the song). Renders are cached by sound, ratio and shift;
+//             the cache keeps its newest 2 GB (`pruneShiftCache`), so SYNC following a moving
+//             song tempo can't fill the iPad.
 
 enum ChopAudio {
     /// The four stems' outputs for the stem model (by its source names) and for the splitter.
@@ -23,6 +27,13 @@ enum ChopAudio {
     static let splitterOutputs: [[StemSeparator.Stem]] = [[.vocals], [.guitar, .other], [.bass], [.drums]]
 
     static var audioFolder: URL { QuickSamplerHost.audioFolder }
+
+    /// Every DANGER CHOP's stem splits, one at a time: two songs splitting at once would hold two
+    /// models' working memory together.
+    static let splitQueue = DispatchQueue(label: "DAWBREAKER.ChopStems", qos: .utility)
+
+    /// The KEY SHIFT / SYNC renders kept at most (bytes).
+    static let shiftCacheLimit: Int64 = 2 << 30
 
     static var shiftFolder: URL {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
@@ -50,6 +61,15 @@ enum ChopAudio {
         var overview = ChopSlicer.Overview()
     }
 
+    /// Onsets and the coloured overview of a stem (no tempo or key: the sound's are used).
+    static func analyseStem(_ b: ClipBuffer, sampleRate: Double) -> Analysis {
+        var a = Analysis()
+        a.overview = ChopSlicer.overview(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, columns: 1600)
+        let (x, r) = AudioAnalysis.monoDecimated(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, maxSeconds: 600)
+        a.onsets = ChopSlicer.onsets(x, sampleRate: r).map { ChopOnset(frame: Int(Double($0.frame) * sampleRate / r), strength: $0.strength) }
+        return a
+    }
+
     /// Tempo, key, onsets and the coloured overview of a decoded sample.
     static func analyse(_ b: ClipBuffer, sampleRate: Double) -> Analysis {
         var a = Analysis()
@@ -68,7 +88,8 @@ enum ChopAudio {
 
     /// Splits `file` into its four stems (nothing when they exist). Returns whether the stems are
     /// there afterwards and whether the stem model made them.
-    static func separate(_ file: String, progress: @escaping (Double) -> Void) -> (ok: Bool, model: Bool) {
+    static func separate(_ file: String, progress: @escaping (Double) -> Void,
+                         keepGoing: @escaping () -> Bool = { true }) -> (ok: Bool, model: Bool) {
         if stemsExist(file) { return (true, false) }
         let source = QuickSamplerHost.fileURL(file)
         let finals = stemURLs(file)
@@ -76,15 +97,17 @@ enum ChopAudio {
         defer { temps.forEach { try? FileManager.default.removeItem(at: $0) } }
         var ok = false, model = false
         if NeuralNotes.enabled, DemucsStems.loader.isBundled, let ai = AudioClipStore.decode(source, to: DemucsStems.sampleRate, toFile: true) {
-            if let done = DemucsStems.separate(left: ai.left, right: ai.right, count: ai.frames, outputs: modelOutputs, to: temps, progress: progress) {
+            if let done = DemucsStems.separate(left: ai.left, right: ai.right, count: ai.frames, outputs: modelOutputs, to: temps,
+                                               progress: progress, keepGoing: keepGoing) {
                 ok = done; model = done
             }
         }
+        guard keepGoing() else { return (false, false) }
         if !model {
             let rate = KitHost.sampleRate
             guard let b = AudioClipStore.decode(source, to: rate, toFile: true) else { return (false, false) }
             ok = StemSeparator.separate(left: b.left, right: b.right, count: b.frames, sampleRate: rate,
-                                        outputs: splitterOutputs, to: temps, progress: progress)
+                                        outputs: splitterOutputs, to: temps, progress: progress, keepGoing: keepGoing)
         }
         guard ok else { return (false, false) }
         for (t, f) in zip(temps, finals) {
@@ -111,6 +134,25 @@ enum ChopAudio {
             StereoWav.write(left: l.baseAddress!, right: rr.baseAddress!, count: out.left.count, sampleRate: sampleRate, to: url)
         } }
         guard ok, !out.left.isEmpty else { return nil }
+        pruneShiftCache(keeping: url)
         return AudioClipStore.decode(url, to: sampleRate, toFile: true)
+    }
+
+    /// The shift cache over its limit: the oldest renders go (never `keeping`, the one just made).
+    static func pruneShiftCache(keeping: URL) {
+        let fm = FileManager.default
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        guard let files = try? fm.contentsOfDirectory(at: shiftFolder, includingPropertiesForKeys: keys) else { return }
+        var entries: [(url: URL, size: Int64, date: Date)] = files.compactMap { u in
+            guard let v = try? u.resourceValues(forKeys: Set(keys)) else { return nil }
+            return (u, Int64(v.fileSize ?? 0), v.contentModificationDate ?? .distantPast)
+        }
+        var total = entries.reduce(Int64(0)) { $0 + $1.size }
+        guard total > shiftCacheLimit else { return }
+        entries.sort { $0.date < $1.date }
+        for e in entries where total > shiftCacheLimit && e.url.lastPathComponent != keeping.lastPathComponent {
+            try? fm.removeItem(at: e.url)
+            total -= e.size
+        }
     }
 }

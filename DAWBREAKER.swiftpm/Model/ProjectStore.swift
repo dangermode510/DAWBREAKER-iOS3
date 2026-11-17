@@ -361,7 +361,7 @@ final class ProjectStore {
                     return false
                 }
             }
-            // Danger Audio's own apps are built in (MS26, Red Clip, Console E, 500 RACK): a track
+            // Danger Audio's own apps are built in (MS26, Red Clip, Console E, BreaKing, 500 RACK): a track
             // that used one of their AUv3s gets the built-in with the same sound, so the project
             // never needs the separate app (Stock/BuiltInApps.swift).
             BuiltInApps.builtIn(&t)
@@ -377,8 +377,6 @@ final class ProjectStore {
                 }
             }
         }
-        // The old built-in drum machine's tracks become Step Sequencer stacks (Model/SequencerMigration.swift).
-        p.migrateOldDrumMachines()
         for i in p.tracks.indices { repair(&p.tracks[i]) }
         for i in p.buses.indices { repair(&p.buses[i]) }
         repair(&p.master)

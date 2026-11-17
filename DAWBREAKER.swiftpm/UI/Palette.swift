@@ -767,6 +767,23 @@ enum PaletteSelfTest {
             }
         }
         if !(ColorPalette.make(.studioBlack, tone: .grey).canvasRGB.luminance < ColorPalette.make(.studioBlack, tone: .white).canvasRGB.luminance) { f.append("Palette: Grey must be darker than White") }
+        // Spatial glass over the worst thing behind it (pure white, pure black; nothing blurs):
+        // a floating window's body, then the pane (bar, plate) or key drawn on it. Text sits on
+        // panes and keys, never on the bare window, so these are the stacks to hold readable.
+        for id in PaletteID.allCases {
+            for tone in AltTone.allCases {
+                var p = ColorPalette.make(id, tone: tone); p.spatial = true
+                let label = "\(id.name) \(tone.name) Spatial"
+                for behind in [PaletteRGB(r: 1, g: 1, b: 1), PaletteRGB(r: 0, g: 0, b: 0)] {
+                    let window = behind.mixed(with: p.popoverRGB, SpatialLook.windowOpacity(p))
+                    let pane = window.mixed(with: p.panelRGB, SpatialLook.paneOpacity(p))
+                    let key = window.mixed(with: p.controlRGB, SpatialLook.paneOpacity(p))
+                    if PaletteRGB.contrast(p.textSecondaryRGB, pane) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 on a pane over a window") }
+                    if PaletteRGB.contrast(p.textPrimaryRGB, pane) < 7 { f.append("Palette \(label): primary text below 7:1 on a pane over a window") }
+                    if PaletteRGB.contrast(p.textPrimaryRGB, key) < 4.5 { f.append("Palette \(label): primary text below 4.5:1 on a key over a window") }
+                }
+            }
+        }
         // Faces never follow the tone: `face` is always the dark palette.
         if ColorPalette.face.isLight { f.append("Palette: plug-in faces must always read the dark palette") }
         // Precision Dark: its own charcoal in every tone, surfaces #121212 … #1E1E1E, a neon

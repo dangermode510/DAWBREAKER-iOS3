@@ -292,8 +292,7 @@ struct ClipTile: View {
     private func tile(_ state: MixerClipTileState) -> some View {
         Button {
             guard !MixerClipDrag.shared.tapBlocked, let c = clip else { return }
-            session.select(trackID); session.selectedRegionID = c.regionID
-            session.showEditor()
+            session.openClipInEditor(trackID: trackID, regionID: c.regionID)
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.88))

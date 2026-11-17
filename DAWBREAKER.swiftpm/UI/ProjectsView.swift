@@ -244,7 +244,7 @@ struct ProjectsView: View {
                     .shadow(color: selected ? .orange : .clear, radius: 4)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(s.name).font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(Color(red: 0.12, green: 0.1, blue: 0.08)).lineLimit(1)
+                Text(s.name).font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(Color(red: 0.12, green: 0.1, blue: 0.08)).lineLimit(2).minimumScaleFactor(0.7)
                 Rectangle().fill(Color(red: 0.12, green: 0.1, blue: 0.08).opacity(0.5)).frame(height: 1)
                 Text("\(Int(s.tempo.rounded())) BPM · \(s.keyLabel)").font(.system(size: 13)).foregroundStyle(Color(red: 0.2, green: 0.17, blue: 0.13))
                 Text(edited(s.modified)).font(.system(size: 13)).foregroundStyle(Color(red: 0.2, green: 0.17, blue: 0.13))
@@ -357,7 +357,7 @@ struct ProjectsView: View {
             AltReelGlyph(color: DeckLook.text).frame(width: 42, height: 42).padding(.leading, 8)
             Rectangle().fill(DeckLook.separator).frame(width: 1, height: 42)
             VStack(alignment: .leading, spacing: 5) {
-                Text(s.name).font(.system(size: 20, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(1)
+                Text(s.name).font(.system(size: 20, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(2).minimumScaleFactor(0.75)
                 HStack(spacing: 10) {
                     Text("\(Int(s.tempo.rounded())) BPM").lineLimit(1)
                     Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 15)
@@ -390,7 +390,7 @@ struct ProjectsView: View {
     private var altDeckPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(session.project.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(1)
+                Text(session.project.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(2).minimumScaleFactor(0.6)
                 Spacer(minLength: 8)
                 Text(tapeStatus).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(DeckLook.textDim).lineLimit(1)
             }
@@ -620,7 +620,7 @@ struct ProjectsView: View {
 
     private var labelStrip: some View {
         HStack(spacing: 16) {
-            Text(session.project.name).font(.system(size: 22, weight: .bold)).foregroundStyle(Color(red: 0.1, green: 0.09, blue: 0.08)).lineLimit(1)
+            Text(session.project.name).font(.system(size: 22, weight: .bold)).foregroundStyle(Color(red: 0.1, green: 0.09, blue: 0.08)).lineLimit(2).minimumScaleFactor(0.7)
             Spacer()
             Rectangle().fill(Hardware.shade(0.4)).frame(width: 1, height: 22)
             Text("\(Int(session.project.tempo.rounded())) BPM").font(.system(size: 15, weight: .semibold))

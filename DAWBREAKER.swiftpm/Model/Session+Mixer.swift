@@ -44,7 +44,7 @@ extension Session {
             stackKind: t.stackKind, stackCollapsed: t.stackCollapsed,
             stackTrackCount: t.isStackMain ? p.stackDescendantIDs(of: t.id).count : 0,
             busIndex: busIndex, returnPlugin: busIndex == nil ? nil : t.rack.loaded.first?.displayName,
-            sends: t.sendSlots.filter { p.buses.indices.contains($0) }.prefix(MixerSend.rows).map { MixerSend(bus: $0, mode: t.sendMode($0)) },
+            sends: t.sendSlots.filter { p.buses.indices.contains($0) }.prefix(MixerSend.rows).map { MixerSend(bus: $0, mode: t.sendMode($0), name: p.buses[$0].name) },
             automationMode: t.automationMode, mute: t.mute, solo: t.solo, armed: t.recordArmed,
             testSignalOn: t.testSignal != nil,
             monitorKey: monitorKeyState(t), monitorHold: monitorHold,

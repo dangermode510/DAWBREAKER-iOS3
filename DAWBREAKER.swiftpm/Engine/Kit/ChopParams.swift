@@ -11,6 +11,12 @@ import Foundation
 // engine, so playing costs no more than plain sample playback). PADS mode plays one pad per key
 // from C3 up; KEYS mode plays one pad chromatically across the keyboard (C3 = as recorded).
 //
+// Pads come in 4 BANKS of 16 (pad 1 of bank 1 on C3, bank 2 from E4, bank 3 from G#5, bank 4
+// from C7). Each bank plays one SOURCE: the whole sound (MIX) or one stem. A new sound is chopped
+// onto bank 1 from the mix; once its stems are split, every bank is chopped from its own stem:
+// bank 1 MELODY, bank 2 VOCALS, bank 3 BASS, bank 4 DRUMS (`stemBanks`). The typing keyboard
+// plays the shown bank's 16 pads (Model/ChopKeys.swift).
+//
 // This list is the instrument's one parameter map (face, automation, undo, saving, presets,
 // Learn MIDI). The 32 pads' cue and sound settings are parameters too (`chop.p<n>.start` …),
 // saved and undone like any knob but not offered as automation lanes. The sample file is the
@@ -22,7 +28,10 @@ import Foundation
 
 enum Chop {
     static let typeID = "danger.chop"
-    static let padCount = 32
+    /// 4 banks of 16 pads.
+    static let bankSize = 16
+    static let bankCount = 4
+    static let padCount = bankSize * bankCount
     /// Extra stereo outputs (OUT 2 … OUT 5), each fed to an aux the face picks.
     static let auxOutputs = 4
 
@@ -36,6 +45,17 @@ enum Chop {
     static let sliceLengths = ["1/16", "1/8", "1/4", "1/2", "1 BAR", "2 BARS"]
     static let outputs = ["MAIN", "OUT 2", "OUT 3", "OUT 4", "OUT 5"]
     static let filterResonance: Float = 0.18
+    /// What a bank plays: the whole sound, or one stem (source n = stem n − 1).
+    static let sources = ["MIX", "VOCALS", "MELODY", "BASS", "DRUMS"]
+    /// The sources the banks get once the stems are split: 1 MELODY, 2 VOCALS, 3 BASS, 4 DRUMS.
+    static let stemBanks = [2, 1, 3, 4]
+
+    @inline(__always) static func bank(ofPad pad: Int) -> Int { min(max(pad / bankSize, 0), bankCount - 1) }
+    /// The pads of bank `b` (0 … 3).
+    static func pads(ofBank b: Int) -> Range<Int> {
+        let k = min(max(b, 0), bankCount - 1)
+        return (k * bankSize)..<((k + 1) * bankSize)
+    }
 
     /// The note pad 1 (and KEYS mode's original pitch) sits on: C3, like every sampler.
     static var rootNote: Int { NoteName.sampleRoot }
@@ -80,6 +100,7 @@ enum Chop {
             .knob("chop.bend", "BEND RANGE", 0, 24, 2),
             .steps("chop.mode", "MODE", modes, 0, auto: false),
             .count("chop.keysPad", "KEYS PAD", 1, padCount, 1, auto: false),
+            .count("chop.bank", "BANK", 1, bankCount, 1, auto: false),
             .steps("chop.play", "PLAY", playModes, 0),
             .toggle("chop.choke", "CHOKE"),
             .toggle("chop.stems", "STEMS", on: true),
@@ -94,24 +115,32 @@ enum Chop {
             .steps("chop.speed", "SPEED", speeds, 1, auto: false),
             .knob("chop.bpm", "ORIGINAL BPM", 0, 300, 0, auto: false),
             .count("chop.pad", "PAD", 1, padCount, 1, auto: false),
-            .count("chop.find", "FIND", 2, padCount, 16, auto: false),
+            .count("chop.find", "FIND", 2, bankSize, 16, auto: false),
             .steps("chop.slices", "SLICES", sliceCounts, 2, auto: false),
             .steps("chop.sliceLen", "SLICE LENGTH", sliceLengths, 2, auto: false),
         ]
+        for b in 0..<bankCount {
+            p.append(.steps("chop.b\(b + 1).source", "BANK \(b + 1) SOURCE", sources, 0, auto: false))
+        }
         for pad in 0..<padCount { p += padParams(pad) }
         return p
     }()
 
     /// What a factory preset leaves alone: the chops, every pad's own settings, and how the sound
-    /// is set up (the KEYS pad, KEY SHIFT, SYNC, SPEED, ORIGINAL BPM, the selected pad, FIND, SLICES).
+    /// is set up (the KEYS pad, the bank shown and what each bank plays, KEY SHIFT, SYNC, SPEED,
+    /// ORIGINAL BPM, the selected pad, FIND, SLICES).
     static func keptByPresets(_ id: String) -> Bool {
         (id.hasPrefix("chop.p") && id.dropFirst(6).first?.isNumber == true)
-            || ["chop.keysPad", "chop.key", "chop.sync", "chop.speed", "chop.bpm", "chop.pad", "chop.find", "chop.slices", "chop.sliceLen"].contains(id)
+            || (id.hasPrefix("chop.b") && id.hasSuffix(".source"))
+            || ["chop.keysPad", "chop.bank", "chop.key", "chop.sync", "chop.speed", "chop.bpm", "chop.pad", "chop.find", "chop.slices", "chop.sliceLen"].contains(id)
     }
 
     static let ix = KitIndex(params)
     static let volume = ix["chop.volume"], voices = ix["chop.voices"], velocity = ix["chop.velocity"], bend = ix["chop.bend"]
     static let mode = ix["chop.mode"], keysPad = ix["chop.keysPad"], play = ix["chop.play"], choke = ix["chop.choke"]
+    static let bankIndex = ix["chop.bank"]
+    /// Each bank's SOURCE (0 MIX, 1 … 4 a stem).
+    static let bankSource: [Int] = (1...bankCount).map { ix["chop.b\($0).source"] }
     static let stems = ix["chop.stems"]
     static let stemOn: [Int] = stemKeys.map { ix["chop.\($0)On"] }
     static let stemLevel: [Int] = stemKeys.map { ix["chop.\($0)"] }
@@ -122,6 +151,15 @@ enum Chop {
     static let fieldCount = PadField.allCases.count
 
     @inline(__always) static func padIndex(_ pad: Int, _ f: PadField) -> Int { padBase + pad * fieldCount + f.rawValue }
+
+    /// The bank shown (0 … 3).
+    static func shownBank(_ values: [Double]) -> Int { min(max(Int(values[bankIndex].rounded()) - 1, 0), bankCount - 1) }
+
+    /// The stem a bank plays (0 … 3), nil for the whole sound.
+    static func stem(ofBank b: Int, _ values: [Double]) -> Int? {
+        let s = Int(values[bankSource[min(max(b, 0), bankCount - 1)]].rounded())
+        return s >= 1 && s <= stemKeys.count ? s - 1 : nil
+    }
 
     /// A pad has a chop when its END is past its START.
     static func isSet(_ values: [Double], pad: Int) -> Bool {

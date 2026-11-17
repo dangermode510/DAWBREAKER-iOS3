@@ -15,6 +15,17 @@ import UIKit
 //   A S D F G H J K L ; '   white keys from C          W E   T Y U   O   black keys
 //   (P, R, C, B, I, M, V, Shift-V, Space, Return, Delete, arrows and ⌘ keys are never notes)
 //   Z / X  octave down / up     (velocity: the VEL slider in the piano roll header)
+//
+// While a DANGER CHOP window shows, its 16 pad keys (Z X C V / A S D F / Q W E R / 1 2 3 4), [ ]
+// and ← → are DANGER CHOP's (Model/ChopKeys.swift): they play the shown bank's pads, change bank
+// and move the selected pad's cut, and stand aside from their shortcuts; with musical typing on,
+// the typing keyboard's other note keys do nothing. Space is Play / Stop on every screen: the
+// GameController keyboard path sees it whatever has the keyboard, and the window's root view
+// controller carries a Space key command too, for when something else in the window (a plug-in
+// window's view, a focused control) is first responder (`WindowSpace`).
+// While BreaKing's window is the front plug-in window, Z X C V / A S D F / Q W E R play its 12
+// pads (C3 up, Stock/BreaKingPadKeys.swift) the same way, through the same held-key path; only
+// those 12 letters stand aside, and BreaKing in front wins over a DANGER CHOP window behind it.
 
 struct KeyHost: UIViewRepresentable {
     @ObservedObject var session: Session
@@ -33,6 +44,9 @@ struct KeyHost: UIViewRepresentable {
         v.perform = perform
         v.session = session
         v.typingActive = session.typingOwnsKeys
+        let breaKing = session.breaKingPadsOwnKeys
+        v.breaKingActive = breaKing
+        v.chopActive = !breaKing && session.chopWithKeys != nil
         v.reclaimIfNeeded()
     }
 
@@ -47,6 +61,25 @@ struct KeyHost: UIViewRepresentable {
                 session?.flash(typingActive ? "TYPING KEYBOARD ON — A S D F… PLAY NOTES" : "TYPING KEYBOARD OFF")
             }
         }
+
+        /// A DANGER CHOP window shows: its keys are pads, [ ] and ← → (Model/ChopKeys.swift).
+        var chopActive = false {
+            didSet {
+                guard chopActive != oldValue else { return }
+                if !chopActive { releaseChop() }
+                refreshKeyCommands()
+            }
+        }
+        /// BreaKing's window is in front: Z X C V / A S D F / Q W E R are its pads 1 – 12.
+        var breaKingActive = false {
+            didSet {
+                guard breaKingActive != oldValue else { return }
+                if !breaKingActive { releaseChop() }
+                refreshKeyCommands()
+            }
+        }
+        /// Pad keys held down (HID usage → the press), from either keyboard path.
+        private var chopHeld: [Int: ChopPress] = [:]
 
         /// UIKit caches a responder's key commands; letting go of first responder and taking it
         /// back makes it ask again, so letters stop being shortcuts the moment typing turns on.
@@ -70,6 +103,7 @@ struct KeyHost: UIViewRepresentable {
             super.didMoveToWindow()
             guard let window else { return }
             if focusProbe.view !== window { window.addGestureRecognizer(focusProbe) }
+            WindowSpace.install(in: window, host: self)
             reclaimIfNeeded()
             installGameControllerKeyboard()
             if observers.isEmpty {
@@ -115,7 +149,7 @@ struct KeyHost: UIViewRepresentable {
             var out: [UIKeyCommand] = []
             // While the typing keyboard plays notes only its own keys stand aside; every other
             // shortcut always works.
-            for s in ShortcutTable.all where !(typingActive && s.isTypingKey) {
+            for s in ShortcutTable.all where !(typingActive && s.isTypingKey) && !chopTakes(s) {
                 guard let input = KeyHost.input(for: s.key) else { continue }
                 var flags: UIKeyModifierFlags = []
                 if s.modifiers.contains(.command) { flags.insert(.command) }
@@ -133,7 +167,22 @@ struct KeyHost: UIViewRepresentable {
         @objc private func fire(_ cmd: UIKeyCommand) {
             guard let s = ShortcutTable.all.first(where: { $0.name == cmd.title }) else { return }
             if typingActive && s.isTypingKey { return }     // a stale cached command: that key is a note now
+            if chopTakes(s) { return }                       // a stale cached command: that key is DANGER CHOP's now
             fireOnce(s, source: .keyCommand)
+        }
+
+        /// Space from the window's own key command (`WindowSpace`): the same press goes through the gate.
+        func windowSpace() {
+            guard let s = ShortcutTable.all.first(where: { $0.name == "Play / Stop" }) else { return }
+            fireOnce(s, source: .keyCommand)
+        }
+
+        /// Does this shortcut stand aside because a DANGER CHOP window has its key?
+        private func chopTakes(_ s: Shortcut) -> Bool {
+            if breaKingActive { return s.isPadKey }
+            guard chopActive, let input = KeyHost.input(for: s.key) else { return false }
+            return ChopKeys.standsAside(input: input, modified: !s.modifiers.isEmpty,
+                                        arrow: (input == UIKeyCommand.inputLeftArrow, input == UIKeyCommand.inputRightArrow))
         }
 
         /// One key press can arrive up to three ways (UIKit key command, the raw press, and the
@@ -182,7 +231,10 @@ struct KeyHost: UIViewRepresentable {
                     DispatchQueue.main.async { self.session?.setOptionHeld(held) }
                     return
                 }
-                guard pressed else { return }
+                if !pressed {
+                    DispatchQueue.main.async { self.chopKeyUp(Int(keyCode.rawValue)) }
+                    return
+                }
                 let modifierKey = [GCKeyCode.leftShift, .rightShift, .leftControl, .rightControl].contains(keyCode)
                 DispatchQueue.main.async {
                     // Any other key: with ⌥ held it is an ⌥ shortcut, not a look for the pie.
@@ -195,13 +247,14 @@ struct KeyHost: UIViewRepresentable {
         private func handleGameControllerKey(_ keyboard: GCKeyboardInput, _ keyCode: GCKeyCode) {
             if let first = window?.firstResponderView,
                first is UITextField || first is UITextView { return }
-            guard let input = KeyHost.gcInput[Int(keyCode.rawValue)] else { return }
             func down(_ codes: [GCKeyCode]) -> Bool { codes.contains { keyboard.button(forKeyCode: $0)?.isPressed == true } }
             var mods: EventModifiers = []
             if down([.leftGUI, .rightGUI]) { mods.insert(.command) }
             if down([.leftShift, .rightShift]) { mods.insert(.shift) }
             if down([.leftAlt, .rightAlt]) { mods.insert(.option) }
             if down([.leftControl, .rightControl]) { mods.insert(.control) }
+            if chopKeyDown(Int(keyCode.rawValue), modified: !mods.isEmpty, source: .gameController) { return }
+            guard let input = KeyHost.gcInput[Int(keyCode.rawValue)] else { return }
             guard let s = ShortcutTable.all.first(where: { sc in
                 KeyHost.input(for: sc.key)?.lowercased() == input && sc.modifiers == mods
             }) else { return }
@@ -252,9 +305,19 @@ struct KeyHost: UIViewRepresentable {
                     return
                 }
             }
-            guard typingActive else { super.pressesBegan(presses, with: event); return }
+            // DANGER CHOP's keys first (pads, [ ], ← →), before musical typing.
+            var pending = presses
+            if chopActive || breaKingActive {
+                pending = presses.filter { press in
+                    guard let key = press.key else { return true }
+                    let modified = !key.modifierFlags.intersection([.command, .control, .alternate, .shift]).isEmpty
+                    return !chopKeyDown(key.keyCode.rawValue, modified: modified, source: .press)
+                }
+                if pending.isEmpty { return }
+            }
+            guard typingActive else { super.pressesBegan(pending, with: event); return }
             var handled = false
-            for press in presses {
+            for press in pending {
                 guard let key = press.key, key.modifierFlags.intersection([.command, .control, .alternate]).isEmpty else { continue }
                 let code = key.keyCode
                 if let offset = Self.whites[code] ?? Self.blacks[code] {
@@ -267,14 +330,16 @@ struct KeyHost: UIViewRepresentable {
                 else if code == .keyboardX { octave = min(8, octave + 1); session?.flash("TYPING OCTAVE C\(octave)"); handled = true }
 
             }
-            if !handled { super.pressesBegan(presses, with: event) }
+            if !handled { super.pressesBegan(pending, with: event) }
         }
 
         override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             trackModifiers(presses, down: false)
             var handled = false
             for press in presses {
-                guard let key = press.key, let pitch = held.removeValue(forKey: key.keyCode) else { continue }
+                guard let key = press.key else { continue }
+                if chopKeyUp(key.keyCode.rawValue) { handled = true; continue }
+                guard let pitch = held.removeValue(forKey: key.keyCode) else { continue }
                 session?.liveNoteOff(pitch)
                 handled = true
             }
@@ -288,6 +353,65 @@ struct KeyHost: UIViewRepresentable {
         private func releaseAll() {
             for (_, pitch) in held { session?.liveNoteOff(pitch) }
             held.removeAll()
+        }
+
+        // MARK: DANGER CHOP keys
+
+        /// A key went down while a DANGER CHOP window may have the keys: true when it was
+        /// DANGER CHOP's (a pad, a bank, a cut move, or a typing note key silenced). Either
+        /// keyboard path may call this for the same press; a pad plays once (held), and the bank
+        /// and cut keys go through the same one-press gate as the shortcuts.
+        @discardableResult
+        private func chopKeyDown(_ hid: Int, modified: Bool, source: Source) -> Bool {
+            guard chopActive || breaKingActive, let session, session.renderJob == nil else { return false }
+            if let first = window?.firstResponderView, first is UITextField || first is UITextView { return false }
+            if breaKingActive {
+                // BreaKing's 12 pads into the focused track's MIDI input (plays and records);
+                // with musical typing on, its other note keys stay silent under the pads.
+                guard !modified, let note = BreaKingPadKeys.note(forKeyCode: hid) else {
+                    return !modified && typingActive && ChopKeys.typingHID.contains(hid)
+                }
+                if chopHeld[hid] == nil {
+                    session.liveNoteOn(note, velocity: session.noteVelocity)
+                    chopHeld[hid] = ChopPress(note: note, instance: nil)
+                }
+                return true
+            }
+            let role = ChopKeys.role(hid: hid, modified: modified, typing: typingActive)
+            let now = ProcessInfo.processInfo.systemUptime
+            switch role {
+            case .none:
+                return false
+            case .blocked:
+                return true
+            case .pad(let local):
+                guard chopHeld[hid] == nil else { return true }
+                if let press = session.chopPadDown(local, velocity: session.noteVelocity) { chopHeld[hid] = press }
+                return true
+            case .bankDown, .bankUp:
+                if gate.allow("DANGER CHOP bank \(role == .bankUp)", source: source, now: now, gameControllerCanSee: true, repeats: false) {
+                    session.chopBank(up: role == .bankUp)
+                }
+                return true
+            case .cutLeft, .cutRight:
+                if gate.allow("DANGER CHOP cut \(role == .cutRight)", source: source, now: now, gameControllerCanSee: true, repeats: true) {
+                    session.chopMoveCut(role == .cutRight ? 1 : -1)
+                }
+                return true
+            }
+        }
+
+        /// A pad key came up: its note ends (true when it was one).
+        @discardableResult
+        private func chopKeyUp(_ hid: Int) -> Bool {
+            guard let press = chopHeld.removeValue(forKey: hid) else { return false }
+            session?.chopPadUp(press)
+            return true
+        }
+
+        private func releaseChop() {
+            for (_, press) in chopHeld { session?.chopPadUp(press) }
+            chopHeld.removeAll()
         }
     }
 
@@ -332,6 +456,33 @@ struct KeyHost: UIViewRepresentable {
         if c == KeyEquivalent.upArrow.character { return UIKeyCommand.inputUpArrow }
         if c == KeyEquivalent.downArrow.character { return UIKeyCommand.inputDownArrow }
         return String(c)
+    }
+}
+
+/// Space on every screen: the window's root view controller carries a Space key command, so a
+/// press still reaches Play / Stop when another view of the window holds the keyboard (a plug-in
+/// window's view, a focused control, a sheet). UIKit sends the command to the first responder,
+/// which is why the action sits on every responder; a text field being typed in gets its space.
+enum WindowSpace {
+    /// The key host that plays (main thread).
+    static weak var host: KeyHost.HostView?
+
+    static func install(in window: UIWindow, host: KeyHost.HostView) {
+        self.host = host
+        guard let root = window.rootViewController else { return }
+        let action = #selector(UIResponder.dawbreakerWindowSpace(_:))
+        guard !(root.keyCommands ?? []).contains(where: { $0.action == action && $0.input == " " }) else { return }
+        let command = UIKeyCommand(input: " ", modifierFlags: [], action: action)
+        command.wantsPriorityOverSystemBehavior = true
+        root.addKeyCommand(command)
+    }
+}
+
+extension UIResponder {
+    /// Space from the window's key command (`WindowSpace`).
+    @objc func dawbreakerWindowSpace(_ sender: UIKeyCommand) {
+        if let text = self as? UIKeyInput, self is UITextField || self is UITextView { text.insertText(" "); return }
+        WindowSpace.host?.windowSpace()
     }
 }
 

@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - DYNAMICS: PRESS · GLUE · FAST · GLOW · BANDPRESS · BRICK · TRANSIENT · SILENCE · SIBIL · DESK · MASTER
+// MARK: - DYNAMICS: PRESS · GLUE · FAST · GLOW · BANDPRESS · BRICK · TRANSIENT · SILENCE · SIBIL · MASTER (DESK, a channel strip, is in ApprovedModules.swift under CHANNEL STRIP)
 //
 // Original Danger Audio designs in the spirit of classic 500-series dynamics: a VCA channel
 // compressor, a bus compressor, a FET-style grabber, an optical leveller, a three-band,

@@ -57,6 +57,7 @@ struct SearchField: View {
                 .autocorrectionDisabled()
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.textSecondary) }
+                    .accessibilityLabel("Clear search")
             }
         }
         .padding(10)

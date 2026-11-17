@@ -21,12 +21,15 @@ enum PluginFoldersSelfTest {
         check(inst.map(\.key) == order.filter { k in inst.contains { $0.key == k } }, "R PLUGIN FOLDERS: instrument folders follow Synthesizer, Sampler, Drums …")
         check(inst.flatMap(\.items).count == StockCatalog.stock(of: .instrument).count, "R PLUGIN FOLDERS: every stock instrument is listed once")
         func folder(of typeID: String) -> String? { inst.first { $0.items.contains { $0.id == typeID } }?.key }
-        check(folder(of: "danger.grand") == "KEYBOARDS" && folder(of: "danger.kitroom") == "DRUMS" && folder(of: "danger.pulse") == "DRUMS"
-              && folder(of: QuickSamplerStock.typeID) == "SAMPLER" && folder(of: MS26Stock.descriptor.typeID) == "SYNTHESIZER"
+        check(folder(of: Chop.typeID) == "SAMPLER" && folder(of: QuickSamplerStock.typeID) == "SAMPLER" && folder(of: MS26Stock.descriptor.typeID) == "SYNTHESIZER"
               && folder(of: "danger.chamber") == "ORCHESTRAL",
               "R PLUGIN FOLDERS: instruments land in their categories")
-        // The old built-in drum machine is gone: no instrument folder lists it.
-        check(folder(of: SequencerMigration.oldTypeID) == nil, "R PLUGIN FOLDERS: the removed drum machine is in no folder")
+        // BreaKing is built in: listed under Drums, the stock drum instrument.
+        check(folder(of: BreaKingStock.typeID) == "DRUMS", "R PLUGIN FOLDERS: BreaKing is listed under Drums, not Synthesizer")
+        // Removed for good (2026-11-17): no folder lists them.
+        for gone in ["danger.vault", "danger.kitroom", "danger.pulse", "danger.subline", "danger.grand"] {
+            check(folder(of: gone) == nil && !ProjectStore.isAvailable(gone), "R PLUGIN FOLDERS: \(gone) is removed and in no folder")
+        }
         for f in inst + StockCatalog.folders(.audioEffect) {
             let names = f.items.map(\.displayName)
             check(names == names.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }, "R PLUGIN FOLDERS: \(f.title) lists A to Z")

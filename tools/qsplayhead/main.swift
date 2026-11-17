@@ -140,6 +140,13 @@ do {
     check(r.mode == .oneShot, "R QS ONE SHOT: a recording lands as a One Shot")
     check(QSPatch().velocitySensitivity == 1 && QSAuto.velocitySensitivity.spec.defaultValue == 1,
           "R QS ONE SHOT: VELOCITY starts at 100 %")
+    // MONO in One Shot (2026-11-17): a loaded sound, a sequencer lane and a switch to One Shot.
+    check(p.voices == 1 && r.voices == 1 && s.voices == QSPatch().voices, "R QS MONO: a sound loaded as a One Shot plays MONO (Slice keeps its voices)")
+    // (Step Sequencer lanes are made by QuickSamplerHost.patch, which is takeSample: checked in the app, R QS MONO.)
+    var c = QSPatch(); c.voices = 12
+    c.choose(.classic); let classicVoices = c.voices
+    c.choose(.oneShot)
+    check(classicVoices == 12 && c.voices == 1, "R QS MONO: switching to One Shot sets Voices to Mono, other modes keep theirs")
 }
 
 // LOOP X-FADE spans the longest crossfade the loop allows (half the loop, or the audio before it),

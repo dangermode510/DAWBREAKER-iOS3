@@ -150,8 +150,7 @@ extension DragPayload {
     }
 }
 
-/// Lanes and patterns as data, shared by the Session's edits and `ProjectStore.migrate`
-/// (Model/SequencerMigration.swift), which builds stacks while a song opens.
+/// Lanes and patterns as data, for the Session's Step Sequencer edits.
 enum SequencerLanes {
     /// Quick Sampler, one shot, on this file (in the lane's own slot when it already has Quick Sampler).
     static func slot(file: String, sound: String, reusing old: InstrumentSlot?) -> InstrumentSlot {
@@ -897,5 +896,14 @@ extension Session {
     /// A clip tile (mixer) or anything else that shows a track's editor.
     func showEditor() {
         if let m = editorSequencerID { openSequencerWindow(m) } else { editorOpen = true }
+    }
+
+    /// A clip tapped outside the Tracks area (a mixer strip's clip tile, the clip above the fader
+    /// in the Fader window): its track is selected, the clip becomes the selected clip and opens
+    /// in its own editor (MIDI: the piano roll).
+    func openClipInEditor(trackID: UUID, regionID: UUID) {
+        select(trackID)
+        selectedRegionID = regionID
+        showEditor()
     }
 }

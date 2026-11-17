@@ -53,6 +53,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Cut, copy and paste clips onto another track. TestFlight, 9947dfe
 - Shift-drag to copy regions, notes, automation, plug-ins and strips. TestFlight, 7ce4f2c
 - Drag-select with the Pointer, auto-scroll past the edge. TestFlight, 5fba599, eae05b3
+- Piano roll drag-select with the Pointer selects each note the moment the box reaches it and plays it there (notes leaving and coming back play again; chords play together). Next build, c931856
 - Create MIDI Region on any lane; Normalize Audio. TestFlight, 369b600
 - Stacked capture clips select together; Join merges them. TestFlight, 80604ed
 - Freeze, Bounce in Place, Join, Bounce Mix and Dub render in the background. TestFlight, 3b0baf6
@@ -109,6 +110,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Ghost notes: pick which tracks show, each in its own colour; ticks stay open and redraw at once. TestFlight, dbd8410, 5a24796, 41e1c72
 - Fit to Scale, Snap to Scale, Map to White and Reject Out on the edit bar. TestFlight, 21c9816, a3d9f7c
 - Scale Lock snaps drawn, dragged, pasted and arrow-moved notes on every clip, sequencer clips too. TestFlight, 52978bd, 7f7cded
+- Scale Lock checked for every scale, every key and every row: Pencil, Paint, Stamp Chord and paste always land on the nearest scale note; the Stamp Chord outline shows exactly where its notes will land. Next build, c931856
 - Pan / volume column beside the keys removed. TestFlight, b547d69
 
 **MIDI input and routing**
@@ -177,7 +179,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
 - Fader window: routing menu, moving waveform and clip light. TestFlight, cd85852, 6acc7b4
 - Fader window shows the tapped send's aux as a second strip beside the track. Next build, 42bd3ed
+- Tapping the clip above the fader in the Fader window opens it in its editor (MIDI: the piano roll), the same as tapping a strip's clip in the Mixer. Next build, c931856
 - Send knobs and sliders read in dB (-∞ to 0 dB). Next build, 42bd3ed
+- Spatial mixer send rows show the aux's name (not B1 / B2); Post Pan ring has a dot so modes differ by shape. Next build, b6157ed
 - Immersive mixing: 3D panning, binaural and speaker monitoring, ADM export. TestFlight, 3c8b87f
 - Every Mix / Dry-Wet knob heard from 1 %, no doubled dry on reverbs and delays. TestFlight, e8787b3
 - Two-finger scrolls stay in the mixer, one axis at a time, no strip rebuilt mid-scroll. TestFlight, 2692c2a, 9c72e0f, 24b7482
@@ -219,16 +223,19 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - **MS26** semi-modular synth fully built in, every preset in the Library, OUTPUT 10 on every patch, Tilt off, own CPU readout, chords at about a third of the CPU. TestFlight, fc601af, 27c38a9, a73a323
 - **QUICK SAMPLER**: Classic, One Shot, Slice, Recorder; a playhead per voice, zoom, undo and automation, VELOCITY starts at 100; flashes the played region on every note. TestFlight, 5b383b7, 0cc6c29, cddabaa, b342f22
-- **DANGER CHOP** stem sampler: 32 pads, 4 stems, FIND / RANDOM / SLICER, KEY SHIFT and SYNC, outputs 2 to 5 to auxes. TestFlight, 0828504
+- **DANGER CHOP** stem sampler: 4 banks of 16 pads, 4 stems, FIND / RANDOM / SLICER, KEY SHIFT and SYNC, outputs 2 to 5 to auxes. TestFlight, 0828504
+- DANGER CHOP banks and keys: [ ] change bank, SOURCE per bank (MIX / VOCALS / MELODY / BASS / DRUMS), stems auto-chopped onto banks 1 MELODY, 2 VOCALS, 3 BASS, 4 DRUMS; pads on Z X C V / A S D F / Q W E R / 1 2 3 4 while its window is open (other note keys silent in musical typing); ← → move the selected cut one Snap step; Space plays / stops with any window in front; IMPORT LINK for audio-file links (web pages refused); crash fixes (split memory, reads past the sound, one split at a time, shift cache cap). Next build, d9333a9
+- DANGER STEMS own stem model: training kit in tools/stemtrain, waiting on multitrack stems and a cloud GPU run. Open
+- DANGER CHOP FIND / PAD steppers and slice-length menu at full size (full touch areas). Next build, b6157ed
 - **SPECTRA** morphing synth, with tempo SYNC on the LFO, MORPH LFO and MOD ENVELOPE (4 bars to 1/64). TestFlight, 55a14a5, cb2abc0
-- **GRAIN** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth, **VAULT** multi-sampler. TestFlight, 55a14a5
-- **KITROOM** acoustic kit, **PULSE** synthesised drums. TestFlight, 55a14a5
-- **SUBLINE** bass, **GRAND** piano, **CHAMBER** strings, **HORNLINE** brass and sax. TestFlight, 55a14a5
-- GRAND rebuilt as a modelled concert grand: stiff string loops (stretch within 10 % of a concert grand), stretch tuning, 1 to 3 beating strings per key, two-stage decay, felt hammers brighter with velocity, dampers, soundboard, pedal resonance, duplex shimmer. Next build, 67622c5
+- **GRAIN** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth. TestFlight, 55a14a5
+- **CHAMBER** strings, **HORNLINE** brass and sax. TestFlight, 55a14a5
 - Own faces with live waveform screens for every stock instrument. TestFlight, 8e82981, 0ec3dd4
 - Add Track lists instruments in developer folders, Danger Audio first by category, then each AUv3 developer A to Z. TestFlight, fb68c3d
 - Red Clip, Console E, MS26 and the 500 series owned in-app, no outside app needed; old songs migrate. TestFlight, 57894ad
-- Built-in drum instrument. Removed, e1b1ea1 (the Step Sequencer keeps every kit and pattern)
+- **BreaKing** back as the stock drum pads, Library › INTERNAL › Instruments › DRUMS: the pad face only, no sequencer face; pad 1 is C3 and the 12 pads run up the octave to B3 (808 from C4); keys Z X C V / A S D F / Q W E R play pads 1 to 12 while its window is in front; drag a sample from the Library onto a pad to load it. Next build, 82ce61b
+- Quick Sampler switches to MONO when you pick One Shot and when a sequencer lane loads a sound. Next build, 82ce61b
+- DESK listed under CHANNEL STRIP in the 500 RACK (was under Dynamics). Next build, 82ce61b
 - PHASE, STRINGLAB, PADWORK, TINES, ROTARY, POCKET, VOXFORM instruments. Open, planned, not built
 
 ## Stock effects
@@ -247,7 +254,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Factory presets for PRISM, DOWNSHIFT, Quick Sampler and every kit plug-in (159). TestFlight, 675ab1f
 - Commit Through This Effect (freeze up to a chosen effect). TestFlight, 675ab1f
 - Knobs that did too little now sweep a clearly audible range; a check fails on weak knobs. TestFlight, aced2e1
-- Every 500-series, stock plug-in, MS26, Red Clip, Console E, Quick Sampler and DANGER CHOP knob and every mixer fader, pan and send heard within a few ms (1.5 ms glide), reads its real value with a unit, no dead zones (Console E BROWN to ±18 dB, even Red Clip BROIL, PULSE SNAP from 1 %, Quick Sampler VELOCITY straight and LOOP X-FADE to the longest crossfade); per-knob report docs/KNOB_TAPER.md. Next build
+- Every 500-series, stock plug-in, MS26, Red Clip, Console E, Quick Sampler and DANGER CHOP knob and every mixer fader, pan and send heard within a few ms (1.5 ms glide), reads its real value with a unit, no dead zones (Console E BROWN to ±18 dB, even Red Clip BROIL, Quick Sampler VELOCITY straight and LOOP X-FADE to the longest crossfade); per-knob report docs/KNOB_TAPER.md. Next build
 - DANGER FLUX eight-pedal multi-effect. Removed, d16e53c (old songs open with that slot empty)
 
 ## 500 RACK and its modules
@@ -306,6 +313,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Colour palettes: Studio Black, Graphite, Midnight Blue and Red. TestFlight, 018f4d1, 3a57127
 - Rounded clips; old hardware look removed; no overlays or cover-ups. TestFlight, b6b12cb, 35880d9
 - New stock plug-ins get a spatial face with their own accent. Next build, a751f19
+- 44 pt touch on track header keys (M S I R Freeze, gap round R), Classic input menu; drawn Freeze snowflake; dark letter on lit amber keys; long project, track and instrument names take two lines. Next build, b6157ed
+- Spatial glass readability self-test (text on panes and keys over pure white and black behind a window). Next build, b6157ed
 - Projects page (Spatial and Precision Dark): tape deck with real tape animation, built from the mockup; each song plays as a WAV tape with VU needles, DUB adds FLAC; swipe a tape to delete. TestFlight, 7c08a9e, 69aa7c2, bd0348e, cb38c62
 - J37 tape on the Projects deck: a J37 row under the transport (WOW, FLUTTER, NOISE, SAT, DELAY L / R, FDBK, LEVEL, MIX knobs; J37 ON, SPEED, FORMULA, MODELED TRACKS 2 / 3, delay MODE, SYNC, LINK keys) in the deck's own look; ON plays the tape through the J37 Tape machine live and DUB bakes it into every file type, OFF plays and dubs the plain tape; each song keeps its own settings. Next build
 - Window buttons and edit-bar icons as small bare glyphs; bottom window bar flush on the edge. TestFlight, c5e29f9, 64a798a, a1b0c08
@@ -346,7 +355,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Removed
 
 - DANGER FLUX eight-pedal multi-effect; old songs open with that slot empty. d16e53c
-- Built-in drum instrument (pad face, bus FX, presets, AUv3 listing); the Step Sequencer keeps every kit, pattern and one-shot, old tracks open as sequencer stacks. e1b1ea1
+- Built-in drum instrument (pad face, bus FX, presets, AUv3 listing), e1b1ea1; brought back as BreaKing with the pad face only (see Stock instruments).
+- SUBLINE, GRAND, PULSE, KITROOM and VAULT stock instruments; old songs open with that slot empty. Next build, 82ce61b
 - Three-finger swipe. ff1a219
 - Old Trap, Alt, Dark and ATL Trap patterns. ff036ba
 - MODERN TUBE LEAD 500 module. c98adf0

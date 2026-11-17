@@ -22,7 +22,6 @@ Last measured: 2026-11-09. Re-run with `tools/cpu/check.sh`, `tools/kit/check.sh
 | MS26 (Silk Chords) | 1.60 % | 1.60 % | as above |
 | RED CLIP at 4× oversampling | 1.49 % | 1.49 % | The oversampling is the cost (1× 0.55 %, 2× 0.97 %). |
 | QUADPRESS | 1.48 % | 0.73 % | Same sound, bit for bit. |
-| KITROOM | 1.47 % | 1.47 % | Already block-based; the drum voices are the work. |
 | TRUEPHASE EQ | 1.46 % | 0.30 % | Both channels now share one FFT. |
 | MIRROR EQ | 1.46 % | 0.30 % | as above |
 | SPECTRA | 1.44 % | 1.44 % | |
@@ -39,9 +38,6 @@ Last measured: 2026-11-09. Re-run with `tools/cpu/check.sh`, `tools/kit/check.sh
 | CONSOLE E | 0.86 % | 0.86 % | A modelled console in double precision (curves per sample); faster maths would change its sound. |
 | RESTORE | 0.81 % | 0.81 % | |
 | TUNE | 0.80 % | 0.80 % | (LOW latency 0.56 %) |
-| VAULT | 0.72 % | 0.72 % | |
-| SUBLINE | 0.61 % | 0.61 % | |
-| GRAND | 0.54 % | 0.54 % | Rebuilt 2026-11-13 as string waveguides (was 0.81 % as the old partial model). |
 | Quick Sampler (8-note chord) | 0.58 % | 0.58 % | |
 | MANGLE | 0.58 % | 0.58 % | |
 | TAPGRID | 0.52 % | 0.52 % | |
@@ -49,7 +45,6 @@ Last measured: 2026-11-09. Re-run with `tools/cpu/check.sh`, `tools/kit/check.sh
 | TUNER | 0.51 % | 0.51 % | |
 | ENSEMBLE | 0.48 % | 0.48 % | |
 | VOXFORM | 0.45 % | 0.45 % | |
-| PULSE | 0.42 % | 0.42 % | |
 | BANDPRESS, BRICK, DOWNSHIFT, SPRING, SWEEP | 0.31 – 0.41 % | same | |
 | Everything else (34 effects) | under 0.30 % | same | ECHO, PRESS, SCULPT, DESK, TRIM, PRISM EQ and the rest. |
 

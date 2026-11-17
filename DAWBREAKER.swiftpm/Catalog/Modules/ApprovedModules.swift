@@ -18,7 +18,7 @@ final class DeskModule: ModuleBase {
              lfG = 12, lfF = 13, lfQ = 14, gateT = 15, gateR = 16, gateIn = 17, compT = 18, compRatio = 19, compA = 20, compR = 21, compIn = 22,
              output = 23, level = 24 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.desk", displayName: "DESK", subtitle: "Channel strip", category: .dynamics,
+        typeID: "danger.desk", displayName: "DESK", subtitle: "Channel strip", category: .channelStrip,
         searchTags: ["console", "channel", "desk", "strip", "eq", "gate", "compressor", "hpf"],
         parameters: [.db("desk.trim", "INPUT TRIM", -24, 24, 0), .hz("desk.hpf", "HIGH PASS", 20, 200, 20), .hz("desk.lpf", "LOW PASS", 3000, 20000, 20000),
                      .db("desk.hf.gain", "HF", -15, 15, 0), .hz("desk.hf.freq", "HF HZ", 6000, 16000, 10000), .toggle("desk.hf.q", label: "Q"),

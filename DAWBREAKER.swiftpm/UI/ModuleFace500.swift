@@ -29,7 +29,7 @@ struct ModuleFace500: View {
         categoryLabel = descriptor.category.rawValue
         tint = ModuleFace500.tint(for: descriptor.category)
         showsLevel = true
-        showsGR = descriptor.category == .dynamics
+        showsGR = descriptor.category == .dynamics || descriptor.typeID == DeskModule.descriptor.typeID   // DESK: a channel strip with a compressor
         showsPitch = descriptor.typeID == "danger.tune" || descriptor.typeID == "danger.tuner"
         typeID = descriptor.typeID
     }

@@ -68,6 +68,8 @@ check(len(own["sounds"]) == 1277 and [s["file"] for s in library.get("sounds", [
       "the 1,277 one-shots are listed for the Library")
 stored = set(os.listdir(os.path.join(res, "Samples")))
 check(all(s["file"][:-4] + ".caf" in stored and s["file"] not in stored for s in own["sounds"]), "the one-shots are stored as Apple Lossless only")
-check(not os.path.exists(os.path.join(res, "..", "BreakBoss")), "no other drum machine data in Resources")
+# BreaKing (back 2026-11-17) keeps its own stock sounds; the one-shots live here only, never twice.
+bb = os.path.join(res, "..", "BreakBoss", "StockSamples")
+check(not os.path.isdir(bb) or not any(f.startswith("bke_") for f in os.listdir(bb)), "the one-shots are stored once (not again in BreaKing's sounds)")
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
