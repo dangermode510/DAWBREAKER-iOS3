@@ -240,7 +240,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Red Clip, Console E, MS26 and the 500 series owned in-app, no outside app needed; old songs migrate. TestFlight, 57894ad
 - **BreaKing** back as the stock drum pads, Library › INTERNAL › Instruments › DRUMS: the pad face only, no sequencer face; pad 1 is C3 and the 12 pads run up the octave to B3 (808 from C4); keys Z X C V / A S D F / Q W E R play pads 1 to 12 while its window is in front; drag a sample from the Library onto a pad to load it. Next build, 82ce61b
 - BreaKing pad taps on the face record: the note goes into the track (armed, else selected) like the keys; NOTE REPEAT and LOOP pads play straight; the sequencer slider is gone from the plate. Next build, 8cc7e6ae
-- Step Sequencer: the lanes are exactly the kit's sounds, one per sound, after every kit pick (8cc7e6a kept lanes with clips and your own sounds; now those leave too, a lane with clips as a plain track that keeps them, NEXT); extra lanes only when you add them. Next build, 8cc7e6ae
+- Step Sequencer: the lanes are exactly the kit's sounds, one per sound, after every kit pick; lanes with clips and your own sounds leave too (one with clips as a plain track that keeps them); extra lanes only when you add them. Next build, fd4b960e
 - Step Sequencer: the 808 lane starts on the project key's root in octave 3 (key of F → F3) on a new sequencer and on every kit pick; move its notes freely in the piano roll after. Next build, fe900da3
 - Step Sequencer: M and S keys on every lane (the lane track's own Mute and Solo, same as its header and mixer strip; one undo each). Next build, 5b1eb21a
 - Quick Sampler switches to MONO when you pick One Shot and when a sequencer lane loads a sound. Next build, 82ce61b
