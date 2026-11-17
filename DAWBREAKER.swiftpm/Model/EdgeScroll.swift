@@ -4,11 +4,12 @@ import Foundation
 import CoreGraphics
 #endif
 
-// MARK: - Drag-select past the edge scrolls the view
+// MARK: - Drags past the edge scroll the view
 //
-// A drag-select (the Pointer's box, the Marquee) in the Tracks area or the piano roll that runs
-// to an edge of the view scrolls the view that way, sideways and up / down, while the box keeps
-// growing under the finger. The further past the edge, the faster. A finger can't go past the
+// A drag-select (the Pointer's box, the Marquee) in the Tracks area or the piano roll, or a clip
+// moved or copied in the Tracks area (ClipEdgeDrag), that runs to an edge of the view scrolls
+// the view that way, sideways and up / down, while the box keeps growing (or the clip stays)
+// under the finger. The further past the edge, the faster. A finger can't go past the
 // edge of the screen, so scrolling starts a little inside each edge (`zone`) and builds up
 // from there. An edge only scrolls when the drag is heading towards it, so a box started next
 // to an edge and dragged away from it never runs off the other way.
@@ -78,12 +79,55 @@ struct LaneSelect: Equatable {
 
     /// The song point under the finger (beats, content y) at the scroll `beats`, `y`.
     func end(beats: Double, y: Double, pointsPerBeat: Double) -> (beat: Double, y: Double) {
-        (max(0, max(0, beats) + Double(finger.x) / max(pointsPerBeat, 1e-9)), y + Double(finger.y))
+        SongFinger.point(finger, beats: beats, y: y, pointsPerBeat: pointsPerBeat)
     }
 
     /// Which way the finger has gone from where the drag began, on screen at the current scroll.
     func heading(beats: Double, y: Double, pointsPerBeat: Double) -> CGSize {
+        SongFinger.heading(finger, startBeat: startBeat, startY: startY, beats: beats, y: y, pointsPerBeat: pointsPerBeat)
+    }
+}
+
+/// A finger on the Tracks area's lanes (points from the lanes' visible top-left corner, past the
+/// edges too) turned into song terms at a scroll, and back. Shared by the drag-select and the
+/// clip drag, so both follow the same point while the lanes scroll under them.
+enum SongFinger {
+    /// The song point under `finger` (beats, never before bar 1; points from the first lane's top).
+    static func point(_ finger: CGPoint, beats: Double, y: Double, pointsPerBeat: Double) -> (beat: Double, y: Double) {
+        (max(0, max(0, beats) + Double(finger.x) / max(pointsPerBeat, 1e-9)), y + Double(finger.y))
+    }
+
+    /// Which way `finger` has gone on screen from the song point (`startBeat`, `startY`) it began on.
+    static func heading(_ finger: CGPoint, startBeat: Double, startY: Double, beats: Double, y: Double, pointsPerBeat: Double) -> CGSize {
         let sx = (startBeat - max(0, beats)) * pointsPerBeat, sy = startY - y
         return CGSize(width: Double(finger.x) - sx, height: Double(finger.y) - sy)
+    }
+}
+
+/// A clip being moved or copied in the Tracks area, kept in song terms so the lanes can scroll
+/// under a finger that holds still at an edge (past the track headers, the ruler, or any edge of
+/// the lanes) and the clip stays under it: where the grab began (beats, points from the first
+/// lane's top) and where the finger is now on screen.
+struct ClipEdgeDrag: Equatable {
+    var startBeat: Double
+    var startY: Double
+    var finger: CGPoint
+
+    /// A grab at `finger` with the lanes scrolled to `beats`, `y`.
+    init(finger: CGPoint, beats: Double, y: Double, pointsPerBeat: Double) {
+        startBeat = max(0, beats) + Double(finger.x) / max(pointsPerBeat, 1e-9)
+        startY = y + Double(finger.y)
+        self.finger = finger
+    }
+
+    /// How far (beats, points down) the song point under the finger is from where the grab began:
+    /// the clip moves by exactly this, the lanes' scroll included.
+    func moved(beats: Double, y: Double, pointsPerBeat: Double) -> (beats: Double, y: Double) {
+        let ppb = max(pointsPerBeat, 1e-9)
+        return (max(0, beats) + Double(finger.x) / ppb - startBeat, y + Double(finger.y) - startY)
+    }
+
+    func heading(beats: Double, y: Double, pointsPerBeat: Double) -> CGSize {
+        SongFinger.heading(finger, startBeat: startBeat, startY: startY, beats: beats, y: y, pointsPerBeat: pointsPerBeat)
     }
 }

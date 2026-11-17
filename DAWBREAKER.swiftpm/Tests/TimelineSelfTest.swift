@@ -55,6 +55,25 @@ enum TimelineSelfTest {
             s.finger = CGPoint(x: -30, y: 10)
             check(s.end(beats: 0, y: 0, pointsPerBeat: 24).beat == 0, "R LANE SELECT: never before bar 1")
         }
+        // R CLIP EDGE DRAG: a clip moved or copied past an edge of the lanes stays under the
+        // finger while they scroll: it moves by the scroll as well as by the finger.
+        do {
+            var d = ClipEdgeDrag(finger: CGPoint(x: 240, y: 50), beats: 8, y: 100, pointsPerBeat: 24)
+            check(d.startBeat == 18 && d.startY == 150, "R CLIP EDGE DRAG: the grab is kept as the song point under the finger")
+            let still = d.moved(beats: 8, y: 100, pointsPerBeat: 24)
+            check(still.beats == 0 && still.y == 0, "R CLIP EDGE DRAG: no move, no scroll: the clip stays put")
+            d.finger = CGPoint(x: 1010, y: 50)
+            let atEdge = d.moved(beats: 8, y: 100, pointsPerBeat: 24)
+            let scrolled = d.moved(beats: 20, y: 100, pointsPerBeat: 24)
+            check(abs(scrolled.beats - atEdge.beats - 12) < 1e-9, "R CLIP EDGE DRAG: a still finger at the edge carries the clip on with the scroll")
+            d.finger = CGPoint(x: -60, y: -20)
+            let back = d.moved(beats: 2, y: 40, pointsPerBeat: 24)
+            check(abs(back.beats - (-18.5)) < 1e-9 && back.y == -130, "R CLIP EDGE DRAG: past the headers and the ruler it follows back and up")
+            let h = d.heading(beats: 8, y: 100, pointsPerBeat: 24)
+            check(h.width < 0 && h.height < 0, "R CLIP EDGE DRAG: heading points the way the finger went")
+            let scroll = EdgeScroll.step(finger: d.finger, heading: h, view: CGRect(x: 0, y: 0, width: 1000, height: 600), dt: 1)
+            check(scroll.width < 0 && scroll.height < 0, "R CLIP EDGE DRAG: past the headers and the ruler the lanes scroll left and up")
+        }
         // R PINCH LIFT: a finger pinch ended by lifting one finger, then the other. The pinch
         // recognizer then reports one touch, and finally none: that last report must still end
         // the touch, or the trackpad pinch (which stands aside while fingers are down) stays off.

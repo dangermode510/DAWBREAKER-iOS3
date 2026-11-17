@@ -37,9 +37,13 @@ struct RegionView: View {
     @State private var cutPreviewBeat: Double? = nil
     /// Dragging one region of a multi-selection: every selected region as it was at the start.
     @State private var group: [UUID: (track: UUID, region: Region)]? = nil
-    /// The last step of a middle drag, so the drawing can follow the copy key (Shift) going
-    /// down or up while the finger keeps still.
-    @State private var lastDrag: DragGesture.Value? = nil
+    /// A middle drag (move or copy) in song terms (Model/EdgeScroll.swift › ClipEdgeDrag): the
+    /// clip follows the song point under the finger, so past an edge the lanes scroll under a
+    /// still finger and the clip stays with it; the drawing also follows the copy key (Shift)
+    /// going down or up while the finger keeps still.
+    @State private var edgeDrag: ClipEdgeDrag? = nil
+    /// The top of this clip's lane, points from the first lane's top (set when a middle drag begins).
+    @State private var laneTop: Double = 0
     /// The pointer is over this audio clip (Intelligent Cursor): .fadeIn / .fadeOut = that fade
     /// handle would be pulled, .move = anywhere else on the clip; nil = not hovered.
     @State private var hoverAction: ClipAction? = nil
@@ -233,9 +237,9 @@ struct RegionView: View {
             // Shift going down or up mid-drag: the drawing turns into a copy outline or back
             // into a move at once (the drop decides at release, Model/CopyDrag.swift).
             .onReceive(session.copyKey.$held) { _ in
-                guard dragMode == .move || dragMode == .copy, let g = lastDrag else { return }
+                guard dragMode == .move || dragMode == .copy, edgeDrag != nil else { return }
                 followCopyKey()
-                stepMoveOrCopy(g)
+                applyMiddleDrag()
             }
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(TrackLaneView.space)).onEnded { e in
                 // Select mode keeps the track selection (and its focus) while regions are picked.
@@ -360,7 +364,7 @@ struct RegionView: View {
         dragDX = 0
         takenBack = true
         takenBackStart = start
-        lastDrag = nil
+        endEdgeDrag()
     }
 
     /// A middle drag follows the copy key: Shift (or ⌥) down makes it a copy (the region goes
@@ -376,29 +380,75 @@ struct RegionView: View {
         dragMode = want
     }
 
-    /// One step of a middle drag: the copy's outline goes where it will land (on the snap), or
-    /// the region (and the selection with it) moves there.
     /// Up / down offset of a dragged clip: snapped into the lane under the finger (tall and short
     /// lanes alike); past the first or last lane it follows the finger.
-    private func laneDY(_ g: DragGesture.Value) -> CGFloat {
-        session.laneShift(from: track.id, y: Double(g.location.y)).map { CGFloat($0) } ?? g.translation.height
+    private func laneDY(_ now: (beat: Double, laneY: Double, dy: Double)) -> CGFloat {
+        CGFloat(session.laneShift(from: track.id, y: now.laneY) ?? now.dy)
     }
 
+    /// A point in this lane's space (`TrackLaneView.space`) as a finger on the lanes' visible part
+    /// (points from its top-left corner) at the current scroll.
+    private func lanesFinger(_ p: CGPoint) -> CGPoint {
+        let box = session.arrangeScroll
+        return CGPoint(x: Double(p.x) - box.page.value.shiftX(beats: box.beats), y: Double(p.y) + laneTop - box.y)
+    }
+
+    /// Where a middle drag puts the clip now: its start beat (before the snap), the finger's y in
+    /// this lane's space and how far it has gone up / down, the lanes' edge scroll included.
+    /// Without a kept grab (never expected) it falls back to the gesture alone.
+    private func middleDrag(_ g: DragGesture.Value? = nil) -> (beat: Double, laneY: Double, dy: Double) {
+        let from = dragStartBeat ?? region.startBeats
+        if let e = edgeDrag {
+            let box = session.arrangeScroll
+            let m = e.moved(beats: box.beats, y: box.y, pointsPerBeat: box.pointsPerBeat)
+            return (from + m.beats, e.startY - laneTop + m.y, m.y)
+        }
+        guard let g else { return (from, 0, 0) }
+        return (from + Double(g.translation.width / CGFloat(pointsPerBeat)), Double(g.location.y), Double(g.translation.height))
+    }
+
+    /// A step of a middle drag from the gesture: the finger moves, the clip follows, and at an
+    /// edge of the lanes they scroll that way while the clip stays under the finger
+    /// (UI/EdgeScroller.swift).
     private func stepMoveOrCopy(_ g: DragGesture.Value) {
-        let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
+        guard var e = edgeDrag else { return applyMiddleDrag(g) }
+        e.finger = lanesFinger(g.location)
+        edgeDrag = e
+        applyMiddleDrag()
+        let box = session.arrangeScroll
+        EdgeScroller.shared.follow(finger: e.finger, heading: e.heading(beats: box.beats, y: box.y, pointsPerBeat: box.pointsPerBeat),
+                                   view: CGRect(x: 0, y: 0, width: box.lanesViewWidth, height: box.rowsViewHeight)) { dx, dy in
+            guard edgeDrag != nil, dragMode == .move || dragMode == .copy else { EdgeScroller.shared.stop(); return }
+            if dx != 0 { session.edgeScrollLanes(dx: dx) }
+            if dy != 0 { session.scrollY = session.trackRows.clamped(session.scrollY + dy) }
+            applyMiddleDrag()
+        }
+    }
+
+    /// One step of a middle drag: the copy's outline goes where it will land (on the snap), or
+    /// the region (and the selection with it) moves there.
+    private func applyMiddleDrag(_ g: DragGesture.Value? = nil) {
+        let now = middleDrag(g)
+        let target = now.beat
         if dragMode == .copy {
             dragDX = CGFloat((session.snapBeat(target) - region.startBeats) * pointsPerBeat)
-            dragDY = laneDY(g)
+            dragDY = laneDY(now)
             if let group { session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: dragDX, dy: dragDY, copy: true) }
         } else if dragMode == .move {
             if let group {
                 session.moveRegionGroup(group, anchor: region.id, toBeat: target, rows: 0, commit: false)
-                session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: 0, dy: laneDY(g))
+                session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: 0, dy: laneDY(now))
             } else {
                 session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: false)
             }
-            dragDY = laneDY(g)     // follows the finger up/down to another track, sitting in its lane
+            dragDY = laneDY(now)     // follows the finger up/down to another track, sitting in its lane
         }
+    }
+
+    /// The middle drag is over (dropped or taken back): the edge scroll stops with it.
+    private func endEdgeDrag() {
+        if edgeDrag != nil { EdgeScroller.shared.stop() }
+        edgeDrag = nil
     }
 
     /// Every region gesture reads the lane's own coordinate space (`TrackLaneView.space`, x from
@@ -548,11 +598,16 @@ struct RegionView: View {
                         group = session.regionOrigins(ids)
                     }
                     // A clip on its way up or down is drawn over every other lane (TracksAreaView).
+                    // The grab is kept in song terms, so the lanes can scroll under it at an edge.
                     if [.move, .copy].contains(dragMode) {
                         session.gesture.liftedLanes = Set([track.id]).union(group?.values.map(\.track) ?? [])
+                        laneTop = session.laneLayout().first { $0.track.id == track.id }?.top ?? 0
+                        let box = session.arrangeScroll
+                        edgeDrag = ClipEdgeDrag(finger: lanesFinger(g.startLocation), beats: box.beats, y: box.y,
+                                                pointsPerBeat: box.pointsPerBeat)
                     }
                 }
-                if dragMode == .move || dragMode == .copy { followCopyKey(); lastDrag = g }
+                if dragMode == .move || dragMode == .copy { followCopyKey() }
                 switch dragMode {
                 case .copy, .move:
                     stepMoveOrCopy(g)
@@ -594,11 +649,14 @@ struct RegionView: View {
                 let beatAtFinger = map.beat(at: g.location.x)
                 // Release order: Shift still down now = a copy; let go of first = a move.
                 if dragMode == .move || dragMode == .copy { followCopyKey() }
-                lastDrag = nil
+                // Where the clip lands: the song point under the finger, the edge scroll included.
+                edgeDrag?.finger = lanesFinger(g.location)
+                let now = middleDrag(g)
+                endEdgeDrag()
                 switch dragMode {
                 case .move:
-                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
-                    let rows = session.laneRows(from: track.id, y: Double(g.location.y))
+                    let target = now.beat
+                    let rows = session.laneRows(from: track.id, y: now.laneY)
                     if let group {
                         session.moveRegionGroup(group, anchor: region.id, toBeat: target, rows: rows, commit: true)
                     } else if rows != 0 {
@@ -607,8 +665,8 @@ struct RegionView: View {
                         session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: true)
                     }
                 case .copy:
-                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
-                    let rows = session.laneRows(from: track.id, y: Double(g.location.y))
+                    let target = now.beat
+                    let rows = session.laneRows(from: track.id, y: now.laneY)
                     if let group { session.copyRegionGroup(group, anchor: region.id, toBeat: target, rows: rows) }
                     else { session.copyRegion(region.id, fromTrack: track.id, rows: rows, toBeat: target) }
                 case .trimLeft:
