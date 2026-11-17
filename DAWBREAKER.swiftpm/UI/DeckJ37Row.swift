@@ -11,6 +11,8 @@ import SwiftUI
 
 struct DeckJ37Row: View {
     @ObservedObject var deck: TapeDeck
+    /// Recolours with the palette (the deck follows it, UI/AltTapeDeck.swift `DeckLook`).
+    @PaletteWatch() private var deckPalette: ColorPalette
 
     private var s: DeckTapeSettings { deck.j37 }
     private static let knobGroups: [[DeckKnob]] = [[.wow, .flutter, .noise, .sat], [.delayL, .delayR, .feedback, .level], [.mix]]
