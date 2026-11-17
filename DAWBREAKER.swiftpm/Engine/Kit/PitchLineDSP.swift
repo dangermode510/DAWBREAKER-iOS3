@@ -11,7 +11,7 @@ import Foundation
 // heard in; for the mix).
 // VOICE (the range looked in: SOPRANO, ALTO / TENOR, LOW MALE, INSTRUMENT; LEARN listens to
 // a few seconds of singing and picks it), HUMANIZE (held notes
-// corrected more gently), FLEX TUNE (only a voice already near the note is corrected), KEEP
+// stay on pitch, their wobble breathes), FLEX TUNE (the note lands, only moves near it are tuned), KEEP
 // VIBRATO (correct the slow pitch centre, let the wobble ride), DETUNE (the note grid's
 // reference, ±50 cents), TRANSPOSE (whole semitones after the correction) and per-note bypass
 // (a voice nearest a bypassed note is left as sung).

@@ -630,6 +630,76 @@ func run() {
         require(zip(curve[from...], curve[from...].dropFirst()).allSatisfy { $1 > $0 } && curve.last! > 38 && (mode != 2 || curve[1] > curve[0]),
                 "KEEP VIBRATO \(modeNames[mode]): \(curve)")
     }
+    // FLEX TUNE: the note always lands (a held note 40 cents sharp is pulled all the way at every
+    // setting), and the knob leaves more and more of a wide move (the ±45 c vibrato) as sung.
+    let flexSteps = [0, 1, 10, 25, 50, 75, 100]
+    let flexPull = flexSteps.map { pulled(["pitchline.flex": Double($0)]) }
+    report("FLEX TUNE pull on a held note (cents of 40) " + flexSteps.map(String.init).joined(separator: "/"), flexPull.map { f($0, 1) }.joined(separator: " / "))
+    require(flexPull.allSatisfy { $0 > 38 }, "FLEX TUNE stops correcting a held note: \(flexPull)")
+    let flexDepth = flexSteps.map { depth(["pitchline.flex": Double($0)], mode: 2) }
+    report("FLEX TUNE vibrato kept (of ±45 c), HQ, " + flexSteps.map(String.init).joined(separator: "/"), flexDepth.map { f($0) }.joined(separator: " / "))
+    require(zip(flexDepth[2...], flexDepth[2...].dropFirst()).allSatisfy { $1 > $0 } && flexDepth.last! > 35,
+            "FLEX TUNE does not leave wide moves: \(flexDepth)")
+    // Every knob keeps the note on pitch. The vibrato melody (notes sung up to 40 c off, scooped,
+    // ±45 c vibrato) through HIGH QUALITY hard tune: each held note's centre (the median of its
+    // pitch past the scoop) against its note. And the held note with a slow drift (±12 c at
+    // 0.9 Hz): its pitch averaged over 200 ms (no vibrato left) against the note, the most it is off.
+    func noteCentres(_ set: [String: Double]) -> Double {
+        var all: [String: Double] = ["pitchline.scale": 0, "pitchline.root": 0, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.range": 1]
+        for (k, v) in set { all[k] = v }
+        let d = PitchLineDSP.inMode(2)
+        let o = aligned(runEffect(d, all, vibVoice), d.latencySamples)
+        var worst = 0.0
+        for n in vib.notes {
+            var ps: [Double] = []
+            var t = n.start + 0.12
+            while t < n.end - 0.03 { if let p = readPitch(o, Int(t * rate), lo: 200, hi: 600) { ps.append(p) }; t += 0.0025 }
+            if !ps.isEmpty { worst = max(worst, abs(percentile(ps, 0.5) - Double(n.note)) * 100) }
+        }
+        return worst
+    }
+    func driftOff(_ set: [String: Double]) -> Double {
+        var all: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 20, "pitchline.range": 1]
+        for (k, v) in set { all[k] = v }
+        let d = PitchLineDSP()
+        let o = aligned(runEffect(d, all, drift), d.latencySamples)
+        var ps: [Double] = []
+        var t = 0.6
+        while t < 2.4 { ps.append(readPitch(o, Int(t * rate), lo: 300, hi: 700) ?? .nan); t += 0.005 }
+        var worst = 0.0
+        for i in 0..<(ps.count - 40) {
+            let w = ps[i..<(i + 40)].filter { !$0.isNaN }
+            if w.count > 30 { worst = max(worst, abs(w.reduce(0, +) / Double(w.count) - 69) * 100) }
+        }
+        return worst
+    }
+    // A voice without vibrato (the steady melody, notes up to 40 c off, scooped) is still pulled
+    // onto its notes with each knob all the way up: the share of its held readings within 10 c.
+    func steadyOnNote(_ set: [String: Double]) -> Double {
+        var all: [String: Double] = ["pitchline.scale": 0, "pitchline.root": 0, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.range": 1]
+        for (k, v) in set { all[k] = v }
+        let d = PitchLineDSP.inMode(2)
+        let o = aligned(runEffect(d, all, steadyVoice), d.latencySamples)
+        var near = 0, count = 0
+        for n in steady.notes {
+            var t = n.start + 0.12
+            while t < n.end - 0.03 {
+                if let p = readPitch(o, Int(t * rate), lo: 200, hi: 600) { count += 1; if abs(p - Double(n.note)) < 0.1 { near += 1 } }
+                t += 0.005
+            }
+        }
+        return Double(near) / Double(max(1, count)) * 100
+    }
+    for (knob, name) in [("pitchline.flex", "FLEX TUNE"), ("pitchline.vibrato", "KEEP VIBRATO"), ("pitchline.humanize", "HUMANIZE")] {
+        let steps = [0, 25, 50, 100]
+        let centres = steps.map { noteCentres([knob: Double($0)]) }
+        let drifts = steps.map { driftOff([knob: Double($0)]) }
+        let onNote = steadyOnNote([knob: 100])
+        report("\(name) 0/25/50/100: worst note centre off (c), vibrato melody", centres.map { f($0) }.joined(separator: " / "))
+        report("\(name) 0/25/50/100: worst 200 ms average off (c), drifting note", drifts.map { f($0) }.joined(separator: " / "))
+        report("\(name) 100: voice without vibrato, held readings within 10 c", "\(f(onNote))%")
+        require(centres.allSatisfy { $0 < 8 } && drifts.allSatisfy { $0 < 6 } && onNote > 95, "\(name) lets the note off pitch: centres \(centres), drift \(drifts), steady on note \(onNote)%")
+    }
 }
 
 /// PL_VOICE=<48 kHz mono 16-bit wav>: a recorded voice through HIGH QUALITY instead of the audit

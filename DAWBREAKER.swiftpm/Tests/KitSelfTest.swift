@@ -719,9 +719,9 @@ enum KitSelfTest {
         check(abs(cents(none, 445)) < 4, "R KIT: PITCHLINE AMOUNT 0 leaves the voice as sung (\(none) Hz)")
         let bypassed = pitchOf(run(["pitchline.bypass9": 1], 445))
         check(abs(cents(bypassed, 445)) < 4, "R KIT: PITCHLINE a bypassed note is left as sung (\(bypassed) Hz)")
-        // FLEX TUNE 100: the window is 5 cents, gone at 10: a voice 20 cents off is left alone.
+        // FLEX TUNE never stops the correction: a held voice 20 cents off still lands at 100 %.
         let flexed = pitchOf(run(["pitchline.flex": 100], 445))
-        check(abs(cents(flexed, 445)) < 4, "R KIT: PITCHLINE FLEX TUNE leaves a far-off pitch alone (\(flexed) Hz)")
+        check(abs(cents(flexed, 440)) < 3, "R KIT: PITCHLINE FLEX TUNE still lands a held note 20 cents off (\(flexed) Hz)")
         let nearFlex = pitchOf(run(["pitchline.flex": 100], 441))
         check(abs(cents(nearFlex, 440)) < 3, "R KIT: PITCHLINE FLEX TUNE still corrects a voice close to the note (\(nearFlex) Hz)")
         let up = pitchOf(run(["pitchline.transpose": 12], 440))
@@ -819,7 +819,7 @@ enum KitSelfTest {
         }
         let hard = spread([:]), human = spread(["pitchline.humanize": 100])
         check(human > hard * 2, "R KIT: PITCHLINE HUMANIZE lets a held note breathe on hard tune (\(human) vs \(hard) cents)")
-        // FLEX TUNE at 50 %: a voice 30 cents off is mostly left, at 25 % mostly corrected.
+        // FLEX TUNE: a held voice 30 cents off lands at every setting; the wide wobble is left as sung.
         func sharpBy30(_ flex: Double) -> Float {
             let all: [String: Double] = ["pitchline.scale": chromatic, "pitchline.songkey": 0, "pitchline.speed": 0, "pitchline.flex": flex]
             return cents(pitchOf(runEffect(PitchLineDSP(), ix, all, seconds: 1.5, signal: sine(447.7, 0.4)).0), 440)
@@ -839,7 +839,9 @@ enum KitSelfTest {
         var old: [String: Double] = ["pitchline.voice": 4]
         PitchLine.migrate(&old)
         check(old["pitchline.range"] == 2, "R KIT: PITCHLINE songs saved with BASS open on LOW MALE")
-        check(f25 < 15 && f50 > 15, "R KIT: PITCHLINE FLEX TUNE is heard across the knob (30 cents sharp: \(f25) at 25 %, \(f50) at 50 %)")
+        check(abs(f25) < 3 && abs(f50) < 3, "R KIT: PITCHLINE FLEX TUNE lands a held note (30 cents sharp: \(f25) at 25 %, \(f50) at 50 %)")
+        let flexWide = spread(["pitchline.flex": 100])
+        check(flexWide > hard * 2, "R KIT: PITCHLINE FLEX TUNE leaves a wide move as sung (\(flexWide) vs \(hard) cents)")
     }
 
     /// A sung vowel at `f0`: harmonics up to 8 kHz shaped by two formants (`formants` Hz).
