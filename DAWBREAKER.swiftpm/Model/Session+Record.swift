@@ -117,6 +117,7 @@ extension Session {
         recordArmed.toggle()
         if recordArmed {
             recordRegionID = nil
+            takeRegionIDs.removeAll()
             openRecordNotes.removeAll()
             // Notes left in this track's ring from before (a track taking another track's MIDI
             // through Internal MIDI In hears it whenever a take runs) are not this take's.
@@ -126,6 +127,7 @@ extension Session {
             drainRecording()
             closeOpenRecordNotes(atBeat: nil)
             stopRecordLoopIfIdle()
+            selectTakeRegions()
         }
         flash(recordArmed ? "\(t.name): ARMED — PRESS RECORD" : "\(t.name): RECORD OFF")
     }
@@ -220,6 +222,7 @@ extension Session {
         passNoteIDs.removeAll()
         passControlLast.removeAll()
         punchTakeRegions.removeAll()
+        takeRegionIDs.removeAll()
         takeCycles = tr.loopEnabled && tr.loopEndBeats > tr.loopStartBeats
         startRecordLoop()
         // Count-in (Settings › Project › Recording): a full, evenly timed count (1 bar in 4/4 =
@@ -255,6 +258,9 @@ extension Session {
         // The audio take closes on the record loop's next tick (it sees recording stop).
         drainAudioRecording()
         stopRecordLoopIfIdle()
+        // The clips the take wrote come up selected (an audio take still closing adds its own
+        // when it does, below).
+        selectTakeRegions()
     }
 
     // MARK: Recorded notes and audio takes
@@ -357,6 +363,8 @@ extension Session {
             }
         }
         if punching { punchTakeRegions.merge(made) { _, new in new } }
+        for t in project.tracks { if let id = made[t.id] { TakeSelection.noting(id, in: &takeRegionIDs) } }   // track order
+        if !takeInProgress { selectTakeRegions() }
         growSong(to: startBeat + length)
         flash(folded >= 2 ? "\(clip.name) RECORDED — TAKE FOLDER: \(folded) TAKES" : "\(clip.name) RECORDED")
     }
@@ -470,7 +478,7 @@ extension Session {
             regionID = r.id
             history.push(project, label: "Record")
         }
-        if let rid = regionID { recordRegionID = rid }
+        if let rid = regionID { recordRegionID = rid; TakeSelection.noting(rid, in: &takeRegionIDs) }
         return regionID
     }
 
