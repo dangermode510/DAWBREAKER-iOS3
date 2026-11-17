@@ -317,7 +317,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - 44 pt touch on track header keys (M S I R Freeze, gap round R), Classic input menu; drawn Freeze snowflake; dark letter on lit amber keys; long project, track and instrument names take two lines. Next build, b6157ed
 - Spatial glass readability self-test (text on panes and keys over pure white and black behind a window). Next build, b6157ed
 - Projects page (Spatial and Precision Dark): tape deck with real tape animation, built from the mockup; each song plays as a WAV tape with VU needles, DUB adds FLAC; swipe a tape to delete. TestFlight, 7c08a9e, 69aa7c2, bd0348e, cb38c62
-- J37 tape on the Projects deck: a J37 row under the transport (WOW, FLUTTER, NOISE, SAT, DELAY L / R, FDBK, LEVEL, MIX knobs; J37 ON, SPEED, FORMULA, MODELED TRACKS 2 / 3, delay MODE, SYNC, LINK keys) in the deck's own look; ON plays the tape through the J37 Tape machine live and DUB bakes it into every file type, OFF plays and dubs the plain tape; each song keeps its own settings. Next build
+- J37 tape on the Projects deck: a J37 row under the transport (WOW, FLUTTER, NOISE, SAT, DELAY L / R, FDBK, LEVEL, MIX knobs; J37 ON, SPEED, FORMULA, MODELED TRACKS 2 / 3, delay MODE, SYNC, LINK keys) in the deck's own look; ON plays the tape through the J37 Tape machine live and DUB bakes it into every file type, OFF plays and dubs the plain tape; each song keeps its own settings. Next build, e6790a3
 - Window buttons and edit-bar icons as small bare glyphs; bottom window bar flush on the edge. TestFlight, c5e29f9, 64a798a, a1b0c08
 - Get Started: one-time guided tour of the screen, workflows and every stock plug-in. TestFlight, be1eb95
 - New app icon. TestFlight, 86999be
