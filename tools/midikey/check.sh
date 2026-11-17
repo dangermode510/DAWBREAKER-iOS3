@@ -74,7 +74,7 @@ fi
 has() { grep -q -- "$2" "$app/$1"; }
 if has UI/TracksRegionView.swift 'session.analysisLabel(for: region, trackID: track.id)'; then ok; else bad "every clip's tag goes through analysisLabel with its track"; fi
 if has Model/ClipAnalysis.swift 'return midiKey(for: region)?.label'; then ok; else bad "MIDI clips show their key in analysisLabel"; fi
-if has Model/ClipAnalysis.swift 'project.isSequencerRow(trackID) { return nil }'; then ok; else bad "Step Sequencer lanes show no key"; fi
+if has Model/ClipAnalysis.swift 'project.isPadTrack(trackID) { return nil }'; then ok; else bad "Step Sequencer lanes and BreaKing tracks show no key"; fi
 if has Model/ClipAnalysis.swift 'midiKeys.key(regionID: region.id'; then ok; else bad "MIDI keys come from the cache"; fi
 if grep -q 'p.key\|project.key\s*=' "$app/Model/MidiKeyDetect.swift"; then bad "a MIDI clip's key must never change the song's key"; else ok; fi
 if has UI/LibraryPages.swift 'MidiKeyDetect.key(parts:'; then ok; else bad "Library › MIDI Files rows show the file's key"; fi

@@ -109,8 +109,8 @@ SWIFT
 # move drag, arrows, Pencil, paste and stamp all read that mask.
 bad=0
 notes="$app/Model/Session+Notes.swift"; grid="$app/Editors/RollNoteGrid.swift"
-grep -q 'func scaleLockMask(for trackID: UUID) -> UInt16 { project.key.highlightMask }' "$notes" || { echo "  FAIL R ROLL SCALE: scaleLockMask must equal the highlighted rows for every track"; bad=1; }
-grep -q 'for t in p.tracks where !p.isSequencerRow(t.id)' "$notes" || { echo "  FAIL R ROLL SCALE: a key change must not re-pitch sequencer lanes"; bad=1; }
+grep -q 'func scaleLockMask(for trackID: UUID) -> UInt16 { project.playsBreaKing(trackID) ? 0 : project.key.highlightMask }' "$notes" || { echo "  FAIL R ROLL SCALE: scaleLockMask must equal the highlighted rows for every track but BreaKing's (its notes are pads)"; bad=1; }
+grep -q 'for t in p.tracks where !p.isPadTrack(t.id)' "$notes" || { echo "  FAIL R ROLL SCALE: a key change must not re-pitch sequencer lanes or BreaKing's pads"; bad=1; }
 grep -q 'MusicScale.movedPitches(moved.map(\\.pitch), by: dPitch, mask: mask)' "$grid" || { echo "  FAIL R ROLL SCALE: the move drag must use movedPitches"; bad=1; }
 grep -q 'MusicScale.directedPitch' "$notes" || { echo "  FAIL R ROLL SCALE: arrow transpose must use directedPitch"; bad=1; }
 for f in addNote pasteNotes; do grep -A4 "func $f" "$notes" | grep -q 'scaleLock' || { echo "  FAIL R ROLL SCALE: $f must snap under Scale Lock"; bad=1; }; done

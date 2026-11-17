@@ -521,7 +521,7 @@ struct NoteGrid: View {
     private func armChordHold(at p: CGPoint) {
         chordHold += 1
         let token = chordHold
-        guard session.chordAssistOptions.enabled, !session.project.isSequencerRow(track.id) else { return }
+        guard session.chordAssistOptions.enabled, !session.project.isPadTrack(track.id) else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             guard token == chordHold, !twoFingers, !takenBack, PressDown.count < 2 else { return }
             guard case .lasso = drag else { return }

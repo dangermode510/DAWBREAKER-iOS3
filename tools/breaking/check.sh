@@ -25,6 +25,8 @@ grep -q 'if viaTrack {' "$BB/BBScopeAndPads.swift" || { echo "FAIL R BREAKING FA
 grep -q 'installBreaKingPadNotes()' "$APP/Model/Session.swift" || { echo "FAIL R BREAKING FACE: the session must take face pad notes"; face_fail=1; }
 grep -q 'self.liveNoteOn(note, velocity: velocity)' "$APP/Model/Session+BreaKingPads.swift" || { echo "FAIL R BREAKING FACE: face pad notes go into the MIDI input"; face_fail=1; }
 ls "$APP"/Resources/BreakBoss/BreakBossAssets.xcassets | grep -q '^slider_' && { echo "FAIL R BREAKING FACE: the Face 2 slider art must be gone"; face_fail=1; }
+grep -q 'project.key.scaleLock && !project.isPadTrack(track.id)' "$APP/Engine/AudioEngine.swift" || { echo "FAIL R BREAKING FACE: Scale Lock must never move a BreaKing pad played live"; face_fail=1; }
+grep -q 'project.playsBreaKing(trackID) ? 0' "$APP/Model/Session+Notes.swift" || { echo "FAIL R BREAKING FACE: the piano roll must never snap a BreaKing track's notes"; face_fail=1; }
 [ $face_fail = 0 ] && echo "ok   R BREAKING FACE: pad taps record through the track; no Face 2 slider" || exit 1
 mode=${2:-}
 mv "$OUT/bench_main.swift" "$OUT/main.swift"

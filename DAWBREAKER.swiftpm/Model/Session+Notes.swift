@@ -36,8 +36,9 @@ extension Session {
     /// rows it highlights (`MusicalKey.highlightMask`), Step Sequencer lane clips included
     /// (2026-11-13: a lane clip opened from PIANO ROLL lit the scale rows but its notes moved
     /// off the scale). Only notes the roll puts down or moves snap: a lane's steps keep their
-    /// sound's own pitch, and a key change never re-pitches a lane (`snapRegionsToKey`).
-    func scaleLockMask(for trackID: UUID) -> UInt16 { project.key.highlightMask }
+    /// sound's own pitch, and a key change never re-pitches a lane (`snapRegionsToKey`). A
+    /// BreaKing track never snaps: every note is a pad (`Project.playsBreaKing`).
+    func scaleLockMask(for trackID: UUID) -> UInt16 { project.playsBreaKing(trackID) ? 0 : project.key.highlightMask }
 
     /// Where a note drawn at `pitch` lands under Scale Lock: Fit to Scale's rule against the notes
     /// already in the region (a C# drawn on top of a sounding C goes up to D). Unchanged while
@@ -62,7 +63,7 @@ extension Session {
         guard new.scaleLock else { return }
         let mask = new.mask
         guard !(old.scaleLock && old.mask == mask) else { return }      // nothing about the scale changed
-        for t in p.tracks where !p.isSequencerRow(t.id) {      // sequencer rows are pads
+        for t in p.tracks where !p.isPadTrack(t.id) {      // sequencer lanes and BreaKing tracks are pads
             for r in t.regions where r.kind == .midi && !r.notes.isEmpty {
                 // Fit to Scale's rules (ties: the free side, then the melody, then down; doubles merge).
                 let snapped = ScaleFit.fit(r.notes, targets: Set(r.notes.map(\.id)), mask: mask).notes

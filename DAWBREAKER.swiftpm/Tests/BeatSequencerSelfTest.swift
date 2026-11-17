@@ -359,6 +359,19 @@ import Foundation
         s.setKey(root: 4, scaleID: "major", scaleLock: true)
         check(notes(kickID).allSatisfy { $0.pitch == NoteName.sampleRoot } && s.scaleLockMask(for: kickID) == 0 && s.scaleLockMask(for: other.id) != 0,
               "R SEQ STACK: Scale Lock must not move a lane's notes")
+        // BreaKing's pads (C3 up, a semitone a pad) are never moved by Scale Lock, the key or Song Transpose.
+        var bk = Track(name: "BREAKING", kind: .midi)
+        bk.instrument = InstrumentSlot(source: .internalModule(typeID: BreaKingStock.typeID))
+        let padNotes = (0..<12).map { MidiNote(pitch: NoteName.sampleRoot + $0, startBeats: Double($0) / 4, lengthBeats: 0.25) }
+        var padRegion = Region(kind: .midi, name: "PADS", startBeats: 0, lengthBeats: 4)
+        padRegion.notes = padNotes
+        bk.regions = [padRegion]
+        s.edit("BreaKing track") { $0.tracks.append(bk) }
+        s.setKey(root: 2, scaleID: "minor", scaleLock: true)
+        check(s.project.isPadTrack(bk.id) && s.scaleLockMask(for: bk.id) == 0 && s.ignoresSongTranspose(bk.id)
+              && s.project.track(bk.id)?.regions.first?.notes.map(\.pitch) == padNotes.map(\.pitch),
+              "R BREAKING PADS: Scale Lock, a key change and Song Transpose leave BreaKing's pad notes alone")
+        s.deleteTracks([bk.id])
         s.setKey(scaleLock: false)
 
         // Kits and patterns (Resources/DrumKits).

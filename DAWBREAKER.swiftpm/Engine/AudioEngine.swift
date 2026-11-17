@@ -1480,7 +1480,7 @@ final class AudioEngine {
             if track.kind == .midi && !off {
                 let p = self.player(for: track.id)
                 // A sequencer stack's row plays pads, not pitches: Scale Lock leaves it alone.
-                p.scaleMask = project.key.scaleLock && !project.isSequencerRow(track.id) ? project.key.mask : 0      // whole-word write, read next block
+                p.scaleMask = project.key.scaleLock && !project.isPadTrack(track.id) ? project.key.mask : 0      // whole-word write, read next block
                 p.scaleRoot = project.key.root
                 p.mapToWhites = project.key.mapToWhites
                 p.rejectOut = project.key.rejectOut
@@ -1489,7 +1489,7 @@ final class AudioEngine {
                                                         portID: midiInput.portID(named:))
                 // Track Inspector › Transpose, Velocity, limits, Delay, No Reset with the Song
                 // Transpose (Model/TrackPlayback.swift). A sequencer row plays pads: never transposed by the song.
-                let shape = track.playback.shape(songTranspose: project.songTranspose, ignoresSong: project.isSequencerRow(track.id),
+                let shape = track.playback.shape(songTranspose: project.songTranspose, ignoresSong: project.isPadTrack(track.id),
                                                  tempo: project.tempo)
                 p.shape = shape
                 // Unchanged regions keep their plan: no rebuild on every edit elsewhere in a big

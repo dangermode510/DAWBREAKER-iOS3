@@ -86,7 +86,7 @@ extension Session {
     /// their steps are drum hits.
     func analysisLabel(for region: Region, trackID: UUID? = nil) -> String? {
         if region.kind == .midi {
-            if let trackID, project.isSequencerRow(trackID) { return nil }
+            if let trackID, project.isPadTrack(trackID) { return nil }
             return midiKey(for: region)?.label
         }
         guard let clip = audioClip(for: region) else { return nil }

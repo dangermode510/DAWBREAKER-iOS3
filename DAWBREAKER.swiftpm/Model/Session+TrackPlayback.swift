@@ -32,6 +32,6 @@ extension Session {
         }
     }
 
-    /// A Step Sequencer row plays pads: the song's transposition never reaches it.
-    func ignoresSongTranspose(_ trackID: UUID) -> Bool { project.isSequencerRow(trackID) }
+    /// A Step Sequencer lane or a BreaKing track plays pads: the song's transposition never reaches it.
+    func ignoresSongTranspose(_ trackID: UUID) -> Bool { project.isPadTrack(trackID) }
 }

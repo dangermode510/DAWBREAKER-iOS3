@@ -144,6 +144,18 @@ extension Project {
         tracks.filter { $0.stackParentID == mainID && $0.kind == .midi }
     }
 
+    /// A track whose notes are pads, never melody: a Step Sequencer lane, or a track playing
+    /// BreaKing (pad 1 = C3 … pad 12 = B3). Scale Lock, Song Transpose, key detection and Chord
+    /// Assist never move or read its notes, so a pad recorded is the pad played back.
+    func isPadTrack(_ id: UUID) -> Bool { isSequencerRow(id) || playsBreaKing(id) }
+
+    /// A track with BreaKing as its instrument: every note is a pad, so even notes the piano roll
+    /// puts down never snap to the scale (a lane's clip does, Session.scaleLockMask).
+    func playsBreaKing(_ id: UUID) -> Bool {
+        guard let slot = track(id)?.instrument, case .internalModule(let typeID) = slot.source else { return false }
+        return typeID == BreaKingStock.typeID
+    }
+
     /// A lane of a step sequencer (its notes are pads: Scale Lock never moves them).
     func isSequencerRow(_ id: UUID) -> Bool {
         guard let t = track(id), t.kind == .midi, let p = t.stackParentID, let main = track(p) else { return false }
