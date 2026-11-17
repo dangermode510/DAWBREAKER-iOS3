@@ -218,7 +218,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Mouse wheel scrolls every area to the end: every notch moves (Tracks area, headers, piano roll, audio editor through time, Step Sequencer, Quick Sampler, PITCHLINE notes, mixer); one notch = one track over shrunk headers; ⌘ + wheel scrolls sideways. Next build, see the Mouse wheel STATUS entry
 - Context menus only on two-finger tap, right-click or Control-click, never on a finger touch. TestFlight, 27f50d0, 5b3c7a2
 - Two-finger trackpad scrolls pass over every control in the app (step keys, keyboards, lanes, playhead, window edges, plug-in faces) and never edit, play or move anything; a check fails on any new drag that skips this. Next build, 6af641c
-- Window and panel borders stay under the pointer for trackpad click-drag, mouse and finger: Editor, Mixer, docked Efx Rack and Play Surfaces bars, Library and Inspector borders, floating window edges and corner grip (edges take a press up to 6 pt outside the window). Next build, (this push)
+- Window and panel borders stay under the pointer for trackpad click-drag, mouse and finger: Editor, Mixer, docked Efx Rack and Play Surfaces bars, Library and Inspector borders, floating window edges and corner grip (edges take a press up to 6 pt outside the window). Next build, a57acf0
 - App-drawn menus; checkbox menus that stay open with a Done key. TestFlight, c5669b8, 40ac7c5
 - Every knob is a virtual knob: click or touch and slide up / down, Shift for fine, heavy feel with break-away. TestFlight, 5e9109b, ee492c9, c80ec93
 - Three-finger swipe. Removed, ff1a219
