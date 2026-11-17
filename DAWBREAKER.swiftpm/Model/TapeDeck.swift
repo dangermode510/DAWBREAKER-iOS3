@@ -7,14 +7,17 @@ import Foundation
 //
 // Selecting a project on the PROJECTS page threads it onto the deck: the whole song is rendered
 // through every track, rack, bus and the master (the same offline render as Bounce / Dub) into a
-// 32-bit float WAV, the "tape". PREVIEW then plays that WAV file:
+// 32-bit float WAV, the "tape". PREVIEW then plays that WAV file on the deck's own tape machine
+// (Engine/TapeMachine.swift):
 //   • Play / Space plays and pauses it, Stop pauses, Rewind (and Return) goes back to the top,
 //     RESET stops and rewinds.
-//   • The L and R VU needles read the WAV's own samples at the position being heard
-//     (`TapeEnvelope`: peak and sum of squares per 256 frames, measured once when the tape loads),
-//     through the same `ChannelMeter` ballistics as the console's VUs.
-//   • The tape counter is the player's position; the reels turn while it plays.
-//   • DUB encodes the tape into the chosen file type without rendering again.
+//   • J37 ON (the deck's J37 row, `j37`) plays the tape through the J37 Tape machine live, every
+//     knob heard at once; OFF plays it plain. Each project keeps its own J37 settings.
+//   • The L and R VU needles read what the machine played, through the same `ChannelMeter`
+//     ballistics as the console's VUs.
+//   • The tape counter is the machine's position; the reels turn while it plays.
+//   • DUB encodes the tape into the chosen file type without rendering the song again; with J37
+//     ON the tape goes through J37 first, so the file has the tape sound baked in.
 // Tapes are cached in Caches/Tapes, one per project, named by a fingerprint of the project (and
 // its audio files), so an unchanged song loads instantly and an edited one is rendered again.
 // While a tape renders the engine belongs to the render, so choosing another project waits for
@@ -117,7 +120,7 @@ final class TapePosition: ObservableObject {
     var progress: Double { duration > 0 ? min(1, max(0, seconds / duration)) : 0 }
 }
 
-final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
+final class TapeDeck: NSObject, ObservableObject {
     struct TapeError: LocalizedError {
         let message: String
         var errorDescription: String? { message }
@@ -135,7 +138,9 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var playing = false
     @Published private(set) var dubbing = false
     /// LOOP on the deck: the tape goes back to the top and keeps playing when it runs out.
-    @Published var looping = false
+    @Published var looping = false { didSet { machine.looping = looping } }
+    /// The J37 row's settings for the project on the deck (saved per project).
+    @Published private(set) var j37 = DeckTapeSettings()
     /// A short note under the deck (dub done, busy…), cleared after a few seconds.
     @Published private(set) var message: String? = nil
 
@@ -149,16 +154,13 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private(set) var projectURL: URL?
     private(set) var tapeURL: URL?
     private(set) var tapeKey: String?
-    private(set) var envelope: TapeEnvelope?
-    private var player: AVAudioPlayer?
+    private let machine = TapeMachine()
     private var token = UUID()
     private var pending: (url: URL, thread: Bool, then: (() -> Void)?)?
     private var pendingDub: (format: DubFormat, completion: (URL?) -> Void)?
     private var playWhenReady = false
     /// Work waiting for the tape that is rendering to finish (deleting the project on the deck).
     private var afterThreading: [() -> Void] = []
-    /// Last frame the meters read, so each display tick measures exactly what played since.
-    private var meterFrame: Int64 = 0
 
     var tapesFolder: URL
 
@@ -215,6 +217,7 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
         unloadTape()
         projectURL = url
         tapeKey = key
+        loadJ37(for: project.id)
         guard session.songRenderSeconds() != nil else {
             status = .blank
             settle()
@@ -275,24 +278,22 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let mine = UUID()
         token = mine
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            // The player is opened here too, never on the main thread (Model/FileLoading.swift).
-            let result = Result { () -> (TapeEnvelope, AVAudioPlayer) in
-                let env = try TapeEnvelope.measure(file)
-                let p = try AVAudioPlayer(contentsOf: file)
-                p.prepareToPlay()
-                return (env, p)
+            // Mapped and its first seconds read in here, never on the main thread (Model/FileLoading.swift).
+            let result = Result { () -> MappedTape in
+                let t = try MappedTape(url: file)
+                t.touch(from: 0, to: Int(6 * t.sampleRate))
+                return t
             }
             DispatchQueue.main.async {
                 guard let self, self.token == mine else { return }
                 do {
-                    let (env, p) = try result.get()
-                    p.delegate = self
-                    self.player = p
-                    self.envelope = env
+                    let t = try result.get()
+                    self.machine.load(t)
+                    self.machine.looping = self.looping
+                    self.applyJ37()
                     self.tapeURL = file
-                    self.position.duration = p.duration
+                    self.position.duration = self.machine.duration
                     self.position.seconds = 0
-                    self.meterFrame = 0
                     self.status = .ready
                 } catch {
                     self.status = .failed("TAPE FAILED — \(error.localizedDescription.uppercased())")
@@ -327,14 +328,30 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     private func unloadTape() {
         token = UUID()
-        player?.stop()
-        player = nil
-        envelope = nil
+        machine.load(nil)
         tapeURL = nil
         playing = false
         position.seconds = 0
         position.duration = 0
-        meterFrame = 0
+    }
+
+    // MARK: J37
+
+    private func loadJ37(for project: UUID) {
+        j37 = DeckTapeStore.shared.settings(for: project)
+        applyJ37()
+    }
+
+    private func applyJ37() {
+        machine.apply(j37, tempo: session?.project.tempo ?? 120)
+    }
+
+    /// A change on the J37 row: heard at once, saved with the project on the deck.
+    func setJ37(_ s: DeckTapeSettings) {
+        guard s != j37 else { return }
+        j37 = s
+        applyJ37()
+        if let id = session?.project.id { DeckTapeStore.shared.save(s, for: id) }
     }
 
     // MARK: Deleting a project
@@ -370,6 +387,7 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
             if let d = pendingDub { pendingDub = nil; d.completion(nil) }
         }
         removeTapes(for: id)
+        DeckTapeStore.shared.forget(id)
     }
 
     /// Every cached tape of the project with this id.
@@ -394,12 +412,9 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func play() {
         switch status {
         case .ready:
-            guard let player else { return }
-            if player.currentTime >= player.duration - 0.01 { seek(to: 0) }
             session?.stop()                        // the arrangement's transport stays quiet
-            if player.play() {
+            if machine.play() {
                 playing = true
-                meterFrame = frame(at: player.currentTime)
                 wakeDisplay?()
             } else {
                 say("THE TAPE COULD NOT PLAY")
@@ -416,32 +431,19 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     /// Pauses; `rewind` also goes back to the top (RESET, choosing another tape).
     func stop(rewind: Bool) {
-        player?.pause()
+        machine.pause()
         playing = false
         playWhenReady = false
-        if rewind { seek(to: 0) } else { position.seconds = player?.currentTime ?? 0 }
+        if rewind { seek(to: 0) } else { position.seconds = machine.seconds }
     }
 
     /// Back to the top; keeps playing if it was.
     func rewind() { seek(to: 0) }
 
     func seek(to seconds: Double) {
-        let s = max(0, min(seconds, player?.duration ?? 0))
-        player?.currentTime = s
+        let s = max(0, min(seconds, machine.duration))
+        machine.seek(to: s)
         position.seconds = s
-        meterFrame = frame(at: s)
-    }
-
-    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, player === self.player else { return }
-            self.playing = false
-            self.position.seconds = player.duration
-            if self.looping && flag && player.duration > 0.05 {
-                self.seek(to: 0)
-                self.play()
-            }
-        }
     }
 
     /// RECORD on the deck: records the song onto a fresh tape. The cached tape is thrown away
@@ -465,31 +467,27 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func leave() {
         stop(rewind: false)
         pendingDub = nil
-    }
-
-    private func frame(at seconds: Double) -> Int64 {
-        Int64(max(0, seconds) * (envelope?.sampleRate ?? 48_000))
+        machine.sleep()
     }
 
     // MARK: Display (called by DisplayClock every tick)
 
     func tick(dt: Double) {
-        guard let player, let envelope else {
+        guard status == .ready else {
             meter.apply(ChannelTelemetry(), dt: dt, fresh: false)
             return
         }
         if playing {
-            let now = player.currentTime
+            let now = machine.seconds
             if abs(now - position.seconds) > 0.004 { position.seconds = now }
-            // The needles follow what is coming out of the speaker, not what the player has
-            // just handed to the hardware.
-            let audio = AVAudioSession.sharedInstance()
-            let heard = max(0, now - audio.outputLatency - audio.ioBufferDuration)
-            let to = frame(at: heard)
-            let from = min(meterFrame, to)
-            meter.apply(envelope.telemetry(fromFrame: from, toFrame: max(to, from + 1)), dt: dt, fresh: true)
-            meterFrame = to
+            meter.apply(machine.takeMeters(), dt: dt, fresh: true)
+            if machine.takeFinished() {
+                // The tape ran out (LOOP keeps it going inside the machine).
+                playing = false
+                position.seconds = machine.duration
+            }
         } else {
+            _ = machine.takeMeters()
             meter.apply(ChannelTelemetry(), dt: dt, fresh: false)
         }
     }
@@ -508,7 +506,7 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
         case .ready:
             guard let tapeURL else { completion(nil); return }
             dubbing = true
-            session.dub(format, fromTape: tapeURL) { [weak self] url, note in
+            session.dub(format, fromTape: tapeURL, j37: j37.on ? j37 : nil) { [weak self] url, note in
                 self?.dubbing = false
                 self?.say(note)
                 completion(url)

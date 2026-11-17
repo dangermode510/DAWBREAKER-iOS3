@@ -10,7 +10,9 @@ import UniformTypeIdentifiers
 // (swipe all the way to ask straight away); deleting always asks first. Right: the deck. Tapping a tape loads
 // that project onto the reels: the song is rendered to a WAV tape (Model/TapeDeck.swift). PREVIEW
 // (and Space / Return) plays, stops and rewinds that WAV; the L / R VU needles read its samples,
-// the counter is its position, the reels turn while it plays. DUB exports the tape (WAV and MP3
+// the counter is its position, the reels turn while it plays. The J37 row under the transport
+// (UI/DeckJ37Row.swift) plays the tape through the J37 Tape machine while J37 is lit, and DUB then
+// bakes it into the file. DUB exports the tape (WAV and MP3
 // first; AIFF, CAF, FLAC, ALAC, AAC, M4A, MP4A, M4R, M4B under More Formats) with the Export Mix
 // window's saved bit depth, sample rate and MP3 bit rate. OPEN PROJECT goes to the arrangement.
 
@@ -447,6 +449,9 @@ struct ProjectsView: View {
                             name: deck.looping ? "Loop the tape, on" : "Loop the tape, off") { deck.looping.toggle() }
             }
             .frame(maxWidth: .infinity).frame(height: 72)
+            // The J37 tape row (UI/DeckJ37Row.swift).
+            Rectangle().fill(DeckLook.separator).frame(height: 1).padding(.horizontal, 22)
+            DeckJ37Row(deck: deck)
         }
         .background(shape.fill(LinearGradient(colors: [DeckLook.deckTop, DeckLook.deckBottom], startPoint: .top, endPoint: .bottom)))
         .overlay(shape.strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
@@ -592,6 +597,8 @@ struct ProjectsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 labelStrip
+                DeckJ37Row(deck: deck)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(DeckLook.deckBottom))
                 HStack(spacing: 8) {
                     VUMeterView(meter: deck.meter, caption: "L").frame(maxWidth: .infinity).frame(height: 110)
                     VUMeterView(meter: deck.meter, caption: "R").frame(maxWidth: .infinity).frame(height: 110)
@@ -710,9 +717,14 @@ struct ProjectsView: View {
     @ViewBuilder private func dubMenu(for target: ProjectSummary?) -> some View {
         let options = AppSettings.shared.exportOptions
         let rate = session.engine.sampleRate
-        ForEach(DubFormat.main) { f in dubButton(f, options: options, rate: rate, target: target) }
-        Menu("More Formats") {
-            ForEach(DubFormat.more) { f in dubButton(f, options: options, rate: rate, target: target) }
+        // J37 lit on the deck: the dub has the tape sound baked in; off: the plain tape. Another
+        // song's dub uses that song's own J37 settings (it goes onto the deck first).
+        let onDeck = target.map { $0.url.standardizedFileURL == deck.projectURL?.standardizedFileURL } ?? true
+        Section(!onDeck ? "With this song's J37 setting" : deck.j37.on ? "With J37 tape (J37 is on)" : "Plain tape (J37 is off)") {
+            ForEach(DubFormat.main) { f in dubButton(f, options: options, rate: rate, target: target) }
+            Menu("More Formats") {
+                ForEach(DubFormat.more) { f in dubButton(f, options: options, rate: rate, target: target) }
+            }
         }
     }
 

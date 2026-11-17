@@ -128,17 +128,29 @@ extension Session {
     }
 
     /// DUB from the deck: encodes an already rendered tape in `format` with the saved export
-    /// options (bit depth, sample rate, dither, MP3 bit rate; no second render).
+    /// options (bit depth, sample rate, dither, MP3 bit rate; no second render). With `j37` (the
+    /// deck's J37 is ON) the tape goes through the J37 Tape machine first, so the file has the tape
+    /// sound baked in, and its name ends in "J37".
     /// Completion (main thread) gets the file, or nil, and a line for the deck.
-    func dub(_ format: DubFormat, fromTape wav: URL, completion: @escaping (URL?, String) -> Void) {
+    func dub(_ format: DubFormat, fromTape wav: URL, j37: DeckTapeSettings? = nil, completion: @escaping (URL?, String) -> Void) {
         let options = AppSettings.shared.exportOptions
         let title = project.name
+        let tempo = project.tempo
         let folder = store.documents.appendingPathComponent("Dubs", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let out = folder.appendingPathComponent("\(project.name) \(stamp)\(format.fileSuffix)")
+        let out = folder.appendingPathComponent("\(project.name) \(stamp)\(j37 != nil ? " J37" : "")\(format.fileSuffix)")
         DispatchQueue.global(qos: .userInitiated).async {
-            let result: Result<URL, Error> = Result { try DubEncoder.encode(wav: wav, to: out, format: format, options: options, title: title) }
+            let result: Result<URL, Error> = Result {
+                guard let j37 else { return try DubEncoder.encode(wav: wav, to: out, format: format, options: options, title: title) }
+                let taped = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
+                defer { try? FileManager.default.removeItem(at: taped) }
+                let tape = try MappedTape(url: wav)
+                guard TapeMachine.renderThroughJ37(tape: tape, settings: j37, tempo: tempo, to: taped, progress: { _ in }) else {
+                    throw MappedTape.Failure(message: "the J37 dub could not be written")
+                }
+                return try DubEncoder.encode(wav: taped, to: out, format: format, options: options, title: title)
+            }
             DispatchQueue.main.async {
                 switch result {
                 case .success(let url): completion(url, "DUB DONE — \(url.lastPathComponent.uppercased())")
