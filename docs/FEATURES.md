@@ -239,7 +239,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - **BreaKing** back as the stock drum pads, Library › INTERNAL › Instruments › DRUMS: the pad face only, no sequencer face; pad 1 is C3 and the 12 pads run up the octave to B3 (808 from C4); keys Z X C V / A S D F / Q W E R play pads 1 to 12 while its window is in front; drag a sample from the Library onto a pad to load it. Next build, 82ce61b
 - BreaKing pad taps on the face record: the note goes into the track (armed, else selected) like the keys; NOTE REPEAT and LOOP pads play straight; the sequencer slider is gone from the plate. Next build, 8cc7e6ae
 - Step Sequencer: a kit of N sounds is N lanes; loading a smaller kit removes the lanes it has no sound for (a lane with clips in the arrangement stays). Next build, 8cc7e6ae
-- Step Sequencer: the 808 lane starts on the project key's root in octave 3 (key of F → F3) on a new sequencer and on every kit pick; move its notes freely in the piano roll after. Next build
+- Step Sequencer: the 808 lane starts on the project key's root in octave 3 (key of F → F3) on a new sequencer and on every kit pick; move its notes freely in the piano roll after. Next build, fe900da3
 - Quick Sampler switches to MONO when you pick One Shot and when a sequencer lane loads a sound. Next build, 82ce61b
 - DESK listed under CHANNEL STRIP in the 500 RACK (was under Dynamics). Next build, 82ce61b
 - PHASE, STRINGLAB, PADWORK, TINES, ROTARY, POCKET, VOXFORM instruments. Open, planned, not built
