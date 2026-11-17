@@ -400,14 +400,14 @@ struct TrackHeaderRow: View {
     }
 }
 
-/// The header's stereo LED meter, from the channel's real telemetry.
+/// The header's stereo LED meter, from the channel's real telemetry. Layer-drawn
+/// (UI/LayerMeters.swift): a meter tick never redraws the header or SwiftUI.
 struct HeaderMeter: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter
     var body: some View {
         HStack(spacing: 1) {
-            LEDBar(decibels: meter.leftDecibels, segments: 10, width: 4)
-            LEDBar(decibels: meter.rightDecibels, segments: 10, width: 4)
+            MeterLEDLadder(meter: meter, side: .left, segments: 10, width: 4)
+            MeterLEDLadder(meter: meter, side: .right, segments: 10, width: 4)
         }
     }
 }

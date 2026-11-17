@@ -92,6 +92,9 @@ struct ColorKnob: View {
     /// The value arc's colour when it isn't the cap's (the Fader dock's green pan ring).
     var arc: Color? = nil
     var format: (Double) -> String = { String(format: "%.0f %%", $0 * 100) }
+    /// Where the value ring starts, when it isn't the minimum (or the centre on a bipolar knob):
+    /// 1 for a knob whose off position is fully right (the mixer's Console E LPF).
+    var ringOrigin: Double? = nil
 
     var body: some View {
         let dark = VirtualKnobStyle.luminance(color) < 0.2
@@ -102,7 +105,7 @@ struct ColorKnob: View {
                     cap: dark ? paletteWatch.control : color,
                     fill: arc ?? (dark ? paletteWatch.accent : color),
                     diameter: size,
-                    origin: bipolar && abs(defaultValue - 0.5) < 1e-6 ? 0.5 : 0,
+                    origin: ringOrigin ?? (bipolar && abs(defaultValue - 0.5) < 1e-6 ? 0.5 : 0),
                     defaultNormalized: defaultValue,
                     onBegin: onBegin, onEnd: onEnd)
     }
