@@ -11,7 +11,9 @@ import Foundation
 // the coloured overview puts lows at red and highs at blue; a saved state comes back exactly.
 // Banks: 4 × 16 pads, a stem bank's pad plays its stem alone, tools write one bank, the shown
 // bank's pads light; no pitch, loop length or new render can read outside the sound; ← / → move
-// a cut by the snap; the typing keyboard's pad / bank / cut keys (R CHOP KEYS); IMPORT LINK's rules.
+// a cut by the snap; the typing keyboard's pad / bank / cut keys (R CHOP KEYS); IMPORT LINK's rules;
+// PLAY (wakes a sleeping instrument, plays the shown bank's sound sample for sample from where it
+// is asked, stops, ends at the sound's end without a click); the waveform's zoom.
 // Pure: also run on Linux by tools/chop/check.sh (`--cpu` prints the cost while playing).
 
 enum ChopSelfTest {
@@ -126,6 +128,8 @@ enum ChopSelfTest {
         cuts(check)
         keys(check)
         links(check)
+        preview(check)
+        zoom(check)
     }
 
     // MARK: The map
@@ -501,6 +505,142 @@ enum ChopSelfTest {
               && ChopLink.kind(mime: "application/zip", pathExtension: "zip") == .other,
               "R CHOP: a web page or a video is refused")
         check(ChopLink.name(URL(string: "https://example.com/a/My%20Loop%2090bpm.wav")!) == "My Loop 90bpm", "R CHOP: the sound is named after the link's file")
+    }
+
+    // MARK: PLAY
+
+    /// PLAY from `from` (nil = stop), the face's way: the request, then the wake message.
+    static func ask(_ rig: Rig, _ from: Double?) {
+        rig.dsp.preview(from: from)
+        let w = ChopSynth.wake
+        rig.mailbox.audition(w.0, w.1, w.2)
+    }
+
+    static func preview(_ check: (Bool, String) -> Void) {
+        let n = Int(seconds * rate)
+        let s = song().mix
+        // Asleep after two quiet seconds, PLAY still starts, sample for sample from where it was asked.
+        let rig = Rig(values(["chop.stems": 0]))
+        _ = rig.run(2.5)
+        check(rig.host.isAsleep, "R CHOP: the instrument sleeps when nothing plays")
+        let start = Int(0.25 * Double(n))
+        ask(rig, 0.25)
+        let out = rig.run(0.5)
+        var err: Float = 0
+        for i in 400..<20_000 { err = max(err, abs(out.0[i] - s.left[start + i])) }
+        check(err < 1e-4, "R CHOP: PLAY wakes the instrument and plays the sound sample for sample from where it was asked")
+        let head = Double(rig.mailbox.meters[ChopMeters.preview])
+        let expected = Double(start + Int(0.5 * rate)) / Double(n)
+        check(abs(head - expected) < 0.001, "R CHOP: PLAY's head is where it plays (\(head) of \(expected))")
+        // It takes no pad: no pad lights, no pad playhead.
+        let padsLit = (0..<Chop.bankSize).contains { rig.mailbox.meters[ChopMeters.pads + $0] > 0 }
+        check(!padsLit && rig.mailbox.meters[ChopMeters.heads] < 0, "R CHOP: PLAY lights no pad and draws no pad playhead")
+        // STOP: silent within a few milliseconds, the head gone.
+        ask(rig, nil)
+        let stopped = rig.run(0.1)
+        check(rms(stopped.0[400...]) == 0 && rig.mailbox.meters[ChopMeters.preview] < 0 && jump(stopped.0[...]) < 0.05,
+              "R CHOP: STOP fades PLAY out at once, without a click")
+        // To the end of the sound, then it stops by itself without a click.
+        let tail = Rig(values(["chop.stems": 0]))
+        ask(tail, 0.98)
+        let end = tail.run(0.4)
+        let last = lastSound(end.0)
+        check(abs(last - Int(0.02 * Double(n))) < 64 && tail.mailbox.meters[ChopMeters.preview] < 0,
+              "R CHOP: PLAY stops at the sound's end (\(last) frames)")
+        check(jump(end.0[max(last - 200, 0)...]) < 0.05, "R CHOP: PLAY ends without a click")
+        // A stem bank shown: PLAY plays that stem alone, and follows the bank shown.
+        let w = 4000..<20_000
+        let vox = Rig(values(["chop.b2.source": 1, "chop.bank": 2]))
+        ask(vox, 0.1)
+        let v = vox.run(0.5)
+        check(tone(v.0[w], 880) > 0.05 && tone(v.0[w], 440) < tone(v.0[w], 880) * 0.01 && tone(v.0[w], 110) < tone(v.0[w], 880) * 0.01,
+              "R CHOP: PLAY plays a VOCALS bank's vocal alone")
+        let mixBank = values(["chop.b2.source": 1, "chop.bank": 1])
+        let follow = vox.run(0.5, change: (0, mixBank))
+        check(tone(follow.0[w], 440) > 0.05 && tone(follow.0[w], 110) > 0.05, "R CHOP: PLAY follows the bank shown (back to the whole sound)")
+        // The pitch wheel and a pad's PITCH leave PLAY at the sound's own pitch.
+        let bent = Rig(values(["chop.stems": 0, "chop.p1.pitch": 7]))
+        bent.dsp.midi(.bend(1), Chop.ix.defaults.withUnsafeBufferPointer { KitValues(base: $0.baseAddress!) })
+        ask(bent, 0.25)
+        let b = bent.run(0.3)
+        var errB: Float = 0
+        for i in 400..<10_000 { errB = max(errB, abs(b.0[i] - s.left[start + i])) }
+        check(errB < 1e-4, "R CHOP: PLAY ignores the pitch wheel")
+    }
+
+    // MARK: Zoom
+
+    static func zoom(_ check: (Bool, String) -> Void) {
+        let frames = 48_000 * 60
+        var z = ChopZoom()
+        check(!z.isZoomed && z.x(0.5, minX: 10, width: 200) == 110 && z.fraction(atX: 110, minX: 10, width: 200) == 0.5,
+              "R CHOP: unzoomed the waveform shows the whole sound")
+        // Zoom around a point: what was under it stays under it.
+        let before = z.fraction(atX: 70, width: 400)
+        z.zoom(by: 8, around: 70.0 / 400, frames: frames)
+        check(abs(z.span - 0.125) < 1e-12 && abs(z.fraction(atX: 70, width: 400) - before) < 1e-12,
+              "R CHOP: pinch zooms around the fingers (what is under them stays)")
+        // A cue maps to the same place both ways at any zoom, to the sample.
+        let cue = z.lo + z.span * 0.37
+        let back = z.fraction(atX: z.x(cue, minX: 10, width: 980), minX: 10, width: 980)
+        check(abs(back - cue) * Double(frames) < 0.01, "R CHOP: cues stay exact when zoomed")
+        // Never past the ends, never closer than 64 samples across.
+        var edge = ChopZoom()
+        edge.zoom(by: 4, around: 1, frames: frames)
+        edge.pan(byViewFraction: 3)
+        check(abs(edge.hi - 1) < 1e-12 && edge.lo >= 0, "R CHOP: zoomed, the view stops at the sound's end")
+        edge.pan(byViewFraction: -9)
+        check(edge.lo == 0, "R CHOP: and at its start")
+        var deep = ChopZoom()
+        deep.zoom(by: 1e9, around: 0.5, frames: frames)
+        check(abs(deep.span * Double(frames) - ChopZoom.fewestFrames) < 1e-6, "R CHOP: the closest zoom shows 64 samples across")
+        var out = deep
+        out.zoom(by: 1e-9, around: 0.3, frames: frames)
+        check(out == ChopZoom(), "R CHOP: zooming all the way out shows the whole sound")
+        var short = ChopZoom()
+        short.zoom(by: 4, around: 0.5, frames: 40)
+        check(!short.isZoomed, "R CHOP: a sound shorter than 64 samples doesn't zoom")
+        // − / + around PLAY's head when it is in view, else the middle.
+        check(z.keyAnchor(head: z.lo + z.span * 0.25) == 0.25 && z.keyAnchor(head: nil) == 0.5 && z.keyAnchor(head: z.hi + 0.01) == 0.5,
+              "R CHOP: − / + zoom around PLAY's head when it is in view")
+        // PLAY's head pages the view on when it runs off the right edge.
+        var page = ChopZoom()
+        page.zoom(by: 4, around: 0, frames: frames)
+        page.follow(0.2)
+        check(page.lo == 0, "R CHOP: the view stays while PLAY's head is in view")
+        page.follow(0.3)
+        check(page.lo < 0.3 && page.hi > 0.3 && page.lo > 0.25, "R CHOP: PLAY's head running off the view pages it on")
+        var shown = page
+        shown.reveal(start: page.lo + page.span * 0.5, end: page.hi)
+        check(shown == page, "R CHOP: a chop in view leaves the view where it is")
+        shown.reveal(start: 0.8, end: 0.85)
+        check(shown.lo < 0.8 && shown.hi > 0.8 && abs(shown.span - page.span) < 1e-12, "R CHOP: picking a chop out of view brings it into view")
+        check(ChopZoom().label == "×1" && { var q = ChopZoom(); q.zoom(by: 16, around: 0.5, frames: frames); return q.label }() == "×16",
+              "R CHOP: the zoom reads ×1, ×16")
+        // Overview columns under each view column cover the view, in order, at least one each.
+        var cover = ChopZoom()
+        cover.zoom(by: 3, around: 0.4, frames: frames)
+        let n = 6400, cols = 900
+        var ok = true, prev = -1
+        for c in 0..<cols {
+            let r = cover.overviewRange(column: c, of: cols, n: n)
+            if r.isEmpty || r.lowerBound < prev - 1 || r.upperBound > n { ok = false }
+            prev = r.lowerBound
+        }
+        check(ok, "R CHOP: every point of the zoomed view draws from the overview under it")
+        // Finer than the overview: each point's peak read from the sound itself, true height.
+        let len = 480_000
+        var left = [Float](repeating: 0, count: len)
+        left[240_123] = 0.9
+        left[240_500] = -0.7
+        let base = ChopSlicer.Overview(peaks: [Float](repeating: 0.1, count: n), hues: [Float](repeating: 0.3, count: n))
+        var fine = ChopZoom()
+        fine.zoom(by: 100, around: 0.5, frames: len)
+        let d = left.withUnsafeBufferPointer { p in fine.detail(left: p.baseAddress!, right: p.baseAddress!, frames: len, columns: 900, base: base) }
+        check(d?.peaks.count == 900 && d?.peaks.max() == 0.9 && d?.peaks.contains(0.7) == true && d?.hues.allSatisfy { $0 == 0.3 } == true,
+              "R CHOP: zoomed in past the overview, the waveform reads every sample (peaks at full height)")
+        let coarse = left.withUnsafeBufferPointer { p in ChopZoom().detail(left: p.baseAddress!, right: p.baseAddress!, frames: len, columns: 900, base: base) }
+        check(coarse == nil, "R CHOP: unzoomed, the overview is drawn")
     }
 
     // MARK: CPU

@@ -64,7 +64,7 @@ enum ChopAudio {
     /// Onsets and the coloured overview of a stem (no tempo or key: the sound's are used).
     static func analyseStem(_ b: ClipBuffer, sampleRate: Double) -> Analysis {
         var a = Analysis()
-        a.overview = ChopSlicer.overview(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, columns: 1600)
+        a.overview = ChopSlicer.overview(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, columns: ChopZoom.overviewColumns)
         let (x, r) = AudioAnalysis.monoDecimated(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, maxSeconds: 600)
         a.onsets = ChopSlicer.onsets(x, sampleRate: r).map { ChopOnset(frame: Int(Double($0.frame) * sampleRate / r), strength: $0.strength) }
         return a
@@ -74,7 +74,7 @@ enum ChopAudio {
     static func analyse(_ b: ClipBuffer, sampleRate: Double) -> Analysis {
         var a = Analysis()
         let seconds = Double(b.frames) / sampleRate
-        a.overview = ChopSlicer.overview(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, columns: 1600)
+        a.overview = ChopSlicer.overview(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, columns: ChopZoom.overviewColumns)
         let (x, r) = AudioAnalysis.monoDecimated(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, maxSeconds: 600)
         a.onsets = ChopSlicer.onsets(x, sampleRate: r).map { ChopOnset(frame: Int(Double($0.frame) * sampleRate / r), strength: $0.strength) }
         if seconds > 1.5, let t = AudioAnalysis.tempo(Array(x.prefix(Int(r * 90))), sampleRate: r), t.confidence > 0.15 {

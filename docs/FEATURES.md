@@ -241,6 +241,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - DANGER CHOP banks and keys: [ ] change bank, SOURCE per bank (MIX / VOCALS / MELODY / BASS / DRUMS), stems auto-chopped onto banks 1 MELODY, 2 VOCALS, 3 BASS, 4 DRUMS; pads on Z X C V / A S D F / Q W E R / 1 2 3 4 while its window is open (other note keys silent in musical typing); ← → move the selected cut one Snap step; Space plays / stops with any window in front; IMPORT LINK for audio-file links (web pages refused); crash fixes (split memory, reads past the sound, one split at a time, shift cache cap). Next build, d9333a9
 - DANGER STEMS own stem model: training kit in tools/stemtrain, waiting on multitrack stems and a cloud GPU run. Open
 - DANGER CHOP FIND / PAD steppers and slice-length menu at full size (full touch areas). Next build, b6157ed
+- DANGER CHOP PLAY key (shown bank's sound or stem from the view's left edge, its head drawn, follows the bank shown) and waveform zoom (pinch, trackpad pinch, ⌥-scroll, − / + / FIT, swipe or drag to move, sample-exact cues, full-detail peaks, view follows PLAY and the picked chop). Next build
 - **SPECTRA** morphing synth, with tempo SYNC on the LFO, MORPH LFO and MOD ENVELOPE (4 bars to 1/64). TestFlight, 55a14a5, cb2abc0
 - **GRAIN** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth. TestFlight, 55a14a5
 - **CHAMBER** strings, **HORNLINE** brass and sax. TestFlight, 55a14a5

@@ -11,6 +11,10 @@ import SwiftUI
 //             sits (lows red … highs blue), the bank's cues numbered 1 … 16, the selected pad's
 //             chop lit with START / END handles, the playheads. Tap to cue the selected pad
 //             there; drag a handle to trim; ← / → move its cut by the Snap. Takes Library drops.
+//             Beside it PLAY / STOP (the shown bank's sound from the view's left edge, its head
+//             drawn), − / + and FIT with the zoom (Engine/Kit/ChopZoom.swift): pinch with fingers
+//             or on the trackpad and ⌥-scroll zoom too; zoomed, a two-finger swipe or a drag away
+//             from the handles moves through the sound.
 //   Stems     STEMS, then VOCALS, MELODY, BASS, DRUMS: each a switch and a level.
 //   Banks     BANK 1 … 4 ([ / ] on the typing keyboard), each named by what it plays, and the
 //             shown bank's SOURCE (MIX, VOCALS, MELODY, BASS, DRUMS).
@@ -40,6 +44,11 @@ extension FaceAccent {
 /// The playheads and pad lights, polled 30 times a second (publishes only on change).
 private final class ChopMeterPoll: ObservableObject {
     @Published private(set) var heads: [Float] = []
+    /// PLAY's place in the sound (nil = not playing).
+    @Published private(set) var preview: Double?
+    /// PLAY shows STOP: playing, or just asked to (the voice starts within a block or two).
+    @Published private(set) var playing = false
+    private var askedAt: TimeInterval = 0
     /// The shown bank's 16 pads.
     @Published private(set) var pads: [Float] = Array(repeating: 0, count: Chop.bankSize)
     private weak var instance: KitInstance?
@@ -59,6 +68,18 @@ private final class ChopMeterPoll: ObservableObject {
         let p = (0..<Chop.bankSize).map { (m[ChopMeters.pads + $0] * 10).rounded() / 10 }
         if h != heads { heads = h }
         if p != pads { pads = p }
+        let raw = m[ChopMeters.preview]
+        let head: Double? = raw >= 0 ? (Double(raw) * 4000).rounded() / 4000 : nil
+        if head != preview { preview = head }
+        let on = head != nil || ProcessInfo.processInfo.systemUptime - askedAt < 0.3
+        if on != playing { playing = on }
+    }
+
+    /// PLAY was pressed (true) or STOP (false): the key changes now, not a poll later.
+    func asked(_ play: Bool) {
+        askedAt = play ? ProcessInfo.processInfo.systemUptime : 0
+        if playing != play { playing = play }
+        if !play && preview != nil { preview = nil }
     }
 }
 
@@ -69,6 +90,8 @@ private struct ChopFace: View {
     @StateObject private var meters: ChopMeterPoll
     @State private var importing = false
     @State private var linking = false
+    /// The waveform's zoom (a new sound starts unzoomed).
+    @State private var zoom = ChopZoom()
 
     init(instance: KitInstance) {
         self.instance = instance
@@ -94,9 +117,15 @@ private struct ChopFace: View {
             }
             ChopInfoStrip(instance: instance, work: work)
                 .frame(height: 74)
-            ChopWave(instance: instance, work: work, heads: meters.heads)
-                .frame(height: 150)
-                .modifier(SampleDrop(instance: instance))
+            HStack(spacing: KitFaceLayout.gap) {
+                ChopWave(instance: instance, work: work, heads: meters.heads, preview: meters.preview, zoom: $zoom)
+                    .modifier(SampleDrop(instance: instance))
+                ChopWaveKeys(playing: meters.playing, zoom: zoom, frames: work.frames,
+                             play: { play() }, zoomBy: { zoomKeys($0) }, fit: { zoom = ChopZoom() })
+                    .frame(width: 96)
+                    .disabled(file.isEmpty)
+            }
+            .frame(height: 150)
             ChopStemsRow()
                 .frame(height: 76)
             HStack(spacing: KitFaceLayout.gap) {
@@ -117,6 +146,27 @@ private struct ChopFace: View {
         }
         .modifier(SampleImport(instance: instance, importing: $importing))
         .modifier(ChopLinkImport(instance: instance, asking: $linking))
+        .onChange(of: file) { _ in zoom = ChopZoom(); stop() }
+        .onChange(of: meters.preview) { head in if let head { zoom.follow(head) } }
+        .onDisappear { stop() }
+    }
+
+    /// PLAY / STOP: the shown bank's sound from the view's left edge (the start, unzoomed).
+    private func play() {
+        if meters.playing { stop(); return }
+        meters.asked(true)
+        work.preview(instance, from: zoom.lo)
+    }
+
+    private func stop() {
+        guard meters.playing else { return }
+        meters.asked(false)
+        work.preview(instance, from: nil)
+    }
+
+    /// − / +: around PLAY's head when it is in view, else the middle.
+    private func zoomKeys(_ scale: Double) {
+        zoom.zoom(by: scale, around: zoom.keyAnchor(head: meters.preview), frames: work.frames)
     }
 
     /// The shown bank's notes.
@@ -220,15 +270,19 @@ private struct ChopInfoStrip: View {
 /// A small soft key that runs an action.
 private struct ChopSmallKey: View {
     @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.isEnabled) private var enabled
     let title: String
     var width: CGFloat = 40
     var height: CGFloat = 24
+    var fontSize: CGFloat = 10.5
+    /// What VoiceOver says (the title when nil).
+    var spoken: String? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 10.5, weight: .bold))
+                .font(.system(size: fontSize, weight: .bold))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -237,7 +291,8 @@ private struct ChopSmallKey: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        .opacity(enabled ? 1 : 0.4)
+        .accessibilityLabel(spoken ?? title)
     }
 }
 
@@ -252,8 +307,20 @@ private struct ChopWave: View {
     let instance: KitInstance
     @ObservedObject var work: ChopWork
     let heads: [Float]
-    @State private var dragging: String?
+    let preview: Double?
+    @Binding var zoom: ChopZoom
+    /// The handle being dragged and its value when the drag began (put back if a second finger lands).
+    @State private var dragging: (id: String, from: Double)?
     @State private var moved = false
+    /// A drag away from the handles while zoomed moves through the sound: the view when it began.
+    @State private var panFrom: ChopZoom?
+    /// Two fingers came down: this touch zooms / scrolls, it never cues or trims.
+    @State private var touchPinched = false
+    @State private var dragActive = false
+    /// Trackpad pinch: the last scale, the pointer (the zoom's anchor), who owns the pinch.
+    @State private var trackpadScale: CGFloat?
+    @State private var pointer = PointerSpot()
+    @State private var pinchOwner = PinchOwner()
 
     /// The drawing area inside the well.
     static func area(_ size: CGSize) -> CGRect { CGRect(x: 10, y: 22, width: size.width - 20, height: size.height - 30) }
@@ -269,42 +336,96 @@ private struct ChopWave: View {
         let cues = Chop.pads(ofBank: bank).compactMap { p -> (Int, Double, Double)? in
             Chop.isSet(values, pad: p) ? (p - first, values[Chop.padIndex(p, .start)], values[Chop.padIndex(p, .end)]) : nil
         }
-        let picture = ChopWavePicture(overview: work.bankOverview(bank, values), cues: cues, selected: pad - first, heads: heads,
-                                      accent: accent, ink: palette.textPrimary)
         GeometryReader { g in
+            let r = ChopWave.area(g.size)
+            let picture = ChopWavePicture(overview: work.bankOverview(bank, values),
+                                          detail: work.bankDetail(bank, values, zoom: zoom, columns: max(1, Int(r.width))),
+                                          zoom: zoom, cues: cues, selected: pad - first, heads: heads, preview: preview,
+                                          accent: accent, ink: palette.textPrimary)
             Canvas { ctx, size in picture.draw(ctx, size) }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { gs in guard pressGate.admit(gs.startLocation) else { return }; drag(gs, size: g.size) }
                     .onEnded { gs in guard pressGate.end(gs.startLocation) else { return }; end(gs, size: g.size) })
+                // Two fingers, as in the Quick Sampler and the editors (Editors/TwoFingerGestures.swift):
+                // a pinch zooms around the fingers, a two-finger swipe moves through the sound;
+                // trackpad scroll moves, ⌥-scroll zooms, a trackpad pinch zooms around the pointer.
+                .overlay(RollGestures(onPinch: { scale, horizontal, anchor in
+                    guard horizontal else { return }
+                    zoomBy(scale, atX: anchor.x, size: g.size)
+                }, onPan: { dx, _ in
+                    guard dx != 0, r.width > 0 else { return }
+                    zoom.pan(byViewFraction: -Double(dx / r.width))
+                }, onTwoFingers: { twoFingers($0) }, pinchOwner: pinchOwner, wheelScrollsSideways: true))
+                .simultaneousGesture(MagnificationGesture()
+                    .onChanged { value in
+                        let last = trackpadScale ?? 1
+                        trackpadScale = value
+                        guard !touchPinched, pinchOwner.claim(.swiftUI) else { return }
+                        zoomBy(Double(value / max(last, 0.0001)), atX: pointer.at?.x ?? r.midX, size: g.size)
+                    }
+                    .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
+                .onContinuousHover { pointer.follow($0) }
                 .accessibilityElement()
                 .accessibilityLabel("Waveform with the pads' cues")
-                .accessibilityValue("Pad \(pad + 1) selected")
+                .accessibilityValue("Pad \(pad + 1) selected, zoom \(zoom.label)")
         }
         .padding(4)
         .neuInset(palette.well, corner: 14, depth: 2)
+        // Another pad picked, or ← / → moved its cut out of view: the view goes to it (not while a
+        // handle is dragged, so the view never moves under the finger).
+        .onChange(of: ChopCut(start: values[Chop.padIndex(pad, .start)], end: values[Chop.padIndex(pad, .end)])) { cut in
+            guard dragging == nil else { return }
+            zoom.reveal(start: cut.start, end: cut.end)
+        }
+    }
+
+    private func zoomBy(_ scale: Double, atX x: CGFloat, size: CGSize) {
+        let r = ChopWave.area(size)
+        guard r.width > 0 else { return }
+        zoom.zoom(by: scale, around: Double((x - r.minX) / r.width), frames: work.frames)
     }
 
     private func fraction(_ x: CGFloat, _ size: CGSize) -> Double {
         let r = ChopWave.area(size)
-        return Double(min(max((x - r.minX) / max(r.width, 1), 0), 1))
+        return zoom.fraction(atX: Double(x), minX: Double(r.minX), width: Double(r.width))
+    }
+
+    private func screenX(_ f: Double, _ r: CGRect) -> CGFloat {
+        CGFloat(zoom.x(f, minX: Double(r.minX), width: Double(r.width)))
     }
 
     private func drag(_ gs: DragGesture.Value, size: CGSize) {
+        dragActive = true
+        guard !touchPinched else { return }
         let r = ChopWave.area(size)
         let pad = selected
         let values = face.model.values
-        if dragging == nil && !moved {
+        if dragging == nil && panFrom == nil && !moved {
             moved = true
-            guard Chop.isSet(values, pad: pad) else { return }
-            let xs = r.minX + CGFloat(values[Chop.padIndex(pad, .start)]) * r.width
-            let xe = r.minX + CGFloat(values[Chop.padIndex(pad, .end)]) * r.width
-            let x = gs.startLocation.x
-            if abs(x - xs) < 16 && abs(x - xs) <= abs(x - xe) { dragging = Chop.padID(pad, .start) }
-            else if abs(x - xe) < 16 { dragging = Chop.padID(pad, .end) }
-            if dragging != nil { face.begin() }
+            if Chop.isSet(values, pad: pad) {
+                let xs = screenX(values[Chop.padIndex(pad, .start)], r)
+                let xe = screenX(values[Chop.padIndex(pad, .end)], r)
+                let x = gs.startLocation.x
+                let id: String?
+                if abs(x - xs) < 16 && abs(x - xs) <= abs(x - xe) { id = Chop.padID(pad, .start) }
+                else if abs(x - xe) < 16 { id = Chop.padID(pad, .end) }
+                else { id = nil }
+                if let id {
+                    dragging = (id, values[Chop.padIndex(pad, id.hasSuffix(".start") ? .start : .end)])
+                    face.begin()
+                }
+            }
+            if dragging == nil && zoom.isZoomed { panFrom = zoom }
         }
-        guard let id = dragging else { return }
+        if let from = panFrom {
+            // Moves through the sound with the finger (what was under it stays under it).
+            var z = from
+            z.pan(byViewFraction: -Double(gs.translation.width / max(r.width, 1)))
+            zoom = z
+            return
+        }
+        guard let id = dragging?.id else { return }
         let f = fraction(gs.location.x, size)
         // START stays before END.
         let other = id.hasSuffix(".start") ? values[Chop.padIndex(pad, .end)] : values[Chop.padIndex(pad, .start)]
@@ -315,24 +436,48 @@ private struct ChopWave: View {
     private func end(_ gs: DragGesture.Value, size: CGSize) {
         if dragging != nil {
             face.end()
-        } else if abs(gs.translation.width) < 6 && abs(gs.translation.height) < 6 {
+        } else if !touchPinched && abs(gs.translation.width) < 6 && abs(gs.translation.height) < 6 {
             // A tap cues the selected pad here.
             work.setCue(instance, pad: selected, at: fraction(gs.location.x, size))
         }
         dragging = nil
+        panFrom = nil
         moved = false
+        dragActive = false
+        touchPinched = false
+    }
+
+    /// Two fingers: whatever the first finger began is taken back.
+    private func twoFingers(_ on: Bool) {
+        if on {
+            touchPinched = true
+            if let d = dragging {
+                face.set(d.id, d.from)
+                face.end()
+            }
+            dragging = nil
+            panFrom = nil
+        } else if !dragActive {
+            touchPinched = false
+        }
     }
 }
 
 /// The waveform's drawing, made from plain values (no view state).
 private struct ChopWavePicture {
     let overview: ChopSlicer.Overview
+    /// The zoomed view's own columns from the sound (nil = drawn from the overview).
+    let detail: ChopSlicer.Overview?
+    let zoom: ChopZoom
     let cues: [(Int, Double, Double)]
     let selected: Int
     let heads: [Float]
+    let preview: Double?
     let accent: Color
     let ink: Color
     static let buckets = 24
+
+    private func x(_ f: Double, _ r: CGRect) -> CGFloat { CGFloat(zoom.x(f, minX: Double(r.minX), width: Double(r.width))) }
 
     func draw(_ ctx: GraphicsContext, _ size: CGSize) {
         let r = ChopWave.area(size)
@@ -345,31 +490,52 @@ private struct ChopWavePicture {
         } else {
             drawWave(ctx, r)
         }
-        drawCues(ctx, r)
+        // Cues, tags and heads stay inside the well (a cue scrolled out of view isn't drawn).
+        var inside = ctx
+        inside.clip(to: Path(CGRect(x: r.minX - 10, y: 0, width: r.width + 20, height: size.height)))
+        drawCues(inside, r)
         for h in heads {
-            let x = r.minX + CGFloat(h) * r.width
+            let hx = x(Double(h), r)
+            guard hx >= r.minX, hx <= r.maxX else { continue }
             var p = Path()
-            p.move(to: CGPoint(x: x, y: r.minY)); p.addLine(to: CGPoint(x: x, y: r.maxY))
-            ctx.stroke(p, with: .color(ink.opacity(0.85)), lineWidth: 1.5)
+            p.move(to: CGPoint(x: hx, y: r.minY)); p.addLine(to: CGPoint(x: hx, y: r.maxY))
+            inside.stroke(p, with: .color(ink.opacity(0.85)), lineWidth: 1.5)
+        }
+        if let preview {
+            let px = x(preview, r)
+            if px >= r.minX, px <= r.maxX {
+                var p = Path()
+                p.move(to: CGPoint(x: px, y: r.minY)); p.addLine(to: CGPoint(x: px, y: r.maxY))
+                inside.stroke(p, with: .color(accent), lineWidth: 2)
+                var cap = Path()
+                cap.move(to: CGPoint(x: px - 5, y: r.maxY + 6)); cap.addLine(to: CGPoint(x: px + 5, y: r.maxY + 6))
+                cap.addLine(to: CGPoint(x: px, y: r.maxY)); cap.closeSubpath()
+                inside.fill(cap, with: .color(accent))
+            }
         }
     }
 
     /// One bar per point across, coloured by its hue; bars of one colour are filled together.
     private func drawWave(_ ctx: GraphicsContext, _ r: CGRect) {
-        let n = overview.peaks.count
         let columns = max(1, Int(r.width))
+        let fine = detail.flatMap { $0.peaks.count == columns ? $0 : nil }
+        let own = fine != nil
+        let src = fine ?? overview
+        let n = src.peaks.count
+        // Heights against the whole sound's loudest point, so zooming never changes them.
         let peak = max(overview.peaks.max() ?? 1, 0.01)
         var paths = [Path](repeating: Path(), count: ChopWavePicture.buckets)
         for c in 0..<columns {
-            let a = c * n / columns, b = max(a + 1, (c + 1) * n / columns)
+            let range = own ? c..<(c + 1) : zoom.overviewRange(column: c, of: columns, n: n)
             var pk: Float = 0, hue: Float = 0, w: Float = 0
-            for i in a..<min(b, n) {
-                pk = max(pk, overview.peaks[i])
-                hue += overview.hues[i] * overview.peaks[i]
-                w += overview.peaks[i]
+            for i in range {
+                pk = max(pk, src.peaks[i])
+                hue += src.hues[i] * src.peaks[i]
+                w += src.peaks[i]
             }
-            let h = CGFloat(pk / peak) * (r.height / 2 - 2)
-            let bucket = w > 0 ? min(Int(hue / w * Float(ChopWavePicture.buckets)), ChopWavePicture.buckets - 1) : 0
+            let h = CGFloat(min(pk / peak, 1)) * (r.height / 2 - 2)
+            let hv = w > 0 ? hue / w : (range.isEmpty ? 0 : src.hues[range.lowerBound])
+            let bucket = min(max(Int(hv * Float(ChopWavePicture.buckets)), 0), ChopWavePicture.buckets - 1)
             paths[bucket].addRect(CGRect(x: r.minX + CGFloat(c), y: r.midY - h, width: 1, height: max(1, h * 2)))
         }
         for (k, p) in paths.enumerated() where !p.isEmpty {
@@ -380,23 +546,88 @@ private struct ChopWavePicture {
 
     private func drawCues(_ ctx: GraphicsContext, _ r: CGRect) {
         for (p, s, e) in cues {
-            let x = r.minX + CGFloat(s) * r.width
+            let xs = x(s, r)
             let on = p == selected
             if on {
-                let xe = r.minX + CGFloat(e) * r.width
-                ctx.fill(Path(CGRect(x: x, y: r.minY, width: max(1, xe - x), height: r.height)), with: .color(accent.opacity(0.18)))
-                var end = Path()
-                end.move(to: CGPoint(x: xe, y: r.minY - 4)); end.addLine(to: CGPoint(x: xe, y: r.maxY))
-                ctx.stroke(end, with: .color(accent), lineWidth: 2)
-                ctx.fill(Path(roundedRect: CGRect(x: xe - 5, y: r.maxY - 10, width: 10, height: 10), cornerRadius: 2), with: .color(accent))
+                let xe = x(e, r)
+                let a = max(xs, r.minX), b = min(xe, r.maxX)
+                if b > a {
+                    ctx.fill(Path(CGRect(x: a, y: r.minY, width: b - a, height: r.height)), with: .color(accent.opacity(0.18)))
+                }
+                if xe >= r.minX - 1, xe <= r.maxX + 1 {
+                    var end = Path()
+                    end.move(to: CGPoint(x: xe, y: r.minY - 4)); end.addLine(to: CGPoint(x: xe, y: r.maxY))
+                    ctx.stroke(end, with: .color(accent), lineWidth: 2)
+                    ctx.fill(Path(roundedRect: CGRect(x: xe - 5, y: r.maxY - 10, width: 10, height: 10), cornerRadius: 2), with: .color(accent))
+                }
+                // The selected chop's start is out of view: an arrow at that edge points to it.
+                if xs < r.minX - 1 || xs > r.maxX + 1 {
+                    let left = xs < r.minX
+                    let ax = left ? r.minX + 2 : r.maxX - 2, ay = r.minY - 13, d: CGFloat = left ? 1 : -1
+                    var arrow = Path()
+                    arrow.move(to: CGPoint(x: ax, y: ay)); arrow.addLine(to: CGPoint(x: ax + 8 * d, y: ay - 6))
+                    arrow.addLine(to: CGPoint(x: ax + 8 * d, y: ay + 6)); arrow.closeSubpath()
+                    ctx.fill(arrow, with: .color(accent))
+                    continue
+                }
             }
+            guard xs >= r.minX - 1, xs <= r.maxX + 1 else { continue }
             var line = Path()
-            line.move(to: CGPoint(x: x, y: r.minY - 4)); line.addLine(to: CGPoint(x: x, y: r.maxY))
+            line.move(to: CGPoint(x: xs, y: r.minY - 4)); line.addLine(to: CGPoint(x: xs, y: r.maxY))
             ctx.stroke(line, with: .color(on ? accent : ink.opacity(0.55)), lineWidth: on ? 2 : 1)
-            let tag = CGRect(x: x - 9, y: r.minY - 20, width: 18, height: 14)
+            let tag = CGRect(x: xs - 9, y: r.minY - 20, width: 18, height: 14)
             ctx.fill(Path(roundedRect: tag, cornerRadius: 4), with: .color(on ? accent : ink.opacity(0.18)))
             ctx.draw(Text("\(p + 1)").font(.system(size: 9, weight: .heavy)).foregroundColor(on ? .black : ink),
                      at: CGPoint(x: tag.midX, y: tag.midY))
+        }
+    }
+}
+
+/// Beside the waveform: PLAY / STOP, − / + and FIT with the zoom shown between them.
+private struct ChopWaveKeys: View {
+    @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.faceAccent) private var accent
+    @Environment(\.isEnabled) private var enabled
+    let playing: Bool
+    let zoom: ChopZoom
+    let frames: Int
+    let play: () -> Void
+    let zoomBy: (Double) -> Void
+    let fit: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Button(action: play) {
+                VStack(spacing: 3) {
+                    Image(systemName: playing ? "stop.fill" : "play.fill").font(.system(size: 17, weight: .bold))
+                    Text(playing ? "STOP" : "PLAY").font(.system(size: 11, weight: .heavy)).kerning(1)
+                }
+                .foregroundStyle(playing ? accent : palette.textPrimary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .faceKey(on: playing, accent: accent)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .opacity(enabled ? 1 : 0.4)
+            .accessibilityLabel(playing ? "Stop" : "Play")
+            .accessibilityHint("Plays the shown bank's sound from the waveform's left edge")
+            HStack(spacing: 6) {
+                ChopSmallKey(title: "−", width: 45, height: 40, fontSize: 18, spoken: "Zoom Out") { zoomBy(1 / ChopZoom.zoomStep) }
+                    .disabled(!zoom.isZoomed)
+                ChopSmallKey(title: "+", width: 45, height: 40, fontSize: 18, spoken: "Zoom In") { zoomBy(ChopZoom.zoomStep) }
+                    .disabled(zoom.span <= ChopZoom.minSpan(frames: frames) + 1e-12)
+            }
+            HStack(spacing: 6) {
+                Text(zoom.label)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: 45)
+                ChopSmallKey(title: "FIT", width: 45, height: 30, spoken: "Show the whole sound", action: fit)
+                    .disabled(!zoom.isZoomed)
+            }
         }
     }
 }
@@ -681,7 +912,7 @@ private struct ChopOutputsRow: View {
             Button { route(k, "") } label: { Text("Off") }
             ForEach(handle.session?.project.buses ?? [], id: \.id) { aux in
                 Button { route(k, aux.id.uuidString) } label: {
-                    if aux.id.uuidString == current { Label(aux.name, systemImage: "checkmark") } else { Text(aux.name) }
+                    if aux.id.uuidString == current { MenuCheckedLabel(aux.name) } else { Text(aux.name) }
                 }
             }
         } label: {

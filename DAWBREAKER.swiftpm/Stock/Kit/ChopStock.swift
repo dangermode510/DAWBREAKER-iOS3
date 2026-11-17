@@ -319,7 +319,8 @@ final class ChopWork: ObservableObject, KitSampleReloading {
 
     // MARK: Face actions
 
-    private var frames: Int { mix?.frames ?? 0 }
+    /// The sound's length in frames (0 = none).
+    var frames: Int { mix?.frames ?? 0 }
 
     /// The bank shown (0 … 3).
     private func shownBank(_ inst: KitInstance) -> Int { Chop.shownBank(inst.model.values) }
@@ -334,6 +335,36 @@ final class ChopWork: ObservableObject, KitSampleReloading {
     func bankOverview(_ bank: Int, _ values: [Double]) -> ChopSlicer.Overview {
         guard let stem = Chop.stem(ofBank: bank, values), stem < stemOverviews.count else { return overview }
         return stemOverviews[stem]
+    }
+
+    /// The waveform for bank `bank` over the zoomed view, `columns` points across: from the sound
+    /// itself once the view is finer than the overview (kept until the view or sound changes),
+    /// else nil (the overview is drawn).
+    func bankDetail(_ bank: Int, _ values: [Double], zoom: ChopZoom, columns: Int) -> ChopSlicer.Overview? {
+        guard zoom.isZoomed, columns > 0 else { return nil }
+        let stem = Chop.stem(ofBank: bank, values).flatMap { $0 < stemBuffers.count ? $0 : nil }
+        guard let buffer = stem.map({ stemBuffers[$0] }) ?? mix else { return nil }
+        let key = DetailKey(buffer: ObjectIdentifier(buffer), lo: zoom.lo, span: zoom.span, columns: columns)
+        if let cached = detailCache, cached.key == key { return cached.detail }
+        let d = zoom.detail(left: buffer.left, right: buffer.right, frames: buffer.frames, columns: columns,
+                            base: bankOverview(bank, values))
+        detailCache = (key, d)
+        return d
+    }
+
+    private struct DetailKey: Equatable {
+        let buffer: ObjectIdentifier
+        let lo: Double, span: Double
+        let columns: Int
+    }
+    private var detailCache: (key: DetailKey, detail: ChopSlicer.Overview?)?
+
+    /// PLAY: the shown bank's sound from `from` (0 … 1), or stop (nil).
+    func preview(_ inst: KitInstance, from: Double?) {
+        guard let dsp = inst.synth?.dsp as? ChopSynth else { return }
+        dsp.preview(from: from)
+        let w = ChopSynth.wake
+        inst.mailbox.audition(w.0, w.1, w.2)
     }
 
     /// FIND: chops at the strongest starts (as many as FIND) onto the shown bank.

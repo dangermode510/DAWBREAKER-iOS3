@@ -19,6 +19,12 @@ import Foundation
 // and the whole sound until the split is there. Controls run per 16-frame chunk. No allocation
 // on the audio thread.
 //
+// PLAY (the face's key): one more voice, outside the pads' voices and their limit, reads the shown
+// bank's source (the whole sound with the stems as switched, or the bank's stem) from where the
+// face asks to the end, at its own pitch and VOLUME, its place in `ChopMeters.preview`. It follows
+// the shown bank while it plays. Asked for through `preview(from:)` (main thread, under a lock the
+// audio thread only ever tries) and a face-only message that wakes a sleeping instrument.
+//
 // Safety: every read is kept inside the sound, whatever the pitch, bend, loop length or a new
 // render's length (a voice is moved into a new render and clamped there), so no setting can read
 // past a buffer.
@@ -59,6 +65,8 @@ enum ChopMeters {
     static let headCount = 8
     /// 1 while the voices play the stems, 0 the original.
     static let stemsPlaying = 26
+    /// PLAY's place in the sound (0 … 1), −1 = not playing.
+    static let preview = 27
 }
 
 struct ChopVoice {
@@ -77,6 +85,8 @@ struct ChopVoice {
     var semis = 0.0
     /// The stem this voice reads (0 … 3), −1 = the whole sound (or the stems' mix).
     var stem = -1
+    /// PLAY's voice: no pad, the sound's own pitch (no bend), the shown bank's source.
+    var preview = false
     // Envelope: 1 attack, 2 hold, 3 release; `kill` > 0 = a fast fade (stolen / choked).
     var stage = 0
     var env: Float = 0
@@ -99,7 +109,16 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
     private static let edge = 48.0
 
     private let voices: UnsafeMutablePointer<ChopVoice>
+    /// The pads' voices; PLAY's voice sits after them (`voices[voiceCount]`).
     private let voiceCount = ChopSynth.maxVoices + ChopSynth.spare
+    private var slots: Int { voiceCount + 1 }
+    // PLAY, asked for on the main thread: a serial and where to start (−1 = stop).
+    private let previewLock = RealtimeLock()
+    private var previewSerial = 0
+    private var previewFrom = -1.0
+    /// Audio side: the last request taken, and one waiting for the lock.
+    private var previewSeen = 0
+    private var previewWaiting = false
     private var source: ChopSource?
     private var rate = 48_000.0
     /// The DAW's clock (SYNC reads the song's tempo from it on the main thread).
@@ -126,14 +145,14 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
     private var aux: UnsafeMutablePointer<Float>
 
     init() {
-        voices = .allocate(capacity: ChopSynth.maxVoices + ChopSynth.spare)
-        voices.initialize(repeating: ChopVoice(), count: ChopSynth.maxVoices + ChopSynth.spare)
+        voices = .allocate(capacity: ChopSynth.maxVoices + ChopSynth.spare + 1)
+        voices.initialize(repeating: ChopVoice(), count: ChopSynth.maxVoices + ChopSynth.spare + 1)
         aux = .allocate(capacity: 4096 * 2 * Chop.auxOutputs)
         aux.initialize(repeating: 0, count: 4096 * 2 * Chop.auxOutputs)
     }
 
     deinit {
-        voices.deinitialize(count: voiceCount)
+        voices.deinitialize(count: slots)
         voices.deallocate()
         aux.deallocate()
     }
@@ -166,7 +185,7 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
         // A new render of the same sound (KEY SHIFT, SYNC, the stems arriving cut to one length)
         // keeps the voices at the same place in it, every one clamped inside the new buffers.
         let scale = source.map { $0.frames > 0 ? Double(s.frames) / Double($0.frames) : 1 } ?? 1
-        for i in 0..<voiceCount where voices[i].active {
+        for i in 0..<slots where voices[i].active {
             var x = voices[i]
             if s.frames < 4 { x.active = false; voices[i] = x; continue }
             let lo = min(max(Int(Double(x.lo) * scale), 0), s.frames - 3)
@@ -180,7 +199,7 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
     }
 
     func allNotesOff() {
-        for i in 0..<voiceCount { voices[i].active = false }
+        for i in 0..<slots { voices[i].active = false }
         heldNotes = 0
         sustain = false
     }
@@ -197,8 +216,50 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
             } else if cc == 120 || cc == 123 {
                 for i in 0..<voiceCount where voices[i].active { voices[i].held = false; startKill(i, ChopSynth.edge * 3) }
             }
+        case .other: takePreview()
         default: break
         }
+    }
+
+    // MARK: PLAY
+
+    /// Main thread: PLAY from `from` (0 … 1 of the sound), or stop (nil). The caller then sends
+    /// the face-only wake message (`ChopSynth.wake`) so a sleeping instrument hears it.
+    func preview(from: Double?) {
+        previewLock.withLock {
+            previewSerial &+= 1
+            previewFrom = from.map { min(max($0, 0), 1) } ?? -1
+        }
+    }
+
+    /// The message that wakes the instrument for PLAY (decoded as `.other`, nothing else reads it).
+    static let wake: (UInt8, UInt8, UInt8) = (0xF4, 0, 0)
+
+    /// Audio thread: a new PLAY request, when there is one (tried, never waited for).
+    private func takePreview() {
+        guard previewLock.tryLock() else { previewWaiting = true; return }
+        let serial = previewSerial, from = previewFrom
+        previewLock.unlock()
+        previewWaiting = false
+        guard serial != previewSeen else { return }
+        previewSeen = serial
+        let i = voiceCount
+        guard from >= 0, let s = source, s.frames > 4 else {
+            if voices[i].active { startKill(i, ChopSynth.edge * 3) }
+            return
+        }
+        var x = ChopVoice()
+        x.active = true
+        x.preview = true
+        x.note = -1
+        x.pad = -1
+        x.lo = 0
+        x.hi = s.frames
+        x.pos = min(Double(Int(from * Double(s.frames))), Double(s.frames - 2))
+        x.stage = 1
+        x.attackStep = Float(1 / max(0.003 * rate, 1))
+        x.releaseCoef = 0.999
+        voices[i] = x
     }
 
     private func noteOn(_ note: Int, velocity: Int, _ v: KitValues) {
@@ -297,8 +358,9 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
 
     func render(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int, _ v: KitValues) {
         guard to > from else { return }
+        if previewWaiting { takePreview() }
         guard let s = source else {
-            for i in 0..<voiceCount { voices[i].active = false }
+            for i in 0..<slots { voices[i].active = false }
             return
         }
         // Stem gains: their targets now (1 = the original's share).
@@ -319,6 +381,11 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
         let l0 = s.hasStems ? s.stemL[0] : mL, l1 = s.hasStems ? s.stemL[1] : mL, l2 = s.hasStems ? s.stemL[2] : mL, l3 = s.hasStems ? s.stemL[3] : mL
         let r0 = s.hasStems ? s.stemR[0] : mR, r1 = s.hasStems ? s.stemR[1] : mR, r2 = s.hasStems ? s.stemR[2] : mR, r3 = s.hasStems ? s.stemR[3] : mR
         shownBank = min(max(v.int(Chop.bankIndex) - 1, 0), Chop.bankCount - 1)
+        // PLAY reads the shown bank's source, whichever bank is shown now.
+        if voices[voiceCount].active {
+            let src = v.int(bankSource[shownBank])
+            voices[voiceCount].stem = src >= 1 && src <= 4 ? src - 1 : -1
+        }
         var f = from
         while f < to {
             let end = min(to, f + ChopSynth.chunk)
@@ -337,9 +404,10 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
             playingStems = !readMix
             let vol = volumeGain
 
-            for vi in 0..<voiceCount where voices[vi].active {
+            for vi in 0..<slots where voices[vi].active {
                 var x = voices[vi]
-                let inc = x.semis + bendSemis == 0 ? 1.0 : pow(2, (x.semis + bendSemis) / 12)
+                let semis = x.preview ? 0 : x.semis + bendSemis
+                let inc = semis == 0 ? 1.0 : pow(2, semis / 12)
                 let whole = inc == 1 && x.pos == x.pos.rounded()
                 let outL = x.out == 0 ? l : auxLeft(x.out - 1)
                 let outR = x.out == 0 ? r : auxRight(x.out - 1)
@@ -465,6 +533,8 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
         out[ChopMeters.level] = peak
         out[ChopMeters.voices] = Float(count)
         out[ChopMeters.stemsPlaying] = playingStems ? 1 : 0
+        let play = voices[voiceCount]
+        out[ChopMeters.preview] = play.active && play.kill == 0 ? Float(play.pos / frames) : -1
         out[KitFaceMeters.held] = Float(heldNotes)
         out[KitFaceMeters.notes] = Float(notesStarted)
         out[KitFaceMeters.lastNote] = Float(lastNote)
