@@ -87,6 +87,17 @@ enum NoteExpressionSelfTest {
         let hits = [MidiNote(pitch: 36, startBeats: 1, lengthBeats: 0.5, velocity: 100),
                     MidiNote(pitch: 38, startBeats: 2, lengthBeats: 0.5, velocity: 80)]
         check(go(s, hits) == hits, "R EXPRESSION: Flam must not add a note to (or move) a lone note (got \(go(s, hits).count) notes)")
+        // Flam Velocity: changes the trailed notes' own velocity, never adds a copy.
+        s.flamVelocity = 0.5
+        let fv = go(s), fvb = byID(fv)
+        check(fv.count == notes.count && Set(fv.map(\.id)) == all && fvb[a[0].id]!.velocity == 100
+              && fvb[a[1].id]!.velocity == 50 && fvb[a[3].id]!.velocity == 50,
+              "R EXPRESSION: Flam Velocity must soften the flammed notes themselves, first note untouched, no copies")
+        check(go(s, hits) == hits, "R EXPRESSION: Flam Velocity must leave a lone note alone and add nothing")
+        s.flamMs = 0
+        check(go(s) == notes, "R EXPRESSION: Flam Velocity does nothing while Flam is 0")
+        s.flamMs = 50; s.flamVelocity = 1
+        check(byID(go(s))[a[2].id]!.velocity == 100, "R EXPRESSION: Flam Velocity 100 % keeps the velocity")
         s = .neutral
 
         // Humanize: within ± the amount, the same every time.
@@ -134,9 +145,10 @@ enum NoteExpressionSelfTest {
             ("Humanize", { $0.humanizeMs = $1 * NoteExpressionSettings.humanizeRange.upperBound }),
             ("Strum", { $0.strumMs = $1 * NoteExpressionSettings.strumRange.upperBound }),
             ("Flam", { $0.flamMs = $1 * NoteExpressionSettings.flamRange.upperBound }),
+            ("Flam Velocity", { $0.flamMs = 30; $0.flamVelocity = 0.1 + $1 * 0.9 }),
             ("Swing", { $0.swingPercent = 50 + $1 * 25 }),
             ("Everything", { $0.startTimeStrength = $1; $0.velocityStrength = $1; $0.endOn = true; $0.endTimeStrength = $1; $0.chopChords = true
-                             $0.humanizeMs = $1 * 50; $0.strumMs = $1 * 200; $0.flamMs = $1 * 60; $0.swingPercent = 50 + $1 * 25 }),
+                             $0.humanizeMs = $1 * 50; $0.strumMs = $1 * 200; $0.flamMs = $1 * 60; $0.flamVelocity = 1 - $1 * 0.9; $0.swingPercent = 50 + $1 * 25 }),
         ]
         func same(_ out: [MidiNote], _ base: [MidiNote]) -> Bool {
             out.count == base.count && out.map(\.id) == base.map(\.id) && out.map(\.pitch) == base.map(\.pitch)

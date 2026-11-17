@@ -2514,13 +2514,13 @@ enum SelfTest {
                     s.openExpression(regionID: rid, trackID: tid)
                     for ms in [10.0, 30, 50, 20, 50] {
                         var k = NoteExpressionSettings.neutral
-                        k.flamMs = ms; k.humanizeMs = ms; k.strumMs = ms
+                        k.flamMs = ms; k.humanizeMs = ms; k.strumMs = ms; k.flamVelocity = ms / 50
                         s.setExpression(k)
                     }
                     let moved = s.project.track(tid)?.region(rid)?.notes ?? []
                     s.cancelExpression()
                     check(moved.count == beforeStrum.count && Set(moved.map(\.id)) == Set(beforeStrum.map(\.id)),
-                          "R EXPRESSION WINDOW: repeated Humanize / Strum / Flam moves must never add or stack notes (got \(moved.count))")
+                          "R EXPRESSION WINDOW: repeated Humanize / Strum / Flam / Flam Velocity moves must never add or stack notes (got \(moved.count))")
                     s.openExpression(regionID: rid, trackID: tid)
                     s.setExpression(strum)
                     s.setExpression(strum)            // more moves, still one step

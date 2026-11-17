@@ -26,7 +26,9 @@ import Foundation
 //                    a little); the same note always gets the same nudge, so previews stay still.
 //   Strum (ms)       more strum spread, in milliseconds (adds to START Time).
 //   Flam (ms)        in a chord, every note after the first lands that many ms behind it. A note
-//                    on its own is left where it is.
+//                    on its own is left where it is. Flam Velocity sets the velocity of the notes
+//                    Flam trails (× their own velocity; 100 % = unchanged); it changes those notes
+//                    themselves and never makes a copy.
 //   Swing (%)        50 % is straight; above, every second snap step is pushed late (66 % ≈ triplet).
 //
 // The window never adds, removes, duplicates or redraws a note: every control only moves, shortens
@@ -51,6 +53,7 @@ struct NoteExpressionSettings: Equatable, Codable {
     var humanizeMs = 0.0
     var strumMs = 0.0
     var flamMs = 0.0
+    var flamVelocity = 1.0            // the notes Flam trails, × their velocity (0.1…1)
     var swingPercent = 50.0
 
     static let neutral = NoteExpressionSettings()
@@ -58,6 +61,7 @@ struct NoteExpressionSettings: Equatable, Codable {
     static let humanizeRange = 0.0...50.0
     static let strumRange = 0.0...200.0
     static let flamRange = 0.0...60.0
+    static let flamVelocityRange = 0.1...1.0
     static let swingRange = 50.0...75.0
 
     /// Nothing would change a note.
@@ -162,6 +166,9 @@ enum NoteExpression {
                 var v = Double(note.velocity)
                 if n > 1 && settings.startOn && settings.velocityStrength > 0 {
                     v *= 1 - 0.8 * settings.velocityStrength * curve(x, tension: settings.velocityTension)
+                }
+                if n > 1 && i > 0 && flam > 0 {
+                    v *= min(max(settings.flamVelocity, NoteExpressionSettings.flamVelocityRange.lowerBound), NoteExpressionSettings.flamVelocityRange.upperBound)
                 }
                 if velHumanize > 0 { v += jitter(note.id, salt: 2) * velHumanize }
                 m.velocity = max(1, min(127, Int(v.rounded())))

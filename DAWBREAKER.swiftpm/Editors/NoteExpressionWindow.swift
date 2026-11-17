@@ -6,7 +6,7 @@ import SwiftUI
 // A floating window over the workspace that shapes the selected notes (all of them when none is
 // selected): START (strum time and velocity ramp, each with strength and tension knobs), END (the
 // notes letting go in turn), the option switches (Preserve End, Trigger Ahead, Chop Chords,
-// Alternate Direction) and the EXPRESSION sliders (Humanize, Strum, Flam, Swing)
+// Alternate Direction) and the EXPRESSION sliders (Humanize, Strum, Flam, Flam Velocity, Swing)
 // with typed values. Every move previews on the notes at once; Accept keeps them as one undo
 // step, Reset puts every control (and the notes) back, ✕ closes and puts the notes back.
 // The rules are in Model/NoteExpression.swift; the session side is in Model/Session+Notes.swift.
@@ -235,6 +235,10 @@ struct NoteExpressionWindow: View {
             sliderRow("Humanize", value: $s.humanizeMs, range: NoteExpressionSettings.humanizeRange, unit: "ms")
             sliderRow("Strum", value: $s.strumMs, range: NoteExpressionSettings.strumRange, unit: "ms")
             sliderRow("Flam", value: $s.flamMs, range: NoteExpressionSettings.flamRange, unit: "ms")
+            sliderRow("Flam vel", value: Binding(get: { s.flamVelocity * 100 }, set: { s.flamVelocity = $0 / 100 }),
+                      range: 10.0...100.0,
+                      unit: "%", name: "Flam velocity", defaultValue: 100)
+                .opacity(s.flamMs > 0 ? 1 : 0.45)
             sliderRow("Swing", value: $s.swingPercent, range: NoteExpressionSettings.swingRange, unit: "%")
             Text("Changes only the selected notes in place; never adds a note.")
                 .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
