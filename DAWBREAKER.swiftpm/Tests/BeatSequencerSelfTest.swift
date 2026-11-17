@@ -428,6 +428,23 @@ import Foundation
                     } else { check(false, "R SEQ 808 KEY: a kit with an 808 must make an 808 lane") }
                     s.edit("Key back") { p in p.key = oldKey }
                 }
+                // R SEQ LANE M/S: a lane's M and S are its track's mute and solo: a soloed lane
+                // sounds with its sequencer's bus, the other lanes don't; one undo each.
+                if let msSeq = s.createDrumSequencer(kitID: bySize.last?.id) {
+                    let lanes = s.project.sequencerRows(msSeq)
+                    if lanes.count >= 2 {
+                        s.setSolo(lanes[0].id, true)
+                        let heard = s.project.soloedChannels()
+                        check(heard.contains(lanes[0].id) && heard.contains(msSeq) && !heard.contains(lanes[1].id),
+                              "R SEQ LANE M/S: S on a lane plays that lane through its sequencer, not the other lanes")
+                        s.undo()
+                        check(s.project.track(lanes[0].id)?.solo == false, "R SEQ LANE M/S: one undo takes the solo back")
+                        s.setMute(lanes[1].id, true)
+                        check(s.project.track(lanes[1].id)?.mute == true, "R SEQ LANE M/S: M mutes the lane's track")
+                        s.undo()
+                    }
+                    s.deleteTracks([msSeq] + s.project.sequencerRows(msSeq).map(\.id))
+                }
                 if let fresh = s.createDrumSequencer(kitID: bySize.first?.id) {
                     check(s.project.sequencerRows(fresh).count == bySize.first?.sounds.count,
                           "R SEQ KITS: + Step Sequencer makes one lane per sound in the kit")

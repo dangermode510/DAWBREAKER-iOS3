@@ -134,7 +134,7 @@ struct BeatSequencerView: View {
     /// The lane a sound is being dragged over (it lights).
     @State private var dropLane: UUID? = nil
 
-    static let headerWidth: CGFloat = 236
+    static let headerWidth: CGFloat = 268
     static let sideWidth: CGFloat = 44
     /// Every lane is the same height: its name bar plus its row of pad, keys and side keys.
     static let nameBarHeight: CGFloat = 20
@@ -835,7 +835,28 @@ struct BeatLaneStrip: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(live.name) on")
             .accessibilityValue(lampValue)
+            // The lane's track Mute and Solo: the same switches as its track header and mixer strip
+            // (Session.setMute / setSolo, one undo each), so they read the same everywhere.
+            VStack(spacing: 4) {
+                switchKey("M", lit: live.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(rowID, !live.mute) }
+                switchKey("S", lit: live.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(rowID, !live.solo) }
+            }
         }
+    }
+
+    static let switchKeySize: CGFloat = 24
+
+    /// M or S: drawn 24 pt, answering a touch 32 × 28 pt around it (the two never overlap).
+    private func switchKey(_ title: String, lit: Bool, color: Color, name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            IlluminatedKey(title: title, lit: lit, litColor: color, width: Self.switchKeySize, height: Self.switchKeySize, dark: false)
+                .frame(width: 32, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(live.name) \(name.lowercased())")
+        .accessibilityValue(lit ? "On" : "Off")
+        .accessibilityAddTraits(lit ? .isSelected : [])
     }
 }
 
