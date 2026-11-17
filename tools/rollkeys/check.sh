@@ -1,0 +1,58 @@
+#!/bin/sh
+# Piano roll keys on Linux (no Xcode):
+#   1. every key on the roll's keyboard is named and the name fits its key at every row height the
+#      roll zooms to (RollKeyLabel, Editors/RollKeyboard.swift);
+#   2. \ = Trim Note End to Remove Overlaps and Shift-I = Invert Selection (Model/NoteOverlaps.swift),
+#      with every R ROLL KEYS line of Tests/RollKeysSelfTest.swift;
+#   3. the CPU test: one \ press over 4,000 selected notes, against a frame;
+#   4. source rules: the keys are in the shortcut list, each edit is one undo step, ⌘Q is Quantize and
+#      the system menu's ⌘Q (quit) is taken out, the keyboard draws a name on every key.
+# Usage: tools/rollkeys/check.sh [path/to/swiftc]   (Swift 6.0.3 works)
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+app="$here/../../DAWBREAKER.swiftpm"
+swiftc=${1:-${SWIFTC:-swiftc}}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+{ echo "import Foundation"
+  awk '/^struct MidiNote/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum RollKeyLabel/,/^}/' "$app/Editors/RollKeyboard.swift"
+} > "$work/model.swift"
+cat > "$work/main.swift" <<'SWIFT'
+import Foundation
+var passed = 0, failed: [String] = []
+RollKeysSelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
+print("roll keys: \(passed) passed, \(failed.count) failed")
+for f in failed { print("  FAIL " + f) }
+
+// CPU: a key press is rare, so this is per press: a 4,000-note legato line, every note selected.
+var notes: [MidiNote] = []
+for i in 0..<4000 { notes.append(MidiNote(pitch: 48 + i % 24, startBeats: Double(i) * 0.5, lengthBeats: 0.75)) }
+let all = Set(notes.map(\.id))
+let t0 = Date()
+var trimmed = 0
+for _ in 0..<20 { trimmed += NoteOverlaps.trimmed(notes, targets: all).count; _ = NoteSelection.inverted(all, in: notes) }
+let ms = Date().timeIntervalSince(t0) / 20 * 1000
+print(String(format: "roll keys CPU: one \\ press over 4,000 selected notes %.3f ms (%d trimmed)", ms, trimmed / 20))
+if ms > 16 { print("  FAIL a press takes longer than a frame"); exit(1) }
+if !failed.isEmpty { exit(1) }
+SWIFT
+"$swiftc" -O "$app/Engine/NoteName.swift" "$app/Model/NoteOverlaps.swift" "$app/Tests/RollKeysSelfTest.swift" \
+  "$work/model.swift" "$work/main.swift" -o "$work/rollkeys" 2> "$work/build.log" || { cat "$work/build.log"; exit 1; }
+"$work/rollkeys"
+
+fail=0
+rule() { if ! grep -qF "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
+rule UI/Shortcuts.swift '"Invert Selection (piano roll)", "i", .shift' "Shift-I must be in the shortcut list"
+rule UI/Shortcuts.swift '"Trim Note End to Remove Overlaps (piano roll)", "\\"' "\\ must be in the shortcut list"
+rule UI/Shortcuts.swift '"Quantize notes to Snap (piano roll)", "q", .command' "⌘Q must be Quantize"
+rule UI/Shortcuts.swift 'session.trimNoteEndsToRemoveOverlaps(regionID: rid, trackID: tid)' "\\ must trim in the open piano roll"
+rule UI/Shortcuts.swift 'session.invertNoteSelection(regionID: rid, trackID: tid)' "Shift-I must invert in the open piano roll"
+rule Model/Session+Notes.swift 'edit("Trim Note Ends")' "a trim must be one undo step"
+rule DAWBREAKERApp.swift 'CommandGroup(replacing: .appTermination) {}' "the system menu's ⌘Q must come out so ⌘Q reaches Quantize"
+rule DAWBREAKERApp.swift 'builder.remove(menu: .quit)' "the UIKit menu's quit command must come out too"
+rule Editors/RollKeyboard.swift 'ctx.draw(Text(RollKeyLabel.text(pitch))' "every key must draw its name"
+if grep -q 'pitch % 12 == 0 && rowHeight' "$app/Editors/RollKeyboard.swift"; then echo "  FAIL names must not be limited to C keys or a row height"; fail=1; fi
+rule Model/GetStartedText.swift '⇧I' "the piano roll tip must name Shift-I"
+[ $fail -eq 0 ] && echo "roll keys sources: ok"
+exit $fail

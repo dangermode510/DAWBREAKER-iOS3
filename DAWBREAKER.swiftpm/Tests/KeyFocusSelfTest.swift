@@ -151,6 +151,23 @@ enum KeyFocusSelfTest {
         s.edit("KF chord off") { p in p.update(two) { $0.update(region: rid) { r in r.notes = saved } } }
         s.selectedNoteIDs = []
 
+        // \ Trim Note End to Remove Overlaps and Shift-I Invert Selection (R ROLL KEYS).
+        RollKeysSelfTest.run(check)
+        let legato = [MidiNote(pitch: 60, startBeats: 8, lengthBeats: 1.5), MidiNote(pitch: 62, startBeats: 9, lengthBeats: 1)]
+        s.edit("KF legato") { p in p.update(two) { $0.update(region: rid) { r in r.notes += legato } } }
+        s.selectedNoteIDs = [legato[0].id]
+        s.trimNoteEndsToRemoveOverlaps(regionID: rid, trackID: two)
+        check(s.project.track(two)?.region(rid)?.notes.first { $0.id == legato[0].id }?.lengthBeats == 1,
+              "R ROLL KEYS: \\ in the piano roll trims the selected note to the next note")
+        s.undo()
+        check(s.project.track(two)?.region(rid)?.notes.first { $0.id == legato[0].id }?.lengthBeats == 1.5,
+              "R ROLL KEYS: one undo puts the note end back")
+        let everyNote = Set(s.project.track(two)?.region(rid)?.notes.map(\.id) ?? [])
+        s.invertNoteSelection(regionID: rid, trackID: two)
+        check(s.selectedNoteIDs == everyNote.subtracting([legato[0].id]), "R ROLL KEYS: Shift-I selects every other note in the clip")
+        s.edit("KF legato off") { p in p.update(two) { $0.update(region: rid) { r in r.notes = saved } } }
+        s.selectedNoteIDs = []
+
         // Mixer and Tab.
         s.mixerPaneOpen = true
         check(s.keyFocus == .mixer, "R KEY FOCUS: opening the mixer gives it the focus")

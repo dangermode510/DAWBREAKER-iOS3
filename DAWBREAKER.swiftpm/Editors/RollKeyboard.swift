@@ -36,10 +36,14 @@ struct KeyboardColumn: View {
                 if inScale { fill = isRoot ? Hardware.capAmber : (black ? Color(red: 0.30, green: 0.26, blue: 0.14) : Color(red: 0.98, green: 0.90, blue: 0.70)) }
                 if held == pitch { fill = Hardware.ledGreen }
                 ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(fill))
-                if pitch % 12 == 0 && rowHeight >= 9 {
-                    ctx.draw(Text("C\(pitch / 12 - 1)").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(.black.opacity(0.6)),
-                             at: CGPoint(x: size.width - 16, y: y + rowHeight / 2))
-                }
+                // Every key carries its name (C3, C#3, D3 …), sized to fit its row at every zoom;
+                // Cs stay bold so the octaves still read at a glance.
+                let isC = pitch % 12 == 0
+                let darkKey = black && held != pitch && !(inScale && isRoot)
+                ctx.draw(Text(RollKeyLabel.text(pitch))
+                            .font(.system(size: CGFloat(RollKeyLabel.fontSize(rowHeight: rowHeight)), weight: isC ? .bold : .medium, design: .monospaced))
+                            .foregroundColor(darkKey ? .white.opacity(isC ? 0.9 : 0.7) : .black.opacity(isC ? 0.75 : 0.55)),
+                         at: CGPoint(x: size.width - 2 - CGFloat(RollKeyLabel.inset), y: y + CGFloat((rowHeight - 1) / 2)), anchor: .trailing)
             }
         }
         .frame(width: width, height: height)
@@ -146,6 +150,28 @@ final class SelectAudition {
 }
 
 // MARK: - Rows ↔ pitches (shared by the grid and the keyboard column; checked by the self-test)
+
+/// The note name on each piano-roll key (Editors/RollKeyboard.swift › KeyboardColumn). Pure, so
+/// tools/rollkeys/check.sh can prove every name fits its key at every row height the roll zooms to.
+enum RollKeyLabel {
+    /// The roll's row height range (PianoRollView's vertical zoom).
+    static let rowHeights: ClosedRange<Double> = 6...40
+    /// Largest size, and the gap from the key's right edge (points).
+    static let maxFont = 10.0, inset = 3.0
+    /// Line height of the font relative to its size, and a monospaced glyph's width.
+    static let lineFactor = 1.15, glyphWidth = 0.6
+
+    /// "C3", "C#3" … "G9" (MIDI 60 = C4, `NoteName`).
+    static func text(_ pitch: Int) -> String { NoteName.of(pitch) }
+
+    /// The font size that fits the row (row height less its 1 pt gap) with room to spare.
+    static func fontSize(rowHeight: Double) -> Double { min(maxFont, max(1, rowHeight - 1) / lineFactor) }
+
+    /// The label's width at `rowHeight` (monospaced: every glyph the same).
+    static func width(_ pitch: Int, rowHeight: Double) -> Double {
+        Double(text(pitch).count) * glyphWidth * fontSize(rowHeight: rowHeight)
+    }
+}
 
 enum RollGeometry {
     /// What a tap (no drag) on a note does. Pencil: the tap takes the note away again (draw a

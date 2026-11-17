@@ -419,6 +419,25 @@ extension Session {
         flash("QUANTIZED \(count) NOTE\(count == 1 ? "" : "S") TO \(ZoomGrid.label(step, beatsPerBar: beatsPerBar).uppercased())")
     }
 
+    /// \ in the piano roll (Model/NoteOverlaps.swift): every selected note still sounding when a
+    /// later note starts ends where that note begins. One undo step; a chord keeps its notes whole.
+    func trimNoteEndsToRemoveOverlaps(regionID: UUID, trackID: UUID) {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO TRIM"); return }
+        let result = NoteOverlaps.trimmed(r.notes, targets: ids)
+        guard result.count > 0 else { flash("NO OVERLAPPING NOTES"); return }
+        edit("Trim Note Ends") { p in updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = result.notes } }
+        flash("TRIMMED \(result.count) NOTE END\(result.count == 1 ? "" : "S") · NO OVERLAPS")
+    }
+
+    /// Shift-I in the piano roll: the clip's unselected notes become the selection.
+    func invertNoteSelection(regionID: UUID, trackID: UUID) {
+        guard let r = rollRegion(regionID, trackID: trackID), !r.notes.isEmpty else { flash("NO NOTES TO SELECT"); return }
+        selectedNoteIDs = NoteSelection.inverted(selectedNoteIDs, in: r.notes)
+        let n = selectedNoteIDs.count
+        flash(n == 0 ? "SELECTION CLEARED" : "\(n) NOTE\(n == 1 ? "" : "S") SELECTED")
+    }
+
     /// Nudge: the notes move by `beats` (one grid step left or right).
     func nudgeNotes(regionID: UUID, trackID: UUID, by beats: Double) {
         guard let r = rollRegion(regionID, trackID: trackID) else { return }

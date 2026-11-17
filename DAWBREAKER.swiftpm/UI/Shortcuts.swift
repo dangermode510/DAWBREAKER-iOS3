@@ -96,6 +96,8 @@ enum ShortcutTable {
         Shortcut(.editing, "Invert chord down (piano roll)", .downArrow, .control, label: "Ctrl-↓"),
         Shortcut(.editing, "Invert chord up (piano roll)", .upArrow, .control, label: "Ctrl-↑"),
         Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
+        Shortcut(.editing, "Invert Selection (piano roll)", "i", .shift, label: "Shift-I"),
+        Shortcut(.editing, "Trim Note End to Remove Overlaps (piano roll)", "\\", label: "\\"),
         Shortcut(.editing, "Quantize notes to Snap (piano roll)", "q", .command, label: "Cmd-Q"),
         Shortcut(.editing, "Strum & Expression (piano roll)", "s", .command, label: "Cmd-S"),
         Shortcut(.editing, "Save Project", "s", [.command, .shift], label: "Shift-Cmd-S"),
@@ -262,6 +264,12 @@ struct ShortcutLayer: View {
         case "Invert chord up (piano roll)": arrow(.up, control: true)
         case "Select all notes" where audioEditorTrack != nil: session.audioSelectAll(audioEditorTrack!)
         case "Select all notes": if let (rid, tid) = editingRegion { session.selectAllNotes(regionID: rid, trackID: tid) }
+        case "Invert Selection (piano roll)":
+            if let (rid, tid) = editingRegion { session.invertNoteSelection(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO INVERT THE SELECTION") }
+        case "Trim Note End to Remove Overlaps (piano roll)":
+            if let (rid, tid) = editingRegion { session.trimNoteEndsToRemoveOverlaps(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }
         case "Quantize notes to Snap (piano roll)":
             if let (rid, tid) = editingRegion { session.quantizeRoll(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO QUANTIZE") }

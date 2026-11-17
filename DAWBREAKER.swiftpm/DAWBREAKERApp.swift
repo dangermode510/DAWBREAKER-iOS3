@@ -39,11 +39,27 @@ final class DAWBREAKERCore {
 /// Landscape only. Info.plist still lists all four orientations, because App Store Connect
 /// requires them of a resizable iPad app (Stage Manager, external displays); the app itself
 /// turns only between the two landscapes, so the iPad screen never shows it in portrait.
-final class LandscapeOnly: NSObject, UIApplicationDelegate {
+final class LandscapeOnly: UIResponder, UIApplicationDelegate {
     static let orientations: UIInterfaceOrientationMask = .landscape
 
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         Self.orientations
+    }
+
+    /// ⌘Q is the piano roll's Quantize (UI/Shortcuts.swift), so the iPad menu bar's own ⌘Q
+    /// command (quit / close) comes out and the press reaches the app's key commands.
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .main else { return }
+        builder.remove(menu: .quit)
+        for id: UIMenu.Identifier in [.application, .file, .close, .window] where builder.menu(for: id) != nil {
+            builder.replaceChildren(ofMenu: id) { $0.filter { !Self.isCommandQ($0) } }
+        }
+    }
+
+    private static func isCommandQ(_ element: UIMenuElement) -> Bool {
+        guard let k = element as? UIKeyCommand else { return false }
+        return k.input?.lowercased() == "q" && k.modifierFlags.contains(.command)
     }
 }
 
@@ -66,5 +82,7 @@ struct DAWBREAKERApp: App {
                 // into Library › Samples › Opened and onto the Tracks area at the playhead.
                 .onOpenURL { url in core.session.openSharedAudio(url) }
         }
+        // ⌘Q is Quantize in the piano roll, never quit: the system menu's ⌘Q command is taken out.
+        .commands { CommandGroup(replacing: .appTermination) {} }
     }
 }
