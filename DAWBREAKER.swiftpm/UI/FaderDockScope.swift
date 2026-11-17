@@ -9,7 +9,8 @@ import SwiftUI
 //   selected track) drawn around the playhead. The playhead is the fixed line in the middle;
 //   the clip scrolls right to left under it while the song plays, and follows the playhead
 //   when you move it. Audio clips draw their waveform (trimmed, looped and gained like the
-//   region), MIDI clips their notes.
+//   region), MIDI clips their notes. A tap opens the clip in its editor (MIDI: the piano roll),
+//   the same as tapping a strip's clip in the Mixer (`DockScope.tapClip`).
 // • The peak indicator / clip light, centred over the fader: the highest peak since it was
 //   last cleared, in dBFS. It turns red when the channel clips (0 dBFS or more) and stays red
 //   until you tap it; the tap also clears the clip mark on the channel's other meters.
@@ -27,6 +28,15 @@ enum DockScope {
         }
         guard let t = project.tracks.first(where: { $0.id == channelID }) else { return [] }
         return t.regions.map { (region: $0, track: t) }
+    }
+
+    /// The clip a tap on the box opens: the selected clip; otherwise the clip under the playhead;
+    /// otherwise the clip nearest the playhead (the one in or closest to view). Nil: no clips.
+    static func tapClip(_ regions: [Region], beat: Double, selectedRegionID: UUID?) -> Region? {
+        if let rid = selectedRegionID, let r = regions.first(where: { $0.id == rid }) { return r }
+        if let r = regions.last(where: { beat >= $0.startBeats && beat < $0.endBeats }) { return r }
+        func gap(_ r: Region) -> Double { beat < r.startBeats ? r.startBeats - beat : beat - r.endBeats }
+        return regions.min { gap($0) < gap($1) }
     }
 
     /// Where in an audio clip's content a song beat falls (0…1), or nil when the region is
@@ -89,10 +99,22 @@ struct DockScopeView: View {
             return Item(region: s.region, buffer: buffer, color: tint.lighter(0.45))
         }
         let engine = session.engine
-        DockScopeMotion(position: clock.position, items: items, lookup: { engine.playBuffer(for: $0) },
+        let position = clock.position
+        DockScopeMotion(position: position, items: items, lookup: { engine.playBuffer(for: $0) },
                         selected: session.selectedRegionID != nil,
                         tempo: session.project.tempo, sampleRate: session.engine.sampleRate,
                         width: width, height: height)
+            // Tap: the clip opens in its editor (MIDI: the piano roll), as a Mixer clip tile does.
+            // The playhead is read at the tap, so the box never redraws for it.
+            .contentShape(Rectangle())
+            .onTapGesture {
+                let regions = sources.map(\.region)
+                guard let r = DockScope.tapClip(regions, beat: max(0, position.value.positionBeats), selectedRegionID: session.selectedRegionID),
+                      let t = sources.first(where: { $0.region.id == r.id })?.track else { return }
+                session.openClipInEditor(trackID: t.id, regionID: r.id)
+            }
+            .accessibilityAddTraits(sources.isEmpty ? [] : .isButton)
+            .accessibilityHint(sources.isEmpty ? "" : "Tap to open the clip in its editor")
     }
 }
 

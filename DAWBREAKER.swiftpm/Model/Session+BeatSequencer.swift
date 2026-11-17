@@ -898,4 +898,13 @@ extension Session {
     func showEditor() {
         if let m = editorSequencerID { openSequencerWindow(m) } else { editorOpen = true }
     }
+
+    /// A clip tapped outside the Tracks area (a mixer strip's clip tile, the clip above the fader
+    /// in the Fader window): its track is selected, the clip becomes the selected clip and opens
+    /// in its own editor (MIDI: the piano roll).
+    func openClipInEditor(trackID: UUID, regionID: UUID) {
+        select(trackID)
+        selectedRegionID = regionID
+        showEditor()
+    }
 }

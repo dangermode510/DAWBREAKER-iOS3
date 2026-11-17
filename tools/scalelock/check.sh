@@ -11,6 +11,7 @@ swiftc=${1:-${SWIFTC:-swiftc}}
 work=$(mktemp -d)
 { echo "import Foundation"
   awk '/^struct MusicalKey/,/^}/' "$app/Model/Project.swift"
+  awk '/^enum ScaleFit/,/^}/' "$app/Model/ScaleFit.swift"
   cat <<'SWIFT'
 var passed = 0, failed: [String] = []
 func check(_ ok: Bool, _ msg: String) { if ok { passed += 1 } else { failed.append(msg) } }
@@ -53,6 +54,41 @@ var k = MusicalKey(); k.root = 0; k.minor = false; k.scaleLock = false
 check(k.highlightMask == 0, "R ROLL SCALE: Scale Lock off lights no rows")
 k.scaleLock = true
 check(k.highlightMask == cMaj, "R ROLL SCALE: Scale Lock on lights the key's rows")
+// Drawn notes (Pencil, Paint: fitPitch; Stamp Chord, paste: ScaleFit) in EVERY scale, every
+// root, every row from 0 to 127, whatever is already sounding beside them and whichever way the
+// melody went: the note lands in the scale, in MIDI range, on the nearest scale row.
+struct MidiNote: Equatable { var id = UUID(); var pitch: Int; var startBeats: Double; var lengthBeats: Double; var velocity: Int
+    var endBeats: Double { startBeats + lengthBeats } }
+var drawn = 0
+for sc in MusicScale.all {
+    for root in 0..<12 {
+        let m = sc.mask(root: root)
+        let rows = (0...127).filter { MusicScale.inScale($0, mask: m) }
+        for p in 0...127 {
+            let nearest = rows.map { abs($0 - p) }.min() ?? 0
+            for takenCase in 0..<4 {
+                for previous in [nil, p - 5, p + 5] as [Int?] {
+                    let q = MusicScale.fitPitch(p, mask: m, previous: previous) { t in
+                        (takenCase & 1 != 0 && t < p) || (takenCase & 2 != 0 && t > p)
+                    }
+                    drawn += 1
+                    if !(0...127).contains(q) || !MusicScale.inScale(q, mask: m) || abs(q - p) != nearest {
+                        check(false, "R ROLL SCALE DRAW: \(sc.id) root \(root): a note drawn on row \(p) landed on \(q)")
+                    }
+                }
+            }
+        }
+        // A stamped chord / pasted notes from any rows: every note ends in the scale.
+        for low in stride(from: 0, through: 120, by: 7) {
+            let chord = [0, 1, 4, 6, 7].map { MidiNote(pitch: min(127, low + $0), startBeats: 0, lengthBeats: 1, velocity: 100) }
+            let fitted = ScaleFit.fit(chord, targets: Set(chord.map(\.id)), mask: m).notes
+            if !fitted.allSatisfy({ MusicScale.inScale($0.pitch, mask: m) && (0...127).contains($0.pitch) }) {
+                check(false, "R ROLL SCALE DRAW: \(sc.id) root \(root): a stamped / pasted chord from \(low) left a note off the scale")
+            }
+        }
+    }
+}
+check(drawn > 0, "R ROLL SCALE DRAW: no drawn notes were checked")
 print("scale lock: \(passed) passed, \(failed.count) failed")
 for f in failed.prefix(20) { print("  FAIL " + f) }
 // CPU: a 512-note selection dragged across 2,000 rows changes (UI thread, per drag step).
@@ -79,5 +115,12 @@ grep -q 'MusicScale.movedPitches(moved.map(\\.pitch), by: dPitch, mask: mask)' "
 grep -q 'MusicScale.directedPitch' "$notes" || { echo "  FAIL R ROLL SCALE: arrow transpose must use directedPitch"; bad=1; }
 for f in addNote pasteNotes; do grep -A4 "func $f" "$notes" | grep -q 'scaleLock' || { echo "  FAIL R ROLL SCALE: $f must snap under Scale Lock"; bad=1; }; done
 [ $(grep -c 'session.scaleLock' "$grid") -ge 4 ] || { echo "  FAIL R ROLL SCALE: Pencil, paint, stamp and move must read Scale Lock"; bad=1; }
+# Every way the roll puts a note down goes through Scale Lock: Pencil (tap and drawn), Paint,
+# Stamp Chord (the outline before the lift too), paste, and Session.addNote.
+grep -q 'p = session.scaleLockPitch(p, startBeats: start' "$grid" || { echo "  FAIL R ROLL SCALE: a Pencil note must snap"; bad=1; }
+grep -q 'c.pitch = session.scaleLockPitch(c.pitch' "$grid" || { echo "  FAIL R ROLL SCALE: a painted note must snap"; bad=1; }
+grep -q 'return ScaleFit.fit(raw, targets: Set(raw.map(\\.id)), mask: session.scaleLockMask(for: track.id)).notes' "$grid" || { echo "  FAIL R ROLL SCALE: Stamp Chord must fit its notes"; bad=1; }
+grep -q 'for p in Set(stampNotes(at).map(\\.pitch))' "$grid" || { echo "  FAIL R ROLL SCALE: the Stamp Chord outline must show where the notes land"; bad=1; }
+grep -q 'if mask != 0 { r.notes = ScaleFit.fit(r.notes, targets: Set(pasted.map' "$notes" || { echo "  FAIL R ROLL SCALE: pasted notes must fit the scale"; bad=1; }
 echo "scale lock source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

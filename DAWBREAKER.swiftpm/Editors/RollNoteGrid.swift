@@ -105,6 +105,38 @@ struct NoteGrid: View {
         if hit != session.selectedNoteIDs { session.selectedNoteIDs = hit }
     }
 
+    /// The notes a drag-select box on screen touches.
+    private func lassoHits(_ l: CGRect) -> [MidiNote] {
+        region.notes.filter { n in
+            let s = region.startBeats + n.startBeats - region.offsetBeats
+            return CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch), width: CGFloat(n.lengthBeats * ppb), height: rowH).intersects(l)
+        }
+    }
+
+    /// The drag-select box grew, shrank or the roll scrolled under it: every note it touches is
+    /// selected now (not only when the finger lifts), and with the Pointer each note plays the
+    /// moment the box reaches it (a note that leaves the box and comes back plays again).
+    private func lassoStep() {
+        guard let l = lassoRect else { return }
+        let hits = lassoHits(l)
+        let picked = Set(hits.map(\.id))
+        let selection = shiftAtStart ? selectionAtStart.union(picked) : picked
+        // Only a real change publishes (the whole app watches the session).
+        if selection != session.selectedNoteIDs { session.selectedNoteIDs = selection }
+        guard RollGeometry.noteTap(tool: session.activeTool(.pianoRoll)) == .select(audition: true) else { return }
+        let trackID = track.id, s = session, heard = selectAudition
+        let played = heard.step(hits.map { (id: $0.id, pitch: $0.pitch, velocity: $0.velocity) },
+                                on: { s.auditionNoteOn($0, velocity: $1, trackID: trackID) },
+                                off: { s.auditionNoteOff($0, trackID: trackID) })
+        guard !played.pitches.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + NoteVelocity.auditionSeconds) { [weak s] in
+            heard.release(played.pitches, token: played.token) { s?.auditionNoteOff($0, trackID: trackID) }
+        }
+    }
+
+    /// Every note a drag-select box is sounding stops.
+    private func stopSelectAudition() { selectAudition.stop { session.auditionNoteOff($0, trackID: track.id) } }
+
     /// A drag-select step: the finger at `p`. At an edge it is heading towards, the roll scrolls
     /// that way (the Marquee only sideways: it spans every pitch).
     private func followSelect(_ p: CGPoint) {
@@ -130,14 +162,19 @@ struct NoteGrid: View {
         return (p, b)
     }
 
-    /// Puts the picked chord down: one undo step, the new notes selected, the chord heard (only while stopped).
-    private func placeStamp(_ spot: (root: Int, beat: Double)) {
-        // Scale Lock: a fixed chord's out-of-key notes are fitted into the scale (Fit to Scale's
-        // rules, so a chord tone never lands on another one) like every other note.
+    /// The notes Stamp Chord puts down at `spot`. Scale Lock: a fixed chord's out-of-key notes are
+    /// fitted into the scale (Fit to Scale's rules, so a chord tone never lands on another one)
+    /// like every other note. The outline shown before the lift is these same notes.
+    private func stampNotes(_ spot: (root: Int, beat: Double)) -> [MidiNote] {
         let raw = session.stampChord.notes(root: spot.root, start: spot.beat - region.startBeats + region.offsetBeats,
                                            length: StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar), velocity: velocity,
                                            key: session.project.key, voicing: session.stampVoicing)
-        let notes = ScaleFit.fit(raw, targets: Set(raw.map(\.id)), mask: session.scaleLockMask(for: track.id)).notes
+        return ScaleFit.fit(raw, targets: Set(raw.map(\.id)), mask: session.scaleLockMask(for: track.id)).notes
+    }
+
+    /// Puts the picked chord down: one undo step, the new notes selected, the chord heard (only while stopped).
+    private func placeStamp(_ spot: (root: Int, beat: Double)) {
+        let notes = stampNotes(spot)
         guard !notes.isEmpty else { session.endGesture(label: "Stamp Chord"); return }
         session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { $0.append(contentsOf: notes) }
         session.selectedNoteIDs = Set(notes.map(\.id))
@@ -312,9 +349,8 @@ struct NoteGrid: View {
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
                 if let at = stampAt {
                     let len = StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar)
-                    let lockMask = session.scaleLockMask(for: track.id)
-                    let shown = session.stampChord.pitches(root: at.root, key: session.project.key, voicing: session.stampVoicing)
-                    for p in Set(shown.map { lockMask == 0 ? $0 : MusicScale.snap($0, mask: lockMask) }) {
+                    // Exactly where the lift puts them (Scale Lock fits them the same way).
+                    for p in Set(stampNotes(at).map(\.pitch)) {
                         let r = CGRect(x: x(forBeat: at.beat), y: y(forPitch: p) + 1, width: max(3, CGFloat(len * ppb) - 1), height: rowH - 2)
                         ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.accent.opacity(0.25)))
                         ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.accent), lineWidth: p == at.root ? 1.6 : 1)
@@ -374,7 +410,8 @@ struct NoteGrid: View {
         }
         .clipped().contentShape(Rectangle()).dawMenuClip()
         // The roll scrolled under a Marquee held at an edge: it grows to the beat now under the finger.
-        .onChange(of: scrollBeats) { _ in marqueeStep() }
+        .onChange(of: scrollBeats) { _ in marqueeStep(); lassoStep() }
+        .onChange(of: scrollRows) { _ in lassoStep() }
         .onChange(of: twoFingers) { on in
             if on { takeBack(); return }
             // Every finger is up. If the touch was cancelled rather than ended, its end never
@@ -384,7 +421,7 @@ struct NoteGrid: View {
             }
         }
         // A drag cut short by the window closing never ends: no note is left hanging.
-        .onDisappear { stopAudition(); ToolCursor.setResizePointer(false) }
+        .onDisappear { stopAudition(); stopSelectAudition(); ToolCursor.setResizePointer(false) }
     }
 
     /// The part of note `n` at grid x `px`: its start trim area, its end trim area or its body.
@@ -435,6 +472,8 @@ struct NoteGrid: View {
     @State private var pressedAtStart = true
     /// Notes sounding while a move is dragged up / down (they retrigger at each new pitch).
     @State private var audition = NoteAudition()
+    /// Notes a drag-select box has reached play as it reaches them (Pointer), each ringing briefly.
+    @State private var selectAudition = SelectAudition()
     /// The pitches the move last played, so a sideways drag (or, with Scale Lock, a drag that
     /// snaps back onto the same scale notes) never retriggers.
     @State private var heardPitches: [Int] = []
@@ -490,6 +529,7 @@ struct NoteGrid: View {
         }
         takenBack = true
         stopAudition()
+        stopSelectAudition()
         chordHold += 1
         chordHoldOpened = false
         drag = .done
@@ -605,6 +645,7 @@ struct NoteGrid: View {
                         drag = .resize(grab: n.id, originals: [n.id: n])
                     } else {
                         drag = .lasso(beat: beat(forX: g.startLocation.x), row: row(forY: g.startLocation.y))
+                        selectAudition.begin()
                         if tool == .pointer { armChordHold(at: g.startLocation) }
                     }
                 case let .move(_, originals):
@@ -670,6 +711,7 @@ struct NoteGrid: View {
                     }
                 case .lasso:
                     followSelect(g.location)
+                    lassoStep()
                 case .marquee:
                     followSelect(g.location)
                     marqueeStep()
@@ -767,12 +809,7 @@ struct NoteGrid: View {
                     }
                 case .lasso:
                     if moved, let l = lassoRect {
-                        var picked = Set<UUID>()
-                        for n in region.notes {
-                            let s = region.startBeats + n.startBeats - region.offsetBeats
-                            let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch), width: CGFloat(n.lengthBeats * ppb), height: rowH)
-                            if r.intersects(l) { picked.insert(n.id) }
-                        }
+                        let picked = Set(lassoHits(l).map(\.id))
                         // Shift-drag adds what the box touches to the selection.
                         session.selectedNoteIDs = shiftAtStart ? selectionAtStart.union(picked) : picked
                         session.endGesture(label: "Select")

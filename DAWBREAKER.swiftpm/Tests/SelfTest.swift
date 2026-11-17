@@ -2264,6 +2264,20 @@ enum SelfTest {
             big.play((0..<40).map { (pitch: 40 + $0, velocity: 100) }, on: { _, _ in }, off: { _ in })
             check(big.held.count == NoteAudition.limit, "R ROLL RETRIGGER: a huge selection must sound at most \(NoteAudition.limit) notes")
         }
+        // Drag-select: each note plays when the box reaches it, never again while inside, again after leaving.
+        do {
+            var log: [String] = []
+            let a = SelectAudition(), c = UUID(), e = UUID()
+            a.begin()
+            a.step([(id: c, pitch: 60, velocity: 90)], on: { p, _ in log.append("on \(p)") }, off: { log.append("off \($0)") })
+            a.step([(id: c, pitch: 60, velocity: 90), (id: e, pitch: 64, velocity: 90)], on: { p, _ in log.append("on \(p)") }, off: { log.append("off \($0)") })
+            a.step([(id: c, pitch: 60, velocity: 90), (id: e, pitch: 64, velocity: 90)], on: { p, _ in log.append("on \(p)") }, off: { log.append("off \($0)") })
+            a.step([(id: e, pitch: 64, velocity: 90)], on: { p, _ in log.append("on \(p)") }, off: { log.append("off \($0)") })
+            a.step([(id: c, pitch: 60, velocity: 90), (id: e, pitch: 64, velocity: 90)], on: { p, _ in log.append("on \(p)") }, off: { log.append("off \($0)") })
+            a.stop { log.append("off \($0)") }
+            check(log == ["on 60", "on 64", "off 60", "on 60", "off 60", "off 64"] && a.ringing.isEmpty,
+                  "R ROLL SELECT: a drag-select box must play each note as it reaches it, once while inside, again after it comes back (\(log))")
+        }
         // A one-finger edit taken back by a two-finger scroll leaves the project and undo as they were.
         do {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-ROLL-\(UUID().uuidString)", isDirectory: true)

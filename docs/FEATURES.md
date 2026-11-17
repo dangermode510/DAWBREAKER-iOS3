@@ -53,6 +53,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Cut, copy and paste clips onto another track. TestFlight, 9947dfe
 - Shift-drag to copy regions, notes, automation, plug-ins and strips. TestFlight, 7ce4f2c
 - Drag-select with the Pointer, auto-scroll past the edge. TestFlight, 5fba599, eae05b3
+- Piano roll drag-select with the Pointer selects each note the moment the box reaches it and plays it there (notes leaving and coming back play again; chords play together). Next build, HASH
 - Create MIDI Region on any lane; Normalize Audio. TestFlight, 369b600
 - Stacked capture clips select together; Join merges them. TestFlight, 80604ed
 - Freeze, Bounce in Place, Join, Bounce Mix and Dub render in the background. TestFlight, 3b0baf6
@@ -109,6 +110,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Ghost notes: pick which tracks show, each in its own colour; ticks stay open and redraw at once. TestFlight, dbd8410, 5a24796, 41e1c72
 - Fit to Scale, Snap to Scale, Map to White and Reject Out on the edit bar. TestFlight, 21c9816, a3d9f7c
 - Scale Lock snaps drawn, dragged, pasted and arrow-moved notes on every clip, sequencer clips too. TestFlight, 52978bd, 7f7cded
+- Scale Lock checked for every scale, every key and every row: Pencil, Paint, Stamp Chord and paste always land on the nearest scale note; the Stamp Chord outline shows exactly where its notes will land. Next build, HASH
 - Pan / volume column beside the keys removed. TestFlight, b547d69
 
 **MIDI input and routing**
@@ -177,6 +179,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
 - Fader window: routing menu, moving waveform and clip light. TestFlight, cd85852, 6acc7b4
 - Fader window shows the tapped send's aux as a second strip beside the track. Next build, 42bd3ed
+- Tapping the clip above the fader in the Fader window opens it in its editor (MIDI: the piano roll), the same as tapping a strip's clip in the Mixer. Next build, HASH
 - Send knobs and sliders read in dB (-∞ to 0 dB). Next build, 42bd3ed
 - Immersive mixing: 3D panning, binaural and speaker monitoring, ADM export. TestFlight, 3c8b87f
 - Every Mix / Dry-Wet knob heard from 1 %, no doubled dry on reverbs and delays. TestFlight, e8787b3
