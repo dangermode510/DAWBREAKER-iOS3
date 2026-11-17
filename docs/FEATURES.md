@@ -325,13 +325,13 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Glass theme. Removed, 7ba9fea (saved Glass opens as Spatial)
 - Soft (neumorphic) Alternate theme. Removed, a751f19 (replaced by Spatial; Classic keeps its soft keys)
 - Red as its own theme card or a palette. Open
-- Shell keys sink when touched and lift when let go (Spatial and Precision Dark; Classic and plug-in faces keep their own press). Next build
-- Reduce Transparency or Increase Contrast draws Spatial solid; Increase Contrast adds a clear edge. Next build
-- Smallest shell text 9 pt, six text sizes for the shell (9, 11, 13, 15, 17, 22 pt). Next build
-- Nothing moves at rest: LOCKSMITH's sphere turns only while previewing or rippling; FM, AM and LFO screens move with the sound; lamps breathe on the system's animation layer. Next build
-- Editor playheads, master arc VU needles and Classic VU needles drawn on animation layers; true-peak window redraws only when it changes. Next build
-- Quick Track's plug-in moves, tabs and Edit use the app's open and close moves. Next build
-- Landscape only on the iPad's screen (both landscape positions; Stage Manager and external displays unchanged). Next build
+- Shell keys sink when touched and lift when let go (Spatial and Precision Dark; Classic and plug-in faces keep their own press). Next build, 39ff5bc
+- Reduce Transparency or Increase Contrast draws Spatial solid; Increase Contrast adds a clear edge. Next build, 39ff5bc
+- Smallest shell text 9 pt, six text sizes for the shell (9, 11, 13, 15, 17, 22 pt). Next build, 39ff5bc
+- Nothing moves at rest: LOCKSMITH's sphere turns only while previewing or rippling; FM, AM and LFO screens move with the sound; lamps breathe on the system's animation layer. Next build, 39ff5bc
+- Editor playheads, master arc VU needles and Classic VU needles drawn on animation layers; true-peak window redraws only when it changes. Next build, 39ff5bc
+- Quick Track's plug-in moves, tabs and Edit use the app's open and close moves. Next build, 39ff5bc
+- Landscape only on the iPad's screen (both landscape positions; Stage Manager and external displays unchanged). Next build, 39ff5bc
 
 ## Settings and self-tests
 
