@@ -34,6 +34,11 @@ extension SelfTest {
         let expected = Set(KitParamCatalog.byType.keys).union(["danger.prismeq", "danger.downshift", "danger.quicksampler"])
         check(types == expected, "R FACTORY PRESETS: every stock plug-in without presets of its own has some (missing \(expected.subtracting(types).sorted()))")
         check(Set(all.map(\.id)).count == all.count, "R FACTORY PRESETS: names are unique per plug-in")
+        // TIMEBOMB presets fill slots with factory patterns (a misspelt name is −1: out of range above).
+        let bombs = StockFactoryPresets.presets(for: Timebomb.typeID)
+        check(bombs.allSatisfy { p in (1...Timebomb.slotCount).contains { s in
+            (p.values[Timebomb.timeID(s)] ?? 0) > 0 || (p.values[Timebomb.volumeID(s)] ?? 0) > 0 } },
+              "R FACTORY PRESETS: every TIMEBOMB preset fills slots with patterns")
         check(types.allSatisfy { t in StockFactoryPresets.presets(for: t).count >= 3 }, "R FACTORY PRESETS: at least three presets each")
 
         // PRISM EQ: the named bands come on, the rest stay off; the face's display settings stay.

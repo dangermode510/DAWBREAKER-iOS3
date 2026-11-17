@@ -300,7 +300,8 @@ enum GetStartedText {
         "danger.mangle": "Drive, filter, squash and thump in one box: start subtle for warmth, push it for destroyed drums.",
         "danger.finisher": "A mastering assistant. Play the loudest part of the song while it listens; it then sets EQ, glue compression and loudness for you, and every setting can be changed after.",
         "danger.pitchline": "Live pitch correction with about half a millisecond of delay, so you can sing through it. Set the key, SPEED and AMOUNT, keep vibrato, or open NOTES to correct each note by hand.",
-        "danger.defuse": "Finds harsh rings and boxy build-ups anywhere in the spectrum as they happen and pulls only them down. DEPTH sets how far, SHARPNESS how narrow a peak must be, SELECTIVITY how far it must stick out; turn on DELTA to hear what is taken out."
+        "danger.defuse": "Finds harsh rings and boxy build-ups anywhere in the spectrum as they happen and pulls only them down. DEPTH sets how far, SHARPNESS how narrow a peak must be, SELECTIVITY how far it must stick out; turn on DELTA to hear what is taken out.",
+        "danger.timebomb": "Bends time and volume on the song's grid: lower the TIME line to replay what just played, slope it for half speed or reverse, bend it for tape stops and scratches; shape the VOLUME line for gates and pumps. Twelve SLOTS switch patterns live, and the jog scratches by hand."
     ]
 
     // MARK: 500-series folders (EffectCategory raw value → what lives there)

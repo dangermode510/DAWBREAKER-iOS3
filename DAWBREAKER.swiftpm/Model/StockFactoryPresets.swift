@@ -350,7 +350,45 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
+        ]) + timebomb
+
+    /// TIMEBOMB: each preset fills the SLOTS with factory patterns (by name; every other slot
+    /// flat) and sets the knobs, so the slot keys play a set that belongs together. A name that
+    /// isn't a factory pattern becomes −1, which R FACTORY PRESETS refuses (out of range).
+    static let timebomb: [StockFactoryPreset] = {
+        func slots(_ time: [String], _ volume: [String] = [], _ extra: [String: Double] = [:]) -> [String: Double] {
+            var v: [String: Double] = [:]
+            for s in 1...Timebomb.slotCount { v[Timebomb.timeID(s)] = 0; v[Timebomb.volumeID(s)] = 0 }
+            for (i, name) in time.enumerated() where !name.isEmpty {
+                v[Timebomb.timeID(i + 1)] = Double(TimebombFactory.timePatterns.firstIndex { $0.name == name }.map { $0 + 1 } ?? -1)
+            }
+            for (i, name) in volume.enumerated() where !name.isEmpty {
+                v[Timebomb.volumeID(i + 1)] = Double(TimebombFactory.volumePatterns.firstIndex { $0.name == name }.map { $0 + 1 } ?? -1)
+            }
+            for (k, x) in extra { v[k] = x }
+            return v
+        }
+        let t = Timebomb.typeID
+        return set(t, "Repeats and Speed", [
+            ("Beat Repeat Kit", slots(["Beat One Four Times", "First Half Twice", "Eighth Stutter", "Sixteenth Stutter", "Last Beat Roll",
+                                       "Thirty-Second Roll", "Triplet Repeat", "Three Three Two"])),
+            ("Tape Tricks", slots(["Tape Stop", "Long Tape Stop", "Tape Start", "Half Speed", "Half Speed Back Half", "Slow Down Speed Up"],
+                                  [], ["timebomb.smooth": 8])),
+            ("Reverse and Rewind", slots(["Reverse Last Beat", "Reverse Back Half", "Rewind Spin", "Double Speed Catch-Up"])),
+            ("Scratch Box", slots(["Scratch Back Half", "Scratch Eighths", "Baby Scratch", "Wobble"], [], ["timebomb.smooth": 2])),
+        ]) + set(t, "Gates and Pumps", [
+            ("Trance Gates", slots([], ["Trance Gate One", "Trance Gate Two", "Trance Gate Three", "Three Three Two Gate", "Eighth Gate",
+                                        "Sixteenth Chop"], ["timebomb.attack": 1, "timebomb.release": 8])),
+            ("Pump and Duck", slots([], ["Pump Quarters", "Pump Eighths", "Soft Pump", "Duck Beat One", "Triplet Pump"],
+                                    ["timebomb.tension": -30])),
+            ("Tremolo Moves", slots([], ["Tremolo Eighths", "Tremolo Sixteenths", "Breath", "Wave Halves"], ["timebomb.release": 20])),
+        ]) + set(t, "Transitions", [
+            ("Build and Drop", slots(["", "Long Tape Stop", "Thirty-Second Roll", ""], ["Fade In Bar", "", "Last Beat Stutter", "Fade Out Bar"])),
+            ("Glitch Chain", slots(["Glitch One", "Glitch Two", "Glitch Three", "Gallop", "Bounce"], ["", "Sixteenth Chop", "", "Ghost Sixteenths"],
+                                   ["timebomb.smooth": 1.5])),
+            ("Half Mix Stutter", slots(["Sixteenth Stutter", "Eighth Stutter"], [], ["timebomb.timemix": 55])),
         ])
+    }()
 
     // MARK: Kit instruments
 

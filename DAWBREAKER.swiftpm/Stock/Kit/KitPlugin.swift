@@ -6,7 +6,7 @@ import SwiftUI
 //
 // The DAW's own instruments and effects written after Quick Sampler and DOWNSHIFT (SPECTRA,
 // VOLT, VECTOR, GRAIN, CHAMBER, HORNLINE; TRUEPHASE EQ,
-// MIRROR EQ, QUADPRESS, HALO, TAPGRID, OFFSET, MANGLE, FINISHER, PITCHLINE, DEFUSE) share one plumbing:
+// MIRROR EQ, QUADPRESS, HALO, TAPGRID, OFFSET, MANGLE, FINISHER, PITCHLINE, DEFUSE, TIMEBOMB) share one plumbing:
 //
 //   KitDefinition   name, parameter list (the one parameter map for the face, automation,
 //                   undo and saving), face layout, and a factory for the DSP.

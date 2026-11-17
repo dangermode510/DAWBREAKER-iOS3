@@ -50,7 +50,7 @@ enum KitParamCatalog {
         "danger.truephase": TruePhaseEQ.params, "danger.mirror": MirrorEQ.params, "danger.quadpress": QuadPress.params,
         "danger.halo": Halo.params, "danger.tapgrid": TapGrid.params, "danger.offset": Offset.params,
         "danger.mangle": Mangle.params, "danger.finisher": Finisher.params, "danger.pitchline": PitchLine.params,
-        "danger.defuse": Defuse.params,
+        "danger.defuse": Defuse.params, "danger.timebomb": Timebomb.params,
         "danger.spectra": Spectra.params, "danger.grain": Grain.params, "danger.volt": Volt.params, "danger.vector": Vector.params,
         "danger.chamber": Chamber.params,
         "danger.hornline": Hornline.params, Chop.typeID: Chop.params,

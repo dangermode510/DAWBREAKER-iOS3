@@ -3,14 +3,15 @@ import SwiftUI
 
 // MARK: - The kit effects: definitions, main-thread designs and displays
 //
-// DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift, PitchLineDSP.swift and DefuseDSP.swift.
+// DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift, PitchLineDSP.swift, DefuseDSP.swift and TimebombDSP.swift.
 // Each is a regular stock Audio FX (Quick Track's Audio FX slots, its own window), never
 // 500-series. TRUEPHASE EQ, MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift);
 // QUADPRESS, HALO, TAPGRID and MANGLE draw theirs in UI/EffectFacesMore.swift, PITCHLINE in
-// UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift. Only OFFSET still uses KitFace (with its display).
+// UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift, TIMEBOMB in UI/EffectFacesTimebomb.swift. Only OFFSET
+// still uses KitFace (with its display).
 
 enum KitEffects {
-    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse]
+    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb]
 
     // MARK: TRUEPHASE EQ
 
@@ -272,6 +273,35 @@ enum KitEffects {
                               effect: { DefuseDSP() })
         d.accent = Color(red: 0.70, green: 0.95, blue: 0.25)
         d.face = { InstrumentFaces.defuse($0) }
+        return d
+    }()
+
+    // MARK: TIMEBOMB
+
+    static let timebomb: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.timebomb", name: "TIMEBOMB",
+                              subtitle: "Time and volume patterns · repeat, reverse, slow, scratch and gate on the grid", kind: .audioEffect,
+                              category: .modulation,
+                              tags: ["time", "time bend", "stutter", "repeat", "beat repeat", "reverse", "tape stop", "half speed", "scratch",
+                                     "glitch", "gate", "trance gate", "volume", "pump", "sidechain", "tremolo", "chop", "pattern", "loop", "roll"],
+                              params: Timebomb.params,
+                              sections: [KitSection("PATTERN", [.keys("timebomb.slot"), .keys("timebomb.length"), .keys("timebomb.snap")]),
+                                         KitSection("TIME", [.knob("timebomb.smooth"), .big("timebomb.timemix")]),
+                                         KitSection("VOLUME", [.knob("timebomb.attack"), .knob("timebomb.release"), .knob("timebomb.tension"),
+                                                               .big("timebomb.volmix")])],
+                              effect: { TimebombDSP() })
+        d.accent = Color(red: 1.0, green: 0.36, blue: 0.84)
+        d.face = { InstrumentFaces.timebomb($0) }
+        // Every slot's two patterns (factory or the slot's own) go to the audio as one program.
+        d.onChange = { inst in
+            let model = inst.model
+            let key = (1...Timebomb.slotCount).map { s in
+                "\(model.value(Timebomb.timeID(s)))/\(model.value(Timebomb.volumeID(s)))"
+            }.joined(separator: ",") + "|" + model.extras.numbers.keys.sorted().map { "\($0)=\(model.extras.numbers[$0] ?? [])" }.joined(separator: ";")
+            guard inst.cache["timebombKey"] as? String != key else { return }
+            inst.cache["timebombKey"] = key
+            inst.hand(Timebomb.program(values: model.values, extras: model.extras))
+        }
         return d
     }()
 }

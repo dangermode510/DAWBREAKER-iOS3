@@ -270,7 +270,8 @@ enum PluginDSPSelfTest {
     static var rigs: [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
-                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse"]
+                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse",
+                           "TIMEBOMB": Timebomb.typeID]
         let instrumentTypes = ["VOLT": "danger.volt", "VECTOR": "danger.vector", "SPECTRA": "danger.spectra", "GRAIN": "danger.grain",
                                "CHAMBER": "danger.chamber", "HORNLINE": "danger.hornline"]
         // MIRROR with learned spectra (a darker reference), so its curve has something to shape.
@@ -290,10 +291,14 @@ enum PluginDSPSelfTest {
             "VECTOR": state(["vector.src4": 1, "vector.dst4": 1, "vector.amt4": 60, "vector.motion": 1]),
             // SPECTRA with the MOD ENVELOPE on MOTION, so its synced note values are heard.
             "SPECTRA": state(["spectra.envMotion": 60]),
+            // TIMEBOMB with a beat repeat and a pumping volume line in slot 1, so SMOOTH, the MIX
+            // knobs, ATTACK, RELEASE and TENSION have something to act on.
+            "TIMEBOMB": state(["timebomb.time1": 1, "timebomb.vol1": 10]),
         ]
         let designs: [String: (KitEffectDSP, [Double], KitExtras) -> Void] = [
             "TRUEPHASE EQ": { dsp, v, _ in dsp.take(TruePhaseEQ.kernel(v, sampleRate: rate)) },
             "MIRROR EQ": { dsp, v, x in dsp.take(MirrorEQ.kernel(curve: MirrorEQ.curve(values: v, extras: x), sampleRate: rate)) },
+            "TIMEBOMB": { dsp, v, x in dsp.take(Timebomb.program(values: v, extras: x)) },
         ]
         var out = [prism(), downshift(), quickSampler(), chop()]
         for (name, make, _) in KitSelfTest.allEffects {

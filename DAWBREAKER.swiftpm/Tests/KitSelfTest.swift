@@ -267,6 +267,7 @@ enum KitSelfTest {
     static func effects(_ check: (Bool, String) -> Void) {
         pitchLine(check)
         defuse(check)
+        timebomb(check)
         // TRUEPHASE: identity until a curve arrives, then the curve.
         do {
             let dsp = TruePhaseDSP()
@@ -640,7 +641,7 @@ enum KitSelfTest {
          ("PITCHLINE", { PitchLineDSP() }, PitchLine.ix),
          ("PITCHLINE LOW", { PitchLineDSP.inMode(1) }, PitchLine.ix), ("PITCHLINE HQ", { PitchLineDSP.inMode(2) }, PitchLine.ix),
          ("PITCHLINE CLASSIC", { PitchLineDSP.inMode(0, classic: true) }, PitchLine.ix),
-         ("DEFUSE", { DefuseDSP() }, Defuse.ix)]
+         ("DEFUSE", { DefuseDSP() }, Defuse.ix), ("TIMEBOMB", { TimebombDSP.playing("Beat One Four Times") }, Timebomb.ix)]
     }
 
     /// DEFUSE: DEPTH 0 is a wire delayed by its latency; a ring in noise is cut by DEPTH while the
@@ -676,6 +677,24 @@ enum KitSelfTest {
         worst = 0
         for i in lat + 2000..<cut.count { worst = max(worst, abs(cut[i] + delta[i] - wire[i])) }
         check(worst < 1e-4, "R KIT: DEFUSE DELTA + output = the input (error \(worst))")
+    }
+
+    /// TIMEBOMB: flat lines pass the input bit for bit; a beat repeated four times plays the
+    /// bar's first beat four times (at 120 BPM, song stopped: the pattern runs on its own from
+    /// beat 0). The full audit (timing, clicks, every shape and knob, CPU) is tools/timebomb/check.sh.
+    static func timebomb(_ check: (Bool, String) -> Void) {
+        let ramp: (Int) -> (Float, Float) = { i in let s = Float(i % 48_000) / 48_000 - 0.5; return (s, -s) }
+        let (wire, wireR) = runEffect(TimebombDSP(), Timebomb.ix, seconds: 2.2, signal: ramp)
+        var worst: Float = 0
+        for i in wire.indices { worst = max(worst, abs(wire[i] - ramp(i).0), abs(wireR[i] - ramp(i).1)) }
+        check(worst == 0, "R KIT: TIMEBOMB flat passes the input bit for bit (error \(worst))")
+        let beat = Int(rate / 2)
+        let (rep, _) = runEffect(TimebombDSP.playing("Beat One Four Times"), Timebomb.ix, seconds: 3.6, signal: ramp)
+        // Bar 2, beat 3 plays bar 2, beat 1 (measured away from the crossfades).
+        let bar2 = 4 * beat
+        var off: Float = 0
+        for j in 2000..<(beat - 2000) { off = max(off, abs(rep[bar2 + 2 * beat + j] - ramp(bar2 + j).0)) }
+        check(off < 1e-3, "R KIT: TIMEBOMB Beat One Four Times plays beat 1 again on beat 3 (error \(off))")
     }
 
     /// The pitch of the last half second of a signal (the shared tracker), in Hz (0 = none).
