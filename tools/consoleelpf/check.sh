@@ -1,6 +1,6 @@
 #!/bin/sh
 # The mixer's Console E knob tapers (Model/ConsoleEKnobTaper.swift) on Linux (no Xcode): the LPF
-# turns high to low (OUT fully left, 22 kHz next, 3 kHz fully right), the HPF keeps OUT then
+# is OUT fully right and turns high to low to the left (22 kHz next, 3 kHz fully left), the HPF keeps OUT then
 # 16 Hz up, every knob round-trips. Runs the R CONSOLE E LPF self-test lines.
 # Usage: tools/consoleelpf/check.sh [path/to/swiftc]
 set -e

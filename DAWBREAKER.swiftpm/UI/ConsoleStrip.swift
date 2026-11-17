@@ -476,66 +476,21 @@ struct MeteredStripFader: View {
 }
 
 /// The trail and the L / R bars inside a MeteredStripFader: the only part of the strip that
-/// watches the meter. The printed scale between them is its own view with no inputs, so a tick
-/// redraws two small canvases and nothing else.
+/// moves with the meter. Both are layer-drawn (UI/LayerMeters.swift: FaderTrailView,
+/// FaderBarsView), so a meter tick moves their layers and never redraws SwiftUI; the printed
+/// scale between them is its own view with no inputs.
 private struct StripFaderMeters: View {
-    @ObservedObject var meter: ChannelMeter
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let meter: ChannelMeter
     let tint: Color
-    @State private var trail = SignalTrailBox()
 
     var body: some View {
-        // The trail moves on as the left level does (as it always has). The canvas reads the
-        // ring in place: nothing is copied or allocated per meter tick.
-        trail.advance(left: meter.leftDecibels, right: meter.rightDecibels)
-        let ring = trail.trail
-        let l = meter.leftDecibels, r = meter.rightDecibels, hl = meter.holdLeft, hr = meter.holdRight
-        return ZStack {
-            Canvas { ctx, size in StripFaderMeters.drawTrail(ctx, size, trail: ring, tint: tint) }
+        ZStack {
+            FaderTrail(meter: meter, tint: tint)
             StripFaderScale()
-            Canvas { ctx, size in
-                let mid = size.width / 2
-                StripFaderMeters.bar(ctx, x: mid - 13, width: 5, decibels: l, hold: hl, height: size.height)
-                StripFaderMeters.bar(ctx, x: mid + 8, width: 5, decibels: r, hold: hr, height: size.height)
-            }
+            FaderBars(meter: meter, track: Hardware.ink.opacity(0.06))
         }
         .allowsHitTesting(false)
-    }
-
-    /// Live signal trail: a mirrored waveform scrolling up from the bottom, oldest at the top.
-    static func drawTrail(_ ctx: GraphicsContext, _ size: CGSize, trail: SignalTrail, tint: Color) {
-        let count = trail.count
-        guard count > 1 else { return }
-        let mid = size.width / 2
-        let top = MeteredStripFader.capHeight / 2, bottom = size.height - MeteredStripFader.capHeight / 2
-        let step = (bottom - top) / CGFloat(SignalTrail.capacity - 1)
-        var path = Path()
-        for i in 0..<count {
-            let y = bottom - CGFloat(count - 1 - i) * step
-            let half = max(0.5, CGFloat(trail.amplitude(i)) * (mid - 3))
-            path.addRect(CGRect(x: mid - half, y: y - step / 2, width: half * 2, height: max(1, step)))
-        }
-        ctx.fill(path, with: .color(tint.opacity(0.35)))
-    }
-
-    private static let bands: [(lo: Double, hi: Double, color: Color)] = [
-        (-120, -12, Color(red: 0.25, green: 0.85, blue: 0.3)),
-        (-12, -3, Color(red: 0.95, green: 0.82, blue: 0.2)),
-        (-3, 6, Analog.recordRed)
-    ]
-
-    static func bar(_ ctx: GraphicsContext, x: CGFloat, width: CGFloat, decibels dB: Double, hold: Double, height h: CGFloat) {
-        let bottom = MeteredStripFader.y(forDecibels: -120, height: h), top = MeteredStripFader.y(forDecibels: 6, height: h)
-        ctx.fill(Path(CGRect(x: x, y: top, width: width, height: bottom - top)), with: .color(Hardware.ink.opacity(0.06)))
-        // Green to -12, yellow to -3, red above: each band filled up to the level.
-        for band in bands where dB > band.lo {
-            let y0 = MeteredStripFader.y(forDecibels: band.lo, height: h)
-            let y1 = MeteredStripFader.y(forDecibels: min(dB, band.hi), height: h)
-            ctx.fill(Path(CGRect(x: x, y: y1, width: width, height: max(0, y0 - y1))), with: .color(band.color))
-        }
-        if hold > -89 {
-            let y = MeteredStripFader.y(forDecibels: min(hold, 6), height: h)
-            ctx.fill(Path(CGRect(x: x, y: y - 0.75, width: width, height: 1.5)), with: .color(hold > -3 ? Analog.recordRed : .white))
-        }
     }
 }
 

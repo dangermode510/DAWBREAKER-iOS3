@@ -254,7 +254,23 @@ n=$(grep -c "feedsScrollBars(" "$sp" || true)
 [ "$n" = 2 ] || { echo "  FAIL both mixer scroll views feed their bars ($n of 2)"; fail=1; }
 ! grep -q "showsIndicators: true" "$sp" || { echo "  FAIL the mixer's fading indicators are replaced by the shown bars"; fail=1; }
 ! grep -q "@Published var span\b\|@StateObject private var bar" "$sp" "$app/UI/ShownScrollBar.swift" || { echo "  FAIL a scroll bar box must not redraw its owner"; fail=1; }
-grep -q "guard PressDown.grabMayStart(started: grab != nil)" "$app/UI/ShownScrollBar.swift" \
-  || { echo "  FAIL a trackpad scroll over a scroll bar must never grab its thumb"; fail=1; }
+# The bar takes real presses only (touchesBegan: a trackpad scroll never reaches it), and is
+# layer-drawn: its box never publishes, the thumb moves straight from the scroll.
+grep -q "override func touchesBegan" "$app/UI/ShownScrollBar.swift" && ! grep -q "UIPanGestureRecognizer\|DragGesture" "$app/UI/ShownScrollBar.swift" \
+  || { echo "  FAIL a trackpad scroll over a scroll bar must never grab its thumb (real presses only)"; fail=1; }
+if awk '/^final class ScrollSpanBox/,/^}/' "$app/UI/ShownScrollBar.swift" | grep -n "@Published\|ObservableObject"; then
+  echo "  FAIL ScrollSpanBox publishes (every scroll step would redraw the bars through SwiftUI)"; fail=1
+fi
+# Moving meters in the mixer, the track headers and the Fader dock are layer-drawn
+# (UI/LayerMeters.swift): none of their SwiftUI views watches a ChannelMeter, so a meter tick
+# never redraws SwiftUI (build 68 CPU reports: the per-tick view-graph work was most of the load).
+for spec in "AltShell:AltMeterLadder" "AltShell:AltClipLamp" "ConsoleStrip:StripFaderMeters" "MeterLeaves:ConsoleGRLamp" \
+            "MeterLeaves:MeterLEDBar" "AltConsoleE:AltGRMeters" "TracksHeaderRow:HeaderMeter"; do
+  f=${spec%%:*}; v=${spec##*:}
+  if awk "/struct $v[:<]/,/^}/" "$app/UI/$f.swift" | grep -n "@ObservedObject var meter"; then
+    echo "  FAIL UI/$f.swift: $v redraws SwiftUI per meter tick (use the layer meters, UI/LayerMeters.swift)"; fail=1
+  fi
+done
+grep -q "moveLayerViews()" "$app/UI/DisplayClock.swift" || { echo "  FAIL ChannelMeter must move its layer views when it publishes"; fail=1; }
 [ "$fail" = 0 ] || { echo "mixer: source rules failed"; exit 1; }
 echo "mixer: source rules passed"

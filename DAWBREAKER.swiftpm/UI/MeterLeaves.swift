@@ -7,6 +7,8 @@ import SwiftUI
 // Whatever view watches it is rebuilt that often, so only these small leaves watch it; a strip,
 // the master, the Fader dock or a track header takes the meter as a plain `let` and hands it
 // down. A strip full of knobs, plug-in slots and keys then never rebuilds while music plays.
+// The mixer strips' meters go further: they are layer-drawn (UI/LayerMeters.swift) and watch
+// nothing in SwiftUI at all.
 
 // In the mixer only the strips on screen have live meters: each leaf there sits in a MeterGate,
 // which hands it the resting meter while its strip is off screen. The gate reads its strip's
@@ -61,23 +63,17 @@ private struct MeterGateBody<Content: View>: View {
 /// One side of a channel meter (or the louder of the two).
 enum MeterSide { case left, right, louder }
 
-/// An `LEDBar` that reads its own level from the meter.
+/// An `LEDBar` that reads its own level from the meter: layer-drawn (UI/LayerMeters.swift,
+/// LEDLadderView), so a meter tick never redraws SwiftUI.
 struct MeterLEDBar: View {
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter
     var side: MeterSide = .louder
     var segments = 14
     var width: CGFloat = 8
     var scale: EvenMeterScale? = nil
 
     var body: some View {
-        let dB: Double = {
-            switch side {
-            case .left: return meter.leftDecibels
-            case .right: return meter.rightDecibels
-            case .louder: return max(meter.leftDecibels, meter.rightDecibels)
-            }
-        }()
-        LEDBar(decibels: dB, segments: segments, width: width, scale: scale)
+        MeterLEDLadder(meter: meter, side: side, segments: segments, width: width, scale: scale)
     }
 }
 
@@ -110,22 +106,19 @@ struct MeterPeakWindow: View {
 }
 
 /// A console strip's COMP or GATE lamp column: green while the section is in, yellow past 2 dB
-/// of gain reduction, red past 6 dB. Only the lamp watches the meter.
+/// of gain reduction, red past 6 dB. The lamps are layer-drawn (UI/LayerMeters.swift,
+/// GRLampsView): a meter tick changes their colours and never redraws SwiftUI.
 struct ConsoleGRLamp: View {
     let label: String
     let on: Bool
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter
 
     var body: some View {
-        let gr = meter.consoleGR
         VStack(spacing: 1) {
             Text(label).font(.system(size: 5, weight: .bold)).foregroundStyle(Analog.engraving)
-            VStack(spacing: 1) {
-                Circle().fill(on && gr > 6 ? Analog.recordRed : Analog.recordRed.opacity(0.15)).frame(width: 6, height: 6)
-                Circle().fill(on && gr > 2 ? Color.yellow : Color.yellow.opacity(0.15)).frame(width: 6, height: 6)
-                Circle().fill(on ? Analog.midiGreen : Analog.midiGreen.opacity(0.15)).frame(width: 6, height: 6)
-            }
-            .padding(2).background(RoundedRectangle(cornerRadius: 1).fill(Hardware.shade(0.85)))
+            GRLamps(meter: meter, on: on)
+                .frame(width: 6, height: 6 * 3 + 1 * 2)
+                .padding(2).background(RoundedRectangle(cornerRadius: 1).fill(Hardware.shade(0.85)))
         }
     }
 }

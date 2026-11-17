@@ -468,6 +468,26 @@ enum VUScale {
     static func angle(forVU vu: Double) -> Double { -42 + 84 * deflection(forVU: vu) }
 }
 
+/// A channel's clip light on its own: publishes only when the light comes on or is cleared.
+final class ClipLightBox: ObservableObject {
+    private(set) var on = false
+    func set(_ v: Bool) {
+        guard v != on else { return }
+        objectWillChange.send()
+        on = v
+    }
+}
+
+/// A view a ChannelMeter moves itself on each publish, outside SwiftUI (UI/LayerMeters.swift).
+protocol MeterLayerTarget: AnyObject {
+    func meterMoved()
+}
+
+/// A weak hold on a layer-drawn meter view (a meter never keeps its views alive).
+struct LayerMeterRef {
+    weak var view: (any MeterLayerTarget)?
+}
+
 final class ChannelMeter: ObservableObject {
     private(set) var leftDecibels: Double = -90
     private(set) var rightDecibels: Double = -90
@@ -504,6 +524,36 @@ final class ChannelMeter: ObservableObject {
     var phase = 0
     /// The readings moved on a tick that wasn't this meter's turn to redraw.
     private var unshown = false
+    /// The layer-drawn views showing this meter (UI/LayerMeters.swift): moved on each publish
+    /// without SwiftUI.
+    var layerViews: [LayerMeterRef] = []
+    /// The clip light alone, for a SwiftUI lamp that must not redraw with every reading.
+    let clipLight = ClipLightBox()
+
+    /// Moves every layer view showing this meter (each publish, and `resetClip`).
+    func moveLayerViews() {
+        var gone = false
+        for ref in layerViews {
+            if let v = ref.view { v.meterMoved() } else { gone = true }
+        }
+        if gone { layerViews.removeAll { $0.view == nil } }
+    }
+
+    func addLayerView(_ v: any MeterLayerTarget) {
+        guard !layerViews.contains(where: { $0.view === v }) else { return }
+        layerViews.append(LayerMeterRef(view: v))
+    }
+
+    func removeLayerView(_ v: any MeterLayerTarget) {
+        layerViews.removeAll { $0.view === v || $0.view == nil }
+    }
+
+    /// Tells the views: SwiftUI watchers (objectWillChange) and the layer views.
+    private func show() {
+        objectWillChange.send()
+        clipLight.set(clipped)
+        if !layerViews.isEmpty { moveLayerViews() }
+    }
 
     /// Release: 20 dB per second (a common digital peak-meter fall); the hold mark waits
     /// `holdSeconds` before it falls the same way.
@@ -541,7 +591,7 @@ final class ChannelMeter: ObservableObject {
     func apply(_ t: ChannelTelemetry, dt: Double, fresh: Bool, publish: Bool = true) {
         if atRest && (!fresh || ChannelMeter.isSilent(t)) {
             isActive = false
-            if unshown && publish { unshown = false; objectWillChange.send() }
+            if unshown && publish { unshown = false; show() }
             return
         }
         let pre = MeterSettings.point == .pre
@@ -615,7 +665,7 @@ final class ChannelMeter: ObservableObject {
             || tpHold != truePeakHoldDecibels
             || vu != vuDecibels || vuL != vuLeftDecibels || vuR != vuRightDecibels
         guard changed else {
-            if unshown && publish { unshown = false; objectWillChange.send() }
+            if unshown && publish { unshown = false; show() }
             return
         }
         if publish { objectWillChange.send() }
@@ -624,12 +674,19 @@ final class ChannelMeter: ObservableObject {
         clipped = clip; peakHoldDecibels = peakHold; consoleGR = gr; compGR = cGR; gateGR = gGR
         truePeakHoldDecibels = tpHold
         vuDecibels = vu; vuLeftDecibels = vuL; vuRightDecibels = vuR
+        // The layer views read the new values, so they move after them.
+        if publish {
+            clipLight.set(clipped)
+            if !layerViews.isEmpty { moveLayerViews() }
+        }
     }
 
     /// Clears the clip mark and the held peak (the Fader dock's clip light, a meter's red cap).
     func resetClip() {
         objectWillChange.send()
         clipped = false; peakHoldDecibels = -90; truePeakHoldDecibels = -90
+        clipLight.set(false)
+        if !layerViews.isEmpty { moveLayerViews() }
     }
 }
 

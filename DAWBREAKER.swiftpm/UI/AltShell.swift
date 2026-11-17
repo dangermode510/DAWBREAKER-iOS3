@@ -970,42 +970,34 @@ struct AltSegmentMeter: View {
     }
 }
 
-/// The lit segments of `AltSegmentMeter`, drawn in one Canvas. The only part of the ladder that
-/// observes the meter.
+/// The lit segments of `AltSegmentMeter`: layer-drawn (UI/LayerMeters.swift, SegmentLadderView),
+/// so a meter tick moves the segments' layers and never redraws SwiftUI. Rebuilt only for a new
+/// theme or meter.
 private struct AltMeterLadder: View {
-    @ObservedObject var meter: ChannelMeter
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let meter: ChannelMeter
     let segments: Int
 
     var body: some View {
-        let level = max(meter.leftDecibels, meter.rightDecibels)
-        let litFraction = AltMeterScale.fraction(level)
-        let holdFraction = AltMeterScale.fraction(max(meter.holdLeft, meter.holdRight))
-        let n = max(segments, 1)
-        Canvas { ctx, size in
-            let gap: CGFloat = 2
-            let segH = max(1, (size.height - gap * CGFloat(n - 1)) / CGFloat(n))
-            for i in 0..<n {
-                let on = AltSegmentMeter.segmentLit(i, of: n, litFraction: litFraction)
-                    || AltSegmentMeter.segmentHolds(i, of: n, holdFraction: holdFraction)
-                let mid = (Double(i) + 0.5) / Double(n)
-                // Segment 0 is the bottom one.
-                let rect = CGRect(x: 0, y: CGFloat(n - 1 - i) * (segH + gap), width: size.width, height: segH)
-                ctx.fill(Path(roundedRect: rect, cornerRadius: 1),
-                         with: .color(AltSegmentMeter.color(atFraction: mid).opacity(on ? 1 : 0.13)))
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Level")
-        .accessibilityValue(String(format: "%.0f dB", level))
+        SegmentLadder(meter: meter, segments: segments,
+                      mint: AltShell.meterMint, amber: AltShell.meterAmber, red: AltShell.meterRed)
     }
 }
 
-/// The red clip lamp on top of a ladder (tap to clear). Observes the meter on its own.
+/// The red clip lamp on top of a ladder (tap to clear). Watches only the meter's clip light,
+/// which changes when it comes on or is cleared, never with the level.
 private struct AltClipLamp: View {
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter
+
+    var body: some View { AltClipLampBody(light: meter.clipLight, meter: meter) }
+}
+
+private struct AltClipLampBody: View {
+    @ObservedObject var light: ClipLightBox
+    let meter: ChannelMeter
 
     var body: some View {
-        if meter.clipped {
+        if light.on {
             Capsule().fill(AltShell.meterRed).frame(width: 22, height: 4).padding(.top, 1)
                 .onTapGesture { meter.resetClip() }
                 .accessibilityLabel("Clipped. Tap to clear")

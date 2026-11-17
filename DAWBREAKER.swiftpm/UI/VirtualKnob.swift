@@ -131,8 +131,9 @@ struct VirtualKnobDial: View {
             KnobArc(from: origin, to: normalized)
                 .stroke(VirtualKnobStyle.arc(fill, glow: pal.spatial, ring: ring), style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: d - ring, height: d - ring)
-            // A dot at the origin of a centred knob, so "centre" reads at a glance.
-            if origin > 0 {
+            // A dot at the origin of a centred knob, so "centre" reads at a glance (not on a knob
+            // whose ring starts fully right: its pointer rests there).
+            if origin > 0 && origin < 1 {
                 Circle().fill(pal.textSecondary)
                     .frame(width: max(2, ring * 0.55), height: max(2, ring * 0.55))
                     .offset(y: -(d - ring) / 2)

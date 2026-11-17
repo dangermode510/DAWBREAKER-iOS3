@@ -23,7 +23,7 @@ SWIFT
   awk '/^enum Gain/,/^}/' "$APP/Catalog/ParameterMap.swift"
   awk '/^enum ControlGlide/,/^}/' "$APP/Catalog/ParameterMap.swift"   # SlotNode's Dry/Wet glide
   grep '^enum MeterPoint' "$APP/UI/DisplayClock.swift"
-  for t in '^enum MeterSettings' '^enum VUScale' '^struct VUBallistics' '^final class ChannelMeter' '^final class ModuleMeter'; do
+  for t in '^final class ClipLightBox' '^protocol MeterLayerTarget' '^struct LayerMeterRef' '^enum MeterSettings' '^enum VUScale' '^struct VUBallistics' '^final class ChannelMeter' '^final class ModuleMeter'; do
     awk -v start="$t" '$0 ~ start {p=1} p {print} p && /^}/ {exit}' "$APP/UI/DisplayClock.swift"
   done
   awk '/^struct EvenMeterScale/,/^}/' "$APP/UI/AnalogKit.swift"

@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - The Alternate mixer's channel section: a digital Console E strip
 //
@@ -18,7 +19,7 @@ import SwiftUI
 //           BELL); EQ IN, BLACK (the 242 curves) or BROWN
 //   OUT     output, width
 // Knobs are the shared virtual knob (ColorKnob) on Console E's own tapers (ConsoleEKnobTaper: the LPF
-// turns high to low, OUT fully left); double-tap = default.
+// is OUT fully right and turns high to low to the left); double-tap = default.
 // Each touch is one undo step. Switches are flat keys lit in the section's colour.
 
 struct AltConsoleESection: View {
@@ -157,15 +158,17 @@ struct AltConsoleESection: View {
 /// one for the gate / expander, each with its reading in dB. The bars fill left to right on the
 /// console's own GR scale (1 · 3 · 6 · 10 · 15 · 20 dB, evenly spaced like the hardware's lamps,
 /// so 1 dB of gentle compression is as easy to see as 15 dB of squash); mint to 3 dB, amber to
-/// 6, red beyond (2026-11-05: shows how many dB are being reduced). Only this view watches the meter, so 60 Hz movement never redraws a knob.
+/// 6, red beyond (2026-11-05: shows how many dB are being reduced). The bars and readings are
+/// layer-drawn (UI/LayerMeters.swift: GRBarView, GRReadoutView): a meter tick moves their layers
+/// and never redraws SwiftUI, a knob or this view.
 struct AltGRMeters: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter
 
     var body: some View {
         VStack(spacing: 2) {
-            row("COMP", meter.compGR)
-            row("GATE", meter.gateGR)
+            row("COMP", gate: false)
+            row("GATE", gate: true)
             HStack(spacing: 3) {
                 Color.clear.frame(width: Self.labelWidth, height: 1)
                 scale
@@ -199,40 +202,22 @@ struct AltGRMeters: View {
         db < 0.05 ? "0.0" : String(format: "-%.1f", min(db, 99.9))
     }
 
-    private func row(_ name: String, _ gr: Double) -> some View {
+    /// The readings' font: PrecisionHUD.digits(9, .semibold) as a UIFont.
+    private static var readoutFont: UIFont {
+        PrecisionHUD.isOn ? .monospacedSystemFont(ofSize: 9, weight: .semibold) : .monospacedDigitSystemFont(ofSize: 9, weight: .semibold)
+    }
+
+    private func row(_ name: String, gate: Bool) -> some View {
         HStack(spacing: 3) {
             Text(name).font(.system(size: 8, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
                 .frame(width: Self.labelWidth, alignment: .leading)
-            bar(gr)
-            Text(Self.text(gr)).font(PrecisionHUD.digits(9, .semibold))
-                .foregroundStyle(gr >= 0.05 ? AltShell.meterAmber : paletteWatch.textSecondary)
-                .lineLimit(1)
-                .frame(width: Self.readoutWidth, alignment: .trailing)
-        }
-        .frame(height: Self.barHeight)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name == "COMP" ? "Compressor gain reduction" : "Gate gain reduction")
-        .accessibilityValue(String(format: "%.1f dB", gr))
-    }
-
-    private func bar(_ gr: Double) -> some View {
-        let well = paletteWatch.canvas, tick = paletteWatch.divider
-        return Canvas { ctx, size in
-            let w = size.width, h = size.height
-            ctx.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerRadius: 2), with: .color(well))
-            let filled = CGFloat(Self.position(gr)) * w
-            let steps = Self.marks.count - 1
-            for i in 0..<steps {
-                let x0 = CGFloat(i) / CGFloat(steps) * w, x1 = CGFloat(i + 1) / CGFloat(steps) * w
-                guard filled > x0 else { break }
-                let color = Self.marks[i] >= 6 ? AltShell.meterRed : (Self.marks[i] >= 3 ? AltShell.meterAmber : AltShell.meterMint)
-                ctx.fill(Path(CGRect(x: x0, y: 1, width: min(filled, x1) - x0, height: h - 2)), with: .color(color))
-            }
-            // The step marks, over the fill.
-            for i in 1..<steps {
-                let x = CGFloat(i) / CGFloat(steps) * w
-                ctx.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: h)), with: .color(tick))
-            }
+                .accessibilityHidden(true)
+            // The bar is the row's VoiceOver element ("Compressor gain reduction", "4.2 dB").
+            GRBar(meter: meter, gate: gate, well: paletteWatch.canvas, tick: paletteWatch.divider,
+                  mint: AltShell.meterMint, amber: AltShell.meterAmber, red: AltShell.meterRed)
+                .frame(height: Self.barHeight)
+            GRReadout(meter: meter, gate: gate, font: Self.readoutFont, active: AltShell.meterAmber, rest: paletteWatch.textSecondary)
+                .frame(width: Self.readoutWidth, height: Self.barHeight)
         }
         .frame(height: Self.barHeight)
     }
@@ -272,7 +257,8 @@ private struct AltCEKnob: View {
                       color: color, size: AltConsoleESection.knob, bipolar: centred,
                       onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: spec.name) },
                       defaultValue: ConsoleEKnobTaper.position(spec.defaultValue, for: parameter), name: spec.name,
-                      format: { ConsoleEStock.text(parameter, ConsoleEKnobTaper.value(at: $0, for: parameter)) })
+                      format: { ConsoleEStock.text(parameter, ConsoleEKnobTaper.value(at: $0, for: parameter)) },
+                      ringOrigin: ConsoleEKnobTaper.origin(for: parameter))
             Text(caption).font(.system(size: 8, weight: .semibold)).foregroundStyle(paletteWatch.textSecondary).lineLimit(1)
         }
         .frame(width: 42)
