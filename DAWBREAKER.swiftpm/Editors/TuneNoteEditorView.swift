@@ -339,7 +339,7 @@ struct TuneNoteEditorView: View {
                         }, shieldID: shieldID))
                         .accessibilityElement()
                         .accessibilityLabel("Notes of \(channel.name)")
-                        .accessibilityValue(selection.isEmpty ? "No notes selected" : "\(selection.count) notes selected")
+                        .accessibilityValue(selection.isEmpty ? "No notes selected" : "\(ParameterDisplay.count(selection.count, "note")) selected")
                     }
                 }
                 .onAppear { placeOnce(items: items, regions: regions, height: gridH) }
@@ -476,11 +476,14 @@ struct TuneNoteEditorView: View {
             guard x1 > 0, x0 < size.width else { continue }
             ctx.fill(Path(CGRect(x: x0, y: 0, width: x1 - x0, height: size.height)), with: .color(color.opacity(0.05)))
             ctx.fill(Path(CGRect(x: x0, y: 0, width: 1, height: size.height)), with: .color(color.opacity(0.5)))
+            // The labels stay inside their region: a long name never runs over the next one.
+            var inside = ctx
+            inside.clip(to: Path(CGRect(x: x0, y: 0, width: max(0, x1 - x0 - 2), height: size.height)))
             let label = Text(r.name.uppercased()).font(.system(size: 9, weight: .bold)).foregroundColor(pal.textSecondary)
-            ctx.draw(label, at: CGPoint(x: max(x0, 0) + 4, y: 3), anchor: .topLeading)
+            inside.draw(label, at: CGPoint(x: max(x0, 0) + 4, y: 3), anchor: .topLeading)
             if let id = r.audioClipID, session.analyzingClipIDs.contains(id) {
                 let t = Text("FINDING NOTES…").font(.system(size: 10, weight: .bold)).foregroundColor(accent)
-                ctx.draw(t, at: CGPoint(x: max(x0, 0) + 4, y: 16), anchor: .topLeading)
+                inside.draw(t, at: CGPoint(x: max(x0, 0) + 4, y: 16), anchor: .topLeading)
             }
         }
         // Notes.

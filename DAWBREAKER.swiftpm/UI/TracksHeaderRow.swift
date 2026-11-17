@@ -28,7 +28,9 @@ struct TrackHeaderRow: View {
             // Number column in the track colour.
             ZStack(alignment: .topLeading) {
                 track.color.color
-                Text("\(index + 1)").font(.system(size: 18, weight: .medium)).foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("\(index + 1)").font(.system(size: 18, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                    .lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, 2)   // 1,000 tracks: four digits shrink, never wrap
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(width: expanded && !ShellTheme.isAlternate ? 46 : 0)
             .clipped()
@@ -331,6 +333,7 @@ struct TrackHeaderRow: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text("\(index + 1)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                            .lineLimit(1).minimumScaleFactor(0.6)   // four digits shrink to fit, never "1…"
                             .frame(width: 24, height: 22).background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
                         if showsPower { powerLight(20) }
                         Text(live.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1).opacity(dim)

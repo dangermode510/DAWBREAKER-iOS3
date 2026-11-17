@@ -40,6 +40,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Volume and Pan knobs on every wide track header (Spatial and Precision Dark), each with its value on a line under it (dB; C, L64 … R63) and its name above on tall tracks; the volume slider is gone. Next build, 728ab40
 - Folder and Summing Stacks; save a whole stack as one patch. TestFlight, 13f8dbf, 73f5a9d
 - Rename from the clip and track menus (Text tool removed). TestFlight, 9b69f05
+- Track, aux and region names pasted with line breaks become one line, 100 characters at most; four-digit track numbers fit the Classic header box; region and chord labels stay inside their boxes. Next build, (pending)
 - Audio tracks: Audio FX only, Input picker, yellow I (input monitoring) key before R. TestFlight, 3a09748, 912d3c8
 - Track Inspector playback rows: Delay, Transpose, Velocity Offset, Key and Velocity Limit, No Transpose, No Reset. TestFlight, 675ab1f
 - Track Inspector fits its panel with no fixed widths. TestFlight, 29f3e5f

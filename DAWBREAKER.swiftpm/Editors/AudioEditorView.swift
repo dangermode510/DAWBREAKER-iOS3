@@ -1003,8 +1003,11 @@ private struct AERegionView: View {
             guard x1 > 0, x0 < size.width else { continue }
             let rect = CGRect(x: x0 + 1, y: 2, width: max(2, x1 - x0 - 2), height: 16)
             ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(Color.black.opacity(0.55)))
-            ctx.draw(Text(c.name).font(.system(size: 11, weight: .bold)).foregroundColor(Hardware.amber),
-                     at: CGPoint(x: rect.minX + 4, y: rect.midY), anchor: .leading)
+            // A short chord's name stays in its box instead of running over the next chord's.
+            var inside = ctx
+            inside.clip(to: Path(roundedRect: rect, cornerRadius: 3))
+            inside.draw(Text(c.name).font(.system(size: 11, weight: .bold)).foregroundColor(Hardware.amber),
+                        at: CGPoint(x: rect.minX + 4, y: rect.midY), anchor: .leading)
         }
     }
 

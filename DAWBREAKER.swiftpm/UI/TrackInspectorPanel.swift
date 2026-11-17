@@ -201,6 +201,7 @@ struct TrackInspectorPanel: View {
             } else {
                 Button { nameDraft = track.name; editingName = true } label: {
                     Text(track.name).font(.system(size: 15)).foregroundStyle(Hardware.textPrimary)
+                        .lineLimit(2).truncationMode(.middle).multilineTextAlignment(.trailing)
                 }.buttonStyle(.plain)
             }
         }

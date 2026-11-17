@@ -341,7 +341,7 @@ extension Session {
     }
 
     func renameRegion(_ id: UUID, trackID: UUID, _ name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let trimmed = NameText.oneLine(name)
         guard !trimmed.isEmpty else { return }
         edit("Rename region") { $0.update(trackID) { $0.update(region: id) { $0.name = trimmed } } }
     }

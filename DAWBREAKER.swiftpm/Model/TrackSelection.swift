@@ -95,7 +95,7 @@ extension Session {
     /// Track menu › Rename…: one track takes the name; several take it numbered
     /// (NAME 1, NAME 2 …).
     func renameTracks(_ ids: [UUID], _ name: String) {
-        let n = name.trimmingCharacters(in: .whitespaces).uppercased()
+        let n = NameText.oneLine(name).uppercased()
         guard !n.isEmpty, !ids.isEmpty else { return }
         if ids.count == 1 { rename(ids[0], n); return }
         edit("Rename \(ids.count) tracks") { p in
@@ -161,7 +161,8 @@ extension Session {
         }
         let block = copies
         let lastOriginal = all.last
-        edit(withContent ? "Duplicate \(copies.count) tracks with content" : "Duplicate \(copies.count) tracks") { p in
+        let what = ParameterDisplay.count(copies.count, "track")
+        edit(withContent ? "Duplicate \(what) with content" : "Duplicate \(what)") { p in
             let at = lastOriginal.flatMap { id in p.tracks.firstIndex { $0.id == id } }.map { $0 + 1 } ?? p.tracks.count
             p.tracks.insert(contentsOf: block, at: min(at, p.tracks.count))
             p.normalizeStacks()

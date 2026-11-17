@@ -70,7 +70,7 @@ extension Session {
     }
 
     func renameBus(_ busID: UUID, _ name: String) {
-        let n = name.trimmingCharacters(in: .whitespaces).uppercased()
+        let n = NameText.oneLine(name).uppercased()
         guard !n.isEmpty else { return }
         edit("Rename aux") { $0.update(busID) { $0.name = n } }
     }

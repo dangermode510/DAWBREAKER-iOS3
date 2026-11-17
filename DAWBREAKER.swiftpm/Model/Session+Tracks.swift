@@ -352,7 +352,7 @@ extension Session {
     }
 
     func rename(_ channelID: UUID, _ name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespaces).uppercased()
+        let trimmed = NameText.oneLine(name).uppercased()
         guard !trimmed.isEmpty else { return }
         edit("Rename") { $0.update(channelID) { $0.name = trimmed } }
     }
