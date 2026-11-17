@@ -673,7 +673,10 @@ struct NoteGrid: View {
                 case let .move(_, originals):
                     // Nothing changes until the drag really moves (a tap stays a tap).
                     guard abs(g.translation.width) > 4 || abs(g.translation.height) > 4 || !lastMoved.isEmpty else { break }
-                    let dBeats = snap(Double(g.translation.width) / ppb + (ppb > 0 ? 0 : 0))
+                    // One shift for the whole group, in whole grid steps: every note keeps its
+                    // rhythm (NoteDragShift, Model/CopyDrag.swift); notes are never snapped one by one.
+                    let dBeats = NoteDragShift.beats(drag: Double(g.translation.width) / ppb, step: step,
+                                                     earliestStart: originals.values.map(\.startBeats).min() ?? 0)
                     let dPitch = -Int((Double(g.translation.height) / rowH).rounded())
                     // Scale Lock: moved notes land on the scale's notes (they skip the rows
                     // outside it), as drawn notes do.
@@ -683,7 +686,7 @@ struct NoteGrid: View {
                     var placed: [UUID: MidiNote] = [:]
                     for (o, p) in zip(moved, pitches) {
                         var m = o
-                        m.startBeats = max(0, snap(o.startBeats + dBeats))
+                        m.startBeats = max(0, o.startBeats + dBeats)
                         m.pitch = p
                         placed[o.id] = m
                     }

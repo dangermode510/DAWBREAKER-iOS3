@@ -38,6 +38,19 @@ enum CopyDragSelfTest {
         let again = NoteCopyDrag.notes(asCopy, originals: originals, moved: moved, copyIDs: ids, copy: true)
         check(again.count == 5, "R COPY DRAG: a copy step repeated must never add the copies twice")
 
+        // A move / copy shifts the whole group by one amount in whole grid steps: the rhythm stays.
+        let played = [0.0, 0.5, 1.0 + 1.0 / 3, 1.62, 1.875]          // straight, triplet, loose, sixteenth
+        let shift = NoteDragShift.beats(drag: 6.04, step: 0.25, earliestStart: 0)
+        check(shift == 6, "R COPY DRAG: a note drag moves by the drag rounded to the nearest grid step")
+        let landed = played.map { $0 + shift }
+        check(zip(landed, played).allSatisfy { abs(($0 - $1) - 6) < 1e-12 },
+              "R COPY DRAG: every dragged note keeps its place against the others (off-grid notes are never snapped)")
+        check(NoteDragShift.beats(drag: -0.1, step: 0.25, earliestStart: 2) == 0,
+              "R COPY DRAG: a small drag back stays put (no rounding down a whole step)")
+        check(NoteDragShift.beats(drag: -5, step: 0.25, earliestStart: 1.62) == -1.62,
+              "R COPY DRAG: the group stops at the clip start with its spacing kept")
+        check(NoteDragShift.beats(drag: 0.37, step: 0, earliestStart: 0) == 0.37, "R COPY DRAG: with no grid the drag is followed exactly")
+
         // Automation from one parameter onto another: same place in the range, same beats.
         let pts = [AutomationPoint(beat: 4, value: 1), AutomationPoint(beat: 0, value: -1), AutomationPoint(beat: 2, value: 0)]
         let conv = AutomationCopy.converted(pts, from: -1...1, to: 0...1)

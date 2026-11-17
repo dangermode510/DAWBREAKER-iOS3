@@ -71,6 +71,18 @@ enum AutomationCopy {
     }
 }
 
+/// How far a piano-roll move or copy shifts its notes in time. The whole group moves by ONE amount,
+/// a whole number of grid steps (the drag rounded to the nearest step), so every note keeps its
+/// place against the others and against the grid: a played rhythm, swing, triplets or notes off
+/// the grid come out exactly as they went in. No note is snapped on its own. The group never goes
+/// before the clip's start (its earliest note stops at 0, the rest keep their spacing).
+enum NoteDragShift {
+    static func beats(drag raw: Double, step: Double, earliestStart: Double) -> Double {
+        let whole = step > 0 ? (raw / step).rounded() * step : raw
+        return max(whole, -max(0, earliestStart))
+    }
+}
+
 /// A piano roll note drag, Shift deciding at every step (and at the end) whether it is a move or
 /// a copy. Pure: the self-test drives it.
 enum NoteCopyDrag {
