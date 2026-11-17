@@ -73,7 +73,7 @@ struct MonitorKeyAlt: View {
             .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .strokeBorder(state == .held ? Analog.vocalAmber : Color.clear, lineWidth: 1.5))
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel("Input monitoring, \(name)")
         .accessibilityValue(MonitorKeyLook.accessibilityValue(state, hold: hold))
     }

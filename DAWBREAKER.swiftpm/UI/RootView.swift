@@ -675,7 +675,7 @@ struct ToolPieView: View {
                     }
                     VStack(spacing: 2) {
                         Image(systemName: t.symbol).font(.system(size: 19, weight: .semibold))
-                        Text(t.rawValue).font(.system(size: 7.5, weight: .bold)).kerning(0.4)
+                        Text(t.rawValue).font(.system(size: ShellType.floor, weight: .bold)).kerning(0.4)
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     // Narrower when the pie has many slices (the audio editor's seven).

@@ -88,6 +88,10 @@ has UI/AltMixer.swift "DropDown(open: consoleOpen" 1 "the Console E section drop
 has UI/SettingsAppPanes.swift "DropDown(open:" 2 "What's New and the shortcut list drop down"
 has Editors/VelocityLane.swift "Motion.run(.folder)" 1 "the velocity lane folds"
 has Editors/TuneNoteEditorView.swift "DropDown(open: correctOpen || quantizeOpen)" 1 "CORRECT / QUANTIZE drop down"
+has UI/QuickTrackView.swift "Motion.run(.folder)" 9 "Quick Track's slot add / remove / paste / replace use the folder move"
+has UI/QuickTrackView.swift "Motion.run(.menu)" 3 "Quick Track's tabs and Edit use the menu move"
+qt=$(grep -c "withAnimation(.spring())\|withAnimation(.easeInOut" UI/QuickTrackView.swift || true)
+[ "$qt" -eq 0 ] && ok || bad "Quick Track one-off springs left ($qt)"
 
 # None of the old one-off open / close animations are left in the shell (Quick Track's card
 # moves and the Projects swipe-to-delete snap are gestures, not open / close).

@@ -363,7 +363,7 @@ private struct AltStrip: View, Equatable {
                     .foregroundStyle(on ? SwitchInk.on(color) : paletteWatch.textPrimary)
             }
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel(name)
         .accessibilityValue(on ? "On" : "Off")
     }
@@ -460,7 +460,7 @@ private struct AltMasterSection: View, Equatable {
                     Text("FX \(state.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold))
                 }
             }
-            .buttonStyle(.plain)
+            .shellKeyPress()
             .accessibilityLabel("Master FX, \(state.rackCount) of 8")
             // The Stereo Out's Audio FX slots.
             MixerPluginSlots(state: state, rows: slotRows, theme: .alternate)
@@ -488,13 +488,13 @@ private struct AltMasterSection: View, Equatable {
                 Button { session.setMonoCheck(!monoCheck) } label: {
                     AltKeyFace(lit: monoCheck, width: 66, height: 30, corner: 6) { Text("MONO").font(.system(size: 12, weight: .semibold)) }
                 }
-                .buttonStyle(.plain)
+                .shellKeyPress()
                 .accessibilityLabel("Mono check")
                 .accessibilityValue(monoCheck ? "On" : "Off")
                 Button { dim.toggle(); session.setMonitorLevel(dim ? monitor * 0.1 : monitor) } label: {
                     AltKeyFace(lit: dim, width: 56, height: 30, corner: 6) { Text("DIM").font(.system(size: 12, weight: .semibold)) }
                 }
-                .buttonStyle(.plain)
+                .shellKeyPress()
                 .accessibilityLabel("Dim")
                 .accessibilityValue(dim ? "On" : "Off")
             }
@@ -521,7 +521,7 @@ private struct AltMasterSection: View, Equatable {
                 .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: 7, depth: 2)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel("Meters \(t.lowercased())-fader")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }

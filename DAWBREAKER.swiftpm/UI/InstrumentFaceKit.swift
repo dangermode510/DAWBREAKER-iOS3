@@ -123,27 +123,106 @@ final class FaceHold<T: AnyObject>: ObservableObject {
     init(_ value: T) { self.value = value }
 }
 
-/// A status lamp: lit, it breathes with a soft halo (a Core Animation loop, no redraws).
+/// A status lamp: lit, it breathes with a soft halo. The breathing is a Core Animation loop
+/// that runs on the system's render server (`BreathingHalo`), so a lit lamp costs SwiftUI no
+/// frames; only turning it on or off updates the view.
 struct KitFaceLamp: View {
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let on: Bool
     var size: CGFloat = 8
-    @State private var breathe = false
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(accent.opacity(on ? (breathe ? 0.45 : 0.12) : 0))
+            BreathingHalo(color: UIColor(accent), on: on)
                 .frame(width: size * 2.4, height: size * 2.4)
-                .scaleEffect(on && breathe ? 1 : 0.6)
             Circle().fill(on ? accent : palette.textDisabled).frame(width: size, height: size)
         }
         .frame(width: size * 2.4, height: size * 2.4)
-        .animation(on ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .easeOut(duration: 0.2), value: breathe)
-        .onAppear { breathe = on }
-        .onChange(of: on) { breathe = $0 }
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// `KitFaceLamp`'s halo: a disc in the lamp's colour that breathes between 12 % at 0.6 size and
+/// 45 % at full size, 0.9 s each way, while lit; unlit it fades out in 0.2 s.
+struct BreathingHalo: UIViewRepresentable {
+    let color: UIColor
+    let on: Bool
+
+    func makeUIView(context: Context) -> BreathingHaloView { BreathingHaloView() }
+    func updateUIView(_ view: BreathingHaloView, context: Context) { view.set(color: color, on: on) }
+}
+
+final class BreathingHaloView: UIView {
+    static let low: Float = 0.12, high: Float = 0.45
+    static let lowScale: CGFloat = 0.6
+    static let breath: CFTimeInterval = 0.9, fadeOut: CFTimeInterval = 0.2
+    private let disc = CALayer()
+    private var lit: Bool?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        disc.opacity = 0
+        layer.addSublayer(disc)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        disc.bounds = CGRect(origin: .zero, size: bounds.size)
+        disc.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        disc.cornerRadius = min(bounds.width, bounds.height) / 2
+        CATransaction.commit()
+    }
+
+    func set(color: UIColor, on: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        disc.backgroundColor = color.cgColor
+        CATransaction.commit()
+        guard on != lit else { return }
+        lit = on
+        if on { breathe() } else { fade() }
+    }
+
+    private func breathe() {
+        disc.removeAllAnimations()
+        disc.opacity = Self.low
+        disc.transform = CATransform3DMakeScale(Self.lowScale, Self.lowScale, 1)
+        let opacity = CABasicAnimation(keyPath: "opacity")
+        opacity.fromValue = Self.low
+        opacity.toValue = Self.high
+        let scale = CABasicAnimation(keyPath: "transform.scale")
+        scale.fromValue = Self.lowScale
+        scale.toValue = 1.0
+        let group = CAAnimationGroup()
+        group.animations = [opacity, scale]
+        group.duration = Self.breath
+        group.autoreverses = true
+        group.repeatCount = .infinity
+        group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        // Kept when the app goes to the background and comes back.
+        group.isRemovedOnCompletion = false
+        disc.add(group, forKey: "breathe")
+    }
+
+    private func fade() {
+        let from = disc.presentation()?.opacity ?? disc.opacity
+        disc.removeAllAnimations()
+        disc.opacity = 0
+        disc.transform = CATransform3DMakeScale(Self.lowScale, Self.lowScale, 1)
+        let out = CABasicAnimation(keyPath: "opacity")
+        out.fromValue = from
+        out.toValue = 0
+        out.duration = Self.fadeOut
+        out.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        disc.add(out, forKey: "fade")
     }
 }
 

@@ -428,7 +428,7 @@ struct PianoRollView: View {
                     Image(systemName: "keyboard").font(.system(size: 15, weight: .semibold))
                 }
             }
-            .buttonStyle(.plain)
+            .shellKeyPress()
             .accessibilityLabel("Musical typing")
             .accessibilityValue(session.editorTypingOn ? "On" : "Off")
             altIcon("minus.magnifyingglass", on: false, name: "Zoom out") { zoomKey(1 / 1.25) }
@@ -446,7 +446,7 @@ struct PianoRollView: View {
         Button(action: action) {
             AltKeyFace(lit: on, width: 36, height: 32) { Image(systemName: icon).font(.system(size: 14, weight: .semibold)) }
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel(name)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -462,10 +462,10 @@ struct PianoRollView: View {
                         Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
                     }
                     .overlay(alignment: .topTrailing) {
-                        if isCmd { Text("⌘").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary).padding(2) }
+                        if isCmd { Text("⌘").font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(Hardware.textSecondary).padding(2) }
                     }
                 }
-                .buttonStyle(.plain)
+                .shellKeyPress()
                 .accessibilityLabel(t.rawValue.capitalized + (isCmd ? ", command tool" : ""))
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
@@ -500,7 +500,7 @@ struct PianoRollView: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel(title)
         .accessibilityValue(on ? "On" : "Off")
     }
@@ -581,7 +581,7 @@ struct PianoRollView: View {
                     .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 32)
                     .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Hardware.wash(0.06)))
                     .overlay(alignment: .topTrailing) {
-                        if isCmd { Text("⌘").font(.system(size: 8, weight: .bold)).foregroundStyle(on ? Hardware.onAccent : Hardware.textSecondary).padding(2) }
+                        if isCmd { Text("⌘").font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(on ? Hardware.onAccent : Hardware.textSecondary).padding(2) }
                     }
                 }
                 .buttonStyle(.plain)

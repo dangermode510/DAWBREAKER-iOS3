@@ -23,7 +23,8 @@ let package = Package(
             accentColor: .presetColor(.orange),
             supportedDeviceFamilies: [.pad],
             // All four: the window is resizable (Stage Manager, external displays, Split View),
-            // and a resizable iPad app must list every orientation (Info.plist explains).
+            // and a resizable iPad app must list every orientation (Info.plist explains). The app
+            // itself turns only between the two landscapes (LandscapeOnly, DAWBREAKERApp.swift).
             supportedInterfaceOrientations: [
                 .landscapeRight,
                 .landscapeLeft,

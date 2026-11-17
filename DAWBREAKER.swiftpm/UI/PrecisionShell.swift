@@ -190,7 +190,7 @@ struct PrecisionHUDSlot: View {
         let title = readout.title
         VStack(alignment: .leading, spacing: 2) {
             Text((title ?? "VALUE").uppercased())
-                .font(.system(size: 8, weight: .semibold, design: .monospaced)).kerning(1)
+                .font(.system(size: ShellType.floor, weight: .semibold, design: .monospaced)).kerning(1)
                 .foregroundStyle(paletteWatch.textSecondary)
                 .lineLimit(1).truncationMode(.head)
             Text(title == nil ? "— —" : readout.value)
@@ -307,7 +307,7 @@ struct PrecisionTelemetry: View {
             Canvas { ctx, size in PrecisionTelemetry.drawScope(ctx, l, r, size) }
                 .frame(width: 36)
             VStack(spacing: 2) {
-                Text("CORR").font(.system(size: 7, weight: .semibold, design: .monospaced)).kerning(0.8)
+                Text("CORR").font(.system(size: ShellType.floor, weight: .semibold, design: .monospaced)).kerning(0.8)
                     .foregroundStyle(paletteWatch.textSecondary)
                 Text(PrecisionHUD.correlationText(corr)).font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundStyle(corr < 0 ? PrecisionHUD.magenta : PrecisionHUD.amber)

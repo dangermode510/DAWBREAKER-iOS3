@@ -192,8 +192,8 @@ private struct DockScopeMotion: View {
                 context.stroke(box, with: .color(edge), lineWidth: 1)
             }
             .frame(width: width, height: height)
-            Text(label).font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textSecondary)
-                .lineLimit(1).frame(width: width, height: 9)
+            Text(label).font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                .lineLimit(1).frame(width: width, height: 11)
         }
         .accessibilityElement()
         .accessibilityLabel("Clip waveform")

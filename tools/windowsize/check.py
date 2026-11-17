@@ -72,5 +72,11 @@ check("func shownRows(viewHeight: CGFloat)" in tracks and tracks.count("shownRow
       "Tracks area draws rows for its own height (header and lane passes)")
 check("struct WindowHeightReader" in read(APP, "UI", "ShellBars.swift"), "WindowHeightReader exists")
 
+app = read(APP, "DAWBREAKERApp.swift")
+check("@UIApplicationDelegateAdaptor(LandscapeOnly.self)" in app
+      and "static let orientations: UIInterfaceOrientationMask = .landscape" in app
+      and "supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask" in app,
+      "app turns only between the two landscapes (LandscapeOnly)")
+
 print(f"\n{'FAILED' if failures else 'PASSED'}: {len(failures)} failure(s)")
 sys.exit(1 if failures else 0)

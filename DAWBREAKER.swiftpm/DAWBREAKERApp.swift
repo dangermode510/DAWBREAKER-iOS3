@@ -36,8 +36,20 @@ final class DAWBREAKERCore {
     }
 }
 
+/// Landscape only. Info.plist still lists all four orientations, because App Store Connect
+/// requires them of a resizable iPad app (Stage Manager, external displays); the app itself
+/// turns only between the two landscapes, so the iPad screen never shows it in portrait.
+final class LandscapeOnly: NSObject, UIApplicationDelegate {
+    static let orientations: UIInterfaceOrientationMask = .landscape
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.orientations
+    }
+}
+
 @main
 struct DAWBREAKERApp: App {
+    @UIApplicationDelegateAdaptor(LandscapeOnly.self) private var landscapeOnly
     private let core = DAWBREAKERCore.shared
 
     var body: some Scene {

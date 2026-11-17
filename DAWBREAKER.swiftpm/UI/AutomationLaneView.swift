@@ -257,7 +257,7 @@ struct AutomationLaneView: View {
                     ctx.fill(Path(r), with: .color(Hardware.textPrimary.opacity(0.08)))
                     ctx.stroke(Path(r), with: .color(Hardware.textPrimary.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
-                ctx.draw(Text(target.shortLabel).font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.textSecondary),
+                ctx.draw(Text(target.shortLabel).font(.system(size: ShellType.floor, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.textSecondary),
                          at: CGPoint(x: 30, y: 8))
             }
             .contentShape(Rectangle())

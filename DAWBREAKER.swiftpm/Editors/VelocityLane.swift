@@ -136,8 +136,9 @@ struct VelocityLane: View {
                 ctx.stroke(p, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
             }
         }
-        // The playhead: its own view, so the lane isn't redrawn every frame to move it.
-        .overlay(TimelinePlayhead(position: clock.position, scrollBeats: scrollBeats, pointsPerBeat: ppb, lineWidth: 2, xShift: -1,
+        // The playhead: a Core Animation layer (UI/LayerPlayhead.swift), so neither the lane nor a
+        // SwiftUI view is redrawn every frame to move it.
+        .overlay(LayerPlayhead(position: clock.position, scrollBeats: scrollBeats, pointsPerBeat: ppb, lineWidth: 2, xShift: -1,
                               clampAtZero: true, color: Hardware.textPrimary.opacity(0.6)))
         .clipShape(Rectangle())
         .contentShape(Rectangle())

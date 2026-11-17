@@ -81,8 +81,10 @@ struct MeterLEDBar: View {
 /// peak (4× oversampled, BS.1770) since it was last cleared, so it reads what a DAC or an
 /// encoder will make of the mix. Red from 0 dBTP up (or after a clip); tap to clear.
 struct MeterPeakWindow: View {
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter
     var width: CGFloat = 110
+    /// Publishes only when the text or the red state changes (UI/LayerNeedles.swift).
+    @StateObject private var reading = TruePeakReading()
 
     /// "-3.2 dBTP"; "-∞ dBTP" with nothing measured yet.
     static func text(_ decibels: Double) -> String {
@@ -92,14 +94,14 @@ struct MeterPeakWindow: View {
     }
 
     var body: some View {
-        let tp = meter.truePeakHoldDecibels
-        let over = tp >= 0 || meter.clipped
-        ValueWindow(text: MeterPeakWindow.text(tp), width: width, color: over ? Hardware.ledRed : Analog.cream)
+        ValueWindow(text: reading.text, width: width, color: reading.over ? Hardware.ledRed : Analog.cream)
             .contentShape(Rectangle())
             .onTapGesture { meter.resetClip() }
+            .onAppear { reading.follow(meter) }
+            .onDisappear { reading.follow(nil) }
             .accessibilityElement()
             .accessibilityLabel("True peak")
-            .accessibilityValue(MeterPeakWindow.text(tp))
+            .accessibilityValue(reading.text)
             .accessibilityHint("Tap to clear")
             .accessibilityAddTraits(.isButton)
     }

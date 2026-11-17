@@ -51,7 +51,7 @@ struct FaceExtraView: View {
                 RotorsView500(instanceID: instanceID, rotors: rotors, image: image, size: size, meter: meter)
             }
         case .modScope(let r):
-            ModScope500(instanceID: instanceID, rect: rect(r))
+            ModScope500(instanceID: instanceID, rect: rect(r), meter: meter)
         case .lcdText(let r, let tint):
             LCDText500(rect: rect(r), tint: tint, meter: meter)
         case .lcdFormat, .algoLCD, .paramText, .vowelLetter, .readoutKeys, .stepLEDs, .fmScope, .reverseScope,

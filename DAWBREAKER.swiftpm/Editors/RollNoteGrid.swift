@@ -369,8 +369,9 @@ struct NoteGrid: View {
                 }
             }
             .frame(width: size.width, height: size.height)
-            // Playhead: its own view (UI/DisplayClock.swift), so the grid isn't redrawn every frame.
-            .overlay(TimelinePlayhead(position: clock.position, scrollBeats: scrollBeats, pointsPerBeat: ppb, lineWidth: 1.5,
+            // Playhead: a Core Animation layer (UI/LayerPlayhead.swift), so neither the grid nor a
+            // SwiftUI view is redrawn every frame to move it.
+            .overlay(LayerPlayhead(position: clock.position, scrollBeats: scrollBeats, pointsPerBeat: ppb, lineWidth: 1.5,
                                   color: Hardware.textPrimary))
             .contentShape(Rectangle())
             .gesture(mainGesture)

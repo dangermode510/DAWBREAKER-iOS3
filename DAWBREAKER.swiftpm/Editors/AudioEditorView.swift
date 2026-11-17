@@ -1047,20 +1047,16 @@ private struct AEPlayhead: View {
     let height: CGFloat
     @EnvironmentObject var clock: DisplayClock
 
-    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
-    var body: some View { TransportReader(clock.position) { _ in clockedBody } }
-
-    @ViewBuilder private var clockedBody: some View {
-        let x = CGFloat((clock.transport.positionBeats - model.scrollBeats) * model.pointsPerBeat)
-        ZStack(alignment: .topLeading) {
-            if x >= -6 {
-                Rectangle().fill(Hardware.wash(0.9)).frame(width: 1, height: height).offset(x: x)
-                Image(systemName: "arrowtriangle.down.fill").font(.system(size: 10)).foregroundStyle(Hardware.ink.opacity(0.9))
-                    .offset(x: x - 5, y: AudioEditorView.rulerHeight - 11)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .clipped()
+    // The line and its head are a Core Animation layer that the song position moves
+    // (UI/LayerPlayhead.swift); this view updates only on a scroll, a zoom or a palette change.
+    var body: some View {
+        LayerPlayhead(position: clock.position, scrollBeats: model.scrollBeats, pointsPerBeat: model.pointsPerBeat,
+                      lineWidth: 1, color: Hardware.wash(0.9),
+                      head: (color: Hardware.ink.opacity(0.9), top: AudioEditorView.rulerHeight - 10))
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .allowsHitTesting(false)
     }
 }
 

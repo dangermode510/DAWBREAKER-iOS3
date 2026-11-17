@@ -330,35 +330,6 @@ struct HealthReader<Content: View>: View {
     var body: some View { content(box.health) }
 }
 
-/// A timeline's playhead line, drawn over it as its own small view: it follows the song
-/// position by itself, so the timeline under it (a note grid, a velocity lane) is not redrawn
-/// every frame just to move one line. Takes no touches.
-struct TimelinePlayhead: View {
-    @ObservedObject var position: TransportPositionBox
-    /// The beat at the view's left edge, and the zoom.
-    let scrollBeats: Double
-    let pointsPerBeat: Double
-    var lineWidth: CGFloat = 1.5
-    /// Where the line sits relative to the beat's x (−1 centres a 2 pt line on it).
-    var xShift: CGFloat = 0
-    /// true = a count-in's negative position is drawn at beat 0 (the session's `playheadBeats`).
-    var clampAtZero = false
-    var color: Color
-
-    var body: some View {
-        GeometryReader { g in
-            let beat = clampAtZero ? max(0, position.value.positionBeats) : position.value.positionBeats
-            let px = CGFloat((beat - scrollBeats) * pointsPerBeat)
-            if px >= 0 && px <= g.size.width {
-                Rectangle().fill(color)
-                    .frame(width: lineWidth, height: g.size.height)
-                    .offset(x: px + xShift)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
 // MARK: - Meter ballistics
 
 /// What a channel's LED meter shows. Sample peak with instant attack and a 20 dB/s fall, a

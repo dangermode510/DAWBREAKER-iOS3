@@ -52,8 +52,8 @@ struct QuickTrackArea: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .transition(.opacity)
-            .animation(.easeInOut(duration: 0.2), value: session.pluginTab)
-            .animation(.spring(response: 0.35, dampingFraction: 0.88), value: session.quickAuxID)
+            .motion(.menu, value: session.pluginTab)
+            .motion(.page, value: session.quickAuxID)
         }
         // Alternate: the Library's look (UI/LibraryLook.swift): the slot's panel, soft raised
         // cards and keys.
@@ -117,18 +117,18 @@ private struct QuickTrackHeader: View {
                         if alt {
                             // Soft segmented keys, as on the Library and the Mixer.
                             let on = session.pluginTab == i
-                            Button { withAnimation(.easeInOut(duration: 0.2)) { session.pluginTab = i } } label: {
+                            Button { Motion.run(.menu) { session.pluginTab = i } } label: {
                                 Text(title).font(.system(size: 14, weight: .medium))
                                     .foregroundStyle(on ? paletteWatch.accentInk : Hardware.textPrimary)
                                     .frame(width: 84, height: 32)
                                     .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: AltShell.corner, depth: 2)
                                     .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .shellKeyPress()
                             .padding(.horizontal, 2)
                             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                         } else {
-                        Button { withAnimation(.easeInOut(duration: 0.2)) { session.pluginTab = i } } label: {
+                        Button { Motion.run(.menu) { session.pluginTab = i } } label: {
                             Text(title).font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(session.pluginTab == i ? Hardware.textPrimary : Hardware.textSecondary)
                                 .padding(.horizontal, 12).frame(height: 28)
@@ -143,7 +143,7 @@ private struct QuickTrackHeader: View {
             Spacer()
             HStack(spacing: 10) {
                 // Pencil: edit mode (✕ on every card to remove it).
-                Button { withAnimation(.easeInOut(duration: 0.2)) { editing.toggle() } } label: {
+                Button { Motion.run(.menu) { editing.toggle() } } label: {
                     Image(systemName: "pencil").font(.system(size: 15))
                         .foregroundStyle(editing ? Hardware.onAccent : Hardware.textPrimary)
                         .frame(width: alt ? 40 : 36, height: alt ? 32 : 28)
@@ -244,7 +244,7 @@ private struct QuickChainRow: View {
                                   instance: inst.instanceID, specs: session.quickControlSpecs(inst.instanceID), caption: inst.source.companyName,
                                   onOpen: { session.openPluginWindow(inst.instanceID) },
                                   onBypass: { session.setInstrumentBypass(channelID: id, !inst.bypassed) },
-                                  onRemove: { withAnimation(.spring()) { session.setInstrument(nil, channelID: id) } },
+                                  onRemove: { Motion.run(.folder) { session.setInstrument(nil, channelID: id) } },
                                   replaceKind: .instrument, onReplace: { session.replaceInstrument(channelID: id, with: $0) }, channelID: id)
                         .transition(.scale(scale: 0.85).combined(with: .opacity))
                     } else {
@@ -291,7 +291,7 @@ private struct QuickChainRow: View {
                 .accessibilityLabel("Open Efx Rack, \(channel.rack.loadedCount) of 8")
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: chainSignature)
+            .motion(.folder, value: chainSignature)
             // A card dragged by its header: the row keeps still, and scrolls by itself near its ends.
             .stillWhileKnobsTurn()
             .mixerReorderScrollHost(midiReorder)
@@ -312,12 +312,12 @@ private struct QuickChainRow: View {
                       instance: m.instanceID, specs: session.quickControlSpecs(m.instanceID), caption: m.source.companyName,
                       onOpen: { session.openPluginWindow(m.instanceID) },
                       onBypass: { session.setMidiBypass(channelID: id, at: i, !m.bypassed) },
-                      onRemove: { withAnimation(.spring()) { session.removeMidiEffect(channelID: id, at: i) } },
+                      onRemove: { Motion.run(.folder) { session.removeMidiEffect(channelID: id, at: i) } },
                       onCopy: { session.copyMidiEffect(channelID: id, at: i) },
-                      onPaste: { withAnimation(.spring()) { _ = session.pasteMidiEffect(channelID: id, at: i) } },
+                      onPaste: { Motion.run(.folder) { _ = session.pasteMidiEffect(channelID: id, at: i) } },
                       pasteKind: .midiEffect,
                       replaceKind: .midiEffect,
-                      onReplace: { source in withAnimation(.spring()) { session.replaceMidiFX(channelID: id, at: i, with: source) } },
+                      onReplace: { source in Motion.run(.folder) { session.replaceMidiFX(channelID: id, at: i, with: source) } },
                       channelID: id,
                       grip: grip(.midiFX, at: k, box: midiReorder) { to in session.copyMidiEffect(from: id, at: i, toTrack: to) },
                       addBefore: k,
@@ -337,12 +337,12 @@ private struct QuickChainRow: View {
                          instance: s.instanceID, specs: session.quickControlSpecs(s.instanceID), caption: s.source.companyName,
                          onOpen: { session.openPluginWindow(s.instanceID) },
                          onBypass: { session.setBypass(channelID: id, at: i, !s.bypassed) },
-                         onRemove: { withAnimation(.spring()) { session.removeEffect(channelID: id, at: i) } },
+                         onRemove: { Motion.run(.folder) { session.removeEffect(channelID: id, at: i) } },
                          onCopy: { session.copyAudioEffect(channelID: id, at: i) },
-                         onPaste: { withAnimation(.spring()) { _ = session.pasteAudioEffect(channelID: id, at: i) } },
+                         onPaste: { Motion.run(.folder) { _ = session.pasteAudioEffect(channelID: id, at: i) } },
                          pasteKind: .audioEffect,
                          replaceKind: .audioEffect,
-                         onReplace: { source in withAnimation(.spring()) { session.replaceAudioFX(channelID: id, at: i, with: source) } },
+                         onReplace: { source in Motion.run(.folder) { session.replaceAudioFX(channelID: id, at: i, with: source) } },
                          channelID: id,
                          grip: grip(.audioFX, at: k, box: audioReorder) { to in session.copyAudioEffect(from: id, at: i, toTrack: to) },
                          addBefore: k)
@@ -503,7 +503,7 @@ private struct QuickAddTile: View {
             // Hold + to paste a copied plug-in of this kind at the end of the chain.
             if kind != .instrument {
                 Button {
-                    withAnimation(.spring()) {
+                    Motion.run(.folder) {
                         if kind == .midiEffect { _ = session.pasteMidiEffect(channelID: channelID, at: nil) }
                         else { _ = session.pasteAudioEffect(channelID: channelID, at: nil) }
                     }
@@ -937,7 +937,7 @@ private struct QuickSendsRow: View {
                 QuickSendAddTile(track: track, slot: nil, title: "Send \(track.sendSlots.count + 1)")
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: track.sendSlots)
+            .motion(.folder, value: track.sendSlots)
         }
     }
 }
@@ -1054,7 +1054,7 @@ private struct QuickSendAddTile: View {
         Button { open = true } label: { QuickPlusFace(title: title, lit: open) }
         .buttonStyle(.plain)
         .dawContextMenu {
-            Button { withAnimation(.spring()) { _ = session.pasteSend(channelID: track.id, slot: slot) } } label: {
+            Button { Motion.run(.folder) { _ = session.pasteSend(channelID: track.id, slot: slot) } } label: {
                 Label("Paste Send", systemImage: "doc.on.clipboard")
             }
             .disabled(!session.canPasteSend)

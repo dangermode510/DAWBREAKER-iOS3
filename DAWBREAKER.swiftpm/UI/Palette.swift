@@ -154,6 +154,11 @@ struct ColorPalette: Equatable {
     /// Spatial's surfaces (UI/SpatialShell.swift): keys, panels and bars drawn as layered glass.
     /// Never set on `ColorPalette.face` (500-series faces never change).
     var spatial = false
+    /// Spatial with Reduce Transparency or Increase Contrast on (iPad Settings › Accessibility):
+    /// the glass is drawn solid, nothing shows through it (SpatialLook).
+    var solidGlass = false
+    /// Spatial with Increase Contrast on: every pane gets a clear edge (SpatialLook.rim).
+    var strongEdges = false
 
     // Text on the dark palettes.
     static let darkTextPrimaryRGB = PaletteRGB(hex: 0xF3F4F6)
@@ -203,6 +208,8 @@ struct ColorPalette: Equatable {
         case .spatial:
             var p = make(id, tone: tone)
             p.spatial = true
+            p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled
+            p.strongEdges = UIAccessibility.isDarkerSystemColorsEnabled
             return p
         case .classic: return make(id, tone: tone)
         }
@@ -312,6 +319,8 @@ final class PaletteStore: ObservableObject {
     var palette: ColorPalette { ColorPalette.current }
 
     private var defaultsObserver: NSObjectProtocol?
+    /// Reduce Transparency / Increase Contrast switched while the app runs: Spatial redraws.
+    private var accessibilityObservers: [NSObjectProtocol] = []
 
     private init() {
         // Locals first: every stored property is set before self is read.
@@ -334,6 +343,19 @@ final class PaletteStore: ObservableObject {
             let savedTone = AltTone.loadSaved()
             if savedTone != self.altTone { self.applyTone(savedTone, save: false) }
         }
+        for name in [UIAccessibility.reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSystemColorsStatusDidChangeNotification] {
+            accessibilityObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.applyAccessibility()
+            })
+        }
+    }
+
+    /// The glass follows Reduce Transparency and Increase Contrast: rebuild the shell palette and
+    /// redraw every window, like a tone change (no undo step, nothing reaches the engine).
+    private func applyAccessibility() {
+        ColorPalette.current = ColorPalette.shell(paletteID, tone: altTone, theme: theme)
+        objectWillChange.send()
+        PaletteStore.applyToWindows()
     }
 
     /// Select the shell theme: every window redraws in place in the new look. Like a palette,

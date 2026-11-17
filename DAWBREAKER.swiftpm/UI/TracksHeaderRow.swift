@@ -224,7 +224,7 @@ struct TrackHeaderRow: View {
                             Text("FX").font(.system(size: 13, weight: .semibold))
                         }
                     }
-                    .buttonStyle(.plain)
+                    .shellKeyPress()
                     .accessibilityLabel("FX rack, \(live.rackCount) of 8")
                     .opacity(dim)
                 }
@@ -480,7 +480,7 @@ struct AltSwitchKey: View {
                 .contentShape(Rectangle())
                 .padding(.vertical, -reach)
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel(name)
         .accessibilityValue(on ? "On" : "Off")
     }
@@ -540,7 +540,7 @@ struct HeaderMixKnob: View {
         let titled = HeaderMixKnobFit.showsTitle(lane: Double(lane))
         VStack(spacing: 1) {
             if titled {
-                Text(title).font(.system(size: 8, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
+                Text(title).font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
                     .frame(height: 9)
             }
             VirtualKnob(normalized: normalized, onChange: onChange, valueText: valueText,

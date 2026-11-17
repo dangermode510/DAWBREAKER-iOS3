@@ -113,7 +113,7 @@ struct SendModePicker: View {
                 Button { session.setSendMode(channelID, index: bus, m) } label: {
                     HStack(spacing: 3) {
                         SendModeRing(mode: m, size: 9)
-                        Text(m.short).font(.system(size: 8, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(m.short).font(.system(size: ShellType.floor, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(on ? palette.textPrimary : palette.textSecondary)
                     .frame(width: keyWidth, height: height)

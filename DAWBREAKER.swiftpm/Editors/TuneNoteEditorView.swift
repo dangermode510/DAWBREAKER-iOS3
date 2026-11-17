@@ -230,7 +230,7 @@ struct TuneNoteEditorView: View {
 
     private func key(_ title: String, icon: String, on: Bool, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { keyFace(title, icon: icon, on: on) }
-            .buttonStyle(.plain)
+            .shellKeyPress()
             .fixedSize()
             .accessibilityLabel(label)
     }

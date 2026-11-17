@@ -431,7 +431,7 @@ struct TrackInspectorPanel: View {
                     .neuKey(on: track.frozenClipID != nil, fill: Hardware.panel, onFill: Analog.audioBlue, corner: 6, depth: 2)
                     .contentShape(RoundedRectangle(cornerRadius: 6))
                 }
-                .buttonStyle(.plain)
+                .shellKeyPress()
                 .disabled(session.renderJob != nil)
                 .accessibilityLabel(track.frozenClipID != nil ? "Unfreeze \(track.name)" : "Freeze \(track.name)")
             } else {
@@ -472,7 +472,7 @@ struct TrackInspectorPanel: View {
                 .neuKey(on: false, fill: Hardware.panel, onFill: Hardware.accent, corner: 6, depth: 2)
                 .contentShape(RoundedRectangle(cornerRadius: 6))
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.45)
     }
@@ -488,7 +488,7 @@ struct TrackInspectorPanel: View {
                 .neuKey(on: on, fill: Hardware.panel, onFill: Hardware.accent, corner: 6, depth: 2)
                 .contentShape(RoundedRectangle(cornerRadius: 6))
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityValue(on ? "On" : "Off")
     }
 

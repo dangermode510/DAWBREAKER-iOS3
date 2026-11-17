@@ -239,7 +239,7 @@ struct ChordGeneratorWindow: View {
                             .neuKey(on: true, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: 6)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .shellKeyPress()
                     .accessibilityHint("Another progression of this type, in the project's key")
                 }
             }
@@ -286,7 +286,7 @@ struct ChordGeneratorWindow: View {
                         .neuKey(on: generator.isPreviewing, fill: paletteWatch.control, onFill: paletteWatch.accent.opacity(0.35), corner: 8)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .shellKeyPress()
                 .accessibilityHint("Plays the chords on the selected MIDI track")
                 Button { session.placeChordsAtPlayhead() } label: {
                     Label("Place at Playhead", systemImage: "arrow.down.to.line")
@@ -334,7 +334,7 @@ struct ChordGeneratorWindow: View {
                         .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: 6)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .shellKeyPress()
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
         }
@@ -374,9 +374,11 @@ struct ChordGeneratorWindow: View {
 
 // MARK: - The sphere of note names
 
-/// Note names on a slowly turning sphere: the glyphs sit on its surface (narrow at the edges,
-/// mirrored and faint round the back), nearer ones larger and brighter. A new `shuffle` scatters
-/// a new set of names across it with a ripple; `lit` names glow in the accent.
+/// Note names on a sphere: the glyphs sit on its surface (narrow at the edges, mirrored and
+/// faint round the back), nearer ones larger and brighter. A new `shuffle` scatters a new set of
+/// names across it with a ripple; `lit` names glow in the accent. The sphere turns only while
+/// the chords preview or the names ripple, and rests where it stopped otherwise (no frames at
+/// rest); Reduce Motion keeps it still and swaps the names at once.
 struct NoteSphere: View {
     let names: [String]
     let shuffle: Int
@@ -427,17 +429,38 @@ struct NoteSphere: View {
     @State private var previous: [String] = []
     @State private var changed = Date.distantPast
     @State private var key = ""
+    /// The names are still swapping (the ripple, `rippleSeconds` after a new shuffle).
+    @State private var rippling = false
+    /// Turning time banked by earlier runs, and the start of the current run: the sphere picks
+    /// up from the angle it rested at.
+    @State private var spunBefore: TimeInterval = 0
+    @State private var spinSince: Date?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// How long a new shuffle's ripple runs: the last point's delay plus its fade (see `draw`).
+    static let rippleSeconds = 0.45 + 0.3
+
+    private var turning: Bool { !reduceMotion && (rippling || !lit.isEmpty) }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: scenePhase != .active)) { tl in
+        let on = turning
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !on || scenePhase != .active)) { tl in
+            // At rest the timeline is paused and its date is stale: draw the present.
+            let now = on ? tl.date : Date()
             Canvas { ctx, size in
-                draw(&ctx, size: size, time: tl.date)
+                draw(&ctx, size: size, time: now, spin: spin(at: now))
             }
         }
-        .onAppear { refresh(force: true) }
+        .onAppear { refresh(force: true); setTurning(turning) }
         .onChange(of: shuffle) { _ in refresh(force: false) }
         .onChange(of: names) { _ in refresh(force: false) }
+        .onChange(of: on) { setTurning($0) }
+        .task(id: changed) {
+            guard rippling else { return }
+            try? await Task.sleep(nanoseconds: UInt64(Self.rippleSeconds * 1_000_000_000) + 50_000_000)
+            if !Task.isCancelled { rippling = false }
+        }
     }
 
     private func refresh(force: Bool) {
@@ -446,11 +469,28 @@ struct NoteSphere: View {
         key = k
         previous = glyphs.isEmpty ? Self.layout(names, shuffle: shuffle) : glyphs
         glyphs = Self.layout(names, shuffle: shuffle)
-        changed = force ? .distantPast : Date()
+        let ripple = !force && !reduceMotion
+        changed = ripple ? Date() : .distantPast
+        rippling = ripple
     }
 
-    private func draw(_ ctx: inout GraphicsContext, size: CGSize, time: Date) {
-        let t = time.timeIntervalSinceReferenceDate
+    private func setTurning(_ on: Bool) {
+        let now = Date()
+        if on {
+            if spinSince == nil { spinSince = now }
+        } else if let since = spinSince {
+            spunBefore += now.timeIntervalSince(since)
+            spinSince = nil
+        }
+    }
+
+    /// Seconds the sphere has turned for, up to `now`.
+    private func spin(at now: Date) -> TimeInterval {
+        spunBefore + (spinSince.map { max(0, now.timeIntervalSince($0)) } ?? 0)
+    }
+
+    private func draw(_ ctx: inout GraphicsContext, size: CGSize, time: Date, spin: TimeInterval) {
+        let t = spin
         let yaw = t.truncatingRemainder(dividingBy: 2 * .pi / 0.32) * 0.32
         let tilt = 0.32 + 0.08 * sin(t * 0.21)
         let radius = min(size.width, size.height) * 0.44

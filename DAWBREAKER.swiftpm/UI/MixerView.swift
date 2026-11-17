@@ -29,7 +29,7 @@ struct MixerView: View {
         VStack(spacing: 0) {
             // Each strip's RACK key docks that track's Efx Rack in the Plug-ins window above the Mixer.
             HStack(spacing: 8) {
-                Text("METERS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                Text("METERS").font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                 SquareSwitch(title: "PRE", isOn: session.meterPoint == .pre, onColor: Hardware.accent, width: 40, height: 18) { session.meterPoint = .pre }
                 SquareSwitch(title: "POST", isOn: session.meterPoint == .post, onColor: Hardware.accent, width: 44, height: 18) { session.meterPoint = .post }
                 SquareSwitch(title: anyOpen ? "▲ COLLAPSE" : "▼ CHANNEL", isOn: !anyOpen, onColor: Hardware.accent, width: 84, height: 18) {

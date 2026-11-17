@@ -19,7 +19,7 @@ enum Hardware {
     /// softly lit backdrop (`ShellBackdrop`) glows faintly behind them; still hit-testable.
     /// The Library / Inspector slot (Alternate layout). Spatial: a frosted pane over the backdrop.
     static var sidePanel: Color { ColorPalette.current.spatial ? ColorPalette.current.panel.opacity(SpatialLook.paneOpacity(ColorPalette.current)) : ColorPalette.current.panel }
-    static var workspace: Color { ColorPalette.current.spatial ? ColorPalette.current.canvas.opacity(0.45) : ColorPalette.current.canvas }
+    static var workspace: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(0.45) : ColorPalette.current.canvas }
     static var panel: Color { ColorPalette.current.panel }          // strips, docks, side panels
     static var panelLight: Color { ColorPalette.current.control }   // raised keys, rows, caps
     static var strip: Color { ColorPalette.current.panelRaised }    // a strip a step above the panel
@@ -427,8 +427,9 @@ struct VUMeterView: View {
                     scaleMark(mark, pivot: pivot, radius: radius)
                 }
                 .accessibilityHidden(true)
-                // Needle (the only part that moves)
-                VUNeedle(meter: meter, caption: caption, referenceDBFS: referenceDBFS, pivot: pivot, radius: radius)
+                // The needle, the only part that moves: a shape layer the meter moves itself
+                // (UI/LayerNeedles.swift).
+                LayerVUNeedle(meter: meter, caption: caption, look: .classic(referenceDBFS: referenceDBFS, pivot: pivot, radius: radius))
                 Circle().fill(Color.black.opacity(0.85)).frame(width: 6, height: 6).position(pivot)
                     .accessibilityHidden(true)
                 Text("VU").font(.system(size: 9, weight: .bold, design: .serif))
@@ -447,40 +448,6 @@ struct VUMeterView: View {
         .overlay(alignment: .bottom) {
             EngravedLabel(text: caption, size: 8).offset(y: 12).accessibilityHidden(true)
         }
-    }
-}
-
-/// A VUMeterView's needle: the only part of the meter that watches the levels. Its shadow is a
-/// second, offset stroke (a blurred shadow on a line that moves every frame cost a blur pass
-/// per frame).
-private struct VUNeedle: View {
-    @ObservedObject var meter: ChannelMeter
-    let caption: String
-    let referenceDBFS: Double
-    let pivot: CGPoint
-    let radius: CGFloat
-
-    var body: some View {
-        // Each needle reads its own side ("L" / "R"); any other caption reads both.
-        let measured = caption == "L" ? meter.vuLeftDecibels : caption == "R" ? meter.vuRightDecibels : meter.vuDecibels
-        let vu = measured - referenceDBFS     // the level is AES17 RMS: a sine reads its peak
-        let tip = VUMeterView.point(vu: vu, scale: 0.98, pivot: pivot, radius: radius)
-        ZStack {
-            Path { path in
-                path.move(to: CGPoint(x: pivot.x + 1, y: pivot.y + 1))
-                path.addLine(to: CGPoint(x: tip.x + 1, y: tip.y + 1))
-            }
-            .stroke(Color.black.opacity(0.22), lineWidth: 2)
-            Path { path in
-                path.move(to: pivot)
-                path.addLine(to: tip)
-            }
-            .stroke(Color.black.opacity(0.9), lineWidth: 1.2)
-        }
-        .allowsHitTesting(false)
-        .accessibilityElement()
-        .accessibilityLabel("VU \(caption)")
-        .accessibilityValue(String(format: "%.0f VU", vu))
     }
 }
 

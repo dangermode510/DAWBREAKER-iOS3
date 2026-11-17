@@ -66,7 +66,7 @@ struct InspectorValueKey: View {
                 .neuKey(on: false, fill: Hardware.panel, onFill: Hardware.accent, corner: 6, depth: 2)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel(name)
     }
 }

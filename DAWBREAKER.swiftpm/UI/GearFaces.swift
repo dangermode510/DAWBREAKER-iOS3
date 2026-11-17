@@ -193,6 +193,27 @@ struct MotionGate<Content: View>: View {
     }
 }
 
+/// `MotionGate` for a face screen that moves with the sound: it runs while the song plays or
+/// signal passes the module (above -70 dB), coasts for the run-down, then rests; Reduce Motion
+/// keeps it still. Only this small view watches the meter and the play state.
+struct SignalMotionGate<Content: View>: View {
+    @ObservedObject var meter: ModuleMeter
+    @EnvironmentObject var clock: DisplayClock
+    let content: (_ paused: Bool, _ running: Bool) -> Content
+
+    init(meter: ModuleMeter, @ViewBuilder content: @escaping (_ paused: Bool, _ running: Bool) -> Content) {
+        self.meter = meter
+        self.content = content
+    }
+
+    var body: some View {
+        PlayStateReader(clock.state) { _ in
+            let running = clock.transport.playing || meter.outputDecibels > -70
+            MotionGate(running: running, reduce: clock.reduceMotion) { paused in content(paused, running) }
+        }
+    }
+}
+
 // MARK: The faceplate
 
 struct GearFaceView: View {
@@ -470,7 +491,7 @@ struct GearWindowView: View {
             let spec = descriptor.spec(ParameterID(stringLiteral: driveID))
             TubeGlowView(meter: meter, drive: spec.map { $0.normalized(v(driveID)) } ?? 0.5, glow: style.accent)
         case .lfo(let rateID, let depthID, let syncID):
-            LFOTraceView(instanceID: instanceID, rateHz: lfoRate(rateID, syncID), depth: depthID.map { lfoDepth($0) } ?? 0.6, color: style.accent)
+            LFOTraceView(instanceID: instanceID, rateHz: lfoRate(rateID, syncID), depth: depthID.map { lfoDepth($0) } ?? 0.6, color: style.accent, meter: meter)
         case .taps:
             TapLampsView(meter: meter, timeMs: echoTimeMs, feedback: v("echo.feedback") / 100, color: style.accent)
         case .gate:
@@ -847,11 +868,13 @@ struct LFOTraceView: View {
     let rateHz: Double
     let depth: Double
     let color: Color
-    @EnvironmentObject var clock: DisplayClock
+    let meter: ModuleMeter
+    // Moves while sound passes the module or the song plays; still at rest (SignalMotionGate).
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: clock.reduceMotion)) { tl in
+        SignalMotionGate(meter: meter) { paused, running in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { tl in
             let now = tl.date.timeIntervalSinceReferenceDate
-            let ph = MotionPhase.of(instanceID, "lfo").advance(now: now, speed: rateHz, target: 1, tau: 0.05, wrap: 1)
+            let ph = MotionPhase.of(instanceID, "lfo").advance(now: now, speed: rateHz, target: running ? 1 : 0, tau: 0.05, wrap: 1)
             Canvas { ctx, size in
                 for (k, off) in [0.0, 0.25].enumerated() {
                     var p = Path()
@@ -867,6 +890,7 @@ struct LFOTraceView: View {
                 ctx.fill(Path(ellipseIn: CGRect(x: size.width - 14, y: 6, width: 8, height: 8)), with: .color(color.opacity(0.2 + 0.8 * lamp)))
                 ctx.draw(Text(String(format: "%.2f Hz", rateHz)).font(.system(size: 7, design: .monospaced)).foregroundColor(color), at: CGPoint(x: 26, y: 9))
             }
+        }
         }
     }
 }

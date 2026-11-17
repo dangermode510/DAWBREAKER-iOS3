@@ -85,6 +85,33 @@ enum AltMeterScale {
 
 // MARK: - Shared pieces
 
+/// A shell key's press, in the Spatial and Precision Dark layouts: the key sinks the moment it is
+/// touched (0.96 scale, a touch darker) and lifts back when let go, so every press shows at once.
+/// Transform and brightness only, no relayout; Reduce Motion keeps just the darkening. Classic
+/// keeps the plain press. Use `.shellKeyPress()` in place of `.buttonStyle(.plain)` on a button
+/// whose label is a key (`AltKeyFace`, `.neuKey`).
+struct ShellKeyPress: ButtonStyle {
+    static let sunk: CGFloat = 0.96
+    static let darken = -0.06
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let down = configuration.isPressed
+        configuration.label
+            .scaleEffect(down && !reduceMotion ? Self.sunk : 1)
+            .brightness(down ? Self.darken : 0)
+            // Down at once, up with a short critically damped settle (no bounce on a tap).
+            .animation(down ? .easeOut(duration: 0.06) : .spring(response: 0.22, dampingFraction: 1), value: down)
+    }
+}
+
+extension View {
+    /// The key press for shell keys: `ShellKeyPress` in Spatial / Precision Dark, plain in Classic.
+    @ViewBuilder func shellKeyPress() -> some View {
+        if ShellTheme.isAlternate { buttonStyle(ShellKeyPress()) } else { buttonStyle(.plain) }
+    }
+}
+
 /// A flat rounded key face: the control fill, or lit in `tint` (the accent by default).
 struct AltKeyFace<Label: View>: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -133,7 +160,7 @@ struct AltIconKey: View {
                 Image(systemName: icon).font(.system(size: iconSize, weight: .semibold))
             }
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel(name)
         .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
     }
@@ -159,7 +186,7 @@ struct AltSegmented: View {
                         .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: AltShell.corner)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .shellKeyPress()
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
         }
@@ -308,7 +335,7 @@ struct AltTopBar: View {
                             Text(session.project.name).font(.system(size: 16, weight: .bold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
                             if session.lastSaveError != nil { Circle().fill(Analog.recordRed).frame(width: 7, height: 7) }
                         }
-                        Text("ALL PROJECTS").font(.system(size: 8.5, weight: .semibold)).kerning(1.8)
+                        Text("ALL PROJECTS").font(.system(size: ShellType.floor, weight: .semibold)).kerning(1.8)
                             .foregroundStyle(paletteWatch.textSecondary).lineLimit(1)
                     }
                     .frame(minWidth: CGFloat(AltBarFit.width(.projectName)), maxWidth: 220, alignment: .leading)
@@ -354,7 +381,7 @@ struct AltTopBar: View {
                         Image(systemName: "play.fill").font(.system(size: 17, weight: .bold)).foregroundStyle(Color.black.opacity(0.85))
                     }
                 }
-                .buttonStyle(.plain)
+                .shellKeyPress()
                 .accessibilityLabel(st.playing ? "Pause" : "Play")
             }
             if plan.has(.record) {
@@ -364,7 +391,7 @@ struct AltTopBar: View {
                             .overlay(Circle().strokeBorder(Color.white.opacity(session.isArmed ? 0.9 : 0), lineWidth: 2))
                     }
                 }
-                .buttonStyle(.plain)
+                .shellKeyPress()
                 .accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
                 .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
                 .tourSpot(.record)
@@ -395,11 +422,11 @@ struct AltTopBar: View {
             AltKeyFace(lit: mode == .pattern, tint: PlaybackModeLook.amber, width: CGFloat(AltBarFit.width(.playMode)), height: Self.keyHeight, whiteInk: true) {
                 VStack(spacing: 3) {
                     Text(mode.short).font(.system(size: 10, weight: .heavy)).kerning(0.5).lineLimit(1).fixedSize()
-                    Text("MODE").font(.system(size: 6.5, weight: .bold)).kerning(0.6).opacity(0.7).lineLimit(1).fixedSize()
+                    Text("MODE").font(.system(size: ShellType.floor, weight: .bold)).kerning(0.6).opacity(0.7).lineLimit(1).fixedSize()
                 }
             }
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel("Playback mode")
         .accessibilityValue(mode.title)
         .dawContextMenu { PlaybackModeMenuItems(session: session) }
@@ -578,12 +605,12 @@ struct AltTopBar: View {
         return Button { session.editorTypingOn.toggle() } label: {
             AltKeyFace(width: CGFloat(AltBarFit.width(.typing)), height: Self.keyHeight) {
                 VStack(spacing: 4) {
-                    Text("TYPING").font(.system(size: 7.5, weight: .bold)).kerning(0.6).lineLimit(1).fixedSize()
+                    Text("TYPING").font(.system(size: ShellType.floor, weight: .bold)).kerning(0.6).lineLimit(1).fixedSize()
                     Circle().fill(on ? Analog.midiGreen : Analog.midiGreen.opacity(0.18)).frame(width: 7, height: 7)
                 }
             }
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel("Musical typing")
         .accessibilityValue(on ? "On" : "Off")
         .tourSpot(.typing)
@@ -1008,8 +1035,9 @@ private struct AltClipLampBody: View {
 /// An arc VU on dark glass: -60 … +6 printed round the arc, mint up to 0, amber over, and the
 /// orange needle. The needle reads the channel's VU-ballistics level (RMS), never a timer.
 ///
-/// Performance (2026-11-06): the arc, its 46 ticks and its printed marks are built once and
-/// never observe the meter; only the needle (`AltVUNeedle`, one Canvas) redraws per tick.
+/// Performance: the arc, its 46 ticks and its printed marks are built once and never observe
+/// the meter; the needle is a shape layer the meter moves directly (`LayerVUNeedle`), so a tick
+/// never re-runs SwiftUI.
 struct AltArcVU: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let meter: ChannelMeter
@@ -1069,7 +1097,8 @@ struct AltArcVU: View {
                         .accessibilityHidden(true)
                 }
                 // Drawn in the same order as before: arc, marks, needle, caption.
-                AltVUNeedle(meter: meter, caption: caption, hud: paletteWatch.hud)
+                // The needle is a shape layer the meter moves itself (UI/LayerNeedles.swift).
+                LayerVUNeedle(meter: meter, caption: caption, look: paletteWatch.hud ? .hud : .arc)
                 Text(caption).font(.system(size: 20, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary)
                     .position(x: 18, y: 18)
                     .accessibilityHidden(true)
@@ -1079,42 +1108,3 @@ struct AltArcVU: View {
     }
 }
 
-/// The VU needle: the only part of `AltArcVU` that observes the meter.
-private struct AltVUNeedle: View {
-    @ObservedObject var meter: ChannelMeter
-    let caption: String
-    /// Precision Dark: a glowing arc along the scale up to the level, and a short tip.
-    var hud = false
-
-    var body: some View {
-        let level = caption == "L" ? meter.vuLeftDecibels : caption == "R" ? meter.vuRightDecibels : meter.vuDecibels
-        let hud = self.hud
-        Canvas { ctx, size in
-            let g = AltArcVU.geometry(size)
-            let deg = AltArcVU.angle(level)
-            if hud {
-                let start = -AltArcVU.sweep / 2
-                var arc = Path()
-                let steps = 24
-                for i in 0...steps {
-                    let p = AltArcVU.point(g, degrees: start + (deg - start) * Double(i) / Double(steps), r: 0.8)
-                    if i == 0 { arc.move(to: p) } else { arc.addLine(to: p) }
-                }
-                let color = AltShell.meterColor(decibels: level)
-                PrecisionHUD.glow(ctx, arc, color, width: 2)
-                var tip = Path()
-                tip.move(to: AltArcVU.point(g, degrees: deg, r: 0.72))
-                tip.addLine(to: AltArcVU.point(g, degrees: deg, r: 1.0))
-                ctx.stroke(tip, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-            } else {
-                var p = Path()
-                p.move(to: AltArcVU.point(g, degrees: deg, r: 0.25))
-                p.addLine(to: AltArcVU.point(g, degrees: deg, r: 1.0))
-                ctx.stroke(p, with: .color(AltShell.needle), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Meter \(caption)")
-        .accessibilityValue(String(format: "%.0f dB", level))
-    }
-}

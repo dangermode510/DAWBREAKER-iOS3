@@ -304,13 +304,13 @@ struct ClipTile: View {
                 case .refuses: RoundedRectangle(cornerRadius: 2).strokeBorder(Analog.recordRed, lineWidth: 2)
                 }
                 if case .refuses(let why) = state {
-                    Text(why).font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.recordRed)
+                    Text(why).font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(Analog.recordRed)
                 } else if state == .accepts && clip == nil {
-                    Text("COPY HERE").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.midiGreen)
+                    Text("COPY HERE").font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(Analog.midiGreen)
                 } else if let c = clip {
                     picture(c).padding(3)
                 } else {
-                    Text("NO CLIP").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                    Text("NO CLIP").font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                 }
                 if armedAudio && state == .idle { LiveTakeTile(trackID: trackID, tint: color.color) }
             }

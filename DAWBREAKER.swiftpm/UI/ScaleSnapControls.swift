@@ -50,7 +50,7 @@ struct ScaleSnapControls: View {
                 GlyphKey(lit: on, width: width, height: TracksAreaView.toolbarHeight) { face }
             }
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel(name)
         .accessibilityValue(on ? "On" : "Off")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)

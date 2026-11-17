@@ -157,7 +157,7 @@ private struct FloatingPluginWindow: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(session.pluginWindowTitle(instanceID))
                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
-                Text(kind.label).font(.system(size: 8, weight: .bold)).kerning(0.6).foregroundStyle(kind.tint).lineLimit(1)
+                Text(kind.label).font(.system(size: ShellType.floor, weight: .bold)).kerning(0.6).foregroundStyle(kind.tint).lineLimit(1)
             }
             Spacer(minLength: 4)
             PluginPowerKey(instanceID: instanceID, tint: kind.tint, wide: wide)

@@ -79,7 +79,7 @@ struct LibraryChip: View {
                 .neuKey(on: selected, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: AltShell.corner, depth: 2)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }

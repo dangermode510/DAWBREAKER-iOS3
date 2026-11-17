@@ -81,6 +81,19 @@ for f in UI/FloatingPluginWindows.swift UI/BeatSequencerWindow.swift Editors/Not
   grep -q "\.windowShade(corner:" "$f" && grep -q "\.windowBody(corner:" "$f" && ok || bad "$f draws its body and shade through windowBody / windowShade"
 done
 grep -q "var face: ColorPalette = make(" UI/Palette.swift && ok || bad "the 500-series faces read the plain palette (never glass)"
+# Reduce Transparency / Increase Contrast: Spatial's glass goes solid, Increase Contrast adds a clear edge.
+grep -q "p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled" UI/Palette.swift && ok || bad "Spatial reads Reduce Transparency / Increase Contrast"
+grep -q "reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSystemColorsStatusDidChangeNotification" UI/Palette.swift && ok || bad "Spatial redraws when Reduce Transparency / Increase Contrast change"
+n=$(grep -c "p.solidGlass ? 1 :" UI/SpatialShell.swift || true)
+[ "$n" -eq 3 ] && ok || bad "panes, grooves and windows are solid under Reduce Transparency ($n of 3)"
+grep -q "if p.strongEdges {" UI/SpatialShell.swift && ok || bad "Increase Contrast gives the glass a clear edge"
+grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(0.45)" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
+# Shell keys sink on touch (ShellKeyPress), Spatial / Precision Dark only; Classic keeps the plain press.
+grep -q "if ShellTheme.isAlternate { buttonStyle(ShellKeyPress()) } else { buttonStyle(.plain) }" UI/AltShell.swift && ok || bad "shellKeyPress: Spatial / Precision Dark only"
+n=$(grep -rn "\.shellKeyPress()" --include=*.swift UI Editors | wc -l)
+[ "$n" -ge 32 ] && ok || bad "shell keys use shellKeyPress ($n of 32)"
+n=$(grep -rln "\.shellKeyPress()" --include=*.swift UI/ApprovedFaces*.swift UI/ModuleFace500.swift UI/GearFaces.swift UI/InstrumentFace*.swift UI/KitFace.swift UI/AltConsoleE.swift Stock 2>/dev/null | wc -l)
+[ "$n" -eq 0 ] && ok || bad "plug-in faces keep their own presses ($n files)"
 for f in UI/EffectBrowserView.swift UI/LibraryInternalFolders.swift UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift UI/TrackInspectorPanel.swift UI/LibraryAccordion.swift; do
   grep -q "LibraryFolderHeader(\\|LibraryFolderLabel(" "$f" && ok || bad "$f must use the rounded folder header"
 done

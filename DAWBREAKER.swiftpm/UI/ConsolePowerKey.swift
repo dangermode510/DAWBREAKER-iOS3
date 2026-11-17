@@ -52,7 +52,7 @@ struct ConsolePowerKeyAlt: View {
                 Text(on ? "ON" : "OFF").font(.system(size: 11, weight: .bold))
             }
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel("Channel console")
         .accessibilityValue(on ? "On" : "Off")
     }

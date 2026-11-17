@@ -29,14 +29,17 @@ import SwiftUI
 // faces (anything inside `.pluginFace()`) keep the soft look in every theme.
 
 enum SpatialLook {
+    // Reduce Transparency or Increase Contrast (`solidGlass`): every pane, groove and window is
+    // drawn solid, so nothing behind shows through; same shapes, rims and shades.
+
     /// How much of a raised pane's colour covers what is behind it.
-    static func paneOpacity(_ p: ColorPalette) -> Double { p.isLight ? 0.72 : 0.80 }
+    static func paneOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.72 : 0.80) }
     /// A knob's groove lets more through.
-    static func wellOpacity(_ p: ColorPalette) -> Double { p.isLight ? 0.50 : 0.58 }
+    static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.50 : 0.58) }
     /// A floating window: clearly see-through (2026-11-14: windows have an opacity look), so
     /// the arrangement behind shows through the frame, the title bar and the gaps round the
     /// controls; the plates and keys inside are panes of their own, so labels stay readable.
-    static func windowOpacity(_ p: ColorPalette) -> Double { p.isLight ? 0.70 : 0.72 }
+    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.70 : 0.72) }
 
     /// The wide soft shadow under a floating pane.
     static func shade(_ p: ColorPalette) -> Color {
@@ -45,8 +48,13 @@ enum SpatialLook {
 
     /// The thin light rim: brightest along the top edge, nearly gone at the sides, a faint
     /// catch-light along the bottom (light passing through the glass).
+    /// Increase Contrast: an even, clear edge all the way round instead.
     static func rim(_ p: ColorPalette) -> LinearGradient {
-        LinearGradient(stops: [
+        if p.strongEdges {
+            let edge = p.isLight ? Color.black.opacity(0.45) : Color.white.opacity(0.55)
+            return LinearGradient(colors: [edge, edge], startPoint: .top, endPoint: .bottom)
+        }
+        return LinearGradient(stops: [
             .init(color: Color.white.opacity(p.isLight ? 0.95 : 0.30), location: 0),
             .init(color: Color.white.opacity(p.isLight ? 0.35 : 0.07), location: 0.45),
             .init(color: Color.white.opacity(p.isLight ? 0.25 : 0.04), location: 0.8),
@@ -66,7 +74,8 @@ enum SpatialLook {
 
     /// The frost: a pane's colour, a touch lighter at the top than at the foot.
     static func frost(_ fill: Color, opacity: Double) -> LinearGradient {
-        LinearGradient(colors: [fill.opacity(min(1, opacity + 0.06)), fill.opacity(opacity - 0.06)],
+        // Solid glass (opacity 1) is solid top to foot.
+        LinearGradient(colors: [fill.opacity(min(1, opacity + 0.06)), fill.opacity(opacity >= 1 ? 1 : opacity - 0.06)],
                        startPoint: .top, endPoint: .bottom)
     }
 

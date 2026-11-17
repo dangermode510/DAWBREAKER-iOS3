@@ -6,6 +6,7 @@
 #      which App Store Connect requires of a resizable iPad app (error 90474).
 #   3. No layout reads UIScreen.main's bounds or size (the iPad's own screen, not the window's).
 #   4. The Tracks area's drawn rows and Play Surfaces' height follow the window's own height.
+#   5. The app turns only between the two landscapes (LandscapeOnly app delegate, .landscape).
 # Usage: tools/windowsize/check.sh
 here=$(cd "$(dirname "$0")" && pwd)
 exec python3 "$here/check.py"

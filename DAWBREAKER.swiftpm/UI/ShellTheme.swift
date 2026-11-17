@@ -36,6 +36,19 @@ import SwiftUI
 // re-evaluates on a theme change too; a view that has an alternate look branches on
 // `ShellTheme.current` (or `paletteWatch`-time reads of it) in its body.
 
+/// The shell's text sizes, in every theme: six steps, and nothing a shell label shows is smaller
+/// than `floor` (9 pt). New shell text picks a step. Plug-in faces, the 500-series, the LCD bar's
+/// printed legends and Classic's printed hardware legends (engraving on the strips and dials)
+/// keep their own lettering. tools/typescale/check.sh holds the floor.
+enum ShellType {
+    static let floor: CGFloat = 9
+    /// Captions and small labels · secondary text · body and list rows · keys and values ·
+    /// window and section titles · page headings.
+    static let caption: CGFloat = 9, small: CGFloat = 11, body: CGFloat = 13, control: CGFloat = 15,
+               title: CGFloat = 17, heading: CGFloat = 22
+    static let steps: [CGFloat] = [caption, small, body, control, title, heading]
+}
+
 enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     case classic
     case spatial

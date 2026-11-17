@@ -338,8 +338,8 @@ private struct LeverBall: View {
 struct ModScope500: View {
     let instanceID: UUID
     let rect: CGRect
+    let meter: ModuleMeter
     @EnvironmentObject var session: Session
-    @EnvironmentObject var clock: DisplayClock
     private func v(_ id: ParameterID) -> Double { session.live(instance: instanceID, parameter: id).value }
 
     var body: some View {
@@ -347,7 +347,9 @@ struct ModScope500: View {
         let cycles = min(12, max(1.5, log2(max(v("am.carrier"), 0.5) / 0.5) * 1.1))
         let rateHz = 0.05 * pow(200, v("am.rate") / 10)
         let green = Color(red: 0.35, green: 1.0, blue: 0.55)
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: clock.reduceMotion)) { tl in
+        // Moves while sound passes the module or the song plays; still at rest (SignalMotionGate).
+        SignalMotionGate(meter: meter) { paused, _ in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate * rateHz
             Path { p in
                 let n = 160
@@ -362,6 +364,7 @@ struct ModScope500: View {
             }
             .stroke(green, style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
             .shadow(color: green.opacity(0.8), radius: 3)
+        }
         }
         .allowsHitTesting(false)
     }

@@ -315,7 +315,7 @@ struct BeatSequencerView: View {
     /// STEPS 16 / 32 / 64.
     private func lengthControl(settings s: BeatSequencer) -> some View {
         HStack(spacing: 3) {
-            Text("STEPS").font(.system(size: 8, weight: .bold)).foregroundStyle(palette.textSecondary).padding(.horizontal, 4)
+            Text("STEPS").font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(palette.textSecondary).padding(.horizontal, 4)
             ForEach(BeatSequencer.stepChoices, id: \.self) { n in
                 modeKey("\(n)", on: s.steps == n) { session.setSequencerLength(mainID: mainID, steps: n) }
                     .accessibilityLabel("\(n) steps")
@@ -370,7 +370,7 @@ struct BeatSequencerView: View {
     private func dropChip(_ title: String, _ value: String, width: CGFloat) -> some View {
         HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.system(size: 8, weight: .semibold)).foregroundStyle(palette.textSecondary).lineLimit(1)
+                Text(title).font(.system(size: ShellType.floor, weight: .semibold)).foregroundStyle(palette.textSecondary).lineLimit(1)
                 Text(value).font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.textPrimary).lineLimit(1).minimumScaleFactor(0.6)
             }
             Spacer(minLength: 0)
@@ -403,7 +403,7 @@ struct BeatSequencerView: View {
                 .neuKey(on: on, fill: palette.control, onFill: BeatLook.red, corner: 7, depth: 2)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -415,7 +415,7 @@ struct BeatSequencerView: View {
                 .neuKey(on: lit, fill: palette.control, onFill: BeatLook.red, corner: 8, depth: 2)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
         .accessibilityLabel(name)
         .accessibilityValue(lit ? "On" : "Off")
     }
@@ -433,7 +433,7 @@ struct BeatSequencerView: View {
                 Text("\(view.barsShown) BARS SHOWN · \(view.barsText) · \(s.steps) STEPS")
                     .font(.system(size: 9, weight: .semibold)).foregroundStyle(paint.dim).lineLimit(1)
                 Text(hint)
-                    .font(.system(size: 8, weight: .medium)).foregroundStyle(paint.dim.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.6)
+                    .font(.system(size: ShellType.floor, weight: .medium)).foregroundStyle(paint.dim.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(.leading, 12)
             .frame(width: Self.headerWidth, alignment: .leading)
@@ -558,7 +558,7 @@ struct BeatSequencerView: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if let reason = source.reason {
-                    Text(reason).font(.system(size: 8.5, weight: .heavy)).kerning(0.4).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(reason).font(.system(size: ShellType.floor, weight: .heavy)).kerning(0.4).lineLimit(1).minimumScaleFactor(0.7)
                         .foregroundStyle(source == .override ? BeatLook.amber : palette.textSecondary)
                 }
             }
@@ -630,7 +630,7 @@ struct BeatSequencerView: View {
         Button(action: action) {
             VStack(spacing: 1) {
                 Image(systemName: icon).font(.system(size: 11, weight: .semibold))
-                Text(title).font(.system(size: 7, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.system(size: ShellType.floor, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .foregroundStyle(palette.textPrimary)
             .frame(width: Self.rollKeyWidth, height: 34)

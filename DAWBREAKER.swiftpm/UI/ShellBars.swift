@@ -714,7 +714,7 @@ struct DSPLoadLamp: View {
         VStack(spacing: 2) {
             Text(String(format: pct < 10 ? "DSP %.1f%%" : "DSP %.0f%%", pct)).font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundStyle(color)
             Text(health.dspOverloads > 0 ? "\(health.bufferFrames) · \(health.dspOverloads)✕" : "\(health.bufferFrames) FR")
-                .font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundStyle(health.dspOverloads > 0 ? Analog.recordRed : Hardware.ink.opacity(0.6))
+                .font(.system(size: ShellType.floor, weight: .semibold, design: .monospaced)).foregroundStyle(health.dspOverloads > 0 ? Analog.recordRed : Hardware.ink.opacity(0.6))
         }
         .frame(width: 62, height: 44)
         .accessibilityLabel("DSP load")

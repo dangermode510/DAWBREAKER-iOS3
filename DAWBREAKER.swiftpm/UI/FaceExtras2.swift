@@ -60,7 +60,7 @@ struct FaceExtra2View: View {
                     .allowsHitTesting(false)
             }
         case .fmScope(let r):
-            FMScope500(instanceID: instanceID, rect: rect(r))
+            FMScope500(instanceID: instanceID, rect: rect(r), meter: meter)
         case .reverseScope(let r):
             ReverseScope500(instanceID: instanceID, rect: rect(r), meter: meter)
         case .reflectionScope(let r):
@@ -125,8 +125,8 @@ private struct GlowText: View {
 struct FMScope500: View {
     let instanceID: UUID
     let rect: CGRect
+    let meter: ModuleMeter
     @EnvironmentObject var session: Session
-    @EnvironmentObject var clock: DisplayClock
     private func v(_ id: ParameterID) -> Double { session.live(instance: instanceID, parameter: id).value }
 
     private static func shape(_ ph: Double, _ wave: Int) -> Double {
@@ -145,7 +145,9 @@ struct FMScope500: View {
         let wave = Int(v("fm.wave").rounded())
         let rate = v("fm.modrate")
         let amber = Color(red: 1.0, green: 0.62, blue: 0.2)
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: clock.reduceMotion)) { tl in
+        // Moves while sound passes the module or the song plays; still at rest (SignalMotionGate).
+        SignalMotionGate(meter: meter) { paused, _ in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate * min(rate, 4)
             Path { p in
                 let n = 180
@@ -158,6 +160,7 @@ struct FMScope500: View {
             }
             .stroke(amber, style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
             .shadow(color: amber.opacity(0.8), radius: 3)
+        }
         }
         .allowsHitTesting(false)
     }
