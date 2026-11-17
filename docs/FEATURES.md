@@ -54,7 +54,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Cut, copy and paste clips onto another track. TestFlight, 9947dfe
 - Shift-drag to copy regions, notes, automation, plug-ins and strips. TestFlight, 7ce4f2c
 - Drag-select with the Pointer, auto-scroll past the edge. TestFlight, 5fba599, eae05b3
-- Moving or copying a clip onto the track headers, the ruler or any edge of the lanes scrolls the Tracks area that way (sideways and up / down, faster further past), the clip staying under the finger. Next build, 13ffde8
+- Moving or copying a clip onto the track headers, the ruler or any edge of the lanes scrolls the Tracks area that way (sideways and up / down, faster further past), the clip staying under the finger. Next build, ddf2866
 - Piano roll drag-select with the Pointer selects each note the moment the box reaches it and plays it there (notes leaving and coming back play again; chords play together). Next build, c931856
 - Create MIDI Region on any lane; Normalize Audio. TestFlight, 369b600
 - Stacked capture clips select together; Join merges them. TestFlight, 80604ed
