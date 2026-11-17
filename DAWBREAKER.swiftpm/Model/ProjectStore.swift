@@ -356,14 +356,12 @@ final class ProjectStore {
             let dropped = ProjectStore.droppingRemoved(&t.rack.slots)
             if !dropped.isEmpty {
                 NSLog("DAWBREAKER: %ld plug-in slot(s) hold a plug-in no longer in the app and open empty", dropped.count)
-                t.automation.removeAll { lane in
-                    if case .parameter(let instance, _) = lane.target { return dropped.contains(instance) }
-                    return false
-                }
+                t.removeAutomation(of: dropped)
             }
-            // Danger Audio's own apps are built in (MS26, Red Clip, Console E, BreaKing, 500 RACK): a track
+            // Danger Audio's own apps are built in (MS26, Red Clip, BreaKing, 500 RACK): a track
             // that used one of their AUv3s gets the built-in with the same sound, so the project
-            // never needs the separate app (Stock/BuiltInApps.swift).
+            // never needs the separate app (Stock/BuiltInApps.swift). A Console E AUv3 insert is
+            // removed: Console E is on every channel strip, not a plug-in.
             BuiltInApps.builtIn(&t)
             // A built-in instrument this build doesn't have leaves the Instrument slot empty; the
             // track and its MIDI regions stay. AUv3s stay MISSING.

@@ -17,12 +17,11 @@ enum BuiltInAppsSelfTest {
         check(BuiltInApps.isAppAUv3(redAU) && BuiltInApps.isAppAUv3(consoleAU) && BuiltInApps.isAppAUv3(rackAU) && !BuiltInApps.isAppAUv3(stranger),
               "R BUILT-IN APPS: Red Clip, Console E and 500 RACK app AUv3s are recognised, nobody else's")
         let redSource: PluginSource? = BuiltInApps.builtIn(PluginSource.auv3(redAU))
-        let consoleSource: PluginSource? = BuiltInApps.builtIn(PluginSource.auv3(consoleAU))
         check(redSource == PluginSource.internalModule(typeID: RedClipStock.descriptor.typeID)
-              && consoleSource == PluginSource.internalModule(typeID: ConsoleEStock.descriptor.typeID)
+              && BuiltInApps.builtIn(PluginSource.auv3(consoleAU)) == nil
               && BuiltInApps.builtIn(PluginSource.auv3(rackAU)) == nil
               && BuiltInApps.builtIn(PluginSource.auv3(stranger)) == PluginSource.auv3(stranger),
-              "R BUILT-IN APPS: an app's AUv3 means its built-in plug-in; others stay")
+              "R BUILT-IN APPS: an app's AUv3 means its built-in plug-in (none for Console E); others stay")
 
         // Red Clip: the app's saved knobs come back on the built-in.
         let names = Param.allCases.map { String(describing: $0) }
@@ -38,14 +37,27 @@ enum BuiltInAppsSelfTest {
         check(values?[Param.driveDB.rawValue] == 7.5 && (back?["power"] as? Bool) == false && names.count == values?.count,
               "R BUILT-IN APPS: a Red Clip AUv3's knobs and power must reach the built-in Red Clip")
 
-        // Console E: the app's values and preset name.
-        var ceValues = StripParameter.defaults
-        ceValues[StripParameter.compThreshold.rawValue] = -17
-        let ceFull = try? PropertyListSerialization.data(fromPropertyList: ["ConsoleEStateVersion": 1, "ConsoleEValues": ceValues.map { NSNumber(value: $0) },
-                                                                            "ConsoleEPresetName": "Vox"] as [String: Any], format: .binary, options: 0)
-        let ce = BuiltInApp.consoleE.state(ceFull).flatMap { try? JSONDecoder().decode(StripPreset.self, from: $0) }
-        check(ce?.name == "Vox" && ce?.values[StripParameter.compThreshold.rawValue] == -17,
-              "R BUILT-IN APPS: a Console E AUv3's values and preset name must reach the built-in Console E")
+        // Console E is on every channel strip, not a plug-in (2026-11-17): a song with the old
+        // built-in Console E in a bay, or the app's AUv3 in Audio FX, opens with those slots
+        // empty and their automation lanes gone; the rest of the channel stays.
+        var ceSong = Project.new(name: "OldConsoleE")
+        ceSong.tracks = [Track(name: "VOX", kind: .audio)]
+        let ceBay = RackSlot(source: .internalModule(typeID: ConsoleEStock.typeID), parameters: [ConsoleEStock.channelID(.hfGain): 4])
+        let ceAU = RackSlot(source: .auv3(consoleAU), parameters: [:])
+        let press = RackSlot(source: .internalModule(typeID: EffectCatalog.all[0].typeID), parameters: [:])
+        ceSong.tracks[0].rack.slots[0] = ceBay
+        ceSong.tracks[0].rack.slots[1] = press
+        ceSong.tracks[0].rack.slots[Rack.slotCount] = ceAU
+        ceSong.tracks[0].automation = [AutomationLane(target: .parameter(instance: ceBay.instanceID, id: ConsoleEStock.channelID(.hfGain))),
+                                       AutomationLane(target: .parameter(instance: ceAU.instanceID, id: "0")),
+                                       AutomationLane(target: .volume)]
+        if let p = try? ProjectStore.migrate(ceSong), let t = p.tracks.first {
+            let ids = t.rack.loaded.map(\.instanceID)
+            check(!ids.contains(ceBay.instanceID) && !ids.contains(ceAU.instanceID) && ids.contains(press.instanceID),
+                  "R BUILT-IN APPS: an old song's Console E (bay or AUv3) opens empty, the other modules stay")
+            check(t.automation.count == 1 && t.automation.first?.target == .volume,
+                  "R BUILT-IN APPS: the removed Console E's automation lanes go with it")
+        } else { check(false, "R BUILT-IN APPS: an old song with Console E in a rack must open") }
 
         // A song: Red Clip AUv3 in Audio FX moves to the first Efx bay with its settings.
         var old = Project.new(name: "OldAppAUs")

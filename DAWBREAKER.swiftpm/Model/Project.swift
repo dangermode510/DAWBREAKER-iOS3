@@ -284,7 +284,7 @@ struct Rack: Codable, Equatable {
     // Two zones in one array, so every lookup by instance (parameters, presets, automation,
     // plug-in state) finds a module wherever it sits:
     //   0..<8   the Efx Rack: plug-ins with a 500-series face only (the Danger Audio modules,
-    //           Console E's and Red Clip's 500-series panels). Eight bays: the one fixed limit.
+    //           Red Clip's 500-series panel). Eight bays: the one fixed limit.
     //   8...    Audio FX: regular audio plug-ins (AUv3 effects, any stock plug-in without a
     //           500-series face). No limit: a new slot is added whenever they are all taken.
     // The SOUND runs the Audio FX first, then the Efx Rack (engine: `processingOrder`).
@@ -305,12 +305,13 @@ struct Rack: Codable, Equatable {
     /// Quick Track Audio FX.
     static func zone(for source: PluginSource) -> Zone { isSeries500(source) ? .efx : .quick }
 
-    /// Stock plug-ins that are drawn as a 500-series panel in the rack.
-    static let series500StockTypeIDs: Set<String> = [ConsoleEStock.descriptor.typeID, RedClipStock.descriptor.typeID]
+    /// Stock plug-ins that are drawn as a 500-series panel in the rack. Console E is not one: it
+    /// is on every channel strip (Stock/ConsoleEStock.swift), never a rack bay.
+    static let series500StockTypeIDs: Set<String> = [RedClipStock.descriptor.typeID]
 
     /// The rule (2026-11-05): a plug-in is a 500-series plug-in only if it has a
     /// 500-series style face. The Danger Audio modules (every `EffectCatalog` entry, drawn by
-    /// `ModuleFace500`) and Console E / Red Clip's panels are; AUv3s and any stock plug-in
+    /// `ModuleFace500`) and Red Clip's panel are; AUv3s and any stock plug-in
     /// drawn in its own window are regular audio plug-ins for Quick Track Audio FX.
     static func isSeries500(_ source: PluginSource) -> Bool {
         guard let id = source.internalTypeID else { return false }
@@ -670,5 +671,16 @@ extension Project {
     mutating func stampLaneHeights() {
         for i in tracks.indices where tracks[i].laneHeight != laneHeight { tracks[i].laneHeight = laneHeight }
         if master.laneHeight != laneHeight { master.laneHeight = laneHeight }
+    }
+}
+
+extension Track {
+    /// Drops the automation lanes of plug-ins that left the channel (removed from the app).
+    mutating func removeAutomation(of instances: Set<UUID>) {
+        guard !instances.isEmpty else { return }
+        automation.removeAll { lane in
+            if case .parameter(let instance, _) = lane.target { return instances.contains(instance) }
+            return false
+        }
     }
 }

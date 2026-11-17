@@ -118,19 +118,13 @@ import Foundation
             check(worst < 0.12, "R BANDPRESS: moving LOW X must not click (largest step \(worst))")
         }
 
-        // Console E: touching a band's FREQ / Q picks the band EQ SOLO auditions.
-        check(CEPanelScale.soloBand(for: .hfFrequency) == 0 && CEPanelScale.soloBand(for: .hmfQ) == 1
-              && CEPanelScale.soloBand(for: .lmfFrequency) == 2 && CEPanelScale.soloBand(for: .lfFrequency) == 3
-              && CEPanelScale.soloBand(for: .hfGain) == nil,
-              "R CONSOLE E: EQ SOLO must audition the band whose FREQ / Q was touched")
-
         // PRISM EQ opens: loading it opens its window, with a running instance, even on a
         // track whose plug-ins were left unloaded.
         do {
             check(Session.opensWindowOnLoad(.internalModule(typeID: PrismEQStock.descriptor.typeID))
                   && !Session.opensWindowOnLoad(.internalModule(typeID: RedClipStock.descriptor.typeID))
                   && !Session.opensWindowOnLoad(.internalModule(typeID: "danger.press")),
-                  "R PRISM EQ: it must open its window when loaded (Console E / Red Clip show in the bay)")
+                  "R PRISM EQ: it must open its window when loaded (Red Clip shows in the bay)")
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-FX-\(UUID().uuidString)", isDirectory: true)
             defer { try? FileManager.default.removeItem(at: folder) }
             let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))

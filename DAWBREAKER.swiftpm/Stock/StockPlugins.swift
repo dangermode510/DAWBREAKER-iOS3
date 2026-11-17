@@ -4,7 +4,8 @@ import SwiftUI
 
 // MARK: - Built-in stock plug-ins
 //
-// Danger Audio's own apps compiled into DAWBREAKER: Red Clip, Console E and MS26,
+// Danger Audio's own apps compiled into DAWBREAKER: Red Clip and MS26 (Console E is on every
+// channel strip instead, Stock/ConsoleEStock.swift),
 // plus the stock PRISM EQ, DOWNSHIFT and Quick Sampler written for the DAW itself.
 // Each keeps its own code under Stock/<Name>/ (ported by tools/port_app.py, which renames the
 // few top-level names that collide) and its own parameter map, presets and faceplate. The DAW
@@ -186,7 +187,6 @@ extension RackSlot {
 enum StockCatalog {
     static let all: [StockDescriptor] = [
         RedClipStock.descriptor,
-        ConsoleEStock.descriptor,
         PrismEQStock.descriptor,
         DownshiftStock.descriptor,
         MS26Stock.descriptor,
@@ -296,8 +296,8 @@ enum StockEntry {
     var folderTitle: String { PluginFolders.title(folderKey) }
 }
 
-/// The Efx Rack's list: every 500-series module plus the stock panels with a 500-series face
-/// (Console E, Red Clip), as one list for the category folders.
+/// The Efx Rack's list: every 500-series module plus the stock panel with a 500-series face
+/// (Red Clip), as one list for the category folders.
 struct Series500Entry {
     let typeID: String
     let displayName: String
@@ -322,7 +322,7 @@ struct Series500Entry {
     }
 
     /// The folders of a 500 RACK unit's header menu (RackModuleMenu, Model/PluginFolders.swift):
-    /// DANGER AUDIO (the original DAWBREAKER modules and the Console E / Red Clip panels), then
+    /// DANGER AUDIO (the original DAWBREAKER modules and the Red Clip panel), then
     /// every module by category. Built once: the catalog never changes while the app runs.
     static let menuFolders: [PluginFolder<Series500Entry>] = {
         let own = Set(EffectCatalog.original.map(\.typeID)).union(Rack.series500StockTypeIDs)
@@ -333,7 +333,7 @@ struct Series500Entry {
     }()
 }
 
-/// Tall stock panels (Red Clip, Console E) drawn larger than "fits the height": `zoom` × the
+/// Tall stock panels (Red Clip) drawn larger than "fits the height": `zoom` × the
 /// fitted size, but never wider than the space; whatever is taller scrolls.
 enum PanelZoom {
     static func scale(panel: CGSize, in space: CGSize, zoom: CGFloat) -> CGFloat {

@@ -1,74 +1,21 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
-import Combine
 import Foundation
-import SwiftUI
 
-// MARK: - Console E as a built-in audio effect
+// MARK: - Console E's DSP on every channel strip
 //
-// The same ChannelStripDSP, parameter mailbox, meter mailbox and StripModel the Console E
-// app and its AUv3 use. The strip face opens in the plug-in window; knob moves go through
-// the mailbox to the DSP between blocks, meters come back the other way at 30 Hz.
-
-final class ConsoleEInstance: StockInstance {
-    let model: StripModel
-    let processor: ConsoleEProcessor
-    private let parameters = CEParameterMailbox()
-    private var nameSubscription: AnyCancellable?
-    private let readout = StockReadoutCoalescer()
-    /// Learn MIDI: the control moved by hand (Stock/StockHostControl.swift).
-    let touches = StockTouchCoalescer()
-    var parameterReadout: ((String, String) -> Void)? {
-        get { readout.output }
-        set { readout.output = newValue }
-    }
-
-    @MainActor init() {
-        model = StripModel()
-        processor = ConsoleEProcessor(parameters: parameters)
-        let mailbox = parameters, readout = self.readout, touches = self.touches
-        model.parameterChanged = { parameter, value in
-            mailbox.publish(parameter: parameter, value: value)
-            readout.report(parameter.spec.name.uppercased(), ConsoleEStock.text(parameter, value))
-            touches.report(ConsoleEStock.channelID(parameter))           // Learn MIDI
-        }
-        for p in StripParameter.allCases { mailbox.publish(parameter: p, value: model.values[p.rawValue]) }
-    }
-
-    var audioProcessor: AudioProcessor? { processor }
-    var instrument: StockInstrument? { nil }
-
-    func stateData() -> Data? {
-        MainActor.assumeIsolated { try? JSONEncoder().encode(model.currentPreset) }
-    }
-
-    func restore(_ data: Data) {
-        guard let preset = try? JSONDecoder().decode(StripPreset.self, from: data) else { return }
-        MainActor.assumeIsolated {
-            model.replaceValues(preset.values, name: preset.name)
-            for p in StripParameter.allCases { parameters.publish(parameter: p, value: model.values[p.rawValue]) }
-        }
-    }
-
-    @MainActor func makeFace() -> AnyView {
-        // DAWBREAKER's own 500-series Console E panel (the app and its AUv3 keep their face).
-        AnyView(ConsoleEPanelFace(model: model, meters: processor.meters))
-    }
-}
+// Console E is not a plug-in: every track, bus and the master has its own Console E strip
+// (the Alternate mixer's channel section, UI/AltConsoleE.swift). This processor runs that
+// strip: ChannelStripDSP behind a parameter mailbox, so knob moves reach the DSP between blocks.
 
 final class ConsoleEProcessor: AudioProcessor {
-    let typeID = ConsoleEStock.descriptor.typeID
+    let typeID = ConsoleEStock.typeID
     let latencySamples = 0
-    let meters = MeterMailbox()
     private let dsp = ChannelStripDSP(sampleRate: 48_000)
     private let parameters: CEParameterMailbox
-    private var peakL: Float = 0, peakR: Float = 0
-    /// The compressor's and gate's deepest gain reduction (dB) in the block just processed. The
-    /// DSP's own figures are cleared at the end of every block (after the meter mailbox has them),
-    /// so they read 0 by the time the channel asked for them: the mixer's GR lamps never lit.
+    /// The compressor's and gate's deepest gain reduction (dB) in the block just processed, for
+    /// the strip's GR lamps. Read here: the DSP clears its own figures at the end of every block.
     private(set) var compressorReductionDB: Float = 0
     private(set) var gateReductionDB: Float = 0
-    /// The deepest compressor reduction since the plug-in slot last published.
-    private var slotReductionDB: Float = 0
 
     init(parameters: CEParameterMailbox) {
         self.parameters = parameters
@@ -79,56 +26,38 @@ final class ConsoleEProcessor: AudioProcessor {
         dsp.reset()
     }
 
-    func reset() { dsp.reset(); clearReduction(); slotReductionDB = 0 }
+    func reset() { dsp.reset(); clearReduction() }
 
-    /// The DAW's generic path mirrors into Console E's own map by raw index.
+    /// The channel's "consolee.<index>" values, mirrored into Console E's own map by raw index.
     func setParameter(_ id: ParameterID, value: Double) {
-        guard id.rawValue.hasPrefix("consolee."), let index = Int(id.rawValue.dropFirst("consolee.".count)),
-              let p = StripParameter(rawValue: index) else { return }
+        guard let p = ConsoleEStock.stripParameter(id) else { return }
         parameters.publish(parameter: p, value: Float(value))
     }
 
     func process(_ block: StereoBlock) {
         parameters.apply(to: dsp)
         let l = block.left, r = block.right
-        var pl = peakL, pr = peakR
         for i in 0..<block.frames {
             let out = dsp.process(left: l[i], right: r[i])
             l[i] = out.0
             r[i] = out.1
-            let a = abs(out.0), b = abs(out.1)
-            if a > pl { pl = a }
-            if b > pr { pr = b }
         }
-        peakL = pl; peakR = pr
         compressorReductionDB = dsp.compressorReductionDB
         gateReductionDB = dsp.gateReductionDB
-        slotReductionDB = max(slotReductionDB, compressorReductionDB)
-        meters.write(dsp: dsp)
         dsp.resetMeters()
     }
 
     /// Skipped blocks (every control at its default) reduce nothing.
     func clearReduction() { compressorReductionDB = 0; gateReductionDB = 0 }
 
-    func publishTelemetry(into slot: inout ModuleTelemetry) {
-        slot.peakLeft = peakL
-        slot.peakRight = peakR
-        slot.gainReductionDecibels = slotReductionDB
-        peakL = 0; peakR = 0; slotReductionDB = 0
-    }
+    /// The strip has no plug-in slot to report to: its GR lamps read the figures above.
+    func publishTelemetry(into slot: inout ModuleTelemetry) {}
 }
 
 enum ConsoleEStock {
-    static let descriptor = StockDescriptor(
-        typeID: "danger.consolee",
-        displayName: "CONSOLE E",
-        subtitle: "British console channel strip · EQ, gate, compressor",
-        kind: .audioEffect,
-        category: .dynamics,
-        searchTags: ["british", "channel strip", "console", "eq", "compressor", "gate", "strip", "e series"],
-        make: { MainActor.assumeIsolated { ConsoleEInstance() } }
-    )
+    /// The id the Console E plug-in had before it left the 500 RACK. Songs that still carry one
+    /// open with that bay empty (ProjectStore.repair).
+    static let typeID = "danger.consolee"
 
     /// The control's value as every readout shows it (the panel's value tag, the control bar,
     /// Quick Track, automation): Console E's own text, with its unit (`CEParameterSpec.formatted`).
@@ -179,23 +108,5 @@ enum ConsoleEStock {
                              // A filter that runs OUT, then up from 16 Hz (HPF) or 3 kHz (LPF), as on the panel.
                              taper: p.spec.logarithmic ? (p.spec.minValue == 0 ? .offThenLog : .logarithmic) : .linear, smoothingSeconds: 0,
                              logFloor: p.spec.logarithmic && p.spec.minValue == 0 ? Double(p.spec.denormalized(ParameterTaper.offStretch)) : 0)
-    }
-}
-
-/// Console E's strip in the plug-in window, with its meters refreshed at 30 Hz.
-struct ConsoleEFaceView: View {
-    @ObservedObject var model: StripModel
-    let meters: MeterMailbox
-    private let tick = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
-
-    var body: some View {
-        CEChannelStripView(model: model)
-            .background(Color(red: 0.035, green: 0.065, blue: 0.075))
-            .onReceive(tick) { _ in
-                if let m = meters.read() {
-                    model.updateMeters(inputL: m.inputL, inputR: m.inputR, outputL: m.outputL, outputR: m.outputR,
-                                       comp: m.comp, gate: m.gate, headroom: m.headroom)
-                }
-            }
     }
 }

@@ -109,7 +109,7 @@ enum GetStartedSelfTest {
         let listed = Set(rack.flatMap { $0.modules.map(\.typeID) })
         check(EffectCatalog.all.allSatisfy { listed.contains($0.typeID) } && Rack.series500StockTypeIDs.isSubset(of: listed)
               && audio.allSatisfy { !listed.contains($0.typeID) } && !audio.isEmpty,
-              "R GET STARTED: every 500-series module (Console E and Red Clip too) is in a rack step; the other stock Audio FX have their own steps")
+              "R GET STARTED: every 500-series module (Red Clip too) is in a rack step; the other stock Audio FX have their own steps")
 
         // Through a real session: the windows open per step and come back afterwards; Try it is one undo step.
         let app = AppSettings.shared

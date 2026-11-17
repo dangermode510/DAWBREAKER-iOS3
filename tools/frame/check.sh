@@ -26,7 +26,7 @@ bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 files="UI/RestingTimeline.swift UI/DisplayClock.swift UI/SettingsAppPanes.swift UI/AxisLockedScroll.swift UI/FaceExtras.swift
        UI/ModuleFace500.swift UI/QuickSamplerFace.swift UI/TracksRegionView.swift UI/LibraryPages.swift UI/LibrarySearchView.swift
        UI/SampleFoldersView.swift UI/AUv3FolderView.swift Editors/RollNoteGrid.swift Editors/RollKeyboard.swift Editors/PianoRollView.swift
-       Editors/TuneNoteEditorView.swift Stock/ConsoleEPanelFace.swift Stock/RedClipPanelFace.swift Stock/RedClip/RCFaceplate.swift
+       Editors/TuneNoteEditorView.swift Stock/RedClipPanelFace.swift Stock/RedClip/RCFaceplate.swift
        Stock/RedClip/RCMeters.swift Model/Timeline.swift Model/LiveBoxes.swift UI/Motion.swift UI/RootView.swift UI/DAWMenu.swift
        UI/FloatingPluginWindows.swift UI/FloatingRackWindow.swift UI/BeatSequencerWindow.swift UI/TracksRuler.swift UI/PunchRuler.swift
        UI/EffectBrowserView.swift"

@@ -127,7 +127,6 @@ enum SelfTest {
         "Pinch out in the piano roll and Tracks area: grid lines get finer (to 1/128 beat); note trims snap to what's shown",
         "Left side: Library and Inspector swap in one spot; Fader/VU opens beside it; dragging wider stops before the arrangement is covered",
         "A plug-in window opens in the Plug-ins dock; ⤢ goes full screen, ⤡ comes back (AUv3 view moves both ways); ‹ PLUG-INS closes",
-        "Console E panel: knobs, keys, lamps, meters and fader sit on the art",
         "MIDI take with count-in: first note on bar 1 kept, held notes not cut, no double notes",
         "Adding an AUv3 instrument or effect: no crash, it loads and makes sound",
         "Red Clip panel: knobs, keys, readouts, meters and the screen sit on the art and move with the sound",
@@ -241,7 +240,7 @@ enum SelfTest {
                   "R QUICK FX: older projects must move AUv3 effects to Quick Track and keep 500-series bays")
 
             // Only plug-ins with a 500-series face are 500-series (2026-11-05): every
-            // 500-series module, Console E and Red Clip; AUv3s and stock plug-ins drawn in their
+            // 500-series module and Red Clip; AUv3s and stock plug-ins drawn in their
             // own window are regular Audio FX for Quick Track, never an Efx Rack bay.
             check(!Rack.isSeries500(au) && Rack.zone(for: au) == .quick,
                   "R 500 SERIES: an AUv3 must not be a 500-series plug-in")
@@ -257,9 +256,12 @@ enum SelfTest {
             do { try pz.load(prism, into: 0) } catch Rack.RackError.wrongZone { prismRefused = true } catch {}
             check(prismRefused, "R 500 SERIES: an Efx Rack bay must refuse PRISM EQ")
             check(EffectCatalog.loadable.allSatisfy { Rack.isSeries500(.internalModule(typeID: $0.typeID)) }
-                  && Rack.isSeries500(.internalModule(typeID: ConsoleEStock.descriptor.typeID))
                   && Rack.isSeries500(.internalModule(typeID: RedClipStock.descriptor.typeID)),
-                  "R 500 SERIES: every 500-series module, Console E and Red Clip must stay in the Efx Rack")
+                  "R 500 SERIES: every 500-series module and Red Clip must stay in the Efx Rack")
+            // Console E is on every channel strip, never a rack bay or a plug-in (2026-11-17).
+            check(!Rack.isSeries500(.internalModule(typeID: ConsoleEStock.typeID)) && StockCatalog.descriptor(for: ConsoleEStock.typeID) == nil
+                  && !Series500Entry.all.contains { $0.typeID == ConsoleEStock.typeID },
+                  "R 500 SERIES: Console E is gone from the 500 RACK and is no plug-in")
             check(StockCatalog.stock(of: .audioEffect).allSatisfy { d in
                       let src = PluginSource.internalModule(typeID: d.typeID)
                       return Rack.isSeries500(src) == !Session.opensWindowOnLoad(src) },
@@ -545,8 +547,7 @@ enum SelfTest {
         getStartedRegressions(check)
         immersiveRegressions(check)
         heldKeysRegressions(check)
-        consoleEPanelRegressions(check)
-        consoleEMeteringRegressions(check)
+        panelZoomRegressions(check)
         redClipPanelRegressions(check)
         sessionRegressions(check)
         analysisRegressions(check)
@@ -1066,52 +1067,13 @@ enum SelfTest {
         check(posts == before, "R HELD KEYS: a CC that is not All Notes Off must not redraw the keys")
     }
 
-    /// Console E panel: every knob's printed scale maps values to angles and back.
-    static func consoleEPanelRegressions(_ check: (Bool, String) -> Void) {
-        for k in CEPanelLayout.knobs {
-            let spec = k.parameter.spec
-            let samples: [Float] = [spec.defaultValue, spec.minValue, spec.maxValue, (spec.minValue + spec.maxValue) / 2]
-            for v in samples where !(k.outDetent && v < k.scale[1].0) {
-                let back = CEPanelScale.value(for: CEPanelScale.angle(for: v, k), k)
-                let ok = abs(back - v) <= max(abs(v) * 0.01, 0.01)
-                check(ok, "R CONSOLE E: \(spec.name) \(v) must survive knob angle round-trip (got \(back))")
-            }
-            let a = CEPanelScale.angle(for: spec.defaultValue, k)
-            check(a >= -136 && a <= 136, "R CONSOLE E: \(spec.name) default must sit on the printed sweep")
-        }
-        if let hpf = CEPanelLayout.knobs.first(where: { $0.parameter == .hpf }) {
-            check(CEPanelScale.angle(for: 0, hpf) == -125, "R CONSOLE E: HPF OUT must sit at the OUT mark")
-            check(CEPanelScale.value(for: -130, hpf) == 0, "R CONSOLE E: turning HPF fully left must give OUT")
-        }
-        check(CEPanelLayout.faderY(for: 0) == 1723, "R CONSOLE E: fader 0 dB must sit on the printed 0 mark")
-        check(abs(CEPanelLayout.faderDB(for: CEPanelLayout.faderY(for: -7.3)) - -7.3) < 0.05, "R CONSOLE E: fader must round-trip")
-        check(CEPanelLayout.buttons.count == 20 && CEPanelLayout.knobs.count == 21, "R CONSOLE E: every printed knob (21) and key (20) must be wired")
-        // Bigger panels (user): 2.2× the fitted size in a 600-tall bay, never wider than the space.
-        let fit = 600 / ConsoleEPanelFace.size.height
-        check(abs(PanelZoom.scale(panel: ConsoleEPanelFace.size, in: CGSize(width: 2000, height: 600), zoom: 2.2) - fit * 2.2) < 1e-6
-              && PanelZoom.scale(panel: ConsoleEPanelFace.size, in: CGSize(width: 300, height: 600), zoom: 2.2) <= 300 / ConsoleEPanelFace.size.width + 1e-6,
-              "R CONSOLE E: Red Clip / Console E panels must draw 2.2× bigger, within the width they're given")
-    }
-
-    /// Console E in a chain: IN reads what the plug-ins before it send, OUT what it passes on.
-    static func consoleEMeteringRegressions(_ check: (Bool, String) -> Void) {
-        let engine = AudioEngine()
-        var p = Project.new(name: "ConsoleE")
-        p.tracks = [Track(name: "T", kind: .audio)]
-        p.tracks[0].testSignal = TestSignal(frequencyHz: 1000, levelDecibels: 0)
-        _ = try? p.tracks[0].rack.add(typeID: TrimProcessor.descriptor.typeID)
-        p.tracks[0].rack.slots[0]?.parameters[TrimProcessor.P.output] = -6
-        _ = try? p.tracks[0].rack.add(typeID: ConsoleEStock.descriptor.typeID)
-        p.monitorLevel = 1
-        engine.apply(p)
-        _ = engine.offlinePeak(frames: 24000)
-        guard let id = p.tracks[0].rack.slots[1]?.instanceID,
-              let ce = engine.stockInstance(for: id) as? ConsoleEInstance,
-              let m = ce.processor.meters.read() else {
-            check(false, "R CONSOLE E: the built-in Console E must load in a rack and meter"); return
-        }
-        check(abs(m.inputL - -6.02) < 0.5, "R CONSOLE E: IN must read the signal after the plug-ins before it (−6 dB, got \(m.inputL))")
-        check(abs(m.outputL - m.inputL) < 1, "R CONSOLE E: OUT at default settings must match IN (got \(m.outputL) vs \(m.inputL))")
+    /// Tall stock panels: 2.2× the fitted size in a 600-tall bay, never wider than the space.
+    static func panelZoomRegressions(_ check: (Bool, String) -> Void) {
+        let size = RedClipPanelFace.size
+        let fit = 600 / size.height
+        check(abs(PanelZoom.scale(panel: size, in: CGSize(width: 2000, height: 600), zoom: 2.2) - fit * 2.2) < 1e-6
+              && PanelZoom.scale(panel: size, in: CGSize(width: 300, height: 600), zoom: 2.2) <= 300 / size.width + 1e-6,
+              "R PANEL ZOOM: the Red Clip panel must draw 2.2× bigger, within the width it's given")
     }
 
     /// Red Clip panel: knob scales, CEILING's full −36 … 0 range, every key wired, the linked
@@ -2694,7 +2656,7 @@ enum SelfTest {
                               "R RACK UNITS: a unit must fit inside the rack's height (rack \(rackH), unit \(u.unit.height))")
                         check(u.unit.width == u.face.width && u.unit.width >= RackDrawerView.minUnitWidth,
                               "R RACK UNITS: every unit must be one width")
-                        for panel in [ConsoleEPanelFace.size, CGSize(width: 308, height: 915), CGSize(width: 353, height: 915)] {
+                        for panel in [RedClipPanelFace.size, CGSize(width: 308, height: 915), CGSize(width: 353, height: 915)] {
                             let fh = RackDrawerView.fittedHeight(panel: panel, in: u.face)
                             check(fh <= u.face.height + 0.01 && panel.width * fh / panel.height <= u.face.width + 0.01,
                                   "R RACK UNITS: a face must be scaled to fit its bay, never cut off")

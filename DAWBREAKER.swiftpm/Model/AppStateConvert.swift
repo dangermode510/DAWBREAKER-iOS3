@@ -40,18 +40,6 @@ enum AppStateConvert {
         fullState(data)?["breakboss.state"] as? Data
     }
 
-    // MARK: Console E (aufx/ConE/Tbdg)
-
-    /// The Console E app's values and preset name (state version 1), as saved; nil when absent
-    /// or not finite. The caller upgrades the values to the current parameter count.
-    static func consoleE(_ data: Data?) -> (values: [Float], name: String)? {
-        guard let state = fullState(data), (state["ConsoleEStateVersion"] as? NSNumber)?.intValue == 1,
-              let numbers = state["ConsoleEValues"] as? [NSNumber] else { return nil }
-        let values = numbers.map(\.floatValue)
-        guard values.allSatisfy(\.isFinite) else { return nil }
-        return (values, String((state["ConsoleEPresetName"] as? String ?? "Custom").prefix(80)))
-    }
-
     // MARK: 500 RACK (aufx/d5rk/Dngr)
 
     /// One module of a 500 RACK app rack, as its JSON (`RackSlotState`) saved it.

@@ -4,7 +4,7 @@ import Foundation
 // MARK: - Library › Plug-in Presets: one folder per plug-in
 //
 // Every preset the Library knows, gathered by the plug-in it belongs to:
-//   built-in plug-ins   factory presets (MS26, Red Clip, Console E, and Model/StockFactoryPresets.swift's
+//   built-in plug-ins   factory presets (MS26, Red Clip, and Model/StockFactoryPresets.swift's
 //                       PRISM EQ, DOWNSHIFT, Quick Sampler and kit plug-ins) and the ones you saved in them
 //   AUv3 plug-ins       each plug-in's factory presets and the presets saved in its own window
 //                       (read by Engine/AUv3PresetCatalog.swift)
@@ -44,7 +44,6 @@ extension LibraryItem {
         case .auv3Preset(let r): return (r.source, r.kind)
         case .ms26Preset: return (.internalModule(typeID: MS26Stock.descriptor.typeID), .instrument)
         case .redClipPreset: return (.internalModule(typeID: RedClipStock.descriptor.typeID), .audioEffect)
-        case .consoleEPreset: return (.internalModule(typeID: ConsoleEStock.descriptor.typeID), .audioEffect)
         case .stockPreset(let p): return (.internalModule(typeID: p.typeID), StockCatalog.descriptor(for: p.typeID)?.kind ?? .audioEffect)
         default: return nil
         }
@@ -56,7 +55,6 @@ extension LibraryItem {
         case .pluginPreset: return 2
         case .auv3Preset(let r): return r.record.isUser ? 1 : 0
         case .ms26Preset(let p): return p.isFactory ? 0 : 1
-        case .consoleEPreset: return id.hasPrefix("consolee.f") ? 0 : 1
         default: return 0
         }
     }

@@ -10,7 +10,7 @@ import SwiftUI
 //    controller writes a new state with `StockStateWriter` (pure: state + one value → state),
 //    which the session stores in the slot and hands back to the instance, so the face, the
 //    sound, undo and save all follow.
-//  • Faces that keep their own state (Red Clip, Console E, MS26): `StockHostControl` reports
+//  • Faces that keep their own state (Red Clip, MS26): `StockHostControl` reports
 //    which control moved (for Learn and the Quick Track cards) and lets the host set one.
 
 /// A built-in plug-in face the host can read and move by parameter ID.
@@ -53,7 +53,7 @@ final class StockTouchCoalescer {
     }
 }
 
-// MARK: Red Clip and Console E (faces that keep their own state)
+// MARK: Red Clip (a face that keeps its own state)
 
 extension RedClipInstance: StockHostControl {
     var controlTouched: ((ParameterID) -> Void)? {
@@ -77,26 +77,6 @@ extension RedClipInstance: StockHostControl {
     @MainActor func hostSet(_ id: ParameterID, _ value: Double) {
         guard let p = Self.param(id), value.isFinite else { return }
         face.params[p] = Float(value)          // the face, its readout and the DSP follow
-    }
-}
-
-extension ConsoleEInstance: StockHostControl {
-    var controlTouched: ((ParameterID) -> Void)? {
-        get { touches.output }
-        set { touches.output = newValue }
-    }
-
-    var hostSpecs: [ParameterSpec] { ConsoleEStock.parameters }
-    func hostSpec(_ id: ParameterID) -> ParameterSpec? { ConsoleEStock.channelSpec(id) }
-    func hostText(_ id: ParameterID, _ value: Double) -> String? { ConsoleEStock.stripParameter(id).map { ConsoleEStock.text($0, Float(value)) } }
-
-    @MainActor func hostValue(_ id: ParameterID) -> Double? {
-        ConsoleEStock.stripParameter(id).map { Double(model.values[$0.rawValue]) }
-    }
-
-    @MainActor func hostSet(_ id: ParameterID, _ value: Double) {
-        guard let p = ConsoleEStock.stripParameter(id), value.isFinite else { return }
-        model.set(p, Float(value))
     }
 }
 

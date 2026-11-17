@@ -10,7 +10,7 @@ import SwiftUI
 //                                      and every kit sound that ships with the app
 //   Folders                            every Sample Folder and subfolder
 //   Patches                            saved instrument / audio patches and track stack patches
-//   Presets                            MS26, Red Clip and Console E presets (factory + saved),
+//   Presets                            MS26 and Red Clip presets (factory + saved),
 //                                      Efx Rack chains (factory + saved)
 //   MIDI Files                         the MIDI files kept in Library › MIDI Files
 //
@@ -55,7 +55,6 @@ struct LibraryItem: Identifiable {
         case chain(ChainPreset)
         case ms26Preset(MS26Preset)
         case redClipPreset(Int)
-        case consoleEPreset(StripPreset)
         /// One of your plug-in presets (Library › Plug-in Presets).
         case pluginPreset(PluginPreset)
         /// A preset inside an AUv3 (its factory presets, or ones saved in its own window).
@@ -280,7 +279,7 @@ final class LibraryIndex: ObservableObject {
         let patches = session.savedPatches
         let stacks = session.savedStackPatches
         let chains = session.store.listChains()
-        // Saved MS26 / Console E presets live in their own files / settings: read off main.
+        // Saved MS26 presets live in their own files / settings: read off main.
         work.async { [weak self] in
             let items = LibraryIndex.savedItems(patches: patches, stacks: stacks, chains: chains)
             DispatchQueue.main.async {
@@ -502,9 +501,6 @@ final class LibraryIndex: ObservableObject {
                                      subtitle: "Red Clip preset · \(preset.bank.capitalized)", icon: "slider.horizontal.3",
                                      keywords: [preset.bank, "red clip", "clipper", "preset", "factory"], action: .redClipPreset(i)))
         }
-        for (i, preset) in StripPreset.factory.enumerated() {
-            items.append(consoleEItem(preset, factory: true, index: i))
-        }
         for preset in Session.builtInFactoryPresets {
             let plugin = Session.factoryPresetPluginName(preset)
             items.append(LibraryItem(id: preset.id, group: .presets, title: preset.name,
@@ -514,7 +510,7 @@ final class LibraryIndex: ObservableObject {
         return items
     }
 
-    /// Saved patches, chains and the MS26 / Console E presets you saved (any thread).
+    /// Saved patches, chains and the MS26 presets you saved (any thread).
     static func savedItems(patches: [ChannelStripSetting], stacks: [TrackStackPatch], chains: [ChainPreset]) -> [LibraryItem] {
         var items: [LibraryItem] = []
         for patch in patches {
@@ -534,7 +530,6 @@ final class LibraryIndex: ObservableObject {
                                      keywords: ["chain", "efx rack", "your chains"], action: .chain(chain)))
         }
         for preset in savedMS26Presets() { items.append(ms26Item(preset, id: "ms26.u." + preset.name)) }
-        for (i, preset) in savedConsoleEPresets().enumerated() { items.append(consoleEItem(preset, factory: false, index: i)) }
         for preset in PluginPresetStore.list() {
             items.append(LibraryItem(id: LibraryFavorites.presetID(preset), group: .presets, title: preset.name,
                                      subtitle: "\(preset.pluginName) preset · yours", icon: "slider.horizontal.3",
@@ -548,12 +543,6 @@ final class LibraryIndex: ObservableObject {
                     subtitle: "MS26 preset · \(p.bankName.capitalized) · \(p.category.capitalized)", icon: "pianokeys",
                     keywords: [p.bankName, p.category, "ms26", "synth", "preset", p.isFactory ? "factory" : "yours", p.author ?? ""],
                     action: .ms26Preset(p))
-    }
-
-    private static func consoleEItem(_ p: StripPreset, factory: Bool, index: Int) -> LibraryItem {
-        LibraryItem(id: factory ? "consolee.f\(index)" : "consolee.u." + p.name, group: .presets, title: p.name,
-                    subtitle: "Console E preset" + (factory ? "" : " · yours"), icon: "slider.vertical.3",
-                    keywords: ["console e", "channel strip", "preset", factory ? "factory" : "yours"], action: .consoleEPreset(p))
     }
 
     /// The MS26 presets you saved: where MS26 keeps them (its archive, then the older
@@ -570,13 +559,6 @@ final class LibraryIndex: ObservableObject {
         }
         guard let data, let list = try? JSONDecoder().decode([MS26Preset].self, from: data) else { return [] }
         return list.filter { PresetStore.acceptedValueCounts.contains($0.values.count) }
-    }
-
-    /// The Console E presets you saved (the key its strip model keeps them under).
-    static func savedConsoleEPresets() -> [StripPreset] {
-        guard let data = UserDefaults.standard.data(forKey: "ConsoleE.UserPresets.v1"),
-              let list = try? JSONDecoder().decode([StripPreset].self, from: data) else { return [] }
-        return list.filter { $0.values.count == StripPreset.factory.first?.values.count }
     }
 
     /// Every folder and sound under the Sample Folders (background; opens each top folder).
@@ -705,11 +687,6 @@ extension Session {
             withStockInstance(typeID: RedClipStock.descriptor.typeID, kind: .audioEffect) { (inst: RedClipInstance, track: String) in
                 MainActor.assumeIsolated { inst.face.params.apply(index) }
                 self.flash("\(Preset.factory.indices.contains(index) ? Preset.factory[index].name : "Preset") → \(track) RED CLIP")
-            }
-        case .consoleEPreset(let preset):
-            withStockInstance(typeID: ConsoleEStock.descriptor.typeID, kind: .audioEffect) { (inst: ConsoleEInstance, track: String) in
-                MainActor.assumeIsolated { inst.model.load(preset) }
-                self.flash("\(preset.name) → \(track) CONSOLE E")
             }
         default:
             break

@@ -3,11 +3,13 @@ import Foundation
 
 // MARK: - Danger Audio's own apps, built in
 //
-// Each of these apps' code is compiled into DAWBREAKER (MS26, Red Clip, Console E, BreaKing,
-// and the 500 RACK app's modules) (Stock/<Name>/, owned and edited here).
+// Each of these apps' code is compiled into DAWBREAKER (MS26, Red Clip, BreaKing, and the
+// 500 RACK app's modules) (Stock/<Name>/, owned and edited here).
 // The app's own AUv3, if that app is also on the iPad, is never listed or loaded: a song,
 // channel patch, stack patch, chain, plug-in preset or recent pick that used it gets the
 // built-in plug-in instead, with the sound it had (AppStateConvert reads the app's state).
+// Console E is the exception: it is on every channel strip, not a plug-in, so its AUv3 is
+// still never listed but an insert that used it is dropped.
 // One table: a new app brought in adds a row here.
 
 struct BuiltInApp {
@@ -18,22 +20,21 @@ struct BuiltInApp {
     /// that changed. Only checked for a Danger Audio AUv3 of the same type.
     let names: [String]
     /// The built-in plug-in it becomes (nil: the 500 RACK app, whose modules move into the
-    /// Efx Rack's bays, BuiltInApps.builtIn(_ track:)).
+    /// Efx Rack's bays, BuiltInApps.builtIn(_ track:); or Console E, whose inserts are dropped).
     let typeID: String?
     /// The built-in's state from the app AUv3's saved `fullState` (nil = start at defaults).
     let state: (Data?) -> Data?
+    /// True for an app with no plug-in in DAWBREAKER: an insert that used its AUv3 is removed.
+    var dropsInserts = false
 
     static let ms26 = BuiltInApp(name: "MS26", codes: "aumu/ms26/Tdgr", names: ["ms26"], typeID: MS26Stock.descriptor.typeID,
                                  state: MS26Stock.stateFromAUFullState)
     static let redClip = BuiltInApp(name: "Red Clip", codes: "aufx/rclp/Tdgr", names: ["redclip"], typeID: RedClipStock.descriptor.typeID,
                                     state: { AppStateConvert.redClip($0, names: Param.allCases.map { String(describing: $0) },
                                                                       defaults: Param.allCases.map(\.defaultValue)) })
-    static let consoleE = BuiltInApp(name: "Console E", codes: "aufx/ConE/Tbdg", names: ["consolee"], typeID: ConsoleEStock.descriptor.typeID,
-                                     state: { data in
-                                         guard let saved = AppStateConvert.consoleE(data),
-                                               let values = StripParameter.upgraded(saved.values) else { return nil }
-                                         return try? JSONEncoder().encode(StripPreset(name: saved.name, values: values))
-                                     })
+    /// Console E is on every channel strip, not a plug-in: its AUv3 inserts are dropped.
+    static let consoleE = BuiltInApp(name: "Console E", codes: "aufx/ConE/Tbdg", names: ["consolee"], typeID: nil,
+                                     state: { _ in nil }, dropsInserts: true)
     /// BreaKing, the BreakBoss app's AUv3 ("BreakBoss" before it was renamed).
     static let breaKing = BuiltInApp(name: "BreaKing", codes: "aumu/brbs/Tdgr", names: ["breaking", "breakboss"], typeID: BreaKingStock.typeID,
                                      state: AppStateConvert.breaKing)
@@ -58,7 +59,7 @@ enum BuiltInApps {
     static func isAppAUv3(_ c: AUv3Component) -> Bool { owner(of: c) != nil }
 
     /// The built-in plug-in for a source that named an app's AUv3; anything else unchanged.
-    /// Nil only for the 500 RACK app, which has no single built-in (callers drop it).
+    /// Nil for the 500 RACK app (no single built-in) and Console E (none at all): callers drop it.
     static func builtIn(_ source: PluginSource) -> PluginSource? {
         guard let c = source.auv3Component, let app = owner(of: c) else { return source }
         return app.typeID.map { PluginSource.internalModule(typeID: $0) }
@@ -86,17 +87,22 @@ enum BuiltInApps {
     /// Every slot of a track (also a channel patch's: `builtIn(_ rack:)`).
     static func builtIn(_ track: inout Track) {
         if let i = track.instrument { track.instrument = builtIn(i) }
-        builtIn(&track.rack)
+        track.removeAutomation(of: builtIn(&track.rack))     // a dropped insert's lanes go with it
     }
 
-    /// An app's insert moves to the Efx Rack (Red Clip and Console E are 500-series panels
-    /// there), placed first in the bays: the Efx Rack plays right after the Audio FX, so it
-    /// keeps its place in the sound unless Audio FX followed it. A 500 RACK app's modules go
+    /// An app's insert moves to the Efx Rack (Red Clip is a 500-series panel there), placed
+    /// first in the bays: the Efx Rack plays right after the Audio FX, so it keeps its place in
+    /// the sound unless Audio FX followed it. A Console E insert is removed (Console E is on
+    /// the channel strip). A 500 RACK app's modules go
     /// into the bays the same way, in its order. When the bays have no room (or a 500 RACK uses
     /// bay faders or levels the Efx Rack doesn't have) the AUv3 stays.
-    static func builtIn(_ rack: inout Rack) {
+    /// Returns the instance ids of the inserts it removed.
+    @discardableResult
+    static func builtIn(_ rack: inout Rack) -> Set<UUID> {
+        var dropped = Set<UUID>()
         for i in rack.quickRange {
             guard let s = rack.slots[i], let c = s.source.auv3Component, let app = owner(of: c) else { continue }
+            if app.dropsInserts { dropped.insert(s.instanceID); rack.slots[i] = nil; continue }
             let free = Rack.efxRange.filter { rack.slots[$0] == nil }.count
             let moved: [RackSlot]
             if app.typeID != nil {
@@ -110,10 +116,11 @@ enum BuiltInApps {
             let bays = moved + Rack.efxRange.compactMap { rack.slots[$0] }
             for b in Rack.efxRange { rack.slots[b] = b < bays.count ? bays[b] : nil }
         }
+        return dropped
     }
 
     /// A plug-in preset saved from an app's AUv3 becomes the built-in plug-in's preset (nil for
-    /// a 500 RACK app preset: there is no one plug-in to load it into).
+    /// a 500 RACK or Console E app preset: there is no one plug-in to load it into).
     static func builtIn(_ preset: PluginPreset) -> PluginPreset? {
         guard let c = preset.source.auv3Component, let app = owner(of: c) else { return preset }
         guard let typeID = app.typeID else { return nil }

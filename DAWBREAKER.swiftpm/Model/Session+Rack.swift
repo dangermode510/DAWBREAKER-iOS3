@@ -160,7 +160,7 @@ extension Session {
             }
         }
         // A built-in plug-in whose face lives in its own window (PRISM EQ) opens straight away,
-        // as a newly inserted plug-in should; Console E and Red Clip show in the bay.
+        // as a newly inserted plug-in should; Red Clip shows in the bay.
         if error == nil, let added, Session.opensWindowOnLoad(source) { openPluginWindow(added) }
         return error
     }
@@ -186,7 +186,7 @@ extension Session {
     /// Stock audio effects drawn in a plug-in window rather than in the rack bay.
     static func opensWindowOnLoad(_ source: PluginSource) -> Bool {
         guard let id = source.internalTypeID, let d = StockCatalog.descriptor(for: id), d.kind == .audioEffect else { return false }
-        return id != RedClipStock.descriptor.typeID && id != ConsoleEStock.descriptor.typeID
+        return id != RedClipStock.descriptor.typeID
     }
 
     @discardableResult

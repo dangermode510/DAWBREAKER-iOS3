@@ -230,7 +230,7 @@ struct LibraryResultRow: View {
         case .channelPatch: return "Tap to load onto the selected tracks."
         case .stackPatch: return "Tap to add the stack below the selected track."
         case .chain: return "Tap to load the chain onto the selected track's Efx Rack."
-        case .ms26Preset, .redClipPreset, .consoleEPreset, .pluginPreset, .auv3Preset, .stockPreset: return "Tap to load onto the plug-in on the selected track."
+        case .ms26Preset, .redClipPreset, .pluginPreset, .auv3Preset, .stockPreset: return "Tap to load onto the plug-in on the selected track."
         }
     }
 
@@ -245,7 +245,7 @@ struct LibraryResultRow: View {
         case .channelPatch(let patch): session.loadPatchOntoSelectedTracks(patch)
         case .stackPatch(let patch): _ = session.loadStackPatch(patch)
         case .chain(let chain): session.libraryRecallChain(chain)
-        case .ms26Preset, .redClipPreset, .consoleEPreset: session.libraryLoadPreset(item.action)
+        case .ms26Preset, .redClipPreset: session.libraryLoadPreset(item.action)
         case .pluginPreset(let p): session.libraryLoadPluginPreset(p)
         case .auv3Preset(let ref): session.libraryLoadAUv3Preset(ref)
         case .stockPreset(let p): session.libraryLoadStockFactoryPreset(p)
@@ -300,7 +300,7 @@ struct LibraryResultRow: View {
         case .ms26Preset(let preset):
             Button { use(item) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }
             Button { session.libraryNewMS26Track(with: preset) } label: { Label("New Track with This Preset", systemImage: "plus.rectangle.on.rectangle") }
-        case .stackPatch, .chain, .redClipPreset, .consoleEPreset, .stockPreset:
+        case .stackPatch, .chain, .redClipPreset, .stockPreset:
             Button("Load") { use(item) }
         }
         if item.patchRef == nil { FavoriteMenuButton(id: item.id) }

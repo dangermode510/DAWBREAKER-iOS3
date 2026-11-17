@@ -37,39 +37,3 @@ final class CEParameterMailbox {
         return true
     }
 }
-
-struct StripMeterSnapshot {
-    var inputL: Float = -90
-    var inputR: Float = -90
-    var outputL: Float = -90
-    var outputR: Float = -90
-    var comp: Float = 0
-    var gate: Float = 0
-    var headroom = false
-}
-
-final class MeterMailbox {
-    private let mutex: UnsafeMutablePointer<os_unfair_lock_s>
-    private var snapshot = StripMeterSnapshot()
-    init() { mutex = .allocate(capacity: 1); mutex.initialize(to: os_unfair_lock_s()) }
-    deinit { mutex.deinitialize(count: 1); mutex.deallocate() }
-    func write(dsp: ChannelStripDSP) {
-        guard os_unfair_lock_trylock(mutex) else { return }
-        snapshot.inputL = max(snapshot.inputL, Self.db(dsp.inputPeakLeft))
-        snapshot.inputR = max(snapshot.inputR, Self.db(dsp.inputPeakRight))
-        snapshot.outputL = max(snapshot.outputL, Self.db(dsp.outputPeakLeft))
-        snapshot.outputR = max(snapshot.outputR, Self.db(dsp.outputPeakRight))
-        snapshot.comp = max(snapshot.comp, dsp.compressorReductionDB)
-        snapshot.gate = max(snapshot.gate, dsp.gateReductionDB)
-        snapshot.headroom = snapshot.headroom || dsp.eqHeadroom
-        os_unfair_lock_unlock(mutex)
-    }
-    func read() -> StripMeterSnapshot? {
-        guard os_unfair_lock_trylock(mutex) else { return nil }
-        let result = snapshot
-        snapshot = StripMeterSnapshot()
-        os_unfair_lock_unlock(mutex)
-        return result
-    }
-    private static func db(_ peak: Float) -> Float { max(-90, 20 * log10(max(peak, 0.0000316228))) }
-}

@@ -27,7 +27,7 @@ enum PluginFoldersSelfTest {
         // BreaKing is built in: listed under Drums, the stock drum instrument.
         check(folder(of: BreaKingStock.typeID) == "DRUMS", "R PLUGIN FOLDERS: BreaKing is listed under Drums, not Synthesizer")
         // Removed for good (2026-11-17): no folder lists them.
-        for gone in ["danger.vault", "danger.kitroom", "danger.pulse", "danger.subline", "danger.grand"] {
+        for gone in ["danger.vault", "danger.kitroom", "danger.pulse", "danger.subline", "danger.grand", ConsoleEStock.typeID] {
             check(folder(of: gone) == nil && !ProjectStore.isAvailable(gone), "R PLUGIN FOLDERS: \(gone) is removed and in no folder")
         }
         for f in inst + StockCatalog.folders(.audioEffect) {
@@ -40,7 +40,7 @@ enum PluginFoldersSelfTest {
         let rack = Series500Entry.all.map(\.typeID)
         check(Set(regular).isDisjoint(with: rack), "R PLUGIN FOLDERS: 500-series plug-ins stay in the Efx Rack group only")
         check(regular.contains(PrismEQStock.descriptor.typeID) && !rack.contains(PrismEQStock.descriptor.typeID), "R PLUGIN FOLDERS: PRISM EQ is a regular Audio FX")
-        check(rack.contains(ConsoleEStock.descriptor.typeID) && rack.contains(RedClipStock.descriptor.typeID), "R PLUGIN FOLDERS: Console E and Red Clip are in the Efx Rack group")
+        check(rack.contains(RedClipStock.descriptor.typeID) && !rack.contains(ConsoleEStock.typeID), "R PLUGIN FOLDERS: Red Clip is in the Efx Rack group, Console E is not")
         check(Set(rack).count == rack.count && rack.count == EffectCatalog.all.count + Rack.series500StockTypeIDs.count, "R PLUGIN FOLDERS: every 500-series plug-in is listed once")
         let tuner = Series500Entry.folders(Series500Entry.all).first { $0.items.contains { $0.typeID == "danger.tuner" } }
         check(tuner?.key == "METERING", "R PLUGIN FOLDERS: TUNER is under Metering")

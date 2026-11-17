@@ -198,7 +198,7 @@ struct RackDrawerView: View {
     /// that bay and centred in it; faces are never restyled, only scaled.
     /// The unit's own bar (number, name, IN, A/B, ⋯) and its Dry / Wet slider, above and below the face.
     static let unitChrome: CGFloat = 64
-    /// The rack's faces are about this wide for their height (Console E and Red Clip are
+    /// The rack's faces are about this wide for their height (Red Clip is
     /// 793 × 1983; the other faceplates are a little narrower and sit centred).
     static let faceAspect: CGFloat = 793.0 / 1983.0
     /// Narrowest a unit gets, so its bar (name, IN, A/B, ⋯) still reads.
@@ -474,14 +474,6 @@ struct ModuleFaceView: View {
             switch slot.source {
             case .internalModule(let typeID) where typeID == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: typeID) == nil:
                 TrimFaceView(instanceID: slot.instanceID)
-            case .internalModule(let typeID) where typeID == ConsoleEStock.descriptor.typeID:
-                // Console E's panel sits in the rack like the 500-series faces.
-                if let ce = session.engine.stockInstance(for: slot.instanceID) as? ConsoleEInstance {
-                    ConsoleEPanelFace(model: ce.model, meters: ce.processor.meters, panelZoom: 1)
-                        .frame(width: panelFit(ConsoleEPanelFace.size).width, height: panelFit(ConsoleEPanelFace.size).height)
-                } else {
-                    StockFace(instanceID: slot.instanceID, descriptor: ConsoleEStock.descriptor)
-                }
             case .internalModule(let typeID) where typeID == RedClipStock.descriptor.typeID:
                 // Red Clip's panel sits in the rack like the 500-series faces.
                 if let rc = session.engine.stockInstance(for: slot.instanceID) as? RedClipInstance {

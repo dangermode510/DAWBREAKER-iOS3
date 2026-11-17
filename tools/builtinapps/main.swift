@@ -14,12 +14,6 @@ check(back?["power"] as? Bool == false && back?["version"] as? Int == 1, "R BUIL
 check(AppStateConvert.redClip(plist(["other": 1]), names: names, defaults: defaults) == nil && AppStateConvert.redClip(nil, names: names, defaults: defaults) == nil,
       "R BUILT-IN APPS: no Red Clip state gives defaults")
 
-// Console E.
-let ce = AppStateConvert.consoleE(plist(["ConsoleEStateVersion": 1, "ConsoleEValues": [1, 2, 3], "ConsoleEPresetName": "Vox"]))
-check(ce?.values == [1, 2, 3] && ce?.name == "Vox", "R BUILT-IN APPS: Console E values and name")
-check(AppStateConvert.consoleE(plist(["ConsoleEStateVersion": 2, "ConsoleEValues": [1]])) == nil, "R BUILT-IN APPS: unknown Console E version ignored")
-check(AppStateConvert.consoleE(plist(["ConsoleEStateVersion": 1, "ConsoleEValues": [Double.infinity]])) == nil, "R BUILT-IN APPS: Console E non-finite refused")
-
 // 500 RACK: ParameterValues encodes as a flat [id, value, ...] list, as the rack app writes it.
 var params: ParameterValues = [ParameterID("press.threshold"): -12]
 let pjson = String(decoding: try! JSONEncoder().encode(params), as: UTF8.self)
