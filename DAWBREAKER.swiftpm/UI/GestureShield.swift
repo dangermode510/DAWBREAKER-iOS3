@@ -132,11 +132,12 @@ private struct LaneFenceModifier: ViewModifier {
     }
 }
 
-private struct GestureShieldMark: View {
+/// Records a view's frame (window coordinates) under `id` while it is on screen.
+struct GestureShieldMark<ID: Hashable>: View {
     let active: Bool
-    let id: UUID
-    /// Where the frame goes (GestureShields or LaneFences).
-    let set: (UUID, CGRect?) -> Void
+    let id: ID
+    /// Where the frame goes (GestureShields, LaneFences or FloatingWindowFrames).
+    let set: (ID, CGRect?) -> Void
 
     var body: some View {
         GeometryReader { g in

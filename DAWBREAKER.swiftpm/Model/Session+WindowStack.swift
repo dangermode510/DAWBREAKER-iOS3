@@ -1,0 +1,53 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import CoreGraphics
+import Foundation
+
+// MARK: - Session: the pressed pop-up window comes to the front (Model/WindowStack.swift)
+//
+// Any press on a pop-up window (Step Sequencer, Efx Rack, Strum & Expression, LOCKSMITH, any
+// plug-in window) brings it in front of every other one; opening one does the same. The window
+// in front owns the keys a window can own (BreaKing's pad letters). Presses reach
+// `pressFloatingWindow(at:)` from the window-level touch probe (UI/KeyFocusViews.swift), which
+// never takes the touch: the window's own control still gets it.
+
+/// Where each pop-up window is on screen (window coordinates), marked by `.floatingWindow(_:)`
+/// (UI/FloatingWindowStack.swift). Main thread only; never published.
+enum FloatingWindowFrames {
+    static var frames: [FloatingWindowID: CGRect] = [:]
+
+    static func set(_ id: FloatingWindowID, _ frame: CGRect?) {
+        if let frame, frame.width > 0, frame.height > 0 { frames[id] = frame } else { frames[id] = nil }
+    }
+}
+
+extension Session {
+    /// `kind` draws in front of the other pop-up windows (publishes only when the order changes).
+    func raiseFloatingWindow(_ kind: FloatingWindowKind) {
+        var s = windowStack
+        if s.raise(kind) { windowStack = s }
+    }
+
+    /// A press anywhere in the workspace: when it lands on a pop-up window, that window (and,
+    /// for a plug-in, that plug-in's own window) comes to the front.
+    func pressFloatingWindow(at p: CGPoint) {
+        guard !popUpsHidden,
+              let hit = windowStack.touched(p, frames: FloatingWindowFrames.frames, pluginOrder: shownPluginWindows) else { return }
+        raiseFloatingWindow(hit.kind)
+        if case .plugin(let id) = hit { bringPluginWindowToFront(id) }
+    }
+
+    /// The pop-up windows on screen now (Shift-V hides them all; tucked plug-in windows are tabs).
+    var shownFloatingWindows: Set<FloatingWindowKind> {
+        guard !popUpsHidden else { return [] }
+        var shown = Set<FloatingWindowKind>()
+        if floatingSequencerID != nil { shown.insert(.sequencer) }
+        if floatingRackID != nil { shown.insert(.rack) }
+        if expressionOpen { shown.insert(.expression) }
+        if chordGeneratorOpen { shown.insert(.locksmith) }
+        if !pluginWindowsTucked && !shownPluginWindows.isEmpty { shown.insert(.plugins) }
+        return shown
+    }
+
+    /// The plug-in windows are in front of every other pop-up window on screen.
+    var pluginWindowsInFront: Bool { windowStack.front(among: shownFloatingWindows) == .plugins }
+}

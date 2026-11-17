@@ -204,23 +204,13 @@ struct RootView: View {
             // B: floating windows over Quick Track move up above its top bar (UI/QuickTrackClearance.swift).
             .clearsQuickTrack(session, size: outer.size)
             }
-            // The FX rack as a floating window (2026-11-04): moved by its title bar,
-            // resized from its edges and corner, kept inside the workspace (UI/FloatingRackWindow.swift).
-            // An intentional overlay: it is a window over the workspace, listed in docs/STATUS.md.
-            // The Step Sequencer pop-up window (rebuilt 2026-11-09, UI/BeatSequencerWindow.swift): the
-            // same kind of window, under the rack so a lane's Audio FX… shows over it.
-            .overlay { BeatSequencerLayer() }
-            .overlay { FloatingRackLayer() }
-            // The piano roll's ⌘S Strum & Expression window (Editors/NoteExpressionWindow.swift):
-            // the same kind of window, moved and resized the same way.
-            .overlay { NoteExpressionLayer() }
-            // LOCKSMITH (Shift-G, UI/ChordGeneratorWindow.swift): the same kind of window.
-            .overlay { ChordGeneratorLayer() }
-            // Plug-in windows (2026-11-08, UI/FloatingPluginWindows.swift): every plug-in in its
-            // own floating window, tiled side by side, tucked to the screen's edges (and back)
-            // by HIDE. Intentional overlays (windows over the workspace), listed
-            // in docs/STATUS.md. Above the rack, so a plug-in opened from the rack shows over it.
-            .overlay { FloatingPluginLayer() }
+            // The pop-up windows over the workspace, in one stack (UI/FloatingWindowStack.swift):
+            // the Step Sequencer (UI/BeatSequencerWindow.swift), the FX rack (UI/FloatingRackWindow.swift),
+            // Strum & Expression (Editors/NoteExpressionWindow.swift), LOCKSMITH
+            // (UI/ChordGeneratorWindow.swift) and every plug-in window (UI/FloatingPluginWindows.swift).
+            // Each moves by its title bar and resizes from its edges and corner; the one last pressed
+            // or opened is on top. Intentional overlays (windows over the workspace), listed in docs/STATUS.md.
+            .overlay { FloatingWindowsLayer() }
             // Get Started's card (UI/GetStartedViews.swift): docked here in the column, above the
             // bottom bar, taking its own height while the tour runs (no overlay).
             GetStartedDock(guide: session.getStarted)

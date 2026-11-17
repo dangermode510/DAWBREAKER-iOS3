@@ -49,12 +49,14 @@ struct FloatingPluginLayer: View {
                 }
             } else {
                 // The focused track's windows, drawn back to front: the last opened (or last
-                // tapped) window is on top. Another track's windows wait, put away.
+                // pressed) window is on top. Another track's windows wait, put away. The front
+                // one's rim lights only while no other pop-up window was pressed over it.
                 let shown = session.shownPluginWindows
+                let inFront = session.pluginWindowsInFront
                 ForEach(shown, id: \.self) { id in
                     if let f = layout.frames[id], let kind = session.pluginWindowKind(id) {
                         FloatingPluginWindow(instanceID: id, kind: kind, frame: f, bounds: geo.size,
-                                             front: id == shown.last)
+                                             front: inFront && id == shown.last)
                             // Rises into place on open (UI/Motion.swift); slides off to its side
                             // (where its tab goes) on close, tuck or hide.
                             .transition(.popUpWindow(edge: kind.side == .left ? .leading : .trailing))
@@ -98,7 +100,6 @@ private struct FloatingPluginWindow: View {
         FloatingWindowFrame(frame: frame,
                             handles: WindowHandles(titleHeight: L.titleHeight, edge: L.edge, bottom: L.edge, grip: .mark, name: "plug-in"),
                             dragged: { L.dragged($0, handle: $1, by: $2, in: bounds) },
-                            began: { session.bringPluginWindowToFront(instanceID) },
                             ended: { session.setPluginWindowFrame(instanceID, $0) }) { f, mover in
             window(f, mover)
         }
@@ -123,12 +124,12 @@ private struct FloatingPluginWindow: View {
             .strokeBorder(front ? kind.tint.opacity(0.9) : paletteWatch.highlight, lineWidth: front ? 1.5 : 1)
             .allowsHitTesting(false))
         .shieldsGestures(id: shieldID)
+        // Any press on it (bar, face, edge) brings it to the front (UI/FloatingWindowStack.swift).
+        .floatingWindow(.plugin(instanceID))
         // The window's shade is drawn by a shape behind it (one pass). A .shadow on the window
         // itself drew the whole live face (meters, screens, step lights) off screen again on every
         // change while music played.
         .windowShade(corner: corner, opacity: front ? 0.5 : 0.3, radius: front ? 18 : 10, y: 6)
-        // A touch anywhere on a back window brings it forward (the face still gets the touch).
-        .simultaneousGesture(TapGesture().onEnded { session.bringPluginWindowToFront(instanceID) })
         .accessibilityElement(children: .contain)
     }
 

@@ -127,6 +127,7 @@ private struct BeatSequencerWindow: View {
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(paletteWatch.highlight, lineWidth: 1).allowsHitTesting(false))
         // Two-finger scroll, pinch and trackpad / mouse scrolls in here stay in here.
         .shieldsGestures(id: shieldID)
+        .floatingWindow(.window(.sequencer))
         // The window's shade is a shape behind it (one pass), never a .shadow on the live face.
         .windowShade(corner: corner, opacity: 0.5, radius: 18, y: 8)
     }

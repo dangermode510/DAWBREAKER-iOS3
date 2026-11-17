@@ -315,6 +315,10 @@ final class Session: ObservableObject {
     /// sits (saved on this iPad), and its own box for the progression and preview, so a new
     /// progression or the preview's moving chord never redraws the rest of the app.
     @Published var chordGeneratorOpen = false
+    /// The pop-up windows' stacking order: the last pressed or opened draws on top
+    /// (Model/WindowStack.swift, Model/Session+WindowStack.swift). Changes only on a press that
+    /// lands on a window not already in front.
+    @Published var windowStack = WindowStack()       // changed only through raiseFloatingWindow
     @Published var chordGeneratorFrame: CGRect? = Session.savedWindowFrame(Session.chordGeneratorFrameKey) {
         didSet { Session.saveWindowFrame(chordGeneratorFrame, Session.chordGeneratorFrameKey) }
     }

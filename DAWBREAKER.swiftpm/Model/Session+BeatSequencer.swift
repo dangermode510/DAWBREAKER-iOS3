@@ -943,6 +943,7 @@ extension Session {
             trackWindows.sequencerFrames[mainID] = f
         }
         trackWindows.sequencers.insert(mainID)
+        raiseFloatingWindow(.sequencer)
     }
 
     /// ✕ / E again: the showing sequencer's window closes.

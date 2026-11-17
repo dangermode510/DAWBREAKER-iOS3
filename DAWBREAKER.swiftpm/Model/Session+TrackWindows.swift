@@ -56,10 +56,11 @@ extension Session {
         }
     }
 
-    /// BreaKing's window is the front plug-in window (shown, not tucked or hidden by Shift-V): its
-    /// pads own Z X C V, A S D F, Q W E R and play into the focused track (Stock/BreaKingPadKeys.swift).
+    /// BreaKing's window is the front pop-up window (shown, not tucked or hidden by Shift-V, and
+    /// no rack / sequencer / LOCKSMITH window pressed in front of it): its pads own Z X C V,
+    /// A S D F, Q W E R and play into the focused track (Stock/BreaKingPadKeys.swift).
     var breaKingPadsOwnKeys: Bool {
-        guard !popUpsHidden, !pluginWindowsTucked, let front = shownPluginWindows.last else { return false }
+        guard pluginWindowsInFront, let front = shownPluginWindows.last else { return false }
         return stockDescriptor(for: front)?.typeID == BreaKingStock.typeID
     }
 

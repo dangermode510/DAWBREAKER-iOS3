@@ -210,6 +210,7 @@ extension Session {
             chordGenerator.follow(project.key)
             if popUpsHidden { showPopUpWindows() }
             chordGeneratorOpen = true
+            raiseFloatingWindow(.locksmith)
         }
     }
 

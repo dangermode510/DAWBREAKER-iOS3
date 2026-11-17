@@ -41,8 +41,8 @@ private struct KeyFocusBorder: ViewModifier {
     }
 }
 
-/// Sees every touch begin on the window and moves the key focus; fails at once, so it never
-/// takes a touch from anything (installed by KeyHost).
+/// Sees every touch begin on the window, brings a pressed pop-up window to the front and moves
+/// the key focus; fails at once, so it never takes a touch from anything (installed by KeyHost).
 final class KeyFocusTouchProbe: UIGestureRecognizer, UIGestureRecognizerDelegate {
     weak var session: Session?
 
@@ -57,6 +57,8 @@ final class KeyFocusTouchProbe: UIGestureRecognizer, UIGestureRecognizerDelegate
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         defer { state = .failed }
         guard let session, let window = view, let p = touches.first?.location(in: window) else { return }
+        // A press on a pop-up window brings it to the front (Model/Session+WindowStack.swift).
+        session.pressFloatingWindow(at: p)
         // A floating window over the docks keeps its touches to itself.
         guard GestureShields.covering(p).isEmpty,
               let area = KeyFocusArea.touched(p, frames: KeyFocusFrames.frames, open: session.keyFocusAreas) else { return }

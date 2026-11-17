@@ -56,8 +56,6 @@ struct FloatingWindowFrame<Window: View>: View {
     let handles: WindowHandles
     /// A drag of the handle by a distance from a start frame: the owner's rules (minimum, limits).
     let dragged: (CGRect, WindowFrames.Handle, CGSize) -> CGRect
-    /// A move or resize started (the plug-in windows come to the front).
-    var began: () -> Void = {}
     /// The finger lifted: the frame to keep.
     let ended: (CGRect) -> Void
     @ViewBuilder let window: (CGRect, WindowMover) -> Window
@@ -85,7 +83,6 @@ struct FloatingWindowFrame<Window: View>: View {
             if pressAt != at || start == nil {
                 pressAt = at
                 start = live ?? frame
-                began()
             }
             let next = dragged(start ?? frame, handle, d)
             if next != live { live = next }
@@ -111,7 +108,7 @@ struct FloatingWindowFrame<Window: View>: View {
     }
 
     /// How far past the window's edge its handles still take a press.
-    static var pointerReach: CGFloat { 6 }
+    static var pointerReach: CGFloat { WindowStack.edgeReach }
 
     private var cornerGrip: some View {
         let icon = Image(systemName: "arrow.up.left.and.arrow.down.right")

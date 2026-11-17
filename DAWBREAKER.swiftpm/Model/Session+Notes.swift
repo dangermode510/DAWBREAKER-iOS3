@@ -502,6 +502,7 @@ extension Session {
                                         swingGrid: rollCommandStep, songOffset: r.startBeats - r.offsetBeats)
         expressionSettings = .neutral
         expressionOpen = true
+        raiseFloatingWindow(.expression)
     }
 
     /// A control moved: the notes become the kept ones with the new settings (live, no undo yet).

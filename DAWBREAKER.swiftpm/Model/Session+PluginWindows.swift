@@ -58,6 +58,7 @@ extension Session {
             pluginWindowOpenOrder[instanceID] = pluginWindowOpenCounter
         }
         if pluginWindowsTucked { pluginWindowsTucked = false }
+        raiseFloatingWindow(.plugins)
     }
 
     func closePluginWindow(_ instanceID: UUID) {

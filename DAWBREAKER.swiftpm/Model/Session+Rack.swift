@@ -25,6 +25,7 @@ extension Session {
             popUpsHidden = false
             openRackChannelID = channelID
             pluginWindowFullScreen = false
+            raiseFloatingWindow(.rack)
             return
         }
         if openRackChannelID == nil { rackOpenedPluginArea = !pluginAreaOpen }
@@ -119,6 +120,7 @@ extension Session {
             rackOpenedPluginArea = false
             if let open { trackWindows.racks.insert(open) }
             if open != nil && hideDock { pluginAreaOpen = false }
+            raiseFloatingWindow(.rack)
         } else {
             // Docked, the rack is the Plug-ins dock's, showing the focused track's: no track keeps
             // a rack window of its own.

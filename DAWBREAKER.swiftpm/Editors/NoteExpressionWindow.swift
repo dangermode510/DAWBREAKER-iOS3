@@ -111,6 +111,7 @@ struct NoteExpressionWindow: View {
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Neu.rim(paletteWatch), lineWidth: 1).allowsHitTesting(false))
         // Scrolls in here stay in here; menus behind never open through it (UI/GestureShield.swift).
         .shieldsGestures()
+        .floatingWindow(.window(.expression))
         // The shade is a shape behind the window (one pass), never a .shadow on the live controls.
         .windowShade(corner: corner, opacity: 0.5, radius: 18, y: 8)
     }

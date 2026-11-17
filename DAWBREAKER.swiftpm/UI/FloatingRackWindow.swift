@@ -106,6 +106,7 @@ private struct FloatingRackWindow: View {
         // Two-finger scroll, pinch and trackpad / mouse scrolls in here stay in here: the
         // arrangement behind never moves with them (UI/GestureShield.swift).
         .shieldsGestures()
+        .floatingWindow(.window(.rack))
         // The window's shade is drawn by a shape behind it (one pass). A .shadow on the window
         // itself drew the whole live face (meters, screens, step lights) off screen again on every
         // change while music played.

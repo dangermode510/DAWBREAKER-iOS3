@@ -127,6 +127,7 @@ struct ChordGeneratorWindow: View {
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Neu.rim(paletteWatch), lineWidth: 1).allowsHitTesting(false))
         .shieldsGestures()
+        .floatingWindow(.window(.locksmith))
         .windowShade(corner: corner, opacity: 0.5, radius: 18, y: 8)
     }
 

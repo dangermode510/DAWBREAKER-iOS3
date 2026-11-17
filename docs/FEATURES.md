@@ -208,6 +208,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Plug-in windows float side by side and tuck to the screen edges; ON / OFF key in the title bar; full screen. TestFlight, 0b76505, 3e900db
 - Every track keeps its own plug-in windows; windows follow the selected track. TestFlight, 98bcca9, 2ce4c4c
 - Windows keep their own touches and their own two-finger scrolling. TestFlight, 981c643, 1c3c888
+- The pressed or newly opened pop-up window (Efx Rack, plug-in windows, Step Sequencer, Strum & Expression, LOCKSMITH) comes to the front of all the others; the front window owns its keys. Next build, see the window-order STATUS entry
 - Key focus: Tracks area, Editors and Mixer take focus; arrow keys follow it, Tab moves it. TestFlight, 98c8f76
 - Opening the editor hides pop-up windows and Quick Track; Shift-V hides and shows pop-ups only; E, P, Space and Shift-V always work. TestFlight, 4987345, e1142a4
 - Focused track stays in view as windows stack. TestFlight, b095a9c
