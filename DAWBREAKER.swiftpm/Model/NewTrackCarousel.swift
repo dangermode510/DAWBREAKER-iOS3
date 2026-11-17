@@ -10,6 +10,7 @@ import Foundation
 // jumps to the first developer starting with that letter (★ = Danger Audio).
 // A plug-in without an icon gets a lettered tile: its first letter on a colour picked from its
 // name, so the same plug-in always gets the same tile.
+// The search field narrows the row to the apps whose name or developer matches what was typed.
 // Pure and Foundation-only, so tools/newtrack/check.sh runs it on Linux (R NEW TRACK).
 
 enum NewTrackCarousel {
@@ -95,6 +96,97 @@ enum NewTrackCarousel {
             if seen.insert(k).inserted { out.append(Jump(key: k, developer: i)) }
         }
         return out
+    }
+
+    // MARK: Search
+
+    /// What the search field shows: every app whose name or developer's name holds every typed
+    /// word (case, accents and file-name separators ignored, as the Library's search), each as
+    /// its own card, folders opened. Best match first (whole name, then name starting with it,
+    /// then a word of the name, then the developer's name only); ties keep the row's order, so
+    /// Danger Audio stays first among equals. nil when nothing but spaces is typed (the row
+    /// shows as usual).
+    static func search(_ query: String, developers: [String], apps: [[String]]) -> [Card]? {
+        search(query, in: SearchNames(developers: developers, apps: apps))
+    }
+
+    static func search(_ query: String, in names: SearchNames) -> [Card]? {
+        let terms = LibrarySearchRank.terms(query).map { Array($0.utf8) }
+        guard !terms.isEmpty else { return nil }
+        let whole = Array(terms.joined(separator: [0x20]))
+        var hits: [(card: Card, score: Int, order: Int)] = []
+        var order = 0
+        for (d, maker) in names.developers.enumerated() {
+            for (a, name) in names.apps[d].enumerated() {
+                if let s = score(title: name, keywords: maker, terms: terms, whole: whole) {
+                    hits.append((.app(d, a), s, order))
+                }
+                order += 1
+            }
+        }
+        hits.sort { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
+        return hits.map(\.card)
+    }
+
+    /// LibrarySearchRank.score's weights on the folded names' UTF-8 bytes: the row is searched
+    /// on every keystroke, and byte compares keep 2,000 instruments inside a tenth of a frame.
+    static func score(title: [UInt8], keywords: [UInt8], terms: [[UInt8]], whole: [UInt8]) -> Int? {
+        var total = 0
+        for term in terms {
+            if title == term { total += 120 }
+            else if title.starts(with: term) { total += 70 }
+            else if find(term, in: title, wordStart: true) { total += 50 }
+            else if find(term, in: title, wordStart: false) { total += 25 }
+            else if keywords.starts(with: term) || find(term, in: keywords, wordStart: true) { total += 12 }
+            else if find(term, in: keywords, wordStart: false) { total += 6 }
+            else { return nil }
+        }
+        if terms.count > 1 {
+            if title == whole { total += 200 }
+            else if title.starts(with: whole) { total += 90 }
+            else if find(whole, in: title, wordStart: false) { total += 40 }
+        }
+        return total
+    }
+
+    /// `needle` in `hay`; `wordStart`: only right after a space (as LibrarySearchRank.startsAWord).
+    private static func find(_ needle: [UInt8], in hay: [UInt8], wordStart: Bool) -> Bool {
+        let n = needle.count
+        guard n > 0, hay.count >= n else { return n == 0 }
+        var i = wordStart ? 1 : 0
+        while i + n <= hay.count {
+            if (!wordStart || hay[i - 1] == 0x20) && hay[i] == needle[0] {
+                var k = 1
+                while k < n && hay[i + k] == needle[k] { k += 1 }
+                if k == n { return true }
+            }
+            i += 1
+        }
+        return false
+    }
+
+    /// The row's names folded for search (LibrarySearchRank.fold) as UTF-8 bytes, done once
+    /// per list rather than once per keystroke.
+    struct SearchNames {
+        let developers: [[UInt8]]
+        let apps: [[[UInt8]]]
+        init(developers: [String] = [], apps: [[String]] = []) {
+            self.developers = developers.map { Array(LibrarySearchRank.fold($0).utf8) }
+            self.apps = developers.indices.map { $0 < apps.count ? apps[$0].map { Array(LibrarySearchRank.fold($0).utf8) } : [] }
+        }
+    }
+
+    /// Keeps the folded names of the last list it saw; folds again only when the list changes.
+    final class SearchCache {
+        private var key: (developers: [String], apps: [[String]]) = ([], [])
+        private var names = SearchNames()
+        func names(developers: [String], apps: [[String]]) -> SearchNames {
+            if developers != key.developers || apps != key.apps {
+                key = (developers, apps)
+                names = SearchNames(developers: developers, apps: apps)
+            }
+            return names
+        }
     }
 
     // MARK: Lettered tile (a plug-in without an icon)

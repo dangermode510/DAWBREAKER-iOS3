@@ -9,6 +9,7 @@
 #          several-app developers fold into one card and split into one card per app, one open
 #          at a time, the A to Z row, lettered tiles for plug-ins without an icon; the source
 #          shows real AUv3 icons, picks by icon, and draws every surface through one theme switch;
+#          the search field finds apps by name or developer, inside folders too, best match first;
 #   CPU    planning 10,000 tracks' names and inputs (once per Create, never per frame) must take
 #          under one 60 Hz frame; a Number of Tracks keystroke under 2 % of a core even every frame.
 # Usage: tools/newtrack/check.sh [path/to/swiftc]   (Swift 6.0.3 works)
@@ -49,6 +50,9 @@ need UI/NewTrackCarouselView.swift "LetterTile(name: name" "a plug-in without an
 need UI/NewTrackCarouselView.swift "SplitFan(x: -CGFloat(a) \* step" "a folder must split into its apps from where it stood"
 need UI/NewTrackCarouselView.swift "Motion.run(.folder)" "splitting and folding must use the app's folder motion"
 need UI/NewTrackCarouselView.swift "ShownScrollBar(box: bar, axis: .horizontal)" "the carousel needs the always-shown scroll bar"
+need UI/NewTrackCarouselView.swift "NewTrackCarousel.search(query" "the carousel's search field must narrow the row"
+need UI/NewTrackCarouselView.swift "searchField(first: found?.first)" "the search field must sit on the A to Z row"
+need UI/NewTrackCarouselView.swift "pick(developers\[d\].apps\[a\].source)" "Return in the search field must pick the first result"
 need Engine/PluginRegistry.swift "c.icon" "the registry must read each AUv3's icon"
 # Every surface goes through NewTrackCarouselStyle (the one theme switch): no theme case names
 # and no Neu kit calls outside it.
@@ -62,6 +66,7 @@ grep -q "\.prefix(10\|min(.*count.*99\|upTo: 99\|maxTracks" "$app/Model/NewTrack
   echo "import Foundation"
   awk '/^enum InputChannels/,/^}/' "$app/Model/AudioTrackInput.swift"
   sed '1,2d' "$app/Model/NewTrackPlan.swift"
+  sed '1,2d' "$app/Model/LibrarySearchRank.swift"
   sed '1,2d' "$app/Model/NewTrackCarousel.swift"
   awk '/^enum NewTrackSelfTest/,/^}/' "$app/Tests/NewTrackSelfTest.swift"
 } > "$work/model.swift"
@@ -98,6 +103,13 @@ let field = pct(20000) { text = NewTrackCount.step(text, by: 1); return NewTrack
 let appCounts = (0..<400).map { $0 % 3 == 0 ? 11 : 2 }
 let names = (0..<400).map { "Developer \($0)" }
 let row = ms(200) { NewTrackCarousel.cards(appCounts: appCounts, open: 37).count + NewTrackCarousel.jumps(names).count }
+// A search keystroke over 2,000 instruments: the row is filtered on every keystroke, never per
+// frame; it must fit in a tenth of a 60 Hz frame.
+let appNames = (0..<400).map { d in (0..<(appCounts[d])).map { "Instrument \(d)-\($0) Synth" } }
+let cache = NewTrackCarousel.SearchCache()
+let find = ms(200) { (NewTrackCarousel.search("synth", in: cache.names(developers: names, apps: appNames))?.count ?? 0) }
+print(String(format: "newtrack CPU: a search keystroke over 2,000 instruments %.3f ms (budget 1.67 ms)", find))
+if find < 1.67 { passed += 1 } else { failed.append("Create New Track: a search keystroke must fit in a tenth of a frame") }
 print(String(format: "newtrack CPU: carousel row for 2,000 instruments %.3f ms (budget 1.67 ms)", row))
 if row < 1.67 { passed += 1 } else { failed.append("Create New Track: the carousel's row must build in a tenth of a frame") }
 print(String(format: "newtrack CPU: planning 10,000 tracks %.2f ms once (a 60 Hz frame is 16.7 ms), a keystroke %.5f %% of a core even every frame", plan, field))

@@ -54,6 +54,28 @@ enum NewTrackSelfTest {
               "R NEW TRACK: a lettered tile shows the name's first letter or digit")
         check(C.hue("Synth A") == C.hue("synth a") && C.hue("Synth A") != C.hue("Synth B") && (0..<1).contains(C.hue("Synth A")),
               "R NEW TRACK: a lettered tile's colour is the same every time for a name, different between names")
+        let makers = ["Danger Audio", "Alpha Sound", "Bravo"]
+        let apps = [["MS26", "Quick Sampler"], ["Bass Station", "Pad Synth", "Sampler One"], ["Synth"]]
+        check(C.search("", developers: makers, apps: apps) == nil && C.search("   ", developers: makers, apps: apps) == nil,
+              "R NEW TRACK: an empty search leaves the row as it is")
+        check(C.search("pad", developers: makers, apps: apps) == [.app(1, 1)],
+              "R NEW TRACK: search finds an app inside a folded developer, as its own card")
+        check(C.search("alpha", developers: makers, apps: apps) == [.app(1, 0), .app(1, 1), .app(1, 2)],
+              "R NEW TRACK: searching a developer's name lists every one of its apps, in order")
+        check(C.search("sampler", developers: makers, apps: apps) == [.app(1, 2), .app(0, 1)],
+              "R NEW TRACK: every app matching the search is listed, a name starting with it first")
+        check(C.search("synth", developers: makers, apps: apps)?.first == .app(2, 0),
+              "R NEW TRACK: the exact name comes before names that only hold the word")
+        check(C.search("SAMPLER", developers: makers, apps: apps) == C.search("sámpler", developers: makers, apps: apps),
+              "R NEW TRACK: search ignores case and accents")
+        let folded = { (t: String) in Array(LibrarySearchRank.fold(t).utf8) }
+        check(["Pad Synth", "Synth", "Bass Station", "pad", "x"].allSatisfy { name in
+                  [["synth"], ["pad", "synth"], ["alpha"], ["station"], ["ad"]].allSatisfy { t in
+                      C.score(title: folded(name), keywords: folded("Alpha Sound"), terms: t.map(folded), whole: folded(t.joined(separator: " ")))
+                          == LibrarySearchRank.score(title: LibrarySearchRank.fold(name), keywords: LibrarySearchRank.fold("Alpha Sound"), terms: t) } },
+              "R NEW TRACK: the carousel's search ranks exactly as the Library's search")
+        check(C.search("alpha bass", developers: makers, apps: apps) == [.app(1, 0)] && C.search("zzz", developers: makers, apps: apps) == [],
+              "R NEW TRACK: every typed word must match; no match gives an empty row")
 
         // Audio inputs.
         let stereo = NewTrackInputs.plan(count: 3, format: .stereo, first: .left, ascending: true, deviceChannels: 2)

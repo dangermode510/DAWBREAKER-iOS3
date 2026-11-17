@@ -13,6 +13,12 @@ import UIKit
 // wears the ring too). The A to Z row jumps along the carousel. An always-shown scroll bar
 // sits under the row.
 //
+// Search: a field at the end of the A to Z row. Typing narrows the row to every app whose name
+// or developer's name matches (folders opened, best match first; rules in
+// NewTrackCarousel.search) and the field takes the whole row while it is in use. Tapping a
+// result picks it like tapping its card; Return picks the first. Clearing it brings the row
+// back, with the picked app's developer open so the ring stays in view.
+//
 // Icons: each AUv3's own app icon as iPadOS reports it (PluginRegistry.icons, read from
 // AVAudioUnitComponent.icon when the registry scans); a plug-in without one gets a lettered
 // tile. Danger Audio's built-in instruments get a tile in their own colour with their
@@ -75,6 +81,9 @@ struct NewTrackInstrumentCarousel: View {
     /// The developer split into its apps (one at a time).
     @State private var open: Int? = nil
     @State private var bar = ScrollSpanBox()
+    @State private var query = ""
+    @State private var searchCache = NewTrackCarousel.SearchCache()
+    @FocusState private var typing: Bool
 
     static let cardWidth: CGFloat = 112
     static let cardHeight: CGFloat = 150
@@ -84,7 +93,9 @@ struct NewTrackInstrumentCarousel: View {
 
     var body: some View {
         let counts = developers.map(\.apps.count)
-        let cards = NewTrackCarousel.cards(appCounts: counts, open: open)
+        let found = query.isEmpty ? nil
+            : NewTrackCarousel.search(query, in: searchCache.names(developers: developers.map(\.name), apps: developers.map { $0.apps.map(\.name) }))
+        let cards = found ?? NewTrackCarousel.cards(appCounts: counts, open: open)
         let picked = pickedApp
         ScrollViewReader { proxy in
             VStack(spacing: 8) {
@@ -92,10 +103,10 @@ struct NewTrackInstrumentCarousel: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: Self.gap) {
                             ForEach(cards, id: \.self) { card in
-                                cardView(card, picked: picked)
+                                cardView(card, picked: picked, searching: found != nil)
                                     .id(card)
-                                    .zIndex(zOrder(card))
-                                    .transition(transition(card))
+                                    .zIndex(found == nil ? zOrder(card) : 0)
+                                    .transition(found == nil ? transition(card) : .opacity)
                             }
                         }
                         .padding(.horizontal, 12)
@@ -103,16 +114,27 @@ struct NewTrackInstrumentCarousel: View {
                         .feedsScrollBars(x: bar, y: nil)
                     }
                     .frame(height: Self.headerHeight + 4 + Self.cardHeight + 16)
+                    .overlay { if found?.isEmpty == true { noMatch } }
                     ShownScrollBar(box: bar, axis: .horizontal)
                         .frame(height: ShownScrollBar.thickness)
                         .padding(.horizontal, 14)
                 }
                 .padding(.bottom, 8)
                 .background(NewTrackCarouselStyle.well())
-                jumpRow(proxy, counts: counts)
+                HStack(spacing: 8) {
+                    if !searching { jumpRow(proxy, counts: counts).transition(.opacity) }
+                    searchField(first: found?.first)
+                }
+                .motion(.folder, open: searching)
+            }
+            .onChange(of: query) { _ in
+                if let first = found?.first { proxy.scrollTo(first, anchor: .leading) }
             }
         }
     }
+
+    /// The field is in use: it is focused or holds text (the A to Z row steps aside).
+    private var searching: Bool { typing || !query.isEmpty }
 
     // MARK: Cards
 
@@ -125,7 +147,7 @@ struct NewTrackInstrumentCarousel: View {
         return nil
     }
 
-    @ViewBuilder private func cardView(_ card: NewTrackCarousel.Card, picked: (d: Int, a: Int)?) -> some View {
+    @ViewBuilder private func cardView(_ card: NewTrackCarousel.Card, picked: (d: Int, a: Int)?, searching: Bool) -> some View {
         switch card {
         case .folder(let d):
             let dev = developers[d]
@@ -140,7 +162,7 @@ struct NewTrackInstrumentCarousel: View {
         case .app(let d, let a):
             let dev = developers[d], app = dev.apps[a]
             let on = picked.map { $0.d == d && $0.a == a } ?? false
-            plate(selected: on, header: header(d, a)) {
+            plate(selected: on, header: searching ? AnyView(Color.clear) : header(d, a)) {
                 PluginIconTile(art: app.art, name: app.name, registry: registry, size: Self.iconSize)
                 caption(app.name, sub: dev.name, subIsTag: false)
             } tap: {
@@ -229,6 +251,50 @@ struct NewTrackInstrumentCarousel: View {
             return .modifier(active: SplitFan(x: -CGFloat(a) * step, turn: lean, scale: 0.92),
                              identity: SplitFan(x: 0, turn: 0, scale: 1))
         }
+    }
+
+    // MARK: Search
+
+    private func searchField(first: NewTrackCarousel.Card?) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+            TextField("Search", text: $query)
+                .textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
+                .autocorrectionDisabled().textInputAutocapitalization(.never)
+                .submitLabel(.done)
+                .focused($typing)
+                .onSubmit { if case .app(let d, let a)? = first { pick(developers[d].apps[a].source) } }
+            if !query.isEmpty {
+                Button { clear() } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+                        .frame(minWidth: 26, minHeight: 26).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.leading, 9).padding(.trailing, query.isEmpty ? 9 : 0)
+        .frame(minHeight: 26)
+        .frame(minWidth: 120, maxWidth: searching ? .infinity : 180)
+        .background(NewTrackCarouselStyle.field())
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Search instruments")
+    }
+
+    /// Empties the field and shows the row again, the pick's developer open so its ring shows.
+    private func clear() {
+        query = ""
+        typing = false
+        open = NewTrackCarousel.developerShowing(app: pickedApp, appCounts: developers.map(\.apps.count)) ?? open
+    }
+
+    private var noMatch: some View {
+        Text("No instrument matches \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}")
+            .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+            .lineLimit(1).truncationMode(.middle)
+            .padding(.horizontal, 16)
+            .allowsHitTesting(false)
     }
 
     // MARK: A to Z
@@ -399,6 +465,19 @@ enum NewTrackCarouselStyle {
             NeuSurface(style: .raised, fill: Hardware.popover, corner: c, depth: 1.5)
         } else {
             RoundedRectangle(cornerRadius: c, style: .continuous).fill(Hardware.panel)
+        }
+    }
+
+    /// The search field at the end of the A to Z row: sunk, where the keys stand up.
+    @ViewBuilder static func field() -> some View {
+        let c: CGFloat = ShellTheme.isPrecision ? 4 : 7
+        if ShellTheme.isAlternate {
+            NeuSurface(style: .inset, fill: Hardware.panel, corner: c, depth: 1.5)
+        } else {
+            ZStack {
+                RoundedRectangle(cornerRadius: c, style: .continuous).fill(Hardware.panel)
+                RoundedRectangle(cornerRadius: c, style: .continuous).strokeBorder(Hardware.hairline, lineWidth: 1)
+            }
         }
     }
 
