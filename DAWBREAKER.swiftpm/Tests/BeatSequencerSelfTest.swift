@@ -412,6 +412,17 @@ import Foundation
                     check(lanes.count == small.sounds.count && lanes.allSatisfy { $0.seqLane?.pad.map { pads.contains($0.rawValue) } ?? false },
                           "R SEQ KITS: a kit of \(small.sounds.count) sounds must leave \(small.sounds.count) lanes, nothing extra (got \(lanes.count))")
                 }
+                // Kit after kit (one of each size in every bank, big and small in turn): the lanes
+                // are always exactly the kit's sounds, never an empty lane.
+                var seen = Set<String>()
+                for k in DrumKitLibrary.kits where seen.insert("\(k.bank) \(k.sounds.count)").inserted {
+                    s.loadDrumKit(mainID: seq, kitID: k.id)
+                    let pads = s.project.sequencerRows(seq).compactMap { $0.seqLane?.pad?.rawValue }
+                    if pads.count != s.project.sequencerRows(seq).count || Set(pads) != Set(k.sounds.map(\.pad)) {
+                        check(false, "R SEQ KITS: \(k.name) must load as its \(k.sounds.count) sounds, one lane each (got \(pads.count) lanes)")
+                        break
+                    }
+                }
                 // The 808 lane starts on the key's root in octave 3 (key of F → F3), on a new
                 // sequencer and on a kit change; the piano roll can move its notes after.
                 if let bassKit = DrumKitLibrary.kits.first(where: { $0.sounds.contains { $0.pad == DrumPad.bass808.rawValue } }) {

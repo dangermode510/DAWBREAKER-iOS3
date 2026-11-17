@@ -696,12 +696,13 @@ enum BeatGrid {
     /// The 808 lane's default note: the project key's root in octave 3 (key of F → F3 = 53).
     static func bassHome(keyRoot: Int) -> Int { bassOctaveC + ((keyRoot % 12) + 12) % 12 }
 
-    /// KIT: does a lane stay when a kit with sounds on `kitPads` loads? A kit lane the kit has no
-    /// sound for goes (a kit of 5 sounds is 5 lanes, nothing extra); a lane with clips in the
-    /// arrangement stays (the clips are the song), and so does a lane of your own sound (no pad).
-    static func laneStaysForKit(_ lane: BeatLane?, regions: [Region], kitPads: Set<DrumPad>) -> Bool {
-        guard let pad = lane?.pad else { return true }
-        return kitPads.contains(pad) || hasClips(regions)
+    /// KIT: does a lane stay in the sequencer when a kit with sounds on `kitPads` loads? Only a
+    /// lane on one of the kit's pads: the lanes are exactly the kit's sounds (a kit of 5 sounds is
+    /// 5 lanes, never an empty one). Any other lane leaves (with clips: as a plain track that keeps
+    /// them, Session.loadDrumKit). More lanes only when you add them.
+    static func laneStaysForKit(_ lane: BeatLane?, kitPads: Set<DrumPad>) -> Bool {
+        guard let pad = lane?.pad else { return false }
+        return kitPads.contains(pad)
     }
 
     /// What a lane's track plays, whether its window is open, hidden or closed (the window is only

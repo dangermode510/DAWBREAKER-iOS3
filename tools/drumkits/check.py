@@ -71,5 +71,14 @@ check(all(s["file"][:-4] + ".caf" in stored and s["file"] not in stored for s in
 # BreaKing (back 2026-11-17) keeps its own stock sounds; the one-shots live here only, never twice.
 bb = os.path.join(res, "..", "BreakBoss", "StockSamples")
 check(not os.path.isdir(bb) or not any(f.startswith("bke_") for f in os.listdir(bb)), "the one-shots are stored once (not again in BreaKing's sounds)")
+# Every kit loads as exactly its sounds in the Step Sequencer (one lane per sound, never an empty
+# lane): each sound sits on its own pad 0 to 11 and its file is there.
+bad_pads = [k["id"] for k in kits if len({s["pad"] for s in k["sounds"]}) != len(k["sounds"])
+            or not all(isinstance(s["pad"], int) and 0 <= s["pad"] <= 11 for s in k["sounds"])]
+check(not bad_pads, f"every kit's sounds sit on their own pad 0 to 11, one lane each {bad_pads[:5]}")
+empty = [k["id"] for k in kits if not k["sounds"]]
+check(not empty, f"no kit without sounds {empty[:5]}")
+nameless = [(k["id"], s["pad"]) for k in kits for s in k["sounds"] if not s.get("file") or not s.get("name", "").strip()]
+check(not nameless, f"every kit sound has a file and a name {nameless[:5]}")
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

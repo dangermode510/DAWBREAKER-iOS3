@@ -10,22 +10,20 @@ import Foundation
 enum BeatGridSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
         let step = BeatSequencer.stepBeats
-        // R SEQ KIT LANES: a kit of N sounds is N lanes; nothing blank is kept.
+        // R SEQ KIT LANES: after a kit loads the lanes are exactly its sounds; nothing else stays.
         let fivePads: Set<DrumPad> = [.kick, .snare, .hat, .openHat, .bass808]
-        let laneClip = Region(kind: .midi, name: "CLIP", startBeats: 0, lengthBeats: 4)
-        check(BeatGrid.laneStaysForKit(BeatLane(pad: .kick), regions: [], kitPads: fivePads),
+        check(BeatGrid.laneStaysForKit(BeatLane(pad: .kick), kitPads: fivePads),
               "R SEQ KIT LANES: a lane the kit has a sound for stays")
-        check(!BeatGrid.laneStaysForKit(BeatLane(pad: .tomLow), regions: [], kitPads: fivePads),
-              "R SEQ KIT LANES: a kit lane the new kit has no sound for goes (no blank lanes)")
-        check(BeatGrid.laneStaysForKit(BeatLane(pad: .tomLow), regions: [laneClip], kitPads: fivePads),
-              "R SEQ KIT LANES: a lane with clips in the arrangement stays")
-        check(BeatGrid.laneStaysForKit(BeatLane(pad: nil), regions: [], kitPads: fivePads),
-              "R SEQ KIT LANES: a lane of your own sound stays")
+        check(!BeatGrid.laneStaysForKit(BeatLane(pad: .tomLow), kitPads: fivePads),
+              "R SEQ KIT LANES: a lane the new kit has no sound for leaves (no empty lanes)")
+        check(!BeatGrid.laneStaysForKit(BeatLane(pad: nil), kitPads: fivePads),
+              "R SEQ KIT LANES: a lane of another sound leaves too: you add extra lanes yourself")
+        check(!BeatGrid.laneStaysForKit(nil, kitPads: fivePads), "R SEQ KIT LANES: a lane with no lane data leaves")
         // R SEQ 808 KEY: the 808 lane starts on the project key's root in octave 3.
         check(BeatGrid.bassHome(keyRoot: 5) == 53 && BeatGrid.bassHome(keyRoot: 0) == 48 && BeatGrid.bassHome(keyRoot: 11) == 59
               && BeatGrid.bassHome(keyRoot: 14) == 50, "R SEQ 808 KEY: F → F3 (53), C → C3, B → B3, any root folds into octave 3")
         let all = DrumPad.allCases.map { BeatLane(pad: $0) }
-        check(all.filter { BeatGrid.laneStaysForKit($0, regions: [], kitPads: fivePads) }.count == 5,
+        check(all.filter { BeatGrid.laneStaysForKit($0, kitPads: fivePads) }.count == 5,
               "R SEQ KIT LANES: 12 lanes then a 5-sound kit leaves 5 lanes")
         func note(_ i: Double, _ len: Double = 0.25, pitch: Int = 24, vel: Int = 100) -> MidiNote {
             MidiNote(pitch: pitch, startBeats: i * step, lengthBeats: len, velocity: vel)

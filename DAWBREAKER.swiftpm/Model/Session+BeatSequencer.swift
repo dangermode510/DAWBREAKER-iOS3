@@ -126,6 +126,19 @@ extension Project {
         }
     }
 
+    /// A lane leaves its sequencer as a plain Quick Sampler track with its clips, sound, plug-ins,
+    /// fader and pan, right under the stack (Remove Lane on a lane with clips; a kit change).
+    mutating func releaseSequencerRow(_ rowID: UUID, from mainID: UUID?) {
+        guard let i = tracks.firstIndex(where: { $0.id == rowID }) else { return }
+        var t = tracks.remove(at: i)
+        t.stackParentID = nil
+        t.seqLane = nil
+        t.icon = "pianokeys"
+        if let m = mainID, case .bus(let b) = t.output, b == m { t.output = .automatic }
+        let after = tracks.lastIndex { $0.id == mainID || $0.stackParentID == mainID } ?? (tracks.count - 1)
+        tracks.insert(t, at: min(tracks.count, after + 1))
+    }
+
     /// A step sequencer's lanes, top to bottom.
     func sequencerRows(_ mainID: UUID) -> [Track] {
         tracks.filter { $0.stackParentID == mainID && $0.kind == .midi }
@@ -187,9 +200,9 @@ enum SequencerLanes {
         return rows
     }
 
-    /// The kit lanes a new kit has no sound for: they go when it loads (`BeatGrid.laneStaysForKit`).
+    /// The lanes that leave the sequencer when a kit loads (`BeatGrid.laneStaysForKit`), top to bottom.
     static func lanesWithoutSound(_ rows: [Track], kitPads: Set<DrumPad>) -> [UUID] {
-        rows.filter { !BeatGrid.laneStaysForKit($0.seqLane, regions: $0.regions, kitPads: kitPads) }.map(\.id)
+        rows.filter { !BeatGrid.laneStaysForKit($0.seqLane, kitPads: kitPads) }.map(\.id)
     }
 
     /// A pattern's part for a kit lane's pad, at the lane's own pitch (`root`; the 808 part's
@@ -628,10 +641,13 @@ extension Session {
 
     // MARK: Kits and patterns
 
-    /// KIT: every kit lane takes the new kit's sound for its pad (its notes stay); pads the stack
-    /// has no lane for get one. A kit lane whose pad the new kit has no sound for goes, so a kit of
-    /// 5 sounds is 5 lanes, nothing extra; only a lane with clips in the arrangement stays (the
-    /// clips are the song), and lanes of your own sounds stay. One undo step.
+    /// KIT: the sequencer's lanes become exactly the kit's sounds, one lane per sound (a kit of 5
+    /// sounds is 5 lanes, never an empty one): every kit lane takes the new kit's sound for its pad
+    /// (its notes stay), pads the stack has no lane for get one, and every other lane leaves the
+    /// sequencer (a kit lane the kit has no sound for, a sound of your own). A leaving lane with
+    /// clips in the arrangement becomes a plain track right under the stack with its clips, sound,
+    /// plug-ins, fader and pan, so the song keeps every clip. More lanes only when you add them.
+    /// One undo step.
     func loadDrumKit(mainID: UUID, kitID: String) {
         guard let kit = DrumKitLibrary.kit(kitID), project.track(mainID)?.sequencer != nil else { return }
         let rows = project.sequencerRows(mainID)
@@ -650,11 +666,13 @@ extension Session {
             }
         }
         let kitPads = Set(kit.sounds.compactMap { DrumPad(rawValue: $0.pad) })
-        let dropped = Set(SequencerLanes.lanesWithoutSound(rows, kitPads: kitPads))
+        let leaving = SequencerLanes.lanesWithoutSound(rows, kitPads: kitPads)
+        let dropped = Set(leaving)
+        let keepsClips = Set(rows.filter { dropped.contains($0.id) && BeatGrid.hasClips($0.regions) }.map(\.id))
         let staying = rows.filter { !dropped.contains($0.id) }
         let room = max(0, BeatSequencer.maxLanes - staying.count)
         let added = Array(SequencerLanes.kitLanes(kit, pads: missing, mainID: mainID, firstColor: staying.count + 1, keyRoot: project.key.root).prefix(room))
-        guard !swaps.isEmpty || !added.isEmpty else {
+        guard !swaps.isEmpty || !added.isEmpty || !dropped.isEmpty else {
             flash(handedOver.isEmpty ? "COULDN'T READ \(kit.name)'S SOUNDS" : "EVERY LANE HAS HANDED ITS SOUND TO A CLIP · TURN ONE ON FOR THE KIT")
             return
         }
@@ -677,17 +695,20 @@ extension Session {
                     if t.seqLane?.pad == .bass808 { t.seqLane?.home = bassHome }
                 }
             }
-            p.tracks.removeAll { dropped.contains($0.id) }
+            for id in leaving.reversed() where keepsClips.contains(id) { p.releaseSequencerRow(id, from: mainID) }   // each lands right under the stack: bottom first keeps their order
+            p.tracks.removeAll { dropped.contains($0.id) && !keepsClips.contains($0.id) }
             p.tracks.append(contentsOf: added)
             p.normalizeStacks()
         }
-        if !dropped.isEmpty {
-            forgetRacks(dropped)
-            if let sel = selectedChannelID, dropped.contains(sel) { select(mainID) }
+        let deleted = dropped.subtracting(keepsClips)
+        if !deleted.isEmpty {
+            forgetRacks(deleted)
+            if let sel = selectedChannelID, deleted.contains(sel) { select(mainID) }
         }
         let kept = staying.filter { r in r.seqLane?.pad != nil && swaps[r.id] == nil && !handedOver.contains(r.id) }.count
         flash("KIT \(kit.name)" + (added.isEmpty ? "" : " · \(added.count) NEW LANE\(added.count == 1 ? "" : "S")")
-              + (dropped.isEmpty ? "" : " · \(dropped.count) LANE\(dropped.count == 1 ? "" : "S") REMOVED")
+              + (deleted.isEmpty ? "" : " · \(deleted.count) LANE\(deleted.count == 1 ? "" : "S") REMOVED")
+              + (keepsClips.isEmpty ? "" : " · \(keepsClips.count) WITH CLIPS MOVED OUT AS TRACKS")
               + (kept > 0 ? " · \(kept) KEPT THEIR SOUND" : "")
               + (handedOver.isEmpty ? "" : " · \(handedOver.count) WITH CLIPS KEPT THEIR SOUND"))
     }
@@ -874,14 +895,7 @@ extension Session {
               row.regions.contains(where: { $0.kind == .midi }) else { deleteTracks([rowID]); return }
         let mainID = row.stackParentID
         edit("Remove lane, keep clips") { p in
-            guard let i = p.tracks.firstIndex(where: { $0.id == rowID }) else { return }
-            var t = p.tracks.remove(at: i)
-            t.stackParentID = nil
-            t.seqLane = nil
-            t.icon = "pianokeys"
-            if let m = mainID, case .bus(let b) = t.output, b == m { t.output = .automatic }
-            let after = p.tracks.lastIndex { $0.id == mainID || $0.stackParentID == mainID } ?? (p.tracks.count - 1)
-            p.tracks.insert(t, at: min(p.tracks.count, after + 1))
+            p.releaseSequencerRow(rowID, from: mainID)
             p.normalizeStacks()
         }
         flash("\(row.name) LEFT THE SEQUENCER · ITS CLIPS STAY ON THEIR OWN TRACK")
