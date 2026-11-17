@@ -1289,6 +1289,25 @@ enum SelfTest {
         check(!s.hasDragBar(.plugins) && s.hasDragBar(.mixer), "R QUICK TRACK: Quick Track must have no drag bar (swipe its header down to hide it)")
         s.editorOpen = false; s.pluginAreaOpen = false; s.mixerPaneOpen = false
 
+        // A dock's bar follows the pointer 1:1 (trackpad click-drag, mouse, finger): measured from
+        // the press, so a layout scaled to fit the column or a limit passed on the way never
+        // leaves the bar behind the pointer.
+        s.mixerPaneOpen = true; s.mixerHeight = 900          // taller than the column: shown scaled
+        let col: CGFloat = 830
+        let shownAtPress = s.dockLayout(column: col)[.mixer] ?? 0
+        let press = s.beginDockDrag(.mixer, column: col)
+        check(abs((s.dockLayout(column: col)[.mixer] ?? 0) - shownAtPress) < 0.5,
+              "R BORDER DRAG: pressing a dock's bar must not move it")
+        s.dragDockBorder(press, dy: -40)                      // up past the room: stops at the room
+        s.dragDockBorder(press, dy: 60)
+        check(abs((s.dockLayout(column: col)[.mixer] ?? 0) - (shownAtPress - 60)) < 0.5,
+              "R BORDER DRAG: 60 pt down must make the Mixer exactly 60 pt shorter (the bar stays under the pointer)")
+        s.dragDockBorder(press, dy: 2000)                     // far past the minimum…
+        s.dragDockBorder(press, dy: 30)                       // …and back: under the pointer at once
+        check(abs((s.dockLayout(column: col)[.mixer] ?? 0) - (shownAtPress - 30)) < 0.5,
+              "R BORDER DRAG: after passing a limit the bar must come straight back under the pointer")
+        s.mixerPaneOpen = false
+
         // The sizes (13-inch iPad, centre column ≈ 830 pt).
         s.editorHeight = 564; s.pluginHeight = 216; s.mixerHeight = 564; s.playHeight = 364
         s.mixerPaneOpen = true

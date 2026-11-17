@@ -32,7 +32,8 @@ enum WindowGrip { case soft, key, mark }
 
 /// Hands a window's title bar the move drag (`.gesture(mover.gesture(.move))`).
 struct WindowMover {
-    let changed: (WindowFrames.Handle, CGSize) -> Void
+    /// A step: the handle, the whole distance since the press and where the press began.
+    let changed: (WindowFrames.Handle, CGSize, CGPoint) -> Void
     let ended: () -> Void
     /// The window's press gate: a trackpad scroll over the title bar or an edge never moves or
     /// resizes the window (UI/ToolCursor.swift).
@@ -40,7 +41,7 @@ struct WindowMover {
 
     func gesture(_ h: WindowFrames.Handle) -> some Gesture {
         DragGesture(minimumDistance: 2, coordinateSpace: .global)
-            .onChanged { g in guard gate.admit(g.startLocation) else { return }; changed(h, g.translation) }
+            .onChanged { g in guard gate.admit(g.startLocation) else { return }; changed(h, g.translation, g.startLocation) }
             .onEnded { g in guard gate.end(g.startLocation) else { return }; ended() }
     }
 }
@@ -63,6 +64,9 @@ struct FloatingWindowFrame<Window: View>: View {
 
     @State private var live: CGRect? = nil
     @State private var start: CGRect? = nil
+    /// Where the press that set `start` began: a new press point is a new drag, even when
+    /// SwiftUI cancelled the last one without an end (it starts from the frame on screen).
+    @State private var pressAt: CGPoint? = nil
     @State private var pressGate = PressGate()
 
     var body: some View {
@@ -77,23 +81,35 @@ struct FloatingWindowFrame<Window: View>: View {
     }
 
     private var mover: WindowMover {
-        WindowMover(changed: { handle, d in
-            let s = start ?? frame
-            if start == nil { start = s; began() }
-            live = dragged(s, handle, d)
+        WindowMover(changed: { handle, d, at in
+            if pressAt != at || start == nil {
+                pressAt = at
+                start = live ?? frame
+                began()
+            }
+            let next = dragged(start ?? frame, handle, d)
+            if next != live { live = next }
         }, ended: {
             if let l = live { ended(l) }
             live = nil
             start = nil
+            pressAt = nil
         }, gate: pressGate)
     }
 
     private func edgeHandle(_ handle: WindowFrames.Handle) -> some View {
-        Color.clear
-            .contentShape(Rectangle())
+        // The grab reaches a little past the window's edge (outward only, never over the face
+        // or toward the title bar), so a pointer resting on the edge line itself takes it.
+        let r = Self.pointerReach
+        return Color.clear
+            .contentShape(OutsetRect(left: handle == .left ? r : 0, right: handle == .right ? r : 0,
+                                     bottom: handle == .bottom ? r : 0))
             .gesture(mover.gesture(handle))
             .accessibilityHidden(true)
     }
+
+    /// How far past the window's edge its handles still take a press.
+    static var pointerReach: CGFloat { 6 }
 
     private var cornerGrip: some View {
         let icon = Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -116,7 +132,7 @@ struct FloatingWindowFrame<Window: View>: View {
             }
         }
         .frame(width: gripSize.width, height: gripSize.height)
-        .contentShape(Rectangle())
+        .contentShape(OutsetRect(right: Self.pointerReach, bottom: Self.pointerReach))
         .gesture(mover.gesture(.corner))
         .accessibilityLabel("Resize the \(handles.name) window")
     }
@@ -127,5 +143,16 @@ struct FloatingWindowFrame<Window: View>: View {
         case .key: return CGSize(width: 30, height: handles.bottom)     // only as tall as the bottom margin
         case .mark: return CGSize(width: 24, height: 24)
         }
+    }
+}
+
+/// A rectangle grown outward on the sides given: a handle's hit area reaching past its
+/// window's edge.
+struct OutsetRect: Shape {
+    var left: CGFloat = 0
+    var right: CGFloat = 0
+    var bottom: CGFloat = 0
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX - left, y: rect.minY, width: rect.width + left + right, height: rect.height + bottom))
     }
 }

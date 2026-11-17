@@ -48,7 +48,7 @@ first: it maps every file to its job and holds the rules that keep the app fast 
   heat. 100 tracks with plug-ins stay under 10 %.
 - **No other companies' or products' names anywhere** in the repo: code, comments, UI text, presets,
   kits, sample names, docs, tools, commits, the site. Describe the behaviour or the sound instead,
-  never "inspired by". `tools/names/check.sh` must pass; add any new name to
+  never credit another product for a sound. `tools/names/check.sh` must pass; add any new name to
   `tools/names/forbidden.txt`. Danger Audio and its own apps are fine (DAWBREAKER, MS26, Red Clip,
   Console E, 500 RACK, BreaKing, J37 Tape, CPTP, LOCKSMITH, DEFUSE).
 - **Realtime calls:** `os_workgroup` and `fenv` are reached only through `dlsym` in

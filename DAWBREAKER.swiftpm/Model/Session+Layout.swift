@@ -43,7 +43,9 @@ extension Session {
     /// two pages of ONE slot with one width (`browserWidth`). The slot's width comes back as
     /// `browser` whichever page shows and `inspector` is 0, so switching pages never moves or
     /// resizes anything else on screen.
-    func leftWidths(total: CGFloat, sharedSlot: Bool = ShellTheme.isAlternate) -> (browser: CGFloat, inspector: CGFloat, fader: CGFloat) {
+    typealias SideWidths = (browser: CGFloat, inspector: CGFloat, fader: CGFloat)
+
+    func leftWidths(total: CGFloat, sharedSlot: Bool = ShellTheme.isAlternate) -> SideWidths {
         // The Fader window: one strip, or two with a send's aux beside the track (Model/FaderDockStrips.swift).
         let fader: CGFloat = faderDockOpen ? FaderDockStrips.width(showsAux: faderDockAuxID != nil) : 0
         if sharedSlot {
@@ -72,8 +74,10 @@ extension Session {
 
     /// The border between Library and Inspector trades width between them; the border next to
     /// the Tracks area just sets that panel's width (the Tracks area takes the rest).
-    func dragLibraryBorder(dx: Double, total: CGFloat, sharedSlot: Bool = ShellTheme.isAlternate) {
-        let w = leftWidths(total: total, sharedSlot: sharedSlot)
+    /// `from`: the widths shown when the border was pressed (then `dx` is the whole drag so far,
+    /// so the border stays under the pointer); nil = one step from the widths shown now.
+    func dragLibraryBorder(dx: Double, total: CGFloat, from start: SideWidths? = nil, sharedSlot: Bool = ShellTheme.isAlternate) {
+        let w = start ?? leftWidths(total: total, sharedSlot: sharedSlot)
         if sharedSlot {
             // One slot: its border sets the one width both pages use.
             browserWidth = Self.clampSide(Double(w.browser) + dx, minimum: Double(Self.leftSlotMinimum), others: w.fader, total: total)
@@ -173,7 +177,7 @@ extension Session {
 
     private func setDockHeight(_ d: Dock, _ h: Double) {
         let v = min(max(h, Self.dockMinimum), 1100)
-        if isSlim(d) { return }                     // Quick Track keeps its one size
+        if isSlim(d) || v == dockHeight(d) { return }   // Quick Track keeps its one size; no redraw for no change
         switch d {
         case .editor: editorHeight = v
         case .plugins:
@@ -198,16 +202,47 @@ extension Session {
         return nil
     }
 
-    /// `dy` > 0: the border moves down (the dock below shrinks, the one above grows).
-    func dragDockBorder(above d: Dock, dy: Double) {
-        guard let up = dockAbove(d) else { setDockHeight(d, dockHeight(d) - dy); return }
-        // Never push either neighbour under its minimum: limit the move to what both allow.
-        let maxDown = dockHeight(d) - Self.dockMinimum
-        let maxUp = dockHeight(up) - Self.dockMinimum
-        let move = min(max(dy, -maxUp), maxDown)
-        setDockHeight(d, dockHeight(d) - move)
-        setDockHeight(up, dockHeight(up) + move)
+    /// Where a dock border drag started: every open dock's height as shown at the press, and
+    /// the room the docks share in the column (infinite when the column is not known).
+    struct DockDrag {
+        let dock: Dock
+        let heights: [Dock: Double]
+        let room: Double
     }
+
+    /// The press on the bar above `d`. The docks' shown heights become their own sizes first
+    /// (the layout may be scaling them to fit the column), so from here the border sits exactly
+    /// under the pointer: the drag is measured from this start, never added up step by step.
+    func beginDockDrag(_ d: Dock, column: CGFloat?) -> DockDrag {
+        var room = Double.infinity
+        if let column {
+            let bars = CGFloat(openDocks.filter { hasDragBar($0) }.count) * Self.dockBarHeight
+            room = Double(max(0, column - Self.tracksMinimum - bars))
+            for (k, h) in dockLayout(column: column) where !isSlim(k) { setDockHeight(k, Double(h)) }
+        }
+        var heights: [Dock: Double] = [:]
+        for k in openDocks { heights[k] = dockHeight(k) }
+        return DockDrag(dock: d, heights: heights, room: room)
+    }
+
+    /// The border above `s.dock` is `dy` points from where it was pressed (> 0 = down). With a
+    /// dock above, the two trade height (one grows exactly as the other shrinks, neither under
+    /// its minimum); under the Tracks area the dock grows only into the room the docks share.
+    func dragDockBorder(_ s: DockDrag, dy: Double) {
+        let d = s.dock
+        let h = s.heights[d] ?? dockHeight(d)
+        guard let up = dockAbove(d), let hu = s.heights[up] else {
+            let others = s.heights.filter { $0.key != d }.values.reduce(0, +)
+            setDockHeight(d, min(h - dy, max(Self.dockMinimum, s.room - others)))
+            return
+        }
+        let move = min(max(dy, -(hu - Self.dockMinimum)), h - Self.dockMinimum)
+        setDockHeight(d, h - move)
+        setDockHeight(up, hu + move)
+    }
+
+    /// One step of `dy` from the docks' own sizes (no column to fit).
+    func dragDockBorder(above d: Dock, dy: Double) { dragDockBorder(beginDockDrag(d, column: nil), dy: dy) }
 
     //
     // Editor and Mixer open at 564 pt; the B strip (MIDI FX · instrument ·
@@ -270,10 +305,10 @@ extension Session {
 
     /// Play Surfaces (under the buttons): its own height alone, at most ~31 % of the screen
     /// while another window is open (364 pt alone, 316 pt with the Mixer).
-    func playSurfaceHeight(screen: CGFloat) -> CGFloat {
-        let h = CGFloat(playHeight)
-        return openDocks.isEmpty ? min(h, screen * 0.5) : min(h, screen * 0.31)
-    }
+    func playSurfaceHeight(screen: CGFloat) -> CGFloat { min(CGFloat(playHeight), playSurfaceCap(screen: screen)) }
+
+    /// The most Play Surfaces may take: half the screen alone, ~31 % beside another window.
+    func playSurfaceCap(screen: CGFloat) -> CGFloat { screen * (openDocks.isEmpty ? 0.5 : 0.31) }
 
     // MARK: Tracks area: scrolling, header width, lane height
 
@@ -334,4 +369,13 @@ extension Session {
         project.laneHeight = next
         structureVersion += 1
     }
+}
+
+/// The start of a border drag, so the border follows the pointer 1:1: each step sets the size
+/// from the start plus the whole distance moved, never from the last step (a step lost to a
+/// limit or a scaled layout used to leave the border behind the pointer for good).
+struct BorderDragStarts {
+    var dock: Session.DockDrag? = nil
+    var side: Session.SideWidths? = nil
+    var play: Double? = nil
 }

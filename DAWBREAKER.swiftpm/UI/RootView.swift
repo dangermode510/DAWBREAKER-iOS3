@@ -74,7 +74,8 @@ struct RootView: View {
                             .motion(.panel, value: session.leftPanel)
                             .clipped().contentShape(Rectangle()).dawMenuClip()
                             Grabber(axis: .vertical,
-                                    onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
+                                    onBegin: { session.borderDrag.side = session.leftWidths(total: outer.size.width) },
+                                    onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width, from: session.borderDrag.side) },
                                     onDoubleTap: { session.browserOpen = false; session.inspectorOpen = false })
                         }
                         .transition(.panel(from: .leading))
@@ -89,7 +90,8 @@ struct RootView: View {
                                 .clipped().contentShape(Rectangle()).dawMenuClip()
                                 .tourSpot(.libraryPanel)
                             Grabber(axis: .vertical,
-                                    onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
+                                    onBegin: { session.borderDrag.side = session.leftWidths(total: outer.size.width) },
+                                    onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width, from: session.borderDrag.side) },
                                     onDoubleTap: { session.browserOpen = false })
                         }
                         .transition(.panel(from: .leading))
@@ -101,7 +103,12 @@ struct RootView: View {
                                 .clipped().contentShape(Rectangle()).dawMenuClip()
                                 .tourSpot(.inspectorPanel)
                             Grabber(axis: .vertical,
-                                    onDrag: { dx in session.inspectorWidth = Session.clampSide(session.inspectorWidth + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width) },
+                                    onBegin: { session.borderDrag.side = side },
+                                    onDrag: { dx in
+                                        let start = session.borderDrag.side?.inspector ?? side.inspector
+                                        let w = Session.clampSide(Double(start) + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width)
+                                        if w != session.inspectorWidth { session.inspectorWidth = w }
+                                    },
                                     onDoubleTap: { session.inspectorOpen = false })
                         }
                         .transition(.panel(from: .leading))
@@ -129,7 +136,7 @@ struct RootView: View {
                         // behind the ones below it (UI/Motion.swift).
                         if session.editorOpen && (full == nil || full == .editor) {
                             VStack(spacing: 0) {
-                                dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true)
+                                dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true, column: geo.size.height)
                                 EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
                             .keyFocusArea(.editor)
@@ -143,7 +150,7 @@ struct RootView: View {
                                 // overlays). Its bar resizes it like any window, ≡ fills the
                                 // screen, ✕ closes it; it follows the selected track.
                                 VStack(spacing: 0) {
-                                    dockBar(title: rackTitle(rackID), dock: .plugins, close: { session.closeRack() }, grabber: true,
+                                    dockBar(title: rackTitle(rackID), dock: .plugins, close: { session.closeRack() }, grabber: true, column: geo.size.height,
                                             float: { session.setRackFloating(true) })
                                     RackDrawerView(channelID: rackID)
                                         .id(rackID)        // fresh drawer state per track; each track's chain is its own
@@ -168,7 +175,7 @@ struct RootView: View {
                         // Track or the docked Efx Rack) always sits directly above it.
                         if session.mixerPaneOpen && (full == nil || full == .mixer) {
                             VStack(spacing: 0) {
-                                dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true)
+                                dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true, column: geo.size.height)
                                 Group { if ShellTheme.isAlternate { AltMixerView() } else { MixerView() } }.frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
                             .keyFocusArea(.mixer)
@@ -225,7 +232,10 @@ struct RootView: View {
             // (364 pt alone, ~31 % of the screen while another window is open).
             if session.playSurfaceOpen {
                 VStack(spacing: 0) {
-                    dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
+                    dockBar(title: "PLAY SURFACES", height: $session.playHeight,
+                           shown: { Double(session.playSurfaceHeight(screen: windowHeight)) },
+                           close: { session.playSurfaceOpen = false },
+                           maxHeight: min(520, Double(session.playSurfaceCap(screen: windowHeight))))
                     PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: windowHeight)).clipped().dawMenuClip().contentShape(Rectangle())
                 }
                 .tourSpot(.playSurfaceWindow)
@@ -402,11 +412,12 @@ struct RootView: View {
     /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.
     /// A lower dock's drag bar: the shared border with the window above it (see
     /// Session.dragDockBorder): one grows exactly as the other shrinks.
-    private func dockBar(title: String, dock: Session.Dock, close: @escaping () -> Void, grabber: Bool = false, float: (() -> Void)? = nil,
-                         back: (String, () -> Void)? = nil) -> some View {
+    private func dockBar(title: String, dock: Session.Dock, close: @escaping () -> Void, grabber: Bool = false, column: CGFloat,
+                         float: (() -> Void)? = nil, back: (String, () -> Void)? = nil) -> some View {
         let isFull = session.fullScreenDock == dock
         return DockDragBar(title: title,
-                           onDrag: { dy in if !isFull { session.dragDockBorder(above: dock, dy: Double(dy)) } },
+                           onBegin: { session.borderDrag.dock = isFull ? nil : session.beginDockDrag(dock, column: column) },
+                           onDrag: { dy in if let s = session.borderDrag.dock { session.dragDockBorder(s, dy: Double(dy)) } },
                            onClose: close,
                            backTitle: back?.0,
                            onBack: back?.1,
@@ -418,8 +429,19 @@ struct RootView: View {
             .zIndex(dock == .editor ? 1.5 : (dock == .plugins ? 2.5 : 3.5))          // above every dock's contents, so its ✕ can never be covered
     }
 
-    private func dockBar(title: String, height: Binding<Double>, close: @escaping () -> Void, maxHeight: Double = 1100) -> some View {
-        DockDragBar(title: title, onDrag: { dy in height.wrappedValue = min(max(height.wrappedValue - Double(dy), 120), maxHeight) }, onClose: close)
+    /// Play Surfaces' bar: drags from the height shown at the press (`shown`), never past `maxHeight`.
+    private func dockBar(title: String, height: Binding<Double>, shown: @escaping () -> Double, close: @escaping () -> Void, maxHeight: Double = 1100) -> some View {
+        DockDragBar(title: title,
+                    onBegin: {
+                        let start = min(shown(), maxHeight)
+                        session.borderDrag.play = start
+                        if height.wrappedValue != start { height.wrappedValue = start }
+                    },
+                    onDrag: { dy in
+                        let v = min(max((session.borderDrag.play ?? height.wrappedValue) - Double(dy), 120), maxHeight)
+                        if v != height.wrappedValue { height.wrappedValue = v }
+                    },
+                    onClose: close)
             .zIndex(2)
     }
 }
@@ -429,7 +451,11 @@ struct DockDragBar: View {
     /// A two-finger trackpad / mouse scroll passing over never takes this drag (UI/ToolCursor.swift).
     @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @State private var press = BorderPress()
     let title: String
+    /// The press: the owner notes where the border starts.
+    let onBegin: () -> Void
+    /// The whole distance moved since the press (screen points, > 0 = down).
     let onDrag: (CGFloat) -> Void
     let onClose: () -> Void
     /// ‹ on the left: back to what the dock showed before (unused by the docks today).
@@ -440,7 +466,6 @@ struct DockDragBar: View {
     var onFullScreen: (() -> Void)? = nil
     /// The docked FX rack: lift it out into its floating window.
     var onFloat: (() -> Void)? = nil
-    @State private var last: CGFloat = 0
     var body: some View {
         let alt = ShellTheme.isAlternate
         ZStack {
@@ -516,11 +541,30 @@ struct DockDragBar: View {
         .overlay(alignment: .top) { Rectangle().fill(Hardware.wash(0.08)).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.edge).frame(height: 1) }
         .contentShape(Rectangle().inset(by: -8))
-        .gesture(DragGesture(minimumDistance: 1)
-            .onChanged { g in guard pressGate.admit(g.startLocation) else { return }; onDrag(g.translation.height - last); last = g.translation.height }
-            .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; last = 0 })
+        .borderDrag(gate: pressGate, press: press, vertical: true, began: onBegin, moved: onDrag)
         .onTapGesture(count: 2) { onClose() }
         .accessibilityLabel("\(title) resize bar; double-tap to close")
+    }
+}
+
+/// A border being dragged (dock bar or panel grabber): where its press began (nil = none yet).
+/// A drag SwiftUI cancels never ends, so a new start point also counts as a new press.
+final class BorderPress { var start: CGPoint? = nil }
+
+extension View {
+    /// Drag a border so it stays under the pointer (trackpad click-drag, mouse, finger): the
+    /// owner hears `began` once a real press is seen, then `moved` with the whole distance since
+    /// the press, measured on the screen. (Measured in the border's own space, which moves with
+    /// the border, each step came out short and the border fell behind the pointer.)
+    func borderDrag(gate: PressGate, press: BorderPress, vertical: Bool,
+                    began: @escaping () -> Void, moved: @escaping (CGFloat) -> Void) -> some View {
+        gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+            .onChanged { g in
+                guard gate.admit(g.startLocation) else { return }
+                if press.start != g.startLocation { press.start = g.startLocation; began() }
+                moved(vertical ? g.translation.height : g.translation.width)
+            }
+            .onEnded { g in _ = gate.end(g.startLocation); press.start = nil })
     }
 }
 
@@ -530,10 +574,13 @@ struct Grabber: View {
     @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     enum Axis { case horizontal, vertical }
+    @State private var press = BorderPress()
     let axis: Axis
+    /// The press: the owner notes where the border starts.
+    let onBegin: () -> Void
+    /// The whole distance moved since the press (screen points).
     let onDrag: (CGFloat) -> Void
     let onDoubleTap: () -> Void
-    @State private var last: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -543,16 +590,7 @@ struct Grabber: View {
         }
         .frame(width: axis == .vertical ? 12 : nil, height: axis == .horizontal ? 12 : nil)
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 1)
-                .onChanged { g in
-                    guard pressGate.admit(g.startLocation) else { return }
-                    let v = axis == .horizontal ? g.translation.height : g.translation.width
-                    onDrag(v - last)
-                    last = v
-                }
-                .onEnded { pressStep in guard pressGate.end(pressStep.startLocation) else { return }; last = 0 }
-        )
+        .borderDrag(gate: pressGate, press: press, vertical: axis == .horizontal, began: onBegin, moved: onDrag)
         .onTapGesture(count: 2) { onDoubleTap() }
         .accessibilityLabel("Resize handle; double-tap to toggle the panel")
     }

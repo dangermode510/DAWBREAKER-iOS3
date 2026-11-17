@@ -253,6 +253,9 @@ final class Session: ObservableObject {
     @Published var rackDockHeight: Double = 564
     @Published var browserWidth: Double = 300
     @Published var inspectorWidth: Double = 260
+    /// Where the border being dragged started (dock bars, side-panel grabbers, Play Surfaces).
+    /// Not published: pressing a border redraws nothing (Model/Session+Layout.swift).
+    var borderDrag = BorderDragStarts()
     /// Track header column width on the Tracks Area (drag the divider: narrow = number, name, icon only).
     @Published var headerWidth: Double = Session.headerExpandedWidth
     /// Inspector: the channel strip / fader section (V).
