@@ -330,11 +330,12 @@ private struct AltStrip: View, Equatable {
             Watching(live) {
                 let level: Double = live.sends.count > b ? live.sends[b] : 0
                 HStack(spacing: 8) {
-                    Text("B\(b + 1)").font(.system(size: 15, weight: .medium)).foregroundStyle(paletteWatch.textPrimary)
-                        .lineLimit(1).minimumScaleFactor(0.6).frame(width: 26, alignment: .leading)
+                    // The aux's own name (Bus n when it has none), not a bare B1.
+                    Text(send.name.isEmpty ? "Bus \(b + 1)" : send.name).font(.system(size: 13, weight: .medium)).foregroundStyle(paletteWatch.textPrimary)
+                        .lineLimit(1).minimumScaleFactor(0.6).frame(width: 52, alignment: .leading)
                     AltHSlider(value: level,
                                onChange: { session.setSend(id, index: b, level: $0) },
-                               name: "Send to Bus \(b + 1)", valueText: SendLevel.text,
+                               name: "Send to \(send.name.isEmpty ? "Bus \(b + 1)" : send.name)", valueText: SendLevel.text,
                                onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") })
                     // The send's mode ring: green Post Pan, blue Post Fader, blue with a line Pre
                     // Fader. Tap it for the mode menu.
@@ -359,6 +360,7 @@ private struct AltStrip: View, Equatable {
         Button(action: action) {
             AltKeyFace(lit: on, tint: color, width: AltStrip.keyWidth, height: 36, whiteInk: true) {
                 Text(t).font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(on ? SwitchInk.on(color) : paletteWatch.textPrimary)
             }
         }
         .buttonStyle(.plain)

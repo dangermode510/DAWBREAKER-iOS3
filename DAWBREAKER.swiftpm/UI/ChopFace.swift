@@ -95,8 +95,10 @@ private struct ChopFace: View {
                 ChopPadPanel()
             }
             .frame(height: 200)
+            // Tall enough for the FIND / PAD steppers and the slice-length menu at full size
+            // (drawn smaller, their touch areas shrank to ~20 pt).
             ChopToolsRow(instance: instance, work: work)
-                .frame(height: 76)
+                .frame(height: 84)
             ChopOutputsRow(instance: instance)
                 .frame(height: 50)
             FacePiano(instance: instance, lowest: 36, whites: 36, tinted: Chop.rootNote..<(Chop.rootNote + Chop.padCount))
@@ -530,8 +532,7 @@ private struct ChopToolsRow: View {
                     FaceStepper(text: "\(face.index("chop.find"))",
                                 back: { face.tap("chop.find", Double(face.index("chop.find") - 1)) },
                                 next: { face.tap("chop.find", Double(face.index("chop.find") + 1)) })
-                        .scaleEffect(0.8)
-                        .frame(height: 22)
+                        .frame(height: 28)
                 }
                 FaceActionKey(title: "RANDOM", width: 96) { work.randomChops(instance) }
                 FaceDivider()
@@ -539,8 +540,7 @@ private struct ChopToolsRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     FaceKeys("chop.slices", height: 22, fontSize: 10, lamp: false).frame(width: 150)
                     FaceMenu("chop.sliceLen", width: 150) { Chop.sliceLengths[min(max($0, 0), Chop.sliceLengths.count - 1)] }
-                        .scaleEffect(0.85, anchor: .leading)
-                        .frame(height: 24)
+                        .frame(height: 30)
                 }
                 ChopSmallKey(title: "CLEAR", width: 56, height: 30) { work.clearPads(instance) }
                 FaceDivider()
@@ -549,8 +549,7 @@ private struct ChopToolsRow: View {
                     FaceStepper(text: "PAD \(face.index("chop.keysPad"))",
                                 back: { face.tap("chop.keysPad", Double(face.index("chop.keysPad") - 1)) },
                                 next: { face.tap("chop.keysPad", Double(face.index("chop.keysPad") + 1)) })
-                        .scaleEffect(0.8)
-                        .frame(height: 22)
+                        .frame(height: 28)
                         .opacity(face.index("chop.mode") == 1 ? 1 : 0.4)
                 }
                 VStack(spacing: 4) {

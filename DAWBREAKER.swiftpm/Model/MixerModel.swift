@@ -117,6 +117,8 @@ struct MixerSend: Equatable {
     static let rows = 2
     var bus: Int
     var mode: SendMode
+    /// The aux's own name, shown on the send row (a rename refreshes the strip).
+    var name: String = ""
 }
 
 /// One mixer's strips and what lines them up.

@@ -381,6 +381,7 @@ struct TracksAreaView: View {
                 }
                 .tourSpot(.addTrack)
                 Button { session.leftPanel = .browser } label: { Image(systemName: "music.note.list").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary) }.buttonStyle(.plain)
+                    .accessibilityLabel("Show the Library")
                 // Find a track by name or number (UI/TrackFocusViews.swift).
                 TrackSearchKey()
                 // Solo off on every track; lit while anything is soloed (global Solo).

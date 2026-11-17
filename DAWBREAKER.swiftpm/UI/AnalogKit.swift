@@ -31,6 +31,13 @@ enum Analog {
     static let aux = Color(red: 0.18, green: 0.45, blue: 0.90)
 }
 
+/// The letter on a lit switch key: white on the deep lamp colours, near-black on amber (white
+/// on amber reads at 2.3:1; near-black at 9:1).
+enum SwitchInk {
+    static let dark = Color(red: 0.04, green: 0.04, blue: 0.05)
+    static func on(_ lamp: Color) -> Color { lamp == Analog.vocalAmber ? dark : .white }
+}
+
 /// A strip plate (track headers, console strips): the raised-panel fill as a soft raised plate.
 struct DAWPlatinumPlate: View {
     var corner: CGFloat = 3
@@ -63,7 +70,7 @@ struct IlluminatedKey: View {
         ZStack {
             NeuSurface(style: lit ? .lit : .raised, fill: lit ? litColor : palette.control, corner: 5, depth: 1.5)
             Text(title).font(.system(size: height * 0.5, weight: .semibold))
-                .foregroundStyle(lit ? .white : palette.textPrimary)
+                .foregroundStyle(lit ? SwitchInk.on(litColor) : palette.textPrimary)
         }
         .frame(width: width, height: height)
     }
