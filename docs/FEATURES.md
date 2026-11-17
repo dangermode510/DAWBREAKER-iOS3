@@ -40,7 +40,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Volume and Pan knobs on every wide track header (Spatial and Precision Dark), each with its value on a line under it (dB; C, L64 … R63) and its name above on tall tracks; the volume slider is gone. Next build, 728ab40
 - Folder and Summing Stacks; save a whole stack as one patch. TestFlight, 13f8dbf, 73f5a9d
 - Rename from the clip and track menus (Text tool removed). TestFlight, 9b69f05
-- Track, aux and region names pasted with line breaks become one line, 100 characters at most; four-digit track numbers fit the Classic header box; region and chord labels stay inside their boxes. Next build, (pending)
+- Track, aux and region names pasted with line breaks become one line, 100 characters at most; four-digit track numbers fit the Classic header box; region and chord labels stay inside their boxes. Next build, 9382a7e
 - Audio tracks: Audio FX only, Input picker, yellow I (input monitoring) key before R. TestFlight, 3a09748, 912d3c8
 - Track Inspector playback rows: Delay, Transpose, Velocity Offset, Key and Velocity Limit, No Transpose, No Reset. TestFlight, 675ab1f
 - Track Inspector fits its panel with no fixed widths. TestFlight, 29f3e5f
@@ -312,7 +312,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Spatial is the default theme for new installs (a picked theme stays picked). Next build, 86796d0, a751f19
 - Control bar in the console layout with a backlit LCD (seven-segment position, song time and ‹ tempo ›, dot-matrix metre and key, glass, pixel grid and sheen), smaller keys; never scrolls: what does not fit goes into •••, Settings always at the right edge. Next build, 86796d0
 - Open and close animations about a fifth quicker. Next build, 86796d0
-- Closes run at three quarters of the open time; panels and windows opened or closed from the keyboard slide about a third faster (never under 0.1 s). Next build, (pending)
+- Closes run at three quarters of the open time; panels and windows opened or closed from the keyboard slide about a third faster (never under 0.1 s). Next build, a527c19
 - Colour palettes: Studio Black, Graphite, Midnight Blue and Red. TestFlight, 018f4d1, 3a57127
 - Rounded clips; old hardware look removed; no overlays or cover-ups. TestFlight, b6b12cb, 35880d9
 - New stock plug-ins get a spatial face with their own accent. Next build, a751f19
