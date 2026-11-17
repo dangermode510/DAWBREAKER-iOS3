@@ -21,6 +21,9 @@ enum BeatGridSelfTest {
               "R SEQ KIT LANES: a lane with clips in the arrangement stays")
         check(BeatGrid.laneStaysForKit(BeatLane(pad: nil), regions: [], kitPads: fivePads),
               "R SEQ KIT LANES: a lane of your own sound stays")
+        // R SEQ 808 KEY: the 808 lane starts on the project key's root in octave 3.
+        check(BeatGrid.bassHome(keyRoot: 5) == 53 && BeatGrid.bassHome(keyRoot: 0) == 48 && BeatGrid.bassHome(keyRoot: 11) == 59
+              && BeatGrid.bassHome(keyRoot: 14) == 50, "R SEQ 808 KEY: F → F3 (53), C → C3, B → B3, any root folds into octave 3")
         let all = DrumPad.allCases.map { BeatLane(pad: $0) }
         check(all.filter { BeatGrid.laneStaysForKit($0, regions: [], kitPads: fivePads) }.count == 5,
               "R SEQ KIT LANES: 12 lanes then a 5-sound kit leaves 5 lanes")

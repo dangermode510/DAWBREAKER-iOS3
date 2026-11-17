@@ -412,6 +412,22 @@ import Foundation
                     check(lanes.count == small.sounds.count && lanes.allSatisfy { $0.seqLane?.pad.map { pads.contains($0.rawValue) } ?? false },
                           "R SEQ KITS: a kit of \(small.sounds.count) sounds must leave \(small.sounds.count) lanes, nothing extra (got \(lanes.count))")
                 }
+                // The 808 lane starts on the key's root in octave 3 (key of F → F3), on a new
+                // sequencer and on a kit change; the piano roll can move its notes after.
+                if let bassKit = DrumKitLibrary.kits.first(where: { $0.sounds.contains { $0.pad == DrumPad.bass808.rawValue } }) {
+                    let oldKey = s.project.key
+                    s.edit("Key F") { p in p.key.root = 5 }
+                    if let bassSeq = s.createDrumSequencer(kitID: bassKit.id),
+                       let bass = s.project.sequencerRows(bassSeq).first(where: { $0.seqLane?.pad == .bass808 }) {
+                        check(Session.laneRoot(bass) == 53, "R SEQ 808 KEY: a new sequencer's 808 lane starts on F3 in the key of F")
+                        s.edit("Key G") { p in p.key.root = 7 }
+                        s.loadDrumKit(mainID: bassSeq, kitID: bassKit.id)
+                        let after = s.project.sequencerRows(bassSeq).first { $0.seqLane?.pad == .bass808 }
+                        check(after.map(Session.laneRoot) == 55, "R SEQ 808 KEY: picking a kit sets the 808 lane to the key's root (G3)")
+                        s.deleteTracks([bassSeq] + s.project.sequencerRows(bassSeq).map(\.id))
+                    } else { check(false, "R SEQ 808 KEY: a kit with an 808 must make an 808 lane") }
+                    s.edit("Key back") { p in p.key = oldKey }
+                }
                 if let fresh = s.createDrumSequencer(kitID: bySize.first?.id) {
                     check(s.project.sequencerRows(fresh).count == bySize.first?.sounds.count,
                           "R SEQ KITS: + Step Sequencer makes one lane per sound in the kit")

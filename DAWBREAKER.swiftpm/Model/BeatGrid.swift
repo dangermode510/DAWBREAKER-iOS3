@@ -207,6 +207,10 @@ struct BeatLane: Codable, Equatable {
     var soundOff: Bool? = nil
     var clipIDs: [UUID]? = nil
     var overrides: Bool? = nil
+    /// The note new steps and pattern parts sit on, when it isn't the sampler's root: the 808 lane
+    /// starts on the project key's root in octave 3 (`BeatGrid.bassHome`). Only a default: the
+    /// notes are free to move afterwards (piano roll, steps). nil = the sampler's root (C3).
+    var home: Int? = nil
 
     /// The lamp: the lane's sound plays in the sequencer.
     var isOn: Bool { !(soundOff ?? false) }
@@ -686,6 +690,11 @@ enum BeatGrid {
 
     /// Whether a lane's track has clips in the arrangement (any MIDI clip, muted or not).
     static func hasClips(_ regions: [Region]) -> Bool { regions.contains { $0.kind == .midi } }
+
+    /// C3, the octave the 808 lane's default note sits in.
+    static let bassOctaveC = 48
+    /// The 808 lane's default note: the project key's root in octave 3 (key of F → F3 = 53).
+    static func bassHome(keyRoot: Int) -> Int { bassOctaveC + ((keyRoot % 12) + 12) % 12 }
 
     /// KIT: does a lane stay when a kit with sounds on `kitPads` loads? A kit lane the kit has no
     /// sound for goes (a kit of 5 sounds is 5 lanes, nothing extra); a lane with clips in the

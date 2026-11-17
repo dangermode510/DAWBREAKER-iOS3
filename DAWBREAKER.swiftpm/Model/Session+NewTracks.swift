@@ -150,7 +150,7 @@ extension Session {
             for i in 0..<n {
                 var main = newSeqMain(offset: i)
                 main.sequencer?.kitID = kit.id
-                let rows = SequencerLanes.kitLanes(kit, mainID: main.id, firstColor: 1)
+                let rows = SequencerLanes.kitLanes(kit, mainID: main.id, firstColor: 1, keyRoot: project.key.root)
                 guard !rows.isEmpty else { flash("COULDN'T READ THE KIT'S SOUNDS"); return [] }
                 added.append(main)
                 added.append(contentsOf: rows)

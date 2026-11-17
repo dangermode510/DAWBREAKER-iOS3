@@ -164,23 +164,25 @@ enum SequencerLanes {
     }
 
     /// A lane's track (no clips, an empty pattern), the sound already copied into the Audio folder.
-    static func track(name: String, file: String, sound: String, pad: DrumPad?, mainID: UUID, colorIndex: Int) -> Track {
+    static func track(name: String, file: String, sound: String, pad: DrumPad?, mainID: UUID, colorIndex: Int, home: Int? = nil) -> Track {
         var t = Track(name: name.uppercased(), kind: .midi)
         t.instrument = slot(file: file, sound: sound, reusing: nil)
         t.stackParentID = mainID
         t.icon = "square.grid.3x3.fill"
         t.color = TrackColor.allCases[colorIndex % TrackColor.allCases.count]
-        t.seqLane = BeatLane(pad: pad, sound: sound.uppercased(), pattern: [], soundOff: false, clipIDs: [], overrides: false)
+        t.seqLane = BeatLane(pad: pad, sound: sound.uppercased(), pattern: [], soundOff: false, clipIDs: [], overrides: false, home: home)
         return t
     }
 
     /// A kit's sounds as new lanes (one per sound, in pad order), each copied into the Audio folder.
-    static func kitLanes(_ kit: DrumKit, pads: Set<DrumPad>? = nil, mainID: UUID, firstColor: Int) -> [Track] {
+    /// The 808 lane starts on the key's root in octave 3 (`keyRoot`: the project key's root, 0 = C).
+    static func kitLanes(_ kit: DrumKit, pads: Set<DrumPad>? = nil, mainID: UUID, firstColor: Int, keyRoot: Int) -> [Track] {
         var rows: [Track] = []
         for sound in kit.sounds.sorted(by: { $0.pad < $1.pad }) {
             guard let pad = DrumPad(rawValue: sound.pad), pads?.contains(pad) ?? true,
                   let url = DrumKitLibrary.sampleURL(sound.file), let file = QuickSamplerHost.importFile(url) else { continue }
-            rows.append(track(name: pad.title, file: file, sound: sound.name, pad: pad, mainID: mainID, colorIndex: firstColor + rows.count))
+            rows.append(track(name: pad.title, file: file, sound: sound.name, pad: pad, mainID: mainID, colorIndex: firstColor + rows.count,
+                              home: pad == .bass808 ? BeatGrid.bassHome(keyRoot: keyRoot) : nil))
         }
         return rows
     }
@@ -255,7 +257,7 @@ extension Session {
         }
         var main = newSeqMain()
         main.sequencer?.kitID = kit.id
-        let rows = SequencerLanes.kitLanes(kit, mainID: main.id, firstColor: 1)
+        let rows = SequencerLanes.kitLanes(kit, mainID: main.id, firstColor: 1, keyRoot: project.key.root)
         guard !rows.isEmpty else { flash("COULDN'T READ THE KIT'S SOUNDS"); return nil }
         insertSeqStack(main: main, rows: rows, label: "New Step Sequencer")
         flash("\(main.name) · \(kit.name) · \(rows.count) LANES")
@@ -310,7 +312,7 @@ extension Session {
         edit("Sound \(name) on \(row.name)") { p in
             p.update(rowID) { t in
                 // The new sound sits on C3: a lane from an older project (another root) moves its notes with it.
-                let shift = NoteName.sampleRoot - Session.laneRoot(t)
+                let shift = NoteName.sampleRoot - Session.laneSampleRoot(t)
                 let moved = { (notes: [MidiNote]) in notes.map { n in var m = n; m.pitch = min(127, max(0, n.pitch + shift)); return m } }
                 let pattern = Project.lanePattern(t, settings: s)
                 if shift != 0 {
@@ -401,9 +403,15 @@ extension Session {
         BeatGrid.cells(Project.lanePattern(row, settings: s), count: s.steps)
     }
 
-    /// The note a lane's sampler plays its sound at its own pitch: C3 for new lanes; lanes from
-    /// older projects keep the root they were saved with.
+    /// The note a lane's new steps and pattern parts sit on: its own default (`BeatLane.home`, the
+    /// 808 on the key's root) or else where its sampler plays the sound at its own pitch (C3 for
+    /// new lanes; lanes from older projects keep the root they were saved with).
     static func laneRoot(_ t: Track) -> Int {
+        t.seqLane?.home ?? laneSampleRoot(t)
+    }
+
+    /// Where a lane's sampler plays its sound at its own pitch.
+    static func laneSampleRoot(_ t: Track) -> Int {
         QuickSamplerStock.patch(from: t.instrument?.auState).rootKey
     }
 
@@ -645,17 +653,28 @@ extension Session {
         let dropped = Set(SequencerLanes.lanesWithoutSound(rows, kitPads: kitPads))
         let staying = rows.filter { !dropped.contains($0.id) }
         let room = max(0, BeatSequencer.maxLanes - staying.count)
-        let added = Array(SequencerLanes.kitLanes(kit, pads: missing, mainID: mainID, firstColor: staying.count + 1).prefix(room))
+        let added = Array(SequencerLanes.kitLanes(kit, pads: missing, mainID: mainID, firstColor: staying.count + 1, keyRoot: project.key.root).prefix(room))
         guard !swaps.isEmpty || !added.isEmpty else {
             flash(handedOver.isEmpty ? "COULDN'T READ \(kit.name)'S SOUNDS" : "EVERY LANE HAS HANDED ITS SOUND TO A CLIP · TURN ONE ON FOR THE KIT")
             return
         }
+        let bassHome = BeatGrid.bassHome(keyRoot: project.key.root)
+        let settings = project.track(mainID)?.sequencer
         edit("Kit \(kit.name)") { p in
             p.update(mainID) { $0.sequencer?.kitID = kit.id; $0.stackCollapsed = false }
             for (id, swap) in swaps {
                 p.update(id) { t in
+                    // The 808 starts on the key's root in octave 3: its notes move with that
+                    // default (a lane already there keeps every note where it is).
+                    let shift = t.seqLane?.pad == .bass808 ? bassHome - Session.laneRoot(t) : 0
+                    if shift != 0, let settings {
+                        Session.writeLane(&t, settings: settings) { notes, _ in
+                            notes.map { n in var m = n; m.pitch = min(127, max(0, n.pitch + shift)); return m }
+                        }
+                    }
                     t.instrument = swap.slot
                     t.seqLane?.sound = swap.sound
+                    if t.seqLane?.pad == .bass808 { t.seqLane?.home = bassHome }
                 }
             }
             p.tracks.removeAll { dropped.contains($0.id) }
@@ -689,7 +708,7 @@ extension Session {
         let wanted = Set(pattern.lanes.keys.compactMap { DrumPad.laneKeys[$0] })
         let kit = DrumKitLibrary.kit(s.kitID) ?? DrumKitLibrary.kits.first
         let room = max(0, BeatSequencer.maxLanes - rows.count)
-        var added = kit.map { Array(SequencerLanes.kitLanes($0, pads: wanted.subtracting(have), mainID: mainID, firstColor: rows.count + 1).prefix(room)) } ?? []
+        var added = kit.map { Array(SequencerLanes.kitLanes($0, pads: wanted.subtracting(have), mainID: mainID, firstColor: rows.count + 1, keyRoot: project.key.root).prefix(room)) } ?? []
         let final = s
         func part(_ pad: DrumPad?, _ notes: [MidiNote], root: Int) -> [MidiNote] {
             SequencerLanes.part(pattern, pad: pad, notes: notes, steps: final.steps, root: root)
