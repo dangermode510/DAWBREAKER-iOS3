@@ -5,7 +5,7 @@ import Foundation
 //
 // Every preset the Library knows, gathered by the plug-in it belongs to:
 //   built-in plug-ins   factory presets (MS26, Red Clip, and Model/StockFactoryPresets.swift's
-//                       PRISM EQ, DOWNSHIFT, Quick Sampler and kit plug-ins) and the ones you saved in them
+//                       PRISM EQ, DOWNSHIFT, Q-Sampler and kit plug-ins) and the ones you saved in them
 //   AUv3 plug-ins       each plug-in's factory presets and the presets saved in its own window
 //                       (read by Engine/AUv3PresetCatalog.swift)
 //   your presets        .dbpreset files saved from any plug-in (PRESET › Save Preset…)

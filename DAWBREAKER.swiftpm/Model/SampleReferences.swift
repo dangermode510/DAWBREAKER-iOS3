@@ -3,8 +3,8 @@ import Foundation
 
 // MARK: - Samplers' sounds played from where they live
 //
-// Every sampler names its sound with a string in its saved state (Quick Sampler's patch, a kit
-// instrument's extras, DANGER CHOP's file, a Step Sequencer lane's Quick Sampler). A copied sound's
+// Every sampler names its sound with a string in its saved state (Q-Sampler's patch, a kit
+// instrument's extras, DANGER CHOP's file, a Step Sequencer lane's Q-Sampler). A copied sound's
 // name is a file in the shared Audio folder; with Settings › General › Sample Files on Reference
 // in Place, a sound from Files / a drive / the Library gets the name "Ref-<id>.<ext>" instead
 // (`QuickSamplerHost.importFile`), and this list keeps each id's bookmark (a ClipSource, like an

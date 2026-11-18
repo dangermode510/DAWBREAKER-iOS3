@@ -5,7 +5,7 @@ import Foundation
 //
 // A step sequencer is a Summing Stack (Model/Session+BeatSequencer.swift): its main (SEQ n) carries
 // `BeatSequencer` (length, swing, humanize, kit, pattern, where PIANO ROLL puts clips next); every
-// subtrack is one LANE, a Quick Sampler track (one shot, its sound on C3).
+// subtrack is one LANE, a Q-Sampler track (one shot, its sound on C3).
 //
 // The NOTES ARE THE STEPS, kept in the lane itself (`BeatLane.pattern`), not in a clip: the grid
 // reads them (`cells`) and every grid edit writes them (`withStep`, `withRepeats`, fills, humanize …).

@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-18): Q-Sampler playheads and the new name
+
+- **A playhead on every note.** Each time a note plays the sample, a thin light line runs through the waveform at the note's own speed, from where it starts to where it stops: higher notes run faster, Reverse runs backwards, Follow Tempo follows the song. Play a chord or retrigger quickly and every sounding voice gets its own line; the newest is the brightest and each fades with its release. Zoomed in, the lines follow the zoom.
+- **Cheaper to draw.** The lines are animation layers moved by their own display link: full screen rate only while a voice sounds, a quiet check 30 times a second otherwise, stopped when the window is closed. No part of the face redraws for them. The amber flash over the played region is gone; the line shows each note instead.
+- **Q-Sampler.** Quick Sampler is now called Q-Sampler everywhere it shows: Library, new track names, the Create New Track cards, the sound-drop choices, the clip menu's Sample to Keyboard, undo names and Quick Track. Searching "quick sampler" still finds it.
+- **Checks.** R QS PLAYHEAD gains lines for the drawn lines (one per voice where it is, newest brightest, out-of-view lines left out, gone when the voices stop); tools/qsplayhead/check.sh checks a note shows at once from the trimmed start, runs on between blocks and ends at the region's end; CPU of an 8-note chord 0.48 % of one core.
+- **To try on the next build.** Open a Q-Sampler with a drum hit, tap C3: a line sweeps the waveform. Hold a chord: one line per note. Search the Library for Q-Sampler.
+
 ## What changed (2026-11-18): ⌘Q never quits
 
 - **⌘Q is Quick Quantize, never Quit.** On iPadOS with the menu bar, ⌘Q could still quit the app. The menu bar's Quit command is now taken out through the menu system iPadOS 26 builds its menu bar with, as well as the older path. The app's own ⌘Q also sits on the window itself, so the press goes to Quick Quantize whatever has the keyboard: a plug-in window, a focused control or a text box.

@@ -2,9 +2,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - Quick Sampler's face (the plug-in window)
+// MARK: - Q-Sampler's face (the plug-in window)
 //
-// Laid out like the Quick Sampler, in the app's flat palette:
+// Laid out like the Q-Sampler, in the app's flat palette:
 //
 //   Classic · One Shot · Slice · Recorder        sample name ⌄        Snap  Zero Crossing ⌄
 //   ┌ waveform: start / end markers, fade handles (top corners), loop band, slice markers ┐
@@ -27,7 +27,8 @@ import UniformTypeIdentifiers
 // height, two-finger scroll sideways to move (trackpad: scroll, ⌥-scroll and pinch too); a
 // one-finger drag on empty waveform also moves through it, or use the zoom bar under it
 // (the whole sample with the shown part framed: drag or tap to move, − / + / Fit). Every
-// sounding voice has its own playhead, newest brightest, fading with its release.
+// note runs a thin playhead line through the waveform at its own speed, one per sounding
+// voice, newest brightest, fading with its release (UI/QSPlayheadLayer.swift).
 
 struct QuickSamplerFace: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -129,7 +130,7 @@ private struct QSKnob: View {
 }
 
 extension QSKnob {
-    /// A knob over one of Quick Sampler's automatable values: range, curve, default and readout
+    /// A knob over one of Q-Sampler's automatable values: range, curve, default and readout
     /// from its spec (`QSAuto.specs`), the one map Quick Track and automation read too.
     init(_ a: QSAuto, label: String, value: Double, bipolar: Bool = false, whole: Bool = false, diameter: CGFloat = 34,
          set: @escaping (Double) -> Void) {
@@ -370,7 +371,7 @@ private struct QSWaveform: View {
                 if let sample = sampler.sample {
                     QSWaveDrawing(sample: sample, window: window, gain: waveGain).allowsHitTesting(false)
                     QSMarkersLayer(patch: sampler.patch, dragging: dragging, window: window).allowsHitTesting(false)
-                    QSPlayhead(heads: sampler.playheads, triggers: sampler.triggers, window: window).allowsHitTesting(false)
+                    QSPlayheadLayer(heads: sampler.playheads, window: window, color: Hardware.Face.textPrimary).allowsHitTesting(false)
                 } else {
                     VStack(spacing: 6) {
                         Image(systemName: "waveform").font(.system(size: 28, weight: .light)).foregroundStyle(Hardware.Face.textSecondary)
@@ -655,83 +656,6 @@ private struct QSMarkersLayer: View {
     }
 }
 
-/// One playhead per sounding voice, read from the engine each frame (only this layer redraws
-/// while notes play). Each line follows its voice's own speed (pitch, Follow Tempo, reverse),
-/// runs on smoothly between audio blocks, stops at the sample's end and fades with the release.
-/// The newest voice is the brightest and has a small flag at the top.
-///
-/// Every note also flashes: the stretch it plays lights up and a bright mark stands where it
-/// began, both fading out over `flashSeconds`, stronger the harder the note was struck. The
-/// flash comes from the engine's record of each note (`QSTriggers`), so a hit too short for
-/// its playhead to be seen still shows. While resting the layer looks for a new note 30 times
-/// a second, so a flash starts within a frame or two of the sound.
-private struct QSPlayhead: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let heads: QSPlayheads
-    let triggers: QSTriggers
-    let window: QSWaveWindow
-
-    /// Heads older than this (no block rendered since) are not drawn.
-    static let stale = 0.25
-    /// How long a note's flash lasts.
-    static let flashSeconds = 0.35
-
-    var body: some View {
-        RestingTimeline(minimumInterval: 1.0 / 60, wakeEvery: 1.0 / 30, moving: { moving() }) { _ in
-            Canvas { ctx, size in
-                guard size.width > 0 else { return }
-                let now = QSPlayheads.now()
-                drawFlashes(&ctx, size: size, now: now)
-                drawHeads(&ctx, size: size, now: now)
-            }
-        }
-    }
-
-    private func moving() -> Bool {
-        let now = QSPlayheads.now()
-        return (heads.count > 0 && now - heads.stamp < QSPlayhead.stale) || now - triggers.latest < QSPlayhead.flashSeconds
-    }
-
-    /// The notes just struck, oldest underneath.
-    private func drawFlashes(_ ctx: inout GraphicsContext, size: CGSize, now: Double) {
-        let hits = triggers.recent(within: QSPlayhead.flashSeconds, now: now)
-        for hit in hits.reversed() {
-            let glow = QSTriggers.flash(age: now - hit.stamp, seconds: QSPlayhead.flashSeconds, velocity: hit.velocity)
-            guard glow > 0.01 else { continue }
-            let x0 = max(window.x(hit.lo, width: size.width), 0)
-            let x1 = min(window.x(hit.hi, width: size.width), size.width)
-            if x1 > x0 {
-                ctx.fill(Path(CGRect(x: x0, y: 0, width: x1 - x0, height: size.height)), with: .color(Hardware.amber.opacity(0.22 * glow)))
-            }
-            let xs = window.x(hit.start, width: size.width)
-            guard xs >= -4, xs <= size.width + 4 else { continue }
-            ctx.fill(Path(CGRect(x: xs - 2, y: 0, width: 4, height: size.height)), with: .color(Hardware.amber.opacity(0.85 * glow)))
-        }
-    }
-
-    private func drawHeads(_ ctx: inout GraphicsContext, size: CGSize, now: Double) {
-        let dt = now - heads.stamp
-        guard dt < QSPlayhead.stale else { return }
-        let live = heads.read()
-        guard !live.isEmpty else { return }
-        let limit = heads.blockSeconds * 2
-        for (i, head) in live.enumerated().reversed() {
-            let f = head.at(dt, limit: limit)
-            let x = window.x(f, width: size.width)
-            guard x >= -2, x <= size.width + 2 else { continue }
-            let alpha = (i == 0 ? 1 : 0.6) * max(0.15, min(head.brightness, 1))
-            let color = Hardware.amber.opacity(alpha)
-            ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(color))
-            if i == 0 {
-                var flag = Path()
-                flag.move(to: CGPoint(x: x - 5, y: 0)); flag.addLine(to: CGPoint(x: x + 5, y: 0)); flag.addLine(to: CGPoint(x: x, y: 7))
-                flag.closeSubpath()
-                ctx.fill(flag, with: .color(color))
-            }
-        }
-    }
-}
-
 /// The whole sample under the waveform, with the shown part framed: drag or tap to move the
 /// frame, − / + zoom around the middle (or a playhead when one is in view), Fit shows it all.
 private struct QSZoomBar: View {
@@ -802,7 +726,7 @@ private struct QSZoomBar: View {
     private func zoom(_ scale: Double) {
         let frames = sampler.sample?.frames ?? 0
         var anchor = 0.5
-        if let head = sampler.playheads.read().first, QSPlayheads.now() - sampler.playheads.stamp < QSPlayhead.stale,
+        if let head = sampler.playheads.read().first, QSPlayheadLines.live(count: sampler.playheads.count, stamp: sampler.playheads.stamp, now: QSPlayheads.now()),
            head.fraction >= window.lo, head.fraction <= window.hi {
             anchor = (head.fraction - window.lo) / window.span
         }
@@ -810,7 +734,7 @@ private struct QSZoomBar: View {
     }
 }
 
-/// Which part of the sample the Quick Sampler's waveform shows, as fractions of the sample
+/// Which part of the sample the Q-Sampler's waveform shows, as fractions of the sample
 /// (0 … 1). Pure, checked by the self-test.
 struct QSWaveWindow: Equatable {
     var lo = 0.0

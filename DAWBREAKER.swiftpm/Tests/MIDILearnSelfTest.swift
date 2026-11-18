@@ -47,13 +47,13 @@ enum MIDILearnSelfTest {
         check(MIDILearnRules.coalesce([a, b], modes: [k1: .absolute]) == [b], "R MIDI LEARN: a fast knob applies only its last value per turn")
         check(MIDILearnRules.coalesce([a, b], modes: [k1: .relative]).count == 2, "R MIDI LEARN: relative ticks all count")
 
-        // Stock state writers: a PRISM EQ band gain and a Quick Sampler knob land in the state.
+        // Stock state writers: a PRISM EQ band gain and a Q-Sampler knob land in the state.
         let prism = StockStateWriter.write(typeID: PrismEQStock.descriptor.typeID, PrismParam.id(band: 0, .gain), 6, into: nil)
         check(PrismEQStock.patch(from: prism).bands[0].gain == 6, "R MIDI LEARN: PRISM EQ band 1 gain written into its state")
         let qs = StockStateWriter.write(typeID: QuickSamplerStock.typeID, ParameterID(QSAuto.cutoff.id), 800, into: nil)
-        check(QuickSamplerStock.patch(from: qs).cutoff == 800, "R MIDI LEARN: Quick Sampler cutoff written into its state")
+        check(QuickSamplerStock.patch(from: qs).cutoff == 800, "R MIDI LEARN: Q-Sampler cutoff written into its state")
         check(QSAuto.allCases.allSatisfy { a in var p = QSPatch(); a.set(0.25, in: &p); return a == .filterOn || a.value(in: p) == 0.25 },
-              "R MIDI LEARN: every Quick Sampler knob's setter matches its reader")
+              "R MIDI LEARN: every Q-Sampler knob's setter matches its reader")
     }
 }
 

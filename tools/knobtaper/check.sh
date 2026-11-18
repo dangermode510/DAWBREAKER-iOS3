@@ -13,7 +13,7 @@
 # that does nothing at the defaults (its band or mode is off) is judged with that switched on.
 # MS26 (ms26_main.swift): every panel knob on the real voice bank, read with the panel's own text.
 # RED CLIP and CONSOLE E (rcce_main.swift): their DSP, read with their faces' own text.
-# QUICK SAMPLER (qs_main.swift): its engine playing a looped sample, a turn published as the face does.
+# Q-SAMPLER (qs_main.swift): its engine playing a looped sample, a turn published as the face does.
 # MIXER (mixer_main.swift): the channel strip's fader, pan, spread, trim and send code with the mixer's laws and readouts.
 # Usage: SWIFTC=path/to/swiftc tools/knobtaper/check.sh
 #        KT_ONLY=NAME (display name or type ID) for one module or plug-in, KT_SKIP=travel|response to

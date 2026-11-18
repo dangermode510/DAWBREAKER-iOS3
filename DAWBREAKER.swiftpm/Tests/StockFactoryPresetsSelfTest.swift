@@ -5,7 +5,7 @@ import Foundation
 //
 // Every value names a real parameter of its plug-in and sits in that parameter's range; names
 // are unique per plug-in; every stock plug-in without presets of its own gets some; and each
-// state builder lands the values (PRISM bands switched on, a kit's extras kept, Quick Sampler's
+// state builder lands the values (PRISM bands switched on, a kit's extras kept, Q-Sampler's
 // sample kept). Run on Linux by tools/factorypresets/check.sh.
 
 extension SelfTest {
@@ -58,12 +58,12 @@ extension SelfTest {
             let d = StockFactoryPresets.downshiftState(half)
             check(d.gear == 1 && d.loop == 1 && d.mix == 50 && abs(d.bandHigh - 250) < 1e-9 && d.power, "R FACTORY PRESETS: DOWNSHIFT takes the preset over its defaults")
         }
-        // Quick Sampler: the sound stays, the knobs move, unnamed knobs reset.
+        // Q-Sampler: the sound stays, the knobs move, unnamed knobs reset.
         if let sub = all.first(where: { $0.name == "Sub Bass" }) {
             var cur = QSPatch(); cur.sampleFile = "voice.wav"; cur.start = 0.2; cur.drive = 0.9
             let q = StockFactoryPresets.quickSamplerState(sub, current: cur, specs: qsSpecs)
             check(q.sampleFile == "voice.wav" && q.start == 0.2 && q.coarse == -12 && q.cutoff == 600 && q.filterOn && q.drive == 0,
-                  "R FACTORY PRESETS: Quick Sampler keeps its sample and resets the knobs a preset doesn't name")
+                  "R FACTORY PRESETS: Q-Sampler keeps its sample and resets the knobs a preset doesn't name")
         }
         // Kit plug-ins: defaults under the preset, extras (samples, curves) kept.
         if let hall = all.first(where: { $0.name == "Concert Hall" }), let params = KitParamCatalog.byType["danger.halo"]?.params {

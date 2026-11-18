@@ -1,5 +1,5 @@
 import Foundation
-// QUICK SAMPLER: each continuous knob (QSAuto, the knobs the face, Quick Track and automation
+// Q-SAMPLER: each continuous knob (QSAuto, the knobs the face, Quick Track and automation
 // share) audited by Taper (READOUT, TRAVEL, EVEN, RESPONSE) on the real engine, as the app runs
 // it: a turn becomes a new patch published to the engine (QuickSamplerInstance.update), 256-frame
 // blocks. The sample has a saw's harmonics at scattered phases (so every millisecond has
@@ -132,7 +132,7 @@ func context(_ pi: Int) -> ([Double], String?) {
 
 var failed: [String] = []
 var audited = 0, notesCount = 0
-print("== QUICK SAMPLER")
+print("== Q-SAMPLER")
 for a in QSAuto.allCases where only == nil || only!.contains(a.key) {
     let s = a.spec
     guard !s.isSwitch else { continue }
@@ -172,7 +172,7 @@ for a in QSAuto.allCases where only == nil || only!.contains(a.key) {
     }
     print("  \(problems.isEmpty ? "ok  " : "FAIL") \(s.label) [\(s.id.rawValue)]\(even ? " (amount)" : "")\(line)")
     for q in problems { print("         \(q)") }
-    if !problems.isEmpty { failed.append("QUICK SAMPLER \(s.label) [\(s.id.rawValue)]") }
+    if !problems.isEmpty { failed.append("Q-SAMPLER \(s.label) [\(s.id.rawValue)]") }
 }
-print("R KNOB TAPER (QUICK SAMPLER): \(audited) knobs, \(failed.count) failing, \(notesCount) notes\(failed.isEmpty ? ": pass" : "")")
+print("R KNOB TAPER (Q-SAMPLER): \(audited) knobs, \(failed.count) failing, \(notesCount) notes\(failed.isEmpty ? ": pass" : "")")
 if !failed.isEmpty { exit(1) }

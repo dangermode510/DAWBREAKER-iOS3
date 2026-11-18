@@ -3,11 +3,11 @@ import Foundation
 
 // MARK: - Factory presets of the stock plug-ins (2026-11-10)
 //
-// PRISM EQ, DOWNSHIFT, Quick Sampler and every kit plug-in (TRUEPHASE EQ … HORNLINE) come with
+// PRISM EQ, DOWNSHIFT, Q-Sampler and every kit plug-in (TRUEPHASE EQ … HORNLINE) come with
 // factory presets, next to the ones MS26, Red Clip and Console E already had. A preset is the
 // values it sets, by the plug-in's own parameter IDs (the one parameter map: automation, Learn
 // and cards use the same IDs); everything it doesn't name goes back to the plug-in's default.
-// What the plug-in holds that is not a knob stays: a loaded sample (Quick Sampler,
+// What the plug-in holds that is not a knob stays: a loaded sample (Q-Sampler,
 // GRAIN), learned curves (MIRROR EQ), PRISM EQ's analyzer and display settings.
 //
 // PRISM EQ presets name the bands they draw ("prismeq.2.freq" …): a band a preset names is
@@ -71,7 +71,7 @@ enum StockFactoryPresets {
         return out
     }
 
-    /// Quick Sampler: the sound, its mode, slices and loop stay; every knob the preset names is
+    /// Q-Sampler: the sound, its mode, slices and loop stay; every knob the preset names is
     /// set and the rest of the sound-shaping knobs go back to their defaults.
     static func quickSamplerState(_ p: StockFactoryPreset, current: QSPatch, specs: [ParameterSpec]) -> QSPatch {
         var out = current
@@ -194,7 +194,7 @@ enum StockFactoryPresets {
         ])
     }()
 
-    // MARK: Quick Sampler
+    // MARK: Q-Sampler
 
     static let quickSampler: [StockFactoryPreset] = {
         let t = "danger.quicksampler"

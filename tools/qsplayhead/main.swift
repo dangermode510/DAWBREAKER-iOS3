@@ -1,4 +1,4 @@
-// Quick Sampler playheads + waveform zoom (see check.sh).
+// Q-Sampler playheads + waveform zoom (see check.sh).
 import Foundation
 
 var failures = 0
@@ -43,39 +43,40 @@ check(rev.count == 1 && rev[0].perSecond < 0 && rev[0].fraction > 0.9, "reverse:
 e.allNotesOff()
 check(e.heads.read().isEmpty, "all notes off clears the playheads")
 
-// Trigger flash: every note-on is recorded with where it began, its stretch and velocity.
+// The lines the face draws: one per voice, in the zoom window, newest brightest.
 do {
     let q = QuickSamplerEngine()
     q.prepare(sampleRate: 48_000, maximumFrames: 128, clock: HostClockBox())
     var tp = QSPatch(); tp.mode = .oneShot; tp.start = 0.25; tp.end = 0.75
     q.publish(QSParams(tp, frames: sine.frames), runtime: QSRuntime(buffer: sine, sliceFrames: []))
-    let qe = q
-    func hit(_ notes: [UInt8], vel: UInt8 = 100) {
-        var ev = notes.map { AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: $0, b2: vel) }
+    func hit(_ notes: [UInt8]) {
+        var ev = notes.map { AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: $0, b2: 100) }
         ev.append(AUv3Unit.MIDIEventBytes())
-        ev.withUnsafeBufferPointer { qe.render(StereoBlock(left: bl, right: br, frames: 128), midi: $0.baseAddress!, midiCount: ev.count - 1) }
+        ev.withUnsafeBufferPointer { q.render(StereoBlock(left: bl, right: br, frames: 128), midi: $0.baseAddress!, midiCount: ev.count - 1) }
     }
-    check(q.triggers.recent(within: 1, now: QSPlayheads.now()).isEmpty, "R QS TRIGGER: no flash before a note")
-    hit([48], vel: 127)
-    let f1 = q.triggers.recent(within: 1, now: QSPlayheads.now())
-    check(f1.count == 1 && abs(f1[0].start - 0.25) < 1e-3 && abs(f1[0].lo - 0.25) < 1e-3 && abs(f1[0].hi - 0.75) < 1e-3 && f1[0].velocity == 1,
-          "R QS TRIGGER: a note flashes its start and its trimmed stretch")
-    hit([48], vel: 40)
-    let f2 = q.triggers.recent(within: 1, now: QSPlayheads.now())
-    check(f2.count == 2 && f2[0].stamp >= f2[1].stamp && abs(f2[0].velocity - 40.0 / 127) < 1e-9, "R QS TRIGGER: the same key again flashes again, newest first")
-    for _ in 0..<3 { hit([48, 52, 55, 60]) }
-    check(q.triggers.recent(within: 1, now: QSPlayheads.now()).count == QSTriggers.slots && q.triggers.total == 14,
-          "R QS TRIGGER: every note counts, the newest \(QSTriggers.slots) flash")
-    q.allNotesOff()
-    check(q.triggers.recent(within: 1, now: QSPlayheads.now()).count == QSTriggers.slots, "R QS TRIGGER: a flash outlives a voice that already stopped")
-    check(q.triggers.recent(within: 0.35, now: QSPlayheads.now() + 1).isEmpty, "R QS TRIGGER: flashes are gone after their time")
-    check(QSTriggers.flash(age: 0, seconds: 0.35, velocity: 1) == 1 && QSTriggers.flash(age: 0.35, seconds: 0.35, velocity: 1) == 0
-          && QSTriggers.flash(age: 0, seconds: 0.35, velocity: 0) > 0.3 && QSTriggers.flash(age: 0.1, seconds: 0.35, velocity: 1) < 1,
-          "R QS TRIGGER: the flash starts full, fades out, and soft notes still show")
-    let t0 = Date()
-    for _ in 0..<100_000 { _ = q.triggers.recent(within: 10, now: QSPlayheads.now()) }
-    let tus = Date().timeIntervalSince(t0) / 100_000 * 1e6
-    check(tus < 20, String(format: "reading the flashes costs %.2f µs a frame", tus))
+    let now0 = QSPlayheads.now()
+    check(!QSPlayheadLines.live(count: q.heads.count, stamp: q.heads.stamp, now: now0), "R QS PLAYHEAD: no line before a note")
+    hit([48])
+    let h1 = q.heads.read()
+    let l1 = QSPlayheadLines.lines(h1, age: 0, limit: 0, lo: 0, hi: 1, width: 1000)
+    check(QSPlayheadLines.live(count: q.heads.count, stamp: q.heads.stamp, now: QSPlayheads.now()) && l1.count == 1
+          && abs(l1[0].x - (0.25 + 128.0 / 48_000) * 1000) < 0.01 && l1[0].alpha == 1,
+          "R QS PLAYHEAD: a note shows its line at once, from the trimmed start (\(l1.first?.x ?? -1))")
+    let run = QSPlayheadLines.lines(h1, age: 0.01, limit: 0.01, lo: 0, hi: 1, width: 1000)
+    check(abs(run[0].x - l1[0].x - 10) < 0.01, "R QS PLAYHEAD: between blocks the line runs on at the voice's speed")
+    hit([48])
+    let l2 = QSPlayheadLines.lines(q.heads.read(), age: 0, limit: 0, lo: 0, hi: 1, width: 1000)
+    check(l2.count == 2 && l2[0].x < l2[1].x && l2[0].alpha > l2[1].alpha, "R QS PLAYHEAD: the same key again starts a second line, the newest brightest")
+    let zoomed = QSPlayheadLines.lines(q.heads.read(), age: 0, limit: 0, lo: 0.252, hi: 0.254, width: 1000)
+    check(zoomed.count == 1, "R QS PLAYHEAD: zoomed in, lines out of view are left out")
+    for _ in 0..<400 { hit([]) }
+    check(q.heads.read().isEmpty, "R QS PLAYHEAD: the lines end where the trimmed region ends")
+    check(!QSPlayheadLines.live(count: 1, stamp: now0, now: now0 + 1), "R QS PLAYHEAD: lines go when the track stops rendering")
+    let h8 = Array(repeating: QSPlayheads.Head(fraction: 0.5, perSecond: 1, lo: 0, hi: 1, brightness: 1), count: QSPlayheads.slots)
+    let t1 = Date()
+    for _ in 0..<100_000 { _ = QSPlayheadLines.lines(h8, age: 0.001, limit: 0.005, lo: 0, hi: 1, width: 1000) }
+    let lus = Date().timeIntervalSince(t1) / 100_000 * 1e6
+    check(lus < 20, String(format: "placing %d lines costs %.2f µs a frame", QSPlayheads.slots, lus))
 }
 
 let t0 = Date()
@@ -120,7 +121,7 @@ do {
         }
         best = min(best, Double(spent) / 1e9 / 4 * 100)
     }
-    check(best < 2, String(format: "CPU: Quick Sampler 8-note chord %.3f %% of one core (limit 2 %%)", best))
+    check(best < 2, String(format: "CPU: Q-Sampler 8-note chord %.3f %% of one core (limit 2 %%)", best))
 }
 
 // A new sound: an un-edited One Shot on C3 whatever the sampler was set to (Slice stays Slice).
@@ -131,7 +132,7 @@ do {
     p.takeSample(fileName: "hit.wav", name: "Hit")
     check(p.mode == .oneShot && p.start == 0 && p.end == 1 && p.fadeIn == 0 && p.fadeOut == 0 && !p.reverse && !p.followTempo
           && p.loop == .off && p.loopStart == 0 && p.loopEnd == 1 && p.loopCrossfade == 0 && p.rootKey == NoteName.sampleRoot,
-          "R QS ONE SHOT: a sound loaded into a Quick Sampler lands as an un-edited One Shot on C3")
+          "R QS ONE SHOT: a sound loaded into a Q-Sampler lands as an un-edited One Shot on C3")
     var s = QSPatch(); s.mode = .slice
     s.takeSample(fileName: "loop.wav", name: "Loop")
     check(s.mode == .slice, "R QS ONE SHOT: a sound loaded in Slice mode stays in Slice mode")

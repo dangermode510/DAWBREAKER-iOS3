@@ -6,7 +6,7 @@
 # piano roll: its scroll and zoom live in boxes only the keyboard, grid, scroll bar, velocity lane
 # and Snap readout watch (the header and the rest never redraw on a scroll or pinch step), the
 # audio editor's the same (AEViewBox), and a pointer move never
-# redraws the piano roll, the audio editor or the Quick Sampler (PointerSpot, not view state).
+# redraws the piano roll, the audio editor or the Q-Sampler (PointerSpot, not view state).
 # Usage: tools/trackpad/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)

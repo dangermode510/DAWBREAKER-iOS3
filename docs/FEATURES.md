@@ -173,7 +173,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Reverse Audio (only the clicked or selected clips, ticked while reversed, again = forwards, no new file) and Reverse MIDI (notes mirrored in the clip, lengths kept, pedal and bend mirrored as held values, again = back). Next build, 6030f473
 - Automatic analysis: every imported sound gets BPM, key and scale (modes, pentatonics, blues) in the background, shown on clips and Library rows; stems only when asked; Smart Tempo off by default (turn it on in Settings › Project › Flex). Next build, d175d06
 - Imported audio never changes the project tempo or key by itself; only Match Project Tempo from the clip menu does. Next build, 65dee46
-- Reference in Place (default, Settings › General › Sample Files): sounds from Files, external drives, Files-app drops and the Library play where they live, nothing copied; OFFLINE regions when a drive is unplugged, back by themselves when it returns; clip menu Relink, Find Offline Sounds in Folder, Copy into Project. Samplers (Quick Sampler, kit pads, DANGER CHOP, Step Sequencer lanes) and Library › Loops / Samples imports reference in place too (Library links; folders become Sample Folders); Settings › General › Offline Sounds › FIND IN FOLDER relinks them. Share-sheet sounds, other apps' drags, bundled kit sounds and Red Clip LOAD still copy. Next build, 9c84d0a + 2f2bdbb
+- Reference in Place (default, Settings › General › Sample Files): sounds from Files, external drives, Files-app drops and the Library play where they live, nothing copied; OFFLINE regions when a drive is unplugged, back by themselves when it returns; clip menu Relink, Find Offline Sounds in Folder, Copy into Project. Samplers (Q-Sampler, kit pads, DANGER CHOP, Step Sequencer lanes) and Library › Loops / Samples imports reference in place too (Library links; folders become Sample Folders); Settings › General › Offline Sounds › FIND IN FOLDER relinks them. Share-sheet sounds, other apps' drags, bundled kit sounds and Red Clip LOAD still copy. Next build, 9c84d0a + 2f2bdbb
 - DOWNSHIFT LOOP ALL: all audio at half speed, an octave down, nothing dropped. TestFlight, 5d5d574
 - USB-C audio devices plug in and out safely. TestFlight, 74f63f8, 4c80285
 - 128-frame buffer by default, audio device watchdog and restart. TestFlight, 60e8218, 669bdbb
@@ -232,7 +232,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Two-finger scroll from anywhere in the Tracks area and piano roll. TestFlight, 74113ee
 - Trackpad pinch zoom around the pointer; Snap follows zoom; pinch keeps working after finger pinches. TestFlight, e9643ae, 37709b5, 16dcb34
 - Two fingers over the track headers: full-height headers scroll; when windows shrink them, one swipe moves exactly one track. TestFlight, cc22524, 6854902
-- Mouse wheel scrolls every area to the end: every notch moves (Tracks area, headers, piano roll, audio editor through time, Step Sequencer, Quick Sampler, PITCHLINE notes, mixer); one notch = one track over shrunk headers; ⌘ + wheel scrolls sideways. Next build, see the Mouse wheel STATUS entry
+- Mouse wheel scrolls every area to the end: every notch moves (Tracks area, headers, piano roll, audio editor through time, Step Sequencer, Q-Sampler, PITCHLINE notes, mixer); one notch = one track over shrunk headers; ⌘ + wheel scrolls sideways. Next build, see the Mouse wheel STATUS entry
 - Context menus only on two-finger tap, right-click or Control-click, never on a finger touch. TestFlight, 27f50d0, 5b3c7a2
 - Two-finger trackpad scrolls pass over every control in the app (step keys, keyboards, lanes, playhead, window edges, plug-in faces) and never edit, play or move anything; a check fails on any new drag that skips this. Next build, 6af641c
 - Window and panel borders stay under the pointer for trackpad click-drag, mouse and finger: Editor, Mixer, docked Efx Rack and Play Surfaces bars, Library and Inspector borders, floating window edges and corner grip (edges take a press up to 6 pt outside the window). Next build, a57acf0
@@ -251,7 +251,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Stock instruments
 
 - **MS26** semi-modular synth fully built in, every preset in the Library, OUTPUT 10 on every patch, Tilt off, own CPU readout, chords at about a third of the CPU. TestFlight, fc601af, 27c38a9, a73a323
-- **QUICK SAMPLER**: Classic, One Shot, Slice, Recorder; a playhead per voice, zoom, undo and automation, VELOCITY starts at 100; flashes the played region on every note. TestFlight, 5b383b7, 0cc6c29, cddabaa, b342f22
+- **Q-SAMPLER**: Classic, One Shot, Slice, Recorder; a playhead per voice, zoom, undo and automation, VELOCITY starts at 100. TestFlight, 5b383b7, 0cc6c29, cddabaa, b342f22
+- Q-Sampler playheads: every note runs a thin light line through the waveform at its own speed (pitch, Follow Tempo, Reverse), from its start to where it stops, one per sounding voice, newest brightest, fading with the release; drawn on animation layers by its own display link, full rate only while a voice sounds. Next build, PENDING
+- Quick Sampler renamed Q-Sampler everywhere it shows (Library, track names, menus, drop choices, undo names, docs). Next build, PENDING
 - **DANGER CHOP** stem sampler: 4 banks of 16 pads, 4 stems, FIND / RANDOM / SLICER, KEY SHIFT and SYNC, outputs 2 to 5 to auxes. TestFlight, 0828504
 - DANGER CHOP banks and keys: [ ] change bank, SOURCE per bank (MIX / VOCALS / MELODY / BASS / DRUMS), stems auto-chopped onto banks 1 MELODY, 2 VOCALS, 3 BASS, 4 DRUMS; pads on Z X C V / A S D F / Q W E R / 1 2 3 4 while its window is open (other note keys silent in musical typing); ← → move the selected cut one Snap step; Space plays / stops with any window in front; IMPORT LINK for audio-file links (web pages refused); crash fixes (split memory, reads past the sound, one split at a time, shift cache cap). Next build, d9333a9
 - DANGER STEMS own stem model: training kit in tools/stemtrain, waiting on multitrack stems and a cloud GPU run. Open
@@ -270,7 +272,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Step Sequencer: a pattern leaves a lane only for each kit sound it plays (none for a part the kit has no sound for); a kit change with a pattern loaded keeps those plus lanes with your steps; ADD LANE lists the kit's other sounds. Next build, 9d147e6e
 - Step Sequencer: the 808 lane starts on the project key's root in octave 3 (key of F → F3) on a new sequencer and on every kit pick; move its notes freely in the piano roll after. Next build, fe900da3
 - Step Sequencer: M and S keys on every lane (the lane track's own Mute and Solo, same as its header and mixer strip; one undo each). Next build, 5b1eb21a
-- Quick Sampler switches to MONO when you pick One Shot and when a sequencer lane loads a sound. Next build, 82ce61b
+- Q-Sampler switches to MONO when you pick One Shot and when a sequencer lane loads a sound. Next build, 82ce61b
 - DESK listed under CHANNEL STRIP in the 500 RACK (was under Dynamics). Next build, 82ce61b
 - PHASE, STRINGLAB, PADWORK, TINES, ROTARY, POCKET, VOXFORM instruments. Open, planned, not built
 
@@ -290,10 +292,10 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Stock plug-ins sorted by type, then category, in every list and in Audio FX search. TestFlight, d74744e, b07a518
 - Near-zero latency on stock plug-ins; plug-in delay compensation. TestFlight, 99694bd, 5a85316
 - Every plug-in under 2 % of one core; silent plug-ins sleep; tube amps under half their old CPU. TestFlight, ea7d6d0, d4e1966
-- Factory presets for PRISM, DOWNSHIFT, Quick Sampler and every kit plug-in (159). TestFlight, 675ab1f
+- Factory presets for PRISM, DOWNSHIFT, Q-Sampler and every kit plug-in (159). TestFlight, 675ab1f
 - Commit Through This Effect (freeze up to a chosen effect). TestFlight, 675ab1f
 - Knobs that did too little now sweep a clearly audible range; a check fails on weak knobs. TestFlight, aced2e1
-- Every 500-series, stock plug-in, MS26, Red Clip, Console E, Quick Sampler and DANGER CHOP knob and every mixer fader, pan and send heard within a few ms (1.5 ms glide), reads its real value with a unit, no dead zones (Console E BROWN to ±18 dB, even Red Clip BROIL, Quick Sampler VELOCITY straight and LOOP X-FADE to the longest crossfade); per-knob report docs/KNOB_TAPER.md. Next build
+- Every 500-series, stock plug-in, MS26, Red Clip, Console E, Q-Sampler and DANGER CHOP knob and every mixer fader, pan and send heard within a few ms (1.5 ms glide), reads its real value with a unit, no dead zones (Console E BROWN to ±18 dB, even Red Clip BROIL, Q-Sampler VELOCITY straight and LOOP X-FADE to the longest crossfade); per-knob report docs/KNOB_TAPER.md. Next build
 - DANGER FLUX eight-pedal multi-effect. Removed, d16e53c (old songs open with that slot empty)
 
 ## 500 RACK and its modules
@@ -403,6 +405,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 ## Removed
 
+- Q-Sampler's amber flash over the played region on every note (the playhead line shows each note instead). Removed, PENDING
 - DANGER FLUX eight-pedal multi-effect; old songs open with that slot empty. d16e53c
 - Built-in drum instrument (pad face, bus FX, presets, AUv3 listing), e1b1ea1; brought back as BreaKing with the pad face only (see Stock instruments).
 - SUBLINE, GRAND, PULSE, KITROOM and VAULT stock instruments; old songs open with that slot empty. Next build, 82ce61b

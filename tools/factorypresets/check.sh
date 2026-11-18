@@ -1,6 +1,6 @@
 #!/bin/sh
 # The stock plug-ins' factory presets (Model/StockFactoryPresets.swift) on Linux, no Xcode:
-# compiles them with the real parameter maps (PRISM EQ, DOWNSHIFT, Quick Sampler, every kit
+# compiles them with the real parameter maps (PRISM EQ, DOWNSHIFT, Q-Sampler, every kit
 # plug-in) against the kit check's stand-ins, and runs R FACTORY PRESETS
 # (Tests/StockFactoryPresetsSelfTest.swift): every value names a real parameter of its plug-in
 # and sits in its range, names are unique, and each state builder lands the values.

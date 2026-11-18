@@ -38,7 +38,7 @@ Last measured: 2026-11-09. Re-run with `tools/cpu/check.sh`, `tools/kit/check.sh
 | CONSOLE E | 0.86 % | 0.86 % | A modelled console in double precision (curves per sample); faster maths would change its sound. |
 | RESTORE | 0.81 % | 0.81 % | |
 | TUNE | 0.80 % | 0.80 % | (LOW latency 0.56 %) |
-| Quick Sampler (8-note chord) | 0.58 % | 0.58 % | |
+| Q-Sampler (8-note chord) | 0.58 % | 0.58 % | |
 | MANGLE | 0.58 % | 0.58 % | |
 | TAPGRID | 0.52 % | 0.52 % | |
 | MASTER | 0.51 % | 0.51 % | |
@@ -53,13 +53,13 @@ on 1,000 tracks with 100 playing cost about 9 % of one core in all.
 
 ## The engine, per track
 
-A test session of 17 tracks (an audio track with six plug-ins, two Quick Sampler MIDI tracks, a
+A test session of 17 tracks (an audio track with six plug-ins, two Q-Sampler MIDI tracks, a
 step sequencer with eight lanes, a four-track Drum Buss, two sends and the Stereo Out) needs
 about 6 % of one core in all, 3.5 % of each block's time when every core helps.
 
 | Track | Share of one core |
 |---|---:|
-| Quick Sampler MIDI track (chords) | 1.3 % each |
+| Q-Sampler MIDI track (chords) | 1.3 % each |
 | Audio track with six plug-ins | 0.9 % |
 | Send with a reverb | 0.3 % |
 | Step sequencer lane (one-shot sampler) | 0.1 – 0.3 % each |
@@ -79,7 +79,7 @@ Smoothness measures the real result on the iPad.
 | Console E plug-in window | The whole 500-series panel (every knob, button, lamp, fader) was rebuilt 30 times a second while sound passed. | Only the lamps, ladders and peak readouts redraw. |
 | Red Clip window | Three layers redrew at the screen's rate (or 20 – 30 a second) forever, even when silent. | They redraw while the meters move and rest one second after silence. |
 | SCOPE screens (both faces) | Redrew 30 – 60 times a second forever. | Rest once the trace is flat. |
-| Quick Sampler playheads | Redrew 60 times a second forever. | Rest when no voice plays. |
+| Q-Sampler playheads | Redrew 60 times a second forever. | Rest when no voice plays. |
 | Piano roll scroll / zoom | Drew every note of the region every frame, and built a small list for every keyboard row. | Draws only the notes on screen; no list per row. |
 | Tracks area zoom: MIDI clips | One fill per note and two lists per clip, every frame of a pinch. | One fill per clip. |
 | Tracks area ruler, grid and punch ruler | One draw per line or tick, every frame of a scroll. | One draw per kind of line. |

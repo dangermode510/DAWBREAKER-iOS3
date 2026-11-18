@@ -1,6 +1,6 @@
 #!/bin/sh
 # The whole mixer graph on Linux (no Xcode): builds GraphSnapshot (Engine/AudioGraph.swift) with
-# the real built-in effects, Quick Sampler, the MIDI player, RenderWorkers and the DSP meter's
+# the real built-in effects, Q-Sampler, the MIDI player, RenderWorkers and the DSP meter's
 # clock and multi-core switch (Engine/DSPClock.swift), plays a small session (an audio track with
 # six plug-ins, two MIDI tracks, a sequencer stack of eight lanes, a Drum Buss stack, two sends)
 # and checks: its DSP load on one core, DSP by Track timing every channel, multi-core output

@@ -62,7 +62,7 @@ struct AudioClipMenuItems: View {
             Label(picked ? "Create Sequencer Stack (\(session.audioSounds(ofRegions: Array(session.selectedRegionIDs)).count) Sounds)" : "Create Sequencer Stack",
                   systemImage: "square.grid.4x3.fill")
         }
-        Button { session.sampleToKeyboard(regionID: regionID) } label: { Label("Sample to Keyboard (Quick Sampler)", systemImage: "pianokeys") }
+        Button { session.sampleToKeyboard(regionID: regionID) } label: { Label("Sample to Keyboard (Q-Sampler)", systemImage: "pianokeys") }
         Button { session.exportClip(regionID: regionID, trackID: trackID) } label: { Label("Export Clip…", systemImage: "square.and.arrow.up") }
         Button { session.addClipToLibrary(regionID: regionID, trackID: trackID) } label: { Label("Add to Library", systemImage: "books.vertical") }
         // A clip played from where it lives: where, Relink…, Copy into Project (UI/ClipRelinkPicker.swift).

@@ -55,7 +55,7 @@ enum NewTrackSelfTest {
         check(C.hue("Synth A") == C.hue("synth a") && C.hue("Synth A") != C.hue("Synth B") && (0..<1).contains(C.hue("Synth A")),
               "R NEW TRACK: a lettered tile's colour is the same every time for a name, different between names")
         let makers = ["Danger Audio", "Alpha Sound", "Bravo"]
-        let apps = [["MS26", "Quick Sampler"], ["Bass Station", "Pad Synth", "Sampler One"], ["Synth"]]
+        let apps = [["MS26", "Q-Sampler"], ["Bass Station", "Pad Synth", "Sampler One"], ["Synth"]]
         check(C.search("", developers: makers, apps: apps) == nil && C.search("   ", developers: makers, apps: apps) == nil,
               "R NEW TRACK: an empty search leaves the row as it is")
         check(C.search("pad", developers: makers, apps: apps) == [.app(1, 1)],

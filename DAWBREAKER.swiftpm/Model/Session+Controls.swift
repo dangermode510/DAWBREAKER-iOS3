@@ -58,7 +58,7 @@ extension Session {
             }
             for (id, v) in changes { latch(c.id, .parameter(instance: instance, id: id), v) }
         } else if let t = project.tracks.first(where: { $0.instrument?.instanceID == instance }) {
-            // A built-in instrument (Quick Sampler): its state lives in the instrument slot.
+            // A built-in instrument (Q-Sampler): its state lives in the instrument slot.
             let old = t.instrument?.auState
             if old != data {
                 project.update(t.id) { $0.instrument?.auState = data }

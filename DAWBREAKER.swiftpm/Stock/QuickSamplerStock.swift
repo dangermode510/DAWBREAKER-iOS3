@@ -3,7 +3,7 @@ import AVFoundation
 import Foundation
 import SwiftUI
 
-// MARK: - Quick Sampler as a built-in instrument
+// MARK: - Q-Sampler as a built-in instrument
 //
 // The instance owns the patch (the face edits it, the project saves it as the instrument's
 // state), the sample decoded at the engine's rate, and the voice engine
@@ -14,7 +14,7 @@ import SwiftUI
 // the song's tempo × Speed; it is made again on a background queue whenever the tempo moves.
 // Recorder mode records the audio input (AudioEngine.samplerTap) into a new sample.
 
-/// What every Quick Sampler shares: where samples live, and the engine (for the input).
+/// What every Q-Sampler shares: where samples live, and the engine (for the input).
 enum QuickSamplerHost {
     static weak var engine: AudioEngine?
     static var audioFolder: URL = {
@@ -116,7 +116,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     private var synced: Data? = nil
     /// A knob turn or marker drag in progress: its moves become one undo step.
     private(set) var inGesture = false
-    private var gestureLabel = "Quick Sampler"
+    private var gestureLabel = "Q-Sampler"
     var parameterReadout: ((String, String) -> Void)? {
         get { readout.output }
         set { readout.output = newValue }
@@ -208,7 +208,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     func beginGesture() {
         guard !inGesture else { return }
         inGesture = true
-        gestureLabel = "Quick Sampler"
+        gestureLabel = "Q-Sampler"
         if let data = QuickSamplerStock.encode(patch) { stateEdited?(data, .began, gestureLabel, []) }
     }
 
@@ -255,7 +255,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
             publish()
         }
         if let name, let value { readout.report(name.uppercased(), value(patch)) }
-        reportEdit(from: old, label: name.map { "Quick Sampler \($0)" } ?? "Quick Sampler")
+        reportEdit(from: old, label: name.map { "Q-Sampler \($0)" } ?? "Q-Sampler")
     }
 
     private static func slicingChanged(_ a: QSPatch, _ b: QSPatch) -> Bool {
@@ -270,7 +270,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     func resliceNow() {
         let old = patch
         reslice()
-        if patch != old { reportEdit(from: old, label: "Quick Sampler Re-slice") }
+        if patch != old { reportEdit(from: old, label: "Q-Sampler Re-slice") }
     }
 
     private func reslice() {
@@ -289,7 +289,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         patch = p
         loadSample()
         readout.report("SAMPLE", name)
-        reportEdit(from: old, label: "Quick Sampler Load Sample")
+        reportEdit(from: old, label: "Q-Sampler Load Sample")
     }
 
     /// Empties the sampler (the file stays in the Audio folder for undo / other projects).
@@ -299,7 +299,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         patch.sampleName = ""
         patch.slices = []
         loadSample()
-        reportEdit(from: old, label: "Quick Sampler Remove Sample")
+        reportEdit(from: old, label: "Q-Sampler Remove Sample")
     }
 
     /// The engine's rate (sample positions → seconds on the face).
@@ -386,7 +386,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         detectTempo(b)
         if patch.originalTempo <= 0 { patch.originalTempo = old.originalTempo; flashStatus("No steady tempo found") }
         refreshPlaying()
-        if patch != old { reportEdit(from: old, label: "Quick Sampler Detect Tempo") }
+        if patch != old { reportEdit(from: old, label: "Q-Sampler Detect Tempo") }
     }
 
     private func flashStatus(_ s: String) {
@@ -550,10 +550,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
 
     // MARK: Display
 
-    /// Where the newest voice is in the sample (0 … 1), -1 when silent.
     /// One playhead per sounding voice (read each frame by the waveform's playhead layer).
     var playheads: QSPlayheads { engine.heads }
-    var triggers: QSTriggers { engine.triggers }
 
     func isSounding(_ note: Int) -> Bool {
         note < 64 ? engine.activeLow & (1 << UInt64(note)) != 0 : (note < 128 && engine.activeHigh & (1 << UInt64(note - 64)) != 0)
@@ -572,11 +570,11 @@ enum QuickSamplerStock {
 
     static let descriptor = StockDescriptor(
         typeID: typeID,
-        displayName: "QUICK SAMPLER",
+        displayName: "Q-SAMPLER",
         subtitle: "One-sample instrument · Classic, One Shot, Slice, Recorder",
         kind: .instrument,
         category: nil,
-        searchTags: ["sampler", "quick sampler", "sample", "keyboard", "one shot", "slice", "chop", "recorder", "exs"],
+        searchTags: ["sampler", "q-sampler", "q sampler", "quick sampler", "sample", "keyboard", "one shot", "slice", "chop", "recorder", "exs"],
         make: { QuickSamplerInstance() },
         automation: StockAutomation(
             specs: { _ in QuickSamplerStock.specs },
@@ -588,7 +586,7 @@ enum QuickSamplerStock {
 
     static func patch(from data: Data?) -> QSPatch { QSPatch.decoded(data) }
 
-    /// Quick Sampler's automatable knobs (Engine/QuickSamplerDSP.swift).
+    /// Q-Sampler's automatable knobs (Engine/QuickSamplerDSP.swift).
     static var specs: [ParameterSpec] { QSAuto.specs }
 
     /// One encoding everywhere, so saved copies compare equal.

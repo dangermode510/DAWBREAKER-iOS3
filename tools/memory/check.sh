@@ -1,6 +1,6 @@
 #!/bin/sh
 # App memory on Linux (no Xcode): builds the mixer graph (Engine/AudioGraph.swift) with the real
-# built-in effects, PRISM EQ, DOWNSHIFT, Quick Sampler, clip files (Engine/ClipMemory.swift) and
+# built-in effects, PRISM EQ, DOWNSHIFT, Q-Sampler, clip files (Engine/ClipMemory.swift) and
 # the prefetcher (Engine/ClipPrefetch.swift), and measures what each part holds: every plug-in's
 # memory, a 100-track session with 10 plug-ins on every track, and 100 tracks of recorded audio.
 # Checks the budgets (fails over them), that clip files sound bit-identical to clips in memory,

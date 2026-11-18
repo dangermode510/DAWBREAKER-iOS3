@@ -1,6 +1,6 @@
 #!/bin/sh
 # How far each control moves the sound, on Linux (no Xcode): every 500-series module, stock kit
-# plug-in (with PRISM EQ, DOWNSHIFT, Quick Sampler) and MS26 knob rendered at min / mid / max and
+# plug-in (with PRISM EQ, DOWNSHIFT, Q-Sampler) and MS26 knob rendered at min / mid / max and
 # measured (tools/knobdepth/measure.swift); controls under a score of 3 (dB, or cents / 4) are listed
 # as WEAK / LOW. A report, not a pass / fail check: about an hour for everything, so it is named
 # report.sh and is not part of the tools/*/check.sh regression pass. The Mix / Dry-Wet knobs have
@@ -30,7 +30,7 @@ if [ -z "$KD_PART" ] || [ "$KD_PART" = modules ]; then
 "$work/check"
 fi
 
-# Stock plug-ins (PRISM EQ, DOWNSHIFT, Quick Sampler, kit effects and instruments): the plug-in
+# Stock plug-ins (PRISM EQ, DOWNSHIFT, Q-Sampler, kit effects and instruments): the plug-in
 # DSP check's build, with this program as its main.
 if [ -z "$KD_PART" ] || [ "$KD_PART" = stock ]; then
 sed -e "/^cat > \"\$work\/main.swift\" <<'SWIFT'\$/,/^SWIFT\$/d" -e 's#^"\$work/check"$##' \

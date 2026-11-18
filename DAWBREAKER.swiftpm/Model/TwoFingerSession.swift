@@ -6,7 +6,7 @@ import CoreGraphics
 
 // MARK: - Two fingers on the glass: scroll or zoom, decided once per touch
 //
-// Pure rules for the Tracks area's, the editors' and the Quick Sampler's recognizers
+// Pure rules for the Tracks area's, the editors' and the Q-Sampler's recognizers
 // (UI/TracksGestures.swift, Editors/TwoFingerGestures.swift). Also checked on Linux by
 // tools/timeline/check.sh.
 

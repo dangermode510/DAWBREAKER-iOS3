@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - One control of a stock plug-in whose state the song keeps
 //
-// PRISM EQ, DOWNSHIFT, Quick Sampler and every kit plug-in (TRUEPHASE EQ … HORNLINE, PITCHLINE)
+// PRISM EQ, DOWNSHIFT, Q-Sampler and every kit plug-in (TRUEPHASE EQ … HORNLINE, PITCHLINE)
 // keep their whole state in the slot's `auState`. The host's own controls (Quick Track cards,
 // the generic list, Learn MIDI) move one of their parameters by writing a new state here, which
 // the session stores in the slot and hands to the instance (`projectStateChanged`), so the face,

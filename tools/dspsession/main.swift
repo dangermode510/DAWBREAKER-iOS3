@@ -1,6 +1,6 @@
 import Foundation
 // A session like a typical small one: an audio track with 6 plug-ins, 2 MIDI tracks with
-// instruments, a sequencer stack (8 lanes, Quick Sampler one-shots into the SEQ main), a
+// instruments, a sequencer stack (8 lanes, Q-Sampler one-shots into the SEQ main), a
 // "Drum Buss" stack with 4 tracks, 2 send buses and the master. Times GraphSnapshot.render.
 let rate = 48_000.0
 let frames = Int(ProcessInfo.processInfo.environment["FRAMES"] ?? "256")!

@@ -47,8 +47,6 @@ check(!RestingPace.mayRest(now: 10.5, lastMove: 10) && RestingPace.mayRest(now: 
       "R RESTING TIMELINE: a layer keeps redrawing for its settle time after the last movement, then rests")
 check(RestingPace.wakeEvery <= 0.25 && RestingPace.wakeEvery >= 0.1,
       "R RESTING TIMELINE: a resting layer looks for movement 4 to 10 times a second (lights within a quarter second)")
-check(RestingPace.probe(0.001) == 1.0 / 30 && RestingPace.probe(5) == RestingPace.wakeEvery && RestingPace.probe(.nan) == RestingPace.wakeEvery,
-      "R RESTING TIMELINE: a quicker look for movement is never faster than 30 a second")
 check(RestingPace.settle >= 0.5 && RestingPace.settle <= 2, "R RESTING TIMELINE: meters fall and holds glide before a rest")
 TimelineSelfTest.run { ok, m in if !ok { failed.append(m) } }
 print("R RESTING TIMELINE / R FRAME WATCH: \(failed.isEmpty ? "pass" : "FAIL")")

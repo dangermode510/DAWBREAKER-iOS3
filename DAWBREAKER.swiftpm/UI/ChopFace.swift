@@ -347,7 +347,7 @@ private struct ChopWave: View {
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { gs in guard pressGate.admit(gs.startLocation) else { return }; drag(gs, size: g.size) }
                     .onEnded { gs in guard pressGate.end(gs.startLocation) else { return }; end(gs, size: g.size) })
-                // Two fingers, as in the Quick Sampler and the editors (Editors/TwoFingerGestures.swift):
+                // Two fingers, as in the Q-Sampler and the editors (Editors/TwoFingerGestures.swift):
                 // a pinch zooms around the fingers, a two-finger swipe moves through the sound;
                 // trackpad scroll moves, ⌥-scroll zooms, a trackpad pinch zooms around the pointer.
                 .overlay(RollGestures(onPinch: { scale, horizontal, anchor in

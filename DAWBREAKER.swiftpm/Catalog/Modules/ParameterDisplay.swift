@@ -458,7 +458,7 @@ enum ParameterDisplay {
         l["quadpress.x2"] = { _, v, below in hz(max(v, (below ?? 120) * third)) }
         l["quadpress.x3"] = { _, v, below in hz(min(max(v, (below ?? 1000) * third), 20_000)) }
 
-        // QUICK SAMPLER (Engine/QuickSamplerDSP.swift, QSAuto): the face and the host read these.
+        // Q-SAMPLER (Engine/QuickSamplerDSP.swift, QSAuto): the face and the host read these.
         let qsTime: Law = { _, v, _ in ms(v * 1000) }                     // stored in seconds
         let qsShare: Law = { _, v, _ in percent(v * 100) }                // stored 0 … 1
         let qsCents: Law = { _, v, _ in String(format: "%+.0f ct", abs(v) < 0.5 ? 0 : v) }

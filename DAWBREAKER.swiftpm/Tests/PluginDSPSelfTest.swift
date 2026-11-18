@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Self-test: every host control reaches the sound (R PLUGIN DSP)
 //
-// For each stock plug-in whose state the song keeps (PRISM EQ, DOWNSHIFT, Quick Sampler and every
+// For each stock plug-in whose state the song keeps (PRISM EQ, DOWNSHIFT, Q-Sampler and every
 // kit effect and instrument, PITCHLINE included) and for every parameter the Quick Track cards,
 // the generic list and Learn MIDI can move:
 //   1. CARD: the value written by `StockStateWriter` (the same call `Session.setPluginControl`
@@ -174,7 +174,7 @@ enum PluginDSPSelfTest {
         let routes: [(QSModSource, QSModTarget)] = [(.lfo1, .cutoff), (.lfo2, .pan), (.velocity, .volume), (.modWheel, .pitch)]
         for (i, r) in routes.enumerated() { p.mods[i].source = r.0; p.mods[i].target = r.1; p.mods[i].amount = 0.3 }
         p.sanitize()
-        return Rig(name: "QUICK SAMPLER", typeID: QuickSamplerEngine.stockTypeID, params: QSAuto.specs, base: p.encodedSorted(), seconds: 1.0,
+        return Rig(name: "Q-SAMPLER", typeID: QuickSamplerEngine.stockTypeID, params: QSAuto.specs, base: p.encodedSorted(), seconds: 1.0,
                    current: { state, id in QSAuto.byID[id.rawValue]?.value(in: QSPatch.decoded(state)) }) { state, auto in
             let e = QuickSamplerEngine()
             let clock = HostClockBox()

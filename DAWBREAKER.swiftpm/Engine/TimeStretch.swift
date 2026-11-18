@@ -2,7 +2,7 @@
 import AVFoundation
 import Foundation
 
-// MARK: - Offline time-stretch into a new file (Match Track Tempo, the Stretch tool, Quick Sampler)
+// MARK: - Offline time-stretch into a new file (Match Track Tempo, the Stretch tool, Q-Sampler)
 //
 // Reads the file, stretches it with DAWBREAKER's own engine (Engine/StretchEngine.swift: Slice,
 // Monophonic, Polyphonic or Speed, Auto picking from the audio) and writes a 32-bit float WAV

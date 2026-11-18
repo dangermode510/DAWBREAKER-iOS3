@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - The stock plug-in kit
 //
-// The DAW's own instruments and effects written after Quick Sampler and DOWNSHIFT (SPECTRA,
+// The DAW's own instruments and effects written after Q-Sampler and DOWNSHIFT (SPECTRA,
 // VOLT, VECTOR, GRAIN, CHAMBER, HORNLINE; TRUEPHASE EQ,
 // MIRROR EQ, QUADPRESS, HALO, TAPGRID, OFFSET, MANGLE, FINISHER, PITCHLINE, DEFUSE, TIMEBOMB) share one plumbing:
 //

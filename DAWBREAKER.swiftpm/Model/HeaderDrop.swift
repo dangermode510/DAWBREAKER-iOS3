@@ -8,18 +8,18 @@ import Foundation
 // the left, the track headers (the Tracks area) in the middle, the arrangement on the right.
 // They are separate areas:
 //
-//   Track headers ← sound(s)    "Create new track with…" opens where they landed: Quick Sampler
+//   Track headers ← sound(s)    "Create new track with…" opens where they landed: Q-Sampler
 //                               (one sound: a new track with it mapped from C3), Sequencer Stack
-//                               (a new stack, one Quick Sampler track per sound, the Step
+//                               (a new stack, one Q-Sampler track per sound, the Step
 //                               Sequencer; Model/Session+BeatSequencer.swift), Add to SEQ n (on a
 //                               sequencer stack's main or row: more rows), Replace Sound (one
-//                               sound on a Quick Sampler track that is not a sequencer lane: its
+//                               sound on a Q-Sampler track that is not a sequencer lane: its
 //                               sample swapped, clips and settings kept), Cancel. Nothing happens
 //                               until one is picked. A sound never replaces any other instrument.
 //   Lane header   ← one sound   a sequencer lane's header (a drum-machine pad): the
 //                               lane plays the sound at once, its pattern kept (no menu).
 //   Track headers ← instrument  on a MIDI track (not a sequencer lane): replaces its instrument,
-//                               Quick Sampler or AUv3 or stock, keeping its clips. Elsewhere (an
+//                               Q-Sampler or AUv3 or stock, keeping its clips. Elsewhere (an
 //                               audio track, a stack main, below the tracks): a new track with it.
 //   Track headers ← effect      onto the track under the finger, like a lane drop.
 //   Track headers ← folder      a new audio track with the folder's sounds end to end.
@@ -82,7 +82,7 @@ extension Session {
     }
 
     /// A track whose instrument a Library instrument dropped on its header replaces: MIDI tracks,
-    /// except sequencer lanes (they stay Quick Sampler).
+    /// except sequencer lanes (they stay Q-Sampler).
     func takesInstrumentDrop(_ t: Track) -> Bool {
         t.kind == .midi && !project.isSequencerRow(t.id)
     }
@@ -106,7 +106,7 @@ extension Session {
         return picked
     }
 
-    /// Replace Sound: the Quick Sampler on `trackID` plays this sound instead, mapped from C3. Its
+    /// Replace Sound: the Q-Sampler on `trackID` plays this sound instead, mapped from C3. Its
     /// other settings, automation and the track's clips stay. One undo step.
     @discardableResult
     func replaceQuickSamplerSound(_ payload: DragPayload, trackID: UUID) -> Bool {
@@ -123,7 +123,7 @@ extension Session {
 
     // MARK: Sample to Keyboard
 
-    /// A new track with Quick Sampler as its instrument, the sound mapped from C3.
+    /// A new track with Q-Sampler as its instrument, the sound mapped from C3.
     @discardableResult
     func sampleToKeyboard(_ payload: DragPayload, name given: String? = nil) -> UUID? {
         guard let url = payload.fileURL else { return nil }
@@ -136,7 +136,7 @@ extension Session {
         track.instrument = slot
         edit("Sample to Keyboard") { $0.tracks.append(track) }
         focusTrack(track.id)
-        flash("\(name.uppercased()) → QUICK SAMPLER · \(NoteName.of(NoteName.sampleRoot))")
+        flash("\(name.uppercased()) → Q-SAMPLER · \(NoteName.of(NoteName.sampleRoot))")
         return track.id
     }
 }

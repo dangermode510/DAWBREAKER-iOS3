@@ -1,13 +1,13 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Self-test: Quick Sampler and Library drops on the track headers
+// MARK: - Self-test: Q-Sampler and Library drops on the track headers
 //
 // A 220 Hz sine through the real voice engine in 128-frame blocks at 48 kHz: the root key
 // (C3) plays it at its own pitch, an octave up doubles it, note-off releases a Classic voice,
 // One Shot plays through, loops keep sounding, slices map one key each from the start key,
 // and the patch survives a save. Then a real Session: a sound dropped on a header asks the
-// choice, Sample to Keyboard makes a Quick Sampler track mapped from C3, an
+// choice, Sample to Keyboard makes a Q-Sampler track mapped from C3, an
 // instrument dropped on a header makes a new track, and file names give a loop's tempo.
 
 extension SelfTest {
@@ -86,13 +86,14 @@ extension SelfTest {
                   "R QS PLAYHEAD: a line runs on at its voice's speed for at most the limit and never past the sample's end")
             run(400)                                            // past the end of the sample
             check(e.heads.read().isEmpty, "R QS PLAYHEAD: a playhead must stop when its voice reaches the sample's end")
-            let now = QSPlayheads.now()
-            let flashes = e.triggers.recent(within: 10, now: now)
-            check(flashes.count == 2 && abs(flashes[0].velocity - 100.0 / 127) < 1e-9 && flashes[0].hi > flashes[0].lo,
-                  "R QS TRIGGER: every note-on is recorded for the face's flash, even after its voice ended")
-            check(e.triggers.recent(within: 0.35, now: now + 1).isEmpty && QSTriggers.flash(age: 0, seconds: 0.35, velocity: 1) == 1
-                  && QSTriggers.flash(age: 0.35, seconds: 0.35, velocity: 1) == 0,
-                  "R QS TRIGGER: a flash starts full and is gone after its time")
+            let lines = QSPlayheadLines.lines(two, age: 0, limit: 0, lo: 0, hi: 1, width: 1000)
+            check(lines.count == 2 && abs(lines[0].x - two[0].fraction * 1000) < 1e-6 && lines[0].alpha > lines[1].alpha,
+                  "R QS PLAYHEAD: every sounding voice draws its own line where it is, the newest brightest")
+            check(QSPlayheadLines.lines(two, age: 0, limit: 0, lo: 0.5, hi: 1, width: 1000).isEmpty,
+                  "R QS PLAYHEAD: lines outside the zoomed part are not drawn")
+            check(QSPlayheadLines.live(count: 1, stamp: 0, now: 0.1) && !QSPlayheadLines.live(count: 1, stamp: 0, now: 1)
+                  && !QSPlayheadLines.live(count: 0, stamp: 0, now: 0),
+                  "R QS PLAYHEAD: the lines go when the voices stop or the track stops rendering")
         }
         // Waveform zoom window: anchored zoom, closest zoom, panning stays inside the sample.
         do {
@@ -116,15 +117,15 @@ extension SelfTest {
         }
         var p = QSPatch()
         let root = NoteName.sampleRoot
-        check(p.rootKey == 48 && NoteName.of(p.rootKey) == "C3", "R QUICK SAMPLER: a new sample must be mapped from C3")
+        check(p.rootKey == 48 && NoteName.of(p.rootKey) == "C3", "R Q-SAMPLER: a new sample must be mapped from C3")
 
         var o = qsRender(p, buffer: sine, notes: [(0, root)], frames: 24_000)
-        check(abs(qsHz(o[4800..<19_200]) - 220) < 8, "R QUICK SAMPLER: C3 must play the sample at its own pitch")
-        check(qsRMS(o[4800..<19_200]) > 0.2, "R QUICK SAMPLER: the root key must sound at full level")
+        check(abs(qsHz(o[4800..<19_200]) - 220) < 8, "R Q-SAMPLER: C3 must play the sample at its own pitch")
+        check(qsRMS(o[4800..<19_200]) > 0.2, "R Q-SAMPLER: the root key must sound at full level")
         o = qsRender(p, buffer: sine, notes: [(0, root + 12)], frames: 12_000)
-        check(abs(qsHz(o[2400..<11_000]) - 440) < 12, "R QUICK SAMPLER: C4 must play the sample an octave up")
+        check(abs(qsHz(o[2400..<11_000]) - 440) < 12, "R Q-SAMPLER: C4 must play the sample an octave up")
         o = qsRender(p, buffer: sine, notes: [(0, root), (6000, -root)], frames: 24_000)
-        check(qsRMS(o[18_000..<24_000]) < 0.001, "R QUICK SAMPLER: Classic must stop after note-off and the release")
+        check(qsRMS(o[18_000..<24_000]) < 0.001, "R Q-SAMPLER: Classic must stop after note-off and the release")
 
         var edited = QSPatch()
         edited.mode = .recorder; edited.start = 0.3; edited.end = 0.6; edited.fadeIn = 0.2; edited.fadeOut = 0.1
@@ -134,7 +135,7 @@ extension SelfTest {
         check(edited.mode == .oneShot && edited.start == 0 && edited.end == 1 && edited.fadeIn == 0 && edited.fadeOut == 0
               && !edited.reverse && !edited.followTempo && edited.loop == .off && edited.loopStart == 0 && edited.loopEnd == 1
               && edited.loopCrossfade == 0 && edited.rootKey == root && edited.slices.isEmpty,
-              "R QS ONE SHOT: a sound loaded into a Quick Sampler must land as an un-edited One Shot on C3")
+              "R QS ONE SHOT: a sound loaded into a Q-Sampler must land as an un-edited One Shot on C3")
         var sliced = QSPatch(); sliced.mode = .slice
         sliced.takeSample(fileName: "loop.wav", name: "Loop")
         check(sliced.mode == .slice, "R QS ONE SHOT: a sound loaded in Slice mode stays in Slice mode")
@@ -145,49 +146,49 @@ extension SelfTest {
 
         p.mode = .oneShot
         o = qsRender(p, buffer: sine, notes: [(0, root), (500, -root)], frames: 24_000)
-        check(qsRMS(o[10_000..<20_000]) > 0.2, "R QUICK SAMPLER: One Shot must play through a short note")
+        check(qsRMS(o[10_000..<20_000]) > 0.2, "R Q-SAMPLER: One Shot must play through a short note")
 
         p = QSPatch(); p.loop = .forward; p.loopStart = 0.2; p.loopEnd = 0.4
         o = qsRender(p, buffer: sine, notes: [(0, root)], frames: 120_000)
-        check(qsRMS(o[100_000..<110_000]) > 0.2, "R QUICK SAMPLER: a forward loop must keep sounding past the sample's end")
+        check(qsRMS(o[100_000..<110_000]) > 0.2, "R Q-SAMPLER: a forward loop must keep sounding past the sample's end")
         p.loop = .alternate; p.reverse = true
         o = qsRender(p, buffer: sine, notes: [(0, root)], frames: 120_000)
-        check(qsRMS(o[100_000..<110_000]) > 0.2, "R QUICK SAMPLER: a reversed alternate loop must keep sounding")
+        check(qsRMS(o[100_000..<110_000]) > 0.2, "R Q-SAMPLER: a reversed alternate loop must keep sounding")
 
         p = QSPatch(); p.filterOn = true; p.filterType = .lp24; p.cutoff = 100
         o = qsRender(p, buffer: sine, notes: [(0, root)], frames: 24_000)
-        check(qsRMS(o[4800..<19_200]) < 0.03, "R QUICK SAMPLER: a 100 Hz LP 24 must take a 220 Hz tone well down")
+        check(qsRMS(o[4800..<19_200]) < 0.03, "R Q-SAMPLER: a 100 Hz LP 24 must take a 220 Hz tone well down")
 
         // Slices: four hits a quarter-second apart → four slices, one key each from C3.
         let hits = qsBuffer(48_000) { i in i % 12_000 < 2000 ? Float(sin(Double(i) * 0.3)) : 0 }
         var sp = QSPatch(); sp.mode = .slice; sp.sliceMode = .transient
         let slices = QSSlicer.slices(sp, buffer: hits, sampleRate: 48_000)
-        check(slices.count == 4, "R QUICK SAMPLER: transient slicing must find the four hits (found \(slices.count))")
+        check(slices.count == 4, "R Q-SAMPLER: transient slicing must find the four hits (found \(slices.count))")
         let frames = slices.map { Int($0 * 48_000) }
         o = qsRender(sp, buffer: hits, slices: frames, notes: [(0, root + 1)], frames: 4000)
-        check(qsRMS(o[0..<2000]) > 0.3, "R QUICK SAMPLER: C#3 must play slice 2")
+        check(qsRMS(o[0..<2000]) > 0.3, "R Q-SAMPLER: C#3 must play slice 2")
         o = qsRender(sp, buffer: hits, slices: frames, notes: [(0, root + 10)], frames: 4000)
-        check(qsRMS(o[0..<2000]) == 0, "R QUICK SAMPLER: a key past the last slice must stay silent")
+        check(qsRMS(o[0..<2000]) == 0, "R Q-SAMPLER: a key past the last slice must stay silent")
         sp.sliceMode = .equal; sp.sliceCount = 8
-        check(QSSlicer.slices(sp, buffer: hits, sampleRate: 48_000).count == 8, "R QUICK SAMPLER: Equal must cut the set number of slices")
+        check(QSSlicer.slices(sp, buffer: hits, sampleRate: 48_000).count == 8, "R Q-SAMPLER: Equal must cut the set number of slices")
 
         // Voices: a limit of 2 never sounds a third note at full level on top.
         p = QSPatch(); p.voices = 2
         o = qsRender(p, buffer: sine, notes: [(0, root), (128, root + 4), (256, root + 7)], frames: 4800)
-        check(!o.contains { !$0.isFinite } && qsRMS(o[2000..<4800]) < 1.2, "R QUICK SAMPLER: the voice limit must steal cleanly")
+        check(!o.contains { !$0.isFinite } && qsRMS(o[2000..<4800]) < 1.2, "R Q-SAMPLER: the voice limit must steal cleanly")
 
         // Save / restore, and older saves with missing fields.
         var full = QSPatch(); full.mode = .slice; full.slices = [0, 0.5]; full.mods[2].target = .cutoff; full.lfo2.sync = true
         if let d = QuickSamplerStock.encode(full), let back = try? JSONDecoder().decode(QSPatch.self, from: d) {
-            check(back == full, "R QUICK SAMPLER: the patch must round-trip through the project")
-        } else { check(false, "R QUICK SAMPLER: the patch must encode") }
+            check(back == full, "R Q-SAMPLER: the patch must round-trip through the project")
+        } else { check(false, "R Q-SAMPLER: the patch must encode") }
         let partial = try? JSONDecoder().decode(QSPatch.self, from: Data("{\"rootKey\":30}".utf8))
-        check(partial?.rootKey == 30 && partial?.mods.count == QSPatch.modSlots, "R QUICK SAMPLER: a save missing fields must open with defaults")
+        check(partial?.rootKey == 30 && partial?.mods.count == QSPatch.modSlots, "R Q-SAMPLER: a save missing fields must open with defaults")
 
         // Names → tempo.
-        check(QuickSamplerHost.tempo(fromName: "88 EBK x NorCal Drums") == 88, "R QUICK SAMPLER: a leading number is the loop's tempo")
-        check(QuickSamplerHost.tempo(fromName: "Knock Bliss Drum Loop (125BPM)") == 125, "R QUICK SAMPLER: '125BPM' is the loop's tempo")
-        check(QuickSamplerHost.tempo(fromName: "Fat Kick") == nil, "R QUICK SAMPLER: a hit has no tempo")
+        check(QuickSamplerHost.tempo(fromName: "88 EBK x NorCal Drums") == 88, "R Q-SAMPLER: a leading number is the loop's tempo")
+        check(QuickSamplerHost.tempo(fromName: "Knock Bliss Drum Loop (125BPM)") == 125, "R Q-SAMPLER: '125BPM' is the loop's tempo")
+        check(QuickSamplerHost.tempo(fromName: "Fat Kick") == nil, "R Q-SAMPLER: a hit has no tempo")
 
         // A real Session: header drops.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-QS-\(UUID().uuidString)", isDirectory: true)
@@ -207,44 +208,44 @@ extension SelfTest {
         let count0 = s.project.tracks.count
         s.headerDrop(payload, onTrack: plain.id, at: CGPoint(x: 40, y: 300))
         check(s.sampleDropChoice?.name == "Fat Kick" && s.project.tracks.count == count0,
-              "R DROP: a sound on the track headers must ask Create new track with… (Quick Sampler / Sequencer Stack / Cancel) and add nothing yet")
+              "R DROP: a sound on the track headers must ask Create new track with… (Q-Sampler / Sequencer Stack / Cancel) and add nothing yet")
         s.sampleDropChoice = nil
         let before = s.project.tracks.count
         let id = s.sampleToKeyboard(payload)
         let t = id.flatMap { s.project.track($0) }
         check(s.project.tracks.count == before + 1 && t?.kind == .midi && t?.instrument?.source.internalTypeID == QuickSamplerStock.typeID,
-              "R DROP: Sample to Keyboard must make a new track with Quick Sampler as its instrument")
+              "R DROP: Sample to Keyboard must make a new track with Q-Sampler as its instrument")
         let saved = t?.instrument?.auState.flatMap { try? JSONDecoder().decode(QSPatch.self, from: $0) }
         check(saved?.rootKey == NoteName.sampleRoot && saved?.sampleName == "Fat Kick" && saved.flatMap { $0.sampleFile }.map {
             FileManager.default.fileExists(atPath: QuickSamplerHost.audioFolder.appendingPathComponent($0).path) } == true,
-              "R DROP: the new Quick Sampler must hold a copy of the sound, mapped from C3")
+              "R DROP: the new Q-Sampler must hold a copy of the sound, mapped from C3")
         check(saved?.mode == .oneShot && saved?.start == 0 && saved?.end == 1 && saved?.loop == .off && saved?.reverse == false,
-              "R QS ONE SHOT: a new Quick Sampler must play its sound as an un-edited One Shot")
-        // Undo and automation on the new Quick Sampler.
+              "R QS ONE SHOT: a new Q-Sampler must play its sound as an un-edited One Shot")
+        // Undo and automation on the new Q-Sampler.
         if let id, let inst = s.project.track(id)?.instrument {
             s.select(id)
             let qs = s.engine.stockInstance(for: inst.instanceID) as? QuickSamplerInstance
-            check(qs != nil, "R QUICK SAMPLER: the track's instrument must be a Quick Sampler")
+            check(qs != nil, "R Q-SAMPLER: the track's instrument must be a Q-Sampler")
             qs?.update("Cutoff", { QSAuto.cutoff.spec.formatted($0.cutoff) }) { $0.filterOn = true; $0.cutoff = 500 }
             check(QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState).cutoff == 500,
-                  "R QUICK SAMPLER: a face edit must reach the project (saved, undoable)")
+                  "R Q-SAMPLER: a face edit must reach the project (saved, undoable)")
             s.undo()
-            check(qs?.patch.cutoff == 20_000 && qs?.patch.filterOn == false, "R QUICK SAMPLER: Undo must put the face back")
+            check(qs?.patch.cutoff == 20_000 && qs?.patch.filterOn == false, "R Q-SAMPLER: Undo must put the face back")
             s.redo()
-            check(qs?.patch.cutoff == 500, "R QUICK SAMPLER: Redo must bring the edit back")
+            check(qs?.patch.cutoff == 500, "R Q-SAMPLER: Redo must bring the edit back")
             qs?.beginGesture()
             qs?.update("Volume", { QSAuto.volume.spec.formatted($0.volume) }) { $0.volume = -3 }
             qs?.update("Volume", { QSAuto.volume.spec.formatted($0.volume) }) { $0.volume = -6 }
             qs?.endGesture()
             s.undo()
-            check(qs?.patch.volume == 0, "R QUICK SAMPLER: one knob turn must be one undo step")
+            check(qs?.patch.volume == 0, "R Q-SAMPLER: one knob turn must be one undo step")
             let targets = s.project.track(id)?.automationTargets ?? []
             check(targets.contains(.parameter(instance: inst.instanceID, id: ParameterID("qs.cutoff"))),
-                  "R QUICK SAMPLER: Cutoff must be offered as an automation lane")
+                  "R Q-SAMPLER: Cutoff must be offered as an automation lane")
             if let t = s.project.track(id) {
                 let target = AutomationTarget.parameter(instance: inst.instanceID, id: ParameterID("qs.cutoff"))
                 check(target.range(in: t) == 20...20_000 && target.label(in: t).contains("CUTOFF"),
-                      "R QUICK SAMPLER: the Cutoff lane must have Cutoff's range and name")
+                      "R Q-SAMPLER: the Cutoff lane must have Cutoff's range and name")
             }
         }
         // The automated value replaces the knob's on the audio thread; removing the lane gives it back.
@@ -268,9 +269,9 @@ extension SelfTest {
                 for i in 0..<128 { loud += Double(l[i] * l[i]) }
             }
             ev.removeAll()
-            check(quiet < loud / 1000, "R QUICK SAMPLER: a Volume lane at -60 dB must turn the sampler down, and removing the lane must undo it")
+            check(quiet < loud / 1000, "R Q-SAMPLER: a Volume lane at -60 dB must turn the sampler down, and removing the lane must undo it")
         }
-        // A sound on a Quick Sampler track's header: still the menu (nothing swapped yet), with
+        // A sound on a Q-Sampler track's header: still the menu (nothing swapped yet), with
         // Replace Sound, which swaps the sample (on C3) and keeps the track's clips and settings.
         if let id {
             let snare = folder.appendingPathComponent("Tight Snare.wav")
@@ -280,15 +281,15 @@ extension SelfTest {
             let stateBefore = s.project.track(id)?.instrument?.auState
             s.headerDrop(other, onTrack: id, at: .zero)
             check(s.sampleDropChoice != nil && s.project.track(id)?.instrument?.auState == stateBefore && s.quickSamplerTrack(id)?.id == id,
-                  "R DROP: a sound on a Quick Sampler track's header must still ask Create new track with… (with Replace Sound)")
+                  "R DROP: a sound on a Q-Sampler track's header must still ask Create new track with… (with Replace Sound)")
             s.sampleDropChoice = nil
             check(s.quickSamplerTrack(plain.id) == nil && !s.replaceQuickSamplerSound(other, trackID: plain.id),
                   "R DROP: a sound must never replace anything on an audio track")
-            check(s.replaceQuickSamplerSound(other, trackID: id), "R DROP: Replace Sound must load the sound into the track's Quick Sampler")
+            check(s.replaceQuickSamplerSound(other, trackID: id), "R DROP: Replace Sound must load the sound into the track's Q-Sampler")
             let swapped = QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState)
             check(swapped.sampleName == "Tight Snare" && swapped.rootKey == NoteName.sampleRoot && swapped.cutoff == 500
                   && s.project.track(id)?.regions.count == 1 && s.project.track(id)?.instrument?.source.internalTypeID == QuickSamplerStock.typeID,
-                  "R DROP: Replace Sound must swap only the sample (on C3), keeping the track's clips and Quick Sampler settings")
+                  "R DROP: Replace Sound must swap only the sample (on C3), keeping the track's clips and Q-Sampler settings")
             s.undo()
             check(QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState).sampleName == "Fat Kick", "R DROP: Replace Sound must be one undo step")
         }
@@ -298,14 +299,14 @@ extension SelfTest {
         s.headerDrop(synthDrop, onTrack: plain.id, at: .zero)
         check(s.project.tracks.count == count + 1 && s.project.tracks.last?.instrument?.source == synth,
               "R DROP: an instrument on an audio track's header must make a new track with that instrument")
-        // An instrument on a MIDI track's header replaces its instrument (Quick Sampler included),
+        // An instrument on a MIDI track's header replaces its instrument (Q-Sampler included),
         // keeping its clips; and back again.
         if let id {
             let count2 = s.project.tracks.count
             s.headerDrop(synthDrop, onTrack: id, at: .zero)
             check(s.project.tracks.count == count2 && s.project.track(id)?.instrument?.source == synth && s.project.track(id)?.regions.count == 1,
                   "R DROP: an instrument on a MIDI track's header must replace its instrument and keep its clips")
-            check(s.quickSamplerTrack(id) == nil, "R DROP: a track that left Quick Sampler takes no Replace Sound")
+            check(s.quickSamplerTrack(id) == nil, "R DROP: a track that left Q-Sampler takes no Replace Sound")
             s.headerDrop(DragPayload(kind: .plugin, source: .internalModule(typeID: QuickSamplerStock.typeID), pluginKind: .instrument), onTrack: id, at: .zero)
             check(s.project.track(id)?.instrument?.source.internalTypeID == QuickSamplerStock.typeID && s.project.track(id)?.regions.count == 1,
                   "R DROP: a stock instrument dropped back on the header must replace the AUv3, clips kept")

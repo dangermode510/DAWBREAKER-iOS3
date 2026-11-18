@@ -1271,7 +1271,7 @@ it has nothing to act on (a compressor needs a ratio, a gate its range).
 | CONSOLE E | OUTPUT FADER | -48.0 dB / -18.0 dB / +12.0 dB | heard after 36.0 ms to 90 %; Quick Track showed a bare number | glide 1.5 ms, heard in 6.0 ms (was 36.0); one readout everywhere (the panel's), with its unit | pass, 6.0 ms |
 | CONSOLE E | STEREO WIDTH | -100 % REV / MONO / +100 % | heard after 24.0 ms to 90 %; Quick Track showed a bare number; panel read 100% for both full and reversed | glide 1.5 ms, heard in 3.0 ms (was 24.0); one readout everywhere (the panel's), with its unit; reads a signed %, REV when reversed | pass, 3.0 ms |
 
-## Quick Sampler (33 knobs: 0 failing, 8 notes)
+## Q-Sampler (33 knobs: 0 failing, 8 notes)
 
 Rendered on the real engine playing a looped sample (a saw's harmonics at scattered phases, so
 every millisecond has something above 8 kHz; the click test plays the same loop as a pure sine),
@@ -1289,39 +1289,39 @@ LOOP X-FADE is "n/a" here because the test loop is seamless, so crossfading it c
 
 | Unit | Knob | Reads 0 / 50 / 100 % | What was wrong | What changed | Result |
 |---|---|---|---|---|---|
-| QUICK SAMPLER | SAMPLE START | 0.0 % / 50.0 % / 100.0 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
-| QUICK SAMPLER | SAMPLE END | 0.0 % / 50.0 % / 100.0 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms; note: it acts only where a note plays up to it, and the 0.2 s test notes reach about half the sample |
-| QUICK SAMPLER | ROOT TUNE | -50 ct / +0 ct / +50 ct | Quick Track and automation showed a bare number (-50.00) | Quick Track and automation read the face's text; reads ct (was c) | pass, 0.0 ms |
-| QUICK SAMPLER | LOOP X-FADE | 0 % / 50 % / 100 % | Quick Track and automation showed a bare number (0.00); stopped early when the loop started near the sample's start | Quick Track and automation read the face's text; spans the longest crossfade the loop allows | pass, 0.0 ms (R QS X-FADE in tools/qsplayhead) |
-| QUICK SAMPLER | COARSE | -24 st / +0 st / +24 st | Quick Track and automation showed a bare number (-24.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
-| QUICK SAMPLER | FINE | -50 ct / +0 ct / +50 ct | Quick Track and automation showed a bare number (-50.00) | Quick Track and automation read the face's text; reads ct (was c) | pass, 0.0 ms |
-| QUICK SAMPLER | GLIDE | 0 ms / 2.50 s / 5.00 s | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
-| QUICK SAMPLER | PITCH ENV DEPTH | -48 st / +0 st / +48 st | Quick Track and automation showed a bare number (-48.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
-| QUICK SAMPLER | PITCH ENV TIME | 1.00 ms / 70.7 ms / 5.00 s  (with PITCH ENV DEPTH +48 st) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
-| QUICK SAMPLER | CUTOFF | 20.0 Hz / 632 Hz / 20.0 kHz  (with FILTER ON) | none the test hears (it jumped at the next audio block) | glide 1.5 ms | pass, 3.0 ms |
-| QUICK SAMPLER | RESONANCE | 0 % / 50 % / 100 %  (with FILTER ON) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.5 ms |
-| QUICK SAMPLER | DRIVE | 0 % / 50 % / 100 %  (with FILTER ON) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 3.5 ms |
-| QUICK SAMPLER | FILTER KEY TRACK | 0 % / 50 % / 100 %  (with FILTER ON) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 2.5 ms |
-| QUICK SAMPLER | FILTER ENV DEPTH | -100 % / 0 % / +100 %  (with FILTER ON) | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.0 ms |
-| QUICK SAMPLER | FILTER ATTACK | 100 µs / 31.6 ms / 10.0 s  (with FILTER ON, FILTER ENV DEPTH +100 %) | Quick Track and automation showed a bare number (0.0); Quick Track knob turned in a straight line (10 % was already 1 s) | Quick Track and automation read the face's text; Quick Track turns it on the face's curve | pass, 0.0 ms; note: shorter than a cycle of most notes |
-| QUICK SAMPLER | FILTER DECAY | 1.00 ms / 100.0 ms / 10.0 s  (with FILTER ON, FILTER ENV DEPTH +100 %) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms; note: shorter than a cycle of most notes |
-| QUICK SAMPLER | FILTER SUSTAIN | 0 % / 50 % / 100 %  (with FILTER ON, FILTER ENV DEPTH +100 %) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 0.0 ms; note: the filter is fully open there |
-| QUICK SAMPLER | FILTER RELEASE | 1.00 ms / 100.0 ms / 10.0 s  (with FILTER ON, FILTER ENV DEPTH +100 %) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear |
-| QUICK SAMPLER | VOLUME | -60.0 dB / -24.0 dB / +12.0 dB | click: +28 dB above 8 kHz (-46 dBFS); the face read -inf dB at the bottom, where the sound is -60 dB | glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample; reads -60.0 dB there | pass, 4.0 ms |
-| QUICK SAMPLER | PAN | L64 / C / R63 | click: +25 dB above 8 kHz (-44 dBFS) | glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.0 ms |
-| QUICK SAMPLER | VELOCITY | 0 % / 50 % / 100 % | Quick Track and automation showed a bare number (0.00); soft notes followed the square of the velocity | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample; level straight in velocity | pass, 4.0 ms (R QS VELOCITY in tools/qsplayhead) |
-| QUICK SAMPLER | AMP ATTACK | 100 µs / 31.6 ms / 10.0 s | Quick Track and automation showed a bare number (0.0); Quick Track knob turned in a straight line (10 % was already 1 s) | Quick Track and automation read the face's text; Quick Track turns it on the face's curve | pass, 0.0 ms; note: shorter than a cycle of most notes |
-| QUICK SAMPLER | AMP DECAY | 1.00 ms / 100.0 ms / 10.0 s  (with AMP SUSTAIN 0 %) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
-| QUICK SAMPLER | AMP SUSTAIN | 0 % / 50 % / 100 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 0.0 ms |
-| QUICK SAMPLER | AMP RELEASE | 1.00 ms / 100.0 ms / 10.0 s | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, settles with the sound |
-| QUICK SAMPLER | LFO 1 RATE | 0.05 Hz / 1.41 Hz / 40.0 Hz  (with LFO 1 AMOUNT +100 %) | Quick Track and automation showed a bare number (0.05) | Quick Track and automation read the face's text | pass, 0.0 ms |
-| QUICK SAMPLER | LFO 1 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 6.5 ms |
-| QUICK SAMPLER | LFO 2 RATE | 0.05 Hz / 1.41 Hz / 40.0 Hz  (with FILTER ON, LFO 2 AMOUNT +100 %) | Quick Track and automation showed a bare number (0.05) | Quick Track and automation read the face's text | pass, 0.0 ms |
-| QUICK SAMPLER | LFO 2 AMOUNT | -100 % / 0 % / +100 %  (with FILTER ON) | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.0 ms |
-| QUICK SAMPLER | MOD 1 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00); click: +24 dB above 8 kHz (-44 dBFS) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 3.5 ms |
-| QUICK SAMPLER | MOD 2 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.0 ms |
-| QUICK SAMPLER | MOD 3 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 0.0 ms |
-| QUICK SAMPLER | MOD 4 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 3.5 ms |
+| Q-SAMPLER | SAMPLE START | 0.0 % / 50.0 % / 100.0 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
+| Q-SAMPLER | SAMPLE END | 0.0 % / 50.0 % / 100.0 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms; note: it acts only where a note plays up to it, and the 0.2 s test notes reach about half the sample |
+| Q-SAMPLER | ROOT TUNE | -50 ct / +0 ct / +50 ct | Quick Track and automation showed a bare number (-50.00) | Quick Track and automation read the face's text; reads ct (was c) | pass, 0.0 ms |
+| Q-SAMPLER | LOOP X-FADE | 0 % / 50 % / 100 % | Quick Track and automation showed a bare number (0.00); stopped early when the loop started near the sample's start | Quick Track and automation read the face's text; spans the longest crossfade the loop allows | pass, 0.0 ms (R QS X-FADE in tools/qsplayhead) |
+| Q-SAMPLER | COARSE | -24 st / +0 st / +24 st | Quick Track and automation showed a bare number (-24.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
+| Q-SAMPLER | FINE | -50 ct / +0 ct / +50 ct | Quick Track and automation showed a bare number (-50.00) | Quick Track and automation read the face's text; reads ct (was c) | pass, 0.0 ms |
+| Q-SAMPLER | GLIDE | 0 ms / 2.50 s / 5.00 s | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
+| Q-SAMPLER | PITCH ENV DEPTH | -48 st / +0 st / +48 st | Quick Track and automation showed a bare number (-48.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
+| Q-SAMPLER | PITCH ENV TIME | 1.00 ms / 70.7 ms / 5.00 s  (with PITCH ENV DEPTH +48 st) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
+| Q-SAMPLER | CUTOFF | 20.0 Hz / 632 Hz / 20.0 kHz  (with FILTER ON) | none the test hears (it jumped at the next audio block) | glide 1.5 ms | pass, 3.0 ms |
+| Q-SAMPLER | RESONANCE | 0 % / 50 % / 100 %  (with FILTER ON) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.5 ms |
+| Q-SAMPLER | DRIVE | 0 % / 50 % / 100 %  (with FILTER ON) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 3.5 ms |
+| Q-SAMPLER | FILTER KEY TRACK | 0 % / 50 % / 100 %  (with FILTER ON) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 2.5 ms |
+| Q-SAMPLER | FILTER ENV DEPTH | -100 % / 0 % / +100 %  (with FILTER ON) | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.0 ms |
+| Q-SAMPLER | FILTER ATTACK | 100 µs / 31.6 ms / 10.0 s  (with FILTER ON, FILTER ENV DEPTH +100 %) | Quick Track and automation showed a bare number (0.0); Quick Track knob turned in a straight line (10 % was already 1 s) | Quick Track and automation read the face's text; Quick Track turns it on the face's curve | pass, 0.0 ms; note: shorter than a cycle of most notes |
+| Q-SAMPLER | FILTER DECAY | 1.00 ms / 100.0 ms / 10.0 s  (with FILTER ON, FILTER ENV DEPTH +100 %) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms; note: shorter than a cycle of most notes |
+| Q-SAMPLER | FILTER SUSTAIN | 0 % / 50 % / 100 %  (with FILTER ON, FILTER ENV DEPTH +100 %) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 0.0 ms; note: the filter is fully open there |
+| Q-SAMPLER | FILTER RELEASE | 1.00 ms / 100.0 ms / 10.0 s  (with FILTER ON, FILTER ENV DEPTH +100 %) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear |
+| Q-SAMPLER | VOLUME | -60.0 dB / -24.0 dB / +12.0 dB | click: +28 dB above 8 kHz (-46 dBFS); the face read -inf dB at the bottom, where the sound is -60 dB | glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample; reads -60.0 dB there | pass, 4.0 ms |
+| Q-SAMPLER | PAN | L64 / C / R63 | click: +25 dB above 8 kHz (-44 dBFS) | glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.0 ms |
+| Q-SAMPLER | VELOCITY | 0 % / 50 % / 100 % | Quick Track and automation showed a bare number (0.00); soft notes followed the square of the velocity | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample; level straight in velocity | pass, 4.0 ms (R QS VELOCITY in tools/qsplayhead) |
+| Q-SAMPLER | AMP ATTACK | 100 µs / 31.6 ms / 10.0 s | Quick Track and automation showed a bare number (0.0); Quick Track knob turned in a straight line (10 % was already 1 s) | Quick Track and automation read the face's text; Quick Track turns it on the face's curve | pass, 0.0 ms; note: shorter than a cycle of most notes |
+| Q-SAMPLER | AMP DECAY | 1.00 ms / 100.0 ms / 10.0 s  (with AMP SUSTAIN 0 %) | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, 0.0 ms |
+| Q-SAMPLER | AMP SUSTAIN | 0 % / 50 % / 100 % | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 0.0 ms |
+| Q-SAMPLER | AMP RELEASE | 1.00 ms / 100.0 ms / 10.0 s | Quick Track and automation showed a bare number (0.00) | Quick Track and automation read the face's text | pass, settles with the sound |
+| Q-SAMPLER | LFO 1 RATE | 0.05 Hz / 1.41 Hz / 40.0 Hz  (with LFO 1 AMOUNT +100 %) | Quick Track and automation showed a bare number (0.05) | Quick Track and automation read the face's text | pass, 0.0 ms |
+| Q-SAMPLER | LFO 1 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 6.5 ms |
+| Q-SAMPLER | LFO 2 RATE | 0.05 Hz / 1.41 Hz / 40.0 Hz  (with FILTER ON, LFO 2 AMOUNT +100 %) | Quick Track and automation showed a bare number (0.05) | Quick Track and automation read the face's text | pass, 0.0 ms |
+| Q-SAMPLER | LFO 2 AMOUNT | -100 % / 0 % / +100 %  (with FILTER ON) | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.0 ms |
+| Q-SAMPLER | MOD 1 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00); click: +24 dB above 8 kHz (-44 dBFS) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 3.5 ms |
+| Q-SAMPLER | MOD 2 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 4.0 ms |
+| Q-SAMPLER | MOD 3 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 0.0 ms |
+| Q-SAMPLER | MOD 4 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 3.5 ms |
 
 ## DANGER CHOP (14 knobs: 0 failing, 8 notes)
 
@@ -1364,7 +1364,7 @@ console strip's read -120.0 at the bottom, and an aux's level in the sends panel
 all now read like the mixer ("-6.0 dB", "-∞ dB"). The fader's curve is the console's (most of
 its travel above -12 dB), not an amount, so EVEN does not apply to it.
 
-Step Sequencer lanes are Quick Sampler tracks: their sound knobs are Quick Sampler's (above) and
+Step Sequencer lanes are Q-Sampler tracks: their sound knobs are Q-Sampler's (above) and
 their level and pan are the strip's (here).
 
 | Unit | Control | Reads 0 / 50 / 100 % | What was wrong | What changed | Result |
@@ -1390,7 +1390,7 @@ knob now does what it reads across its whole range.
   before). The default 40 % now has some click. The click draws its noise even at 0 %, so the
   clap's noise after it no longer reshuffles when SNAP leaves 0 (the checker heard that as the
   whole clap changing at 1 %); every PULSE hit's noise is a new random run because of it.
-- Quick Sampler, matched to the reference sampler's documented behaviour:
+- Q-Sampler, matched to the reference sampler's documented behaviour:
   - VELOCITY: the knob's share of the level is handed back in a straight line with the strike:
     at 25 % a velocity-0 note plays at 75 % and a full one at 100 %. It followed the square of the
     velocity, so soft notes were quieter than the reading said.

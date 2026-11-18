@@ -1,5 +1,5 @@
 import Foundation
-// Stock plug-ins whose state the song keeps (PRISM EQ, DOWNSHIFT, Quick Sampler, every kit effect
+// Stock plug-ins whose state the song keeps (PRISM EQ, DOWNSHIFT, Q-Sampler, every kit effect
 // and instrument): each control at min / mid / max written the way the host writes it
 // (StockStateWriter), rendered by the real DSP (PluginDSPSelfTest's rigs and inputs), measured.
 let only = ProcessInfo.processInfo.environment["KD_ONLY"]

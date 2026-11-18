@@ -1,7 +1,7 @@
 #!/bin/sh
 # Every host control reaches the sound, on Linux (no Xcode): compiles Engine/StockStateWriter.swift
 # (the write Session.setPluginControl makes for Quick Track cards, the generic list and Learn MIDI)
-# with the real DSP of PRISM EQ, DOWNSHIFT, Quick Sampler and every kit plug-in (PITCHLINE too),
+# with the real DSP of PRISM EQ, DOWNSHIFT, Q-Sampler and every kit plug-in (PITCHLINE too),
 # and runs R PLUGIN DSP (Tests/PluginDSPSelfTest.swift): each control written, decoded and rendered
 # must change the sound; automation of the same value must sound like it; a saved state must
 # sound the same when read back. Prints the CPU of the whole sweep.

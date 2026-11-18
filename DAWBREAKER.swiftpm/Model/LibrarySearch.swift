@@ -59,7 +59,7 @@ struct LibraryItem: Identifiable {
         case pluginPreset(PluginPreset)
         /// A preset inside an AUv3 (its factory presets, or ones saved in its own window).
         case auv3Preset(AUv3PresetRef)
-        /// A factory preset of a stock plug-in (PRISM EQ, DOWNSHIFT, Quick Sampler, the kit plug-ins).
+        /// A factory preset of a stock plug-in (PRISM EQ, DOWNSHIFT, Q-Sampler, the kit plug-ins).
         case stockPreset(StockFactoryPreset)
         /// A MIDI file kept in Library › MIDI Files (drags onto the Tracks area).
         case midiFile(URL)

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Quick Sampler playheads and waveform zoom on Linux (no Xcode): builds the real voice engine
+# Q-Sampler playheads and waveform zoom on Linux (no Xcode): builds the real voice engine
 # (Engine/QuickSamplerDSP.swift, stand-ins for the app types around it) and the waveform's zoom
 # window (QSWaveWindow, cut from UI/QuickSamplerFace.swift) and checks a playhead per voice,
 # its speed, its end, the anchored pinch zoom and the per-frame cost of reading the heads.

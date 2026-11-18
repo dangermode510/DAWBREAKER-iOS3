@@ -21,7 +21,7 @@ import Foundation
 //   - Recordings, bounces, Reverse / Transpose / stretch renders, stems: new audio the app made,
 //     always in the project's Audio folder.
 //
-// Samplers (Quick Sampler, Sample to Keyboard, kit pads and zones, Step Sequencer lanes, DANGER
+// Samplers (Q-Sampler, Sample to Keyboard, kit pads and zones, Step Sequencer lanes, DANGER
 // CHOP, the reference sound of the matching EQ) follow the same setting: the sound's name in the
 // instrument's state is "Ref-<id>.<ext>", and the id's bookmark lives in the app's sample
 // reference list (Model/SampleReferences.swift), the way a copied sound's name points into the

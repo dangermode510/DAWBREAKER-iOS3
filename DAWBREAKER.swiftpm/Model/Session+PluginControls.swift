@@ -223,7 +223,7 @@ extension Session {
             return
         }
         learnTouched(.parameter(instance: instance, id: id), instance: instance)
-        // A stock plug-in whose state the song keeps (PRISM EQ, DOWNSHIFT, Quick Sampler, kits).
+        // A stock plug-in whose state the song keeps (PRISM EQ, DOWNSHIFT, Q-Sampler, kits).
         if let f = track.rack.slot(withInstance: instance), let type = f.slot.source.internalTypeID,
            let data = StockStateWriter.write(typeID: type, id, value, into: f.slot.auState) {
             let index = f.index

@@ -1,9 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Quick Sampler: the patch and the voice engine
+// MARK: - Q-Sampler: the patch and the voice engine
 //
-// Danger Audio's stock one-sample instrument, laid out like the Quick Sampler:
+// Danger Audio's stock one-sample instrument, laid out like the Q-Sampler:
 //
 //   Classic    the sample plays while the key is held (loop it with Loop), released by the
 //              amp envelope.
@@ -274,7 +274,7 @@ extension QSPatch {
 
 // MARK: - Automatable parameters
 
-/// Quick Sampler's knobs that automation lanes can drive. The raw value indexes the engine's
+/// Q-Sampler's knobs that automation lanes can drive. The raw value indexes the engine's
 /// automated-value table; the ID is saved in projects ("qs.cutoff"), so never rename one.
 enum QSAuto: Int, CaseIterable {
     case start, end, rootCents, loopCrossfade
@@ -342,7 +342,7 @@ enum QSAuto: Int, CaseIterable {
 }
 
 extension QSAuto {
-    /// Quick Sampler's automatable knobs: the one map the face, the host and automation read
+    /// Q-Sampler's automatable knobs: the one map the face, the host and automation read
     /// (readouts: `ParameterDisplay` laws for "qs." ids).
     static let specs: [ParameterSpec] = allCases.map { a in
         func spec(_ label: String, _ lo: Double, _ hi: Double, _ d: Double, _ unit: ParameterUnit, log: Bool = false) -> ParameterSpec {
@@ -680,7 +680,7 @@ private struct QSVoice {
     var fadeFrames = 0            // slice declick fade
 }
 
-/// The playheads the Quick Sampler's face draws over its waveform: one per sounding voice.
+/// The playheads the Q-Sampler's face draws over its waveform: one per sounding voice.
 /// The audio thread writes plain words at the end of each block; the face reads them each frame
 /// (a torn read only shifts a line by one block for one frame). Positions are fractions of the
 /// playing buffer, which the waveform's sample matches (Follow Tempo's copy is the same length
@@ -743,63 +743,34 @@ final class QSPlayheads {
     }
 }
 
-/// Every note the Quick Sampler starts, for the face's trigger flash: where the voice began,
-/// the stretch it plays, how hard it was struck and when. The audio thread writes a slot in
-/// `noteOn` and then counts it (plain words, no lock, nothing allocated); the face reads the
-/// newest few each frame. A hit shorter than a frame, or one that ends before the face looks,
-/// still flashes, because the record outlives the voice.
-final class QSTriggers {
-    static let slots = 8
-    private static let stride = 5
-    private let data: UnsafeMutablePointer<Double>
-    /// Notes started so far; the newest is in slot `(total - 1) % slots`.
-    private(set) var total: UInt64 = 0
-    /// When the newest note started (seconds, `QSPlayheads.now()`), or -inf before the first.
-    private(set) var latest = -Double.infinity
+/// Where the face draws each playhead line this frame (pure, R QS PLAYHEAD): one thin line per
+/// sounding voice, run on from the last block at the voice's own speed, placed in the
+/// waveform's zoom window. The newest voice is the brightest; every line fades with its
+/// release. Lines out of view are left out.
+enum QSPlayheadLines {
+    /// Heads older than this (no block rendered since: the track stopped) are not drawn.
+    static let stale = 0.25
 
-    struct Hit: Equatable {
-        var start: Double
-        var lo: Double
-        var hi: Double
-        var velocity: Double
-        var stamp: Double
+    struct Line: Equatable {
+        var x: Double
+        var alpha: Double
     }
 
-    init() {
-        data = .allocate(capacity: QSTriggers.slots * QSTriggers.stride)
-        data.initialize(repeating: 0, count: QSTriggers.slots * QSTriggers.stride)
-    }
-    deinit { data.deallocate() }
+    /// Something to draw: a voice sounded in a block written within `stale`.
+    static func live(count: Int, stamp: Double, now: Double) -> Bool { count > 0 && now - stamp < stale }
 
-    /// Audio thread: a note started at `start` inside `lo` … `hi` (fractions of the playing buffer).
-    @inline(__always) func note(start: Double, lo: Double, hi: Double, velocity: Double, at now: Double) {
-        let o = Int(total % UInt64(QSTriggers.slots)) * QSTriggers.stride
-        data[o] = start; data[o + 1] = lo; data[o + 2] = hi; data[o + 3] = velocity; data[o + 4] = now
-        latest = now
-        total &+= 1
-    }
-
-    /// Main thread: the notes started within `seconds` of `now`, newest first.
-    func recent(within seconds: Double, now: Double) -> [Hit] {
-        guard now - latest < seconds else { return [] }
-        let n = Int(min(total, UInt64(QSTriggers.slots)))
-        var out: [Hit] = []
-        out.reserveCapacity(n)
-        for k in 0..<n {
-            let o = Int((total &- 1 &- UInt64(k)) % UInt64(QSTriggers.slots)) * QSTriggers.stride
-            let hit = Hit(start: data[o], lo: data[o + 1], hi: data[o + 2], velocity: data[o + 3], stamp: data[o + 4])
-            guard now - hit.stamp < seconds else { break }
-            out.append(hit)
+    /// `heads` newest first, `age` seconds since their block was written, `limit` how far a line
+    /// may run on, `lo` … `hi` the part of the sample in view, `width` the waveform's width.
+    static func lines(_ heads: [QSPlayheads.Head], age: Double, limit: Double, lo: Double, hi: Double, width: Double) -> [Line] {
+        let span = max(hi - lo, 1e-12)
+        var out: [Line] = []
+        out.reserveCapacity(heads.count)
+        for (i, head) in heads.enumerated() {
+            let x = (head.at(age, limit: limit) - lo) / span * width
+            guard x >= -2, x <= width + 2 else { continue }
+            out.append(Line(x: x, alpha: (i == 0 ? 1 : 0.6) * min(max(head.brightness, 0.15), 1)))
         }
         return out
-    }
-
-    /// How bright a hit's flash is `age` seconds after it, out of `seconds` (pure, R QS TRIGGER):
-    /// full at the strike, scaled by velocity (soft notes still show), gone at the end.
-    static func flash(age: Double, seconds: Double, velocity: Double) -> Double {
-        guard age >= 0, age < seconds, seconds > 0 else { return 0 }
-        let left = 1 - age / seconds
-        return (0.35 + 0.65 * min(max(velocity, 0), 1)) * left * left
     }
 }
 
@@ -860,8 +831,6 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     /// newest first, up to `QSPlayheads.slots` (Engine/QuickSamplerDSP.swift, `QSPlayheads`).
     /// Written only at the end of a block, never published, never allocated on the audio thread.
     let heads = QSPlayheads()
-    /// Read by the face each frame: every note started, for the trigger flash (`QSTriggers`).
-    let triggers = QSTriggers()
     /// Notes sounding right now (bit per MIDI note, two words), for the face's keyboard.
     private(set) var activeLow: UInt64 = 0
     private(set) var activeHigh: UInt64 = 0
@@ -1128,9 +1097,6 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         if !p.lfo1.poly && p.lfo1.keyTrigger && !anyGate() { monoPhase1 = p.lfo1.phase / 360; monoTime = 0 }
         if !p.lfo2.poly && p.lfo2.keyTrigger && !anyGate() { monoPhase2 = p.lfo2.phase / 360; monoTime = 0 }
         voices[slot] = v
-        let frames = Double(buffer.frames)
-        triggers.note(start: v.pos / frames, lo: Double(regionStart) / frames, hi: Double(regionEnd) / frames,
-                      velocity: velocity, at: QSPlayheads.now())
     }
 
     private func anyGate() -> Bool {

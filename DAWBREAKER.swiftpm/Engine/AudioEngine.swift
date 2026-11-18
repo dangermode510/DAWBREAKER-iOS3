@@ -292,7 +292,7 @@ final class AudioEngine {
     private var cycleLap: UInt32 = 0
     /// Live pitch / tempo detection: the input callback copies here while it is on (LiveInputAnalyzer).
     let analysisTap = InputAnalysisTap()
-    /// Quick Sampler's Recorder mode: the input callback copies here while it records.
+    /// Q-Sampler's Recorder mode: the input callback copies here while it records.
     let samplerTap = InputAnalysisTap()
     /// The input's own rate (what the taps above carry). Main thread.
     var inputSampleRate: Double { sinkNode != nil ? sinkRate : (inputEnabled ? avEngine.inputNode.inputFormat(forBus: 0).sampleRate : 0) }
@@ -1539,7 +1539,7 @@ final class AudioEngine {
                 p.projectStateChanged(slot.auState)
                 p.automatedParameters(automatedIDs[slot.instanceID] ?? [])
             }
-            // The same for a built-in instrument that keeps its state in the project (Quick Sampler).
+            // The same for a built-in instrument that keeps its state in the project (Q-Sampler).
             if let inst = track.instrument, let p = stockInstances[inst.instanceID] as? StockProjectState {
                 p.projectStateChanged(inst.auState)
                 p.automatedParameters(automatedIDs[inst.instanceID] ?? [])

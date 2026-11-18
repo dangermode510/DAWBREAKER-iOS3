@@ -65,7 +65,7 @@ enum Hardware {
     /// A solid black edge on the dark palettes; a soft grey line on the light tones.
     static var edge: Color { ColorPalette.current.isLight ? Color.black.opacity(0.2) : Color.black }
 
-    /// The palette roles as the plug-in faces read them (500-series modules, Quick Sampler):
+    /// The palette roles as the plug-in faces read them (500-series modules, Q-Sampler):
     /// always the dark palette, so the Alternate Grey / White tones never restyle a face.
     enum Face {
         static var panel: Color { ColorPalette.face.panel }

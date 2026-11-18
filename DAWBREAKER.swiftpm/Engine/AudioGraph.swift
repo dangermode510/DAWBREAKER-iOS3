@@ -1189,7 +1189,7 @@ struct ChannelEntry {
     var midiRecordStages = 0
     /// The instrument, when the track has an AUv3 one.
     let instrument: AUv3Unit?
-    /// The instrument, when the track has a built-in one (MS26, Quick Sampler).
+    /// The instrument, when the track has a built-in one (MS26, Q-Sampler).
     let stockInstrument: StockInstrument?
     /// The MIDI player (MIDI tracks): plays the track's regions in time with the DAW,
     /// remaps live keys through Scale Lock and records them.

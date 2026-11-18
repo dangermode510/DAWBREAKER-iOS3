@@ -5,7 +5,7 @@ import SwiftUI
 // MARK: - Stock plug-ins under Learn MIDI
 //
 // Two kinds of built-in plug-in face:
-//  • Faces whose state the project keeps (PRISM EQ, DOWNSHIFT, Quick Sampler): their moves
+//  • Faces whose state the project keeps (PRISM EQ, DOWNSHIFT, Q-Sampler): their moves
 //    already reach the session with parameter IDs (`StockProjectState.stateEdited`). A MIDI
 //    controller writes a new state with `StockStateWriter` (pure: state + one value → state),
 //    which the session stores in the slot and hands back to the instance, so the face, the

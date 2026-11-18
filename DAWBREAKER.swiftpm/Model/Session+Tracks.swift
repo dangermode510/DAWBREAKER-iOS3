@@ -28,7 +28,7 @@ extension Session {
     /// Gives a new software instrument track its sound: `patch`, else the default instrument
     /// patch (Set as Default for New), else MS26. Every new instrument track goes through here
     /// (+ menus, mixer keys, Create MIDI Region, Extract Notes / Drums, chord tracks, MIDI file
-    /// drops); tracks made for a chosen instrument (Library, Quick Sampler, sequencer lanes) don't.
+    /// drops); tracks made for a chosen instrument (Library, Q-Sampler, sequencer lanes) don't.
     func equipNewInstrumentTrack(_ t: inout Track, patch: ChannelStripSetting? = nil) {
         if let p = patch ?? defaultPatch(for: .midi) { p.apply(to: &t) } else { t.instrument = InstrumentSlot(source: Session.defaultInstrument) }
     }

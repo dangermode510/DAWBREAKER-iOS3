@@ -4,7 +4,7 @@ import Foundation
 // MARK: - Self-test: the Step Sequencer through a Session (Model/Session+BeatSequencer.swift)
 //
 // On a throw-away session with three short WAVs: sounds on the headers ask, on the arrangement load
-// audio; Sequencer Stack makes a Summing Stack of Quick Sampler lanes; steps ARE the lane region's
+// audio; Sequencer Stack makes a Summing Stack of Q-Sampler lanes; steps ARE the lane region's
 // notes (a note added or moved in the piano roll shows on the grid, and back); repeats, fills,
 // length 16 / 32 / 64, growing past the end, COPY, swing at playback, humanize, quantize; a sound
 // dropped on a lane (or its track header) replaces its sound; the velocity lane; E opens the window for the main and the piano roll for a
@@ -65,7 +65,7 @@ import Foundation
         check(rows.map(\.name) == ["KICK 01", "SNARE 02"], "R SEQ STACK: one lane per sound, named after it, in the order picked")
         let patch = QuickSamplerStock.patch(from: rows.first?.instrument?.auState)
         check(rows.allSatisfy { $0.instrument?.source == .internalModule(typeID: QuickSamplerStock.typeID) } && patch.mode == .oneShot && patch.rootKey == NoteName.sampleRoot && Session.laneRoot(rows[0]) == NoteName.sampleRoot,
-              "R SEQ STACK: every lane must play its sound on Quick Sampler, one shot from C3")
+              "R SEQ STACK: every lane must play its sound on Q-Sampler, one shot from C3")
         check(rows.allSatisfy { $0.regions.isEmpty && $0.seqLane?.pattern == [] },
               "R SEQ STACK: a new sequencer must make no MIDI clips (each lane an empty pattern)")
         guard rows.count == 2 else { check(false, "R SEQ STACK: two sounds must make two lanes"); return }

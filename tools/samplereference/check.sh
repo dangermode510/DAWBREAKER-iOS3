@@ -74,7 +74,7 @@ grep -q "refs.register(url, origin: origin, scope: scope)" "$app/Stock/QuickSamp
 grep -q "QuickSamplerHost.fileURL(file)" "$app/Stock/Kit/KitInstruments.swift" || fail "kit instruments no longer read referenced sounds"
 grep -q "QuickSamplerHost.fileURL(file)" "$app/Stock/Kit/ChopStock.swift" || fail "DANGER CHOP no longer reads referenced sounds"
 grep -q "QuickSamplerHost.fileURL(file)" "$app/Engine/ChopAudio.swift" || fail "DANGER CHOP stems no longer read referenced sounds"
-grep -q "SampleReferences.cameBack" "$app/Stock/QuickSamplerStock.swift" || fail "Quick Sampler no longer reloads a sound that came back"
+grep -q "SampleReferences.cameBack" "$app/Stock/QuickSamplerStock.swift" || fail "Q-Sampler no longer reloads a sound that came back"
 grep -q "SampleReferences.cameBack" "$app/Stock/Kit/KitPlugin.swift" || fail "kit instruments no longer reload a sound that came back"
 grep -q "importFile(url, scope: payload.scopeBookmark)" "$app/Model/Session+BeatSequencer.swift" || fail "Step Sequencer lanes lost their Sample Folder bookmark"
 grep -q "SampleReferences.shared.relink(sounds)" "$app/Model/Session+SampleReference.swift" || fail "Find Offline Sounds no longer relinks samplers' sounds"

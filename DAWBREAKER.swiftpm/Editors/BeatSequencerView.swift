@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 // MARK: - The Step Sequencer grid (rebuilt 2026-11-09, drum-machine pad look 2026-11-10)
 //
-// Lives in its pop-up window (UI/BeatSequencerWindow.swift). Every lane is a Quick Sampler track
+// Lives in its pop-up window (UI/BeatSequencerWindow.swift). Every lane is a Q-Sampler track
 // whose steps are notes kept in the lane (Model/BeatGrid.swift); MIDI clips are made only by
 // PIANO ROLL. The shell's soft (neumorphic) look: raised keys and pads, pressed-in
 // wells, a lit step pressed in and filled with its lane's colour.

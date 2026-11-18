@@ -49,7 +49,7 @@ grep -q "dawClipContextMenu { RegionMenu(track: track, region: r" "$app/Editors/
 grep -q "AudioClipMenuItems(regionID: region.id, trackID: track.id)" "$app/UI/TracksMenus.swift" || fail "RegionMenu lost the audio clip items"
 grep -q "session.reverseMIDIClip(regionID: region.id, trackID: track.id)" "$app/UI/TracksMenus.swift" || fail "MIDI clips lost Reverse MIDI"
 for item in '"Duplicate"' 'title("Trim to Cycle")' 'title("Reverse Audio")' 'title("Transpose")' '"Gain (%+.1f dB)"' 'title("Fade In")' 'title("Fade Out")' \
-            '"Export Clip…"' '"Add to Library"' '"Sample to Keyboard (Quick Sampler)"' '"Normalize Audio"'; do
+            '"Export Clip…"' '"Add to Library"' '"Sample to Keyboard (Q-Sampler)"' '"Normalize Audio"'; do
     grep -qF "$item" "$app/UI/AudioClipMenu.swift" || fail "UI/AudioClipMenu.swift: $item is missing"
 done
 # Files imports and Library drops both land through importAudio / importAudioFiles as plain audio

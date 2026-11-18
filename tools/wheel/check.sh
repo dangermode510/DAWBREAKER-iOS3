@@ -1,7 +1,7 @@
 #!/bin/sh
 # Mouse-wheel scrolling on Linux (no Xcode). iPadOS hands each mouse-wheel notch over as a scroll
 # that begins and ends at once, often with no step in between. The custom-scrolled areas (Tracks
-# area lanes and headers, piano roll, audio editor, Step Sequencer grid, Quick Sampler, PITCHLINE
+# area lanes and headers, piano roll, audio editor, Step Sequencer grid, Q-Sampler, PITCHLINE
 # notes) used to move only on a changed step, so slow notches did nothing and a spin stopped short.
 # This check feeds each area a wheel the way iPadOS does and asserts it reaches the true end:
 #   Tracks area     down to the last track (TrackRows.maxScroll), back up to the first; ⌘-wheel

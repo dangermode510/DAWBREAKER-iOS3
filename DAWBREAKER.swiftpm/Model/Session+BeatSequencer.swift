@@ -5,12 +5,12 @@ import Foundation
 //
 // A step sequencer is a Summing Stack: its main (SEQ n, a `.bus` that hosts Audio FX, sends and
 // automation) carries `BeatSequencer`; each subtrack is one LANE, a software instrument track with
-// Quick Sampler (one shot, its sound on C3), its own Audio FX, fader and pan. A lane's steps are
+// Q-Sampler (one shot, its sound on C3), its own Audio FX, fader and pan. A lane's steps are
 // notes kept in the lane (`BeatLane.pattern`, Model/BeatGrid.swift), never a clip on its own:
 //
 //   Steps and clips are separate things. The steps are for getting the pattern and sounds
 //   together; a clip PIANO ROLL makes is edited only in the piano roll from then on (pitch,
-//   velocity in its notes; volume, pan, plug-ins on the lane's track, like any Quick Sampler track).
+//   velocity in its notes; volume, pan, plug-ins on the lane's track, like any Q-Sampler track).
 //
 //   Hearing it   a lane's track plays from ONE source, never both (Model/PlaybackModes.swift):
 //                Song Mode, its clips when it has any in the arrangement (the lane is bypassed and
@@ -29,7 +29,7 @@ import Foundation
 //                the cycle's first bar, or after that lane's own clips there; other lanes' clips
 //                never move it. A lane playing its steps with a clip out shows UPDATE (the newest
 //                clip takes the steps again) and NEW (another clip) instead of ROLL.
-//   Remove Lane  a lane that made clips leaves the stack as a plain Quick Sampler track with them.
+//   Remove Lane  a lane that made clips leaves the stack as a plain Q-Sampler track with them.
 //
 //   Make one     + › Step Sequencer (a kit's sounds as lanes); sounds dropped on the track headers ›
 //                Create new track with… › Sequencer Stack; an audio region's / track's menu ›
@@ -126,7 +126,7 @@ extension Project {
         }
     }
 
-    /// A lane leaves its sequencer as a plain Quick Sampler track with its clips, sound, plug-ins,
+    /// A lane leaves its sequencer as a plain Q-Sampler track with its clips, sound, plug-ins,
     /// fader and pan, right under the stack (Remove Lane on a lane with clips; a kit change).
     mutating func releaseSequencerRow(_ rowID: UUID, from mainID: UUID?) {
         guard let i = tracks.firstIndex(where: { $0.id == rowID }) else { return }
@@ -177,7 +177,7 @@ extension DragPayload {
 
 /// Lanes and patterns as data, for the Session's Step Sequencer edits.
 enum SequencerLanes {
-    /// Quick Sampler, one shot, on this file (in the lane's own slot when it already has Quick Sampler).
+    /// Q-Sampler, one shot, on this file (in the lane's own slot when it already has Q-Sampler).
     static func slot(file: String, sound: String, reusing old: InstrumentSlot?) -> InstrumentSlot {
         let patch = QuickSamplerHost.patch(fileName: file, sampleName: sound)   // a One Shot, un-edited
         var slot = old.flatMap { o -> InstrumentSlot? in
@@ -425,7 +425,7 @@ extension Session {
         createSequencerStack(fromRegions: regions)
     }
 
-    /// Sample to Keyboard from an audio region: a new Quick Sampler track with its sound on C3.
+    /// Sample to Keyboard from an audio region: a new Q-Sampler track with its sound on C3.
     func sampleToKeyboard(regionID: UUID) {
         guard let s = audioSounds(ofRegions: [regionID]).first else { return }
         sampleToKeyboard(DragPayload(kind: .sample, fileURL: s.url), name: s.name)
@@ -951,7 +951,7 @@ extension Session {
     }
 
     /// Remove Lane: the lane's track goes (one undo step). A lane that made clips leaves the stack
-    /// instead, as a plain Quick Sampler track with its clips, sound, plug-ins, fader and pan, right
+    /// instead, as a plain Q-Sampler track with its clips, sound, plug-ins, fader and pan, right
     /// under the stack: the clips are not the steps, so they stay in the song.
     func removeSequencerRow(_ rowID: UUID) {
         guard let row = project.track(rowID), project.isSequencerRow(rowID),

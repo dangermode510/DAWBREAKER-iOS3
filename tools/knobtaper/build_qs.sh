@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds the QUICK SAMPLER audit (qs_main.swift) into $1, with the files and stand-ins
-# tools/plugindsp/check.sh builds Quick Sampler's DSP from.
+# Builds the Q-SAMPLER audit (qs_main.swift) into $1, with the files and stand-ins
+# tools/plugindsp/check.sh builds Q-Sampler's DSP from.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"

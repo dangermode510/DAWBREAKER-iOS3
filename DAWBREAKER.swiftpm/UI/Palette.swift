@@ -249,7 +249,7 @@ struct ColorPalette: Equatable {
     /// The palette every token reads. Written only by `PaletteStore` on the main thread.
     static var current: ColorPalette = shell(PaletteStore.loadSavedID(), tone: AltTone.loadSaved(), theme: ShellTheme.loadSaved())
 
-    /// The dark palette the plug-in faces read (500-series, Quick Sampler, the stock faces):
+    /// The dark palette the plug-in faces read (500-series, Q-Sampler, the stock faces):
     /// the same in every theme and tone, so a light shell never restyles a face.
     static var face: ColorPalette = make(PaletteStore.loadSavedID())
 
@@ -448,7 +448,7 @@ struct PaletteWatch: DynamicProperty {
 
 private struct PluginFaceKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
-    /// True inside a plug-in face (500-series modules, the stock faces, Quick Sampler, the
+    /// True inside a plug-in face (500-series modules, the stock faces, Q-Sampler, the
     /// DESK face). The shared knobs, switches and labels then read `ColorPalette.face`, so the
     /// Alternate Grey / White tones never restyle a face.
     var pluginFace: Bool {

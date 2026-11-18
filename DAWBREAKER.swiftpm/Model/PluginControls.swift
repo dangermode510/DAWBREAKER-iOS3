@@ -7,7 +7,7 @@ import Foundation
 // map every control in DAWBREAKER already uses:
 //
 //   500-series modules, MIDI FX   their descriptors
-//   stock with project state      their automation map (PRISM EQ, DOWNSHIFT, Quick Sampler, kits)
+//   stock with project state      their automation map (PRISM EQ, DOWNSHIFT, Q-Sampler, kits)
 //   stock faces with own state    `StockHostControl.hostSpecs` (Red Clip, Console E, MS26)
 //   AUv3                          the plug-in's own parameter tree, read into `AUv3Parameter`s
 //
