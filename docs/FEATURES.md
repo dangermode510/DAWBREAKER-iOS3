@@ -81,8 +81,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 **Tools and automation**
 
 - Tool pie on Option; Command uses the picked tool; the picked tool becomes the pointer; Marquee removed. TestFlight, 085cfe5, f89a456, 81a5f37
-- Paint tool for notes (piano roll). Painting regions on Tracks lanes removed; Clip Gain holds its Tracks slot. TestFlight, a3d9f7c; Next build, CLIPGAIN
-- Clip gain on every audio clip: fader badge with dB at the bottom-left (drag up / down, finger or pointer, Shift fine, 0 dB catch, −48 to +24 dB), applied before plug-ins and fader in playback, bounces and exports; waveform drawn at the gain; Clip Gain tool in Paint's place in the Tracks toolbar and pie; several selected clips move together, one undo; Inspector Clip Gain row. Next build, CLIPGAIN
+- Paint tool for notes (piano roll). Painting regions on Tracks lanes removed; Clip Gain holds its Tracks slot. TestFlight, a3d9f7c; Next build, 9fc6a6ed
+- Clip gain on every audio clip: fader badge with dB at the bottom-left (drag up / down, finger or pointer, Shift fine, 0 dB catch, −48 to +24 dB), applied before plug-ins and fader in playback, bounces and exports; waveform drawn at the gain; Clip Gain tool in Paint's place in the Tracks toolbar and pie; several selected clips move together, one undo; Inspector Clip Gain row. Next build, 9fc6a6ed
 - Bendable automation curves. TestFlight, 970d3e2
 - Automation lanes: Pointer drag-selects, Pencil draws. TestFlight, 1b2e7d7
 - Delete acts only on the area clicked last; with a lane picked while the Step Sequencer window shows it never removes the sequencer or lanes. TestFlight, 046dbde, b16c2fc
