@@ -46,14 +46,45 @@ final class LandscapeOnly: UIResponder, UIApplicationDelegate {
         Self.orientations
     }
 
-    /// ⌘Q is the piano roll's Quantize (UI/Shortcuts.swift), so the iPad menu bar's own ⌘Q
-    /// command (quit / close) comes out and the press reaches the app's key commands.
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        MainMenuQuit.remove()
+        return true
+    }
+
+    /// Older iPadOS asks the delegate for the menu bar: the same ⌘Q removal.
     override func buildMenu(with builder: UIMenuBuilder) {
         super.buildMenu(with: builder)
-        guard builder.system == .main else { return }
+        MainMenuQuit.strip(builder)
+    }
+}
+
+/// ⌘Q is the piano roll's Quick Quantize (UI/Shortcuts.swift) and never quits the app. The iPad
+/// menu bar's Quit command (and any other ⌘Q command in it) comes out. The SwiftUI app owns the
+/// app delegate, so the delegate's `buildMenu` alone is not enough: from iPadOS 26 the main menu
+/// is built through the main menu system's own build handler, set here at launch. The app's own
+/// ⌘Q key command also sits on the window's root (`WindowSpace` in UI/KeyHost.swift), so the
+/// press goes to Quick Quantize whatever holds the keyboard.
+@MainActor
+enum MainMenuQuit {
+    /// Called at launch and each time the key host joins a window (after SwiftUI has set up its
+    /// own menu), so the removal is always the last word.
+    static func remove() {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            UIMainMenuSystem.shared.setBuildConfiguration(UIMainMenuSystem.Configuration()) { builder in
+                strip(builder, mainOnly: false)
+            }
+            return
+        }
+        #endif
+        UIMenuSystem.main.setNeedsRebuild()
+    }
+
+    static func strip(_ builder: UIMenuBuilder, mainOnly: Bool = true) {
+        if mainOnly && builder.system != .main { return }
         builder.remove(menu: .quit)
         for id: UIMenu.Identifier in [.application, .file, .close, .window] where builder.menu(for: id) != nil {
-            builder.replaceChildren(ofMenu: id) { $0.filter { !Self.isCommandQ($0) } }
+            builder.replaceChildren(ofMenu: id) { $0.filter { !isCommandQ($0) } }
         }
     }
 

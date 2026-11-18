@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-18): ⌘Q never quits
+
+- **⌘Q is Quick Quantize, never Quit.** On iPadOS with the menu bar, ⌘Q could still quit the app. The menu bar's Quit command is now taken out through the menu system iPadOS 26 builds its menu bar with, as well as the older path. The app's own ⌘Q also sits on the window itself, so the press goes to Quick Quantize whatever has the keyboard: a plug-in window, a focused control or a text box.
+- **Open and close.** In the piano roll, ⌘Q opens Quick Quantize with the notes quantized to Snap; ⌘Q again keeps them and closes it. Outside the piano roll it says to open the piano roll and does nothing else.
+- **To try on the next build.** Open a plug-in window, tap one of its knobs, then press ⌘Q: the app stays open.
+
 ## What changed (2026-11-18): Floating windows move out of the Fader window's way
 
 - **V makes room.** Opening the Fader window (V) now moves every floating window that sits over it (plug-in windows, the floating Efx Rack, the Step Sequencer, Strum & Expression, Quick Quantize, LOCKSMITH) to the right, just past the Fader window's right edge, the same way B already moves them up out of Quick Track's way. Windows already clear stay where they are; a window too wide for the room left gets narrower, never below its smallest size.

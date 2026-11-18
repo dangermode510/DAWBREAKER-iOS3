@@ -53,6 +53,8 @@ rule Model/Session+Notes.swift 'edit("Invert Notes")' "an inversion must be one 
 rule Model/Session+Notes.swift 'edit("Trim Note Ends")' "a trim must be one undo step"
 rule DAWBREAKERApp.swift 'CommandGroup(replacing: .appTermination) {}' "the system menu's ⌘Q must come out so ⌘Q reaches Quantize"
 rule DAWBREAKERApp.swift 'builder.remove(menu: .quit)' "the UIKit menu's quit command must come out too"
+rule DAWBREAKERApp.swift 'UIMainMenuSystem.shared.setBuildConfiguration' "from iPadOS 26 the quit command must come out through the main menu system's build handler"
+rule UI/KeyHost.swift 'add("q", .command, #selector(UIResponder.dawbreakerWindowQuantize(_:)), to: root)' "⌘Q must sit on the window's root so it reaches Quick Quantize whatever holds the keyboard"
 rule Editors/RollKeyboard.swift 'ctx.draw(Text(RollKeyLabel.text(pitch))' "every key must draw its name"
 if grep -q 'pitch % 12 == 0 && rowHeight' "$app/Editors/RollKeyboard.swift"; then echo "  FAIL names must not be limited to C keys or a row height"; fail=1; fi
 rule Model/GetStartedText.swift '⇧I' "the piano roll tip must name Shift-I"
