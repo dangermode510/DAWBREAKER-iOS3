@@ -252,8 +252,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - **MS26** semi-modular synth fully built in, every preset in the Library, OUTPUT 10 on every patch, Tilt off, own CPU readout, chords at about a third of the CPU. TestFlight, fc601af, 27c38a9, a73a323
 - **Q-SAMPLER**: Classic, One Shot, Slice, Recorder; a playhead per voice, zoom, undo and automation, VELOCITY starts at 100. TestFlight, 5b383b7, 0cc6c29, cddabaa, b342f22
-- Q-Sampler playheads: every note runs a thin light line through the waveform at its own speed (pitch, Follow Tempo, Reverse), from its start to where it stops, one per sounding voice, newest brightest, fading with the release; drawn on animation layers by its own display link, full rate only while a voice sounds. Next build, PENDING
-- Quick Sampler renamed Q-Sampler everywhere it shows (Library, track names, menus, drop choices, undo names, docs). Next build, PENDING
+- Q-Sampler playheads: every note runs a thin light line through the waveform at its own speed (pitch, Follow Tempo, Reverse), from its start to where it stops, one per sounding voice, newest brightest, fading with the release; drawn on animation layers by its own display link, full rate only while a voice sounds. Next build, 06d7fa1
+- Quick Sampler renamed Q-Sampler everywhere it shows (Library, track names, menus, drop choices, undo names, docs). Next build, 06d7fa1
 - **DANGER CHOP** stem sampler: 4 banks of 16 pads, 4 stems, FIND / RANDOM / SLICER, KEY SHIFT and SYNC, outputs 2 to 5 to auxes. TestFlight, 0828504
 - DANGER CHOP banks and keys: [ ] change bank, SOURCE per bank (MIX / VOCALS / MELODY / BASS / DRUMS), stems auto-chopped onto banks 1 MELODY, 2 VOCALS, 3 BASS, 4 DRUMS; pads on Z X C V / A S D F / Q W E R / 1 2 3 4 while its window is open (other note keys silent in musical typing); ← → move the selected cut one Snap step; Space plays / stops with any window in front; IMPORT LINK for audio-file links (web pages refused); crash fixes (split memory, reads past the sound, one split at a time, shift cache cap). Next build, d9333a9
 - DANGER STEMS own stem model: training kit in tools/stemtrain, waiting on multitrack stems and a cloud GPU run. Open
@@ -405,7 +405,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 ## Removed
 
-- Q-Sampler's amber flash over the played region on every note (the playhead line shows each note instead). Removed, PENDING
+- Q-Sampler's amber flash over the played region on every note (the playhead line shows each note instead). Removed, 06d7fa1
 - DANGER FLUX eight-pedal multi-effect; old songs open with that slot empty. d16e53c
 - Built-in drum instrument (pad face, bus FX, presets, AUv3 listing), e1b1ea1; brought back as BreaKing with the pad face only (see Stock instruments).
 - SUBLINE, GRAND, PULSE, KITROOM and VAULT stock instruments; old songs open with that slot empty. Next build, 82ce61b
