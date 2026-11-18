@@ -1597,6 +1597,19 @@ enum SelfTest {
             check(lit && !s.anySolo && !s.project.allChannels.contains { $0.solo }, "R SOLO ALL: the Solo All key must light while any channel is soloed and turn every solo off")
         }
 
+        // Mute All key: unlit mutes every track (buses and master stay open); lit unmutes every
+        // channel; each press is one undo step.
+        if let a = s.project.tracks.first?.id {
+            s.project.allChannels.filter(\.mute).forEach { s.setMute($0.id, false) }
+            s.toggleMuteAll()
+            let allTracks = s.anyMute && s.project.tracks.allSatisfy(\.mute) && !s.project.master.mute
+            s.undo()
+            let undone = !s.anyMute
+            s.setMute(a, true)
+            s.toggleMuteAll()
+            check(allTracks && undone && !s.anyMute, "R MUTE ALL: the Mute All key must mute every track in one undo step, and unmute every channel while any is muted")
+        }
+
         // Drag-select: the box picks every region it touches; the group moves, copies, trims,
         // copies to the clipboard and deletes together.
         var ga = Track(name: "GA", kind: .midi), gb = Track(name: "GB", kind: .midi)

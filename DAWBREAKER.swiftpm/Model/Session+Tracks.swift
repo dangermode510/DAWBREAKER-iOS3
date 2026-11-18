@@ -336,6 +336,21 @@ extension Session {
         edit("Solo Off All") { p in for t in p.allChannels where t.solo { p.update(t.id) { $0.solo = false } } }
     }
 
+    /// Any channel muted: the Tracks area's Mute All key lights.
+    var anyMute: Bool { project.allChannels.contains { $0.mute } }
+
+    /// The Mute All key (Ctrl-Opt-Cmd-M), one undo step either way: with anything muted, mute
+    /// comes off every track, bus and the master; with nothing muted, every track is muted
+    /// (buses and the master stay open, so unmuting one track brings it straight back).
+    func toggleMuteAll() {
+        if anyMute {
+            edit("Unmute All") { p in for t in p.allChannels where t.mute { p.update(t.id) { $0.mute = false } } }
+        } else {
+            guard !project.tracks.isEmpty else { return }
+            edit("Mute All") { p in for t in p.tracks { p.update(t.id) { $0.mute = true } } }
+        }
+    }
+
     func setArmed(_ channelID: UUID, _ on: Bool) {
         learnTouched(.arm(channelID))
         edit(on ? "Arm" : "Disarm") { $0.update(channelID) { $0.recordArmed = on } }

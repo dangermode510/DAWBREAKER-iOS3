@@ -35,6 +35,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Track On/Off power light on every header. TestFlight, dc51d32
 - Track Freeze on every header, Freeze modes, frozen-track locks. TestFlight, 045b032
 - Solo All key above the headers. TestFlight, a9b8548
+- Mute All key beside Solo All above the headers: unlit mutes every track, lit (anything muted) unmutes everything; one undo step; Ctrl-Opt-Cmd-M; Classic, Spatial and Precision Dark. Next build
 - Hold and drag a track to reorder it, with edge auto-scroll. TestFlight, d2d182c, 3db8bbb
 - One shared lane height for every track type; headers resize together. TestFlight, fc8fadd
 - Track header divider: tap or flick between two widths. TestFlight, fae69a3

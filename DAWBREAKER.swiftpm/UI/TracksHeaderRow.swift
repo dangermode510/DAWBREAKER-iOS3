@@ -501,20 +501,50 @@ struct SoloAllKey: View {
     let height: CGFloat
     let action: () -> Void
     var body: some View {
+        GlobalSwitchKey(title: "S", lit: anySolo, color: Analog.vocalAmber, name: "Solo Off All",
+                        active: anySolo, height: height, action: action)
+    }
+}
+
+/// The global Mute button, just left of Solo All (M then S, as on every header): lit blue while
+/// any track, bus or the master is muted, and a tap then unmutes everything; unlit, a tap mutes
+/// every track. One undo step either way. Dim only when the song has no tracks.
+struct MuteAllKey: View {
+    let anyMute: Bool
+    let hasTracks: Bool
+    let height: CGFloat
+    let action: () -> Void
+    var body: some View {
+        GlobalSwitchKey(title: "M", lit: anyMute, color: Analog.audioBlue, name: anyMute ? "Unmute All" : "Mute All",
+                        active: anyMute || hasTracks, height: height, action: action)
+    }
+}
+
+/// The Tracks area header bar's global keys (Mute All, Solo All): the header M / S key's look in
+/// every theme, at the bar's height; dim and inert while there is nothing to act on.
+private struct GlobalSwitchKey: View {
+    let title: String
+    let lit: Bool
+    let color: Color
+    let name: String
+    let active: Bool
+    let height: CGFloat
+    let action: () -> Void
+    var body: some View {
         Group {
             if ShellTheme.isAlternate {
-                AltSwitchKey(title: "S", on: anySolo, color: Analog.vocalAmber, name: "Solo Off All", size: height, action: action)
+                AltSwitchKey(title: title, on: lit, color: color, name: name, size: height, action: action)
             } else {
                 Button(action: action) {
-                    IlluminatedKey(title: "S", lit: anySolo, litColor: Analog.vocalAmber, width: height + 4, height: height)
+                    IlluminatedKey(title: title, lit: lit, litColor: color, width: height + 4, height: height)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Solo Off All")
-                .accessibilityValue(anySolo ? "On" : "Off")
+                .accessibilityLabel(name)
+                .accessibilityValue(lit ? "On" : "Off")
             }
         }
-        .disabled(!anySolo)
-        .opacity(anySolo ? 1 : 0.45)
+        .disabled(!active)
+        .opacity(active ? 1 : 0.45)
     }
 }
 

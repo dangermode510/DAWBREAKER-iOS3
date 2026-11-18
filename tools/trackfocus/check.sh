@@ -28,6 +28,8 @@ grep -q "trackReveal.\$serial" "$app/UI/MixerStripParts.swift" || { echo "  FAIL
 grep -q "TrackSearchKey()" "$app/UI/TracksAreaView.swift" || { echo "  FAIL track search key missing above the track headers"; fail=1; }
 grep -q "SoloAllKey(anySolo: session.anySolo" "$app/UI/TracksAreaView.swift" || { echo "  FAIL Solo All key missing above the track headers"; fail=1; }
 grep -q 'case "Solo Off (all tracks)": session.clearAllSolos()' "$app/UI/Shortcuts.swift" || { echo "  FAIL Ctrl-Opt-Cmd-S must turn every solo off"; fail=1; }
+grep -q "MuteAllKey(anyMute: session.anyMute" "$app/UI/TracksAreaView.swift" || { echo "  FAIL Mute All key missing beside Solo All above the track headers"; fail=1; }
+grep -q 'case "Mute / Unmute (all tracks)": session.toggleMuteAll()' "$app/UI/Shortcuts.swift" || { echo "  FAIL Ctrl-Opt-Cmd-M must mute or unmute every track"; fail=1; }
 grep -q "if !fit.strip {" "$app/UI/TracksAreaView.swift" || { echo "  FAIL the focus strip must hide the function buttons (both themes)"; fail=1; }
 n=$(grep -c "ForEach(session.drawnArrangeTracks(fit))" "$app/UI/TracksAreaView.swift" || true)
 [ "$n" -ge 2 ] || { echo "  FAIL headers and lanes must both draw the fitted rows (found $n)"; fail=1; }

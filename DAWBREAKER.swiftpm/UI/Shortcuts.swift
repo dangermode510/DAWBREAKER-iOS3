@@ -64,6 +64,7 @@ enum ShortcutTable {
         Shortcut(.transport, "Fader (Inspector channel strip)", "v", label: "V"),
         Shortcut(.transport, "Solo (selected track)", "s", label: "S"),
         Shortcut(.transport, "Solo Off (all tracks)", "s", [.control, .option, .command], label: "Ctrl-Opt-Cmd-S"),
+        Shortcut(.transport, "Mute / Unmute (all tracks)", "m", [.control, .option, .command], label: "Ctrl-Opt-Cmd-M"),
         Shortcut(.transport, "Mute (selected track)", "m", label: "M"),
         Shortcut(.transport, "Editor (Piano Roll / Audio)", "e", label: "E"),
         Shortcut(.transport, "Browser (Library)", "y", label: "Y"),
@@ -197,6 +198,7 @@ struct ShortcutLayer: View {
         case "Musical Typing On / Off": session.editorTypingOn.toggle()
         case "Solo (selected track)": if let id = session.selectedChannelID { session.setSolo(id, !(session.project.track(id)?.solo ?? false)) }
         case "Solo Off (all tracks)": session.clearAllSolos()
+        case "Mute / Unmute (all tracks)": session.toggleMuteAll()
         case "Mute (selected track)": if let id = session.selectedChannelID { session.setMute(id, !(session.project.track(id)?.mute ?? false)) }
         case "Mixer": session.toggleMixerPane()
         case "Plug-in area (track quick access)": session.togglePluginArea()

@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-18): Mute All key above the track headers
+
+- **Mute All.** An **M** key now sits just left of the **S** (Solo All) key in the bar above the track headers, the same size, spacing and look as S in Classic, Spatial and Precision Dark. Nothing muted: tap it and every track mutes. Anything muted: it lights blue, and a tap unmutes every track, bus and the master. Each tap is one undo step.
+- **Buses and the master stay open** when everything is muted, so unmuting a single track afterwards brings that track straight back.
+- **Shortcut.** Ctrl-Opt-Cmd-M does the same as the key, beside Ctrl-Opt-Cmd-S for Solo Off.
+- **Checks.** New self-test line R MUTE ALL (mute every track in one undo step, unmute every channel while any is muted); tools/trackfocus/check.sh checks the key is placed and the shortcut is wired.
+- **To try on the next build.** Mute two tracks, tap M: both come back. Tap M again: everything mutes and M lights; Undo puts it back.
+
 ## What changed (2026-11-18): Clip Gain tool with a slide-out volume slider
 
 - **Clip Gain tool.** Clip Gain takes Paint's place in the Tracks area's toolbar (both themes) and tool pie. Pick it and select an audio clip: a volume slider slides out from behind the clip's left edge. Pick another tool, or deselect the clip, and it slides back in behind the clip. No clip shows anything while another tool is in use.
