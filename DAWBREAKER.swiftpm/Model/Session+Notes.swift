@@ -477,14 +477,15 @@ extension Session {
               : "REPEATED \(RollNoteKeys.count(copies.count))")
     }
 
-    /// ⇧\: each selected note ends where the next later note starts (longer or shorter).
-    func trimNoteEndsToNextNote(regionID: UUID, trackID: UUID) {
+    /// ⇧\ Extend Ends to Next Chord (force legato): each selected note ends where the next
+    /// chord starts, longer or shorter; a chord's notes all end together.
+    func extendNoteEndsToNextChord(regionID: UUID, trackID: UUID) {
         let ids = selectedNoteIDs
-        guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO TRIM"); return }
+        guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO EXTEND"); return }
         let result = RollNoteKeys.legato(r.notes, targets: ids)
-        guard result.count > 0 else { flash("NOTE ENDS ALREADY MEET THE NEXT NOTE"); return }
-        edit("Trim Note Ends to Next Note") { p in updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = result.notes } }
-        flash("\(RollNoteKeys.count(result.count, "NOTE END")) TRIMMED TO THE NEXT NOTE")
+        guard result.count > 0 else { flash("NOTE ENDS ALREADY MEET THE NEXT CHORD"); return }
+        edit("Extend Ends to Next Chord") { p in updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = result.notes } }
+        flash("\(RollNoteKeys.count(result.count, "NOTE END")) MEET THE NEXT CHORD")
     }
 
     /// Nudge: the notes move by `beats` (one grid step left or right).

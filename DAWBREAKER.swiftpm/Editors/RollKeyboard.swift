@@ -227,19 +227,16 @@ enum RollGeometry {
     static let trimBandMinWidth = 18.0
     static func showsTrimBands(width: Double) -> Bool { width >= trimBandMinWidth }
 
-    /// A trimmed note's length: its end rounded to the nearest grid line, at least one step.
-    static func trimmedLength(start: Double, end: Double, grid: Double) -> Double {
-        guard grid > 0 else { return max(1.0 / 960, end - start) }
-        let snappedEnd = (end / grid).rounded() * grid
-        return max(grid, snappedEnd - start)
+    /// Just outside a note's ends (points) still trims it, when no other note is there: a
+    /// trackpad pointer resting on the end line of a short note grabs the end, not empty grid
+    /// (which would start a drag-select).
+    static let outsideGrab = 5.0
+    static func edgeGrab(x: Double, headX: Double, tailX: Double) -> NoteGrab? {
+        if x >= tailX && x <= tailX + outsideGrab { return .tail }
+        if x < headX && x >= headX - outsideGrab { return .head }
+        return nil
     }
-    /// A start-trimmed note's new start: rounded to the nearest grid line (song beats in, song
-    /// beats out), never past one step before the note's end and never before beat 0.
-    static func trimmedStart(start: Double, end: Double, grid: Double) -> Double {
-        let g = grid > 0 ? grid : 1.0 / 960
-        let snapped = grid > 0 ? (start / grid).rounded() * grid : start
-        return max(0, min(snapped, end - g))
-    }
+
     /// The group length edit: every selected note gets longer or shorter by the same amount
     /// as the note being dragged (`delta` beats). A note already shorter than `minLength` is
     /// never lengthened by a shrink; no note goes below that floor otherwise.

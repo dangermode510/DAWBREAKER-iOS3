@@ -441,7 +441,7 @@ struct NoteGrid: View {
         let view = self
         let resolve: () -> CursorKind = {
             let action = RollPointerRule.action(tool: view.session.activeTool(.pianoRoll),
-                                                note: view.note(at: p).map { RollNotePart(view.grab($0, atX: p.x)) })
+                                                note: view.hit(at: p).map { RollNotePart($0.part) })
             return RollPointerRule.cursor(action, copyHeld: view.session.copyHeld)
         }
         engine.claim(cursorSource, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve)
@@ -457,9 +457,28 @@ struct NoteGrid: View {
 
     /// The trim area under `pt` (nil = no note there, or its body).
     private func trimGrab(at pt: CGPoint) -> RollGeometry.NoteGrab? {
-        guard pt.y >= rulerHeight, let n = note(at: pt) else { return nil }
-        let g = grab(n, atX: pt.x)
-        return g == .body ? nil : g
+        guard pt.y >= rulerHeight, let h = hit(at: pt), h.part != .body else { return nil }
+        return h.part
+    }
+
+    /// The note a press at `pt` works on and which part of it: on a note, its start / end trim
+    /// area or body; else (not with the Pencil, which draws there), just outside the end or start
+    /// of a note on that row (`RollGeometry.edgeGrab`). The cursor, the hover |↔| and the press
+    /// all ask this one function, so what the pointer shows is what a click and drag does.
+    private func hit(at pt: CGPoint) -> (note: MidiNote, part: RollGeometry.NoteGrab)? {
+        if let n = note(at: pt) { return (n, grab(n, atX: pt.x)) }
+        guard session.activeTool(.pianoRoll) != .pencil else { return nil }
+        let p = pitch(forY: pt.y), px = Double(pt.x)
+        var best: (note: MidiNote, part: RollGeometry.NoteGrab)? = nil
+        var bestGap = Double.infinity
+        for n in region.notes where n.pitch == p {
+            let s = region.startBeats + n.startBeats - region.offsetBeats
+            let head = Double(x(forBeat: s)), tail = Double(x(forBeat: s + n.lengthBeats))
+            guard let part = RollGeometry.edgeGrab(x: px, headX: head, tailX: tail) else { continue }
+            let gap = part == .tail ? px - tail : head - px
+            if gap < bestGap { best = (n, part); bestGap = gap }
+        }
+        return best
     }
 
     private func note(at pt: CGPoint) -> MidiNote? {
@@ -491,6 +510,10 @@ struct NoteGrid: View {
     /// Shift was held when the touch began: a tap toggles that note in or out of the
     /// selection, a drag-select adds to it, a tap on empty grid keeps it.
     @State private var shiftAtStart = false
+    /// A trim drag has passed `NoteTrim.deadZone`: from here on every step trims.
+    @State private var trimLive = false
+    /// The trim's last step was ⌥⇧ Align Ends (names its undo step).
+    @State private var trimAligned = false
     /// The one-finger edit was taken back by a two-finger scroll / zoom; its end does nothing.
     @State private var takenBack = false
     /// Something (finger, Pencil, click) was down when this drag began; false = a trackpad scroll.
@@ -605,8 +628,11 @@ struct NoteGrid: View {
                     marqueeAtStart = session.rollMarquee
                     session.beginGesture()
                     // The action is the one the pointer shows here (RollPointerRule, Model/CursorRules.swift).
-                    let hitNote = note(at: g.startLocation)
-                    let action = RollPointerRule.action(tool: tool, note: hitNote.map { RollNotePart(grab($0, atX: g.startLocation.x)) })
+                    let hitAt = hit(at: g.startLocation)
+                    let hitNote = hitAt?.note
+                    let action = RollPointerRule.action(tool: tool, note: hitAt.map { RollNotePart($0.part) })
+                    trimLive = false
+                    trimAligned = false
                     if action == .stamp {
                         // Stamp Chord: the chord shows under the finger and is placed where it lifts
                         // (on top of notes too: the tool always stamps).
@@ -706,30 +732,42 @@ struct NoteGrid: View {
                                       off: { session.auditionNoteOff($0, trackID: track.id) })
                     }
                 case let .resize(grab, originals):
-                    // Trim: the dragged note's END lands on the grid (the snap, or the zoom's line),
-                    // never shorter than one grid step; every other selected note changes length by
-                    // the same amount.
-                    guard let original = originals[grab] else { break }
-                    let dBeats = Double(g.translation.width) / ppb
-                    let newLength = RollGeometry.trimmedLength(start: original.startBeats, end: original.endBeats + dBeats, grid: step)
-                    let delta = newLength - original.lengthBeats
-                    let floor = step > 0 ? step : 1.0 / 960
+                    // End trim (Model/NoteTrim.swift): nothing moves until the drag passes the dead
+                    // zone; then the dragged note's END lands on the grid (song beats) and every
+                    // other selected note changes length by the same amount. ⌥⇧ held: every
+                    // selected note ends on that same grid line instead (Align Ends).
+                    guard let original = originals[grab], NoteTrim.live(dragX: Double(g.translation.width), started: trimLive) else { break }
+                    trimLive = true
+                    let offset = region.startBeats - region.offsetBeats          // content → song beats
+                    let songStart = original.startBeats + offset
+                    let songEnd = original.endBeats + offset + Double(g.translation.width) / ppb
+                    var lengths: [UUID: Double]
+                    trimAligned = session.shiftHeld && session.optionHeld
+                    if trimAligned {
+                        let line = NoteTrim.alignLine(start: songStart, end: songEnd, grid: step, original: original.lengthBeats) - offset
+                        lengths = NoteTrim.alignedLengths(Array(originals.values), line: line)
+                    } else {
+                        let newLength = NoteTrim.length(start: songStart, end: songEnd, grid: step, original: original.lengthBeats)
+                        let delta = newLength - original.lengthBeats
+                        let floor = step > 0 ? step : 1.0 / 960
+                        lengths = originals.mapValues { RollGeometry.groupLength($0.lengthBeats, delta: delta, minLength: floor) }
+                        lengths[grab] = newLength
+                    }
                     session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
-                        for i in notes.indices {
-                            guard let o = originals[notes[i].id] else { continue }
-                            notes[i].lengthBeats = notes[i].id == grab ? newLength : RollGeometry.groupLength(o.lengthBeats, delta: delta, minLength: floor)
-                        }
+                        for i in notes.indices { if let l = lengths[notes[i].id] { notes[i].lengthBeats = l } }
                     }
 
                 case let .trimStart(grab, originals):
-                    // Start trim: the dragged note's START lands on the grid (song beats) with its end
-                    // kept; every other selected note's start moves by the same amount.
-                    guard let original = originals[grab] else { break }
+                    // Start trim: nothing moves until the drag passes the dead zone; then the
+                    // dragged note's START lands on the grid (song beats) with its end kept, and
+                    // every other selected note's start moves by the same amount.
+                    guard let original = originals[grab], NoteTrim.live(dragX: Double(g.translation.width), started: trimLive) else { break }
+                    trimLive = true
                     let offset = region.startBeats - region.offsetBeats          // content → song beats
                     let songStart = original.startBeats + offset
                     let wanted = songStart + Double(g.translation.width) / ppb
                     let floor = step > 0 ? step : 1.0 / 960
-                    let newSong = RollGeometry.trimmedStart(start: wanted, end: songStart + original.lengthBeats, grid: step)
+                    let newSong = NoteTrim.start(wanted: wanted, end: songStart + original.lengthBeats, grid: step, original: original.lengthBeats)
                     let delta = newSong - songStart
                     session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
                         for i in notes.indices {
@@ -828,13 +866,16 @@ struct NoteGrid: View {
                         tapNote(id)
                     }
                 case .resize, .trimStart:
-                    // The Pencil on an existing note's end: a tap still removes it (a note the
-                    // Pencil just drew has no pressedNote, so drawing it never removes it).
-                    if !moved, let id = pressedNote, session.activeTool(.pianoRoll) == .pencil {
-                        session.cancelGesture()          // a tap trims nothing
+                    // A press on an existing note's end that never passed the dead zone trims
+                    // nothing: it is a tap (the Pointer selects and plays the note, the Pencil
+                    // removes it). A note the Pencil just drew has no pressedNote, so drawing it
+                    // never removes it.
+                    if !trimLive, let id = pressedNote {
+                        session.cancelGesture()
                         tapNote(id)
                     } else {
-                        session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in }
+                        session.updateNotes(regionID: region.id, trackID: track.id, commit: true,
+                                            label: trimAligned ? "Align Note Ends" : "Trim Notes") { _ in }
                         if case let .resize(grab, _) = drag { rememberLength(grab) } else if case let .trimStart(grab, _) = drag { rememberLength(grab) }
                     }
                 case .lasso:
@@ -856,6 +897,7 @@ struct NoteGrid: View {
                 }
                 drag = .none
                 selectFinger = nil
+                trimLive = false; trimAligned = false
                 copyIDs = [:]; lastMoved = [:]
             }
     }

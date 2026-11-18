@@ -118,7 +118,7 @@ enum ShortcutTable {
         Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
         Shortcut(.editing, "Invert selected notes (piano roll)", "i", .shift, label: "Shift-I"),
         Shortcut(.editing, "Trim Note End to Remove Overlaps (piano roll)", "\\", label: "\\"),
-        Shortcut(.editing, "Trim Note End to Next Note (piano roll)", "\\", .shift, label: "Shift-\\"),
+        Shortcut(.editing, "Extend Ends to Next Chord (piano roll)", "\\", .shift, label: "Shift-\\"),
         Shortcut(.editing, "Split Notes at Playhead (piano roll)", "t", .command, label: "Cmd-T"),
         Shortcut(.editing, "Join Selected Notes (piano roll)", "j", .command, label: "Cmd-J"),
         Shortcut(.editing, "Mute / Unmute Selected Notes (piano roll)", "m", .control, label: "Ctrl-M"),
@@ -203,21 +203,7 @@ struct ShortcutLayer: View {
         // The ⌘Q window is open: the same, ⌘Q keeps the quantized notes, ⌘W puts them back.
         if session.quickQuantizeOpen {
             switch s.name {
-            case "Trim Note End to Next Note (piano roll)":
-            if let (rid, tid) = editingRegion { session.trimNoteEndsToNextNote(regionID: rid, trackID: tid) }
-            else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }
-        case "Split Notes at Playhead (piano roll)":
-            if let (rid, tid) = editingRegion { session.splitNotesAtPlayhead(regionID: rid, trackID: tid, atBeat: clock.transport.positionBeats) }
-        case "Join Selected Notes (piano roll)":
-            if let (rid, tid) = editingRegion { session.joinSelectedNotes(regionID: rid, trackID: tid) }
-            else { session.flash("OPEN THE PIANO ROLL (E) TO JOIN NOTES") }
-        case "Mute / Unmute Selected Notes (piano roll)":
-            if let (rid, tid) = editingRegion { session.toggleMuteSelectedNotes(regionID: rid, trackID: tid) }
-            else { session.flash("OPEN THE PIANO ROLL (E) TO MUTE NOTES") }
-        case "Repeat Notes (piano roll)":
-            if let (rid, tid) = editingRegion { session.repeatSelectedNotes(regionID: rid, trackID: tid) }
-            else { session.flash("OPEN THE PIANO ROLL (E) TO REPEAT NOTES") }
-        case "Quick Quantize (piano roll)": session.acceptQuickQuantize(); return
+            case "Quick Quantize (piano roll)": session.acceptQuickQuantize(); return
             case "Close Window": session.cancelQuickQuantize(); return
             default: if s.group != .transport { return }
             }
@@ -318,8 +304,8 @@ struct ShortcutLayer: View {
         case "Trim Note End to Remove Overlaps (piano roll)":
             if let (rid, tid) = editingRegion { session.trimNoteEndsToRemoveOverlaps(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }
-        case "Trim Note End to Next Note (piano roll)":
-            if let (rid, tid) = editingRegion { session.trimNoteEndsToNextNote(regionID: rid, trackID: tid) }
+        case "Extend Ends to Next Chord (piano roll)":
+            if let (rid, tid) = editingRegion { session.extendNoteEndsToNextChord(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }
         case "Split Notes at Playhead (piano roll)":
             if let (rid, tid) = editingRegion { session.splitNotesAtPlayhead(regionID: rid, trackID: tid, atBeat: clock.transport.positionBeats) }
