@@ -335,7 +335,7 @@ extension Session {
     // MARK: Piano roll menu: Quantize, Velocity, Nudge
 
     /// The notes a roll command works on: the selection, or every note when none is selected.
-    private func rollTargets(_ r: Region) -> Set<UUID> {
+    func rollTargets(_ r: Region) -> Set<UUID> {
         selectedNoteIDs.isEmpty ? Set(r.notes.map(\.id)) : selectedNoteIDs
     }
 

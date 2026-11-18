@@ -83,7 +83,7 @@ import Foundation
               String(format: "R SENDS BLEND: Pre Fader, Post Fader and Post Pan sends must all add up (%.4f, want %.4f)", mixed, unit * levels.reduce(0, +)))
         // The fader down 6 dB: the Pre Fader send keeps its level, the others follow the fader.
         s.setFader(id, decibels: -6)
-        let g = Gain.linear(fromDecibels: -6)
+        let g: Double = Gain.linear(fromDecibels: -6)
         let wantFaded = unit * (levels[1] + g * (levels[0] + levels[2] + levels[3]))
         check(close(peak(), wantFaded), "R SENDS BLEND: with the fader down, Pre Fader sends keep their level and the rest follow, all summed")
         s.setFader(id, decibels: 0)
