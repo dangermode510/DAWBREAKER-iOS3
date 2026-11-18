@@ -193,7 +193,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Track stacks show as folders in the mixer. TestFlight, 745c01d
 - Sends carry the Audio FX, with three send modes; solo keeps its path; pan routing. TestFlight, cfc7f39, cf87758
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
-- Route Effects Rack before Audio FX: checkable item in Quick Track's ••• menu, per channel, saved with the song, one undo; live swap fades 5 ms out / 5 ms in (no click); Efx Rack tile moves to where it plays. Next build, 04f6ca9
+- Route Effects Rack before Audio FX: checkable item in Quick Track's ••• menu, per channel, saved with the song, one undo; live swap fades 5 ms out / 5 ms in (no click); cards stay put, only the sound changes. Next build, 04f6ca9
 - Fader window: routing menu, moving waveform and clip light. TestFlight, cd85852, 6acc7b4
 - Fader window shows the tapped send's aux as a second strip beside the track. Next build, 42bd3ed
 - Fader window shows every aux the track's sends feed side by side (the tapped one lit), so no return leaves the window while another is worked on; four strips wide at most, more scroll. Next build, 856c29aa
