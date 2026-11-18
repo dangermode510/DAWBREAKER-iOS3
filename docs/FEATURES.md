@@ -180,7 +180,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Automatic analysis: every imported sound gets BPM, key and scale (modes, pentatonics, blues) in the background, shown on clips and Library rows; stems only when asked; Smart Tempo off by default (turn it on in Settings › Project › Flex). Next build, d175d06
 - Imported audio never changes the project tempo or key by itself; only Match Project Tempo from the clip menu does. Next build, 65dee46
 - Reference in Place (default, Settings › General › Sample Files): sounds from Files, external drives, Files-app drops and the Library play where they live, nothing copied; OFFLINE regions when a drive is unplugged, back by themselves when it returns; clip menu Relink, Find Offline Sounds in Folder, Copy into Project. Samplers (Q-Sampler, kit pads, DANGER CHOP, Step Sequencer lanes) and Library › Loops / Samples imports reference in place too (Library links; folders become Sample Folders); Settings › General › Offline Sounds › FIND IN FOLDER relinks them. Share-sheet sounds, other apps' drags, bundled kit sounds and Red Clip LOAD still copy. Next build, 9c84d0a + 2f2bdbb
-- Safer file imports: every import path checks the file kind and size first (sounds 2 GB, MIDI 16 MB, songs 128 MB, presets 32 MB) and says why a file is turned down; one list of sound and MIDI kinds for the app. Next build, COMMIT
+- Safer file imports: every import path checks the file kind and size first (sounds 2 GB, MIDI 16 MB, songs 128 MB, presets 32 MB) and says why a file is turned down; one list of sound and MIDI kinds for the app. Next build, bf13ec21
 - DOWNSHIFT LOOP ALL: all audio at half speed, an octave down, nothing dropped. TestFlight, 5d5d574
 - USB-C audio devices plug in and out safely. TestFlight, 74f63f8, 4c80285
 - 128-frame buffer by default, audio device watchdog and restart. TestFlight, 60e8218, 669bdbb
@@ -416,7 +416,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - TestFlight builds: build number = highest + 1, changelog as What to Test, crash reports that name the code. TestFlight, bc64843, 943dc69
 - Version follows the build number: build N is version 0.N.0 (TestFlight and Settings › General › This Build). Next build
 - Mix renders on every CPU core; far less memory for big sessions; 100+ tracks at low CPU. TestFlight, d9a65c5, 638e856, 3200745
-- Repository hardening: no secrets in history, signing files and compiled Python ignored, website actions pinned to exact commits, stem model checkpoint checked by SHA-256 before it is opened. On main, COMMIT
+- Repository hardening: no secrets in history, signing files and compiled Python ignored, website actions pinned to exact commits, stem model checkpoint checked by SHA-256 before it is opened. On main, bf13ec21
 - Website and privacy policy page (site/). On main, 324faf2; not published yet
 - Build on every push to main by itself. Open, needs the build-service webhook
 - Network tempo link between apps. Not possible (licence)
