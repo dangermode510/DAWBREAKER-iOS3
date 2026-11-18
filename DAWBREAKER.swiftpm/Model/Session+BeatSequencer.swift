@@ -212,9 +212,19 @@ enum SequencerLanes {
         return rows
     }
 
-    /// The lanes that leave the sequencer when a kit loads (`BeatGrid.laneStaysForKit`), top to bottom.
-    static func lanesWithoutSound(_ rows: [Track], kitPads: Set<DrumPad>) -> [UUID] {
-        rows.filter { !BeatGrid.laneStaysForKit($0.seqLane, kitPads: kitPads) }.map(\.id)
+    /// The lanes that leave the sequencer when a kit or pattern loads (`BeatGrid.laneStaysForKit`),
+    /// top to bottom. `keepStepped`: a lane with steps of its own stays (a kit change keeps notes).
+    static func lanesWithoutSound(_ rows: [Track], kitPads: Set<DrumPad>, patternPads: Set<DrumPad>? = nil,
+                                  settings: BeatSequencer? = nil, keepStepped: Bool = false) -> [UUID] {
+        rows.filter { r in
+            let stepped = keepStepped && settings.map { !Project.lanePattern(r, settings: $0).isEmpty } == true
+            return !BeatGrid.laneStaysForKit(r.seqLane, kitPads: kitPads, patternPads: patternPads, hasSteps: stepped)
+        }.map(\.id)
+    }
+
+    /// The loaded pattern's pads (nil: no pattern loaded).
+    static func patternPads(_ s: BeatSequencer?) -> Set<DrumPad>? {
+        s?.patternName.flatMap { DrumKitLibrary.pattern(named: $0) }.map(BeatGrid.patternPads)
     }
 
     /// A pattern's part for a kit lane's pad, at the lane's own pitch (`root`; the 808 part's
@@ -653,13 +663,14 @@ extension Session {
 
     // MARK: Kits and patterns
 
-    /// KIT: the sequencer's lanes become exactly the kit's sounds, one lane per sound (a kit of 5
-    /// sounds is 5 lanes, never an empty one): every kit lane takes the new kit's sound for its pad
-    /// (its notes stay), pads the stack has no lane for get one, and every other lane leaves the
-    /// sequencer (a kit lane the kit has no sound for, a sound of your own). A leaving lane with
-    /// clips in the arrangement becomes a plain track right under the stack with its clips, sound,
-    /// plug-ins, fader and pan, so the song keeps every clip. More lanes only when you add them.
-    /// One undo step.
+    /// KIT: the sequencer's lanes become the kit's sounds, one lane per sound, never an empty one:
+    /// with a pattern loaded only the sounds it plays (plus any lane you put steps in), with none
+    /// every sound of the kit. Every kit lane takes the new kit's sound for its pad (its notes
+    /// stay), wanted pads the stack has no lane for get one, and every other lane leaves the
+    /// sequencer (a kit lane the kit has no sound for or the pattern doesn't play, a sound of your
+    /// own). A leaving lane with clips in the arrangement becomes a plain track right under the
+    /// stack with its clips, sound, plug-ins, fader and pan, so the song keeps every clip. The
+    /// kit's other sounds: ADD LANE. One undo step.
     func loadDrumKit(mainID: UUID, kitID: String) {
         guard let kit = DrumKitLibrary.kit(kitID), project.track(mainID)?.sequencer != nil else { return }
         let rows = project.sequencerRows(mainID)
@@ -678,7 +689,10 @@ extension Session {
             }
         }
         let kitPads = Set(kit.sounds.compactMap { DrumPad(rawValue: $0.pad) })
-        let leaving = SequencerLanes.lanesWithoutSound(rows, kitPads: kitPads)
+        let current = project.track(mainID)?.sequencer
+        let patternPads = SequencerLanes.patternPads(current)
+        let leaving = SequencerLanes.lanesWithoutSound(rows, kitPads: kitPads, patternPads: patternPads, settings: current, keepStepped: true)
+        missing = missing.intersection(BeatGrid.lanePads(kitPads: kitPads, patternPads: patternPads))
         let dropped = Set(leaving)
         let keepsClips = Set(rows.filter { dropped.contains($0.id) && BeatGrid.hasClips($0.regions) }.map(\.id))
         let staying = rows.filter { !dropped.contains($0.id) }
@@ -725,10 +739,11 @@ extension Session {
               + (handedOver.isEmpty ? "" : " · \(handedOver.count) WITH CLIPS KEPT THEIR SOUND"))
     }
 
-    /// PATTERN: the kit lanes' notes come from the pattern (kit lanes it has no part for are
-    /// cleared; your own sounds stay as they are), and its swing turns SWING on at its amount.
-    /// A part for a pad the stack has no lane for adds that lane from the loaded kit. The song's
-    /// tempo stays. One undo step.
+    /// PATTERN: the lanes become the sounds the pattern plays: kit lanes take their part's notes,
+    /// a part for a pad the stack has no lane for adds that lane from the loaded kit, and a kit
+    /// lane the pattern doesn't play leaves (no lane sits there with no steps; with clips in the
+    /// arrangement it becomes a plain track that keeps them). Your own sounds stay as they are.
+    /// Its swing turns SWING on at its amount; the song's tempo stays. One undo step.
     func loadDrumPattern(mainID: UUID, name: String) {
         guard let pattern = DrumKitLibrary.pattern(named: name), let old = project.track(mainID)?.sequencer else { return }
         var s = old
@@ -738,9 +753,13 @@ extension Session {
         if s.swingOn { s.swing = swing }
         let rows = project.sequencerRows(mainID)
         let have = Set(rows.compactMap { $0.seqLane?.pad })
-        let wanted = Set(pattern.lanes.keys.compactMap { DrumPad.laneKeys[$0] })
+        let wanted = BeatGrid.patternPads(pattern)
         let kit = DrumKitLibrary.kit(s.kitID) ?? DrumKitLibrary.kits.first
-        let room = max(0, BeatSequencer.maxLanes - rows.count)
+        // Kit lanes the pattern doesn't play leave (own sounds, pad nil, stay).
+        let leaving = rows.filter { r in r.seqLane?.pad.map { !wanted.contains($0) } ?? false }.map(\.id)
+        let dropped = Set(leaving)
+        let keepsClips = Set(rows.filter { dropped.contains($0.id) && BeatGrid.hasClips($0.regions) }.map(\.id))
+        let room = max(0, BeatSequencer.maxLanes - (rows.count - dropped.count))
         var added = kit.map { Array(SequencerLanes.kitLanes($0, pads: wanted.subtracting(have), mainID: mainID, firstColor: rows.count + 1, keyRoot: project.key.root).prefix(room)) } ?? []
         let final = s
         func part(_ pad: DrumPad?, _ notes: [MidiNote], root: Int) -> [MidiNote] {
@@ -752,9 +771,11 @@ extension Session {
             Session.writeLane(&added[i], settings: final) { notes, _ in part(pad, notes, root: root) }
         }
         let newRows = added
-        let ids = rows.map { ($0.id, $0.seqLane?.pad) }
+        let ids = rows.filter { !dropped.contains($0.id) }.map { ($0.id, $0.seqLane?.pad) }
         edit("Pattern \(pattern.name)") { p in
             p.update(mainID) { $0.sequencer = final; $0.stackCollapsed = false }
+            for id in leaving.reversed() where keepsClips.contains(id) { p.releaseSequencerRow(id, from: mainID) }
+            p.tracks.removeAll { dropped.contains($0.id) && !keepsClips.contains($0.id) }
             for (id, pad) in ids {
                 p.update(id) { t in
                     let root = Session.laneRoot(t)
@@ -765,8 +786,38 @@ extension Session {
             p.tracks.append(contentsOf: newRows)
             p.normalizeStacks()
         }
+        let deleted = dropped.subtracting(keepsClips)
+        if !deleted.isEmpty {
+            forgetRacks(deleted)
+            if let sel = selectedChannelID, deleted.contains(sel) { select(mainID) }
+        }
         let missing = wanted.subtracting(have).count - newRows.count
-        flash("\(pattern.name) · \(Int(pattern.bpm.rounded())) BPM FEEL" + (missing > 0 ? " · \(missing) PART\(missing == 1 ? "" : "S") WITHOUT A SOUND" : ""))
+        flash("\(pattern.name) · \(Int(pattern.bpm.rounded())) BPM FEEL" + (missing > 0 ? " · \(missing) PART\(missing == 1 ? "" : "S") WITHOUT A SOUND" : "")
+              + (dropped.isEmpty ? "" : " · \(dropped.count) LANE\(dropped.count == 1 ? "" : "S") IT DOESN'T PLAY REMOVED"))
+    }
+
+    /// The loaded kit's sounds with no lane yet (ADD LANE), in pad order.
+    func kitSoundsWithoutLane(mainID: UUID) -> [DrumKit.Sound] {
+        guard let s = project.track(mainID)?.sequencer, let kit = DrumKitLibrary.kit(s.kitID) else { return [] }
+        let have = Set(project.sequencerRows(mainID).compactMap { $0.seqLane?.pad?.rawValue })
+        return kit.sounds.filter { !have.contains($0.pad) }.sorted { $0.pad < $1.pad }
+    }
+
+    /// ADD LANE: one of the loaded kit's sounds as a new lane at the bottom, every step off. One undo step.
+    func addKitLane(mainID: UUID, pad: Int) {
+        guard let s = project.track(mainID)?.sequencer, let kit = DrumKitLibrary.kit(s.kitID),
+              let drumPad = DrumPad(rawValue: pad) else { return }
+        let rows = project.sequencerRows(mainID)
+        guard rows.count < BeatSequencer.maxLanes else { flash("A STEP SEQUENCER HOLDS \(BeatSequencer.maxLanes) SOUNDS"); return }
+        guard let lane = SequencerLanes.kitLanes(kit, pads: [drumPad], mainID: mainID, firstColor: rows.count + 1, keyRoot: project.key.root).first else {
+            flash("COULDN'T READ THAT SOUND"); return
+        }
+        edit("Add \(lane.name) lane") { p in
+            p.update(mainID) { $0.stackCollapsed = false }
+            p.tracks.append(lane)
+            p.normalizeStacks()
+        }
+        flash("\(lane.name) LANE ADDED")
     }
 
     // MARK: Lanes

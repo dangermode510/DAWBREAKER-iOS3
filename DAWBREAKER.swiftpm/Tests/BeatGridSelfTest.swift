@@ -25,6 +25,23 @@ enum BeatGridSelfTest {
         let all = DrumPad.allCases.map { BeatLane(pad: $0) }
         check(all.filter { BeatGrid.laneStaysForKit($0, kitPads: fivePads) }.count == 5,
               "R SEQ KIT LANES: 12 lanes then a 5-sound kit leaves 5 lanes")
+        // R SEQ PATTERN LANES: a pattern gets lanes only for the kit sounds it plays.
+        let kickKey = DrumPad.kick.laneKey ?? ""
+        let hatKey = DrumPad.hat.laneKey ?? ""
+        let tomKey = DrumPad.tomLow.laneKey ?? ""
+        let snareKey = DrumPad.snare.laneKey ?? ""
+        let pat = DrumPattern(style: "T", name: "T", bpm: 90, swing: 50,
+                              lanes: [kickKey: "x...x...", hatKey: "xxxxxxxx", tomKey: "..x.....", snareKey: "........"])
+        check(BeatGrid.patternPads(pat) == [.kick, .hat, .tomLow], "R SEQ PATTERN LANES: a part of rests plays nothing")
+        check(BeatGrid.lanePads(kitPads: fivePads, patternPads: BeatGrid.patternPads(pat)) == [.kick, .hat],
+              "R SEQ PATTERN LANES: a part the kit has no sound for adds no lane")
+        check(BeatGrid.lanePads(kitPads: fivePads, patternPads: nil) == fivePads, "R SEQ PATTERN LANES: no pattern: every kit sound")
+        check(!BeatGrid.laneStaysForKit(BeatLane(pad: .snare), kitPads: fivePads, patternPads: [.kick, .hat]),
+              "R SEQ PATTERN LANES: a kit sound the pattern doesn't play has no lane")
+        check(BeatGrid.laneStaysForKit(BeatLane(pad: .snare), kitPads: fivePads, patternPads: [.kick, .hat], hasSteps: true),
+              "R SEQ PATTERN LANES: a lane with steps of its own stays")
+        check(!BeatGrid.laneStaysForKit(BeatLane(pad: .tomLow), kitPads: fivePads, patternPads: [.tomLow], hasSteps: true),
+              "R SEQ PATTERN LANES: a sound the kit doesn't have never stays")
         func note(_ i: Double, _ len: Double = 0.25, pitch: Int = 24, vel: Int = 100) -> MidiNote {
             MidiNote(pitch: pitch, startBeats: i * step, lengthBeats: len, velocity: vel)
         }

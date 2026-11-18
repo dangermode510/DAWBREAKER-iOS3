@@ -700,9 +700,28 @@ enum BeatGrid {
     /// lane on one of the kit's pads: the lanes are exactly the kit's sounds (a kit of 5 sounds is
     /// 5 lanes, never an empty one). Any other lane leaves (with clips: as a plain track that keeps
     /// them, Session.loadDrumKit). More lanes only when you add them.
-    static func laneStaysForKit(_ lane: BeatLane?, kitPads: Set<DrumPad>) -> Bool {
-        guard let pad = lane?.pad else { return false }
-        return kitPads.contains(pad)
+    ///
+    /// With a pattern loaded (`patternPads`: the pads it plays), a lane shows only for a sound
+    /// the pattern plays, so no lane sits there with no steps; a lane you have put steps in
+    /// (`hasSteps`) stays. The kit's other sounds are added as lanes when you want them
+    /// (Session.addKitLane).
+    static func laneStaysForKit(_ lane: BeatLane?, kitPads: Set<DrumPad>, patternPads: Set<DrumPad>? = nil, hasSteps: Bool = false) -> Bool {
+        guard let pad = lane?.pad, kitPads.contains(pad) else { return false }
+        return patternPads.map { $0.contains(pad) } ?? true || hasSteps
+    }
+
+    /// The pads a kit gets lanes for: the kit's sounds the loaded pattern plays, or all of them
+    /// with no pattern loaded.
+    static func lanePads(kitPads: Set<DrumPad>, patternPads: Set<DrumPad>?) -> Set<DrumPad> {
+        patternPads.map { kitPads.intersection($0) } ?? kitPads
+    }
+
+    /// The pads a pattern plays: a part with at least one hit (a part of rests plays nothing).
+    static func patternPads(_ p: DrumPattern) -> Set<DrumPad> {
+        Set(p.lanes.compactMap { key, text in
+            guard let pad = DrumPad.laneKeys[key], text.contains(where: { $0 != "." && $0 != " " }) else { return nil }
+            return pad
+        })
     }
 
     /// What a lane's track plays, whether its window is open, hidden or closed (the window is only

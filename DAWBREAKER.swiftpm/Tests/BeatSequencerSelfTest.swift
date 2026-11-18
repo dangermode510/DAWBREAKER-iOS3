@@ -408,12 +408,31 @@ import Foundation
                 let kickNotes = kickLane?.seqLane?.pattern ?? []
                 check(s.project.track(seq)?.sequencer?.patternName == pattern.name && !kickNotes.isEmpty,
                       "R SEQ KITS: a pattern must write the kit lanes' notes")
+                // A pattern gets lanes only for the sounds it plays that the kit has: no lane
+                // without steps, nothing added for a part the kit has no sound for.
+                let kitPads = Set(kit.sounds.compactMap { DrumPad(rawValue: $0.pad) })
+                let playedPads = Set(s.project.sequencerRows(seq).compactMap { $0.seqLane?.pad })
+                check(playedPads == kitPads.intersection(BeatGrid.patternPads(pattern))
+                      && s.project.sequencerRows(seq).count == playedPads.count,
+                      "R SEQ PATTERN LANES: \(pattern.name) must leave one lane per sound it plays (got \(playedPads.count))")
+                // ADD LANE: the kit's other sounds are offered and one becomes a lane.
+                let spare = s.kitSoundsWithoutLane(mainID: seq)
+                check(spare.count == kit.sounds.count - playedPads.count, "R SEQ ADD LANE: the kit's sounds without a lane must be offered")
+                if let first = spare.first {
+                    s.addKitLane(mainID: seq, pad: first.pad)
+                    check(s.project.sequencerRows(seq).contains { $0.seqLane?.pad?.rawValue == first.pad }
+                          && s.kitSoundsWithoutLane(mainID: seq).count == spare.count - 1, "R SEQ ADD LANE: adding a sound must make its lane")
+                    s.undo()
+                    check(!s.project.sequencerRows(seq).contains { $0.seqLane?.pad?.rawValue == first.pad }, "R SEQ ADD LANE: one undo takes the lane back")
+                }
                 if let other = DrumKitLibrary.kits.first(where: { $0.id != kit.id && $0.sounds.contains { $0.pad == DrumPad.kick.rawValue } }) {
                     s.loadDrumKit(mainID: seq, kitID: other.id)
                     let after = s.project.sequencerRows(seq).first { $0.seqLane?.pad == .kick }
                     check(s.project.track(seq)?.sequencer?.kitID == other.id && after?.seqLane?.pattern == kickNotes
                           && after?.instrument?.auState != kickLane?.instrument?.auState, "R SEQ KITS: a new kit must swap the sounds and keep the notes")
                 }
+                // With no pattern loaded a kit gives every one of its sounds a lane.
+                s.edit("No pattern") { p in p.update(seq) { $0.sequencer?.patternName = nil } }
                 // A kit of N sounds is N lanes, nothing extra: a big kit then a small one leaves the
                 // small kit's lanes only (no blank lanes in the sequencer or the arrangement).
                 let bySize = DrumKitLibrary.kits.sorted { $0.sounds.count < $1.sounds.count }

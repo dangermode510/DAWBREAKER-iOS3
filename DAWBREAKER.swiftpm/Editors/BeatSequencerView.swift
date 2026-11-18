@@ -696,8 +696,44 @@ struct BeatSequencerView: View {
         }
     }
 
-    /// The last row: where more sounds go (a tap picks them in the Files app).
+    /// The last row: where more sounds go. ADD LANE lists the loaded kit's sounds that have no
+    /// lane (a pattern only gets lanes for the sounds it plays); the rest picks sounds in Files.
     private func dropRow(empty: Bool) -> some View {
+        let spare = session.kitSoundsWithoutLane(mainID: mainID)
+        return HStack(spacing: 8) {
+            if !spare.isEmpty { addLaneMenu(spare) }
+            filesRow(empty: empty)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 10)
+    }
+
+    /// ADD LANE: one of the kit's unused sounds becomes a lane at the bottom (Session.addKitLane).
+    private func addLaneMenu(_ sounds: [DrumKit.Sound]) -> some View {
+        Menu {
+            ForEach(sounds, id: \.pad) { sound in
+                Button("\(DrumPad(rawValue: sound.pad)?.title ?? "PAD \(sound.pad + 1)") · \(sound.name)") {
+                    session.addKitLane(mainID: mainID, pad: sound.pad)
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "plus").font(.system(size: 13, weight: .bold))
+                Text("ADD LANE").font(.system(size: 11, weight: .bold)).kerning(1)
+                Text("\(sounds.count)").font(.system(size: 10, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(palette.textSecondary)
+            }
+            .foregroundStyle(palette.textPrimary)
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .neuRaised(palette.control, corner: 9, depth: 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("Add a lane for one of the kit's \(sounds.count) unused sounds")
+    }
+
+    private func filesRow(empty: Bool) -> some View {
         Button { importRow = nil; importing = true } label: {
             HStack(spacing: 8) {
                 Image(systemName: "plus.square.dashed").font(.system(size: 16, weight: .medium))
@@ -712,7 +748,6 @@ struct BeatSequencerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 10).padding(.vertical, 10)
         .accessibilityLabel("Add sounds from the Files app")
     }
 

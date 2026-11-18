@@ -252,6 +252,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - BreaKing pad taps on the face record: the note goes into the track (armed, else selected) like the keys; NOTE REPEAT and LOOP pads play straight; the sequencer slider is gone from the plate. Next build, 8cc7e6ae
 - BreaKing tracks keep their pads: Scale Lock (live, drawn and on a key change), Song Transpose, clip key tags and Chord Assist never move or read BreaKing's notes, so pad 1 records and plays back on C3, pad 2 on C#3 … pad 12 on B3. Next build, 3a08b5a1
 - Step Sequencer: the lanes are exactly the kit's sounds, one per sound, after every kit pick; lanes with clips and your own sounds leave too (one with clips as a plain track that keeps them); extra lanes only when you add them. Next build, fd4b960e
+- Step Sequencer: a pattern leaves a lane only for each kit sound it plays (none for a part the kit has no sound for); a kit change with a pattern loaded keeps those plus lanes with your steps; ADD LANE lists the kit's other sounds. Next build
 - Step Sequencer: the 808 lane starts on the project key's root in octave 3 (key of F → F3) on a new sequencer and on every kit pick; move its notes freely in the piano roll after. Next build, fe900da3
 - Step Sequencer: M and S keys on every lane (the lane track's own Mute and Solo, same as its header and mixer strip; one undo each). Next build, 5b1eb21a
 - Quick Sampler switches to MONO when you pick One Shot and when a sequencer lane loads a sound. Next build, 82ce61b
