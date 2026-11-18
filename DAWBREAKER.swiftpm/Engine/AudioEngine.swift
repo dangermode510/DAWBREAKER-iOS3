@@ -551,6 +551,7 @@ final class AudioEngine {
         if let h = i as? StockHostControl {
             h.controlTouched = { [weak self] id in self?.pluginControlTouched?(instanceID, id) }
         }
+        if let kit = i as? KitInstance { kit.slotInstanceID = instanceID }
         if let prism = i as? PrismEQInstance {
             prism.instanceID = instanceID
             // LINEAR PHASE changed the latency: rebuild so the slot and the mixer line up again.

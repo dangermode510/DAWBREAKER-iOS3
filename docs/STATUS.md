@@ -6,7 +6,19 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-18): Six new stock Audio FX
+prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
+
+## What changed (2026-11-18): WIRETAP vocoder and SWINGSHIFT
+
+- **WIRETAP** (Audio FX › FILTER). A vocoder: put it on a vocal and the voice's tone, band by band, is pressed onto a CARRIER, so the carrier talks. SYNTH is a built-in saw or square that follows the voice's pitch (TRANSPOSE ±24 semitones), switching to noise where the voice has no pitch so s and t sounds stay. SIDECHAIN speaks through another track, aux or the device input picked in the SIDECHAIN menu at the top of the face (a pad or chords for the classic sound); with none picked it is silent and says so. NOISE whispers. BANDS 5 to 20 between LOW and HIGH, Q, FORMANT ±12 semitones (bigger or smaller voice), ATTACK, RELEASE, UNVOICED (the voice's top end added back for clear consonants), SPREAD (bands alternately left and right), MIX, OUTPUT. The screen shows each band's level and the pitch heard. No delay.
+- **SWINGSHIFT** (Audio FX › PITCH, with the time tools). Swings straight audio to the beat: every pair of 1/8 or 1/16 steps plays long then short, so a straight drum loop, hi-hat line or strum shuffles. SWING 50 % is straight, 66.7 % a triplet shuffle, up to 80 %. STRETCH keeps the pitch (short grains lined up with each other so tones stay clean; GRAIN sets their length); TAPE lets the pitch bend with the timing. The screen draws one pair straight and swung with the place playing; drag sideways on it to set SWING. Follows the song while it plays; no delay.
+- **Sidechain for stock effects.** Stock Audio FX can now take a sidechain key like PRISM EQ does; WIRETAP is the first to use it.
+- **Presets.** 12 factory presets (robot voice, octave-down talker, chord choir, whisper; light, hip-hop, triplet and tape swings).
+- **CPU.** WIRETAP 0.83 %, SWINGSHIFT 0.22 % of one core at 48 kHz (Linux check box).
+- **Checks.** R KIT: WIRETAP's synth speaks at the voice's 220 Hz and an octave up with TRANSPOSE +12, hears the pitch, adds nothing to silence, MIX 0 is the voice, a 330 Hz sidechain key carries the voice (and no key is silent), NOISE has no pitch; SWINGSHIFT's map puts the off-beat at SWING and never reads ahead, 50 % is a wire, TAPE at 66.7 % moves the off-beat click to 2/3 of the pair with the downbeat on time, STRETCH keeps a 1 kHz tone's pitch where TAPE bends it. R PLUGIN DSP checks every control of both changes the sound.
+- **To try on the next build.** Put WIRETAP on a vocal, pick a pad track in its SIDECHAIN menu, set CARRIER to SIDECHAIN and play. Put SWINGSHIFT on a straight drum loop and drag the screen right.
+
+## What changed (2026-11-18): Six new stock Audio FX
 
 - **LUFS METER** (Audio FX › METERING). A loudness meter on its own: MOMENTARY (400 ms), SHORT-TERM (3 s) and INTEGRATED loudness in LUFS, the loudness RANGE in LU, the TRUE PEAK of each side in dBTP and the highest momentary and short-term values, measured the way streaming and broadcast deliveries ask for it. The integrated value turns the accent colour within 1 LU of the TARGET (−14 streaming, −16 spoken, −18 immersive, −23 or −24 broadcast) and red when louder; the true peak turns red over PEAK LIMIT. The last 60 seconds are drawn under the readings. PAUSE holds every reading, AUTO RESET starts again whenever the song starts, RESET starts again by hand. The sound passes through untouched.
 - **SCANNER** (Audio FX › MODULATION). The vibrato and chorus of a tonewheel organ: a delay line with nine taps read one after another by a spinning scanner. V1, V2 and V3 wobble the pitch more each step; C1, C2 and C3 play the wobble with the dry signal as a chorus (CHORUS MIX). RATE (about seven turns a second to start), STEREO PHASE puts the right side's scanner up to half a turn behind, TONE sets the line's soft top. The screen shows the taps and the scanner moving over them.
@@ -18,8 +30,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-18):
 - **CPU.** Each well under the 2 % limit at 48 kHz (Linux check box): LUFS METER 0.37 %, SCANNER 0.21 %, BUNKER 0.19 %, BLAST RADIUS 0.35 %, SHRAPNEL 0.78 %, DETONATOR 0.48 % of one core.
 - **Checks.** R KIT gains lines for each: a −20 dBFS stereo 1 kHz tone reads −20 LUFS, its true peak −20 dBTP and no range; −20 then −30 LUFS reads a 10 LU range; RESET and PAUSE; SCANNER V3 moves the sound more than V1 at the same level, C3 at CHORUS MIX 0 is the dry; BUNKER plays 55 Hz under a 110 Hz bass (27.5 Hz at −2 OCT) and nothing under silence; BLAST RADIUS at 100 % keeps the level, at 0 % is mono, 200 % widens, SOLO isolates; SHRAPNEL at 0 dB is a wire delayed by its latency, removes a tone under THRESHOLD and keeps one over it; DETONATOR's gate, pan, filter and drive steps each do what they show. R PLUGIN DSP checks every control of SCANNER, BUNKER, BLAST RADIUS, SHRAPNEL and DETONATOR changes the sound and recalls.
 - **To try on the next build.** Put LUFS METER last on the master and play the song: watch INTEGRATED settle. Put DETONATOR on a pad and press play. Put BUNKER on a bass and raise SUB. Put BLAST RADIUS on the master and drag LOW to 0 %.
-
-## What changed (date)".
 
 ## What changed (2026-11-18): Route Effects Rack before Audio FX
 

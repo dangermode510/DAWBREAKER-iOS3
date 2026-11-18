@@ -391,6 +391,20 @@ enum StockFactoryPresets {
             ("Dirty Stutter", ["det.filter.on": 0, "det.drive.on": 1, "det.gate.on": 1, "det.drivemax": 24, "det.gate.rate": 3]),
             ("Everything Moving", ["det.filter.on": 1, "det.drive.on": 1, "det.pan.on": 1, "det.gate.on": 1, "det.mix": 80]),
             ("Slow Triplet Filter", ["det.filter.on": 1, "det.gate.on": 0, "det.filter.rate": 4, "det.filter.glide": 60, "det.filtertype": 1]),
+        ]) + set("danger.wiretap", "Voice", [
+            ("Robot Voice", ["wiretap.carrier": 0, "wiretap.wave": 1, "wiretap.bands": 12, "wiretap.unvoiced": -18]),
+            ("Octave Down Talker", ["wiretap.carrier": 0, "wiretap.transpose": -12, "wiretap.formant": -4]),
+            ("Clear Speech", ["wiretap.carrier": 0, "wiretap.bands": 20, "wiretap.q": 2, "wiretap.unvoiced": -6]),
+            ("Chord Choir", ["wiretap.carrier": 1, "wiretap.bands": 16, "wiretap.release": 120, "wiretap.spread": 60]),
+            ("Whisper", ["wiretap.carrier": 2, "wiretap.bands": 20, "wiretap.unvoiced": -6]),
+            ("Small Voice", ["wiretap.carrier": 0, "wiretap.transpose": 12, "wiretap.formant": 7]),
+        ]) + set("danger.swingshift", "Groove", [
+            ("Light Swing 1/16", ["swing.grid": 1, "swing.amount": 56]),
+            ("Hip-Hop Swing", ["swing.grid": 1, "swing.amount": 62]),
+            ("Triplet Shuffle", ["swing.grid": 1, "swing.amount": 66.7]),
+            ("Eighth Shuffle", ["swing.grid": 0, "swing.amount": 66.7]),
+            ("Drunk Swing", ["swing.grid": 1, "swing.amount": 74]),
+            ("Tape Wobble Swing", ["swing.grid": 0, "swing.amount": 62, "swing.mode": 1]),
         ])
 
     /// TIMEBOMB: each preset fills the SLOTS with factory patterns (by name; every other slot

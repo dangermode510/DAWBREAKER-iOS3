@@ -394,19 +394,45 @@ struct KitTravel {
 
 // MARK: The engine-facing wrappers
 
+/// A kit effect that takes a sidechain key (WIRETAP's carrier). The processor hands it the key
+/// for each slice it processes (offset with the slice), right before `process`; nil = no key.
+protocol KitSidechainDSP: AnyObject {
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int)
+}
+
 /// A kit effect as a rack processor.
-final class KitEffectProcessor: AudioProcessor {
+final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
     let typeID: String
     let dsp: KitEffectDSP
     let mailbox: KitMailbox
     private let index: KitIndex
     private var peakL: Float = 0, peakR: Float = 0
+    /// The DSP when it takes a sidechain key (found once, never on the audio thread).
+    private let keyed: KitSidechainDSP?
+    private var keyL: UnsafePointer<Float>?, keyR: UnsafePointer<Float>?
+    private var keyFrames = 0
 
     init(typeID: String, index: KitIndex, dsp: KitEffectDSP, mailbox: KitMailbox) {
         self.typeID = typeID
         self.index = index
         self.dsp = dsp
         self.mailbox = mailbox
+        keyed = dsp as? KitSidechainDSP
+    }
+
+    /// Engine/Sidechain.swift: the key for the coming block (only slots with a sidechain source get one).
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        keyL = left; keyR = right; keyFrames = left == nil ? 0 : frames
+    }
+
+    /// The key from `offset` on, for the slice about to be processed.
+    @inline(__always) private func feedKey(_ offset: Int) {
+        guard let keyed else { return }
+        if let l = keyL, let r = keyR, offset < keyFrames {
+            keyed.setSidechain(left: l + offset, right: r + offset, frames: keyFrames - offset)
+        } else {
+            keyed.setSidechain(left: nil, right: nil, frames: 0)
+        }
     }
 
     var latencySamples: Int { dsp.latencySamples }
@@ -431,12 +457,15 @@ final class KitEffectProcessor: AudioProcessor {
             while done < block.frames {
                 let n = mailbox.moving ? min(KitMailbox.sliceFrames, block.frames - done) : block.frames - done
                 mailbox.advance(frames: n)
+                feedKey(done)
                 dsp.process(StereoBlock(left: block.left + done, right: block.right + done, frames: n), v)
                 done += n
             }
         } else {
+            feedKey(0)
             dsp.process(block, v)
         }
+        keyL = nil; keyR = nil; keyFrames = 0
         mailbox.scope.write(block.left, block.right, frames: block.frames)
         var pl: Float = 0, pr: Float = 0
         for i in 0..<block.frames { pl = max(pl, abs(block.left[i])); pr = max(pr, abs(block.right[i])) }

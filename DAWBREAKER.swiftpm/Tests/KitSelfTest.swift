@@ -645,7 +645,8 @@ enum KitSelfTest {
          ("DEFUSE", { DefuseDSP() }, Defuse.ix), ("TIMEBOMB", { TimebombDSP.playing("Beat One Four Times") }, Timebomb.ix),
          ("LUFS METER", { LufsMeterDSP() }, LufsMeter.ix), ("SCANNER", { ScannerDSP() }, Scanner.ix),
          ("BUNKER", { BunkerDSP() }, Bunker.ix), ("BLAST RADIUS", { BlastRadiusDSP() }, BlastRadius.ix),
-         ("SHRAPNEL", { ShrapnelDSP() }, Shrapnel.ix), ("DETONATOR", { DetonatorDSP() }, Detonator.ix)]
+         ("SHRAPNEL", { ShrapnelDSP() }, Shrapnel.ix), ("DETONATOR", { DetonatorDSP() }, Detonator.ix),
+         ("WIRETAP", { WiretapDSP() }, Wiretap.ix), ("SWINGSHIFT", { SwingShiftDSP() }, SwingShift.ix)]
     }
 
     /// DEFUSE: DEPTH 0 is a wire delayed by its latency; a ring in noise is cut by DEPTH while the
@@ -1161,5 +1162,81 @@ extension KitSelfTest {
                                                                    "det.drive.s1": 100, "det.drivemax": 36], seconds: 0.2, signal: sine(200, 0.3))
             check(toneLevel(d[2000..<5400], hz: 600) > 0.02, "R KIT: DETONATOR DRIVE adds harmonics (\(toneLevel(d[2000..<5400], hz: 600)))")
         }
+        wiretap(check)
+        swingShift(check)
+    }
+
+    /// A voice stand-in: a 220 Hz saw (every harmonic, falling 6 dB an octave).
+    static func saw(_ hz: Double, _ amp: Float = 0.3) -> (Int) -> (Float, Float) {
+        { i in
+            let p = Double(i) * hz / rate
+            let s = amp * Float(2 * (p - floor(p)) - 1)
+            return (s, s)
+        }
+    }
+
+    /// WIRETAP: the SYNTH carrier speaks at the voice's pitch (an octave up with TRANSPOSE +12);
+    /// silence stays silent; MIX 0 is the voice; the SIDECHAIN carrier plays the key's notes and is
+    /// silent without one; NOISE has no pitch.
+    static func wiretap(_ check: (Bool, String) -> Void) {
+        let voice = saw(220)
+        let dsp = WiretapDSP()
+        let (o, _) = runEffect(dsp, Wiretap.ix, ["wiretap.unvoiced": -60], seconds: 1.5, signal: voice)
+        let at220 = toneLevel(o[48_000...], hz: 220), between = toneLevel(o[48_000...], hz: 300)
+        check(rms(o[48_000...]) > 0.02 && at220 > between * 5,
+              "R KIT: WIRETAP SYNTH speaks at the voice's pitch (220 Hz \(at220), 300 Hz \(between), level \(rms(o[48_000...])))")
+        let meters = UnsafeMutablePointer<Float>.allocate(capacity: 64)
+        defer { meters.deallocate() }
+        dsp.meter(meters)
+        check(abs(meters[Wiretap.Meter.pitch] - 220) < 3, "R KIT: WIRETAP hears 220 Hz (\(meters[Wiretap.Meter.pitch]))")
+        let (up, _) = runEffect(WiretapDSP(), Wiretap.ix, ["wiretap.unvoiced": -60, "wiretap.transpose": 12], seconds: 1.5, signal: voice)
+        check(toneLevel(up[48_000...], hz: 440) > toneLevel(up[48_000...], hz: 220) * 4,
+              "R KIT: WIRETAP TRANSPOSE +12 moves the carrier an octave up (440 Hz \(toneLevel(up[48_000...], hz: 440)), 220 Hz \(toneLevel(up[48_000...], hz: 220)))")
+        let (quiet, _) = runEffect(WiretapDSP(), Wiretap.ix, seconds: 1) { _ in (0, 0) }
+        check(quiet.allSatisfy { abs($0) < 1e-6 }, "R KIT: WIRETAP adds nothing to silence")
+        let (dry, _) = runEffect(WiretapDSP(), Wiretap.ix, ["wiretap.mix": 0], seconds: 0.5, signal: voice)
+        check(zip(dry, (0..<dry.count).map { voice($0).0 }).allSatisfy { abs($0 - $1) < 1e-6 }, "R KIT: WIRETAP MIX 0 is the voice")
+        // The sidechain: a 330 Hz key carries the voice's shape.
+        let total = Int(rate * 1.5)
+        let key = UnsafeMutablePointer<Float>.allocate(capacity: total)
+        defer { key.deallocate() }
+        for i in 0..<total { key[i] = saw(330, 0.3)(i).0 }
+        let side = WiretapDSP()
+        let (sc, _) = runEffect(side, Wiretap.ix, ["wiretap.carrier": 1, "wiretap.unvoiced": -60], seconds: 1.5) { i in
+            if i % block == 0 { side.setSidechain(left: UnsafePointer(key + i), right: UnsafePointer(key + i), frames: min(block, total - i)) }
+            return voice(i)
+        }
+        check(toneLevel(sc[48_000...], hz: 330) > toneLevel(sc[48_000...], hz: 220) * 4,
+              "R KIT: WIRETAP SIDECHAIN plays the key's 330 Hz (\(toneLevel(sc[48_000...], hz: 330))), not the voice's 220 Hz")
+        let (none, _) = runEffect(WiretapDSP(), Wiretap.ix, ["wiretap.carrier": 1, "wiretap.unvoiced": -60], seconds: 0.5, signal: voice)
+        check(rms(none[4800...]) < 1e-6, "R KIT: WIRETAP SIDECHAIN with no key is silent")
+        let (nz, _) = runEffect(WiretapDSP(), Wiretap.ix, ["wiretap.carrier": 2, "wiretap.unvoiced": -60], seconds: 1, signal: voice)
+        check(rms(nz[24_000...]) > 0.01 && toneLevel(nz[24_000...], hz: 220) < Double(rms(nz[24_000...])) * 0.5,
+              "R KIT: WIRETAP NOISE whispers (level \(rms(nz[24_000...])), no 220 Hz tone \(toneLevel(nz[24_000...], hz: 220)))")
+    }
+
+    /// SWINGSHIFT: the map lands the off-beat at SWING; 50 % is a wire; TAPE moves an off-beat
+    /// click to 2/3 of the pair at 66.7 %; STRETCH keeps a tone's pitch.
+    static func swingShift(_ check: (Bool, String) -> Void) {
+        let t = 6000.0
+        check(abs(SwingShift.inputTime(2 * t * 2 / 3, step: t, swing: 2.0 / 3) - t) < 1e-6
+              && abs(SwingShift.inputTime(2 * t - 1e-9, step: t, swing: 0.62) - 2 * t) < 1e-3
+              && (0..<100).allSatisfy { k in let u = Double(k) * 120; return SwingShift.inputTime(u, step: t, swing: 0.7) <= u + 1e-9 },
+              "R KIT: SWINGSHIFT map puts the off-beat at SWING, ends the pair on time, never reads ahead")
+        let (w, _) = runEffect(SwingShiftDSP(), SwingShift.ix, ["swing.amount": 50], seconds: 0.5, signal: sine(1000))
+        check(zip(w, (0..<w.count).map { sine(1000)($0).0 }).allSatisfy { abs($0 - $1) < 1e-4 }, "R KIT: SWINGSHIFT at 50 % is a wire")
+        // 1/16 at 120 BPM: steps of 6000 samples. A click on every step; at 66.7 % TAPE the
+        // off-beat click comes out 8000 samples into the pair.
+        let clicks: (Int) -> (Float, Float) = { i in i % 6000 == 0 ? (1, 1) : (0, 0) }
+        let (c, _) = runEffect(SwingShiftDSP(), SwingShift.ix, ["swing.amount": 66.6667, "swing.mode": 1], seconds: 1, signal: clicks)
+        let pair = Array(c[24_000..<36_000])
+        let found = pair.indices.dropFirst(1000).max { abs(pair[$0]) < abs(pair[$1]) } ?? 0
+        check(abs(found - 8000) <= 3, "R KIT: SWINGSHIFT TAPE 66.7 % plays the off-beat at 2/3 of the pair (at \(found) of 12000)")
+        check(abs(pair[0]) > 0.5, "R KIT: SWINGSHIFT keeps the downbeat on time (\(pair[0]))")
+        let (st, _) = runEffect(SwingShiftDSP(), SwingShift.ix, ["swing.amount": 70], seconds: 1, signal: sine(1000))
+        let keep = toneLevel(st[12_000...], hz: 1000)
+        let (tp, _) = runEffect(SwingShiftDSP(), SwingShift.ix, ["swing.amount": 70, "swing.mode": 1], seconds: 1, signal: sine(1000))
+        check(keep > 0.35 && keep > toneLevel(tp[12_000...], hz: 1000) * 1.5,
+              "R KIT: SWINGSHIFT STRETCH keeps the pitch (1 kHz \(keep)); TAPE bends it (\(toneLevel(tp[12_000...], hz: 1000)))")
     }
 }

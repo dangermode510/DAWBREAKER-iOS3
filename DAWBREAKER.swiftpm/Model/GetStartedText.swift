@@ -307,7 +307,9 @@ enum GetStartedText {
         "danger.bunker": "Adds the octave below a bass line or kick: a clean sub that follows the notes and the dynamics. Set FOCUS near the bass's notes, raise SUB, and use SHAPE to make the sub easier to hear on small speakers.",
         "danger.blastradius": "Sets the stereo width per band: keep the low end in the middle, open the mids, spread the top. Drag the crossover lines on the screen; the correlation under each band turns red when the sides start to cancel.",
         "danger.shrapnel": "Gates every frequency by its own level: inside the band, what is louder than THRESHOLD plays at SUPER and what is quieter at SUB. Pull SUB down for glassy, metallic leftovers; sweep the band for motion.",
-        "danger.detonator": "Four step sequencers in time with the song: FILTER, DRIVE, PAN and GATE. Drag across the steps to draw them, set each lane's LENGTH, RATE and GLIDE, and turn lanes on and off as the part builds."
+        "danger.detonator": "Four step sequencers in time with the song: FILTER, DRIVE, PAN and GATE. Drag across the steps to draw them, set each lane's LENGTH, RATE and GLIDE, and turn lanes on and off as the part builds.",
+        "danger.wiretap": "A vocoder: put it on a vocal and the voice's shape is pressed onto a carrier, so the carrier talks. SYNTH follows your pitch (TRANSPOSE moves it), SIDECHAIN takes a pad or chord track from the menu on the face, NOISE whispers. More BANDS is clearer; FORMANT makes the voice bigger or smaller.",
+        "danger.swingshift": "Swings straight audio to the beat: every pair of 1/8 or 1/16 steps is played long then short, so a straight loop shuffles. 50 % is straight, 66 % a triplet shuffle. STRETCH keeps the pitch; TAPE lets it bend with the timing."
     ]
 
     // MARK: 500-series folders (EffectCategory raw value → what lives there)

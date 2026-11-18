@@ -4,17 +4,19 @@ import SwiftUI
 // MARK: - The kit effects: definitions, main-thread designs and displays
 //
 // DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift, PitchLineDSP.swift, DefuseDSP.swift, TimebombDSP.swift,
-// LufsMeterDSP.swift, ScannerDSP.swift, BunkerDSP.swift, BlastRadiusDSP.swift, ShrapnelDSP.swift and DetonatorDSP.swift.
+// LufsMeterDSP.swift, ScannerDSP.swift, BunkerDSP.swift, BlastRadiusDSP.swift, ShrapnelDSP.swift, DetonatorDSP.swift,
+// WiretapDSP.swift and SwingShiftDSP.swift.
 // Each is a regular stock Audio FX (Quick Track's Audio FX slots, its own window), never
 // 500-series. TRUEPHASE EQ, MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift);
 // QUADPRESS, HALO, TAPGRID and MANGLE draw theirs in UI/EffectFacesMore.swift, PITCHLINE in
 // UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift, TIMEBOMB in UI/EffectFacesTimebomb.swift, LUFS METER,
-// SCANNER and BUNKER in UI/EffectFacesUtility.swift, BLAST RADIUS, SHRAPNEL and DETONATOR in UI/EffectFacesMotion.swift. Only OFFSET
+// SCANNER and BUNKER in UI/EffectFacesUtility.swift, BLAST RADIUS, SHRAPNEL and DETONATOR in UI/EffectFacesMotion.swift,
+// WIRETAP and SWINGSHIFT in UI/EffectFacesVoice.swift. Only OFFSET
 // still uses KitFace (with its display).
 
 enum KitEffects {
     static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb,
-                                       lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator]
+                                       lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift]
 
     // MARK: TRUEPHASE EQ
 
@@ -408,6 +410,39 @@ enum KitEffects {
                               params: Detonator.params, sections: sections, effect: { DetonatorDSP() })
         d.accent = Color(red: 1.0, green: 0.38, blue: 0.14)
         d.face = { InstrumentFaces.detonator($0) }
+        return d
+    }()
+    // MARK: WIRETAP
+
+    static let wiretap: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.wiretap", name: "WIRETAP",
+                              subtitle: "Vocoder · 5 to 20 bands, synth, sidechain or noise carrier", kind: .audioEffect, category: .filter,
+                              tags: ["vocoder", "robot", "voice", "talk", "synth voice", "carrier", "sidechain", "formant", "bands", "vocal", "choir"],
+                              params: Wiretap.params,
+                              sections: [KitSection("CARRIER", [.keys("wiretap.carrier"), .keys("wiretap.wave"), .knob("wiretap.transpose")]),
+                                         KitSection("BANDS", [.stepKnob("wiretap.bands"), .knob("wiretap.low"), .knob("wiretap.high"), .knob("wiretap.q")]),
+                                         KitSection("VOICE", [.big("wiretap.formant"), .knob("wiretap.attack"), .knob("wiretap.release"), .knob("wiretap.unvoiced")]),
+                                         KitSection("OUTPUT", [.knob("wiretap.spread"), .knob("wiretap.mix"), .knob("wiretap.output")])],
+                              effect: { WiretapDSP() })
+        d.accent = Color(red: 1.0, green: 0.32, blue: 0.62)
+        d.face = { InstrumentFaces.wiretap($0) }
+        return d
+    }()
+
+    // MARK: SWINGSHIFT
+
+    static let swingShift: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.swingshift", name: "SWINGSHIFT",
+                              subtitle: "Swings straight audio to the beat · 1/8 or 1/16", kind: .audioEffect, category: .pitch,
+                              tags: ["swing", "groove", "shuffle", "time", "feel", "timing", "loop", "drums", "quantize", "bounce"],
+                              params: SwingShift.params,
+                              sections: [KitSection("GRID", [.keys("swing.grid")]),
+                                         KitSection("SWING", [.big("swing.amount")]),
+                                         KitSection("MODE", [.keys("swing.mode"), .knob("swing.grain")]),
+                                         KitSection("OUTPUT", [.knob("swing.mix")])],
+                              effect: { SwingShiftDSP() })
+        d.accent = Color(red: 0.30, green: 0.86, blue: 1.0)
+        d.face = { InstrumentFaces.swingShift($0) }
         return d
     }()
 }

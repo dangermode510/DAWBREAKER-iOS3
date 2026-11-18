@@ -226,6 +226,9 @@ final class KitInstance: StockInstance, StockProjectState, StockNotesPage {
     /// The slot instance whose track's notes the face edits (PITCHLINE): set by the engine, nil
     /// where the plug-in has no notes.
     var notesInstanceID: UUID?
+    /// The rack slot this instance plays in (set by the engine): the face's SIDECHAIN menu
+    /// (WIRETAP) sets that slot's key source.
+    var slotInstanceID: UUID?
     let model: KitModel
     let mailbox: KitMailbox
     private(set) var processor: KitEffectProcessor?

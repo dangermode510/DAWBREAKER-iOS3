@@ -53,6 +53,7 @@ enum KitParamCatalog {
         "danger.defuse": Defuse.params, "danger.timebomb": Timebomb.params,
         "danger.lufsmeter": LufsMeter.params, "danger.scanner": Scanner.params, "danger.bunker": Bunker.params,
         "danger.blastradius": BlastRadius.params, "danger.shrapnel": Shrapnel.params, "danger.detonator": Detonator.params,
+        "danger.wiretap": Wiretap.params, "danger.swingshift": SwingShift.params,
         "danger.spectra": Spectra.params, "danger.grain": Grain.params, "danger.volt": Volt.params, "danger.vector": Vector.params,
         "danger.chamber": Chamber.params,
         "danger.hornline": Hornline.params, Chop.typeID: Chop.params,
