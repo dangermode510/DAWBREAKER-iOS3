@@ -87,6 +87,14 @@ a bigger one, the next snapshot carries it, and the node keeps every old bank so
 on the audio thread. The audio thread visits only the sends that are turned up or automated
 (`ChannelEntry.sendBuses`), so a hundred auxes cost nothing for the sends that are off.
 
+Sends blend, they never replace one another. Each send adds its own share into its own aux, in
+parallel with every other send of the channel, and each aux adds its return into wherever it
+plays. Measured on Linux by `tools/sendblend/check.sh` (one track into eight auxes with eight
+different effects, all three modes: each aux plays exactly what its own send alone gives it, the
+master is the dry track plus every return, moving or switching on one send leaves the others
+untouched, aux into aux sums, delay compensation keeps every path lined up) and on the iPad by
+R SENDS BLEND (`Tests/SendBlendSelfTest.swift`, through the same calls the send knobs make).
+
 ## Summing
 
 Every channel plays into its destination by adding its samples (32-bit float), so there is

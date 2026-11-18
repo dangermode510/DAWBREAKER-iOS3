@@ -7,7 +7,7 @@
 # bit-identical to one core, the work the meter counts while spread, and the switch's rules.
 # Usage: SWIFTC=path/to/swiftc tools/dspsession/check.sh   (BREAKDOWN=1 prints per-channel ticks,
 # FRAMES=64 for small buffers, SESSION_LIMIT=percent; MAIN=other/main.swift builds the same engine
-# around another check, e.g. tools/midifx)
+# around another check, e.g. tools/midifx; EXTRA="file.swift …" adds more app sources to it)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 A="$here/../../DAWBREAKER.swiftpm"
@@ -42,5 +42,5 @@ awk '/^extension Session \{/{exit}
   "$A/Engine/AudioGraph.swift" "$A/Engine/VectorOps.swift" "$A/Engine/Telemetry.swift" "$A/Engine/AudioProcessor.swift" \
   "$A/Engine/PreviewSynth.swift" "$A/Engine/Sidechain.swift" "$A/Model/AudioTrackInput.swift" "$A/Engine/ImmersiveBus.swift" "$A/Engine/Tuning.swift" \
   "$A/Engine/DSPKit.swift" "$A/Engine/BinauralRenderer.swift" "$A/Engine/Flashback.swift" "$A/Engine/ImmersiveLoudnessMeter.swift" \
-  "$A/Engine/WavePeaks.swift" "$A/Engine/ClipMemory.swift" "$A/Engine/ClipPrefetch.swift" "$A/Engine/QuickSamplerDSP.swift" "$A/Engine/NoteName.swift" "$A/Engine/DSPClock.swift" "$A/Engine/RealtimeCalls.swift"
+  "$A/Engine/WavePeaks.swift" "$A/Engine/ClipMemory.swift" "$A/Engine/ClipPrefetch.swift" "$A/Engine/QuickSamplerDSP.swift" "$A/Engine/NoteName.swift" "$A/Engine/DSPClock.swift" "$A/Engine/RealtimeCalls.swift" $EXTRA
 "$W/dspsession"

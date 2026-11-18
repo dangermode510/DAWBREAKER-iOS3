@@ -189,6 +189,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
 - Fader window: routing menu, moving waveform and clip light. TestFlight, cd85852, 6acc7b4
 - Fader window shows the tapped send's aux as a second strip beside the track. Next build, 42bd3ed
+- Fader window shows every aux the track's sends feed side by side (the tapped one lit), so no return leaves the window while another is worked on; four strips wide at most, more scroll. Next build, SENDBLEND
+- Sends blend: any number of sends from one channel each add into their own aux in parallel, measured on Linux (8 sends, 8 effects, 3 modes) and on the iPad (R SENDS BLEND). Next build, SENDBLEND
 - Tapping the clip above the fader in the Fader window opens it in its editor (MIDI: the piano roll), the same as tapping a strip's clip in the Mixer. Next build, c931856
 - Send knobs and sliders read in dB (-∞ to 0 dB). Next build, 42bd3ed
 - Spatial mixer send rows show the aux's name (not B1 / B2); Post Pan ring has a dot so modes differ by shape. Next build, b6157ed
