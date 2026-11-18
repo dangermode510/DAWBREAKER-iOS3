@@ -471,7 +471,7 @@ struct RegionView: View {
     private func hover(_ phase: HoverPhase, lo: CGFloat, height h: CGFloat) {
         let engine = CursorEngine.shared
         let source = "clip." + region.id.uuidString
-        guard engine.options.enabled, case .active(let p) = phase else {
+        guard !engine.quiet, case .active(let p) = phase else {
             engine.leave(source)
             if hoverAction != nil { hoverAction = nil }
             return

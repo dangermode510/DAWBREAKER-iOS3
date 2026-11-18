@@ -297,7 +297,7 @@ struct AutomationLaneView: View {
     private func cursorHover(_ phase: HoverPhase, _ pts: [AutomationPoint], _ h: CGFloat) {
         let engine = CursorEngine.shared
         let source = cursorSource
-        guard engine.options.enabled, case .active(let p) = phase, case .none = drag else { engine.leave(source); return }
+        guard !engine.quiet, case .active(let p) = phase, case .none = drag else { engine.leave(source); return }
         let view = self
         let resolve: () -> CursorKind = {
             AutomationPointerRule.cursor(view.pressAction(at: p, pts, h), copyHeld: view.session.copyHeld)

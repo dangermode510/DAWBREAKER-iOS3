@@ -115,7 +115,7 @@ struct RootView: View {
                     }
                 }
                 if session.faderDockOpen && full == nil {
-                    FaderDock().frame(width: side.fader).tourSpot(.faderPanel).transition(.panel(from: .leading))
+                    FaderDock().environment(\.cursorZonesMixer, true).frame(width: side.fader).tourSpot(.faderPanel).transition(.panel(from: .leading))
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.
                 // Docks share the column; Tracks keeps the rest, never less than the focus strip,
@@ -178,6 +178,8 @@ struct RootView: View {
                                 dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true, column: geo.size.height)
                                 Group { if ShellTheme.isAlternate { AltMixerView() } else { MixerView() } }.frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
+                            // The mixer: only faders show an Intelligent Cursor shape (UI/CursorEngine.swift).
+                            .environment(\.cursorZonesMixer, true)
                             .keyFocusArea(.mixer)
                             // Its scrolls are its own: lanes beside it never take them.
                             .fencesLaneScrolls()

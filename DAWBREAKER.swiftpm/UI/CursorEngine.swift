@@ -45,15 +45,34 @@ final class CursorEngine {
         ToolCursor.refresh()
     }
 
+    /// Nothing to work out now: the cursor is off, or the mixer is scrolling (a trackpad scroll
+    /// slides the strips under a resting pointer; their hovers are let pass untouched so the
+    /// scroll costs what it did before; the next pointer move after it settles shows the shape).
+    /// Other scrolls (Follow during playback included) keep the shapes live.
+    var quiet: Bool {
+        !options.enabled || ScrollMotion.movingArea(now: ProcessInfo.processInfo.systemUptime) == .mixer
+    }
+
     /// The view `source` is under the pointer and asks for `claim`.
     func claim(_ source: String, _ claim: CursorClaim, again: (() -> CursorKind)? = nil) {
-        guard options.enabled else { return }
+        guard !quiet else { return }
         // Another view claiming means the pointer has left the ones on their way out.
         if !leaving.isEmpty { flushLeaving(except: source) }
         self.again[source] = again
         guard claims[source] != claim else { return }
         claims[source] = claim
-        ToolCursor.shared.claimsChanged()
+        changed()
+    }
+
+    /// At most one look at the pointer per run-loop turn, however many claims came in.
+    private var changePending = false
+    private func changed() {
+        guard !changePending else { return }
+        changePending = true
+        DispatchQueue.main.async { [weak self] in
+            self?.changePending = false
+            ToolCursor.shared.claimsChanged()
+        }
     }
 
     /// The pointer left `source`: its claim goes a moment later unless another view claims first.
@@ -68,7 +87,7 @@ final class CursorEngine {
     private func drop(_ source: String) {
         leaving[source] = nil
         again[source] = nil
-        if claims.removeValue(forKey: source) != nil { ToolCursor.shared.claimsChanged() }
+        if claims.removeValue(forKey: source) != nil { changed() }
     }
 
     private func flushLeaving(except keep: String) {
@@ -104,19 +123,43 @@ final class CursorEngine {
 // MARK: - Plain controls
 
 /// A fixed shape over a control (a knob, fader, slider, border, window edge): enter / exit only.
+/// Inside the mixer and the Fader window (`\.cursorZonesMixer`) only faders take a zone: knobs,
+/// sliders and the rest there add nothing at all, so the strips sliding under a resting pointer
+/// during a trackpad scroll cross as few hover areas as possible.
 private struct CursorZoneModifier: ViewModifier {
     let kind: CursorKind
     let level: Int
     @Environment(\.gestureShieldLayer) private var layer
-    @State private var source = "zone." + UUID().uuidString
+    @Environment(\.cursorZonesMixer) private var mixer
+    /// This view's name in the claims, made on its first hover (nothing is built per redraw).
+    @State private var source: String? = nil
 
-    func body(content: Content) -> some View {
-        content
-            .onHover { inside in
-                if inside { CursorEngine.shared.claim(source, CursorClaim(kind: kind, level: level, layer: layer)) }
-                else { CursorEngine.shared.leave(source) }
-            }
-            .onDisappear { CursorEngine.shared.leave(source) }
+    @ViewBuilder func body(content: Content) -> some View {
+        if mixer && kind != .fader {
+            content
+        } else {
+            content
+                .onHover { inside in
+                    if inside {
+                        let s = source ?? "zone." + UUID().uuidString
+                        if source == nil { source = s }
+                        CursorEngine.shared.claim(s, CursorClaim(kind: kind, level: level, layer: layer))
+                    } else if let s = source {
+                        CursorEngine.shared.leave(s)
+                    }
+                }
+                .onDisappear { if let s = source { CursorEngine.shared.leave(s) } }
+        }
+    }
+}
+
+private struct CursorZonesMixerKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Set on the mixer and the Fader window: only faders take an Intelligent Cursor zone inside.
+    var cursorZonesMixer: Bool {
+        get { self[CursorZonesMixerKey.self] }
+        set { self[CursorZonesMixerKey.self] = newValue }
     }
 }
 

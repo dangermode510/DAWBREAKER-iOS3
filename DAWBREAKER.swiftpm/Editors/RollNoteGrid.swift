@@ -432,7 +432,7 @@ struct NoteGrid: View {
     /// ends, the tool's own shape for Stamp, Paint and Marquee; the ruler keeps the system pointer.
     private func cursorHover(_ phase: HoverPhase) {
         let engine = CursorEngine.shared
-        guard engine.options.enabled, case .active(let p) = phase, p.y >= rulerHeight else { engine.leave(cursorSource); return }
+        guard !engine.quiet, case .active(let p) = phase, p.y >= rulerHeight else { engine.leave(cursorSource); return }
         let view = self
         let resolve: () -> CursorKind = {
             let action = RollPointerRule.action(tool: view.session.activeTool(.pianoRoll),
