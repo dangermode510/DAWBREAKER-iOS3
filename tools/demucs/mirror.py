@@ -9,8 +9,8 @@ from demucs.apply import apply_model
 
 torch.manual_seed(0)
 if len(sys.argv) > 2:
-    from demucs.states import load_model
-    model = load_model(sys.argv[2])
+    from weights import load_trusted      # hash-checked before the pickle is opened
+    model = load_trusted(sys.argv[2])
 else:
     model = HTDemucs(sources=["drums", "bass", "other", "vocals", "guitar", "piano"], channels=16, segment=Fraction(39, 5))
 model.eval()

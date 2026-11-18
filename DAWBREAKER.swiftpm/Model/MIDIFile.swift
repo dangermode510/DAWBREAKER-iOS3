@@ -50,7 +50,7 @@ struct MIDIFile: Equatable {
     var endBeats: Double { parts.map(\.endBeats).max() ?? 0 }
 
     /// The extensions MIDI files arrive with.
-    static let extensions: Set<String> = ["mid", "midi", "smf", "kar", "rmi"]
+    static let extensions = ImportLimits.midiExtensions
 
     /// True when `data` starts like a MIDI file (or its RIFF wrapper).
     static func looksLikeMIDI(_ data: Data) -> Bool { headerOffset(data) != nil }

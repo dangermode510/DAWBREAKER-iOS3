@@ -128,10 +128,12 @@ final class ProjectStore {
         return self.url(for: p)
     }
 
-    /// Copies a .dawbreaker file picked in Files into the projects folder.
+    /// Copies a .dawbreaker file picked in Files into the projects folder (refused past the song
+    /// size limit or by another extension: Model/ImportLimits.swift).
     func importProject(from source: URL) throws -> URL {
         let access = source.startAccessingSecurityScopedResource()
         defer { if access { source.stopAccessingSecurityScopedResource() } }
+        if let why = ImportLimits.refusal(source, kind: .project) { throw ImportLimits.Refused(reason: why) }
         var p = try load(source)
         p.id = UUID()
         try save(p)

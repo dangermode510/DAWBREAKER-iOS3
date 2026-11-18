@@ -291,14 +291,15 @@ extension Session {
                 default: skipped += 1; continue
                 }
                 let wait = FileLoading.makeLocal(url, ticket: LoadTicket())
-                guard wait == .local, let data = try? Data(contentsOf: url) else { skipped += 1; continue }
+                guard wait == .local, ImportLimits.refusal(url, kind: .preset) == nil,
+                      let data = try? Data(contentsOf: url) else { skipped += 1; continue }
                 let target = folder.appendingPathComponent(url.lastPathComponent)
                 if (try? data.write(to: target, options: .atomic)) != nil { count += 1 } else { skipped += 1 }
             }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.patchListVersion += 1
-                self.flash("IMPORTED \(count) FILE\(count == 1 ? "" : "S")" + (skipped > 0 ? " · \(skipped) SKIPPED (NOT A DAWBREAKER PRESET, PATCH OR CHAIN)" : ""))
+                self.flash("IMPORTED \(count) FILE\(count == 1 ? "" : "S")" + (skipped > 0 ? " · \(skipped) SKIPPED (NOT A DAWBREAKER PRESET, PATCH OR CHAIN, OR TOO BIG)" : ""))
             }
         }
     }

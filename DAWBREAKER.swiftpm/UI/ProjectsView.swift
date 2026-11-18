@@ -112,8 +112,14 @@ struct ProjectsView: View {
                 // Brought down from iCloud off the main thread first (Model/FileLoading.swift).
                 FileLoading.whenLocal([url], bookmark: nil) { ready in
                     guard let url = ready.first else { return }
-                    guard let imported = try? session.store.importProject(from: url) else { session.flash("COULDN'T READ \(url.lastPathComponent.uppercased())"); return }
-                    reload(); load(imported)
+                    do {
+                        let imported = try session.store.importProject(from: url)
+                        reload(); load(imported)
+                    } catch let refused as ImportLimits.Refused {
+                        session.flash(refused.reason)
+                    } catch {
+                        session.flash("COULDN'T READ \(url.lastPathComponent.uppercased())")
+                    }
                 }
             case .failure: session.flash("IMPORT CANCELLED")
             }

@@ -40,7 +40,9 @@ extension Session {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             var copied: URL? = nil
-            if FileLoading.makeLocal(url, ticket: LoadTicket()) == .local {
+            let local = FileLoading.makeLocal(url, ticket: LoadTicket()) == .local
+            let refusal = local ? ImportLimits.refusal(url, kind: .audio) : nil
+            if local, refusal == nil {
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let target = ImportedSounds.free(folder.appendingPathComponent(url.lastPathComponent))
                 if (try? FileManager.default.copyItem(at: url, to: target)) != nil { copied = target }
@@ -51,7 +53,7 @@ extension Session {
             }
             DispatchQueue.main.async {
                 guard let self else { return }
-                guard let copied else { self.flash("COULDN'T OPEN \(url.lastPathComponent.uppercased())"); return }
+                guard let copied else { self.flash(refusal ?? "COULDN'T OPEN \(url.lastPathComponent.uppercased())"); return }
                 NotificationCenter.default.post(name: ImportedSounds.changed, object: nil)
                 self.importAudio(from: copied, trackID: self.sharedAudioTarget, atBeat: self.playheadBeats)
             }

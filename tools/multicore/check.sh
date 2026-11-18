@@ -9,7 +9,7 @@ cat > "$OUT/Package.swift" <<'PKG'
 // swift-tools-version: 5.9
 import PackageDescription
 let package = Package(name: "multicore",
-    dependencies: [.package(url: "https://github.com/apple/swift-atomics.git", "1.2.0"..<"2.0.0")],
+    dependencies: [.package(url: "https://github.com/apple/swift-atomics.git", "1.3.1"..<"2.0.0")],
     targets: [.executableTarget(name: "multicore", dependencies: [.product(name: "Atomics", package: "swift-atomics")])])
 PKG
 cp ../../DAWBREAKER.swiftpm/Engine/RenderWorkers.swift ../../DAWBREAKER.swiftpm/Engine/DSPClock.swift ../../DAWBREAKER.swiftpm/Engine/RealtimeCalls.swift stubs.swift main.swift "$OUT/Sources/multicore/"

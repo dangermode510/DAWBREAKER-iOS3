@@ -9,8 +9,8 @@ import coremltools as ct
 
 out_dir = sys.argv[2]
 if len(sys.argv) > 3:
-    from demucs.states import load_model
-    model = load_model(sys.argv[3])
+    from weights import load_trusted      # hash-checked before the pickle is opened
+    model = load_trusted(sys.argv[3])
 else:
     torch.manual_seed(0)
     model = HTDemucs(sources=["drums", "bass", "other", "vocals", "guitar", "piano"], channels=48, segment=Fraction(39, 5))

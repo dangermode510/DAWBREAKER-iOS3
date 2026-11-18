@@ -82,6 +82,7 @@ extension Session {
     func takeAudio(_ url: URL, scope: Data? = nil) -> AudioClip? {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
+        if let why = ImportLimits.refusal(url, kind: .audio, checkExtension: false) { flash(why); return nil }
         guard let info = AudioClipStore.describe(url) else { flash("COULDN'T READ \(url.lastPathComponent.uppercased())"); return nil }
         let clipID = UUID()
         var clip = AudioClip(id: clipID, name: url.deletingPathExtension().lastPathComponent, fileName: url.lastPathComponent,

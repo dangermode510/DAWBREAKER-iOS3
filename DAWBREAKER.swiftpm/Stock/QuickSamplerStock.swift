@@ -34,11 +34,13 @@ enum QuickSamplerHost {
     /// Files / a drive / the Library is referenced where it lives ("Ref-<id>.<ext>",
     /// Model/SampleReferences.swift); otherwise it is copied into the Audio folder. `scope`: the
     /// Library Sample Folder's bookmark it came through. Returns the sound name the sampler
-    /// saves, or nil when it can't be read or copied.
+    /// saves, or nil when it can't be read or copied, or is over the sound size limit
+    /// (Model/ImportLimits.swift).
     static func importFile(_ url: URL, scope: Data? = nil) -> String? {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard (try? AVAudioFile(forReading: url)) != nil else { return nil }
+        guard ImportLimits.refusal(url, kind: .audio, checkExtension: false) == nil,
+              (try? AVAudioFile(forReading: url)) != nil else { return nil }
         let refs = SampleReferences.shared
         let origin = SampleReferences.origin(of: url, documents: refs.documents, audioFolder: audioFolder)
         if SampleReferenceRules.references(origin, mode: AppSettings.shared.sampleImportMode),

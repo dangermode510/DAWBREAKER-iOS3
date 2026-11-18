@@ -37,7 +37,7 @@ for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)
 SWIFT
 "$swiftc" -O -swift-version 5 -module-name MIDIFileCheck -o "$work/check" "$work/lifted.swift" "$work/main.swift" \
-    "$app/Model/MIDIFile.swift" "$app/Model/MidiControls.swift" "$app/Model/FlexTime.swift" "$app/Model/Scales.swift" "$app/Engine/StretchEngine.swift" "$app/Engine/TransientDetector.swift" \
+    "$app/Model/MIDIFile.swift" "$app/Model/ImportLimits.swift" "$app/Model/MidiControls.swift" "$app/Model/FlexTime.swift" "$app/Model/Scales.swift" "$app/Engine/StretchEngine.swift" "$app/Engine/TransientDetector.swift" \
     "$app/Tests/MIDIFileSelfTest.swift"
 "$work/check"
 

@@ -220,7 +220,15 @@ enum FileDrop {
         for (i, p) in providers.enumerated() {
             guard let type = fileTypes.first(where: { p.hasItemConformingToTypeIdentifier($0.identifier) }) else { continue }
             group.enter()
+            // MIDI by its own limit; anything else is checked as a sound (dropFiles sorts by kind).
+            let kind: ImportLimits.Kind = type == .midi ? .midi : .audio
+            let refused: (URL) -> Bool = { url in
+                guard let why = ImportLimits.refusal(url, kind: kind, checkExtension: false) else { return false }
+                FileLoading.post(why)
+                return true
+            }
             let copyOut: (URL) -> Void = { url in
+                guard !refused(url) else { return }
                 let dir = folder.appendingPathComponent("\(i)", isDirectory: true)
                 try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 let copy = dir.appendingPathComponent(url.lastPathComponent)
@@ -243,6 +251,10 @@ enum FileDrop {
                 guard FileLoading.makeLocal(url, ticket: LoadTicket()) == .local else {
                     if open { url.stopAccessingSecurityScopedResource() }
                     FileLoading.post(FileLoading.skippedMessage(skipped: 1, total: 1))
+                    return
+                }
+                guard !refused(url) else {
+                    if open { url.stopAccessingSecurityScopedResource() }
                     return
                 }
                 lock.lock(); urls.append((i, url)); if open { held.append(url) }; lock.unlock()
