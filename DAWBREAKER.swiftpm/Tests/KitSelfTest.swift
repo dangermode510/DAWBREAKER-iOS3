@@ -268,6 +268,7 @@ enum KitSelfTest {
         pitchLine(check)
         defuse(check)
         timebomb(check)
+        newEffects(check)
         // TRUEPHASE: identity until a curve arrives, then the curve.
         do {
             let dsp = TruePhaseDSP()
@@ -641,7 +642,10 @@ enum KitSelfTest {
          ("PITCHLINE", { PitchLineDSP() }, PitchLine.ix),
          ("PITCHLINE LOW", { PitchLineDSP.inMode(1) }, PitchLine.ix), ("PITCHLINE HQ", { PitchLineDSP.inMode(2) }, PitchLine.ix),
          ("PITCHLINE CLASSIC", { PitchLineDSP.inMode(0, classic: true) }, PitchLine.ix),
-         ("DEFUSE", { DefuseDSP() }, Defuse.ix), ("TIMEBOMB", { TimebombDSP.playing("Beat One Four Times") }, Timebomb.ix)]
+         ("DEFUSE", { DefuseDSP() }, Defuse.ix), ("TIMEBOMB", { TimebombDSP.playing("Beat One Four Times") }, Timebomb.ix),
+         ("LUFS METER", { LufsMeterDSP() }, LufsMeter.ix), ("SCANNER", { ScannerDSP() }, Scanner.ix),
+         ("BUNKER", { BunkerDSP() }, Bunker.ix), ("BLAST RADIUS", { BlastRadiusDSP() }, BlastRadius.ix),
+         ("SHRAPNEL", { ShrapnelDSP() }, Shrapnel.ix), ("DETONATOR", { DetonatorDSP() }, Detonator.ix)]
     }
 
     /// DEFUSE: DEPTH 0 is a wire delayed by its latency; a ring in noise is cut by DEPTH while the
@@ -1016,4 +1020,146 @@ enum KitSelfTest {
 
     /// Every kit instrument: name, factory, parameters, whether it plays a steady pitch.
     static var allInstruments: [(String, () -> KitSynthDSP, KitIndex, Int?)] { KitInstrumentList.all }
+}
+
+// MARK: - LUFS METER, SCANNER, BUNKER, BLAST RADIUS, SHRAPNEL, DETONATOR (2026-11-18)
+
+extension KitSelfTest {
+    /// The level of one frequency in a stretch of output (Goertzel, as a sine's amplitude).
+    static func toneLevel(_ x: ArraySlice<Float>, hz: Double) -> Double {
+        let w = 2 * Double.pi * hz / rate, c = 2 * cos(w)
+        var s1 = 0.0, s2 = 0.0
+        for v in x { let s0 = Double(v) + c * s1 - s2; s2 = s1; s1 = s0 }
+        let power = s1 * s1 + s2 * s2 - c * s1 * s2
+        return 2 * sqrt(max(power, 0)) / Double(x.count)
+    }
+
+    static func newEffects(_ check: (Bool, String) -> Void) {
+        // LUFS METER: a −20 dBFS 1 kHz sine on both sides reads −20 LUFS everywhere and passes untouched.
+        do {
+            let dsp = LufsMeterDSP()
+            let amp = Float(pow(10, -20.0 / 20))
+            let (o, _) = runEffect(dsp, LufsMeter.ix, seconds: 6, signal: sine(1000, amp))
+            let l = dsp.loudness
+            check(abs(l.integrated + 20) < 0.15 && abs(l.momentary + 20) < 0.15 && abs(l.shortTerm + 20) < 0.15,
+                  "R KIT: LUFS METER −20 dBFS 1 kHz stereo sine = −20 LUFS (I \(l.integrated), M \(l.momentary), S \(l.shortTerm))")
+            let tp = 20 * log10f(max(l.peakL, l.peakR))
+            check(abs(tp + 20) < 0.3, "R KIT: LUFS METER true peak of a −20 dBFS sine (\(tp) dBTP)")
+            check(l.range < 0.5, "R KIT: LUFS METER a steady tone has no loudness range (\(l.range) LU)")
+            let input = (0..<o.count).map { sine(1000, amp)($0).0 }
+            check(zip(o, input).allSatisfy { abs($0 - $1) < 1e-7 }, "R KIT: LUFS METER passes the sound untouched")
+            // Ten seconds at −20 then ten at −30: a loudness range near 10 LU; RESET starts again.
+            let two = LufsMeterDSP()
+            _ = runEffect(two, LufsMeter.ix, seconds: 20) { i in
+                let a: Float = i < Int(rate * 10) ? amp : amp / 3.1623
+                let s = a * Float(sin(2 * Double.pi * 1000 * Double(i) / rate)); return (s, s)
+            }
+            check(abs(two.loudness.range - 10) < 1.2, "R KIT: LUFS METER range of −20 then −30 LUFS ≈ 10 LU (\(two.loudness.range))")
+            check(two.loudness.integrated > -24 && two.loudness.integrated < -21,
+                  "R KIT: LUFS METER integrated of −20 / −30 halves (gated) (\(two.loudness.integrated))")
+            two.take(LufsMeter.Reset())
+            check(two.loudness.integrated == LufsMeter.silent && two.loudness.peakL == 0, "R KIT: LUFS METER RESET clears every reading")
+            let paused = LufsMeterDSP()
+            _ = runEffect(paused, LufsMeter.ix, ["lufs.pause": 1], seconds: 2, signal: sine(1000, amp))
+            check(paused.loudness.integrated == LufsMeter.silent, "R KIT: LUFS METER PAUSE adds nothing")
+        }
+        // SCANNER: V3 moves a sine (pitch wobble) at about the same level; C mode with CHORUS MIX 0 is the dry.
+        do {
+            let input = (0..<Int(rate)).map { sine(1000)($0).0 }
+            let (v3, _) = runEffect(ScannerDSP(), Scanner.ix, ["scanner.mode": 2, "scanner.tone": 12000], seconds: 1, signal: sine(1000))
+            let inRMS = rms(input[4800...]), outRMS = rms(v3[4800...])
+            let diff = rms(ArraySlice(zip(v3, input).map { $0 - $1 }[4800...]))
+            check(abs(20 * log10f(outRMS / inRMS)) < 1.5 && diff > 0.03,
+                  "R KIT: SCANNER V3 keeps the level (\(20 * log10f(outRMS / inRMS)) dB) and moves the sound (\(diff))")
+            let (v1, _) = runEffect(ScannerDSP(), Scanner.ix, ["scanner.mode": 0, "scanner.tone": 12000], seconds: 1, signal: sine(1000))
+            let diff1 = rms(ArraySlice(zip(v1, input).map { $0 - $1 }[4800...]))
+            check(diff1 < diff, "R KIT: SCANNER V1 moves it less than V3 (\(diff1) < \(diff))")
+            let (dry, _) = runEffect(ScannerDSP(), Scanner.ix, ["scanner.mode": 5, "scanner.chorus": 0], seconds: 0.5, signal: sine(1000))
+            check(zip(dry, input).allSatisfy { abs($0 - $1) < 1e-5 }, "R KIT: SCANNER C3 with CHORUS MIX 0 is the dry")
+            let (st, sr) = runEffect(ScannerDSP(), Scanner.ix, ["scanner.phase": 180], seconds: 0.5, signal: sine(1000))
+            check(rms(ArraySlice(zip(st, sr).map { $0 - $1 }[4800...])) > 0.01, "R KIT: SCANNER STEREO PHASE sets the sides apart")
+        }
+        // BUNKER: a 110 Hz bass gets 55 Hz under it (27.5 Hz at −2 OCT); silence stays silent.
+        do {
+            let bass: (Int) -> (Float, Float) = { i in
+                let s = 0.4 * Float(sin(2 * Double.pi * 110 * Double(i) / rate)) + 0.1 * Float(sin(2 * Double.pi * 220 * Double(i) / rate))
+                return (s, s)
+            }
+            let dsp = BunkerDSP()
+            let (o, _) = runEffect(dsp, Bunker.ix, ["bunker.dry": -30, "bunker.shape": 0], seconds: 2, signal: bass)
+            let sub = toneLevel(o[48_000...], hz: 55), off = toneLevel(o[48_000...], hz: 70)
+            let meters = UnsafeMutablePointer<Float>.allocate(capacity: 64)
+            defer { meters.deallocate() }
+            dsp.meter(meters)
+            check(sub > 0.2 && sub > off * 10, "R KIT: BUNKER plays 55 Hz under a 110 Hz bass (\(sub), 70 Hz \(off))")
+            check(abs(meters[Bunker.Meter.hz] - 55) < 1.5, "R KIT: BUNKER tracks the octave below (\(meters[Bunker.Meter.hz]) Hz)")
+            let (two, _) = runEffect(BunkerDSP(), Bunker.ix, ["bunker.dry": -30, "bunker.octave": 1, "bunker.shape": 0], seconds: 2, signal: bass)
+            check(toneLevel(two[48_000...], hz: 27.5) > 0.15, "R KIT: BUNKER −2 OCT plays 27.5 Hz (\(toneLevel(two[48_000...], hz: 27.5)))")
+            let (quiet, _) = runEffect(BunkerDSP(), Bunker.ix, seconds: 1) { _ in (0, 0) }
+            check(quiet.allSatisfy { $0 == 0 }, "R KIT: BUNKER adds nothing to silence")
+            let (dryOnly, _) = runEffect(BunkerDSP(), Bunker.ix, ["bunker.sub": -30], seconds: 0.5, signal: bass)
+            check(zip(dryOnly, (0..<dryOnly.count).map { bass($0).0 }).allSatisfy { abs($0 - $1) < 1e-6 }, "R KIT: BUNKER SUB off is the dry")
+        }
+        // BLAST RADIUS: every band at 100 % keeps the level; every band at 0 % is mono; correlation reads it.
+        do {
+            var seed = UInt32(9)
+            let noise = (0..<Int(rate)).map { _ -> (Float, Float) in
+                seed = seed &* 1_664_525 &+ 1_013_904_223; let a = Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.3
+                seed = seed &* 1_664_525 &+ 1_013_904_223; let b = Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.3
+                return (a, b)
+            }
+            var flat: [String: Double] = [:]
+            for b in 1...4 { flat["blast.width\(b)"] = 100 }
+            let (fl, fr) = runEffect(BlastRadiusDSP(), BlastRadius.ix, flat, seconds: 1) { noise[$0] }
+            let inRMS = rms(ArraySlice(noise.map(\.0))[4800...]), outRMS = rms(fl[4800...])
+            check(abs(20 * log10f(outRMS / inRMS)) < 0.3, "R KIT: BLAST RADIUS at 100 % keeps the level (\(20 * log10f(outRMS / inRMS)) dB)")
+            var mono: [String: Double] = [:]
+            for b in 1...4 { mono["blast.width\(b)"] = 0 }
+            let dsp = BlastRadiusDSP()
+            let (ml, mr) = runEffect(dsp, BlastRadius.ix, mono, seconds: 1) { noise[$0] }
+            check(zip(ml, mr).allSatisfy { abs($0 - $1) < 1e-6 }, "R KIT: BLAST RADIUS at 0 % is mono")
+            check((0..<4).allSatisfy { dsp.correlation($0) > 0.99 }, "R KIT: BLAST RADIUS correlation reads mono as +1")
+            var wide = flat
+            wide["blast.width4"] = 200
+            let (wl, wr) = runEffect(BlastRadiusDSP(), BlastRadius.ix, wide, seconds: 1) { noise[$0] }
+            let side = { (l: [Float], r: [Float]) in rms(ArraySlice(zip(l, r).map { $0 - $1 })[4800...]) }
+            check(side(wl, wr) > side(fl, fr) * 1.1, "R KIT: BLAST RADIUS HIGH at 200 % widens (\(side(wl, wr)) > \(side(fl, fr)))")
+            var solo = flat
+            solo["blast.solo1"] = 1
+            let (sl, _) = runEffect(BlastRadiusDSP(), BlastRadius.ix, solo, seconds: 1, signal: sine(5000))
+            check(rms(sl[4800...]) < 0.02, "R KIT: BLAST RADIUS SOLO LOW leaves out a 5 kHz tone (\(rms(sl[4800...])))")
+        }
+        // SHRAPNEL: every level at 0 dB is a wire delayed by its latency; SUB off removes a quiet tone, keeps a loud one.
+        do {
+            let lat = ShrapnelDSP().latencySamples
+            let (w, _) = runEffect(ShrapnelDSP(), Shrapnel.ix, ["shrapnel.sub": 0], seconds: 1, signal: sine(1000))
+            var worst: Float = 0
+            for i in (lat + 2048)..<w.count { worst = max(worst, abs(w[i] - sine(1000)(i - lat).0)) }
+            check(worst < 1e-3, "R KIT: SHRAPNEL all at 0 dB is a wire delayed \(lat) samples (error \(worst))")
+            let (q, _) = runEffect(ShrapnelDSP(), Shrapnel.ix, ["shrapnel.threshold": -30], seconds: 1, signal: sine(1000, 0.002))
+            let (loud, _) = runEffect(ShrapnelDSP(), Shrapnel.ix, ["shrapnel.threshold": -30], seconds: 1, signal: sine(1000, 0.5))
+            check(rms(q[9600...]) < 0.002 * 0.707 * 0.05, "R KIT: SHRAPNEL SUB off removes a tone under THRESHOLD (\(rms(q[9600...])))")
+            check(abs(rms(loud[9600...]) - 0.5 * 0.707) < 0.02, "R KIT: SHRAPNEL keeps a tone over THRESHOLD (\(rms(loud[9600...])))")
+            let (outside, _) = runEffect(ShrapnelDSP(), Shrapnel.ix, ["shrapnel.center": 8000, "shrapnel.width": 1, "shrapnel.outside": -60, "shrapnel.sub": 0],
+                                         seconds: 1, signal: sine(500, 0.5))
+            check(rms(outside[9600...]) < 0.01, "R KIT: SHRAPNEL OUTSIDE off removes what is out of the band (\(rms(outside[9600...])))")
+        }
+        // DETONATOR: GATE steps 1 then 0 at 1/16 (6000 samples at 120 BPM): the first step plays, the second is silent.
+        do {
+            var set: [String: Double] = ["det.filter.on": 0, "det.gate.glide": 0]
+            set["det.gate.s1"] = 100; set["det.gate.s2"] = 0
+            let (g, _) = runEffect(DetonatorDSP(), Detonator.ix, set, seconds: 0.5, signal: sine(440))
+            check(rms(g[600..<5400]) > 0.3 && rms(g[6600..<11400]) < 0.01,
+                  "R KIT: DETONATOR GATE plays step 1 (\(rms(g[600..<5400]))) and silences step 2 (\(rms(g[6600..<11400])))")
+            let (pl, pr) = runEffect(DetonatorDSP(), Detonator.ix, ["det.filter.on": 0, "det.gate.on": 0, "det.pan.on": 1, "det.pan.glide": 0,
+                                                                     "det.pan.s1": -100], seconds: 0.2, signal: sine(440))
+            check(rms(pr[600..<5400]) < 0.01 && rms(pl[600..<5400]) > 0.3, "R KIT: DETONATOR PAN −100 % puts step 1 on the left")
+            let (f, _) = runEffect(DetonatorDSP(), Detonator.ix, ["det.gate.on": 0, "det.filter.glide": 0, "det.filter.s1": 0, "det.resonance": 0],
+                                   seconds: 0.2, signal: sine(4000))
+            check(rms(f[2000..<5400]) < 0.02, "R KIT: DETONATOR FILTER step at 0 % closes a low pass on 4 kHz (\(rms(f[2000..<5400])))")
+            let (d, _) = runEffect(DetonatorDSP(), Detonator.ix, ["det.gate.on": 0, "det.filter.on": 0, "det.drive.on": 1, "det.drive.glide": 0,
+                                                                   "det.drive.s1": 100, "det.drivemax": 36], seconds: 0.2, signal: sine(200, 0.3))
+            check(toneLevel(d[2000..<5400], hz: 600) > 0.02, "R KIT: DETONATOR DRIVE adds harmonics (\(toneLevel(d[2000..<5400], hz: 600)))")
+        }
+    }
 }

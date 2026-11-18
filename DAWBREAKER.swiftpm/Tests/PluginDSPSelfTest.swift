@@ -43,6 +43,14 @@ enum PluginDSPSelfTest {
         "downshift.fadeout": "heard only while POWER switches off (R DOWNSHIFT fade checks)",
     ]
 
+    /// Plug-ins that only measure: their controls change the readings, never the sound (R KIT
+    /// checks that the sound passes untouched and that the readings follow the controls).
+    static let meterOnly: Set<String> = ["danger.lufsmeter"]
+
+    /// How long a rig renders when its controls act later than the usual 0.75 s (DETONATOR's
+    /// steps 13–16 at 1/32 start after 0.75 s at 120 BPM).
+    static let longer: [String: Double] = ["DETONATOR": 1.6]
+
     // MARK: Inputs
 
     /// Deterministic noise (a small LCG) with a 220 Hz tone under it; left and right differ.
@@ -194,7 +202,8 @@ enum PluginDSPSelfTest {
     static func kitEffect(_ name: String, _ typeID: String, base: KitState? = nil,
                           design: ((KitEffectDSP, [Double], KitExtras) -> Void)? = nil, _ make: @escaping () -> KitEffectDSP) -> Rig {
         let index = KitParamCatalog.byType[typeID]!
-        return Rig(name: name, typeID: typeID, params: index.params.filter(\.automatable).map(\.spec), base: base?.encoded(), seconds: 0.75,
+        let seconds = longer[name] ?? 0.75
+        return Rig(name: name, typeID: typeID, params: index.params.filter(\.automatable).map(\.spec), base: base?.encoded(), seconds: seconds,
                    current: { state, id in index.lookup(id.rawValue).map { kitValues(index, state)[$0] } }) { state, auto in
             var values = kitValues(index, state)
             let mailbox = KitMailbox(values: values)
@@ -207,7 +216,7 @@ enum PluginDSPSelfTest {
                 values[i] = index.params[i].spec.clamped(v)       // what the instance designs from (`playingValues`)
             }
             design?(dsp, values, KitState.decoded(state)?.extras ?? KitExtras())
-            return effect(0.75) { proc.process($0) }
+            return effect(seconds) { proc.process($0) }
         }
     }
 
@@ -271,7 +280,10 @@ enum PluginDSPSelfTest {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
                            "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse",
-                           "TIMEBOMB": Timebomb.typeID]
+                           "TIMEBOMB": Timebomb.typeID, "SCANNER": "danger.scanner", "BUNKER": "danger.bunker",
+                           "BLAST RADIUS": "danger.blastradius", "SHRAPNEL": "danger.shrapnel", "DETONATOR": "danger.detonator"]
+        // LUFS METER is left out: it only measures (its controls change the readings, never the
+        // sound); R KIT checks its readings, PAUSE and RESET.
         let instrumentTypes = ["VOLT": "danger.volt", "VECTOR": "danger.vector", "SPECTRA": "danger.spectra", "GRAIN": "danger.grain",
                                "CHAMBER": "danger.chamber", "HORNLINE": "danger.hornline"]
         // MIRROR with learned spectra (a darker reference), so its curve has something to shape.
@@ -294,6 +306,12 @@ enum PluginDSPSelfTest {
             // TIMEBOMB with a beat repeat and a pumping volume line in slot 1, so SMOOTH, the MIX
             // knobs, ATTACK, RELEASE and TENSION have something to act on.
             "TIMEBOMB": state(["timebomb.time1": 1, "timebomb.vol1": 10]),
+            // SCANNER on C3 so CHORUS MIX is heard; SHRAPNEL sweeping so SWEEP DEPTH is; BUNKER
+            // listening around the test's 220 Hz tone; DETONATOR with every lane on.
+            "SCANNER": state(["scanner.mode": 5, "scanner.chorus": 70]),
+            "SHRAPNEL": state(["shrapnel.rate": 2]),
+            "BUNKER": state(["bunker.focus": 200]),
+            "DETONATOR": state(["det.drive.on": 1, "det.pan.on": 1, "det.filter.rate": 3, "det.drive.rate": 3, "det.pan.rate": 3, "det.gate.rate": 3]),
         ]
         let designs: [String: (KitEffectDSP, [Double], KitExtras) -> Void] = [
             "TRUEPHASE EQ": { dsp, v, _ in dsp.take(TruePhaseEQ.kernel(v, sampleRate: rate)) },
@@ -352,8 +370,9 @@ enum PluginDSPSelfTest {
         AudioRandom.fixedSeed = 0x5EED_DA7A
         defer { AudioRandom.fixedSeed = was }
         let rigs = self.rigs
-        check(rigs.count == 3 + KitParamCatalog.byType.count,
-              "R PLUGIN DSP: every stock plug-in whose state the song keeps is under test (\(rigs.count) of \(3 + KitParamCatalog.byType.count))")
+        let wanted = 3 + KitParamCatalog.byType.count - meterOnly.count
+        check(rigs.count == wanted,
+              "R PLUGIN DSP: every stock plug-in whose state the song keeps is under test (\(rigs.count) of \(wanted))")
         var checkedParams = 0, withContext = 0
         for rig in rigs {
             let started = Date()

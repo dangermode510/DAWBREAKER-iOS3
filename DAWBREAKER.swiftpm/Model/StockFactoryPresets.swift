@@ -350,7 +350,48 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb
+        ]) + timebomb + newEffects
+
+    /// LUFS METER, SCANNER, BUNKER, BLAST RADIUS, SHRAPNEL and DETONATOR (2026-11-18).
+    static let newEffects: [StockFactoryPreset] =
+        set("danger.lufsmeter", "Targets", [
+            ("Streaming", ["lufs.target": 0, "lufs.peak": 0]),
+            ("Spoken Word", ["lufs.target": 1, "lufs.peak": 0]),
+            ("Immersive Music", ["lufs.target": 2, "lufs.peak": 0]),
+            ("Broadcast", ["lufs.target": 3, "lufs.peak": 1]),
+        ]) + set("danger.scanner", "Organ", [
+            ("Gentle Vibrato", ["scanner.mode": 0]),
+            ("Full Vibrato", ["scanner.mode": 2]),
+            ("Classic Chorus", ["scanner.mode": 5, "scanner.chorus": 100]),
+            ("Soft Chorus", ["scanner.mode": 3, "scanner.chorus": 70]),
+            ("Wide Chorus", ["scanner.mode": 4, "scanner.phase": 90]),
+            ("Slow Swirl", ["scanner.mode": 5, "scanner.rate": 3.5, "scanner.phase": 120]),
+        ]) + set("danger.bunker", "Low End", [
+            ("Bass Weight", ["bunker.focus": 90, "bunker.sub": -3, "bunker.shape": 10]),
+            ("808 Rumble", ["bunker.focus": 70, "bunker.sub": 0, "bunker.glide": 30, "bunker.shape": 30]),
+            ("Kick Sub", ["bunker.focus": 60, "bunker.sub": -2, "bunker.glide": 2, "bunker.sense": -30]),
+            ("Two Octaves Down", ["bunker.octave": 1, "bunker.focus": 140, "bunker.sub": -4]),
+            ("Small Speaker Sub", ["bunker.focus": 100, "bunker.shape": 60, "bunker.sub": -4]),
+        ]) + set("danger.blastradius", "Mix", [
+            ("Bass Mono, Wide Top", ["blast.width1": 0, "blast.width2": 100, "blast.width3": 130, "blast.width4": 160]),
+            ("Mono Below 120 Hz", ["blast.x1": 120, "blast.width1": 0, "blast.width2": 100, "blast.width3": 100, "blast.width4": 100]),
+            ("Focused Centre", ["blast.width1": 0, "blast.width2": 70, "blast.width3": 80, "blast.width4": 100]),
+            ("Huge Pad", ["blast.width1": 60, "blast.width2": 150, "blast.width3": 180, "blast.width4": 200]),
+            ("Master Polish", ["blast.width1": 0, "blast.width2": 100, "blast.width3": 110, "blast.width4": 120, "blast.x1": 140]),
+        ]) + set("danger.shrapnel", "Textures", [
+            ("Glass Partials", ["shrapnel.threshold": -35, "shrapnel.sub": -60, "shrapnel.width": 10, "shrapnel.center": 1500]),
+            ("Breath Only", ["shrapnel.threshold": -40, "shrapnel.super": -60, "shrapnel.sub": 6, "shrapnel.width": 10]),
+            ("Sweeping Whistle", ["shrapnel.threshold": -30, "shrapnel.width": 1.5, "shrapnel.outside": -60, "shrapnel.rate": 0.25, "shrapnel.depth": 2]),
+            ("Metal Ghost", ["shrapnel.threshold": -25, "shrapnel.sub": -60, "shrapnel.smooth": 200, "shrapnel.mix": 60]),
+            ("Thin Band Pulse", ["shrapnel.center": 3000, "shrapnel.width": 0.8, "shrapnel.outside": -24, "shrapnel.rate": 4, "shrapnel.depth": 0.5]),
+        ]) + set("danger.detonator", "Rhythm", [
+            ("Trance Gate", ["det.filter.on": 0, "det.gate.on": 1, "det.gate.glide": 5]),
+            ("Filter Steps", ["det.filter.on": 1, "det.gate.on": 0, "det.filter.glide": 20, "det.resonance": 50]),
+            ("Ping Pong Pan", ["det.filter.on": 0, "det.gate.on": 0, "det.pan.on": 1, "det.pan.glide": 10]),
+            ("Dirty Stutter", ["det.filter.on": 0, "det.drive.on": 1, "det.gate.on": 1, "det.drivemax": 24, "det.gate.rate": 3]),
+            ("Everything Moving", ["det.filter.on": 1, "det.drive.on": 1, "det.pan.on": 1, "det.gate.on": 1, "det.mix": 80]),
+            ("Slow Triplet Filter", ["det.filter.on": 1, "det.gate.on": 0, "det.filter.rate": 4, "det.filter.glide": 60, "det.filtertype": 1]),
+        ])
 
     /// TIMEBOMB: each preset fills the SLOTS with factory patterns (by name; every other slot
     /// flat) and sets the knobs, so the slot keys play a set that belongs together. A name that

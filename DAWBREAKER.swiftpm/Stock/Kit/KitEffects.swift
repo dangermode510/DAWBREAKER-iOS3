@@ -3,15 +3,18 @@ import SwiftUI
 
 // MARK: - The kit effects: definitions, main-thread designs and displays
 //
-// DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift, PitchLineDSP.swift, DefuseDSP.swift and TimebombDSP.swift.
+// DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift, PitchLineDSP.swift, DefuseDSP.swift, TimebombDSP.swift,
+// LufsMeterDSP.swift, ScannerDSP.swift, BunkerDSP.swift, BlastRadiusDSP.swift, ShrapnelDSP.swift and DetonatorDSP.swift.
 // Each is a regular stock Audio FX (Quick Track's Audio FX slots, its own window), never
 // 500-series. TRUEPHASE EQ, MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift);
 // QUADPRESS, HALO, TAPGRID and MANGLE draw theirs in UI/EffectFacesMore.swift, PITCHLINE in
-// UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift, TIMEBOMB in UI/EffectFacesTimebomb.swift. Only OFFSET
+// UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift, TIMEBOMB in UI/EffectFacesTimebomb.swift, LUFS METER,
+// SCANNER and BUNKER in UI/EffectFacesUtility.swift, BLAST RADIUS, SHRAPNEL and DETONATOR in UI/EffectFacesMotion.swift. Only OFFSET
 // still uses KitFace (with its display).
 
 enum KitEffects {
-    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb]
+    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb,
+                                       lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator]
 
     // MARK: TRUEPHASE EQ
 
@@ -302,6 +305,109 @@ enum KitEffects {
             inst.cache["timebombKey"] = key
             inst.hand(Timebomb.program(values: model.values, extras: model.extras))
         }
+        return d
+    }()
+
+    // MARK: LUFS METER
+
+    static let lufsMeter: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.lufsmeter", name: "LUFS METER",
+                              subtitle: "Loudness meter · momentary, short-term, integrated, range and true peak", kind: .audioEffect, category: .metering,
+                              tags: ["loudness", "lufs", "lu", "meter", "loudness meter", "integrated", "momentary", "short-term", "true peak",
+                                     "dbtp", "range", "lra", "streaming", "broadcast", "mastering"],
+                              params: LufsMeter.params,
+                              sections: [KitSection("TARGET", [.keys("lufs.target"), .keys("lufs.peak")]),
+                                         KitSection("MEASURE", [.toggle("lufs.pause"), .toggle("lufs.autoreset")])],
+                              effect: { LufsMeterDSP() })
+        d.accent = Color(red: 0.40, green: 1.0, blue: 0.62)
+        d.face = { InstrumentFaces.lufsMeter($0) }
+        return d
+    }()
+
+    // MARK: SCANNER
+
+    static let scanner: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.scanner", name: "SCANNER",
+                              subtitle: "Organ scanner vibrato and chorus · V1–V3, C1–C3", kind: .audioEffect, category: .modulation,
+                              tags: ["vibrato", "chorus", "organ", "scanner", "tonewheel", "wobble", "pitch", "modulation", "keys"],
+                              params: Scanner.params,
+                              sections: [KitSection("MODE", [.keys("scanner.mode")]),
+                                         KitSection("SWEEP", [.big("scanner.rate"), .knob("scanner.phase")]),
+                                         KitSection("CHORUS", [.knob("scanner.chorus")]),
+                                         KitSection("LINE", [.knob("scanner.tone"), .knob("scanner.output")])],
+                              effect: { ScannerDSP() })
+        d.accent = Color(red: 1.0, green: 0.64, blue: 0.22)
+        d.face = { InstrumentFaces.scanner($0) }
+        return d
+    }()
+
+    // MARK: BUNKER
+
+    static let bunker: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.bunker", name: "BUNKER",
+                              subtitle: "Sub-octave generator · adds the octave below the bass", kind: .audioEffect, category: .pitch,
+                              tags: ["sub", "sub bass", "subharmonic", "octave", "octave down", "808", "bass", "low end", "kick", "weight"],
+                              params: Bunker.params,
+                              sections: [KitSection("OCTAVE", [.keys("bunker.octave")]),
+                                         KitSection("DETECT", [.big("bunker.focus"), .knob("bunker.sense"), .knob("bunker.glide")]),
+                                         KitSection("TONE", [.knob("bunker.shape")]),
+                                         KitSection("OUTPUT", [.big("bunker.sub"), .knob("bunker.dry")])],
+                              effect: { BunkerDSP() })
+        d.accent = Color(red: 0.66, green: 0.50, blue: 1.0)
+        d.face = { InstrumentFaces.bunker($0) }
+        return d
+    }()
+
+    // MARK: BLAST RADIUS
+
+    static let blastRadius: KitDefinition = {
+        var sections = [KitSection("SPLIT", [.knob("blast.x1"), .knob("blast.x2"), .knob("blast.x3")])]
+        for b in 1...BlastRadius.bandCount {
+            sections.append(KitSection(BlastRadius.names[b - 1], [.big("blast.width\(b)"), .knob("blast.gain\(b)"), .toggle("blast.solo\(b)")]))
+        }
+        sections.append(KitSection("OUTPUT", [.knob("blast.output")]))
+        let d = KitDefinition(typeID: "danger.blastradius", name: "BLAST RADIUS",
+                              subtitle: "Multiband stereo imager · width per band", kind: .audioEffect, category: .imaging,
+                              tags: ["stereo", "imager", "width", "wide", "widen", "multiband", "mid side", "mono", "bass mono", "correlation", "spread"],
+                              params: BlastRadius.params, sections: sections, effect: { BlastRadiusDSP() })
+        d.accent = Color(red: 1.0, green: 0.86, blue: 0.24)
+        d.face = { InstrumentFaces.blastRadius($0) }
+        return d
+    }()
+
+    // MARK: SHRAPNEL
+
+    static let shrapnel: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.shrapnel", name: "SHRAPNEL",
+                              subtitle: "Spectral gate · every frequency gated by its own level", kind: .audioEffect, category: .filter,
+                              tags: ["spectral", "gate", "spectral gate", "fft", "glitch", "metallic", "texture", "sound design", "noise", "sweep"],
+                              params: Shrapnel.params,
+                              sections: [KitSection("BAND", [.big("shrapnel.center"), .knob("shrapnel.width")]),
+                                         KitSection("GATE", [.big("shrapnel.threshold"), .knob("shrapnel.super"), .knob("shrapnel.sub"), .knob("shrapnel.outside")]),
+                                         KitSection("MOTION", [.knob("shrapnel.smooth"), .knob("shrapnel.rate"), .knob("shrapnel.depth")]),
+                                         KitSection("OUTPUT", [.knob("shrapnel.mix")])],
+                              effect: { ShrapnelDSP() })
+        d.accent = Color(red: 0.68, green: 0.78, blue: 1.0)
+        d.face = { InstrumentFaces.shrapnel($0) }
+        return d
+    }()
+
+    // MARK: DETONATOR
+
+    static let detonator: KitDefinition = {
+        var sections: [KitSection] = []
+        for (l, id) in Detonator.laneIDs.enumerated() {
+            sections.append(KitSection(Detonator.lanes[l], [.toggle("det.\(id).on"), .stepKnob("det.\(id).length"), .keys("det.\(id).rate"),
+                                                            .knob("det.\(id).glide")] + (0..<Detonator.steps).map { .knob(Detonator.stepID(l, $0)) }))
+        }
+        sections.append(KitSection("SOUND", [.keys("det.filtertype"), .knob("det.resonance"), .knob("det.depth"), .knob("det.drivemax"),
+                                             .knob("det.mix"), .knob("det.output")]))
+        let d = KitDefinition(typeID: "danger.detonator", name: "DETONATOR",
+                              subtitle: "Step effects · filter, drive, pan and gate sequenced to the beat", kind: .audioEffect, category: .modulation,
+                              tags: ["step", "sequencer", "step fx", "filter", "drive", "pan", "gate", "trance gate", "rhythm", "pattern", "chop", "tempo"],
+                              params: Detonator.params, sections: sections, effect: { DetonatorDSP() })
+        d.accent = Color(red: 1.0, green: 0.38, blue: 0.14)
+        d.face = { InstrumentFaces.detonator($0) }
         return d
     }()
 }

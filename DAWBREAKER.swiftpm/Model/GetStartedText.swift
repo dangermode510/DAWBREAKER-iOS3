@@ -301,7 +301,13 @@ enum GetStartedText {
         "danger.finisher": "A mastering assistant. Play the loudest part of the song while it listens; it then sets EQ, glue compression and loudness for you, and every setting can be changed after.",
         "danger.pitchline": "Live pitch correction with about half a millisecond of delay, so you can sing through it. Set the key, SPEED and AMOUNT, keep vibrato, or open NOTES to correct each note by hand.",
         "danger.defuse": "Finds harsh rings and boxy build-ups anywhere in the spectrum as they happen and pulls only them down. DEPTH sets how far, SHARPNESS how narrow a peak must be, SELECTIVITY how far it must stick out; turn on DELTA to hear what is taken out.",
-        "danger.timebomb": "Bends time and volume on the song's grid: lower the TIME line to replay what just played, slope it for half speed or reverse, bend it for tape stops and scratches; shape the VOLUME line for gates and pumps. Twelve SLOTS switch patterns live, and the jog scratches by hand."
+        "danger.timebomb": "Bends time and volume on the song's grid: lower the TIME line to replay what just played, slope it for half speed or reverse, bend it for tape stops and scratches; shape the VOLUME line for gates and pumps. Twelve SLOTS switch patterns live, and the jog scratches by hand.",
+        "danger.lufsmeter": "Measures loudness the way streaming and broadcast deliveries ask for it: MOMENTARY, SHORT-TERM and INTEGRATED in LUFS, the loudness RANGE and the TRUE PEAK of each side. Put it last on the master, pick a TARGET and play the song through; the sound passes untouched.",
+        "danger.scanner": "The vibrato and chorus of a tonewheel organ: a delay line read tap by tap by a spinning scanner. V1 to V3 wobble the pitch more each step; C1 to C3 play the wobble with the dry for a chorus. Lovely on keys, guitars and pads.",
+        "danger.bunker": "Adds the octave below a bass line or kick: a clean sub that follows the notes and the dynamics. Set FOCUS near the bass's notes, raise SUB, and use SHAPE to make the sub easier to hear on small speakers.",
+        "danger.blastradius": "Sets the stereo width per band: keep the low end in the middle, open the mids, spread the top. Drag the crossover lines on the screen; the correlation under each band turns red when the sides start to cancel.",
+        "danger.shrapnel": "Gates every frequency by its own level: inside the band, what is louder than THRESHOLD plays at SUPER and what is quieter at SUB. Pull SUB down for glassy, metallic leftovers; sweep the band for motion.",
+        "danger.detonator": "Four step sequencers in time with the song: FILTER, DRIVE, PAN and GATE. Drag across the steps to draw them, set each lane's LENGTH, RATE and GLIDE, and turn lanes on and off as the part builds."
     ]
 
     // MARK: 500-series folders (EffectCategory raw value → what lives there)
