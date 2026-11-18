@@ -354,7 +354,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 ## Themes and UI
 
-- Two looks: Spatial (Dark, Grey, White), the default, and Precision Dark; Classic removed, a saved Classic choice opens in Spatial. TestFlight, c656503, d832e3d, 23e3baf; Classic removed Next build
+- Two looks: Spatial (Dark, Grey, White), the default, and Precision Dark; Classic removed, a saved Classic choice opens in Spatial. TestFlight, c656503, d832e3d, 23e3baf; Classic removed Next build, 309b36e
 - Spatial windows clearly see-through (plug-in windows, Efx Rack, Step Sequencer, Strum & Expression, LOCKSMITH at 72 %, plug-in faces with nothing behind them). Next build, 728ab40
 - Spatial theme replaces the soft (neumorphic) look: frosted see-through panels, keys and bars floating over a softly lit backdrop, wide soft shadows, thin light rims, lit keys that lift and glow, knobs with glowing value arcs, frosted floating windows; stock plug-in faces follow it, 500-series faces unchanged; painted glass (no live blur). Saved Alternate opens as Spatial. Next build, a751f19
 - Spatial is the default theme for new installs (a picked theme stays picked). Next build, 86796d0, a751f19
@@ -422,7 +422,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Old Trap, Alt, Dark and ATL Trap patterns. ff036ba
 - MODERN TUBE LEAD 500 module. c98adf0
 - Glass theme. 7ba9fea
-- Classic theme and all its views (console mixer, classic bars, headers, Library, Projects deck, VU meters); Spatial is the default and a saved Classic choice opens in Spatial. Next build
+- Classic theme and all its views (console mixer, classic bars, headers, Library, Projects deck, VU meters); Spatial is the default and a saved Classic choice opens in Spatial. Next build, 309b36e
 - Soft (neumorphic) Alternate theme, replaced by Spatial. a751f19
 - Marquee tool in the tool pie. 81a5f37
 - Text (Aa) tool, replaced by Rename. 9b69f05
