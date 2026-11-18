@@ -26,7 +26,7 @@ enum CursorKind: String, CaseIterable {
     // General editing
     case move, hand, grab, grabbing, copy, resizeH, resizeV, windowResize
     // Audio editing
-    case trimLeft, trimRight, fadeIn, fadeOut, razor, stretch, loop, fadeTool
+    case trimLeft, trimRight, fadeIn, fadeOut, crossfade, razor, stretch, loop, fadeTool
     // MIDI and automation
     case pencil, paint, stamp, marquee, moveNote, resizeNote, velocity, automationPencil
     // Mixer and plug-ins
@@ -138,6 +138,9 @@ struct CursorOptions: Equatable {
 /// What a press on a clip does (the drag in UI/TracksRegionView.swift switches on this).
 enum ClipAction: Equatable {
     case move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut
+    /// The crossfade with the audio clip on the left (this clip's start) or on the right (its end):
+    /// Model/Crossfades.swift.
+    case crossfadeIn, crossfadeOut
 
     var cursor: CursorKind {
         switch self {
@@ -151,6 +154,16 @@ enum ClipAction: Equatable {
         case .marquee: return .marquee
         case .fadeIn: return .fadeIn
         case .fadeOut: return .fadeOut
+        case .crossfadeIn, .crossfadeOut: return .crossfade
+        }
+    }
+
+    /// The fade side the action works on (nil: not a fade).
+    var fadeSide: ClipAction? {
+        switch self {
+        case .fadeIn, .crossfadeIn: return .fadeIn
+        case .fadeOut, .crossfadeOut: return .fadeOut
+        default: return nil
         }
     }
 }
@@ -169,6 +182,10 @@ struct ClipPointerContext: Equatable {
     /// The clip's fade lengths on screen (points).
     var fadeInWidth: Double = 0
     var fadeOutWidth: Double = 0
+    /// Another audio clip on the track meets or overlaps this one's start / end (a crossfade
+    /// partner, Crossfade.leftPartner / rightPartner): that side's fade handle is a crossfade.
+    var crossfadeLeft = false
+    var crossfadeRight = false
 }
 
 enum ClipPointerRule {
@@ -195,7 +212,9 @@ enum ClipPointerRule {
         }
         if c.trackTool == .loop { return .loop }
         let stretch = c.optionHeld || c.trackTool == .stretch
-        if !stretch, c.contextual, pointer, c.isAudio, let f = fadeHandle(x: x, y: y, width: w, height: h, c, sticky: sticky) {
+        if !stretch, c.contextual, pointer, c.isAudio, let f = fadeHandle(x: x, y: y, width: w, height: h, c, sticky: sticky?.fadeSide) {
+            if f == .fadeIn && c.crossfadeLeft { return .crossfadeIn }
+            if f == .fadeOut && c.crossfadeRight { return .crossfadeOut }
             return f
         }
         let m = stickyMargin

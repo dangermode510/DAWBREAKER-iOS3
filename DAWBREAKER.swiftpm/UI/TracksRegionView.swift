@@ -29,7 +29,9 @@ struct RegionView: View {
     /// The view's hand-scroll count when this drag began (ScrollEditRule, Model/Timeline.swift).
     @State private var handMovesAtStart = 0
 
-    private enum Mode { case none, move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut }
+    private enum Mode { case none, move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut, crossfade }
+    /// A crossfade drag: the two clips as they were when it began and where they meet.
+    @State private var crossfadePair: (left: Region, right: Region, junction: Double)? = nil
     @State private var dragDX: CGFloat = 0
     /// ⌥-drag of an edge: the clip as it was when the stretch began.
     @State private var stretchOriginal: Region? = nil
@@ -264,6 +266,9 @@ struct RegionView: View {
         if region.kind == .audio, region.fadeInBeats > 0 || region.fadeOutBeats > 0 {
             let fi = CGFloat(region.fadeInBeats * pointsPerBeat), fo = CGFloat(region.fadeOutBeats * pointsPerBeat)
             let full = w
+            // A crossfade with the clip on the left (this clip is drawn over it there): its fade-out
+            // is drawn here too, so the overlap shows both curves crossing (Model/Crossfades.swift).
+            let crossed = fi > 0 && (Crossfade.leftPartner(of: region, in: track.regions).map { Crossfade.length($0, region) > 0 } ?? false)
             // Drawn over the slice on screen only, in clip coordinates moved left by `lo`.
             Canvas { ctx, size in
                 ctx.translateBy(x: -lo, y: 0)
@@ -280,8 +285,9 @@ struct RegionView: View {
                 }
                 if fi > 0 {
                     var shade = curve(from: 0, to: fi, rising: true); shade.addLine(to: CGPoint(x: fi, y: 0)); shade.addLine(to: .zero); shade.closeSubpath()
-                    ctx.fill(shade, with: .color(.black.opacity(0.45)))
+                    ctx.fill(shade, with: .color(.black.opacity(crossed ? 0.25 : 0.45)))
                     ctx.stroke(curve(from: 0, to: fi, rising: true), with: .color(Hardware.textPrimary), lineWidth: 1.5)
+                    if crossed { ctx.stroke(curve(from: 0, to: fi, rising: false), with: .color(Hardware.textPrimary), lineWidth: 1.5) }
                 }
                 if fo > 0 {
                     let x0 = sz.width - fo
@@ -463,7 +469,15 @@ struct RegionView: View {
         ClipPointerContext(tool: session.activeTool(.tracks), trackTool: session.trackTool, isAudio: region.kind == .audio,
                            optionHeld: session.optionHeld, copyHeld: session.copyHeld,
                            contextual: CursorEngine.shared.options.contextualActive,
-                           fadeInWidth: region.fadeInBeats * pointsPerBeat, fadeOutWidth: region.fadeOutBeats * pointsPerBeat)
+                           fadeInWidth: region.fadeInBeats * pointsPerBeat, fadeOutWidth: region.fadeOutBeats * pointsPerBeat,
+                           crossfadeLeft: crossfadeSides.left, crossfadeRight: crossfadeSides.right)
+    }
+
+    /// Whether an audio clip meets this one at its start / end (only looked for where it matters:
+    /// an audio clip with Contextual Tool Switching on).
+    private var crossfadeSides: (left: Bool, right: Bool) {
+        guard region.kind == .audio, CursorEngine.shared.options.contextualActive else { return (false, false) }
+        return (Crossfade.leftPartner(of: region, in: track.regions) != nil, Crossfade.rightPartner(of: region, in: track.regions) != nil)
     }
 
     /// Trackpad / mouse over the clip: the pointer shows the action a press here takes
@@ -488,7 +502,7 @@ struct RegionView: View {
                      again: { resolve().cursor })
         // The fade handles show on a hovered audio clip; the one under the pointer lights.
         let hint: ClipAction? = region.kind == .audio && engine.options.contextualActive
-            ? (a == .fadeIn || a == .fadeOut ? a : .move) : nil
+            ? (a.fadeSide != nil ? a : .move) : nil
         if hint != hoverAction { hoverAction = hint }
     }
 
@@ -500,8 +514,8 @@ struct RegionView: View {
             let fi = CGFloat(region.fadeInBeats * pointsPerBeat), fo = CGFloat(region.fadeOutBeats * pointsPerBeat)
             let inX = min(max(fi, 4), w / 2), outX = max(min(w - fo, w - 4), w / 2)
             ZStack(alignment: .topLeading) {
-                fadeKey(lit: a == .fadeIn).offset(x: inX - 3.5 - lo, y: 1.5)
-                fadeKey(lit: a == .fadeOut).offset(x: outX - 3.5 - lo, y: 1.5)
+                fadeKey(lit: a.fadeSide == .fadeIn).offset(x: inX - 3.5 - lo, y: 1.5)
+                fadeKey(lit: a.fadeSide == .fadeOut).offset(x: outX - 3.5 - lo, y: 1.5)
             }
             .allowsHitTesting(false)
             .transition(.opacity)
@@ -578,6 +592,14 @@ struct RegionView: View {
                     case .marquee: dragMode = .marquee
                     case .fadeIn: dragMode = .fadeIn
                     case .fadeOut: dragMode = .fadeOut
+                    // Where two audio clips meet: the crossfade they share (Model/Crossfades.swift).
+                    case .crossfadeIn, .crossfadeOut:
+                        let pair: (Region, Region)? = action == .crossfadeIn
+                            ? Crossfade.leftPartner(of: region, in: track.regions).map { ($0, region) }
+                            : Crossfade.rightPartner(of: region, in: track.regions).map { (region, $0) }
+                        guard let p = pair else { dragMode = action == .crossfadeIn ? .trimLeft : .trimRight; break }
+                        crossfadePair = (p.0, p.1, Crossfade.junction(p.0, p.1))
+                        dragMode = .crossfade
                     case .loop: dragMode = .loop
                     case .trimLeft: dragMode = .trimLeft
                     case .trimRight: dragMode = .trimRight
@@ -618,6 +640,11 @@ struct RegionView: View {
                     RubberBandDrag.follow(session, kind: .marquee, lane: track.id,
                                           start: CGPoint(x: g.startLocation.x, y: g.startLocation.y + top),
                                           at: CGPoint(x: g.location.x, y: g.location.y + top))
+                case .crossfade:
+                    if let p = crossfadePair {
+                        session.setCrossfade(left: p.left, right: p.right, trackID: track.id,
+                                             length: Crossfade.dragged(to: session.snapBeat(beatAtFinger), junction: p.junction), commit: false)
+                    }
                 case .fadeIn:
                     session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: false)
                 case .fadeOut:
@@ -680,6 +707,12 @@ struct RegionView: View {
                     if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, rightEdgeTo: beatAtFinger, commit: true) }
                 case .scissors:
                     session.splitRegion(trackID: track.id, atBeat: beatAtFinger)
+                case .crossfade:
+                    if let p = crossfadePair {
+                        session.setCrossfade(left: p.left, right: p.right, trackID: track.id,
+                                             length: Crossfade.dragged(to: session.snapBeat(beatAtFinger), junction: p.junction), commit: true)
+                    }
+                    crossfadePair = nil
                 case .fadeIn:
                     session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: true)
                 case .fadeOut:

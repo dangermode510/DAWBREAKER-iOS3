@@ -318,6 +318,23 @@ extension Session {
     }
 
     /// Fade tool: drag in from a region's edge. Lengths are clamped so the fades never overlap.
+    /// Crossfade (Model/Crossfades.swift): the two audio clips `left` and `right` (as they were when
+    /// the drag began) get a crossfade of `length` beats centred where they meet; 0 takes it off.
+    /// A live step while dragging, one undo step at the end.
+    func setCrossfade(left: Region, right: Region, trackID: UUID, length: Double, commit: Bool) {
+        let content = audioContentBeats(left)
+        let pair = Crossfade.applied(left: left, right: right, length: length, leftContentBeats: content)
+        func apply(_ p: inout Project) {
+            p.update(trackID) { t in
+                t.update(region: left.id) { $0 = pair.left }
+                t.update(region: right.id) { $0 = pair.right }
+            }
+        }
+        if commit { edit("Crossfade", apply) } else { liveEdit(apply) }
+        let shown = Crossfade.length(pair.left, pair.right)
+        showReadout(trackID, "Crossfade", shown > 0 ? String(format: "%.2f beats", shown) : "Off")
+    }
+
     func setFade(_ id: UUID, trackID: UUID, fadeIn: Double? = nil, fadeOut: Double? = nil, commit: Bool) {
         func apply(_ r: inout Region) {
             if let f = fadeIn { r.fadeInBeats = min(max(0, f), r.lengthBeats - r.fadeOutBeats) }

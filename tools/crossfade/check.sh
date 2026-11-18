@@ -1,0 +1,59 @@
+#!/bin/sh
+# Crossfades between audio clips on Linux (no Xcode): partners (touching / overlapping audio clips
+# only; MIDI, looped and muted clips none), the overlap equals both fades and stays centred on the
+# junction, each side limited by its hidden audio and the other clip's far end, 0 takes it off, the
+# right clip's audio never slides, equal-power sum, CPU of a drag step. Then the source rules that
+# tie the Tracks area's drag, the pointer and the engine-free design together.
+# Usage: tools/crossfade/check.sh [path/to/swiftc]
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+app="$here/../../DAWBREAKER.swiftpm"
+swiftc=${1:-${SWIFTC:-swiftc}}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cat > "$work/stubs.swift" <<'SWIFT'
+import Foundation
+final class RealtimeLock {
+    private let m = NSLock()
+    func lock() { m.lock() }
+    func unlock() { m.unlock() }
+    func tryLock() -> Bool { m.try() }
+    func withLock<T>(_ body: () throws -> T) rethrows -> T { m.lock(); defer { m.unlock() }; return try body() }
+}
+enum TrackColor: String, Codable { case red }
+struct AudioTake: Codable, Equatable {}
+struct MidiRegionTake: Codable, Equatable { var name: String; var notes: [MidiNote] = []; var controls: [MidiControl] = [] }
+struct ChordMark: Codable, Equatable {}
+enum StretchMode: String, Codable { case auto }
+struct WarpMarker: Codable, Equatable {}
+SWIFT
+{
+  echo "import Foundation"
+  awk '/^enum RegionKind/' "$app/Model/Regions.swift"
+  awk '/^struct MusicalKey/,/^}/' "$app/Model/Project.swift"
+  awk '/^struct Region: Codable/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum RegionEdge/,/^}/' "$app/Model/Regions.swift"
+  awk '/^struct MidiNote: Codable/,/^}/' "$app/Model/Regions.swift"
+  awk '/^extension Region \{/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum GrooveSwing/,/^}/' "$app/Model/BeatGrid.swift"
+  echo "enum AUv3Unit {"
+  awk '/    struct MIDIEventBytes \{/,/^    \}/' "$app/Engine/AUv3Host.swift"
+  echo "}"
+} > "$work/lifted.swift"
+cp "$here/main.swift" "$work/main.swift"
+"$swiftc" -O "$work/stubs.swift" "$work/lifted.swift" "$app/Model/MIDIInputRouting.swift" "$app/Model/MidiControls.swift" \
+  "$app/Model/Scales.swift" "$app/Model/PunchRecording.swift" "$app/Engine/Flashback.swift" "$app/Engine/MidiTrackPlayer.swift" \
+  "$app/Model/TrackPlayback.swift" "$app/Model/RegionQuantize.swift" "$app/Model/Crossfades.swift" "$work/main.swift" -o "$work/crossfade"
+"$work/crossfade"
+
+fail=0
+rule() { if ! grep -qF "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
+rule Model/Session+Regions.swift 'Crossfade.applied(left: left, right: right, length: length' "Session.setCrossfade must go through Crossfade.applied"
+rule UI/TracksRegionView.swift 'Crossfade.leftPartner(of: region' "the clip drag must find the crossfade partner with the shared rule"
+rule UI/TracksRegionView.swift 'Crossfade.rightPartner(of: region' "the clip drag must find the crossfade partner with the shared rule"
+rule UI/TracksRegionView.swift 'Crossfade.dragged(to:' "the crossfade drag must ask for its length through Crossfade.dragged"
+rule Model/CursorRules.swift 'c.crossfadeLeft { return .crossfadeIn }' "the pointer rule must show the crossfade where the drag makes one"
+rule Model/CursorRules.swift 'c.crossfadeRight { return .crossfadeOut }' "the pointer rule must show the crossfade where the drag makes one"
+if grep -qE '(^|[^A-Za-z])Crossfade\.' "$app"/Engine/*.swift; then echo "  FAIL the audio engine must not know about crossfades (they are overlaps and fades)"; fail=1; fi
+[ $fail -eq 0 ] && echo "crossfade sources: ok"
+exit $fail

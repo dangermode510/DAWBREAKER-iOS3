@@ -39,6 +39,10 @@ enum CursorGlyphs {
         case .trimRight: return bracket(facingRight: false)
         case .fadeIn: return fadeHandle(rising: true)
         case .fadeOut: return fadeHandle(rising: false)
+        case .crossfade:
+            // Two fades crossing on the hot spot (one rising, one falling) over a base line.
+            return [bar(from: pt(-11, 8), to: pt(11, -8), width: 2.4), bar(from: pt(-11, -8), to: pt(11, 8), width: 2.4),
+                    [pt(-12, 10), pt(12, 10), pt(12, 12), pt(-12, 12)]]
         case .razor: return tool(.scissors)
         case .stretch: return tool(.stretch)
         case .loop: return tool(.loop)
@@ -157,6 +161,15 @@ enum CursorGlyphs {
     }
 
     // MARK: Pieces
+
+    /// A straight bar of `width` between two points.
+    private static func bar(from a: CGPoint, to b: CGPoint, width: CGFloat) -> [CGPoint] {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let len = max((dx * dx + dy * dy).squareRoot(), 0.001)
+        let nx = -dy / len * width / 2, ny = dx / len * width / 2
+        return [CGPoint(x: a.x + nx, y: a.y + ny), CGPoint(x: b.x + nx, y: b.y + ny),
+                CGPoint(x: b.x - nx, y: b.y - ny), CGPoint(x: a.x - nx, y: a.y - ny)]
+    }
 
     /// A bar with an arrow out to each side (|↔|): the loop-point, panel border and note trim pointer.
     static func barArrow() -> [[CGPoint]] {
