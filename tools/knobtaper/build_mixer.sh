@@ -26,7 +26,7 @@ sed -i.bak '1s/^/import Foundation\n/' "$OUT/mode.swift" "$OUT/buf.swift" && rm 
 } > "$OUT/node.swift"
 { echo "import Foundation"
   echo "enum LongFader {"; awk '/    static func position\(forDecibels dB: Double\)/{p=1} p{print} p&&/^    }$/{n++} n==2{exit}' "$APP/UI/Hardware.swift"; echo "}"
-  awk '/^enum StripLevel/,/^}/' "$APP/UI/ConsoleStrip.swift"
+  awk '/^enum StripLevel/,/^}/' "$APP/UI/MixerStripParts.swift"
   awk '/^enum PanReadout/,/^}/' "$APP/UI/AnalogKit.swift"; } > "$OUT/laws.swift"
 sh "$here/../paramdisplay/lift.sh" "$APP" clock > "$OUT/paramdisplay.swift"
 cp "$here/mixer_main.swift" "$OUT/main.swift"

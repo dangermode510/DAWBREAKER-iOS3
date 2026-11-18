@@ -60,7 +60,7 @@ rule '! grep -q "@Published var editorPointsPerBeat\|@Published var editorRowHei
 rule 'grep -q "let rollZoom = RollZoom()" "$app/Model/Session.swift"' "the session keeps the roll's zoom in RollZoom"
 rule '! grep -q "session.editorPointsPerBeat\|session.editorRowHeight" "$app/Editors/RollNoteGrid.swift" "$app/Editors/VelocityLane.swift"' "the grid and velocity lane get the zoom handed in (else a pinch skips them)"
 n=$(grep -c "Watching(session.rollZoom)" "$roll" || true)
-rule '[ "$n" -ge 2 ]' "both headers' Snap menus watch the zoom (Line / Cell readout) ($n found)"
+rule '[ "$n" -ge 1 ]' "the roll header's Snap menu watches the zoom (Line / Cell readout) ($n found)"
 # Audio editor: scroll and zoom live in AEViewBox; the model never publishes them.
 ae="$app/Editors/AudioEditorView.swift"
 n=$(awk '/^final class AudioEditorModel/,/^}/' "$app/Model/AudioEditing.swift" | grep -c "@Published var pointsPerBeat\|@Published var scrollBeats" || true)
@@ -85,12 +85,12 @@ rule 'grep -q "KnobTurnActivity.releaseAll(); TrackReorderHold.end()" "$app/UI/T
 n=$(grep -c "guard PressDown.grabMayStart(started:" "$app/UI/KnobTurn.swift" || true)
 rule '[ "$n" = 2 ]' "the knob drag and the slider drag check for a press ($n found)"
 rule 'grep -q "updating(\$down) { _, state, _ in state = PressDown.isDown }" "$app/UI/KnobTurn.swift"' "a slider holds the scroll only while pressed"
-for f in UI/ConsoleStrip.swift:2 UI/Hardware.swift:2 UI/AltShell.swift:1 UI/FaderDock.swift:1; do
+for f in UI/Hardware.swift:2 UI/AltShell.swift:1 UI/FaderDock.swift:1; do
   file=${f%%:*}; want=${f##*:}
   n=$(grep -c "guard PressDown.grabMayStart(started:" "$app/$file" || true)
   rule '[ "$n" = "$want" ]' "$file: every fader drag checks for a press ($n of $want)"
 done
-for f in UI/ConsoleStrip.swift UI/Hardware.swift UI/AltShell.swift UI/FaderDock.swift; do
+for f in UI/Hardware.swift UI/AltShell.swift UI/FaderDock.swift; do
   n=$(grep -c "DragGesture(minimumDistance: 1)" "$app/$f" || true)
   m=$(grep -c "guard PressDown.grabMayStart(started:" "$app/$f" || true)
   rule '[ "$n" -le "$m" ]' "$f: a fader drag without the press check ($n drags, $m checks)"

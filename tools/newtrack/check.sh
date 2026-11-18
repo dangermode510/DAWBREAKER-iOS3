@@ -58,7 +58,7 @@ need Engine/PluginRegistry.swift "c.icon" "the registry must read each AUv3's ic
 # and no Neu kit calls outside it.
 awk '/^enum NewTrackCarouselStyle/{s=1} !s' "$app/UI/NewTrackCarouselView.swift" | grep -n "NeuSurface\|neuRaised\|neuInset\|neuKey\|ShellTheme\." \
   && { echo "  FAIL the carousel draws a themed surface outside NewTrackCarouselStyle"; fail=1; }
-grep -n "case \.classic\|case \.alternate\|case \.precision\|== \.alternate" "$app/UI/NewTrackCarouselView.swift" \
+grep -n "case \.classic\|case \.spatial\|case \.alternate\|case \.precision\|== \.alternate" "$app/UI/NewTrackCarouselView.swift" \
   && { echo "  FAIL the carousel's style must follow the theme flags, not theme names"; fail=1; }
 grep -q "\.prefix(10\|min(.*count.*99\|upTo: 99\|maxTracks" "$app/Model/NewTrackPlan.swift" "$app/Model/Session+NewTracks.swift" "$app/UI/NewTrackPanel.swift" && { echo "  FAIL Number of Tracks must have no upper limit"; fail=1; }
 

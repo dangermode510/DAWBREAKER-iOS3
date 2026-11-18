@@ -61,7 +61,7 @@ enum PaletteID: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-/// The Alternate theme's colour family (Settings › Appearance › Alternate Colors). Dark is the
+/// The Spatial theme's colour family (Settings › Appearance › Colors). Dark is the
 /// selected palette as it is; Grey and White are light shells with dark text, built from the
 /// same roles so every view that reads a role follows. Both themes use it. Plug-in faces
 /// never follow it: they read `ColorPalette.face` (the dark palette) wherever they use a role.
@@ -143,7 +143,7 @@ struct ColorPalette: Equatable {
     let controlRGB: PaletteRGB
     let wellRGB: PaletteRGB
     let accentRGB: PaletteRGB
-    /// Dark, Grey or White (Classic and Spatial; Precision Dark is always its own charcoal).
+    /// Dark, Grey or White (Spatial; Precision Dark is always its own charcoal).
     var tone: AltTone = .dark
     var textPrimaryRGB: PaletteRGB = ColorPalette.darkTextPrimaryRGB
     var textSecondaryRGB: PaletteRGB = ColorPalette.darkTextSecondaryRGB
@@ -200,8 +200,8 @@ struct ColorPalette: Equatable {
     }
 
     /// The palette the shell draws in for a theme: Precision Dark always has its own charcoal
-    /// surfaces (the tone does not apply) with the palette's neon accent; Classic and Spatial
-    /// draw the palette in the tone, Spatial in glass.
+    /// surfaces (the tone does not apply) with the palette's neon accent; Spatial draws the
+    /// palette in the tone, in glass.
     static func shell(_ id: PaletteID, tone: AltTone, theme: ShellTheme) -> ColorPalette {
         switch theme {
         case .precision: return precision(id)
@@ -211,7 +211,6 @@ struct ColorPalette: Equatable {
             p.solidGlass = UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled
             p.strongEdges = UIAccessibility.isDarkerSystemColorsEnabled
             return p
-        case .classic: return make(id, tone: tone)
         }
     }
 
@@ -281,7 +280,6 @@ struct ColorPalette: Equatable {
     /// A pressed control: flatter and a step darker.
     var controlPressed: Color { controlRGB.mixed(with: wellRGB, 0.35).color }
     /// Top and bottom of a bar (control bar, bottom bar, dock drag bars).
-    var barTop: Color { panelRGB.mixed(with: controlRGB, 0.25).color }
     var barBottom: Color { canvasRGB.mixed(with: panelRGB, 0.4).color }
     /// Hairline between surfaces.
     var divider: Color { hud ? Color.white.opacity(0.10) : Color.black.opacity(isLight ? 0.16 : 0.55) }
@@ -312,9 +310,9 @@ final class PaletteStore: ObservableObject {
     static let shared = PaletteStore()
 
     @Published private(set) var paletteID: PaletteID
-    /// The shell's look (Settings › App Settings › Appearance › Theme): Classic, Spatial or Precision Dark (UI/ShellTheme.swift).
+    /// The shell's look (Settings › App Settings › Appearance › Theme): Spatial or Precision Dark (UI/ShellTheme.swift).
     @Published private(set) var theme: ShellTheme
-    /// The shell's tone: Dark, Grey or White (Classic and Alternate; Precision Dark is always its own charcoal).
+    /// The shell's tone: Dark, Grey or White (Spatial; Precision Dark is always its own charcoal).
     @Published private(set) var altTone: AltTone
     var palette: ColorPalette { ColorPalette.current }
 
@@ -367,7 +365,7 @@ final class PaletteStore: ObservableObject {
 
     private func applyTheme(_ t: ShellTheme, save: Bool) {
         // The tokens first, then publish, so every re-evaluated body reads the new theme.
-        // Classic and Alternate draw the picked tone; Precision Dark its own charcoal.
+        // Spatial draws the picked tone; Precision Dark its own charcoal.
         ShellTheme.current = t
         ColorPalette.current = ColorPalette.shell(paletteID, tone: altTone, theme: t)
         if save { UserDefaults.standard.set(t.rawValue, forKey: ShellTheme.storageKey) }
@@ -375,7 +373,7 @@ final class PaletteStore: ObservableObject {
         PaletteStore.applyToWindows()
     }
 
-    /// Select the shell's colours (Dark, Grey, White) for both themes. Like a palette, not an edit.
+    /// Select the shell's colours (Dark, Grey, White) for Spatial. Like a palette, not an edit.
     func selectTone(_ t: AltTone) {
         guard t != altTone else { return }
         applyTone(t, save: true)
@@ -769,8 +767,8 @@ enum PaletteSelfTest {
         overlay.windowLevel = .alert + 1
         PaletteStore.style(window: overlay, palette: mb)
         if overlay.overrideUserInterfaceStyle == .dark || overlay.backgroundColor != nil { f.append("Palette: a system overlay window was restyled") }
-        // The Alternate tones: Grey and White are light shells with dark text that passes the
-        // same contrast rules; Dark is the palette itself; Classic follows the tone too.
+        // The Spatial tones: Grey and White are light shells with dark text that passes the
+        // same contrast rules; Dark is the palette itself.
         if AltTone.resolve(nil) != .dark || AltTone.resolve("sepia") != .dark || AltTone.resolve("white") != .white { f.append("Palette: an unknown tone must fall back to Dark") }
         for id in PaletteID.allCases {
             if ColorPalette.make(id, tone: .dark) != ColorPalette.make(id) { f.append("Palette: the Dark tone must be the palette itself") }
@@ -817,7 +815,6 @@ enum PaletteSelfTest {
             }
             var glass = ColorPalette.make(id, tone: .white); glass.spatial = true
             if ColorPalette.shell(id, tone: .white, theme: .spatial) != glass { f.append("Palette: Spatial must keep the tone and draw glass") }
-            if ColorPalette.shell(id, tone: .grey, theme: .classic) != ColorPalette.make(id, tone: .grey) { f.append("Palette: Classic must keep the tone, no glass") }
             if p.isLight || !p.hud { f.append("Palette: Precision Dark \(id.name) must be dark with hairline edges") }
             for (name, s) in [("canvas", p.canvasRGB), ("panel", p.panelRGB), ("popover", p.popoverRGB), ("control", p.controlRGB)] {
                 if s.luminance < PaletteRGB(hex: 0x121212).luminance - 1e-9 || s.luminance > PaletteRGB(hex: 0x1E1E1E).luminance + 1e-9 {

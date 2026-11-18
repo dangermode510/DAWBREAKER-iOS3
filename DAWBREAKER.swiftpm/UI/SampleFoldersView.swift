@@ -297,7 +297,7 @@ struct SampleFoldersView: View {
         let isTop = depth == 0
         return Button { Motion.run(.folder) { opened.toggle(k) } } label: {
             LibraryFolderLabel(title: f.name, open: open, depth: depth)
-                .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 0).padding(.top, ShellTheme.isAlternate ? 8 : 0)
+                .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
         }
         .buttonStyle(.plain)
         .dawContextMenu {

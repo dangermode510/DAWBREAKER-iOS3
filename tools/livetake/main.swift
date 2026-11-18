@@ -199,7 +199,7 @@ let lane = read("UI/TracksLane.swift"), regionView = read("UI/TracksRegionView.s
 check(lane.contains("LiveTakeLane(") && lane.contains(".allowsHitTesting(false)"), "Tracks area lanes draw the growing clip, touch-free")
 check(regionView.contains("heldPitches:"), "the clip recorded into shares rows with the held keys")
 check(read("Editors/RollNoteGrid.swift").contains("LiveRollNotes("), "piano roll draws held keys")
-check(read("UI/MixerStripParts.swift").contains("LiveTakeTile(") && read("UI/ConsoleStrip.swift").contains("armedAudio:") && read("UI/AltMixer.swift").contains("armedAudio:"), "mixer clip tiles (both themes) show the take")
+check(read("UI/MixerStripParts.swift").contains("LiveTakeTile(") && read("UI/AltMixer.swift").contains("armedAudio:"), "mixer clip tiles show the take")
 let views = read("UI/LiveTakeViews.swift")
 check(!views.contains("TimelineView") && !views.contains(".shadow"), "no per-frame timelines or shadows")
 check(views.contains("Watching(session.liveTake)"), "views watch only the live box")

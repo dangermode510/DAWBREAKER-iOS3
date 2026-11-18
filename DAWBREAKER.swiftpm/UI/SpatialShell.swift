@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Spatial (the default shell theme, 2026-11-14)
 //
-// The Alternate layout drawn as layered glass. Every surface the shell draws through the soft
+// The layout drawn as layered glass. Every surface the shell draws through the soft
 // kit (UI/Neumorphism.swift: keys, caps, plates, wells, bars, fader thumbs, slots) is drawn here
 // instead when `ColorPalette.spatial` is on:
 //
@@ -153,7 +153,7 @@ struct SpatialBar: View {
 /// What the workspace sits on. Spatial: the canvas lit softly from the upper left in the
 /// palette's accent and from the lower right in white, so the glass above has something to
 /// show. Static (no clock, no meters): it redraws only when the palette or theme changes.
-/// Classic and Precision Dark: the plain canvas, as before.
+/// Precision Dark: the plain canvas.
 struct ShellBackdrop: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
 
@@ -181,8 +181,8 @@ struct ShellBackdrop: View {
 
 // MARK: - Floating windows
 
-/// A floating window's body (behind its content) and its shade (behind that). Classic and
-/// Precision Dark: the solid popover with a drop. Spatial: the shade shape IS the frosted body
+/// A floating window's body (behind its content) and its shade (behind that). Precision
+/// Dark: the solid popover with a drop. Spatial: the shade shape IS the frosted body
 /// (one translucent layer, so what is behind shows faintly), a wider softer drop, a sheen.
 private struct WindowBodyFill: View {
     @PaletteWatch() private var paletteWatch: ColorPalette

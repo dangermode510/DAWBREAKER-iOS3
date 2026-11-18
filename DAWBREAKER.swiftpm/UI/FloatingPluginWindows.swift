@@ -106,7 +106,7 @@ private struct FloatingPluginWindow: View {
     }
 
     private func window(_ f: CGRect, _ mover: WindowMover) -> some View {
-        let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
+        let corner: CGFloat = 12
         let wide = f.width >= 520
         return VStack(spacing: 0) {
             titleBar(wide: wide, mover)

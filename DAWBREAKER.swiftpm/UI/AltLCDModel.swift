@@ -395,7 +395,7 @@ enum LCDGlyphs {
 enum AltBarFitSelfTest {
     static func failures() -> [String] {
         var f: [String] = []
-        // The whole bar fits a 13-inch iPad in landscape, Classic's full set and the Alternate keys.
+        // The whole bar fits a 13-inch iPad in landscape, every key.
         for w in [1366.0, 1376] where !AltBarFit.plan(width: w, hud: false).hidden.isEmpty || AltBarFit.plan(width: w, hud: false).shown.count != 22 {
             f.append("Bar: every piece fits at \(Int(w)) pt")
         }

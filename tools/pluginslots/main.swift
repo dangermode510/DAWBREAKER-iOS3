@@ -33,16 +33,16 @@ check(PluginSlotRows.uniform([]) == PluginSlotRows(midi: nil, audio: 1), "empty 
 check(PluginSlotRows.uniform([.init(midiLoaded: 8, audioLoaded: 8)]) == PluginSlotRows(midi: 9, audio: 9), "full keeps FULL row")
 
 // Heights
-let c = PluginSlotMetrics.classic, a = PluginSlotMetrics.alternate
-check(c.sectionHeight(rows: 1) == 26 && c.sectionHeight(rows: 3) == 70, "classic sections")
+let c = PluginSlotMetrics.standard
+check(c.sectionHeight(rows: 1) == 40 && c.sectionHeight(rows: 3) == 108, "sections")
 check(c.sectionHeight(rows: 0) == c.sectionHeight(rows: 1), "never less than one row")
-check(c.totalHeight(PluginSlotRows(midi: 1, audio: 1)) == 86, "classic total")
-check(a.totalHeight(PluginSlotRows(midi: nil, audio: 2)) == 74, "alternate audio only")
-check(a.totalHeight(PluginSlotRows(midi: 2, audio: 3)) == a.sectionHeight(rows: 2) + 8 + 40 + 8 + a.sectionHeight(rows: 3), "alternate total")
+check(c.totalHeight(PluginSlotRows(midi: 1, audio: 1)) == 136, "total")
+check(c.totalHeight(PluginSlotRows(midi: nil, audio: 2)) == 74, "audio only")
+check(c.totalHeight(PluginSlotRows(midi: 2, audio: 3)) == c.sectionHeight(rows: 2) + 8 + 40 + 8 + c.sectionHeight(rows: 3), "total, MIDI FX + instrument + audio")
 // Same rows → same height on every strip (the faders line up).
 let rows = PluginSlotRows.uniform([.init(midiLoaded: 1, audioLoaded: 4), .init(midiLoaded: 3, audioLoaded: 0)])
 check(c.totalHeight(rows) == c.totalHeight(PluginSlotRows(midi: 4, audio: 5)), "uniform heights")
-check(c.pitch == 22 && a.pitch == 34, "drag pitch")
+check(c.pitch == 34, "drag pitch")
 
 // Insert / remove (a slot dragged onto another strip, ⌘V)
 let q: [String?] = ["x", nil, "a", nil, "b", nil]
@@ -56,11 +56,11 @@ check(PluginChainOrder.inserted(q, range: 1..<9, item: "n", at: 0) == nil, "inse
 let rm = PluginChainOrder.removed(q, range: 1..<6, at: 0)
 check(rm?.item == "a" && rm?.slots == ["x", "b", nil, nil, nil, nil], "remove packs the rest")
 check(PluginChainOrder.removed(q, range: 1..<6, at: 2) == nil, "remove past the loaded slots")
-// Where a slot lands in a box under the finger (classic: pad 3, row 20, gap 2).
+// Where a slot lands in a box under the finger (pad 5, row 30, gap 4).
 check(PluginSlotDrop.position(y: 0, metrics: c, loaded: 3) == 0, "top of the box = first")
-check(PluginSlotDrop.position(y: 3 + 22 * 1 - 1, metrics: c, loaded: 3) == 1, "between slot 1 and 2")
-check(PluginSlotDrop.position(y: 3 + 22 * 1 + 8, metrics: c, loaded: 3) == 1, "upper half of slot 2 goes before it")
-check(PluginSlotDrop.position(y: 3 + 22 * 1 + 16, metrics: c, loaded: 3) == 2, "lower half of slot 2 goes after it")
+check(PluginSlotDrop.position(y: 5 + 34 * 1 - 1, metrics: c, loaded: 3) == 1, "between slot 1 and 2")
+check(PluginSlotDrop.position(y: 5 + 34 * 1 + 8, metrics: c, loaded: 3) == 1, "upper half of slot 2 goes before it")
+check(PluginSlotDrop.position(y: 5 + 34 * 1 + 20, metrics: c, loaded: 3) == 2, "lower half of slot 2 goes after it")
 check(PluginSlotDrop.position(y: 500, metrics: c, loaded: 3) == 3, "below the slots = last")
 check(PluginSlotDrop.position(y: 30, metrics: c, loaded: 0) == 0, "an empty box = first")
 check(PluginSlotDrop.position(y: .nan, metrics: c, loaded: 2) == 0, "no number = first")

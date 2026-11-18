@@ -39,13 +39,9 @@ struct RootView: View {
 
     private var workspace: some View {
         VStack(spacing: 0) {
-            // Settings › Appearance › Theme (UI/ShellTheme.swift): the Classic shell or the Alternate layout
-            // (Spatial and Precision Dark both draw the Alternate layout).
-            if ShellTheme.isAlternate {
-                AltTopBar(showSettings: $showSettings, showOpen: $showOpen, history: session.history)
-            } else {
-                TopBar(showSettings: $showSettings, showOpen: $showOpen, history: session.history)
-            }
+            // Settings › Appearance › Theme (UI/ShellTheme.swift): Spatial and Precision Dark both
+            // draw this layout.
+            AltTopBar(showSettings: $showSettings, showOpen: $showOpen, history: session.history)
             GeometryReader { outer in
             // Left side: Library · Inspector · Fader/VU, side by side, all open at once if
             // wanted, together never wider than 45 % of the screen; the Tracks area keeps the rest.
@@ -54,65 +50,30 @@ struct RootView: View {
             // area too; they keep their state and come back when the grabber is tapped again.
             let full = session.fullScreenDock
             HStack(spacing: 0) {
-                if ShellTheme.isAlternate {
-                    // Alternate theme: Library and Inspector are two
-                    // pages of ONE fixed-width slot. Switching pages cross-fades inside the slot
-                    // (for those moments both pages are drawn in it, fading, then only one is
-                    // left). Opening or closing the slot slides it in from the left edge and back
-                    // out (UI/Motion.swift), its border with it.
-                    if (session.browserOpen || session.inspectorOpen) && full == nil {
-                        HStack(spacing: 0) {
-                            ZStack {
-                                if session.browserOpen {
-                                    BrowserPanel(registry: session.plugins).tourSpot(.libraryPanel).transition(.opacity)
-                                }
-                                if session.inspectorOpen {
-                                    TrackInspectorPanel().tourSpot(.inspectorPanel).transition(.opacity)
-                                }
+                // Library and Inspector are two
+                // pages of ONE fixed-width slot. Switching pages cross-fades inside the slot
+                // (for those moments both pages are drawn in it, fading, then only one is
+                // left). Opening or closing the slot slides it in from the left edge and back
+                // out (UI/Motion.swift), its border with it.
+                if (session.browserOpen || session.inspectorOpen) && full == nil {
+                    HStack(spacing: 0) {
+                        ZStack {
+                            if session.browserOpen {
+                                BrowserPanel(registry: session.plugins).tourSpot(.libraryPanel).transition(.opacity)
                             }
-                            .frame(width: side.browser)
-                            .motion(.panel, value: session.leftPanel)
-                            .clipped().contentShape(Rectangle()).dawMenuClip()
-                            Grabber(axis: .vertical,
-                                    onBegin: { session.borderDrag.side = session.leftWidths(total: outer.size.width) },
-                                    onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width, from: session.borderDrag.side) },
-                                    onDoubleTap: { session.browserOpen = false; session.inspectorOpen = false })
+                            if session.inspectorOpen {
+                                TrackInspectorPanel().tourSpot(.inspectorPanel).transition(.opacity)
+                            }
                         }
-                        .transition(.panel(from: .leading))
+                        .frame(width: side.browser)
+                        .motion(.panel, value: session.leftPanel)
+                        .clipped().contentShape(Rectangle()).dawMenuClip()
+                        Grabber(axis: .vertical,
+                                onBegin: { session.borderDrag.side = session.leftWidths(total: outer.size.width) },
+                                onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width, from: session.borderDrag.side) },
+                                onDoubleTap: { session.browserOpen = false; session.inspectorOpen = false })
                     }
-                } else {
-                    // Classic: each panel slides in from the left edge with its border, and back
-                    // out (UI/Motion.swift).
-                    if session.browserOpen && full == nil {
-                        HStack(spacing: 0) {
-                            BrowserPanel(registry: session.plugins)
-                                .frame(width: side.browser)
-                                .clipped().contentShape(Rectangle()).dawMenuClip()
-                                .tourSpot(.libraryPanel)
-                            Grabber(axis: .vertical,
-                                    onBegin: { session.borderDrag.side = session.leftWidths(total: outer.size.width) },
-                                    onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width, from: session.borderDrag.side) },
-                                    onDoubleTap: { session.browserOpen = false })
-                        }
-                        .transition(.panel(from: .leading))
-                    }
-                    if session.inspectorOpen && full == nil {
-                        HStack(spacing: 0) {
-                            TrackInspectorPanel()
-                                .frame(width: side.inspector)
-                                .clipped().contentShape(Rectangle()).dawMenuClip()
-                                .tourSpot(.inspectorPanel)
-                            Grabber(axis: .vertical,
-                                    onBegin: { session.borderDrag.side = side },
-                                    onDrag: { dx in
-                                        let start = session.borderDrag.side?.inspector ?? side.inspector
-                                        let w = Session.clampSide(Double(start) + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width)
-                                        if w != session.inspectorWidth { session.inspectorWidth = w }
-                                    },
-                                    onDoubleTap: { session.inspectorOpen = false })
-                        }
-                        .transition(.panel(from: .leading))
-                    }
+                    .transition(.panel(from: .leading))
                 }
                 if session.faderDockOpen && full == nil {
                     FaderDock().environment(\.cursorZonesMixer, true).frame(width: side.fader).tourSpot(.faderPanel).transition(.panel(from: .leading))
@@ -176,7 +137,7 @@ struct RootView: View {
                         if session.mixerPaneOpen && (full == nil || full == .mixer) {
                             VStack(spacing: 0) {
                                 dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true, column: geo.size.height)
-                                Group { if ShellTheme.isAlternate { AltMixerView() } else { MixerView() } }.frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
+                                AltMixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
                             // The mixer: the system arrow only, no Intelligent Cursor zones (UI/CursorEngine.swift).
                             .environment(\.cursorZonesMixer, true)
@@ -219,8 +180,7 @@ struct RootView: View {
             GetStartedDock(guide: session.getStarted)
             // The bottom bar: a 57 pt key band, and the home-indicator strip under it when the bar
             // is the bottom-most thing on screen (with Play Surfaces open they take the bottom edge).
-            if ShellTheme.isAlternate { AltViewBar(homeInset: session.playSurfaceOpen ? 0 : homeInset) }
-            else { ViewBar(homeInset: session.playSurfaceOpen ? 0 : homeInset) }
+            AltViewBar(homeInset: session.playSurfaceOpen ? 0 : homeInset)
             // Play Surfaces always dock at the very bottom, under the button rail
             // (364 pt alone, ~31 % of the screen while another window is open).
             if session.playSurfaceOpen {
@@ -460,37 +420,34 @@ struct DockDragBar: View {
     /// The docked FX rack: lift it out into its floating window.
     var onFloat: (() -> Void)? = nil
     var body: some View {
-        let alt = ShellTheme.isAlternate
         ZStack {
-            // Alternate theme: one flat fill (the canvas), sentence-case title; Classic: the bar gradient.
-            if alt { paletteWatch.canvas } else {
-                LinearGradient(colors: [paletteWatch.barTop, paletteWatch.barBottom], startPoint: .top, endPoint: .bottom)
-            }
+            // One flat fill (the canvas), sentence-case title.
+            paletteWatch.canvas
             HStack {
                 if let onBack, let backTitle {
                     Button(action: onBack) {
                         HStack(spacing: 3) {
                             Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
-                            Text(backTitle).font(.system(size: alt ? 12 : 10, weight: .semibold)).lineLimit(1)
+                            Text(backTitle).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                         }
                         .foregroundStyle(Hardware.textPrimary)
                         .padding(.horizontal, 8)
                         .frame(height: 18)
-                        .background(RoundedRectangle(cornerRadius: alt ? 6 : 4).fill(Hardware.control))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.control))
                         .contentShape(Rectangle().inset(by: -8))
                     }
                     .buttonStyle(.plain)
                     .padding(.leading, 6)
                     .accessibilityLabel("Back to \(backTitle)")
                 }
-                Text(alt ? title.capitalized : title).font(.system(size: alt ? 12 : 10, weight: alt ? .semibold : .bold)).kerning(alt ? 0 : 1)
+                Text(title.capitalized).font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Hardware.textSecondary).padding(.leading, 12).lineLimit(1)
                 Spacer()
                 if let onFloat {
                     Button(action: onFloat) {
                         Image(systemName: "macwindow.on.rectangle").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                             .frame(width: 44, height: 18)
-                            .background(RoundedRectangle(cornerRadius: alt ? 6 : 4).fill(Hardware.control))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.control))
                             .contentShape(Rectangle().inset(by: -10))
                     }
                     .buttonStyle(.plain)

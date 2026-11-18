@@ -8,7 +8,7 @@ import SwiftUI
 // (MIDI FX, instrument, Audio FX), Efx Rack (tap: the 500-series bays; hold: Efx Rack / MIDI FX), S1 / S2 sends, pan (a virtual knob), M S, the long fader beside
 // a segmented meter with its scale, and the level. The master section on the right: L and R arc
 // VUs with PRE / POST, MASTER (fader, meter, level), MON (MONO, DIM, the monitor level).
-// Every control writes the same channel state as the Classic strips and the track headers.
+// Every control writes the same channel state as the track headers and the Fader window.
 
 struct AltMixerView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -39,7 +39,7 @@ struct AltMixerView: View {
                 HStack(alignment: .top, spacing: 10) {
                     // Every strip gets the same plug-in slot rows, so the faders line up; strips
                     // fill the mixer's height (taller with the Console E section open: it scrolls).
-                    let slotHeight = CGFloat(PluginSlotMetrics.alternate.totalHeight(layout.slotRows)) + 10
+                    let slotHeight = CGFloat(PluginSlotMetrics.standard.totalHeight(layout.slotRows)) + 10
                     // One height for every strip (the faders line up): tall enough for any strip
                     // whose Console E is open.
                     let anyOpen = layout.strips.contains { $0.consoleOn && ($0.consoleOpen ?? consoleDefault) }
@@ -67,7 +67,7 @@ struct AltMixerView: View {
                         AltMasterSection(state: session.mixerStrip(master), slotRows: masterRows, monoCheck: session.monoCheck,
                                          meterPoint: session.meterPoint, live: session.live(master.id), meter: clock.meter(master.id))
                             .equatable()
-                            .frame(height: max(AltMasterSection.minimumHeight + CGFloat(PluginSlotMetrics.alternate.totalHeight(masterRows)) + 10, geo.size.height - 12 - railHeight - ShownScrollBar.room))
+                            .frame(height: max(AltMasterSection.minimumHeight + CGFloat(PluginSlotMetrics.standard.totalHeight(masterRows)) + 10, geo.size.height - 12 - railHeight - ShownScrollBar.room))
                     }
                     .frame(width: AltMasterSection.width + 12 + ShownScrollBar.room)
                 }
@@ -142,14 +142,14 @@ private struct AltStrip: View, Equatable {
     var body: some View {
         VStack(spacing: 10) {
             namePlate
-            // The clip preview (tap: open it in its editor), as on the Classic strip.
+            // The clip preview (tap: open it in its editor).
             if state.hasClipTile {
                 ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip, armedAudio: state.armed && state.kind == .audio).frame(height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             // The plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift),
             // then the 500-series Efx Rack key (those bays play after the Audio FX).
-            MixerPluginSlots(state: state, rows: slotRows, theme: .alternate)
+            MixerPluginSlots(state: state, rows: slotRows)
             fxKey
             sends
             // CONSOLE E (show / fold the section) and the console ON / OFF key beside it
@@ -223,7 +223,7 @@ private struct AltStrip: View, Equatable {
         .mixerStripPrompts($stripPrompt, state: state)
     }
 
-    /// Automation mode (Off / Read / Touch / Latch …), as on the Classic strip.
+    /// Automation mode (Off / Read / Touch / Latch …).
     @ViewBuilder private var automationMenu: some View {
         if !state.isMaster {
             let mode = state.automationMode
@@ -463,7 +463,7 @@ private struct AltMasterSection: View, Equatable {
             .shellKeyPress()
             .accessibilityLabel("Master FX, \(state.rackCount) of 8")
             // The Stereo Out's Audio FX slots.
-            MixerPluginSlots(state: state, rows: slotRows, theme: .alternate)
+            MixerPluginSlots(state: state, rows: slotRows)
                 .padding(.horizontal, 6)
             HStack(alignment: .top, spacing: 8) {
                 Watching(live) {

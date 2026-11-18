@@ -7,7 +7,7 @@ import SwiftUI
 //         song time, ‹ tempo ›, metre over key) · Low Latency, Count-in, Metronome, TYPING,
 //         DSP · ••• · Settings. Never scrolls: what does not fit goes into •••.
 // BOTTOM  Fader · Browser · Inspector on the left, Editors · Plug-ins · Mixer in the middle,
-//         Play Surfaces on the right: the same seven views as the Classic rail, as flat keys.
+//         Play Surfaces on the right: the seven Play Surface views, as flat keys.
 //
 // Keys, bars and plates draw through the shared surface kit (UI/Neumorphism.swift), so Spatial
 // draws them as glass (UI/SpatialShell.swift) and Precision Dark as vector hardware; rounded
@@ -87,8 +87,7 @@ enum AltMeterScale {
 
 /// A shell key's press, in the Spatial and Precision Dark layouts: the key sinks the moment it is
 /// touched (0.96 scale, a touch darker) and lifts back when let go, so every press shows at once.
-/// Transform and brightness only, no relayout; Reduce Motion keeps just the darkening. Classic
-/// keeps the plain press. Use `.shellKeyPress()` in place of `.buttonStyle(.plain)` on a button
+/// Transform and brightness only, no relayout; Reduce Motion keeps just the darkening. Use `.shellKeyPress()` in place of `.buttonStyle(.plain)` on a button
 /// whose label is a key (`AltKeyFace`, `.neuKey`).
 struct ShellKeyPress: ButtonStyle {
     static let sunk: CGFloat = 0.96
@@ -106,10 +105,8 @@ struct ShellKeyPress: ButtonStyle {
 }
 
 extension View {
-    /// The key press for shell keys: `ShellKeyPress` in Spatial / Precision Dark, plain in Classic.
-    @ViewBuilder func shellKeyPress() -> some View {
-        if ShellTheme.isAlternate { buttonStyle(ShellKeyPress()) } else { buttonStyle(.plain) }
-    }
+    /// The key press for shell keys: `ShellKeyPress`, in every theme.
+    func shellKeyPress() -> some View { buttonStyle(ShellKeyPress()) }
 }
 
 /// A flat rounded key face: the control fill, or lit in `tint` (the accent by default).
@@ -213,7 +210,7 @@ struct AltDropdownFace: View {
     }
 }
 
-/// A window title in the Alternate theme ("Tracks", "Mixer", "Piano Roll").
+/// A window title ("Tracks", "Mixer", "Piano Roll").
 struct AltWindowTitle: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let title: String

@@ -34,7 +34,6 @@ rule UI/LibraryAccordion.swift '_open = State(initialValue: LibraryFolderMemory.
 rule UI/LibraryAccordion.swift 'Motion.run(.folder) { open = next }' "a folder opens and closes with the folder move"
 rule UI/LibraryAccordion.swift 'LibraryFolderMemory.shared.set(key, open: next)' "a tap is remembered"
 rule UI/LibraryAccordion.swift 'DropDown(open: shown, alignment: .leading) { content() }' "the contents drop down from under the header"
-rule UI/LibraryAccordion.swift 'FolderChevron(open: open' "the Classic folder row turns its chevron"
 rule UI/LibraryLook.swift 'FolderChevron(open: open, color: paletteWatch.textPrimary)' "the rounded header turns its chevron"
 # Every page's folders open in place.
 rule UI/EffectBrowserView.swift 'LibraryAccordion(key: key, forcedOpen: !needle.isEmpty)' "plug-in category and company folders open in place (open while searching)"

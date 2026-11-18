@@ -856,9 +856,9 @@ struct AppViewPane: View {
 
 // MARK: - App Settings › Appearance (2026-11-04)
 //
-// The shell theme (Classic, Alternate or Precision Dark) and the colour palette. The theme changes the shape of
-// the shell (top bar, view bar, mixer, tracks toolbar, piano roll header, browser); the palette
-// changes its colours. The two are independent: every palette works with either theme.
+// The shell theme (Spatial or Precision Dark) and the colour palette. The theme changes how the
+// shell is drawn (glass or a charcoal display); the palette changes its colours. The two are
+// independent: every palette works with either theme.
 
 struct AppAppearancePane: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -869,7 +869,7 @@ struct AppAppearancePane: View {
                 ShellThemePicker()
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
-                Text("Classic is the original DAWBREAKER shell. Spatial (the default) is the studio layout in layered glass: one top bar with the transport in the middle, floating see-through panels with soft depth, keys that lift and glow when lit, and wide mixer strips with segment meters. Precision Dark draws the same layout as a charcoal instrument display. The 500-series modules look the same in every theme.")
+                Text("Spatial (the default) is the studio layout in layered glass: one top bar with the transport in the middle, floating see-through panels with soft depth, keys that lift and glow when lit, and wide mixer strips with segment meters. Precision Dark draws the same layout as a charcoal instrument display. The 500-series modules look the same in every theme.")
                     .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14)

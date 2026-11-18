@@ -12,7 +12,7 @@ import Foundation
 // header, so the Tracks area and the mixer always agree (one undo step, "Collapse stack").
 //
 // The rules here are pure (checked by tools/mixerfolders/check.sh); the strips draw them in
-// UI/MixerFolderRail.swift for the Classic mixer and the Alternate mixer.
+// UI/MixerFolderRail.swift over the mixer's strips.
 
 /// One track as the mixer's folder rules see it.
 struct MixerFolderRow: Equatable {

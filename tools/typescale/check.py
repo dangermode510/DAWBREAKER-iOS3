@@ -2,8 +2,8 @@
 """Shell text floor (UI/ShellTheme.swift ShellType): no shell label is set below 9 pt.
 
 Scans UI/ and Editors/ for `.system(size: N` with N < 9. Exempt, because they keep their own
-lettering: plug-in faces and the 500-series (face files, Stock/), the Classic console strip and
-VU dial, the LCD bar's printed legends, meter scales, and per line: Classic's printed engraving
+lettering: plug-in faces and the 500-series (face files, Stock/), the console faces and VU
+dials, the LCD bar's printed legends, meter scales, and per line: printed engraving
 (Analog.engraving, Hardware.creamInk, Hardware.ink), SF Symbol glyphs (Image(systemName:)),
 and the brand mark."""
 import os, re, sys

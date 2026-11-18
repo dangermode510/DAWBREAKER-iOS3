@@ -39,9 +39,9 @@ struct TracksAreaView: View {
         fit.strip ? CGFloat(TracksAreaFit.stripRuler) : RulerView.height(punch: session.project.transport.punchEnabled)
     }
 
-    /// Function buttons and ruler as they show with room to spare (both themes).
+    /// Function buttons and ruler as they show with room to spare.
     static func barsHeight(punch: Bool) -> CGFloat {
-        functionBarHeight(alt: ShellTheme.isAlternate) + RulerView.height(punch: punch)
+        altToolbarHeight + RulerView.height(punch: punch)
     }
 
     // The toolbar watches the session only. The headers and lanes below it watch the scroll in
@@ -59,7 +59,7 @@ struct TracksAreaView: View {
             let fit = session.tracksFit(area: area)
             VStack(spacing: 0) {
                 if !fit.strip {
-                    Group { if ShellTheme.isAlternate { altToolbar } else { toolbar } }
+                    altToolbar
                         .tourSpot(.functionButtons)
                         .transition(.folderDrop)
                 }
@@ -112,7 +112,7 @@ struct TracksAreaView: View {
     private func layOut(area: Double, fit: TracksAreaFit) {
         let box = session.arrangeScroll
         box.areaHeight = area
-        box.rowsViewHeight = max(0, area - Double(fit.strip ? 0 : Self.functionBarHeight(alt: ShellTheme.isAlternate)) - Double(rulerHeight(fit)))
+        box.rowsViewHeight = max(0, area - Double(fit.strip ? 0 : Self.altToolbarHeight) - Double(rulerHeight(fit)))
         keepFocusInView()
     }
 
@@ -158,119 +158,13 @@ struct TracksAreaView: View {
             }
     }
 
-    // MARK: Local toolbar (tool matrix)
-
-    /// The edit bar: the full row; in a narrower window the scale keys take short labels; when
-    /// even that is too wide the row scrolls sideways (keys never overlap or shrink).
-    private var toolbar: some View {
-        ViewThatFits(in: .horizontal) {
-            toolbarRow(compact: false)
-            toolbarRow(compact: true)
-            ScrollView(.horizontal, showsIndicators: false) { toolbarRow(compact: true) }
-        }
-        .frame(height: TracksAreaView.toolbarHeight)
-        .background(BrushedMetal(dark: true))
-    }
-
-    private func toolbarRow(compact: Bool) -> some View {
-        HStack(spacing: 8) {
-            // Tracks (header density) · regions · automation (connected nodes).
-            HStack(spacing: 2) {
-                iconKey("list.bullet", lit: session.headerWidth >= 300) { Motion.run(.panel) { session.toggleHeaderWidth() } }
-                iconKey("rectangle", lit: !session.automationView) { session.automationView = false }
-                iconKey("point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView) { session.automationView.toggle() }
-            }
-            Spacer()
-            // Select (function buttons): taps add tracks and regions to the selection.
-            iconKey(Self.selectKeyIcon, lit: session.trackSelectMode) { session.toggleTrackSelectMode() }
-                .accessibilityLabel("Select")
-            // Tool matrix: pointer · clip gain · trim · loop · scissors · stretch
-            HStack(spacing: 2) {
-                iconKey("cursorarrow", lit: session.trackTool == .pointer && session.tracksTool == .pointer) {
-                    session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
-                }
-                // Clip Gain: drag an audio clip up / down to set its gain (tap again for the Pointer).
-                iconKey(EditTool.gain.symbol, lit: session.tracksTool == .gain) {
-                    session.setTool(session.tracksTool == .gain ? .pointer : .gain, window: .tracks)
-                }
-                .accessibilityLabel("Clip Gain")
-                Button { session.trackTool = .pointer } label: {
-                    GlyphKey(lit: session.trackTool == .pointer, width: 71, height: TracksAreaView.toolbarHeight) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.left.and.right.square").font(.system(size: TracksAreaView.toolbarIconSize, weight: .regular))
-                            Text("Trim").font(.system(size: 14, weight: .medium))
-                        }
-                    }
-                }.buttonStyle(.plain)
-                iconKey("arrow.triangle.2.circlepath", lit: session.trackTool == .loop) { session.trackTool = .loop }
-                iconKey("scissors", lit: session.trackTool == .split) { session.trackTool = .split }
-                iconKey("arrow.left.and.right", lit: session.trackTool == .stretch) { session.trackTool = session.trackTool == .stretch ? .pointer : .stretch }
-            }
-            Menu {
-                Button("Import audio file…") { showImporter = true }
-                Button("New MIDI region at playhead") {
-                    guard let id = session.selectedChannelID, session.project.track(id)?.kind == .midi else { session.flash("SELECT A MIDI TRACK FIRST"); return }
-                    session.addMidiRegion(trackID: id, atBeat: clock.transport.positionBeats)
-                }
-                Button("New audio track") { session.addTrack(kind: .audio) }
-                Button("New MIDI track") { session.addTrack(kind: .midi) }
-                if let rid = session.selectedRegionID {
-                    Divider()
-                    Button("Delete region", role: .destructive) {
-                        if let t = session.project.tracks.first(where: { $0.region(rid) != nil }) { session.deleteRegion(rid, trackID: t.id) }
-                    }
-                }
-            } label: {
-                GlyphKey(icon: "doc.on.doc", lit: false, width: TracksAreaView.toolbarKeyWidth, height: TracksAreaView.toolbarHeight, iconSize: TracksAreaView.toolbarIconSize)
-            }
-            Spacer()
-            // Snap
-            Menu {
-                SnapMenuItems(selection: $session.arrangeSnap, includeMain: false) { v in
-                    v.readout(beatsPerBar: session.beatsPerBar, lineBeats: session.arrangementLineBeats)
-                }
-            } label: {
-                // Line (the default) reads out what the zoom has made it, live while you pinch
-                // or spread on the trackpad: Bar, 1/2, 1/4, 1/8, 1/16 … (Smart snap).
-                // Fixed width so the readout changing never shifts the keys beside it.
-                VStack(spacing: 0) {
-                    Text("Snap").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
-                    HStack(spacing: 3) {
-                        Text(snapLabel).font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.textPrimary)
-                            .lineLimit(1).minimumScaleFactor(0.8)
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
-                    }
-                }
-                .frame(width: 106)
-            }
-            // LOCKSMITH (Shift-G): chords in the project's key, dragged onto the tracks.
-            iconKey("circle.hexagongrid", lit: session.chordGeneratorOpen) { session.toggleChordGenerator() }
-                .accessibilityLabel("LOCKSMITH")
-            // Snap to Scale (key and scale menu) · Map to White · Reject Out.
-            ScaleSnapControls(compact: compact)
-            // Follow Playhead (Catch): the Tracks area pages with the playhead while playing.
-            iconKey("arrow.right.to.line", lit: session.followArrange) { session.followArrange.toggle() }
-                .accessibilityLabel(session.followArrange ? "Follow playhead on" : "Follow playhead off")
-            iconKey("ellipsis", lit: false) { session.flash("MORE — ZOOM: PINCH THE LANES; − / + KEYS: CMD − / CMD =") }
-        }
-        .padding(.horizontal, 10)
-        .frame(height: TracksAreaView.toolbarHeight)
-    }
-
-    /// Slim edit bar (was 44 pt, then 32; now 37 with glyphs about 15 % bigger); its keys are
-    /// bare glyphs, each the full bar height to touch.
-    static let toolbarHeight: CGFloat = 37
-    static let toolbarIconSize: CGFloat = 15
-    static let toolbarKeyWidth: CGFloat = 39
-    /// The Alternate theme's function buttons row.
+    /// The function buttons row.
     static let altToolbarHeight: CGFloat = 60
-    static func functionBarHeight(alt: Bool) -> CGFloat { alt ? altToolbarHeight : toolbarHeight }
 
-    // MARK: Alternate toolbar (UI/ShellTheme.swift)
+    // MARK: Function buttons (UI/ShellTheme.swift)
 
     /// No window title (the keys take that room): header size, regions, automation · Select · Pointer, Pencil, Paint, Trim, Loop, Scissors, Stretch,
-    /// Text · Snap · the file menu · Follow · zoom · Snap to Scale, key, Map to White, Reject Out. Every key of the Classic toolbar is here
-    /// (2026-11-04). When the window is too narrow for the row it scrolls sideways.
+    /// Text · Snap · the file menu · Follow · zoom · Snap to Scale, key, Map to White, Reject Out. When the window is too narrow for the row it scrolls sideways.
     private var altToolbar: some View {
         ViewThatFits(in: .horizontal) {
             altToolbarRow(compact: false)
@@ -343,7 +237,7 @@ struct TracksAreaView: View {
                 session.toggleChordGenerator()
             }
             // Snap to Scale (key and scale menu) · Map to White · Reject Out.
-            ScaleSnapControls(alt: true, compact: compact)
+            ScaleSnapControls(compact: compact)
         }
         .padding(.horizontal, compact ? 10 : 14)
         .frame(height: Self.altToolbarHeight)
@@ -351,16 +245,9 @@ struct TracksAreaView: View {
 
     private var snapLabel: String { session.arrangementSnapReadout }
 
-    /// The Select key's glyph (both themes): a dashed square.
+    /// The Select key's glyph: a dashed square.
     private static let selectKeyIcon = "rectangle.dashed"
 
-
-    private func iconKey(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            GlyphKey(icon: icon, lit: lit, width: TracksAreaView.toolbarKeyWidth, height: TracksAreaView.toolbarHeight, iconSize: TracksAreaView.toolbarIconSize)
-        }
-        .buttonStyle(.plain)
-    }
 
     /// The zoom keys: around the playhead when it is on screen, else the middle of the lanes
     /// (`ZoomKeyAnchor`), so the regions you are looking at stay where they are.
@@ -441,19 +328,17 @@ struct TracksAreaView: View {
                             AutomationHeaderCell(track: master).frame(height: automationLaneHeight)
                         }
                     }
-                    // Alternate theme: + Add Track under the last header (Create New Track, as +).
-                    if ShellTheme.isAlternate {
-                        NewTrackButton {
-                            AltKeyFace(height: 44) {
-                                HStack(spacing: 10) {
-                                    Image(systemName: "plus").font(.system(size: 18, weight: .medium))
-                                    Text("Add Track").font(.system(size: 17, weight: .medium))
-                                }
+                    // + Add Track under the last header (Create New Track, as +).
+                    NewTrackButton {
+                        AltKeyFace(height: 44) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "plus").font(.system(size: 18, weight: .medium))
+                                Text("Add Track").font(.system(size: 17, weight: .medium))
                             }
                         }
-                        .padding(.leading, 12).padding(.top, 22)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .padding(.leading, 12).padding(.top, 22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Spacer(minLength: 0)
                 }
                 // Same top-pinned layout as the lanes (see `lanes`), so a header and its clips

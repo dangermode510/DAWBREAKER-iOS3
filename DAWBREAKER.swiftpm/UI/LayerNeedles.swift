@@ -4,8 +4,7 @@ import UIKit
 
 // MARK: - VU needles and the true-peak window, moved outside SwiftUI
 //
-// The master's arc VUs (Spatial / Precision Dark mixer) and the Classic VU meters' needles moved
-// every display tick through a SwiftUI body and a Canvas. Like the mixer's ladders
+// The master's arc VUs (Spatial / Precision Dark mixer) moved every display tick through a SwiftUI body and a Canvas. Like the mixer's ladders
 // (UI/LayerMeters.swift), they are now shape layers that the meter moves directly on each
 // publish: a tick sets one or two paths and nothing else. Each needle is drawn exactly as its
 // Canvas drew it (same points, widths, colours and caps). The scale, marks and captions around
@@ -15,22 +14,20 @@ import UIKit
 // text changes only when the held peak moves a tenth of a dB. It now watches `TruePeakReading`,
 // which publishes only when the text or the red state changes.
 
-/// A VU needle on a shape layer, in one of the app's three looks.
+/// A VU needle on a shape layer, in one of the shell's two looks.
 final class VUNeedleLayerView: LayerMeterView {
     enum Look: Equatable {
-        /// Spatial / Alternate arc VU (AltArcVU): an orange needle from 0.25 to 1.0 radius.
+        /// Spatial arc VU (AltArcVU): an orange needle from 0.25 to 1.0 radius.
         case arc
         /// Precision Dark arc VU: a glowing arc along the scale up to the level and a short tip.
         case hud
-        /// Classic VU meter (VUMeterView): a black needle from the pivot with a soft offset shadow.
-        case classic(referenceDBFS: Double, pivot: CGPoint, radius: CGFloat)
     }
 
     var look: Look = .arc { didSet { if look != oldValue { restyle() } } }
     /// "L" / "R" read that side; anything else reads both.
-    var caption = "" { didSet { accessibilityLabel = (look.isClassic ? "VU " : "Meter ") + caption } }
+    var caption = "" { didSet { accessibilityLabel = "Meter " + caption } }
 
-    private let halo = CAShapeLayer()     // HUD glow / Classic shadow
+    private let halo = CAShapeLayer()     // HUD glow
     private let needle = CAShapeLayer()   // the needle, or the HUD arc
     private let tip = CAShapeLayer()      // HUD tip
     private var size = CGSize.zero
@@ -53,10 +50,7 @@ final class VUNeedleLayerView: LayerMeterView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override var accessibilityValue: String? {
-        get {
-            if case .classic(let ref, _, _) = look { return String(format: "%.0f VU", shownLevel - ref) }
-            return String(format: "%.0f dB", shownLevel)
-        }
+        get { String(format: "%.0f dB", shownLevel) }
         set {}
     }
 
@@ -75,14 +69,6 @@ final class VUNeedleLayerView: LayerMeterView {
             halo.lineWidth = 8          // PrecisionHUD.glow: 4 × the 2 pt line at 22 %
             needle.lineWidth = 2
             tip.lineWidth = 2
-        case .classic:
-            halo.isHidden = false; tip.isHidden = true
-            halo.lineWidth = 2
-            halo.lineCap = .butt
-            needle.lineCap = .butt
-            halo.strokeColor = UIColor.black.withAlphaComponent(0.22).cgColor
-            needle.lineWidth = 1.2
-            needle.strokeColor = UIColor.black.withAlphaComponent(0.9).cgColor
         }
         CATransaction.commit()
         meterMoved()
@@ -125,24 +111,8 @@ final class VUNeedleLayerView: LayerMeterView {
             t.addLine(to: AltArcVU.point(g, degrees: deg, r: 1.0))
             tip.path = t
             tip.strokeColor = LayerMeterView.cg(color)
-        case .classic(let ref, let pivot, let radius):
-            // The level is AES17 RMS (a sine reads its peak); the reference sets 0 VU. The
-            // shadow is a second, offset stroke, never a blur.
-            let end = VUMeterView.point(vu: level - ref, scale: 0.98, pivot: pivot, radius: radius)
-            let shade = CGMutablePath()
-            shade.move(to: CGPoint(x: pivot.x + 1, y: pivot.y + 1))
-            shade.addLine(to: CGPoint(x: end.x + 1, y: end.y + 1))
-            halo.path = shade
-            let p = CGMutablePath()
-            p.move(to: pivot)
-            p.addLine(to: end)
-            needle.path = p
         }
     }
-}
-
-private extension VUNeedleLayerView.Look {
-    var isClassic: Bool { if case .classic = self { return true } else { return false } }
 }
 
 /// `VUNeedleLayerView` in SwiftUI: built once, updated only when the look or the size changes.

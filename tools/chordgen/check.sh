@@ -47,7 +47,7 @@ grep -q "chordGeneratorOpen" "$app/Model/Session+PopUpWindows.swift" || fail "Sh
 grep -q "chordGeneratorOpen" "$app/UI/DockClearance.swift" || fail "LOCKSMITH doesn't move out of Quick Track's way"
 grep -q "FloatingWindowsLayer()" "$app/UI/RootView.swift" && grep -q "ChordGeneratorLayer()" "$app/UI/FloatingWindowStack.swift" || fail "the LOCKSMITH window isn't in the workspace"
 grep -q '"LOCKSMITH (chord generator)", "g", .shift' "$app/UI/Shortcuts.swift" || fail "Shift-G doesn't open LOCKSMITH"
-[ "$(grep -c 'toggleChordGenerator()' "$app/UI/TracksAreaView.swift")" -ge 2 ] || fail "both Tracks area toolbars need the LOCKSMITH key"
+[ "$(grep -c 'toggleChordGenerator()' "$app/UI/TracksAreaView.swift")" -ge 1 ] || fail "the Tracks area toolbar needs the LOCKSMITH key"
 grep -q "DragPayload(kind: .chords, chordClip: clip)" "$app/UI/ChordGeneratorWindow.swift" || fail "the sphere doesn't drag the chords"
 grep -q "case .chords:" "$app/UI/DragPayload.swift" || fail "a chords drop on the tracks isn't placed"
 grep -q "case .chords:" "$app/Model/HeaderDrop.swift" || fail "a chords drop on a header isn't placed"

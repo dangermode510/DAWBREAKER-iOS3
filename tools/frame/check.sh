@@ -70,7 +70,7 @@ fast=$(grep -rnE "Timer\.(publish|scheduledTimer)\((every|withTimeInterval): *(1
 
 # 5. No shadows on scrolling content
 shadows=$(grep -ln "\.shadow(" UI/Tracks*.swift Editors/RollNoteGrid.swift Editors/RollKeyboard.swift Editors/PianoRollView.swift \
-          UI/MixerView.swift UI/AltMixer.swift UI/Mixer*.swift UI/ConsoleStrip.swift UI/MeterLeaves.swift UI/LibraryPages.swift UI/LibrarySearchView.swift 2>/dev/null || true)
+          UI/MixerView.swift UI/AltMixer.swift UI/Mixer*.swift UI/MeterLeaves.swift UI/LibraryPages.swift UI/LibrarySearchView.swift 2>/dev/null || true)
 [ -z "$shadows" ] && ok || { bad "a .shadow on scrolling content:"; echo "$shadows"; }
 
 # 6. Notes on screen only, one path per clip, no arrays per row

@@ -89,7 +89,7 @@ struct NoteExpressionWindow: View {
     }
 
     private func window(_ f: CGRect, _ mover: WindowMover) -> some View {
-        let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
+        let corner: CGFloat = 12
         let width = f.width - 2 * G.edge
         return VStack(spacing: 0) {
             titleBar(mover)

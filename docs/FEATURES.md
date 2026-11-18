@@ -193,7 +193,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Track stacks show as folders in the mixer. TestFlight, 745c01d
 - Sends carry the Audio FX, with three send modes; solo keeps its path; pan routing. TestFlight, cfc7f39, cf87758
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
-- Route Effects Rack before Audio FX: checkable item in Quick Track's ••• menu, per channel, saved with the song, one undo; live swap fades 5 ms out / 5 ms in (no click); Efx Rack tile moves to where it plays. Next build, 04f6ca9
+- Route Effects Rack before Audio FX: checkable item in Quick Track's ••• menu, per channel, saved with the song, one undo; live swap fades 5 ms out / 5 ms in (no click); cards stay put, only the sound changes. Next build, 04f6ca9
 - Fader window: routing menu, moving waveform and clip light. TestFlight, cd85852, 6acc7b4
 - Fader window shows the tapped send's aux as a second strip beside the track. Next build, 42bd3ed
 - Fader window shows every aux the track's sends feed side by side (the tapped one lit), so no return leaves the window while another is worked on; four strips wide at most, more scroll. Next build, 856c29aa
@@ -357,7 +357,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 ## Themes and UI
 
-- Three looks: Classic (Dark, Grey, White), Spatial (Dark, Grey, White) and Precision Dark. TestFlight, c656503, d832e3d, 23e3baf
+- Two looks: Spatial (Dark, Grey, White), the default, and Precision Dark; Classic removed, a saved Classic choice opens in Spatial. TestFlight, c656503, d832e3d, 23e3baf; Classic removed Next build, 309b36e
 - Spatial windows clearly see-through (plug-in windows, Efx Rack, Step Sequencer, Strum & Expression, LOCKSMITH at 72 %, plug-in faces with nothing behind them). Next build, 728ab40
 - Spatial theme replaces the soft (neumorphic) look: frosted see-through panels, keys and bars floating over a softly lit backdrop, wide soft shadows, thin light rims, lit keys that lift and glow, knobs with glowing value arcs, frosted floating windows; stock plug-in faces follow it, 500-series faces unchanged; painted glass (no live blur). Saved Alternate opens as Spatial. Next build, a751f19
 - Spatial is the default theme for new installs (a picked theme stays picked). Next build, 86796d0, a751f19
@@ -367,7 +367,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Colour palettes: Studio Black, Graphite, Midnight Blue and Red. TestFlight, 018f4d1, 3a57127
 - Rounded clips; old hardware look removed; no overlays or cover-ups. TestFlight, b6b12cb, 35880d9
 - New stock plug-ins get a spatial face with their own accent. Next build, a751f19
-- 44 pt touch on track header keys (M S I R Freeze, gap round R), Classic input menu; drawn Freeze snowflake; dark letter on lit amber keys; long project, track and instrument names take two lines. Next build, b6157ed
+- 44 pt touch on track header keys (M S I R Freeze, gap round R); drawn Freeze snowflake; dark letter on lit amber keys; long project, track and instrument names take two lines. Next build, b6157ed
 - Spatial glass readability self-test (text on panes and keys over pure white and black behind a window). Next build, b6157ed
 - Projects page (Spatial and Precision Dark): tape deck with real tape animation, built from the mockup; each song plays as a WAV tape with VU needles, DUB adds FLAC; swipe a tape to delete. TestFlight, 7c08a9e, 69aa7c2, bd0348e, cb38c62
 - J37 tape on the Projects deck: a J37 row under the transport (WOW, FLUTTER, NOISE, SAT, DELAY L / R, FDBK, LEVEL, MIX knobs; J37 ON, SPEED, FORMULA, MODELED TRACKS 2 / 3, delay MODE, SYNC, LINK keys) in the deck's own look; ON plays the tape through the J37 Tape machine live and DUB bakes it into every file type, OFF plays and dubs the plain tape; each song keeps its own settings. Next build, e6790a3
@@ -425,6 +425,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Old Trap, Alt, Dark and ATL Trap patterns. ff036ba
 - MODERN TUBE LEAD 500 module. c98adf0
 - Glass theme. 7ba9fea
+- Classic theme and all its views (console mixer, classic bars, headers, Library, Projects deck, VU meters); Spatial is the default and a saved Classic choice opens in Spatial. Next build, 309b36e
 - Soft (neumorphic) Alternate theme, replaced by Spatial. a751f19
 - Marquee tool in the tool pie. 81a5f37
 - Text (Aa) tool, replaced by Rename. 9b69f05

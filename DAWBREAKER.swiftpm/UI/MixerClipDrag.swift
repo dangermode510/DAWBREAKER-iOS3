@@ -4,8 +4,8 @@ import UIKit
 
 // MARK: - Hold a mixer strip's clip, drag it onto another strip: a copy lands there
 //
-// Both mixers (Classic and Alternate) show each track's clip in a tile (ClipTile,
-// UI/ConsoleStrip.swift). Touch and hold the tile for a moment, then drag: the tile lifts, and
+// The mixer shows each track's clip in a tile (ClipTile,
+// UI/MixerStripParts.swift). Touch and hold the tile for a moment, then drag: the tile lifts, and
 // the tile under the finger lights green when the clip can go on that track (same kind: audio on
 // audio, MIDI on MIDI) or red with AUDIO ONLY / MIDI ONLY when it can't. Letting go on a green
 // tile copies the clip onto that track at the same place in the song (Model/MixerClipCopy.swift,

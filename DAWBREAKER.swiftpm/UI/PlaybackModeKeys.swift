@@ -31,36 +31,3 @@ struct PlaybackModeMenuItems: View {
     }
 }
 
-/// The Classic control bar's two keys, in its transport block after Cycle.
-struct ClassicPlaybackModeKeys: View {
-    @EnvironmentObject var session: Session
-    @PaletteWatch() private var paletteWatch: ColorPalette
-
-    var body: some View {
-        let mode = session.project.playbackMode
-        let bypassed = session.project.arrangementBypassed
-        HStack(spacing: 3) {
-            Button { session.togglePlaybackMode() } label: {
-                ZStack {
-                    TransportCap(lit: mode == .pattern, tint: PlaybackModeLook.amber)
-                    Text(mode.short).font(.system(size: 11, weight: .heavy)).kerning(0.4)
-                        .foregroundStyle(mode == .pattern ? Color.white : Hardware.ink)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Playback mode")
-            .accessibilityValue(mode.title)
-            .dawContextMenu { PlaybackModeMenuItems(session: session) }
-            Button { session.backToArrangement() } label: {
-                ZStack {
-                    TransportCap(lit: bypassed, tint: PlaybackModeLook.amber)
-                    Image(systemName: "arrow.uturn.backward.circle").font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(bypassed ? Color.white : Hardware.ink.opacity(0.55))
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back to Arrangement")
-            .accessibilityAddTraits(bypassed ? [.isButton, .isSelected] : .isButton)
-        }
-    }
-}

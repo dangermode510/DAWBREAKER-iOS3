@@ -4,10 +4,10 @@ import SwiftUI
 // MARK: - Soft surfaces (the shared surface kit)
 //
 // Every shell key, cap, panel, plate, well and bar draws through this kit, so a theme changes the
-// whole shell in one place. Classic draws the soft recipe below; Spatial (the default) draws
-// glass (UI/SpatialShell.swift); Precision Dark draws flat vector hardware.
+// whole shell in one place. Spatial (the default) draws glass (UI/SpatialShell.swift); Precision
+// Dark draws flat vector hardware; plug-in faces draw the soft recipe below.
 //
-// Classic's soft look: keys, caps, panels and plates are soft shapes pushed out
+// The soft look: keys, caps, panels and plates are soft shapes pushed out
 // of the surface they sit on, lit from the upper left (a light glow up and left, a soft shade
 // down and right); wells, slots, readouts and lit keys are pressed into it. No outlines.
 //

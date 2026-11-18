@@ -45,11 +45,6 @@ n=$(printf '%s\n' "$root" | grep -c 'altRow(' || true)
 [ "$n" -eq 2 ] || { echo "  FAIL the root lists rows only from Page.externalPages and Page.soundPages (found $n altRow calls)"; fail=1; }
 rule UI/EffectBrowserView.swift 'LibraryInternalFolders(registry: registry)' "INTERNAL holds Danger Audio's plug-ins"
 rule UI/EffectBrowserView.swift 'ForEach(Page.externalPages) { p in altRow(p, depth: 1) }' "EXTERNAL holds the three AUv3 pages"
-# Classic: the same order under section headings.
-classic=$(awk '/private var sections: some View/,/private func sectionHeader/' "$app/UI/EffectBrowserView.swift")
-for want in 'Page.internalPages' 'Page.externalPages' 'Page.soundPages.prefix(4)' 'Page.soundPages.dropFirst(4)'; do
-  printf '%s\n' "$classic" | grep -qF "$want" || { echo "  FAIL Classic Library is missing $want"; fail=1; }
-done
 # Each AUv3 in one place.
 rule UI/AUv3FolderView.swift '!PluginRegistry.isDangerAudio($0.component)' "EXTERNAL must leave Danger Audio's AUv3s to INTERNAL"
 rule UI/EffectBrowserView.swift 'PluginListView(kind: kind, query: "", registry: registry, showsExternal: false)' "INTERNAL's pages must leave other developers' AUv3s to EXTERNAL"

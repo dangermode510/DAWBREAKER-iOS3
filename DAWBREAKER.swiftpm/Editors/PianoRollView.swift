@@ -343,16 +343,15 @@ struct PianoRollView: View {
     // MARK: Header
 
     @ViewBuilder private func header(track: Track?, region: Region?) -> some View {
-        if ShellTheme.isAlternate { altHeader(track: track, region: region) } else { classicHeader(track: track, region: region) }
+        altHeader(track: track, region: region)
     }
 
-    // MARK: Alternate header (UI/ShellTheme.swift)
+    // MARK: The header row (UI/ShellTheme.swift)
     //
     // Piano Roll · the track chip · the tools (left, so the row has room) · Velocity · snap ·
     // key · Scale Lock (also turns the scale highlighting on) · Ghost Notes · typing · more.
 
-    /// Every key of the Classic header is here too (2026-11-04): Follow, zoom − / +, delete
-    /// selected notes and the new-note velocity slider are their own keys. Too narrow for the row,
+    /// Follow, zoom − / +, delete selected notes and the new-note velocity slider are their own keys. Too narrow for the row,
     /// it drops the title, then scrolls sideways.
     private func altHeader(track: Track?, region: Region?) -> some View {
         ViewThatFits(in: .horizontal) {
@@ -418,7 +417,7 @@ struct PianoRollView: View {
                 .accessibilityHint("Two-finger tap or right-click to tick which tracks show")
                 .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
             altIcon("arrow.right.to.line", on: session.followRoll, name: "Follow playhead") { session.followRoll.toggle() }
-            // New-note velocity (the Classic header's VEL slider).
+            // New-note velocity.
             HStack(spacing: 4) {
                 Text("Vel").font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textSecondary)
                 AltHSlider(value: Double(session.noteVelocity - 1) / 126,
@@ -511,96 +510,6 @@ struct PianoRollView: View {
         .accessibilityValue(on ? "On" : "Off")
     }
 
-    private func classicHeader(track: Track?, region: Region?) -> some View {
-        let key = session.project.key
-        return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(track?.name ?? "—").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Text(region?.name ?? "no region").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-            }
-            .frame(width: 120, alignment: .leading)
-            // Key + scale
-            Menu {
-                ForEach(0..<12, id: \.self) { r in Button(MusicalKey.noteNames[r]) { session.setKey(root: r) } }
-            } label: { chip(key.rootName, width: 40) }
-            Menu {
-                ForEach(MusicScale.all) { sc in Button(sc.name) { session.setKey(scaleID: sc.id) } }
-            } label: { chip(key.scale.name, width: 130) }
-            toggle("SCALE LOCK", on: key.scaleLock, tint: Hardware.accent) { session.setKey(scaleLock: !key.scaleLock) }
-            if let region {
-                toggle("FIT TO SCALE", on: false, tint: Hardware.accent) {
-                    pick(region); session.fitToScale(regionID: region.id, trackID: trackID)
-                }
-            }
-            // Two-finger tap or right-click GHOST: tick which tracks' notes show (Editors/GhostTracksMenu.swift).
-            toggle("GHOST", on: session.ghostNotesOn, tint: Hardware.capBlue) { session.ghostNotesOn.toggle() }
-                .accessibilityHint("Two-finger tap or right-click to tick which tracks show")
-                .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
-            toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
-            toggle("FOLLOW", on: session.followRoll, tint: Hardware.accent) { session.followRoll.toggle() }
-            Spacer(minLength: 8)
-            rollTools
-            Spacer(minLength: 8)
-            // Line / Cell follow the zoom: only this menu watches it (Session.rollZoom).
-            Watching(session.rollZoom) {
-                Menu {
-                    SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
-                } label: {
-                    VStack(spacing: 0) {
-                        Text("Snap").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
-                        Text(snapLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary)
-                    }
-                }
-            }
-            HStack(spacing: 4) {
-                EngravedLabel(text: "VEL", size: 8, color: Hardware.textSecondary)
-                Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127).frame(width: 80).tint(Hardware.accent)
-                Text(MIDIValueDisplay.current.text(velocity)).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textPrimary).lineLimit(1).frame(width: 40)
-            }
-            HStack(spacing: 2) {
-                small("minus.magnifyingglass") { zoomKey(1 / 1.25) }
-                small("plus.magnifyingglass") { zoomKey(1.25) }
-            }
-            if let region {
-                small("trash") { pick(region); session.deleteSelectedNotes(trackID: trackID) }
-            }
-        }
-        .padding(.horizontal, 10).frame(height: 40)
-        .background(Hardware.surround)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
-    }
-
-    /// The piano roll's tools, in the header: tap one to make it the pointer (the
-    /// same as picking it in the tool pie; POINTER goes back to normal). While the Pointer is on,
-    /// the ⌘-click alternate (the last tool picked) is marked with ⌘.
-    private var rollTools: some View {
-        HStack(spacing: 2) {
-            ForEach([EditTool.pointer] + ToolWindow.pianoRoll.cmdTools, id: \.self) { t in
-                let on = session.rollTool == t
-                let isCmd = session.rollTool == .pointer && session.rollCmdTool == t
-                Button { session.setTool(t, window: .pianoRoll) } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
-                        if t == .pointer { Text("Pointer").font(.system(size: 12, weight: .medium)) }
-                    }
-                    .foregroundStyle(on ? Hardware.onAccent : Hardware.textPrimary)
-                    .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 32)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Hardware.wash(0.06)))
-                    .overlay(alignment: .topTrailing) {
-                        if isCmd { Text("⌘").font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(on ? Hardware.onAccent : Hardware.textSecondary).padding(2) }
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t.rawValue.capitalized + (isCmd ? ", command tool" : ""))
-                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-            }
-            // Stamp Chord's chord: right of the Stamp tool (the last tool), CPTP's chord list.
-            stampChordMenu
-        }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.shade(0.35)))
-    }
-
     /// The Stamp tool's dropdown: every chord CPTP stamps, by group, plus CPTP's chords from the
     /// key (Triad / 7th / 9th / Sus on the tapped degree) and their voicing. Picking one turns the
     /// Stamp tool on, so the next tap on the grid places it.
@@ -644,41 +553,11 @@ struct PianoRollView: View {
         .accessibilityLabel("Stamp chord: \(current.name)")
     }
 
-    private var snapLabel: String {
-        let base = session.editorSnap == .main ? "Main · \(session.arrangeSnap.label)" : session.editorSnap.label
-        // Line / Cell show what the zoom has made them: "Line · 1/64".
-        let v = session.editorSnap == .main ? session.arrangeSnap : session.editorSnap
-        return v.followsZoom ? base + " · " + ZoomGrid.label(snapStep, beatsPerBar: session.beatsPerBar) : base
-    }
-
     /// The grid line the roll draws at its zoom, and the snap in beats (Session+Notes.swift, so
     /// ⌘Q and the ⌘S window use the same snap).
     private var lineStep: Double { session.rollLineBeats }
     private var snapStep: Double { session.rollSnapBeats }
 
-    private func chip(_ text: String, width: CGFloat) -> some View {
-        HStack(spacing: 3) {
-            Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Hardware.textSecondary)
-        }
-        .padding(.horizontal, 8).frame(width: width, height: 26).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
-    }
-
-    private func toggle(_ title: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(Hardware.label(9)).kerning(1)
-                .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.textPrimary)
-                .padding(.horizontal, 8).frame(height: 26)
-                .background(RoundedRectangle(cornerRadius: 4).fill(on ? tint : Hardware.rail))
-        }.buttonStyle(.plain)
-    }
-
-    private func small(_ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                .frame(width: 28, height: 26).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
-        }.buttonStyle(.plain)
-    }
 }
 
 /// Redraws its content when the roll scrolls or zooms (and only then): the keyboard, the grid

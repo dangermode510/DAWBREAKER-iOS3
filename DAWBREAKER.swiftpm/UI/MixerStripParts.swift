@@ -2,7 +2,7 @@
 import Combine
 import SwiftUI
 
-// MARK: - What both mixers share (Classic UI/MixerView.swift, Alternate UI/AltMixer.swift)
+// MARK: - The mixer's shared parts (UI/AltMixer.swift)
 //
 // MixerStripScroller: the row of strips (scrolls both ways, one axis at a time), each with its
 // folder rail, built ahead of time (MixerWarm), movable by its name plate, a Shift-drop target,
@@ -117,12 +117,10 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
     let spacing: CGFloat
     let alignment: VerticalAlignment
     let rail: MixerRailStyle
-    /// Screen points per content point (the Classic strips are drawn scaled).
+    /// Screen points per content point (1: the strips are drawn at their own size).
     let scale: CGFloat
     /// A strip not built yet (MixerWarm) holds its place this tall.
     let placeholderHeight: CGFloat
-    /// The Classic row's divider before the returns and NEW TRACK after the last strip.
-    let edges: (Int) -> MixerRowEdges
     let strip: (MixerStripState, ChannelMeter) -> Strip
     let empty: () -> Empty
     @EnvironmentObject private var clock: DisplayClock      // never publishes (meters only)
@@ -135,7 +133,7 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
     @State private var barY = ScrollSpanBox()
 
     init(layout: MixerLayout, stripWidth: CGFloat, spacing: CGFloat, alignment: VerticalAlignment, rail: MixerRailStyle,
-         scale: CGFloat = 1, placeholderHeight: CGFloat = 1, edges: @escaping (Int) -> MixerRowEdges = { _ in .none },
+         scale: CGFloat = 1, placeholderHeight: CGFloat = 1,
          @ViewBuilder strip: @escaping (MixerStripState, ChannelMeter) -> Strip, @ViewBuilder empty: @escaping () -> Empty) {
         self.layout = layout
         self.stripWidth = stripWidth
@@ -144,7 +142,6 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
         self.rail = rail
         self.scale = scale
         self.placeholderHeight = placeholderHeight
-        self.edges = edges
         self.strip = strip
         self.empty = empty
     }
@@ -222,7 +219,6 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
                 .modifier(MixerStripReorder(id: s.id, on: !s.isReturn, box: session.trackReorder, scale: scale))
                 // A Shift-dragged plug-in or channel strip let go here lands on it.
                 .trackDropTarget(s.id, in: session.trackTargets)
-                .modifier(edges(i))
             }
             if layout.strips.isEmpty { empty() }
         }
@@ -466,5 +462,12 @@ private struct MixerStripPrompts: ViewModifier {
 extension View {
     func mixerStripPrompts(_ prompt: Binding<MixerStripPrompt?>, state: MixerStripState) -> some View {
         modifier(MixerStripPrompts(prompt: prompt, channelID: state.id, name: state.name, isStackMain: state.isStackMain))
+    }
+}
+
+/// The level readout under a fader: "-∞" at the bottom.
+enum StripLevel {
+    static func text(_ dB: Double, signed: Bool = false) -> String {
+        dB <= -119 ? "-∞" : String(format: signed ? "%+.1f" : "%.1f", dB)
     }
 }

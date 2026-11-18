@@ -3,8 +3,7 @@ import Foundation
 
 // MARK: - The mixer as plain values (both themes)
 //
-// Each strip in the Classic mixer (UI/MixerView.swift, UI/ConsoleStrip.swift) and the Alternate
-// mixer (UI/AltMixer.swift) draws one `MixerStripState`: everything on it that is not a
+// Each strip in the mixer (UI/AltMixer.swift) draws one `MixerStripState`: everything on it that is not a
 // moving value (name, keys, slots, routing, selection, the clip tile). The mixer builds the states
 // from the project whenever the session changes (`Session.mixerLayout`, Model/Session+Mixer.swift)
 // and a strip redraws only when its own state changed: a strip never watches the session, so a
@@ -129,7 +128,7 @@ struct MixerLayout: Equatable {
     var depth: Int
     /// Every strip's plug-in slot rows (the most any strip needs), so faders line up.
     var slotRows: PluginSlotRows
-    /// Strips before the first aux return (the Classic mixer's divider goes there).
+    /// Strips before the first aux return.
     var trackCount: Int
 }
 

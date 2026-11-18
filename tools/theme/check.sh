@@ -1,8 +1,8 @@
 #!/bin/sh
-# Shell themes (Classic / Spatial / Precision Dark) and the Library look, on Linux (no Xcode):
+# Shell themes (Spatial / Precision Dark) and the Library look, on Linux (no Xcode):
 #   1. every Swift file this area touches parses (swiftc -parse);
 #   2. the ShellTheme enum, lifted out of UI/ShellTheme.swift, runs its rules (IDs, order, saved
-#      "alternate" (the old soft look) and "glass" IDs from older builds open as Spatial);
+#      "classic", "alternate" (the old soft look) and "glass" IDs from older builds open as Spatial);
 #   3. Spatial's glass is painted, never a live blur: no system material or glass-effect panes
 #      anywhere (they re-blur every frame something moves underneath), none of the old Glass
 #      theme's views; Spatial's shadows are shape-style (one pass); 500-series faces keep the
@@ -36,21 +36,21 @@ cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 func check(_ c: Bool, _ m: String) { if c { passed += 1 } else { failed.append(m) } }
-check(ShellTheme.allCases == [.classic, .spatial, .precision], "picker order Classic, Spatial, Precision Dark")
-check(ShellTheme.resolve("spatial") == .spatial && ShellTheme.resolve("classic") == .classic && ShellTheme.resolve("precision") == .precision, "IDs round-trip")
-check(ShellTheme.spatial.name == "Spatial" && ShellTheme.precision.name == "Precision Dark" && ShellTheme.classic.name == "Classic", "the picker names Classic, Spatial, Precision Dark")
+check(ShellTheme.allCases == [.spatial, .precision], "picker order Spatial, Precision Dark")
+check(ShellTheme.resolve("spatial") == .spatial && ShellTheme.resolve("precision") == .precision, "IDs round-trip")
+check(ShellTheme.spatial.name == "Spatial" && ShellTheme.precision.name == "Precision Dark", "the picker names Spatial, Precision Dark")
+check(ShellTheme.resolve("classic") == .spatial, "a saved Classic theme (removed) opens as Spatial")
+check(!ShellTheme.allCases.map(\.name).contains("Classic"), "no theme is called Classic any more")
 check(ShellTheme.resolve("alternate") == .spatial, "a saved Alternate (the old soft look) opens as Spatial")
 check(ShellTheme.resolve("glass") == .spatial, "a saved Glass theme opens as Spatial")
 check(ShellTheme.resolve(nil) == .spatial && ShellTheme.resolve("liquid") == .spatial, "a new install (and an unknown ID) starts in Spatial, the default")
 check(ShellTheme.standard == .spatial, "Spatial is the default theme")
 check(!ShellTheme.allCases.map(\.name).contains("Alternate"), "no theme is called Alternate any more")
 ShellTheme.current = .spatial
-check(ShellTheme.isAlternate && ShellTheme.isSpatial, "Spatial uses the Alternate layout, drawn in glass")
+check(ShellTheme.isSpatial, "Spatial draws the layout in glass")
 check(!ShellTheme.isPrecision, "Spatial is not Precision Dark")
 ShellTheme.current = .precision
-check(ShellTheme.isAlternate && ShellTheme.isPrecision && !ShellTheme.isSpatial, "Precision Dark draws the Alternate layout, no glass")
-ShellTheme.current = .classic
-check(!ShellTheme.isAlternate && !ShellTheme.isPrecision && !ShellTheme.isSpatial, "Classic is not Alternate")
+check(ShellTheme.isPrecision && !ShellTheme.isSpatial, "Precision Dark draws the same layout, no glass")
 print("theme rules: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
@@ -88,8 +88,8 @@ n=$(grep -c "p.solidGlass ? 1 :" UI/SpatialShell.swift || true)
 [ "$n" -eq 3 ] && ok || bad "panes, grooves and windows are solid under Reduce Transparency ($n of 3)"
 grep -q "if p.strongEdges {" UI/SpatialShell.swift && ok || bad "Increase Contrast gives the glass a clear edge"
 grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(0.45)" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
-# Shell keys sink on touch (ShellKeyPress), Spatial / Precision Dark only; Classic keeps the plain press.
-grep -q "if ShellTheme.isAlternate { buttonStyle(ShellKeyPress()) } else { buttonStyle(.plain) }" UI/AltShell.swift && ok || bad "shellKeyPress: Spatial / Precision Dark only"
+# Shell keys sink on touch (ShellKeyPress) in both themes.
+grep -q "func shellKeyPress() -> some View { buttonStyle(ShellKeyPress()) }" UI/AltShell.swift && ok || bad "shellKeyPress: shell keys sink on touch"
 n=$(grep -rn "\.shellKeyPress()" --include=*.swift UI Editors | wc -l)
 [ "$n" -ge 32 ] && ok || bad "shell keys use shellKeyPress ($n of 32)"
 n=$(grep -rln "\.shellKeyPress()" --include=*.swift UI/ApprovedFaces*.swift UI/ModuleFace500.swift UI/GearFaces.swift UI/InstrumentFace*.swift UI/KitFace.swift UI/AltConsoleE.swift Stock 2>/dev/null | wc -l)

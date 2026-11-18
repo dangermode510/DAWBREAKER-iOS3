@@ -91,7 +91,7 @@ struct FaderDock: View {
                 Button { session.setMute(channelID, !live.mute) } label: { IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
                 // I: input monitoring (audio tracks), the same key as the headers and mixer strips.
                 if let t = session.project.track(channelID), t.kind == .audio, t.stackKind == nil {
-                    MonitorKeyClassic(channelID: channelID, name: t.name, state: session.monitorKeyState(t), hold: session.monitorHold, width: 40, height: 34)
+                    MonitorKeyLamp(channelID: channelID, name: t.name, state: session.monitorKeyState(t), hold: session.monitorHold, width: 40, height: 34)
                 }
                 if live.immersivePlaced {
                     // Immersive project: the 3D puck in the pan knob's place (tap: the Immersive window).

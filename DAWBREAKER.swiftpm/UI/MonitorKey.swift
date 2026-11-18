@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - The I key (input monitoring), on track headers and mixer strips in both themes
+// MARK: - The I key (input monitoring), on track headers, mixer strips and the Fader window
 //
 // Lit yellow = I is ON (monitoring whether armed or not); a softer yellow = AUTO and armed
 // (monitoring because the track is record-enabled). Grey with an outline = it wants to monitor
@@ -29,8 +29,8 @@ enum MonitorKeyLook {
     }
 }
 
-/// Classic theme: an illuminated key like M / S / R.
-struct MonitorKeyClassic: View {
+/// The illuminated key, as M / S / R in the Fader window.
+struct MonitorKeyLamp: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     let name: String
@@ -52,7 +52,7 @@ struct MonitorKeyClassic: View {
     }
 }
 
-/// Alternate theme: the flat key face.
+/// The flat key face (track headers, mixer strips).
 struct MonitorKeyAlt: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID

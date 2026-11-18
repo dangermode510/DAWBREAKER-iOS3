@@ -28,9 +28,8 @@ grep -q "Trackpad.secondaryClick(target: self" "$app/UI/DAWMenu.swift" || fail "
 grep -q "LongPressGesture" "$app/UI/DAWMenu.swift" && fail "UI/DAWMenu.swift: a Menu opens on a one-finger hold again"
 grep -q "HoldDragRule.mayLift(controlHeld: KnobTurnActivity.isTurning)" "$app/UI/TrackReorderGesture.swift" || fail "UI/TrackReorderGesture.swift: a header control can lift the track again"
 grep -q "KnobTurnActivity.begin()" "$app/UI/KnobTurn.swift" || fail "UI/KnobTurn.swift: sliders no longer hold the finger"
-for f in UI/AltShell.swift UI/TracksHeaderRow.swift; do
-  grep -q "sliderDrag(" "$app/$f" || fail "$f: its slider does not use the shared SliderDrag"
-done
+grep -q "sliderDrag(" "$app/UI/AltShell.swift" || fail "UI/AltShell.swift: its slider does not use the shared SliderDrag"
+grep -q "VirtualKnob(normalized:" "$app/UI/TracksHeaderRow.swift" || fail "UI/TracksHeaderRow.swift: the header's Volume / Pan must be the shared knob (it holds the finger)"
 grep -q "DragGesture(minimumDistance: 1)" "$app/UI/TracksHeaderRow.swift" && fail "UI/TracksHeaderRow.swift: a header slider has its own drag again (use sliderDrag)"
 awk '/^struct AltHSlider/,/^}/' "$app/UI/AltShell.swift" | grep -q "DragGesture(" && fail "UI/AltShell.swift: AltHSlider has its own drag again (use sliderDrag)"
 # A right-click recogniser takes the pointer only (a finger tap passes a .secondary mask check),
