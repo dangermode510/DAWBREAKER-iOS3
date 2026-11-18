@@ -473,7 +473,7 @@ enum WindowSpace {
     static weak var host: KeyHost.HostView?
     static let quantizeShortcut = "Quick Quantize (piano roll)"
 
-    static func install(in window: UIWindow, host: KeyHost.HostView) {
+    @MainActor static func install(in window: UIWindow, host: KeyHost.HostView) {
         self.host = host
         MainMenuQuit.remove()
         guard let root = window.rootViewController else { return }
@@ -481,7 +481,7 @@ enum WindowSpace {
         add("q", .command, #selector(UIResponder.dawbreakerWindowQuantize(_:)), to: root)
     }
 
-    private static func add(_ input: String, _ flags: UIKeyModifierFlags, _ action: Selector, to root: UIViewController) {
+    @MainActor private static func add(_ input: String, _ flags: UIKeyModifierFlags, _ action: Selector, to root: UIViewController) {
         guard !(root.keyCommands ?? []).contains(where: { $0.action == action && $0.input == input }) else { return }
         let command = UIKeyCommand(input: input, modifierFlags: flags, action: action)
         command.wantsPriorityOverSystemBehavior = true

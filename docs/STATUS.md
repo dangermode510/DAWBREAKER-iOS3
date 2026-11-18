@@ -21,6 +21,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **⌘Q is Quick Quantize, never Quit.** On iPadOS with the menu bar, ⌘Q could still quit the app. The menu bar's Quit command is now taken out through the menu system iPadOS 26 builds its menu bar with, as well as the older path. The app's own ⌘Q also sits on the window itself, so the press goes to Quick Quantize whatever has the keyboard: a plug-in window, a focused control or a text box.
 - **Open and close.** In the piano roll, ⌘Q opens Quick Quantize with the notes quantized to Snap; ⌘Q again keeps them and closes it. Outside the piano roll it says to open the piano roll and does nothing else.
 - **To try on the next build.** Open a plug-in window, tap one of its knobs, then press ⌘Q: the app stays open.
+- **Builds on iPad.** The window's ⌘Q setup is now marked as main-thread work, which the iPad compiler requires before it takes the menu bar's Quit out (the previous build stopped there).
 
 ## What changed (2026-11-18): Floating windows move out of the Fader window's way
 
