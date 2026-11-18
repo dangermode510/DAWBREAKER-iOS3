@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-18): Floating windows move out of the Fader window's way
+
+- **V makes room.** Opening the Fader window (V) now moves every floating window that sits over it (plug-in windows, the floating Efx Rack, the Step Sequencer, Strum & Expression, Quick Quantize, LOCKSMITH) to the right, just past the Fader window's right edge, the same way B already moves them up out of Quick Track's way. Windows already clear stay where they are; a window too wide for the room left gets narrower, never below its smallest size.
+- **Both at once.** With the Fader window and Quick Track both open, windows clear both: past the Fader window's edge and above Quick Track's top bar.
+- **Aux strips.** When the Fader window widens to show a track's send auxes, windows it would cover move past its new edge too.
+- **Still floating.** It is a one-time nudge: every window can still be dragged and resized anywhere afterwards, and stays put when the Fader window closes.
+- **Checks.** R PLUG-IN WINDOWS gains seven lines for the Fader window and for both windows together; tools/faderdock/check.sh checks the wiring.
+- **To try on the next build.** Open a plug-in window at the left edge, press V: it glides right past the Fader window. Press B too: windows sit right of the Fader window and above Quick Track.
+
 ## What changed (2026-11-18): Mute All key above the track headers
 
 - **Mute All.** An **M** key now sits just left of the **S** (Solo All) key in the bar above the track headers, the same size, spacing and look as S in Classic, Spatial and Precision Dark. Nothing muted: tap it and every track mutes. Anything muted: it lights blue, and a tap unmutes every track, bus and the master. Each tap is one undo step.

@@ -103,5 +103,23 @@ enum PluginWindowSelfTest {
               "R PLUG-IN WINDOWS: a window taller than the room above Quick Track starts at the top and gets shorter")
         check(WindowFrames.cleared(CGRect(x: 0, y: 50, width: 400, height: 300), above: 120, minimumHeight: 180)?.height == 180,
               "R PLUG-IN WINDOWS: a window cleared from Quick Track never gets shorter than its minimum")
+
+        // V: a window over the Fader window moves right just enough to sit past its edge.
+        let faderRight: CGFloat = 64, wide = CGSize(width: 1200, height: 800), least = CGSize(width: 280, height: 180)
+        check(WindowFrames.cleared(CGRect(x: 100, y: 40, width: 400, height: 300), rightOf: faderRight, width: 1200, minimumWidth: 280) == nil,
+              "R PLUG-IN WINDOWS: a window already past the Fader window stays where it is")
+        check(WindowFrames.cleared(CGRect(x: 10, y: 40, width: 400, height: 300), rightOf: faderRight, width: 1200, minimumWidth: 280) == CGRect(x: 64, y: 40, width: 400, height: 300),
+              "R PLUG-IN WINDOWS: a window over the Fader window moves right just enough, same size and place down")
+        check(WindowFrames.cleared(CGRect(x: 0, y: 40, width: 1180, height: 300), rightOf: faderRight, width: 1200, minimumWidth: 280) == CGRect(x: 64, y: 40, width: 1136, height: 300),
+              "R PLUG-IN WINDOWS: a window wider than the room past the Fader window starts at its edge and gets narrower")
+        check(WindowFrames.cleared(CGRect(x: 0, y: 40, width: 300, height: 300), rightOf: 1000, width: 1200, minimumWidth: 280)?.width == 280,
+              "R PLUG-IN WINDOWS: a window cleared from the Fader window never gets narrower than its minimum")
+        // V and B together: past the Fader window and above Quick Track.
+        check(WindowFrames.cleared(CGRect(x: 10, y: 450, width: 400, height: 300), rightOf: faderRight, above: qtTop, in: wide, minimum: least) == CGRect(x: 64, y: 300, width: 400, height: 300),
+              "R PLUG-IN WINDOWS: with both open, a window clears the Fader window and Quick Track")
+        check(WindowFrames.cleared(CGRect(x: 100, y: 100, width: 400, height: 300), rightOf: faderRight, above: qtTop, in: wide, minimum: least) == nil,
+              "R PLUG-IN WINDOWS: with both open, a window clear of both stays where it is")
+        check(WindowFrames.cleared(CGRect(x: 10, y: 450, width: 400, height: 300), rightOf: nil, above: qtTop, in: wide, minimum: least) == CGRect(x: 10, y: 300, width: 400, height: 300),
+              "R PLUG-IN WINDOWS: with the Fader window closed, only Quick Track is cleared")
     }
 }

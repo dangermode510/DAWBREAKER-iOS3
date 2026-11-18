@@ -50,12 +50,12 @@ extension Session {
         let fader: CGFloat = faderDockOpen ? FaderDockStrips.width(auxes: faderDockAuxIDs.count) : 0
         if sharedSlot {
             guard browserOpen || inspectorOpen else { return (0, 0, fader) }
-            let room = max(0, total * CGFloat(Self.leftSideMaxFraction) - fader - 12)
+            let room = max(0, total * CGFloat(Self.leftSideMaxFraction) - fader - Self.sideBorderWidth)
             return (max(Self.leftSlotMinimum, min(CGFloat(browserWidth), room)), 0, fader)
         }
         var b: CGFloat = browserOpen ? CGFloat(browserWidth) : 0
         var i: CGFloat = inspectorOpen ? CGFloat(inspectorWidth) : 0
-        let grabbers: CGFloat = (browserOpen ? 12 : 0) + (inspectorOpen ? 12 : 0)
+        let grabbers: CGFloat = (browserOpen ? Self.sideBorderWidth : 0) + (inspectorOpen ? Self.sideBorderWidth : 0)
         let room = max(0, total * CGFloat(Self.leftSideMaxFraction) - fader - grabbers)
         if b + i > room, b + i > 0 {
             let k = room / (b + i)
@@ -64,6 +64,18 @@ extension Session {
         }
         return (b, i, fader)
     }
+
+    /// The Fader window's right edge in the workspace (`total` wide): Library / Inspector and
+    /// their borders, then the Fader window. nil when it is closed or a window fills the screen.
+    func faderDockRight(total: CGFloat, sharedSlot: Bool = ShellTheme.isAlternate) -> CGFloat? {
+        guard faderDockOpen, fullScreenDock == nil else { return nil }
+        let w = leftWidths(total: total, sharedSlot: sharedSlot)
+        let borders = sharedSlot ? ((browserOpen || inspectorOpen) ? 1 : 0) : (browserOpen ? 1 : 0) + (inspectorOpen ? 1 : 0)
+        return w.browser + w.inspector + CGFloat(borders) * Self.sideBorderWidth + w.fader
+    }
+
+    /// A side panel's border (`Grabber`, vertical): its width beside the panel.
+    static let sideBorderWidth: CGFloat = 12
 
     /// A dragged side panel's new width: at least `minimum`, and never so wide that the left
     /// side passes 45 % of the screen.

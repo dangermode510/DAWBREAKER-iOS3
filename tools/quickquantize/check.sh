@@ -54,7 +54,7 @@ rule Editors/QuickQuantizeWindow.swift '.floatingWindow(.window(.quantize))' "a 
 rule Model/Session+QuickQuantize.swift 'raiseFloatingWindow(.quantize)' "opening the window must bring it to the front"
 rule Model/Session+PopUpWindows.swift 'quickQuantizeOpen' "Shift-V must hide Quick Quantize with the pop-ups"
 rule Model/Session+WindowStack.swift 'if quickQuantizeOpen { shown.insert(.quantize) }' "the window must count as shown"
-rule UI/QuickTrackClearance.swift 'quickQuantizeFrame = $0' "the window must make room for Quick Track"
+rule UI/DockClearance.swift 'quickQuantizeFrame = $0' "the window must make room for Quick Track"
 rule Editors/PianoRollView.swift 'session.cancelQuickQuantize()' "closing the roll must put the notes back"
 rule Editors/PianoRollView.swift 'Quick Quantize…  ⌘Q' "the roll menu must offer Quick Quantize"
 echo "quick quantize: sources keep the wiring"

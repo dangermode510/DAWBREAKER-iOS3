@@ -84,6 +84,8 @@ SWIFT
 "$work/tap" || fail=1
 
 need() { grep -q -- "$2" "$app/$1" || { echo "  FAIL $1: $3"; fail=1; }; }
+need UI/DockClearance.swift "onChange(of: session.faderDockOpen)" "floating windows must move past the Fader window when it opens"
+need UI/DockClearance.swift "faderDockRight(total: size.width)" "windows clear the Fader window's right edge"
 need UI/FaderDock.swift "session.faderDockAuxIDs" "the Fader window must draw every aux the track's sends feed"
 need UI/FaderDock.swift "DockBody(channelID: aux" "each aux gets a full strip (same DockBody as the track)"
 need Model/Session+Layout.swift "FaderDockStrips.width(auxes: faderDockAuxIDs.count)" "the left side must make room for the aux strips"

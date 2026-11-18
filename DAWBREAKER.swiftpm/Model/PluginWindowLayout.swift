@@ -198,6 +198,26 @@ enum WindowFrames {
         return out == r ? nil : out
     }
 
+    /// V opening the Fader window: a floating window reaching left of the Fader window's right
+    /// edge (`left`) moves right just enough to sit past it, same height and place down. If it is
+    /// wider than the room to the right, it starts at that edge and gets narrower (never under
+    /// `minimumWidth`). nil = already clear, it stays where it is. A nudge, never a fixed place.
+    static func cleared(_ r: CGRect, rightOf left: CGFloat, width bounds: CGFloat, minimumWidth: CGFloat) -> CGRect? {
+        guard left > 0, r.minX < left else { return nil }
+        let w = max(minimumWidth, min(r.width, bounds - left))
+        let out = CGRect(x: left, y: r.minY, width: w, height: r.height)
+        return out == r ? nil : out
+    }
+
+    /// Both docked windows at once: past the Fader window's right edge (`left`, nil = closed),
+    /// then above Quick Track's top bar (`top`, nil = not showing). nil = already clear of both.
+    static func cleared(_ r: CGRect, rightOf left: CGFloat?, above top: CGFloat?, in bounds: CGSize, minimum: CGSize) -> CGRect? {
+        var out = r
+        if let left, let c = cleared(out, rightOf: left, width: bounds.width, minimumWidth: minimum.width) { out = c }
+        if let top, let c = cleared(out, above: top, minimumHeight: minimum.height) { out = c }
+        return out == r ? nil : out
+    }
+
     enum Handle: Equatable { case move, left, right, bottom, corner }
 
     /// A drag of `d` on `handle` from the frame `r`, kept inside `bounds`, never under `minimum`.
