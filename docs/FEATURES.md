@@ -233,7 +233,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Mixer and Fader window: only faders show a pointer shape, no pointer work while the mixer scrolls (mixer trackpad scrolling as smooth as before the Intelligent Cursor). Next build, 096935b2
 - Crossfades between audio clips: drag the top corner where two audio clips on one track meet (trackpad / mouse, Contextual Tool Switching on); equal-power, limited by each clip's hidden audio, back to the join takes it off, one undo. Next build, c4e7e278
 - Fades and crossfades agree: Export Clip / Add to Library fade equal-power like playback; a fade asked for on a crossfaded side (Fade tool, drawn fade, audio editor, clip menu) resizes the crossfade on both clips. Next build, b1677115
-- Fade handles at an audio clip's bottom corners, crossfade handles at its top corners where another audio clip meets it (trackpad / mouse, Contextual Tool Switching on). Next build
+- Fade handles at an audio clip's bottom corners, crossfade handles at its top corners where another audio clip meets it (trackpad / mouse, Contextual Tool Switching on). Next build, f7c955b4
 - MS26 and BreaKing pointer shapes: MS26 knobs, switches, jacks and router cords; BreaKing pads, knobs and BPM window; worked out by each app's own rule (no shared code), touch frames from the same sizes. Next build, 6f28b21e
 - App-drawn menus; checkbox menus that stay open with a Done key. TestFlight, c5669b8, 40ac7c5
 - Every knob is a virtual knob: click or touch and slide up / down, Shift for fine, heavy feel with break-away. TestFlight, 5e9109b, ee492c9, c80ec93
