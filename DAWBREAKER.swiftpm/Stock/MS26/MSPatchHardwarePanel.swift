@@ -65,6 +65,10 @@ struct PatchHardwarePanel: View {
     /// The patch router's jack field and cord bed, in panel coordinates (the faceplate's
     /// x 376 ... 1536, y 532 ... 720). A tap here that isn't on a jack looks for a cord.
     private static let routerArea = CGRect(x: 376, y: 442, width: 1160, height: 188)
+    /// The same controls for the pointer's rule (MSPointerRule.swift), built once.
+    private static let pointerKnobs = faceplateKnobs.map { MS26PointerRule.Knob(x: $0.x, y: $0.y, radius: $0.radius) }
+    private static let pointerSwitches = faceplateSwitches.map { MS26PointerRule.Switch(id: $0.id, x: $0.x, y: $0.y) }
+    private static let pointerJacks = faceplateJacks.map { MS26PointerRule.Jack(x: $0.x, y: $0.y) }
 
     var body: some View {
         panel
@@ -169,7 +173,7 @@ struct PatchHardwarePanel: View {
                 .frame(width: 34, height: 34)
                 // The socket art is in the faceplate picture; this ring only shows while patching.
                 .opacity(!validTarget && selectedJack != spec.jack ? 0.001 : 1)
-                .contentShape(Circle().inset(by: -7))
+                .contentShape(Circle().inset(by: CGFloat(17 - MS26PointerRule.jackGrip)))
                 .position(x: spec.x, y: spec.y)
                 .gesture(socketGesture(spec.jack))
                 .accessibilityElement(children: .ignore)
@@ -189,6 +193,13 @@ struct PatchHardwarePanel: View {
         }
         .frame(width: layout.width, height: layout.height, alignment: .topLeading)
         .coordinateSpace(name: "ms26Panel")
+        // Trackpad / mouse: the pointer shows what a press does where it rests (MSPointerRule).
+        .ms26Pointer { [rack, routerOnly] p in
+            MS26PointerRule.shape(at: p, knobs: Self.pointerKnobs, switches: Self.pointerSwitches, jacks: Self.pointerJacks,
+                                  routerArea: Self.routerArea, routerOnly: routerOnly) {
+                rack.cable(near: $0, tolerance: CGFloat(MS26PointerRule.cordReach)) != nil
+            }
+        }
     }
 
     private func connectedCable(to jack: MS26Jack) -> PanelCable? {
@@ -422,7 +433,8 @@ struct PanelKnob: View {
                 .animation(.easeOut(duration: 0.12), value: turning)
                 .allowsHitTesting(false)
         }
-        .frame(width: max(58, spec.radius * 2.15), height: max(58, spec.radius * 2.15))
+        .frame(width: CGFloat(MS26PointerRule.knobGrip(radius: spec.radius) * 2),
+               height: CGFloat(MS26PointerRule.knobGrip(radius: spec.radius) * 2))
         .contentShape(Circle())
         // A virtual knob (KnobTurn) that clicks between notches. One gesture handles both turning
         // and double-tap reset (a separate onTapGesture(count: 2) never fires underneath a
@@ -544,15 +556,10 @@ struct ReferenceSkinSwitch: View {
         return values.indices.min(by: { abs(values[$0] - actual) < abs(values[$1] - actual) }) ?? 0
     }
 
-    private var slot: CGSize {
-        switch spec.id {
-        case "oscAPWMSrc", "oscBPWMSrc": return CGSize(width: 21, height: 58)
-        case "lfoShape": return CGSize(width: 25, height: 56)
-        default: return CGSize(width: 23, height: 41)
-        }
-    }
+    /// The slot and the touch frame are the pointer rule's (MSPointerRule.swift), so they agree.
+    private var slot: CGSize { MS26PointerRule.switchSlot(id: spec.id) }
 
-    private var horizontal: Bool { spec.id == "lfoSync" }
+    private var horizontal: Bool { MS26PointerRule.switchLies(id: spec.id) }
 
     var body: some View {
         let s = slot
@@ -585,7 +592,7 @@ struct ReferenceSkinSwitch: View {
                 .offset(x: horizontal ? offset : 0, y: horizontal ? 0 : offset)
                 .animation(.interpolatingSpring(stiffness: 520, damping: 21), value: index)
         }
-        .frame(width: frame.width + 24, height: frame.height + 16)
+        .frame(width: MS26PointerRule.switchGrip(id: spec.id).width, height: MS26PointerRule.switchGrip(id: spec.id).height)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)

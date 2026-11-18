@@ -31,6 +31,8 @@ enum CursorKind: String, CaseIterable {
     case pencil, paint, stamp, marquee, moveNote, resizeNote, velocity, automationPencil
     // Mixer and plug-ins
     case rotary, fader, pan, parameter
+    // Built-in instruments' own faces (MS26 jacks and switches, BreaKing pads)
+    case jack, toggle, pad
 
     /// A window tool's shape over empty space (nil: the Pointer, the system pointer).
     init?(tool: EditTool) {
@@ -51,7 +53,7 @@ enum CursorKind: String, CaseIterable {
     /// The shape while the press that started on it is down: an open hand closes.
     var pressed: CursorKind {
         switch self {
-        case .grab, .hand, .move, .moveNote: return .grabbing
+        case .grab, .hand, .move, .moveNote, .jack: return .grabbing
         default: return self
         }
     }

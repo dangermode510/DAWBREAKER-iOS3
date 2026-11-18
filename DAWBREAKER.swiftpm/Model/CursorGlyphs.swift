@@ -78,6 +78,24 @@ enum CursorGlyphs {
             return [[pt(-1.6, -6.5), pt(1.6, -6.5), pt(1.6, 6.5), pt(-1.6, 6.5)],
                     [pt(-4, -4), pt(-4, 4), pt(-10, 0)],
                     [pt(4, -4), pt(10, 0), pt(4, 4)]]
+        case .jack:
+            // A patch plug coming in from the lower right, its tip on the hot spot (the socket).
+            return [circle(centre: .zero, radius: 2),
+                    bar(from: pt(2.5, 2.5), to: pt(6.5, 6.5), width: 2.2),
+                    bar(from: pt(6, 6), to: pt(12.5, 12.5), width: 5.5),
+                    bar(from: pt(12, 12), to: pt(13, 17.5), width: 2)]
+        case .toggle:
+            // A switch lever on the hot spot with an arrow above and below (it flips up or down).
+            return [circle(centre: .zero, radius: 3.2),
+                    [pt(-3.5, -5.5), pt(3.5, -5.5), pt(0, -10.5)],
+                    [pt(-3.5, 5.5), pt(0, 10.5), pt(3.5, 5.5)]]
+        case .pad:
+            // A tap: a dot on the hot spot with eight short strike marks round it.
+            return [circle(centre: .zero, radius: 2.4)] + (0..<8).map { i in
+                let a = Double(i) * .pi / 4
+                let c = CGFloat(cos(a)), s = CGFloat(sin(a))
+                return bar(from: pt(5 * c, 5 * s), to: pt(9.5 * c, 9.5 * s), width: 1.8)
+            }
         }
     }
 

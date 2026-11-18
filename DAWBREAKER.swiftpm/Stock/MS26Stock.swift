@@ -47,7 +47,7 @@ final class MS26Instance: StockInstance {
     func restore(_ data: Data) { _ = engine.restorePluginState(data) }
 
     @MainActor func makeFace() -> AnyView {
-        AnyView(HardwareSynthScreen(engine: engine, midi: midi, presets: presets))
+        AnyView(HardwareSynthScreen(engine: engine, midi: midi, presets: presets).stockPointer())
     }
 }
 

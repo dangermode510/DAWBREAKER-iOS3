@@ -97,6 +97,7 @@ struct BBFaceplateView: View {
     @ViewBuilder
     private func plate(_ L: FaceplateLayout, mode: SoundMode, s: CGFloat) -> some View {
         let sfx = controller.faceKey
+        let pointerKnobs = BBFaceplateView.pointerKnobs(L)
         ZStack(alignment: .topLeading) {
             Image(L.plateImageName(face: sfx))
                 .resizable()
@@ -128,6 +129,11 @@ struct BBFaceplateView: View {
             ZStack(alignment: .topLeading) { faceKeys(L, sfx: sfx, s: s) }.erased()
             // the tutorial's lit part and card, over the face's own art (Tyrone, Oct 20)
             TutorialOverlay(surface: .face1, art: CGSize(width: L.width, height: L.height), scale: s, finish: sfx) { $0.face1(L) }
+        }
+        // Trackpad / mouse: the pointer shows what a press does where it rests (BBPointerRule).
+        .bbPointer { p in
+            BBPointerRule.shape(at: CGPoint(x: p.x / max(s, 0.001), y: p.y / max(s, 0.001)),
+                                pads: L.pads, bpmBox: L.bpmBox, knobs: pointerKnobs)
         }
         // the value of the knob being turned, lit over it (Tyrone, Oct 29); nothing shows at rest,
         // so the plate looks exactly like its picture
@@ -168,6 +174,11 @@ struct BBFaceplateView: View {
                 }
             }
         }
+    }
+
+    /// The knobs the face draws, for the pointer's rule (BBPointerRule.swift).
+    static func pointerKnobs(_ L: FaceplateLayout) -> [BBPointerRule.Knob] {
+        BBKnobControl.order.compactMap { p in L.knobs[p.id].map { BBPointerRule.Knob(x: $0.x, y: $0.y, r: $0.r) } }
     }
 
     /// The 14 knobs and the CLIPPER button.
@@ -557,7 +568,7 @@ struct BBKnobControl: View {
             return [KnobHUDEntry(hud: KnobHUD(title: SequencerView.fxLabel(param), value: param.text(v)), anchor: a)]
         }
         // a fingertip-sized grip round the cap (it reaches most of the way to the next knob)
-        .frame(width: r * 3.2, height: r * 3.2)
+        .frame(width: CGFloat(BBPointerRule.knobGrip(knob.r)) * 2 * scale, height: CGFloat(BBPointerRule.knobGrip(knob.r)) * 2 * scale)
         .contentShape(Circle())
         // takes the touch the moment a finger lands (no dead zone before it grabs), and counts the
         // double tap itself: a separate tap gesture made SwiftUI wait to tell a drag from a tap

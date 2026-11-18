@@ -463,14 +463,11 @@ struct PanelKnobSpec: Decodable, Identifiable {
     var touchArea: CGSize {
         if isModAmount { return CGSize(width: 40, height: 64) }    // knobs sit 42 points apart
         guard isSwitch else {
-            let d = max(58, radius * 2.15)
+            let d = MS26PointerRule.knobGrip(radius: radius) * 2
             return CGSize(width: d, height: d)
         }
-        switch id {
-        case "oscAPWMSrc", "oscBPWMSrc": return CGSize(width: 45, height: 74)
-        case "lfoShape": return CGSize(width: 49, height: 72)
-        default: return CGSize(width: 47, height: 57)
-        }
+        // The switch's own touch frame (a lying switch lies here too).
+        return MS26PointerRule.switchGrip(id: id)
     }
     func normalized(_ actual: Double) -> Double {
         if let values {

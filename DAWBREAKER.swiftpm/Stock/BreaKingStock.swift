@@ -41,7 +41,7 @@ final class BreaKingInstance: StockInstance {
     func restore(_ data: Data) { controller.restore(data) }
 
     @MainActor func makeFace() -> AnyView {
-        AnyView(BBFaceplateView(controller: controller).preferredColorScheme(.dark))
+        AnyView(BBFaceplateView(controller: controller).preferredColorScheme(.dark).stockPointer())
     }
 }
 

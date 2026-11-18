@@ -14,9 +14,9 @@ OUT=$(mktemp -d)
   | sed 's/guard let url = MS26Resources.layoutURL,/guard let url = Optional(URL(fileURLWithPath: "MS26Layout.json")),/'; } > "$OUT/panel.swift"
 { echo "import Foundation"; awk '/^enum MS26ParamID/,/^}/' "$M/MSMS26DSP.swift"; awk '/^enum MS26ParamDefaults/,/^}/' "$M/MSMS26DSP.swift"; } > "$OUT/params.swift"
 { echo "import Foundation"; awk '/^enum MS26PatchList/,/^}/' "$APP/Model/MS26PatchList.swift"; } > "$OUT/list.swift"
-cp "$M"/MSFactoryPresets*.swift "$M/MSRouterSetupsMultiCord.swift" "$APP/Resources/MS26/MS26Layout.json" "$OUT/"
+cp "$M"/MSFactoryPresets*.swift "$M/MSRouterSetupsMultiCord.swift" "$M/MSPointerRule.swift" "$APP/Resources/MS26/MS26Layout.json" "$OUT/"
 cp "$here/stubs.swift" "$OUT/stubs.swift"; cp "$here/patches_main.swift" "$OUT/main.swift"
-(cd "$OUT" && "$SWIFTC" -swift-version 5 -O presets.swift panel.swift params.swift list.swift stubs.swift MSFactoryPresets*.swift MSRouterSetupsMultiCord.swift main.swift -o patches && ./patches)
+(cd "$OUT" && "$SWIFTC" -swift-version 5 -O presets.swift panel.swift params.swift list.swift stubs.swift MSFactoryPresets*.swift MSRouterSetupsMultiCord.swift MSPointerRule.swift main.swift -o patches && ./patches)
 # AUv3 fullState reading, with a stand-in state of the same JSON shape.
 mkdir -p "$OUT/au"
 { echo "import Foundation"; echo "struct PluginState: Codable { var values: [Float]; var presetName: String }"; echo "let accepted: Set<Int> = [75]"; echo "enum MS26Stock {"
