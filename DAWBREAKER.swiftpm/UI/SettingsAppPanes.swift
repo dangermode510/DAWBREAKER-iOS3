@@ -808,9 +808,14 @@ struct AppViewPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            SettingsSection(header: "Track Appearance", footer: "Individual: each region shows its own colour (or its track's until you give it one). As Track Color: every region shows its track's colour, and colouring a region colours its track.") {
-                SettingsRow(title: "Region Color", last: true) {
-                    SettingsChoice(options: RegionColorMode.allCases, selected: app.regionColor, label: \.rawValue) { app.regionColor = $0; session.appSettingsChanged() }
+            SettingsSection(header: "Tracks", footer: "Static: each new track gets the colour it always has. Auto Assign 24: every new track takes the next of 24 colours, stepping through a smooth rainbow from red back to red. Auto Assign 96: the same rainbow in 96 close shades. Tracks already in the song keep their colours. Clip Color as Track Color: every MIDI and audio clip shows its track's colour, and colouring a clip colours its track; off, a clip shows its own colour once you give it one.") {
+                SettingsRow(title: "Track Color") {
+                    SettingsChoice(options: TrackColorMode.allCases, selected: app.trackColorMode, label: \.rawValue) { app.trackColorMode = $0 }
+                }
+                SettingsRow(title: "Clip Color as Track Color", last: true) {
+                    SettingsChoice(options: [true, false], selected: app.regionColor == .asTrackColor, label: { $0 ? "On" : "Off" }) {
+                        app.regionColor = $0 ? .asTrackColor : .individual; session.appSettingsChanged()
+                    }
                 }
             }
             SettingsSection(header: "Grid Lines", footer: "Background: the grid is behind the regions. Foreground: it is drawn over them, so it shows through every region.") {

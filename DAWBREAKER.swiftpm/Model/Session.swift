@@ -583,6 +583,9 @@ final class Session: ObservableObject {
         try change(&copy)
         copy.patternFocusID = project.patternFocusID      // view state: only the windows move it
         guard copy != base else { return }
+        // Settings › App › View › Track Color › Auto Assign: tracks this edit added take the
+        // next shades of the spectrum, whichever way they were added.
+        copy.colorNewTracks(since: base, steps: AppSettings.shared.trackColorMode.steps)
         // A lane playing its pattern over the arrangement that got a new clip on its track
         // hands the track back to the arrangement (Model/PlaybackModes.swift).
         copy.yieldLanesGainingClips(before: base.overridingLaneClips)

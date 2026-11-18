@@ -394,6 +394,10 @@ struct TrackHeaderRow: View {
         switch track.color {
         case .green, .teal: return Analog.midiGreen
         case .amber, .orange: return Analog.lf
+        case .spectrum(let n):
+            // Auto Assign shades: greens and cyans, then ambers and yellows, as the named colours.
+            let h = TrackSpectrum.hue(n)
+            return (120..<210).contains(h) ? Analog.midiGreen : (40..<120).contains(h) ? Analog.lf : Analog.hf
         default: return Analog.hf
         }
     }

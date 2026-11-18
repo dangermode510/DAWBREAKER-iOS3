@@ -279,6 +279,25 @@ enum RegionColorMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Settings › App › View › Track Color: what colour a new track gets. Static: the colour each way
+/// of adding a track has always given it. Auto Assign 24 / 96: every new track takes the next
+/// shade of a smooth spectrum (`Project.colorNewTracks`), 24 colours apart from one another or
+/// 96 close shades.
+enum TrackColorMode: String, CaseIterable, Identifiable {
+    case fixed = "Static"
+    case auto24 = "Auto Assign 24"
+    case auto96 = "Auto Assign 96"
+    var id: String { rawValue }
+    /// Colours in one run of the spectrum; nil = Static.
+    var steps: Int? {
+        switch self {
+        case .fixed: return nil
+        case .auto24: return 24
+        case .auto96: return 96
+        }
+    }
+}
+
 enum GridPlacement: String, CaseIterable, Identifiable {
     case foreground = "Foreground"
     case background = "Background"
@@ -459,6 +478,7 @@ final class AppSettings: ObservableObject {
     // Automation
     @Published var moveAutomationWithRegions: AutomationFollow { didSet { save("moveAutomationWithRegions", moveAutomationWithRegions.rawValue) } }
     // View
+    @Published var trackColorMode: TrackColorMode { didSet { save("trackColorMode", trackColorMode.rawValue) } }
     @Published var regionColor: RegionColorMode { didSet { save("regionColor", regionColor.rawValue) } }
     @Published var gridPlacement: GridPlacement { didSet { save("gridPlacement", gridPlacement.rawValue) } }
     @Published var midiValueDisplay: MIDIValueDisplay { didSet { save("midiValueDisplay", midiValueDisplay.rawValue) } }
@@ -525,6 +545,7 @@ final class AppSettings: ObservableObject {
         articulationOctave = min(max(int("articulationOctave", 0), 0), 9)
         articulationOctaveScope = ArticulationScope(rawValue: string("articulationOctaveScope", "")) ?? .perTrack
         moveAutomationWithRegions = AutomationFollow(rawValue: string("moveAutomationWithRegions", "")) ?? .always
+        trackColorMode = TrackColorMode(rawValue: string("trackColorMode", "")) ?? .fixed
         regionColor = RegionColorMode(rawValue: string("regionColor", "")) ?? .asTrackColor
         gridPlacement = GridPlacement(rawValue: string("gridPlacement", "")) ?? .background
         midiValueDisplay = MIDIValueDisplay(rawValue: string("midiValueDisplay", "")) ?? .midi1

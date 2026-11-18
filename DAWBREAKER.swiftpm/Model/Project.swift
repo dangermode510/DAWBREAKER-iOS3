@@ -65,6 +65,21 @@ struct Project: Codable, Equatable {
     /// Pattern Mode by themselves while the rest of the song stays in Song Mode. View state, set
     /// by the Session as windows show and hide (`followSequencerWindow`); never an undo step.
     var patternFocusID: UUID? = nil
+    /// Track Color › Auto Assign (Settings › App › View): how many new tracks have taken a
+    /// spectrum colour in this song, so the next one takes the shade after. An undo step with the
+    /// tracks it coloured.
+    var colorStep: Int = 0
+
+    /// Auto Assign: every track in `self` that `before` did not have takes the next shade of a
+    /// run over `steps` colours (24 or 96), in track order. nil (Static) leaves their colours.
+    mutating func colorNewTracks(since before: Project, steps: Int?) {
+        guard let steps, !tracks.isEmpty else { return }
+        let old = Set(before.tracks.map(\.id))
+        for i in tracks.indices where !old.contains(tracks[i].id) {
+            tracks[i].color = TrackColor.autoAssigned(step: colorStep, of: steps)
+            colorStep += 1
+        }
+    }
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
@@ -94,8 +109,64 @@ struct Project: Codable, Equatable {
     }
 }
 
-enum TrackColor: String, Codable, CaseIterable {
+/// A track's colour (and a clip's own colour): one of the eight named colours, or a shade of
+/// the 96-step spectrum that Settings › App › View › Track Color › Auto Assign hands to new
+/// tracks (`Project.colorNewTracks`; the shades are drawn from Model/TrackSpectrum.swift).
+/// Saved as one string: the name, or "spectrum-N".
+enum TrackColor: Hashable, Codable {
     case amber, blue, green, red, violet, teal, orange, grey
+    /// Shade `n` of the spectrum, 0 ..< `spectrumSteps`: red, orange, yellow, green, cyan,
+    /// blue, violet, magenta and back toward red, every shade as light as the next.
+    case spectrum(Int)
+
+    /// The named colours, in menu order (the spectrum shades are never listed one by one).
+    static let allCases: [TrackColor] = [.amber, .blue, .green, .red, .violet, .teal, .orange, .grey]
+    /// Shades in the full spectrum (Auto Assign 96 steps through every one; Auto Assign 24
+    /// through every fourth).
+    static let spectrumSteps = 96
+
+    /// The shade `step` of an Auto Assign run over `steps` colours (24 or 96): the run wraps
+    /// back to red after its last colour.
+    static func autoAssigned(step: Int, of steps: Int) -> TrackColor {
+        let steps = min(max(steps, 1), spectrumSteps)
+        let k = ((step % steps) + steps) % steps
+        return .spectrum(k * spectrumSteps / steps)
+    }
+
+    var rawValue: String {
+        switch self {
+        case .amber: return "amber"
+        case .blue: return "blue"
+        case .green: return "green"
+        case .red: return "red"
+        case .violet: return "violet"
+        case .teal: return "teal"
+        case .orange: return "orange"
+        case .grey: return "grey"
+        case .spectrum(let n): return "spectrum-\(n)"
+        }
+    }
+
+    init?(rawValue: String) {
+        if let named = TrackColor.allCases.first(where: { $0.rawValue == rawValue }) { self = named; return }
+        guard rawValue.hasPrefix("spectrum-"), let n = Int(rawValue.dropFirst("spectrum-".count)),
+              (0..<TrackColor.spectrumSteps).contains(n) else { return nil }
+        self = .spectrum(n)
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        let raw = try c.decode(String.self)
+        guard let color = TrackColor(rawValue: raw) else {
+            throw DecodingError.dataCorruptedError(in: c, debugDescription: "Unknown track colour \(raw)")
+        }
+        self = color
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
 }
 
 struct TimeSignature: Codable, Equatable {
@@ -664,6 +735,7 @@ extension Project {
         playbackMode = ((try? c.decodeIfPresent(PlaybackMode.self, forKey: .playbackMode)) ?? nil) ?? .song
         // The showing sequencer when it was saved; the Session sets it again as the windows show.
         patternFocusID = (try? c.decodeIfPresent(UUID.self, forKey: .patternFocusID)) ?? nil
+        colorStep = max(0, (try? c.decodeIfPresent(Int.self, forKey: .colorStep)) ?? 0)
         stampLaneHeights()
     }
 

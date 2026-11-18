@@ -258,6 +258,9 @@ extension TrackColor {
         case .teal: return Color(red: 0.20, green: 0.60, blue: 0.62)
         case .orange: return Color(red: 0.85, green: 0.45, blue: 0.18)
         case .grey: return Hardware.textSecondary
+        case .spectrum(let n):
+            let c = TrackSpectrum.rgb(n)      // Track Color › Auto Assign (Model/TrackSpectrum.swift)
+            return Color(red: c.red, green: c.green, blue: c.blue)
         }
     }
 }
