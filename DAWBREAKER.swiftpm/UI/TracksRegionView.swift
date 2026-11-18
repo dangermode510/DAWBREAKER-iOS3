@@ -49,8 +49,7 @@ struct RegionView: View {
     /// The top of this clip's lane, points from the first lane's top (set when a middle drag begins).
     @State private var laneTop: Double = 0
     /// The pointer is over this audio clip (Intelligent Cursor): .fadeIn / .fadeOut = that fade
-    /// handle would be pulled, .gain = the clip gain badge, .move = anywhere else on the clip;
-    /// nil = not hovered.
+    /// handle would be pulled, .move = anywhere else on the clip; nil = not hovered.
     @State private var hoverAction: ClipAction? = nil
     @Environment(\.gestureShieldLayer) private var shieldLayer
 
@@ -172,7 +171,6 @@ struct RegionView: View {
                         .frame(width: sw, height: h, alignment: .bottom)
                         .allowsHitTesting(false)
                 }
-                gainBadge(height: h).offset(x: -lo)
             }
             .overlay(alignment: .topLeading) { fades(height: h, lo: lo, width: sw) }
             .overlay(alignment: .topLeading) {
@@ -192,6 +190,9 @@ struct RegionView: View {
             .overlay(alignment: .bottomTrailing) { if region.kind == .audio { OfflineClipBadge(clipID: region.audioClipID) } }
             .opacity(track.frozenClipID != nil ? 0.7 : 1)
             .frame(width: sw, height: h)
+            // Clip Gain tool: the selected clip's volume slider, behind the clip (it covers the
+            // slider as it slides out and back in).
+            .background(alignment: .leading) { gainSliderLayer(height: h) }
             // Trackpad / mouse: the pointer shows what a press here does (Intelligent Cursor).
             .onContinuousHover(coordinateSpace: .local) { hover($0, lo: lo, height: h) }
             .onDisappear { CursorEngine.shared.leave("clip." + region.id.uuidString) }
@@ -508,41 +509,28 @@ struct RegionView: View {
                      again: { resolve().cursor })
         // The fade handles show on a hovered audio clip; the one under the pointer lights.
         let hint: ClipAction? = region.kind == .audio && engine.options.contextualActive
-            ? (a.fadeSide != nil || a == .gain ? a : .move) : nil
+            ? (a.fadeSide != nil ? a : .move) : nil
         if hint != hoverAction { hoverAction = hint }
     }
 
-    /// The clip gain badge at an audio clip's bottom-left (Model/ClipGain.swift › ClipGainBadge
-    /// places it clear of the trim edge and the fade handle): a small fader and the clip's gain.
-    /// Lit while the pointer is on it or it is being dragged; dimmed at 0 dB. Drawn in clip
-    /// coordinates; the clip's drag takes the press (ClipPointerRule › .gain).
-    @ViewBuilder private func gainBadge(height h: CGFloat) -> some View {
-        if region.kind == .audio,
-           let f = ClipGainBadge.frame(width: Double(w), height: Double(h),
-                                       fadeInWidth: region.fadeInBeats * pointsPerBeat, fadeOutWidth: region.fadeOutBeats * pointsPerBeat) {
-            let lit = dragMode == .gain || hoverAction == .gain
-            let unity = abs(region.gainDecibels) < 0.05
-            HStack(spacing: 3) {
-                // The fader: its slot and cap.
-                ZStack {
-                    Capsule().fill(Color.white.opacity(0.55)).frame(width: 1.5, height: 10)
-                    RoundedRectangle(cornerRadius: 1).fill(lit ? paletteWatch.accent : Color.white).frame(width: 7, height: 3)
-                        .offset(y: CGFloat(min(max(-region.gainDecibels / ClipGain.range.upperBound * 4, -4), 4)))
-                }
-                .frame(width: 8)
-                Text(ClipGain.text(region.gainDecibels))
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced)).monospacedDigit()
-                    .foregroundStyle(Color.white.opacity(unity && !lit ? 0.7 : 1))
-                    .lineLimit(1)
+    /// The Clip Gain tool is picked and this audio clip is selected: its volume slider is out.
+    private var showsGainSlider: Bool {
+        ClipGainSlider.shown(tool: session.activeTool(.tracks), isAudio: region.kind == .audio, selected: isSelected)
+    }
+
+    /// The volume slider, drawn behind the clip at its left edge (the part on screen): it slides
+    /// out to the left while it shows and back in behind the clip when it goes, fading as it
+    /// passes under the clip's translucent body (Motion's folder move: out from under, back in).
+    private func gainSliderLayer(height geoHeight: CGFloat) -> some View {
+        ZStack(alignment: .leading) {
+            if showsGainSlider {
+                ClipGainSliderView(track: track, region: region, clipHeight: geoHeight)
+                    .offset(x: -CGFloat(ClipGainSlider.travel))
+                    .transition(Motion.reduced ? .opacity
+                                : .offset(x: CGFloat(ClipGainSlider.travel)).combined(with: .opacity))
             }
-            .padding(.horizontal, 4)
-            .frame(width: CGFloat(f.width), height: CGFloat(f.height), alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(lit ? 0.7 : 0.45)))
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(lit ? paletteWatch.accent : Color.clear, lineWidth: 1))
-            .offset(x: CGFloat(f.x), y: CGFloat(f.y))
-            .allowsHitTesting(false)
-            .accessibilityLabel("Clip gain \(ClipGain.text(region.gainDecibels))")
         }
+        .motion(.folder, open: showsGainSlider)
     }
 
     /// The handles of a hovered audio clip (Contextual Tool Switching): a small key at each
@@ -651,7 +639,7 @@ struct RegionView: View {
                         crossfadePair = (p.0, p.1, Crossfade.junction(p.0, p.1))
                         dragMode = .crossfade
                     case .loop: dragMode = .loop
-                    // The clip gain badge or the Clip Gain tool: up raises, down lowers, on every
+                    // The Clip Gain tool: up raises, down lowers, on every
                     // selected audio clip when this one is among them.
                     case .gain:
                         dragMode = .gain

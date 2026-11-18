@@ -1,9 +1,9 @@
 #!/bin/sh
 # Clip gain on Linux (no Xcode), R CLIP GAIN: the pure rules in Model/ClipGain.swift (the drag
-# law, the 0 dB detent, the range, the badge's place clear of the trim edge and the fade handle),
-# their cost, and source rules: the engine plays every clip at its gain before the plug-ins (so
-# playback, bounces and exports agree), the Tracks waveform is drawn at it, the clip drag and the
-# toolbar / pie carry the badge and the Clip Gain tool.
+# law, the 0 dB detent, the range, the Clip Gain tool's slider: when it shows, its size, its
+# thumb law), their cost, and source rules: the engine plays every clip at its gain before the
+# plug-ins (so playback, bounces and exports agree), the Tracks waveform is drawn at it, the
+# slider lives behind the clip and slides out only with the tool, no clip carries a badge.
 # Usage: tools/clipgain/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -35,31 +35,32 @@ let m = ClipGain.moved([UUID(): -3, UUID(): 22], by: 4)
 check(Set(m.values) == [1, 24], "R CLIP GAIN: every clip moves by the same amount and holds its own limit")
 // Text and level.
 check(ClipGain.text(0) == "0 dB" && ClipGain.text(0.6) == "+0.6 dB" && ClipGain.text(-12) == "-12.0 dB" && ClipGain.text(0.04) == "0 dB",
-      "R CLIP GAIN: badge text is 0 dB at unity, signed tenths otherwise")
+      "R CLIP GAIN: readout text is 0 dB at unity, signed tenths otherwise")
 check(abs(ClipGain.linear(6) - 1.995) < 0.01 && ClipGain.linear(0) == 1, "R CLIP GAIN: the waveform scales like the engine")
-// Every gain the badge can show fits its fixed slot (the badge never changes width).
-check(ClipGain.text(-48).count <= 8 && ClipGain.text(-47.9).count <= 8, "R CLIP GAIN: the widest text fits the badge")
-// The badge: bottom-left, clear of the start grabber, of the fade-in handle and of the end.
-for w in stride(from: 6.0, through: 2000, by: 3) {
-    for fi in [0.0, 10, 40, 200] { for fo in [0.0, 30] { for h in [20.0, 30, 64, 200] {
-        guard let f = ClipGainBadge.frame(width: w, height: h, fadeInWidth: fi, fadeOutWidth: fo) else { continue }
-        let z = RegionEdge.zone(width: w)
-        if f.x < z || f.x + f.width > w - z || f.y + f.height > h || f.y < 0 || (fi > 0 && f.x < fi + ClipPointerRule.handleReach) {
-            failed.append("R CLIP GAIN: badge at width \(w) height \(h) fade \(fi) overlaps an edge or the fade handle"); break
-        }
-    } } }
+// The slider shows only with the Clip Gain tool, on a selected audio clip.
+for t in EditTool.allCases { for a in [false, true] { for sel in [false, true] {
+    check(ClipGainSlider.shown(tool: t, isAudio: a, selected: sel) == (t == .gain && a && sel),
+          "R CLIP GAIN: slider shown wrongly for \(t) audio \(a) selected \(sel)")
+} } }
+// Its size, its readout, its thumb.
+check(ClipGainSlider.height(clipHeight: 20) == ClipGainSlider.minimumHeight && ClipGainSlider.height(clipHeight: 140) == 140,
+      "R CLIP GAIN: the slider is as tall as the clip, never under its minimum")
+check(ClipGainSlider.travel == ClipGainSlider.width + ClipGainSlider.gap, "R CLIP GAIN: it slides out its own width plus the gap, fully clear of the clip")
+check(ClipGain.shortText(-47.9).count <= 5 && ClipGain.shortText(0) == "0" && ClipGain.shortText(0.6) == "+0.6", "R CLIP GAIN: the readout fits the slider")
+check(ClipGainSlider.position(-48) == 0 && ClipGainSlider.position(24) == 1 && abs(ClipGainSlider.position(0) - 2.0 / 3) < 1e-9
+      && ClipGainSlider.position(99) == 1, "R CLIP GAIN: the thumb runs −48 dB at the bottom to +24 dB at the top")
+for h in stride(from: 20.0, through: 400, by: 1) {
+    let len = ClipGainSlider.trackLength(height: ClipGainSlider.height(clipHeight: h))
+    // Dragging the thumb the track's whole length moves it the whole range: it follows the finger.
+    if abs(ClipGainSlider.delta(dy: -len, length: len) - 72) > 1e-9 || len < 30 { failed.append("R CLIP GAIN: thumb law at height \(h)"); break }
 }
-check(ClipGainBadge.frame(width: 240, height: 29, fadeInWidth: 0, fadeOutWidth: 0) == nil, "R CLIP GAIN: no badge on a short clip")
-check(ClipGainBadge.frame(width: 70, height: 80, fadeInWidth: 0, fadeOutWidth: 0) == nil, "R CLIP GAIN: no badge on a narrow clip")
-if let f = ClipGainBadge.frame(width: 240, height: 80, fadeInWidth: 0, fadeOutWidth: 0) {
-    check(f.x == RegionEdge.zone(width: 240) + 2 && f.y + f.height == 78, "R CLIP GAIN: the badge sits at the bottom-left, by the start grabber")
-} else { check(false, "R CLIP GAIN: a normal clip must show the badge") }
-// CPU: the badge test runs on every pointer move over a clip (UI thread).
-let t0 = Date(); var hits = 0
-for i in 0..<1_000_000 where ClipGainBadge.contains(x: Double(i % 240), y: 72, width: 240, height: 80, fadeInWidth: 30, fadeOutWidth: 0, held: false) { hits += 1 }
+check(abs(ClipGainSlider.delta(dy: -40, length: 40, fine: true) - 18) < 1e-9, "R CLIP GAIN: Shift moves the slider a quarter as far")
+// CPU: the slider's position and law run per drag step (UI thread).
+let t0 = Date(); var acc = 0.0
+for i in 0..<1_000_000 { acc += ClipGainSlider.position(ClipGain.clamp(ClipGainSlider.delta(dy: Double(i % 200) - 100, length: 120))) }
 let ns = Date().timeIntervalSince(t0) * 1e3
-check(ns < 200, "R CLIP GAIN: the badge test took \(ns) ns a call (budget 200 ns)")
-print(String(format: "clip gain: %d passed, %d failed (badge test %.1f ns a call, %d hits)", passed, failed.count, ns, hits))
+check(ns < 200, "R CLIP GAIN: a slider step took \(ns) ns (budget 200 ns)")
+print(String(format: "clip gain: %d passed, %d failed (slider step %.1f ns, %.0f)", passed, failed.count, ns, acc))
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
 SWIFT
@@ -70,13 +71,17 @@ SWIFT
 # Source rules.
 bad=0
 rule() { if ! eval "$1"; then echo "  FAIL R CLIP GAIN SOURCE: $2"; bad=1; fi; }
-region="$app/UI/TracksRegionView.swift"
+region="$app/UI/TracksRegionView.swift"; slider="$app/UI/ClipGainSliderView.swift"
 rule 'grep -q "gain: Gain.linear(fromDecibels: Float(region.gainDecibels))" "$app/Engine/AudioEngine.swift"' "the engine must play each clip at its gain"
 rule 'grep -q "let g = region.gain" "$app/Engine/AudioGraph.swift"' "the clip's samples must be read at its gain (before the plug-ins and fader)"
 rule 'grep -q "gainDecibels: gain, fadeIn: fadeIn, fadeOut: fadeOut" "$app/Model/Session+AudioClipMenu.swift"' "Export Clip must render the clip's gain"
-rule 'grep -q "static let gainRange: ClosedRange<Double> = -48...24" "$app/Model/AudioClipEdits.swift" && grep -q "static let range: ClosedRange<Double> = -48...24" "$app/Model/ClipGain.swift"' "the clip menu and the badge must share one range"
-rule 'grep -q "gainBadge(height: h)" "$region"' "every audio clip must draw its badge"
-rule 'grep -q "case .gain:" "$region" && grep -q "session.setClipGain(gainOrigins" "$region"' "the clip drag must set the gain from the badge or tool"
+rule 'grep -q "static let gainRange: ClosedRange<Double> = -48...24" "$app/Model/AudioClipEdits.swift" && grep -q "static let range: ClosedRange<Double> = -48...24" "$app/Model/ClipGain.swift"' "the clip menu and the slider must share one range"
+rule '! grep -hi "badge" "$region" "$app/Model/ClipGain.swift" "$app/Model/CursorRules.swift" | grep -qv OfflineClipBadge' "no clip may carry a gain badge"
+rule 'grep -q ".background(alignment: .leading) { gainSliderLayer(height: h) }" "$region"' "the slider must sit behind the clip (its background)"
+rule 'grep -q "ClipGainSlider.shown(tool: session.activeTool(.tracks)" "$region"' "the slider shows only with the Clip Gain tool on a selected audio clip"
+rule 'grep -q ".offset(x: CGFloat(ClipGainSlider.travel)).combined(with: .opacity)" "$region" && grep -q ".motion(.folder, open: showsGainSlider)" "$region"' "the slider must slide out from behind the clip and back"
+rule 'grep -q "session.setClipGain(o, delta: d, anchor: region.id, commit: commit)" "$slider" && grep -q "gate.admit(g.startLocation)" "$slider"' "the slider sets the gain, only from a real press"
+rule 'grep -q "case .gain:" "$region" && grep -q "session.setClipGain(gainOrigins" "$region"' "the Clip Gain tool's drag on a clip must set its gain"
 rule 'grep -q "let gain = ClipGain.linear(region.gainDecibels)" "$region"' "the Tracks waveform must be drawn at the clip's gain"
 rule 'grep -q "level: Float(gain)" "$app/Editors/AudioEditorView.swift"' "the audio editor's clip marks must follow the gain"
 rule '[ $(grep -c "EditTool.gain.symbol" "$app/UI/TracksAreaView.swift") -eq 2 ]' "both toolbars must carry the Clip Gain key"

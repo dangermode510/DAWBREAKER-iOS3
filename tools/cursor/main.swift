@@ -8,10 +8,8 @@ func check(_ ok: Bool, _ msg: @autoclosure () -> String) { if ok { passed += 1 }
 // MARK: Clips
 
 /// The clip drag's rule before the Intelligent Cursor (UI/TracksRegionView.swift, 2026-11-17),
-/// plus clip gain (2026-11-18): the Clip Gain tool and the badge at an audio clip's bottom-left
-/// act the same for a finger and a pointer, switching on or off.
-func oldClip(x: Double, y: Double, w: Double, h: Double, fadeIn: Double, fadeOut: Double,
-             tool: EditTool, trackTool: TrackTool, audio: Bool, option: Bool, copy: Bool) -> ClipAction {
+/// plus the Clip Gain tool (2026-11-18), the same for a finger and a pointer, switching on or off.
+func oldClip(x: Double, w: Double, tool: EditTool, trackTool: TrackTool, audio: Bool, option: Bool, copy: Bool) -> ClipAction {
     if tool == .scissors || trackTool == .split { return .scissors }
     switch tool {
     case .marquee: return .marquee
@@ -20,8 +18,6 @@ func oldClip(x: Double, y: Double, w: Double, h: Double, fadeIn: Double, fadeOut
     default:
         if trackTool == .loop { return .loop }
         let stretch = option || trackTool == .stretch
-        if !stretch, audio,
-           ClipGainBadge.contains(x: x, y: y, width: w, height: h, fadeInWidth: fadeIn, fadeOutWidth: fadeOut, held: false) { return .gain }
         switch RegionEdge.hit(x: x, width: w) {
         case .start: return stretch ? .stretchLeft : .trimLeft
         case .end: return stretch ? .stretchRight : .trimRight
@@ -43,8 +39,7 @@ for tool in EditTool.allCases {
                             for xs in stride(from: 0.0, through: 1.0, by: 0.0625) {
                                 for ys in [0.0, 0.08, 0.2, 0.5, 0.95] {
                                     let x = xs * w, y = ys * h
-                                    let old = oldClip(x: x, y: y, w: w, h: h, fadeIn: w * 0.2, fadeOut: w * 0.3,
-                                                      tool: tool, trackTool: tt, audio: audio, option: option, copy: copy)
+                                    let old = oldClip(x: x, w: w, tool: tool, trackTool: tt, audio: audio, option: option, copy: copy)
                                     var c = ClipPointerContext(tool: tool, trackTool: tt, isAudio: audio, optionHeld: option, copyHeld: copy,
                                                                contextual: false, fadeInWidth: w * 0.2, fadeOutWidth: w * 0.3)
                                     // Contextual Tool Switching off: exactly the old actions.
@@ -117,32 +112,14 @@ var midi = audio; midi.isAudio = false
 check(act(4, 76, midi) == .trimLeft, "R CURSOR CLIP: MIDI clips have no fade handles")
 // Priority: handle before boundary before body.
 check(act(10, 77) == .fadeIn && act(10, 50) == .trimLeft && act(30, 50) == .move, "R CURSOR CLIP: handle > boundary > body")
-// Clip gain: the badge sits bottom-left, right of the start grabber and of the fade-in handle,
-// and is pressed by pointer and finger alike; the Clip Gain tool takes the whole audio clip.
-let zb = RegionEdge.zone(width: 240)
-check(act(zb + 10, 72) == .gain && act(zb + 10, 40) == .move && act(4, 72) == .fadeIn,
-      "R CURSOR CLIP: the badge sits between the fade corner and the body")
-check(ClipPointerRule.action(x: zb + 10, y: 72, width: 240, height: 80, audio, pointer: false) == .gain,
-      "R CURSOR CLIP: a finger presses the badge too")
-check(act(zb + 10, 72, midi) == .move, "R CURSOR CLIP: MIDI clips have no badge")
-check(act(zb + 10, 72, faded) == .move && act(75, 72, faded) == .gain && act(64, 74, faded) == .fadeIn,
-      "R CURSOR CLIP: a long fade-in pushes the badge right of its handle")
-check(act(zb + 10, 72, optCtx) != .gain, "R CURSOR CLIP: ⌥ (stretch) never presses the badge")
-check(ClipPointerRule.action(x: zb + 10, y: 22, width: 240, height: 24, audio, pointer: true) != .gain, "R CURSOR CLIP: no badge on a short clip")
+// Clip gain: the Clip Gain tool takes the whole audio clip (its slider sits outside the clip);
+// MIDI clips keep their moves; without the tool nothing on a clip sets the gain.
 var gainTool = audio; gainTool.tool = .gain
 var midiGain = midi; midiGain.tool = .gain
 check(act(120, 40, gainTool) == .gain && act(4, 40, gainTool) == .gain && act(120, 40, midiGain) == .move,
       "R CURSOR CLIP: the Clip Gain tool takes the whole audio clip, and leaves MIDI clips alone")
+check(!(0..<240).contains { act(Double($0), 72) == .gain }, "R CURSOR CLIP: no gain zone on a clip without the Clip Gain tool")
 check(ClipAction.gain.cursor == .clipGain && CursorKind(tool: .gain) == .clipGain, "R CURSOR CLIP: clip gain shows the clip gain pointer")
-// Badge and handles never overlap at any width or fade length (no spot is both).
-for w in stride(from: 24.0, through: 600, by: 7) { for fi in stride(from: 0.0, through: w / 2, by: 5) {
-    if let f = ClipGainBadge.frame(width: w, height: 80, fadeInWidth: fi, fadeOutWidth: 0) {
-        var c = audio; c.fadeInWidth = fi
-        check(ClipPointerRule.fadeHandle(x: f.x, y: f.y + f.height - 1, width: w, height: 80, c, top: false, sticky: nil) == nil
-              && f.x >= RegionEdge.zone(width: w) && f.x + f.width <= w - RegionEdge.zone(width: w),
-              "R CURSOR CLIP: the badge overlaps a handle or an edge at width \(w) fade \(fi)")
-    }
-} }
 // No flicker at a border: the zone shown holds 3 pt past its edge; without it the border is exact.
 let z = RegionEdge.zone(width: 240)
 check(act(z + 2, 40) == .move && act(z + 2, 40, sticky: .trimLeft) == .trimLeft && act(z + 4, 40, sticky: .trimLeft) == .move,

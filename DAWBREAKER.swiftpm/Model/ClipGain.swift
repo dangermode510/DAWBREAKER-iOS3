@@ -5,10 +5,12 @@ import Foundation
 //
 // Every audio clip carries its own gain (`Region.gainDecibels`), applied to its samples as they
 // are read (Engine/AudioGraph.swift › mixRegion), so it lands before the track's plug-ins and
-// fader, in playback, bounces and exports alike. It is set three ways: the small fader badge at
-// the clip's bottom-left (drag up / down), the Clip Gain tool (drag up / down anywhere on an
-// audio clip) and the Inspector's Gain field; the clip menu's Gain › steps it too. The
-// waveform is drawn at the clip's gain, so a quiet take grows on screen as it is raised.
+// fader, in playback, bounces and exports alike. With the Clip Gain tool picked (Tracks toolbar
+// or tool pie), the selected audio clip's volume slider slides out from behind its left edge
+// (drag it, or drag up / down anywhere on the clip) and slides back behind the clip when the
+// clip is deselected or another tool is picked. The Inspector's Clip Gain field and the clip
+// menu's Gain › set it too. The waveform is drawn at the clip's gain, so a quiet take grows on
+// screen as it is raised.
 // Pure (no UIKit): tools/clipgain/check.sh runs every rule on Linux.
 
 enum ClipGain {
@@ -32,10 +34,16 @@ enum ClipGain {
         return abs(r) < detent ? 0 : r
     }
 
-    /// The badge's and readout's text: "0 dB" at unity, else signed to 0.1 dB ("+0.6 dB").
+    /// The slider's and readout's text: "0 dB" at unity, else signed to 0.1 dB ("+0.6 dB").
     static func text(_ db: Double) -> String {
         let r = (db * 10).rounded() / 10
         return r == 0 ? "0 dB" : String(format: "%+.1f dB", r)
+    }
+
+    /// The slider's narrow readout: the same value without the unit ("0", "+0.6", "-12.5").
+    static func shortText(_ db: Double) -> String {
+        let r = (db * 10).rounded() / 10
+        return r == 0 ? "0" : String(format: "%+.1f", r)
     }
 
     /// The linear factor for drawing the waveform (what the engine multiplies by).
@@ -48,37 +56,41 @@ enum ClipGain {
     }
 }
 
-/// Where the clip gain badge sits on an audio clip `w` × `h` points (x from its left edge, y from
-/// its top): bottom-left, just right of the start grabber, and right of the fade-in handle when
-/// a fade reaches that far, so the badge, the trim edge and the fade handle never overlap. nil:
-/// the clip is too small to hold it (the Clip Gain tool and the Inspector still set the gain).
-enum ClipGainBadge {
-    static let width = 58.0
-    static let height = 14.0
-    /// Gap from the clip's bottom and from the zones beside it.
-    static let inset = 2.0
-    /// Clips lower than this show no badge (the name and the waveform need the room).
-    static let minimumClipHeight = 30.0
+/// The Clip Gain tool's volume slider: a vertical slider that lives behind the selected audio
+/// clip's left edge and slides out to the clip's left while the tool is picked.
+enum ClipGainSlider {
+    /// The slider's width and the gap between it and the clip.
+    static let width = 34.0
+    static let gap = 4.0
+    /// How far it slides out (and back in behind the clip).
+    static var travel: Double { width + gap }
+    /// Never shorter than this, however short the lane (the readout and the thumb need room).
+    static let minimumHeight = 64.0
+    /// The readout above the track and the padding below it (points).
+    static let readoutHeight = 16.0
+    static let padding = 6.0
 
-    static func frame(width w: Double, height h: Double, fadeInWidth: Double, fadeOutWidth: Double)
-        -> (x: Double, y: Double, width: Double, height: Double)? {
-        guard h >= minimumClipHeight else { return nil }
-        let z = RegionEdge.zone(width: w)
-        // Clear of the fade-in handle's reach (and the 3 pt it holds while shown).
-        let fadeClear = fadeInWidth > 0 ? fadeInWidth + ClipPointerRule.handleReach + ClipPointerRule.stickyMargin : 0
-        let x = max(z, fadeClear) + inset
-        // Room up to the end grabber and the fade-out handle.
-        let right = min(w - z, fadeOutWidth > 0 ? w - fadeOutWidth - ClipPointerRule.handleReach - ClipPointerRule.stickyMargin : w) - inset
-        guard x + width <= right else { return nil }
-        return (x, h - height - inset, width, height)
+    /// Shown only with the Clip Gain tool picked, on a selected audio clip.
+    static func shown(tool: EditTool, isAudio: Bool, selected: Bool) -> Bool {
+        tool == .gain && isAudio && selected
     }
 
-    /// Whether (x, y) presses the badge. `held`: the badge was the zone shown last (it holds
-    /// `ClipPointerRule.stickyMargin` more, so a resting pointer never flickers at its edge).
-    static func contains(x: Double, y: Double, width w: Double, height h: Double,
-                         fadeInWidth: Double, fadeOutWidth: Double, held: Bool) -> Bool {
-        guard let f = frame(width: w, height: h, fadeInWidth: fadeInWidth, fadeOutWidth: fadeOutWidth) else { return false }
-        let m = held ? ClipPointerRule.stickyMargin : 0
-        return x >= f.x - m && x <= f.x + f.width + m && y >= f.y - m && y <= f.y + f.height + m
+    /// The slider's height beside a clip `clipHeight` points tall.
+    static func height(clipHeight h: Double) -> Double { max(h, minimumHeight) }
+
+    /// The length of the track the thumb runs along.
+    static func trackLength(height: Double) -> Double { max(1, height - readoutHeight - padding * 2) }
+
+    /// Where `db` sits on the track: 0 at the bottom (−48 dB), 1 at the top (+24 dB), linear in dB.
+    static func position(_ db: Double) -> Double {
+        let r = ClipGain.range
+        return min(max((db - r.lowerBound) / (r.upperBound - r.lowerBound), 0), 1)
+    }
+
+    /// The gain change for a drag of `dy` points along a track `length` points long (down is
+    /// positive, so it lowers): the thumb follows the finger; Shift moves a quarter as far.
+    static func delta(dy: Double, length: Double, fine: Bool = false) -> Double {
+        let r = ClipGain.range
+        return -dy / max(length, 1) * (r.upperBound - r.lowerBound) * (fine ? ClipGain.fineFactor : 1)
     }
 }

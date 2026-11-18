@@ -85,7 +85,7 @@ extension Session {
         else { flash("GAIN ON \(gains.count) CLIPS") }
     }
 
-    /// A clip gain drag (the badge, or the Clip Gain tool) is about to start on `regionID`: the
+    /// A clip gain drag (the Clip Gain tool on a clip, or its slider) is about to start on `regionID`: the
     /// clips it acts on (every selected audio clip when it is among them) and each one's gain now.
     func clipGainOrigins(regionID: UUID, trackID: UUID) -> [UUID: (track: UUID, decibels: Double)] {
         var out: [UUID: (track: UUID, decibels: Double)] = [:]
@@ -94,7 +94,7 @@ extension Session {
     }
 
     /// One step of a clip gain drag: each clip's gain `delta` dB from where it began. The live
-    /// steps redraw the clips (waveform and badge); the last (`commit`) is one undo step and
+    /// steps redraw the clips (waveform and slider); the last (`commit`) is one undo step and
     /// reaches the engine. The readout shows `anchor`'s gain.
     func setClipGain(_ origins: [UUID: (track: UUID, decibels: Double)], delta: Double, anchor: UUID, commit: Bool) {
         guard !origins.isEmpty else { return }

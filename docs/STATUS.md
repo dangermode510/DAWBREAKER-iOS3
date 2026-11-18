@@ -13,17 +13,17 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-18):
 
 ## What changed (date)".
 
-## What changed (2026-11-18): clip gain on every audio clip
+## What changed (2026-11-18): Clip Gain tool with a slide-out volume slider
 
-- **Clip gain badge.** Every audio clip shows a small fader and its gain in dB at its bottom-left corner. Drag it up to raise the clip, down to lower it (0.15 dB a point; hold Shift for a quarter of that). It stops at 0 dB on the way through, holds from −48 to +24 dB and lands on tenths of a dB. It works with a finger, a trackpad or a mouse, and lights while the pointer is on it or it is being dragged.
+- **Clip Gain tool.** Clip Gain takes Paint's place in the Tracks area's toolbar (both themes) and tool pie. Pick it and select an audio clip: a volume slider slides out from behind the clip's left edge. Pick another tool, or deselect the clip, and it slides back in behind the clip. No clip shows anything while another tool is in use.
+- **The slider.** Drag the slider up or down; its thumb follows the finger from −48 dB at the bottom to +24 dB at the top. It catches at 0 dB on the way through, lands on tenths of a dB, and Shift moves it a quarter as far. Double-tap it to go back to 0 dB. The value shows at its top, and it works with a finger, a trackpad or a mouse. With the tool picked you can also drag up or down anywhere on an audio clip. MIDI clips keep their usual moves.
 - **Before the plug-ins.** The gain is applied to the clip's own samples as they are read, before the track's plug-ins and fader, so a quiet take can be brought up into a compressor or saturator without touching the mix level. Playback, bounces, Export Clip and Add to Library all use it.
-- **The waveform follows.** A clip's waveform is drawn at its gain, so raising a quiet take makes its wave bigger and lowering it makes it smaller; the red clip marks show where the clip as it now plays reaches full scale. The audio editor's clip marks follow the gain too.
-- **Never in the way.** The badge sits just right of the start grabber, and moves right of the fade-in handle when a fade reaches that far, so trimming, the fade corner and the badge never overlap. Clips too short or too narrow to hold it hide it; the gain still applies.
-- **Clip Gain tool.** The Clip Gain tool takes Paint's place in the Tracks area's toolbar (both themes) and tool pie. With it picked, drag up or down anywhere on an audio clip to set its gain; MIDI clips keep their usual moves. The piano roll keeps its Paint brush; painting empty regions on a track lane is gone.
-- **Several clips at once.** With several audio clips selected, dragging the badge (or the tool) on one of them moves every selected clip's gain by the same amount, each within its own limits. A drag is one undo step.
+- **The waveform follows.** A clip's waveform is drawn at its gain, so raising a quiet take makes its wave bigger and lowering it makes it smaller. The red clip marks show where the clip as it now plays reaches full scale. The audio editor's clip marks follow the gain too.
+- **Several clips at once.** With several audio clips selected, each shows its slider, and dragging any one moves every selected clip's gain by the same amount, each within its own limits. A drag is one undo step.
+- **Paint.** The piano roll keeps its Paint brush. Painting empty regions along a track lane is gone with the Tracks area's Paint key.
 - **Inspector.** The clip's Inspector row is now Clip Gain, over the full −48 to +24 dB range, showing the exact gain.
-- **Checks.** New R CLIP GAIN (tools/clipgain/check.sh): the drag law, the 0 dB catch, the range, the badge's place at every clip width and fade length, its cost per pointer move (22 ns), and source rules for the engine, the waveform, the toolbar and the pie. R CURSOR covers the badge and the tool for finger and pointer; the self-test covers a two-clip drag as one undo.
-- **To try on the next build.** Record a quiet phrase, drag its badge up until the wave fills the clip, and play it through a compressor on the track: it hits harder while the fader stays where it was.
+- **Checks.** New R CLIP GAIN (tools/clipgain/check.sh, 58 checks plus source rules): the slider shows only with the tool on a selected audio clip, its thumb follows the finger at every lane height, the 0 dB catch, the range, and that no clip carries a badge. R CURSOR covers the tool for finger and pointer; the self-test covers a two-clip drag as one undo step.
+- **To try on the next build.** Record a quiet phrase, pick Clip Gain from the toolbar, select the clip and push its slider up until the wave fills the clip. Then play it through a compressor on the track: it hits harder while the track fader stays where it was.
 
 ## What changed (2026-11-18): Quick Quantize window on ⌘Q
 
