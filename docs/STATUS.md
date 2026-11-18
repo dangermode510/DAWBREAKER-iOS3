@@ -6,7 +6,17 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-18): Reverse Audio and Reverse MIDI on any clip
+prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
+
+## What changed (2026-11-18): Quick Quantize window on ⌘Q
+
+- **⌘Q quantizes and opens Quick Quantize.** In the piano roll, ⌘Q still quantizes the selected notes (all of them when none is selected) to the roll's Snap straight away, and now also opens the Quick Quantize window on them. It is a floating window built like Strum & Expression: the same glass, title bar, ✕, Reset and Accept, and it moves, resizes, comes to the front when pressed, hides with Shift-V and makes room for Quick Track.
+- **Every quantize setting.** GRID has keys for the common grids (1/4, 1/8, 1/16, 1/32, 1/8 and 1/16 triplets, 1/16 and 1/8 swing) and a menu with the full list: notes, triplets, swing A to F and tuplets. ALGORITHM picks Classic (every note to its nearest line) or Smart (chords and strums move together, notes already close stay as played). AMOUNT has Strength, Swing, Range, Flam, Velocity and Length sliders, each with a typed value. They work like a region's Quantize settings, but here they write the notes themselves.
+- **Previewed live, one undo.** Every change shows on the notes at once. Accept, or ⌘Q again, keeps them as one undo step "Quantize". ✕ or ⌘W puts the notes back as they were. Reset returns the sliders to their defaults on the same grid. Strength, Swing and the rest are remembered for the next ⌘Q; the grid always starts from the roll's Snap.
+- **Only timing, length and velocity.** The window never adds, removes or re-pitches a note, and only the selected notes move.
+- **To try on the next build.** Play in a loose part, open the piano roll, press ⌘Q, then pull Strength down to about 60 % and listen before you Accept.
+
+## What changed (2026-11-18): Reverse Audio and Reverse MIDI on any clip
 
 - **Reverse Audio.** Right-click, two-finger tap or Ctrl-click an audio clip in the Tracks area › Reverse Audio. Only that clip plays backwards, over the same span; other clips on the track, and other clips made from the same recording, keep playing forwards. With several clips selected, every selected audio clip turns round together. The item shows a tick while the clip plays backwards, and choosing it again plays it forwards straight away from the original, with no new file. Fades swap ends with the audio. One undo for the lot.
 - **Reverse MIDI.** The same menu on a MIDI clip has Reverse MIDI. The notes play in the opposite order inside the clip: each note keeps its length, pitch and velocity and still strikes from its own start, so a piano hit is still a hit, not a swell. A short note stays short and a held note stays held; only where they sit is mirrored. Sustain pedal, wheels and pitch bend turn round as held values, so a pedal held in the first half is held in the second. A trimmed or looped clip turns round only the part you hear. Choosing it again puts every note back exactly. One undo.

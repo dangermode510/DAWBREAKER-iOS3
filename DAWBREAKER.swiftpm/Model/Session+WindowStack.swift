@@ -43,6 +43,7 @@ extension Session {
         if floatingSequencerID != nil { shown.insert(.sequencer) }
         if floatingRackID != nil { shown.insert(.rack) }
         if expressionOpen { shown.insert(.expression) }
+        if quickQuantizeOpen { shown.insert(.quantize) }
         if chordGeneratorOpen { shown.insert(.locksmith) }
         if !pluginWindowsTucked && !shownPluginWindows.isEmpty { shown.insert(.plugins) }
         return shown

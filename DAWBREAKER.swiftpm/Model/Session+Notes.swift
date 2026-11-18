@@ -382,16 +382,6 @@ extension Session {
     /// Quantize / Nudge / Swing step: the snap, or the grid line when the snap is None.
     var rollCommandStep: Double { rollSnapBeats < 1.0 / 96 ? rollLineBeats : rollSnapBeats }
 
-    /// ⌘Q in the piano roll: the selected notes (all of them when none is selected) to the Snap
-    /// setting, and say so on the control bar.
-    func quantizeRoll(regionID: UUID, trackID: UUID) {
-        guard let r = rollRegion(regionID, trackID: trackID), !r.notes.isEmpty else { flash("NO NOTES TO QUANTIZE"); return }
-        let count = selectedNoteIDs.isEmpty ? r.notes.count : selectedNoteIDs.count
-        let step = rollCommandStep
-        quantizeNotes(regionID: regionID, trackID: trackID, step: step)
-        flash("QUANTIZED \(count) NOTE\(count == 1 ? "" : "S") TO \(ZoomGrid.label(step, beatsPerBar: beatsPerBar).uppercased())")
-    }
-
     /// \ in the piano roll (Model/NoteOverlaps.swift): every selected note still sounding when a
     /// later note starts ends where that note begins. One undo step; a chord keeps its notes whole.
     func trimNoteEndsToRemoveOverlaps(regionID: UUID, trackID: UUID) {
@@ -498,6 +488,7 @@ extension Session {
         guard !expressionOpen else { if popUpsHidden { popUpsHidden = false } else { acceptExpression() }; return }
         popUpsHidden = false                 // hidden pop-up windows (Shift-V) come back with it
         guard let r = rollRegion(regionID, trackID: trackID), !r.notes.isEmpty else { flash("NO NOTES TO STRUM"); return }
+        if quickQuantizeOpen { acceptQuickQuantize() }   // one previewing window at a time
         expressionBase = ExpressionBase(regionID: regionID, trackID: trackID, notes: r.notes, targets: rollTargets(r),
                                         swingGrid: rollCommandStep, songOffset: r.startBeats - r.offsetBeats)
         expressionSettings = .neutral

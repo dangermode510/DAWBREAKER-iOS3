@@ -35,6 +35,10 @@ extension Session {
                 typealias G = ExpressionWindowGeometry
                 clear(G.clamp(expressionWindowFrame ?? G.defaultFrame(in: size), in: size), minimumHeight: G.minimumSize.height) { expressionWindowFrame = $0 }
             }
+            if quickQuantizeOpen {
+                typealias G = QuickQuantizeGeometry
+                clear(G.clamp(quickQuantizeFrame ?? G.defaultFrame(in: size), in: size), minimumHeight: G.minimumSize.height) { quickQuantizeFrame = $0 }
+            }
             if chordGeneratorOpen {
                 typealias G = ChordGeneratorGeometry
                 clear(G.clamp(chordGeneratorFrame ?? G.defaultFrame(in: size), in: size), minimumHeight: G.minimumSize.height) { chordGeneratorFrame = $0 }

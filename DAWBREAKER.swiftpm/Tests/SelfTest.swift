@@ -2466,10 +2466,27 @@ enum SelfTest {
                     s.editorSnap = .beat
                     s.addNote(MidiNote(pitch: 64, startBeats: 2.3, lengthBeats: 0.5), regionID: rid, trackID: tid)
                     s.selectedNoteIDs = []
-                    s.quantizeRoll(regionID: rid, trackID: tid)
+                    let beforeQ = s.project.track(tid)?.region(rid)?.notes ?? []
+                    s.openQuickQuantize(regionID: rid, trackID: tid)
                     let qs = (s.project.track(tid)?.region(rid)?.notes ?? []).map(\.startBeats).sorted()
-                    check(abs(s.rollSnapBeats - 1) < 1e-9 && qs.count == 2 && abs(qs[0] - 1) < 1e-9 && abs(qs[1] - 2) < 1e-9,
-                          "R QUANTIZE KEY: ⌘Q must quantize every note to the roll's Snap when none is selected (got \(qs))")
+                    check(s.quickQuantizeOpen && s.quickQuantizeSettings.quantize == .note4
+                          && abs(s.rollSnapBeats - 1) < 1e-9 && qs.count == 2 && abs(qs[0] - 1) < 1e-9 && abs(qs[1] - 2) < 1e-9,
+                          "R QUANTIZE KEY: ⌘Q must quantize every note to the roll's Snap when none is selected and open Quick Quantize (got \(qs))")
+                    var half = s.quickQuantizeSettings
+                    half.qStrength = 50
+                    s.setQuickQuantize(half)
+                    let halfway = (s.project.track(tid)?.region(rid)?.notes ?? []).map(\.startBeats).sorted()
+                    s.cancelQuickQuantize()
+                    check(!s.quickQuantizeOpen && abs(halfway[1] - 2.15) < 1e-9 && (s.project.track(tid)?.region(rid)?.notes ?? []) == beforeQ,
+                          "R QUICK QUANTIZE: Strength must preview halfway and ✕ must put the notes back (got \(halfway))")
+                    half.qStrength = 100
+                    s.quickQuantizeSettings = half
+                    s.openQuickQuantize(regionID: rid, trackID: tid)
+                    s.openQuickQuantize(regionID: rid, trackID: tid)     // ⌘Q again keeps them
+                    let qLabel = s.history.undoLabel
+                    check(!s.quickQuantizeOpen && qLabel == "Quantize"
+                          && (s.project.track(tid)?.region(rid)?.notes ?? []).map(\.startBeats).sorted() == [1, 2],
+                          "R QUICK QUANTIZE: ⌘Q twice must keep the quantized notes as one undo step (got \(qLabel))")
                     s.editorSnap = snap0
                     // ⌘S: preview while the controls move, Accept = one undo step, ✕ puts the notes back.
                     s.addNote(MidiNote(pitch: 67, startBeats: 2, lengthBeats: 0.5), regionID: rid, trackID: tid)
@@ -2515,6 +2532,7 @@ enum SelfTest {
                     check(accepted != beforeStrum && label == "Strum / Expression" && undone == beforeStrum,
                           "R EXPRESSION WINDOW: Accept must keep the notes as one undo step (got \(label))")
                     NoteExpressionSelfTest.run(check)
+                    QuickQuantizeSelfTest.run(check)
                     // Control bar readout: pan shows the track, Pan and the value.
                     s.setPan(tid, 0.5)
                     check((s.readout.title ?? "").contains("Pan") && s.readout.value == "+32", "R READOUT: the control bar must show the value being changed (pan +32)")

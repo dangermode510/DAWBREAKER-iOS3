@@ -343,6 +343,17 @@ final class Session: ObservableObject {
     static let expressionFrameKey = "DAWBREAKER.ExpressionWindowFrame.v1"
     @Published var expressionSettings = NoteExpressionSettings.neutral
     var expressionBase: ExpressionBase?
+    /// The piano roll's ⌘Q Quick Quantize window (Editors/QuickQuantizeWindow.swift): open, its
+    /// settings (the Q- values are kept for the next open; the grid follows the roll's Snap), and
+    /// the notes it previews from (Model/Session+QuickQuantize.swift).
+    @Published var quickQuantizeOpen = false
+    /// Where the Quick Quantize window sits (nil = not placed yet). Saved when a move or resize ends.
+    @Published var quickQuantizeFrame: CGRect? = Session.savedWindowFrame(Session.quickQuantizeFrameKey) {
+        didSet { Session.saveWindowFrame(quickQuantizeFrame, Session.quickQuantizeFrameKey) }
+    }
+    static let quickQuantizeFrameKey = "DAWBREAKER.QuickQuantizeWindowFrame.v1"
+    @Published var quickQuantizeSettings = QuickQuantize.settings(RegionParameters(), grid: .note16)
+    var quickQuantizeBase: ExpressionBase?
     /// Copied notes (Cmd-C), relative to the earliest one.
     var noteClipboard: [MidiNote] = []
     /// What the last Cut / Copy took, so ⌘V pastes that: clips in the Tracks area, notes in the

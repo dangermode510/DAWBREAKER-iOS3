@@ -113,6 +113,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - ⌘Q is the piano roll's Quantize and never quits or closes the app: the iPad menu's own ⌘Q command is taken out. Next build, 108291e
 - Command-Q quantizes to Snap; Command-S opens Strum & Expression, a floating window that moves and resizes, Flam on every note. TestFlight, 83c037d, 7c4f101
 - Strum & Expression only changes the selected notes in place: no control adds, doubles or redraws a note (Flam no longer adds a grace note to a lone note; Flam Velocity now softens the flammed notes themselves), and notes drawn or deleted while it is open stay that way. Next build
+- Command-Q quantizes to Snap and opens Quick Quantize, a floating window like Strum & Expression: Grid (keys + full list), Classic / Smart, Strength, Swing, Range, Flam, Velocity, Length, previewed live; Accept or ⌘Q again = one undo, ✕ / ⌘W puts the notes back. Next build
 - Region Quantize in the clip and piano roll menus: Off, 1/1–1/64, triplets, 1/16 and 1/8 Swing A–F, tuplets; Q-Swing, Q-Strength, Q-Range, Q-Flam, Q-Velocity, Q-Length, Classic / Smart; plays without changing the notes, Apply writes them. Next build, 1e134a2
 - Region parameters (Transpose, Velocity, Dynamics, Gate Time, Delay) and the Inspector's Region page. Next build, 1e134a2
 - Velocity lane folds with an arrow and starts folded. TestFlight, f6d7afe

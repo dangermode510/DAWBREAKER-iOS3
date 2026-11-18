@@ -46,7 +46,7 @@ fail=0
 rule() { if ! grep -qF "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
 rule UI/Shortcuts.swift '"Invert selected notes (piano roll)", "i", .shift' "Shift-I must be in the shortcut list"
 rule UI/Shortcuts.swift '"Trim Note End to Remove Overlaps (piano roll)", "\\"' "\\ must be in the shortcut list"
-rule UI/Shortcuts.swift '"Quantize notes to Snap (piano roll)", "q", .command' "⌘Q must be Quantize"
+rule UI/Shortcuts.swift '"Quick Quantize (piano roll)", "q", .command' "⌘Q must be Quick Quantize"
 rule UI/Shortcuts.swift 'session.trimNoteEndsToRemoveOverlaps(regionID: rid, trackID: tid)' "\\ must trim in the open piano roll"
 rule UI/Shortcuts.swift 'session.invertSelectedNotes(regionID: rid, trackID: tid)' "Shift-I must invert the selected notes in the open piano roll"
 rule Model/Session+Notes.swift 'edit("Invert Notes")' "an inversion must be one undo step"

@@ -96,7 +96,7 @@ enum ShortcutTable {
         Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
         Shortcut(.editing, "Invert selected notes (piano roll)", "i", .shift, label: "Shift-I"),
         Shortcut(.editing, "Trim Note End to Remove Overlaps (piano roll)", "\\", label: "\\"),
-        Shortcut(.editing, "Quantize notes to Snap (piano roll)", "q", .command, label: "Cmd-Q"),
+        Shortcut(.editing, "Quick Quantize (piano roll)", "q", .command, label: "Cmd-Q"),
         Shortcut(.editing, "Strum & Expression (piano roll)", "s", .command, label: "Cmd-S"),
         Shortcut(.editing, "Save Project", "s", [.command, .shift], label: "Shift-Cmd-S"),
         Shortcut(.editing, "New Project", "n", .command, label: "Cmd-N"),
@@ -168,6 +168,14 @@ struct ShortcutLayer: View {
             switch s.name {
             case "Strum & Expression (piano roll)": session.acceptExpression(); return
             case "Close Window": session.cancelExpression(); return
+            default: if s.group != .transport { return }
+            }
+        }
+        // The ⌘Q window is open: the same, ⌘Q keeps the quantized notes, ⌘W puts them back.
+        if session.quickQuantizeOpen {
+            switch s.name {
+            case "Quick Quantize (piano roll)": session.acceptQuickQuantize(); return
+            case "Close Window": session.cancelQuickQuantize(); return
             default: if s.group != .transport { return }
             }
         }
@@ -266,8 +274,8 @@ struct ShortcutLayer: View {
         case "Trim Note End to Remove Overlaps (piano roll)":
             if let (rid, tid) = editingRegion { session.trimNoteEndsToRemoveOverlaps(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }
-        case "Quantize notes to Snap (piano roll)":
-            if let (rid, tid) = editingRegion { session.quantizeRoll(regionID: rid, trackID: tid) }
+        case "Quick Quantize (piano roll)":
+            if let (rid, tid) = editingRegion { session.openQuickQuantize(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO QUANTIZE") }
         case "Strum & Expression (piano roll)":
             // ⌘S is only Strum & Expression (no ⌘S save, so nothing is confused).

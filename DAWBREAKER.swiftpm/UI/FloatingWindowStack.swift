@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - The pop-up windows, stacked by the last press (Model/WindowStack.swift)
 //
-// The Step Sequencer, Efx Rack, Strum & Expression, LOCKSMITH and plug-in windows are drawn in
+// The Step Sequencer, Efx Rack, Strum & Expression, Quick Quantize, LOCKSMITH and plug-in windows are drawn in
 // one stack over the workspace. Each layer's place in it is `Session.windowStack`: the window
 // last pressed or opened is on top. A press reaches the stack through the window-level touch
 // probe (UI/KeyFocusViews.swift), which finds the window under the finger from the frames each
@@ -19,6 +19,7 @@ struct FloatingWindowsLayer: View {
             BeatSequencerLayer().zIndex(stack.z(.sequencer))
             FloatingRackLayer().zIndex(stack.z(.rack))
             NoteExpressionLayer().zIndex(stack.z(.expression))
+            QuickQuantizeLayer().zIndex(stack.z(.quantize))
             ChordGeneratorLayer().zIndex(stack.z(.locksmith))
             FloatingPluginLayer().zIndex(stack.z(.plugins))
         }

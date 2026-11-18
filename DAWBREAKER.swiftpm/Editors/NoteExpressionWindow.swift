@@ -350,9 +350,9 @@ private struct ExpressionSwitch: View {
     }
 }
 
-/// The typed value beside an EXPRESSION slider: type a number, Return (or tap away) sets it,
+/// The typed value beside an EXPRESSION (or Quick Quantize) slider: type a number, Return (or tap away) sets it,
 /// clamped to the slider's range.
-private struct ExpressionNumberField: View {
+struct ExpressionNumberField: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var value: Double
     let range: ClosedRange<Double>
@@ -364,7 +364,7 @@ private struct ExpressionNumberField: View {
     var body: some View {
         HStack(spacing: 3) {
             TextField("", text: $text)
-                .keyboardType(.numberPad)
+                .keyboardType(range.lowerBound < 0 ? .numbersAndPunctuation : .numberPad)   // a minus sign where values go below zero
                 .multilineTextAlignment(.trailing)
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
                 .foregroundStyle(Hardware.textPrimary)

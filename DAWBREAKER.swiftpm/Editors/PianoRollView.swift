@@ -112,7 +112,10 @@ struct PianoRollView: View {
                     }
                     // ⌘S: Strum & Expression opens in its own floating window over the workspace
                     // (Editors/NoteExpressionWindow.swift). The roll going away puts the notes back.
-                    .onDisappear { if session.expressionOpen { session.cancelExpression() } }
+                    .onDisappear {
+                        if session.expressionOpen { session.cancelExpression() }
+                        if session.quickQuantizeOpen { session.cancelQuickQuantize() }
+                    }
                     // Two fingers anywhere on the keyboard or the grid: scroll (up / down through the
                     // pitches, sideways through time) or pinch zoom, never both at once. The keyboard
                     // and the grid read the same scrollRows / row height, so they move together.
@@ -241,7 +244,10 @@ struct PianoRollView: View {
         let scope = session.selectedNoteIDs.isEmpty ? "All Notes" : "\(session.selectedNoteIDs.count) Selected"
         Text(scope)
         Button { session.quantizeNotes(regionID: region.id, trackID: track.id, step: commandStep) } label: {
-            Label("Quantize to \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))  ⌘Q", systemImage: "square.grid.3x3")
+            Label("Quantize to \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))", systemImage: "square.grid.3x3")
+        }
+        Button { session.openQuickQuantize(regionID: region.id, trackID: track.id) } label: {
+            Label("Quick Quantize…  ⌘Q", systemImage: "square.grid.3x3.topleft.filled")
         }
         // The region's own Quantize grid and playback rows (same items as the clip menu; with
         // several clips picked they set every picked clip).
