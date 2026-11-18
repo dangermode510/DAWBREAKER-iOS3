@@ -6,7 +6,7 @@ import SwiftUI
 // In the region menu (UI/TracksMenus.swift › RegionMenu) of every audio clip, in the Tracks area
 // and the audio editor, under Fit to Tempo / Follow Tempo / Stretch Mode / Slicing:
 //
-//   Duplicate · Trim to Cycle · Reverse · Transpose › · Gain › · Fade In › · Fade Out ›
+//   Duplicate · Trim to Cycle · Reverse Audio · Transpose › · Gain › · Fade In › · Fade Out ›
 //   Create Sequencer Stack · Sample to Keyboard · Export Clip… · Add to Library
 //   Sample File › (a referenced clip only: where it lives, Relink…, Find Offline Sounds in
 //   Folder…, Copy into Project; titled OFFLINE when its file can't be reached)
@@ -28,8 +28,11 @@ struct AudioClipMenuItems: View {
         Button { session.trimToCycle(regionID: regionID, trackID: trackID) } label: {
             Label(title("Trim to Cycle"), systemImage: "arrow.right.and.line.vertical.and.arrow.left")
         }
+        // Reverse Audio: only this clip (or the selected clips) plays backwards; ticked while it
+        // does, and choosing it again plays it forwards.
         Button { session.reverseClip(regionID: regionID, trackID: trackID) } label: {
-            Label(title("Reverse"), systemImage: "arrow.uturn.backward")
+            if region.flatMap({ session.audioClip(for: $0) })?.reversedFrom != nil { MenuCheckedLabel(title("Reverse Audio")) }
+            else { Label(title("Reverse Audio"), systemImage: "arrow.uturn.backward") }
         }
         Menu {
             ForEach(AudioClipEdits.transposeSteps, id: \.self) { st in

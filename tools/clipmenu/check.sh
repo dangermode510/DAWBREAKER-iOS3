@@ -2,6 +2,7 @@
 # The audio clip menu's rules (Model/AudioClipEdits.swift) on Linux, no Xcode: Trim to Cycle,
 # Reverse, Transpose (with the real stretch engine), Gain, Fades and the clip as it plays for
 # Export Clip / Add to Library. Runs R CLIP MENU (Tests/ClipMenuSelfTest.swift).
+# Reverse MIDI's rule (Model/ClipReverse.swift) runs here too.
 # Usage: tools/clipmenu/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -36,7 +37,7 @@ for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)
 EOF
 "$swiftc" -O -swift-version 5 -module-name ClipMenuCheck -o "$work/check" "$work/lifted.swift" "$work/main.swift" \
-    "$app/Model/AudioClipEdits.swift" "$app/Model/FlexTime.swift" "$app/Model/MidiControls.swift" "$app/Model/Scales.swift" \
+    "$app/Model/AudioClipEdits.swift" "$app/Model/ClipReverse.swift" "$app/Model/FlexTime.swift" "$app/Model/MidiControls.swift" "$app/Model/Scales.swift" \
     "$app/Engine/StretchEngine.swift" "$app/Engine/TransientDetector.swift" "$app/Tests/ClipMenuSelfTest.swift"
 "$work/check"
 
@@ -46,7 +47,8 @@ fail() { echo "  FAIL $1"; bad=1; }
 grep -q "dawClipContextMenu { RegionMenu(track: track, region: region" "$app/UI/TracksRegionView.swift" || fail "Tracks area clips lost the region menu (or its clip priority over the lane)"
 grep -q "dawClipContextMenu { RegionMenu(track: track, region: r" "$app/Editors/AudioEditorView.swift" || fail "the audio editor's clips lost the region menu"
 grep -q "AudioClipMenuItems(regionID: region.id, trackID: track.id)" "$app/UI/TracksMenus.swift" || fail "RegionMenu lost the audio clip items"
-for item in '"Duplicate"' 'title("Trim to Cycle")' 'title("Reverse")' 'title("Transpose")' '"Gain (%+.1f dB)"' 'title("Fade In")' 'title("Fade Out")' \
+grep -q "session.reverseMIDIClip(regionID: region.id, trackID: track.id)" "$app/UI/TracksMenus.swift" || fail "MIDI clips lost Reverse MIDI"
+for item in '"Duplicate"' 'title("Trim to Cycle")' 'title("Reverse Audio")' 'title("Transpose")' '"Gain (%+.1f dB)"' 'title("Fade In")' 'title("Fade Out")' \
             '"Export Clip…"' '"Add to Library"' '"Sample to Keyboard (Quick Sampler)"' '"Normalize Audio"'; do
     grep -qF "$item" "$app/UI/AudioClipMenu.swift" || fail "UI/AudioClipMenu.swift: $item is missing"
 done

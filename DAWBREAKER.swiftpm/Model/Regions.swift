@@ -357,6 +357,9 @@ struct AudioClip: Codable, Equatable, Identifiable {
     /// Played from where it lives (Settings › General › Sample Files › Reference in Place); nil =
     /// the project's own copy in its Audio folder.
     var source: ClipSource? = nil
+    /// Reverse Audio: the clip this one is the reversed copy of. Reversing a reversed clip points
+    /// its region back at this one (no new file), so Reverse Audio toggles.
+    var reversedFrom: UUID? = nil
 
     var isReferenced: Bool { source != nil }
     var seconds: Double { Double(frames) / max(sampleRate, 1) }

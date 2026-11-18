@@ -34,6 +34,48 @@ enum ClipMenuSelfTest {
         check(AudioClipEdits.reversedMarks([0.5, 1.5], seconds: 2) == [0.5, 1.5] && AudioClipEdits.reversedMarks([0.2], seconds: 2) == [1.8],
               "R CLIP MENU: slice markers mirror with the audio")
 
+        check(AudioClipEdits.reversedName("Vox") == "Vox REV" && AudioClipEdits.reversedName("Vox REV") == "Vox",
+              "R CLIP MENU: Reverse Audio names the copy REV, and a REV clip reversed again loses the mark")
+
+        // Reverse MIDI: notes mirrored inside the heard window, lengths, pitches and velocities kept.
+        var m = Region(kind: .midi, name: "Keys", startBeats: 8, lengthBeats: 4)
+        m.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 0.25, velocity: 30),
+                   MidiNote(pitch: 64, startBeats: 1, lengthBeats: 2, velocity: 90),
+                   MidiNote(pitch: 67, startBeats: 3.5, lengthBeats: 0.5, velocity: 127)]
+        let rev = ClipReverse.reversedMIDI(m)
+        let at = { (p: Int) in rev.notes.first { $0.pitch == p } }
+        check(at(60).map { near($0.startBeats, 3.75) && near($0.lengthBeats, 0.25) && $0.velocity == 30 } == true
+              && at(64).map { near($0.startBeats, 1) && near($0.lengthBeats, 2) } == true
+              && at(67).map { near($0.startBeats, 0) && near($0.lengthBeats, 0.5) && $0.velocity == 127 } == true,
+              "R CLIP MENU: Reverse MIDI mirrors note starts in the clip, each note keeps its length, pitch and velocity")
+        check(Set(rev.notes.map(\.id)) == Set(m.notes.map(\.id)) && rev.startBeats == m.startBeats && rev.lengthBeats == m.lengthBeats,
+              "R CLIP MENU: Reverse MIDI keeps the same notes and the clip where it is")
+        let twice = ClipReverse.reversedMIDI(rev)
+        check(twice.notes.sorted { $0.pitch < $1.pitch }.elementsEqual(m.notes.sorted { $0.pitch < $1.pitch }) { a, b in
+                  a.id == b.id && near(a.startBeats, b.startBeats) && near(a.lengthBeats, b.lengthBeats) },
+              "R CLIP MENU: Reverse MIDI twice puts every note back")
+        // A trimmed, looped clip: only the heard repeat (offset 1, 2 beats long) turns round.
+        var loop = m
+        loop.offsetBeats = 1; loop.looped = true; loop.loopLengthBeats = 2
+        loop.notes = [MidiNote(pitch: 50, startBeats: 0.5, lengthBeats: 0.25), MidiNote(pitch: 52, startBeats: 1, lengthBeats: 0.5),
+                      MidiNote(pitch: 53, startBeats: 5, lengthBeats: 0.5)]
+        let lr = ClipReverse.reversedMIDI(loop)
+        check(lr.notes.first { $0.pitch == 52 }.map { near($0.startBeats, 2.5) } == true
+              && lr.notes.first { $0.pitch == 50 }.map { near($0.startBeats, 0.5) } == true
+              && lr.notes.first { $0.pitch == 53 }.map { near($0.startBeats, 5) } == true,
+              "R CLIP MENU: Reverse MIDI turns round only the heard repeat of a trimmed loop")
+        // Controllers hold their values mirrored: pedal down 0.5…2 becomes down 2…3.5 of 0…4.
+        var ped = Region(kind: .midi, name: "P", startBeats: 0, lengthBeats: 4)
+        ped.controls = [MidiControl(beat: 0.5, controller: MidiControl.sustain, value: 127), MidiControl(beat: 2, controller: MidiControl.sustain, value: 0)]
+        let pr = ClipReverse.reversedMIDI(ped)
+        let held = { (c: [MidiControl], beat: Double) in c.last { $0.controller == MidiControl.sustain && $0.beat <= beat + 1e-9 }?.value ?? 0 }
+        check([0.25, 1, 1.9, 2.5, 3, 3.6].allSatisfy { held(pr.controls, $0) == held(ped.controls, 4 - $0) },
+              "R CLIP MENU: Reverse MIDI mirrors the pedal as held values (down 0.5…2 → down 2…3.5)")
+        let pr2 = ClipReverse.reversedMIDI(pr)
+        check(stride(from: 0.05, to: 4, by: 0.1).allSatisfy { held(pr2.controls, $0) == held(ped.controls, $0) },
+              "R CLIP MENU: Reverse MIDI twice plays the pedal as before")
+        check(ClipReverse.reversedMIDI(span) == span, "R CLIP MENU: Reverse MIDI leaves an audio clip alone")
+
         // Transpose.
         check(AudioClipEdits.transposedName("Keys", by: 2) == "Keys +2" && AudioClipEdits.transposedName("Keys +2", by: 3) == "Keys +5"
               && AudioClipEdits.transposedName("Keys +2", by: -2) == "Keys", "R CLIP MENU: transposed names keep one tag")

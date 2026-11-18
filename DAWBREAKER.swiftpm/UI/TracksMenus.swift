@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 /// A region's menu: Cut · Copy · Paste · Delete across the top; for audio, Fit to Tempo, Follow
 /// Tempo, Stretch Mode and Slicing next, then the clip items (UI/AudioClipMenu.swift); Duplicate,
-/// Quantize and the region parameters for MIDI (UI/RegionParameterMenu.swift); then Loop, Split, Bounce, Name, Color, Mute, Audio Analysis ›, Cycle, Move, Trim.
+/// Reverse MIDI, Quantize and the region parameters for MIDI (UI/RegionParameterMenu.swift); then Loop, Split, Bounce, Name, Color, Mute, Audio Analysis ›, Cycle, Move, Trim.
 /// The same menu in the Tracks area and the audio editor.
 struct RegionMenu: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -32,12 +32,18 @@ struct RegionMenu: View {
         if region.kind == .audio {
             AudioFlexMenuItems(regionID: region.id, trackID: track.id)
             Divider()
-            // Duplicate, Trim to Cycle, Reverse, Transpose, Gain, Fades, Sample to Keyboard,
+            // Duplicate, Trim to Cycle, Reverse Audio, Transpose, Gain, Fades, Sample to Keyboard,
             // Export Clip, Add to Library (UI/AudioClipMenu.swift): every audio clip alike.
             AudioClipMenuItems(regionID: region.id, trackID: track.id)
             Divider()
         } else {
             Button { session.duplicateRegion(region.id, trackID: track.id) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+            // Reverse MIDI: the notes play back to front inside the clip, each keeping its length
+            // (Model/ClipReverse.swift); this clip, or every selected MIDI clip. Again = forwards.
+            Button { session.reverseMIDIClip(regionID: region.id, trackID: track.id) } label: {
+                let n = session.midiMenuTargets(regionID: region.id, trackID: track.id).count
+                Label(n > 1 ? "Reverse MIDI (\(n) Clips)" : "Reverse MIDI", systemImage: "arrow.uturn.backward")
+            }
             // Quantize (every grid), its Q-values, Transpose / Velocity / Dynamics / Gate Time /
             // Delay: how the region plays (UI/RegionParameterMenu.swift).
             Divider()

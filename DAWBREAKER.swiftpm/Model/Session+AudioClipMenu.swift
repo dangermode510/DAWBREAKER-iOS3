@@ -10,7 +10,9 @@ import Foundation
 // so nothing here asks where it came from; renders always land in the Audio folder.
 //
 //   Trim to Cycle        the clip keeps only what lies between the cycle locators
-//   Reverse              a reversed copy of the file; the region plays it over the same span
+//   Reverse Audio        a reversed copy of the file; the region plays it over the same span, and
+//                        again points back at the original (a toggle, no new file)
+//   Reverse MIDI         the notes mirrored inside the clip, lengths kept (Model/ClipReverse.swift)
 //   Transpose ›          a pitch-moved copy (length kept); detected key / note move with it
 //   Gain ›               ± steps and Reset on the clip's gain (non-destructive)
 //   Fade In › / Out ›    fade lengths (non-destructive)
@@ -27,12 +29,21 @@ extension Session {
     /// The clips a menu item acts on: every selected audio clip when the clicked one is among
     /// several selected, else just the clicked one.
     func audioMenuTargets(regionID: UUID, trackID: UUID) -> [(track: UUID, region: Region)] {
+        menuTargets(.audio, regionID: regionID, trackID: trackID)
+    }
+
+    /// The same for MIDI clips (Reverse MIDI).
+    func midiMenuTargets(regionID: UUID, trackID: UUID) -> [(track: UUID, region: Region)] {
+        menuTargets(.midi, regionID: regionID, trackID: trackID)
+    }
+
+    private func menuTargets(_ kind: RegionKind, regionID: UUID, trackID: UUID) -> [(track: UUID, region: Region)] {
         if selectedRegionIDs.count > 1, selectedRegionIDs.contains(regionID) {
             return project.tracks.flatMap { t in
-                t.regions.filter { $0.kind == .audio && selectedRegionIDs.contains($0.id) }.map { (track: t.id, region: $0) }
+                t.regions.filter { $0.kind == kind && selectedRegionIDs.contains($0.id) }.map { (track: t.id, region: $0) }
             }
         }
-        guard let r = project.track(trackID)?.region(regionID), r.kind == .audio else { return [] }
+        guard let r = project.track(trackID)?.region(regionID), r.kind == kind else { return [] }
         return [(trackID, r)]
     }
 
@@ -99,29 +110,115 @@ extension Session {
         flash(beats <= 0 ? "FADE \(fadeIn != nil ? "IN" : "OUT") OFF" : String(format: "FADE \(fadeIn != nil ? "IN" : "OUT") %.2f BEATS", beats))
     }
 
-    // MARK: Reverse and Transpose (new files)
+    // MARK: Reverse and Transpose
 
+    /// Reverse Audio: each target region plays its clip backwards over the same span. A clip
+    /// reversed before already has its partner in the project (the original, or the reversed copy
+    /// made last time), so the region just points at it: Reverse Audio toggles with no new file.
+    /// Clips without one are written reversed on a background queue first. Only the target regions
+    /// change (other clips of the same file, on this track or any other, keep playing forwards),
+    /// all in one undo step.
     func reverseClip(regionID: UUID, trackID: UUID) {
-        for t in audioMenuTargets(regionID: regionID, trackID: trackID) {
-            renderNewClip(for: t.region, trackID: t.track, title: "REVERSE", name: { "\($0.name) REV" }) { b, _, _ in
+        let targets = audioMenuTargets(regionID: regionID, trackID: trackID)
+        var partner: [UUID: UUID] = [:]          // clip → its reversed partner
+        var toRender: [(clip: AudioClip, buffer: ClipBuffer)] = []
+        for t in targets {
+            guard let clip = audioClip(for: t.region), partner[clip.id] == nil, !toRender.contains(where: { $0.clip.id == clip.id }) else { continue }
+            if let p = reversePartner(of: clip) { partner[clip.id] = p.id; continue }
+            guard let b = engine.clips.buffer(for: clip.id), b.frames > 0 else { flash("REVERSE: AUDIO NOT LOADED YET"); return }
+            guard !analyzingClipIDs.contains(clip.id) else { flash("STILL WORKING ON \(clip.name.uppercased())"); return }
+            toRender.append((clip, b))
+        }
+        guard !partner.isEmpty || !toRender.isEmpty else { return }
+        guard !toRender.isEmpty else { applyReverse(targets, partner: partner, made: []); return }
+
+        let rate = engine.sampleRate, folder = store.audioFolder
+        for job in toRender {
+            analyzingClipIDs.insert(job.clip.id)
+            clipJobs[job.clip.id] = ClipJob(title: "REVERSE", fraction: nil)
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var made: [AudioClip] = [], written: [URL] = []
+            var failed = false
+            for job in toRender {
+                let b = job.buffer
                 var l = Array(UnsafeBufferPointer(start: b.left, count: b.frames))
                 var r = Array(UnsafeBufferPointer(start: b.right, count: b.frames))
                 AudioClipEdits.reverse(&l); AudioClipEdits.reverse(&r)
-                return (l, r)
-            } adopt: { [weak self] clip, made, region in
-                // Same span, mirrored; slice markers mirrored; warp markers belonged to the old file.
-                made.transients = AudioClipEdits.reversedMarks(clip.transients, seconds: made.seconds)
-                made.transientSensitivity = clip.transientSensitivity
-                made.detectedTempo = clip.detectedTempo
-                made.detectedKey = clip.detectedKey
-                let content = self?.audioContentBeats(region) ?? clip.lengthBeats(tempo: self?.project.tempo ?? 120)
-                return { r in
-                    r.offsetBeats = AudioClipEdits.reversedOffset(region, contentBeats: content)
-                    r.warpMarkers = []
-                    (r.fadeInBeats, r.fadeOutBeats) = (r.fadeOutBeats, r.fadeInBeats)
+                let id = UUID()
+                let url = folder.appendingPathComponent("\(id.uuidString).wav")
+                guard StereoWav.write(l, r, sampleRate: rate, to: url) else { failed = true; break }
+                written.append(url)
+                var c = AudioClip(id: id, name: AudioClipEdits.reversedName(job.clip.name), fileName: url.lastPathComponent,
+                                  sampleRate: rate, frames: Int64(min(l.count, r.count)), channels: 2)
+                // Slice markers mirror with the audio; tempo and key are the same played backwards.
+                c.transients = AudioClipEdits.reversedMarks(job.clip.transients, seconds: c.seconds)
+                c.transientSensitivity = job.clip.transientSensitivity
+                c.detectedTempo = job.clip.detectedTempo
+                c.detectedKey = job.clip.detectedKey
+                c.reversedFrom = job.clip.id
+                made.append(c)
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                for job in toRender { self.analyzingClipIDs.remove(job.clip.id); self.clipJobs[job.clip.id] = nil }
+                guard !failed else {
+                    for url in written { try? FileManager.default.removeItem(at: url) }
+                    self.flash("REVERSE FAILED"); return
                 }
+                var all = partner
+                for c in made { if let from = c.reversedFrom { all[from] = c.id } }
+                self.applyReverse(targets, partner: all, made: made)
             }
         }
+    }
+
+    /// The clip a reversed clip came from, or the reversed copy already made of this one.
+    func reversePartner(of clip: AudioClip) -> AudioClip? {
+        if let from = clip.reversedFrom { return project.audioClips.first { $0.id == from } }
+        return project.audioClips.first { $0.reversedFrom == clip.id }
+    }
+
+    /// Points each target region (looked up again: a render may have taken a moment) at its
+    /// clip's reversed partner, covering the same audio mirrored, as one undo step.
+    private func applyReverse(_ targets: [(track: UUID, region: Region)], partner: [UUID: UUID], made: [AudioClip]) {
+        var changes: [UUID: Region] = [:]
+        let clips = project.audioClips + made
+        for t in targets {
+            guard let r = project.track(t.track)?.region(t.region.id), let old = r.audioClipID, let new = partner[old],
+                  let to = clips.first(where: { $0.id == new }) else { continue }
+            let content = audioContentBeats(r) ?? audioClip(for: r)?.lengthBeats(tempo: project.tempo) ?? r.lengthBeats
+            var x = r
+            x.offsetBeats = AudioClipEdits.reversedOffset(r, contentBeats: content)
+            x.audioClipID = new
+            if let from = clips.first(where: { $0.id == old }), r.name == from.name { x.name = to.name }   // a name of the user's own stays
+            x.warpMarkers = []                                   // they pinned moments of the other file
+            (x.fadeInBeats, x.fadeOutBeats) = (r.fadeOutBeats, r.fadeInBeats)
+            changes[r.id] = x
+        }
+        guard !changes.isEmpty else { return }
+        let tracks = Set(targets.map(\.track))
+        edit(changes.count == 1 ? "Reverse Audio" : "Reverse \(changes.count) Clips") { p in
+            p.audioClips += made
+            for id in tracks { p.update(id) { t in for i in t.regions.indices { if let x = changes[t.regions[i].id] { t.regions[i] = x } } } }
+        }
+        flash(changes.count == 1 ? "REVERSE AUDIO · \(changes.values.first!.name.uppercased())" : "\(changes.count) CLIPS REVERSED")
+    }
+
+    /// Reverse MIDI: the notes (and pedal, wheels, bend) of each target MIDI clip play back to
+    /// front inside the clip; each note keeps its length, pitch and velocity and still strikes
+    /// from its start (Model/ClipReverse.swift). Twice puts them back. One undo step.
+    func reverseMIDIClip(regionID: UUID, trackID: UUID) {
+        var changes: [UUID: Region] = [:], tracks: Set<UUID> = []
+        for t in midiMenuTargets(regionID: regionID, trackID: trackID) {
+            changes[t.region.id] = ClipReverse.reversedMIDI(t.region)
+            tracks.insert(t.track)
+        }
+        guard !changes.isEmpty else { return }
+        edit(changes.count == 1 ? "Reverse MIDI" : "Reverse \(changes.count) MIDI Clips") { p in
+            for id in tracks { p.update(id) { t in for i in t.regions.indices { if let x = changes[t.regions[i].id] { t.regions[i] = x } } } }
+        }
+        flash(changes.count == 1 ? "MIDI REVERSED" : "\(changes.count) MIDI CLIPS REVERSED")
     }
 
     func transposeClip(regionID: UUID, trackID: UUID, semitones: Int) {

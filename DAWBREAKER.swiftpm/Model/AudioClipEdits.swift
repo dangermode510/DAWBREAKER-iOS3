@@ -54,6 +54,11 @@ enum AudioClipEdits {
         return max(0, contentBeats - r.offsetBeats - min(span, contentBeats))
     }
 
+    /// The reversed copy's name: "Loop REV"; a clip already marked REV loses the mark.
+    static func reversedName(_ name: String) -> String {
+        name.hasSuffix(" REV") ? String(name.dropLast(4)) : "\(name) REV"
+    }
+
     /// Slice markers (seconds) of the reversed file.
     static func reversedMarks(_ marks: [Double]?, seconds: Double) -> [Double]? {
         marks.map { $0.map { max(0, seconds - $0) }.sorted() }
