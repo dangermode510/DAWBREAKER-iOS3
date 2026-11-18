@@ -162,8 +162,9 @@ private struct FloatingPluginWindow: View {
             }
             Spacer(minLength: 4)
             PluginPowerKey(instanceID: instanceID, tint: kind.tint, wide: wide)
-            if session.hasNotesPage(instanceID) {
-                // TUNE / PITCHLINE: the NOTES page (the track's recordings as notes) ⇄ the face.
+            if session.hasNotesBarKey(instanceID) {
+                // TUNE: the NOTES page (the track's recordings as notes) ⇄ the face. PITCHLINE edits
+                // them on its face's own screen.
                 let notes = session.tuneNotesPages.contains(instanceID)
                 barKey(icon: notes ? "slider.vertical.3" : "pianokeys", title: notes ? "FACE" : "NOTES",
                        label: notes ? "Show the plug-in's face" : "Show the notes of this track's recordings", alwaysTitled: true, wide: wide) {

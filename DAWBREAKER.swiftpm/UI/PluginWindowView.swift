@@ -55,7 +55,7 @@ struct PluginWindowView: View {
                 if let kind = session.pluginWindowKind(instanceID) {
                     PluginPowerKey(instanceID: instanceID, tint: kind.tint, height: Self.keyHeight)
                 }
-                if session.hasNotesPage(instanceID) {
+                if session.hasNotesBarKey(instanceID) {
                     let notes = session.tuneNotesPages.contains(instanceID)
                     Button { session.toggleTuneNotes(instanceID) } label: {
                         HStack(spacing: 5) {
@@ -101,8 +101,8 @@ struct PluginWindowView: View {
                 // The floating window's bar has no room for the AUv3's state: it shows here.
                 HStack { Spacer(); PluginStateBadge(unit: unit) }.padding(6)
             }
-            if session.hasNotesPage(instanceID) && session.tuneNotesPages.contains(instanceID) {
-                // The NOTES page of TUNE or PITCHLINE (Editors/TuneNoteEditorView.swift); FACE on the bar goes back.
+            if session.hasNotesBarKey(instanceID) && session.tuneNotesPages.contains(instanceID) {
+                // The NOTES page of TUNE (Editors/TuneNoteEditorView.swift); FACE on the bar goes back.
                 TuneNoteEditorView(instanceID: instanceID)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let stock {

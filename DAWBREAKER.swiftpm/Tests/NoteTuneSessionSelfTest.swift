@@ -78,17 +78,22 @@ import Foundation
         check(!s.tuneNotesPages.contains(id), "R NOTE TUNE PAGE: FACE goes back to the face")
         check(Session.notesPageTypeIDs == [Session.tuneTypeID, KitEffects.pitchLine.typeID] && StockCatalog.descriptor(for: KitEffects.pitchLine.typeID)?.category == .pitch,
               "R NOTE TUNE PAGE: PITCHLINE (a stock Audio FX under Pitch) has the NOTES page too")
-        // PITCHLINE's face has its own NOTES key: the engine wires it to this page's switch.
+        // PITCHLINE edits the notes on its face's own screen: the engine tells the face its slot,
+        // the face finds the track from it, and the window's bar has no NOTES ⇄ FACE key.
         var singer = Track(name: "Singer", kind: .audio)
         if let slot = try? singer.rack.add(typeID: KitEffects.pitchLine.typeID) {
             s.edit("Self-test PITCHLINE") { $0.tracks.append(singer) }
             let face = s.engine.stockInstance(for: slot.instanceID) as? KitInstance
-            check(face?.openNotes != nil && s.isPitchLine(slot.instanceID) && !s.isTune(slot.instanceID),
-                  "R NOTE TUNE PAGE: PITCHLINE's face carries a NOTES key")
-            face?.openNotes?()
-            face?.openNotes?()
-            check(s.tuneNotesPages.contains(slot.instanceID), "R NOTE TUNE PAGE: the face's NOTES key opens the page (and keeps it open)")
-            s.toggleTuneNotes(slot.instanceID)
+            check(face?.notesInstanceID == slot.instanceID && s.isPitchLine(slot.instanceID) && !s.isTune(slot.instanceID),
+                  "R NOTE TUNE PAGE: PITCHLINE's face knows its slot (its screen edits the notes)")
+            check(s.noteTuneChannel(slot.instanceID)?.id == singer.id, "R NOTE TUNE PAGE: PITCHLINE's screen finds its track")
+            check(s.hasNotesPage(slot.instanceID) && !s.hasNotesBarKey(slot.instanceID),
+                  "R NOTE TUNE PAGE: PITCHLINE's window has no second page (LIVE · NOTES is on the face)")
+            check(PitchLineView.follow(recording: true, hasRecordings: true, current: .notes) == .live
+                  && PitchLineView.follow(recording: false, hasRecordings: true, current: .live) == .notes
+                  && PitchLineView.follow(recording: false, hasRecordings: false, current: .live) == .live
+                  && PitchLineView.follow(recording: false, hasRecordings: false, current: .notes) == .notes,
+                  "R PITCHLINE SCREEN: LIVE while the track records, NOTES once it has a recording, else as chosen")
         } else {
             check(false, "R NOTE TUNE PAGE: PITCHLINE must load onto an audio track")
         }

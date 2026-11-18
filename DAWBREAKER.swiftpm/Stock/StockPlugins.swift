@@ -30,10 +30,10 @@ protocol StockInstance: AnyObject {
     var parameterReadout: ((String, String) -> Void)? { get set }
 }
 
-/// A stock plug-in with a NOTES page (PITCHLINE): its face has its own NOTES key, which the
-/// engine wires to the window's NOTES ⇄ FACE switch when the instance is made.
+/// A stock plug-in that edits its track's recordings as notes on its own face (PITCHLINE): the
+/// engine tells it its slot's instance when the instance is made, so the face can find the track.
 protocol StockNotesPage: AnyObject {
-    var openNotes: (() -> Void)? { get set }
+    var notesInstanceID: UUID? { get set }
 }
 
 /// Stock faces report every value they write, including whole-patch loads (preset, undo,

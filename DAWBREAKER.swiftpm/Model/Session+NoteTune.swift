@@ -65,7 +65,7 @@ struct NoteTuneRegionMap {
 
 extension Session {
     static let tuneTypeID = "danger.tune"
-    /// The plug-ins with a NOTES page: TUNE and PITCHLINE.
+    /// The plug-ins that edit their track's notes: TUNE (a NOTES page) and PITCHLINE (its face's screen).
     static let notesPageTypeIDs: Set<String> = [tuneTypeID, KitEffects.pitchLine.typeID]
 
     /// The slot instance's type ID (Danger Audio plug-ins only).
@@ -79,17 +79,16 @@ extension Session {
     /// The slot instance is PITCHLINE (its NOTES page wears PITCHLINE's crimson).
     func isPitchLine(_ instanceID: UUID) -> Bool { slotTypeID(instanceID) == KitEffects.pitchLine.typeID }
 
-    /// The slot instance has a NOTES page (TUNE, PITCHLINE).
+    /// The slot instance edits its track's notes (TUNE, PITCHLINE).
     func hasNotesPage(_ instanceID: UUID) -> Bool { slotTypeID(instanceID).map(Session.notesPageTypeIDs.contains) ?? false }
 
-    /// NOTES ⇄ FACE on TUNE's or PITCHLINE's window.
+    /// The window's bar carries NOTES ⇄ FACE: TUNE only. PITCHLINE edits the notes on its face's
+    /// own screen (LIVE · NOTES), so its window has no second page.
+    func hasNotesBarKey(_ instanceID: UUID) -> Bool { isTune(instanceID) }
+
+    /// NOTES ⇄ FACE on TUNE's window.
     func toggleTuneNotes(_ instanceID: UUID) {
         if tuneNotesPages.contains(instanceID) { tuneNotesPages.remove(instanceID) } else { tuneNotesPages.insert(instanceID) }
-    }
-
-    /// The face's NOTES key: the window shows the NOTES page (FACE on the bar goes back).
-    func openNotesPage(_ instanceID: UUID) {
-        tuneNotesPages.insert(instanceID)
     }
 
     /// TUNE's LATENCY choice (0 AUTO, 1 LOW, 2 STUDIO).

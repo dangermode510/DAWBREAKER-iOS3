@@ -117,9 +117,7 @@ final class AudioEngine {
     /// Main thread: a control on a stock face that keeps its own state moved by hand
     /// (instance, parameter), for Learn MIDI.
     var pluginControlTouched: ((UUID, ParameterID) -> Void)?
-    /// A stock face's own NOTES key (PITCHLINE): the session switches the window to NOTES.
-    var notesPageOpened: ((UUID) -> Void)?
-    /// The stock plug-ins whose face carries a NOTES key (set by the session).
+    /// The stock plug-ins whose face edits its track's notes (set by the session).
     var notesPageTypeIDs: Set<String> = []
     /// Main thread: an AUv3's parameters moved (instance, addresses; nil = look at all), so the
     /// host's own controls of it follow (Model/Session+PluginControls.swift).
@@ -548,7 +546,7 @@ final class AudioEngine {
             p.stateEdited = { [weak self] data, phase, label, changes in self?.stockStateEdited?(instanceID, data, phase, label, changes) }
         }
         if let n = i as? StockNotesPage, notesPageTypeIDs.contains(descriptor.typeID) {
-            n.openNotes = { [weak self] in self?.notesPageOpened?(instanceID) }
+            n.notesInstanceID = instanceID
         }
         if let h = i as? StockHostControl {
             h.controlTouched = { [weak self] id in self?.pluginControlTouched?(instanceID, id) }
