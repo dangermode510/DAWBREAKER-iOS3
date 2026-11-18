@@ -336,6 +336,12 @@ extension Session {
     }
 
     func setFade(_ id: UUID, trackID: UUID, fadeIn: Double? = nil, fadeOut: Double? = nil, commit: Bool) {
+        // A side with a crossfade: the asked length becomes the crossfade's, on both clips.
+        if let t = project.track(trackID), let r = t.region(id), (fadeIn == nil) != (fadeOut == nil),
+           let p = Crossfade.active(r, atStart: fadeIn != nil, in: t.regions) {
+            setCrossfade(left: p.left, right: p.right, trackID: trackID, length: max(0, fadeIn ?? fadeOut ?? 0), commit: commit)
+            return
+        }
         func apply(_ r: inout Region) {
             if let f = fadeIn { r.fadeInBeats = min(max(0, f), r.lengthBeats - r.fadeOutBeats) }
             if let f = fadeOut { r.fadeOutBeats = min(max(0, f), r.lengthBeats - r.fadeInBeats) }

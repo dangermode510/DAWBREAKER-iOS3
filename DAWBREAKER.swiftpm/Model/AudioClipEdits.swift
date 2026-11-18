@@ -150,7 +150,8 @@ enum AudioClipEdits {
     // MARK: Export Clip / Add to Library
 
     /// The region as it plays, before the track's plug-ins: `count` frames from `offset` in the
-    /// source (a looped region repeats `loopFrames`), times the gain, with linear fades in and out.
+    /// source (a looped region repeats `loopFrames`), times the gain, with the same equal-power
+    /// (sine) fades in and out the engine plays (RegionPlay.fadeGain), crossfades included.
     /// Frames past the end of an unlooped source are silence.
     static func rendered(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames: Int, offset: Int, count: Int,
                          loopFrames: Int?, gainDecibels: Double, fadeIn: Int, fadeOut: Int) -> (left: [Float], right: [Float]) {
@@ -164,8 +165,8 @@ enum AudioClipEdits {
             if let p = period { i = (max(0, offset) + k % p) % frames } else { i = offset + k }
             guard i >= 0, i < frames else { continue }
             var a = g
-            if fadeIn > 0, k < fadeIn { a *= Float(k) / Float(fadeIn) }
-            if fadeOut > 0, k >= n - fadeOut { a *= Float(n - k) / Float(fadeOut) }
+            if fadeIn > 0, k < fadeIn { a *= sinf(Float(k) / Float(fadeIn) * .pi / 2) }
+            if fadeOut > 0, k >= n - fadeOut { a *= sinf(Float(n - k) / Float(fadeOut) * .pi / 2) }
             l[k] = left[i] * a
             r[k] = right[i] * a
         }

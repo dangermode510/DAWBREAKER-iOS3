@@ -69,7 +69,8 @@ enum ClipMenuSelfTest {
         let faded = src.withUnsafeBufferPointer { p in
             AudioClipEdits.rendered(left: p.baseAddress!, right: p.baseAddress!, frames: 8, offset: 0, count: 8, loopFrames: nil, gainDecibels: 0, fadeIn: 4, fadeOut: 4)
         }
-        check(faded.left[0] == 0 && faded.left[2] == 0.5 && faded.left[7] == 0.25, "R CLIP MENU: Export carries the clip's fades")
+        check(faded.left[0] == 0 && abs(faded.left[2] - 0.7071) < 1e-3 && abs(faded.left[7] - 0.3827) < 1e-3,
+              "R CLIP MENU: Export carries the clip's fades, equal-power like playback")
         let past = src.withUnsafeBufferPointer { p in
             AudioClipEdits.rendered(left: p.baseAddress!, right: p.baseAddress!, frames: 8, offset: 6, count: 4, loopFrames: nil, gainDecibels: 0, fadeIn: 0, fadeOut: 0)
         }

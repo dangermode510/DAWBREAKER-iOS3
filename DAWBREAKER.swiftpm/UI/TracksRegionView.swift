@@ -590,8 +590,15 @@ struct RegionView: View {
                         cutPreviewBeat = session.scissorsBeat(beatAtFinger)
                         return
                     case .marquee: dragMode = .marquee
-                    case .fadeIn: dragMode = .fadeIn
-                    case .fadeOut: dragMode = .fadeOut
+                    case .fadeIn, .fadeOut:
+                        // A fade on a side with a crossfade (the Fade tool, or a finger on the
+                        // drawn fade) resizes the crossfade, so the two clips' fades never disagree.
+                        if let p = Crossfade.active(region, atStart: action == .fadeIn, in: track.regions) {
+                            crossfadePair = (p.left, p.right, Crossfade.junction(p.left, p.right))
+                            dragMode = .crossfade
+                        } else {
+                            dragMode = action == .fadeIn ? .fadeIn : .fadeOut
+                        }
                     // Where two audio clips meet: the crossfade they share (Model/Crossfades.swift).
                     case .crossfadeIn, .crossfadeOut:
                         let pair: (Region, Region)? = action == .crossfadeIn

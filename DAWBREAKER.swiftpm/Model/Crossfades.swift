@@ -76,6 +76,18 @@ enum Crossfade {
         return (na, nb)
     }
 
+    /// The crossfade `r` already shares on its start (`atStart`) or its end: the pair, left clip
+    /// first, or nil when that side has none. A fade asked for on such a side resizes the
+    /// crossfade instead of making the two clips' fades disagree.
+    static func active(_ r: Region, atStart: Bool, in regions: [Region]) -> (left: Region, right: Region)? {
+        if atStart {
+            guard let a = leftPartner(of: r, in: regions), length(a, r) > 0 else { return nil }
+            return (a, r)
+        }
+        guard let b = rightPartner(of: r, in: regions), length(r, b) > 0 else { return nil }
+        return (r, b)
+    }
+
     /// The length a drag asks for: twice the distance from the junction (either way).
     static func dragged(to beat: Double, junction j: Double) -> Double { 2 * abs(beat - j) }
 }

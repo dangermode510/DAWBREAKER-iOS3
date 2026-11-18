@@ -81,6 +81,17 @@ do {
     check(nb.fadeInBeats + nb.fadeOutBeats <= nb.lengthBeats + 1e-9, "the right clip's fades fit")
 }
 
+// A side with a crossfade is found from either clip; a plain fade or a bare join is not one.
+do {
+    let a = clip(0, 8), b = clip(8, 8, offset: 8)
+    let (na, nb) = Crossfade.applied(left: a, right: b, length: 2, leftContentBeats: 32)
+    check(Crossfade.active(nb, atStart: true, in: [na, nb]).map { $0.left.id == a.id && $0.right.id == b.id } == true, "the right clip's start finds the crossfade")
+    check(Crossfade.active(na, atStart: false, in: [na, nb]).map { $0.left.id == a.id && $0.right.id == b.id } == true, "the left clip's end finds the crossfade")
+    check(Crossfade.active(na, atStart: true, in: [na, nb]) == nil && Crossfade.active(nb, atStart: false, in: [na, nb]) == nil, "the far sides have none")
+    var faded = b; faded.fadeInBeats = 1
+    check(Crossfade.active(faded, atStart: true, in: [a, faded]) == nil, "touching clips with a plain fade: no crossfade")
+}
+
 // Drag: twice the distance from the junction, either side.
 check(near(Crossfade.dragged(to: 9, junction: 8), 2) && near(Crossfade.dragged(to: 7, junction: 8), 2), "a drag asks for twice its distance")
 

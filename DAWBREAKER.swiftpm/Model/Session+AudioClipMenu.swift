@@ -81,6 +81,14 @@ extension Session {
         let tracks = Set(targets.map(\.track)), ids = Set(targets.map(\.region.id))
         edit(fadeIn != nil ? "Fade In" : "Fade Out") { p in
             for id in tracks { p.update(id) { t in for i in t.regions.indices where ids.contains(t.regions[i].id) {
+                // A side with a crossfade: the length becomes the crossfade's, on both clips.
+                if let pair = Crossfade.active(t.regions[i], atStart: fadeIn != nil, in: t.regions) {
+                    let done = Crossfade.applied(left: pair.left, right: pair.right, length: max(0, fadeIn ?? fadeOut ?? 0),
+                                                 leftContentBeats: self.audioContentBeats(pair.left))
+                    t.update(region: pair.left.id) { $0 = done.left }
+                    t.update(region: pair.right.id) { $0 = done.right }
+                    continue
+                }
                 var r = t.regions[i]
                 if let f = fadeIn { r.fadeInBeats = AudioClipEdits.clampedFade(f, length: r.lengthBeats, otherFade: r.fadeOutBeats) }
                 if let f = fadeOut { r.fadeOutBeats = AudioClipEdits.clampedFade(f, length: r.lengthBeats, otherFade: r.fadeInBeats) }

@@ -54,6 +54,11 @@ rule UI/TracksRegionView.swift 'Crossfade.rightPartner(of: region' "the clip dra
 rule UI/TracksRegionView.swift 'Crossfade.dragged(to:' "the crossfade drag must ask for its length through Crossfade.dragged"
 rule Model/CursorRules.swift 'c.crossfadeLeft { return .crossfadeIn }' "the pointer rule must show the crossfade where the drag makes one"
 rule Model/CursorRules.swift 'c.crossfadeRight { return .crossfadeOut }' "the pointer rule must show the crossfade where the drag makes one"
+rule Model/Session+Regions.swift 'let p = Crossfade.active(r, atStart: fadeIn != nil' "a fade asked for on a crossfaded side must resize the crossfade"
+rule Model/Session+AudioClipMenu.swift 'Crossfade.active(t.regions[i], atStart: fadeIn != nil' "the clip menu's fades must resize a crossfade on that side"
+rule UI/TracksRegionView.swift 'Crossfade.active(region, atStart: action == .fadeIn' "a fade drag on a crossfaded side must drag the crossfade"
+rule Model/AudioClipEdits.swift 'sinf(Float(k) / Float(fadeIn) * .pi / 2)' "Export Clip must fade like playback (equal-power)"
+rule Engine/AudioClips.swift 'sinf(max(0, t) * .pi / 2)' "playback fades must stay equal-power"
 if grep -qE '(^|[^A-Za-z])Crossfade\.' "$app"/Engine/*.swift; then echo "  FAIL the audio engine must not know about crossfades (they are overlaps and fades)"; fail=1; fi
 [ $fail -eq 0 ] && echo "crossfade sources: ok"
 exit $fail
