@@ -85,6 +85,28 @@ extension Session {
         else { flash("GAIN ON \(gains.count) CLIPS") }
     }
 
+    /// A clip gain drag (the badge, or the Clip Gain tool) is about to start on `regionID`: the
+    /// clips it acts on (every selected audio clip when it is among them) and each one's gain now.
+    func clipGainOrigins(regionID: UUID, trackID: UUID) -> [UUID: (track: UUID, decibels: Double)] {
+        var out: [UUID: (track: UUID, decibels: Double)] = [:]
+        for t in audioMenuTargets(regionID: regionID, trackID: trackID) { out[t.region.id] = (t.track, t.region.gainDecibels) }
+        return out
+    }
+
+    /// One step of a clip gain drag: each clip's gain `delta` dB from where it began. The live
+    /// steps redraw the clips (waveform and badge); the last (`commit`) is one undo step and
+    /// reaches the engine. The readout shows `anchor`'s gain.
+    func setClipGain(_ origins: [UUID: (track: UUID, decibels: Double)], delta: Double, anchor: UUID, commit: Bool) {
+        guard !origins.isEmpty else { return }
+        let gains = ClipGain.moved(origins.mapValues(\.decibels), by: delta)
+        let tracks = Set(origins.values.map(\.track))
+        let change: (inout Project) -> Void = { p in
+            for id in tracks { p.update(id) { t in for i in t.regions.indices { if let g = gains[t.regions[i].id] { t.regions[i].gainDecibels = g } } } }
+        }
+        if commit { edit("Clip Gain", change) } else { liveEdit(change) }
+        if let g = gains[anchor] { showReadout(origins[anchor]?.track, origins.count > 1 ? "Clip Gain (\(origins.count) Clips)" : "Clip Gain", ClipGain.text(g)) }
+    }
+
     /// Fade In › / Fade Out ›: a length in beats (0 = none), fitted to each clip.
     func setClipFade(regionID: UUID, trackID: UUID, fadeIn: Double? = nil, fadeOut: Double? = nil) {
         let targets = audioMenuTargets(regionID: regionID, trackID: trackID)

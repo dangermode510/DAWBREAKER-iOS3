@@ -29,9 +29,10 @@ enum WaveformPainter {
     static let clipRed = Color(red: 1.0, green: 0.27, blue: 0.23)
 
     /// Draws `buffer` along `segments` into each lane. `amp(x)` scales the height at drawing x
-    /// (region gain, fades, waveform zoom); `color` is the waveform's colour.
+    /// (clip gain, fades, waveform zoom); `level` is the clip gain alone, so the red clip marks
+    /// show where the clip as it plays reaches full scale; `color` is the waveform's colour.
     static func draw(_ ctx: inout GraphicsContext, buffer: ClipBuffer, segments: [WaveSegment], lanes: [WaveLane],
-                     scale: CGFloat, color: Color, amp: (CGFloat) -> CGFloat = { _ in 1 }) {
+                     scale: CGFloat, color: Color, level: Float = 1, amp: (CGFloat) -> CGFloat = { _ in 1 }) {
         guard buffer.frames > 0, !segments.isEmpty, !lanes.isEmpty else { return }
         let px = 1 / max(scale, 1)
         let body = color.opacity(0.55)
@@ -74,7 +75,7 @@ enum WaveformPainter {
                         let r = min(s.rms, max(abs(s.lo), abs(s.hi)))
                         xs.append(CGFloat(x))
                         top.append(y(s.hi, g)); bot.append(y(s.lo, g))
-                        if max(s.hi, -s.lo) >= WaveLayout.clipLevel {
+                        if max(s.hi, -s.lo) * level >= WaveLayout.clipLevel {
                             clips.addRect(CGRect(x: CGFloat(x), y: lane.mid - lane.half, width: px, height: mark))
                             clips.addRect(CGRect(x: CGFloat(x), y: lane.mid + lane.half - mark, width: px, height: mark))
                         }

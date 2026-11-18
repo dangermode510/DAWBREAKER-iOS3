@@ -29,7 +29,9 @@ struct RegionView: View {
     /// The view's hand-scroll count when this drag began (ScrollEditRule, Model/Timeline.swift).
     @State private var handMovesAtStart = 0
 
-    private enum Mode { case none, move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut, crossfade }
+    private enum Mode { case none, move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut, crossfade, gain }
+    /// A clip gain drag: every clip it acts on and its gain when the drag began.
+    @State private var gainOrigins: [UUID: (track: UUID, decibels: Double)] = [:]
     /// A crossfade drag: the two clips as they were when it began and where they meet.
     @State private var crossfadePair: (left: Region, right: Region, junction: Double)? = nil
     @State private var dragDX: CGFloat = 0
@@ -47,7 +49,8 @@ struct RegionView: View {
     /// The top of this clip's lane, points from the first lane's top (set when a middle drag begins).
     @State private var laneTop: Double = 0
     /// The pointer is over this audio clip (Intelligent Cursor): .fadeIn / .fadeOut = that fade
-    /// handle would be pulled, .move = anywhere else on the clip; nil = not hovered.
+    /// handle would be pulled, .gain = the clip gain badge, .move = anywhere else on the clip;
+    /// nil = not hovered.
     @State private var hoverAction: ClipAction? = nil
     @Environment(\.gestureShieldLayer) private var shieldLayer
 
@@ -169,6 +172,7 @@ struct RegionView: View {
                         .frame(width: sw, height: h, alignment: .bottom)
                         .allowsHitTesting(false)
                 }
+                gainBadge(height: h).offset(x: -lo)
             }
             .overlay(alignment: .topLeading) { fades(height: h, lo: lo, width: sw) }
             .overlay(alignment: .topLeading) {
@@ -362,6 +366,7 @@ struct RegionView: View {
         dragMode = .none
         dragStartBeat = nil
         stretchOriginal = nil
+        gainOrigins = [:]
         if group != nil { session.regionGroupDrag = nil }
         group = nil
         if !session.gesture.liftedLanes.isEmpty { session.gesture.liftedLanes = [] }
@@ -503,8 +508,41 @@ struct RegionView: View {
                      again: { resolve().cursor })
         // The fade handles show on a hovered audio clip; the one under the pointer lights.
         let hint: ClipAction? = region.kind == .audio && engine.options.contextualActive
-            ? (a.fadeSide != nil ? a : .move) : nil
+            ? (a.fadeSide != nil || a == .gain ? a : .move) : nil
         if hint != hoverAction { hoverAction = hint }
+    }
+
+    /// The clip gain badge at an audio clip's bottom-left (Model/ClipGain.swift › ClipGainBadge
+    /// places it clear of the trim edge and the fade handle): a small fader and the clip's gain.
+    /// Lit while the pointer is on it or it is being dragged; dimmed at 0 dB. Drawn in clip
+    /// coordinates; the clip's drag takes the press (ClipPointerRule › .gain).
+    @ViewBuilder private func gainBadge(height h: CGFloat) -> some View {
+        if region.kind == .audio,
+           let f = ClipGainBadge.frame(width: Double(w), height: Double(h),
+                                       fadeInWidth: region.fadeInBeats * pointsPerBeat, fadeOutWidth: region.fadeOutBeats * pointsPerBeat) {
+            let lit = dragMode == .gain || hoverAction == .gain
+            let unity = abs(region.gainDecibels) < 0.05
+            HStack(spacing: 3) {
+                // The fader: its slot and cap.
+                ZStack {
+                    Capsule().fill(Color.white.opacity(0.55)).frame(width: 1.5, height: 10)
+                    RoundedRectangle(cornerRadius: 1).fill(lit ? paletteWatch.accent : Color.white).frame(width: 7, height: 3)
+                        .offset(y: CGFloat(min(max(-region.gainDecibels / ClipGain.range.upperBound * 4, -4), 4)))
+                }
+                .frame(width: 8)
+                Text(ClipGain.text(region.gainDecibels))
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced)).monospacedDigit()
+                    .foregroundStyle(Color.white.opacity(unity && !lit ? 0.7 : 1))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 4)
+            .frame(width: CGFloat(f.width), height: CGFloat(f.height), alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(lit ? 0.7 : 0.45)))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(lit ? paletteWatch.accent : Color.clear, lineWidth: 1))
+            .offset(x: CGFloat(f.x), y: CGFloat(f.y))
+            .allowsHitTesting(false)
+            .accessibilityLabel("Clip gain \(ClipGain.text(region.gainDecibels))")
+        }
     }
 
     /// The handles of a hovered audio clip (Contextual Tool Switching): a small key at each
@@ -613,6 +651,11 @@ struct RegionView: View {
                         crossfadePair = (p.0, p.1, Crossfade.junction(p.0, p.1))
                         dragMode = .crossfade
                     case .loop: dragMode = .loop
+                    // The clip gain badge or the Clip Gain tool: up raises, down lowers, on every
+                    // selected audio clip when this one is among them.
+                    case .gain:
+                        dragMode = .gain
+                        gainOrigins = session.clipGainOrigins(regionID: region.id, trackID: track.id)
                     case .trimLeft: dragMode = .trimLeft
                     case .trimRight: dragMode = .trimRight
                     // Start / end grabbers with ⌥ (or the Stretch tool): a MIDI clip's notes stretch to
@@ -673,6 +716,9 @@ struct RegionView: View {
                     if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, rightEdgeTo: beatAtFinger, commit: false) }
                 case .scissors:
                     cutPreviewBeat = session.scissorsBeat(beatAtFinger)
+                case .gain:
+                    session.setClipGain(gainOrigins, delta: ClipGain.delta(dy: Double(g.translation.height), fine: session.shiftHeld),
+                                        anchor: region.id, commit: false)
                 case .none:
                     break
                 }
@@ -730,11 +776,15 @@ struct RegionView: View {
                 case .fadeOut:
                     session.setFade(region.id, trackID: track.id, fadeOut: region.endBeats - session.snapBeat(beatAtFinger), commit: true)
                 case .marquee: RubberBandDrag.ended(session)
+                case .gain:
+                    session.setClipGain(gainOrigins, delta: ClipGain.delta(dy: Double(g.translation.height), fine: session.shiftHeld),
+                                        anchor: region.id, commit: true)
                 case .none: break
                 }
                 dragMode = .none
                 dragStartBeat = nil
                 stretchOriginal = nil
+                gainOrigins = [:]
                 if group != nil { session.regionGroupDrag = nil }
                 group = nil
                 if !session.gesture.liftedLanes.isEmpty { session.gesture.liftedLanes = [] }
@@ -795,7 +845,11 @@ struct RegionWaveformView: View {
             for lane in lanes {
                 context.fill(Path(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px)), with: .color(color.opacity(0.35)))
             }
-            WaveformPainter.draw(&context, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color)
+            // At the clip's gain, as it plays (Model/ClipGain.swift): raised, the wave grows and
+            // the red marks show where it now reaches full scale.
+            let gain = ClipGain.linear(region.gainDecibels)
+            WaveformPainter.draw(&context, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color,
+                                 level: Float(gain)) { _ in CGFloat(gain) }
         }
         .padding(.top, 12)
     }

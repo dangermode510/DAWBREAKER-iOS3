@@ -158,19 +158,6 @@ extension Session {
         growSong(to: r.endBeats)
     }
 
-    /// Paint tool: empty regions (MIDI on a MIDI track, audio on an audio track) at `starts`
-    /// (song beats, already on the snap), each `lengthBeats` long, as one undo step. The new
-    /// regions are selected.
-    func paintRegions(trackID: UUID, starts: [Double], lengthBeats: Double) {
-        guard !starts.isEmpty, let t = project.track(trackID), t.kind == .midi || t.kind == .audio else { return }
-        let length = max(Region.minimumLengthBeats, lengthBeats)
-        let made = starts.sorted().map { Region(kind: t.kind == .midi ? .midi : .audio, name: t.name, startBeats: max(0, $0), lengthBeats: length) }
-        edit("Paint regions") { $0.update(trackID) { $0.regions.append(contentsOf: made) } }
-        selectedRegionIDs = Set(made.map(\.id))
-        selectedRegionID = made.last?.id
-        growSong(to: made.map(\.endBeats).max() ?? 0)
-    }
-
     // MARK: Moving, trimming, looping
 
     /// Select All / Select All Inside Cycle: every region (or every region touching the cycle).

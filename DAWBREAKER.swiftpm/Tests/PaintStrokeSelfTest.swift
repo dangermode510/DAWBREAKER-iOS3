@@ -4,7 +4,7 @@ import Foundation
 // MARK: - Self-test: the Paint tool's pure rules (Model/PaintStroke.swift), R PAINT
 //
 // Pure: no Session, no views. Also run on Linux by tools/paint/check.sh. The session checks
-// (toolbar keys, pie slices, painted regions as one undo step, Scale Lock on painted notes) are
+// (toolbar keys, pie slices, Scale Lock) are
 // in paintRegressions (Tests/PaintSessionSelfTest.swift).
 
 enum PaintStrokeSelfTest {
@@ -42,16 +42,5 @@ enum PaintStrokeSelfTest {
         check(p.paint(C(beat: 5, pitch: 71), taken: hasC5) == .add(column: 20, beat: 5, pitch: 71), "R PAINT: another pitch in that step must paint")
         check(p.paint(C(beat: 5, pitch: 72), taken: hasC5) == .none, "R PAINT: a step's note must not be moved onto a note already there")
         check(p.painted.count == 3, "R PAINT: the stroke must remember one pitch per painted step")
-
-        // Regions: one snap step each, skipping where a region already is.
-        var r = PaintStroke.RegionPainter(step: 4, existing: [(start: 8, end: 12)])
-        r.paint(from: 0.5, to: 17)
-        check(r.starts == [0, 4, 12, 16], "R PAINT: regions must be painted on every bar crossed except where one already is")
-        r.paint(from: 17, to: 2)
-        check(r.starts == [0, 4, 12, 16], "R PAINT: going back over painted steps must not paint them twice")
-        var half = PaintStroke.RegionPainter(step: 4, existing: [(start: 2, end: 3)])
-        check(!half.paint(beat: 1) && half.paint(beat: 5), "R PAINT: a step with any region in it must be skipped")
-        var neg = PaintStroke.RegionPainter(step: 1, existing: [])
-        check(!neg.paint(beat: -0.5) && neg.paint(beat: 0), "R PAINT: nothing must be painted before the song start")
     }
 }

@@ -1,10 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-/// The Paint tool's rules (a brush, beside the Pencil): drag across the piano roll and a note is
-/// painted on every snap step the finger passes, at the pitch under the finger; drag along a
-/// Tracks lane and a region is painted on every snap step. Pure, so it runs on Linux
-/// (tools/paint/check.sh).
+/// The piano roll's Paint tool rules (a brush, beside the Pencil): drag across the roll and a
+/// note is painted on every snap step the finger passes, at the pitch under the finger. (The
+/// Tracks area's slot for it holds Clip Gain.) Pure, so it runs on Linux (tools/paint/check.sh).
 enum PaintStroke {
     /// One grid step the finger passed: the step's start (song beats) and the pitch there.
     struct Cell: Hashable { var beat: Double; var pitch: Int }
@@ -69,35 +68,6 @@ enum PaintStroke {
             guard !taken(c.pitch, c.beat, c.beat + length) else { return .none }
             painted[col] = c.pitch
             return .add(column: col, beat: c.beat, pitch: c.pitch)
-        }
-    }
-
-    /// One Tracks lane stroke: a region one snap step long on every step the finger passes,
-    /// skipping steps where a region already is.
-    struct RegionPainter {
-        let step: Double
-        /// Region spans already on the lane (song beats).
-        let existing: [(start: Double, end: Double)]
-        /// Starts of the regions this stroke paints, in the order painted.
-        private(set) var starts: [Double] = []
-
-        init(step: Double, existing: [(start: Double, end: Double)]) { self.step = step; self.existing = existing }
-
-        /// Paints the step at `beat` (song beats); true when it added one.
-        @discardableResult
-        mutating func paint(beat: Double) -> Bool {
-            guard step > 0, beat >= -1e-9 else { return false }
-            let s = Double(PaintStroke.column(max(0, beat), step: step)) * step, e = s + step
-            let overlaps: (Double, Double) -> Bool = { a, b in a < e - 1e-9 && b > s + 1e-9 }
-            guard !existing.contains(where: { overlaps($0.start, $0.end) }),
-                  !starts.contains(where: { overlaps($0, $0 + step) }) else { return false }
-            starts.append(s)
-            return true
-        }
-
-        /// Paints every step from beat `a` to `b`.
-        mutating func paint(from a: Double, to b: Double) {
-            for c in PaintStroke.cells(fromBeat: a, pitch: 0, toBeat: b, pitch: 0, step: step) { paint(beat: c.beat) }
         }
     }
 }

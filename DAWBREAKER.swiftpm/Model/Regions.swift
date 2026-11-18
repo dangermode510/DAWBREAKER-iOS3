@@ -22,6 +22,9 @@ enum EditTool: String, CaseIterable {
     /// Paint: a brush. Drag to paint a note (piano roll) or a region (Tracks area) on every snap
     /// step the finger passes; a tap paints one (Model/PaintStroke.swift).
     case paint = "PAINT"
+    /// Tracks area only: Clip Gain. Drag up / down on an audio clip to raise or lower its gain
+    /// (Model/ClipGain.swift).
+    case gain = "CLIP GAIN"
     /// Piano roll only: Stamp Chord puts the chord picked in the roll's chord menu where you tap.
     case stamp = "STAMP"
     /// Audio editor only: Loop, Stretch and Copy (its own tool row's tools).
@@ -34,6 +37,7 @@ enum EditTool: String, CaseIterable {
         case .paint: return "paintbrush.pointed"
         case .scissors: return "scissors"
         case .fade: return "chart.line.downtrend.xyaxis"
+        case .gain: return "slider.vertical.3"
         case .stamp: return "music.quarternote.3"
         case .loop: return "arrow.triangle.2.circlepath"
         case .stretch: return "arrow.left.and.right.square"
@@ -44,14 +48,15 @@ enum EditTool: String, CaseIterable {
 
 /// Which window a tool choice belongs to (each remembers its own).
 enum ToolWindow { case tracks, pianoRoll, audioEditor
-    /// The tools that window's pie offers after the Pointer (Fade is for audio regions, so not
-    /// in the piano roll; Pencil and Paint draw MIDI / regions, so not in the audio editor; Stamp Chord writes
-    /// notes, so the piano roll only). No Marquee (2026-11-04): the Pointer already
+    /// The tools that window's pie offers after the Pointer (Fade and Clip Gain are for audio
+    /// clips, so not in the piano roll; Clip Gain sits where the Tracks area's Paint was; Pencil
+    /// and Paint draw MIDI, so not in the audio editor; Stamp Chord writes notes, so the piano
+    /// roll only). No Marquee (2026-11-04): the Pointer already
     /// drag-selects (the selection box in the Tracks area, the lasso in the piano roll), and the
     /// audio editor keeps its own Select key in its tool row.
     var cmdTools: [EditTool] {
         switch self {
-        case .tracks: return [.pencil, .paint, .scissors, .fade]
+        case .tracks: return [.pencil, .gain, .scissors, .fade]
         case .pianoRoll: return [.pencil, .paint, .scissors, .stamp]
         case .audioEditor: return [.scissors, .fade, .loop, .stretch, .copy]
         }

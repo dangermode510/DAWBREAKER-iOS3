@@ -27,6 +27,8 @@ enum CursorKind: String, CaseIterable {
     case move, hand, grab, grabbing, copy, resizeH, resizeV, windowResize
     // Audio editing
     case trimLeft, trimRight, fadeIn, fadeOut, crossfade, razor, stretch, loop, fadeTool
+    /// A clip's gain: its badge, or the Clip Gain tool (drag up / down).
+    case clipGain
     // MIDI and automation
     case pencil, paint, stamp, marquee, moveNote, resizeNote, velocity, automationPencil
     // Mixer and plug-ins
@@ -43,6 +45,7 @@ enum CursorKind: String, CaseIterable {
         case .paint: self = .paint
         case .scissors: self = .razor
         case .fade: self = .fadeTool
+        case .gain: self = .clipGain
         case .stamp: self = .stamp
         case .loop: self = .loop
         case .stretch: self = .stretch
@@ -140,6 +143,8 @@ struct CursorOptions: Equatable {
 /// What a press on a clip does (the drag in UI/TracksRegionView.swift switches on this).
 enum ClipAction: Equatable {
     case move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut
+    /// The audio clip's gain (its badge, or the Clip Gain tool): drag up / down (Model/ClipGain.swift).
+    case gain
     /// The crossfade with the audio clip on the left (this clip's start) or on the right (its end):
     /// Model/Crossfades.swift.
     case crossfadeIn, crossfadeOut
@@ -157,6 +162,7 @@ enum ClipAction: Equatable {
         case .fadeIn: return .fadeIn
         case .fadeOut: return .fadeOut
         case .crossfadeIn, .crossfadeOut: return .crossfade
+        case .gain: return .clipGain
         }
     }
 
@@ -211,6 +217,7 @@ enum ClipPointerRule {
         switch c.tool {
         case .marquee: return .marquee
         case .fade where c.isAudio: return x < w / 2 ? .fadeIn : .fadeOut
+        case .gain where c.isAudio: return .gain
         default: break
         }
         if c.trackTool == .loop { return .loop }
@@ -222,6 +229,13 @@ enum ClipPointerRule {
                 return f == .fadeIn ? .crossfadeIn : .crossfadeOut
             }
             if let f = fadeHandle(x: x, y: y, width: w, height: h, c, top: false, sticky: sticky) { return f }
+        }
+        // The clip gain badge (bottom-left, placed clear of the trim edge and the fade handle):
+        // pointer and finger alike.
+        if !stretch, c.isAudio,
+           ClipGainBadge.contains(x: x, y: y, width: w, height: h, fadeInWidth: c.fadeInWidth, fadeOutWidth: c.fadeOutWidth,
+                                  held: sticky == .gain) {
+            return .gain
         }
         let m = stickyMargin
         let z = RegionEdge.zone(width: w)

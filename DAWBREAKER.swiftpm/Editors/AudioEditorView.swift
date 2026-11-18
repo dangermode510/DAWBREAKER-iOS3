@@ -1008,7 +1008,7 @@ private struct AERegionView: View {
             WaveLane(channel: stereo ? c : -1, mid: chH * (CGFloat(c) + 0.5), half: chH / 2 - 4)
         }
         // Region gain, fades and the waveform zoom scale the height, like the engine plays it.
-        WaveformPainter.draw(&ctx, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color) { x in
+        WaveformPainter.draw(&ctx, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color, level: Float(gain)) { x in
             let inRegion = visibleStart + Double(x) / pointsPerBeat - region.startBeats
             return CGFloat(waveZoom * gain * fade(inRegion))
         }

@@ -132,7 +132,7 @@ enum AudioClipEdits {
 
     /// Gain › steps (dB added to the clip's gain), and the range a clip's gain stays in.
     static let gainSteps: [Double] = [6, 3, 1, -1, -3, -6]
-    static let gainRange: ClosedRange<Double> = -48...24
+    static let gainRange: ClosedRange<Double> = -48...24   // = ClipGain.range (tools/clipgain/check.sh)
 
     static func gain(_ current: Double, adding step: Double) -> Double {
         min(max(((current + step) * 10).rounded() / 10, gainRange.lowerBound), gainRange.upperBound)

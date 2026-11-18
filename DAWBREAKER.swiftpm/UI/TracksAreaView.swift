@@ -184,16 +184,16 @@ struct TracksAreaView: View {
             // Select (function buttons): taps add tracks and regions to the selection.
             iconKey(Self.selectKeyIcon, lit: session.trackSelectMode) { session.toggleTrackSelectMode() }
                 .accessibilityLabel("Select")
-            // Tool matrix: pointer · paint · trim · loop · scissors · stretch
+            // Tool matrix: pointer · clip gain · trim · loop · scissors · stretch
             HStack(spacing: 2) {
                 iconKey("cursorarrow", lit: session.trackTool == .pointer && session.tracksTool == .pointer) {
                     session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
                 }
-                // Paint: a region on every snap step a drag passes (tap again for the Pointer).
-                iconKey(EditTool.paint.symbol, lit: session.tracksTool == .paint) {
-                    session.setTool(session.tracksTool == .paint ? .pointer : .paint, window: .tracks)
+                // Clip Gain: drag an audio clip up / down to set its gain (tap again for the Pointer).
+                iconKey(EditTool.gain.symbol, lit: session.tracksTool == .gain) {
+                    session.setTool(session.tracksTool == .gain ? .pointer : .gain, window: .tracks)
                 }
-                .accessibilityLabel("Paint")
+                .accessibilityLabel("Clip Gain")
                 Button { session.trackTool = .pointer } label: {
                     GlyphKey(lit: session.trackTool == .pointer, width: 71, height: TracksAreaView.toolbarHeight) {
                         HStack(spacing: 4) {
@@ -299,7 +299,7 @@ struct TracksAreaView: View {
                     session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
                 }
                 AltIconKey(icon: "pencil", lit: session.tracksTool == .pencil, width: k, height: 40, name: "Pencil") { session.setTool(.pencil, window: .tracks) }
-                AltIconKey(icon: EditTool.paint.symbol, lit: session.tracksTool == .paint, width: k, height: 40, name: "Paint") { session.setTool(.paint, window: .tracks) }
+                AltIconKey(icon: EditTool.gain.symbol, lit: session.tracksTool == .gain, width: k, height: 40, name: "Clip Gain") { session.setTool(.gain, window: .tracks) }
                 AltIconKey(icon: "arrow.left.and.right.square", lit: session.trackTool == .pointer && session.tracksTool == .pointer, width: k, height: 40, name: "Trim") { session.trackTool = .pointer }
                 AltIconKey(icon: "arrow.triangle.2.circlepath", lit: session.trackTool == .loop, width: k, height: 40, name: "Loop") { session.trackTool = .loop }
                 AltIconKey(icon: "scissors", lit: session.trackTool == .split, width: k, height: 40, name: "Scissors") { session.trackTool = .split }

@@ -47,6 +47,7 @@ enum CursorGlyphs {
         case .stretch: return tool(.stretch)
         case .loop: return tool(.loop)
         case .fadeTool: return tool(.fade)
+        case .clipGain: return tool(.gain)
         case .pencil: return tool(.pencil)
         case .paint: return tool(.paint)
         case .stamp: return tool(.stamp)
@@ -140,6 +141,12 @@ enum CursorGlyphs {
             // A stacked chord: three note heads, the lowest (the root) on the hot spot, and a stem.
             return [circle(centre: pt(0, 0), radius: 3), circle(centre: pt(0, -6.5), radius: 3),
                     circle(centre: pt(0, -13), radius: 3), [pt(1.8, -13), pt(3.2, -13), pt(3.2, -24), pt(1.8, -24)]]
+        case .gain:
+            // A small fader: its slot, the cap on the hot spot, an arrow above and below.
+            return [[pt(-0.8, -13), pt(0.8, -13), pt(0.8, 13), pt(-0.8, 13)],
+                    [pt(-6, -2.2), pt(6, -2.2), pt(6, 2.2), pt(-6, 2.2)],
+                    [pt(3.5, -6), pt(10.5, -6), pt(7, -11)],
+                    [pt(3.5, 6), pt(7, 11), pt(10.5, 6)]]
         case .fade:
             // A falling ramp (the fade glyph) with a short stem marking the hot spot.
             return [[pt(-10, -9), pt(10, 7), pt(-10, 7)],

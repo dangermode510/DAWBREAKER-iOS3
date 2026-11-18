@@ -136,10 +136,13 @@ struct TrackInspectorPanel: View {
             regionValue(track, region, "Gate Time", p.gateTime, RegionParameters.gateTimeRange, 100, RegionParameters.percent, pointsPerStep: 2) { $0.gateTime = $1 }
             regionValue(track, region, "Delay", p.delayTicks, RegionParameters.delayRange, 0, { RegionParameters.ticks($0) + " ticks" }, pointsPerStep: 1) { $0.delayTicks = $1 }
         } else {
-            // Clip gain in whole dB (the clip menu's Gain › does the same); one undo step per change.
-            row("Gain") {
-                InspectorValueKey(value: Int(region.gainDecibels.rounded()), range: -30...30, defaultValue: 0,
-                                  text: { $0 == 0 ? "0 dB" : "\(RegionParameters.signed($0)) dB" },
+            // Clip gain in whole-dB steps over the clip's range (Model/ClipGain.swift); the exact
+            // value shows while it is untouched (the badge and the Clip Gain tool set tenths).
+            // One undo step per change.
+            row("Clip Gain") {
+                let now = Int(region.gainDecibels.rounded())
+                InspectorValueKey(value: now, range: Int(ClipGain.range.lowerBound)...Int(ClipGain.range.upperBound), defaultValue: 0,
+                                  text: { $0 == now ? ClipGain.text(region.gainDecibels) : ClipGain.text(Double($0)) },
                                   set: { v, live in
                                       guard !live else { return }
                                       session.changeClipGain(regionID: region.id, trackID: track.id, by: Double(v) - region.gainDecibels)

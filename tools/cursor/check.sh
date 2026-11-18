@@ -21,7 +21,7 @@ trap 'rm -rf "$work"' EXIT
   awk '/^enum AudioEditorTool/,/^}/' "$app/Model/AudioEditing.swift"
   echo "struct Region { var startBeats: Double }"
 } > "$work/types.swift"
-"$swiftc" -O "$app/Model/CursorRules.swift" "$app/Model/CursorGlyphs.swift" "$app/Model/GestureShieldRule.swift" \
+"$swiftc" -O "$app/Model/CursorRules.swift" "$app/Model/CursorGlyphs.swift" "$app/Model/ClipGain.swift" "$app/Model/GestureShieldRule.swift" \
   "$work/types.swift" "$here/main.swift" -o "$work/cursor"
 "$work/cursor"
 
