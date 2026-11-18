@@ -232,7 +232,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Track Color (Settings › View › Tracks): Static (default), Auto Assign 24 (new tracks step through a 24-colour rainbow), Auto Assign 96 (96 close shades); one perceived lightness, readable in every theme and palette; colour counter saved per song, an undo step; Clip Color as Track Color On / Off switch (clips follow the track). Next build, 00c6d4f
 - Mixer and Fader window: only faders show a pointer shape, no pointer work while the mixer scrolls (mixer trackpad scrolling as smooth as before the Intelligent Cursor). Next build, 096935b2
 - Crossfades between audio clips: drag the top corner where two audio clips on one track meet (trackpad / mouse, Contextual Tool Switching on); equal-power, limited by each clip's hidden audio, back to the join takes it off, one undo. Next build, c4e7e278
-- MS26 and BreaKing pointer shapes: MS26 knobs, switches, jacks and router cords; BreaKing pads, knobs and BPM window; worked out by each app's own rule (no shared code), touch frames from the same sizes. Next build
+- MS26 and BreaKing pointer shapes: MS26 knobs, switches, jacks and router cords; BreaKing pads, knobs and BPM window; worked out by each app's own rule (no shared code), touch frames from the same sizes. Next build, 6f28b21e
 - App-drawn menus; checkbox menus that stay open with a Done key. TestFlight, c5669b8, 40ac7c5
 - Every knob is a virtual knob: click or touch and slide up / down, Shift for fine, heavy feel with break-away. TestFlight, 5e9109b, ee492c9, c80ec93
 - Three-finger swipe. Removed, ff1a219
