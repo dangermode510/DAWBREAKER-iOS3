@@ -172,7 +172,7 @@ struct RegionView: View {
             }
             .overlay(alignment: .topLeading) { fades(height: h, lo: lo, width: sw) }
             .overlay(alignment: .topLeading) {
-                fadeHandles(lo: lo)
+                fadeHandles(lo: lo, height: h)
                     .animation(CursorEngine.shared.options.transitions ? .easeOut(duration: 0.12) : nil, value: hoverAction)
             }
             // Grabbers, fades and the progress bar stay inside the rounded corners.
@@ -466,11 +466,12 @@ struct RegionView: View {
     /// a grab on an edge moved the clip instead of trimming it.)
     /// What decides a press's action on this clip now (the tool, the keys, the fades on screen).
     private var clipContext: ClipPointerContext {
-        ClipPointerContext(tool: session.activeTool(.tracks), trackTool: session.trackTool, isAudio: region.kind == .audio,
+        let sides = crossfadeSides
+        return ClipPointerContext(tool: session.activeTool(.tracks), trackTool: session.trackTool, isAudio: region.kind == .audio,
                            optionHeld: session.optionHeld, copyHeld: session.copyHeld,
                            contextual: CursorEngine.shared.options.contextualActive,
                            fadeInWidth: region.fadeInBeats * pointsPerBeat, fadeOutWidth: region.fadeOutBeats * pointsPerBeat,
-                           crossfadeLeft: crossfadeSides.left, crossfadeRight: crossfadeSides.right)
+                           crossfadeLeft: sides.left, crossfadeRight: sides.right)
     }
 
     /// Whether an audio clip meets this one at its start / end (only looked for where it matters:
@@ -506,16 +507,20 @@ struct RegionView: View {
         if hint != hoverAction { hoverAction = hint }
     }
 
-    /// The fade handles of a hovered audio clip (Contextual Tool Switching): a small key at each
-    /// top corner, or at the end of a fade already drawn; the one a press would pull is lit.
+    /// The handles of a hovered audio clip (Contextual Tool Switching): a small key at each
+    /// bottom corner (its fades), and at each top corner another audio clip meets (the
+    /// crossfade), each at the end of a fade already drawn; the one a press would pull is lit.
     /// Drawn only while the pointer is over the clip; takes no touches.
-    @ViewBuilder private func fadeHandles(lo: CGFloat) -> some View {
+    @ViewBuilder private func fadeHandles(lo: CGFloat, height h: CGFloat) -> some View {
         if let a = hoverAction, region.kind == .audio, w >= 24 {
             let fi = CGFloat(region.fadeInBeats * pointsPerBeat), fo = CGFloat(region.fadeOutBeats * pointsPerBeat)
             let inX = min(max(fi, 4), w / 2), outX = max(min(w - fo, w - 4), w / 2)
+            let sides = crossfadeSides
             ZStack(alignment: .topLeading) {
-                fadeKey(lit: a.fadeSide == .fadeIn).offset(x: inX - 3.5 - lo, y: 1.5)
-                fadeKey(lit: a.fadeSide == .fadeOut).offset(x: outX - 3.5 - lo, y: 1.5)
+                fadeKey(lit: a == .fadeIn).offset(x: inX - 3.5 - lo, y: h - 8.5)
+                fadeKey(lit: a == .fadeOut).offset(x: outX - 3.5 - lo, y: h - 8.5)
+                if sides.left { fadeKey(lit: a == .crossfadeIn).offset(x: inX - 3.5 - lo, y: 1.5) }
+                if sides.right { fadeKey(lit: a == .crossfadeOut).offset(x: outX - 3.5 - lo, y: 1.5) }
             }
             .allowsHitTesting(false)
             .transition(.opacity)

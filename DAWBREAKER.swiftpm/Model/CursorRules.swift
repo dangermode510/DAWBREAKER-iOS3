@@ -191,7 +191,8 @@ struct ClipPointerContext: Equatable {
 }
 
 enum ClipPointerRule {
-    /// The band along a clip's top where its fade handles sit (never more than a third of it).
+    /// The bands along a clip's bottom (fade handles) and top (crossfade handles, where another
+    /// audio clip meets it), never more than a third of its height each.
     static let fadeBand = 14.0
     /// How close to an existing fade's end its handle catches (points).
     static let handleReach = 8.0
@@ -214,10 +215,13 @@ enum ClipPointerRule {
         }
         if c.trackTool == .loop { return .loop }
         let stretch = c.optionHeld || c.trackTool == .stretch
-        if !stretch, c.contextual, pointer, c.isAudio, let f = fadeHandle(x: x, y: y, width: w, height: h, c, sticky: sticky?.fadeSide) {
-            if f == .fadeIn && c.crossfadeLeft { return .crossfadeIn }
-            if f == .fadeOut && c.crossfadeRight { return .crossfadeOut }
-            return f
+        if !stretch, c.contextual, pointer, c.isAudio {
+            // Top corners at a join: the crossfade. Bottom corners: the clip's own fades.
+            if c.crossfadeLeft || c.crossfadeRight,
+               let f = fadeHandle(x: x, y: y, width: w, height: h, c, top: true, sticky: sticky) {
+                return f == .fadeIn ? .crossfadeIn : .crossfadeOut
+            }
+            if let f = fadeHandle(x: x, y: y, width: w, height: h, c, top: false, sticky: sticky) { return f }
         }
         let m = stickyMargin
         let z = RegionEdge.zone(width: w)
@@ -231,19 +235,30 @@ enum ClipPointerRule {
         }
     }
 
-    /// The fade handle under the pointer: the clip's top corners, or the end of a fade already
-    /// drawn (both along the top band). The nearer one when both reach.
+    /// The handle under the pointer, as the side it works on (.fadeIn = the clip's start,
+    /// .fadeOut = its end), or nil. `top`: the crossfade band along the clip's top, only on a
+    /// side another audio clip meets; otherwise the fade band along its bottom. A handle sits in
+    /// the band's corner or at the end of a fade already drawn; the nearer one when both reach.
     static func fadeHandle(x: Double, y: Double, width w: Double, height h: Double, _ c: ClipPointerContext,
-                           sticky: ClipAction?) -> ClipAction? {
-        let band = fadeBandHeight(h) + (sticky == .fadeIn || sticky == .fadeOut ? stickyMargin : 0)
-        guard y >= 0, y <= band, w >= 24 else { return nil }
+                           top: Bool, sticky: ClipAction?) -> ClipAction? {
+        // The side shown last in this band (it holds 3 pt more).
+        let held: ClipAction? = top
+            ? (sticky == .crossfadeIn ? .fadeIn : sticky == .crossfadeOut ? .fadeOut : nil)
+            : (sticky == .fadeIn || sticky == .fadeOut ? sticky : nil)
+        let band = fadeBandHeight(h) + (held != nil ? stickyMargin : 0)
+        guard w >= 24, top ? (y >= 0 && y <= band) : (y <= h && y >= h - band) else { return nil }
+        let left = !top || c.crossfadeLeft, right = !top || c.crossfadeRight
         let z = RegionEdge.zone(width: w)
-        func reach(_ a: ClipAction) -> Double { handleReach + (sticky == a ? stickyMargin : 0) }
+        func reach(_ a: ClipAction) -> Double { handleReach + (held == a ? stickyMargin : 0) }
         var inDist = Double.infinity, outDist = Double.infinity
-        if x <= z + (sticky == .fadeIn ? stickyMargin : 0) { inDist = x }
-        if c.fadeInWidth > 0, abs(x - c.fadeInWidth) <= reach(.fadeIn) { inDist = min(inDist, abs(x - c.fadeInWidth)) }
-        if x >= w - z - (sticky == .fadeOut ? stickyMargin : 0) { outDist = w - x }
-        if c.fadeOutWidth > 0, abs(x - (w - c.fadeOutWidth)) <= reach(.fadeOut) { outDist = min(outDist, abs(x - (w - c.fadeOutWidth))) }
+        if left {
+            if x <= z + (held == .fadeIn ? stickyMargin : 0) { inDist = x }
+            if c.fadeInWidth > 0, abs(x - c.fadeInWidth) <= reach(.fadeIn) { inDist = min(inDist, abs(x - c.fadeInWidth)) }
+        }
+        if right {
+            if x >= w - z - (held == .fadeOut ? stickyMargin : 0) { outDist = w - x }
+            if c.fadeOutWidth > 0, abs(x - (w - c.fadeOutWidth)) <= reach(.fadeOut) { outDist = min(outDist, abs(x - (w - c.fadeOutWidth))) }
+        }
         if inDist == .infinity && outDist == .infinity { return nil }
         return inDist <= outDist ? .fadeIn : .fadeOut
     }

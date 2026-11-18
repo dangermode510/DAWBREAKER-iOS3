@@ -47,11 +47,11 @@ for tool in EditTool.allCases {
                                     c.contextual = true
                                     if ClipPointerRule.action(x: x, y: y, width: w, height: h, c, pointer: false) == old { fingerSame += 1 }
                                     else { check(false, "R CURSOR CLIP: a finger got a new action on \(tool) x \(x)/\(w) y \(y)") }
-                                    // With switching on, only a pointer on an audio clip's top band can differ,
-                                    // and then only into a fade.
+                                    // With switching on, only a pointer on an audio clip's bottom band can differ,
+                                    // and then only into a fade (no clip meets this one: no crossfade band).
                                     let now = ClipPointerRule.action(x: x, y: y, width: w, height: h, c, pointer: true)
                                     if now != old {
-                                        check(audio && y <= ClipPointerRule.fadeBandHeight(h) && (now == .fadeIn || now == .fadeOut),
+                                        check(audio && y >= h - ClipPointerRule.fadeBandHeight(h) && (now == .fadeIn || now == .fadeOut),
                                               "R CURSOR CLIP: \(tool) \(tt) x \(x)/\(w) y \(y) became \(now) (was \(old))")
                                     }
                                     // The shape shown is the action taken: a press reading the zone shown (sticky)
@@ -75,8 +75,26 @@ let audio = ClipPointerContext(tool: .pointer, isAudio: true, contextual: true)
 func act(_ x: Double, _ y: Double, _ c: ClipPointerContext = audio, sticky: ClipAction? = nil) -> ClipAction {
     ClipPointerRule.action(x: x, y: y, width: 240, height: 80, c, pointer: true, sticky: sticky)
 }
-check(act(4, 4) == .fadeIn, "R CURSOR CLIP: the upper-left corner pulls the fade-in")
-check(act(236, 4) == .fadeOut, "R CURSOR CLIP: the upper-right corner pulls the fade-out")
+check(act(4, 76) == .fadeIn, "R CURSOR CLIP: the lower-left corner pulls the fade-in")
+check(act(236, 76) == .fadeOut, "R CURSOR CLIP: the lower-right corner pulls the fade-out")
+check(act(4, 4) == .trimLeft && act(236, 4) == .trimRight, "R CURSOR CLIP: with no clip meeting it, the top corners trim")
+// Crossfades: the top corners where another audio clip meets this one; the bottom ones stay fades.
+var joined = audio; joined.crossfadeLeft = true; joined.crossfadeRight = true
+check(act(4, 4, joined) == .crossfadeIn && act(236, 4, joined) == .crossfadeOut, "R CURSOR CLIP: the upper corners at a join pull the crossfade")
+check(act(4, 76, joined) == .fadeIn && act(236, 76, joined) == .fadeOut, "R CURSOR CLIP: the lower corners at a join still pull the fades")
+var leftOnly = audio; leftOnly.crossfadeLeft = true
+check(act(4, 4, leftOnly) == .crossfadeIn && act(236, 4, leftOnly) == .trimRight, "R CURSOR CLIP: only the joined side has a crossfade corner")
+check(act(4, 40, joined) == .trimLeft && act(120, 4, joined) == .move, "R CURSOR CLIP: between the bands, the edges trim and the middle moves")
+check(ClipAction.crossfadeIn.cursor == .crossfade && ClipAction.fadeIn.cursor == .fadeIn, "R CURSOR CLIP: crossfade and fade shapes differ")
+for ctx in [joined, leftOnly] {
+    for x in stride(from: 0.0, through: 240, by: 1) { for y in stride(from: 0.0, through: 80, by: 1) {
+        let now = act(x, y, ctx)
+        check(act(x, y, ctx, sticky: now) == now, "R CURSOR CLIP: at a join the press disagreed with the pointer (\(now)) at \(x), \(y)")
+    } }
+}
+let topBand = ClipPointerRule.fadeBandHeight(80)
+check(act(4, topBand + 2, joined) == .trimLeft && act(4, topBand + 2, joined, sticky: .crossfadeIn) == .crossfadeIn
+      && act(4, topBand + 4, joined, sticky: .crossfadeIn) == .trimLeft, "R CURSOR CLIP: the crossfade band holds 3 pt once shown")
 check(act(4, 40) == .trimLeft, "R CURSOR CLIP: the left edge below the corner trims the start")
 check(act(236, 40) == .trimRight, "R CURSOR CLIP: the right edge below the corner trims the end")
 check(act(120, 40) == .move && act(120, 4) == .move, "R CURSOR CLIP: the middle moves")
@@ -86,21 +104,21 @@ var optCtx = audio; optCtx.optionHeld = true; optCtx.copyHeld = true
 check(act(4, 4, optCtx) == .stretchLeft && act(236, 40, optCtx) == .stretchRight,
       "R CURSOR CLIP: ⌥ on an edge stretches (the stretch beats the fade corner)")
 var faded = audio; faded.fadeInWidth = 60; faded.fadeOutWidth = 50
-check(act(64, 6, faded) == .fadeIn && act(186, 6, faded) == .fadeOut, "R CURSOR CLIP: a drawn fade's end catches its handle")
-check(act(64, 40, faded) == .move, "R CURSOR CLIP: below the top band a fade's end is the clip's body")
+check(act(64, 74, faded) == .fadeIn && act(186, 74, faded) == .fadeOut, "R CURSOR CLIP: a drawn fade's end catches its handle")
+check(act(64, 40, faded) == .move && act(64, 6, faded) == .move, "R CURSOR CLIP: off the bottom band a fade's end is the clip's body")
 var midi = audio; midi.isAudio = false
-check(act(4, 4, midi) == .trimLeft, "R CURSOR CLIP: MIDI clips have no fade handles")
+check(act(4, 76, midi) == .trimLeft, "R CURSOR CLIP: MIDI clips have no fade handles")
 // Priority: handle before boundary before body.
-check(act(10, 3) == .fadeIn && act(10, 50) == .trimLeft && act(30, 50) == .move, "R CURSOR CLIP: handle > boundary > body")
+check(act(10, 77) == .fadeIn && act(10, 50) == .trimLeft && act(30, 50) == .move, "R CURSOR CLIP: handle > boundary > body")
 // No flicker at a border: the zone shown holds 3 pt past its edge; without it the border is exact.
 let z = RegionEdge.zone(width: 240)
 check(act(z + 2, 40) == .move && act(z + 2, 40, sticky: .trimLeft) == .trimLeft && act(z + 4, 40, sticky: .trimLeft) == .move,
       "R CURSOR CLIP: the trim zone holds 3 pt past its border once shown, then lets go")
 let band = ClipPointerRule.fadeBandHeight(80)
-check(act(4, band + 2) == .trimLeft && act(4, band + 2, sticky: .fadeIn) == .fadeIn && act(4, band + 4, sticky: .fadeIn) == .trimLeft,
+check(act(4, 80 - band - 2) == .trimLeft && act(4, 80 - band - 2, sticky: .fadeIn) == .fadeIn && act(4, 80 - band - 4, sticky: .fadeIn) == .trimLeft,
       "R CURSOR CLIP: the fade band holds 3 pt once shown")
 // Zoomed far out: a tiny clip still has a body to move, and no fade corners under 24 pt.
-check(ClipPointerRule.action(x: 3, y: 2, width: 20, height: 80, audio, pointer: true) == .trimLeft, "R CURSOR CLIP: no fade corner on a clip under 24 pt")
+check(ClipPointerRule.action(x: 3, y: 78, width: 20, height: 80, audio, pointer: true) == .trimLeft, "R CURSOR CLIP: no fade corner on a clip under 24 pt")
 check(ClipPointerRule.action(x: 10, y: 40, width: 20, height: 80, audio, pointer: true) == .move, "R CURSOR CLIP: a short clip still moves from its middle")
 // Zoomed far in: the zones stay their size in points.
 check(ClipPointerRule.action(x: 30, y: 40, width: 50_000, height: 80, audio, pointer: true) == .move
