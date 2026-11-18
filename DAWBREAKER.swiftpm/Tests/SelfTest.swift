@@ -580,6 +580,8 @@ enum SelfTest {
         tapeDeckRegressions(check)
         ProjectRenameSelfTest.run(check)
         projectRenameRegressions(check)
+        ProjectTemplateSelfTest.run(check)
+        projectTemplateRegressions(check)
         TapeReelSelfTest.run(check)
         DownshiftSelfTest.run(check)
         KitSelfTest.run(check)

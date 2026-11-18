@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 // MARK: - PROJECTS (the reel-to-reel project menu)
 //
 // Left: every saved project as a tape (name, BPM · key, last edited), search and sort, ⋯ menu
-// (Open, Dub, Rename, Duplicate, Delete) and NEW TAPE. Swipe a tape left to show its DELETE key
+// (Open, Dub, Rename, Duplicate, Delete) and NEW TAPE (a new song from the default template, its
+// card straight into typing its name; long-press for another template). Swipe a tape left to show its DELETE key
 // (swipe all the way to ask straight away); deleting always asks first. Right: the deck. Tapping a tape loads
 // that project onto the reels: the song is rendered to a WAV tape (Model/TapeDeck.swift). PREVIEW
 // (and Space / Return) plays, stops and rewinds that WAV; the L / R VU needles read its samples,
@@ -47,6 +48,12 @@ struct ProjectsView: View {
     /// Rename…: the tape being renamed while its name prompt is up (UI/ProjectRenameAlert.swift).
     @State private var renameTarget: ProjectSummary? = nil
     @State private var renaming = false
+    /// New Tape: the new tape whose name is being typed on its card (blank, keyboard up, a
+    /// prompt above it), what is typed, and why a typed name was refused.
+    @State private var namingURL: URL? = nil
+    @State private var typedName = ""
+    @State private var nameProblem: String? = nil
+    @FocusState private var nameFieldFocused: Bool
     @State private var deleteTarget: ProjectSummary? = nil
     /// Swipe to delete: the tape showing its DELETE key, the one under the finger and how far
     /// it is pulled, and the width of a card (the row's frame, so nothing is drawn over it).
@@ -97,7 +104,11 @@ struct ProjectsView: View {
             deck.threadCurrent()
             clock.wake()
         }
-        .onDisappear { deck.leave() }
+        .onDisappear {
+            // Leaving with a new tape's name half typed (OPEN PROJECT, the bottom bar) names it.
+            if namingURL != nil { finishNaming(submitted: false) }
+            deck.leave()
+        }
         .modifier(ProjectNamePrompt(title: "Rename tape", isPresented: $renaming, current: renameTarget?.name ?? "") { rename(to: $0) })
         .confirmationDialog("Delete \(deleteTarget?.name ?? "")?", isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }), titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
@@ -131,13 +142,20 @@ struct ProjectsView: View {
 
     private var tapeList: some View {
         VStack(spacing: 10) {
-            ScrollView(.vertical, showsIndicators: true) {
-                VStack(spacing: 10) {
-                    if shown.isEmpty {
-                        Text(summaries.isEmpty ? "No saved tapes yet. Make one with NEW TAPE." : "No tape matches “\(query)”.")
-                            .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).padding(.top, 30)
+            ScrollViewReader { proxy in
+                ScrollView(.vertical, showsIndicators: true) {
+                    VStack(spacing: 10) {
+                        if shown.isEmpty {
+                            Text(summaries.isEmpty ? "No saved tapes yet. Make one with NEW TAPE." : "No tape matches “\(query)”.")
+                                .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).padding(.top, 30)
+                        }
+                        ForEach(shown) { s in swipeRow(s) }
                     }
-                    ForEach(shown) { s in swipeRow(s) }
+                }
+                // A new tape being named is scrolled into view, whatever the sort.
+                .onChange(of: namingURL) { url in
+                    guard let url else { return }
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(url, anchor: .top) }
                 }
             }
             // The list's own width (not its content's), so a card follows the panel on rotation.
@@ -226,7 +244,11 @@ struct ProjectsView: View {
                     }
                     .padding(.horizontal, 6)
                 }
-            }.buttonStyle(.plain).accessibilityLabel("New tape")
+            }
+            .buttonStyle(.plain)
+            .dawContextMenu { newTapeMenu }
+            .accessibilityLabel("New tape")
+            .accessibilityHint(session.templates.defaultName.map { "Starts from the template \($0)" } ?? "Starts empty")
             Button { showImporter = true } label: {
                 DeckKeyFace(height: 40) {
                     HStack(spacing: 10) {
@@ -250,6 +272,20 @@ struct ProjectsView: View {
         return f.string(from: d)
     }
 
+    /// A tape card's second line: BPM | key, and the date it was last edited.
+    private func tapeDetails(_ s: ProjectSummary) -> some View {
+        HStack(spacing: 10) {
+            Text("\(Int(s.tempo.rounded())) BPM").lineLimit(1)
+            Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 15)
+            Text(s.keyLabel).lineLimit(1)
+            Spacer(minLength: 6)
+            Text(altDate(s.modified)).lineLimit(1)
+        }
+        .font(.system(size: 15))
+        .minimumScaleFactor(0.8)
+        .foregroundStyle(DeckLook.textDim)
+    }
+
     private func altTapeCard(_ s: ProjectSummary) -> some View {
         let selected = loadedURL?.standardizedFileURL == s.url.standardizedFileURL
         let shape = RoundedRectangle(cornerRadius: AltShell.corner + 2, style: .continuous)
@@ -258,16 +294,7 @@ struct ProjectsView: View {
             Rectangle().fill(DeckLook.separator).frame(width: 1, height: 42)
             VStack(alignment: .leading, spacing: 5) {
                 Text(s.name).font(.system(size: 20, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(2).minimumScaleFactor(0.75)
-                HStack(spacing: 10) {
-                    Text("\(Int(s.tempo.rounded())) BPM").lineLimit(1)
-                    Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 15)
-                    Text(s.keyLabel).lineLimit(1)
-                    Spacer(minLength: 6)
-                    Text(altDate(s.modified)).lineLimit(1)
-                }
-                .font(.system(size: 15))
-                .minimumScaleFactor(0.8)
-                .foregroundStyle(DeckLook.textDim)
+                tapeDetails(s)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -290,7 +317,7 @@ struct ProjectsView: View {
     private var altDeckPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(session.project.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(2).minimumScaleFactor(0.6)
+                Text(deckTitle).font(.system(size: 30, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(2).minimumScaleFactor(0.6)
                 Spacer(minLength: 8)
                 Text(tapeStatus).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(DeckLook.textDim).lineLimit(1)
             }
@@ -406,7 +433,9 @@ struct ProjectsView: View {
     /// the pair left by layout (negative leading padding), so the key comes in from the right
     /// edge beside the card, never on top of it, and the ⋯ menu still opens where it is drawn.
     @ViewBuilder private func swipeRow(_ s: ProjectSummary) -> some View {
-        if cardWidth > 0 {
+        if namingURL?.standardizedFileURL == s.url.standardizedFileURL {
+            namingCard(s)
+        } else if cardWidth > 0 {
             let reveal = swipeURL == s.url ? swipeReveal : (swipedURL == s.url ? Self.deleteKeyWidth : 0)
             HStack(spacing: 8) {
                 tapeCard(s).frame(width: cardWidth)
@@ -547,18 +576,120 @@ struct ProjectsView: View {
         deck.select(url, thread: false) { isPresented = false }
     }
 
-    private func newTape() {
+    /// New Tape: a new song (from the default template, or `template`; "" = empty) under the
+    /// first free Untitled name, saved, on the deck, and its card straight into typing its name.
+    private func newTape(template: String? = nil) {
         guard !deck.isThreading else { return }
+        if namingURL != nil { finishNaming(submitted: false) }
         deck.stop(rewind: true)
-        session.newProject()
-        var n = 1
-        let existing = Set(summaries.map { $0.name.lowercased() })
-        while existing.contains("untitled \(n)".lowercased()) || (n == 1 && existing.contains("untitled")) { n += 1 }
-        session.renameProject(n == 1 ? "Untitled" : "Untitled \(n)")
+        session.newProject(template: template)
         session.save()
+        query = ""
         reload()
-        loadedURL = session.store.url(for: session.project)
+        let url = session.store.url(for: session.project)
+        loadedURL = url
         deck.threadCurrent()
+        typedName = ""
+        nameProblem = nil
+        namingURL = url
+    }
+
+    /// Long-press / right-click on New Tape: start from any template, or empty.
+    @ViewBuilder private var newTapeMenu: some View {
+        let store = session.templates
+        let names = store.names()
+        let current = store.defaultName
+        Button { newTape(template: "") } label: {
+            MenuCheckedRowLabel(checked: current == nil) { Text("Empty Tape") }
+        }
+        ForEach(names, id: \.self) { name in
+            Button { newTape(template: name) } label: {
+                MenuCheckedRowLabel(checked: current == name) { Text(name) }
+            }
+        }
+    }
+
+    /// The deck's title: the name being typed on a new tape, else the song's.
+    private var deckTitle: String {
+        let typed = ProjectRename.cleaned(typedName)
+        return namingURL != nil && !typed.isEmpty ? typed : session.project.name
+    }
+
+    /// A new tape's card while its name is typed: the prompt (or why a name was refused) above
+    /// it, the name field on the tape where its title goes, blank, with the keyboard up. Return
+    /// names it; leaving the field names it too; left blank it keeps its Untitled name.
+    private func namingCard(_ s: ProjectSummary) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AltShell.corner + 2, style: .continuous)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(nameProblem ?? "Name your new tape")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(nameProblem == nil ? DeckLook.text : Analog.recordRed)
+                    .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 6)
+                Text("Blank keeps \(s.name)").font(.system(size: 13)).foregroundStyle(DeckLook.textDim).lineLimit(1)
+            }
+            .padding(.horizontal, 6)
+            .accessibilityElement(children: .combine)
+            HStack(spacing: 16) {
+                AltReelGlyph(color: DeckLook.text).frame(width: 42, height: 42).padding(.leading, 8)
+                Rectangle().fill(DeckLook.separator).frame(width: 1, height: 42)
+                VStack(alignment: .leading, spacing: 5) {
+                    TextField("", text: $typedName, prompt: Text("Tape name").foregroundColor(DeckLook.textDim))
+                        .font(.system(size: 20, weight: .semibold)).foregroundStyle(DeckLook.text)
+                        .tint(DeckLook.accent)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .focused($nameFieldFocused)
+                        .onSubmit { finishNaming(submitted: true) }
+                        .onChange(of: typedName) { _ in nameProblem = nil }
+                        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { nameFieldFocused = true } }
+                        .accessibilityLabel("New tape name")
+                    tapeDetails(s)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 82)
+            .background(shape.fill(DeckLook.selectedCard))
+            .overlay(shape.strokeBorder(nameProblem == nil ? DeckLook.accent : Analog.recordRed, lineWidth: 2.5).allowsHitTesting(false))
+            .contentShape(Rectangle())
+            .onTapGesture { nameFieldFocused = true }
+        }
+        .onChange(of: nameFieldFocused) { focused in
+            // Leaving the field (a tap elsewhere, the keyboard's hide key) names the tape too.
+            if !focused { DispatchQueue.main.async { if !nameFieldFocused { finishNaming(submitted: false) } } }
+        }
+    }
+
+    /// Names the new tape with what was typed. Blank keeps its Untitled name. A refused name
+    /// keeps the field open with the reason after Return; after leaving the field the tape
+    /// keeps its Untitled name and the reason flashes.
+    private func finishNaming(submitted: Bool) {
+        guard let url = namingURL else { return }
+        guard let s = summaries.first(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) else { endNaming(); return }
+        let typed = ProjectRename.cleaned(typedName)
+        guard !typed.isEmpty else { endNaming(); return }
+        if let problem = renameTape(s, to: typed) {
+            if submitted {
+                nameProblem = problem
+                nameFieldFocused = true
+            } else {
+                endNaming()
+                session.flash("KEPT \(s.name.uppercased()): \(problem.uppercased())")
+            }
+            return
+        }
+        endNaming()
+        if session.store.url(for: session.project).standardizedFileURL == loadedURL?.standardizedFileURL { deck.threadCurrent() }
+    }
+
+    private func endNaming() {
+        namingURL = nil
+        typedName = ""
+        nameProblem = nil
+        nameFieldFocused = false
     }
 
     /// Delete (after the confirmation). The project on the deck waits for a tape still rendering.
@@ -585,17 +716,24 @@ struct ProjectsView: View {
     /// another tape is renamed in its file. Returns what is wrong with the name, or nil.
     private func rename(to typed: String) -> String? {
         guard let t = renameTarget else { return nil }
+        if let problem = renameTape(t, to: typed) { return problem }
+        renameTarget = nil
+        return nil
+    }
+
+    /// Renames tape `t` (the open song through `renameOpenProject`, one undo step; another in
+    /// its file), keeps the deck's pick on it and lists it again. Returns what is wrong instead.
+    private func renameTape(_ t: ProjectSummary, to typed: String) -> String? {
         let isOpen = session.store.url(for: session.project).standardizedFileURL == t.url.standardizedFileURL
         if isOpen {
             if let problem = session.renameOpenProject(to: typed) { return problem }
         } else {
             let name = ProjectRename.cleaned(typed)
             if let problem = ProjectRename.problem(name, current: t.name, takenStems: session.store.projectStems()) { return problem }
-            guard name != t.name else { renameTarget = nil; return nil }
+            guard name != t.name else { return nil }
             guard (try? session.store.rename(t.url, to: name)) != nil else { return "That project could not be renamed." }
         }
         if loadedURL?.standardizedFileURL == t.url.standardizedFileURL { loadedURL = session.store.url(forName: ProjectRename.cleaned(typed)) }
-        renameTarget = nil
         reload()
         return nil
     }

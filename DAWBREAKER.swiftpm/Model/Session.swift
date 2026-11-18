@@ -567,6 +567,14 @@ final class Session: ObservableObject {
     @Published var exportWindowOpen = false
     /// The project name's menu › Rename… is asking for a name (UI/ProjectRenameAlert.swift).
     @Published var renamingProject = false
+    /// The project name's menu › Save As… is asking for the copy's name (UI/ProjectRenameAlert.swift).
+    @Published var savingProjectAs = false
+    /// The project name's menu › Save as Template… window (UI/SaveTemplateWindow.swift).
+    @Published var templateWindowOpen = false
+    /// Templates › Delete Template: the template waiting for its confirmation.
+    @Published var templatePendingDelete: String? = nil
+    /// Bumped when a template is saved, deleted or made the default, so the menus list it.
+    @Published var templatesVersion = 0
     @Published var bounceProgress: Double? = nil
     @Published var renderJob: RenderJob? = nil
 

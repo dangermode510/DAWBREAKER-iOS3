@@ -37,4 +37,26 @@ enum ProjectRename {
         }
         return nil
     }
+
+    /// The name a new song takes: "Untitled", else "Untitled 2", "Untitled 3"… whichever file
+    /// is free, so a new song never saves over another one.
+    static func firstFree(_ base: String = "Untitled", takenStems: [String]) -> String {
+        let taken = Set(takenStems.map { $0.lowercased() })
+        if !taken.contains(fileStem(base).lowercased()) { return base }
+        var n = 2
+        while taken.contains(fileStem("\(base) \(n)").lowercased()) { n += 1 }
+        return "\(base) \(n)"
+    }
+
+    /// What is wrong with `name` (already cleaned) as the name of a copy (Save As…): as
+    /// `problem`, and the song's own name is taken too.
+    static func copyProblem(_ name: String, current: String, takenStems: [String]) -> String? {
+        if let p = problem(name, current: "", takenStems: takenStems) {
+            if fileStem(name).lowercased() == fileStem(current).lowercased() {
+                return "That is this project's name. Type a new name for the copy."
+            }
+            return p
+        }
+        return nil
+    }
 }
