@@ -219,7 +219,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Opening the editor hides pop-up windows and Quick Track; Shift-V hides and shows pop-ups only; E, P, Space and Shift-V always work. TestFlight, 4987345, e1142a4
 - Focused track stays in view as windows stack. TestFlight, b095a9c
 - B (Quick Track) nudges overlapping floating windows up above its top bar. TestFlight, 2225e6d
-- V (Fader window) nudges overlapping floating windows right past its edge; with Quick Track open too, they clear both. Next build
+- V (Fader window) nudges overlapping floating windows right past its edge; with Quick Track open too, they clear both. Next build, b861fd8a
 - Open and close animations everywhere. TestFlight, 8ffa81c
 - Bottom bar: piano key opens Play Surfaces, 4-square opens Editors, clear of the home indicator. TestFlight, 7411a5f, 7122855, 2ad7244
 - Library and Inspector share one slot; Inspector key sits between Library and Fader. TestFlight, f374250, 58684c6
