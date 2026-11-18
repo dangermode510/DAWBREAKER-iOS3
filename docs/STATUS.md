@@ -6,12 +6,7 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-18): the mixer keeps the system arrow only
-
-- **No pointer shapes in the mixer.** The mixer and the Fader window now show only the normal system arrow, faders included. No pointer code runs over them at all, so playing tracks with plug-ins and scrolling the strips cost the same as before the pointer shapes came in.
-- **Everywhere else unchanged.** Clips, the piano roll, automation, plug-in windows, knobs and faders outside the mixer, panel borders and window edges keep their shapes.
-
-## What changed (date)".
+prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
 ## What changed (2026-11-18): Clip Gain tool with a slide-out volume slider
 
@@ -24,6 +19,11 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-18):
 - **Inspector.** The clip's Inspector row is now Clip Gain, over the full −48 to +24 dB range, showing the exact gain.
 - **Checks.** New R CLIP GAIN (tools/clipgain/check.sh, 58 checks plus source rules): the slider shows only with the tool on a selected audio clip, its thumb follows the finger at every lane height, the 0 dB catch, the range, and that no clip carries a badge. R CURSOR covers the tool for finger and pointer; the self-test covers a two-clip drag as one undo step.
 - **To try on the next build.** Record a quiet phrase, pick Clip Gain from the toolbar, select the clip and push its slider up until the wave fills the clip. Then play it through a compressor on the track: it hits harder while the track fader stays where it was.
+
+## What changed (2026-11-18): the mixer keeps the system arrow only
+
+- **No pointer shapes in the mixer.** The mixer and the Fader window now show only the normal system arrow, faders included. No pointer code runs over them at all, so playing tracks with plug-ins and scrolling the strips cost the same as before the pointer shapes came in.
+- **Everywhere else unchanged.** Clips, the piano roll, automation, plug-in windows, knobs and faders outside the mixer, panel borders and window edges keep their shapes.
 
 ## What changed (2026-11-18): Quick Quantize window on ⌘Q
 
