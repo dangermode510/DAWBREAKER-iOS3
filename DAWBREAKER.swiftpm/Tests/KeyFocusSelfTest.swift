@@ -147,6 +147,39 @@ enum KeyFocusSelfTest {
               && others.allSatisfy { o in now.contains(o) },
               "R ROLL KEYS: Shift-I inverts the selected notes and leaves every other note alone")
         s.undo()
+
+        // ⌘T ⌘J ⌃M ⌘R ⇧\ through the session, each one undo step (R ROLL KEYS).
+        func notesNow() -> [MidiNote] { s.project.track(two)?.region(rid)?.notes ?? [] }
+        let start = s.project.track(two)?.region(rid)?.startBeats ?? 0
+        let count0 = notesNow().count
+        s.selectedNoteIDs = [legato[0].id]
+        s.splitNotesAtPlayhead(regionID: rid, trackID: two, atBeat: start + 8.5)
+        check(notesNow().count == count0 + 1 && notesNow().first { $0.id == legato[0].id }?.lengthBeats == 0.5
+              && s.selectedNoteIDs.count == 2,
+              "R ROLL KEYS: ⌘T splits the selected note at the playhead and selects both halves")
+        s.joinSelectedNotes(regionID: rid, trackID: two)
+        check(notesNow().count == count0 && notesNow().first { $0.id == legato[0].id }?.lengthBeats == 1.5,
+              "R ROLL KEYS: ⌘J joins the two halves back into one note")
+        s.undo(); s.undo()
+        check(notesNow().count == count0 && notesNow().first { $0.id == legato[0].id }?.lengthBeats == 1.5,
+              "R ROLL KEYS: one undo each for join and split")
+        s.selectedNoteIDs = [legato[1].id]
+        s.toggleMuteSelectedNotes(regionID: rid, trackID: two)
+        check(notesNow().first { $0.id == legato[1].id }?.isMuted == true, "R ROLL KEYS: ⌃M mutes the selected note")
+        s.toggleMuteSelectedNotes(regionID: rid, trackID: two)
+        check(notesNow().first { $0.id == legato[1].id }?.isMuted == false, "R ROLL KEYS: ⌃M again unmutes it")
+        s.undo(); s.undo()
+        s.selectedNoteIDs = Set(legato.map(\.id))
+        s.repeatSelectedNotes(regionID: rid, trackID: two)
+        check(notesNow().count == count0 + 2 && s.selectedNoteIDs.count == 2
+              && notesNow().filter { s.selectedNoteIDs.contains($0.id) }.allSatisfy { $0.startBeats >= 10 - 1e-9 },
+              "R ROLL KEYS: ⌘R repeats the selection right after itself and selects the copies")
+        s.undo()
+        check(notesNow().count == count0, "R ROLL KEYS: one undo takes the repeat out")
+        s.selectedNoteIDs = [legato[0].id]
+        s.trimNoteEndsToNextNote(regionID: rid, trackID: two)
+        check(notesNow().first { $0.id == legato[0].id }?.lengthBeats == 1, "R ROLL KEYS: ⇧\\ trims the note end to the next note")
+        s.undo()
         s.edit("KF legato off") { p in p.update(two) { $0.update(region: rid) { r in r.notes = saved } } }
         s.selectedNoteIDs = []
 

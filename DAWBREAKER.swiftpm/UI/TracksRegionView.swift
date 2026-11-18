@@ -869,7 +869,7 @@ struct MiniNotesView: View {
             let ppb = full / CGFloat(max(region.lengthBeats, 0.001))
             let period = region.looped ? max(region.loopLengthBeats > 0 ? region.loopLengthBeats : region.lengthBeats, Region.minimumLengthBeats) : .infinity
             // Every note on screen in one path, filled once (one draw for the clip, not one per note).
-            var shapes = Path()
+            var shapes = Path(), muted = Path()      // muted notes (Ctrl-M in the roll) drawn faint
             var pass = 0.0
             repeat {
                 let windowEnd = min(period, region.lengthBeats - pass)
@@ -880,12 +880,13 @@ struct MiniNotesView: View {
                     let rect = CGRect(x: CGFloat(start + pass) * ppb - from, y: 12 + CGFloat(hi - 1 - n.pitch) * rowH,
                                       width: max(1, CGFloat(len) * ppb), height: max(1, rowH - 1))
                     guard rect.maxX >= 0, rect.minX <= size.width else { continue }
-                    shapes.addRect(rect)
+                    if n.isMuted { muted.addRect(rect) } else { shapes.addRect(rect) }
                 }
                 if period == .infinity { break }
                 pass += period
             } while pass < region.lengthBeats && pass < 10_000
             context.fill(shapes, with: .color(color))
+            if !muted.isEmpty { context.fill(muted, with: .color(color.opacity(0.3))) }
         }
     }
 }

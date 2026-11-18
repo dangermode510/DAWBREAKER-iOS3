@@ -149,7 +149,7 @@ struct KeyHost: UIViewRepresentable {
             var out: [UIKeyCommand] = []
             // While the typing keyboard plays notes only its own keys stand aside; every other
             // shortcut always works.
-            for s in ShortcutTable.all where !(typingActive && s.isTypingKey) && !chopTakes(s) {
+            for s in ShortcutTable.published where !(typingActive && s.isTypingKey) && !chopTakes(s) {
                 guard let input = KeyHost.input(for: s.key) else { continue }
                 var flags: UIKeyModifierFlags = []
                 if s.modifiers.contains(.command) { flags.insert(.command) }
@@ -257,7 +257,7 @@ struct KeyHost: UIViewRepresentable {
             if down([.leftControl, .rightControl]) { mods.insert(.control) }
             if chopKeyDown(Int(keyCode.rawValue), modified: !mods.isEmpty, source: .gameController) { return }
             guard let input = KeyHost.gcInput[Int(keyCode.rawValue)] else { return }
-            guard let s = ShortcutTable.all.first(where: { sc in
+            guard let s = ShortcutTable.published.first(where: { sc in
                 KeyHost.input(for: sc.key)?.lowercased() == input && sc.modifiers == mods
             }) else { return }
             if typingActive && s.isTypingKey { return }   // a typing note now

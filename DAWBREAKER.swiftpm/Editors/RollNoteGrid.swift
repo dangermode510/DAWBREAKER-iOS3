@@ -331,10 +331,15 @@ struct NoteGrid: View {
                     // Coloured by velocity, soft = purple/blue … hard = red (Model/VelocityColours.swift);
                     // read from the note each draw, so every velocity edit shows at once. Selected:
                     // the same colour lighter, with an edge in the text colour (white on dark tones, dark on light).
+                    // A muted note (Ctrl-M) is the same colour, faint, with a dashed edge: it stays
+                    // where it is, and is plainly not playing.
                     let sel = selected.contains(n.id)
                     let fill = sel ? VelocityPaint.selected(n.velocity) : VelocityPaint.note(n.velocity)
                     let shape = Path(roundedRect: r, cornerRadius: 2)
-                    ctx.fill(shape, with: .color(fill))
+                    ctx.fill(shape, with: .color(n.isMuted ? fill.opacity(sel ? 0.42 : 0.24) : fill))
+                    if n.isMuted && !sel {
+                        ctx.stroke(shape, with: .color(fill.opacity(0.8)), style: StrokeStyle(lineWidth: 0.8, dash: [2, 2]))
+                    }
                     // The trim areas: a faint band inside each end, drawn as part of the note
                     // (its own colour, never past its edge), collected into one path below.
                     if RollGeometry.showsTrimBands(width: Double(r.width)) {
@@ -343,7 +348,7 @@ struct NoteGrid: View {
                         trimBands.addRect(CGRect(x: r.maxX - z, y: r.minY, width: z, height: r.height))
                     }
                     if sel { selEdges.addRoundedRect(in: r, cornerSize: CGSize(width: 2, height: 2)) }
-                    else { ctx.stroke(shape, with: .color(.black.opacity(0.6)), lineWidth: 0.8) }
+                    else if !n.isMuted { ctx.stroke(shape, with: .color(.black.opacity(0.6)), lineWidth: 0.8) }
                 }
                 ctx.fill(trimBands, with: .color(.black.opacity(0.16)))
                 ctx.stroke(selEdges, with: .color(Hardware.textPrimary), lineWidth: 1.6)

@@ -44,9 +44,30 @@ struct Shortcut: Identifiable {
     /// One of BreaKing's pad keys (Z X C V, A S D F, Q W E R) with no modifier: stands aside while
     /// BreaKing's window is in front (Stock/BreaKingPadKeys.swift).
     var isPadKey: Bool { modifiers.isEmpty && BreaKingPadKeys.owns(key.character) }
+
+    /// A piano roll key (its name ends "(piano roll)").
+    var isRollKey: Bool { name.hasSuffix("(piano roll)") }
+
+    /// The same key and modifiers.
+    func sameKey(as other: Shortcut) -> Bool {
+        key.character.lowercased() == other.key.character.lowercased() && modifiers == other.modifiers
+    }
 }
 
 enum ShortcutTable {
+    /// A piano roll key may share its key with an app-wide one (⌘T: Split Notes at Playhead in the
+    /// roll, Musical Typing everywhere else). The key is published once, under the app-wide row;
+    /// `resolve` hands the press to the roll's row while the piano roll has the key focus.
+    static let published: [Shortcut] = all.filter { s in
+        !(s.isRollKey && all.contains { !$0.isRollKey && $0.sameKey(as: s) })
+    }
+
+    /// The row a press runs: the roll's twin of `s` while the roll has the key focus, else `s`.
+    static func resolve(_ s: Shortcut, rollFocused: Bool) -> Shortcut {
+        guard rollFocused, !s.isRollKey, let twin = all.first(where: { $0.isRollKey && $0.sameKey(as: s) }) else { return s }
+        return twin
+    }
+
     static let all: [Shortcut] = [
         Shortcut(.transport, "Play / Stop", .space, label: "Space"),
         Shortcut(.transport, "Record", "r", label: "R"),
@@ -97,6 +118,11 @@ enum ShortcutTable {
         Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
         Shortcut(.editing, "Invert selected notes (piano roll)", "i", .shift, label: "Shift-I"),
         Shortcut(.editing, "Trim Note End to Remove Overlaps (piano roll)", "\\", label: "\\"),
+        Shortcut(.editing, "Trim Note End to Next Note (piano roll)", "\\", .shift, label: "Shift-\\"),
+        Shortcut(.editing, "Split Notes at Playhead (piano roll)", "t", .command, label: "Cmd-T"),
+        Shortcut(.editing, "Join Selected Notes (piano roll)", "j", .command, label: "Cmd-J"),
+        Shortcut(.editing, "Mute / Unmute Selected Notes (piano roll)", "m", .control, label: "Ctrl-M"),
+        Shortcut(.editing, "Repeat Notes (piano roll)", "r", .command, label: "Cmd-R"),
         Shortcut(.editing, "Quick Quantize (piano roll)", "q", .command, label: "Cmd-Q"),
         Shortcut(.editing, "Strum & Expression (piano roll)", "s", .command, label: "Cmd-S"),
         Shortcut(.editing, "Save Project", "s", [.command, .shift], label: "Shift-Cmd-S"),
@@ -151,7 +177,9 @@ struct ShortcutLayer: View {
         session.arrowKey(key, shift: shift, option: option, atBeat: clock.transport.positionBeats)
     }
 
-    private func perform(_ s: Shortcut) {
+    private func perform(_ pressed: Shortcut) {
+        // A key the roll shares with an app-wide shortcut (⌘T) is the roll's while it has the key focus.
+        let s = ShortcutTable.resolve(pressed, rollFocused: session.keyFocus == .editor && editingRegion != nil)
         // PROJECTS page: Space plays / pauses the tape on the deck, Return rewinds it.
         if showOpen {
             switch s.name {
@@ -175,7 +203,21 @@ struct ShortcutLayer: View {
         // The ⌘Q window is open: the same, ⌘Q keeps the quantized notes, ⌘W puts them back.
         if session.quickQuantizeOpen {
             switch s.name {
-            case "Quick Quantize (piano roll)": session.acceptQuickQuantize(); return
+            case "Trim Note End to Next Note (piano roll)":
+            if let (rid, tid) = editingRegion { session.trimNoteEndsToNextNote(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }
+        case "Split Notes at Playhead (piano roll)":
+            if let (rid, tid) = editingRegion { session.splitNotesAtPlayhead(regionID: rid, trackID: tid, atBeat: clock.transport.positionBeats) }
+        case "Join Selected Notes (piano roll)":
+            if let (rid, tid) = editingRegion { session.joinSelectedNotes(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO JOIN NOTES") }
+        case "Mute / Unmute Selected Notes (piano roll)":
+            if let (rid, tid) = editingRegion { session.toggleMuteSelectedNotes(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO MUTE NOTES") }
+        case "Repeat Notes (piano roll)":
+            if let (rid, tid) = editingRegion { session.repeatSelectedNotes(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO REPEAT NOTES") }
+        case "Quick Quantize (piano roll)": session.acceptQuickQuantize(); return
             case "Close Window": session.cancelQuickQuantize(); return
             default: if s.group != .transport { return }
             }
@@ -276,6 +318,20 @@ struct ShortcutLayer: View {
         case "Trim Note End to Remove Overlaps (piano roll)":
             if let (rid, tid) = editingRegion { session.trimNoteEndsToRemoveOverlaps(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }
+        case "Trim Note End to Next Note (piano roll)":
+            if let (rid, tid) = editingRegion { session.trimNoteEndsToNextNote(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }
+        case "Split Notes at Playhead (piano roll)":
+            if let (rid, tid) = editingRegion { session.splitNotesAtPlayhead(regionID: rid, trackID: tid, atBeat: clock.transport.positionBeats) }
+        case "Join Selected Notes (piano roll)":
+            if let (rid, tid) = editingRegion { session.joinSelectedNotes(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO JOIN NOTES") }
+        case "Mute / Unmute Selected Notes (piano roll)":
+            if let (rid, tid) = editingRegion { session.toggleMuteSelectedNotes(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO MUTE NOTES") }
+        case "Repeat Notes (piano roll)":
+            if let (rid, tid) = editingRegion { session.repeatSelectedNotes(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO REPEAT NOTES") }
         case "Quick Quantize (piano roll)":
             if let (rid, tid) = editingRegion { session.openQuickQuantize(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO QUANTIZE") }

@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-18): Piano roll note keys
+
+- **⌘T Split Notes at Playhead.** The selected notes the playhead crosses are cut at the playhead; with nothing selected, every note under the playhead is. Both halves end up selected, and the right half plays its own note. Everywhere else ⌘T is still Musical Typing; while the piano roll has the key focus it splits, and the roll's TYPING key turns typing on and off there.
+- **⌘J Join Selected Notes.** The selected notes of each pitch become one note, from the first one's start to the last one's end, keeping the first one's velocity. A note of that pitch that isn't selected keeps the two sides apart; different pitches never join.
+- **⌃M Mute / Unmute Selected Notes.** Muted notes stay where they are, drawn faint with a dashed edge in the piano roll and faint on the clip in the Tracks area, and never play. If any selected note still plays, ⌃M mutes them all; if all are muted, it unmutes them. Muted notes stay muted when clips are joined.
+- **⌘R Repeat Notes.** A copy of the selection lands straight after itself, one selection length later, rounded up to the roll's Snap so a groove stays on the grid (exact length with Snap off). The copies become the selection, so ⌘R again keeps going. If copies fall past the clip's end, a notice says to lengthen the clip to hear them.
+- **⇧\ Trim Note End to Next Note.** Each selected note's end runs up to, or back to, where the next later note starts, for a full legato line. Notes struck together count as a chord and are never trimmed against each other; the last note, with nothing after it, stays. Plain \ still only trims overlaps.
+- **One undo each.** Every key is one undo step and shows a short notice of what it did, or why nothing changed. All five are in Settings › Keyboard Shortcuts and the piano roll's Get Started tip.
+- **Checks.** R ROLL KEYS gains 27 lines for split, join, mute, repeat and trim to next note (47 in all), plus session lines for one undo each; tools/rollkeys/check.sh times each key over 4,000 selected notes: split 0.2 ms, join 0.8 ms, mute 0.1 ms, repeat 3.4 ms, trim to next note 0.8 ms, all well inside one frame. Muted notes are skipped when the play plan is built, never on the audio thread, so playback costs nothing extra.
+- **To try on the next build.** Open a MIDI clip in the piano roll, put the playhead over a long note and press ⌘T. Select two notes on one row and press ⌘J. Press ⌃M on a note and play: it is silent. Select a bar and press ⌘R twice.
+
 ## What changed (2026-11-18): Q-Sampler playheads and the new name
 
 - **A playhead on every note.** Each time a note plays the sample, a thin light line runs through the waveform at the note's own speed, from where it starts to where it stops: higher notes run faster, Reverse runs backwards, Follow Tempo follows the song. Play a chord or retrigger quickly and every sounding voice gets its own line; the newest is the brightest and each fades with its release. Zoomed in, the lines follow the zoom.

@@ -9,6 +9,8 @@ import Foundation
 //     name fits its key at every row height the roll zooms to.
 //   • \ = Trim Note End to Remove Overlaps (Model/NoteOverlaps.swift).
 //   • Shift-I = invert the selected notes upside down (NoteFlip), every other note left alone.
+//   • ⌘T split at the playhead, ⌘J join, ⌃M mute, ⌘R repeat, ⇧\ trim to the next note
+//     (Model/RollNoteKeys.swift).
 
 enum RollKeysSelfTest {
     /// The keyboard column's width in the piano roll (PianoRollView.keyWidth) less the key's 2 pt edge.
@@ -78,5 +80,82 @@ enum RollKeysSelfTest {
         check(flipped(chromatic, NoteFlip.pitches(chromatic, selected: Set(chromatic.map(\.id)), mask: dMinor)) == [67, 66, 60],
               "R ROLL KEYS: notes out of the key mirror by semitones, keeping the exact shape")
         check(NoteFlip.pitches(rise, selected: [rise[0].id], mask: dMinor).isEmpty, "R ROLL KEYS: a single selected note never moves")
+
+        noteKeys(check) { p, s, l, v in n(p, s, l, v: v) }
+    }
+
+    /// ⌘T ⌘J ⌃M ⌘R ⇧\ (Model/RollNoteKeys.swift).
+    static func noteKeys(_ check: (Bool, String) -> Void, _ n: (Int, Double, Double, Int) -> MidiNote) {
+        func note(_ p: Int, _ s: Double, _ l: Double, v: Int = 100) -> MidiNote { n(p, s, l, v) }
+        func byStart(_ notes: [MidiNote]) -> [MidiNote] { notes.sorted { ($0.startBeats, $0.pitch) < ($1.startBeats, $1.pitch) } }
+
+        // ⌘T split at the playhead.
+        var held = note(60, 0, 2, v: 77); held.muted = true
+        let line = [held, note(64, 1, 2), note(67, 2.5, 1)]
+        check(RollNoteKeys.splitTargets(line, selected: [], atContentBeat: 1.5) == [line[0].id, line[1].id],
+              "R ROLL KEYS: ⌘T with nothing selected cuts every note under the playhead")
+        check(RollNoteKeys.splitTargets(line, selected: [line[1].id, line[2].id], atContentBeat: 1.5) == [line[1].id],
+              "R ROLL KEYS: ⌘T with a selection cuts only the selected notes the playhead crosses")
+        check(RollNoteKeys.splitTargets(line, selected: [], atContentBeat: 2.5).isEmpty == false
+              && !RollNoteKeys.splitTargets(line, selected: [], atContentBeat: 2.5).contains(line[2].id),
+              "R ROLL KEYS: ⌘T never cuts a note that only starts on the playhead")
+        let cut = RollNoteKeys.split(line, targets: [line[0].id], atContentBeat: 1.5)
+        let right = cut.notes.first { $0.id == cut.right.first }
+        check(cut.notes.count == 4 && cut.notes[0].id == line[0].id && cut.notes[0].lengthBeats == 1.5
+              && right?.startBeats == 1.5 && right?.lengthBeats == 0.5,
+              "R ROLL KEYS: ⌘T leaves the left piece in place and starts a new note at the playhead")
+        check(right?.pitch == 60 && right?.velocity == 77 && right?.isMuted == true && right?.id != line[0].id,
+              "R ROLL KEYS: the right piece keeps pitch, velocity and mute, with its own id (its own note-on)")
+
+        // ⌘J join.
+        let row = [note(60, 0, 1, v: 90), note(60, 1, 1), note(60, 3, 0.5), note(62, 0, 1), note(62, 2, 1)]
+        let j = RollNoteKeys.join(row, selected: Set(row.map(\.id)))
+        check(j.joined == 3 && j.notes.count == 2, "R ROLL KEYS: ⌘J makes one note per pitch from the selected notes")
+        check(j.notes.first { $0.pitch == 60 }.map { $0.id == row[0].id && $0.startBeats == 0 && $0.lengthBeats == 3.5 && $0.velocity == 90 } == true,
+              "R ROLL KEYS: the joined note runs first start to last end, gaps included, with the first note's id and velocity")
+        check(j.notes.first { $0.pitch == 62 }?.lengthBeats == 3, "R ROLL KEYS: every selected pitch joins on its own row")
+        let split = RollNoteKeys.join(row, selected: [row[0].id, row[2].id])
+        check(split.joined == 0, "R ROLL KEYS: an unselected note of that pitch in between keeps the two sides apart")
+        check(RollNoteKeys.join(row, selected: [row[0].id, row[3].id]).joined == 0, "R ROLL KEYS: notes of different pitches never join")
+        let again = RollNoteKeys.join(j.notes, selected: Set(j.notes.map(\.id)))
+        check(again.joined == 0, "R ROLL KEYS: ⌘J again changes nothing")
+
+        // ⌃M mute.
+        var muteSet = [note(60, 0, 1), note(62, 1, 1), note(64, 2, 1)]
+        let two: Set<UUID> = [muteSet[0].id, muteSet[1].id]
+        check(RollNoteKeys.muting(muteSet, selected: two), "R ROLL KEYS: ⌃M on playing notes mutes")
+        RollNoteKeys.setMuted(&muteSet, selected: two, true)
+        check(muteSet[0].isMuted && muteSet[1].isMuted && !muteSet[2].isMuted, "R ROLL KEYS: ⌃M mutes only the selected notes")
+        check(!RollNoteKeys.muting(muteSet, selected: two), "R ROLL KEYS: ⌃M on all-muted notes unmutes")
+        check(RollNoteKeys.muting(muteSet, selected: [muteSet[1].id, muteSet[2].id]), "R ROLL KEYS: a mixed selection mutes")
+        RollNoteKeys.setMuted(&muteSet, selected: two, false)
+        check(muteSet.allSatisfy { $0.muted == nil }, "R ROLL KEYS: unmuted notes are exactly as before (nothing extra saved)")
+
+        // ⌘R repeat.
+        let bar = [note(36, 0, 0.5), note(38, 1, 0.5), note(42, 3, 0.75)]
+        let ids = Set(bar.map(\.id))
+        check(RollNoteKeys.repeatSpan(bar, selected: ids, step: 0) == 3.75, "R ROLL KEYS: ⌘R with no Snap repeats the exact selection length")
+        check(RollNoteKeys.repeatSpan(bar, selected: ids, step: 1) == 4, "R ROLL KEYS: ⌘R rounds up to the Snap step, so the groove stays on the grid")
+        check(RollNoteKeys.repeatSpan(bar, selected: ids, step: 0.25) == 3.75, "R ROLL KEYS: a length already on the grid is kept")
+        let copies = RollNoteKeys.repeated(bar, selected: ids, span: 4)
+        check(copies.map(\.startBeats) == [4, 5, 7] && copies.map(\.pitch) == [36, 38, 42] && Set(copies.map(\.id)).isDisjoint(with: ids),
+              "R ROLL KEYS: ⌘R copies the selection right after itself as new notes")
+        check(RollNoteKeys.repeated(bar, selected: [bar[1].id], span: 1).map(\.startBeats) == [2], "R ROLL KEYS: ⌘R copies only the selected notes")
+
+        // ⇧\ trim to the next note.
+        let gappy = [note(60, 0, 0.5), note(62, 1, 1.5), note(64, 2, 0.25), note(65, 3, 1)]
+        let all = Set(gappy.map(\.id))
+        let lg = RollNoteKeys.legato(gappy, targets: all)
+        check(lg.notes.map(\.lengthBeats) == [1, 1, 1, 1] && lg.count == 3,
+              "R ROLL KEYS: ⇧\\ stretches short notes and cuts long ones to end where the next note starts")
+        check(zip(lg.notes, gappy).allSatisfy { $0.id == $1.id && $0.startBeats == $1.startBeats && $0.pitch == $1.pitch },
+              "R ROLL KEYS: ⇧\\ moves only note ends")
+        check(lg.notes[3].lengthBeats == 1, "R ROLL KEYS: the last note, with nothing after it, stays")
+        check(RollNoteKeys.legato(lg.notes, targets: all).count == 0, "R ROLL KEYS: ⇧\\ again changes nothing")
+        let chord = [note(60, 0, 0.5), note(64, 0.01, 0.5), note(67, 2, 1)]
+        check(RollNoteKeys.legato(chord, targets: Set(chord.map(\.id))).notes.prefix(2).map(\.lengthBeats) == [2, 1.99],
+              "R ROLL KEYS: a chord's notes all reach the next note, never each other")
+        check(RollNoteKeys.legato(gappy, targets: [gappy[0].id]).notes.map(\.lengthBeats) == [1, 1.5, 0.25, 1],
+              "R ROLL KEYS: ⇧\\ changes only the selected notes")
     }
 }

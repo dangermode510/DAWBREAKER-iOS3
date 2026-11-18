@@ -5,7 +5,9 @@
 #   2. \ = Trim Note End to Remove Overlaps and Shift-I = invert the selected notes (Model/NoteOverlaps.swift),
 #      with every R ROLL KEYS line of Tests/RollKeysSelfTest.swift;
 #   3. the CPU test: one \ press over 4,000 selected notes, against a frame;
-#   4. source rules: the keys are in the shortcut list, each edit is one undo step, ⌘Q is Quantize and
+#   4. ⌘T split, ⌘J join, ⌃M mute, ⌘R repeat and ⇧\ trim to next note (Model/RollNoteKeys.swift), with
+#      their CPU per press over 4,000 selected notes;
+#   5. source rules: the keys are in the shortcut list, each edit is one undo step, ⌘Q is Quantize and
 #      the system menu's ⌘Q (quit) is taken out, the keyboard draws a name on every key.
 # Usage: tools/rollkeys/check.sh [path/to/swiftc]   (Swift 6.0.3 works)
 set -e
@@ -36,9 +38,22 @@ for _ in 0..<20 { trimmed += NoteOverlaps.trimmed(notes, targets: all).count; _ 
 let ms = Date().timeIntervalSince(t0) / 20 * 1000
 print(String(format: "roll keys CPU: one \\ press over 4,000 selected notes %.3f ms (%d trimmed)", ms, trimmed / 20))
 if ms > 16 { print("  FAIL a press takes longer than a frame"); exit(1) }
+// ⌘T ⌘J ⌃M ⌘R ⇧\ over the same 4,000 selected notes, the worst press of the five.
+var worst = 0.0
+func time(_ name: String, _ body: () -> Void) {
+    let t = Date(); for _ in 0..<20 { body() }
+    let m = Date().timeIntervalSince(t) / 20 * 1000
+    print(String(format: "roll keys CPU: %@ over 4,000 selected notes %.3f ms", name, m)); worst = max(worst, m)
+}
+time("⌘T split") { _ = RollNoteKeys.split(notes, targets: RollNoteKeys.splitTargets(notes, selected: all, atContentBeat: 1000.25), atContentBeat: 1000.25) }
+time("⌘J join") { _ = RollNoteKeys.join(notes, selected: all) }
+time("⌃M mute") { var m = notes; RollNoteKeys.setMuted(&m, selected: all, RollNoteKeys.muting(m, selected: all)) }
+time("⌘R repeat") { _ = RollNoteKeys.repeated(notes, selected: all, span: RollNoteKeys.repeatSpan(notes, selected: all, step: 0.25)) }
+time("⇧\\ legato") { _ = RollNoteKeys.legato(notes, targets: all) }
+if worst > 16 { print("  FAIL a press takes longer than a frame"); exit(1) }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$app/Engine/NoteName.swift" "$app/Model/Scales.swift" "$app/Model/NoteOverlaps.swift" "$app/Tests/RollKeysSelfTest.swift" \
+"$swiftc" -O "$app/Engine/NoteName.swift" "$app/Model/Scales.swift" "$app/Model/NoteOverlaps.swift" "$app/Model/RollNoteKeys.swift" "$app/Tests/RollKeysSelfTest.swift" \
   "$work/model.swift" "$work/main.swift" -o "$work/rollkeys" 2> "$work/build.log" || { cat "$work/build.log"; exit 1; }
 "$work/rollkeys"
 
@@ -55,6 +70,21 @@ rule DAWBREAKERApp.swift 'CommandGroup(replacing: .appTermination) {}' "the syst
 rule DAWBREAKERApp.swift 'builder.remove(menu: .quit)' "the UIKit menu's quit command must come out too"
 rule DAWBREAKERApp.swift 'UIMainMenuSystem.shared.setBuildConfiguration' "from iPadOS 26 the quit command must come out through the main menu system's build handler"
 rule UI/KeyHost.swift 'add("q", .command, #selector(UIResponder.dawbreakerWindowQuantize(_:)), to: root)' "⌘Q must sit on the window's root so it reaches Quick Quantize whatever holds the keyboard"
+rule UI/Shortcuts.swift '"Split Notes at Playhead (piano roll)", "t", .command' "⌘T must be Split Notes at Playhead in the roll"
+rule UI/Shortcuts.swift '"Join Selected Notes (piano roll)", "j", .command' "⌘J must be Join Selected Notes"
+rule UI/Shortcuts.swift '"Mute / Unmute Selected Notes (piano roll)", "m", .control' "⌃M must mute / unmute the selected notes"
+rule UI/Shortcuts.swift '"Repeat Notes (piano roll)", "r", .command' "⌘R must repeat the selected notes"
+rule UI/Shortcuts.swift '"Trim Note End to Next Note (piano roll)", "\\", .shift' "⇧\\ must trim note ends to the next note"
+rule UI/Shortcuts.swift 'ShortcutTable.resolve(pressed, rollFocused: session.keyFocus == .editor' "a key the roll shares (⌘T) must be the roll's while it has the key focus"
+rule UI/KeyHost.swift 'for s in ShortcutTable.published where' "a shared key must be published to UIKit once"
+rule Model/Session+Notes.swift 'edit("Split Notes")' "a split must be one undo step"
+rule Model/Session+Notes.swift 'edit("Join Notes")' "a join must be one undo step"
+rule Model/Session+Notes.swift 'edit(on ? "Mute Notes" : "Unmute Notes")' "a mute must be one undo step"
+rule Model/Session+Notes.swift 'edit("Repeat Notes")' "a repeat must be one undo step"
+rule Model/Session+Notes.swift 'edit("Trim Note Ends to Next Note")' "a trim to the next note must be one undo step"
+rule Engine/MidiTrackPlayer.swift 'for n in played where !n.isMuted' "a muted note must never play"
+rule Editors/RollNoteGrid.swift 'n.isMuted ? fill.opacity' "the roll must draw a muted note dimmed"
+rule UI/TracksRegionView.swift 'if n.isMuted { muted.addRect(rect) }' "a clip in the Tracks area must draw its muted notes dimmed"
 rule Editors/RollKeyboard.swift 'ctx.draw(Text(RollKeyLabel.text(pitch))' "every key must draw its name"
 if grep -q 'pitch % 12 == 0 && rowHeight' "$app/Editors/RollKeyboard.swift"; then echo "  FAIL names must not be limited to C keys or a row height"; fail=1; fi
 rule Model/GetStartedText.swift '⇧I' "the piano roll tip must name Shift-I"

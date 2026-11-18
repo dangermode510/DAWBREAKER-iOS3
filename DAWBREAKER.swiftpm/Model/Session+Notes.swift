@@ -410,6 +410,83 @@ extension Session {
         auditionMovedNotes(ids, regionID: regionID, trackID: trackID)
     }
 
+    // MARK: Roll note keys: ⌘T ⌘J ⌃M ⌘R ⇧\ (Model/RollNoteKeys.swift), each one undo step
+
+    /// Where song beat `atBeat` falls in `r`'s notes (content beats); nil when the playhead is
+    /// off the clip. A looped clip counts each repeat as its content again.
+    func rollContentBeat(_ r: Region, atBeat: Double) -> Double? {
+        guard atBeat >= r.startBeats - RollNoteKeys.eps, atBeat < r.endBeats else { return nil }
+        var into = atBeat - r.startBeats
+        if r.looped {
+            let period = max(r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats, Region.minimumLengthBeats)
+            into = into.truncatingRemainder(dividingBy: period)
+        }
+        return into + r.offsetBeats
+    }
+
+    /// ⌘T: the selected notes the playhead crosses are cut there (none selected: every note under
+    /// the playhead). Both halves end up selected.
+    func splitNotesAtPlayhead(regionID: UUID, trackID: UUID, atBeat: Double) {
+        guard let r = rollRegion(regionID, trackID: trackID) else { return }
+        guard let b = rollContentBeat(r, atBeat: atBeat) else { flash("MOVE THE PLAYHEAD OVER THE CLIP TO SPLIT"); return }
+        let targets = RollNoteKeys.splitTargets(r.notes, selected: selectedNoteIDs, atContentBeat: b)
+        guard !targets.isEmpty else {
+            flash(selectedNoteIDs.isEmpty ? "NO NOTE UNDER THE PLAYHEAD" : "THE PLAYHEAD ISN'T OVER A SELECTED NOTE"); return
+        }
+        let result = RollNoteKeys.split(r.notes, targets: targets, atContentBeat: b)
+        edit("Split Notes") { p in updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = result.notes } }
+        selectedNoteIDs = targets.union(result.right)
+        flash("SPLIT \(RollNoteKeys.count(targets.count)) AT THE PLAYHEAD")
+    }
+
+    /// ⌘J: the selected notes of each pitch become one note, first start to last end.
+    func joinSelectedNotes(regionID: UUID, trackID: UUID) {
+        guard selectedNoteIDs.count > 1, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT TWO OR MORE NOTES TO JOIN"); return }
+        let result = RollNoteKeys.join(r.notes, selected: selectedNoteIDs)
+        guard result.joined > 0 else { flash("SELECT NOTES OF THE SAME PITCH TO JOIN"); return }
+        edit("Join Notes") { p in updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = result.notes } }
+        selectedNoteIDs = selectedNoteIDs.filter { id in result.notes.contains { $0.id == id } }
+        flash("JOINED INTO \(RollNoteKeys.count(result.kept.count))")
+    }
+
+    /// ⌃M: the selected notes are muted (drawn dimmed, never played), or played again when all
+    /// of them already are.
+    func toggleMuteSelectedNotes(regionID: UUID, trackID: UUID) {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO MUTE"); return }
+        let on = RollNoteKeys.muting(r.notes, selected: ids)
+        edit(on ? "Mute Notes" : "Unmute Notes") { p in
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { RollNoteKeys.setMuted(&$0.notes, selected: ids, on) }
+        }
+        flash("\(RollNoteKeys.count(ids.count)) \(on ? "MUTED" : "UNMUTED")")
+    }
+
+    /// ⌘R: a copy of the selection straight after itself (the roll's Snap step keeps it on the
+    /// grid); the copies become the selection, so ⌘R again keeps going.
+    func repeatSelectedNotes(regionID: UUID, trackID: UUID) {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO REPEAT"); return }
+        let span = RollNoteKeys.repeatSpan(r.notes, selected: ids, step: rollSnapBeats < 1.0 / 96 ? 0 : rollSnapBeats)
+        let copies = RollNoteKeys.repeated(r.notes, selected: ids, span: span)
+        guard span > 0, !copies.isEmpty else { flash("SELECT NOTES TO REPEAT"); return }
+        edit("Repeat Notes") { p in updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes.append(contentsOf: copies) } }
+        selectedNoteIDs = Set(copies.map(\.id))
+        let end = r.offsetBeats + r.lengthBeats
+        flash(copies.contains { $0.startBeats >= end - RollNoteKeys.eps } && !r.looped
+              ? "REPEATED \(RollNoteKeys.count(copies.count)) · SOME ARE PAST THE CLIP'S END, LENGTHEN IT TO HEAR THEM"
+              : "REPEATED \(RollNoteKeys.count(copies.count))")
+    }
+
+    /// ⇧\: each selected note ends where the next later note starts (longer or shorter).
+    func trimNoteEndsToNextNote(regionID: UUID, trackID: UUID) {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO TRIM"); return }
+        let result = RollNoteKeys.legato(r.notes, targets: ids)
+        guard result.count > 0 else { flash("NOTE ENDS ALREADY MEET THE NEXT NOTE"); return }
+        edit("Trim Note Ends to Next Note") { p in updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = result.notes } }
+        flash("\(RollNoteKeys.count(result.count, "NOTE END")) TRIMMED TO THE NEXT NOTE")
+    }
+
     /// Nudge: the notes move by `beats` (one grid step left or right).
     func nudgeNotes(regionID: UUID, trackID: UUID, by beats: Double) {
         guard let r = rollRegion(regionID, trackID: trackID) else { return }

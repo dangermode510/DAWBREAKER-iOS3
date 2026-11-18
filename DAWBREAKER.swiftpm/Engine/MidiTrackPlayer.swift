@@ -92,7 +92,7 @@ final class MidiPlan {
             var repeatStart = 0.0
             while repeatStart < r.lengthBeats {
                 let windowEnd = min(period, r.lengthBeats - repeatStart)     // content beats visible in this repeat
-                for n in played {
+                for n in played where !n.isMuted {     // a muted note (Ctrl-M in the roll) never plays
                     let s = n.startBeats - r.offsetBeats
                     guard s >= 0, s < windowEnd else { continue }
                     let e = min(n.endBeats - r.offsetBeats, windowEnd)

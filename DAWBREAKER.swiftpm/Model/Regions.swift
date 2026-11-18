@@ -157,7 +157,9 @@ struct Region: Codable, Equatable, Identifiable {
                 guard e > s else { continue }
                 let on = max(0, GrooveSwing.warp(startBeats + repeatStart + s, amount: swing) + delay)
                 let off = max(0, GrooveSwing.warp(startBeats + repeatStart + e, amount: swing) + delay)
-                out.append(MidiNote(pitch: n.pitch, startBeats: on, lengthBeats: max(off - on, MidiNote.minimumLengthBeats / 4), velocity: n.velocity))
+                var m = MidiNote(pitch: n.pitch, startBeats: on, lengthBeats: max(off - on, MidiNote.minimumLengthBeats / 4), velocity: n.velocity)
+                m.muted = n.muted            // a muted note stays muted (and silent) in the joined clip
+                out.append(m)
             }
             if period == .infinity { break }
             repeatStart += period
@@ -296,8 +298,12 @@ struct MidiNote: Codable, Equatable, Identifiable, Hashable {
     /// How often the note plays, 0 … 1 (nil = always): the step sequencer's CHANCE lane. The
     /// engine rolls it each time the note comes round (MidiTrackPlayer).
     var chance: Double? = nil
+    /// Muted in the piano roll (Ctrl-M, Model/RollNoteKeys.swift): drawn dimmed, never played.
+    /// nil = plays (old songs decode without it, and an unmuted note saves nothing extra).
+    var muted: Bool? = nil
 
     var endBeats: Double { startBeats + lengthBeats }
+    var isMuted: Bool { muted == true }
     static let minimumLengthBeats = 1.0 / 16
 }
 
