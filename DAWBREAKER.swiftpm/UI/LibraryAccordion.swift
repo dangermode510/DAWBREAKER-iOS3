@@ -19,8 +19,7 @@ enum LibraryIndent {
     static func of(_ depth: Int) -> CGFloat { CGFloat(max(0, depth)) * step }
 }
 
-/// A folder header in the look of the shell theme, with the open / closed chevron: the rounded
-/// plate in the Alternate layout, a flat row in Classic. `depth` steps it in under its parent.
+/// A folder header with the open / closed chevron: the Library's rounded plate. `depth` steps it in under its parent.
 struct LibraryFolderLabel: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let title: String
@@ -30,34 +29,13 @@ struct LibraryFolderLabel: View {
     var count: Int? = nil
     let open: Bool
     var depth: Int = 0
-    /// The plate's height in the Alternate layout.
+    /// The plate's height.
     var altHeight: CGFloat = 44
 
     var body: some View {
-        if ShellTheme.isAlternate {
-            // The Library's rounded folder header (UI/LibraryLook.swift).
-            LibraryFolderHeader(title: title, icon: icon, appIcon: appIcon, iconTint: iconTint, count: count, open: open, height: altHeight)
-                .padding(.leading, LibraryIndent.of(depth))
-        } else {
-            HStack(spacing: 10) {
-                if let appIcon {
-                    AppIconTile(image: appIcon, fallback: icon, tint: iconTint, size: 24)
-                } else {
-                    Image(systemName: open && icon == "folder" ? "folder.fill" : icon).foregroundStyle(iconTint).frame(width: 22)
-                }
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Spacer()
-                if let count {
-                    Text("\(count)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-                }
-                FolderChevron(open: open, size: 10)
-            }
+        // The Library's rounded folder header (UI/LibraryLook.swift).
+        LibraryFolderHeader(title: title, icon: icon, appIcon: appIcon, iconTint: iconTint, count: count, open: open, height: altHeight)
             .padding(.leading, LibraryIndent.of(depth))
-            .libraryRow(height: 38)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(open ? "Expanded" : "Collapsed")
-        }
     }
 }
 

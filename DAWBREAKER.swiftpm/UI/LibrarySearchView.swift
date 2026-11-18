@@ -24,31 +24,17 @@ struct LibrarySearchField: View {
     @Binding var query: String
 
     var body: some View {
-        if ShellTheme.isAlternate {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Hardware.textSecondary)
-                TextField("Search the Library", text: $query).font(.system(size: 17)).foregroundStyle(Hardware.textPrimary)
-                    .autocorrectionDisabled().textInputAutocapitalization(.never)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.textSecondary).frame(width: 30, height: 30).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).accessibilityLabel("Clear search")
-                }
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Hardware.textSecondary)
+            TextField("Search the Library", text: $query).font(.system(size: 17)).foregroundStyle(Hardware.textPrimary)
+                .autocorrectionDisabled().textInputAutocapitalization(.never)
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.textSecondary).frame(width: 30, height: 30).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
             }
-            .padding(.horizontal, 14).frame(height: 46)
-            .neuInset(paletteWatch.control, corner: AltShell.corner, depth: 2)
-        } else {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
-                TextField("Search the Library", text: $query).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
-                    .textFieldStyle(.plain).autocorrectionDisabled().textInputAutocapitalization(.never)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.textSecondary).frame(width: 26, height: 26).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).accessibilityLabel("Clear search")
-                }
-            }
-            .padding(.horizontal, 10).frame(height: 34)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.glass))
         }
+        .padding(.horizontal, 14).frame(height: 46)
+        .neuInset(paletteWatch.control, corner: AltShell.corner, depth: 2)
     }
 }
 
@@ -69,8 +55,6 @@ struct LibrarySearchView: View {
     /// Groups showing every result (the rest show `LibraryIndex.groupPreview`).
     @State private var expanded: Set<Int> = []
 
-    private var alt: Bool { ShellTheme.isAlternate }
-
     private var shown: [LibraryResultGroup] { fixed ?? index.results }
 
     private var groups: [LibraryResultGroup] {
@@ -82,14 +66,14 @@ struct LibrarySearchView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(targetLine).font(.system(size: alt ? 12 : 10)).foregroundStyle(Hardware.textSecondary)
+            Text(targetLine).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, alt ? 14 : 12).padding(.bottom, 6)
+                .padding(.horizontal, 14).padding(.bottom, 6)
             if shown.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: fixed == nil ? "magnifyingglass" : "star").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
                     Text(fixed == nil ? "Nothing in the Library matches “\(index.query.trimmingCharacters(in: .whitespaces))”" : "No favorites yet")
-                        .font(.system(size: alt ? 15 : 13)).foregroundStyle(Hardware.textPrimary).multilineTextAlignment(.center)
+                        .font(.system(size: 15)).foregroundStyle(Hardware.textPrimary).multilineTextAlignment(.center)
                     Text(fixed != nil ? "Hold (or right-click) anything in the Library — a plug-in, a sound, a folder, a kit, a patch, a chain, a preset — and pick Add to Favorites."
                          : index.scanningFolders ? "Still looking through your Sample Folders…"
                          : "Searches plug-ins, sounds, folders, kits, patterns, patches and presets.")
@@ -106,9 +90,9 @@ struct LibrarySearchView: View {
                             ForEach(showAll ? g.items : Array(g.items.prefix(LibraryIndex.groupPreview))) { item in row(item) }
                             if !showAll {
                                 Button { Motion.run(.folder) { _ = expanded.insert(g.id) } } label: {
-                                    Text("Show all \(g.items.count) \(g.group.title)").font(.system(size: alt ? 15 : 12, weight: .semibold))
-                                        .foregroundStyle(alt ? Hardware.accent : Hardware.amberInk)
-                                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: alt ? 44 : 34, alignment: .leading)
+                                    Text("Show all \(g.items.count) \(g.group.title)").font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Hardware.accent)
+                                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -141,24 +125,9 @@ struct LibrarySearchView: View {
     }
 
     @ViewBuilder private func header(_ g: LibraryResultGroup) -> some View {
-        if alt {
-            // The Library's rounded folder header (UI/LibraryLook.swift).
-            LibraryFolderHeader(title: g.group.title, count: g.items.count, height: 42)
-                .padding(.horizontal, LibraryLook.inset).padding(.top, 12).padding(.bottom, 4)
-        } else {
-            classicHeader(g)
-        }
-    }
-
-    private func classicHeader(_ g: LibraryResultGroup) -> some View {
-        HStack(spacing: 8) {
-            Text(alt ? g.group.title : g.group.title.uppercased())
-                .font(.system(size: alt ? 15 : 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-            Text("\(g.items.count)").font(.system(size: alt ? 13 : 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-            Spacer()
-        }
-        .padding(.horizontal, 14).padding(.top, alt ? 14 : 12).padding(.bottom, 6)
-        .accessibilityAddTraits(.isHeader)
+        // The Library's rounded folder header (UI/LibraryLook.swift).
+        LibraryFolderHeader(title: g.group.title, count: g.items.count, height: 42)
+            .padding(.horizontal, LibraryLook.inset).padding(.top, 12).padding(.bottom, 4)
     }
 
     private func row(_ item: LibraryItem) -> some View {
@@ -180,8 +149,6 @@ struct LibraryResultRow: View {
     /// Steps the row in under its folder (UI/LibraryAccordion.swift).
     var depth: Int = 0
 
-    private var alt: Bool { ShellTheme.isAlternate }
-
     @ViewBuilder var body: some View {
         let base = Button { use(item) } label: { rowLabel(item) }
             .buttonStyle(.plain)
@@ -198,24 +165,24 @@ struct LibraryResultRow: View {
         let playingURL: URL? = { if case .sound(let url, _) = item.action { return url } else { return nil } }()
         let selected = playingURL != nil && preview.fileURL == playingURL
         let icon = selected ? SamplePreviewPanel.rowIcon(preview.phase, playing: preview.isPlaying) : item.icon
-        return HStack(spacing: alt ? 12 : 10) {
-            Image(systemName: icon).font(.system(size: alt ? 17 : 13))
-                .foregroundStyle(selected ? Hardware.accent : (alt ? Hardware.textPrimary : Hardware.amberInk))
-                .frame(width: alt ? 28 : 22)
+        return HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 17))
+                .foregroundStyle(selected ? Hardware.accent : Hardware.textPrimary)
+                .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title).font(.system(size: alt ? 17 : 14, weight: selected ? .semibold : .regular))
+                Text(item.title).font(.system(size: 17, weight: selected ? .semibold : .regular))
                     .foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Text(item.subtitle).font(.system(size: alt ? 12 : 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                Text(item.subtitle).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
             }
             Spacer(minLength: 0)
             if case .folder = item.action {
-                Image(systemName: "chevron.right").font(.system(size: alt ? 14 : 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
         }
         .padding(.leading, LibraryIndent.of(depth))
-        .padding(.horizontal, 14).frame(height: alt ? 56 : 46)
-        .background(selected ? Hardware.accent.opacity(0.18) : (alt ? Color.clear : Hardware.panel))
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, alt ? 54 : 46) }
+        .padding(.horizontal, 14).frame(height: 56)
+        .background(selected ? Hardware.accent.opacity(0.18) : Color.clear)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 54) }
         .contentShape(Rectangle())
     }
 

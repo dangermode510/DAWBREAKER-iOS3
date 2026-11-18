@@ -17,21 +17,21 @@ work=$(mktemp -d)
 fail=0
 
 # Source rules.
-for f in ConsoleStrip AltConsoleE MixerPluginSlots MixerStripParts MixerFolderRail ConsolePowerKey MonitorKey MixerClipDrag; do
+for f in AltConsoleE MixerPluginSlots MixerStripParts MixerFolderRail ConsolePowerKey MonitorKey MixerClipDrag; do
   if grep -n "@EnvironmentObject.*Session$\|@EnvironmentObject.*: Session\b" "$app/UI/$f.swift"; then
     echo "  FAIL UI/$f.swift: a mixer strip part watches the whole session (use @SessionRef)"; fail=1
   fi
 done
 n=$(grep -c "@EnvironmentObject var session: Session" "$app/UI/AltMixer.swift" || true)
 if [ "$n" != "1" ]; then echo "  FAIL UI/AltMixer.swift: only AltMixerView may watch the session (found $n)"; fail=1; fi
-for f in ConsoleStrip AltMixer AltConsoleE MixerPluginSlots MixerStripParts MixerFolderRail ConsolePowerKey MonitorKey MixerView; do
+for f in AltMixer AltConsoleE MixerPluginSlots MixerStripParts MixerFolderRail ConsolePowerKey MonitorKey MixerView; do
   if grep -n "\.shadow(" "$app/UI/$f.swift"; then echo "  FAIL UI/$f.swift: view shadows redraw off-screen every frame"; fail=1; fi
 done
 if awk '/^struct ClipTile/,/^}/' "$app/UI/MixerStripParts.swift" | grep -n "\.samples\|channelData\|\.left\[\|\.right\["; then
   echo "  FAIL ClipTile reads raw samples (draw the clip's WavePeaks span)"; fail=1
 fi
-if ! grep -q "\.equatable()" "$app/UI/MixerView.swift" || ! grep -q "\.equatable()" "$app/UI/AltMixer.swift"; then
-  echo "  FAIL the mixers must draw their strips with .equatable()"; fail=1
+if ! grep -q "\.equatable()" "$app/UI/AltMixer.swift"; then
+  echo "  FAIL the mixer must draw its strips with .equatable()"; fail=1
 fi
 # A scroll never redraws a strip: the row never watches what is on screen, the box never
 # publishes, each strip's meters go through a MeterGate (its own cell's flag), and strips get the
@@ -43,7 +43,7 @@ if grep -n "@ObservedObject.*MixerViewportBox\|viewport\.shows\|ChannelMeter\.re
   echo "  FAIL a strip watches the viewport or gets a swapped meter (use MixerStripCell / MeterGate)"; fail=1
 fi
 grep -q "strip(s, clock.meter(s.id))" "$app/UI/MixerStripParts.swift" || { echo "  FAIL strips must get their live meter (MeterGate rests it off screen)"; fail=1; }
-for spec in "ConsoleStrip:3" "AltMixer:1" "AltConsoleE:1"; do
+for spec in "AltMixer:1" "AltConsoleE:1"; do
   f=${spec%%:*}; want=${spec##*:}
   n=$(grep -c "MeterGate(meter)" "$app/UI/$f.swift" || true)
   [ "$n" -ge "$want" ] || { echo "  FAIL UI/$f.swift: strip meter leaves must sit in a MeterGate ($n of $want)"; fail=1; }
@@ -110,8 +110,7 @@ let pct = seconds / 10 * 100
 print(String(format: "mixer CPU: %d strips, layout + redraw count on every change at 60 Hz: %.3f %% of one core (sink %d)", strips.count, pct, sink))
 if pct > 2 { print("  FAIL over 2 % of a core"); failed.append("cpu") }
 
-// Scroll: 100 tracks + 8 returns, Classic (strip pitch 123.5 pt, 1,100 pt on screen) and Alternate
-// (164 pt, 1,000 pt), flung end to end and back at 3,000 and 12,000 pt/s, one report per 120 Hz
+// Scroll: 100 tracks + 8 returns (strip pitch 164 pt, 1,000 pt on screen), flung end to end and back at 3,000 and 12,000 pt/s, one report per 120 Hz
 // frame. Counted per frame: strips whose own boxes change (meters live / resting, built) and
 // strips built mid-scroll; timed: the scroll path's own work (MixerScrollPlan) per frame.
 func fling(_ name: String, pitch: Double, screen: Double, speed: Double, warm: Bool) -> (maxTouched: Int, builds: Int, frames: Int, usPerFrame: Double) {
@@ -140,7 +139,7 @@ func fling(_ name: String, pitch: Double, screen: Double, speed: Double, warm: B
     let us = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1000 / Double(frames)
     return (maxTouched, builds, frames, us)
 }
-for (name, pitch, screen) in [("Classic", 123.5, 1100.0), ("Alternate", 164.0, 1000.0)] {
+for (name, pitch, screen) in [("Mixer", 164.0, 1000.0)] {
     for speed in [3000.0, 12000.0] {
         let w = fling(name, pitch: pitch, screen: screen, speed: speed, warm: true)
         let cold = fling(name, pitch: pitch, screen: screen, speed: speed, warm: false)
@@ -188,7 +187,6 @@ grep -q "var consoleOpen: Bool? = nil" "$app/Model/Project.swift" || { echo "  F
 grep -q "forKey: .consoleOpen" "$app/Model/Project.swift" || { echo "  FAIL a song reads each track's Console E fold back"; fail=1; }
 grep -q "consoleOpen: t.consoleOpen" "$app/Model/Session+Mixer.swift" || { echo "  FAIL the strip state carries its own fold (so only that strip redraws)"; fail=1; }
 grep -q "toggleConsole: { toggleConsole(s) }" "$app/UI/AltMixer.swift" || { echo "  FAIL an Alternate strip's CONSOLE E key folds that strip only"; fail=1; }
-grep -q "toggleCollapsed: { toggle(s) }" "$app/UI/MixerView.swift" || { echo "  FAIL a Classic strip's COLLAPSE key folds that strip only"; fail=1; }
 # A drag across strips (plug-in slot, clip tile) redraws the boxes it touches, never every strip:
 # no strip part may watch the shared drag object itself.
 ! grep -q "@ObservedObject private var cross = MixerSlotDrag.shared" "$app/UI/MixerPluginSlots.swift" || { echo "  FAIL plug-in slot boxes must watch their own SlotDragWatch, not the shared drag"; fail=1; }
@@ -231,8 +229,6 @@ grep -B3 -A3 "keyFocusArea(.mixer)" "$app/UI/RootView.swift" | grep -q "fencesLa
 # no console section (no knobs, no gain-reduction meters to lay out, scroll past or tear down).
 grep -q "DropDown(open: consoleOpen && state.consoleOn" "$app/UI/AltMixer.swift" \
   || { echo "  FAIL the Alternate strip must build Console E only while its console is on"; fail=1; }
-grep -q "if state.consoleOn {" "$app/UI/ConsoleStrip.swift" \
-  || { echo "  FAIL the Classic strip must build its DESK section only while its console is on"; fail=1; }
 grep -q "\$0.consoleOn && (\$0.consoleOpen ?? consoleDefault)" "$app/UI/AltMixer.swift" \
   || { echo "  FAIL the Alternate strips must only be tall when an open strip's console is on"; fail=1; }
 if grep -rn "ConsoleOffDim" "$app/UI"; then echo "  FAIL a dimmed console section is still built while off"; fail=1; fi
@@ -264,8 +260,7 @@ fi
 # Moving meters in the mixer, the track headers and the Fader dock are layer-drawn
 # (UI/LayerMeters.swift): none of their SwiftUI views watches a ChannelMeter, so a meter tick
 # never redraws SwiftUI (build 68 CPU reports: the per-tick view-graph work was most of the load).
-for spec in "AltShell:AltMeterLadder" "AltShell:AltClipLamp" "ConsoleStrip:StripFaderMeters" "MeterLeaves:ConsoleGRLamp" \
-            "MeterLeaves:MeterLEDBar" "AltConsoleE:AltGRMeters" "TracksHeaderRow:HeaderMeter"; do
+for spec in "AltShell:AltMeterLadder" "AltShell:AltClipLamp" "MeterLeaves:MeterLEDBar" "AltConsoleE:AltGRMeters"; do
   f=${spec%%:*}; v=${spec##*:}
   if awk "/struct $v[:<]/,/^}/" "$app/UI/$f.swift" | grep -n "@ObservedObject var meter"; then
     echo "  FAIL UI/$f.swift: $v redraws SwiftUI per meter tick (use the layer meters, UI/LayerMeters.swift)"; fail=1

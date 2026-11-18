@@ -105,8 +105,8 @@ struct PluginListView: View {
                     if showsExternal && !(series500Only && kind == .audioEffect) { externalSection }
                 }
                 .reportsScrollMotion(.library)
-                .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 16)
-                .padding(.top, ShellTheme.isAlternate ? 4 : 0)
+                .padding(.horizontal, LibraryLook.inset)
+                .padding(.top, 4)
                 .padding(.bottom, 20)
             }
         }
@@ -120,7 +120,7 @@ struct PluginListView: View {
                     chip(items[i].0, selected: items[i].1) { select(i) }
                 }
             }
-            .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 16)
+            .padding(.horizontal, LibraryLook.inset)
             .padding(.vertical, 10)
         }
     }
@@ -237,21 +237,8 @@ struct PluginListView: View {
 
     /// A folder's name over its plug-ins, with the open / closed chevron.
     @ViewBuilder private func folderHeader(_ title: String, count: Int, tint: Color, open: Bool) -> some View {
-        if ShellTheme.isAlternate {
-            LibraryFolderHeader(title: title, icon: "folder", iconTint: tint, count: count, open: open, height: 40)
-                .padding(.top, 8)
-        } else {
-            HStack(spacing: 6) {
-                EngravedLabel(text: "\(title.uppercased())  ·  \(count)", size: 9, color: Hardware.textPrimary)
-                Spacer(minLength: 4)
-                FolderChevron(open: open, size: 9)
-            }
-            .padding(.top, 8).padding(.bottom, 2)
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(open ? "Expanded" : "Collapsed")
-        }
+        LibraryFolderHeader(title: title, icon: "folder", iconTint: tint, count: count, open: open, height: 40)
+            .padding(.top, 8)
     }
 
     /// Danger Audio apps installed as AUv3s: regular plug-ins, never 500-series.
@@ -294,40 +281,13 @@ struct PluginListView: View {
     }
 
     @ViewBuilder private func sectionHeader(_ text: String, color: Color) -> some View {
-        if ShellTheme.isAlternate {
-            // The Library's rounded folder header (UI/LibraryLook.swift).
-            LibraryFolderHeader(title: text, icon: color == Hardware.capBlue ? "puzzlepiece.extension" : "shippingbox", iconTint: color)
-                .padding(.top, 6)
-        } else {
-            classicSectionHeader(text, color: color)
-        }
-    }
-
-    private func classicSectionHeader(_ text: String, color: Color) -> some View {
-        HStack(spacing: 8) {
-            Rectangle().fill(color).frame(width: 3, height: 12)
-            EngravedLabel(text: text, size: 9, color: color)
-            Spacer()
-        }
-        .padding(.top, 6)
+        // The Library's rounded folder header (UI/LibraryLook.swift).
+        LibraryFolderHeader(title: text, icon: color == Hardware.capBlue ? "puzzlepiece.extension" : "shippingbox", iconTint: color)
+            .padding(.top, 6)
     }
 
     @ViewBuilder private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        if ShellTheme.isAlternate {
-            LibraryChip(title: title, selected: selected, action: action)
-        } else {
-            classicChip(title, selected: selected, action: action)
-        }
-    }
-
-    private func classicChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(Hardware.label(9)).kerning(1)
-                .foregroundStyle(selected ? Hardware.onAccent : Hardware.textPrimary)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 3).fill(selected ? Hardware.accent : Hardware.panelLight))
-        }
-        .buttonStyle(.plain)
+        LibraryChip(title: title, selected: selected, action: action)
     }
 
     private func row(name: String, subtitle: String, tag: String, enabled: Bool) -> some View {
@@ -441,19 +401,15 @@ struct BrowserPanel: View {
 
     var body: some View {
         Group {
-            if ShellTheme.isAlternate {
-                // Alternate: the list of pages and every page share one look
-                // (UI/LibraryLook.swift): big title, rounded search, rounded folder headers.
-                // A page slides in from the right over the list, ‹ back slides it out again
-                // and the list back in from the left (UI/Motion.swift).
-                ZStack {
-                    if let page { altPage(page).id(page).transition(.pageForward) } else { altRoot.transition(.pageBack) }
-                }
-                .onAppear { takeRequestedPage() }
-                .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
-            } else {
-                classicBody
+            // The list of pages and every page share one look
+            // (UI/LibraryLook.swift): big title, rounded search, rounded folder headers.
+            // A page slides in from the right over the list, ‹ back slides it out again
+            // and the list back in from the left (UI/Motion.swift).
+            ZStack {
+                if let page { altPage(page).id(page).transition(.pageForward) } else { altRoot.transition(.pageBack) }
             }
+            .onAppear { takeRequestedPage() }
+            .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
         }
         // MIDI files dropped on the Library from outside the app are kept in MIDI Files for
         // later (Model/Session+MIDIFileDrop.swift), and that page opens. Only files are taken
@@ -494,7 +450,7 @@ struct BrowserPanel: View {
         }
     }
 
-    // MARK: Alternate root (UI/ShellTheme.swift): search, INTERNAL, EXTERNAL, then the pages
+    // MARK: The root page: search, INTERNAL, EXTERNAL, then the pages
 
     private var altRoot: some View {
         VStack(spacing: 0) {
@@ -540,7 +496,7 @@ struct BrowserPanel: View {
         .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
-    /// The Library title bar in the Alternate layout: ‹ back (on a page), the title, rescan, ✕.
+    /// The Library title bar: ‹ back (on a page), the title, rescan, ✕.
     private func altTitleBar(_ title: String, back: Bool) -> some View {
         HStack(spacing: 4) {
             if back {
@@ -571,7 +527,7 @@ struct BrowserPanel: View {
         .padding(.leading, back ? 4 : 14).padding(.trailing, 14).frame(height: 58)
     }
 
-    /// A page in the Alternate layout: the same title bar and search field as the list of
+    /// A page: the same title bar and search field as the list of
     /// pages, then the page itself on the same background.
     private func altPage(_ p: Page) -> some View {
         VStack(spacing: 0) {
@@ -605,94 +561,10 @@ struct BrowserPanel: View {
                             iconTint: title == "INTERNAL" ? Hardware.amberInk : Hardware.capBlue, open: open)
     }
 
-    private var classicBody: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                if let page {
-                    Button { Motion.run(.page) { self.page = nil } } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
-                            Text("Browser").font(.system(size: 14))
-                        }
-                        .foregroundStyle(Hardware.amberInk)
-                    }
-                    .buttonStyle(.plain)
-                    Spacer()
-                    Text(page.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                } else {
-                    Text("Browser").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                }
-                Spacer()
-                Button { registry.rescan() } label: {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                        .frame(width: 26, height: 22).background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panelLight))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Rescan plug-ins")
-                Button { session.browserVisible = false } label: {
-                    Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
-                        .frame(width: 48, height: 34).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.panelLight))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close library")
-            }
-            .padding(.horizontal, 12).frame(height: 44)
-            Rectangle().fill(Hardware.hairline).frame(height: 1)
-            // The Library's search field, on the list of pages and on every page.
-            LibrarySearchField(query: $query)
-                .padding(.horizontal, ShellTheme.isAlternate ? 12 : 10).padding(.vertical, 8)
-            if searching {
-                searchResults
-            } else {
-                // A page slides in from the right over the list, ‹ Browser slides it out again
-                // and the list back in from the left (UI/Motion.swift).
-                ZStack(alignment: .top) {
-                    if let page {
-                        VStack(spacing: 0) { pageView(page) }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                            .background(Hardware.rail)
-                            .id(page)
-                            .transition(.pageForward)
-                    } else {
-                        sections
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                            .background(Hardware.rail)
-                            .transition(.pageBack)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .clipped().contentShape(Rectangle())
-            }
-        }
-        .background(Hardware.rail)
-        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 2) }
-        // Track menu › Show Patches opens a page here.
-        .onAppear { takeRequestedPage() }
-        .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
-    }
-
     private func takeRequestedPage() {
         guard let name = session.browserRequestedPage else { return }
         session.browserRequestedPage = nil
         if let p = Page(rawValue: name) { Motion.run(.page) { page = p } }
-    }
-
-    private var sections: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                sectionHeader("INTERNAL — DANGER AUDIO")
-                ForEach(Page.internalPages) { p in row(p) }
-                sectionHeader("EXTERNAL — AUv3 ON THIS iPAD")
-                ForEach(Page.externalPages) { p in row(p) }
-                Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
-                    .padding(.horizontal, 14).padding(.top, 6)
-                sectionHeader("PATCHES AND PRESETS")
-                ForEach(Page.soundPages.prefix(4)) { p in row(p) }
-                sectionHeader("SOUNDS AND FILES")
-                ForEach(Page.soundPages.dropFirst(4)) { p in row(p) }
-            }
-            .reportsScrollMotion(.library)
-        }
     }
 
     private func sectionHeader(_ title: String) -> some View {

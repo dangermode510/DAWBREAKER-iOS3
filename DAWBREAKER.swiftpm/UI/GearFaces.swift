@@ -587,7 +587,7 @@ struct GearVU: View {
     }
 
     /// The red zone starts at 0 VU (path angles: -90 is straight up).
-    static let redFrom = -90 + VUMeterView.angle(forVU: 0)
+    static let redFrom = -90 + VUScale.angle(forVU: 0)
 
     /// Needle angle from straight up (degrees): -42 left stop … +42 right stop. VU mode reads the
     /// module's output on the VU law (AES17 RMS with VU ballistics, 0 VU = -18 dBFS); GR mode the

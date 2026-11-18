@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Mixer plug-in slots: the pure rules (UI/MixerPluginSlots.swift draws them)
 //
-// Every mixer strip (Classic and Alternate) lists its chain as the channel strip does:
+// Every mixer strip lists its chain as the channel strip does:
 //   MIDI FX   green slots, then "+ MIDI FX"            (tracks that take an instrument)
 //   Instrument one amber slot, or "+ Instrument"
 //   Audio FX  blue slots, then "+ Audio FX"            (the regular Audio FX inserts)
@@ -202,15 +202,14 @@ struct PluginSlotRows: Equatable {
     }
 }
 
-/// Sizes of the slot stack in one theme (points, before the Classic mixer's scale).
+/// Sizes of the slot stack (points).
 struct PluginSlotMetrics: Equatable {
     var row: Double
     var gap: Double
     var pad: Double
     var sectionGap: Double
 
-    static let classic = PluginSlotMetrics(row: 20, gap: 2, pad: 3, sectionGap: 4)
-    static let alternate = PluginSlotMetrics(row: 30, gap: 4, pad: 5, sectionGap: 8)
+    static let standard = PluginSlotMetrics(row: 30, gap: 4, pad: 5, sectionGap: 8)
 
     /// One section's box: its rows, the gaps between them and its padding.
     func sectionHeight(rows: Int) -> Double {

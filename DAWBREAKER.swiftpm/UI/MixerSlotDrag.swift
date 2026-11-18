@@ -86,7 +86,7 @@ final class MixerSlotDrag: ObservableObject {
         weak var view: PlaceProbeView?
         let track: UUID
         let section: PluginSlotDrop.Section
-        /// The box's height and row sizes in content points (the Classic mixer is drawn scaled).
+        /// The box's height and row sizes in points.
         let contentHeight: Double
         let metrics: PluginSlotMetrics
     }

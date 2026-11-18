@@ -14,7 +14,7 @@ extension Session {
 
     enum LeftPanel { case browser, inspector }
 
-    /// The shared Library / Inspector slot (Alternate theme) is never narrower than this.
+    /// The shared Library / Inspector slot is never narrower than this.
     static let leftSlotMinimum: CGFloat = 220
 
     /// Older call sites: reading gives the leftmost open panel; nil closes both.
@@ -36,42 +36,27 @@ extension Session {
 
     var inspectorVisible: Bool { inspectorOpen }
 
-    /// Widths for the open left-side panels. Each keeps its own width, but together they never
-    /// exceed 45 % of the screen: if they would, all shrink in proportion (not below a minimum).
-    ///
-    /// `sharedSlot` (the Alternate theme): Library and Inspector are
-    /// two pages of ONE slot with one width (`browserWidth`). The slot's width comes back as
-    /// `browser` whichever page shows and `inspector` is 0, so switching pages never moves or
-    /// resizes anything else on screen.
-    typealias SideWidths = (browser: CGFloat, inspector: CGFloat, fader: CGFloat)
+    /// Widths for the left side: the Library / Inspector slot and the Fader window. Library and
+    /// Inspector are two pages of ONE slot with one width (`browserWidth`), so switching pages
+    /// never moves or resizes anything else on screen. Together with the Fader window the left
+    /// side never passes 45 % of the screen; the slot gives way first (not below its minimum).
+    typealias SideWidths = (browser: CGFloat, fader: CGFloat)
 
-    func leftWidths(total: CGFloat, sharedSlot: Bool = ShellTheme.isAlternate) -> SideWidths {
+    func leftWidths(total: CGFloat) -> SideWidths {
         // The Fader window: one strip, plus the auxes the track's sends feed while one of its sends is shown (Model/FaderDockStrips.swift).
         let fader: CGFloat = faderDockOpen ? FaderDockStrips.width(auxes: faderDockAuxIDs.count) : 0
-        if sharedSlot {
-            guard browserOpen || inspectorOpen else { return (0, 0, fader) }
-            let room = max(0, total * CGFloat(Self.leftSideMaxFraction) - fader - Self.sideBorderWidth)
-            return (max(Self.leftSlotMinimum, min(CGFloat(browserWidth), room)), 0, fader)
-        }
-        var b: CGFloat = browserOpen ? CGFloat(browserWidth) : 0
-        var i: CGFloat = inspectorOpen ? CGFloat(inspectorWidth) : 0
-        let grabbers: CGFloat = (browserOpen ? Self.sideBorderWidth : 0) + (inspectorOpen ? Self.sideBorderWidth : 0)
-        let room = max(0, total * CGFloat(Self.leftSideMaxFraction) - fader - grabbers)
-        if b + i > room, b + i > 0 {
-            let k = room / (b + i)
-            b = browserOpen ? max(180, b * k) : 0
-            i = inspectorOpen ? max(170, i * k) : 0
-        }
-        return (b, i, fader)
+        guard browserOpen || inspectorOpen else { return (0, fader) }
+        let room = max(0, total * CGFloat(Self.leftSideMaxFraction) - fader - Self.sideBorderWidth)
+        return (max(Self.leftSlotMinimum, min(CGFloat(browserWidth), room)), fader)
     }
 
-    /// The Fader window's right edge in the workspace (`total` wide): Library / Inspector and
-    /// their borders, then the Fader window. nil when it is closed or a window fills the screen.
-    func faderDockRight(total: CGFloat, sharedSlot: Bool = ShellTheme.isAlternate) -> CGFloat? {
+    /// The Fader window's right edge in the workspace (`total` wide): the Library / Inspector
+    /// slot and its border, then the Fader window. nil when it is closed or a window fills the screen.
+    func faderDockRight(total: CGFloat) -> CGFloat? {
         guard faderDockOpen, fullScreenDock == nil else { return nil }
-        let w = leftWidths(total: total, sharedSlot: sharedSlot)
-        let borders = sharedSlot ? ((browserOpen || inspectorOpen) ? 1 : 0) : (browserOpen ? 1 : 0) + (inspectorOpen ? 1 : 0)
-        return w.browser + w.inspector + CGFloat(borders) * Self.sideBorderWidth + w.fader
+        let w = leftWidths(total: total)
+        let border: CGFloat = (browserOpen || inspectorOpen) ? Self.sideBorderWidth : 0
+        return w.browser + border + w.fader
     }
 
     /// A side panel's border (`Grabber`, vertical): its width beside the panel.
@@ -84,22 +69,12 @@ extension Session {
         return min(max(w, minimum), max(minimum, maxW))
     }
 
-    /// The border between Library and Inspector trades width between them; the border next to
-    /// the Tracks area just sets that panel's width (the Tracks area takes the rest).
+    /// The slot's border sets the one width both pages use (the Tracks area takes the rest).
     /// `from`: the widths shown when the border was pressed (then `dx` is the whole drag so far,
     /// so the border stays under the pointer); nil = one step from the widths shown now.
-    func dragLibraryBorder(dx: Double, total: CGFloat, from start: SideWidths? = nil, sharedSlot: Bool = ShellTheme.isAlternate) {
-        let w = start ?? leftWidths(total: total, sharedSlot: sharedSlot)
-        if sharedSlot {
-            // One slot: its border sets the one width both pages use.
-            browserWidth = Self.clampSide(Double(w.browser) + dx, minimum: Double(Self.leftSlotMinimum), others: w.fader, total: total)
-        } else if inspectorOpen {
-            let move = min(max(dx, -(Double(w.browser) - 220)), Double(w.inspector) - 200)
-            browserWidth = Double(w.browser) + move
-            inspectorWidth = Double(w.inspector) - move
-        } else {
-            browserWidth = Self.clampSide(Double(w.browser) + dx, minimum: 220, others: w.fader, total: total)
-        }
+    func dragLibraryBorder(dx: Double, total: CGFloat, from start: SideWidths? = nil) {
+        let w = start ?? leftWidths(total: total)
+        browserWidth = Self.clampSide(Double(w.browser) + dx, minimum: Double(Self.leftSlotMinimum), others: w.fader, total: total)
     }
 
     func toggleBrowser() { browserOpen.toggle() }

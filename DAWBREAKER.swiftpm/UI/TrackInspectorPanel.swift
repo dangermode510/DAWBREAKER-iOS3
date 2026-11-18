@@ -21,7 +21,6 @@ struct TrackInspectorPanel: View {
     @ViewBuilder private var gestureBody: some View {
         VStack(spacing: 0) {
             header
-            if !ShellTheme.isAlternate { Rectangle().fill(Hardware.hairline).frame(height: 1) }
             if session.inspectorPage == .region {
                 regionPage
             } else if let id = session.selectedChannelID, let track = session.project.track(id) {
@@ -38,8 +37,8 @@ struct TrackInspectorPanel: View {
                             TrackInspectorView(channelID: id)
                         }
                     }
-                    .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 10).padding(.top, 6)
-                    .padding(.bottom, ShellTheme.isAlternate ? 12 : 0)
+                    .padding(.horizontal, LibraryLook.inset).padding(.top, 6)
+                    .padding(.bottom, 12)
                     .stillWhileKnobsTurn()
                 }
             } else {
@@ -47,8 +46,8 @@ struct TrackInspectorPanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background { ShellTheme.isAlternate ? Hardware.sidePanel : Hardware.rail }
-        .overlay(alignment: .trailing) { if ShellTheme.isAlternate { Rectangle().fill(Hardware.hairline).frame(width: 1) } }
+        .background { Hardware.sidePanel }
+        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
     private var header: some View {
@@ -71,7 +70,7 @@ struct TrackInspectorPanel: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(session.inspectorPage.rawValue).font(.system(size: ShellTheme.isAlternate ? 22 : 16, weight: ShellTheme.isAlternate ? .bold : .semibold)).foregroundStyle(Hardware.textPrimary)
+                        Text(session.inspectorPage.rawValue).font(.system(size: 22, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                     }
                 }
@@ -83,7 +82,7 @@ struct TrackInspectorPanel: View {
             Spacer()
             Image(systemName: "pin").font(.system(size: 14)).foregroundStyle(Hardware.textSecondary)
         }
-        .padding(.horizontal, ShellTheme.isAlternate ? 14 : 12).frame(height: ShellTheme.isAlternate ? 58 : 56)
+        .padding(.horizontal, 14).frame(height: 58)
     }
 
     // MARK: Region page (Model/RegionQuantize.swift, Model/Session+RegionParams.swift)
@@ -102,8 +101,8 @@ struct TrackInspectorPanel: View {
                         section("Details", open: $regionDetailsOpen) { regionDetails(track, region) }
                     }
                 }
-                .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 10).padding(.top, 6)
-                .padding(.bottom, ShellTheme.isAlternate ? 12 : 0)
+                .padding(.horizontal, LibraryLook.inset).padding(.top, 6)
+                .padding(.bottom, 12)
                 .stillWhileKnobsTurn()
             }
         } else {
@@ -502,38 +501,19 @@ struct TrackInspectorPanel: View {
         // Every section is a folder: its rows drop down from under the header and slide back
         // up into it, the chevron turning with them (UI/Motion.swift).
         VStack(spacing: 0) {
-            if ShellTheme.isAlternate {
-                // The Library's look (UI/LibraryLook.swift): a rounded folder header, the rows
-                // on a soft plate under it.
-                Button { Motion.run(.folder) { open.wrappedValue.toggle() } } label: {
-                    LibraryFolderHeader(title: title, open: open.wrappedValue)
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 8)
-                .zIndex(1)
-                DropDown(open: open.wrappedValue) {
-                    VStack(spacing: 0) { content() }
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .neuRaised(paletteWatch.panelRaised, corner: 10, depth: 2)
-                        .padding(.top, 8)
-                }
-            } else {
+            // The Library's look (UI/LibraryLook.swift): a rounded folder header, the rows
+            // on a soft plate under it.
             Button { Motion.run(.folder) { open.wrappedValue.toggle() } } label: {
-                HStack {
-                    Text(title).font(.system(size: 18, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                    Spacer()
-                    FolderChevron(open: open.wrappedValue)
-                }
-                .padding(.horizontal, 4).frame(height: 48)
-                .contentShape(Rectangle())
+                LibraryFolderHeader(title: title, open: open.wrappedValue)
             }
             .buttonStyle(.plain)
+            .padding(.top, 8)
             .zIndex(1)
             DropDown(open: open.wrappedValue) {
                 VStack(spacing: 0) { content() }
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.panel))
-            }
-            Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.top, 8)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .neuRaised(paletteWatch.panelRaised, corner: 10, depth: 2)
+                    .padding(.top, 8)
             }
         }
     }

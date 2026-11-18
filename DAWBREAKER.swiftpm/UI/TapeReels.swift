@@ -28,26 +28,6 @@ enum TapeArt {
     }
 }
 
-struct DATapeReels: UIViewRepresentable {
-    var transport: DATapeTransport
-    var progress: Double = 0.35
-    var tapeSpeedIPS: Double = 7.5
-    var isVisible: Bool = true
-    var label: String
-
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeUIView(context: Context) -> DATapeReelsUIView { DATapeReelsUIView(frame: .zero) }
-
-    func updateUIView(_ view: DATapeReelsUIView, context: Context) {
-        view.configure(transport: transport, progress: progress, tapeSpeedIPS: tapeSpeedIPS,
-                       enabled: isVisible && scenePhase == .active && !reduceMotion, label: label)
-    }
-
-    static func dismantleUIView(_ view: DATapeReelsUIView, coordinator: ()) { view.shutdown() }
-}
-
 private struct DAReelRotor {
     var angle: Double = 0
     var velocity: Double = 0

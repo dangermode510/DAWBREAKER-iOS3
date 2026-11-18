@@ -6,9 +6,9 @@ import Foundation
 extension Session {
     /// Which strips a mixer shows.
     enum MixerStrips {
-        /// Tracks (closed folders hide their subtracks), then the aux returns: the Classic mixer.
+        /// Tracks (closed folders hide their subtracks), then the aux returns.
         case all
-        /// The Alternate mixer's tabs.
+        /// The mixer's tabs.
         case tracks, returns
     }
 

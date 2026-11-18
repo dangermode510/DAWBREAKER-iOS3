@@ -6,7 +6,7 @@ import SwiftUI
 // The two folders at the top of the Library. Each holds the same three types in the same order
 // (signal order on a track: Instruments, MIDI FX, Audio FX), so nothing is listed twice:
 //
-//   INTERNAL ▾   Danger Audio's own plug-ins, opening in place (Alternate layout):
+//   INTERNAL ▾   Danger Audio's own plug-ins, opening in place:
 //     Instruments ▾   category folders (Model/PluginFolders.swift) of cards; + makes a new track
 //     MIDI FX ▸       Stock, then 500 Series; + adds it to the selected track
 //     Audio FX ▸      Stock by category, then 500 Series by category; + adds it to the selected track
@@ -40,7 +40,7 @@ enum LibraryPluginType {
     }
 }
 
-/// INTERNAL's contents in the Alternate layout.
+/// INTERNAL's contents.
 struct LibraryInternalFolders: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session

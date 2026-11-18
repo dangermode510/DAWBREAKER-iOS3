@@ -110,7 +110,7 @@ private struct BeatSequencerWindow: View {
     }
 
     private func window(_ f: CGRect, _ mover: WindowMover) -> some View {
-        let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
+        let corner: CGFloat = 12
         return VStack(spacing: 0) {
             titleBar(mover)
             BeatSequencerView(mainID: mainID, shieldID: shieldID)

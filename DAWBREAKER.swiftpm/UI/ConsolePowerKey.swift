@@ -9,26 +9,6 @@ import SwiftUI
 // console section at all (MixerStripState.consoleOn): no knobs, no gain-reduction meters,
 // nothing to lay out, redraw or tear down. Switching it redraws that strip only.
 
-/// The Classic strip's key: sits beside COLLAPSE, so it shows whether the channel section is open or not.
-struct ConsolePowerKeyClassic: View {
-    let channelID: UUID
-    /// The key's value (`ChannelConsole.offID`): only this key watches it (the section comes and goes with MixerStripState.consoleOn).
-    @ObservedObject var live: ParameterLive
-    var width: CGFloat = 30
-    var height: CGFloat = 16
-    @SessionRef private var session: Session
-
-    var body: some View {
-        let on = live.value <= 0.5
-        Button { session.setConsoleOn(channelID, !on) } label: {
-            IlluminatedKey(title: on ? "ON" : "OFF", lit: on, litColor: Analog.midiGreen.darker(0.15), width: width, height: height, dark: false)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Channel console, Console E and E-series section")
-        .accessibilityValue(on ? "On" : "Off")
-    }
-}
-
 /// The Alternate strip's key: beside the CONSOLE E show / fold key, there whether the Console E
 /// section is open or folded.
 struct ConsolePowerKeyAlt: View {

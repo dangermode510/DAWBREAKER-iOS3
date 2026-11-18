@@ -85,15 +85,13 @@ for spot in $(grep -o 'spot: \.[a-zA-Z]*' Model/GetStartedText.swift Model/GetSt
   [ "$c" -ge 1 ] && ok || bad "a step rings .$spot but no view is marked with it"
 done
 for spot in libraryKey inspectorKey faderKey playSurfaceKey editorsKey pluginsKey mixerKey; do
-  has UI/ShellBars.swift "spot: .$spot)" 1 "Classic bottom bar marks .$spot"
-  has UI/AltShell.swift "spot: .$spot)" 1 "Alternate bottom bar marks .$spot"
+  has UI/AltShell.swift "spot: .$spot)" 1 "the bottom bar marks .$spot"
 done
 for spot in projects undo transport record capture cycle display metronome typing settings; do
-  has UI/ShellBars.swift ".tourSpot(.$spot)" 1 "Classic control bar marks .$spot"
-  has UI/AltShell.swift ".tourSpot(.$spot)" 1 "Alternate control bar marks .$spot"
+  has UI/AltShell.swift ".tourSpot(.$spot)" 1 "the control bar marks .$spot"
 done
-has UI/RootView.swift ".tourSpot(.libraryPanel)" 2 "the Library is marked in both themes"
-has UI/RootView.swift ".tourSpot(.inspectorPanel)" 2 "the Inspector is marked in both themes"
+has UI/RootView.swift ".tourSpot(.libraryPanel)" 1 "the Library is marked"
+has UI/RootView.swift ".tourSpot(.inspectorPanel)" 1 "the Inspector is marked"
 has UI/RootView.swift ".tourSpot(.pluginsWindow)" 2 "Quick Track and the docked rack are marked"
 has UI/RootView.swift "GetStartedDock(guide: session.getStarted)" 1 "the card docks in the workspace column"
 has UI/RootView.swift "GetStartedScope(guide: session.getStarted" 1 "the ring is drawn over the workspace"

@@ -25,7 +25,7 @@ import UIKit
 // category's picture.
 //
 // Themes: every card, well and key here is drawn by `NewTrackCarouselStyle`, the one place
-// the carousel picks its look per theme (Classic flat plates, Spatial's glass surfaces through
+// the carousel picks its look per theme (Spatial's glass surfaces through
 // the Neu kit, Precision Dark's vector recipe through the same kit).
 
 /// One instrument the carousel offers.
@@ -417,24 +417,18 @@ struct FolderIconTile: View {
 
 // MARK: - The look per theme
 
-/// The carousel's one theme switch. Classic: flat plates with a hairline, as Classic's panels.
-/// Spatial and Precision Dark (the Alternate layout) draw through the Neu kit, which gives
+/// The carousel's one theme switch. Spatial and Precision Dark draw through the Neu kit, which gives
 /// Spatial its layered glass and Precision Dark its vector hardware, so a change to
 /// that kit restyles the carousel with the rest of the shell.
 enum NewTrackCarouselStyle {
-    static var cardCorner: CGFloat { ShellTheme.isPrecision ? 8 : (ShellTheme.isAlternate ? 16 : 12) }
+    static var cardCorner: CGFloat { ShellTheme.isPrecision ? 8 : 16 }
     static var wellCorner: CGFloat { ShellTheme.isPrecision ? 8 : 14 }
 
     /// An app or folder card; `selected` adds the accent ring (Precision Dark: a glowing line).
     @ViewBuilder static func card(selected: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
         ZStack {
-            if ShellTheme.isAlternate {
-                NeuSurface(style: .raised, fill: Hardware.popover, corner: cardCorner, depth: Neu.depth)
-            } else {
-                shape.fill(Hardware.popover)
-                shape.strokeBorder(Hardware.hairline, lineWidth: 1)
-            }
+            NeuSurface(style: .raised, fill: Hardware.popover, corner: cardCorner, depth: Neu.depth)
             if selected {
                 if ShellTheme.isPrecision {
                     shape.strokeBorder(Hardware.accent.shadow(.drop(color: Hardware.accent.opacity(0.7), radius: 4)), lineWidth: 1.5)
@@ -448,46 +442,24 @@ enum NewTrackCarouselStyle {
     /// The carousel's well (and a folder's icon well).
     @ViewBuilder static func well(corner: CGFloat? = nil) -> some View {
         let c = corner ?? wellCorner
-        if ShellTheme.isAlternate {
-            NeuSurface(style: .inset, fill: Hardware.panel, corner: c, depth: Neu.panelDepth)
-        } else {
-            ZStack {
-                RoundedRectangle(cornerRadius: c, style: .continuous).fill(Hardware.panel)
-                RoundedRectangle(cornerRadius: c, style: .continuous).strokeBorder(Hardware.hairline, lineWidth: 1)
-            }
-        }
+        NeuSurface(style: .inset, fill: Hardware.panel, corner: c, depth: Neu.panelDepth)
     }
 
     /// A small key (A to Z, ✕).
     @ViewBuilder static func key() -> some View {
         let c: CGFloat = ShellTheme.isPrecision ? 4 : 7
-        if ShellTheme.isAlternate {
-            NeuSurface(style: .raised, fill: Hardware.popover, corner: c, depth: 1.5)
-        } else {
-            RoundedRectangle(cornerRadius: c, style: .continuous).fill(Hardware.panel)
-        }
+        NeuSurface(style: .raised, fill: Hardware.popover, corner: c, depth: 1.5)
     }
 
     /// The search field at the end of the A to Z row: sunk, where the keys stand up.
     @ViewBuilder static func field() -> some View {
         let c: CGFloat = ShellTheme.isPrecision ? 4 : 7
-        if ShellTheme.isAlternate {
-            NeuSurface(style: .inset, fill: Hardware.panel, corner: c, depth: 1.5)
-        } else {
-            ZStack {
-                RoundedRectangle(cornerRadius: c, style: .continuous).fill(Hardware.panel)
-                RoundedRectangle(cornerRadius: c, style: .continuous).strokeBorder(Hardware.hairline, lineWidth: 1)
-            }
-        }
+        NeuSurface(style: .inset, fill: Hardware.panel, corner: c, depth: 1.5)
     }
 
     /// The "N APPS" tag.
     @ViewBuilder static func tag() -> some View {
-        if ShellTheme.isAlternate {
-            NeuSurface(style: .inset, fill: Hardware.panel, corner: 8, depth: 1.2)
-        } else {
-            Capsule().fill(Hardware.accent.opacity(0.12))
-        }
+        NeuSurface(style: .inset, fill: Hardware.panel, corner: 8, depth: 1.2)
     }
 
     /// The Create key under the carousel.
@@ -495,10 +467,8 @@ enum NewTrackCarouselStyle {
         let shape = RoundedRectangle(cornerRadius: ShellTheme.isPrecision ? 6 : 12, style: .continuous)
         if ShellTheme.isPrecision {
             shape.fill(Hardware.accent.shadow(.drop(color: Hardware.accent.opacity(0.55), radius: 6)))
-        } else if ShellTheme.isAlternate {
-            NeuSurface(style: .raised, fill: Hardware.accent, corner: 12, depth: Neu.depth)
         } else {
-            shape.fill(Hardware.accent)
+            NeuSurface(style: .raised, fill: Hardware.accent, corner: 12, depth: Neu.depth)
         }
     }
 }

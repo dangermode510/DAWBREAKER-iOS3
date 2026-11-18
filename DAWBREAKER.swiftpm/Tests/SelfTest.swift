@@ -33,14 +33,14 @@ enum SelfTest {
         "AUv3 Learn MIDI: ⌘L, turn the AUv3's card knob, then turn a knob on a MIDI controller: the controller now moves that AUv3 control and the sound",
         "MS26 automation: on an MS26 track pick LATCH, play a held note, turn CUTOFF on its Quick Track card: a lane appears; READ and play: the cutoff follows the lane and the MS26 panel's knob moves with it",
         "Kit plug-in cards: load MANGLE, HALO and PITCHLINE, play audio, turn each card knob: every one changes the sound (they did nothing before) and keeps its value after closing and reopening the song",
-        "Alternate theme speed: Settings › App › Appearance › Alternate, open the Mixer with 20+ tracks and the Console E section open, press Play: the meters, VU needles and the top bar's position move smoothly with no skipping, the DSP lamp stays where Classic has it, and scrolling the mixer sideways stays smooth; the ladders, VUs, clip lamps and position look exactly as before",
+        "Mixer speed: open the Mixer with 20+ tracks and the Console E section open, press Play: the meters, VU needles and the top bar's position move smoothly with no skipping, the DSP lamp stays put, and scrolling the mixer sideways stays smooth; the ladders, VUs, clip lamps and position look exactly as before",
         "BreaKing back as the stock drum pads: Library › INTERNAL › Instruments › Drums lists BREAKING (no KITROOM, PULSE, SUBLINE, GRAND or VAULT anywhere); load it on a MIDI track: Face 1 shows, the slider, the piano-keys button and a held pad never open Face 2 (a held pad opens its sound panel); with its window in front press Z X C V, A S D F, Q W E R: pads 1 to 12 play and light, arm the track and record: notes land on C3 to B3; the other shortcuts (Space, R, Shift-V, ⌘ keys) still work, and close the window: Z / X / C go back to their shortcuts; drag a sound from Library › Sounds onto pad 5: it plays that sound; + › Step Sequencer still lists every kit incl. the 28 PACK A / PACK B kits",
         "Step Sequencer: + › Step Sequencer (drum kit): SEQ n appears with a lane per kit sound and the pop-up window opens 2 bars (32 steps) wide; stretch the window: more steps show up to 64, the keys keep their size; shrink it: two fingers sideways (or a trackpad / mouse scroll) move through the steps; STEPS 16 / 32 / 64 change the length; tap keys to light them, drag along a lane to paint, pull DOWN on a key with a finger, trackpad or mouse: the key splits into 2 … 8 note repeats, push up for fewer; tap ROLL on a lane: the same notes open in the piano roll, move one there and the grid follows; drop a Library sound on a lane: that lane plays it; drop a file from the Files app on a lane, or tap FILES: sounds load (iCloud ones download first, the app keeps responding); PATTERN fills the kit lanes, SWING plays the off 16ths late (the piano roll stays on the grid), HUMANIZE moves velocity and timing a little, QUANTIZE puts timing back; while playing, lighting a step is silent until the playhead reaches it",
         "Samples from an external drive, played in place: plug in a USB-C drive, Settings › General › Sample Files = Reference in Place; Import Audio a sound from the drive, drag another from the Files app (Slide Over) onto a lane, and drop a Library Sample Folder sound on that drive: each plays, and iPad Settings › General › iPad Storage › DAWBREAKER does not grow by their size. Save, close, reopen the song: they play. Unplug the drive and reopen: the regions show OFFLINE · <drive name>, play silence, the control bar says CONNECT “<drive>” OR RELINK, nothing crashes; plug it back in: within 5 s the bar says the sounds are back and they play. On an OFFLINE clip, clip menu › OFFLINE › Relink… and pick the file; Find Offline Sounds in Folder… finds the rest; Copy into Project copies one in. Share a sound from another app's share sheet: it lands once (Library › Samples › Opened) and plays from there; Copy into Project mode copies as before",
         "Samplers and the Library from an external drive: with Reference in Place, load a sound from the drive into Q-Sampler, a kit pad, DANGER CHOP and a Step Sequencer lane (Files picker and a drag from the Files app); each plays and iPad Storage › DAWBREAKER does not grow. Library › Samples › IMPORT FROM FILES a sound and a folder from the drive: the sound is listed first with a link mark, previews and drags onto a track; the folder shows under Sample Folders. Save, close, reopen: all play. Unplug the drive and reopen: the samplers say OFFLINE · <drive>, the link row says OFFLINE, nothing crashes; Settings › General › Sample Files › Offline Sounds counts them; plug the drive back: within 5 s they load and play. Move a file, then Offline Sounds › FIND IN FOLDER… on its new folder: the sampler plays it again",
         "Library sound from iCloud (build 30 crash): in Files, Remove Download on a sound in an iCloud Sample Folder, then tap it in Library › Sample Folders: the app keeps responding, the panel says DOWNLOADING FROM ICLOUD…, then it plays; tap another sound meanwhile and the new one wins; in Airplane Mode a cloud sound says COULDN'T DOWNLOAD — CHECK THE CONNECTION; dragging a not-downloaded sound onto a track says DOWNLOADING SOUND FROM ICLOUD… and then places it",
-        "Bottom bar and home indicator: in Classic, Alternate, with only the Tracks area open and again with the Mixer and Editor open, the bottom bar keys sit centred in the bar with clear space under them, and the home indicator draws in that space, never over a key; open Play Surfaces: the bar sits above them and the keyboard reaches the bottom edge",
-        "Bottom bar order, both themes: in Classic and in Alternate (Settings › App › Appearance) the left keys read Library · Inspector · Fader, the Inspector key always in the middle and the Fader key to its right",
+        "Bottom bar and home indicator: in Spatial and Precision Dark, with only the Tracks area open and again with the Mixer and Editor open, the bottom bar keys sit centred in the bar with clear space under them, and the home indicator draws in that space, never over a key; open Play Surfaces: the bar sits above them and the keyboard reaches the bottom edge",
+        "Bottom bar order: in Spatial and Precision Dark (Settings › App › Appearance) the left keys read Library · Inspector · Fader, the Inspector key always in the middle and the Fader key to its right",
         "Flashback Capture (Shift-R): play notes on a MIDI track while playing (not recording), press Shift-R: a region appears with them where they were played; again with nothing new says NOTHING TO CAPTURE",
         "Flashback Capture stopped: play a phrase with the transport stopped, Shift-R: the region starts at the playhead with your timing; on an armed audio track, sing / play then Shift-R: a CAPTURE clip appears (silence trimmed); touch-and-hold Record › Capture as Recording does the same",
         "Follow Tempo (right-click / two-finger tap an audio waveform, Tracks area and audio editor): turn Follow Tempo on for a drum loop, change the BPM while playing; after the FOLLOW TEMPO bar fills, the hits stay on the grid lines and the pitch is unchanged; Fit to Tempo on a loop at another tempo stretches it to the project and the region tag reads FOLLOW <tempo> <mode>",
@@ -69,14 +69,14 @@ enum SelfTest {
         "Colour palette: Browser beside Mixer, New Track, a nested track menu over a red clip, the docked Audio Editor and the rack above the Mixer show no stale pale panel or old accent in any palette (already-open and newly opened windows)",
         "Colour palette: in Settings switch every palette with the keyboard shown and hidden; the app recolours in place and never goes blank; scroll Settings top to bottom, no label overlaps, the three preview cards are flat with outlines matching their content",
         "Colour palette: dB scales, waveforms, selected rows, keyboard focus ring and disabled controls readable in every palette; device Light/Dark switch keeps the chosen palette",
-        "Soft surfaces: in Classic and in Alternate Dark / Grey / White, keys, bars, strips, fader caps and meter wells look raised or pressed in with no outline boxes; lit keys look pressed; plug-in faces and 500-series units look exactly as before; nothing overlaps or shifts; scrolling 100 tracks and the Mixer stays smooth",
-        "Classic colours: Settings › Appearance › Colors, pick Grey then White with Classic on; the theme stays Classic and its bars, strips, keys, transport and fader scales redraw light with dark text and glyphs; plug-in faces and 500-series units stay dark; Dark brings back the old Classic",
-        "Precision Dark: Settings › Appearance › Theme › Precision Dark; every window redraws in charcoal (#121212 to #1E1E1E) with hairline-edged flat keys, lit keys glowing in their colour, uppercase mono window titles, monospaced position / tempo / meter numbers, hairline grid in the Tracks area with the bars in the accent, knobs as vector rings with a glowing arc, faders and sends glowing along their travel, VUs as glowing arcs, meters emerald / amber / magenta; play something: the top bar's analyser (cyan), vector scope (emerald) and correlation (amber, magenta when out of phase) move, and stop moving a second after the song stops; move a fader or knob: its name and value show in the HUD slot in the top bar (between the song time and the analyser) while the position stays in its display, and nothing floats over the workspace; the tone cards are replaced by a note and the Color Palette picks cyan / amber / emerald; open a stock plug-in and a 500-series unit: their faces look exactly as in Alternate; two-finger scrolling in the Tracks area and mixer is as smooth as Alternate (Settings › General › Smoothness)",
+        "Surfaces: in Spatial Dark / Grey / White and Precision Dark, keys, bars, strips, fader caps and meter wells look raised or pressed in with no outline boxes; lit keys look pressed; plug-in faces and 500-series units look exactly as before; nothing overlaps or shifts; scrolling 100 tracks and the Mixer stays smooth",
+        "Theme: Settings › Appearance › Theme lists Spatial and Precision Dark only; an iPad that had the old Classic theme picked opens in Spatial",
+        "Precision Dark: Settings › Appearance › Theme › Precision Dark; every window redraws in charcoal (#121212 to #1E1E1E) with hairline-edged flat keys, lit keys glowing in their colour, uppercase mono window titles, monospaced position / tempo / meter numbers, hairline grid in the Tracks area with the bars in the accent, knobs as vector rings with a glowing arc, faders and sends glowing along their travel, VUs as glowing arcs, meters emerald / amber / magenta; play something: the top bar's analyser (cyan), vector scope (emerald) and correlation (amber, magenta when out of phase) move, and stop moving a second after the song stops; move a fader or knob: its name and value show in the HUD slot in the top bar (between the song time and the analyser) while the position stays in its display, and nothing floats over the workspace; the tone cards are replaced by a note and the Color Palette picks cyan / amber / emerald; open a stock plug-in and a 500-series unit: their faces look exactly as in Spatial; two-finger scrolling in the Tracks area and mixer is as smooth as Spatial (Settings › General › Smoothness)",
         "Automation curves: open a lane, add three points; a small diamond sits halfway along each segment; drag it up and down: the segment bends into a curve (convex / concave) and the playing value follows the curve (watch the fader during playback); double-click the diamond: straight again; Undo takes a bend back; an old song opens with straight lines",
-        "FX rack window: open the floating EFX rack in Classic and Alternate (every tone); its title bar, keys, chain preset box, Close key and resize grip are soft, the units and their faces look exactly as before",
-        "Library pages (Alternate): open INTERNAL and EXTERNAL and every Library page (Instrument Patches, Audio Patches, Track Stack Patches, Plug-in Presets, Samples, Sample Folders, Loops, MIDI Files, Favorites, EXTERNAL's Instruments / MIDI FX / Audio FX) and search: each has the big title with ‹ back, the rounded search field, and every folder or group header is a rounded soft plate; Classic pages look as before",
-        "Inspector and Quick Track (Alternate): the Inspector page has the Library's look (rounded section headers, rows on a soft plate); Quick Track's tabs, pencil, Automation, ⋯, plug-in cards, + tiles and Efx Rack tile are soft raised keys and plates; bypass, remove, Shift-drag copy and the menus still work",
-        "Top bar keys (Alternate): right of the display read Low Latency Mode (gauge), Count-in (1234, purple when on) and Metronome; tap each to switch it; hold 1234 for the count-in length; hold the metronome for Simple Mode, Click While Recording, …only During Count-in, Click While Playing (each ticks and is kept with the project) and Metronome Settings…, which opens Settings on Project › Metronome; record with …only During Count-in on: the count-in clicks, then silence",
+        "FX rack window: open the floating EFX rack in Spatial (every tone) and Precision Dark; its title bar, keys, chain preset box, Close key and resize grip are soft, the units and their faces look exactly as before",
+        "Library pages: open INTERNAL and EXTERNAL and every Library page (Instrument Patches, Audio Patches, Track Stack Patches, Plug-in Presets, Samples, Sample Folders, Loops, MIDI Files, Favorites, EXTERNAL's Instruments / MIDI FX / Audio FX) and search: each has the big title with ‹ back, the rounded search field, and every folder or group header is a rounded soft plate",
+        "Inspector and Quick Track: the Inspector page has the Library's look (rounded section headers, rows on a soft plate); Quick Track's tabs, pencil, Automation, ⋯, plug-in cards, + tiles and Efx Rack tile are soft raised keys and plates; bypass, remove, Shift-drag copy and the menus still work",
+        "Top bar keys: right of the display read Low Latency Mode (gauge), Count-in (1234, purple when on) and Metronome; tap each to switch it; hold 1234 for the count-in length; hold the metronome for Simple Mode, Click While Recording, …only During Count-in, Click While Playing (each ticks and is kept with the project) and Metronome Settings…, which opens Settings on Project › Metronome; record with …only During Count-in on: the count-in clicks, then silence",
         "Create MIDI Region: right-click (or touch and hold) an empty part of a MIDI track's lane › Create MIDI Region: an empty one-bar region at that bar; on an audio track's lane the same item adds a new Software Instrument track right below with the region; Undo removes it in one step",
         "Normalize Audio: right-click a quiet audio clip › Normalize Audio: its waveform grows and it plays louder, peaking at 0 dBFS; select several clips and pick it on one of them: all are normalized; Undo puts the gain back",
         "Rounded clips: audio and MIDI clips have slightly rounded corners at every zoom; the outline, edge grabbers, fades and waveform / notes stay inside the corners; a very short clip stays a small rounded box; the Shift-drag copy outline is rounded too",
@@ -100,7 +100,7 @@ enum SelfTest {
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
         "Track header: long-press / right-click → New Track items, Duplicate, Delete, Rename / Color / Change Icon (icon shows in the header), Configure Track Header, Freeze",
         "Freeze a MIDI track with an instrument: ❄ lights, it plays the same, CPU drops; Unfreeze brings everything back",
-        "Every track header (both themes, wide and narrow) shows ❄ after R; the keys line up down the column; select 3 tracks, press ❄ on one: all three freeze one after another; ❄ on a frozen one unfreezes them",
+        "Every track header (wide and narrow) shows ❄ after R; the keys line up down the column; select 3 tracks, press ❄ on one: all three freeze one after another; ❄ on a frozen one unfreezes them",
         "Frozen track: dragging its regions, adding notes, loading or turning a plug-in, arming it all say it is frozen; fader, pan, sends, mute and solo still work. Inspector › Freeze Mode Source Only: freeze a synth with a reverb on it, the reverb's knobs still work",
         "Region menu: Cut / Copy / Paste / Delete, Loop, Split at Playhead, Bounce in Place (new BNC track, original muted), Join (Marquee 2+ regions), Rename…, Color, Mute Region",
         "Empty grid menu: Create Track, Paste, Insert Silence / Delete Section (Marquee selection or Cycle)",
@@ -407,7 +407,7 @@ enum SelfTest {
         // App-drawn menus: pages, back, close, innermost context area under the finger.
         let menuFailures = DAWMenuSelfTest.failures()
         check(menuFailures.isEmpty, menuFailures.joined(separator: "; "))
-        // Shell theme (Settings › App › Appearance): Classic / Alternate / Precision Dark, saved, independent of the palette.
+        // Shell theme (Settings › App › Appearance): Spatial / Precision Dark, saved, independent of the palette.
         let themeFailures = ShellThemeSelfTest.failures()
         check(themeFailures.isEmpty, themeFailures.joined(separator: "; "))
         // R PRECISION DARK: its charcoal palette and neon, the master tap, the vector scope and
@@ -417,7 +417,7 @@ enum SelfTest {
         // R MOTION: open / close motion (UI/Motion.swift): timings, curves, Reduce Motion.
         let motionFailures = MotionSelfTest.failures()
         check(motionFailures.isEmpty, "R MOTION: " + motionFailures.joined(separator: "; "))
-        // The channel's built-in Console E strip (the Alternate mixer's channel section) is Console
+        // The channel's built-in Console E strip (the mixer's channel section) is Console
         // E's own DSP: neutral at its defaults, the high-pass really cuts the lows.
         do {
             let frames = 4800
@@ -485,7 +485,7 @@ enum SelfTest {
                   "R GR METER: the bar must follow the console's 1 · 3 · 6 · 10 · 15 · 20 dB marks")
             check(AltGRMeters.text(0) == "0.0" && AltGRMeters.text(4.24) == "-4.2" && AltGRMeters.text(0.01) == "0.0",
                   "R GR METER: the reading must show the dB being reduced")
-            // The Alternate mixer's ladder (drawn in one Canvas now): same lit / hold rules as the 40 views it replaced.
+            // The mixer's ladder (drawn in one Canvas now): same lit / hold rules as the 40 views it replaced.
             let full = AltMeterScale.fraction(0)
             check(AltSegmentMeter.segmentLit(0, of: 40, litFraction: 0.01) && !AltSegmentMeter.segmentLit(0, of: 40, litFraction: 0)
                   && AltSegmentMeter.segmentLit(39, of: 40, litFraction: 1) && !AltSegmentMeter.segmentLit(39, of: 40, litFraction: 0.97)
@@ -1214,29 +1214,29 @@ enum SelfTest {
         check(s.browserOpen && !s.inspectorOpen, "R LAYOUT: opening the Library must replace the Inspector")
         s.browserWidth = 2000
         for width in [1024.0, 1180, 1366] as [CGFloat] {
-            let w = s.leftWidths(total: width, sharedSlot: false)
-            let used = w.browser + w.inspector + w.fader + 12
+            let w = s.leftWidths(total: width)
+            let used = w.browser + w.fader + 12
             check(used <= width * CGFloat(Session.leftSideMaxFraction) + 0.5,
                   "R LAYOUT: the left side must stay within 45 % of a \(Int(width)) pt screen (uses \(Int(used)))")
         }
         check(Session.clampSide(2000, minimum: 220, others: 64, total: 1366) <= 1366 * Session.leftSideMaxFraction - 64,
               "R LAYOUT: dragging the Library wider must stop at the 45 % limit")
-        // Alternate theme: Library and Inspector are two pages of one slot with one
-        // width, so switching pages never moves the Tracks area; dragging its border sets both.
-        s.browserWidth = 320; s.inspectorWidth = 200
+        // Library and Inspector are two pages of one slot with one width, so switching pages
+        // never moves the Tracks area; dragging its border sets both.
+        s.browserWidth = 320
         s.browserOpen = true
-        let lib = s.leftWidths(total: 1366, sharedSlot: true)
+        let lib = s.leftWidths(total: 1366)
         s.inspectorOpen = true
-        let ins = s.leftWidths(total: 1366, sharedSlot: true)
-        check(lib.browser == 320 && ins.browser == lib.browser && ins.inspector == 0 && lib.inspector == 0,
+        let ins = s.leftWidths(total: 1366)
+        check(lib.browser == 320 && ins.browser == lib.browser,
               "R LIBRARY SLOT: Library and Inspector must share one slot width (got \(lib.browser) / \(ins.browser))")
-        s.dragLibraryBorder(dx: 40, total: 1366, sharedSlot: true)
+        s.dragLibraryBorder(dx: 40, total: 1366)
         check(s.browserWidth == 360, "R LIBRARY SLOT: dragging the slot border must widen the one shared slot")
-        s.dragLibraryBorder(dx: -1000, total: 1366, sharedSlot: true)
+        s.dragLibraryBorder(dx: -1000, total: 1366)
         check(s.browserWidth == Double(Session.leftSlotMinimum), "R LIBRARY SLOT: the slot must stop at its minimum width")
         s.browserOpen = false; s.inspectorOpen = false
-        check(s.leftWidths(total: 1366, sharedSlot: true).browser == 0, "R LIBRARY SLOT: a closed slot takes no width")
-        s.browserWidth = 300; s.inspectorWidth = 260
+        check(s.leftWidths(total: 1366).browser == 0, "R LIBRARY SLOT: a closed slot takes no width")
+        s.browserWidth = 300
         s.browserOpen = false; s.inspectorOpen = false; s.faderDockOpen = false
 
         // Lower docks: the border between two docks trades height; nothing goes under its minimum.
@@ -1287,16 +1287,11 @@ enum SelfTest {
         s.pluginAreaOpen = false; s.mixerPaneOpen = false
         check(s.playSurfaceHeight(screen: 1024) == 364, "R DOCK SIZES: Play Surfaces alone must open at 364 pt")
 
-        // Glyph keys (2026-11-04): slim bars, but every key still fills its bar's height to touch.
-        check(ViewBar.iconSize >= 21 && TracksAreaView.toolbarHeight <= 37 && TracksAreaView.toolbarIconSize >= 15
-              && ViewBar.keyWidth >= 44,
-              "R GLYPH KEYS: the window buttons bar must have 21 pt glyphs and the edit bar 37 pt or less with 15 pt glyphs, with 44 pt wide keys at the bottom")
-
-        // Bottom bar clear of the home indicator (2026-11-09), every theme: a 57 pt key band with
+        // Bottom bar clear of the home indicator (2026-11-09): a 57 pt key band with
         // the keys centred in it, plus the home-indicator strip under the band in the bar's fill.
-        check(ViewBar.height == BottomBar.band && AltViewBar.height == BottomBar.band && BottomBar.band == 57
+        check(AltViewBar.height == BottomBar.band && BottomBar.band == 57
               && BottomBar.height(homeInset: 20) == 77 && BottomBar.height(homeInset: 0) == 57 && BottomBar.height(homeInset: -4) == 57,
-              "R HOME BAR: the bottom bar must be a 57 pt key band in Classic, Alternate, with the home-indicator strip added under it (77 pt on a 20 pt inset)")
+              "R HOME BAR: the bottom bar must be a 57 pt key band, with the home-indicator strip added under it (77 pt on a 20 pt inset)")
 
         // Tools (2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
         // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is
@@ -1882,8 +1877,6 @@ enum SelfTest {
         check(FitToHeight<EmptyView>.scale(natural: 900, available: 200) < 0.25 && FitToHeight<EmptyView>.scale(natural: 0, available: 200) == 1
               && FitToHeight<EmptyView>.scale(natural: 300, available: 600) == 1,
               "R LAYOUT: B cards must shrink to fit any height and never grow")
-        check(abs(ConsoleStripView.naturalWidth * ConsoleStripView.mixerScale - RackDrawerView.emptySlotWidth) < 0.01 && ConsoleStripView.mixerScale >= 1,
-              "R LAYOUT: a mixer strip must be exactly as wide as an effect slot, never shrunk")
 
         // Pan readouts (L64 … C … R63) and count-in lengths; R records with the Play Surface open.
         check(PanReadout.text(0) == "C" && PanReadout.text(-1) == "L64" && PanReadout.text(1) == "R63" && PanReadout.text(0.5) == "R32" && PanReadout.text(-0.25) == "L16",
@@ -2057,9 +2050,9 @@ enum SelfTest {
                 s.select(src); s.quickAuxID = s.project.buses.last?.id; s.pluginAreaOpen = true; s.faderDockOpen = true
                 let fed = (s.project.track(src)?.sendSlots ?? []).compactMap { s.project.buses.indices.contains($0) ? s.project.buses[$0].id : nil }
                 let paired = s.faderDockAuxIDs == fed && s.faderDockAuxIDs.contains(s.project.buses.last?.id ?? UUID())
-                let wide = s.leftWidths(total: 1366, sharedSlot: false).fader == FaderDockStrips.width(auxes: fed.count) && fed.count >= 1
+                let wide = s.leftWidths(total: 1366).fader == FaderDockStrips.width(auxes: fed.count) && fed.count >= 1
                 s.pluginAreaOpen = false
-                let hidden = s.faderDockAuxIDs.isEmpty && s.leftWidths(total: 1366, sharedSlot: false).fader == FaderDockStrips.stripWidth
+                let hidden = s.faderDockAuxIDs.isEmpty && s.leftWidths(total: 1366).fader == FaderDockStrips.stripWidth
                 check(paired && wide && hidden,
                       "R FADER AUX: a send shown in Quick Track puts every aux the track's sends feed beside it in the Fader window (closing Quick Track takes them away)")
                 check(SendLevel.text(0) == "-∞ dB" && SendLevel.text(1) == "0.0 dB" && SendLevel.text(0.5) == "-6.0 dB"
@@ -2711,19 +2704,6 @@ enum SelfTest {
                     s.rackFloating = hadFloat
                     s.pluginAreaOpen = hadArea
                     s.openPluginWindows = hadWindows
-                    // Mixer strips: meters inside the fader on its own lines; collapse lengthens the fader.
-                    let fh: CGFloat = 300
-                    check(abs(MeteredStripFader.y(forDecibels: 6, height: fh) - MeteredStripFader.capHeight / 2) < 0.01
-                          && abs(MeteredStripFader.y(forDecibels: -120, height: fh) - (fh - MeteredStripFader.capHeight / 2)) < 0.01
-                          && MeteredStripFader.y(forDecibels: 0, height: fh) < MeteredStripFader.y(forDecibels: -12, height: fh),
-                          "R STRIP METER: the meters inside the fader must use the fader's own scale (+6 top, -∞ bottom)")
-                    check(ConsoleStripView.faderHeight(collapsed: true) > ConsoleStripView.faderHeight(collapsed: false) * 3,
-                          "R STRIP COLLAPSE: collapsing the channel section must make the fader much longer")
-                    let trail = SignalTrail()
-                    for i in 0..<(SignalTrail.capacity + 31) { trail.push(i % 2 == 0 ? -6 : -.infinity) }
-                    check(trail.count == SignalTrail.capacity && (0..<trail.count).allSatisfy { trail.amplitude($0).isFinite }
-                          && abs(trail.amplitude(trail.count - 1) - Float(pow(10, -6.0 / 20))) < 1e-6,
-                          "R STRIP METER: the signal trail must stay a fixed size, hold only finite levels and end with the newest")
                     // Background renders: the transport belongs to the render while it runs.
                     check(AudioEngine.EngineMessage.play.isTransport && AudioEngine.EngineMessage.locate(beats: 4).isTransport
                           && !AudioEngine.EngineMessage.monitorLevel(0.5).isTransport && !AudioEngine.EngineMessage.monitorMono(true).isTransport,

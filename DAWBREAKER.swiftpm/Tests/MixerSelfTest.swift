@@ -66,7 +66,7 @@ enum MixerSelfTest {
         let inputRows = MixerModel.layout(strips: [vox, ret], folderRows: []).slotRows
         check(!vox.supportsInstrument && inputRows.midi == nil && inputRows.input && inputRows.sourceRow,
               "R AUDIO TRACK: an audio strip has no MIDI FX or instrument, and every strip gets its Input row")
-        let pm = PluginSlotMetrics.classic
+        let pm = PluginSlotMetrics.standard
         check(pm.totalHeight(inputRows) == pm.sectionHeight(rows: inputRows.audio) + pm.sourceRowHeight + pm.sectionGap
               && pm.totalHeight(PluginSlotRows(midi: 2, audio: 3)) == pm.sectionHeight(rows: 3) + pm.sectionHeight(rows: 2) + pm.sourceRowHeight + 2 * pm.sectionGap,
               "R AUDIO TRACK: the slot stack is MIDI FX, the Instrument / Input row, then Audio FX")

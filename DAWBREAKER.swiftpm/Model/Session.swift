@@ -257,7 +257,6 @@ final class Session: ObservableObject {
     /// Height of the Plug-ins dock while the Efx Rack is docked in it (drag its bar).
     @Published var rackDockHeight: Double = 564
     @Published var browserWidth: Double = 300
-    @Published var inspectorWidth: Double = 260
     /// Where the border being dragged started (dock bars, side-panel grabbers, Play Surfaces).
     /// Not published: pressing a border redraws nothing (Model/Session+Layout.swift).
     var borderDrag = BorderDragStarts()

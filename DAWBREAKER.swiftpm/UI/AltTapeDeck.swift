@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - The Alternate theme's tape deck (Projects page)
+// MARK: - The tape deck (Projects page)
 //
 // 2026-11-06: the Alternate Projects page's tape look, with proper tape animations. The deck from
 // the mockup, drawn here (no bitmap): two smoked reels with a brown tape pack showing through,

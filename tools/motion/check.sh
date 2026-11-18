@@ -20,7 +20,7 @@ bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 files="UI/Motion.swift UI/RootView.swift UI/Palette.swift UI/SettingsWindow.swift UI/SettingsAppPanes.swift UI/DAWMenu.swift
        UI/FloatingRackWindow.swift UI/BeatSequencerWindow.swift UI/FloatingPluginWindows.swift UI/EffectBrowserView.swift
        UI/LibraryPages.swift UI/LibraryLook.swift UI/LibraryAccordion.swift UI/LibrarySearchView.swift UI/SampleFoldersView.swift UI/AUv3FolderView.swift
-       UI/TrackInspectorPanel.swift UI/TracksAreaView.swift UI/TracksHeaderRow.swift UI/TracksMenus.swift UI/ConsoleStrip.swift
+       UI/TrackInspectorPanel.swift UI/TracksAreaView.swift UI/TracksHeaderRow.swift UI/TracksMenus.swift
        UI/AltMixer.swift UI/MixerView.swift UI/QuickTrackView.swift Editors/VelocityLane.swift Editors/TuneNoteEditorView.swift
        Editors/BeatSequencerView.swift Tests/SelfTest.swift"
 
@@ -55,7 +55,7 @@ has() { # file pattern minimum-count message
   n=$(grep -c -- "$2" "$1" || true)
   [ "$n" -ge "$3" ] && ok || bad "$4 ($1: $n of $3)"
 }
-has UI/RootView.swift ".transition(.panel(from: .leading))" 4 "Library, Inspector (both themes) and Fader slide in from the left"
+has UI/RootView.swift ".transition(.panel(from: .leading))" 2 "the Library / Inspector slot and Fader slide in from the left"
 has UI/RootView.swift ".transition(.dockWindow)" 5 "Editor, Efx Rack, Quick Track, Mixer and Play Surfaces slide up with their bars"
 has UI/RootView.swift ".transition(.modalCard)" 4 "Settings, Export Mix, Immersive and the render card slide up over a fading scrim"
 has UI/RootView.swift ".motion(.dock" 4 "docks use the dock motion"
@@ -72,24 +72,23 @@ has UI/DAWMenu.swift ".transition(.menuDrop(below: placeBelow))" 2 "menus drop f
 has UI/DAWMenu.swift ".transition(.submenu(fromLeft:" 1 "submenus slide out of their parent"
 has UI/DAWMenu.swift "presenter.wentDeeper ? .pageForward : .pageBack" 1 "one-panel menu pages slide"
 has UI/DAWMenu.swift ".transition(pageTransition)" 1 "the menu page slides"
-has UI/EffectBrowserView.swift ".transition(.pageForward)" 2 "Library pages slide in (both layouts)"
-has UI/EffectBrowserView.swift ".transition(.pageBack)" 2 "the Library list slides back (both layouts)"
+has UI/EffectBrowserView.swift ".transition(.pageForward)" 1 "Library pages slide in"
+has UI/EffectBrowserView.swift ".transition(.pageBack)" 1 "the Library list slides back"
 has UI/EffectBrowserView.swift "LibraryAccordion(key: LibraryFolderKey.browserSection(" 2 "INTERNAL / EXTERNAL drop down in place"
 has UI/LibraryPages.swift ".transition(.folderDrop)" 4 "Plug-in Presets and Loops / Samples folders drop open in place"
 has UI/SampleFoldersView.swift ".transition(.folderDrop)" 1 "Sample Folders drop open in place"
 has UI/AUv3FolderView.swift "LibraryAccordion(key:" 1 "AUv3 company folders drop down in place"
 has UI/LibraryLook.swift "FolderChevron(open:" 1 "folder headers turn their chevron"
-has UI/TrackInspectorPanel.swift "DropDown(open:" 2 "Inspector sections drop down (both themes)"
+has UI/TrackInspectorPanel.swift "DropDown(open:" 1 "Inspector sections drop down"
 has UI/TracksAreaView.swift ".transition(.folderDrop)" 4 "stack subtracks drop down (headers, lanes, automation)"
 has UI/TracksHeaderRow.swift "Motion.run(.folder) { session.toggleStackCollapsed" 1 "the stack chevron animates"
 has UI/TracksMenus.swift "Motion.run(.folder) { session.toggleStackCollapsed" 1 "Expand / Collapse Stack animates"
-has UI/ConsoleStrip.swift "DropDown(open: !collapsed)" 1 "the Classic channel section drops down"
 has UI/AltMixer.swift "DropDown(open: consoleOpen" 1 "the Console E section drops down"
 has UI/SettingsAppPanes.swift "DropDown(open:" 2 "What's New and the shortcut list drop down"
 has Editors/VelocityLane.swift "Motion.run(.folder)" 1 "the velocity lane folds"
 has Editors/TuneNoteEditorView.swift "DropDown(open: correctOpen || quantizeOpen)" 1 "CORRECT / QUANTIZE drop down"
 has UI/QuickTrackView.swift "Motion.run(.folder)" 9 "Quick Track's slot add / remove / paste / replace use the folder move"
-has UI/QuickTrackView.swift "Motion.run(.menu)" 3 "Quick Track's tabs and Edit use the menu move"
+has UI/QuickTrackView.swift "Motion.run(.menu)" 2 "Quick Track's tabs and Edit use the menu move"
 qt=$(grep -c "withAnimation(.spring())\|withAnimation(.easeInOut" UI/QuickTrackView.swift || true)
 [ "$qt" -eq 0 ] && ok || bad "Quick Track one-off springs left ($qt)"
 

@@ -93,7 +93,7 @@ struct ChordGeneratorWindow: View {
     }
 
     private func window(_ f: CGRect, _ mover: WindowMover) -> some View {
-        let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
+        let corner: CGFloat = 12
         let width = f.width - 2 * G.edge
         let height = f.height - G.titleHeight - G.edge
         return VStack(spacing: 0) {

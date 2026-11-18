@@ -33,10 +33,10 @@ import Foundation
         check(PluginSlotRows.uniform([.init(midiLoaded: nil, audioLoaded: 0)]) == PluginSlotRows(midi: nil, audio: 1), "R MIXER SLOTS: returns only: no MIDI FX section")
         check(PluginSlotRows.uniform([]) == PluginSlotRows(midi: nil, audio: 1), "R MIXER SLOTS: an empty mixer still has the + Audio FX row")
         check(PluginSlotRows.uniform([.init(midiLoaded: 8, audioLoaded: 8)]) == PluginSlotRows(midi: 9, audio: 9), "R MIXER SLOTS: a full chain keeps its FULL row")
-        let c = PluginSlotMetrics.classic
-        check(c.sectionHeight(rows: 1) == 26 && c.sectionHeight(rows: 3) == 70, "R MIXER SLOTS: Classic section heights (rows, gaps, padding)")
-        check(c.totalHeight(PluginSlotRows(midi: 1, audio: 1)) == 26 + 4 + 26 + 4 + 26, "R MIXER SLOTS: MIDI FX box, instrument row and Audio FX box add up")
-        check(PluginSlotMetrics.alternate.totalHeight(PluginSlotRows(midi: nil, audio: 2)) == 74, "R MIXER SLOTS: Alternate Audio FX box height")
+        let c = PluginSlotMetrics.standard
+        check(c.sectionHeight(rows: 1) == 40 && c.sectionHeight(rows: 3) == 108, "R MIXER SLOTS: section heights (rows, gaps, padding)")
+        check(c.totalHeight(PluginSlotRows(midi: 1, audio: 1)) == 40 + 8 + 40 + 8 + 40, "R MIXER SLOTS: MIDI FX box, instrument row and Audio FX box add up")
+        check(c.totalHeight(PluginSlotRows(midi: nil, audio: 2)) == 74, "R MIXER SLOTS: Audio FX box height")
 
         // Hold-and-drag: the place a slot lands.
         let ids = [UUID(), UUID(), UUID()]

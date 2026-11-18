@@ -116,14 +116,9 @@ struct SettingsWindow: View {
 
     private var header: some View {
         HStack(spacing: 0) {
-            if ShellTheme.isAlternate {
-                Text("Settings").font(.system(size: 20, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                    .padding(.leading, 14).padding(.trailing, 18)
-                    .accessibilityAddTraits(.isHeader)
-            } else {
-                Color.clear.frame(width: 52, height: 52)
-                Spacer(minLength: 0)
-            }
+            Text("Settings").font(.system(size: 20, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                .padding(.leading, 14).padding(.trailing, 18)
+                .accessibilityAddTraits(.isHeader)
             SettingsSegments(options: SettingsTab.allCases.map(\.rawValue), selected: tab.rawValue, width: 360) { t in
                 Motion.run(.page) { tab = SettingsTab(rawValue: t) ?? .app }
             }
@@ -231,20 +226,16 @@ private struct SidebarRow: View {
                 Text(title).font(.system(size: 16, weight: selected ? .semibold : .regular)).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(selected ? (ShellTheme.isAlternate ? Hardware.textPrimary : Hardware.accentInk) : Hardware.textPrimary)
+            .foregroundStyle(Hardware.textPrimary)
             .padding(.horizontal, 12)
             .frame(height: 44)
             .background {
-                if ShellTheme.isAlternate {
-                    // Alternate: a soft row with an accent bar down its left edge (inside the row).
-                    HStack(spacing: 0) {
-                        Rectangle().fill(selected ? Hardware.accent : Color.clear).frame(width: 3)
-                        Rectangle().fill(selected ? Hardware.accent.opacity(0.16) : Color.clear)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                } else {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(selected ? Hardware.accent : Color.clear)
+                // A soft row with an accent bar down its left edge (inside the row).
+                HStack(spacing: 0) {
+                    Rectangle().fill(selected ? Hardware.accent : Color.clear).frame(width: 3)
+                    Rectangle().fill(selected ? Hardware.accent.opacity(0.16) : Color.clear)
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
             .contentShape(Rectangle())
         }

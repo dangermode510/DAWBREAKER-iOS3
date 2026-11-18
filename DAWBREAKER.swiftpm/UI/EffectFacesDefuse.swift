@@ -10,7 +10,7 @@ import SwiftUI
 // (outside it dimmed; drag either edge to move FOCUS LOW / HIGH), the LOW and HIGH WEIGHT written
 // at its ends · DETECT (DEPTH, SHARPNESS, SELECTIVITY), TIMING (ATTACK, RELEASE), FOCUS (LOW,
 // HIGH, LOW WEIGHT, HIGH WEIGHT) and MIX. Follows the shell's palette and theme like every stock
-// face (Classic, Spatial, Precision Dark); the screen is dark glass in every theme.
+// face (Spatial, Precision Dark); the screen is dark glass in every theme.
 
 extension FaceAccent {
     /// Acid lime: no other stock plug-in uses it.

@@ -3,8 +3,8 @@ import SwiftUI
 
 // MARK: - Precision Dark (Settings › Appearance › Theme, UI/ShellTheme.swift)
 //
-// The Alternate layout drawn as an instrument display. Every piece below is the same view the
-// Alternate theme uses, drawn another way when `ColorPalette.current.hud` is on, so there is
+// The layout drawn as an instrument display. Every piece below is the same view the
+// Spatial theme uses, drawn another way when `ColorPalette.current.hud` is on, so there is
 // one layout, one set of frames and one code path:
 //
 //   Precision Dark UI     charcoal, obsidian and slate surfaces (#121212 … #1E1E1E,
@@ -176,7 +176,7 @@ struct PrecisionCornerTicks: Shape {
 
 /// The HUD readout slot in the top bar: the value being changed (a fader, a knob, pan, a send)
 /// shows here, its parameter's name over its value on the translucent HUD plate, for as long as
-/// the Classic display would show it; otherwise the slot rests on a dim "— —". A fixed box of
+/// the LCD would show it; otherwise the slot rests on a dim "— —". A fixed box of
 /// its own in the bar (Precision Dark, full bar only): nothing floats over anything, nothing in
 /// the bar moves, and the position stays in its own display.
 struct PrecisionHUDSlot: View {
@@ -376,12 +376,12 @@ enum PrecisionSelfTest {
         let store = PaletteStore.shared
         let before = store.theme
         store.selectTheme(.precision)
-        if !ShellTheme.isPrecision || !ShellTheme.isAlternate || !PrecisionHUD.isOn { f.append("Precision: selecting it must draw the Alternate layout in Precision Dark") }
+        if !ShellTheme.isPrecision || !PrecisionHUD.isOn { f.append("Precision: selecting it must draw the layout in Precision Dark") }
         if ColorPalette.current.canvasRGB != PaletteRGB(hex: 0x121212) || ColorPalette.current.popoverRGB != PaletteRGB(hex: 0x1E1E1E) { f.append("Precision: the shell must be #121212 … #1E1E1E") }
         if ColorPalette.current.accentRGB != PrecisionHUD.accentRGB(store.paletteID) { f.append("Precision: the palette picks the neon accent") }
         if ColorPalette.face.hud || ColorPalette.face.canvasRGB == PaletteRGB(hex: 0x121212) { f.append("Precision: plug-in faces must keep their own palette") }
         store.selectTheme(.spatial)
-        if PrecisionHUD.isOn || ShellTheme.isPrecision || !ShellTheme.isAlternate { f.append("Precision: Spatial must not draw the HUD") }
+        if PrecisionHUD.isOn || ShellTheme.isPrecision { f.append("Precision: Spatial must not draw the HUD") }
         store.selectTheme(before)
         // Neon: four distinct, high-saturation colours that read on the matte canvas.
         let neon = [PrecisionHUD.amberRGB, PrecisionHUD.cyanRGB, PrecisionHUD.magentaRGB, PrecisionHUD.emeraldRGB]

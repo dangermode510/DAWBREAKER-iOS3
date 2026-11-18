@@ -38,24 +38,6 @@ enum SwitchInk {
     static func on(_ lamp: Color) -> Color { lamp == Analog.vocalAmber ? dark : .white }
 }
 
-/// A strip plate (track headers, console strips): the raised-panel fill as a soft raised plate.
-struct DAWPlatinumPlate: View {
-    var corner: CGFloat = 3
-    @PaletteWatch() private var palette: ColorPalette
-    var body: some View {
-        // A soft raised plate (UI/Neumorphism.swift).
-        NeuSurface(style: .raised, fill: palette.panelRaised, corner: max(corner, 5), depth: Neu.panelDepth)
-    }
-}
-
-/// A frame panel (bars, docks, toolbars): the bar fill as a soft raised plate.
-struct GraphitePanel: View {
-    @PaletteWatch() private var palette: ColorPalette
-    var body: some View {
-        NeuSurface(style: .raised, fill: palette.barBottom, corner: 6, depth: Neu.panelDepth)
-    }
-}
-
 /// Small illuminated square key: M / S / R / IN.
 struct IlluminatedKey: View {
     let title: String
@@ -296,7 +278,6 @@ struct SnapMenuItems: View {
         }
     }
 }
-
 
 // MARK: - Pan readout (scale: −64 … +63, shown as L / C / R)
 

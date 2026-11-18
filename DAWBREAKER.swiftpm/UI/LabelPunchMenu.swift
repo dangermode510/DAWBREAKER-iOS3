@@ -5,8 +5,7 @@ import SwiftUI
 //
 // Label Punch: ticked while on. Turning it on opens the punch ruler under the bar ruler
 // (UI/PunchRuler.swift) with its own punch in / punch out locators; the yellow cycle is left as
-// it was. Used by the Cycle key in both control bars (Classic: UI/ShellBars.swift and
-// UI/RootView.swift; Alternate: UI/AltShell.swift), and the same items are in the
+// it was. Used by the Cycle key in the control bar (UI/AltShell.swift), and the same items are in the
 // punch ruler's own menu (its header and a right-click on the ruler).
 
 extension View {

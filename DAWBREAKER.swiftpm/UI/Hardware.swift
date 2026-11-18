@@ -15,9 +15,9 @@ enum Hardware {
     // them. Never write a literal grey for a surface; pick the role.
     static var surround: Color { ColorPalette.current.canvas }      // the workspace behind everything
     /// The big work areas (Tracks area, its toolbar, the mixer, the piano roll, the docked rack).
-    /// Classic and Precision Dark: the canvas. Spatial: the canvas half see-through, so the
+    /// Precision Dark: the canvas. Spatial: the canvas half see-through, so the
     /// softly lit backdrop (`ShellBackdrop`) glows faintly behind them; still hit-testable.
-    /// The Library / Inspector slot (Alternate layout). Spatial: a frosted pane over the backdrop.
+    /// The Library / Inspector slot. Spatial: a frosted pane over the backdrop.
     static var sidePanel: Color { ColorPalette.current.spatial ? ColorPalette.current.panel.opacity(SpatialLook.paneOpacity(ColorPalette.current)) : ColorPalette.current.panel }
     static var workspace: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(0.45) : ColorPalette.current.canvas }
     static var panel: Color { ColorPalette.current.panel }          // strips, docks, side panels
@@ -37,7 +37,7 @@ enum Hardware {
     /// The hairline between the faces' own parts. Fixed: plug-in faces use it.
     static let seam = Color.black.opacity(0.55)
     /// The shell's hairline between surfaces: `seam` on the dark palettes, a soft grey line on
-    /// the Alternate theme's Grey and White tones.
+    /// the Spatial theme's Grey and White tones.
     static var hairline: Color { ColorPalette.current.divider }
     /// Bright label ink on a shell surface: white on the dark palettes, the primary text colour
     /// on the Alternate Grey / White tones. (Ink on a saturated fill stays `Color.white`.)
@@ -378,81 +378,6 @@ struct LongFader: View {
 
 // MARK: - Analog VU
 
-/// The master's VU: a needle on a real pivot behind inset glass, scale -20 … +3 VU, where
-/// 0 VU = -18 dBFS (a sine whose peak is -18 dBFS; the meter's level is AES17 RMS). The needle
-/// swings in proportion to the level, like a real VU's coil (so -10 VU sits a third of the way
-/// up the 0 VU swing, not half); ballistics come from `ChannelMeter.vuDecibels`.
-struct VUMeterView: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    /// Read only by the needle (`VUNeedle`), so a meter tick redraws the needle, not the face.
-    let meter: ChannelMeter
-    let caption: String
-    var referenceDBFS: Double = -18
-
-    static func angle(forVU vu: Double) -> Double { VUScale.angle(forVU: vu) }
-    static func deflection(forVU vu: Double) -> Double { VUScale.deflection(forVU: vu) }
-
-    private static let marks: [Double] = [-20, -10, -5, -3, 0, 1, 2, 3]
-
-    static func point(vu: Double, scale: Double, pivot: CGPoint, radius: CGFloat) -> CGPoint {
-        let a = angle(forVU: vu) * Double.pi / 180
-        return CGPoint(x: pivot.x + CGFloat(sin(a)) * radius * scale, y: pivot.y - CGFloat(cos(a)) * radius * scale)
-    }
-
-    private func scaleMark(_ mark: Double, pivot: CGPoint, radius: CGFloat) -> some View {
-        let p1 = Self.point(vu: mark, scale: 0.86, pivot: pivot, radius: radius)
-        let p2 = Self.point(vu: mark, scale: 0.95, pivot: pivot, radius: radius)
-        let label = Self.point(vu: mark, scale: 1.04, pivot: pivot, radius: radius)
-        let color: Color = mark > 0 ? Hardware.capRed : Color.black.opacity(0.75)
-        return ZStack {
-            Path { path in path.move(to: p1); path.addLine(to: p2) }
-                .stroke(color, lineWidth: mark == 0 ? 1.5 : 1)
-            Text(mark == 0 ? "0" : String(format: "%+.0f", mark))
-                .font(.system(size: 6, weight: .semibold, design: .monospaced))
-                .foregroundStyle(color)
-                .position(label)
-        }
-    }
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 3).fill(Hardware.rail)
-            RoundedRectangle(cornerRadius: 2)
-                .fill(LinearGradient(colors: [Hardware.vuFace, Hardware.vuFace.opacity(0.85)], startPoint: .top, endPoint: .bottom))
-                .padding(4)
-            GeometryReader { geo in
-                let w = geo.size.width, h = geo.size.height
-                let pivot = CGPoint(x: w / 2, y: h * 1.05)
-                let radius = h * 0.78
-                // Scale marks
-                ForEach(VUMeterView.marks, id: \.self) { mark in
-                    scaleMark(mark, pivot: pivot, radius: radius)
-                }
-                .accessibilityHidden(true)
-                // The needle, the only part that moves: a shape layer the meter moves itself
-                // (UI/LayerNeedles.swift).
-                LayerVUNeedle(meter: meter, caption: caption, look: .classic(referenceDBFS: referenceDBFS, pivot: pivot, radius: radius))
-                Circle().fill(Color.black.opacity(0.85)).frame(width: 6, height: 6).position(pivot)
-                    .accessibilityHidden(true)
-                Text("VU").font(.system(size: 9, weight: .bold, design: .serif))
-                    .foregroundStyle(Color.black.opacity(0.75))
-                    .position(x: w / 2, y: h * 0.72)
-                    .accessibilityHidden(true)
-            }
-            .padding(4)
-            // Glass
-            RoundedRectangle(cornerRadius: 2)
-                .fill(LinearGradient(colors: [Color.white.opacity(0.10), .clear, Color.white.opacity(0.03)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .padding(4)
-                .allowsHitTesting(false)
-        }
-        .overlay(alignment: .bottom) {
-            EngravedLabel(text: caption, size: 8).offset(y: 12).accessibilityHidden(true)
-        }
-    }
-}
-
 // MARK: - Switches and buttons
 
 /// Square console switch: lit color when on, dark when off.
@@ -613,38 +538,6 @@ struct ConsoleKeyCap: View {
                 .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.textPrimary)
         }
         .frame(width: width, height: height)
-    }
-}
-
-/// A bare glyph key (2026-11-04): no tile, no border.
-/// Off it is the plain text colour; on, the glyph itself turns the accent and a 2 pt accent bar
-/// sits under it. The touch area is the whole (invisible) frame, which stays inside its bar.
-struct GlyphKey<Glyph: View>: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    var lit: Bool
-    var tint: Color? = nil
-    var width: CGFloat = 36
-    var height: CGFloat = 32
-    @ViewBuilder var glyph: () -> Glyph
-    var body: some View {
-        let on = tint ?? paletteWatch.accent
-        ZStack(alignment: .bottom) {
-            glyph()
-                .foregroundStyle(lit ? on : Hardware.textPrimary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Capsule().fill(lit ? on : Color.clear).frame(width: 14, height: 2).padding(.bottom, 2)
-        }
-        .frame(width: width, height: height)
-        .contentShape(Rectangle())
-    }
-}
-
-extension GlyphKey where Glyph == AnyView {
-    /// An SF Symbol glyph key.
-    init(icon: String, lit: Bool, tint: Color? = nil, width: CGFloat = 36, height: CGFloat = 32, iconSize: CGFloat = 14) {
-        self.init(lit: lit, tint: tint, width: width, height: height) {
-            AnyView(Image(systemName: icon).font(.system(size: iconSize, weight: lit ? .semibold : .regular)))
-        }
     }
 }
 

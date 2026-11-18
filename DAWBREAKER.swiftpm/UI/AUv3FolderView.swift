@@ -52,36 +52,21 @@ struct AUv3FolderView: View {
                                 }
                             }
                         }
-                        Text("\(registry.totalCount) Audio Units on this iPad").font(.system(size: alt ? 11 : 9)).foregroundStyle(Hardware.textSecondary).padding(12)
+                        Text("\(registry.totalCount) Audio Units on this iPad").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).padding(12)
                     }
                     .reportsScrollMotion(.library)
-                    .padding(.horizontal, alt ? LibraryLook.inset : 0)
+                    .padding(.horizontal, LibraryLook.inset)
                 }
             }
         }
     }
 
-    private var alt: Bool { ShellTheme.isAlternate }
-
     /// A company folder's header: its app icon, name, how many, the open / closed chevron.
     @ViewBuilder private func companyHeader(_ company: PluginCompany, count: Int, open: Bool) -> some View {
-        if alt {
-            // The Library's rounded folder header (UI/LibraryLook.swift).
-            LibraryFolderHeader(title: company.name, icon: "folder", appIcon: registry.icon(for: company), iconTint: Hardware.amber,
-                                count: count, open: open)
-                .padding(.top, 8)
-        } else {
-            HStack(spacing: 10) {
-                AppIconTile(image: registry.icon(for: company), fallback: open ? "folder.fill" : "folder", tint: Hardware.amber, size: 28)
-                Text(company.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Spacer()
-                Text("\(count)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-                FolderChevron(open: open, size: 10)
-            }
-            .padding(.horizontal, 14).frame(height: 40).background(Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
-            .contentShape(Rectangle())
-        }
+        // The Library's rounded folder header (UI/LibraryLook.swift).
+        LibraryFolderHeader(title: company.name, icon: "folder", appIcon: registry.icon(for: company), iconTint: Hardware.amber,
+                            count: count, open: open)
+            .padding(.top, 8)
     }
 
     private var kindName: String { kind == .instrument ? "instrument" : (kind == .midiEffect ? "MIDI effect" : "audio effect") }
@@ -96,8 +81,8 @@ struct AUv3FolderView: View {
                 Spacer()
                 Text("AUv3").font(Hardware.label(7)).foregroundStyle(Hardware.textSecondary)
             }
-            .padding(.leading, alt ? 18 : 34).padding(.trailing, 14).frame(height: alt ? 44 : 36).background(alt ? Color.clear : Hardware.surround)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, alt ? 18 : 34) }
+            .padding(.leading, 18).padding(.trailing, 14).frame(height: 44).background(Color.clear)
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 18) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

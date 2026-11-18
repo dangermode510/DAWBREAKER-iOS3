@@ -72,34 +72,22 @@ struct ProjectsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if ShellTheme.isAlternate {
-                altHeader
-                altToolbar
-            } else { header }
+            altHeader
+            altToolbar
             GeometryReader { geo in
-                if ShellTheme.isAlternate {
-                    // The mockup: the tape column and the deck column edge to edge, a hairline between.
-                    HStack(spacing: 0) {
-                        tapeList.frame(width: min(520, max(340, geo.size.width * 0.36)))
-                        Rectangle().fill(DeckLook.separator).frame(width: 1)
-                        altDeckPanel
-                    }
-                } else {
-                    HStack(spacing: 10) {
-                        tapeList.frame(width: max(300, geo.size.width * 0.32))
-                        deckPanel
-                    }
-                    .padding(10)
+                // The mockup: the tape column and the deck column edge to edge, a hairline between.
+                HStack(spacing: 0) {
+                    tapeList.frame(width: min(520, max(340, geo.size.width * 0.36)))
+                    Rectangle().fill(DeckLook.separator).frame(width: 1)
+                    altDeckPanel
                 }
             }
             // The app's bottom bar, as in the mockup: a key opens its view and leaves Projects.
             // Its bar fill runs on under the keys through the home-indicator strip, as in the workspace.
-            if ShellTheme.isAlternate {
-                AltViewBar(deckLook: true, onPick: { isPresented = false })
-                    .background(DeckLook.bar.ignoresSafeArea(.container, edges: .bottom))
-            }
+            AltViewBar(deckLook: true, onPick: { isPresented = false })
+                .background(DeckLook.bar.ignoresSafeArea(.container, edges: .bottom))
         }
-        .background((ShellTheme.isAlternate ? DeckLook.canvas : Analog.graphiteDeep).ignoresSafeArea())
+        .background(DeckLook.canvas.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {
             session.stop()
@@ -133,58 +121,10 @@ struct ProjectsView: View {
         .sheet(item: $dubbedFile) { f in DubShareSheet(items: [f.url]) }
     }
 
-    // MARK: Header
-
-    private var header: some View {
-        HStack(spacing: 14) {
-            Button { isPresented = false } label: {
-                Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                    .frame(width: 48, height: 44).background(RoundedRectangle(cornerRadius: 4).fill(Analog.graphite))
-            }.buttonStyle(.plain).accessibilityLabel("Back to the arrangement")
-            Text("DAWBREAKER").font(.system(size: 24, weight: .heavy)).kerning(1).foregroundStyle(Hardware.textPrimary)
-            Rectangle().fill(Hardware.textSecondary).frame(width: 1, height: 28)
-            Text("PROJECTS").font(.system(size: 20, weight: .semibold)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
-            Spacer()
-            headerKey("plus", "NEW PROJECT") { newTape() }
-            headerKey("square.and.arrow.up", "IMPORT") { showImporter = true }
-        }
-        .padding(.horizontal, 14).frame(height: 64)
-        .background(Analog.graphiteDeep)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.edge).frame(height: 1) }
-    }
-
-    private func headerKey(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
-                Text(title).font(.system(size: 14, weight: .semibold)).kerning(0.5)
-            }
-            .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 18).frame(height: 46)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.edge)))
-        }.buttonStyle(.plain)
-    }
-
     // MARK: Tapes
 
     private var tapeList: some View {
         VStack(spacing: 10) {
-            if !ShellTheme.isAlternate {
-            HStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Hardware.textPrimary)
-                    TextField("Search projects…", text: $query).foregroundStyle(Hardware.textPrimary)
-                }
-                .padding(.horizontal, 12).frame(height: 44)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.shade(0.6)))
-                Menu {
-                    ForEach(Sort.allCases, id: \.self) { s in Button(s.rawValue) { sort = s } }
-                } label: {
-                    HStack { Text(sort.rawValue).font(.system(size: 14, weight: .semibold)); Image(systemName: "chevron.down") }
-                        .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 14).frame(height: 44)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.shade(0.6)))
-                }
-            }
-            }
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(spacing: 10) {
                     if shown.isEmpty {
@@ -200,26 +140,16 @@ struct ProjectsView: View {
                     .onAppear { cardWidth = g.size.width }
                     .onChange(of: g.size.width) { cardWidth = $0 }
             })
-            if !ShellTheme.isAlternate {
-            Button { newTape() } label: {
-                HStack(spacing: 18) {
-                    Image(systemName: "plus").font(.system(size: 26, weight: .medium))
-                    Text("NEW TAPE").font(.system(size: 20, weight: .semibold)).kerning(1.5)
-                }
-                .foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity).frame(height: 84)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.edge)))
-            }.buttonStyle(.plain)
-            }
         }
-        .frame(maxWidth: ShellTheme.isAlternate ? .infinity : nil, maxHeight: ShellTheme.isAlternate ? .infinity : nil, alignment: .top)
-        .padding(ShellTheme.isAlternate ? 12 : 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(12)
         .background {
-            if ShellTheme.isAlternate { DeckLook.listColumn } else { GraphitePanel() }
+            DeckLook.listColumn
         }
     }
 
     @ViewBuilder private func tapeCard(_ s: ProjectSummary) -> some View {
-        if ShellTheme.isAlternate { altTapeCard(s) } else { classicTapeCard(s) }
+        altTapeCard(s)
     }
 
     private func tapeMenu(_ s: ProjectSummary) -> some View {
@@ -233,43 +163,7 @@ struct ProjectsView: View {
         }
     }
 
-    private func classicTapeCard(_ s: ProjectSummary) -> some View {
-        let selected = loadedURL?.standardizedFileURL == s.url.standardizedFileURL
-        return HStack(spacing: 10) {
-            ZStack(alignment: .topLeading) {
-                if let img = TapeArt.image("TapeReelFace") {
-                    Image(uiImage: img).resizable().scaledToFit().frame(width: 104, height: 104)
-                }
-                Circle().fill(selected ? Hardware.accent : Hardware.popover).frame(width: 10, height: 10)
-                    .shadow(color: selected ? .orange : .clear, radius: 4)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(s.name).font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(Color(red: 0.12, green: 0.1, blue: 0.08)).lineLimit(2).minimumScaleFactor(0.7)
-                Rectangle().fill(Color(red: 0.12, green: 0.1, blue: 0.08).opacity(0.5)).frame(height: 1)
-                Text("\(Int(s.tempo.rounded())) BPM · \(s.keyLabel)").font(.system(size: 13)).foregroundStyle(Color(red: 0.2, green: 0.17, blue: 0.13))
-                Text(edited(s.modified)).font(.system(size: 13)).foregroundStyle(Color(red: 0.2, green: 0.17, blue: 0.13))
-            }
-            .padding(10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 104)
-            .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Color(red: 0.93, green: 0.88, blue: 0.76), Color(red: 0.85, green: 0.78, blue: 0.62)], startPoint: .top, endPoint: .bottom)))
-            Menu {
-                tapeMenu(s)
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                    .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 4).fill(Analog.graphite))
-            }
-        }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.shade(0.55)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Hardware.accent : Color.black, lineWidth: selected ? 2 : 1))
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { closeSwipe(); open(s.url) }
-        .onTapGesture {
-            if swipedURL != nil { closeSwipe(); return }       // a tap closes an open DELETE key first
-            load(s.url)
-        }
-    }
-
-    // MARK: Alternate theme (2026-11-06: 1:1 with the tape-deck Projects mockup)
+    // MARK: The deck (2026-11-06: 1:1 with the tape-deck Projects mockup)
     //
     // Laid out from the mockup's own measurements (1448 × 1086 px picture ≈ 1.21 px per point)
     // and coloured with colours sampled from it (`DeckLook`), the same in every palette and tone:
@@ -583,59 +477,6 @@ struct ProjectsView: View {
 
     // MARK: Deck
 
-    private var deckPanel: some View {
-        HStack(spacing: 0) {
-            walnut
-            VStack(spacing: 8) {
-                ZStack {
-                    if let plate = TapeArt.image("TapeDeckPlate") {
-                        Image(uiImage: plate).resizable().aspectRatio(DATapeReelsUIView.artSize, contentMode: .fit)
-                    }
-                    TapeDeckReels(deck: deck, position: deck.position, isVisible: isPresented, label: session.project.name)
-                        .aspectRatio(DATapeReelsUIView.artSize, contentMode: .fit)
-                        .allowsHitTesting(false)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                labelStrip
-                DeckJ37Row(deck: deck)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(DeckLook.deckBottom))
-                HStack(spacing: 8) {
-                    VUMeterView(meter: deck.meter, caption: "L").frame(maxWidth: .infinity).frame(height: 110)
-                    VUMeterView(meter: deck.meter, caption: "R").frame(maxWidth: .infinity).frame(height: 110)
-                    tapeCounter
-                }
-                previewRow
-            }
-            .padding(10)
-            .background(GraphitePanel())
-            walnut
-        }
-    }
-
-    private var walnut: some View {
-        LinearGradient(colors: [Color(red: 0.36, green: 0.20, blue: 0.10), Color(red: 0.24, green: 0.13, blue: 0.07)], startPoint: .leading, endPoint: .trailing)
-            .frame(width: 22)
-            .overlay(Rectangle().strokeBorder(Hardware.shade(0.6)))
-    }
-
-    private var labelStrip: some View {
-        HStack(spacing: 16) {
-            Text(session.project.name).font(.system(size: 22, weight: .bold)).foregroundStyle(Color(red: 0.1, green: 0.09, blue: 0.08)).lineLimit(2).minimumScaleFactor(0.7)
-            Spacer()
-            Rectangle().fill(Hardware.shade(0.4)).frame(width: 1, height: 22)
-            Text("\(Int(session.project.tempo.rounded())) BPM").font(.system(size: 15, weight: .semibold))
-            Text(session.project.key.label).font(.system(size: 15, weight: .semibold))
-            Rectangle().fill(Hardware.shade(0.4)).frame(width: 1, height: 22)
-            Text("\(session.project.tracks.count) TRACKS").font(.system(size: 15, weight: .semibold))
-            Rectangle().fill(Hardware.shade(0.4)).frame(width: 1, height: 22)
-            Text(tapeStatus).font(.system(size: 13, weight: .bold, design: .monospaced)).lineLimit(1)
-                .frame(minWidth: 120, alignment: .trailing)
-        }
-        .foregroundStyle(Color(red: 0.15, green: 0.13, blue: 0.1))
-        .padding(.horizontal, 30).frame(height: 50)
-        .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Color(red: 0.92, green: 0.89, blue: 0.80), Color(red: 0.80, green: 0.77, blue: 0.68)], startPoint: .top, endPoint: .bottom)))
-    }
-
     /// What is on the tape, or the deck's latest note (dub done, blank tape…).
     private var tapeStatus: String {
         if let m = deck.message { return m }
@@ -647,67 +488,6 @@ struct ProjectsView: View {
         case .ready: return "TAPE \(TapeCounterReadout.clock(deck.position.duration, hundredths: false))"
         case .failed(let why): return why
         }
-    }
-
-    private var tapeCounter: some View {
-        VStack(spacing: 8) {
-            Text("TAPE COUNTER").font(.system(size: 11, weight: .semibold)).kerning(1).foregroundStyle(Hardware.textPrimary)
-            HStack(spacing: 12) {
-                TapeCounterReadout(position: deck.position)
-                Button { deck.stop(rewind: true) } label: {
-                    VStack(spacing: 4) {
-                        Circle().fill(RadialGradient(colors: [Color(white: 0.6), Hardware.panel], center: .topLeading, startRadius: 1, endRadius: 18)).frame(width: 30, height: 30)
-                        Text("RESET").font(.system(size: 10, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                    }
-                }.buttonStyle(.plain).accessibilityLabel("Reset tape counter")
-            }
-        }
-        .padding(10).frame(height: 110)
-        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.shade(0.35)))
-    }
-
-    private var previewRow: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("PREVIEW").font(.system(size: 11, weight: .semibold)).kerning(1).foregroundStyle(Hardware.textPrimary)
-                HStack(spacing: 12) {
-                    deckKey("backward.fill", lit: false) { deck.rewind() }
-                    deckKey("stop.fill", lit: false) { deck.stop(rewind: false) }
-                    deckKey("play.fill", lit: deck.playing, tint: Analog.playGreen) { deck.togglePlay(); clock.wake() }
-                }
-            }
-            Rectangle().fill(Hardware.wash(0.1)).frame(width: 1, height: 70)
-            Menu { dubMenu(for: nil) } label: {
-                VStack(spacing: 4) {
-                    Image(systemName: deck.dubbing ? "hourglass" : "waveform.badge.plus").font(.system(size: 22))
-                    Text("DUB").font(.system(size: 13, weight: .bold)).kerning(1)
-                }
-                .foregroundStyle(Hardware.textPrimary).frame(width: 96, height: 84)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.edge)))
-            }
-            Button { isPresented = false } label: {
-                HStack(spacing: 16) {
-                    Circle().fill(Hardware.amber).frame(width: 16, height: 16).shadow(color: .orange, radius: 6)
-                    Text("OPEN PROJECT").font(.system(size: 26, weight: .semibold)).kerning(1.5).foregroundStyle(Hardware.amber)
-                }
-                .frame(maxWidth: .infinity).frame(height: 84)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.16, green: 0.12, blue: 0.06)).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.amber.opacity(0.7), lineWidth: 2)))
-            }.buttonStyle(.plain)
-        }
-    }
-
-    private func deckKey(_ icon: String, lit: Bool, tint: Color = .white, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            ZStack(alignment: .topLeading) {
-                Image(systemName: icon).font(.system(size: 30, weight: .bold)).foregroundStyle(tint == .white ? .white : tint)
-                    .frame(width: 96, height: 84)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Hardware.popover, Hardware.surround], startPoint: .top, endPoint: .bottom)))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.edge))
-                if tint != .white {
-                    Circle().fill(lit ? Hardware.ledGreen : Hardware.popover).frame(width: 8, height: 8).padding(10)
-                }
-            }
-        }.buttonStyle(.plain)
     }
 
     // MARK: Dubbing
@@ -814,34 +594,6 @@ struct ProjectsView: View {
         return nil
     }
 
-    private func edited(_ d: Date?) -> String {
-        guard let d else { return "Edited —" }
-        let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: d), to: Calendar.current.startOfDay(for: Date())).day ?? 0
-        switch days {
-        case 0: return "Edited today"
-        case 1: return "Edited yesterday"
-        case 2..<7: return "Edited \(days) days ago"
-        case 7..<14: return "Edited 1 week ago"
-        case 14..<60: return "Edited \(days / 7) weeks ago"
-        default:
-            let f = DateFormatter(); f.dateStyle = .medium
-            return "Edited \(f.string(from: d))"
-        }
-    }
-}
-
-/// The reels, watching only the tape's position (the counter's object), so they follow the
-/// tape without redrawing the whole page.
-private struct TapeDeckReels: View {
-    @ObservedObject var deck: TapeDeck
-    @ObservedObject var position: TapePosition
-    let isVisible: Bool
-    let label: String
-
-    var body: some View {
-        DATapeReels(transport: deck.playing ? .playing : .stopped, progress: position.progress,
-                    isVisible: isVisible, label: label)
-    }
 }
 
 /// The amber counter: minutes : seconds : hundredths of the tape that is playing.

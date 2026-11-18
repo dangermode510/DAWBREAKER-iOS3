@@ -11,14 +11,12 @@ import SwiftUI
 struct ScaleSnapControls: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    /// Alternate theme faces (raised keys) instead of the Classic edit bar's bare glyph keys.
-    var alt = false
     /// Short labels for a narrow window.
     var compact = false
 
     var body: some View {
         let key = session.project.key
-        HStack(spacing: alt ? 4 : 2) {
+        HStack(spacing: 4) {
             toggle(icon: "tuningfork", label: compact ? "Scale" : "Snap to Scale", on: key.scaleLock,
                    name: "Snap to Scale", width: compact ? 74 : 122) {
                 session.setKey(scaleLock: !key.scaleLock)
@@ -36,18 +34,13 @@ struct ScaleSnapControls: View {
     }
 
     /// One switch: icon and label, lit while on.
-    @ViewBuilder
     private func toggle(icon: String, label: String, on: Bool, name: String, width: CGFloat, action: @escaping () -> Void) -> some View {
-        let iconSize: CGFloat = alt ? 15 : TracksAreaView.toolbarIconSize
-        let face = HStack(spacing: 4) {
-            Image(systemName: icon).font(.system(size: iconSize, weight: on ? .semibold : .regular))
-            Text(label).font(.system(size: alt ? 14 : 13, weight: .medium)).lineLimit(1).fixedSize()
-        }
         Button(action: action) {
-            if alt {
-                AltKeyFace(lit: on, width: width, height: 40) { face }
-            } else {
-                GlyphKey(lit: on, width: width, height: TracksAreaView.toolbarHeight) { face }
+            AltKeyFace(lit: on, width: width, height: 40) {
+                HStack(spacing: 4) {
+                    Image(systemName: icon).font(.system(size: 15, weight: on ? .semibold : .regular))
+                    Text(label).font(.system(size: 14, weight: .medium)).lineLimit(1).fixedSize()
+                }
             }
         }
         .shellKeyPress()
@@ -69,16 +62,7 @@ struct ScaleSnapControls: View {
             Divider()
             KeyRootMenuItems(key: key)
         } label: {
-            if alt {
-                AltDropdownFace(text: AltShell.keyName(key), width: compact ? 110 : 140)
-            } else {
-                GlyphKey(lit: false, width: compact ? 78 : 104, height: TracksAreaView.toolbarHeight) {
-                    HStack(spacing: 3) {
-                        Text(key.label).font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
-                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-                    }
-                }
-            }
+            AltDropdownFace(text: AltShell.keyName(key), width: compact ? 110 : 140)
         }
         .accessibilityLabel("Key and scale")
         .accessibilityValue(AltShell.keyName(key))
@@ -86,7 +70,7 @@ struct ScaleSnapControls: View {
 }
 
 /// Every key: one submenu per root note listing every scale, ticked at `key` (the key menus of
-/// the Alternate top bar and the edit bars).
+/// the top bar and the function buttons).
 struct KeyRootMenuItems: View {
     @EnvironmentObject var session: Session
     let key: MusicalKey

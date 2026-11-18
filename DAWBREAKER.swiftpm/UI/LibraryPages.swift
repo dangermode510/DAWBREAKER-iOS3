@@ -50,10 +50,9 @@ struct LibraryImportBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: action) {
                 HStack(spacing: 4) { Image(systemName: "square.and.arrow.down"); Text("IMPORT FROM FILES") }.font(Hardware.label(9)).kerning(1)
-                    .foregroundStyle(Hardware.onAccent).padding(.horizontal, ShellTheme.isAlternate ? 12 : 8).frame(height: ShellTheme.isAlternate ? 32 : 26)
+                    .foregroundStyle(Hardware.onAccent).padding(.horizontal, 12).frame(height: 32)
                     .background {
-                        if ShellTheme.isAlternate { NeuSurface(style: .raised, fill: Hardware.accent, corner: AltShell.corner, depth: 2) }
-                        else { RoundedRectangle(cornerRadius: 4).fill(Hardware.accent) }
+                        NeuSurface(style: .raised, fill: Hardware.accent, corner: AltShell.corner, depth: 2)
                     }
                     .contentShape(Rectangle())
             }
@@ -362,7 +361,7 @@ struct ImportedSoundsPage: View {
         let open = opened.isOpen(k)
         return Button { Motion.run(.folder) { opened.toggle(k) } } label: {
             LibraryFolderLabel(title: url.lastPathComponent, open: open, depth: depth)
-                .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 0).padding(.top, ShellTheme.isAlternate ? 8 : 0)
+                .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
         }
         .buttonStyle(.plain)
         .dawContextMenu {
@@ -560,15 +559,9 @@ struct PluginPresetsPage: View {
     /// A group title (BUILT-IN PLUG-INS, a company, a plug-in in Your Presets).
     @ViewBuilder
     private func sectionHeader(_ text: String) -> some View {
-        if ShellTheme.isAlternate {
-            Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-                .padding(.horizontal, LibraryLook.inset + 4).padding(.top, 16).padding(.bottom, 2)
-                .accessibilityAddTraits(.isHeader)
-        } else {
-            Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-                .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
-                .accessibilityAddTraits(.isHeader)
-        }
+        Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+            .padding(.horizontal, LibraryLook.inset + 4).padding(.top, 16).padding(.bottom, 2)
+            .accessibilityAddTraits(.isHeader)
     }
 
     /// One plug-in's folder: its header, and its presets under it while open.
@@ -615,14 +608,8 @@ struct PluginPresetsPage: View {
     private func folderRow(key: String, title: String, subtitle: String, icon: String, count: Int? = nil, appIcon: UIImage? = nil, depth: Int = 0) -> some View {
         let open = opened.isOpen(key)
         return Button { Motion.run(.folder) { opened.toggle(key) } } label: {
-            if ShellTheme.isAlternate {
-                LibraryFolderLabel(title: title, icon: icon, appIcon: appIcon, count: count, open: open, depth: depth)
-                    .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
-            } else {
-                LibraryItemRow(icon: icon, tint: Hardware.accent, title: title, subtitle: subtitle, depth: depth) {
-                    FolderChevron(open: open, size: 10)
-                }
-            }
+            LibraryFolderLabel(title: title, icon: icon, appIcon: appIcon, count: count, open: open, depth: depth)
+                .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
         }
         .buttonStyle(.plain)
         .zIndex(1)

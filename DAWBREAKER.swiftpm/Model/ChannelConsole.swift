@@ -3,8 +3,8 @@ import Foundation
 
 // MARK: - The channel console's on / off key (2026-11-08)
 //
-// Every mixer strip has an ON key for its built-in console: the Alternate strip's Console E
-// section and the Classic strip's E-series channel section (DESK). Off takes BOTH built-in
+// Every mixer strip has an ON key for its built-in console: the strip's Console E section
+// and the E-series channel section (DESK) the engine runs before it. Off takes BOTH built-in
 // consoles out of the channel: their DSP is skipped entirely (no CPU, the audio passes through
 // untouched, the gain-reduction meters rest at 0), and every knob keeps its setting for when it
 // comes back on. The state is one more value in the channel's `console` values, so saving,

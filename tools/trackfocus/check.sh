@@ -6,7 +6,7 @@
 #          headers stepping the focus one track per touch, only while the rows are shrunk (HeaderFocusScroll,
 #          TracksAreaFit.headersStepFocus), how the Tracks area fits
 #          the room the windows leave it (TracksAreaFit: full, focused row shrunk, focus strip);
-#   source the Select key is in both Tracks area toolbars, every header icon opens TrackIconMenu,
+#   source the Select key is in the Tracks area toolbar, the header icon opens TrackIconMenu,
 #          new tracks are focused, the mixer scrolls to revealed tracks without watching the session;
 #   CPU    what a search keystroke, a reveal and the one-track test cost on a 1,000-track
 #          project, percent of one core if done every frame at 60 Hz; against the 2 % limit.
@@ -20,9 +20,9 @@ fail=0
 
 # Source rules.
 n=$(grep -c "Self.selectKeyIcon" "$app/UI/TracksAreaView.swift" || true)
-[ "$n" -ge 2 ] || { echo "  FAIL the Select key must be in the Classic and the Alternate toolbar"; fail=1; }
+[ "$n" -ge 1 ] || { echo "  FAIL the Select key must be in the Tracks toolbar"; fail=1; }
 n=$(grep -c "TrackIconMenu(track: track)" "$app/UI/TracksHeaderRow.swift" || true)
-[ "$n" -ge 3 ] || { echo "  FAIL every header layout's icon must open TrackIconMenu (found $n)"; fail=1; }
+[ "$n" -ge 1 ] || { echo "  FAIL the header's track icon must open TrackIconMenu (found $n)"; fail=1; }
 grep -q "focusTrack(t.id)" "$app/Model/Session+Tracks.swift" || { echo "  FAIL new tracks must be focused (Session.addTrack / addInstrumentTrack)"; fail=1; }
 grep -q "trackReveal.\$serial" "$app/UI/MixerStripParts.swift" || { echo "  FAIL the mixer must scroll to a revealed track"; fail=1; }
 grep -q "TrackSearchKey()" "$app/UI/TracksAreaView.swift" || { echo "  FAIL track search key missing above the track headers"; fail=1; }

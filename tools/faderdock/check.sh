@@ -93,7 +93,6 @@ need UI/RootView.swift "motion(.panel, value: session.faderDockAuxIDs)" "the win
 need Catalog/Modules/ParameterDisplay.swift "l\[SendLevel.parameterID\]" "the send knob's readout comes from SendLevel"
 need UI/SendsView.swift "id: SendLevel.parameterID" "sendSpec uses the send parameter ID"
 need UI/QuickTrackView.swift "Text(SendLevel.text(v))" "Quick Track's send readout is dB"
-need UI/ConsoleStrip.swift "format: SendLevel.text" "Console send knobs read dB"
 need UI/AltMixer.swift "valueText: SendLevel.text" "Mixer send sliders read dB"
 need UI/FaderDockScope.swift "session.openClipInEditor(trackID: t.id, regionID: r.id)" "a tap on the clip above the fader opens it in its editor"
 need UI/MixerStripParts.swift "session.openClipInEditor(trackID: trackID, regionID: c.regionID)" "a Mixer clip tile opens its clip the same way"

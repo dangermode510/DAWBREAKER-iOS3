@@ -1,13 +1,13 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - One look for every Library page and the Inspector (Alternate theme)
+// MARK: - One look for every Library page and the Inspector
 //
-// In the Alternate layout every Library page wears the Library's own look: the big title with
+// Every Library page wears the Library's own look: the big title with
 // ‹ back, the rounded search field, rows on the panel, and every folder or group header a
 // rounded soft plate (raised, the control fill, the Alternate corner). The Inspector (the
 // other page of the same slot) and Quick Track use the same plates and keys, so the slot
-// looks the same whichever page is up, on the panel colour. Classic keeps its own flat look.
+// looks the same whichever page is up, on the panel colour.
 
 enum LibraryLook {
     /// The header plate's height and its gap to the list edge.
@@ -84,17 +84,16 @@ struct LibraryChip: View {
     }
 }
 
-/// What a Library page sits on while it slides (UI/Motion.swift): the rail in Classic; in the
-/// Alternate layout nothing, so the slot's own pane (or glass) shows through and only one pane
+/// What a Library page sits on while it slides (UI/Motion.swift): nothing, so the slot's own pane (or glass) shows through and only one pane
 /// is ever drawn.
 struct LibraryPageFill: View {
     var body: some View {
-        if ShellTheme.isAlternate { Color.clear } else { Hardware.rail }
+        Color.clear
     }
 }
 
 extension View {
-    /// A Library list row (Classic look): 14 pt side padding, a fixed height, the panel (or
+    /// A Library list row: 14 pt side padding, a fixed height, the panel (or
     /// `fill`) behind it and a hairline under it from the text's edge. The whole row takes touches.
     func libraryRow(height: CGFloat, fill: Color = Hardware.panel) -> some View {
         padding(.horizontal, 14).frame(height: height)
@@ -104,7 +103,7 @@ extension View {
     }
 }
 
-/// A Library item row (Classic look): an icon, the name over a one-line subtitle, anything
+/// A Library item row: an icon, the name over a one-line subtitle, anything
 /// `trailing` adds (a chevron, a favourite star), on a 48 pt `libraryRow`.
 struct LibraryItemRow<Trailing: View>: View {
     @PaletteWatch() private var paletteWatch: ColorPalette

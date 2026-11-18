@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - The plug-in slots on a mixer strip (both themes; rules in Model/PluginSlotRules.swift)
+// MARK: - The plug-in slots on a mixer strip (rules in Model/PluginSlotRules.swift)
 //
 // The channel strip: a MIDI FX box (green slots, "+ MIDI FX"), the instrument slot (amber,
 // or "+ Instrument"), an Audio FX box (blue slots, "+ Audio FX"). Each slot: power (bypass),
@@ -17,15 +17,15 @@ import UIKit
 // anything else; every strip in a mixer gets the same rows
 // (`PluginSlotRows`), so the controls under them line up.
 
-enum PluginSlotTheme {
-    case classic, alternate
-
-    var metrics: PluginSlotMetrics { self == .classic ? .classic : .alternate }
-    var font: Font { self == .classic ? .system(size: 9, weight: .semibold) : .system(size: 13, weight: .medium) }
-    var smallFont: Font { self == .classic ? .system(size: 7, weight: .bold) : .system(size: 10, weight: .bold) }
-    var corner: CGFloat { self == .classic ? 2 : 6 }
-    var boxCorner: CGFloat { self == .classic ? 3 : 9 }
-    var power: CGFloat { self == .classic ? 11 : 16 }
+/// The slots' type and shapes.
+enum PluginSlotLook {
+    static let font: Font = .system(size: 13, weight: .medium)
+    static let smallFont: Font = .system(size: 10, weight: .bold)
+    static let corner: CGFloat = 6
+    static let boxCorner: CGFloat = 9
+    static let power: CGFloat = 16
+    static let spacing: CGFloat = 6
+    static let inset: CGFloat = 4
 }
 
 /// The three tints, as in Quick Track's cards.
@@ -59,25 +59,22 @@ struct MixerPluginSlots: View {
     /// The strip's slots (Model/MixerModel.swift): the slots redraw when it changes, never on a session change.
     let state: MixerStripState
     let rows: PluginSlotRows
-    let theme: PluginSlotTheme
-    /// Content points per screen point (the Classic mixer is drawn scaled).
-    var scale: CGFloat = 1
 
-    private var m: PluginSlotMetrics { theme.metrics }
+    private var m: PluginSlotMetrics { .standard }
 
     var body: some View {
         VStack(spacing: CGFloat(m.sectionGap)) {
             if !state.canHostPlugins {
                 // A Folder Stack's main hosts no plug-ins: the same space, so the strips line up.
-                Text(theme == .classic ? "NO PLUG-INS" : "No Plug-ins")
-                    .font(theme.smallFont).foregroundStyle(Hardware.textSecondary)
+                Text("No Plug-ins")
+                    .font(PluginSlotLook.smallFont).foregroundStyle(Hardware.textSecondary)
                     .frame(maxWidth: .infinity)
                     .frame(height: CGFloat(m.totalHeight(rows)))
-                    .background(RoundedRectangle(cornerRadius: theme.boxCorner).fill(Hardware.shade(0.18)))
+                    .background(RoundedRectangle(cornerRadius: PluginSlotLook.boxCorner).fill(Hardware.shade(0.18)))
             } else {
                 if let midiRows = rows.midi {
                     if state.supportsInstrument {
-                        PluginSlotSection(channelID: state.id, kind: .midiFX, rowCount: midiRows, theme: theme, scale: scale,
+                        PluginSlotSection(channelID: state.id, kind: .midiFX, rowCount: midiRows,
                                           items: state.midiFX, cross: MixerSlotDrag.shared.watch(track: state.id, section: .midiFX))
                     } else {
                         // An audio track, a bus or the master: no MIDI FX, the same space kept.
@@ -88,14 +85,14 @@ struct MixerPluginSlots: View {
                     // The Instrument / Input slot: the instrument on a software instrument
                     // track, the Input on an audio track, the same space kept on the others.
                     if state.supportsInstrument {
-                        PluginInstrumentRow(channelID: state.id, instrument: state.instrument, theme: theme)
+                        PluginInstrumentRow(channelID: state.id, instrument: state.instrument)
                     } else if let input = state.input {
-                        PluginInputRow(channelID: state.id, input: input, theme: theme)
+                        PluginInputRow(channelID: state.id, input: input)
                     } else {
                         Color.clear.frame(height: CGFloat(m.sourceRowHeight))
                     }
                 }
-                PluginSlotSection(channelID: state.id, kind: .audioFX, rowCount: rows.audio, theme: theme, scale: scale,
+                PluginSlotSection(channelID: state.id, kind: .audioFX, rowCount: rows.audio,
                                   items: state.audioFX, cross: MixerSlotDrag.shared.watch(track: state.id, section: .audioFX))
             }
         }
@@ -111,8 +108,6 @@ private struct PluginSlotSection: View {
     let channelID: UUID
     let kind: PluginSlotKind
     let rowCount: Int
-    let theme: PluginSlotTheme
-    let scale: CGFloat
     let items: [PluginSlotItem]
     /// This section's own drag (the slots slide only inside their box).
     @StateObject private var reorder = TrackReorderBox()
@@ -120,22 +115,22 @@ private struct PluginSlotSection: View {
     /// Only this box's own look (MixerSlotDrag.watch), so a drag redraws two boxes, not the mixer.
     @ObservedObject var cross: SlotDragWatch
 
-    private var m: PluginSlotMetrics { theme.metrics }
+    private var m: PluginSlotMetrics { .standard }
     private var section: PluginSlotDrop.Section { kind == .midiFX ? .midiFX : .audioFX }
 
     var body: some View {
         let rowsHeight = m.sectionHeight(rows: rowCount)
         VStack(spacing: CGFloat(m.gap)) {
             ForEach(Array(items.enumerated()), id: \.element.id) { k, item in
-                PluginSlotRow(channelID: channelID, kind: kind, item: item, position: k, count: items.count, theme: theme)
-                    .pluginSlotGrip(PluginSlotGrip(box: reorder, scale: scale,
+                PluginSlotRow(channelID: channelID, kind: kind, item: item, position: k, count: items.count)
+                    .pluginSlotGrip(PluginSlotGrip(box: reorder,
                                                    source: MixerSlotDrag.Source(track: channelID, section: section, position: k),
                                                    plan: { PluginSlotReorder.plan(ids: items.map(\.id), pitch: m.pitch, moving: k) }))
                     .trackReorderRow(item.id, axis: .vertical, box: reorder)
                     .opacity(isCarriedAway(k) ? 0.45 : 1)
                     .offset(y: gap(at: k))
             }
-            PluginAddRow(channelID: channelID, kind: kind, theme: theme)
+            PluginAddRow(channelID: channelID, kind: kind)
                 .offset(y: gap(at: items.count))
             Spacer(minLength: 0)
         }
@@ -149,11 +144,11 @@ private struct PluginSlotSection: View {
 
     /// The box, edged green while a slot from another strip would land here, red when it can't.
     private var box: some View {
-        let shape = RoundedRectangle(cornerRadius: theme.boxCorner)
+        let shape = RoundedRectangle(cornerRadius: PluginSlotLook.boxCorner)
         let edge: Color? = cross.look.edgeAccepts.map { $0 ? Hardware.capGreen : Hardware.capRed }
         return ZStack {
             shape.fill(Hardware.shade(0.18))
-            if let edge { shape.strokeBorder(edge, lineWidth: theme == .classic ? 1.5 : 2) }
+            if let edge { shape.strokeBorder(edge, lineWidth: 2) }
         }
     }
 
@@ -177,12 +172,11 @@ private struct PluginSlotRow: View {
     let item: PluginSlotItem
     let position: Int
     let count: Int
-    let theme: PluginSlotTheme
     @SessionRef private var session: Session
     /// The plug-in menu the slot's menu opened: Replace… or Add Plug-in Before… (one popover).
     @State private var pick: PluginPick? = nil
 
-    private var m: PluginSlotMetrics { theme.metrics }
+    private var m: PluginSlotMetrics { .standard }
 
     /// This slot's index in the track's rack (the slots list loaded plug-ins only).
     private var slotIndex: Int? {
@@ -192,36 +186,36 @@ private struct PluginSlotRow: View {
     }
 
     var body: some View {
-        HStack(spacing: theme == .classic ? 3 : 6) {
+        HStack(spacing: PluginSlotLook.spacing) {
             Button { toggleBypass() } label: {
-                Image(systemName: "power").font(.system(size: theme.power * 0.6, weight: .bold))
+                Image(systemName: "power").font(.system(size: PluginSlotLook.power * 0.6, weight: .bold))
                     .foregroundStyle(item.bypassed ? Hardware.textSecondary : Color.white)
-                    .frame(width: theme.power, height: theme.power)
+                    .frame(width: PluginSlotLook.power, height: PluginSlotLook.power)
                     .background(Circle().fill(item.bypassed ? Hardware.shade(0.35) : Color.white.opacity(0.22)))
-                    .frame(width: theme.power + 4, height: CGFloat(m.row))
+                    .frame(width: PluginSlotLook.power + 4, height: CGFloat(m.row))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.bypassed ? "Turn \(item.name) on" : "Bypass \(item.name)")
-            Text(item.name).font(theme.font)
+            Text(item.name).font(PluginSlotLook.font)
                 .foregroundStyle(item.bypassed ? Hardware.textSecondary : Color.white)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity)
             if item.recordsHere {
                 // Record MIDI to Track Here: the take is what this slot puts out (amber).
-                MidiRecordPointGlyph(size: theme.power * 0.7)
+                MidiRecordPointGlyph(size: PluginSlotLook.power * 0.7)
             }
             // The grabber: hold the slot, then drag up or down.
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: theme.power * 0.6, weight: .bold))
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: PluginSlotLook.power * 0.6, weight: .bold))
                 .foregroundStyle(item.bypassed ? Hardware.textSecondary : Color.white.opacity(0.85))
-                .frame(width: theme.power)
+                .frame(width: PluginSlotLook.power)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, theme == .classic ? 2 : 4)
+        .padding(.horizontal, PluginSlotLook.inset)
         .frame(height: CGFloat(m.row))
         // Everything sits inside the padding, so the rounded fill needs no clip layer (one per
         // slot on every strip, composited again each frame the mixer scrolls).
-        .background(RoundedRectangle(cornerRadius: theme.corner).fill(item.bypassed ? Hardware.shade(0.3) : kind.tint))
+        .background(RoundedRectangle(cornerRadius: PluginSlotLook.corner).fill(item.bypassed ? Hardware.shade(0.3) : kind.tint))
         .contentShape(Rectangle())
         .onTapGesture {
             session.focusPluginSlot(item.id, channelID: channelID)
@@ -317,24 +311,23 @@ private struct PluginAddRow: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     let kind: PluginSlotKind
-    let theme: PluginSlotTheme
     @SessionRef private var session: Session
     @State private var open = false
 
     var body: some View {
-        let m = theme.metrics
+        let m = PluginSlotMetrics.standard
         Button {
             session.select(channelID)
             open = true
         } label: {
-            HStack(spacing: theme == .classic ? 3 : 6) {
-                Image(systemName: "plus").font(.system(size: theme.power * 0.75, weight: .semibold))
-                Text(kind.addTitle).font(theme.font).lineLimit(1).minimumScaleFactor(0.6)
+            HStack(spacing: PluginSlotLook.spacing) {
+                Image(systemName: "plus").font(.system(size: PluginSlotLook.power * 0.75, weight: .semibold))
+                Text(kind.addTitle).font(PluginSlotLook.font).lineLimit(1).minimumScaleFactor(0.6)
             }
             .foregroundStyle(Hardware.textPrimary)
             .frame(maxWidth: .infinity)
             .frame(height: CGFloat(m.row))
-            .background(RoundedRectangle(cornerRadius: theme.corner).fill(Hardware.shade(0.12)))
+            .background(RoundedRectangle(cornerRadius: PluginSlotLook.corner).fill(Hardware.shade(0.12)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -365,26 +358,25 @@ private struct PluginInstrumentRow: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     let instrument: PluginSlotItem?
-    let theme: PluginSlotTheme
     @SessionRef private var session: Session
     @State private var replacing = false
 
     var body: some View {
-        let m = theme.metrics
+        let m = PluginSlotMetrics.standard
         Group {
             if let inst = instrument {
-                HStack(spacing: theme == .classic ? 3 : 6) {
-                    Image(systemName: "pianokeys").font(.system(size: theme.power * 0.7, weight: .semibold))
-                        .frame(width: theme.power + 4)
-                    Text(inst.name).font(theme.font).lineLimit(1).minimumScaleFactor(0.6)
+                HStack(spacing: PluginSlotLook.spacing) {
+                    Image(systemName: "pianokeys").font(.system(size: PluginSlotLook.power * 0.7, weight: .semibold))
+                        .frame(width: PluginSlotLook.power + 4)
+                    Text(inst.name).font(PluginSlotLook.font).lineLimit(1).minimumScaleFactor(0.6)
                         .frame(maxWidth: .infinity)
                     // Same inset as a slot's grabber, so the names line up (one instrument: nothing to drag).
-                    Color.clear.frame(width: theme.power)
+                    Color.clear.frame(width: PluginSlotLook.power)
                 }
                 .foregroundStyle(Color.white)
-                .padding(.horizontal, theme == .classic ? 2 : 4)
+                .padding(.horizontal, PluginSlotLook.inset)
                 .frame(height: CGFloat(m.row))
-                .background(RoundedRectangle(cornerRadius: theme.corner).fill(inst.bypassed ? Hardware.shade(0.3) : PluginSlotKind.instrument.tint.darker(0.25)))
+                .background(RoundedRectangle(cornerRadius: PluginSlotLook.corner).fill(inst.bypassed ? Hardware.shade(0.3) : PluginSlotKind.instrument.tint.darker(0.25)))
                 .opacity(inst.bypassed ? 0.6 : 1)
                 .contentShape(Rectangle())
                 .onTapGesture { session.openPluginWindow(inst.id) }
@@ -406,12 +398,12 @@ private struct PluginInstrumentRow: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Instrument, \(inst.name)")
             } else {
-                PluginAddRow(channelID: channelID, kind: .instrument, theme: theme)
+                PluginAddRow(channelID: channelID, kind: .instrument)
             }
         }
         .padding(CGFloat(m.pad))
         .frame(height: CGFloat(m.sourceRowHeight))
-        .background(RoundedRectangle(cornerRadius: theme.boxCorner).fill(Hardware.shade(0.18)))
+        .background(RoundedRectangle(cornerRadius: PluginSlotLook.boxCorner).fill(Hardware.shade(0.18)))
     }
 }
 
@@ -421,23 +413,22 @@ private struct PluginInputRow: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     let input: InputChannels
-    let theme: PluginSlotTheme
     @SessionRef private var session: Session
     @State private var open = false
 
     var body: some View {
-        let m = theme.metrics
-        HStack(spacing: theme == .classic ? 3 : 6) {
-            Image(systemName: "mic").font(.system(size: theme.power * 0.7, weight: .semibold))
-                .frame(width: theme.power + 4)
-            Text(input.title).font(theme.font).lineLimit(1).minimumScaleFactor(0.6)
+        let m = PluginSlotMetrics.standard
+        HStack(spacing: PluginSlotLook.spacing) {
+            Image(systemName: "mic").font(.system(size: PluginSlotLook.power * 0.7, weight: .semibold))
+                .frame(width: PluginSlotLook.power + 4)
+            Text(input.title).font(PluginSlotLook.font).lineLimit(1).minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity)
-            Color.clear.frame(width: theme.power)
+            Color.clear.frame(width: PluginSlotLook.power)
         }
         .foregroundStyle(Hardware.textPrimary)
-        .padding(.horizontal, theme == .classic ? 2 : 4)
+        .padding(.horizontal, PluginSlotLook.inset)
         .frame(height: CGFloat(m.row))
-        .background(RoundedRectangle(cornerRadius: theme.corner).fill(Hardware.shade(0.32)))
+        .background(RoundedRectangle(cornerRadius: PluginSlotLook.corner).fill(Hardware.shade(0.32)))
         .contentShape(Rectangle())
         .onTapGesture { open = true }
         .audioTrackInputPopover($open, trackID: channelID, session: session)
@@ -446,7 +437,7 @@ private struct PluginInputRow: View {
         .accessibilityAddTraits(.isButton)
         .padding(CGFloat(m.pad))
         .frame(height: CGFloat(m.sourceRowHeight))
-        .background(RoundedRectangle(cornerRadius: theme.boxCorner).fill(Hardware.shade(0.18)))
+        .background(RoundedRectangle(cornerRadius: PluginSlotLook.boxCorner).fill(Hardware.shade(0.18)))
     }
 }
 
@@ -480,7 +471,6 @@ extension View {
 /// go of the finger once the hold lands (TrackReorderHold), as for a strip's name plate.
 struct PluginSlotGrip: ViewModifier {
     let box: TrackReorderBox
-    let scale: CGFloat
     let source: MixerSlotDrag.Source
     let plan: () -> TrackReorderPlan?
     @SessionRef private var session: Session
@@ -505,7 +495,7 @@ struct PluginSlotGrip: ViewModifier {
                         guard let p = plan() else { return }
                         active = p
                         DAWMenuHold.suppressed = true          // no slot menu while dragging
-                        box.begin(p, axis: .vertical, scale: scale)
+                        box.begin(p, axis: .vertical)
                         cross.begin(source, session: session)
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     }
@@ -513,7 +503,7 @@ struct PluginSlotGrip: ViewModifier {
                     // Copy key down: the other slots stay put (the original stays too).
                     box.copying = session.copyHeld
                     // Over another strip the slot waits at home; that strip shows where it goes.
-                    let travel = cross.overOtherStrip ? 0 : Double(drag.translation.height / max(scale, 0.0001))
+                    let travel = cross.overOtherStrip ? 0 : Double(drag.translation.height)
                     box.move(travel: travel, finger: drag.location)
                 }
                 .onEnded { _ in finish(commit: true) })

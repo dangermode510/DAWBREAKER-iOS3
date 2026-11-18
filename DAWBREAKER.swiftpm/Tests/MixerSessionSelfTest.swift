@@ -6,7 +6,7 @@ import Foundation
 // The strips the mixer builds from the project (`Session.mixerLayout`, Model/Session+Mixer.swift)
 // change only where the edit was: a fader or pan move redraws no strip (those are live values
 // the strip's leaves watch), selecting another track redraws the two strips whose selection
-// changed, a rename or mute redraws one; the Alternate tabs split tracks and returns; building
+// changed, a rename or mute redraws one; the Tracks and Returns tabs split them; building
 // the strips of a 100-track project stays well inside a frame. The pure rules:
 // Tests/MixerSelfTest.swift (also on Linux, tools/mixer/check.sh).
 
@@ -71,7 +71,7 @@ import Foundation
         let all = s.mixerLayout(.all), tracks = s.mixerLayout(.tracks), returns = s.mixerLayout(.returns)
         check(tracks.strips.count + returns.strips.count == all.strips.count && returns.strips.allSatisfy(\.isReturn)
               && tracks.strips.count == all.trackCount,
-              "R MIXER: the Tracks and Returns tabs must split the Classic mixer's strips")
+              "R MIXER: the Tracks and Returns tabs must split the mixer's strips")
 
         // 100 tracks: building every strip must stay well inside one frame.
         for _ in 0..<98 { s.addTrack(kind: .audio) }

@@ -6,7 +6,18 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-18): Six new stock Audio FX
+prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
+
+## What changed (2026-11-18): Classic theme removed, Spatial is the theme
+
+- **Two looks.** Settings › Appearance now offers Spatial (the default) and Precision Dark. Every palette (Studio Black, Graphite, Midnight Blue, Red) and the Dark, Grey and White tones stay. A song or install that had Classic picked opens in Spatial.
+- **Classic's own screens are gone.** The Classic console mixer and its channel strip, the Classic control and bottom bars, the Classic track headers, Tracks toolbar, piano roll header, Library sections, Projects tape deck, VU meters and the Classic variants of the Create New Track carousel, Quick Track, Settings and plug-in slots were removed, with every view, setting and check that only they used. The Spatial and Precision Dark layouts are unchanged. 500-series faces are untouched.
+- **One plug-in slot size.** Mixer plug-in slots always use the 30 pt rows (the Classic 20 pt rows are gone).
+- **Smaller app.** About 3,000 lines of Swift less to build and load.
+- **Checks.** R THEME now checks that a saved Classic choice opens in Spatial and that the picker lists Spatial and Precision Dark only; the mixer, plug-in slot, motion, Get Started, trackpad, Library and track-focus checks no longer look for Classic views. The 120 Linux checks that cover the changed files pass, as do the CPU and names checks.
+- **To try on the next build.** Open the app: it opens in Spatial (or Precision Dark if picked). Settings › Appearance lists two themes. Open the mixer, the Library, the Projects page and Create New Track and check each draws as before.
+
+## What changed (2026-11-18): Six new stock Audio FX
 
 - **LUFS METER** (Audio FX › METERING). A loudness meter on its own: MOMENTARY (400 ms), SHORT-TERM (3 s) and INTEGRATED loudness in LUFS, the loudness RANGE in LU, the TRUE PEAK of each side in dBTP and the highest momentary and short-term values, measured the way streaming and broadcast deliveries ask for it. The integrated value turns the accent colour within 1 LU of the TARGET (−14 streaming, −16 spoken, −18 immersive, −23 or −24 broadcast) and red when louder; the true peak turns red over PEAK LIMIT. The last 60 seconds are drawn under the readings. PAUSE holds every reading, AUTO RESET starts again whenever the song starts, RESET starts again by hand. The sound passes through untouched.
 - **SCANNER** (Audio FX › MODULATION). The vibrato and chorus of a tonewheel organ: a delay line with nine taps read one after another by a spinning scanner. V1, V2 and V3 wobble the pitch more each step; C1, C2 and C3 play the wobble with the dry signal as a chorus (CHORUS MIX). RATE (about seven turns a second to start), STEREO PHASE puts the right side's scanner up to half a turn behind, TONE sets the line's soft top. The screen shows the taps and the scanner moving over them.
@@ -18,8 +29,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-18):
 - **CPU.** Each well under the 2 % limit at 48 kHz (Linux check box): LUFS METER 0.37 %, SCANNER 0.21 %, BUNKER 0.19 %, BLAST RADIUS 0.35 %, SHRAPNEL 0.78 %, DETONATOR 0.48 % of one core.
 - **Checks.** R KIT gains lines for each: a −20 dBFS stereo 1 kHz tone reads −20 LUFS, its true peak −20 dBTP and no range; −20 then −30 LUFS reads a 10 LU range; RESET and PAUSE; SCANNER V3 moves the sound more than V1 at the same level, C3 at CHORUS MIX 0 is the dry; BUNKER plays 55 Hz under a 110 Hz bass (27.5 Hz at −2 OCT) and nothing under silence; BLAST RADIUS at 100 % keeps the level, at 0 % is mono, 200 % widens, SOLO isolates; SHRAPNEL at 0 dB is a wire delayed by its latency, removes a tone under THRESHOLD and keeps one over it; DETONATOR's gate, pan, filter and drive steps each do what they show. R PLUGIN DSP checks every control of SCANNER, BUNKER, BLAST RADIUS, SHRAPNEL and DETONATOR changes the sound and recalls.
 - **To try on the next build.** Put LUFS METER last on the master and play the song: watch INTEGRATED settle. Put DETONATOR on a pad and press play. Put BUNKER on a bass and raise SUB. Put BLAST RADIUS on the master and drag LOW to 0 %.
-
-## What changed (date)".
 
 ## What changed (2026-11-18): Route Effects Rack before Audio FX
 
