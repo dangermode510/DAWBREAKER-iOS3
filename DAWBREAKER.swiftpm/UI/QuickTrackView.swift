@@ -12,7 +12,8 @@ import UIKit
 //   Output  the Stereo Out channel: its Audio FX … + Audio FX, and Mastering
 // Quick Track Audio FX are the regular audio plug-ins (AUv3 effects, any stock plug-in without a 500-series face);
 // only plug-ins with a 500-series face (Console E and Red Clip included) live in the Efx Rack, opened from the Mixer or the EFX RACK key here.
-// The sound runs Quick Track Audio FX first, then the Efx Rack.
+// The sound runs Quick Track Audio FX first, then the Efx Rack (the Efx Rack first with Route
+// Effects Rack before Audio FX on; its tile then sits before the Audio FX).
 // Tap a card's header (or anywhere on the card off its controls) to open the plug-in's window.
 // Hold the header a moment (touch or trackpad click-and-hold, the Force Click on iPad), then
 // drag sideways to move it: the section's cards fold to name tiles, the others slide over and the
@@ -176,6 +177,11 @@ private struct QuickTrackHeader: View {
                 Menu {
                     if let t = track {
                         Button { session.openEfxRack(t.id) } label: { Label("Open Efx Rack (500 Series)", systemImage: "rectangle.split.3x1") }
+                        // A Toggle draws the menu's own checkmark from the song each time the menu opens.
+                        Toggle(isOn: Binding(get: { session.project.track(t.id)?.rack.efxRackFirst ?? false },
+                                             set: { session.setEfxRackFirst(channelID: t.id, $0) })) {
+                            Label("Route Effects Rack before Audio FX", systemImage: "arrow.left.arrow.right")
+                        }
                     }
                     Button { Motion.run(.dock) { session.pluginAreaOpen = false } } label: {
                         Label("Hide Quick Track", systemImage: "chevron.down")
@@ -256,6 +262,11 @@ private struct QuickChainRow: View {
                     QuickInputCard(track: channel)
                     QuickDivider()
                 }
+                // Route Effects Rack before Audio FX: the tile sits where the rack plays.
+                if channel.rack.efxRackFirst {
+                    efxRackTile
+                    QuickDivider()
+                }
                 let audioSlots = channel.rack.loadedIndices(in: .quick)
                 if !audioSlots.isEmpty {
                     foldingSection(.audioFX, box: audioReorder) {
@@ -276,19 +287,10 @@ private struct QuickChainRow: View {
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
-                QuickDivider()
-                // The 500-series rack for this channel (opens on top of the Mixer).
-                Button { session.openEfxRack(id) } label: {
-                    VStack(spacing: 6) {
-                        Image(systemName: "rectangle.split.3x1").font(.system(size: 20, weight: .light)).foregroundStyle(Hardware.textPrimary)
-                        Text("Efx Rack").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
-                        Text("\(channel.rack.loadedCount)/\(Rack.slotCount)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.capBlue)
-                    }
-                    .frame(width: 90, height: 104)
-                    .modifier(QuickTileLook())
-                    .contentShape(Rectangle())
-                }.buttonStyle(.plain)
-                .accessibilityLabel("Open Efx Rack, \(channel.rack.loadedCount) of 8")
+                if !channel.rack.efxRackFirst {
+                    QuickDivider()
+                    efxRackTile
+                }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .motion(.folder, value: chainSignature)
@@ -412,8 +414,29 @@ private struct QuickChainRow: View {
     }
 
     /// Changes whenever a card is added, removed or bypassed, so the row animates.
-    private var chainSignature: [UUID] {
-        channel.midiRack.loaded.map(\.instanceID) + [channel.instrument?.instanceID].compactMap { $0 } + channel.rack.quickLoaded.map(\.instanceID)
+    /// The 500-series rack for this channel (opens on top of the Mixer): after the Audio FX, or
+    /// before them with Route Effects Rack before Audio FX on.
+    private var efxRackTile: some View {
+        Button { session.openEfxRack(channel.id) } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "rectangle.split.3x1").font(.system(size: 20, weight: .light)).foregroundStyle(Hardware.textPrimary)
+                Text("Efx Rack").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                Text("\(channel.rack.loadedCount)/\(Rack.slotCount)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.capBlue)
+            }
+            .frame(width: 90, height: 104)
+            .modifier(QuickTileLook())
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        .accessibilityLabel("Open Efx Rack, \(channel.rack.loadedCount) of 8")
+    }
+
+    private struct ChainSignature: Equatable {
+        var ids: [UUID]
+        var efxRackFirst: Bool
+    }
+    private var chainSignature: ChainSignature {
+        ChainSignature(ids: channel.midiRack.loaded.map(\.instanceID) + [channel.instrument?.instanceID].compactMap { $0 } + channel.rack.quickLoaded.map(\.instanceID),
+                       efxRackFirst: channel.rack.efxRackFirst)
     }
 }
 

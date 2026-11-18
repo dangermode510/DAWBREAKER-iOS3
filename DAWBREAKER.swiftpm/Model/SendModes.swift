@@ -4,7 +4,8 @@ import Foundation
 // MARK: - Send modes: where a send taps the channel strip (2026-11-06)
 //
 // Signal flow on a channel strip:
-//   1. Audio FX inserts, top to bottom (Quick Track Audio FX, then the Efx Rack).
+//   1. Audio FX inserts, top to bottom (Quick Track Audio FX, then the Efx Rack, or the other way
+//      round with Route Effects Rack before Audio FX).
 //   2. Send taps, by each send's mode:
 //        Post Pan   (green ring)           after the Audio FX, the fader and the pan
 //        Post Fader (blue ring)            after the Audio FX and the fader, before the pan

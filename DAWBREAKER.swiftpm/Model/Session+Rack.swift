@@ -294,6 +294,7 @@ extension Session {
         edit("Recall chain \(chain.name)") { p in p.update(channelID) { t in
             var r = chain.makeRack()
             r.slots = Array(r.slots.prefix(Rack.slotCount)) + t.rack.slots[t.rack.quickRange]   // the Audio FX stay
+            r.efxRackFirst = t.rack.efxRackFirst                                              // and the track's routing
             t.rack = r
         } }
     }

@@ -1292,7 +1292,7 @@ final class AudioEngine {
             }
             n.appliedArticulationKey = articulationKey
 
-            // The Audio FX first (any number), then the Efx Rack (Rack.processingOrder).
+            // The Audio FX first (any number), then the Efx Rack, or the Efx Rack first (Rack.processingOrder).
             let order = track.rack.processingOrder
             var newSlots: [SlotNode?] = Array(repeating: nil, count: order.count)
             var keyFeeds: [SidechainFeed?] = []
@@ -1627,7 +1627,30 @@ final class AudioEngine {
             return entry
         }
 
-        var tracks = project.tracks.map(node(for:))
+        // Route Effects Rack before Audio FX: a channel whose rack order just swapped keeps the old
+        // order for the audio thread to fade out (ChannelNode.renderRack(entry:)); a rebuild within
+        // 100 ms of the swap carries it on, so a quick second edit can't cut the dip short.
+        let uptime = ProcessInfo.processInfo.systemUptime
+        func followRackOrder(_ e: ChannelEntry, _ track: Track) -> ChannelEntry {
+            var e = e
+            let n = e.node, first = track.rack.efxRackFirst
+            defer { n.appliedEfxRackFirst = first }
+            guard let was = n.appliedEfxRackFirst, !e.off, !e.frozen else { e.orderFlip = n.orderFlip; return e }
+            func previous() -> ChannelEntry? { old?.allEntries.first { $0.node === n } }
+            if was != first {
+                n.orderFlip &+= 1
+                n.orderFlipUptime = uptime
+                if let p = previous() { e.fadeFromSlots = p.slots; e.fadeFromKeys = p.keyFeeds }
+            } else if uptime - n.orderFlipUptime < 0.1, let p = previous(), p.orderFlip == n.orderFlip {
+                e.fadeFromSlots = p.fadeFromSlots
+                e.fadeFromKeys = p.fadeFromKeys
+            }
+            e.orderFlip = n.orderFlip
+            return e
+        }
+        func node(followingOrder track: Track) -> ChannelEntry { followRackOrder(node(for: track), track) }
+
+        var tracks = project.tracks.map(node(followingOrder:))
         // Internal MIDI In / MIDI Out Channel (Model/InternalMIDI.swift). Keys aimed at a track
         // that takes another track's MIDI start at the head of its chain.
         let midiSources = InternalMIDI.sources(project.tracks)
@@ -1637,12 +1660,12 @@ final class AudioEngine {
             tracks[i].midiOutChannel = UInt8(project.tracks[i].midiOutChannel ?? 0)
         }
         for i in tracks.indices where midiSources[i] >= 0 { tracks[midiRoots[i]].keyboardAliases.append(project.tracks[i].id) }
-        var buses = project.buses.map(node(for:))
+        var buses = project.buses.map(node(followingOrder:))
         if midiPlanCache.count > project.tracks.count {
             let ids = Set(project.tracks.map(\.id))
             for id in midiPlanCache.keys where !ids.contains(id) { midiPlanCache[id] = nil }
         }
-        let master = node(for: project.master)
+        let master = node(followingOrder: project.master)
 
         // Plug-in delay compensation (Model/DelayCompensation.swift): every connection delayed
         // so the mix meets in time. Lines are reused while a connection keeps its length.

@@ -424,6 +424,8 @@ extension Track {
         } else if rack.slots.map(fx) != after.rack.slots.map(fx) {
             out.insert(.audioFX)
         }
+        // Route Effects Rack before Audio FX reorders the whole chain, the committed part too.
+        if rack.efxRackFirst != after.rack.efxRackFirst { out.insert(.audioFX); if commit != nil { out.insert(.committedFX) } }
         if console != after.console || inputTrimDecibels != after.inputTrimDecibels { out.insert(.console) }
         if automation != after.automation {
             var source = Set(midiRack.loaded.map(\.instanceID))

@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-18): Route Effects Rack before Audio FX
+
+- **The order today.** Each track plays its source (instrument or input), then the input trim and console, then its Audio FX top to bottom, then the Efx Rack (500 series) bays 1 to 8, then the fader, pan and output. Sends tap after all of them.
+- **Swap it per track.** Quick Track's ••• menu (next to Open Efx Rack and Hide Quick Track) has a new item, Route Effects Rack before Audio FX. Checked, that track's Efx Rack plays first and its Audio FX after it; unchecked puts it back. The menu shows a checkmark when it is on, read from the song each time the menu opens. It applies to the selected channel (a track, an aux or the master), is saved with the song and is one undo step. Older songs open with it off.
+- **No click.** The swap happens live while playing: the old order fades out over 5 ms, the new one fades back in over 5 ms. Nothing is reloaded and the plug-ins keep their settings and tails.
+- **You can see it.** In Quick Track the Efx Rack tile moves to sit where it plays: before the Audio FX cards when checked, after them when not. The Inspector's plug-in list follows the same order, and Commit Through on a frozen track counts in it.
+- **Checks.** tools/rackorder/check.sh plays the real engine: doubling then clipping peaks at 0.5, clipping then doubling at 0.8 (the order is the sound); a swap without the dip jumps 0.3 in one sample, with it no sample moves more than the tone itself; after 10 ms plus a block the new order plays exactly; checking and unchecking quickly still never jumps. R EFX RACK FIRST on the iPad checks the menu's switch flips the chain the engine plays, only on that track, saved with the song, undone in one step.
+- **To try on the next build.** Put a reverb in Audio FX and a compressor in the Efx Rack, play, open ••• › Route Effects Rack before Audio FX: the compressor now works on the dry sound and the reverb tail comes after it.
+
 ## What changed (2026-11-18): Piano roll note keys
 
 - **⌘T Split Notes at Playhead.** The selected notes the playhead crosses are cut at the playhead; with nothing selected, every note under the playhead is. Both halves end up selected, and the right half plays its own note. Everywhere else ⌘T is still Musical Typing; while the piano roll has the key focus it splits, and the roll's TYPING key turns typing on and off there.

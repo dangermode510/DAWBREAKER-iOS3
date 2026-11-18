@@ -13,6 +13,7 @@ import Foundation
     static func pluginSlotRegressions(_ check: (Bool, String) -> Void) {
         pluginSlotRuleRegressions(check)
         pluginSlotSessionRegressions(check)
+        efxRackOrderRegressions(check)
     }
 
     static func pluginSlotRuleRegressions(_ check: (Bool, String) -> Void) {

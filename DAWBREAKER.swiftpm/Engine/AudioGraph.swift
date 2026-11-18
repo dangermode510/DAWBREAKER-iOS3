@@ -14,7 +14,8 @@ import Foundation
 // reverb tail alive through a reorder and keeps two PRESS modules on one track separate.
 //
 // Signal path (documented tap points, see docs/SIGNAL_PATH.md):
-//   source -> input trim -> Audio FX inserts (Quick Track Audio FX, then the Efx Rack)
+//   source -> input trim -> Audio FX inserts (Quick Track Audio FX, then the Efx Rack; swapped by
+//   Route Effects Rack before Audio FX)
 //     -> [Pre-Fader sends] -> fader + mute/solo -> [Post-Fader sends] -> pan -> [Post-Pan sends]
 //     -> output (Stereo Out, a bus or a Summing Stack main).
 //   Every send taps the signal AFTER the inserts (Model/SendModes.swift has the three modes).
@@ -317,6 +318,19 @@ final class ChannelNode {
     /// frozen render) fade out, and back in for Song Mode (`AudioEngine.Message.regionGate`).
     var regionGate = SmoothedValue(1)
 
+    /// Route Effects Rack before Audio FX: the rack order this node last played. Main thread
+    /// (`AudioEngine.apply`): `appliedEfxRackFirst` is the order sent, `orderFlip` counts the swaps,
+    /// `orderFlipUptime` is when the last one was sent. Audio thread: `heardOrderFlip` is the swap it
+    /// last started, and the dip that hides it: the old order fades out (`reorderPhase` 1), the
+    /// new order fades back in (2), each over `reorderFadeFrames` (5 ms). No clicks, nothing waits.
+    var appliedEfxRackFirst: Bool? = nil
+    var orderFlip = 0
+    var orderFlipUptime = 0.0
+    var heardOrderFlip = 0
+    var reorderPhase = 0
+    var reorderGain: Float = 1
+    var reorderFadeFrames = 240
+
     var telemetry = ChannelTelemetry()
     /// Peak of the instrument's output since the last publish (audio thread).
     var instrumentPeak: Float = 0
@@ -465,7 +479,9 @@ final class ChannelNode {
         audible.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
         testToneLevel.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         regionGate.configure(smoothingSeconds: 0.004, sampleRate: sampleRate)
+        reorderFadeFrames = max(16, Int(sampleRate * ChannelNode.reorderFadeSeconds))
     }
+    static let reorderFadeSeconds = 0.005
 
     // MARK: Audio thread
 
@@ -682,6 +698,44 @@ final class ChannelNode {
                 tapL.update(from: l, count: frames); tapR.update(from: r, count: frames)
             }
         }
+    }
+
+    /// Live playback's rack: `renderRack` in the entry's order, and when the order has just been
+    /// swapped (Route Effects Rack before Audio FX) a short dip instead of a jump: the old order
+    /// (`entry.fadeFromSlots`) plays on while it fades out, then the new one fades in. Same plug-ins
+    /// in both, so nothing is loaded, allocated or locked; only the gain moves.
+    @inline(__always) func renderRack(entry: ChannelEntry, frames: Int, scratch: RenderScratch, strip: Bool = true) {
+        if entry.orderFlip != heardOrderFlip {
+            heardOrderFlip = entry.orderFlip
+            reorderPhase = entry.fadeFromSlots.isEmpty ? 2 : 1
+            if reorderPhase == 2 { reorderGain = 0 }      // nothing of the old order left to fade: start from silence
+        }
+        if reorderPhase == 1 && entry.fadeFromSlots.isEmpty { reorderPhase = 2 }   // a rebuild dropped it: fade in now
+        if reorderPhase == 1 {
+            renderRack(slots: entry.fadeFromSlots, keys: entry.fadeFromKeys, frames: frames, scratch: scratch, strip: strip)
+            reorderGain = applyReorderRamp(frames: frames, from: reorderGain, toward: 0)
+            if reorderGain == 0 { reorderPhase = 2 }
+            return
+        }
+        renderRack(slots: entry.slots, keys: entry.keyFeeds, frames: frames, scratch: scratch, strip: strip)
+        if reorderPhase == 2 {
+            reorderGain = applyReorderRamp(frames: frames, from: reorderGain, toward: 1)
+            if reorderGain == 1 { reorderPhase = 0 }
+        }
+    }
+
+    /// Multiplies the block by a straight ramp from `from` toward `target` at 1 / `reorderFadeFrames`
+    /// per sample (holding once it gets there). Returns where it ended.
+    @inline(__always) private func applyReorderRamp(frames: Int, from: Float, toward target: Float) -> Float {
+        let l = left.pointer, r = right.pointer
+        let step = (target > from ? 1 : -1) / Float(reorderFadeFrames)
+        var g = from
+        for i in 0..<frames {
+            g = target > from ? min(target, g + step) : max(target, g + step)
+            l[i] *= g
+            r[i] *= g
+        }
+        return g
     }
 
     /// Input trim and the built-in console (DESK, Console E's strip), before the plug-ins.
@@ -1252,6 +1306,12 @@ struct ChannelEntry {
     }
     var multiOut: StockMultiOutput? = nil
     var multiOutBuses: [AuxOut] = []
+    /// Route Effects Rack before Audio FX: bumped each time this channel's rack order is swapped.
+    /// With it, the order the node played until now (`fadeFromSlots`, `fadeFromKeys`; same
+    /// SlotNodes as `slots`), which plays on while it fades out (ChannelNode.renderRack(entry:)).
+    var orderFlip = 0
+    var fadeFromSlots: [SlotNode?] = []
+    var fadeFromKeys: [SidechainFeed?] = []
 
     var loadedSlots: [SlotNode] { slots.compactMap { $0 } }
 }
@@ -1439,7 +1499,7 @@ final class GraphSnapshot {
             // Commit Through: the render stops after the commit point's plug-in.
             n.renderRack(slots: t.slots, keys: t.keyFeeds, frames: frames, scratch: scratch, tapAfter: c.throughSlot, tapL: c.left, tapR: c.right)
         } else if !t.frozen {
-            n.renderRack(slots: t.slots, keys: t.keyFeeds, frames: frames, scratch: scratch, strip: !t.stripInRender)
+            n.renderRack(entry: t, frames: frames, scratch: scratch, strip: !t.stripInRender)
         }
         // Sidechain: the post-insert signal, for the slots that key from this track.
         if let tap = t.keyTap { tap.capture(n.left.pointer, n.right.pointer, frames: frames) }
@@ -1556,7 +1616,7 @@ final class GraphSnapshot {
                 // An aux: what was sent / routed to it, its rack, then the same strip as a track.
                 let b = buses[ci - nt]
                 let busStarted = DSPClock.now()
-                b.node.renderRack(slots: b.slots, keys: b.keyFeeds, frames: frames, scratch: scratch)
+                b.node.renderRack(entry: b, frames: frames, scratch: scratch)
                 if let tap = b.keyTap { tap.capture(b.node.left.pointer, b.node.right.pointer, frames: frames) }
                 renderStripTail(b, at: ci, frames: frames, soloActive: soloActive, master: m)
                 b.node.telemetry.addDSP(DSPClock.now() &- busStarted)
@@ -1596,7 +1656,7 @@ final class GraphSnapshot {
         }
 
         let masterStarted = DSPClock.now()
-        m.renderRack(slots: master.slots, keys: master.keyFeeds, frames: frames, scratch: scratch)
+        m.renderRack(entry: master, frames: frames, scratch: scratch)
         m.renderFaderAndPan(frames: frames, soloActive: false)
         if let tp = m.truePeakMeter {
             let ml = m.left.pointer, mr = m.right.pointer

@@ -358,7 +358,8 @@ struct Rack: Codable, Equatable {
     //           Red Clip's 500-series panel). Eight bays: the one fixed limit.
     //   8...    Audio FX: regular audio plug-ins (AUv3 effects, any stock plug-in without a
     //           500-series face). No limit: a new slot is added whenever they are all taken.
-    // The SOUND runs the Audio FX first, then the Efx Rack (engine: `processingOrder`).
+    // The SOUND runs the Audio FX first, then the Efx Rack (engine: `processingOrder`), unless
+    // Route Effects Rack before Audio FX is on (`efxRackFirst`): then the Efx Rack plays first.
     static let slotCount = 8                       // Efx Rack bays (what RACK n/8 counts)
     /// Audio FX slots a new channel starts with (more are added as they fill).
     static let quickCount = 8
@@ -368,7 +369,11 @@ struct Rack: Codable, Equatable {
     static func quickRange(count: Int) -> Range<Int> { slotCount..<max(slotCount, count) }
     var quickRange: Range<Int> { Rack.quickRange(count: slots.count) }
     /// Slot indices in the order the audio passes through them.
-    var processingOrder: [Int] { Array(quickRange) + Array(Rack.efxRange) }
+    var processingOrder: [Int] { Rack.processingOrder(count: slots.count, efxRackFirst: efxRackFirst) }
+    /// The order for a rack of `count` slots: Audio FX then the Efx Rack, or the Efx Rack first.
+    static func processingOrder(count: Int, efxRackFirst: Bool) -> [Int] {
+        efxRackFirst ? Array(efxRange) + Array(quickRange(count: count)) : Array(quickRange(count: count)) + Array(efxRange)
+    }
 
     enum Zone { case quick, efx }
     func range(_ zone: Zone) -> Range<Int> { zone == .quick ? quickRange : Rack.efxRange }
@@ -394,6 +399,9 @@ struct Rack: Codable, Equatable {
     var slots: [RackSlot?] = Array(repeating: nil, count: Rack.totalSlots)
     var chainBypassed = false
     var chainPresetName: String = "DEFAULT"
+    /// Route Effects Rack before Audio FX (Quick Track ••• menu): the eight bays play before the
+    /// Audio FX instead of after them. Per channel, saved with the song.
+    var efxRackFirst = false
 
     /// Efx Rack (500-series) counts, as on every RACK n/8 key.
     var loadedCount: Int { efxLoaded.count }
@@ -606,6 +614,16 @@ struct ChainPreset: Codable, Equatable {
 
 /// Keys only projects from before the step sequencer rebuild (2026-11-09) wrote.
 private enum SequencerLegacyKeys: String, CodingKey { case drumLane }
+
+extension Rack {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        slots = try c.decodeIfPresent([RackSlot?].self, forKey: .slots) ?? Array(repeating: nil, count: Rack.totalSlots)
+        chainBypassed = try c.decodeIfPresent(Bool.self, forKey: .chainBypassed) ?? false
+        chainPresetName = try c.decodeIfPresent(String.self, forKey: .chainPresetName) ?? "DEFAULT"
+        efxRackFirst = try c.decodeIfPresent(Bool.self, forKey: .efxRackFirst) ?? false
+    }
+}
 
 extension Track {
     init(from decoder: Decoder) throws {

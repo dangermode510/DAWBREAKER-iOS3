@@ -28,7 +28,8 @@ and stacks it feeds, the master) while monitoring is heard. Model/InputMonitorin
 ## Per track (the channel strip; 2026-11-06)
 
 ```
-source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number, then Efx Rack 1..8)
+source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number, then Efx Rack 1..8;
+            |            Route Effects Rack before Audio FX: Efx Rack 1..8 first, then Audio FX)
             |
             +--> PRE FADER sends   (blue ring with a line: no fader, no pan)
             |
@@ -43,6 +44,9 @@ source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number, then Efx Ra
           OUTPUT: Stereo Out, a bus or a Summing Stack main
 ```
 
+- Route Effects Rack before Audio FX (Quick Track ••• menu, per channel, saved with the song):
+  the Efx Rack plays before the Audio FX. A live swap dips: the old order fades out over 5 ms,
+  the new one fades in over 5 ms (ChannelNode.renderRack(entry:)), so it never clicks.
 - Every send taps the signal AFTER the Audio FX inserts, whatever its mode: what the
   inserts do to the sound is what the aux gets.
 - Each send has its own mode (Model/SendModes.swift); Post Pan is the default and is what
