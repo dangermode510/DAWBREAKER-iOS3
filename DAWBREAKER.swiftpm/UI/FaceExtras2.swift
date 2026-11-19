@@ -30,9 +30,14 @@ struct FaceExtra2View: View {
                          rect: rect(r), tint: tint, alignment: .center)
             }
         case .paramText(let r, let tint, let id):
-            ParamWatch(live: live(id)) { v in
-                GlowText(text: FaceSpecs.stepName(id, v), rect: rect(r), tint: tint, alignment: .center, monospaced: false)
-                    .animation(.easeOut(duration: 0.15), value: v)
+            if let ir = session.impulseName(instance: instanceID) {
+                // CONVEROOM playing its own impulse response: its name, cut to fit the window.
+                GlowText(text: ir.count > 16 ? String(ir.prefix(15)) + "…" : ir, rect: rect(r), tint: tint, alignment: .center, monospaced: false)
+            } else {
+                ParamWatch(live: live(id)) { v in
+                    GlowText(text: FaceSpecs.stepName(id, v), rect: rect(r), tint: tint, alignment: .center, monospaced: false)
+                        .animation(.easeOut(duration: 0.15), value: v)
+                }
             }
         case .vowelLetter(let r, let tint):
             let i = min(4, max(0, Int(meter.readout.rounded())))

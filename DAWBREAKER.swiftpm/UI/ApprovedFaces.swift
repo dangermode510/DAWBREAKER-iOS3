@@ -1,6 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 // MARK: - Approved faceplates, locked 1:1
 //
@@ -57,6 +58,10 @@ struct FaceButton {
     /// A momentary TAP key: each press flips the parameter (the module times the presses); it
     /// only travels, never stays lit.
     var tap = false
+    /// A key that opens the Files picker for an impulse response (CONVEROOM's IR LOAD); lit
+    /// while the slot plays one. The other keys on the same parameter go back to the built-in
+    /// rooms when pressed with one loaded.
+    var opensImpulse = false
 }
 /// A printed bat-lever toggle on a stepped parameter. The circle (nut, bat and ball) is cut
 /// out of the art and turned about its centre; `angles` is the turn for each step from the
@@ -380,6 +385,11 @@ struct ApprovedFaceView: View {
 
     private func spec(_ id: ParameterID) -> ParameterSpec? { parameters.first { $0.id == id } }
 
+    /// CONVEROOM's IR LOAD: the picker, and the impulse the slot plays (nil = the rooms).
+    @State private var pickingImpulse = false
+    private var hasImpulseKey: Bool { layout.buttons.contains { $0.opensImpulse } }
+    private var impulse: String? { hasImpulseKey ? session.impulseName(instance: instanceID) : nil }
+
     /// REEL shows its record face in VINYL mode.
     private var imageName: String {
         for e in layout.extras {
@@ -443,7 +453,13 @@ struct ApprovedFaceView: View {
             }
             ForEach(Array(layout.buttons.enumerated()), id: \.offset) { _, b in
                 FaceButtonView(button: b, spec: spec(b.id), live: session.live(instance: instanceID, parameter: b.id),
-                               image: ApprovedFaces.image(art) ?? ApprovedFaces.image(name), imageName: name, size: size) { v in
+                               image: ApprovedFaces.image(art) ?? ApprovedFaces.image(name), imageName: name, size: size,
+                               impulseLoaded: hasImpulseKey ? impulse != nil : nil) { v in
+                    if b.opensImpulse { pickingImpulse = true; return }
+                    // With an impulse loaded, the room keys go back to the built-in rooms first.
+                    if hasImpulseKey, impulse != nil, layout.buttons.contains(where: { $0.opensImpulse && $0.id == b.id }) {
+                        session.clearImpulse(instance: instanceID); return
+                    }
                     session.beginGesture(); session.setParameter(instance: instanceID, b.id, value: v); session.endGesture(label: b.id.rawValue)
                 }
             }
@@ -473,6 +489,13 @@ struct ApprovedFaceView: View {
             }
         }
         .frame(width: W, height: H)
+        .fileImporter(isPresented: $pickingImpulse, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                FileLoading.whenLocal([url], bookmark: nil) { ready in
+                    if let u = ready.first { session.loadImpulse(instance: instanceID, url: u) }
+                }
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: 3))
         .shadow(color: .black.opacity(0.6), radius: 3, x: 2, y: 2)
     }
@@ -760,6 +783,8 @@ private struct FaceButtonView: View {
     let image: UIImage?
     let imageName: String
     let size: CGSize
+    /// IR LOAD's lamp: the slot plays an impulse (nil = not an IR LOAD face).
+    var impulseLoaded: Bool? = nil
     let set: (Double) -> Void
     @State private var pressed = false
 
@@ -767,7 +792,7 @@ private struct FaceButtonView: View {
         let isStep = spec?.unit == .steps && button.onStep == nil
         let lit = button.onStep != nil ? Int(live.value.rounded()) != 0 : (isStep ? Int(live.value.rounded()) == Int(button.value) : live.value >= 0.5)
         let momentary = button.tap || button.stepBy != nil
-        let on = momentary ? false : (button.invert ? !lit : lit)
+        let on = button.opensImpulse ? (impulseLoaded ?? false) : (momentary ? false : (button.invert ? !lit : lit))
         let rect = CGRect(x: (button.x - button.w / 2) * size.width, y: (button.y - button.h / 2) * size.height, width: button.w * size.width, height: button.h * size.height)
         let corner = min(rect.width, rect.height) * 0.14
         // Key travel: the printed cap, pushed in while the finger is down.
@@ -797,12 +822,14 @@ private struct FaceButtonView: View {
                     guard abs(g.translation.width) < slack, abs(g.translation.height) < slack else { return }
                     press(lit: lit, isStep: isStep)
                 })
-            .accessibilityElement().accessibilityLabel(spec?.label ?? button.id.rawValue).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .accessibilityElement().accessibilityLabel(button.opensImpulse ? "IR LOAD" : (spec?.label ?? button.id.rawValue)).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { press(lit: lit, isStep: isStep) }
     }
 
     private func press(lit: Bool, isStep: Bool) {
-        if let by = button.stepBy {
+        if button.opensImpulse {
+            set(live.value)
+        } else if let by = button.stepBy {
             let n = max(1, spec?.stepNames.count ?? 1)
             set(Double(((Int(live.value.rounded()) + by) % n + n) % n))
         } else if button.tap {

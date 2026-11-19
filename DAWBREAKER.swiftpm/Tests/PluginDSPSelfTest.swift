@@ -46,6 +46,10 @@ enum PluginDSPSelfTest {
     /// Plug-ins that only measure: their controls change the readings, never the sound (R KIT
     /// checks that the sound passes untouched and that the readings follow the controls).
     static let meterOnly: Set<String> = ["danger.lufsmeter"]
+    /// Plug-ins whose sound goes through the audio interface (OUTPOST: out to the gear and back).
+    /// With no interface here their routing and levels can't be heard; R KIT checks them on a
+    /// loopback (the send played straight back into the return).
+    static let throughHardware: Set<String> = ["danger.outpost"]
 
     /// How long a rig renders when its controls act later than the usual 0.75 s (DETONATOR's
     /// steps 13–16 at 1/32 start after 0.75 s at 120 BPM).
@@ -371,7 +375,7 @@ enum PluginDSPSelfTest {
         AudioRandom.fixedSeed = 0x5EED_DA7A
         defer { AudioRandom.fixedSeed = was }
         let rigs = self.rigs
-        let wanted = 3 + KitParamCatalog.byType.count - meterOnly.count
+        let wanted = 3 + KitParamCatalog.byType.count - meterOnly.count - throughHardware.count
         check(rigs.count == wanted,
               "R PLUGIN DSP: every stock plug-in whose state the song keeps is under test (\(rigs.count) of \(wanted))")
         var checkedParams = 0, withContext = 0

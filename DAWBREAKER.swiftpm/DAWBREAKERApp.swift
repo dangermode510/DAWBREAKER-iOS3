@@ -28,6 +28,9 @@ final class DAWBREAKERCore {
         // Q-Sampler's samples live with the project's audio; Recorder mode uses this engine's input.
         QuickSamplerHost.engine = engine
         QuickSamplerHost.audioFolder = store.audioFolder
+        // CONVEROOM's own impulse responses live beside the songs.
+        ImpulseFiles.folder = store.documents.appendingPathComponent("Impulses", isDirectory: true)
+        ImpulseFiles.install()
         clock = DisplayClock(engine: engine)
         clock.tapeDeck = session.tapeDeck
         let displayClock = clock

@@ -405,6 +405,12 @@ enum StockFactoryPresets {
             ("Eighth Shuffle", ["swing.grid": 0, "swing.amount": 66.7]),
             ("Drunk Swing", ["swing.grid": 1, "swing.amount": 74]),
             ("Tape Wobble Swing", ["swing.grid": 0, "swing.amount": 62, "swing.mode": 1]),
+        ]) + set("danger.outpost", "Outboard", [
+            ("Compressor on 3-4", ["outpost.send": 0, "outpost.return": 1, "outpost.sendlevel": 0, "outpost.returnlevel": 0]),
+            ("Guitar Pedal (Instrument Level)", ["outpost.send": 0, "outpost.return": 1, "outpost.sendlevel": -12, "outpost.returnlevel": 12]),
+            ("Parallel Blend", ["outpost.send": 0, "outpost.return": 1, "outpost.mix": 50]),
+            ("Tape Machine on 5-6", ["outpost.send": 1, "outpost.return": 2]),
+            ("Summing on 7-8", ["outpost.send": 2, "outpost.return": 3, "outpost.sendlevel": -6, "outpost.returnlevel": 6]),
         ])
 
     /// TIMEBOMB: each preset fills the SLOTS with factory patterns (by name; every other slot

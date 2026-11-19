@@ -421,7 +421,7 @@ extension ApprovedFaces {
             buttons: [
                 FaceButton(id: "cr.room", x: 0.1818, y: 0.1555, w: 0.1053, h: 0.0447, stepBy: -1),
                 FaceButton(id: "cr.room", x: 0.8158, y: 0.1555, w: 0.1053, h: 0.0447, stepBy: 1),
-                FaceButton(id: "cr.room", x: 0.7033, y: 0.8094, w: 0.1388, h: 0.0463, printedLit: true, stepBy: 1)],
+                FaceButton(id: "cr.room", x: 0.7033, y: 0.8094, w: 0.1388, h: 0.0463, printedLit: true, opensImpulse: true)],
             toggles: [
                 FaceToggle(id: "cr.stereo", x: 0.7033, y: 0.8971, r: 0.0718, feather: 0.14, poses: [.flipped, .printed], axis: .vertical)],
             needles: [

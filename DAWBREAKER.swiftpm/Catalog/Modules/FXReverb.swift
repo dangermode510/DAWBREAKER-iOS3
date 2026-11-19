@@ -46,6 +46,11 @@ class ReverbBase: FXModule {
     @inline(__always) func shape(_ l: inout Float, _ r: inout Float, dry: Float) {}
     /// Per-block hook after rendering.
     func afterBlock() {}
+    /// A wet signal made outside the rooms for this block (CONVEROOM's loaded impulse response),
+    /// faded in by `externalAmount` in place of the early reflections and tail. Default none.
+    func externalWet(_ b: StereoBlock) -> (left: UnsafePointer<Float>, right: UnsafePointer<Float>)? { nil }
+    /// 0 = the rooms, 1 = `externalWet` (glides at the switch rate, about 5 ms).
+    var externalAmount = Glide(0)
 
     final override func renderFX(_ b: StereoBlock) {
         fdn.blockUpdate()
@@ -55,12 +60,18 @@ class ReverbBase: FXModule {
         var erLevel = self.erLevel, tailLevel = self.tailLevel, width = self.width, stereo = self.stereo
         var wetGain = self.wetGain, outG = self.outG, hc = self.hc, lc = self.lc
         let fdn = self.fdn, er = self.er
+        let outside = externalWet(b)
+        var amount = externalAmount
         for i in 0..<b.frames {
             let xl = b.left[i], xr = b.right[i], m = (xl + xr) * 0.5
             let (el, eR) = er.process(m)
             let (tl, tr) = fdn.process(xl, xr)
             let e = erLevel.next(), t = tailLevel.next()
             var wl = el * e + tl * t, wr = eR * e + tr * t
+            if let outside {
+                let a = amount.next(Glide.switchRate)
+                wl += (outside.left[i] - wl) * a; wr += (outside.right[i] - wr) * a
+            }
             shape(&wl, &wr, dry: m)
             if reconfigurePending {
                 // `shape` asked for update() here: run it on this object's state, then carry on.
@@ -83,6 +94,7 @@ class ReverbBase: FXModule {
         }
         self.erLevel = erLevel; self.tailLevel = tailLevel; self.width = width; self.stereo = stereo
         self.wetGain = wetGain; self.outG = outG; self.hc = hc; self.lc = lc
+        if outside != nil { externalAmount = amount }
         wetPeak = max(pk, wetPeak * 0.8)
         wetDB = linToDb(wetPeak)
         afterBlock()
@@ -126,8 +138,68 @@ final class AmbienceModule: ReverbBase {
 //
 // ROOM picks a space (its size, decay shape, early pattern and colour); SIZE scales it, DECAY sets
 // the tail (0.1 … 60 s), EARLY LEVEL the first reflections, LOW CUT / HIGH CUT the wet tone.
-// IR LOAD steps to the next room; STEREO off folds the wet signal to mono. The window shows the
-// room's name; the meter reads the output.
+// STEREO off folds the wet signal to mono. The window shows the room's name; the meter reads the
+// output.
+//
+// IR LOAD opens the Files picker: the impulse response picked (any audio file; a stereo file plays
+// left into left and right into right, a mono one both) is copied into the app (Documents/Impulses,
+// so the song finds it again) and named on the slot (`RackSlot.impulseFile` / `impulseName`). The
+// wet signal is then that impulse through `ZeroLatencyConvolver` (no delay, as the rooms), after
+// PRE DELAY and before LOW CUT, HIGH CUT, STEREO and OUTPUT; SIZE, DECAY and EARLY LEVEL shape
+// only the built-in rooms. The window shows the impulse's name; ‹ or › goes back to the rooms. Up
+// to 6 s of impulse is played (a longer one fades out over its last 0.2 s); each is scaled so
+// noise comes out of it as loud as it went in, then by the rooms' own wet level.
+// Building: `useImpulse(file:)` (main thread) reads the file through `ConveroomModule.reader`
+// (set on the iPad: Engine/ImpulseFiles.swift), makes the kernels once per file and rate
+// (shared by every CONVEROOM), and hands a ready `ConveroomImpulse` over (`ImpulseDrop`); the
+// audio thread takes it at the next block and fades from the rooms to it (or back) in 5 ms.
+
+/// An impulse response ready to play: its kernels (shared), its own convolvers and block buffers.
+/// Made on the main thread; the audio thread only processes it.
+final class ConveroomImpulse {
+    let file: String
+    let convL = ZeroLatencyConvolver(), convR = ZeroLatencyConvolver()
+    let capacity: Int
+    let sendL: UnsafeMutablePointer<Float>, sendR: UnsafeMutablePointer<Float>
+    let wetL: UnsafeMutablePointer<Float>, wetR: UnsafeMutablePointer<Float>
+
+    init(file: String, left: ZeroLatencyKernel, right: ZeroLatencyKernel, maximumFrames: Int) {
+        self.file = file
+        let cap = max(maximumFrames, 4096)
+        capacity = cap
+        func zeros() -> UnsafeMutablePointer<Float> {
+            let p = UnsafeMutablePointer<Float>.allocate(capacity: cap); p.initialize(repeating: 0, count: cap); return p
+        }
+        sendL = zeros(); sendR = zeros(); wetL = zeros(); wetR = zeros()
+        convL.prepare(kernels: [left], maximumFrames: 1024); convL.use(left)
+        convR.prepare(kernels: [right], maximumFrames: 1024); convR.use(right)
+    }
+    deinit { sendL.deallocate(); sendR.deallocate(); wetL.deallocate(); wetR.deallocate() }
+}
+
+/// Main thread → audio thread: the impulse to play (nil = the rooms). The main side keeps the
+/// last few handed over, so the audio thread never lets go of the last reference to one.
+final class ImpulseDrop {
+    private let lock = RealtimeLock()
+    private var pending: ConveroomImpulse?
+    private var version = 0, seen = 0
+    private var retained: [ConveroomImpulse] = []
+
+    func hand(_ impulse: ConveroomImpulse?) {
+        lock.lock(); pending = impulse; version &+= 1; lock.unlock()
+        if let impulse { retained.append(impulse) }
+        if retained.count > 4 { retained.removeFirst(retained.count - 4) }
+    }
+
+    /// Audio thread: `changed` when something new was handed (then `impulse` is it).
+    @inline(__always) func take() -> (changed: Bool, impulse: ConveroomImpulse?) {
+        guard lock.tryLock() else { return (false, nil) }
+        defer { lock.unlock() }
+        guard version != seen else { return (false, nil) }
+        seen = version
+        return (true, pending)
+    }
+}
 
 final class ConveroomModule: ReverbBase {
     enum I { static let room = 0, size = 1, preDelay = 2, decay = 3, early = 4, lowCut = 5, highCut = 6, output = 7, stereo = 8, bypass = 9 }
@@ -145,6 +217,119 @@ final class ConveroomModule: ReverbBase {
                      .db("cr.early", "EARLY LEVEL", -24, 6, 0), .hz("cr.lowcut", "LOW CUT", 20, 1000, 40), .hz("cr.highcut", "HIGH CUT", 5000, 20000, 14000),
                      .db("cr.output", "OUTPUT", -24, 12, 0), .toggle("cr.stereo", label: "STEREO", defaultOn: true), .bypass("cr.bypass")],
         dryWetIsCorrelated: true, make: { ConveroomModule(descriptor: ConveroomModule.descriptor) })
+    /// The longest impulse played, seconds, and the fade over its end when one is cut.
+    static let maxImpulseSeconds = 6.0, cutFadeSeconds = 0.2
+    /// Reads an impulse file (a name in the app's Impulses folder) as left and right at a rate.
+    /// Set on the iPad (Engine/ImpulseFiles.swift); nil in the Linux checks, which hand kernels in.
+    static var reader: ((String, Double) -> (left: [Float], right: [Float])?)?
+    private static let kernelLock = NSLock()
+    private static var kernelCache: [String: (left: ZeroLatencyKernel, right: ZeroLatencyKernel)] = [:]
+
+    /// The impulse as played: at most `maxImpulseSeconds` (faded over its last `cutFadeSeconds`
+    /// when cut), scaled so white noise comes out as loud as it goes in (energy 1 per side).
+    static func shaped(_ left: [Float], _ right: [Float], sampleRate: Double) -> (left: [Float], right: [Float]) {
+        let limit = Int(maxImpulseSeconds * sampleRate)
+        func cut(_ x: [Float]) -> [Float] {
+            guard x.count > limit else { return x }
+            var y = Array(x[0..<limit])
+            let fade = Int(cutFadeSeconds * sampleRate)
+            for i in 0..<fade { y[limit - fade + i] *= Float(fade - i) / Float(fade) }
+            return y
+        }
+        let l = cut(left), r = cut(right.isEmpty ? left : right)
+        var energy: Float = 0
+        for v in l { energy += v * v }
+        for v in r { energy += v * v }
+        let g = energy > 1e-12 ? 1 / sqrtf(energy / 2) : 0
+        return (l.map { $0 * g }, r.map { $0 * g })
+    }
+
+    /// Kernels for an impulse at a rate, made once and shared by every CONVEROOM.
+    static func kernels(file: String, sampleRate: Double, read: () -> (left: [Float], right: [Float])?) -> (left: ZeroLatencyKernel, right: ZeroLatencyKernel)? {
+        let key = "\(file)@\(Int(sampleRate))"
+        kernelLock.lock(); defer { kernelLock.unlock() }
+        if let k = kernelCache[key] { return k }
+        guard let raw = read(), !raw.left.isEmpty else { return nil }
+        let ir = shaped(raw.left, raw.right, sampleRate: sampleRate)
+        let left = ZeroLatencyKernel(impulse: ir.left)
+        let right = ir.left == ir.right ? left : ZeroLatencyKernel(impulse: ir.right)
+        kernelCache[key] = (left, right)
+        return (left, right)
+    }
+
+    private let drop = ImpulseDrop()
+    /// Main side: the file handed over (nil = the rooms) and the rate it was built for.
+    private(set) var impulseFile: String?
+    private var builtRate = 0.0
+    /// Audio side: the impulse playing (kept while fading back to the rooms).
+    private var impulse: ConveroomImpulse?
+    private let pre = DelayLine(), preR = DelayLine()
+    private var tapL = CrossfadeTap(), tapR = CrossfadeTap()
+
+    /// Main thread: play the impulse in `file` (a name in the Impulses folder), or the rooms
+    /// (nil). Builds only when the file or the rate changed; a file that can't be read plays
+    /// the rooms.
+    func useImpulse(file: String?) {
+        guard file != impulseFile || (file != nil && builtRate != sampleRate) else { return }
+        impulseFile = file
+        builtRate = sampleRate
+        guard let file, sampleRate > 0, let reader = Self.reader,
+              let k = Self.kernels(file: file, sampleRate: sampleRate, read: { reader(file, sampleRate) }) else {
+            drop.hand(nil); return
+        }
+        drop.hand(ConveroomImpulse(file: file, left: k.left, right: k.right, maximumFrames: maximumFrames))
+    }
+
+    /// Main thread: play these kernels (the checks; the app goes through `useImpulse`).
+    func useKernels(_ k: (left: ZeroLatencyKernel, right: ZeroLatencyKernel), name: String) {
+        impulseFile = name; builtRate = sampleRate
+        drop.hand(ConveroomImpulse(file: name, left: k.left, right: k.right, maximumFrames: maximumFrames))
+    }
+
+    override func prepareReverb() {
+        pre.prepare(maxSeconds: 0.32, sampleRate: sampleRate); preR.prepare(maxSeconds: 0.32, sampleRate: sampleRate)
+        tapL.snap(); tapR.snap()
+        // A new rate (or block size): build the impulse again for it.
+        if let file = impulseFile, builtRate != sampleRate || (impulse?.capacity ?? Int.max) < maximumFrames {
+            impulseFile = nil
+            useImpulse(file: file)
+        }
+    }
+
+    override func resetReverb() {
+        pre.reset(); preR.reset(); tapL.snap(); tapR.snap()
+        impulse?.convL.reset(); impulse?.convR.reset()
+    }
+
+    override func externalWet(_ b: StereoBlock) -> (left: UnsafePointer<Float>, right: UnsafePointer<Float>)? {
+        let handed = drop.take()
+        if handed.changed {
+            if let next = handed.impulse {
+                // A new impulse starts from silence (the old one's tail stops).
+                next.convL.reset(); next.convR.reset()
+                impulse = next
+                externalAmount.target = 1
+            } else {
+                externalAmount.target = 0
+            }
+        }
+        guard let imp = impulse, b.frames <= imp.capacity else { return nil }
+        if externalAmount.target == 0 && externalAmount.value < 1e-4 {
+            impulse = nil; externalAmount.value = 0
+            return nil
+        }
+        // PRE DELAY before the impulse (`read(d)` after `push` is d − 1 back: +1 makes it exact).
+        let pd = p(I.preDelay) / 1000 * Float(sampleRate) + 1
+        tapL.set(pd, sampleRate: sampleRate); tapR.set(pd, sampleRate: sampleRate)
+        for i in 0..<b.frames {
+            pre.push(b.left[i]); preR.push(b.right[i])
+            imp.sendL[i] = tapL.read(pre, sampleRate: sampleRate); imp.sendR[i] = tapR.read(preR, sampleRate: sampleRate)
+        }
+        imp.convL.process(imp.sendL, imp.wetL, count: b.frames)
+        imp.convR.process(imp.sendR, imp.wetR, count: b.frames)
+        return (UnsafePointer(imp.wetL), UnsafePointer(imp.wetR))
+    }
+
     override func update() {
         let v = Self.voice[min(Self.voice.count - 1, max(0, step(I.room)))]
         let sz = min(3, v.0 * powf(p(I.size), 0.5))

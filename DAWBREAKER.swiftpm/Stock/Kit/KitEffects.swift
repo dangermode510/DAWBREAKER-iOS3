@@ -5,18 +5,19 @@ import SwiftUI
 //
 // DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift, PitchLineDSP.swift, DefuseDSP.swift, TimebombDSP.swift,
 // LufsMeterDSP.swift, ScannerDSP.swift, BunkerDSP.swift, BlastRadiusDSP.swift, ShrapnelDSP.swift, DetonatorDSP.swift,
-// WiretapDSP.swift and SwingShiftDSP.swift.
+// WiretapDSP.swift, SwingShiftDSP.swift and OutpostDSP.swift (with OutboardIO.swift).
 // Each is a regular stock Audio FX (Quick Track's Audio FX slots, its own window), never
 // 500-series. TRUEPHASE EQ, MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift);
 // QUADPRESS, HALO, TAPGRID and MANGLE draw theirs in UI/EffectFacesMore.swift, PITCHLINE in
 // UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift, TIMEBOMB in UI/EffectFacesTimebomb.swift, LUFS METER,
 // SCANNER and BUNKER in UI/EffectFacesUtility.swift, BLAST RADIUS, SHRAPNEL and DETONATOR in UI/EffectFacesMotion.swift,
-// WIRETAP and SWINGSHIFT in UI/EffectFacesVoice.swift. Only OFFSET
+// WIRETAP, SWINGSHIFT and OUTPOST in UI/EffectFacesVoice.swift. Only OFFSET
 // still uses KitFace (with its display).
 
 enum KitEffects {
     static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb,
-                                       lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift]
+                                       lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
+                                       outpost]
 
     // MARK: TRUEPHASE EQ
 
@@ -443,6 +444,34 @@ enum KitEffects {
                               effect: { SwingShiftDSP() })
         d.accent = Color(red: 0.30, green: 0.86, blue: 1.0)
         d.face = { InstrumentFaces.swingShift($0) }
+        return d
+    }()
+
+    // MARK: OUTPOST
+
+    static let outpost: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.outpost", name: "OUTPOST",
+                              subtitle: "Hardware insert · out to your interface and back", kind: .audioEffect, category: .utility,
+                              tags: ["i/o", "io", "insert", "hardware", "outboard", "external", "interface", "send", "return", "ping", "latency", "analog"],
+                              params: Outpost.params,
+                              sections: [KitSection("ROUTE", [.stepKnob("outpost.send"), .stepKnob("outpost.return")]),
+                                         KitSection("LEVELS", [.big("outpost.sendlevel"), .big("outpost.returnlevel"), .toggle("outpost.invert")]),
+                                         KitSection("TIMING", [.knob("outpost.latency")]),
+                                         KitSection("OUTPUT", [.knob("outpost.mix")])],
+                              effect: { OutpostDSP() })
+        d.accent = Color(red: 0.62, green: 0.90, blue: 0.30)
+        d.face = { InstrumentFaces.outpost($0) }
+        d.onChange = { inst in
+            // The pairs it uses open on the interface; a new LATENCY re-times the song (delay compensation).
+            guard let dsp = inst.processor?.dsp as? OutpostDSP else { return }
+            let v = inst.model.values
+            dsp.use(send: Int(v[Outpost.send].rounded()), ret: Int(v[Outpost.ret].rounded()))
+            let latency = min(max(Int(v[Outpost.latency].rounded()), 0), Outpost.maxLatency)
+            if latency != dsp.reportedLatency {
+                dsp.reportedLatency = latency
+                inst.graphChanged?()
+            }
+        }
         return d
     }()
 }

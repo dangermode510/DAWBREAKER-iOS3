@@ -569,6 +569,10 @@ struct RackSlot: Codable, Equatable, Identifiable {
     var alternateParameters: ParameterValues? = nil
     /// `AUAudioUnit.fullState` for AUv3 inserts, so they reopen where they were.
     var auState: Data? = nil
+    /// CONVEROOM's own impulse response (IR LOAD): the copy's file name in Documents/Impulses
+    /// (`ImpulseFiles`) and the name it's shown by. nil = the built-in rooms.
+    var impulseFile: String? = nil
+    var impulseName: String? = nil
 
     var descriptor: ProcessorDescriptor? { source.internalTypeID.flatMap { EffectCatalog.descriptor(for: $0) } }
     var stockDescriptor: StockDescriptor? { source.internalTypeID.flatMap { StockCatalog.descriptor(for: $0) } }

@@ -61,7 +61,8 @@ extension Session {
         // A monitoring track needs the input on (an I key on an unarmed track included), and so
         // does a slot keyed from the input (Side Chain › Input). (Only with the device running:
         // a test engine never asks for the microphone.)
-        let keyed = !wanted && project.allChannels.contains { $0.rack.slots.contains { $0?.sidechainInput != nil } }
+        // OUTPOST returns through the interface's inputs too.
+        let keyed = !wanted && project.allChannels.contains { $0.rack.slots.contains { $0?.sidechainInput != nil || $0?.source.internalTypeID == "danger.outpost" } }
         if (wanted || keyed) && !engine.inputEnabled && !monitorInputRequested && engine.isDeviceRunning {
             monitorInputRequested = true
             engine.enableInput { [weak self] ok in

@@ -229,6 +229,8 @@ final class KitInstance: StockInstance, StockProjectState, StockNotesPage {
     /// The rack slot this instance plays in (set by the engine): the face's SIDECHAIN menu
     /// (WIRETAP) sets that slot's key source.
     var slotInstanceID: UUID?
+    /// Set by the engine: the graph must be built again (a plug-in's latency changed: OUTPOST).
+    var graphChanged: (() -> Void)?
     let model: KitModel
     let mailbox: KitMailbox
     private(set) var processor: KitEffectProcessor?

@@ -309,6 +309,7 @@ enum GetStartedText {
         "danger.shrapnel": "Gates every frequency by its own level: inside the band, what is louder than THRESHOLD plays at SUPER and what is quieter at SUB. Pull SUB down for glassy, metallic leftovers; sweep the band for motion.",
         "danger.detonator": "Four step sequencers in time with the song: FILTER, DRIVE, PAN and GATE. Drag across the steps to draw them, set each lane's LENGTH, RATE and GLIDE, and turn lanes on and off as the part builds.",
         "danger.wiretap": "A vocoder: put it on a vocal and the voice's shape is pressed onto a carrier, so the carrier talks. SYNTH follows your pitch (TRANSPOSE moves it), SIDECHAIN takes a pad or chord track from the menu on the face, NOISE whispers. More BANDS is clearer; FORMANT makes the voice bigger or smaller.",
+        "danger.outpost": "Puts outboard gear in the track like a plug-in: the sound goes out of the interface pair picked under SEND OUT into the gear and comes back on RETURN IN. Press PING once with the gear patched to measure the round trip, so the rest of the song stays in time. Bounces play the dry: record the gear's return to an audio track to keep it.",
         "danger.swingshift": "Swings straight audio to the beat: every pair of 1/8 or 1/16 steps is played long then short, so a straight loop shuffles. 50 % is straight, 66 % a triplet shuffle. STRETCH keeps the pitch; TAPE lets it bend with the timing."
     ]
 

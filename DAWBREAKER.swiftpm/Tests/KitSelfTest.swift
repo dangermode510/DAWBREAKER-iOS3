@@ -646,7 +646,8 @@ enum KitSelfTest {
          ("LUFS METER", { LufsMeterDSP() }, LufsMeter.ix), ("SCANNER", { ScannerDSP() }, Scanner.ix),
          ("BUNKER", { BunkerDSP() }, Bunker.ix), ("BLAST RADIUS", { BlastRadiusDSP() }, BlastRadius.ix),
          ("SHRAPNEL", { ShrapnelDSP() }, Shrapnel.ix), ("DETONATOR", { DetonatorDSP() }, Detonator.ix),
-         ("WIRETAP", { WiretapDSP() }, Wiretap.ix), ("SWINGSHIFT", { SwingShiftDSP() }, SwingShift.ix)]
+         ("WIRETAP", { WiretapDSP() }, Wiretap.ix), ("SWINGSHIFT", { SwingShiftDSP() }, SwingShift.ix),
+         ("OUTPOST", { OutpostDSP(io: OutboardIO()) }, Outpost.ix)]
     }
 
     /// DEFUSE: DEPTH 0 is a wire delayed by its latency; a ring in noise is cut by DEPTH while the
@@ -1087,14 +1088,14 @@ extension KitSelfTest {
                 return (s, s)
             }
             let dsp = BunkerDSP()
-            let (o, _) = runEffect(dsp, Bunker.ix, ["bunker.dry": -30, "bunker.shape": 0], seconds: 2, signal: bass)
+            let (o, _) = runEffect(dsp, Bunker.ix, ["bunker.dry": 0, "bunker.shape": 0], seconds: 2, signal: bass)
             let sub = toneLevel(o[48_000...], hz: 55), off = toneLevel(o[48_000...], hz: 70)
             let meters = UnsafeMutablePointer<Float>.allocate(capacity: 64)
             defer { meters.deallocate() }
             dsp.meter(meters)
             check(sub > 0.2 && sub > off * 10, "R KIT: BUNKER plays 55 Hz under a 110 Hz bass (\(sub), 70 Hz \(off))")
             check(abs(meters[Bunker.Meter.hz] - 55) < 1.5, "R KIT: BUNKER tracks the octave below (\(meters[Bunker.Meter.hz]) Hz)")
-            let (two, _) = runEffect(BunkerDSP(), Bunker.ix, ["bunker.dry": -30, "bunker.octave": 1, "bunker.shape": 0], seconds: 2, signal: bass)
+            let (two, _) = runEffect(BunkerDSP(), Bunker.ix, ["bunker.dry": 0, "bunker.octave": 1, "bunker.shape": 0], seconds: 2, signal: bass)
             check(toneLevel(two[48_000...], hz: 27.5) > 0.15, "R KIT: BUNKER −2 OCT plays 27.5 Hz (\(toneLevel(two[48_000...], hz: 27.5)))")
             let (quiet, _) = runEffect(BunkerDSP(), Bunker.ix, seconds: 1) { _ in (0, 0) }
             check(quiet.allSatisfy { $0 == 0 }, "R KIT: BUNKER adds nothing to silence")
@@ -1164,6 +1165,63 @@ extension KitSelfTest {
         }
         wiretap(check)
         swingShift(check)
+        outpost(check)
+    }
+
+    /// OUTPOST on a loopback (each block's send played straight back into the return, one block
+    /// late): PING measures that round trip; with LATENCY set to it the return lines up with the
+    /// delayed dry (MIX never combs), INVERT flips it; offline renders play the dry, delayed.
+    static func outpost(_ check: (Bool, String) -> Void) {
+        func loopback(_ set: [String: Double], ping: Bool, offline: Bool = false, seconds: Double = 0.5) -> (out: [Float], dsp: OutpostDSP) {
+            let io = OutboardIO()
+            let dsp = OutpostDSP(io: io)
+            dsp.use(send: Int(set["outpost.send"] ?? 0), ret: Int(set["outpost.return"] ?? 1))
+            let outL = UnsafeMutablePointer<Float>.allocate(capacity: 16 * block)
+            outL.initialize(repeating: 0, count: 16 * block)
+            defer { outL.deallocate() }
+            RenderContext.offline = offline
+            defer { RenderContext.offline = false }
+            let (o, _) = runEffect(dsp, Outpost.ix, set, seconds: seconds) { i in
+                if i % block == 0 {
+                    if i > 0 {
+                        // The device: what went out of each pair comes straight back in.
+                        outL.update(repeating: 0, count: 16 * block)
+                        io.copySends(into: { c in outL + c * block }, frames: block)
+                        io.pushReturns(channels: 16, frames: block) { c in UnsafePointer(outL + c * block) }
+                    } else if ping {
+                        dsp.take(Outpost.Ping())
+                    }
+                    io.beginCallback(frames: block)
+                }
+                return sine(440)(i)
+            }
+            return (o, dsp)
+        }
+        let meters = UnsafeMutablePointer<Float>.allocate(capacity: 64)
+        defer { meters.deallocate() }
+        let pinged = loopback([:], ping: true).dsp
+        pinged.meter(meters)
+        check(meters[Outpost.Meter.ping] == Outpost.PingState.heard && Int(meters[Outpost.Meter.measured]) == block,
+              "R KIT: OUTPOST PING times the loopback's round trip (\(meters[Outpost.Meter.measured]) samples, one \(block)-sample block)")
+        let input = (0..<Int(rate * 0.5)).map { sine(440)($0).0 }
+        func lined(_ out: [Float]) -> Float {
+            var worst: Float = 0
+            for i in 4800..<out.count { worst = max(worst, abs(out[i] - input[i - block])) }
+            return worst
+        }
+        let wet = loopback(["outpost.latency": Double(block)], ping: false).out
+        check(lined(wet) < 1e-4, "R KIT: OUTPOST with LATENCY at the round trip plays the return on the delayed dry's time (off by \(lined(wet)))")
+        let half = loopback(["outpost.latency": Double(block), "outpost.mix": 50], ping: false).out
+        check(lined(half) < 1e-4, "R KIT: OUTPOST MIX 50 % blends dry and return without combing (off by \(lined(half)))")
+        let flipped = loopback(["outpost.latency": Double(block), "outpost.invert": 1], ping: false).out
+        let flipError = zip(flipped[4800...], wet[4800...]).reduce(Float(0)) { max($0, abs($1.0 + $1.1)) }
+        check(flipError < 1e-5, "R KIT: OUTPOST INVERT flips the return's polarity (off by \(flipError))")
+        let louder = loopback(["outpost.latency": Double(block), "outpost.returnlevel": 6], ping: false).out
+        check(abs(20 * log10f(rms(louder[4800...]) / rms(wet[4800...])) - 6) < 0.1, "R KIT: OUTPOST RETURN LEVEL +6 dB is 6 dB louder")
+        let other = loopback(["outpost.latency": Double(block), "outpost.return": 2], ping: false).out
+        check(rms(other[4800...]) < 1e-6, "R KIT: OUTPOST hears nothing on an input pair the send doesn't reach")
+        let bounce = loopback(["outpost.latency": Double(block), "outpost.returnlevel": 6], ping: false, offline: true).out
+        check(lined(bounce) < 1e-6, "R KIT: OUTPOST in an offline render plays the dry, delayed by LATENCY (off by \(lined(bounce)))")
     }
 
     /// A voice stand-in: a 220 Hz saw (every harmonic, falling 6 dB an octave).

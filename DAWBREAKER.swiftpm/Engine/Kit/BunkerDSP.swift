@@ -16,7 +16,7 @@ import Foundation
 //   4. A sine at that frequency, its phase pulled half way back into line at every second (or
 //      fourth) crossing, so it stays locked to the bass instead of drifting against it.
 //      SHAPE rounds it toward a warmer, more audible tone (soft clip with the level kept).
-//   5. Out: the dry signal × DRY plus the sub × the followed level × SUB, the same on both sides.
+//   5. Out: the dry signal × DRY (0–100 %, the shared mix-knob law: 100 % = as it came in) plus the sub × the followed level × SUB, the same on both sides.
 // Meters: 0 the frequency the sub plays (Hz, 0 when silent), 1 the sub's level now (0…1),
 // 2 the band's level (dBFS).
 
@@ -29,7 +29,7 @@ enum Bunker {
         .knob("bunker.shape", "SHAPE", 0, 100, 15, .percent),
         .time("bunker.glide", "GLIDE", 200, 15),
         .knob("bunker.sub", "SUB", -30, 12, 0, .decibels),
-        .knob("bunker.dry", "DRY", -30, 6, 0, .decibels)
+        .knob("bunker.dry", "DRY", 0, 100, 100, .percent)
     ]
     static let ix = KitIndex(params)
     static let octave = ix["bunker.octave"], focus = ix["bunker.focus"], sense = ix["bunker.sense"]
@@ -84,7 +84,7 @@ final class BunkerDSP: KitEffectDSP {
         let glideSamples = max(v[Bunker.glide] * 0.001 * rate, 1)
         let glide = 1 - exp(-1 / glideSamples)
         subRamp.set(v[Bunker.sub] <= -29.9 ? 0 : KitMath.dbGain(v.f(Bunker.sub))); subRamp.begin(frames: n)
-        dryRamp.set(v[Bunker.dry] <= -29.9 ? 0 : KitMath.dbGain(v.f(Bunker.dry))); dryRamp.begin(frames: n)
+        dryRamp.set(MixLaw.wet(v.f(Bunker.dry) / 100)); dryRamp.begin(frames: n)
         let up = 1 - expf(-1 / (0.005 * Float(rate))), down = 1 - expf(-1 / (0.08 * Float(rate)))
         let ampStep = 1 - expf(-1 / (0.01 * Float(rate)))
         let lowest = max(20, focus / 4), highest = min(500, focus * 4)

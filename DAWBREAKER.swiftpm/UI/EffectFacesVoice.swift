@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - Faces: WIRETAP (signal pink), SWINGSHIFT (cyan)
+// MARK: - Faces: WIRETAP (signal pink), SWINGSHIFT (cyan), OUTPOST (field green)
 //
 // WIRETAP: header (SIDECHAIN menu, lit while a key arrives, dim unless CARRIER is SIDECHAIN;
 // CARRIER keys) · the screen: one bar per band, as loud as the voice is in it, with the band's
@@ -12,16 +12,24 @@ import SwiftUI
 // swung under it, lines joining where each step starts; the place in the pair lit as it plays,
 // the delay now and the SWING written large. Drag sideways on the screen to set SWING (one undo)
 // · SWING, MODE + GRAIN (GRAIN dim on TAPE), MIX.
+// OUTPOST: header (PING) · the screen: the way out and back drawn left to right (the track, OUT
+// pair with the send's level, the gear, IN pair with the return's level, back to the track), the
+// round trip in samples and ms, and what PING heard · ROUTE (SEND, RETURN), LEVELS (SEND LEVEL,
+// RETURN LEVEL, INVERT), LATENCY, MIX. When PING hears the click, LATENCY is set to it (one undo).
 // Each follows the shell's palette and theme like every stock face; screens stay dark glass.
 
 extension FaceAccent {
     static let wiretap = FaceAccent(light: Color(red: 0.74, green: 0.10, blue: 0.38), dark: Color(red: 1.0, green: 0.32, blue: 0.62))
+    static let outpost = FaceAccent(light: Color(red: 0.30, green: 0.50, blue: 0.06), dark: Color(red: 0.62, green: 0.90, blue: 0.30))
     static let swingShift = FaceAccent(light: Color(red: 0.0, green: 0.48, blue: 0.62), dark: Color(red: 0.30, green: 0.86, blue: 1.0))
 }
 
 extension InstrumentFaces {
     @MainActor static func wiretap(_ i: KitInstance) -> AnyView {
         AnyView(InstrumentFaceRoot(instance: i, accent: .wiretap) { WiretapFace(instance: i) })
+    }
+    @MainActor static func outpost(_ i: KitInstance) -> AnyView {
+        AnyView(InstrumentFaceRoot(instance: i, accent: .outpost) { OutpostFace(instance: i) })
     }
     @MainActor static func swingShift(_ i: KitInstance) -> AnyView {
         AnyView(InstrumentFaceRoot(instance: i, accent: .swingShift) { SwingShiftFace(instance: i) })
@@ -353,5 +361,143 @@ private struct SwingShiftScreen: View {
                 if startSwing != nil { face.end() }
                 startSwing = nil
             }
+    }
+}
+
+// MARK: OUTPOST
+
+private struct OutpostFace: View {
+    @EnvironmentObject private var face: FaceState
+    let instance: KitInstance
+    @StateObject private var meters: FaceMeterRow
+    /// The PING result already written into LATENCY (so it's written once).
+    @State private var applied: Float = -1
+
+    init(instance: KitInstance) {
+        self.instance = instance
+        _meters = StateObject(wrappedValue: FaceMeterRow(instance, 0..<4, step: 0.01))
+    }
+
+    var body: some View {
+        let m = meters.values
+        let state = m.count > Outpost.Meter.ping ? m[Outpost.Meter.ping] : 0
+        let heard = m.count > Outpost.Meter.measured ? m[Outpost.Meter.measured] : 0
+        let send = Outpost.sends[min(max(face.index("outpost.send"), 0), Outpost.sends.count - 1)]
+        let ret = Outpost.returns[min(max(face.index("outpost.return"), 0), Outpost.returns.count - 1)]
+        VStack(spacing: KitFaceLayout.gap) {
+            FaceHeader("OUTPOST", "Hardware insert", status: status(state, send: send, ret: ret), lamp: state == Outpost.PingState.listening) {
+                FaceActionKey(title: "PING", symbol: "dot.radiowaves.left.and.right", width: 120) {
+                    applied = -1
+                    instance.hand(Outpost.Ping())
+                }
+            }
+            OutpostScreen(meters: m, send: send, ret: ret, latency: face.value("outpost.latency"), sampleRate: instance.sampleRate)
+                .frame(maxHeight: .infinity)
+            HStack(spacing: KitFaceLayout.gap) {
+                FacePlate("ROUTE", titleSize: 17, padding: 10) {
+                    HStack(spacing: 14) {
+                        VStack(spacing: 6) {
+                            Text("SEND OUT").font(.system(size: 10.5, weight: .heavy)).foregroundStyle(FaceGlass.ink.opacity(0.7))
+                            FaceMenu("outpost.send", width: 96) { Outpost.sends[min(max($0, 0), Outpost.sends.count - 1)] }
+                        }
+                        VStack(spacing: 6) {
+                            Text("RETURN IN").font(.system(size: 10.5, weight: .heavy)).foregroundStyle(FaceGlass.ink.opacity(0.7))
+                            FaceMenu("outpost.return", width: 96) { Outpost.returns[min(max($0, 0), Outpost.returns.count - 1)] }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .frame(width: 270)
+                FacePlate("LEVELS", titleSize: 17, padding: 10) {
+                    HStack(alignment: .center, spacing: 8) {
+                        KitFaceKnob("outpost.sendlevel", size: 70, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
+                        KitFaceKnob("outpost.returnlevel", size: 70, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
+                        FaceLatch("outpost.invert", title: "INVERT", width: 92)
+                    }
+                }
+                FacePlate("LATENCY", titleSize: 17, padding: 10) {
+                    KitFaceKnob("outpost.latency", size: 70, top: true, format: .count("smp"), labelSize: 10.5).frame(maxWidth: .infinity)
+                }
+                .frame(width: 160)
+                FacePlate("OUTPUT", titleSize: 17, padding: 10) {
+                    KitFaceKnob("outpost.mix", size: 70, top: true, labelSize: 10.5).frame(maxWidth: .infinity)
+                }
+                .frame(width: 140)
+            }
+            .frame(height: 176)
+        }
+        .onChange(of: heard) { now in
+            // PING heard the click: the round trip becomes LATENCY (one undo step).
+            guard state == Outpost.PingState.heard, now > 0, now != applied else { return }
+            applied = now
+            face.tap("outpost.latency", Double(now))
+        }
+    }
+
+    private func status(_ state: Float, send: String, ret: String) -> String {
+        switch state {
+        case Outpost.PingState.listening: return "PING: LISTENING FOR THE CLICK ON IN \(ret)"
+        case Outpost.PingState.failed: return "PING: NOTHING CAME BACK ON IN \(ret) — CHECK THE CABLES AND LEVELS"
+        default: return "OUT \(send) → GEAR → IN \(ret)  ·  BOUNCES PLAY THE DRY"
+        }
+    }
+}
+
+/// Left to right: the track, OUT pair, the gear, IN pair, back. Levels as bars; the round trip under it.
+private struct OutpostScreen: View {
+    @Environment(\.faceAccent) private var accent
+    let meters: [Float]
+    let send: String
+    let ret: String
+    let latency: Double
+    let sampleRate: Double
+
+    var body: some View {
+        let sendLevel = CGFloat(meters.first ?? 0), returnLevel = CGFloat(meters.count > 1 ? meters[1] : 0)
+        let state = meters.count > Outpost.Meter.ping ? meters[Outpost.Meter.ping] : 0
+        let heard = Double(meters.count > Outpost.Meter.measured ? meters[Outpost.Meter.measured] : 0)
+        let ms = latency / max(sampleRate, 1) * 1000
+        FaceScreen(glow: Float(max(sendLevel, returnLevel)) * 0.5) {
+            Canvas { ctx, size in
+                let ink = FaceGlass.ink
+                let y = size.height * 0.42
+                let boxes: [(String, CGFloat)] = [("TRACK", 0.08), ("OUT \(send)", 0.3), ("GEAR", 0.5), ("IN \(ret)", 0.7), ("TRACK", 0.92)]
+                for (i, b) in boxes.enumerated() {
+                    let x = size.width * b.1
+                    let r = CGRect(x: x - 62, y: y - 26, width: 124, height: 52)
+                    ctx.stroke(Path(roundedRect: r, cornerRadius: 8), with: .color(i == 2 ? accent : ink.opacity(0.35)), lineWidth: i == 2 ? 2 : 1.5)
+                    ctx.draw(Text(b.0).font(.system(size: 13, weight: .heavy)).foregroundColor(i == 2 ? accent : ink), at: CGPoint(x: x, y: y))
+                    if i < boxes.count - 1 {
+                        let next = size.width * boxes[i + 1].1
+                        var p = Path(); p.move(to: CGPoint(x: x + 64, y: y)); p.addLine(to: CGPoint(x: next - 64, y: y))
+                        ctx.stroke(p, with: .color(ink.opacity(0.4)), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                    }
+                }
+                // The send's and the return's level under their pairs.
+                func bar(_ at: CGFloat, _ level: CGFloat, _ label: String) {
+                    let x = size.width * at, w: CGFloat = 110
+                    let r = CGRect(x: x - w / 2, y: y + 40, width: w, height: 8)
+                    ctx.fill(Path(roundedRect: r, cornerRadius: 4), with: .color(ink.opacity(0.1)))
+                    ctx.fill(Path(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(2, w * min(level, 1)), height: 8), cornerRadius: 4),
+                             with: .color(level >= 0.99 ? Hardware.ledRed : accent))
+                    ctx.draw(Text(label).font(.system(size: 10, weight: .bold)).foregroundColor(ink.opacity(0.6)), at: CGPoint(x: x, y: y + 62))
+                }
+                bar(0.3, sendLevel, "SEND")
+                bar(0.7, returnLevel, "RETURN")
+                ctx.draw(Text("ROUND TRIP \(Int(latency.rounded())) samples  ·  \(String(format: "%.1f", ms)) ms")
+                            .font(.system(size: 20, weight: .bold)).monospacedDigit().foregroundColor(accent),
+                         at: CGPoint(x: 18, y: 22), anchor: .leading)
+                let pingText: String
+                if state == Outpost.PingState.heard { pingText = "PING HEARD \(Int(heard.rounded())) samples" }
+                else if state == Outpost.PingState.failed { pingText = "PING: NOTHING CAME BACK" }
+                else if state == Outpost.PingState.listening { pingText = "PING: LISTENING…" }
+                else { pingText = latency < 1 ? "PRESS PING TO MEASURE THE ROUND TRIP" : "PING AGAIN AFTER CHANGING THE GEAR OR BUFFER SIZE" }
+                ctx.draw(Text(pingText).font(.system(size: 11, weight: .heavy)).foregroundColor(state == Outpost.PingState.failed ? Hardware.ledRed : ink.opacity(0.7)),
+                         at: CGPoint(x: size.width - 18, y: 22), anchor: .trailing)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Hardware insert, out \(send), in \(ret)")
+        .accessibilityValue("Round trip \(Int(latency.rounded())) samples")
     }
 }

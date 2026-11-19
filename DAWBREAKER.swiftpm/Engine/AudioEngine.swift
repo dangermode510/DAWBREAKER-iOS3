@@ -347,6 +347,8 @@ final class AudioEngine {
         blockMIDI = .allocate(capacity: blockMIDICapacity)
         blockMIDI.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: blockMIDICapacity)
         midiInput.clockFollower = clockFollower
+        // OUTPOST sending past outputs 1-2: the source node renders the interface's channels.
+        OutboardIO.shared.changed = { [weak self] in self?.reconfigureOutputs() }
     }
 
     deinit { blockMIDI.deallocate(); inputL.deallocate(); inputR.deallocate(); monitorL.deallocate(); monitorR.deallocate() }
@@ -469,7 +471,7 @@ final class AudioEngine {
     /// or goes back to 1-2.
     private func reconfigureOutputs() {
         let wanted = DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
-                                                immersiveWanted: immersiveOutputsWanted)
+                                                immersiveWanted: max(immersiveOutputsWanted, OutboardIO.shared.outputsWanted))
         guard wanted != outputChannels, sourceNode != nil, !offlineRenderActive else { return }
         avEngine.stop()
         if wanted > 2 { try? AVAudioSession.sharedInstance().setPreferredOutputNumberOfChannels(wanted) }
@@ -551,7 +553,10 @@ final class AudioEngine {
         if let h = i as? StockHostControl {
             h.controlTouched = { [weak self] id in self?.pluginControlTouched?(instanceID, id) }
         }
-        if let kit = i as? KitInstance { kit.slotInstanceID = instanceID }
+        if let kit = i as? KitInstance {
+            kit.slotInstanceID = instanceID
+            kit.graphChanged = { [weak self] in self?.pluginStateChanged?() }
+        }
         if let prism = i as? PrismEQInstance {
             prism.instanceID = instanceID
             // LINEAR PHASE changed the latency: rebuild so the slot and the mixer line up again.
@@ -780,6 +785,7 @@ final class AudioEngine {
         let tap = analysisTap
         let samplerTap = self.samplerTap
         let channels = Int(format.channelCount)
+        let outboard = OutboardIO.shared
         let sink = AVAudioSinkNode { _, frameCount, list -> OSStatus in
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
             guard buffers.count >= 1, let a = buffers[0].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
@@ -787,6 +793,10 @@ final class AudioEngine {
             ring.push(a, b, count: Int(frameCount))
             if tap.enabled { tap.ring.push(a, b, count: Int(frameCount)) }   // try-lock + copy only
             if samplerTap.enabled { samplerTap.ring.push(a, b, count: Int(frameCount)) }
+            // OUTPOST's returns: the input pairs it listens to (Engine/Kit/OutboardIO.swift).
+            outboard.pushReturns(channels: min(channels, buffers.count), frames: Int(frameCount)) { c in
+                buffers[c].mData.map { UnsafePointer($0.assumingMemoryBound(to: Float.self)) }
+            }
             return noErr
         }
         sinkNode = sink
@@ -863,7 +873,7 @@ final class AudioEngine {
         pluginStateChanged?()
         if !suspendedForBackground { startDevice() }
         let wanted = DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
-                                                immersiveWanted: immersiveOutputsWanted)
+                                                immersiveWanted: max(immersiveOutputsWanted, OutboardIO.shared.outputsWanted))
         if wanted != outputChannels { reconfigureOutputs() }
         refreshHealth()
     }
@@ -961,7 +971,7 @@ final class AudioEngine {
         }
         let rateChanged = abs(newRate - sampleRate) > 0.5
         let channels = DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
-                                                  immersiveWanted: immersiveOutputsWanted)
+                                                  immersiveWanted: max(immersiveOutputsWanted, OutboardIO.shared.outputsWanted))
         let channelsChanged = channels != outputChannels
         let sinkStep = plannedSinkStep()
         let graphEdit = rateChanged || channelsChanged || sinkStep != .keep
@@ -1352,6 +1362,8 @@ final class AudioEngine {
                 }
                 // TUNE has a low-latency path of its own: AUTO takes it while this track is
                 // monitored with Low Latency Mode on (set before its latency is read).
+                // CONVEROOM plays the slot's own impulse response (IR LOAD), or its rooms.
+                if let room = sn.processor as? ConveroomModule { room.useImpulse(file: slot.impulseFile) }
                 if let tune = sn.processor as? TuneModule {
                     tune.latencyChoice = Int((slot.parameters["tune.latency"] ?? 0).rounded())
                     tune.lowLatencyWanted = lowLatencyChannels.contains(track.id)
@@ -2085,6 +2097,8 @@ final class AudioEngine {
         if !flashbackInput { flashbackAudio.markBreak() }
         // Immersive speaker monitoring writes past outputs 1-2: hand it the device's buffers.
         let bus = immersiveBus
+        let outboard = OutboardIO.shared
+        outboard.beginCallback(frames: frameCount)
         if snap.immersive != nil {
             bus.deviceOutCount = min(buffers.count, 32)
             for c in 0..<bus.deviceOutCount { bus.deviceOut[c] = buffers[c].mData?.assumingMemoryBound(to: Float.self) }
@@ -2092,6 +2106,7 @@ final class AudioEngine {
         var offset = 0
         while offset < frameCount {
             bus.deviceOffset = offset
+            outboard.deviceOffset = offset
             // Split at the cycle end so the wrap lands on an exact frame (see `framesToCycleEnd`).
             let n = framesToCycleEnd(min(frameCount - offset, snap.maximumFrames))
             if punchEnabled && takeLive { recordPunch(frames: n, offset: offset, inFrames: inFrames) }
@@ -2116,6 +2131,9 @@ final class AudioEngine {
             clockFrames += Int64(n)
             offset += n
         }
+
+        // OUTPOST's sends out of their pairs (outputs 3-4 and up, when the interface has them).
+        outboard.copySends(into: { c in c < buffers.count ? buffers[c].mData?.assumingMemoryBound(to: Float.self) : nil }, frames: frameCount)
 
         // The screen reads telemetry at most 120 times a second: with small buffers (64 samples
         // is 750 buffers a second) publishing every one is wasted work, so it goes out about

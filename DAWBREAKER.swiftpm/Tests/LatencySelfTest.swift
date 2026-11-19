@@ -13,6 +13,62 @@ import Foundation
     static func latencyRegressions(_ check: (Bool, String) -> Void) {
         convolverRegressions(check)
         stockLatencyRegressions(check)
+        converoomImpulse(check)
+    }
+
+    /// CONVEROOM with its own impulse response (IR LOAD): a single echo 2400 samples late comes
+    /// out 2400 samples after the dry, with no delay of its own; PRE DELAY moves it; a long
+    /// impulse is cut at 6 s with a fade and scaled to unit energy; back to the rooms.
+    static func converoomImpulse(_ check: (Bool, String) -> Void) {
+        let rate = 48_000.0
+        var ten = [Float](repeating: 0, count: Int(10 * rate))
+        for i in ten.indices { ten[i] = Float(sin(Double(i) * 0.37)) * Float(exp(-Double(i) / rate)) }
+        let cut = ConveroomModule.shaped(ten, ten, sampleRate: rate)
+        let energy = cut.left.reduce(Float(0)) { $0 + $1 * $1 }
+        check(cut.left.count == Int(6 * rate) && abs(cut.left.last ?? 1) < 1e-6 && abs(energy - 1) < 1e-3,
+              "R LATENCY: CONVEROOM plays at most 6 s of an impulse, faded at the cut, at unit energy (\(cut.left.count), energy \(energy))")
+
+        func run(_ pre: Double, kernels: Bool, clearAfter: Bool = false) -> [Float] {
+            guard let d = EffectCatalog.descriptor(for: "danger.converoom"), let room = d.make() as? ConveroomModule else { return [] }
+            room.prepare(sampleRate: rate, maximumFrames: 64)
+            let params: [ParameterID: Double] = ["cr.predelay": pre, "cr.lowcut": 20, "cr.highcut": 20000]
+            for spec in d.parameters { room.setParameter(spec.id, value: params[spec.id] ?? spec.defaultValue) }
+            var echo = [Float](repeating: 0, count: 4800)
+            echo[2400] = 1
+            let k = ZeroLatencyKernel(impulse: echo)
+            if kernels { room.useKernels((k, k), name: "echo") }
+            room.reset()
+            let l = UnsafeMutablePointer<Float>.allocate(capacity: 64), r = UnsafeMutablePointer<Float>.allocate(capacity: 64)
+            defer { l.deallocate(); r.deallocate() }
+            var out: [Float] = []
+            var n = 0
+            while n < 48_000 + 12_000 {
+                if clearAfter && n == 6400 { room.useImpulse(file: nil) }
+                for i in 0..<64 { let x: Float = n + i == 48_000 ? 1 : 0; l[i] = x; r[i] = x }
+                room.process(StereoBlock(left: l, right: r, frames: 64))
+                out.append(contentsOf: UnsafeBufferPointer(start: l, count: 64))
+                n += 64
+            }
+            return out
+        }
+        func echoAt(_ out: [Float]) -> (at: Int, peak: Float, focus: Float) {
+            guard out.count > 60_000 else { return (-1, 0, 0) }
+            let wet = Array(out[48_100..<60_000])
+            var at = 0
+            for i in wet.indices where abs(wet[i]) > abs(wet[at]) { at = i }
+            var inside: Float = 0, outside: Float = 0
+            for i in wet.indices { if abs(i - at) <= 10 { inside += wet[i] * wet[i] } else { outside += wet[i] * wet[i] } }
+            return (at + 100, wet[at], inside / max(inside + outside, 1e-12))
+        }
+        let plain = echoAt(run(0, kernels: true))
+        check(abs(plain.at - 2400) <= 2 && abs(plain.peak) > 0.3 && plain.focus > 0.95,
+              "R LATENCY: CONVEROOM's impulse plays its echo 2400 samples after the dry, on time (at \(plain.at), \(plain.peak), \(plain.focus) of the energy)")
+        let late = echoAt(run(100, kernels: true))
+        check(abs(late.at - 7200) <= 2, "R LATENCY: CONVEROOM's PRE DELAY 100 ms moves the impulse's echo 4800 samples (at \(late.at))")
+        let rooms = echoAt(run(0, kernels: false))
+        check(rooms.focus < 0.5, "R LATENCY: CONVEROOM without an impulse plays its room (spread, \(rooms.focus) in one place)")
+        let back = echoAt(run(0, kernels: true, clearAfter: true))
+        check(back.focus < 0.5, "R LATENCY: CONVEROOM goes back to its rooms when the impulse is cleared (\(back.focus) in one place)")
     }
 
     static func convolverRegressions(_ check: (Bool, String) -> Void) {
