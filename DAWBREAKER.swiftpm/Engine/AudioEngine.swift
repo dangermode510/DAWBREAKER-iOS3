@@ -572,7 +572,7 @@ final class AudioEngine {
     private func unit(for instanceID: UUID, component: AUv3Component, kind: PluginKind, savedState: Data?) -> AUv3Unit {
         if let u = units[instanceID], u.component == component { return u }
         let state = held.take(instanceID, slotState: savedState)
-        let u = AUv3Unit(component: component, kind: kind, maximumFrames: AudioEngine.maximumFrames)
+        let u = AUv3Unit(component: component, kind: kind, maximumFrames: AudioEngine.maximumFrames, clock: hostClock)
         // Register the unit BEFORE loading it, and only rebuild on a finished load (ready /
         // missing / failed), on the next run-loop turn. Loading reports `.loading` at once; when
         // that rebuilt the graph before the unit was registered, the rebuild made a new unit,
