@@ -415,7 +415,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - This Build page: build number and changelog in the app and in TestFlight. TestFlight, 61b91f7
 - AI Models page: background stems switch (off by default). Next build, d175d06
 - Smart Tempo on by default (Project › Flex). Next build, d175d06
-- Settings › App Settings › Audio › Input Gain reads and works in dB, −30 to +30 dB (0.0 dB is the input as it arrives), in 0.1 dB steps; tap the value to return to 0.0 dB; same on every input, applied before monitoring and recording, glides without clicks while moved. Next build
+- Settings › App Settings › Audio › Input Gain reads and works in dB, −30 to +30 dB (0.0 dB is the input as it arrives), in 0.1 dB steps; tap the value to return to 0.0 dB; same on every input, applied before monitoring and recording, glides without clicks while moved. Next build, f53dda3
 - Song Transpose under Tuning. TestFlight, 675ab1f
 - SELF-TEST in Settings: plug-in controls, project recall, presets, sequencer, removed plug-ins and more. TestFlight, d702b82
 - Stress Test: 1,000 tracks with frozen tracks. TestFlight, 2c826ad
