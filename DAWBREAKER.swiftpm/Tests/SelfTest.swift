@@ -230,7 +230,7 @@ enum SelfTest {
                   && many.processingOrder.prefix(20).allSatisfy { many.slots[$0] != nil },
                   "R QUICK FX: Audio FX must have no limit (twenty load, in order, before the Efx Rack)")
             var midi = MidiRack()
-            for _ in 0..<12 { _ = try? midi.add(.internalModule(typeID: "danger.arp")) }
+            for _ in 0..<12 { _ = try? midi.add(.internalModule(typeID: ArpModule.descriptor.typeID)) }
             check(midi.loadedCount == 12, "R QUICK FX: MIDI FX must have no limit (twelve load)")
             // An old eight-slot rack: modules keep their bay, AUv3 effects move to Quick Track.
             var old: [RackSlot?] = Array(repeating: nil, count: 8)
@@ -2074,9 +2074,9 @@ enum SelfTest {
         check(QuickPluginMenu.standardName(.velocityProcessor) == "Velocity Processor" && QuickPluginMenu.standardName(.arpeggiator) == "Arpeggiator",
               "R QUICK TRACK: MIDI FX must be listed by their full names")
         check(MidiEffectCatalog.all.count >= 7, "R MIDI FX: the stock Arpeggiator, Chord Trigger, Modulator, Note Repeater, Randomizer, Transposer and Velocity Processor must be there")
-        check(MidiEffectCatalog.descriptor(for: "danger.arpstock")?.stock == true && MidiEffectCatalog.descriptor(for: "danger.arp")?.stock == false
-              && ArpModule.stockDescriptor.parameters == ArpModule.descriptor.parameters,
-              "R MIDI FX: the ARPEGGIATOR is a stock MIDI FX with its own face, sharing the 500-series ARP's parameter map")
+        check(MidiEffectCatalog.all.allSatisfy { ApprovedFaces.layout(for: $0.typeID) == nil }
+              && MidiEffectCatalog.descriptor(for: "danger.arp")?.typeID == ArpModule.descriptor.typeID,
+              "R MIDI FX: every MIDI FX is a stock plug-in with its own face (no 500-series faceplate); the old 500-series ARP opens as the ARPEGGIATOR")
 
         // Follow Playhead: turn the page only when the playhead runs off the view.
         check(Session.followScroll(scroll: 0, visible: 16, playhead: 8) == nil
@@ -3052,7 +3052,7 @@ enum SelfTest {
             s.addTrack(kind: .midi); s.addTrack(kind: .midi)
             let a = s.project.tracks[s.project.tracks.count - 2].id, b = s.project.tracks[s.project.tracks.count - 1].id
             s.loadEffect(typeID: "danger.trim", channelID: a, into: 0)
-            s.loadMidiEffect(.internalModule(typeID: "danger.arp"), channelID: a, into: nil)
+            s.loadMidiEffect(.internalModule(typeID: ArpModule.descriptor.typeID), channelID: a, into: nil)
             let fxA = s.project.track(a)?.rack.slots[0]
             if let fxA { s.setParameter(instance: fxA.instanceID, TrimProcessor.P.input, value: 6) }
             s.setBypass(channelID: a, at: 0, true)

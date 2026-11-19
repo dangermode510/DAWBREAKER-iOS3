@@ -369,8 +369,12 @@ final class ProjectStore {
             // track and its MIDI regions stay. AUv3s stay MISSING.
             t.instrument = ProjectStore.available(t.instrument)
             while t.midiRack.slots.count < MidiRack.slotCount { t.midiRack.slots.append(nil) }     // no upper limit
-            // The same for MIDI FX: an internal module this build doesn't have leaves its slot empty.
+            // The same for MIDI FX: one renamed opens as its replacement with its settings (the
+            // 500-series ARP as the ARPEGGIATOR); one this build doesn't have leaves its slot empty.
             for i in t.midiRack.slots.indices {
+                if let typeID = t.midiRack.slots[i]?.source.internalTypeID, let now = MidiEffectCatalog.renamed[typeID] {
+                    t.midiRack.slots[i]?.source = .internalModule(typeID: now)
+                }
                 if let s = t.midiRack.slots[i], let typeID = s.source.internalTypeID,
                    MidiEffectCatalog.descriptor(for: typeID) == nil {
                     t.midiRack.slots[i] = nil

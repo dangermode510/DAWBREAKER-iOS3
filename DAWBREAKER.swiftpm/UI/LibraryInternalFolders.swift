@@ -87,19 +87,15 @@ struct LibraryInternalFolders: View {
         }
     }
 
-    /// MIDI FX: the stock ones (their own soft face), then the 500-series ones.
+    /// MIDI FX: every one is a stock MIDI FX with its own face (none is a 500-series module).
     @ViewBuilder private var midiEffects: some View {
         let title = LibraryPluginType.title(.midiEffect)
-        ForEach([true, false], id: \.self) { stock in
-            let list = MidiEffectCatalog.all.filter { $0.stock == stock }
-            if !list.isEmpty {
-                group(stock ? Self.stock : Self.series500, key: key(title + "/" + (stock ? Self.stock : Self.series500)), count: list.count) {
-                    cardStack(depth: 3) {
-                        ForEach(list, id: \.typeID) { d in
-                            card(.internalModule(typeID: d.typeID), kind: .midiEffect, name: d.displayName, subtitle: d.subtitle,
-                                 icon: stock ? LibraryPluginType.icon(.midiEffect) : Self.series500Icon)
-                        }
-                    }
+        let list = MidiEffectCatalog.all
+        group(Self.stock, key: key(title + "/" + Self.stock), count: list.count) {
+            cardStack(depth: 3) {
+                ForEach(list, id: \.typeID) { d in
+                    card(.internalModule(typeID: d.typeID), kind: .midiEffect, name: d.displayName, subtitle: d.subtitle,
+                         icon: LibraryPluginType.icon(.midiEffect))
                 }
             }
         }

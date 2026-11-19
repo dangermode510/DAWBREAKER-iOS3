@@ -8,6 +8,22 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): Every MIDI FX is its own stock plug-in
+
+- **MIDI FX left the 500 RACK.** ARPEGGIATOR, CHORD, CONTROL, REPEAT, GROOVE, KEYMAP, VELOCITY and REMAP are all stock plug-ins now, each opening in its own plug-in window with its own face. The 500-series MIDI faceplates and the separate 500-series ARP are gone; the plug-in lists, Library › INTERNAL › MIDI FX, the Quick Track menu and search list each MIDI FX once, as STOCK. A song or patch saved with the old ARP opens it as the ARPEGGIATOR with the same settings.
+- **New faces in the Spatial theme**, each with its own accent colour, following the palette and theme like every stock face.
+  - ARPEGGIATOR (cyan): RATE, MODE, OCTAVES keys, GATE knob, LATCH; PATTERN strip and a LIVE screen.
+  - CHORD (gold): 11 chord shapes, VOICING, IN KEY; the notes C3 plays, a LIVE screen and a keyboard lighting the chord.
+  - CONTROL (violet): a big LIVE waveform of the controller it sends; SHAPE keys with the shape drawn under them; CC, RATE, DEPTH, CENTER.
+  - REPEAT (pink): RATE keys, REPEATS and DECAY; EACH NOTE shows the hit and its repeats as loud as they play; LIVE velocity stems.
+  - GROOVE (orange): TIMING, VELOCITY, CHANCE, PITCH ±; SPREAD shows where notes land and moves with the knobs; LIVE notes, played notes as ghosts beside where they came out.
+  - KEYMAP (green): SEMITONES, OCTAVE, SNAP, ROOT and SCALE keys; LIVE notes and a keyboard that outlines the key played and lights where it lands, the scale dotted.
+  - VELOCITY (red): the in-to-out CURVE with MIN and MAX lines and every played note flashing where it lands; LIVE velocities; SCALE, OFFSET, CURVE, MIN, MAX.
+  - REMAP (blue): SOURCE keys, IN CC, OUT CC, ADD, SCALE, THRU; the MAP line with the last value riding it; a LIVE trace of the controller in (dashed) and out (lit).
+- **Live screens.** Each MIDI FX notes what goes in and comes out every block (a fixed ring, atomics only: the audio thread never waits or allocates). The faces draw the last 4 seconds at the screen's rate: notes as bars, a ring blooming on each new note, the glass glowing with each hit; controllers as a moving waveform. They rest 4 s after the last event (no redraw while silent). Reduce Motion turns the blooms off. Previews use the engine's own math, so what the face shows is what plays.
+- **Checks.** tools/midifx (all pass, 6 new): eight stock MIDI FX and the old ARP id; PATTERN, CHORD, KEYMAP and VELOCITY previews equal the notes and velocities played (every MODE × OCTAVES, every CHORD × VOICING); the activity ring keeps in, out, frames and held notes, packs one event per word and a busy controller never reads into the writer. The 31 other Linux checks covering the changed files pass (dspsession, memory, getstarted, frame, motion, theme, Library, plug-in windows, Quick Track, names, CPU and more). MIDI FX CPU with the live feed: worst 0.029 % of one core (ARPEGGIATOR), the rest under 0.003 %. Not yet compiled on iPad.
+- **To try on the next build.** Put CHORD on a MIDI track, open it and play: the keyboard and LIVE screen light up. Open CONTROL with the song playing to see its waveform. Turn REPEAT's DECAY and GROOVE's knobs and watch the previews move.
+
 ## What changed (2026-11-18): Safer file imports
 
 - **File kinds and sizes are checked before anything comes in.** Every way a file reaches the app (Files pickers, drops from the Files app or other apps, Open In / Share to DAWBREAKER, Library › Samples, Loops, MIDI Files and Presets imports, the Projects page's import, sounds loaded into Q-Sampler, kit pads, DANGER CHOP and the Step Sequencer, BreaKing's sound and pack imports) checks the file's kind and size before reading or copying it. Sounds: WAV, AIFF, CAF, M4A, MP3, FLAC, AAC, up to 2 GB each (about 1 h 50 min of 48 kHz 24-bit stereo). MIDI files up to 16 MB. Songs (.dawbreaker or JSON) up to 128 MB. Presets, patches, track stacks and chains up to 32 MB. MS26 patch files keep their own 8 MB limit. A folder, an empty file or anything over its limit is turned down with the reason on screen (for example "LONG.WAV IS TOO BIG (2.3 GB, AUDIO LIMIT 2.0 GB)"), and a song refused on the Projects page says why instead of "couldn't read".

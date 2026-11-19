@@ -123,17 +123,9 @@ struct PluginWindowView: View {
                     .padding(12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Hardware.panel)
-            } else if let midiModule, midiModule.stock {
-                // A stock MIDI FX: its own soft face, scaled to the window like the other stock faces.
-                MidiStockFaces.face(instanceID: instanceID, descriptor: midiModule)
             } else if let midiModule {
-                GeometryReader { g in
-                    ModuleFace500(instanceID: instanceID, midi: midiModule, approvedHeight: max(200, g.size.height - 24))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Hardware.panel)
+                // A stock MIDI FX: its own face, scaled to the window like the other stock faces.
+                MidiStockFaces.face(session: session, instanceID: instanceID, descriptor: midiModule)
             } else if let unit, unit.state == .ready {
                 if session.showsGenericControls(instanceID) {
                     // No view of its own (or View › Controls): the host's generic controls.

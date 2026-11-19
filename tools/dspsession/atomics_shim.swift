@@ -17,3 +17,15 @@ final class ManagedAtomic<V: IntBox> {
     @inline(__always) func wrappingIncrement(by d: Int, ordering: AtomicOrderingShim) { _ = a.wrappingAdd(d, ordering: .acquiringAndReleasing) }
     @inline(__always) func loadThenWrappingIncrement(by d: Int = 1, ordering: AtomicOrderingShim) -> V { V(word: a.wrappingAdd(d, ordering: .acquiringAndReleasing).oldValue) }
 }
+/// Engine/MidiActivity.swift's ring: plain storage (the Linux checks read it on the writing thread).
+struct UnsafeAtomic<Value> {
+    struct Storage { var value: Value; init(_ v: Value) { value = v } }
+    let pointer: UnsafeMutablePointer<Storage>
+    init(at p: UnsafeMutablePointer<Storage>) { pointer = p }
+    static func create(_ v: Value) -> UnsafeAtomic<Value> {
+        let p = UnsafeMutablePointer<Storage>.allocate(capacity: 1); p.initialize(to: Storage(v)); return UnsafeAtomic(at: p)
+    }
+    func destroy() -> Value { let v = pointer.pointee.value; pointer.deallocate(); return v }
+    @inline(__always) func load(ordering: AtomicOrderingShim) -> Value { pointer.pointee.value }
+    @inline(__always) func store(_ v: Value, ordering: AtomicOrderingShim) { pointer.pointee.value = v }
+}

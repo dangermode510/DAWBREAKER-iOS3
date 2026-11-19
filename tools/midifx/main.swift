@@ -184,7 +184,7 @@ do {
     check(!hits.contains { $0.on && $0.at >= lapFrames } && balanced(hits), "ARP: stopped, letting go ends them, LATCH or not")
 
     // A region's chord with LATCH on: the ARP stops when the region's notes end (they never latch).
-    let region = module(ArpModule.stockDescriptor, ["arp.latch": 1])
+    let region = module(ArpModule.descriptor, ["arp.latch": 1])
     hits = []
     let tag: (AUv3Unit.MIDIEventBytes) -> AUv3Unit.MIDIEventBytes = { var e = $0; e.port = MidiTrackPlayer.regionPort; return e }
     for k in 0..<(lapBlocks * 2) {
@@ -210,16 +210,21 @@ do {
     check(afterPlay.first?.pitch == 48 && afterPlay.first?.at == lapFrames, "ARP: pressing play restarts the pattern from its first note at once")
 }
 
-// The stock ARPEGGIATOR: listed as stock, the same parameter map and engine as the 500-series ARP,
-// and its face's PATTERN strip shows exactly what the engine plays.
+// Every MIDI FX is a stock plug-in (none is 500-series); the old 500-series ARP id opens as the
+// ARPEGGIATOR; each face preview is what the engine plays; the live activity ring sees it all.
 do {
-    let stock = ArpModule.stockDescriptor, rack = ArpModule.descriptor
-    check(MidiEffectCatalog.descriptor(for: stock.typeID) != nil && stock.stock && !rack.stock
-          && MidiEffectCatalog.stock.map(\.typeID) == [stock.typeID] && MidiEffectCatalog.series500.contains { $0.typeID == rack.typeID },
-          "ARPEGGIATOR: a stock MIDI FX of its own; ARP stays the 500-series MIDI FX")
-    check(stock.parameters == rack.parameters, "ARPEGGIATOR: one parameter map with the 500-series ARP (ids, ranges, defaults)")
+    let arp = ArpModule.descriptor
+    check(MidiEffectCatalog.all.count == 8 && MidiEffectCatalog.descriptor(for: "danger.arp")?.typeID == arp.typeID
+          && !MidiEffectCatalog.all.contains { $0.typeID == "danger.arp" },
+          "MIDI FX: eight stock MIDI FX; the old 500-series ARP id opens as the ARPEGGIATOR and is listed once")
     let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 256)
     let input = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 8)
+    let input8 = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 64)
+    /// 64 controller moves a block (128 ring events with what comes out).
+    func busyFeed(_ k: Int, into p: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>) -> Int {
+        for i in 0..<64 { p[i] = ev(i * 4, 0xB0, 1, UInt8((k + i) % 128)) }
+        return 64
+    }
     func run(_ d: MidiProcessorDescriptor, _ values: [ParameterID: Double], played: [UInt8], blocks: Int) -> [Int] {
         let m = module(d, values)
         var ons: [Int] = []
@@ -232,19 +237,56 @@ do {
         return ons
     }
     let played: [UInt8] = [60, 67, 64]            // C, G, E as played
-    var same = true, preview = true
+    var preview = true
     for mode in 0..<5 {
         for oct in 0..<4 {
             let v: [ParameterID: Double] = ["arp.mode": Double(mode), "arp.octaves": Double(oct), "arp.rate": 0]
-            let a = run(stock, v, played: played, blocks: 94 * 2), b = run(rack, v, played: played, blocks: 94 * 2)
-            if mode != ArpModule.randomMode && a != b { same = false }
+            let a = run(arp, v, played: played, blocks: 94 * 2)
             if let p = ArpModule.pattern(mode: mode, octaves: oct + 1, played: played.map { Int($0) }, steps: min(16, a.count)),
                Array(a.prefix(p.count)) != p { preview = false; print("  mode \(mode) oct \(oct): plays \(a.prefix(16)), face shows \(p)") }
         }
     }
-    check(same, "ARPEGGIATOR: plays exactly what the 500-series ARP plays, every MODE and OCTAVES")
     check(preview, "ARPEGGIATOR: the face's PATTERN strip matches the notes played, every MODE (but RANDOM) and OCTAVES")
     check(ArpModule.pattern(mode: ArpModule.randomMode, octaves: 1, played: [60], steps: 4) == nil, "ARPEGGIATOR: RANDOM has no fixed pattern to show")
+
+    // CHORD: the face's "C3 PLAYS" and keyboard are the notes one key plays, every shape and voicing.
+    var chordSame = true
+    for type in 0..<11 { for voicing in 0..<3 {
+        let played = run(ChordModule.descriptor, ["chord.type": Double(type), "chord.voicing": Double(voicing), "chord.scale": 0], played: [48], blocks: 1)
+        if played != ChordModule.chord(root: 48, type: type, voicing: voicing, mask: 0) { chordSame = false }
+    } }
+    check(chordSame, "CHORD: the face's chord preview matches the notes played, every CHORD and VOICING")
+    // KEYMAP and VELOCITY: the face's curves are the engine's.
+    let keymap = run(KeymapModule.descriptor, ["keymap.semitones": 5, "keymap.snap": 0], played: [60], blocks: 1)
+    check(keymap == [KeymapModule.mapped(60, shift: 5, snap: 0)], "KEYMAP: the face's mapping is the engine's")
+    let vm = module(VelocityModule.descriptor, ["velocity.curve": 0.5, "velocity.scale": 80, "velocity.offset": 10, "velocity.max": 110])
+    input[0] = ev(0, 0x90, 60, 70)
+    let vn = vm.process(frames: frames, host: host(block: 0, recording: false), input: input, inputCount: 1, output: out, capacity: 256)
+    check(vn == 1 && out[0].b2 == VelocityModule.mapped(70, scale: 80, offset: 10, curve: 0.5, min: 1, max: 110), "VELOCITY: the face's CURVE is the engine's")
+
+    // The live activity ring: what went in and came out, held notes, the clock.
+    let cm = module(ChordModule.descriptor) as! MidiModuleBase
+    input[0] = ev(10, 0x90, 60, 100)
+    _ = cm.process(frames: frames, host: host(block: 0, recording: false), input: input, inputCount: 1, output: out, capacity: 256)
+    let a = cm.activity
+    let ev0 = a.recent(seconds: 4)
+    check(ev0.filter { !$0.out }.count == 1 && ev0.filter { $0.out && $0.isNoteOn }.map { Int($0.data1) } == [60, 64, 67]
+          && ev0.allSatisfy { $0.frame == 10 } && a.now == Int64(frames),
+          "LIVE: the activity ring holds the key in and the chord out, at their frames")
+    check(a.isHeld(60, out: false) && a.heldPitches(out: true) == [60, 64, 67] && a.anyHeld, "LIVE: held notes in and out are known")
+    input[0] = ev(0, 0x80, 60, 0)
+    _ = cm.process(frames: frames, host: host(block: 1, recording: false), input: input, inputCount: 1, output: out, capacity: 256)
+    check(!a.anyHeld && a.total == 8, "LIVE: releasing the key clears what is held")
+    let packed = MidiActivity.Event(frame: 0xFF_FFFF_FFFF, out: true, status: 0xB3, data1: 127, data2: 1)
+    check(MidiActivity.Event(packed: packed.packed) == packed, "LIVE: an event packs into one word and back")
+    // The ring never shows more than three quarters of itself (the writer is never under the reader).
+    let ctl = module(KeymapModule.descriptor) as! MidiModuleBase
+    for k in 0..<100 {
+        let c = busyFeed(k, into: input8)
+        _ = ctl.process(frames: frames, host: host(block: k, recording: false), input: input8, inputCount: c, output: out, capacity: 256)
+    }
+    check(ctl.activity.recent(seconds: 60).count <= MidiActivity.capacity * 3 / 4 && ctl.activity.total > MidiActivity.capacity,
+          "LIVE: a busy controller wraps the ring and the face still reads a safe window")
 }
 
 // CPU: each MIDI FX on a busy stream — an 8-note chord on every beat (off on the next), a CC

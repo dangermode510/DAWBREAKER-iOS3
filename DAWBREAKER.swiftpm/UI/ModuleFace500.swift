@@ -15,7 +15,6 @@ struct ModuleFace500: View {
     let parameters: [ParameterSpec]
     let categoryLabel: String
     let tint: Color
-    let showsLevel: Bool
     let showsGR: Bool
     let showsPitch: Bool
     let typeID: String
@@ -28,21 +27,8 @@ struct ModuleFace500: View {
         parameters = descriptor.parameters
         categoryLabel = descriptor.category.rawValue
         tint = ModuleFace500.tint(for: descriptor.category)
-        showsLevel = true
         showsGR = descriptor.category == .dynamics || descriptor.typeID == DeskModule.descriptor.typeID   // DESK: a channel strip with a compressor
         showsPitch = descriptor.typeID == "danger.tune" || descriptor.typeID == "danger.tuner"
-        typeID = descriptor.typeID
-    }
-
-    init(instanceID: UUID, midi descriptor: MidiProcessorDescriptor, approvedHeight: CGFloat = 420) {
-        self.instanceID = instanceID
-        parameters = descriptor.parameters
-        categoryLabel = "MIDI FX · " + descriptor.category.rawValue
-        tint = Hardware.capGreen
-        self.approvedHeight = approvedHeight
-        showsLevel = false
-        showsGR = false
-        showsPitch = false
         typeID = descriptor.typeID
     }
 
@@ -54,7 +40,7 @@ struct ModuleFace500: View {
         if let layout = ApprovedFaces.layout(for: typeID) {
             ApprovedFaceView(instanceID: instanceID, layout: layout, parameters: parameters, height: approvedHeight)
                 .pluginFace()
-        } else if showsLevel, let d = EffectCatalog.descriptor(for: typeID) {
+        } else if let d = EffectCatalog.descriptor(for: typeID) {
             // Every other audio module: its own hardware faceplate with working animation.
             GearFaceView(instanceID: instanceID, descriptor: d)
                 .pluginFace()
@@ -76,11 +62,9 @@ struct ModuleFace500: View {
                 Text("DANGER AUDIO").font(Hardware.label(6)).kerning(1).foregroundStyle(Hardware.Face.textSecondary.opacity(0.7))
             }
             HStack(alignment: .top, spacing: 10) {
-                if showsLevel {
-                    VStack(spacing: 6) {
-                        ModuleLevelLamp(meter: meter)
-                        if showsGR { GainReductionLamp(meter: meter) }
-                    }
+                VStack(spacing: 6) {
+                    ModuleLevelLamp(meter: meter)
+                    if showsGR { GainReductionLamp(meter: meter) }
                 }
                 VStack(spacing: 8) {
                     if showsPitch { PitchReadout(meter: meter) }
