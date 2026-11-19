@@ -171,7 +171,7 @@ struct KeyHost: UIViewRepresentable {
             fireOnce(s, source: .keyCommand)
         }
 
-        /// Space or ⌘Q from the window's own key commands (`WindowSpace`): the same press goes
+        /// Space or ⌥Q from the window's own key commands (`WindowSpace`): the same press goes
         /// through the gate, so it fires once whichever path carried it.
         func windowShortcut(_ name: String) {
             guard let s = ShortcutTable.all.first(where: { $0.name == name }) else { return }
@@ -465,13 +465,11 @@ struct KeyHost: UIViewRepresentable {
     }
 }
 
-/// Space and ⌘Q on every screen: the window's root view controller carries both key commands,
+/// Space and ⌥Q on every screen: the window's root view controller carries both key commands,
 /// so a press still reaches Play / Stop and Quick Quantize when another view of the window holds
 /// the keyboard (a plug-in window's view, a focused control, a sheet, a text field). UIKit sends
 /// the command to the first responder, which is why the actions sit on every responder; a text
-/// field being typed in gets its space. ⌘Q never quits: with the app's own ⌘Q always in the
-/// responder chain the system's quit command never gets the press (and the menu bar's quit
-/// command is taken out as well, `MainMenuQuit` in DAWBREAKERApp.swift).
+/// field being typed in gets its space. ⌘Q is left to the system; ⌥Q is Quick Quantize.
 enum WindowSpace {
     /// The key host that plays (main thread).
     static weak var host: KeyHost.HostView?
@@ -479,11 +477,10 @@ enum WindowSpace {
 
     @MainActor static func install(in window: UIWindow, host: KeyHost.HostView) {
         self.host = host
-        CommandQGuard.install()
-        MainMenuQuit.remove()
+        OptionQGuard.install()
         guard let root = window.rootViewController else { return }
         add(" ", [], #selector(UIResponder.dawbreakerWindowSpace(_:)), to: root)
-        add("q", .command, #selector(UIResponder.dawbreakerWindowQuantize(_:)), to: root)
+        add("q", .alternate, #selector(UIResponder.dawbreakerWindowQuantize(_:)), to: root)
     }
 
     @MainActor private static func add(_ input: String, _ flags: UIKeyModifierFlags, _ action: Selector, to root: UIViewController) {
@@ -501,7 +498,7 @@ extension UIResponder {
         WindowSpace.host?.windowShortcut("Play / Stop")
     }
 
-    /// ⌘Q from the window's key command (`WindowSpace`): Quick Quantize opens or closes, never quit.
+    /// ⌥Q from the window's key command (`WindowSpace`): Quick Quantize opens or closes.
     @objc func dawbreakerWindowQuantize(_ sender: UIKeyCommand) {
         WindowSpace.host?.windowShortcut(WindowSpace.quantizeShortcut)
     }
