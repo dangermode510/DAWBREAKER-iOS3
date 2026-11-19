@@ -306,11 +306,21 @@ final class AUv3Unit {
     private func observeParameters(_ unit: AUAudioUnit) {
         guard let tree = unit.parameterTree else { return }
         let batch = ParameterChangeBatch()
-        // The observer can fire from the audio thread, hundreds of times a second (some units
-        // move their own parameters). It only records the address under a lock; at most ONE
-        // main-thread hop is ever queued, so the main thread can never be flooded.
+        // Cache writable addresses once. Read-only AUv3 telemetry (meters, analyzers)
+        // can report every audio block; those changes are not edits and must not wake
+        // Session or trigger an autosave / whole-window refresh.
+        var writable = Set<AUParameterAddress>()
+        func collect(_ nodes: [AUParameterNode]) {
+            for node in nodes {
+                if let group = node as? AUParameterGroup { collect(group.children) }
+                else if let p = node as? AUParameter, p.flags.contains(.flag_IsWritable) { writable.insert(p.address) }
+            }
+        }
+        collect(tree.children)
+        // The observer can fire from the audio thread. Ignore meters before locking or
+        // scheduling any main-thread work; writable controls still coalesce as before.
         parameterToken = tree.token(byAddingParameterObserver: { [weak self, weak tree] address, _ in
-            guard batch.add(address) else { return }
+            guard writable.contains(address), batch.add(address) else { return }
             DispatchQueue.main.async {
                 guard let self else { _ = batch.takeAll(); return }
                 let moved = batch.takeAll()
