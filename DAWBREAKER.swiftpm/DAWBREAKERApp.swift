@@ -1,5 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import ObjectiveC
 import SwiftUI
+import UIKit
 
 // MARK: - App entry point
 //
@@ -50,6 +52,7 @@ final class LandscapeOnly: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        CommandQGuard.install()
         MainMenuQuit.remove()
         return true
     }
@@ -61,7 +64,8 @@ final class LandscapeOnly: UIResponder, UIApplicationDelegate {
     }
 }
 
-/// ⌘Q is the piano roll's Quick Quantize (UI/Shortcuts.swift) and never quits the app. The iPad
+/// ⌘Q is the piano roll's Quick Quantize (UI/Shortcuts.swift) and never quits the app
+/// (`CommandQGuard` below takes the press before any menu sees it). The iPad
 /// menu bar's Quit command (and any other ⌘Q command in it) comes out. The SwiftUI app owns the
 /// app delegate, so the delegate's `buildMenu` alone is not enough: from iPadOS 26 the main menu
 /// is built through the main menu system's own build handler, set here at launch. The app's own
@@ -86,14 +90,67 @@ enum MainMenuQuit {
     static func strip(_ builder: UIMenuBuilder, mainOnly: Bool = true) {
         if mainOnly && builder.system != .main { return }
         builder.remove(menu: .quit)
-        for id: UIMenu.Identifier in [.application, .file, .close, .window] where builder.menu(for: id) != nil {
-            builder.replaceChildren(ofMenu: id) { $0.filter { !isCommandQ($0) } }
+        // Every menu of the bar, however deep: any ⌘Q command or Quit item comes out.
+        let top = (builder.menu(for: .root)?.children ?? []).compactMap { ($0 as? UIMenu)?.identifier }
+        for id in top where builder.menu(for: id) != nil {
+            builder.replaceChildren(ofMenu: id) { cleaned($0) }
         }
     }
 
-    private static func isCommandQ(_ element: UIMenuElement) -> Bool {
-        guard let k = element as? UIKeyCommand else { return false }
-        return k.input?.lowercased() == "q" && k.modifierFlags.contains(.command)
+    private static func cleaned(_ elements: [UIMenuElement]) -> [UIMenuElement] {
+        elements.compactMap { e in
+            if isQuit(e) { return nil }
+            if let m = e as? UIMenu { return m.replacingChildren(cleaned(m.children)) }
+            return e
+        }
+    }
+
+    private static func isQuit(_ element: UIMenuElement) -> Bool {
+        if let k = element as? UIKeyCommand, k.input?.lowercased() == "q", k.modifierFlags.contains(.command) { return true }
+        if let c = element as? UICommand, c.title.hasPrefix("Quit") { return true }
+        return false
+    }
+}
+
+/// The last word on ⌘Q: every key press passes through `UIApplication.sendEvent` before UIKit
+/// matches it to a menu or key command, so ⌘Q is taken there. Its press goes to Quick Quantize
+/// (opens it, or keeps and closes it) and never reaches the menu bar's Quit, whatever iPadOS
+/// puts in the menu and whatever holds the keyboard. Every other press passes untouched.
+@MainActor
+enum CommandQGuard {
+    private static var installed = false
+
+    static func install() {
+        guard !installed else { return }
+        installed = true
+        let cls: AnyClass = UIApplication.self
+        guard let original = class_getInstanceMethod(cls, #selector(UIApplication.sendEvent(_:))),
+              let ours = class_getInstanceMethod(cls, #selector(UIApplication.dawbreakerSendEvent(_:))) else { return }
+        method_exchangeImplementations(original, ours)
+    }
+
+    /// True when `event` is a ⌘Q press (taken: never passed on). Its key-down opens or closes
+    /// Quick Quantize; the key-up and repeats are swallowed with it.
+    static func take(_ event: UIEvent) -> Bool {
+        guard let presses = event as? UIPressesEvent else { return false }
+        var isCommandQ = false, down = false
+        for p in presses.allPresses {
+            guard let key = p.key, key.charactersIgnoringModifiers.lowercased() == "q",
+                  key.modifierFlags.contains(.command) else { continue }
+            isCommandQ = true
+            if p.phase == .began { down = true }
+        }
+        guard isCommandQ else { return false }
+        if down { WindowSpace.host?.windowShortcut(WindowSpace.quantizeShortcut) }
+        return true
+    }
+}
+
+extension UIApplication {
+    /// Swapped with `sendEvent(_:)` by `CommandQGuard.install()`: calling it here calls the original.
+    @objc dynamic func dawbreakerSendEvent(_ event: UIEvent) {
+        if CommandQGuard.take(event) { return }
+        dawbreakerSendEvent(event)
     }
 }
 

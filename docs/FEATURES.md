@@ -123,6 +123,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Quick Quantize window open: the ⌘T / ⌘J / ⌃M / ⌘R / ⇧\ note keys no longer run twice behind it (they were wired into the window's key filter by mistake). Next build
 - ⌘Q is the piano roll's Quantize and never quits or closes the app: the iPad menu's own ⌘Q command is taken out. Next build, 108291e
 - ⌘Q never quits: the menu bar's Quit comes out through the iPadOS 26 menu system too, and the app's ⌘Q sits on the window so it reaches Quick Quantize whatever has the keyboard. Next build, 8b31391 + iPad compile fix
+- ⌘Q taken in the app's event path before any menu sees it, so it only opens / closes Quick Quantize; Quit removed from every menu level. Next build
 - Command-Q quantizes to Snap; Command-S opens Strum & Expression, a floating window that moves and resizes, Flam on every note. TestFlight, 83c037d, 7c4f101
 - Strum & Expression only changes the selected notes in place: no control adds, doubles or redraws a note (Flam no longer adds a grace note to a lone note; Flam Velocity now softens the flammed notes themselves), and notes drawn or deleted while it is open stay that way. Next build
 - Strip Silence, Ctrl-X (and the audio clip menu): floating window with Threshold, Min Region, Pre-Attack, Post-Release and Fade; the parts to cut are dimmed over the clips live; Accept or Ctrl-X again cuts each selected audio clip into its kept parts, one undo; ✕ / ⌘W leaves them. Next build

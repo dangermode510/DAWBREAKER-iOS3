@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): ⌘Q taken before the menu bar sees it
+
+- **⌘Q can't quit the app.** On iPadOS 26 the menu bar's Quit could still take ⌘Q. Now the app catches the ⌘Q press as soon as it arrives, before any menu or shortcut is matched, and sends it only to Quick Quantize. Every other key press passes through untouched. Quit, and any other ⌘Q item, is also taken out of every menu on the menu bar, however deep.
+- **What ⌘Q does.** In the piano roll, ⌘Q opens Quick Quantize with the notes quantized to Snap; ⌘Q again keeps them and closes it. Anywhere else it asks you to open the piano roll.
+- **To try on the next build.** Press ⌘Q with a plug-in window in front, with the Library search box focused, and in the piano roll: the app stays open every time.
+
 ## What changed (2026-11-19): Rounded side cards, sliding Library and Inspector, clearer glass
 
 - **Rounded cards.** The Library / Inspector panel and the Fader window are rounded glass cards now, with a thin light rim and a little of the backdrop showing round them (top, bottom and sides). Nothing inside them moved or got narrower; floating windows still keep clear of the Fader window's new edge.

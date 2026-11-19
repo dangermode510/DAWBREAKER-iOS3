@@ -475,6 +475,7 @@ enum WindowSpace {
 
     @MainActor static func install(in window: UIWindow, host: KeyHost.HostView) {
         self.host = host
+        CommandQGuard.install()
         MainMenuQuit.remove()
         guard let root = window.rootViewController else { return }
         add(" ", [], #selector(UIResponder.dawbreakerWindowSpace(_:)), to: root)
