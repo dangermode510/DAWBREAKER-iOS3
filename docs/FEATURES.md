@@ -237,6 +237,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Focused track stays in view as windows stack. TestFlight, b095a9c
 - B (Quick Track) nudges overlapping floating windows up above its top bar. TestFlight, 2225e6d
 - V (Fader window) nudges overlapping floating windows right past its edge; with Quick Track open too, they clear both. Next build, b861fd8a
+- Every pop-up window moves aside for the Library (Y), Inspector (I), Fader window (V), Quick Track (B), docked Efx Rack and Mixer (X) as they open or grow; newly opened pop-ups start clear of them; grid plug-in windows tile in the room left; all stay floating and resizable. Next build, COMMIT
 - Open and close animations everywhere. TestFlight, 8ffa81c
 - Bottom bar: piano key opens Play Surfaces, 4-square opens Editors, clear of the home indicator. TestFlight, 7411a5f, 7122855, 2ad7244
 - Library and Inspector share one slot; Inspector key sits between Library and Fader. TestFlight, f374250, 58684c6

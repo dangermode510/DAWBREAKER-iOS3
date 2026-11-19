@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): Pop-up windows move aside for every panel
+
+- **Floating windows make room for whatever opens.** Open the Library (Y), the Inspector (I) or the Fader window (V), or widen one by dragging its border, and every pop-up window under it glides right just past its edge. Open Quick Track (B), the docked Efx Rack or the Mixer (X), or drag one taller, and every pop-up window under it glides up above it. With both sides open, windows clear both. A window with no room left gets narrower or shorter, never below its smallest size. The editor (E) still hides the pop-up windows.
+- **New windows open clear too.** A plug-in window, the Efx Rack, Step Sequencer, Strum & Expression, Quick Quantize, Strip Silence or LOCKSMITH opening while a panel or dock is up starts beside it, not under it. Plug-in windows nobody moved keep their grid in the room left and slide back out when the panel closes.
+- **Still floating.** Every window can still be dragged anywhere (over a panel too) and resized from its edges and corner; closing a panel leaves moved windows where they are. Strum & Expression and Quick Quantize move and resize the same way.
+- **Checks.** The 20 Linux checks covering the changed files pass (plug-in windows with two new grid and panel rules, fader window, track windows, Quick Quantize, Strum & Expression, Strip Silence, LOCKSMITH, theme, motion, frame, cursor, key focus, mixer and more, names included). No audio code changed. Not yet compiled or seen on iPad.
+- **To try on the next build.** Open a plug-in window and Strum & Expression, then press Y, I, V, B and X in turn: the windows step out of the way each time. Drag the Library's border wider and watch them follow.
+
 ## What changed (2026-11-19): New Tape asks for the project's name, tempo, key, time signature and tracks
 
 - **New Tape opens a pop-up.** On the Projects page, New Tape now asks for everything a new project starts with, then CREATE PROJECT makes it, saves it, puts it on the deck and scrolls its tape into view. Cancel (or Escape on a keyboard) makes nothing.

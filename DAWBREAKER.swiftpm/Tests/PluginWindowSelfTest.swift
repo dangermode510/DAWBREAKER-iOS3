@@ -61,6 +61,12 @@ enum PluginWindowSelfTest {
         check(frames[a] == cells.first && frames[b]?.width == 500 && frames[b]?.maxX == ipad.width,
               "R PLUG-IN WINDOWS: a window moved by hand keeps its size, pulled back on screen; the others keep their cells")
 
+        // A side panel or bottom dock open: the grid fills the room they leave, placed windows stay.
+        let room = CGRect(x: 400, y: 0, width: ipad.width - 400, height: ipad.height - 300)
+        let inRoom = L.frames(order: [a, b], placed: [b: mine], in: ipad, room: room)
+        check(inRoom[a].map { room.contains($0) } == true && inRoom[b] == frames[b],
+              "R PLUG-IN WINDOWS: grid windows sit right of the side panels and above the docks; a window moved by hand stays")
+
         // Moving and resizing.
         let r = CGRect(x: 100, y: 100, width: 400, height: 300)
         check(L.dragged(r, handle: .move, by: CGSize(width: -500, height: 0), in: ipad).minX == 0,

@@ -33,14 +33,29 @@ struct FloatingPluginLayer: View {
     var body: some View {
         let _ = session.structureVersion
         GeometryReader { geo in
-            let layout = session.pluginWindowLayout(in: geo.size)
+            windows(in: geo.size)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                // A side panel or bottom dock opening or closing: the grid glides into the room left.
+                .motion(.window, value: session.floatingRoom(in: geo.size))
+        }
+        .motion(.window, open: !session.pluginWindowsTucked)
+        .motion(.window, open: !session.popUpsHidden)
+        .motion(.window, value: session.openPluginWindows)
+        .motion(.window, value: session.windowTrackID)
+        .motion(.window, value: session.pluginWindowFrames)
+    }
+
+    @ViewBuilder
+    private func windows(in size: CGSize) -> some View {
+        let layout = session.pluginWindowLayout(in: size)
+        ZStack(alignment: .topLeading) {
             if session.popUpsHidden {
                 // Shift-V: every pop-up window hidden, tabs too (Model/PopUpWindows.swift).
                 EmptyView()
             } else if session.pluginWindowsTucked {
                 let sideOf: (UUID) -> PluginWindowSide = { session.pluginWindowKind($0)?.side ?? .right }
-                let left = PluginWindowLayout.tabs(order: layout.order, side: .left, sideOf: sideOf, in: geo.size)
-                let right = PluginWindowLayout.tabs(order: layout.order, side: .right, sideOf: sideOf, in: geo.size)
+                let left = PluginWindowLayout.tabs(order: layout.order, side: .left, sideOf: sideOf, in: size)
+                let right = PluginWindowLayout.tabs(order: layout.order, side: .right, sideOf: sideOf, in: size)
                 ForEach(layout.order, id: \.self) { id in
                     if let r = left[id] ?? right[id], let kind = session.pluginWindowKind(id) {
                         PluginWindowTab(instanceID: id, kind: kind, rect: r)
@@ -55,7 +70,7 @@ struct FloatingPluginLayer: View {
                 let inFront = session.pluginWindowsInFront
                 ForEach(shown, id: \.self) { id in
                     if let f = layout.frames[id], let kind = session.pluginWindowKind(id) {
-                        FloatingPluginWindow(instanceID: id, kind: kind, frame: f, bounds: geo.size,
+                        FloatingPluginWindow(instanceID: id, kind: kind, frame: f, bounds: size,
                                              front: inFront && id == shown.last)
                             // Rises into place on open (UI/Motion.swift); slides off to its side
                             // (where its tab goes) on close, tuck or hide.
@@ -64,11 +79,6 @@ struct FloatingPluginLayer: View {
                 }
             }
         }
-        .motion(.window, open: !session.pluginWindowsTucked)
-        .motion(.window, open: !session.popUpsHidden)
-        .motion(.window, value: session.openPluginWindows)
-        .motion(.window, value: session.windowTrackID)
-        .motion(.window, value: session.pluginWindowFrames)
     }
 }
 

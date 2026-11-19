@@ -199,18 +199,33 @@ import Foundation
         s.closeRack()
         s.togglePopUpWindows()
         check(!s.popUpsHidden && s.mixerPaneOpen && s.editorOpen, "R PLUG-IN WINDOWS: with no pop-up window open Shift-V changes nothing")
-        // B: Quick Track's top bar is where the floating windows move up to.
+        // B and X: the top of Quick Track (or the docked Efx Rack) and the Mixer is where the
+        // floating windows move up to; Y, I and V: the side panels' right edge is where they move
+        // right to (UI/DockClearance.swift).
         do {
-            let wasOpen = (s.pluginAreaOpen, s.mixerPaneOpen)
+            let was = (s.pluginAreaOpen, s.mixerPaneOpen, s.browserOpen, s.inspectorOpen, s.faderDockOpen)
             s.pluginAreaOpen = true; s.mixerPaneOpen = false
-            let alone = s.quickTrackTop(column: 900)
+            let alone = s.bottomDocksTop(column: 900)
             s.mixerPaneOpen = true
-            let withMixer = s.quickTrackTop(column: 900)
+            let withMixer = s.bottomDocksTop(column: 900)
             check(alone == CGFloat(900 - Session.quickTrackHeight) && (withMixer ?? 900) < (alone ?? 0),
                   "R PLUG-IN WINDOWS: Quick Track's top bar sits right above the Mixer, or the bottom bar")
             s.pluginAreaOpen = false
-            check(s.quickTrackTop(column: 900) == nil, "R PLUG-IN WINDOWS: with Quick Track closed no window is moved")
-            s.pluginAreaOpen = wasOpen.0; s.mixerPaneOpen = wasOpen.1
+            check(s.bottomDocksTop(column: 900).map { $0 < 900 } == true, "R PLUG-IN WINDOWS: the Mixer alone moves windows up too")
+            s.mixerPaneOpen = false
+            check(s.bottomDocksTop(column: 900) == nil, "R PLUG-IN WINDOWS: with no bottom dock open no window is moved up")
+            s.browserOpen = false; s.inspectorOpen = false; s.faderDockOpen = false
+            check(s.sidePanelsRight(total: 1366) == nil, "R PLUG-IN WINDOWS: with no side panel open no window is moved right")
+            s.browserOpen = true
+            let library = s.sidePanelsRight(total: 1366) ?? 0
+            check(library >= Session.leftSlotMinimum, "R PLUG-IN WINDOWS: the Library moves windows right past its border")
+            s.faderDockOpen = true
+            check((s.sidePanelsRight(total: 1366) ?? 0) > library, "R PLUG-IN WINDOWS: the Fader window beside the Library moves them further")
+            let room = s.floatingRoom(in: CGSize(width: 1366, height: 900))
+            let grid = s.pluginWindowLayout(in: CGSize(width: 1366, height: 900)).frames.values
+            check(room.minX == s.sidePanelsRight(total: 1366) && grid.allSatisfy { $0.minX >= room.minX },
+                  "R PLUG-IN WINDOWS: the grid fills the room right of the side panels")
+            s.pluginAreaOpen = was.0; s.mixerPaneOpen = was.1; s.browserOpen = was.2; s.inspectorOpen = was.3; s.faderDockOpen = was.4
         }
         // Quick Track goes with the pop-ups: Shift-V and E slide it down, Shift-V brings it back.
         s.pluginAreaOpen = true

@@ -168,8 +168,7 @@ struct RootView: View {
             // A tapped send's aux joins the Fader window: the window widens, the Tracks area glides.
             .motion(.panel, value: session.faderDockAuxID != nil)
             .motion(.panel, value: session.fullScreenDock)
-            // B and V: floating windows move up above Quick Track's top bar and right past the
-            // Fader window's edge (UI/DockClearance.swift).
+            // Floating windows move aside for the side panels and bottom docks (UI/DockClearance.swift).
             .clearsDockedWindows(session, size: outer.size)
             }
             // The pop-up windows over the workspace, in one stack (UI/FloatingWindowStack.swift):

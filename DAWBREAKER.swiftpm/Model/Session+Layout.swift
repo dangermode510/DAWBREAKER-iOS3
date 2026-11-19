@@ -50,14 +50,16 @@ extension Session {
         return (max(Self.leftSlotMinimum, min(CGFloat(browserWidth), room)), fader)
     }
 
-    /// The Fader window's right edge in the workspace (`total` wide): the Library / Inspector
-    /// slot and its border, then the Fader window. nil when it is closed or a window fills the screen.
-    func faderDockRight(total: CGFloat) -> CGFloat? {
-        guard faderDockOpen, fullScreenDock == nil else { return nil }
+    /// The right edge of everything open on the left (`total` wide): the Library / Inspector slot
+    /// and its border, then the Fader window. nil when none is open or a window fills the screen.
+    /// Floating windows stay right of it (UI/DockClearance.swift).
+    func sidePanelsRight(total: CGFloat) -> CGFloat? {
+        guard fullScreenDock == nil, browserOpen || inspectorOpen || faderDockOpen else { return nil }
         let w = leftWidths(total: total)
         // The Library / Inspector card's left gutter and border, then the Fader card's two gutters.
         let slot: CGFloat = (browserOpen || inspectorOpen) ? Self.sideGutter + Self.sideBorderWidth : 0
-        return w.browser + slot + w.fader + 2 * Self.sideGutter
+        let fader: CGFloat = faderDockOpen ? w.fader + 2 * Self.sideGutter : 0
+        return w.browser + slot + fader
     }
 
     /// The backdrop showing round a side card (UI/SpatialShell.swift › `SidePanelCard`).
@@ -263,14 +265,30 @@ extension Session {
     /// Quick Track (B) is on screen: open in the Plug-ins dock, no window filling the screen.
     var quickTrackShowing: Bool { pluginAreaOpen && pluginDockContent == .quickTrack && fullScreenDock == nil }
 
-    /// Quick Track's top edge in the workspace (the centre column, `column` tall), nil when it
-    /// is not showing. Only the Mixer docks under it.
-    func quickTrackTop(column: CGFloat) -> CGFloat? {
-        guard quickTrackShowing else { return nil }
+    /// The top edge of the windows docked at the bottom of the centre column (`column` tall):
+    /// Quick Track or the docked Efx Rack, and the Mixer under it, bars included. nil when
+    /// neither is open or a window fills the screen. The editor is left out: opening it hides
+    /// the floating windows. Floating windows stay above it (UI/DockClearance.swift).
+    func bottomDocksTop(column: CGFloat) -> CGFloat? {
+        guard fullScreenDock == nil, pluginAreaOpen || mixerPaneOpen else { return nil }
         let l = dockLayout(column: column)
-        var below = l[.plugins] ?? 0
-        if mixerPaneOpen { below += (l[.mixer] ?? 0) + Self.dockBarHeight }
+        var below: CGFloat = 0
+        for d in [Dock.plugins, .mixer] {
+            guard let h = l[d] else { continue }
+            below += h + (hasDragBar(d) ? Self.dockBarHeight : 0)
+        }
         return column - below
+    }
+
+    /// The part of the workspace (`size`) clear of the side panels and the bottom docks, where
+    /// the plug-in windows' grid goes. The whole workspace when that part is smaller than one
+    /// plug-in window.
+    func floatingRoom(in size: CGSize) -> CGRect {
+        let left = sidePanelsRight(total: size.width) ?? 0
+        let bottom = bottomDocksTop(column: size.height) ?? size.height
+        let room = CGRect(x: left, y: 0, width: size.width - left, height: bottom)
+        let min = PluginWindowLayout.minimumSize
+        return room.width >= min.width && room.height >= min.height ? room : CGRect(origin: .zero, size: size)
     }
 
     func dockLayout(column: CGFloat) -> [Dock: CGFloat] {

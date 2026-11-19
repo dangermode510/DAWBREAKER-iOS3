@@ -124,7 +124,8 @@ extension Session {
     /// Where every open window sits in a workspace of `bounds`.
     func pluginWindowLayout(in bounds: CGSize) -> (order: [UUID], frames: [UUID: CGRect]) {
         let order = pluginWindowOrder()
-        return (order, PluginWindowLayout.frames(order: order, placed: pluginWindowFrames, in: bounds))
+        return (order, PluginWindowLayout.frames(order: order, placed: pluginWindowFrames, in: bounds,
+                                                 room: floatingRoom(in: bounds)))
     }
 
     /// A window moved or resized by hand keeps that frame (until ▦ Tile).

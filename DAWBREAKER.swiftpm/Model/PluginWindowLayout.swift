@@ -119,8 +119,11 @@ enum PluginWindowLayout {
     /// Each window's frame: its own (moved / resized by hand, kept inside the workspace) or
     /// its grid cell. Windows placed by hand still count in the grid, so a window that comes
     /// back to the grid finds its own cell.
-    static func frames(order: [UUID], placed: [UUID: CGRect], in bounds: CGSize) -> [UUID: CGRect] {
-        let cells = tiles(count: order.count, in: bounds)
+    /// `room`: the part of the workspace the grid fills (clear of the side panels and bottom
+    /// docks, `Session.floatingRoom(in:)`); nil = all of it.
+    static func frames(order: [UUID], placed: [UUID: CGRect], in bounds: CGSize, room: CGRect? = nil) -> [UUID: CGRect] {
+        let area = room ?? CGRect(origin: .zero, size: bounds)
+        let cells = tiles(count: order.count, in: area.size).map { $0.offsetBy(dx: area.minX, dy: area.minY) }
         var out: [UUID: CGRect] = [:]
         for (i, id) in order.enumerated() {
             if let p = placed[id] { out[id] = clamp(p, in: bounds) }
