@@ -131,7 +131,7 @@ struct PluginWindowView: View {
                     // No view of its own (or View › Controls): the host's generic controls.
                     GenericPluginControlsView(instanceID: instanceID, tint: session.pluginWindowKind(instanceID)?.tint ?? Hardware.capBlue)
                 } else {
-                    AUViewControllerHost(unit: unit, noView: { session.auv3HasNoView(instanceID) })
+                    AUViewControllerHost(unit: unit, noView: { session.auv3HasNoView(instanceID) }).equatable()
                         .background(Color.black)
                 }
             } else {
@@ -167,10 +167,14 @@ struct FittedPluginFace<Face: View>: View {
     }
 }
 
-private struct AUViewControllerHost: UIViewControllerRepresentable {
+private struct AUViewControllerHost: UIViewControllerRepresentable, Equatable {
     let unit: AUv3Unit
     /// The plug-in has no view: the window shows the generic controls instead.
     let noView: () -> Void
+
+    // The embedded third-party UIViewController animates itself. Ordinary DAW session
+    // updates must not repeatedly update its SwiftUI wrapper or relayout its contents.
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.unit === rhs.unit }
 
     func makeUIViewController(context: Context) -> UIViewController {
         let container = UIViewController()
