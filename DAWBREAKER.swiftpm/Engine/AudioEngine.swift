@@ -2458,6 +2458,11 @@ final class AudioEngine {
         hostClock.tempo = tempo
         hostClock.beat = beat
         hostClock.playing = playing
+        hostClock.recording = recording
+        hostClock.cycling = loopEnabled && loopEndFrames > loopStartFrames
+        let beatsPerFrame = tempo / (max(sampleRate, 1) * 60)
+        hostClock.cycleStartBeat = Double(loopStartFrames) * beatsPerFrame
+        hostClock.cycleEndBeat = Double(loopEndFrames) * beatsPerFrame
         hostClock.beatsPerBar = Double(beatsPerBar)
         hostClock.sampleRate = sampleRate
         return HostTiming(tempo: tempo, beat: beat, playing: playing, recording: recording, sampleRate: sampleRate, valid: true,
