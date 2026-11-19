@@ -440,6 +440,10 @@ final class AUv3Unit {
         return cachedReady
     }
 
+    /// Audio thread: clear the previous MIDI FX output BEFORE scheduling this block's input.
+    /// Some AUv3 MIDI processors emit output immediately from their schedule callback.
+    @inline(__always) func beginMIDIBlock() { midiOutCount = 0 }
+
     /// Send MIDI bytes to the unit for this block (instruments and MIDI processors).
     @inline(__always) func scheduleMIDI(sampleOffset: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, length: Int) {
         guard cachedReady, let schedule = cachedScheduleMIDI else { return }
@@ -470,7 +474,8 @@ final class AUv3Unit {
             inR.pointer.update(from: block.right, count: min(n, inR.capacity))
         }
         inputFrames = n
-        midiOutCount = 0
+        // MIDI FX output was reset before scheduling input in beginMIDIBlock().
+        if kind != .midiEffect { midiOutCount = 0 }
 
         outputList[0].mData = UnsafeMutableRawPointer(block.left)
         outputList[0].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
