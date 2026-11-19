@@ -263,15 +263,31 @@ final class AUv3Unit {
         let scheduleParameter = unit.scheduleParameterBlock
         // Pull block for effects: hands the unit the input we copied before the call.
         let inLp = inL.pointer, inRp = inR.pointer
+        let mono = monoInput.pointer, interleaved = interleavedInput.pointer
         let pull: AURenderPullInputBlock = { [unowned self] _, _, frameCount, _, inputData in
             let list = UnsafeMutableAudioBufferListPointer(inputData)
             let n = min(Int(frameCount), self.inputFrames)
             if list.count >= 2 {
+                // Some AUv3s supply their own buffers; others request pointers to host-owned data.
+                if list[0].mData == nil { list[0].mData = UnsafeMutableRawPointer(inLp) }
+                if list[1].mData == nil { list[1].mData = UnsafeMutableRawPointer(inRp) }
+                list[0].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
+                list[1].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
                 if let d = list[0].mData { d.assumingMemoryBound(to: Float.self).update(from: inLp, count: n) }
                 if let d = list[1].mData { d.assumingMemoryBound(to: Float.self).update(from: inRp, count: n) }
-            } else if list.count == 1, let d = list[0].mData {
-                let p = d.assumingMemoryBound(to: Float.self)
-                for i in 0..<n { p[i] = (inLp[i] + inRp[i]) * 0.5 }
+            } else if list.count == 1 {
+                let stereoInterleaved = list[0].mNumberChannels == 2
+                let fallback = stereoInterleaved ? interleaved : mono
+                if list[0].mData == nil { list[0].mData = UnsafeMutableRawPointer(fallback) }
+                list[0].mDataByteSize = UInt32(n * (stereoInterleaved ? 2 : 1) * MemoryLayout<Float>.size)
+                if let d = list[0].mData {
+                    let p = d.assumingMemoryBound(to: Float.self)
+                    if stereoInterleaved {
+                        for i in 0..<n { p[2 * i] = inLp[i]; p[2 * i + 1] = inRp[i] }
+                    } else {
+                        for i in 0..<n { p[i] = (inLp[i] + inRp[i]) * 0.5 }
+                    }
+                }
             }
             return noErr
         }
@@ -457,8 +473,15 @@ final class AUv3Unit {
         var timestamp = AudioTimeStamp()
         timestamp.mSampleTime = sampleTime
         timestamp.mFlags = .sampleTimeValid
+        // A mono AUv3 must receive a one-buffer output list, then fill both host channels.
+        // Keep the existing stereo list for normal plug-ins.
+        outputList.unsafeMutablePointer.pointee.mNumberBuffers = monoOutput ? 1 : 2
         let status = render(&flags, &timestamp, AUAudioFrameCount(n), 0, outputList.unsafeMutablePointer, withInput ? pullInput : nil)
+        outputList.unsafeMutablePointer.pointee.mNumberBuffers = 2
         sampleTime += Double(n)
+        if status == noErr && monoOutput {
+            block.right.update(from: block.left, count: n)
+        }
         if status != noErr {
             // Leave the dry audio in place rather than a buffer of garbage.
             if withInput {
