@@ -28,8 +28,26 @@ struct FloatingWindowsLayer: View {
 }
 
 extension View {
-    /// Put on a pop-up window: its frame is where a press brings it to the front.
+    /// A press or tap anywhere on a floating window brings it to the front.
     func floatingWindow(_ id: FloatingWindowID) -> some View {
-        background(GestureShieldMark(active: true, id: id, set: FloatingWindowFrames.set))
+        modifier(FloatingWindowFocus(id: id))
+    }
+}
+
+private struct FloatingWindowFocus: ViewModifier {
+    @EnvironmentObject private var session: Session
+    let id: FloatingWindowID
+
+    func body(content: Content) -> some View {
+        content
+            .background(GestureShieldMark(active: true, id: id, set: FloatingWindowFrames.set))
+            // The window-level touch probe handles presses; this also catches taps delivered
+            // through a plug-in's controls or surface, without consuming their own gestures.
+            .simultaneousGesture(TapGesture().onEnded {
+                session.raiseFloatingWindow(id.kind)
+                if case .plugin(let instanceID) = id {
+                    session.bringPluginWindowToFront(instanceID)
+                }
+            })
     }
 }
