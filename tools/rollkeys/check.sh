@@ -68,7 +68,7 @@ rule UI/Shortcuts.swift 'session.invertSelectedNotes(regionID: rid, trackID: tid
 rule Model/Session+Notes.swift 'edit("Invert Notes")' "an inversion must be one undo step"
 rule Model/Session+Notes.swift 'edit("Trim Note Ends")' "a trim must be one undo step"
 rule DAWBREAKERApp.swift 'OptionQGuard.install()' "⌥Q must be installed at app launch"
-rule DAWBREAKERApp.swift 'key.modifierFlags.contains(.alternate)' "the ⌥Q event path must recognize Option"
+rule DAWBREAKERApp.swift 'key.modifierFlags.intersection([.command, .alternate, .control, .shift]) == .alternate' "the ⌥Q event path must recognize Option"
 rule DAWBREAKERApp.swift 'if OptionQGuard.take(event) { return }' "⌥Q must be taken in sendEvent"
 rule DAWBREAKERApp.swift '@objc dynamic func dawbreakerSendEvent' "the sendEvent swap must call through the runtime (dynamic), never itself"
 rule UI/KeyHost.swift 'OptionQGuard.install()' "the ⌥Q guard must be installed when the key host joins a window"
