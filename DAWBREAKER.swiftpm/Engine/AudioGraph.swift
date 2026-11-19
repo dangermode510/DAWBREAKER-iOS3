@@ -1188,6 +1188,7 @@ extension ChannelNode {
             switch stage {
             case .au(let unit):
                 guard unit.isReadyForAudio else { continue }
+                unit.beginMIDIBlock()
                 if let previous = lastStage {
                     previous.drainMIDIOutput { e in unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length) }
                 } else {
