@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - DANGER CHOP: the background jobs
+// MARK: - KARATE SAMPLER: the background jobs
 //
 // Everything heavy runs once, off the main thread, and the audio thread only ever plays buffers:
 //   analyse   tempo (onset autocorrelation, loop-corrected) and key (chroma) of the sample, and
@@ -12,7 +12,7 @@ import Foundation
 //             files sit next to the sample in the Audio folder, named after it
 //             (`Chop-<sample>-vocals.wav` …), written under a temporary name and moved into place
 //             when whole, so a split is done once per sample and reused by every song using it.
-//             Splits run one at a time across every DANGER CHOP (`splitQueue`), and a split whose
+//             Splits run one at a time across every KARATE SAMPLER (`splitQueue`), and a split whose
 //             sound was replaced stops at its next segment (`keepGoing`);
 //   shift     KEY SHIFT and SYNC: the stretch engine (Engine/StretchEngine.swift, its algorithm
 //             picked from the sound) stretches by tempo ratio × pitch factor, then plain
@@ -28,7 +28,7 @@ enum ChopAudio {
 
     static var audioFolder: URL { QuickSamplerHost.audioFolder }
 
-    /// Every DANGER CHOP's stem splits, one at a time: two songs splitting at once would hold two
+    /// Every KARATE SAMPLER's stem splits, one at a time: two songs splitting at once would hold two
     /// models' working memory together.
     static let splitQueue = DispatchQueue(label: "DAWBREAKER.ChopStems", qos: .utility)
 

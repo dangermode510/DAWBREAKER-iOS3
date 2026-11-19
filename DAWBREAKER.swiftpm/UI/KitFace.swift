@@ -397,6 +397,6 @@ final class KitPoll<T: Equatable>: ObservableObject {
 }
 
 extension KitDefinition {
-    /// How many files one import takes (GRAIN takes one).
+    /// How many files one import takes (MORPHEIND takes one).
     var importLimit: Int { takesAudio ? 1 : 0 }
 }

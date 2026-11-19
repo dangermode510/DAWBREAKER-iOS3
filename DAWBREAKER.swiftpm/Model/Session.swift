@@ -203,7 +203,13 @@ final class Session: ObservableObject {
     /// Not published: nothing redraws from it.
     var arrangeMenuBeat: Double? = nil
     /// Regions picked together (Select All, Select All Inside Cycle); empty = just `selectedRegionID`.
-    @Published var selectedRegionIDs: Set<UUID> = []
+    @Published var selectedRegionIDs: Set<UUID> = [] {
+        didSet {
+            // Clips picked (a box, Shift-clicks, Select All): automation points picked before
+            // are let go, so the first Delete takes the clips, never hidden points.
+            if !selectedRegionIDs.isEmpty, !selectedAutomationPoints.isEmpty { selectedAutomationPoints = [] }
+        }
+    }
     /// Tracks picked together (Shift-tap on track headers, Model/TrackSelection.swift); empty =
     /// just `selectedChannelID`. When not empty it always holds `selectedChannelID`.
     @Published var selectedTrackIDs: Set<UUID> = []

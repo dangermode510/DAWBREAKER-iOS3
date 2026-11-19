@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - DANGER CHOP: IMPORT LINK (pure rules)
+// MARK: - KARATE SAMPLER: IMPORT LINK (pure rules)
 //
 // A link pasted into IMPORT LINK is downloaded into the Audio folder and loaded like an imported
 // file, when it is a link to an audio file (WAV, AIFF, MP3, M4A / AAC, FLAC, CAF): a file on the

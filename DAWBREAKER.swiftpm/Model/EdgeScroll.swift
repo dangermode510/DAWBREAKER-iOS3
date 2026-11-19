@@ -131,3 +131,15 @@ struct ClipEdgeDrag: Equatable {
         SongFinger.heading(finger, startBeat: startBeat, startY: startY, beats: beats, y: y, pointsPerBeat: pointsPerBeat)
     }
 }
+
+/// Notes dragged in the piano roll while the roll scrolls under the finger (held at an edge):
+/// how far the drag has gone in grid points, measured in song terms. `drag` is the finger's
+/// travel on screen; `scrolledBeats` / `scrolledRows` how far the roll has scrolled since the
+/// drag began (rows count up the keyboard, so a roll scrolled up carries the notes higher).
+enum NoteMoveScroll {
+    static func translation(drag: CGSize, scrolledBeats: Double, scrolledRows: Double,
+                            pointsPerBeat: Double, rowHeight: Double) -> CGSize {
+        CGSize(width: Double(drag.width) + scrolledBeats * pointsPerBeat,
+               height: Double(drag.height) - scrolledRows * rowHeight)
+    }
+}

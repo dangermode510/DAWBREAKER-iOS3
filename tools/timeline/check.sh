@@ -22,6 +22,7 @@ cd "$app"
 bad=0
 grep -q "EdgeScroller.shared.follow" UI/TracksLane.swift || { echo "  FAIL R EDGE SCROLL: the Tracks area drag-select must use EdgeScroller"; bad=1; }
 grep -q "EdgeScroller.shared.follow" Editors/RollNoteGrid.swift || { echo "  FAIL R EDGE SCROLL: the piano roll drag-select must use EdgeScroller"; bad=1; }
+grep -q "private func followMove" Editors/RollNoteGrid.swift && grep -q "scrolledUnderMove()" Editors/RollNoteGrid.swift || { echo "  FAIL R ROLL MOVE SCROLL: notes dragged to a piano roll edge must scroll it and follow"; bad=1; }
 grep -q "PressDown.isDown && PressDown.count < 2 && !PressDown.multiTouched" UI/EdgeScroller.swift || { echo "  FAIL R EDGE SCROLL: the edge scroll must stop when nothing is pressed or a second touch lands"; bad=1; }
 grep -q "handMoved" UI/EdgeScroller.swift && { echo "  FAIL R EDGE SCROLL: an edge scroll is not a hand scroll (it must not take back clip drags)"; bad=1; }
 [ $(grep -c "CADisplayLink(" UI/EdgeScroller.swift UI/MixerSlotDrag.swift UI/TrackReorderGesture.swift | awk -F: '{s+=$2} END {print s}') -eq 1 ] || { echo "  FAIL R EDGE SCROLL: edge scrolls share one FrameLink"; bad=1; }

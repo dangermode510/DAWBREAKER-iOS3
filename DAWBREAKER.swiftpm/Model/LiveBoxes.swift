@@ -220,6 +220,11 @@ final class LoopDragBox: ObservableObject {
         if s != punch { punch = s }
         if v != punchShown { punchShown = v }
     }
+    /// The Song End marker while it is dragged (bars, on a bar line); nil = the project's.
+    @Published private(set) var songEnd: Int? = nil
+    func setSongEnd(_ bars: Int?) { if bars != songEnd { songEnd = bars } }
+    /// The song's length as drawn: the dragged marker, else the project's.
+    func shownSongEnd(_ projectBars: Int) -> Int { songEnd ?? projectBars }
 
     /// `t` with the live locators in place (Cycle on while the cycle is dragged).
     func applied(to t: TransportState) -> TransportState {

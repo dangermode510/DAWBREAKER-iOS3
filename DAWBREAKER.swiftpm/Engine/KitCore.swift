@@ -137,7 +137,7 @@ extension KitSynthDSP {
     func meter(_ out: UnsafeMutablePointer<Float>) {}
 }
 
-/// A kit instrument with extra stereo outputs (DANGER CHOP's OUT 2 … OUT 5). The host clears
+/// A kit instrument with extra stereo outputs (KARATE SAMPLER's OUT 2 … OUT 5). The host clears
 /// them before every block; the DSP adds into them alongside the main output.
 protocol KitAuxOutputs: AnyObject {
     var auxCount: Int { get }

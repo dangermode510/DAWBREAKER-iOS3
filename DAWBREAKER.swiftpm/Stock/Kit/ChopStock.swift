@@ -2,7 +2,7 @@
 import AVFoundation
 import SwiftUI
 
-// MARK: - DANGER CHOP as a stock instrument
+// MARK: - KARATE SAMPLER as a stock instrument
 //
 // The kit definition (parameters, face, DSP) and the work behind the face. A sound comes in from
 // IMPORT AUDIO or a Library drop (copied into the Audio folder like every sampler's), then, off
@@ -21,7 +21,7 @@ extension KitInstruments {
     static let chop: KitDefinition = {
         var stems: [KitControl] = [.toggle("chop.stems")]
         for k in Chop.stemKeys { stems += [.toggle("chop.\(k)On"), .knob("chop.\(k)")] }
-        let d = KitDefinition(typeID: Chop.typeID, name: "DANGER CHOP",
+        let d = KitDefinition(typeID: Chop.typeID, name: "KARATE SAMPLER",
                               subtitle: "Stem sampler · split, chop and play any sound on 4 banks of 16 pads",
                               kind: .instrument, category: nil,
                               tags: ["sampler", "stems", "stem separation", "acapella", "instrumental", "chop", "chopper", "slicer",
@@ -44,7 +44,7 @@ extension KitInstruments {
     }()
 }
 
-/// What DANGER CHOP knows about its sound beyond the saved state. One per instance (kept in the
+/// What KARATE SAMPLER knows about its sound beyond the saved state. One per instance (kept in the
 /// instance's cache); the face watches it. Main thread.
 final class ChopWork: ObservableObject, KitSampleReloading {
     static let accentDark = Color(red: 0.62, green: 0.95, blue: 0.24)
@@ -204,7 +204,7 @@ final class ChopWork: ObservableObject, KitSampleReloading {
     }
 
     /// The four stems: read when they exist, else split (once per sound, kept in the Audio folder).
-    /// One split at a time across every DANGER CHOP; a split whose sound was replaced stops. Each
+    /// One split at a time across every KARATE SAMPLER; a split whose sound was replaced stops. Each
     /// stem's onsets and colours are found here too, off the main thread.
     private func split(_ inst: KitInstance, file: String, generation gen: Int) {
         stems = ChopAudio.stemsExist(file) ? .splitting(1) : .splitting(0)

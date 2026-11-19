@@ -117,6 +117,7 @@ extension Session {
         // The single selection must be one of the set, or setting it would clear the set.
         let single = hits.first ?? base.first
         guard all != selectedRegionIDs || single != selectedRegionID else { return }
+        setKeyFocus(.tracks)
         selectedRegionIDs = all
         selectedRegionID = single
         if let first = hits.first, let t = project.tracks.first(where: { $0.region(first) != nil }) {
@@ -157,6 +158,7 @@ extension Session {
     /// lying on top of each other select (and move, copy, join) together. A region already in a
     /// multi-selection keeps that selection.
     func selectRegionStack(_ id: UUID, trackID: UUID) {
+        setKeyFocus(.tracks)                    // clips picked here: Delete takes them, first press
         if selectedRegionIDs.count > 1 && selectedRegionIDs.contains(id) { selectedRegionID = id; return }
         let stack = project.track(trackID).map { Session.overlapStack(id, in: $0.regions) } ?? []
         if stack.count > 1 {
@@ -169,6 +171,7 @@ extension Session {
 
     /// Shift-click on a region: add it to the selection, or take it out.
     func toggleRegionInSelection(_ id: UUID) {
+        setKeyFocus(.tracks)
         var set = selectedRegionIDs
         if set.isEmpty, let one = selectedRegionID { set = [one] }
         if set.contains(id) { set.remove(id) } else { set.insert(id) }
@@ -316,6 +319,7 @@ extension Session {
         let ids = selectedRegionIDs
         guard !ids.isEmpty else { return }
         edit("Delete regions") { p in for i in p.tracks.indices { p.tracks[i].regions.removeAll { ids.contains($0.id) } } }
+        selectedRegionIDs = []
         selectedRegionID = nil
         flash("\(ids.count) REGION\(ids.count == 1 ? "" : "S") DELETED")
     }

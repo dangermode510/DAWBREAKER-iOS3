@@ -326,16 +326,21 @@ import Foundation
             check(onLane && away && s.floatingSequencerID == main.id,
                   "R TRACK WINDOWS: the Step Sequencer window shows with its main or a lane focused, hides on another track and comes back")
         }
-        // Delete with the sequencer in hand never removes it, a lane or a lane's pattern.
+        // Delete with the sequencer in hand: the lane's picked clips go on the first press (one
+        // undo step); with nothing picked it never removes the sequencer or a lane.
         s.openSequencerWindow(main.id)
         s.select(kickID)
         let tracksBefore = s.project.tracks.map(\.id), kickBefore = s.project.track(kickID)?.regions
-        s.selectedRegionIDs = Set(kickBefore?.map(\.id) ?? [])
+        let picked = Set(kickBefore?.map(\.id) ?? [])
+        s.selectedRegionIDs = picked
         s.deleteSelection(atBeat: 0)
+        let clipsGone = picked.isEmpty || (s.project.track(kickID)?.regions.allSatisfy { !picked.contains($0.id) } ?? false)
+        let lanesKept = s.project.tracks.map(\.id) == tracksBefore
+        if !picked.isEmpty { s.undo() }
         s.selectedRegionIDs = []
         s.deleteSelection(atBeat: 0)
-        check(s.project.tracks.map(\.id) == tracksBefore && s.project.track(kickID)?.regions == kickBefore,
-              "R SEQ DELETE: Delete with a lane selected while its window shows must never remove the sequencer, a lane or its pattern")
+        check(clipsGone && lanesKept && s.project.tracks.map(\.id) == tracksBefore && s.project.track(kickID)?.regions == kickBefore,
+              "R SEQ DELETE: a lane's picked clips must go on the first Delete; with nothing picked the sequencer and its lanes stay")
         // The stack header (SEQ n) selected: Delete takes the sequencer and every lane, one undo
         // step; a clip picked before the header tap does not go instead.
         let stackIDs = Set(s.project.withStackContents([main.id]))

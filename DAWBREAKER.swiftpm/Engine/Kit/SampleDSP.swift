@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - GRAIN: the sample instrument (DSP)
+// MARK: - MORPHEIND: the sample instrument (DSP)
 
 /// Decoded audio the audio thread plays (decoded at the engine's rate on the main side).
 /// `owner` keeps whatever owns the memory (a ClipBuffer) alive as long as this is.
@@ -51,7 +51,7 @@ final class KitOwnedPointers {
     deinit { l.deallocate(); r.deallocate() }
 }
 
-/// GRAIN's sound, handed over as one object.
+/// MORPHEIND's sound, handed over as one object.
 final class GrainSource {
     let sample: KitSampleData?
     /// The face's picture of the sound (|peak| per bin, main thread only).
@@ -73,7 +73,7 @@ final class GrainSource {
     }
 }
 
-// MARK: GRAIN
+// MARK: MORPHEIND
 
 enum Grain {
     static let modes = ["CLASSIC", "GRANULAR", "WARP"]

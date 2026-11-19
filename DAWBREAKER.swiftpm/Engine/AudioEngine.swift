@@ -66,6 +66,11 @@ final class AudioEngine {
     private var loopEnabled = false
     private var loopStartFrames: Int64 = 0
     private var loopEndFrames: Int64 = 0
+    /// The Song End marker (Model/SongEnd.swift): where playback stops, in beats and in frames at
+    /// the current tempo (0 = none). Track renders (Freeze, Bounce in Place) play past it.
+    private var songEndBeats: Double = 0
+    private var songEndFrames: Int64 = 0
+    private var songEndStops = true
     private var monitorLevel = SmoothedValue(0.9)
     /// Audio thread. The master's MONO check (live output only; offline renders stay stereo).
     private var monoMonitor = false
@@ -1433,7 +1438,7 @@ final class AudioEngine {
 
             var instrument: AUv3Unit? = nil
             var stockInstrument: StockInstrument? = nil
-            // A built-in instrument's extra outputs (DANGER CHOP's OUT 2 … OUT 5) and the auxes they feed.
+            // A built-in instrument's extra outputs (KARATE SAMPLER's OUT 2 … OUT 5) and the auxes they feed.
             var multiOut: StockMultiOutput? = nil
             var multiOutBuses: [ChannelEntry.AuxOut] = []
             if !deferred, let inst = track.instrument {
@@ -1763,6 +1768,7 @@ final class AudioEngine {
 
         post(.transportSettings(tempo: project.tempo, beatsPerBar: project.timeSignature.beatsPerBar,
                                 transport: project.transport))
+        post(.songEnd(beats: project.songEndBeats))
         post(.monitorLevel(project.monitorLevel))
 
         // Clip files (Engine/ClipMemory.swift): the regions this snapshot plays and the cycle, so
@@ -1869,6 +1875,10 @@ final class AudioEngine {
         case locate(beats: Double)
         /// Tempo, metre, the cycle and Label Punch's locators (one message, so they always agree).
         case transportSettings(tempo: Double, beatsPerBar: Int, transport: TransportState)
+        /// The Song End marker (beats): playback stops there (Model/SongEnd.swift).
+        case songEnd(beats: Double)
+        /// Whether reaching the song end stops the transport (off while a track renders).
+        case songEndStops(Bool)
         case monitorLevel(Double)
         case monitorMono(Bool)
         /// Input monitoring (Model/InputMonitoring.swift): the session's gate (false = held), the
@@ -2010,6 +2020,12 @@ final class AudioEngine {
             punchEnabled = tr.punchEnabled
             punchInFrames = Int64((tr.punchInBeats * 60 / tempo * sampleRate).rounded())
             punchOutFrames = Int64((tr.punchOutBeats * 60 / tempo * sampleRate).rounded())
+            songEndFrames = Int64((songEndBeats * 60 / tempo * sampleRate).rounded())
+        case let .songEnd(beats):
+            songEndBeats = max(0, beats)
+            songEndFrames = Int64((songEndBeats * 60 / tempo * sampleRate).rounded())
+        case let .songEndStops(on):
+            songEndStops = on
         case let .monitorLevel(v):
             monitorLevel.set(v)
         case let .monitorMono(on):
@@ -2120,7 +2136,7 @@ final class AudioEngine {
             bus.deviceOffset = offset
             outboard.deviceOffset = offset
             // Split at the cycle end so the wrap lands on an exact frame (see `framesToCycleEnd`).
-            let n = framesToCycleEnd(min(frameCount - offset, snap.maximumFrames))
+            let n = framesToSongEnd(framesToCycleEnd(min(frameCount - offset, snap.maximumFrames)))
             if punchEnabled && takeLive { recordPunch(frames: n, offset: offset, inFrames: inFrames) }
             // The device input as a sidechain key, for the slots that listen to it (silence past the input).
             if let key = snap.inputKey { key.capture(inputL + min(offset, inFrames), inputR + min(offset, inFrames), frames: max(0, min(n, inFrames - offset))) }
@@ -2299,11 +2315,15 @@ final class AudioEngine {
                                 immersive job: ImmersiveExportJob?, finished: ((Result<URL, Error>) -> Void)?,
                                 floatFile: Bool, restore liveProject: Project?, wasPlaying: Bool, resumeBeats: Double,
                                 progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
+        // A whole-mix render stops at the Song End marker (its tail rings on); a track's render
+        // (Freeze, Bounce in Place) plays its clips wherever they sit.
+        enqueue(.songEndStops(trackID == nil))
         enqueue(.stop); enqueue(.locate(beats: fromBeat)); enqueue(.play)
 
         let finish: (Bool) -> Void = { [weak self] ok in
             guard let self else { completion(ok); return }
             self.enqueue(.stop)
+            self.enqueue(.songEndStops(true))
             RenderContext.offline = false
             if let liveProject { self.apply(liveProject) } else if let p = self.lastAppliedProject { self.applyInternal(p, rebuildingAll: false) }
             self.enqueue(.locate(beats: resumeBeats))
@@ -2410,7 +2430,7 @@ final class AudioEngine {
         while offset < frames {
             adoptPendingSnapshot()
             drainMailbox()
-            let n = framesToCycleEnd(min(frames - offset, AudioEngine.maximumFrames))
+            let n = framesToSongEnd(framesToCycleEnd(min(frames - offset, AudioEngine.maximumFrames)))
             if let snap = current {
                 for i in 0..<n { inputL[i] = 0; inputR[i] = 0 }
                 snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
@@ -2629,6 +2649,13 @@ final class AudioEngine {
                                      cycleStart: loopStartFrames, cycleEnd: loopEndFrames)
     }
 
+    /// Audio thread. How much of a sub-block to render before the Song End marker, so nothing
+    /// past it sounds and the transport stops exactly on it (Model/SongEnd.swift).
+    @inline(__always) private func framesToSongEnd(_ frames: Int) -> Int {
+        SongEnd.framesToEnd(frames, position: positionFrames, playing: playing && !recording && !(loopEnabled && loopEndFrames > loopStartFrames),
+                            stops: songEndStops, end: songEndFrames)
+    }
+
     /// Silence before the count-in's first click, so the "1" is never the very first frame the
     /// transport plays (where a device just started may still be fading in) and is heard whole.
     static let countInPreRollSeconds = 0.04
@@ -2695,6 +2722,13 @@ final class AudioEngine {
             let span = loopEndFrames - loopStartFrames
             positionFrames = loopStartFrames + (positionFrames - loopEndFrames) % span
             cycleLap &+= 1
+        }
+        // The Song End marker: playback stops on it (a take records on; the cycle keeps looping).
+        if SongEnd.reached(position: positionFrames, playing: playing, stops: songEndStops, end: songEndFrames,
+                           recording: recording, cycling: loopEnabled && loopEndFrames > loopStartFrames) {
+            positionFrames = songEndFrames
+            playing = false
+            transportRun &+= 1
         }
     }
 

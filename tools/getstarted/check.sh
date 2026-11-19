@@ -37,7 +37,7 @@ midi=$(grep -o 'typeID: "danger\.[a-z0-9]*"' Catalog/Modules/MidiModules.swift |
 cats=$(awk '/^enum EffectCategory/,/^}/' Catalog/EffectCatalog.swift | grep -o '= "[A-Z ]*"' | sed 's/= //' | tr '\n' ',')
 grep -q 'static let stockTypeID = "danger.prismeq"' Engine/PrismEQDSP.swift && ok || bad "PRISM EQ's type ID moved: update this check"
 grep -q 'static let stockTypeID = "danger.downshift"' Engine/DownshiftDSP.swift && ok || bad "DOWNSHIFT's type ID moved: update this check"
-grep -q 'static let typeID = "danger.chop"' Engine/Kit/ChopParams.swift && ok || bad "DANGER CHOP's type ID moved: update this check"
+grep -q 'static let typeID = "danger.chop"' Engine/Kit/ChopParams.swift && ok || bad "KARATE SAMPLER's type ID moved: update this check"
 grep -q 'static let stockTypeID = "danger.quicksampler"' Engine/QuickSamplerDSP.swift && ok || bad "Q-Sampler's type ID moved: update this check"
 grep -q 'typeID: "danger.ms26"' Stock/MS26Stock.swift && ok || bad "MS26's type ID moved: update this check"
 grep -q 'static let typeID = "danger.breakboss"' Stock/BreaKingStock.swift && ok || bad "BreaKing's type ID moved: update this check"

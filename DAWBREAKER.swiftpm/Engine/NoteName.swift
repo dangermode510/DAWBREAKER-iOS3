@@ -6,7 +6,7 @@ import Foundation
 enum NoteName {
     static let letters = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
-    /// Where Q-Sampler, sequencer lanes and GRAIN put a newly loaded sound: C3, so it
+    /// Where Q-Sampler, sequencer lanes and MORPHEIND put a newly loaded sound: C3, so it
     /// pitches as far up as down. Saved projects keep the root they were saved with.
     static let sampleRoot = 48
 

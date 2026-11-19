@@ -1,5 +1,5 @@
 #!/bin/sh
-# DANGER CHOP (Engine/Kit/Chop*.swift) on Linux, no Xcode: builds the kit DSP with the kit check's
+# KARATE SAMPLER (Engine/Kit/Chop*.swift) on Linux, no Xcode: builds the kit DSP with the kit check's
 # stand-ins and runs R CHOP (Tests/ChopSelfTest.swift): pads, stems, modes, outputs, auto-chop,
 # the coloured overview. Usage: tools/chop/check.sh [path/to/swiftc] [--cpu]
 # (--cpu prints % of one core while playing; fails over 2 %.)

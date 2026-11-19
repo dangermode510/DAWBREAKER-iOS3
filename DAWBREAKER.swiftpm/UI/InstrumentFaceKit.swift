@@ -4,7 +4,7 @@ import Combine
 
 // MARK: - The stock instruments' own faces: shared pieces
 //
-// SPECTRA, VECTOR, VOLT, GRAIN, CHAMBER and HORNLINE each draw their own face
+// SPECTRA, VECTOR, VOLT, MORPHEIND, CHAMBER and HORNLINE each draw their own face
 // (UI/InstrumentFacesSynths.swift, InstrumentFacesSamplers.swift, InstrumentFacesModelled.swift)
 // from the pieces here:
 //

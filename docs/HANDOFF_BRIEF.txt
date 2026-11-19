@@ -795,7 +795,7 @@ DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                           
  • SPECTRA: Additive resynthesis. Faceplate reference: Amber harmonic bar spectrum and spectral
    envelope in wide inset glass display, sample resynthesis and four morph handles. Controls
    HARMONICS, BLUR, FORMANT, MOTION.
- • GRAIN: Granular sampler. Faceplate reference: Wide teal sample waveform with individual grain
+ • MORPHEIND: Granular sampler. Faceplate reference: Wide teal sample waveform with individual grain
    windows, tiny grains visibly separated, an XY field and four large macro knobs. Controls SIZE,
    DENSITY, SPRAY, POSITION, FREEZE.
 
@@ -1691,7 +1691,7 @@ RETAINED VISUAL/ STUDY
 
 
 
-  05    GRAIN                                                                   14   TINES
+  05    MORPHEIND                                                               14   TINES
   Granular sampler                                                              Electric piano & clav
   Granular sample playback with position, density, spray and freeze.            Tine, reed and clav sounds with pickup, tremolo, amp and drive.
 

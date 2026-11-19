@@ -1,10 +1,10 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - DANGER CHOP: the face
+// MARK: - KARATE SAMPLER: the face
 //
 // Soft (neumorphic) face on the stock plug-in kit's pieces, with its own lime accent.
-//   Header    DANGER CHOP, what it is doing (loading, splitting, shifting), IMPORT LINK, IMPORT AUDIO.
+//   Header    KARATE SAMPLER, what it is doing (loading, splitting, shifting), IMPORT LINK, IMPORT AUDIO.
 //   Info      the sound's BPM (½× / 2×), its KEY and KEY SHIFT (‹ › and MATCH KEY to the song),
 //             SYNC with SPEED, and the stems' state.
 //   Waveform  the shown bank's source (the whole sound, or its stem) coloured by where its energy
@@ -109,7 +109,7 @@ private struct ChopFace: View {
 
     var body: some View {
         VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("DANGER CHOP", "Stem sampler", status: status, lamp: !file.isEmpty) {
+            FaceHeader("KARATE SAMPLER", "Stem sampler", status: status, lamp: !file.isEmpty) {
                 HStack(spacing: 10) {
                     FaceActionKey(title: "IMPORT LINK", symbol: "link", width: 160) { linking = true }
                     FaceActionKey(title: "IMPORT AUDIO", symbol: "square.and.arrow.up", width: 178) { importing = true }

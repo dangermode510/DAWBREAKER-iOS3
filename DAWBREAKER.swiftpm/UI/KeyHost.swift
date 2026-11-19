@@ -16,8 +16,8 @@ import UIKit
 //   (P, R, C, B, I, M, V, Shift-V, Space, Return, Delete, arrows and ⌘ keys are never notes)
 //   Z / X  octave down / up     (velocity: the VEL slider in the piano roll header)
 //
-// While a DANGER CHOP window shows, its 16 pad keys (Z X C V / A S D F / Q W E R / 1 2 3 4), [ ]
-// and ← → are DANGER CHOP's (Model/ChopKeys.swift): they play the shown bank's pads, change bank
+// While a KARATE SAMPLER window shows, its 16 pad keys (Z X C V / A S D F / Q W E R / 1 2 3 4), [ ]
+// and ← → are KARATE SAMPLER's (Model/ChopKeys.swift): they play the shown bank's pads, change bank
 // and move the selected pad's cut, and stand aside from their shortcuts; with musical typing on,
 // the typing keyboard's other note keys do nothing. Space is Play / Stop on every screen: the
 // GameController keyboard path sees it whatever has the keyboard, and the window's root view
@@ -25,7 +25,7 @@ import UIKit
 // window's view, a focused control) is first responder (`WindowSpace`).
 // While BreaKing's window is the front plug-in window, Z X C V / A S D F / Q W E R play its 12
 // pads (C3 up, Stock/BreaKingPadKeys.swift) the same way, through the same held-key path; only
-// those 12 letters stand aside, and BreaKing in front wins over a DANGER CHOP window behind it.
+// those 12 letters stand aside, and BreaKing in front wins over a KARATE SAMPLER window behind it.
 
 struct KeyHost: UIViewRepresentable {
     @ObservedObject var session: Session
@@ -62,7 +62,7 @@ struct KeyHost: UIViewRepresentable {
             }
         }
 
-        /// A DANGER CHOP window shows: its keys are pads, [ ] and ← → (Model/ChopKeys.swift).
+        /// A KARATE SAMPLER window shows: its keys are pads, [ ] and ← → (Model/ChopKeys.swift).
         var chopActive = false {
             didSet {
                 guard chopActive != oldValue else { return }
@@ -167,7 +167,7 @@ struct KeyHost: UIViewRepresentable {
         @objc private func fire(_ cmd: UIKeyCommand) {
             guard let s = ShortcutTable.all.first(where: { $0.name == cmd.title }) else { return }
             if typingActive && s.isTypingKey { return }     // a stale cached command: that key is a note now
-            if chopTakes(s) { return }                       // a stale cached command: that key is DANGER CHOP's now
+            if chopTakes(s) { return }                       // a stale cached command: that key is KARATE SAMPLER's now
             fireOnce(s, source: .keyCommand)
         }
 
@@ -178,7 +178,7 @@ struct KeyHost: UIViewRepresentable {
             fireOnce(s, source: .keyCommand)
         }
 
-        /// Does this shortcut stand aside because a DANGER CHOP window has its key?
+        /// Does this shortcut stand aside because a KARATE SAMPLER window has its key?
         private func chopTakes(_ s: Shortcut) -> Bool {
             if breaKingActive { return s.isPadKey }
             guard chopActive, let input = KeyHost.input(for: s.key) else { return false }
@@ -311,7 +311,7 @@ struct KeyHost: UIViewRepresentable {
                     return
                 }
             }
-            // DANGER CHOP's keys first (pads, [ ], ← →), before musical typing.
+            // KARATE SAMPLER's keys first (pads, [ ], ← →), before musical typing.
             var pending = presses
             if chopActive || breaKingActive {
                 pending = presses.filter { press in
@@ -361,10 +361,10 @@ struct KeyHost: UIViewRepresentable {
             held.removeAll()
         }
 
-        // MARK: DANGER CHOP keys
+        // MARK: KARATE SAMPLER keys
 
-        /// A key went down while a DANGER CHOP window may have the keys: true when it was
-        /// DANGER CHOP's (a pad, a bank, a cut move, or a typing note key silenced). Either
+        /// A key went down while a KARATE SAMPLER window may have the keys: true when it was
+        /// KARATE SAMPLER's (a pad, a bank, a cut move, or a typing note key silenced). Either
         /// keyboard path may call this for the same press; a pad plays once (held), and the bank
         /// and cut keys go through the same one-press gate as the shortcuts.
         @discardableResult
@@ -395,12 +395,12 @@ struct KeyHost: UIViewRepresentable {
                 if let press = session.chopPadDown(local, velocity: session.noteVelocity) { chopHeld[hid] = press }
                 return true
             case .bankDown, .bankUp:
-                if gate.allow("DANGER CHOP bank \(role == .bankUp)", source: source, now: now, gameControllerCanSee: true, repeats: false) {
+                if gate.allow("KARATE SAMPLER bank \(role == .bankUp)", source: source, now: now, gameControllerCanSee: true, repeats: false) {
                     session.chopBank(up: role == .bankUp)
                 }
                 return true
             case .cutLeft, .cutRight:
-                if gate.allow("DANGER CHOP cut \(role == .cutRight)", source: source, now: now, gameControllerCanSee: true, repeats: true) {
+                if gate.allow("KARATE SAMPLER cut \(role == .cutRight)", source: source, now: now, gameControllerCanSee: true, repeats: true) {
                     session.chopMoveCut(role == .cutRight ? 1 : -1)
                 }
                 return true

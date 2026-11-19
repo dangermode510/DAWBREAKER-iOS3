@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Self-test: DANGER CHOP (R CHOP)
+// MARK: - Self-test: KARATE SAMPLER (R CHOP)
 //
 // The real voices through the kit's host in 128-frame blocks, on a made-up song whose four stems
 // are four tones (VOCALS 880 Hz, MELODY 440 Hz, BASS 110 Hz, DRUMS clicks): pads map from C3,

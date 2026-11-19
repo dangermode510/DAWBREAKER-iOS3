@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Stereo WAV files the app renders
 //
-// DANGER CHOP's KEY SHIFT / SYNC renders (Engine/ChopAudio.swift) and the audio clip menu's
+// KARATE SAMPLER's KEY SHIFT / SYNC renders (Engine/ChopAudio.swift) and the audio clip menu's
 // Reverse, Transpose, Export Clip and Add to Library (Model/Session+AudioClipMenu.swift), and ⌘J's
 // join across tracks (Model/Session+JoinRegions.swift).
 

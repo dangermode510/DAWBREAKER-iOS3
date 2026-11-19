@@ -41,6 +41,23 @@ enum TimelineSelfTest {
             let whole = EdgeScroll.step(finger: CGPoint(x: 1100, y: 0), heading: CGSize(width: 1, height: 0), view: view, dt: 1)
             check(abs(Double(whole.width) - 2 * Double(half.width)) < 1e-9, "R EDGE SCROLL: distance is speed × frame time")
         }
+        // R ROLL MOVE SCROLL: notes dragged to an edge of the piano roll keep following a still
+        // finger while the roll scrolls under it, sideways and up / down (NoteMoveScroll).
+        do {
+            let still = NoteMoveScroll.translation(drag: CGSize(width: 300, height: -40), scrolledBeats: 0, scrolledRows: 0,
+                                                   pointsPerBeat: 40, rowHeight: 16)
+            let right = NoteMoveScroll.translation(drag: CGSize(width: 300, height: 0), scrolledBeats: 2, scrolledRows: 0,
+                                                   pointsPerBeat: 40, rowHeight: 16)
+            let up = NoteMoveScroll.translation(drag: CGSize(width: 0, height: -40), scrolledBeats: 0, scrolledRows: 3,
+                                                pointsPerBeat: 40, rowHeight: 16)
+            let left = NoteMoveScroll.translation(drag: CGSize(width: -100, height: 0), scrolledBeats: -1.5, scrolledRows: 0,
+                                                  pointsPerBeat: 40, rowHeight: 16)
+            let down = NoteMoveScroll.translation(drag: CGSize(width: 0, height: 40), scrolledBeats: 0, scrolledRows: -2,
+                                                  pointsPerBeat: 40, rowHeight: 16)
+            check(still == CGSize(width: 300, height: -40), "R ROLL MOVE SCROLL: no scroll = the finger's own travel")
+            check(right.width == 380 && left.width == -160, "R ROLL MOVE SCROLL: scrolled right / left carries the notes later / earlier")
+            check(up.height == -88 && down.height == 72, "R ROLL MOVE SCROLL: scrolled up / down carries the notes higher / lower")
+        }
         // R LANE SELECT: the Tracks area's drag-select keeps its start in song terms, so the box
         // grows to the song point under a still finger while the lanes scroll.
         do {

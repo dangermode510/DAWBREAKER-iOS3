@@ -241,7 +241,7 @@ enum PluginDSPSelfTest {
         }
     }
 
-    /// DANGER CHOP on a made-up four-second song: four stems (tones at 880, 440 and 110 Hz and a
+    /// KARATE SAMPLER on a made-up four-second song: four stems (tones at 880, 440 and 110 Hz and a
     /// click every 0.3 s) and a mix that is their sum plus a 220 Hz tone (a split never sums back
     /// exactly), so STEMS is heard on its own. Pads 1, 5 and 8 (the test's C3, E3 and G3) hold
     /// 0.8 s chops, longer than their keys, so PLAY, CHOKE and VOICES all change what is heard.
@@ -263,7 +263,7 @@ enum PluginDSPSelfTest {
         }
         let index = Chop.ix
         let song = chopSong
-        return Rig(name: "DANGER CHOP", typeID: Chop.typeID, params: index.params.filter(\.automatable).map(\.spec), base: base.encoded(), seconds: 1.0,
+        return Rig(name: "KARATE SAMPLER", typeID: Chop.typeID, params: index.params.filter(\.automatable).map(\.spec), base: base.encoded(), seconds: 1.0,
                    current: { state, id in index.lookup(id.rawValue).map { kitValues(index, state)[$0] } }) { state, auto in
             let mailbox = KitMailbox(values: kitValues(index, state))
             let dsp = ChopSynth()
@@ -289,7 +289,7 @@ enum PluginDSPSelfTest {
                            "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift"]
         // LUFS METER is left out: it only measures (its controls change the readings, never the
         // sound); R KIT checks its readings, PAUSE and RESET.
-        let instrumentTypes = ["VOLT": "danger.volt", "VECTOR": "danger.vector", "SPECTRA": "danger.spectra", "GRAIN": "danger.grain",
+        let instrumentTypes = ["VOLT": "danger.volt", "VECTOR": "danger.vector", "SPECTRA": "danger.spectra", "MORPHEIND": "danger.grain",
                                "CHAMBER": "danger.chamber", "HORNLINE": "danger.hornline"]
         // MIRROR with learned spectra (a darker reference), so its curve has something to shape.
         var mirror = KitState()
@@ -299,12 +299,12 @@ enum PluginDSPSelfTest {
         func state(_ values: [String: Double]) -> KitState { var k = KitState(); k.values = values; return k }
         var tapValues = ["tapgrid.grid": Double(TapGrid.grids.firstIndex(of: "1/32") ?? 1), "tapgrid.sync": 0]
         for t in 1...8 { tapValues["tapgrid.time\(t)"] = Double(25 * t) }
-        // Controls that act through another: the envelope and LFO of MANGLE's filter, GRAIN's loop
+        // Controls that act through another: the envelope and LFO of MANGLE's filter, MORPHEIND's loop
         // past a short region, VECTOR's fourth modulation slot.
         let bases: [String: KitState] = [
             "MIRROR EQ": mirror, "TAPGRID": state(tapValues),
             "MANGLE": state(["mangle.envamt": 60, "mangle.lfoamt": 60, "mangle.lfosync": 0]),
-            "GRAIN": state(["grain.end": 0.15]),
+            "MORPHEIND": state(["grain.end": 0.15]),
             "VECTOR": state(["vector.src4": 1, "vector.dst4": 1, "vector.amt4": 60, "vector.motion": 1]),
             // SPECTRA with the MOD ENVELOPE on MOTION, so its synced note values are heard.
             "SPECTRA": state(["spectra.envMotion": 60]),

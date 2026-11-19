@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - DANGER CHOP: the voices
+// MARK: - KARATE SAMPLER: the voices
 //
 // Plain sample playback, so a pad costs what a sampler voice costs: the heavy work (the stem
 // split, KEY SHIFT and SYNC) is done before, in the background, into the buffers `ChopSource`

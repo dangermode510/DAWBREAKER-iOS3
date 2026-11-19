@@ -1,12 +1,12 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Session: DANGER CHOP on the typing keyboard
+// MARK: - Session: KARATE SAMPLER on the typing keyboard
 //
-// Which DANGER CHOP has the keys, and what its keys do (rules in Model/ChopKeys.swift, the
-// presses in UI/KeyHost.swift). A DANGER CHOP has them while its window shows: open on the
+// Which KARATE SAMPLER has the keys, and what its keys do (rules in Model/ChopKeys.swift, the
+// presses in UI/KeyHost.swift). A KARATE SAMPLER has them while its window shows: open on the
 // focused track, not tucked to the edge, pop-up windows not hidden. A pad key plays like a pad
-// controller: into the MIDI input when DANGER CHOP's track is where the MIDI goes (so it records,
+// controller: into the MIDI input when KARATE SAMPLER's track is where the MIDI goes (so it records,
 // like any keyboard), else straight to the instrument.
 
 /// A pad key held down: its note, and the instrument it went to straight (nil = the MIDI input).
@@ -16,7 +16,7 @@ struct ChopPress {
 }
 
 extension Session {
-    /// The DANGER CHOP whose window shows (the front one if several), with its track.
+    /// The KARATE SAMPLER whose window shows (the front one if several), with its track.
     var chopWithKeys: (instance: KitInstance, trackID: UUID)? {
         guard !pluginWindowsTucked, !popUpsHidden, let track = windowTrackID else { return nil }
         for id in shownPluginWindows.reversed() where stockDescriptor(for: id)?.typeID == Chop.typeID {
@@ -46,9 +46,9 @@ extension Session {
         guard let inst = chopWithKeys?.instance else { return }
         let now = Chop.shownBank(inst.model.values)
         let next = ChopKeys.bank(from: now, up: up, count: Chop.bankCount)
-        guard next != now else { flash("DANGER CHOP: BANK \(now + 1)"); return }
+        guard next != now else { flash("KARATE SAMPLER: BANK \(now + 1)"); return }
         ChopWork.of(inst).showBank(inst, next)
-        flash("DANGER CHOP: BANK \(next + 1) · \(Chop.sources[Chop.stem(ofBank: next, inst.model.values).map { $0 + 1 } ?? 0])")
+        flash("KARATE SAMPLER: BANK \(next + 1) · \(Chop.sources[Chop.stem(ofBank: next, inst.model.values).map { $0 + 1 } ?? 0])")
     }
 
     /// ← / →: the selected pad's cut, one step of the Tracks area's Snap.
@@ -57,7 +57,7 @@ extension Session {
         ChopWork.of(inst).moveCut(inst, steps: steps, beats: arrangementSnapBeats, songTempo: project.tempo)
     }
 
-    /// Pad keys go through the MIDI input (and record) when DANGER CHOP's track is where the MIDI goes.
+    /// Pad keys go through the MIDI input (and record) when KARATE SAMPLER's track is where the MIDI goes.
     private func chopKeysRecord(_ track: UUID) -> Bool {
         let armed = project.tracks.first { $0.recordArmed && $0.instrument != nil }?.id
         return (armed ?? selectedChannelID) == track

@@ -2,7 +2,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - GRAIN face
+// MARK: - MORPHEIND face
 //
 // The sample instrument, laid out after its approved face design. It takes sounds from IMPORT
 // AUDIO (Files) or a drop from the Library onto its display (KitInstance.importAudio). The
@@ -50,7 +50,7 @@ struct SampleDrop: ViewModifier {
     }
 }
 
-// MARK: GRAIN
+// MARK: MORPHEIND
 
 private struct GrainFace: View {
     @EnvironmentObject private var face: FaceState
@@ -66,7 +66,7 @@ private struct GrainFace: View {
 
     var body: some View {
         VStack(spacing: KitFaceLayout.gap) {
-            FaceHeader("GRAIN", "Sample resynthesis", status: status, lamp: !file.isEmpty) {
+            FaceHeader("MORPHEIND", "Sample resynthesis", status: status, lamp: !file.isEmpty) {
                 FaceActionKey(title: "IMPORT AUDIO", symbol: "square.and.arrow.up", width: 178) { importing = true }
             }
             GrainWave(instance: instance)
@@ -173,7 +173,7 @@ private struct GrainFace: View {
     }
 }
 
-/// GRAIN's display: the sound, START and END (handles), the cloud's POSITION (handle) with the
+/// MORPHEIND's display: the sound, START and END (handles), the cloud's POSITION (handle) with the
 /// span its grains scatter over, the newest voice's play head and its grains as glowing dots.
 /// Drag a handle to move it; drag anywhere else to move POSITION.
 private struct GrainWave: View {

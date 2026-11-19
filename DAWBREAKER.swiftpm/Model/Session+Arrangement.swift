@@ -157,9 +157,10 @@ extension Session {
 
     // MARK: Workspace menu: Insert Silence, Delete Section
 
+    /// Clips now reach `beat`: the Song End marker moves out to the bar they end in (never in).
     func growSong(to beat: Double) {
-        let bars = Int((beat / beatsPerBar).rounded(.up)) + 4
-        if bars > project.lengthBars { project.lengthBars = bars }
+        let bars = SongEnd.grown(bars: project.lengthBars, toCover: beat, beatsPerBar: project.timeSignature.beatsPerBar)
+        if bars != project.lengthBars { project.lengthBars = bars }
     }
 
     /// Regions laid end to end from `start`, in order (clip id, name, length in beats).

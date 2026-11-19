@@ -8,7 +8,7 @@ import Foundation
 // values it sets, by the plug-in's own parameter IDs (the one parameter map: automation, Learn
 // and cards use the same IDs); everything it doesn't name goes back to the plug-in's default.
 // What the plug-in holds that is not a knob stays: a loaded sample (Q-Sampler,
-// GRAIN), learned curves (MIRROR EQ), PRISM EQ's analyzer and display settings.
+// MORPHEIND), learned curves (MIRROR EQ), PRISM EQ's analyzer and display settings.
 //
 // PRISM EQ presets name the bands they draw ("prismeq.2.freq" …): a band a preset names is
 // switched on (a node on the display), the others are off.
@@ -86,7 +86,7 @@ enum StockFactoryPresets {
     }
 
     /// A kit plug-in: every value at the preset's or its default; extras (samples, curves) stay.
-    /// DANGER CHOP keeps the sound's chops and their set-up (`Chop.keptByPresets`).
+    /// KARATE SAMPLER keeps the sound's chops and their set-up (`Chop.keptByPresets`).
     static func kitState(_ p: StockFactoryPreset, defaults: [String: Double], current: KitState?) -> KitState {
         var values = defaults
         if p.typeID == Chop.typeID, let current {
@@ -453,7 +453,7 @@ enum StockFactoryPresets {
 
     // MARK: Kit instruments
 
-    /// DANGER CHOP: how the pads play and which stems sound. The sound, its chops, every pad's
+    /// KARATE SAMPLER: how the pads play and which stems sound. The sound, its chops, every pad's
     /// own settings, KEY SHIFT, SYNC and ORIGINAL BPM stay as they are.
     static let chop: [StockFactoryPreset] =
         set(Chop.typeID, "Stems", [

@@ -31,10 +31,14 @@ struct Project: Codable, Equatable {
     var monitorLevel: Double = 0.9
     /// Imported audio files: in ProjectStore.audioFolder, or referenced where they live (AudioClip.source).
     var audioClips: [AudioClip] = []
-    /// Song length shown on the ruler, bars. Grows as regions are placed.
-    var lengthBars: Int = 32
+    /// The song's length in whole bars: the Song End marker sits on the bar after it (bar 129 in
+    /// a new song). Dragged in the ruler; moves out when clips land past it (Model/SongEnd.swift).
+    var lengthBars: Int = SongEnd.defaultBars
+    /// Saved with the Song End marker (false only while reading a song from before it, whose
+    /// length was never set by hand: it opens at least the default length).
+    var songEndMarked = true
     /// The song's end in beats (lengthBars whole bars).
-    var songEndBeats: Double { Double(lengthBars * max(timeSignature.beatsPerBar, 1)) }
+    var songEndBeats: Double { SongEnd.beats(bars: lengthBars, beatsPerBar: timeSignature.beatsPerBar) }
     /// Settings › Project Settings (Model/Settings.swift): saved with the song.
     var settings: ProjectSettings = ProjectSettings()
     /// Immersive mixing (Model/Immersive.swift): off = a stereo mix.
@@ -745,7 +749,15 @@ extension Project {
         transport = try c.decodeIfPresent(TransportState.self, forKey: .transport) ?? d.transport
         monitorLevel = try c.decodeIfPresent(Double.self, forKey: .monitorLevel) ?? d.monitorLevel
         audioClips = try c.decodeIfPresent([AudioClip].self, forKey: .audioClips) ?? []
-        lengthBars = try c.decodeIfPresent(Int.self, forKey: .lengthBars) ?? d.lengthBars
+        lengthBars = SongEnd.clamped(try c.decodeIfPresent(Int.self, forKey: .lengthBars) ?? d.lengthBars)
+        // Songs from before the Song End marker grew their length by itself: they open with the
+        // marker at least on bar 129, so nothing they hold stops short.
+        let marked: Bool? = (try? c.decodeIfPresent(Bool.self, forKey: .songEndMarked)) ?? nil
+        if marked == nil {
+            let content = tracks.flatMap(\.regions).map(\.endBeats).max() ?? 0
+            lengthBars = SongEnd.grown(bars: max(lengthBars, SongEnd.defaultBars), toCover: content, beatsPerBar: timeSignature.beatsPerBar)
+        }
+        songEndMarked = true
         settings = (try? c.decodeIfPresent(ProjectSettings.self, forKey: .settings)) ?? ProjectSettings()
         immersive = (try? c.decodeIfPresent(ImmersiveMix.self, forKey: .immersive)) ?? ImmersiveMix()
         midiAssignments = (try? c.decodeIfPresent([MIDIAssignment].self, forKey: .midiAssignments)) ?? []

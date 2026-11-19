@@ -931,26 +931,26 @@ measured with the switch or band that makes it act turned on.
 | SPECTRA | F RELEASE | 5 ms / 224 ms / 10.0 s | readout had no unit ("0.01" has no unit) | readout 0.01 / 0.22 / 10.00 → 5 ms / 224 ms / 10.0 s | pass, settles with the sound |
 | SPECTRA | MORPH LFO RATE | 0.02 Hz / 0.63 Hz / 20.0 Hz | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, settles with the sound |
 | SPECTRA | ENV › MOTION | -100 % / 0 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
-| GRAIN | BEND RANGE | 0 st / 12 st / 24 st | readout had no unit ("0.00" has no unit) | readout 0.00 / 12.00 / 24.00 → 0 st / 12 st / 24 st | pass, 0.0 ms |
-| GRAIN | GLIDE | 0 ms / 1.00 s / 2.00 s  (with VOICES 1) | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, settles with the sound |
-| GRAIN | VOLUME | -40.0 dB / -14.0 dB / +12.0 dB | click: +28 dB above 8 kHz (-38 dBFS) | gain ramps per sample; host glide 1.5 ms | pass, 1.0 ms |
-| GRAIN | START | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 109.0 ms; note: grains already playing finish at the old START; new ones (24 a second) start at the new one |
-| GRAIN | END | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 212.0 ms; note: grains already playing finish at the old END; new ones (24 a second) play to the new one |
-| GRAIN | POSITION | 0 % / 50 % / 100 %  (with START 100 %) | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
-| GRAIN | SCAN | -200 % / 0 % / 200 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
-| GRAIN | GRAIN SIZE | 10.0 ms / 70.7 ms / 500.0 ms | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
-| GRAIN | DENSITY | 2 /s / 15 /s / 120 /s | readout had no unit ("2.00" has no unit); 1 % does nothing (-120 dB of the swing) | readout 2.00 / 15.49 / 120.00 → 2 /s / 15 /s / 120 /s | pass, settles with the sound; note: the readout stays 2 /s across it |
-| GRAIN | PITCH SCATTER | 0.0 st / 6.0 st / 12.0 st | readout had no unit ("0.00" has no unit) | readout 0.00 / 6.00 / 12.00 → 0.0 st / 6.0 st / 12.0 st | pass, 0.0 ms |
-| GRAIN | POS SCATTER | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
-| GRAIN | STEREO SPREAD | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
-| GRAIN | REVERSE | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms; note: the test hears about a dozen grains, so a 10 % span can add none |
-| GRAIN | CUTOFF | 30.0 Hz / 735 Hz / 18.0 kHz | click: +21 dB above 8 kHz (-47 dBFS) | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 1.5 ms |
-| GRAIN | RESONANCE | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 2.0 ms |
-| GRAIN | ATTACK | 1 ms / 100 ms / 10.0 s | readout had no unit ("0.00" has no unit) | readout 0.00 / 0.10 / 10.00 → 1 ms / 100 ms / 10.0 s | pass, 0.0 ms; note: shorter than a cycle of most notes; the readout stays 1 ms across it |
-| GRAIN | DECAY | 5 ms / 224 ms / 10.0 s | readout had no unit ("0.01" has no unit); flat 89→99 % (-31 dB of the swing, heard 0.02 dB) | readout 0.01 / 0.22 / 10.00 → 5 ms / 224 ms / 10.0 s | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear |
-| GRAIN | SUSTAIN | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
-| GRAIN | RELEASE | 5 ms / 224 ms / 10.0 s | readout had no unit ("0.01" has no unit) | readout 0.01 / 0.22 / 10.00 → 5 ms / 224 ms / 10.0 s | pass, settles with the sound |
-| GRAIN | VELOCITY | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
+| MORPHEIND | BEND RANGE | 0 st / 12 st / 24 st | readout had no unit ("0.00" has no unit) | readout 0.00 / 12.00 / 24.00 → 0 st / 12 st / 24 st | pass, 0.0 ms |
+| MORPHEIND | GLIDE | 0 ms / 1.00 s / 2.00 s  (with VOICES 1) | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, settles with the sound |
+| MORPHEIND | VOLUME | -40.0 dB / -14.0 dB / +12.0 dB | click: +28 dB above 8 kHz (-38 dBFS) | gain ramps per sample; host glide 1.5 ms | pass, 1.0 ms |
+| MORPHEIND | START | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 109.0 ms; note: grains already playing finish at the old START; new ones (24 a second) start at the new one |
+| MORPHEIND | END | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 212.0 ms; note: grains already playing finish at the old END; new ones (24 a second) play to the new one |
+| MORPHEIND | POSITION | 0 % / 50 % / 100 %  (with START 100 %) | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
+| MORPHEIND | SCAN | -200 % / 0 % / 200 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
+| MORPHEIND | GRAIN SIZE | 10.0 ms / 70.7 ms / 500.0 ms | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
+| MORPHEIND | DENSITY | 2 /s / 15 /s / 120 /s | readout had no unit ("2.00" has no unit); 1 % does nothing (-120 dB of the swing) | readout 2.00 / 15.49 / 120.00 → 2 /s / 15 /s / 120 /s | pass, settles with the sound; note: the readout stays 2 /s across it |
+| MORPHEIND | PITCH SCATTER | 0.0 st / 6.0 st / 12.0 st | readout had no unit ("0.00" has no unit) | readout 0.00 / 6.00 / 12.00 → 0.0 st / 6.0 st / 12.0 st | pass, 0.0 ms |
+| MORPHEIND | POS SCATTER | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
+| MORPHEIND | STEREO SPREAD | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
+| MORPHEIND | REVERSE | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms; note: the test hears about a dozen grains, so a 10 % span can add none |
+| MORPHEIND | CUTOFF | 30.0 Hz / 735 Hz / 18.0 kHz | click: +21 dB above 8 kHz (-47 dBFS) | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 1.5 ms |
+| MORPHEIND | RESONANCE | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 2.0 ms |
+| MORPHEIND | ATTACK | 1 ms / 100 ms / 10.0 s | readout had no unit ("0.00" has no unit) | readout 0.00 / 0.10 / 10.00 → 1 ms / 100 ms / 10.0 s | pass, 0.0 ms; note: shorter than a cycle of most notes; the readout stays 1 ms across it |
+| MORPHEIND | DECAY | 5 ms / 224 ms / 10.0 s | readout had no unit ("0.01" has no unit); flat 89→99 % (-31 dB of the swing, heard 0.02 dB) | readout 0.01 / 0.22 / 10.00 → 5 ms / 224 ms / 10.0 s | pass, 0.0 ms; note: a time past what the 0.25 s test render can hear |
+| MORPHEIND | SUSTAIN | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
+| MORPHEIND | RELEASE | 5 ms / 224 ms / 10.0 s | readout had no unit ("0.01" has no unit) | readout 0.01 / 0.22 / 10.00 → 5 ms / 224 ms / 10.0 s | pass, settles with the sound |
+| MORPHEIND | VELOCITY | 0 % / 50 % / 100 % | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, 0.0 ms |
 | VAULT | BEND RANGE | 0 st / 12 st / 24 st | readout had no unit ("0.00" has no unit) | readout 0.00 / 12.00 / 24.00 → 0 st / 12 st / 24 st | pass, 0.0 ms |
 | VAULT | GLIDE | 0 ms / 1.00 s / 2.00 s  (with VOICES 1) | nothing | host glide 1.5 ms (was an unsmoothed jump at the next audio block) | pass, settles with the sound |
 | VAULT | VOLUME | -40.0 dB / -14.0 dB / +12.0 dB | click: +44 dB above 8 kHz (-32 dBFS) | gain ramps per sample; host glide 1.5 ms | pass, 0.0 ms |
@@ -1323,10 +1323,10 @@ LOOP X-FADE is "n/a" here because the test loop is seamless, so crossfading it c
 | Q-SAMPLER | MOD 3 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 0.0 ms |
 | Q-SAMPLER | MOD 4 AMOUNT | -100 % / 0 % / +100 % | Quick Track and automation showed a bare number (-1.00) | Quick Track and automation read the face's text; glide 1.5 ms (it jumped at the next audio block), level and pan ramp per sample | pass, 3.5 ms |
 
-## DANGER CHOP (14 knobs: 0 failing, 8 notes)
+## KARATE SAMPLER (14 knobs: 0 failing, 8 notes)
 
 Rendered through the plug-in host on a made-up four-second song (four stems of steady tones and a
-mix), every pad holding a 0.3 s chop, played by the chord's keys. DANGER CHOP was not in the stock
+mix), every pad holding a 0.3 s chop, played by the chord's keys. KARATE SAMPLER was not in the stock
 plug-in pass; its knobs already glided through the plug-in host from that pass. Pads 2 to 32 run
 pad 1's code, so pad 1 stands for them. The one fault: the pads' START and END showed a bare
 number (0.25) in Quick Track; they now read their place in the song (25.0 %). BEND RANGE and
@@ -1334,20 +1334,20 @@ ORIGINAL BPM read "n/a" because the test plays no pitch bend and SYNC is off.
 
 | Unit | Knob | Reads 0 / 50 / 100 % | What was wrong | What changed | Result |
 |---|---|---|---|---|---|
-| DANGER CHOP | VOLUME | -40.0 dB / -14.0 dB / +12.0 dB | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 3.5 ms |
-| DANGER CHOP | VELOCITY | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
-| DANGER CHOP | BEND RANGE | 0 st / 12 st / 24 st | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
-| DANGER CHOP | VOCALS LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 2.0 ms |
-| DANGER CHOP | MELODY LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 1.5 ms |
-| DANGER CHOP | BASS LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.5 ms |
-| DANGER CHOP | DRUMS LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 2.0 ms |
-| DANGER CHOP | ORIGINAL BPM | AUTO / 150.00 BPM / 300.00 BPM | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
-| DANGER CHOP | PAD 1 START | 0.0 % / 50.0 % / 100.0 % | Quick Track showed a bare number (0.00) | reads its place in the song in % | pass, 0.0 ms; note: past the pad's END (12.5 % in the test) the pad holds no chop; the face keeps START before END |
-| DANGER CHOP | PAD 1 END | 0.0 % / 50.0 % / 100.0 % | Quick Track showed a bare number (0.00) | reads its place in the song in % | pass, 0.0 ms; note: before the pad's START (5 % in the test) the pad holds no chop, and past what the test's notes play of it nothing changes |
-| DANGER CHOP | PAD 1 LEVEL | -60.0 dB / -24.0 dB / +12.0 dB | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: a level near silence (-60.0 dB) |
-| DANGER CHOP | PAD 1 FILTER | -100 % / 0 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
-| DANGER CHOP | PAD 1 ATTACK | 500 µs / 31.6 ms / 2.00 s | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: shorter than a cycle of most notes |
-| DANGER CHOP | PAD 1 RELEASE | 2.00 ms / 100.0 ms / 5.00 s  (with PLAY GATE) | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: shorter than a cycle of most notes |
+| KARATE SAMPLER | VOLUME | -40.0 dB / -14.0 dB / +12.0 dB | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 3.5 ms |
+| KARATE SAMPLER | VELOCITY | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
+| KARATE SAMPLER | BEND RANGE | 0 st / 12 st / 24 st | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
+| KARATE SAMPLER | VOCALS LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 2.0 ms |
+| KARATE SAMPLER | MELODY LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 1.5 ms |
+| KARATE SAMPLER | BASS LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.5 ms |
+| KARATE SAMPLER | DRUMS LEVEL | 0 % / 50 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 2.0 ms |
+| KARATE SAMPLER | ORIGINAL BPM | AUTO / 150.00 BPM / 300.00 BPM | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
+| KARATE SAMPLER | PAD 1 START | 0.0 % / 50.0 % / 100.0 % | Quick Track showed a bare number (0.00) | reads its place in the song in % | pass, 0.0 ms; note: past the pad's END (12.5 % in the test) the pad holds no chop; the face keeps START before END |
+| KARATE SAMPLER | PAD 1 END | 0.0 % / 50.0 % / 100.0 % | Quick Track showed a bare number (0.00) | reads its place in the song in % | pass, 0.0 ms; note: before the pad's START (5 % in the test) the pad holds no chop, and past what the test's notes play of it nothing changes |
+| KARATE SAMPLER | PAD 1 LEVEL | -60.0 dB / -24.0 dB / +12.0 dB | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: a level near silence (-60.0 dB) |
+| KARATE SAMPLER | PAD 1 FILTER | -100 % / 0 % / 100 % | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms |
+| KARATE SAMPLER | PAD 1 ATTACK | 500 µs / 31.6 ms / 2.00 s | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: shorter than a cycle of most notes |
+| KARATE SAMPLER | PAD 1 RELEASE | 2.00 ms / 100.0 ms / 5.00 s  (with PLAY GATE) | none | none needed (it glides through the plug-in host since the stock plug-in pass) | pass, 0.0 ms; note: shorter than a cycle of most notes |
 
 ## Mixer, sends, inspector and sequencer lanes (5 controls: 0 failing)
 

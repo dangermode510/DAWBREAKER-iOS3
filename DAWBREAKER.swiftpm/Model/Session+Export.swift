@@ -82,7 +82,7 @@ extension Session {
         }
     }
 
-    /// Renders the whole song (to the end of the last region plus a tail) through every track,
+    /// Renders the whole song (bar 1 to the Song End marker, plus a tail) through every track,
     /// rack, bus and the master to a 32-bit float WAV, then writes it with `options` (format, bit
     /// depth, sample rate, dither, MP3 bit rate) into Documents/Bounces and opens the share sheet.
     /// Completion (main thread) gets the file, or nil with the reason flashed.
@@ -117,12 +117,12 @@ extension Session {
         }
     }
 
-    /// How long a full-song render runs: to the end of the last region plus a two-second tail.
+    /// How long a full-song render runs: bar 1 to the Song End marker, plus a two-second tail for
+    /// the effects (the transport stops on the marker, so nothing past it plays; Model/SongEnd.swift).
     /// Nil when the song has no regions.
     func songRenderSeconds() -> Double? {
-        let lastEnd = project.tracks.flatMap { $0.regions }.map(\.endBeats).max() ?? 0
-        guard lastEnd > 0 else { return nil }
-        return lastEnd * 60 / project.tempo + 2.0
+        SongEnd.exportSeconds(end: project.songEndBeats, tempo: project.tempo,
+                              hasRegions: project.tracks.contains { !$0.regions.isEmpty })
     }
 
     /// The Projects deck's tape: the whole song rendered to a 32-bit float WAV at `url` (the same

@@ -90,8 +90,8 @@ grid="$app/Editors/RollNoteGrid.swift"
 rule() { if grep -qF -- "$1" "$grid"; then :; else echo "  FAIL source: $2"; fail=1; fi; }
 rule 'followSelect(g.location)
                     lassoStep()' "every lasso drag step runs lassoStep"
-rule '.onChange(of: scrollBeats) { _ in marqueeStep(); lassoStep() }' "the box selects while the roll scrolls sideways under it"
-rule '.onChange(of: scrollRows) { _ in lassoStep() }' "the box selects while the roll scrolls up / down under it"
+rule '.onChange(of: scrollBeats) { _ in marqueeStep(); lassoStep(); scrolledUnderMove() }' "the box selects while the roll scrolls sideways under it"
+rule '.onChange(of: scrollRows) { _ in lassoStep(); scrolledUnderMove() }' "the box selects while the roll scrolls up / down under it"
 rule 'RollGeometry.noteTap(tool: session.activeTool(.pianoRoll)) == .select(audition: true)' "only the tool that plays a tapped note plays a drag-select"
 rule 'stopSelectAudition()
 ' "take-back stops the drag-select's notes"

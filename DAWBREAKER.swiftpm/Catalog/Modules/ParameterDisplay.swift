@@ -432,7 +432,7 @@ enum ParameterDisplay {
         l["volt.fmDepth"] = { _, v, _ in percent(v * 10) }
         l["volt.fmEnv"] = { spec, v, c in signedPercent(spec, v / 10, c) }
         l["chop.bpm"] = { _, v, _ in v <= 0 ? "AUTO" : String(format: "%.2f BPM", v) }
-        // DANGER CHOP's pad markers: where in the song (0 … 1) a chop starts and ends (32 pads, Chop.padCount).
+        // KARATE SAMPLER's pad markers: where in the song (0 … 1) a chop starts and ends (32 pads, Chop.padCount).
         for pad in 1...32 {
             l[ParameterID("chop.p\(pad).start")] = { _, v, _ in String(format: "%.1f %%", v * 100) }
             l[ParameterID("chop.p\(pad).end")] = { _, v, _ in String(format: "%.1f %%", v * 100) }

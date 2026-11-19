@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - DANGER CHOP: the waveform's zoom (pure rules)
+// MARK: - KARATE SAMPLER: the waveform's zoom (pure rules)
 //
 // Which part of the sound the waveform shows, as fractions of the sound (`lo` … `lo + span`).
 // Pinch (fingers or trackpad) and ⌥-scroll zoom around the fingers / pointer, so what is under them

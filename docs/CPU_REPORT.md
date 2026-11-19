@@ -33,7 +33,7 @@ Last measured: 2026-11-09. Re-run with `tools/cpu/check.sh`, `tools/kit/check.sh
 | VOLT | 1.05 % | 1.05 % | |
 | VECTOR | 1.05 % | 1.05 % | |
 | HORNLINE | 1.01 % | 1.01 % | |
-| GRAIN | 0.96 % | 0.96 % | |
+| MORPHEIND | 0.96 % | 0.96 % | |
 | MS26 (INIT) | 0.93 % | 0.93 % | |
 | CONSOLE E | 0.86 % | 0.86 % | A modelled console in double precision (curves per sample); faster maths would change its sound. |
 | RESTORE | 0.81 % | 0.81 % | |

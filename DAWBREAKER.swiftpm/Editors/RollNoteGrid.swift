@@ -418,8 +418,8 @@ struct NoteGrid: View {
         }
         .clipped().contentShape(Rectangle()).dawMenuClip()
         // The roll scrolled under a Marquee held at an edge: it grows to the beat now under the finger.
-        .onChange(of: scrollBeats) { _ in marqueeStep(); lassoStep() }
-        .onChange(of: scrollRows) { _ in lassoStep() }
+        .onChange(of: scrollBeats) { _ in marqueeStep(); lassoStep(); scrolledUnderMove() }
+        .onChange(of: scrollRows) { _ in lassoStep(); scrolledUnderMove() }
         .onChange(of: twoFingers) { on in
             if on { takeBack(); return }
             // Every finger is up. If the touch was cancelled rather than ended, its end never
@@ -505,6 +505,10 @@ struct NoteGrid: View {
     /// were last dragged to (Model/CopyDrag.swift, `NoteCopyDrag`).
     @State private var copyIDs: [UUID: UUID] = [:]
     @State private var lastMoved: [UUID: MidiNote] = [:]
+    /// The move's finger travel on screen, and the roll's scroll when the move began: the roll
+    /// can scroll under a finger held at an edge and the notes keep following it.
+    @State private var moveDrag: CGSize? = nil
+    @State private var moveScrollStart: (beats: Double, rows: Double)? = nil
     /// The note the finger came down on (a tap acts on it, not on the whole selection).
     @State private var pressedNote: UUID? = nil
     /// Shift was held when the touch began: a tap toggles that note in or out of the
@@ -564,6 +568,58 @@ struct NoteGrid: View {
         }
     }
 
+    /// A move step: the grabbed notes follow the finger, measured in song terms, so a roll that
+    /// scrolls under a finger held at an edge carries them on (Model/EdgeScroll.swift ›
+    /// NoteMoveScroll). Called by the drag and again whenever the roll scrolls during it.
+    private func moveStep(_ originals: [UUID: MidiNote]) {
+        guard let travel = moveDrag, let start = moveScrollStart else { return }
+        let t = NoteMoveScroll.translation(drag: travel, scrolledBeats: scrollBeats - start.beats,
+                                           scrolledRows: scrollRows - start.rows, pointsPerBeat: ppb, rowHeight: rowH)
+        // Nothing changes until the drag really moves (a tap stays a tap).
+        guard abs(t.width) > 4 || abs(t.height) > 4 || !lastMoved.isEmpty else { return }
+        // One shift for the whole group, in whole grid steps: every note keeps its
+        // rhythm (NoteDragShift, Model/CopyDrag.swift); notes are never snapped one by one.
+        let dBeats = NoteDragShift.beats(drag: Double(t.width) / ppb, step: step,
+                                         earliestStart: originals.values.map(\.startBeats).min() ?? 0)
+        let dPitch = -Int((Double(t.height) / rowH).rounded())
+        // Scale Lock: moved notes land on the scale's notes (they skip the rows
+        // outside it), as drawn notes do.
+        let mask = session.scaleLockMask(for: track.id)
+        let moved = Array(originals.values)
+        let pitches = MusicScale.movedPitches(moved.map(\.pitch), by: dPitch, mask: mask)
+        var placed: [UUID: MidiNote] = [:]
+        for (o, p) in zip(moved, pitches) {
+            var m = o
+            m.startBeats = max(0, o.startBeats + dBeats)
+            m.pitch = p
+            placed[o.id] = m
+        }
+        lastMoved = placed
+        placeMove(originals: originals, moved: placed, commit: false)
+        // Up / down onto a new pitch: the moved notes play again there (the last
+        // pitch stops first), so you hear the note or chord where it now sits.
+        if pitches != heardPitches {
+            heardPitches = pitches
+            audition.play(zip(moved, pitches).map { (pitch: $1, velocity: $0.velocity) },
+                          on: { session.auditionNoteOn($0, velocity: $1, trackID: track.id) },
+                          off: { session.auditionNoteOff($0, trackID: track.id) })
+        }
+    }
+
+    /// A move step: the finger at `p`. Held at an edge it is heading towards, the roll scrolls
+    /// that way (sideways and up / down) and the notes go with it.
+    private func followMove(_ p: CGPoint) {
+        guard let travel = moveDrag else { return }
+        EdgeScroller.shared.follow(finger: p, heading: travel,
+                                   view: CGRect(x: 0, y: rulerHeight, width: size.width, height: max(0, size.height - rulerHeight)),
+                                   scroll: edgeScroll)
+    }
+
+    /// The roll scrolled during a move (a finger held at an edge): the notes follow.
+    private func scrolledUnderMove() {
+        if case let .move(_, originals) = drag { moveStep(originals) }
+    }
+
     /// Every note the move auditioned stops.
     private func stopAudition() { audition.stop { session.auditionNoteOff($0, trackID: track.id) } }
 
@@ -586,6 +642,7 @@ struct NoteGrid: View {
         stampAt = nil
         endPaint()
         copyIDs = [:]; lastMoved = [:]
+        moveDrag = nil; moveScrollStart = nil
     }
 
     /// The dragged notes where they go now: a move (the notes themselves) or, with Shift (or ⌥)
@@ -681,6 +738,8 @@ struct NoteGrid: View {
                             copyIDs = Dictionary(uniqueKeysWithValues: originals.keys.map { ($0, UUID()) })
                             lastMoved = [:]
                             heardPitches = Array(originals.values.map(\.pitch))
+                            moveDrag = nil
+                            moveScrollStart = (scrollBeats, scrollRows)
                             drag = .move(ids: Array(ids), originals: originals)
                         }
                     } else if action == .draw {
@@ -702,35 +761,9 @@ struct NoteGrid: View {
                         if tool == .pointer { armChordHold(at: g.startLocation) }
                     }
                 case let .move(_, originals):
-                    // Nothing changes until the drag really moves (a tap stays a tap).
-                    guard abs(g.translation.width) > 4 || abs(g.translation.height) > 4 || !lastMoved.isEmpty else { break }
-                    // One shift for the whole group, in whole grid steps: every note keeps its
-                    // rhythm (NoteDragShift, Model/CopyDrag.swift); notes are never snapped one by one.
-                    let dBeats = NoteDragShift.beats(drag: Double(g.translation.width) / ppb, step: step,
-                                                     earliestStart: originals.values.map(\.startBeats).min() ?? 0)
-                    let dPitch = -Int((Double(g.translation.height) / rowH).rounded())
-                    // Scale Lock: moved notes land on the scale's notes (they skip the rows
-                    // outside it), as drawn notes do.
-                    let mask = session.scaleLockMask(for: track.id)
-                    let moved = Array(originals.values)
-                    let pitches = MusicScale.movedPitches(moved.map(\.pitch), by: dPitch, mask: mask)
-                    var placed: [UUID: MidiNote] = [:]
-                    for (o, p) in zip(moved, pitches) {
-                        var m = o
-                        m.startBeats = max(0, o.startBeats + dBeats)
-                        m.pitch = p
-                        placed[o.id] = m
-                    }
-                    lastMoved = placed
-                    placeMove(originals: originals, moved: placed, commit: false)
-                    // Up / down onto a new pitch: the moved notes play again there (the last
-                    // pitch stops first), so you hear the note or chord where it now sits.
-                    if pitches != heardPitches {
-                        heardPitches = pitches
-                        audition.play(zip(moved, pitches).map { (pitch: $1, velocity: $0.velocity) },
-                                      on: { session.auditionNoteOn($0, velocity: $1, trackID: track.id) },
-                                      off: { session.auditionNoteOff($0, trackID: track.id) })
-                    }
+                    moveDrag = g.translation
+                    moveStep(originals)
+                    followMove(g.location)
                 case let .resize(grab, originals):
                     // End trim (Model/NoteTrim.swift): nothing moves until the drag passes the dead
                     // zone; then the dragged note's END lands on the grid (song beats) and every
@@ -899,6 +932,7 @@ struct NoteGrid: View {
                 selectFinger = nil
                 trimLive = false; trimAligned = false
                 copyIDs = [:]; lastMoved = [:]
+                moveDrag = nil; moveScrollStart = nil
             }
     }
 }

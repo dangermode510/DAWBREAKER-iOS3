@@ -21,6 +21,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Display shows full BAR:BEAT:TICK plus song time. TestFlight, a0b7f1e
 - Tap to Tempo pop-up under the BPM, with a 20 to 400 BPM slider. TestFlight, a115e82, ebf636c, 729d2e5
 - Undo and Redo keys in the top bar. TestFlight, 03371d5
+- Song End marker: a flag in the bar ruler's number row (bar 129 in a new song; older songs open at bar 129 or after their last clip). Drag it to make the song shorter or longer, it lands on a bar line, past the edge of the lanes they scroll that way; one undo. Past it is shaded and out of bounds: playback stops on it (Cycle keeps looping, a take records on and moves it out), Play at or past it starts from bar 1, clips placed past it move it out. Export Mix, the Projects deck's tape and immersive export run bar 1 to the end plus a 2 s tail. Next build
 - Rename… in the project name's menu (both themes, right after Save): a name prompt prefilled with the current name; renames the song and its file, the title and the Projects page follow, everything inside stays; an empty name or another project's name is refused with the reason and the typed name kept; one undo step, and undo / redo move the file too. Renaming a tape on the Projects page follows the same rule. Next build, 45bf16c
 - Save As… in the project name's menu, after Save: the song as it is becomes a new project under the typed name (prefilled with the next free one) and stays open; the original is left as it is; undo stays on the copy. Next build, 1164f1b
 - Save as Template… in the project name's menu: name plus Mixer / Plug-ins / Tempo & Key (on) and Clips / Automation / Media (off) switches, Default for New Projects; same name replaces. Templates menu: New Project From, Default for New Projects (one at a time, or none), Delete Template (asks). Unlimited templates in Documents/Templates (.dbtemplate). New Project and New Tape start from the default. Next build, 1164f1b
@@ -91,6 +92,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Bendable automation curves. TestFlight, 970d3e2
 - Automation lanes: Pointer drag-selects, Pencil draws. TestFlight, 1b2e7d7
 - Delete acts only on the area clicked last; with a lane picked while the Step Sequencer window shows it never removes the sequencer or lanes. TestFlight, 046dbde, b16c2fc
+- Clips picked in the Tracks area (a box, Shift-clicks, a tap; Step Sequencer lane clips too) go on the first Delete: picking them gives the Tracks area the key focus and lets go of picked automation points; a lane picked while the Step Sequencer window shows still never removes the sequencer or a lane. Next build
 - Delete with a Step Sequencer's stack header (SEQ n) selected removes the sequencer and every lane, one undo. Not yet on TestFlight
 
 ## Piano roll and MIDI
@@ -98,6 +100,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Drag MIDI files from anywhere (Files, other apps, Mail, iCloud Drive, the Library) onto a track, empty space or a header; a pop-up asks Import Tempo or Match Project Tempo; one undo. Next build, 083e374
 - Key and scale on every MIDI clip (imported, recorded, drawn, rolled), read from its notes and updated as you edit; same tag as audio clips; Library › MIDI Files rows show each file's key; never changes the song's key. Next build, eccfd9e
 - MS26 is the default instrument for every new software instrument track unless a default patch is set. Next build, 083e374
+- Piano roll: selected notes or a chord dragged to an edge of the roll scroll it that way (left, right, up, down), faster the further past, and keep following the finger while it holds still. Next build
 
 **Piano roll**
 
@@ -188,7 +191,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Reverse Audio (only the clicked or selected clips, ticked while reversed, again = forwards, no new file) and Reverse MIDI (notes mirrored in the clip, lengths kept, pedal and bend mirrored as held values, again = back). Next build, 6030f473
 - Automatic analysis: every imported sound gets BPM, key and scale (modes, pentatonics, blues) in the background, shown on clips and Library rows; stems only when asked; Smart Tempo off by default (turn it on in Settings › Project › Flex). Next build, d175d06
 - Imported audio never changes the project tempo or key by itself; only Match Project Tempo from the clip menu does. Next build, 65dee46
-- Reference in Place (default, Settings › General › Sample Files): sounds from Files, external drives, Files-app drops and the Library play where they live, nothing copied; OFFLINE regions when a drive is unplugged, back by themselves when it returns; clip menu Relink, Find Offline Sounds in Folder, Copy into Project. Samplers (Q-Sampler, kit pads, DANGER CHOP, Step Sequencer lanes) and Library › Loops / Samples imports reference in place too (Library links; folders become Sample Folders); Settings › General › Offline Sounds › FIND IN FOLDER relinks them. Share-sheet sounds, other apps' drags, bundled kit sounds and Red Clip LOAD still copy. Next build, 9c84d0a + 2f2bdbb
+- Reference in Place (default, Settings › General › Sample Files): sounds from Files, external drives, Files-app drops and the Library play where they live, nothing copied; OFFLINE regions when a drive is unplugged, back by themselves when it returns; clip menu Relink, Find Offline Sounds in Folder, Copy into Project. Samplers (Q-Sampler, kit pads, KARATE SAMPLER, Step Sequencer lanes) and Library › Loops / Samples imports reference in place too (Library links; folders become Sample Folders); Settings › General › Offline Sounds › FIND IN FOLDER relinks them. Share-sheet sounds, other apps' drags, bundled kit sounds and Red Clip LOAD still copy. Next build, 9c84d0a + 2f2bdbb
 - Safer file imports: every import path checks the file kind and size first (sounds 2 GB, MIDI 16 MB, songs 128 MB, presets 32 MB) and says why a file is turned down; one list of sound and MIDI kinds for the app. Next build, bf13ec21
 - DOWNSHIFT LOOP ALL: all audio at half speed, an octave down, nothing dropped. TestFlight, 5d5d574
 - USB-C audio devices plug in and out safely. TestFlight, 74f63f8, 4c80285
@@ -278,13 +281,14 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - **Q-SAMPLER**: Classic, One Shot, Slice, Recorder; a playhead per voice, zoom, undo and automation, VELOCITY starts at 100. TestFlight, 5b383b7, 0cc6c29, cddabaa, b342f22
 - Q-Sampler playheads: every note runs a thin light line through the waveform at its own speed (pitch, Follow Tempo, Reverse), from its start to where it stops, one per sounding voice, newest brightest, fading with the release; drawn on animation layers by its own display link, full rate only while a voice sounds. Next build, 06d7fa1
 - Quick Sampler renamed Q-Sampler everywhere it shows (Library, track names, menus, drop choices, undo names, docs). Next build, 06d7fa1
-- **DANGER CHOP** stem sampler: 4 banks of 16 pads, 4 stems, FIND / RANDOM / SLICER, KEY SHIFT and SYNC, outputs 2 to 5 to auxes. TestFlight, 0828504
-- DANGER CHOP banks and keys: [ ] change bank, SOURCE per bank (MIX / VOCALS / MELODY / BASS / DRUMS), stems auto-chopped onto banks 1 MELODY, 2 VOCALS, 3 BASS, 4 DRUMS; pads on Z X C V / A S D F / Q W E R / 1 2 3 4 while its window is open (other note keys silent in musical typing); ← → move the selected cut one Snap step; Space plays / stops with any window in front; IMPORT LINK for audio-file links (web pages refused); crash fixes (split memory, reads past the sound, one split at a time, shift cache cap). Next build, d9333a9
+- DANGER CHOP renamed KARATE SAMPLER and GRAIN renamed MORPHEIND everywhere they show (Library, plug-in lists, faces, keys, docs); saved songs open them as before. Next build
+- **KARATE SAMPLER** stem sampler: 4 banks of 16 pads, 4 stems, FIND / RANDOM / SLICER, KEY SHIFT and SYNC, outputs 2 to 5 to auxes. TestFlight, 0828504
+- KARATE SAMPLER banks and keys: [ ] change bank, SOURCE per bank (MIX / VOCALS / MELODY / BASS / DRUMS), stems auto-chopped onto banks 1 MELODY, 2 VOCALS, 3 BASS, 4 DRUMS; pads on Z X C V / A S D F / Q W E R / 1 2 3 4 while its window is open (other note keys silent in musical typing); ← → move the selected cut one Snap step; Space plays / stops with any window in front; IMPORT LINK for audio-file links (web pages refused); crash fixes (split memory, reads past the sound, one split at a time, shift cache cap). Next build, d9333a9
 - DANGER STEMS own stem model: training kit in tools/stemtrain, waiting on multitrack stems and a cloud GPU run. Open
-- DANGER CHOP FIND / PAD steppers and slice-length menu at full size (full touch areas). Next build, b6157ed
-- DANGER CHOP PLAY key (shown bank's sound or stem from the view's left edge, its head drawn, follows the bank shown) and waveform zoom (pinch, trackpad pinch, ⌥-scroll, − / + / FIT, swipe or drag to move, sample-exact cues, full-detail peaks, view follows PLAY and the picked chop). Next build, 69c41f0
+- KARATE SAMPLER FIND / PAD steppers and slice-length menu at full size (full touch areas). Next build, b6157ed
+- KARATE SAMPLER PLAY key (shown bank's sound or stem from the view's left edge, its head drawn, follows the bank shown) and waveform zoom (pinch, trackpad pinch, ⌥-scroll, − / + / FIT, swipe or drag to move, sample-exact cues, full-detail peaks, view follows PLAY and the picked chop). Next build, 69c41f0
 - **SPECTRA** morphing synth, with tempo SYNC on the LFO, MORPH LFO and MOD ENVELOPE (4 bars to 1/64). TestFlight, 55a14a5, cb2abc0
-- **GRAIN** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth. TestFlight, 55a14a5
+- **MORPHEIND** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth. TestFlight, 55a14a5
 - **CHAMBER** strings, **HORNLINE** brass and sax. TestFlight, 55a14a5
 - Own faces with live waveform screens for every stock instrument. TestFlight, 8e82981, 0ec3dd4
 - Add Track lists instruments in developer folders, Danger Audio first by category, then each AUv3 developer A to Z. TestFlight, fb68c3d
@@ -331,7 +335,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Factory presets for PRISM, DOWNSHIFT, Q-Sampler and every kit plug-in (159). TestFlight, 675ab1f
 - Commit Through This Effect (freeze up to a chosen effect). TestFlight, 675ab1f
 - Knobs that did too little now sweep a clearly audible range; a check fails on weak knobs. TestFlight, aced2e1
-- Every 500-series, stock plug-in, MS26, Red Clip, Console E, Q-Sampler and DANGER CHOP knob and every mixer fader, pan and send heard within a few ms (1.5 ms glide), reads its real value with a unit, no dead zones (Console E BROWN to ±18 dB, even Red Clip BROIL, Q-Sampler VELOCITY straight and LOOP X-FADE to the longest crossfade); per-knob report docs/KNOB_TAPER.md. Next build
+- Every 500-series, stock plug-in, MS26, Red Clip, Console E, Q-Sampler and KARATE SAMPLER knob and every mixer fader, pan and send heard within a few ms (1.5 ms glide), reads its real value with a unit, no dead zones (Console E BROWN to ±18 dB, even Red Clip BROIL, Q-Sampler VELOCITY straight and LOOP X-FADE to the longest crossfade); per-knob report docs/KNOB_TAPER.md. Next build
 - DANGER FLUX eight-pedal multi-effect. Removed, d16e53c (old songs open with that slot empty)
 
 ## 500 RACK and its modules

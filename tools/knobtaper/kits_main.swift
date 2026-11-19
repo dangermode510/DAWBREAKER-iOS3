@@ -3,7 +3,7 @@ import Foundation
 // RESPONSE) on the real DSP through the real host (KitEffectProcessor / KitSynthHost and their
 // mailbox, so the glide is the one the app runs), 256-frame blocks. Effects play the program
 // material; instruments a four-note chord struck every 0.23 s (drum kits: every piece at once, as often).
-// PITCHLINE is left out here (its own engine, its own thread of work). DANGER CHOP plays a made-up song (chopRig).
+// PITCHLINE is left out here (its own engine, its own thread of work). KARATE SAMPLER plays a made-up song (chopRig).
 // KT_ONLY=NAME[,NAME…] for some plug-ins, KT_SKIP=travel|response to leave a part out.
 let env = ProcessInfo.processInfo.environment
 // Every noise source starts from the same seed, so two renders of one setting are identical.
@@ -17,7 +17,7 @@ struct Rig {
     let effect: (() -> KitEffectDSP)?
     let synth: (() -> KitSynthDSP)?
     let pitched: Bool
-    /// Values set before the audit (DANGER CHOP's chops), and which knobs it audits.
+    /// Values set before the audit (KARATE SAMPLER's chops), and which knobs it audits.
     var preset: [String: Double] = [:]
     var audits: (ParameterSpec) -> Bool = { _ in true }
 
@@ -32,7 +32,7 @@ let rigs: [Rig] = KitSelfTest.allEffects.filter { !$0.0.hasPrefix("PITCHLINE") }
     + KitInstrumentList.all.map { Rig(name: $0.0, index: $0.2, effect: nil, synth: $0.1, pitched: $0.3 != nil) }
     + [chopRig]
 
-/// DANGER CHOP on a made-up four-second song: four stems (tones at 880, 440, 110 and 1320 Hz) and
+/// KARATE SAMPLER on a made-up four-second song: four stems (tones at 880, 440, 110 and 1320 Hz) and
 /// a mix that is their sum plus a 220 Hz tone (a split never sums back exactly), every pad holding
 /// a 0.3 s chop, played by the chord's keys. Pads 2 to 32 run pad 1's code, so pad 1 stands for them.
 var chopRig: Rig {
@@ -47,7 +47,7 @@ var chopRig: Rig {
         preset[Chop.padID(pad, .start)] = start
         preset[Chop.padID(pad, .end)] = start + 0.075        // 0.3 s of the 4 s song
     }
-    return Rig(name: "DANGER CHOP", index: Chop.ix, effect: nil, synth: { let d = ChopSynth(); d.take(song); return d }, pitched: true,
+    return Rig(name: "KARATE SAMPLER", index: Chop.ix, effect: nil, synth: { let d = ChopSynth(); d.take(song); return d }, pitched: true,
                preset: preset, audits: { s in !s.id.rawValue.hasPrefix("chop.p") || s.id.rawValue.hasPrefix("chop.p1.") })
 }
 

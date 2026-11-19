@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - The kit instruments: definitions and sample loading
 //
 // DSP in Engine/Kit/VoltDSP.swift, VectorDSP.swift, SpectraDSP.swift, SampleDSP.swift,
-// ModelledDSP.swift. SPECTRA, GRAIN, VOLT, VECTOR, CHAMBER and HORNLINE draw their own faces
+// ModelledDSP.swift. SPECTRA, MORPHEIND, VOLT, VECTOR, CHAMBER and HORNLINE draw their own faces
 // (`face`: UI/InstrumentFaces*.swift).
 // Their sections still describe the controls for the generic views (automation, MIDI Learn).
 
@@ -60,10 +60,10 @@ enum KitInstruments {
         return d
     }()
 
-    // MARK: GRAIN
+    // MARK: MORPHEIND
 
     static let grain: KitDefinition = {
-        let d = instrument("danger.grain", "GRAIN", "Sample resynthesis · classic, granular, warp",
+        let d = instrument("danger.grain", "MORPHEIND", "Sample resynthesis · classic, granular, warp",
                            ["granular", "sample", "grain", "warp", "texture", "resynthesis", "sampler", "pad", "stretch"],
                            Grain.params,
                            [KitSection("SOURCE", [.keys("grain.mode"), .knob("grain.root"), .knob("grain.start"), .knob("grain.end"), .toggle("grain.loop")]),
@@ -199,7 +199,7 @@ enum KitInstruments {
 
 // MARK: - Sample files
 
-/// Kept in a KitInstance's cache by a plug-in that loads sounds itself (DANGER CHOP): told to
+/// Kept in a KitInstance's cache by a plug-in that loads sounds itself (KARATE SAMPLER): told to
 /// load them again when a referenced sound comes back (KitInstance.samplesCameBack).
 protocol KitSampleReloading: AnyObject {
     func reloadSamples()

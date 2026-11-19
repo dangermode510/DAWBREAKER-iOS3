@@ -608,7 +608,18 @@ struct TracksAreaView: View {
                 // never take taps meant for the ruler, the toolbar or the docks.
                 .clipped().contentShape(Rectangle()).dawMenuClip()
             }
+            // Past the Song End marker: shaded over the rulers and the lanes (Model/SongEnd.swift).
+            let barRuler = fit.strip ? CGFloat(TracksAreaFit.stripRuler) : RulerView.baseHeight
+            let songBars = session.project.lengthBars, metre = session.project.timeSignature.beatsPerBar
+            ArrangeLive(scroll: scroll) { live in
+                SongEndShade(drag: session.loopDrag, map: live, bars: songBars, beatsPerBar: metre, width: size.width, height: size.height)
+            }
             ArrangeLive(scroll: scroll) { live in PlayheadView(map: live, height: size.height) }
+            // The Song End flag in the bar-number row, over the playhead so it can always be grabbed.
+            ArrangeLive(scroll: scroll) { live in
+                SongEndFlag(drag: session.loopDrag, map: live, bars: songBars, beatsPerBar: metre,
+                            rowTop: barRuler * 0.5, rowHeight: barRuler * 0.5, width: size.width)
+            }
             ArrangeFollower(visibleBeats: visibleBeats)
             // Two-finger scroll and pinch zoom sit over everything but take no single touches.
             TracksGestures(

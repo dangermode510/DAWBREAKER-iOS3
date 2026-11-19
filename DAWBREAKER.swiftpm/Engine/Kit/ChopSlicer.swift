@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - DANGER CHOP: auto-chop and the coloured waveform
+// MARK: - KARATE SAMPLER: auto-chop and the coloured waveform
 //
 // Pure functions (main thread or a background queue, never the audio thread):
 //   onsets      where sounds start (spectral-flux-like energy rise on the first difference, so

@@ -62,7 +62,7 @@ extension Session {
             let old = t.instrument?.auState
             if old != data {
                 project.update(t.id) { $0.instrument?.auState = data }
-                // Extra outputs routed to other auxes (DANGER CHOP): the engine re-reads the routing.
+                // Extra outputs routed to other auxes (KARATE SAMPLER): the engine re-reads the routing.
                 if let routes = t.instrument?.stockDescriptor?.auxOutputs, routes(old) != routes(data) { engine.apply(project) }
             }
             for (id, v) in changes { latch(t.id, .parameter(instance: instance, id: id), v) }

@@ -1,9 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - DANGER CHOP: the parameter map
+// MARK: - KARATE SAMPLER: the parameter map
 //
-// DANGER CHOP is Danger Audio's stem sampler: load a song or a loop, it is split once into
+// KARATE SAMPLER is Danger Audio's stem sampler: load a song or a loop, it is split once into
 // VOCALS, MELODY, BASS and DRUMS in the background (the on-device stem model, or the
 // signal-processing splitter without it), its tempo and key are found, and it is chopped onto up
 // to 32 pads. Each stem can be turned off or turned down at once while playing; KEY SHIFT moves

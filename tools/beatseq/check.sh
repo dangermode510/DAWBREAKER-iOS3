@@ -53,19 +53,20 @@ n=$(grep -c 'session.auditionAdded(' "$roll" || true)
 grep -q 'guard previewsAddedNotes else' "$app/Model/Session+BeatSequencer.swift" ||
   { echo "FAIL R SEQ PREVIEW: a lit step must use previewsAddedNotes"; exit 1; }
 echo "piano roll draw preview: silent while playing (pencil, paint, stamp)"
-# R SEQ DELETE: Delete with a sequencer in hand never removes it (Session.deleteInTracksArea,
+# R SEQ DELETE: picked clips go on the first Delete, a sequencer lane's clips included; the
+# sequencer and its lanes themselves are never removed by it (Session.deleteInTracksArea,
 # Session.deleteSelectedTracks: the Tracks area's and the mixer's Delete).
-awk '/func deleteInTracksArea/,/^    }$/' "$app/Model/Session+Notes.swift" | grep -q 'if let mainID = sequencerSparedByDelete' ||
-  { echo "FAIL R SEQ DELETE: the Tracks area's Delete must spare a sequencer in hand before deleting regions or tracks"; exit 1; }
-awk '/func deleteInTracksArea/,/^    }$/' "$app/Model/Session+Notes.swift" | awk '/sequencerSparedByDelete/{f=1} /deleteSelectedRegions\(\); return \}$/ && !f {bad=1} END{exit bad}' ||
-  { echo "FAIL R SEQ DELETE: the sequencer check must come before any region or track delete"; exit 1; }
+awk '/func deleteInTracksArea/,/^    }$/' "$app/Model/Session+Notes.swift" | grep -q 'sequencerSparedByDelete' &&
+  { echo "FAIL R SEQ DELETE: picked clips (a lane's too) must go on the first Delete, never be filtered out"; exit 1; }
+awk '/func deleteInTracksArea/,/^    }$/' "$app/Model/Session+Notes.swift" | grep -q 'if !selectedRegionIDs.isEmpty { deleteSelectedRegions(); return }' ||
+  { echo "FAIL R SEQ DELETE: the Tracks area's Delete must take the picked clips"; exit 1; }
 awk '/func deleteSelectedTracks/,/^    }$/' "$app/Model/Session+Notes.swift" | grep -q 'if sequencerSparedByDelete != nil' ||
   { echo "FAIL R SEQ DELETE: the mixer's Delete must spare a sequencer in hand"; exit 1; }
 awk '/func deleteInTracksArea/,/^    }$/' "$app/Model/Session+Notes.swift" | grep -q 'if let mainID = sequencerHeaderToDelete' ||
   { echo "FAIL R SEQ DELETE: Delete with a sequencer's stack header focused must take the whole sequencer"; exit 1; }
 grep -q 'sequencerMainID(for: id) == id, selectedRegionID != nil' "$app/Model/TrackSelection.swift" ||
   { echo "FAIL R SEQ DELETE: a tap on a sequencer's stack header must end the clip pick so Delete takes the stack"; exit 1; }
-echo "Delete spares a sequencer whose lane is in hand; its stack header takes the whole sequencer"
+echo "Delete takes picked clips first (lane clips too), spares a sequencer whose lane is in hand; its stack header takes the whole sequencer"
 # R SEQ NAMES: every lane's full name shows in its own bar across the lane, above the keys; the
 # pad's plate (ROLL, VOL / PAN, lamp) never carries the name, so knobs can't cut it short.
 view="$app/Editors/BeatSequencerView.swift"

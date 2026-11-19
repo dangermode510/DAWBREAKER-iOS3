@@ -65,8 +65,11 @@ extension Session {
     func play() {
         engine.ensureRunning()
         let tr = project.transport
-        let pos = engine.publishedTransport.positionBeats
-        _ = pos
+        // At or past the Song End marker (Cycle off): playback starts again from bar 1.
+        if !takeInProgress, let from = SongEnd.playStart(position: engine.publishedTransport.positionBeats,
+                                                         end: project.songEndBeats, cycleOn: tr.loopEnabled) {
+            engine.post(.locate(beats: from))
+        }
         // Cycle on: every restart begins at the first bar of the cycle. Cycle off: playback
         // continues from wherever it was paused.
         if tr.loopEnabled && !takeInProgress {

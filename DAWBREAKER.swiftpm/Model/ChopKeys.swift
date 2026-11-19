@@ -1,9 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - DANGER CHOP on the typing keyboard (pure rules)
+// MARK: - KARATE SAMPLER on the typing keyboard (pure rules)
 //
-// While a DANGER CHOP window is open (shown on the focused track, not tucked away), sixteen keys
+// While a KARATE SAMPLER window is open (shown on the focused track, not tucked away), sixteen keys
 // play the shown bank's pads, laid out like the pads on its face (pad 1 bottom left):
 //
 //      1  2  3  4        pads 13 14 15 16
@@ -51,11 +51,11 @@ enum ChopKeys {
         case cutLeft, cutRight
         /// A typing-keyboard key with nothing to do while the pads have the keys.
         case blocked
-        /// Not DANGER CHOP's: the key does what it always does.
+        /// Not KARATE SAMPLER's: the key does what it always does.
         case none
     }
 
-    /// What a key does while a DANGER CHOP window has the keys. `modified` = ⌘, ⌥, ⌃ or Shift held;
+    /// What a key does while a KARATE SAMPLER window has the keys. `modified` = ⌘, ⌥, ⌃ or Shift held;
     /// `typing` = musical typing is on.
     static func role(hid: Int, modified: Bool, typing: Bool) -> Role {
         guard !modified, hid != spaceHID else { return .none }

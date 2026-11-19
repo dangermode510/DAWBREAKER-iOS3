@@ -249,19 +249,13 @@ extension Session {
 
     /// The Tracks area's Delete: picked automation points, else the picked clips, else the
     /// selected tracks. A step sequencer's stack header focused takes the sequencer and all its
-    /// lanes (one undo step). A lane focused while its window shows never removes the
-    /// sequencer, a lane or a lane's pattern region; clips picked on other tracks still go.
+    /// lanes (one undo step). Picked clips always go on the first press, a sequencer lane's
+    /// clips included (they are clips, not the steps); a lane focused while its window shows
+    /// never removes the sequencer or a lane.
     private func deleteInTracksArea() {
         if !selectedAutomationPoints.isEmpty { deleteSelectedAutomationPoints(); return }
         if let mainID = sequencerHeaderToDelete, selectedRegionIDs.isEmpty, selectedRegionID == nil {
             deleteSequencerStack(mainID); return
-        }
-        if let mainID = sequencerSparedByDelete {
-            let kept = Set(project.withStackContents([mainID]))
-            selectedRegionIDs = selectedRegionIDs.filter { rid in !project.tracks.contains { kept.contains($0.id) && $0.region(rid) != nil } }
-            if !selectedRegionIDs.isEmpty { deleteSelectedRegions(); return }
-            flash(Self.sequencerKeptByDelete)
-            return
         }
         if !selectedRegionIDs.isEmpty { deleteSelectedRegions(); return }
         if let rid = selectedRegionID, let t = project.tracks.first(where: { $0.region(rid) != nil }) {
