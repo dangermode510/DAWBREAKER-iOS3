@@ -52,25 +52,14 @@ final class LandscapeOnly: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        CommandQGuard.install()
-        MainMenuQuit.remove()
+        OptionQGuard.install()
         return true
     }
 
-    /// Older iPadOS asks the delegate for the menu bar: the same ⌘Q removal.
-    override func buildMenu(with builder: UIMenuBuilder) {
-        super.buildMenu(with: builder)
-        MainMenuQuit.strip(builder)
-    }
 }
 
-/// ⌘Q is the piano roll's Quick Quantize (UI/Shortcuts.swift) and never quits the app
-/// (`CommandQGuard` below takes the press before any menu sees it). The iPad
-/// menu bar's Quit command (and any other ⌘Q command in it) comes out. The SwiftUI app owns the
-/// app delegate, so the delegate's `buildMenu` alone is not enough: from iPadOS 26 the main menu
-/// is built through the main menu system's own build handler, set here at launch. The app's own
-/// ⌘Q key command also sits on the window's root (`WindowSpace` in UI/KeyHost.swift), so the
-/// press goes to Quick Quantize whatever holds the keyboard.
+/// Legacy Command-Q menu filtering. Left unused now that Quick Quantize uses Option-Q;
+/// the system owns Command-Q and its default Quit behavior.
 @MainActor
 enum MainMenuQuit {
     /// Called at launch and each time the key host joins a window (after SwiftUI has set up its
@@ -112,12 +101,10 @@ enum MainMenuQuit {
     }
 }
 
-/// The last word on ⌘Q: every key press passes through `UIApplication.sendEvent` before UIKit
-/// matches it to a menu or key command, so ⌘Q is taken there. Its press goes to Quick Quantize
-/// (opens it, or keeps and closes it) and never reaches the menu bar's Quit, whatever iPadOS
-/// puts in the menu and whatever holds the keyboard. Every other press passes untouched.
+/// Option-Q fallback: intercept Quick Quantize before UIKit dispatches key commands.
+/// Every other shortcut, including system Command-Q, passes through unchanged.
 @MainActor
-enum CommandQGuard {
+enum OptionQGuard {
     private static var installed = false
 
     static func install() {
@@ -129,27 +116,27 @@ enum CommandQGuard {
         method_exchangeImplementations(original, ours)
     }
 
-    /// True when `event` is a ⌘Q press (taken: never passed on). Its key-down opens or closes
-    /// Quick Quantize; the key-up and repeats are swallowed with it.
+    /// True when `event` is an ⌥Q press; key-down opens or closes Quick Quantize.
+    /// Its key-up and repeats are swallowed with it.
     static func take(_ event: UIEvent) -> Bool {
         guard let presses = event as? UIPressesEvent else { return false }
-        var isCommandQ = false, down = false
+        var isOptionQ = false, down = false
         for p in presses.allPresses {
             guard let key = p.key, key.charactersIgnoringModifiers.lowercased() == "q",
-                  key.modifierFlags.contains(.command) else { continue }
-            isCommandQ = true
+                  key.modifierFlags.contains(.alternate) else { continue }
+            isOptionQ = true
             if p.phase == .began { down = true }
         }
-        guard isCommandQ else { return false }
+        guard isOptionQ else { return false }
         if down { WindowSpace.host?.windowShortcut(WindowSpace.quantizeShortcut) }
         return true
     }
 }
 
 extension UIApplication {
-    /// Swapped with `sendEvent(_:)` by `CommandQGuard.install()`: calling it here calls the original.
+    /// Swapped with `sendEvent(_:)` by `OptionQGuard.install()`: calling it here calls the original.
     @objc dynamic func dawbreakerSendEvent(_ event: UIEvent) {
-        if CommandQGuard.take(event) { return }
+        if OptionQGuard.take(event) { return }
         dawbreakerSendEvent(event)
     }
 }
@@ -173,7 +160,5 @@ struct DAWBREAKERApp: App {
                 // into Library › Samples › Opened and onto the Tracks area at the playhead.
                 .onOpenURL { url in core.session.openSharedAudio(url) }
         }
-        // ⌘Q is Quantize in the piano roll, never quit: the system menu's ⌘Q command is taken out.
-        .commands { CommandGroup(replacing: .appTermination) {} }
     }
 }
