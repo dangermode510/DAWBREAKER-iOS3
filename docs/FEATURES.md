@@ -346,9 +346,11 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## MIDI FX
 
 - **ARPEGGIATOR**, the first stock MIDI FX, with its own cyan face and PATTERN strip. TestFlight, e3df394
-- 500-series MIDI FX: **ARP**, **CHORD**, **CONTROL** (LFO to CC), **REPEAT**, **GROOVE**, **KEYMAP**, **VELOCITY**, **REMAP**. TestFlight (REMAP 4c548ea)
+- Built-in MIDI FX: **CHORD**, **CONTROL** (LFO to CC), **REPEAT**, **GROOVE**, **KEYMAP**, **VELOCITY**, **REMAP**. TestFlight (REMAP 4c548ea)
+- Every MIDI FX is a stock plug-in with its own Spatial face in its own window (own accent, LIVE screen of notes / velocities / controllers in and out, keyboard, previews from the engine); none is in the 500 RACK. Next build, 84158c9
+- 500-series MIDI FX faceplates and the 500-series ARP (old songs open it as the ARPEGGIATOR with its settings). Removed, Next build, 84158c9
 - ARP and ARPEGGIATOR follow the transport: Stop silences them, keys played while stopped pass as plain notes, held keys return on Play, LATCH holds only played keys. TestFlight, 9a31ffa, f91d161
-- MIDI FX browser split into STOCK and 500 SERIES; Show Details and Show Presets on MIDI FX. TestFlight, e3df394, 675ab1f
+- MIDI FX browser split into STOCK and 500 SERIES (now STOCK only); Show Details and Show Presets on MIDI FX. TestFlight, e3df394, 675ab1f
 - Copy and paste MIDI FX, Audio FX and sends onto another track. TestFlight, f7ba8e4
 - Script MIDI FX. Not possible on iPad (no script engine)
 

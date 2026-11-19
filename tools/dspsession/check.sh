@@ -17,6 +17,7 @@ W=$(mktemp -d)
 sed 's/^import Accelerate$//' "$A/Catalog/Modules/SpectralModules.swift" > "$W/Spectral.swift"
 sed 's/^import Accelerate$//' "$A/Engine/FFTConvolver.swift" > "$W/FFTConvolver.swift"
 sed 's/^import Atomics$//' "$A/Engine/RenderWorkers.swift" > "$W/RenderWorkers.swift"
+sed 's/^import Atomics$//' "$A/Engine/MidiActivity.swift" > "$W/MidiActivity.swift"
 # The pieces of model files the engine needs (the rest of those files needs the whole app).
 { echo "import Foundation"; awk '/^enum TrackKind/,/^}/; /^struct TestSignal/,/^}/' "$A/Model/Project.swift"
   awk '/^final class ClipBuffer/,/^}/; /^struct RegionPlay/,/^}/' "$A/Engine/AudioClips.swift"; } > "$W/model.swift"
@@ -32,7 +33,7 @@ awk '/^extension Session \{/{exit}
      skip&&/^    }$/{skip=0; next} !skip{print}' "$A/Model/InternalMIDI.swift" > "$W/InternalMIDI.swift"
 "$SWIFTC" -O -wmo -swift-version 5 -module-name DSPSession -o "$W/dspsession" \
   "$here/stubs.swift" "$here/atomics_shim.swift" "$here/../cpu/vdsp_shim.swift" "${MAIN:-$here/main.swift}" \
-  "$W/buf.swift" "$W/Spectral.swift" "$W/FFTConvolver.swift" "$W/RenderWorkers.swift" "$W/model.swift" "$W/key.swift" \
+  "$W/buf.swift" "$W/Spectral.swift" "$W/FFTConvolver.swift" "$W/RenderWorkers.swift" "$W/MidiActivity.swift" "$W/model.swift" "$W/key.swift" \
   "$W/stockp.swift" "$W/tuneset.swift" "$W/SendModes.swift" "$W/MidiControls.swift" "$W/MidiTrackPlayer.swift" "$A/Model/TrackPlayback.swift" "$W/InternalMIDI.swift" \
   "$A"/Catalog/Modules/ApprovedModules.swift "$A"/Catalog/Modules/DynamicsModules.swift "$A"/Catalog/Modules/MidiModules.swift \
   "$A"/Catalog/Modules/ModuleBase.swift "$A"/Catalog/Modules/PitchModules.swift "$A"/Engine/PitchCorrection.swift "$A"/Catalog/Modules/TimeModules.swift \

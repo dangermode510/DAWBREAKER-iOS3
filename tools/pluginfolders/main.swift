@@ -39,7 +39,7 @@ check(PluginFolders.title("EQ") == "EQ" && PluginFolders.title("METERING") == "M
 
 // Danger Audio ids in search.
 check(PluginFolders.isDangerAudioItemID("stock.danger.volt") && PluginFolders.isDangerAudioItemID("module.danger.press")
-      && PluginFolders.isDangerAudioItemID("midi.danger.arp"), "R PLUGIN FOLDERS: stock, 500-series and MIDI FX ids are Danger Audio")
+      && PluginFolders.isDangerAudioItemID("midi.danger.arpstock"), "R PLUGIN FOLDERS: stock, 500-series and MIDI FX ids are Danger Audio")
 check(!PluginFolders.isDangerAudioItemID("au.Audio FX.abc"), "R PLUGIN FOLDERS: AUv3 ids are not Danger Audio")
 // Every Danger Audio app is built in now (Stock/BuiltInApps.swift): no app AUv3 is listed as one.
 check(DangerAudioApp.all.isEmpty && !PluginFolders.isDangerAudioItemID("au.INSTRUMENT.aumu/brbs/Tdgr"),

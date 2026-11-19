@@ -3,7 +3,8 @@ import Foundation
 
 // MARK: - Internal MIDI FX (green slots)
 //
-// ARP (arpeggiator), CHORD (chord trigger), CONTROL (LFO → CC modulator), REPEAT (note
+// Every one is a stock MIDI FX with its own Spatial face (UI/MidiStockFaces*.swift); none is a
+// 500-series module. ARPEGGIATOR, CHORD (chord trigger), CONTROL (LFO → CC modulator), REPEAT (note
 // repeater), GROOVE (randomizer), KEYMAP (transposer / scale), VELOCITY (velocity processor),
 // REMAP (modifier: one controller turned into another, offset and scaled).
 // SCRIPT (scripter) is honestly NOT BUILT: there is no JavaScript engine in the realtime path.
@@ -27,9 +28,6 @@ struct MidiProcessorDescriptor {
     let category: MidiEffectCategory
     let searchTags: [String]
     let parameters: [ParameterSpec]
-    /// A stock MIDI FX with its own soft face (true), or a 500-series MIDI FX on a 500-series
-    /// faceplate (false). Lists, search and the plug-in window follow it.
-    var stock = false
     let make: () -> MidiProcessor
     func spec(_ id: ParameterID) -> ParameterSpec? { parameters.first { $0.id == id } }
     var defaults: ParameterValues { var v = ParameterValues(); for p in parameters { v[p.id] = p.defaultValue }; return v }
@@ -37,35 +35,46 @@ struct MidiProcessorDescriptor {
 
 enum MidiEffectCatalog {
     static let all: [MidiProcessorDescriptor] = [
-        ArpModule.stockDescriptor, ArpModule.descriptor, ChordModule.descriptor, ControlModule.descriptor, RepeatModule.descriptor,
+        ArpModule.descriptor, ChordModule.descriptor, ControlModule.descriptor, RepeatModule.descriptor,
         GrooveModule.descriptor, KeymapModule.descriptor, VelocityModule.descriptor, RemapModule.descriptor
     ]
     static let byType: [String: MidiProcessorDescriptor] = { var m = [String: MidiProcessorDescriptor](); for d in all { m[d.typeID] = d }; return m }()
-    static func descriptor(for typeID: String) -> MidiProcessorDescriptor? { byType[typeID] }
-    /// Stock MIDI FX (own soft face) and the 500-series MIDI FX (500-series faceplates).
-    static var stock: [MidiProcessorDescriptor] { all.filter { $0.stock } }
-    static var series500: [MidiProcessorDescriptor] { all.filter { !$0.stock } }
+    /// MIDI FX ids from older builds and the ones that replace them: the 500-series ARP opens
+    /// as the ARPEGGIATOR (the same engine and parameter ids). Songs are rewritten on open
+    /// (ProjectStore.migrate); patches and favourites saved with the old id still load.
+    static let renamed: [String: String] = ["danger.arp": ArpModule.descriptor.typeID]
+    static func descriptor(for typeID: String) -> MidiProcessorDescriptor? { byType[typeID] ?? renamed[typeID].flatMap { byType[$0] } }
 }
 
-/// Shared plumbing: parameter arrays by descriptor index, an event writer, held-note tracking.
+/// Shared plumbing: parameter arrays by descriptor index, an event writer, held-note tracking,
+/// and the live activity its face shows (Engine/MidiActivity.swift).
 class MidiModuleBase: MidiProcessor {
     let moduleDescriptor: MidiProcessorDescriptor
     var typeID: String { moduleDescriptor.typeID }
+    /// What went in and came out, for the face's live screen.
+    let activity = MidiActivity()
     private(set) var sampleRate = 48000.0
     private var values: [Float]
     init(descriptor: MidiProcessorDescriptor) { self.moduleDescriptor = descriptor; values = descriptor.parameters.map { Float($0.defaultValue) } }
     @inline(__always) final func p(_ i: Int) -> Float { values[i] }
     @inline(__always) final func step(_ i: Int) -> Int { Int(values[i].rounded()) }
     @inline(__always) final func on(_ i: Int) -> Bool { values[i] >= 0.5 }
-    func prepare(sampleRate: Double, maximumFrames: Int) { self.sampleRate = sampleRate; setup() }
+    func prepare(sampleRate: Double, maximumFrames: Int) { self.sampleRate = sampleRate; activity.prepare(sampleRate: sampleRate); setup() }
     func setup() {}
     func reset() {}
     final func setParameter(_ id: ParameterID, value: Double) {
         for i in moduleDescriptor.parameters.indices where moduleDescriptor.parameters[i].id == id { values[i] = Float(value); changed(i); return }
     }
     func changed(_ index: Int) {}
-    func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
-                 output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int { 0 }
+    /// Audio thread: the module's own work, then a note of what went in and out for the face.
+    final func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                       output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        let n = render(frames: frames, host: host, input: input, inputCount: inputCount, output: output, capacity: capacity)
+        activity.record(frames: frames, input: input, inputCount: inputCount, output: UnsafePointer(output), outputCount: n)
+        return n
+    }
+    func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int { 0 }
 
     @inline(__always) final func emit(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int,
                                       frame: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
@@ -82,21 +91,16 @@ class MidiModuleBase: MidiProcessor {
 
 final class ArpModule: MidiModuleBase {
     enum I { static let rate = 0, mode = 1, octaves = 2, gate = 3, latch = 4 }
-    /// The one parameter map both ARPs share (same ids, ranges and defaults, same engine).
     static let parameters: [ParameterSpec] = [
         .steps("arp.rate", label: "RATE", names: ["1/32", "1/16", "1/16T", "1/8", "1/8T", "1/4"], defaultIndex: 1),
         .steps("arp.mode", label: "MODE", names: ["UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"], defaultIndex: 0),
         .steps("arp.octaves", label: "OCTAVES", names: ["1", "2", "3", "4"], defaultIndex: 0),
         .pct("arp.gate", "GATE", 60, 5, 100), .toggle("arp.latch", label: "LATCH")]
-    /// The 500-series ARP (its approved 500-series faceplate).
+    /// The stock ARPEGGIATOR (UI/MidiStockFacesNotes.swift).
     static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
-        typeID: "danger.arp", displayName: "ARP", subtitle: "Arpeggiator", category: .arpeggiator, searchTags: ["arp", "arpeggiator", "sequence"],
-        parameters: parameters, make: { ArpModule(descriptor: ArpModule.descriptor) })
-    /// The stock ARPEGGIATOR: the same engine and parameters on its own soft face (UI/ArpStockFace.swift).
-    static let stockDescriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.arpstock", displayName: "ARPEGGIATOR", subtitle: "Arpeggiator: plays held notes one at a time, in time",
         category: .arpeggiator, searchTags: ["arp", "arpeggiator", "sequence", "stock"],
-        parameters: parameters, stock: true, make: { ArpModule(descriptor: ArpModule.stockDescriptor) })
+        parameters: parameters, make: { ArpModule(descriptor: ArpModule.descriptor) })
     private var held = [UInt8](repeating: 0, count: 32)      // in play order
     private var heldCount = 0
     private var rng = AudioRandom()
@@ -214,8 +218,8 @@ final class ArpModule: MidiModuleBase {
     /// start, locate or cycle wrap starts the pattern again from its first note. Stop: the ARP goes
     /// silent at once (the sounding note ends, every held and latched note is let go). Stopped:
     /// keys play as plain notes, never arpeggiated; Play hands keys still held to the ARP.
-    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
-                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+    override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                         output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
         let playing = host.playing && host.tempo > 0
         let latch = on(I.latch) && playing
@@ -289,14 +293,31 @@ final class ChordModule: MidiModuleBase {
                      .steps("chord.voicing", label: "VOICING", names: ["CLOSE", "OPEN", "DROP 2"], defaultIndex: 0),
                      .toggle("chord.scale", label: "IN KEY", defaultOn: true)],
         make: { ChordModule(descriptor: ChordModule.descriptor) })
-    private static let shapes: [[Int]] = [[0, 4, 7], [0, 3, 7], [0, 4, 7, 11], [0, 3, 7, 10], [0, 4, 7, 10], [0, 2, 7], [0, 5, 7], [0, 3, 6], [0, 4, 8], [0, 7], [0, 12]]
+    static let shapes: [[Int]] = [[0, 4, 7], [0, 3, 7], [0, 4, 7, 11], [0, 3, 7, 10], [0, 4, 7, 10], [0, 2, 7], [0, 5, 7], [0, 3, 6], [0, 4, 8], [0, 7], [0, 12]]
+
+    /// The chord pitch `k` of `shape` on `root` at VOICING `voicing` (CLOSE, OPEN, DROP 2),
+    /// snapped into the key when `mask` is not 0; nil when it falls off the keyboard. The engine
+    /// and the face's keyboard both use it, so the face always shows what CHORD plays.
+    @inline(__always) static func pitch(_ k: Int, of shape: [Int], root: Int, voicing: Int, mask: UInt16) -> Int? {
+        var pitch = root + shape[k]
+        if voicing == 1 && k % 2 == 1 { pitch += 12 }
+        if voicing == 2 && k == 1 { pitch -= 12 }
+        if mask != 0 { pitch = MusicScale.snap(pitch, mask: mask) }
+        return pitch >= 0 && pitch <= 127 ? pitch : nil
+    }
+
+    /// Every pitch one key plays (the face's preview; the engine writes them as it goes).
+    static func chord(root: Int, type: Int, voicing: Int, mask: UInt16) -> [Int] {
+        let shape = shapes[max(0, min(type, shapes.count - 1))]
+        return shape.indices.compactMap { pitch($0, of: shape, root: root, voicing: voicing, mask: mask) }.prefix(5).map { $0 }
+    }
     /// Which chord pitches each played key is sounding (so the right notes get released): 5 per key, flat.
     private var table = [UInt8](repeating: 0, count: 128 * 5)
     private var counts = [UInt8](repeating: 0, count: 128)
     var scaleMask: UInt16 = 0
 
-    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
-                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+    override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                         output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
         let shape = ChordModule.shapes[step(I.type)]
         let voicing = step(I.voicing)
@@ -307,12 +328,8 @@ final class ChordModule: MidiModuleBase {
             if isNoteOn(e) {
                 let root = Int(e.b1)
                 var c = 0
-                for (k, interval) in shape.enumerated() {
-                    var pitch = root + interval
-                    if voicing == 1 && k % 2 == 1 { pitch += 12 }
-                    if voicing == 2 && k == 1 { pitch -= 12 }
-                    if inKey { pitch = MusicScale.snap(pitch, mask: scaleMask) }
-                    guard pitch >= 0 && pitch <= 127 && c < 5 else { continue }
+                for k in shape.indices {
+                    guard c < 5, let pitch = ChordModule.pitch(k, of: shape, root: root, voicing: voicing, mask: inKey ? scaleMask : 0) else { continue }
                     table[root * 5 + c] = UInt8(pitch); c += 1
                     emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), e.b2)
                 }
@@ -339,18 +356,20 @@ final class ControlModule: MidiModuleBase {
         make: { ControlModule(descriptor: ControlModule.descriptor) })
     private var lfo = LFO()
     private var last = -1
+    /// The CC value for an LFO output of −1…1 at CENTER and DEPTH (%). The face's preview uses it too.
+    @inline(__always) static func value(_ lfo: Float, center: Float, depth: Float) -> Int {
+        max(0, min(127, Int((center + lfo * 63.5 * depth / 100).rounded())))
+    }
     override func changed(_ index: Int) { lfo.set(rateHz: Double(p(I.rate)) / 64, sampleRate: sampleRate); lfo.shape = LFO.Shape(rawValue: step(I.shape)) ?? .sine }
     override func setup() { changed(0) }
-    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
-                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+    override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                         output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
         for i in 0..<inputCount { let e = input[i]; emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
         // A CC every 64 samples at most: plenty for a modulator, kind to the receiver.
         var f = 0
         while f < frames {
-            let v = lfo.next()
-            let value = Int((p(I.offset) + v * 63.5 * p(I.depth) / 100).rounded())
-            let clamped = max(0, min(127, value))
+            let clamped = ControlModule.value(lfo.next(), center: p(I.offset), depth: p(I.depth))
             if clamped != last { last = clamped; emit(output, &n, capacity: capacity, frame: f, 0xB0, UInt8(max(0, min(127, step(I.cc)))), UInt8(clamped)) }
             f += 64
         }
@@ -370,37 +389,17 @@ final class RepeatModule: MidiModuleBase {
     private struct Pending { var pitch: UInt8 = 0; var vel: UInt8 = 0; var frame: Int64 = 0; var left = 0; var active = false }
     private var pending = [Pending](repeating: Pending(), count: 64)
     private var absFrame: Int64 = 0
-    private static let divisions: [Double] = [0.125, 0.25, 1.0 / 6, 0.5, 1.0 / 3, 1]
-    static let randomMode = 3, asPlayedMode = 4
+    static let divisions: [Double] = [0.125, 0.25, 1.0 / 6, 0.5, 1.0 / 3, 1]
 
-    /// Which of the `total` notes (held notes × octaves, low to high, or in played order for AS
-    /// PLAYED) step `step` plays, for every MODE but RANDOM. The engine and the stock face's
-    /// pattern strip both use it, so the strip always shows what the ARP plays.
-    static func noteIndex(mode: Int, step: Int, total: Int) -> Int {
-        guard total > 0 else { return 0 }
-        switch mode {
-        case 1: return (total - 1) - (step % total)
-        case 2:
-            let span = max(1, total * 2 - 2), s = step % span
-            return s < total ? s : span - s
-        default: return step % total
-        }
+    /// The velocity of the repeat after one of `velocity` (DECAY 0–100 %). The engine and the
+    /// face's preview both use it.
+    @inline(__always) static func decayed(_ velocity: UInt8, decay: Float) -> UInt8 {
+        UInt8(max(1, Float(velocity) * (1 - decay / 100 * 0.5)))
     }
 
-    /// The pitches the first `steps` steps play for a chord held in `played` order (the face's
-    /// preview). RANDOM: nil, there is no fixed order.
-    static func pattern(mode: Int, octaves: Int, played: [Int], steps: Int) -> [Int]? {
-        guard mode != randomMode, !played.isEmpty else { return nil }
-        let order = mode == asPlayedMode ? played : played.sorted()
-        let total = order.count * max(1, octaves)
-        return (0..<steps).map { s in
-            let k = noteIndex(mode: mode, step: s, total: total)
-            return order[k % order.count] + (k / order.count) * 12
-        }
-    }
     override func reset() { for i in pending.indices { pending[i].active = false } }
-    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
-                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+    override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                         output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
         let framesPerBeat = sampleRate * 60 / max(20, host.tempo)
         let stepFrames = Int64(RepeatModule.divisions[step(I.rate)] * framesPerBeat)
@@ -412,14 +411,14 @@ final class RepeatModule: MidiModuleBase {
                 pending[slot] = Pending(pitch: e.b1, vel: e.b2, frame: absFrame + Int64(e.sampleOffset) + stepFrames, left: step(I.repeats), active: true)
             }
         }
-        let decay = p(I.decay) / 100
+        let decay = p(I.decay)
         for s in pending.indices where pending[s].active {
             while pending[s].active && pending[s].frame < absFrame + Int64(frames) {
                 let f = Int(max(0, pending[s].frame - absFrame))
                 let v = pending[s].vel
                 emit(output, &n, capacity: capacity, frame: f, 0x90, pending[s].pitch, max(1, v))
                 emit(output, &n, capacity: capacity, frame: min(frames - 1, f + Int(noteLen)), 0x80, pending[s].pitch, 0)
-                pending[s].vel = UInt8(max(1, Float(v) * (1 - decay * 0.5)))
+                pending[s].vel = RepeatModule.decayed(v, decay: decay)
                 pending[s].left -= 1
                 pending[s].frame += stepFrames
                 if pending[s].left <= 0 { pending[s].active = false }
@@ -458,8 +457,8 @@ final class GrooveModule: MidiModuleBase {
         late[lateCount] = Late(at: at, b0: b0, b1: b1, b2: b2)
         lateCount += 1
     }
-    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
-                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+    override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                         output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
         // Notes pushed late in earlier blocks whose time has come.
         let end = absFrame + Int64(frames)
@@ -508,19 +507,24 @@ final class KeymapModule: MidiModuleBase {
         make: { KeymapModule(descriptor: KeymapModule.descriptor) })
     private var map = [Int16](repeating: -1, count: 128)
     private var mask: UInt16 = 0
+    /// Where a played key lands: moved by `shift` semitones, then snapped into `snap` (0 = no snap).
+    /// The engine and the face's keyboard both use it.
+    @inline(__always) static func mapped(_ pitch: Int, shift: Int, snap: UInt16) -> Int {
+        var p = pitch + shift
+        if snap != 0 { p = MusicScale.snap(p, mask: snap) }
+        return max(0, min(127, p))
+    }
     override func changed(_ index: Int) { mask = MusicScale.all[min(step(I.scale), MusicScale.all.count - 1)].mask(root: step(I.root)) }
     override func setup() { changed(0) }
-    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
-                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+    override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                         output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
         let shift = step(I.semitones) + step(I.octave) * 12
         for i in 0..<inputCount {
             let e = input[i]
             let f = Int(e.sampleOffset)
             if isNoteOn(e) {
-                var pitch = Int(e.b1) + shift
-                if on(I.snap) { pitch = MusicScale.snap(pitch, mask: mask) }
-                pitch = max(0, min(127, pitch))
+                let pitch = KeymapModule.mapped(Int(e.b1), shift: shift, snap: on(I.snap) ? mask : 0)
                 map[Int(e.b1)] = Int16(pitch)
                 emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), e.b2)
             } else if isNoteOff(e) {
@@ -541,18 +545,23 @@ final class VelocityModule: MidiModuleBase {
         parameters: [.pct("velocity.scale", "SCALE", 100, 0, 200), .num("velocity.offset", "OFFSET", -64, 64, 0), .num("velocity.curve", "CURVE", -1, 1, 0),
                      .num("velocity.min", "MIN", 1, 127, 1), .num("velocity.max", "MAX", 1, 127, 127)],
         make: { VelocityModule(descriptor: VelocityModule.descriptor) })
-    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
-                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+
+    /// A played velocity through CURVE (−1…1), SCALE (%), OFFSET and the MIN / MAX limits. The
+    /// engine and the face's curve both use it.
+    @inline(__always) static func mapped(_ velocity: Int, scale: Float, offset: Float, curve: Float, min lo: Int, max hi: Int) -> UInt8 {
+        var v = Float(velocity) / 127
+        v = curve >= 0 ? powf(v, 1 / (1 + curve * 3)) : powf(v, 1 - curve * 3)
+        let out = Swift.max(lo, Swift.min(hi, Int((v * 127 * scale / 100 + offset).rounded())))
+        return UInt8(Swift.max(1, Swift.min(127, out)))
+    }
+    override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                         output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
         for i in 0..<inputCount {
             let e = input[i]
             if isNoteOn(e) {
-                var v = Float(e.b2) / 127
-                let c = p(I.curve)
-                v = c >= 0 ? powf(v, 1 / (1 + c * 3)) : powf(v, 1 - c * 3)
-                var out = Int((v * 127 * p(I.scale) / 100 + p(I.offset)).rounded())
-                out = max(step(I.min), min(step(I.max), out))
-                emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, UInt8(max(1, min(127, out))))
+                let out = VelocityModule.mapped(Int(e.b2), scale: p(I.scale), offset: p(I.offset), curve: p(I.curve), min: step(I.min), max: step(I.max))
+                emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, out)
             } else { emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
         }
         return n
@@ -590,8 +599,8 @@ final class RemapModule: MidiModuleBase {
         UInt8(max(0, min(127, Int(((Float(v) + add) * scale / 100).rounded()))))
     }
 
-    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
-                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+    override func render(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                         output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
         let out = UInt8(max(0, min(127, step(I.outCC))))
         for i in 0..<inputCount {

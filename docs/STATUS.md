@@ -8,6 +8,22 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): Every MIDI FX is its own stock plug-in
+
+- **MIDI FX left the 500 RACK.** ARPEGGIATOR, CHORD, CONTROL, REPEAT, GROOVE, KEYMAP, VELOCITY and REMAP are all stock plug-ins now, each opening in its own plug-in window with its own face. The 500-series MIDI faceplates and the separate 500-series ARP are gone; the plug-in lists, Library › INTERNAL › MIDI FX, the Quick Track menu and search list each MIDI FX once, as STOCK. A song or patch saved with the old ARP opens it as the ARPEGGIATOR with the same settings.
+- **New faces in the Spatial theme**, each with its own accent colour, following the palette and theme like every stock face.
+  - ARPEGGIATOR (cyan): RATE, MODE, OCTAVES keys, GATE knob, LATCH; PATTERN strip and a LIVE screen.
+  - CHORD (gold): 11 chord shapes, VOICING, IN KEY; the notes C3 plays, a LIVE screen and a keyboard lighting the chord.
+  - CONTROL (violet): a big LIVE waveform of the controller it sends; SHAPE keys with the shape drawn under them; CC, RATE, DEPTH, CENTER.
+  - REPEAT (pink): RATE keys, REPEATS and DECAY; EACH NOTE shows the hit and its repeats as loud as they play; LIVE velocity stems.
+  - GROOVE (orange): TIMING, VELOCITY, CHANCE, PITCH ±; SPREAD shows where notes land and moves with the knobs; LIVE notes, played notes as ghosts beside where they came out.
+  - KEYMAP (green): SEMITONES, OCTAVE, SNAP, ROOT and SCALE keys; LIVE notes and a keyboard that outlines the key played and lights where it lands, the scale dotted.
+  - VELOCITY (red): the in-to-out CURVE with MIN and MAX lines and every played note flashing where it lands; LIVE velocities; SCALE, OFFSET, CURVE, MIN, MAX.
+  - REMAP (blue): SOURCE keys, IN CC, OUT CC, ADD, SCALE, THRU; the MAP line with the last value riding it; a LIVE trace of the controller in (dashed) and out (lit).
+- **Live screens.** Each MIDI FX notes what goes in and comes out every block (a fixed ring, atomics only: the audio thread never waits or allocates). The faces draw the last 4 seconds at the screen's rate: notes as bars, a ring blooming on each new note, the glass glowing with each hit; controllers as a moving waveform. They rest 4 s after the last event (no redraw while silent). Reduce Motion turns the blooms off. Previews use the engine's own math, so what the face shows is what plays.
+- **Checks.** tools/midifx (all pass, 6 new): eight stock MIDI FX and the old ARP id; PATTERN, CHORD, KEYMAP and VELOCITY previews equal the notes and velocities played (every MODE × OCTAVES, every CHORD × VOICING); the activity ring keeps in, out, frames and held notes, packs one event per word and a busy controller never reads into the writer. The 31 other Linux checks covering the changed files pass (dspsession, memory, getstarted, frame, motion, theme, Library, plug-in windows, Quick Track, names, CPU and more). MIDI FX CPU with the live feed: worst 0.029 % of one core (ARPEGGIATOR), the rest under 0.003 %. Not yet compiled on iPad.
+- **To try on the next build.** Put CHORD on a MIDI track, open it and play: the keyboard and LIVE screen light up. Open CONTROL with the song playing to see its waveform. Turn REPEAT's DECAY and GROOVE's knobs and watch the previews move.
+
 ## What changed (2026-11-18): CONVEROOM plays your own impulse responses, and OUTPOST for outboard gear
 
 - **CONVEROOM IR LOAD.** The IR LOAD key on CONVEROOM's face now opens Files: pick any audio file of an impulse response (a stereo file plays left into left and right into right). It is copied into the app, so the song keeps finding it even if the original moves, and CONVEROOM's wet sound becomes that space, with no delay of its own. PRE DELAY, LOW CUT, HIGH CUT, STEREO and OUTPUT still work on it; SIZE, DECAY and EARLY LEVEL shape only the built-in rooms. The window shows the impulse's name and the IR LOAD lamp lights; ‹ or › goes back to the built-in rooms. Each step is one undo. Up to 6 seconds of an impulse is played (a longer one fades out at 6 s), and every impulse is levelled so a loud file and a quiet file sound about as loud.
@@ -17,6 +33,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **CPU.** OUTPOST 0.1 % of one core. CONVEROOM with an impulse uses the same zero-latency convolution as before.
 - **Checks.** R LATENCY: an impulse with one echo 2400 samples late plays it exactly 2400 samples after the dry; PRE DELAY 100 ms moves it 4800 samples; a 10 s impulse is cut to 6 s with a fade at unit energy; clearing goes back to the rooms. R KIT, on a loopback (the send played straight back into the return): PING measures the round trip; with LATENCY set to it the return lines up with the delayed dry to the sample, at MIX 100 % and 50 %; INVERT flips the polarity; RETURN LEVEL +6 dB is 6 dB louder; a return pair the send doesn't reach is silent; an offline render plays the dry delayed by LATENCY. Neither has been tried on an iPad with an interface yet.
 - **To try on the next build.** CONVEROOM: press IR LOAD and pick an impulse file. OUTPOST: patch output 3-4 into a compressor and its output into input 3-4, put OUTPOST on a vocal, press PING, then play.
+
 ## What changed (2026-11-18): Name new tapes, Save As, project templates
 
 - **New Tape names itself.** On the Projects page, New Tape puts the new tape at the top of the list with its title blank and the keyboard up, and "Name your new tape" above it. Type a name and press Return. Tapping elsewhere or opening the project keeps what was typed; left blank, the tape keeps its Untitled name. A name another project has is refused with the reason above the tape, and the typed name stays to fix. The deck's title follows as you type.
@@ -992,7 +1009,6 @@ Last updated: Milestone 1.7 (the mixer keeps the system arrow only 2026-11-18; e
 - **Regression and CPU.** All 84 tools/*/check.sh scripts pass on the newest main, including tools/names, tools/typenames and tools/cpu. HALL REVERB 0.81 %, RED CLIP 4x 1.59 %, MS26 INIT 0.59 % of one core; nothing new runs on the audio thread.
 - **To try on the next build.** Open a song that had the multi-effect on a track: it opens, that slot is empty and the rest of the chain plays.
 
-
 ## Every imported sound is analysed by itself: tempo, key and scale (2026-11-13)
 
 - **Tempo, key and scale, automatically.** Every sound imported into the Library (Loops, Samples) or put in a song (from Files or dragged from the Library) has its tempo, key and scale found in the background, one file at a time. The result shows on the clip ("F DOR · 124 BPM") and in its own slot at the right of each Library row, and saves with the song. While a file is being analysed its clip and row show "BPM · KEY". Sounds imported before this get analysed when their Library row first shows, and clips in an opened song get their readout the same way. Nothing in an existing song moves.
@@ -1004,7 +1020,6 @@ Last updated: Milestone 1.7 (the mixer keeps the system arrow only 2026-11-18; e
 - **Checks.** New tools/autoanalysis/check.sh (54 self-test lines plus 32 file and source checks) and an R AUTO ANALYSIS / R SCALE DETECT block in the self-test. It covers the content hash, cache reuse and the size cap, the job order (all tempo and key work before any split, the user's own ask first), when splits may run, what a new clip does to the song, scale detection and the readout text.
 - **Regression and CPU.** All 84 tools/*/check.sh scripts pass on top of the newest main, including tools/names/check.sh. The CPU budget check is timing-limited: it passed when re-run alone, and none of the code it measures changed. MS26 INIT takes 0.47 % of one core for an 8-note chord. The analysis never runs on the audio thread, so playback costs nothing extra.
 - **Not checked yet.** The background worker, Library rows, clip bars and Settings rows use iPad frameworks, so they need checking on the iPad. Import a loop: its clip and Library row should show its tempo, key and scale, and the song's tempo and key should stay as they were. Then right-click the clip and pick Track Match (Project Tempo to Audio): the song takes the loop's tempo at once.
-
 
 ## Audio clip menu: Reverse, Transpose, Gain, Fades, Export and Add to Library; clip menus at every zoom (2026-11-13)
 
@@ -1027,7 +1042,6 @@ Last updated: Milestone 1.7 (the mixer keeps the system arrow only 2026-11-18; e
 - **Regression and CPU.** All 82 tools/*/check.sh scripts pass on the newest main, including tools/names/check.sh, tools/typenames/check.sh and tools/cpu/check.sh. MS26 takes 0.60 % (INIT) of one core for an 8-note chord. A lane that is on adds one quiet copy of its clip list while the window is open; nothing new runs on the audio thread.
 - **To try on the next build.** Open a Step Sequencer, light some steps, press ROLL on one lane: its clip opens in the piano roll and the lane's light goes off. Open the sequencer again, switch the lane on: the clip dims and the steps play. Change a step and press UPDATE.
 
-
 ## Mix knobs heard from the first percent (2026-11-13)
 
 - **One mix curve for every Mix and Dry/Wet knob.** A straight blend left compressors, tremolos, filters, clippers and saturation sounding dry until about half way: the dry fills in whatever the effect takes away. Every mix control now takes its wet share from one curve, wet = (1 − 0.25^x) / 0.75: 1 % on the knob is 1.8 % wet, 10 % is 17 %, 25 % is 39 %, 50 % is 67 %, 75 % is 86 %, 100 % is all wet. It rises from the first percent and keeps moving to the top. It is used by the rack Dry/Wet under every 500-series face, each 500-series module's own MIX (PRESS, GLUE, FAST, GLOW, OVER, CRUSH, TAPE ECHO, SPACE, PLATE, SPRING, TUNE, NOTE, SHIFT, VOXFORM and the retired modules), TAPGRID, HALO, QUADPRESS, MANGLE, PITCHLINE, DOWNSHIFT and Red Clip's linked Mix. Knob readouts still show the knob position.
@@ -1043,7 +1057,6 @@ Last updated: Milestone 1.7 (the mixer keeps the system arrow only 2026-11-18; e
 - **Unchanged.** With the headers at full height, two fingers over them still scroll the tracks like the lanes, and scrolling over the lanes is the same as before.
 - **Checks.** R TRACK FOCUS lines updated (tools/trackfocus/check.sh, 46 pass): a swipe moves one track, the rest of that touch moves nothing however far or which way it goes, a long swipe is still one track, a new touch moves again, back and forth inside the threshold moves nothing. Regression: all 81 tools/*/check.sh scripts pass (names and type-name checks included; tools/breaking read just over its CPU limit once on the shared box running two checks at a time and passed when re-run alone). tools/cpu/check.sh passes with every plug-in under budget. No audio code changed. The gesture code is UIKit and compiles only in the iPad build.
 - **To try on the next build.** Open the Play Surface, the Editor and Quick Track so the rows shrink, then swipe two fingers over the headers: each swipe lands on the next track.
-
 
 ## Floating windows move up out of Quick Track's way (2026-11-13)
 
@@ -1165,7 +1178,6 @@ Checks: all 83 Linux checks pass, including the CPU check and the type-name chec
 - **Checks.** New R CHOP self-test (tools/chop/check.sh, 50 checks): pads on the right notes, every play mode, reverse, pitch, keys mode, choke, stems on / off and levels, outputs, FIND / RANDOM / SLICER, and the colours. DANGER CHOP joins R PLUGIN DSP (every automatable control is heard, automates like a hand move and comes back after saving) and R FACTORY PRESETS. Regression: all 79 tools/*/check.sh scripts pass (names and type-name checks included). CPU at 48 kHz / 256: one pad 0.06 to 0.07 % of one core, an 8-note chord with stems 0.38 to 0.49 %, inside the 2 % budget; the stem split runs in the background, never on the audio thread. The face is SwiftUI and compiles only in the iPad build.
 - **To try on the next build.** Load a full song, wait for STEMS to read READY, play pads with DRUMS off, then try KEY SHIFT, SYNC and FIND / RANDOM / SLICER. Route a pad to OUT 2 and pick an aux under OUTPUTS.
 
-
 ## Factory presets on every 500-series module, 58 rack chains (2026-11-12)
 
 - **Every module in the 500 rack has factory presets.** All 81 modules the rack lists come with 498 presets between them, grouped by use: Vocals, Drums, Bass, Guitar, Keys & Synths, Mix Bus, Master, Podcast & Voice, Creative, Sends and Utility. Open a module's PRESET key (on its rack unit bar or plug-in window) or Show Presets on a slot or card, then Factory Presets. They are also in Library › Plug-in Presets (one folder per module) and in search, and can be starred.
@@ -1176,13 +1188,11 @@ Checks: all 83 Linux checks pass, including the CPU check and the type-name chec
 - **Regression and CPU.** All 77 tools/*/check.sh scripts pass (the new tools/modulepresets included) and tools/cpu/check.sh passes with every plug-in under budget. Presets and chains are settings only, so no module uses more CPU than before. The menus are SwiftUI and compile only in the iPad build.
 - **To look at on the next build.** Open a module's PRESET key and step through a few presets while playing, recall a few chains from CHAIN PRESET, save and reopen the song, and run Settings › SELF-TEST for the R MODULE PRESETS lines.
 
-
 ## WHITE 2A sounds closer to a classic optical leveller (2026-11-12)
 
 - **Slower, two-stage release.** About half the gain reduction lets go in roughly 60 ms; the rest now recovers over 1 to 15 seconds, and the harder and longer the cell has worked, the slower that second stage gets. Vocals and bass stay level between phrases the way a real optical cell holds them.
 - **Tube make-up stage.** After the cell, GAIN now drives a tube stage: a gentle second harmonic at unity that grows as GAIN is turned up, with the peaks rounded softly instead of clipping. A DC blocker keeps the output centred. MIX still blends this whole wet path with the dry signal.
 - **Checks.** New Linux check tools/glow/check.sh (R GLOW audio checks in Tests/GlowAudioSelfTest.swift): COMP and LIMIT ratios, attack, the fast and slow release stages, program-dependent release, the tube stage's second harmonic at unity and pushed, and no DC. GLOW measures 0.24 % of one core (peak 0.45 % of a block), inside the 2 % budget. To try on the next build: put GLOW on a vocal, push PEAK REDUCTION, and listen to the slow recovery after a loud phrase; turn GAIN up for more tube colour.
-
 
 ## Two fingers over the track headers step tracks only when windows shrink them (2026-11-12)
 
@@ -1192,14 +1202,12 @@ Checks: all 83 Linux checks pass, including the CPU check and the type-name chec
 - **Checks.** New R TRACK FOCUS lines (tools/trackfocus/check.sh, 46 pass): full-height headers scroll, every shrunk fit steps the focus. Regression: all 75 tools/*/check.sh scripts pass (names and type-name checks included); tools/cpu/check.sh passes run alone with every plug-in under budget. No audio code changed; the header scroll step costs about 0.0001 % of a core. The gesture code is UIKit and compiles only in the iPad build.
 - **To try on the next build.** With only the Tracks area open, two fingers over the headers scroll the tracks. Open the Play Surface, the Editor and Quick Track together so the rows shrink, then two fingers over the headers step from track to track.
 
-
 ## ARP goes silent on Stop and when a region's notes end (2026-11-13)
 
 - **Stop means stop.** Pressing Stop silences the ARP and the ARPEGGIATOR at once: the note playing ends and every held or latched note is let go. With the song stopped they no longer arpeggiate at all; keys you play come through as plain notes so you can still hear the part. Pressing Play with keys held hands them to the arpeggio from its first step.
 - **Region notes end the arp.** LATCH now holds only keys you play. A chord written in a region plays the arpeggio for as long as its notes last and stops when they end, LATCH on or off, so the arp no longer keeps going through empty bars.
 - **Timing.** Keys you play and notes from the region that land in the same audio buffer are now taken in time order.
 - **Checks.** New ARP lines in tools/midifx/check.sh: plain notes while stopped, region chords ending the arp with LATCH on, events taken in time order, plus the earlier grid, Stop, cycle and Play lines. CPU: about 0.02 % of one core on a busy stream for each ARP. To try on the next build: an ARP with LATCH on a track with a region chord; press Play, let the region end, then press Stop.
-
 
 ## ARPEGGIATOR: a stock MIDI FX with its own face (2026-11-12)
 
@@ -1210,7 +1218,6 @@ Checks: all 83 Linux checks pass, including the CPU check and the type-name chec
 - **To look at on the next build.** Add MIDI FX › ARPEGGIATOR to a MIDI track, hold a chord, change MODE and OCTAVES and watch the PATTERN strip, then press Play and Stop.
 - **Preset name.** One TAPE ECHO factory preset is now called "Warped Long Echo", with the same settings.
 
-
 ## ARP follows the transport (2026-11-12)
 
 - **ARP stops when the song stops.** Pressing Stop ends the note the ARP is playing straight away and lets go of latched notes, so nothing keeps arpeggiating or rings on after the song stops. Every note it started gets its note-off.
@@ -1220,12 +1227,10 @@ Checks: all 83 Linux checks pass, including the CPU check and the type-name chec
 - **Checks.** New ARP lines in tools/midifx/check.sh: steps on the 1/16 grid, LATCH after release, no note after Stop, no hung notes, the same pattern on every cycle pass, Play restarting the pattern, held keys while stopped. To try on the next build: put ARP with LATCH on a MIDI track, play a chord in a cycle, then press Stop.
 - **CPU and regression.** ARP on a busy stream (an 8-note chord every beat plus a controller sweep): about 0.012 % of one core, as before. All 76 tools/*/check.sh scripts pass, tools/cpu/check.sh and the names check included.
 
-
 ## WHITE 2A face prints in red (2026-11-12)
 
 - **WHITE 2A (GLOW's face) has red printing.** Its title, rules, COMPRESS / LIMIT, METER / GR / OUT, GAIN and PEAK REDUCTION labels and the knob scales are now printed in deep red instead of black, in both the plain and the 500-rack faceplate. The VU meter, knobs, switches and BYPASS are unchanged, and every control sits where it was.
 - **Checks.** Image-only change (Resources/FXFaces/fxface_p_white2a.jpg, Resources/Series500/s5plate_fxface_p_white2a.jpg): the face art keeps its 418 × 1254 size, so knob, lever, needle and lamp positions still line up. No code or audio changed, so CPU is as before. To look at on the next build: open GLOW in the 500 rack.
-
 
 ## MODERN TUBE LEAD removed (2026-11-12)
 
@@ -1234,7 +1239,6 @@ Checks: all 83 Linux checks pass, including the CPU check and the type-name chec
 - **Checks.** New R RETIRED MODULES self-test and tools/retiredmodules/check.sh (the amp is gone, the swap keeps settings and automation, and nothing in the app still names the amp or bundles its art).
 - **Regression and CPU.** All 73 tools/*/check.sh scripts pass (the new tools/retiredmodules included), and tools/cpu/check.sh passes with every plug-in under budget: BRITISH TUBE LEAD takes 1.0 % of one core. IR ROOM read 2.01 % on one run of the CPU check on the shared Linux box and 1.17 % on the next, a timing blip unrelated to this change. The SwiftUI parts compile only in the iPad build.
 - **To look at on the next build.** Open the 500 rack's AMPS folder (no MODERN TUBE LEAD), open a song that used it, and run Settings > SELF-TEST for the R RETIRED MODULES lines.
-
 
 ## Note trim areas in the piano roll, Follow Playhead key in the audio editor (2026-11-12)
 
@@ -1250,7 +1254,6 @@ Checks: all 73 Linux checks pass, including the CPU check (100 tracks of region 
 - **Nothing cut off.** The Track Inspector on the left of the Tracks area now lays out at its own panel width. Before, its Channel strip section was fixed at 320 pt, wider than the 260 pt panel, so the whole Inspector (General, More, Channel strip, INPUT TRIM, TEST SIGNAL, REMOVE TRACK) was centred past both edges and clipped.
 - **Narrow panels.** When the panel is dragged narrow, a row whose control does not fit beside its label puts the control under the label, and INPUT TRIM sits above the MONITOR keys instead of beside them. The Channel strip section grows to fit its contents instead of a fixed 420 pt height. The monitor note now runs under the knob and keys at full width.
 - **Checks.** tools/theme/check.sh guards it: no fixed width on the Inspector's channel strip body or fixed frame on the section, no fixed 150 pt Name field, and rows and the MONITOR row fall back to a stacked layout. All 73 tools/*/check.sh scripts pass, including tools/cpu/check.sh (MS26 INIT 0.50 % of one core for an 8-note chord, MODERN TUBE LEAD 0.90 %). The change is layout only and adds nothing to the audio thread. The iPad build is the only place the app compiles in full.
-
 
 ## 459 new drum patterns in the Step Sequencer and BreaKing, older trap banks removed, smaller drum sounds (2026-11-12)
 
@@ -1329,7 +1332,6 @@ Checks: all 80 Linux checks pass (the motion check was updated for the new hide-
 - **Regression and CPU.** 70 of the 71 tools/*/check.sh scripts pass. tools/breaking/check.sh fails only its CPU timing line (TEXTURE with every FX on at about 2.2 % on this shared server, run alone twice); this change touches no audio code. tools/cpu/check.sh fails only on BRITISH TUBE LEAD and MODERN TUBE LEAD, over budget from before. The SwiftUI parts compile only in the iPad build.
 - **To look at on the next build.** In an automation lane with the Pointer: drag a box over several points, then drag one of them to move them all; drag a box off the right edge; click empty space. Then switch to the Pencil and click and draw. Repeat in the audio editor's automation view.
 
-
 ## Drawn notes are long enough to sound like held chords (2026-11-12)
 
 - **New notes copy the last note's length.** A note drawn with the Pencil takes the length of the last note drawn, trimmed or tapped. Until then it is one beat long (or one snap when the snap is longer than a beat). It used to be one snap long: a 1/16, or a 1/64 when zoomed in, which ended a chord before a sampler's or pad's attack had finished, so drawn chords sounded clipped and soft next to held keys.
@@ -1383,7 +1385,6 @@ Checks: all 80 Linux checks pass (the motion check was updated for the new hide-
 - **Checks.** New tools/consoleelpf/check.sh and the R CONSOLE E LPF self-test (28 lines): OUT fully left, 22 kHz next, 3 kHz fully right, the cutoff falling the whole way, HPF unchanged, every knob's position and value round-trip.
 - **Regression and CPU.** All 69 tools/*/check.sh scripts pass (typenames included) except tools/cpu/check.sh, which fails only on BRITISH TUBE LEAD and MODERN TUBE LEAD, 500-series amps over budget from before. Console E takes 0.77 % of one core, MS26 0.58 % (INIT) for an 8-note chord, the perf bench reads 100 tracks' regions at 0.13 %, and the multicore bench gives 2.4x on 4 cores. This change touches no audio code. The SwiftUI parts compile only in the iPad build.
 - **To look at on the next build.** In the Alternate mixer, turn the LPF knob from fully left: the readout goes OUT, 22.00 kHz, then down toward 3.00 kHz, and the sound darkens as it turns right.
-
 
 ## Windows tile above the editor, Shift-V hides pop-up windows only, velocity lane starts folded (2026-11-12)
 
@@ -2355,7 +2356,6 @@ Checks before this push (Linux, Swift 6.0.3): all 40 `tools/*/check.sh` pass (ti
 
 Checks before this push (Linux, Swift 6.0.3): all 41 `tools/*/check.sh` pass, including the new mixerfolders 23/23 (shown strips, nested folders, band starts and ends, rail depth and height, broken parents), pluginslots 38/38, sequencer 49/49, pluginwindows 35/35 and type names (1,815 types, no clashes). CPU: the folder layout for a 200-track project with nested folders costs 0.68 % of one core even if worked out on every 60 Hz redraw (the mixer only works it out when the track list changes); nothing new runs on the audio thread, and a console that starts off is skipped entirely, so new tracks cost less than before. `tools/cpu/check.sh` keeps every plug-in under 2 % (Red Clip 4x 1.64 %, MS26 6 voices 1.22 %). Not runnable here: the SwiftUI views and the Session self-tests (new R MIXER FOLDERS and R CONSOLE POWER lines) need the iPad build.
 
-
 ## USB-C audio devices plug in and out safely (2026-11-09)
 
 - **Crash fixed:** the app could quit when a USB-C audio interface was plugged in, or a few seconds after launch with one already connected, as the iPad switched to the interface's sample rate. Audio now pauses for a moment while the device settles and then carries on at the new rate, with every plug-in rebuilt for it.
@@ -2377,8 +2377,6 @@ Checks before this push (Linux, Swift 6.0.3): all 40 `tools/*/check.sh` pass, in
   The tempo change and the new region are one undo step. With Keep (the default), the tempo never changes.
 
 Checks before this push (Linux, Swift 6.0.3): all 39 `tools/*/check.sh` pass, including flashback 60/60 (new: Adapt tempo from note timing, retiming, move history per track, play and cycle pass, automation points), miditakes 14/14, midikeys 34/34 and type names (1,808 types, no clashes), plus drum kits 15/15. CPU: move history is main-thread only (nothing new on the audio thread beyond the lap counter); flashback histories 0.006 % and 0.002 % of one core; perf all passed, multicore 2.8× on 4 cores, every plug-in in `tools/cpu` under 2 % of one core (highest RED CLIP 4× at 1.55 %), PRISM EQ Linear Phase MAX 1.92 %. Not checked here: the SwiftUI and engine build (Codemagic) and capture on an iPad.
-
-
 
 ## Cycle and punch loop points drag smoothly with touch, trackpad and mouse (2026-11-09)
 
@@ -2402,7 +2400,6 @@ Checks before this push (Linux, Swift 6.0.3): all 39 `tools/*/check.sh` pass (cy
 - **New Overlapping MIDI Recordings option:** Cycle On › Create Take Folders makes each pass of a normal cycle recording a take in one MIDI take folder.
 
 Checks before this push (Linux, Swift 6.0.3): all 39 `tools/*/check.sh` pass, including flashback 51/51 (new: cycle takes, edge-of-wrap timing, stopped 20 s and 1.5-bar rules, stop-mode timing, controllers, audio passes and laps, minute cap, signal), the new miditakes 14/14, midikeys 34/34, punch 32/32, cycle 36/36, timeline 50/50 and type names (1,805 types, no clashes), plus drum kits 15/15. CPU: the audio thread's new work is 0.005 % of one core for the input history (signal scan included) and 0.001 % for a MIDI history taking 1,000 events a second; perf all passed, multicore 3.3× on 4 cores, every plug-in in `tools/cpu` under 2 % of one core (highest RED CLIP 4× at 1.26 %). PRISM EQ's Linear Phase MAX mode measures 2.3–2.6 % in its own bench, the same with and without this change. Not checked here: the SwiftUI and engine build (Codemagic) and capture on an iPad.
-
 
 ## iPad build fix: Track Inspector sections (2026-11-09)
 
@@ -2858,7 +2855,6 @@ All of them are DAWBREAKER's own: our own names, sounds, faces and DSP. They dra
 - Checks: self-tests R PRISM LINEAR (flat is a pure delay, band gains match the zero-latency curve, phase is linear, Mid / Side, crossfades without clicks, latency per rate), R PRISM SIDECHAIN (key ducks only in band, missing key rests, session menu, undo, deleted source) and R DELAY COMPENSATION (plans for direct, aux, sends, stacks, live tracks; the metronome line). On Linux with Swift 6.0.3 `tools/prism/check.sh` runs the DSP and compensation rules: **53 passed**. Full regression pass before pushing: every `tools/*/check.sh` passes (25 scripts; `tools/sends/check.sh` fixed to pick up the channel's newer fields). CPU (Linux, Swift FFT; the iPad uses Accelerate and is faster): one PRISM EQ with 4 bands at 48 kHz costs 0.29 % of one core in ZERO LATENCY, 0.62 % LINEAR LOW, 0.88 % MEDIUM, 1.35 % HIGH, 2.34 % MAX (`tools/prism/check.sh` prints it); the 100-track check (`tools/perf/check.sh`) still passes at 0.13 % for region reads and the multi-core pool at 3.8× on 4 cores. Not compiled for iPad here; Codemagic builds from main.
 - Manual check: put PRISM EQ on a drum track, set LINEAR / HIGH and boost 100 Hz: the drums stay in time with the other tracks and the metronome; turn Plug-in Delay Compensation off and they drift late by the LATENCY shown. Put a dynamic band on a bass at 120 Hz, KEY EXT, SIDECHAIN = the kick track: the band dips on every kick and the orange trace follows the kick. Record a take on a monitored track with a LINEAR PRISM elsewhere: the take lines up.
 
-
 ## Mixer strip console key tidied (2026-11-08)
 
 - **One ON / OFF key beside the collapse key.** On Alternate mixer strips the console row is now just the CONSOLE E show / fold key and the ON / OFF key next to it: the DESK key, the status dot and the separate full-width CONSOLE ON row are gone, so the strip is back to its earlier height. Classic strips keep their ON / OFF key beside COLLAPSE. Off still turns the strip's console effect off completely (no processing, clean sound, settings kept, one undo step).
@@ -2877,7 +2873,6 @@ All of them are DAWBREAKER's own: our own names, sounds, faces and DSP. They dra
 - **Favorites:** Add to Favorites is in the menu of anything the Library lists: instruments, Audio FX, MIDI FX, AUv3 plug-ins, Sample Folders and their sounds, imported loops and samples, patches and track stack patches, Efx Rack chains, plug-in presets and the built-in plug-ins' presets. Library › Favorites lists them, newest first, with the same tap, drag and menu as search.
 - The Library no longer shows any page as not built.
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07; velocity lane fold 2026-11-07; Step Sequencer window 2026-11-07, fixed-size keys + two-finger scroll 2026-11-07; Delete with the Play Surface open 2026-11-07; count-in on by default 2026-11-07; Quick Sampler playheads, waveform and zoom 2026-11-07; Library search 2026-11-07; clips copy and paste onto other tracks 2026-11-07; clips dragged up stay in sight 2026-11-08; step sequencer kits sorted into Vintage / Modern / Texture 2026-11-08; Drum Machine Era kits Vintage only, synthesized 2026-11-08; soft (neumorphic) shell look and rounded clips 2026-11-08; clips stay put during two-finger scrolls 2026-11-08; immersive mixing 2026-11-08; mixer strip console on / off 2026-11-08; floating, tiling plug-in windows 2026-11-08; clips drawn only on screen, touch-hold-drag for clips 2026-11-08; count-in on the metronome, no Shift key, tracks resize evenly 2026-11-08; Classic Grey / White and soft FX rack window 2026-11-08; Internal MIDI In and MIDI Out Channel 2026-11-08; soft rack unit bars and Dry/Wet 2026-11-08; MS26 fully built in, its presets in the Library 2026-11-08; TUNE's NOTES page: note-by-note pitch, timing and formant editing 2026-11-08; eleven stock instruments and eight stock effects 2026-11-08).
-
 
 ## TUNE edits recordings note by note (2026-11-08)
 
@@ -3121,7 +3116,6 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - **New projects start with COUNT IN switched on at 1 Bar**, so pressing Record clicks one bar (1-2-3-4) before the take starts. The COUNT IN key's lamp is lit in a new project; tap it to turn the count-in off, hold it to pick 2 or 4 bars, or change it in Settings › Project › Recording › Count-in.
 - Projects that were saved with the count-in off keep it off; the setting is still saved with each project.
 - Code: `ProjectSettings.countIn` default in `Model/Settings.swift`. Self-test SETTINGS COUNT-IN in `Tests/SettingsSelfTest.swift`. Manual check: make a new project, see the COUNT IN lamp lit, press Record at bar 1 and hear a full bar counted in before recording starts.
-
 
 ## Delete works while the Play Surface is open (2026-11-07)
 
@@ -4348,7 +4342,6 @@ Every knob, switch and button on every effect now works and emulates the hardwar
 - Manual check on the iPad: select a project with regions, watch THREADING reach 100 %, press Space, and the L/R needles should move with the song and the counter should run. Pick another tape and it should switch songs. Try DUB › FLAC and confirm the file plays in Files.
 - Not compiled here (no Xcode).
 
-
 ## AI Stem Separation: HTDemucs 6-stem, everything but the model file (2026-11-04)
 
 - Step two of the AI plan: Demucs.
@@ -4359,7 +4352,6 @@ Every knob, switch and button on every effect now works and emulates the hardwar
 - **Not in yet:** the model file itself. The workspace's network policy blocks `dl.fbaipublicfiles.com`, where the weights are hosted, so the real model couldn't be downloaded and converted. Until it is, the row reads "Model not in this build yet" and the old splitter runs. To finish: allow that domain (or run `tools/demucs/README.md` on a Mac), convert, and copy the two files into `Resources/AIModels/` as `HTDemucs6.dmmodel` / `.dmweights`.
 - Self-tests (`Tests/AnalysisSelfTest.swift`, R AI STEMS): piano in the AI choices and the fallback to OTHER, reflect padding = numpy, Demucs' cross-fade, torch's periodic Hann.
 - Not compiled here (no Xcode).
-
 
 ## Option / Shift editing, several tracks at once, Folder and Summing Stacks (2026-11-04)
 
@@ -4870,7 +4862,6 @@ SATURATION (3): Phonograph, Saturator-X, Tape Cassette.
 
 These names describe requested effects, not third-party code. No exact hardware emulation is
 claimed anywhere.
-
 
 ## 2026-10-31 — Workstation layout, Tracks Area, Play Surface
 
@@ -5424,7 +5415,6 @@ Decisions: icon replaces the header's type well (DAWBREAKER's ♫/waveform); bui
 - Entry points for other screens (the Audio Editor's Functions menu): `Session.extractNotes / extractDrums / separateStems(regionID:trackID:)`.
 - Prototyped in numpy first: C–F–G–C chords, a melody and a drum pattern with kick+hat, snare+hat and open hats all came out right, apart from octave-hidden chord tones over a C3 bass.
 - Self-test: R EXTRACT NOTES (triad → C4 E4 G4, next note on time, placed under the source in beats, one undo), R EXTRACT DRUMS (kick-snare-kick-snare → 36 38 36 38 on the beat), R STEMS (four files, each the region's length). Hand check: a drum loop → Extract Drums → load BreakBoss on the new track and it plays the same groove; a full song → Stem Separation → solo VOCALS.
-
 
 ## Track header divider: two fixed sizes, tap or flick — NOT BUILT
 

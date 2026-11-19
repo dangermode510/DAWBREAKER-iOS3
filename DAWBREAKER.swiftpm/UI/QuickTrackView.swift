@@ -669,9 +669,9 @@ struct QuickPluginMenu: View {
     private var dangerItems: [Item] {
         switch kind {
         case .midiEffect:
-            // Stock first, then the 500-series ones; the detail says which (both ARPs share a name).
-            return (MidiEffectCatalog.stock + MidiEffectCatalog.series500).map {
-                Item(name: QuickPluginMenu.standardName($0.category), detail: $0.displayName + ($0.stock ? " · STOCK" : " · 500 SERIES"),
+            // Every one is a stock MIDI FX with its own face; the detail gives its name on the face.
+            return MidiEffectCatalog.all.map {
+                Item(name: QuickPluginMenu.standardName($0.category), detail: $0.displayName + " · STOCK",
                      source: .internalModule(typeID: $0.typeID))
             }
         case .instrument, .audioEffect:

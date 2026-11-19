@@ -162,43 +162,6 @@ extension ApprovedFaces {
             FaceKnob(id: "restore.floor", x: 0.2889, y: 0.6293, r: 0.1171, angle: 0),
             FaceKnob(id: "restore.smooth", x: 0.7112, y: 0.6293, r: 0.1172, angle: 0)], buttons: [
             FaceButton(id: "restore.learn", x: 0.2875, y: 0.3631, w: 0.1690, h: 0.0454)])
-        m["danger.arp"] = FaceLayout(image: "fxface_arp", size: CGSize(width: 793, height: 1983), knobs: [
-            FaceKnob(id: "arp.rate", x: 0.2681, y: 0.3280, r: 0.1361, angle: -2),
-            FaceKnob(id: "arp.mode", x: 0.7291, y: 0.3290, r: 0.1358, angle: 0),
-            FaceKnob(id: "arp.octaves", x: 0.2661, y: 0.5478, r: 0.1356, angle: 0),
-            FaceKnob(id: "arp.gate", x: 0.7301, y: 0.5476, r: 0.1351, angle: 0)], buttons: [
-            FaceButton(id: "arp.latch", x: 0.4994, y: 0.7516, w: 0.1665, h: 0.0348)])
-        m["danger.chord"] = FaceLayout(image: "fxface_chord", size: CGSize(width: 793, height: 1983), knobs: [
-            FaceKnob(id: "chord.type", x: 0.4985, y: 0.3358, r: 0.1339, angle: 2),
-            FaceKnob(id: "chord.voicing", x: 0.4990, y: 0.5671, r: 0.1329, angle: 0)], buttons: [
-            FaceButton(id: "chord.scale", x: 0.5000, y: 0.7801, w: 0.1854, h: 0.0474)])
-        m["danger.control"] = FaceLayout(image: "fxface_control", size: CGSize(width: 793, height: 1983), knobs: [
-            FaceKnob(id: "control.cc", x: 0.2540, y: 0.3259, r: 0.1014, angle: 0),
-            FaceKnob(id: "control.rate", x: 0.7437, y: 0.3259, r: 0.1018, angle: 2),
-            FaceKnob(id: "control.shape", x: 0.2534, y: 0.5336, r: 0.1029, angle: -2),
-            FaceKnob(id: "control.depth", x: 0.7442, y: 0.5336, r: 0.1029, angle: 2),
-            FaceKnob(id: "control.offset", x: 0.5008, y: 0.7216, r: 0.1045, angle: 0)])
-        m["danger.repeat"] = FaceLayout(image: "fxface_repeat", size: CGSize(width: 793, height: 1983), knobs: [
-            FaceKnob(id: "repeat.rate", x: 0.4967, y: 0.3245, r: 0.1387, angle: 0),
-            FaceKnob(id: "repeat.count", x: 0.4966, y: 0.5509, r: 0.1400, angle: 2),
-            FaceKnob(id: "repeat.decay", x: 0.4968, y: 0.7776, r: 0.1391, angle: 0)])
-        m["danger.groove"] = FaceLayout(image: "fxface_groove", size: CGSize(width: 793, height: 1983), knobs: [
-            FaceKnob(id: "groove.timing", x: 0.2607, y: 0.3426, r: 0.1248, angle: -4),
-            FaceKnob(id: "groove.velocity", x: 0.7403, y: 0.3430, r: 0.1250, angle: 0),
-            FaceKnob(id: "groove.chance", x: 0.2522, y: 0.5880, r: 0.1102, angle: -2),
-            FaceKnob(id: "groove.pitch", x: 0.7402, y: 0.5880, r: 0.1102, angle: 2)])
-        m["danger.keymap"] = FaceLayout(image: "fxface_keymap", size: CGSize(width: 793, height: 1983), knobs: [
-            FaceKnob(id: "keymap.semitones", x: 0.2510, y: 0.3263, r: 0.1017, angle: 0),
-            FaceKnob(id: "keymap.octave", x: 0.7458, y: 0.3263, r: 0.1016, angle: 2),
-            FaceKnob(id: "keymap.root", x: 0.7427, y: 0.5533, r: 0.1013, angle: -2),
-            FaceKnob(id: "keymap.scale", x: 0.4979, y: 0.7504, r: 0.1095, angle: -2)], buttons: [
-            FaceButton(id: "keymap.snap", x: 0.2629, y: 0.5530, w: 0.1702, h: 0.0257)])
-        m["danger.velocity"] = FaceLayout(image: "fxface_velocity", size: CGSize(width: 793, height: 1983), knobs: [
-            FaceKnob(id: "velocity.scale", x: 0.2548, y: 0.3259, r: 0.1011, angle: 2),
-            FaceKnob(id: "velocity.offset", x: 0.7450, y: 0.3260, r: 0.1013, angle: 2),
-            FaceKnob(id: "velocity.curve", x: 0.2531, y: 0.5314, r: 0.1044, angle: 2),
-            FaceKnob(id: "velocity.min", x: 0.7444, y: 0.5315, r: 0.1045, angle: 2),
-            FaceKnob(id: "velocity.max", x: 0.4986, y: 0.7186, r: 0.1059, angle: 2)])
         return m
     }()
 }

@@ -35,7 +35,7 @@ import Foundation
         a.automation = [AutomationLane(target: .pan, points: [AutomationPoint(beat: 0, value: -1), AutomationPoint(beat: 8, value: 1)])]
         let b = Track(name: "B", kind: .audio)
         var m = Track(name: "M", kind: .midi)
-        m.midiRack.slots[0] = MidiSlot(source: .internalModule(typeID: "danger.arp"))
+        m.midiRack.slots[0] = MidiSlot(source: .internalModule(typeID: ArpModule.descriptor.typeID))
         let m2 = Track(name: "M2", kind: .midi)
         s.edit("Copy drag tracks") { $0.tracks.append(contentsOf: [a, b, m, m2]) }
         func track(_ id: UUID) -> Track? { s.project.track(id) }

@@ -280,7 +280,6 @@ enum GetStartedText {
         "danger.chop": "Import a song or a loop, or drop one from the Library. It is split into VOCALS, MELODY, BASS and DRUMS in the background, its BPM and key are found, and FIND chops it onto 32 pads played from C3 up. Turn stems on and off while you play, move the key with KEY SHIFT, lock it to the song with SYNC, and switch to KEYS to play one pad across the keyboard. Each pad has its own LEVEL, FILTER, ATTACK, RELEASE, PITCH, REVERSE and OUTPUT.",
         // MIDI FX
         "danger.arpstock": "The stock ARPEGGIATOR: hold a chord and it plays the notes one at a time, locked to the song. Tap a RATE, pick the ORDER, spread it over OCTAVES, set the GATE length, and LATCH keeps it going after you let go while the song plays.",
-        "danger.arp": "Hold a chord and it plays the notes one at a time. RATE syncs to the tempo, MODE picks the order, OCTAVES spreads it up the keyboard, LATCH keeps it going after you let go.",
         "danger.chord": "One key plays a whole chord. Set the chord's notes once; every key you play then plays that shape from its own root.",
         "danger.control": "An LFO that sends a MIDI controller (for example the mod wheel) in time with the song, to move any instrument control that listens to it.",
         "danger.repeat": "Repeats each note at a rate synced to the tempo: rolls, ratchets and stutters, great on hi-hats.",
