@@ -147,3 +147,28 @@ enum FreezeHeaderDefault {
         return (saved + [freeze], true)
     }
 }
+
+/// One freeze run over one or more tracks, and the progress card's Cancel.
+enum FreezeRun {
+    /// What happened to one track of the run.
+    enum Outcome: Equatable {
+        case frozen
+        /// Nothing rendered (failed, or nothing to freeze): the run goes on with the next track.
+        case skipped
+        /// Cancel was pressed: the track is left as it was and the rest of the run stops.
+        case cancelled
+    }
+
+    /// The track the run moves to after `outcome` on track `index`; nil = the run is over.
+    static func next(after index: Int, outcome: Outcome, count: Int) -> Int? {
+        guard outcome != .cancelled, index + 1 < count else { return nil }
+        return index + 1
+    }
+
+    /// The line a cancelled run leaves on screen. `frozen`: tracks of the run frozen before
+    /// Cancel (they stay frozen; Undo or ❄ puts them back). `name`: the track being rendered.
+    static func cancelledMessage(name: String, frozen: Int, count: Int) -> String {
+        guard count > 1 else { return "FREEZE CANCELLED — \(name) UNCHANGED" }
+        return "FREEZE CANCELLED — \(frozen) OF \(count) TRACKS FROZEN"
+    }
+}

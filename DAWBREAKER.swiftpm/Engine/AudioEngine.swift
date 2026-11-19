@@ -2192,11 +2192,30 @@ final class AudioEngine {
         init(_ file: AVAudioFile) { self.file = file }
     }
 
+    /// A render's Cancel: the main thread writes it, the render queue (never the audio thread)
+    /// reads it once a block, so a lock is fine here.
+    private final class OfflineCancelFlag {
+        private let lock = NSLock()
+        private var value = false
+        var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+        func set(_ on: Bool) { lock.lock(); value = on; lock.unlock() }
+    }
+
     /// Main thread. True while a bounce / freeze / join renders on `renderQueue`. Meanwhile the
     /// device stays paused (nothing restarts it), and transport messages from the UI are dropped
     /// so the render owns the song position.
     private(set) var offlineRenderActive = false
     private let renderQueue = DispatchQueue(label: "DAWBREAKER.offline-render", qos: .userInitiated)
+    /// Set on the main thread by `cancelOfflineRender`, read by the render queue between blocks.
+    private let offlineCancel = OfflineCancelFlag()
+
+    /// Main thread: stops the running offline render after the block it is on. Its completion
+    /// gets `false`, the half-written file is closed, and the live graph comes back as for any
+    /// finished render. Nothing happens when no render runs.
+    func cancelOfflineRender() {
+        guard offlineRenderActive else { return }
+        offlineCancel.set(true)
+    }
 
     /// Main thread. Bounce: pauses the device, renders the song from the start through every
     /// track, rack, bus and the master rack (effects included) into a 32-bit float WAV (so an
@@ -2243,6 +2262,7 @@ final class AudioEngine {
                             immersive job: ImmersiveExportJob? = nil, finished: ((Result<URL, Error>) -> Void)? = nil,
                             progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
         guard !offlineRenderActive else { completion(false); return }
+        offlineCancel.set(false)
         let wasPlaying = playing
         let resumeBeats = Double(positionFrames) / sampleRate * tempo / 60
         offlineRenderActive = true
@@ -2331,6 +2351,11 @@ final class AudioEngine {
             var ok = true
             let renderTotal = totalFrames + skip
             while done < renderTotal {
+                // Cancel (the progress card's key): stop here; nothing more is written.
+                if offlineCancel.isSet {
+                    finished?(.failure(WaveWriter.WriteError(message: "the render was cancelled")))
+                    ok = false; break
+                }
                 // The dropped start renders in blocks that end exactly where the file starts.
                 let skipping = done < skip
                 let n = Int(min(Int64(block), (skipping ? skip : renderTotal) - done))

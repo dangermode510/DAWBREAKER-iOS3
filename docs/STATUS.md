@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): Cancel a track freeze
+
+- **CANCEL on the freeze card.** While a track freezes, the progress card has a CANCEL key under the bar (Esc on a keyboard does the same). The render stops after the block it is on, the half-written file is deleted and the track is left exactly as it was: not frozen, no undo step added, its plug-ins loaded or unloaded as before, the song position and playback back where they were. The key reads CANCELLING while it stops. A render that happens to finish in the same moment is thrown away too, so CANCEL always wins.
+- **Freezing several tracks.** CANCEL stops the whole run: the track rendering is left alone and the tracks after it are not frozen. Tracks that finished before CANCEL stay frozen (❄ or Undo puts them back), and the line at the bottom says how many: "FREEZE CANCELLED — 1 OF 3 TRACKS FROZEN".
+- **Other renders unchanged.** Bounce, Bounce in Place, Join and Export Mix show the card without CANCEL, as before.
+- **Checks.** tools/freeze passes 54 of 54, 6 of them new (Cancel stops the run; the line it leaves for one track and for several). The 26 other Linux checks covering the changed files pass (mixer, frame, motion, theme, keyfocus, trackplayback, names and more). The render engine reads the Cancel once per block on the render thread, never on the audio thread, so playback CPU is unchanged. Not yet compiled on iPad.
+
 ## What changed (2026-11-19): Pop-up windows move aside for every panel
 
 - **Floating windows make room for whatever opens.** Open the Library (Y), the Inspector (I) or the Fader window (V), or widen one by dragging its border, and every pop-up window under it glides right just past its edge. Open Quick Track (B), the docked Efx Rack or the Mixer (X), or drag one taller, and every pop-up window under it glides up above it. With both sides open, windows clear both. A window with no room left gets narrower or shorter, never below its smallest size. The editor (E) still hides the pop-up windows.

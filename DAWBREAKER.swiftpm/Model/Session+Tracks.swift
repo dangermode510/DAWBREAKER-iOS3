@@ -156,28 +156,36 @@ extension Session {
     }
 
     private func freezeNext(_ queue: [UUID], index: Int, frozen: Int) {
-        guard index < queue.count else {
-            if queue.count > 1 { flash("\(frozen) OF \(queue.count) TRACKS FROZEN") }
-            return
-        }
-        freezeOne(queue[index], step: queue.count > 1 ? " (\(index + 1) OF \(queue.count))" : "") { [weak self] ok in
-            self?.freezeNext(queue, index: index + 1, frozen: frozen + (ok ? 1 : 0))
+        guard index < queue.count else { return }
+        freezeOne(queue[index], step: queue.count > 1 ? " (\(index + 1) OF \(queue.count))" : "") { [weak self] outcome, name in
+            guard let self else { return }
+            let frozen = frozen + (outcome == .frozen ? 1 : 0)
+            if let next = FreezeRun.next(after: index, outcome: outcome, count: queue.count) {
+                self.freezeNext(queue, index: next, frozen: frozen)
+            } else if outcome == .cancelled {
+                self.flash(FreezeRun.cancelledMessage(name: name, frozen: frozen, count: queue.count))
+            } else if queue.count > 1 {
+                self.flash("\(frozen) OF \(queue.count) TRACKS FROZEN")
+            }
         }
     }
 
     /// Renders one track in its Freeze Mode and switches it to the render. Pre Fader: the
     /// render is the track after every plug-in, and the plug-ins are unloaded (their state
     /// stays in the project). Source Only: the source alone; the Audio FX keep playing on it.
-    private func freezeOne(_ trackID: UUID, step: String, completion: @escaping (Bool) -> Void) {
-        guard let t = project.track(trackID), t.kind == .audio || t.kind == .midi, t.frozenClipID == nil else { completion(false); return }
+    /// The progress card's Cancel stops the render: the file is thrown away and the track is
+    /// left exactly as it was (no undo step, plug-ins loaded or unloaded as before).
+    private func freezeOne(_ trackID: UUID, step: String, completion: @escaping (FreezeRun.Outcome, String) -> Void) {
+        guard let t = project.track(trackID), t.kind == .audio || t.kind == .midi, t.frozenClipID == nil else { completion(.skipped, ""); return }
         let frames = freezeFrames(for: t)
-        guard frames > 0 else { completion(false); return }
+        guard frames > 0 else { completion(.skipped, t.name); return }
+        guard beginRender("FREEZING \(t.name)\(step)", cancellable: true) else { completion(.skipped, t.name); return }
         // Plug-ins left unloaded (Only Load Plug-ins Needed for Playback) load for the render.
-        if engine.deferredPluginTracks.contains(trackID) {
+        let wasDeferred = engine.deferredPluginTracks.contains(trackID)
+        if wasDeferred {
             engine.deferredPluginTracks.remove(trackID)
             engine.apply(project)
         }
-        guard beginRender("FREEZING \(t.name)\(step)") else { completion(false); return }
         let withStates = storeLivePluginStates()       // plug-ins come back as they were
         var straight = withStates
         straight.transport.loopEnabled = false            // the render runs straight through, Cycle or not
@@ -190,11 +198,17 @@ extension Session {
         engine.renderTrack(trackID, preRack: through == nil && mode.rendersSourceOnly, through: through, fromBeat: 0, frames: frames, to: url, using: straight, restore: withStates,
                            progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] ok in
             guard let self else { return }
+            // Cancel pressed: even a render that reached its end in the meantime is thrown away.
+            let cancelled = self.renderJob?.cancelling == true
             self.endRender()
-            guard ok, self.project.track(trackID) != nil else {
+            guard ok, !cancelled, self.project.track(trackID) != nil else {
                 try? FileManager.default.removeItem(at: url)
-                self.flash("FREEZE FAILED ON \(t.name)")
-                completion(false)
+                if wasDeferred, self.project.track(trackID) != nil {
+                    self.engine.deferredPluginTracks.insert(trackID)
+                    self.engine.apply(self.project)
+                }
+                if !cancelled { self.flash("FREEZE FAILED ON \(t.name)") }
+                completion(cancelled ? .cancelled : .skipped, t.name)
                 return
             }
             let clip = AudioClip(id: clipID, name: "\(t.name) FREEZE", fileName: url.lastPathComponent,
@@ -207,7 +221,7 @@ extension Session {
                 p.update(trackID) { $0.frozenClipID = clipID; $0.recordArmed = false }
             }
             self.flash("\(t.name) FROZEN")
-            completion(true)
+            completion(.frozen, t.name)
         }
     }
 

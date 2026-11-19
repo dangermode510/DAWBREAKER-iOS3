@@ -64,6 +64,14 @@ check(p.freeze.isEmpty && p.unfreeze.isEmpty, "a bus's key does nothing")
 check(FreezeRender.frames(lastRegionEndBeats: nil, tempo: 120, sampleRate: 48000) == 0, "no regions, nothing to render")
 check(FreezeRender.frames(lastRegionEndBeats: 0, tempo: 120, sampleRate: 48000) == 0, "empty region list, nothing to render")
 check(FreezeRender.frames(lastRegionEndBeats: 16, tempo: 120, sampleRate: 48000) == Int64((8 + 2) * 48000), "16 beats at 120 = 8 s + 2 s tail")
+
+// Cancel on the progress card: the track being rendered is left alone and the run stops there.
+check(FreezeRun.next(after: 0, outcome: .frozen, count: 3) == 1, "a frozen track moves the run on")
+check(FreezeRun.next(after: 0, outcome: .skipped, count: 3) == 1, "a failed track moves the run on")
+check(FreezeRun.next(after: 0, outcome: .cancelled, count: 3) == nil, "Cancel stops the run: later tracks are not frozen")
+check(FreezeRun.next(after: 2, outcome: .frozen, count: 3) == nil, "the last track ends the run")
+check(FreezeRun.cancelledMessage(name: "BASS", frozen: 0, count: 1) == "FREEZE CANCELLED — BASS UNCHANGED", "one track: says it is unchanged")
+check(FreezeRun.cancelledMessage(name: "BASS", frozen: 1, count: 3) == "FREEZE CANCELLED — 1 OF 3 TRACKS FROZEN", "a run: says how many froze before Cancel")
 check(FreezeRender.frames(lastRegionEndBeats: 4, tempo: 0, sampleRate: 44100) > 0, "a zero tempo can't divide by zero")
 
 // MARK: ❄ on every header by default (one-time for saved lists)

@@ -20,13 +20,28 @@ extension Session {
     /// The render running in the background (Bounce, Dub, Freeze, Bounce in Place, Join): its
     /// title and 0…1 progress, for the progress card. Nil when nothing renders. While it runs the
     /// card covers the screen (an edit mid-render would change what is being rendered).
-    struct RenderJob: Equatable { var title: String; var progress: Double }
+    /// `cancellable`: the card shows a Cancel key (Freeze). `cancelling`: it was pressed and the
+    /// render is stopping.
+    struct RenderJob: Equatable {
+        var title: String
+        var progress: Double
+        var cancellable = false
+        var cancelling = false
+    }
 
     /// Starts a render job's card; the engine's progress updates it; `endRender` removes it.
-    func beginRender(_ title: String) -> Bool {
+    func beginRender(_ title: String, cancellable: Bool = false) -> Bool {
         guard renderJob == nil, !engine.offlineRenderActive else { flash("WAIT — STILL RENDERING"); return false }
-        renderJob = RenderJob(title: title, progress: 0)
+        renderJob = RenderJob(title: title, progress: 0, cancellable: cancellable)
         return true
+    }
+
+    /// The progress card's Cancel key (and Esc): stops a cancellable render. Its completion
+    /// sees `renderJob.cancelling` and puts everything back as it was.
+    func cancelRender() {
+        guard let job = renderJob, job.cancellable, !job.cancelling else { return }
+        renderJob?.cancelling = true
+        engine.cancelOfflineRender()
     }
 
     func renderProgress(_ p: Double) {

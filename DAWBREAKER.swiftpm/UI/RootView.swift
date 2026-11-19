@@ -213,7 +213,7 @@ struct RootView: View {
         // mid-render would change what is being rendered.
         .overlay {
             ZStack {
-                if let job = session.renderJob { RenderProgressCard(job: job) }
+                if let job = session.renderJob { RenderProgressCard(job: job, cancel: { session.cancelRender() }) }
             }
             .motion(.modal, open: session.renderJob != nil)
         }
@@ -760,17 +760,37 @@ struct PieWedge: Shape {
 struct RenderProgressCard: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let job: Session.RenderJob
+    /// The Cancel key's action, shown only for a cancellable job (Freeze).
+    let cancel: () -> Void
     var body: some View {
         // A dark scrim and a popover-role card: bright regions behind never compete with the text.
         PaletteModalCard {
             VStack(spacing: 10) {
-                Text(job.title.uppercased() + "…").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                ProgressView(value: min(max(job.progress, 0), 1)).progressViewStyle(.linear).tint(Hardware.accent).frame(width: 260)
-                Text("\(Int((min(max(job.progress, 0), 1) * 100).rounded())) %").font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Hardware.textSecondary)
+                VStack(spacing: 10) {
+                    Text(job.title.uppercased() + "…").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    ProgressView(value: min(max(job.progress, 0), 1)).progressViewStyle(.linear).tint(Hardware.accent).frame(width: 260)
+                    Text("\(Int((min(max(job.progress, 0), 1) * 100).rounded())) %").font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Hardware.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+                if job.cancellable {
+                    // Stops the render and leaves the track as it was (Esc does the same). The
+                    // key keeps its size while it stops, so nothing on the card moves.
+                    Button(action: cancel) {
+                        Text(job.cancelling ? "CANCELLING" : "CANCEL").font(Hardware.label(12)).kerning(1.5)
+                            .foregroundStyle(job.cancelling ? Hardware.textSecondary : Hardware.textPrimary)
+                            .frame(width: 120, height: 40)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.control))
+                            .contentShape(Rectangle())
+                    }
+                    .shellKeyPress()
+                    .disabled(job.cancelling)
+                    .keyboardShortcut(.cancelAction)
+                    .padding(.top, 4)
+                    .accessibilityLabel(job.cancelling ? "Cancelling" : "Cancel freeze")
+                }
             }
-            .accessibilityElement(children: .combine)
         }
         .transition(.modalCard)
     }

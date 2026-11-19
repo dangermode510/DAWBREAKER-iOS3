@@ -290,7 +290,11 @@ struct KeyHost: UIViewRepresentable {
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             trackModifiers(presses, down: true)
             // A background render (Freeze / Bounce / Join) owns the transport and the graph.
-            if session?.renderJob != nil { super.pressesBegan(presses, with: event); return }
+            if let session, session.renderJob != nil {
+                // Esc: the progress card's Cancel (a Freeze stops and leaves the track as it was).
+                if presses.contains(where: { $0.key?.keyCode == .keyboardEscape }) { session.cancelRender() }
+                super.pressesBegan(presses, with: event); return
+            }
             // Fallback for Space, Return/Enter and Delete: if a focused control (a Play Surface
             // pad, a menu) swallowed the key command, the raw key still does its job.
             for press in presses {
