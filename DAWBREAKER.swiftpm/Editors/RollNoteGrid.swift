@@ -444,7 +444,7 @@ struct NoteGrid: View {
                                                 note: view.hit(at: p).map { RollNotePart($0.part) })
             return RollPointerRule.cursor(action, copyHeld: view.session.copyHeld)
         }
-        engine.claim(cursorSource, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve)
+        engine.claim(cursorSource, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve, live: true)
     }
 
     private var cursorSource: String { "roll.grid." + region.id.uuidString }

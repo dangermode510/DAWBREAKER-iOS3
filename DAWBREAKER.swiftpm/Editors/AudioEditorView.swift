@@ -576,7 +576,7 @@ private struct AELane: View {
             return AudioEditorPointerRule.cursor(selectMode: view.model.selectMode, tool: view.model.tool, edge: edge,
                                                  leftHalf: left, copyHeld: view.session.copyHeld)
         }
-        engine.claim(cursorSource, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve)
+        engine.claim(cursorSource, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve, live: true)
     }
 
     // Redraws on drag steps too (Model/GestureBox.swift).

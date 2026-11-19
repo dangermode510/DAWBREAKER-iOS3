@@ -48,7 +48,7 @@ rule UI/Shortcuts.swift '"Quick Quantize (piano roll)", "q", .command' "⌘Q mus
 rule UI/Shortcuts.swift 'session.openQuickQuantize(regionID: rid, trackID: tid)' "⌘Q must quantize and open the window in the open piano roll"
 rule UI/Shortcuts.swift 'case "Quick Quantize (piano roll)": session.acceptQuickQuantize(); return' "⌘Q again must keep the quantized notes"
 rule UI/Shortcuts.swift 'case "Close Window": session.cancelQuickQuantize(); return' "⌘W must put the notes back"
-rule Model/WindowStack.swift 'case sequencer, rack, expression, quantize, locksmith, plugins' "Quick Quantize must have its place in the window stack"
+rule Model/WindowStack.swift 'case sequencer, rack, expression, quantize, locksmith, stripSilence, plugins' "Quick Quantize must have its place in the window stack"
 rule UI/FloatingWindowStack.swift 'QuickQuantizeLayer().zIndex(stack.z(.quantize))' "the window must draw in the window stack"
 rule Editors/QuickQuantizeWindow.swift '.floatingWindow(.window(.quantize))' "a press on the window must bring it to the front"
 rule Model/Session+QuickQuantize.swift 'raiseFloatingWindow(.quantize)' "opening the window must bring it to the front"

@@ -353,6 +353,19 @@ final class Session: ObservableObject {
     static let quickQuantizeFrameKey = "DAWBREAKER.QuickQuantizeWindowFrame.v1"
     @Published var quickQuantizeSettings = QuickQuantize.settings(RegionParameters(), grid: .note16)
     var quickQuantizeBase: ExpressionBase?
+    /// Ctrl-X Strip Silence (UI/StripSilenceWindow.swift, Model/Session+StripSilence.swift): open,
+    /// its settings (kept on this iPad for the next open), the clips it works on, and the parts
+    /// each would keep (beats from the clip's start), drawn over the clips while it is open.
+    @Published var stripSilenceOpen = false
+    @Published var stripSilenceFrame: CGRect? = Session.savedWindowFrame(Session.stripSilenceFrameKey) {
+        didSet { Session.saveWindowFrame(stripSilenceFrame, Session.stripSilenceFrameKey) }
+    }
+    static let stripSilenceFrameKey = "DAWBREAKER.StripSilenceWindowFrame.v1"
+    @Published var stripSilenceSettings = Session.savedStripSilenceSettings()
+    @Published var stripSilencePreview: [UUID: [ClosedRange<Double>]] = [:]
+    var stripSilenceTargets: [(trackID: UUID, regionID: UUID)] = []
+    /// ⌘J on audio regions from several tracks asks Mono or Stereo Mixdown first (RootView).
+    @Published var joinMixdownAsk: JoinMixdownAsk? = nil
     /// Copied notes (Cmd-C), relative to the earliest one.
     var noteClipboard: [MidiNote] = []
     /// What the last Cut / Copy took, so ⌘V pastes that: clips in the Tracks area, notes in the

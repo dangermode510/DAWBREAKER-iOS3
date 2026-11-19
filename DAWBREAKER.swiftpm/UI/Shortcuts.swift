@@ -120,7 +120,9 @@ enum ShortcutTable {
         Shortcut(.editing, "Trim Note End to Remove Overlaps (piano roll)", "\\", label: "\\"),
         Shortcut(.editing, "Extend Ends to Next Chord (piano roll)", "\\", .shift, label: "Shift-\\"),
         Shortcut(.editing, "Split Notes at Playhead (piano roll)", "t", .command, label: "Cmd-T"),
+        Shortcut(.editing, "Join Selected Regions (across tracks: mono or stereo mixdown)", "j", .command, label: "Cmd-J"),
         Shortcut(.editing, "Join Selected Notes (piano roll)", "j", .command, label: "Cmd-J"),
+        Shortcut(.editing, "Strip Silence (selected audio clips)", "x", .control, label: "Ctrl-X"),
         Shortcut(.editing, "Mute / Unmute Selected Notes (piano roll)", "m", .control, label: "Ctrl-M"),
         Shortcut(.editing, "Repeat Notes (piano roll)", "r", .command, label: "Cmd-R"),
         Shortcut(.editing, "Quick Quantize (piano roll)", "q", .command, label: "Cmd-Q"),
@@ -205,6 +207,14 @@ struct ShortcutLayer: View {
             switch s.name {
             case "Quick Quantize (piano roll)": session.acceptQuickQuantize(); return
             case "Close Window": session.cancelQuickQuantize(); return
+            default: if s.group != .transport { return }
+            }
+        }
+        // The Ctrl-X window is open: the same, Ctrl-X keeps the cuts, ⌘W closes and leaves the clips.
+        if session.stripSilenceOpen {
+            switch s.name {
+            case "Strip Silence (selected audio clips)": session.acceptStripSilence(); return
+            case "Close Window": session.cancelStripSilence(); return
             default: if s.group != .transport { return }
             }
         }
@@ -312,6 +322,9 @@ struct ShortcutLayer: View {
         case "Join Selected Notes (piano roll)":
             if let (rid, tid) = editingRegion { session.joinSelectedNotes(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO JOIN NOTES") }
+        // ⌘J outside the piano roll: the selected regions (Model/Session+JoinRegions.swift).
+        case "Join Selected Regions (across tracks: mono or stereo mixdown)": session.joinSelectedRegions()
+        case "Strip Silence (selected audio clips)": session.openStripSilence()
         case "Mute / Unmute Selected Notes (piano roll)":
             if let (rid, tid) = editingRegion { session.toggleMuteSelectedNotes(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO MUTE NOTES") }
