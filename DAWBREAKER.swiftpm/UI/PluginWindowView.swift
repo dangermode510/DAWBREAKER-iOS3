@@ -167,6 +167,15 @@ struct FittedPluginFace<Face: View>: View {
     }
 }
 
+/// Holds a plug-in's own view. A plug-in that animates its view (meters, scopes) can change its
+/// preferred size or ask for layout every frame; passed up, that re-laid out the SwiftUI window
+/// around it each frame, which can hold half a core of the main thread while it plays. Here it
+/// stops: size changes from the plug-in are ignored, and its view simply fills the box.
+private final class AUViewContainer: UIViewController {
+    override func preferredContentSizeDidChange(forChildContentContainer container: UIContentContainer) {}
+    override func systemLayoutFittingSizeDidChange(forChildContentContainer container: UIContentContainer) {}
+}
+
 private struct AUViewControllerHost: UIViewControllerRepresentable, Equatable {
     let unit: AUv3Unit
     /// The plug-in has no view: the window shows the generic controls instead.
@@ -177,7 +186,7 @@ private struct AUViewControllerHost: UIViewControllerRepresentable, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.unit === rhs.unit }
 
     func makeUIViewController(context: Context) -> UIViewController {
-        let container = UIViewController()
+        let container = AUViewContainer()
         container.view.backgroundColor = .black
         // Third-party AUv3 content keeps its native presentation: stop the app's palette
         // accent (window tint) from reaching the extension's own controls.
@@ -203,20 +212,24 @@ private struct AUViewControllerHost: UIViewControllerRepresentable, Equatable {
                 vc.willMove(toParent: nil); vc.view.removeFromSuperview(); vc.removeFromParent()
             }
             container.addChild(vc)
-            vc.view.translatesAutoresizingMaskIntoConstraints = false
+            // Sized by frame, not constraints: the plug-in's own view (another process, often
+            // animating) then never reaches the window's layout (see AUViewContainer).
+            vc.view.translatesAutoresizingMaskIntoConstraints = true
+            vc.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            vc.view.frame = container.view.bounds
             container.view.addSubview(vc.view)
-            NSLayoutConstraint.activate([
-                vc.view.leadingAnchor.constraint(equalTo: container.view.leadingAnchor),
-                vc.view.trailingAnchor.constraint(equalTo: container.view.trailingAnchor),
-                vc.view.topAnchor.constraint(equalTo: container.view.topAnchor),
-                vc.view.bottomAnchor.constraint(equalTo: container.view.bottomAnchor)
-            ])
             vc.didMove(toParent: container)
         }
         return container
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+
+    /// The window decides the size; the plug-in's view is never asked for one.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: UIViewController, context: Context) -> CGSize? {
+        guard let w = proposal.width, let h = proposal.height, w.isFinite, h.isFinite else { return nil }
+        return CGSize(width: w, height: h)
+    }
 
     /// Hand the plug-in's view back when this window goes (dock ⇄ full screen), so the next
     /// window can show it: an AUv3's view controller can only live in one place.

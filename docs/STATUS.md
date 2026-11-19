@@ -8,12 +8,23 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): Plug-ins follow the song
+
+- **Every AUv3 hears the song's clock.** External instruments, Audio FX and MIDI FX are told the tempo, the time signature, the beat and bar they are at, whether the song is playing, recording or cycling, and the cycle's start and end. They are also told the moment Play, Stop, a jump or a cycle wrap happens, so a plug-in restarts its pattern in time instead of drifting on. Tempo-synced delays, gates, LFOs, arpeggiators and step sequencers inside plug-ins lock to the song instead of running free or sitting still.
+- **Audio reaches every plug-in.** Plug-ins with a mono output play in both sides (before, only the left sounded), plug-ins that ask for audio in their own way get it, and a plug-in that answers in its own buffers is heard instead of dropped.
+- **Plug-ins stay awake while the song plays.** An external Audio FX keeps running through quiet passages while the transport moves, so a gate, a chopper or its own display never stalls or jumps; it still rests when the song is stopped and silent.
+- **Audio FX that take MIDI** (vocoders, MIDI-triggered gates and choppers) get the track's notes, the same ones its instrument plays.
+- **MIDI FX record to the track.** An external MIDI FX's output is connected before the plug-in starts (some only send MIDI out when connected then), and every note it sends together (a chord) is kept, so Record MIDI to Track Here records what it plays.
+- **Smoother plug-in windows.** A plug-in whose view animates (meters, scopes) no longer makes the whole window lay itself out again, and a plug-in's own meters no longer count as edits (they kept the screen and autosave busy while sound played).
+- **To try on the next build.** Put a tempo-synced delay or gate on a track and press Play: it follows the song's tempo and position, and restarts on a cycle wrap. Put an external arpeggiator in MIDI FX, choose Record MIDI to Track Here on it, arm the track and record: the arpeggio lands in the region.
+- **Checks.** CPU: the 1,000-plug-in case stays at 8.7 % of one core with 900 asleep; every module under 2 %. The Linux checks covering the changed engine files pass (dspsession, memory, meters, perf, multicore, freeze, sends, rackorder, plugindsp, latency, names; the dspsession stub gained the MIDI-block call main now makes). The AUv3 hosting code only compiles on iPad (not yet built).
 ## What changed (2026-11-19): BreaKing records its LOOP hits
 
 - **LOOP mode records.** With BreaKing's track selected (or armed) and Record running, every hit the loop plays goes into the take as a MIDI note, exactly as if the pad had been tapped in ONE SHOT: pad 1 on C3 up to pad 12 on B3, the 808 at the pitch it played from C5, each at the hit's own sample with its velocity. A pad muted in the drum roll records nothing. The keys or pads that start and stop the loop are not recorded, only what the loop plays.
 - **Playing it back.** In LOOP mode a recorded note plays its one hit and never starts a loop, so a clip sounds the same in either mode. With Follow DAW on, LOOP mode also plays the loop itself when the song plays, so switch BreaKing to ONE SHOT after recording to hear only the clip.
 - **Checks.** R BREAKING LOOP NOTES (tools/breaking, tools/midikeys, 9 new): a bar of kicks, snares and an 808 comes out as 7 notes on the right keys, at their samples, with their velocities and note-offs; a muted pad gives none; a clip's note in LOOP mode plays one hit; the take places the notes on their beats with no live shift, keeps none from the count-in or Flashback Capture, and leaves out the key that started the loop. BreaKing CPU unchanged: 0.24 % FX off, 1.6 % worst with every FX on. The other Linux checks covering the changed files pass (dspsession, memory, rackorder, cpu, perf, freeze, meters, sends, theme, track playback, roll keys, names and more). Not yet compiled on iPad.
 - **To try on the next build.** Put BreaKing in LOOP mode, select its track, press Record and let a loop run for a few bars; the clip fills with the loop's hits. Switch to ONE SHOT and play it back.
+
 
 ## What changed (2026-11-19): Cancel a track freeze
 

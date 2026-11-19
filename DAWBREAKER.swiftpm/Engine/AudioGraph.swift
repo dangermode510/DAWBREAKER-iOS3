@@ -95,6 +95,10 @@ final class SlotNode {
     /// Sleep (see `AudioProcessor.sleepsWhenSilent`): frames in a row with silent input and
     /// output, and how many make the module sleep (two seconds).
     private let canSleep: Bool
+    /// See `AudioProcessor.staysAwakeWhilePlaying`.
+    private let awakeWhilePlaying: Bool
+    /// Audio thread: the transport moves (written by the engine before each render).
+    static var transportPlaying = false
     private(set) var quietFrames = 0
     private var sleepAfter = 96_000
     /// Below this (−120 dB) a block counts as silent.
@@ -107,6 +111,7 @@ final class SlotNode {
         self.processor = processor
         self.correlated = correlated
         canSleep = processor.sleepsWhenSilent
+        awakeWhilePlaying = processor.staysAwakeWhilePlaying
         dryDelayL = SampleDelay(delaySamples: processor.latencySamples)
         dryDelayR = SampleDelay(delaySamples: processor.latencySamples)
         self.maximumFrames = maximumFrames
@@ -182,7 +187,7 @@ final class SlotNode {
             let floor = SlotNode.silenceFloor
             let quietIn = VectorOps.isSilent(block.left, block.right, count: n, floor: floor)
             // Asleep: silence in, silence out; the module is skipped until sound arrives.
-            if quietIn && quietFrames >= sleepAfter { return false }
+            if quietIn && quietFrames >= sleepAfter && !(awakeWhilePlaying && SlotNode.transportPlaying) { return false }
             processor.process(block)
             if quietIn && VectorOps.isSilent(block.left, block.right, count: n, floor: floor) {
                 quietFrames = min(quietFrames + n, Int.max / 2)
@@ -1296,6 +1301,9 @@ struct ChannelEntry {
     /// (empty = no slot here takes one).
     var keyTap: SidechainTap? = nil
     var keyFeeds: [SidechainFeed?] = []
+    /// Hosted AUv3 music effects among `slots` (audio effects that also take MIDI: gates, vocoders,
+    /// synced choppers). They get the track's MIDI for the block, as its instrument does.
+    var musicEffects: [AUv3Unit] = []
     /// Plug-in delay compensation (Model/DelayCompensation.swift): the delay on this channel's
     /// output, and on each send (empty = none delayed).
     var compOutput: CompensationDelay? = nil
@@ -1502,6 +1510,15 @@ final class GraphSnapshot {
                            midi: a.midi, midiCount: a.midiCount, midiIsForThisTrack: forThis,
                            inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput,
                            midiSource: source >= 0 ? tracks[source].node : nil, scratch: scratch)
+        }
+        // Music effects hear the same MIDI the instrument played this block (MIDI tracks).
+        if !t.musicEffects.isEmpty && !t.frozen && n.midiOutCount > 0 {
+            for u in t.musicEffects {
+                for i in 0..<n.midiOutCount {
+                    let e = n.midiOut[i]
+                    u.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                }
+            }
         }
         if let c = a.capture, c.channelID == n.id, c.preRack {
             c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)

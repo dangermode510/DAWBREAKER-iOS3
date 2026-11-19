@@ -1640,6 +1640,7 @@ final class AudioEngine {
             }
             entry.keyTap = taps[track.id]
             entry.keyFeeds = keyFeeds
+            entry.musicEffects = newSlots.compactMap { ($0?.processor as? AUv3EffectProcessor)?.unit }.filter(\.takesMIDI)
             return entry
         }
 
@@ -2465,6 +2466,9 @@ final class AudioEngine {
         hostClock.cycleEndBeat = Double(loopEndFrames) * beatsPerFrame
         hostClock.beatsPerBar = Double(beatsPerBar)
         hostClock.sampleRate = sampleRate
+        hostClock.run = transportRun
+        hostClock.lap = cycleLap
+        SlotNode.transportPlaying = playing
         return HostTiming(tempo: tempo, beat: beat, playing: playing, recording: recording, sampleRate: sampleRate, valid: true,
                           recordFromBeat: max(0, Double(recordFromFrames) / max(sampleRate, 1) * tempo / 60),
                           frame: positionFrames, clock: clockFrames, run: transportRun, lap: cycleLap,

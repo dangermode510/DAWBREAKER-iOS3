@@ -68,6 +68,8 @@ final class AUv3Unit {
     private let monoInput: SampleBuffer
     private let interleavedInput: SampleBuffer
     private let hostClock: HostClockBox
+    /// A music effect: an audio effect that also takes MIDI (the track's notes reach it).
+    var takesMIDI: Bool { component.type == kAudioUnitType_MusicEffect }
     private var monoOutput = false
     private let outputList: UnsafeMutableAudioBufferListPointer
     private var pullInput: AURenderPullInputBlock?
@@ -181,12 +183,21 @@ final class AUv3Unit {
             barStart?.pointee = floor(clock.beat / beatsPerBar) * beatsPerBar
             return true
         }
+        // What this unit last heard, so it is told `.changed` exactly when play, stop, a locate,
+        // a cycle wrap, record or the cycle switch happened since its last look.
+        let seen = TransportSeen()
         unit.transportStateBlock = { [weak clock] flags, samplePosition, cycleStart, cycleEnd in
             guard let clock else { return false }
             var state: AUHostTransportStateFlags = []
             if clock.playing { state.insert(.moving) }
             if clock.recording { state.insert(.recording) }
             if clock.cycling { state.insert(.cycling) }
+            if seen.run != clock.run || seen.lap != clock.lap || seen.playing != clock.playing
+                || seen.recording != clock.recording || seen.cycling != clock.cycling {
+                state.insert(.changed)
+                seen.run = clock.run; seen.lap = clock.lap
+                seen.playing = clock.playing; seen.recording = clock.recording; seen.cycling = clock.cycling
+            }
             flags?.pointee = state
             samplePosition?.pointee = clock.beat * clock.sampleRate * 60 / max(clock.tempo, 1)
             cycleStart?.pointee = clock.cycleStartBeat
@@ -200,6 +211,12 @@ final class AUv3Unit {
                 return noErr
             }
         }
+    }
+
+    /// See `installHostCallbacks`: one per unit, touched only from its render.
+    private final class TransportSeen {
+        var run: UInt32 = .max, lap: UInt32 = .max
+        var playing = false, recording = false, cycling = false
     }
 
     /// Audio thread: one AUv3 callback may contain multiple MIDI messages (a whole chord).
@@ -488,13 +505,23 @@ final class AUv3Unit {
         var flags = AudioUnitRenderActionFlags()
         var timestamp = AudioTimeStamp()
         timestamp.mSampleTime = sampleTime
-        timestamp.mFlags = .sampleTimeValid
+        timestamp.mHostTime = mach_absolute_time()
+        timestamp.mFlags = [.sampleTimeValid, .hostTimeValid]
         // A mono AUv3 must receive a one-buffer output list, then fill both host channels.
         // Keep the existing stereo list for normal plug-ins.
         outputList.unsafeMutablePointer.pointee.mNumberBuffers = monoOutput ? 1 : 2
         let status = render(&flags, &timestamp, AUAudioFrameCount(n), 0, outputList.unsafeMutablePointer, withInput ? pullInput : nil)
         outputList.unsafeMutablePointer.pointee.mNumberBuffers = 2
         sampleTime += Double(n)
+        if status == noErr {
+            // A unit may answer in its own buffers instead of ours: bring the sound back.
+            if let d = outputList[0].mData, d != UnsafeMutableRawPointer(block.left) {
+                block.left.update(from: d.assumingMemoryBound(to: Float.self), count: n)
+            }
+            if !monoOutput, let d = outputList[1].mData, d != UnsafeMutableRawPointer(block.right) {
+                block.right.update(from: d.assumingMemoryBound(to: Float.self), count: n)
+            }
+        }
         if status == noErr && monoOutput {
             block.right.update(from: block.left, count: n)
         }
@@ -538,6 +565,8 @@ final class AUv3EffectProcessor: AudioProcessor {
     /// own sequencer), so they are never skipped.
     var sleepsWhenSilent: Bool { unit.component.type == kAudioUnitType_Effect }
     var silentTailSeconds: Double { unit.tailSeconds }
+    /// It follows the song itself (tempo-synced gates, its own display): every block while playing.
+    var staysAwakeWhilePlaying: Bool { true }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {}   // loaded by AudioEngine.loadUnit
     func reset() { unit.audioUnit?.reset() }

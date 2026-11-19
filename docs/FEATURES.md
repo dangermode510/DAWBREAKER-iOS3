@@ -149,6 +149,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Keyboard transport buttons press the control bar's keys: rewind, forward, stop, play, record (MIDI Machine Control or controllers 115–119 out of the box); any button, pad or key can be learned onto them or onto Capture Recording in Settings › MIDI › Transport Buttons. Next build, 2ffaa56
 - Internal MIDI In and MIDI Out Channel in the Track Inspector. TestFlight, 6fa6002
 - Record MIDI to Track Here and Add Plug-in Before on MIDI FX slots. TestFlight, 4c548ea
+- External MIDI FX output connected before the plug-in starts, every note of a chord kept, so Record MIDI to Track Here records what an AUv3 MIDI FX plays. Next build, ec0605c, 40aa660, fe15168
 - Drop .mid files from anywhere with an Import Tempo / Match Project Tempo pop-up. Open, in progress
 
 ## Step Sequencer and kits
@@ -206,6 +207,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Mixer strip menu: Rename, Copy / Paste Channel Strip, Save / Load. TestFlight, 27fb551
 - Track stacks show as folders in the mixer. TestFlight, 745c01d
 - Sends carry the Audio FX, with three send modes; solo keeps its path; pan routing. TestFlight, cfc7f39, cf87758
+- AUv3 plug-ins follow the song: tempo, time signature, beat and bar, play / record / cycle, position and the moment the transport changes reach every external instrument, Audio FX and MIDI FX. Next build, a0144f8, ec0605c, COMMIT
+- Audio into and out of AUv3 effects: mono-out plug-ins play in both sides, plug-ins that bring no buffers or their own buffers are fed and heard. Next build, 5fc3fe2, 32c56fc, COMMIT
+- External Audio FX keep rendering while the song plays (rest only when stopped and silent); AUv3 Audio FX that take MIDI get the track's notes. Next build, COMMIT
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
 - Route Effects Rack before Audio FX: checkable item in Quick Track's ••• menu, per channel, saved with the song, one undo; live swap fades 5 ms out / 5 ms in (no click); cards stay put, only the sound changes. Next build, 04f6ca9
 - Fader window: routing menu, moving waveform and clip light. TestFlight, cd85852, 6acc7b4
@@ -231,6 +235,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - Plug-in windows float side by side and tuck to the screen edges; ON / OFF key in the title bar; full screen. TestFlight, 0b76505, 3e900db
 - Every track keeps its own plug-in windows; windows follow the selected track. TestFlight, 98bcca9, 2ce4c4c
+- AUv3 plug-in views kept out of the window's layout (sized by the window only, unrelated redraws skip them); a plug-in's read-only meters no longer count as edits. Next build, 2c89de3, c3a90d3, COMMIT
 - Windows keep their own touches and their own two-finger scrolling. TestFlight, 981c643, 1c3c888
 - The pressed or newly opened pop-up window (Efx Rack, plug-in windows, Step Sequencer, Strum & Expression, LOCKSMITH) comes to the front of all the others; the front window owns its keys. Next build, see the window-order STATUS entry
 - Key focus: Tracks area, Editors and Mixer take focus; arrow keys follow it, Tab moves it. TestFlight, 98c8f76

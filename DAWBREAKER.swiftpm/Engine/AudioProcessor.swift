@@ -57,11 +57,17 @@ protocol AudioProcessor: AnyObject {
     /// time). The slot waits this long on top of the two seconds before it sleeps, so a late
     /// echo is never cut. 0 for anything without a long delay.
     var silentTailSeconds: Double { get }
+
+    /// True when the module must keep rendering while the transport plays, even with silence in
+    /// and out (a hosted AUv3: it follows the song's position and transport itself, so a gate,
+    /// a synced generator or its own display needs every block). It may still sleep when stopped.
+    var staysAwakeWhilePlaying: Bool { get }
 }
 
 extension AudioProcessor {
     var sleepsWhenSilent: Bool { true }
     var silentTailSeconds: Double { 0 }
+    var staysAwakeWhilePlaying: Bool { false }
 }
 
 /// A rack effect that listens to another channel (its sidechain key). The engine hands it the

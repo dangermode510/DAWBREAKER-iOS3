@@ -120,6 +120,10 @@ final class HostClockBox {
     var cycleEndBeat: Double = 0
     var beatsPerBar: Double = 4
     var sampleRate: Double = 48000
+    /// Bumped on play / stop / locate (`run`) and on every cycle wrap (`lap`): a hosted AUv3 is
+    /// told the transport changed on its first look after either moves.
+    var run: UInt32 = 0
+    var lap: UInt32 = 0
 }
 
 struct StockDescriptor {
