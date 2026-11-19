@@ -269,12 +269,12 @@ final class AUv3Unit {
             let n = min(Int(frameCount), self.inputFrames)
             if list.count >= 2 {
                 // Some AUv3s supply their own buffers; others request pointers to host-owned data.
-                if list[0].mData == nil { list[0].mData = UnsafeMutableRawPointer(inLp) }
-                if list[1].mData == nil { list[1].mData = UnsafeMutableRawPointer(inRp) }
+                if let d = list[0].mData { d.assumingMemoryBound(to: Float.self).update(from: inLp, count: n) }
+                else { list[0].mData = UnsafeMutableRawPointer(inLp) }
+                if let d = list[1].mData { d.assumingMemoryBound(to: Float.self).update(from: inRp, count: n) }
+                else { list[1].mData = UnsafeMutableRawPointer(inRp) }
                 list[0].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
                 list[1].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
-                if let d = list[0].mData { d.assumingMemoryBound(to: Float.self).update(from: inLp, count: n) }
-                if let d = list[1].mData { d.assumingMemoryBound(to: Float.self).update(from: inRp, count: n) }
             } else if list.count == 1 {
                 let stereoInterleaved = list[0].mNumberChannels == 2
                 let fallback = stereoInterleaved ? interleaved : mono
