@@ -382,7 +382,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Control bar in the console layout with a backlit LCD (seven-segment position, song time and ‹ tempo ›, dot-matrix metre and key, glass, pixel grid and sheen), smaller keys; never scrolls: what does not fit goes into •••, Settings always at the right edge. Next build, 86796d0
 - Open and close animations about a fifth quicker. Next build, 86796d0
 - Closes run at three quarters of the open time; panels and windows opened or closed from the keyboard slide about a third faster (never under 0.1 s). Next build, a527c19
-- Library / Inspector panel and Fader window as rounded glass cards with a rim and backdrop gutter; Library and Inspector swap by sliding out left, then in from the left; clearer Spatial glass on panels, pages, windows, Settings, track headers, Quick Track, Play Surfaces and the Fader window. Next build, COMMIT
+- Library / Inspector panel and Fader window as rounded glass cards with a rim and backdrop gutter; Library and Inspector swap by sliding out left, then in from the left; clearer Spatial glass on panels, pages, windows, Settings, track headers, Quick Track, Play Surfaces and the Fader window. Next build, 810aaef
 - Colour palettes: Studio Black, Graphite, Midnight Blue and Red. TestFlight, 018f4d1, 3a57127
 - Rounded clips; old hardware look removed; no overlays or cover-ups. TestFlight, b6b12cb, 35880d9
 - New stock plug-ins get a spatial face with their own accent. Next build, a751f19
