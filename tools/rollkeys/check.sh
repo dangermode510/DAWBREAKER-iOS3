@@ -8,8 +8,8 @@
 #   4. ⌘T split, ⌘J join, ⌃M mute, ⌘R repeat and ⇧\ extend ends to next chord (Model/RollNoteKeys.swift), and
 #      note trims: press dead zone, short notes never jump, ⌥⇧ align ends (Model/NoteTrim.swift), with
 #      their CPU per press over 4,000 selected notes;
-#   5. source rules: the keys are in the shortcut list, each edit is one undo step, ⌘Q is Quantize and
-#      the system menu's ⌘Q (quit) is taken out, the keyboard draws a name on every key.
+#   5. source rules: the keys are in the shortcut list, each edit is one undo step, ⌥Q is Quantize and
+#      the system menu's ⌘Q (quit) is left untouched, the keyboard draws a name on every key.
 # Usage: tools/rollkeys/check.sh [path/to/swiftc]   (Swift 6.0.3 works)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -62,18 +62,18 @@ fail=0
 rule() { if ! grep -qF "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
 rule UI/Shortcuts.swift '"Invert selected notes (piano roll)", "i", .shift' "Shift-I must be in the shortcut list"
 rule UI/Shortcuts.swift '"Trim Note End to Remove Overlaps (piano roll)", "\\"' "\\ must be in the shortcut list"
-rule UI/Shortcuts.swift '"Quick Quantize (piano roll)", "q", .command' "⌘Q must be Quick Quantize"
+rule UI/Shortcuts.swift '"Quick Quantize (piano roll)", "q", .option' "⌥Q must be Quick Quantize"
 rule UI/Shortcuts.swift 'session.trimNoteEndsToRemoveOverlaps(regionID: rid, trackID: tid)' "\\ must trim in the open piano roll"
 rule UI/Shortcuts.swift 'session.invertSelectedNotes(regionID: rid, trackID: tid)' "Shift-I must invert the selected notes in the open piano roll"
 rule Model/Session+Notes.swift 'edit("Invert Notes")' "an inversion must be one undo step"
 rule Model/Session+Notes.swift 'edit("Trim Note Ends")' "a trim must be one undo step"
-rule DAWBREAKERApp.swift 'CommandGroup(replacing: .appTermination) {}' "the system menu's ⌘Q must come out so ⌘Q reaches Quantize"
-rule DAWBREAKERApp.swift 'builder.remove(menu: .quit)' "the UIKit menu's quit command must come out too"
-rule DAWBREAKERApp.swift 'if CommandQGuard.take(event) { return }' "⌘Q must be taken in sendEvent before any menu sees it"
+rule DAWBREAKERApp.swift 'OptionQGuard.install()' "⌥Q must be installed at app launch"
+rule DAWBREAKERApp.swift 'key.modifierFlags.contains(.alternate)' "the ⌥Q event path must recognize Option"
+rule DAWBREAKERApp.swift 'if OptionQGuard.take(event) { return }' "⌥Q must be taken in sendEvent"
 rule DAWBREAKERApp.swift '@objc dynamic func dawbreakerSendEvent' "the sendEvent swap must call through the runtime (dynamic), never itself"
-rule UI/KeyHost.swift 'CommandQGuard.install()' "the ⌘Q guard must be installed when the key host joins a window"
-rule DAWBREAKERApp.swift 'UIMainMenuSystem.shared.setBuildConfiguration' "from iPadOS 26 the quit command must come out through the main menu system's build handler"
-rule UI/KeyHost.swift 'add("q", .command, #selector(UIResponder.dawbreakerWindowQuantize(_:)), to: root)' "⌘Q must sit on the window's root so it reaches Quick Quantize whatever holds the keyboard"
+rule UI/KeyHost.swift 'OptionQGuard.install()' "the ⌥Q guard must be installed when the key host joins a window"
+rule DAWBREAKERApp.swift 'guard isOptionQ else { return false }' "system ⌘Q must pass through the ⌥Q guard"
+rule UI/KeyHost.swift 'add("q", .alternate, #selector(UIResponder.dawbreakerWindowQuantize(_:)), to: root)' "⌥Q must sit on the window's root so it reaches Quick Quantize whatever holds the keyboard"
 rule UI/Shortcuts.swift '"Split Notes at Playhead (piano roll)", "t", .command' "⌘T must be Split Notes at Playhead in the roll"
 rule UI/Shortcuts.swift '"Join Selected Notes (piano roll)", "j", .command' "⌘J must be Join Selected Notes"
 rule UI/Shortcuts.swift '"Mute / Unmute Selected Notes (piano roll)", "m", .control' "⌃M must mute / unmute the selected notes"
