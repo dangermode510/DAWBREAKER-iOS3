@@ -65,6 +65,10 @@ final class AUv3Unit {
     // Preallocated I/O for the render call.
     private let inL: SampleBuffer
     private let inR: SampleBuffer
+    private let monoInput: SampleBuffer
+    private let interleavedInput: SampleBuffer
+    private let hostClock: HostClockBox
+    private var monoOutput = false
     private let outputList: UnsafeMutableAudioBufferListPointer
     private var pullInput: AURenderPullInputBlock?
     private var sampleTime: Double = 0
@@ -83,11 +87,14 @@ final class AUv3Unit {
         var port: UInt8 = 0
     }
 
-    init(component: AUv3Component, kind: PluginKind, maximumFrames: Int) {
+    init(component: AUv3Component, kind: PluginKind, maximumFrames: Int, clock: HostClockBox) {
         self.component = component
         self.kind = kind
+        hostClock = clock
         inL = SampleBuffer(capacity: maximumFrames)
         inR = SampleBuffer(capacity: maximumFrames)
+        monoInput = SampleBuffer(capacity: maximumFrames)
+        interleavedInput = SampleBuffer(capacity: maximumFrames * 2)
         outputList = AudioBufferList.allocate(maximumBuffers: 2)
         midiOut = Array(repeating: MIDIEventBytes(), count: midiOutCapacity)
         for i in 0..<2 {
@@ -137,6 +144,9 @@ final class AUv3Unit {
                     }
                 }
                 unit.maximumFramesToRender = AUAudioFrameCount(maximumFrames)
+                // AUv3s cache host callbacks when preparing their render resources.
+                self.installHostCallbacks(unit)
+                self.monoOutput = unit.outputBusses.count > 0 && unit.outputBusses[0].format.channelCount == 1
                 if let savedState, let plist = try? PropertyListSerialization.propertyList(from: savedState, format: nil) as? [String: Any] {
                     unit.fullState = plist
                 }
