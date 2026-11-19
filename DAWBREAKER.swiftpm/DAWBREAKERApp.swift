@@ -123,7 +123,7 @@ enum OptionQGuard {
         var isOptionQ = false, down = false
         for p in presses.allPresses {
             guard let key = p.key, key.charactersIgnoringModifiers.lowercased() == "q",
-                  key.modifierFlags.contains(.alternate) else { continue }
+                  key.modifierFlags.intersection([.command, .alternate, .control, .shift]) == .alternate else { continue }
             isOptionQ = true
             if p.phase == .began { down = true }
         }
