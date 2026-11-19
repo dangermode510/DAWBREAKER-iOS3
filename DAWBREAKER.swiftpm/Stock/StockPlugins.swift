@@ -103,6 +103,10 @@ final class HostClockBox {
     var tempo: Double = 120
     var beat: Double = 0           // quarter notes from song start at the block's first frame
     var playing = false
+    var recording = false
+    var cycling = false
+    var cycleStartBeat: Double = 0
+    var cycleEndBeat: Double = 0
     var beatsPerBar: Double = 4
     var sampleRate: Double = 48000
 }
