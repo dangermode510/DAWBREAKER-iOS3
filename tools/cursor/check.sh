@@ -40,6 +40,8 @@ rule '! grep -q "addSubview\|UIImageView" "$tc" "$app/UI/CursorEngine.swift"' "n
 rule '! grep -rq "CursorEngine\|ToolCursor" "$app/Engine"' "nothing on the audio side may touch the cursor"
 rule 'grep -q "if PressDown.kind == .pointer { ToolCursor.shared.pressBegan() }" "$tc"' "a trackpad press must hold its shape"
 rule 'grep -q "ToolCursor.shared.pressEnded()" "$tc"' "letting go must free the shape"
+rule 'grep -q "PointerMoveWatcher(target: self, action: #selector(pointerMoved(_:)))" "$tc"' "the window must watch pointer moves so a stuck shape lets go"
+rule '[ $(grep -c "live: true)" "$region" "$grid" "$lane" "$ae" | grep -c ":1") -eq 4 ]' "every editor hover that reports per move must claim live (CursorFreshness)"
 rule 'grep -q "guard engine.options.enabled else {" "$tc"' "Intelligent Cursor off must keep the old tool shapes"
 rule 'grep -q "\.cursorZone(cursor)" "$app/UI/KnobTurn.swift"' "every turning knob shows the rotary pointer"
 rule 'grep -q "\.cursorZone(.parameter)" "$app/UI/KnobTurn.swift"' "every short slider shows the parameter pointer"

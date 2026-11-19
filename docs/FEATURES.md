@@ -22,6 +22,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Tap to Tempo pop-up under the BPM, with a 20 to 400 BPM slider. TestFlight, a115e82, ebf636c, 729d2e5
 - Undo and Redo keys in the top bar. TestFlight, 03371d5
 - Rename… in the project name's menu (both themes, right after Save): a name prompt prefilled with the current name; renames the song and its file, the title and the Projects page follow, everything inside stays; an empty name or another project's name is refused with the reason and the typed name kept; one undo step, and undo / redo move the file too. Renaming a tape on the Projects page follows the same rule. Next build, 45bf16c
+- Save As… in the project name's menu, after Save: the song as it is becomes a new project under the typed name (prefilled with the next free one) and stays open; the original is left as it is; undo stays on the copy. Next build, 1164f1b
+- Save as Template… in the project name's menu: name plus Mixer / Plug-ins / Tempo & Key (on) and Clips / Automation / Media (off) switches, Default for New Projects; same name replaces. Templates menu: New Project From, Default for New Projects (one at a time, or none), Delete Template (asks). Unlimited templates in Documents/Templates (.dbtemplate). New Project and New Tape start from the default. Next build, 1164f1b
+- New songs take the first free Untitled name (never another song's file). Next build, 1164f1b
 - Space plays and pauses, Return goes to the cycle start, from every window. TestFlight, cd07902
 - SOLO / TAP TO CLEAR key removed from the top bar; Tracks title removed from the toolbar. TestFlight, 6f8a0c5, 623aaf3
 - Control bar shows every value that changes. TestFlight
@@ -122,6 +125,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - ⌘Q never quits: the menu bar's Quit comes out through the iPadOS 26 menu system too, and the app's ⌘Q sits on the window so it reaches Quick Quantize whatever has the keyboard. Next build, 8b31391 + iPad compile fix
 - Command-Q quantizes to Snap; Command-S opens Strum & Expression, a floating window that moves and resizes, Flam on every note. TestFlight, 83c037d, 7c4f101
 - Strum & Expression only changes the selected notes in place: no control adds, doubles or redraws a note (Flam no longer adds a grace note to a lone note; Flam Velocity now softens the flammed notes themselves), and notes drawn or deleted while it is open stay that way. Next build
+- Strip Silence, Ctrl-X (and the audio clip menu): floating window with Threshold, Min Region, Pre-Attack, Post-Release and Fade; the parts to cut are dimmed over the clips live; Accept or Ctrl-X again cuts each selected audio clip into its kept parts, one undo; ✕ / ⌘W leaves them. Next build
+- ⌘J joins the selected regions: one track as the region menu's Join; several tracks onto the top one (MIDI at once, audio after a Mono / Stereo Mixdown choice); ⌘J in the piano roll still joins notes. Next build
+- The trackpad pointer no longer sticks on a clip's trim shape after the pointer leaves a clip unseen (a drag ending off it, Clip Gain edits). Next build
 - Command-Q quantizes to Snap and opens Quick Quantize, a floating window like Strum & Expression: Grid (keys + full list), Classic / Smart, Strength, Swing, Range, Flam, Velocity, Length, previewed live; Accept or ⌘Q again = one undo, ✕ / ⌘W puts the notes back. Next build, 541163d
 - Region Quantize in the clip and piano roll menus: Off, 1/1–1/64, triplets, 1/16 and 1/8 Swing A–F, tuplets; Q-Swing, Q-Strength, Q-Range, Q-Flam, Q-Velocity, Q-Length, Classic / Smart; plays without changing the notes, Apply writes them. Next build, 1e134a2
 - Region parameters (Transpose, Velocity, Dynamics, Gate Time, Delay) and the Inspector's Region page. Next build, 1e134a2
@@ -380,6 +386,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Projects page (Spatial and Precision Dark): tape deck with real tape animation, built from the mockup; each song plays as a WAV tape with VU needles, DUB adds FLAC; swipe a tape to delete. TestFlight, 7c08a9e, 69aa7c2, bd0348e, cb38c62
 - J37 tape on the Projects deck: a J37 row under the transport (WOW, FLUTTER, NOISE, SAT, DELAY L / R, FDBK, LEVEL, MIX knobs; J37 ON, SPEED, FORMULA, MODELED TRACKS 2 / 3, delay MODE, SYNC, LINK keys) in the deck's own look; ON plays the tape through the J37 Tape machine live and DUB bakes it into every file type, OFF plays and dubs the plain tape; each song keeps its own settings. Next build, e6790a3
 - Projects page follows the colour palette and tone (Studio Black Dark keeps the mockup colours; layout, reels and green PLAY unchanged). Next build, 3fe7bff
+- New Tape: the new tape's card opens with a blank title in typing mode and "Name your new tape" above it; Return names it, leaving keeps the typed name, blank keeps Untitled N, a taken name shows the reason and stays open; the deck title follows the typing; long-press New Tape for Empty Tape or any template. Next build, 1164f1b
 - Window buttons and edit-bar icons as small bare glyphs; bottom window bar flush on the edge. TestFlight, c5e29f9, 64a798a, a1b0c08
 - Get Started: one-time guided tour of the screen, workflows and every stock plug-in. TestFlight, be1eb95
 - New app icon. TestFlight, 86999be

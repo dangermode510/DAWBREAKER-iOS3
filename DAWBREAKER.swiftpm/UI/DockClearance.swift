@@ -44,6 +44,10 @@ extension Session {
                 typealias G = QuickQuantizeGeometry
                 clear(G.clamp(quickQuantizeFrame ?? G.defaultFrame(in: size), in: size), minimum: G.minimumSize) { quickQuantizeFrame = $0 }
             }
+            if stripSilenceOpen {
+                typealias G = StripSilenceGeometry
+                clear(G.clamp(stripSilenceFrame ?? G.defaultFrame(in: size), in: size), minimum: G.minimumSize) { stripSilenceFrame = $0 }
+            }
             if chordGeneratorOpen {
                 typealias G = ChordGeneratorGeometry
                 clear(G.clamp(chordGeneratorFrame ?? G.defaultFrame(in: size), in: size), minimum: G.minimumSize) { chordGeneratorFrame = $0 }

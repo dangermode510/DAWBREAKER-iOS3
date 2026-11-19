@@ -302,7 +302,7 @@ struct AutomationLaneView: View {
         let resolve: () -> CursorKind = {
             AutomationPointerRule.cursor(view.pressAction(at: p, pts, h), copyHeld: view.session.copyHeld)
         }
-        engine.claim(source, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve)
+        engine.claim(source, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve, live: true)
     }
 
     private func changed(_ g: DragGesture.Value, _ pts: [AutomationPoint], _ h: CGFloat) {

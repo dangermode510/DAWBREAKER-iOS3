@@ -330,7 +330,8 @@ struct DSPLoadLamp: View {
 
 // MARK: - Menus both control bars share
 
-/// The project name's menu (both themes): Save, Rename…, New, All Projects, Export Mix, Immersive, Undo / Redo.
+/// The project name's menu (both themes): Save, Save As…, Save as Template…, Rename…, New,
+/// Templates, All Projects, Export Mix, Immersive, Undo / Redo.
 struct ProjectMenuItems: View {
     @EnvironmentObject var session: Session
     @ObservedObject var history: UndoHistory
@@ -338,8 +339,11 @@ struct ProjectMenuItems: View {
 
     var body: some View {
         Button("Save") { session.save(); session.flash("SAVED") }
+        Button("Save As…") { session.savingProjectAs = true }
+        Button("Save as Template…") { session.templateWindowOpen = true }
         Button("Rename…") { session.renamingProject = true }
         Button("New Project") { session.newProject() }
+        TemplateMenu()
         Button("All Projects…") { session.save(); showOpen = true }
         // The guided tour (Model/Session+GetStarted.swift): picks up where it was left.
         Button("Get Started…") { session.startGetStarted(resume: true) }
@@ -349,6 +353,45 @@ struct ProjectMenuItems: View {
         Divider()
         Button("Undo \(history.undoLabel)") { session.undo() }.disabled(!history.canUndo)
         Button("Redo \(history.redoLabel)") { session.redo() }.disabled(!history.canRedo)
+    }
+}
+
+/// Templates (Model/ProjectTemplates.swift): a new project from any template, which one new
+/// projects start from (one at a time, or none), and deleting one (asks first).
+struct TemplateMenu: View {
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let _ = session.templatesVersion
+        let store = session.templates
+        let names = store.names()
+        let current = store.defaultName
+        Menu("Templates") {
+            Section("New Project From") {
+                Button("Empty Project") { session.newProject(template: "") }
+                ForEach(names, id: \.self) { name in
+                    Button(name) { session.newProject(template: name) }
+                }
+            }
+            Section("Default for New Projects") {
+                Button { session.setDefaultTemplate(nil) } label: {
+                    MenuCheckedRowLabel(checked: current == nil) { Text("None (Empty Project)") }
+                }
+                ForEach(names, id: \.self) { name in
+                    Button { session.setDefaultTemplate(name) } label: {
+                        MenuCheckedRowLabel(checked: current == name) { Text(name) }
+                    }
+                }
+            }
+            if !names.isEmpty {
+                Menu("Delete Template") {
+                    ForEach(names, id: \.self) { name in
+                        Button(name, role: .destructive) { session.templatePendingDelete = name }
+                    }
+                }
+            }
+            Button("Save as Template…") { session.templateWindowOpen = true }
+        }
     }
 }
 

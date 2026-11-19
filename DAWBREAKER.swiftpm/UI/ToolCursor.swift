@@ -32,6 +32,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     private weak var window: UIWindow?
     private weak var pressWatcher: PressWatcher?
     private weak var pressDown: PressDownTracker?
+    private weak var moveWatcher: PointerMoveWatcher?
 
     /// Put the interaction on `window` (once per window).
     func attach(to window: UIWindow, session: Session) {
@@ -47,6 +48,10 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         let down = PressDownTracker(target: nil, action: nil)
         window.addGestureRecognizer(down)
         pressDown = down
+        if let old = moveWatcher, let v = old.view { v.removeGestureRecognizer(old) }
+        let moves = PointerMoveWatcher(target: self, action: #selector(pointerMoved(_:)))
+        window.addGestureRecognizer(moves)
+        moveWatcher = moves
         let i = UIPointerInteraction(delegate: self)
         window.addInteraction(i)
         interaction = i
@@ -122,6 +127,14 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         guard CursorEngine.shared.options.enabled, session?.toolBubble == nil else { return }
         CursorEngine.shared.latch.press(showing: shown(at: lastLocation) ?? .select)
         claimsChanged()
+    }
+
+    /// The pointer moved over the window (nothing pressed): stale shapes are let go.
+    @objc private func pointerMoved(_ g: UIHoverGestureRecognizer) {
+        guard g.state == .began || g.state == .changed else { return }
+        let p = g.location(in: nil)
+        lastLocation = p
+        CursorEngine.shared.pointerMoved(to: p)
     }
 
     /// Every touch is up: the pointer shows what is under it again.
@@ -297,6 +310,20 @@ final class PressDownTracker: UIGestureRecognizer {
         PressDown.clear()
         first = nil
         ToolCursor.shared.pressEnded()
+    }
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+}
+
+/// Sees the pointer move over the whole window (trackpad / mouse hover, nothing pressed) so the
+/// Intelligent Cursor can let go of a shape whose view never heard the pointer leave. Never
+/// stops or is stopped by another gesture (the views' own hovers keep working).
+final class PointerMoveWatcher: UIHoverGestureRecognizer {
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
     }
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }

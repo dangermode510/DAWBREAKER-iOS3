@@ -1,0 +1,90 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Session: Save As…, Save as Template… and starting songs from templates
+//
+// The rules are in Model/ProjectTemplates.swift (what a template keeps) and
+// Model/ProjectRename.swift (names). New Project and New Tape start from the default template
+// (only the app's own store: a self-test's throwaway session always starts empty).
+
+extension Session {
+    /// The templates folder beside the projects.
+    var templates: ProjectTemplateStore { ProjectTemplateStore(documents: store.documents) }
+
+    /// A new song (the one on the deck is saved first): from the default template if there is
+    /// one, else empty; `template` picks another one by name ("" = empty). Named `name`, else the first free
+    /// "Untitled" name, so it never saves over another song. No undo step.
+    func newProject(named name: String? = nil, template: String? = nil) {
+        saveBeforeLeaving()
+        let title = name ?? ProjectRename.firstFree(takenStems: store.projectStems())
+        startSong(newSong(named: title, template: template))
+    }
+
+    /// The song a new project starts as. A template that can't be read gives an empty song.
+    func newSong(named name: String, template: String? = nil) -> Project {
+        let pick = template ?? (store.usesAppDefaults ? templates.defaultName : nil)
+        guard let pick, !pick.isEmpty else { return Project.new(name: name) }
+        guard let t = try? templates.load(pick) else {
+            flash("TEMPLATE \(pick.uppercased()) COULDN'T BE READ")
+            return Project.new(name: name)
+        }
+        return ProjectTemplateRule.start(t, name: name)
+    }
+
+    /// Save As…: the song as it is now becomes a new project under `typed` (its own file, id
+    /// and autosave) and stays open; the project it came from keeps its file as it was. Undo
+    /// keeps working on the copy. Returns what is wrong with the name instead, changing nothing.
+    @discardableResult
+    func saveProjectAs(_ typed: String) -> String? {
+        let name = ProjectRename.cleaned(typed)
+        if let problem = ProjectRename.copyProblem(name, current: project.name, takenStems: store.projectStems()) { return problem }
+        var p = songToWrite()
+        let id = UUID()
+        p.id = id
+        p.name = name
+        do { try store.save(p) } catch { return "The copy could not be saved: \(error.localizedDescription)" }
+        // Every undo and redo state becomes the copy's, so undo never writes over the original.
+        history.patchAll { $0.id = id; $0.name = name }
+        commit(p)
+        lastWritten = p
+        lastSongOnDisk = p
+        autosave.wrote()
+        lastSaveError = nil
+        flash("SAVED AS \(name.uppercased())")
+        return nil
+    }
+
+    /// Save as Template…: the song as it is now, cut down to `options`, saved as a template
+    /// (one of the same name is replaced). `makeDefault` makes it the template new projects
+    /// start from. Returns what is wrong instead.
+    @discardableResult
+    func saveTemplate(named typed: String, options: TemplateOptions, makeDefault: Bool) -> String? {
+        let name = ProjectRename.cleaned(typed)
+        if let problem = ProjectTemplateRule.problem(name) { return problem }
+        let song = ProjectTemplateRule.strip(songToWrite(), options, defaultInstrument: Session.defaultInstrument)
+        let store = templates
+        do {
+            try store.save(ProjectTemplate(templateName: name, options: options, project: song))
+        } catch {
+            return "The template could not be saved: \(error.localizedDescription)"
+        }
+        if makeDefault { store.defaultName = ProjectRename.fileStem(name) }
+        templatesVersion += 1
+        flash(makeDefault ? "TEMPLATE \(name.uppercased()) · DEFAULT" : "TEMPLATE \(name.uppercased()) SAVED")
+        return nil
+    }
+
+    /// Templates › Default for New Projects: `name`, or nil for an empty project.
+    func setDefaultTemplate(_ name: String?) {
+        templates.defaultName = name
+        templatesVersion += 1
+        flash(name.map { "NEW PROJECTS START FROM \($0.uppercased())" } ?? "NEW PROJECTS START EMPTY")
+    }
+
+    /// Templates › Delete Template (after its confirmation). Songs made from it keep everything.
+    func deleteTemplate(_ name: String) {
+        templates.delete(name)
+        templatesVersion += 1
+        flash("DELETED TEMPLATE \(name.uppercased())")
+    }
+}

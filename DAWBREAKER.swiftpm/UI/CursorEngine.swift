@@ -26,6 +26,11 @@ final class CursorEngine {
     private var again: [String: () -> CursorKind] = [:]
     /// Claims on their way out (CursorGrace).
     private var leaving: [String: DispatchWorkItem] = [:]
+    /// The views that report on every pointer move: when each last did (CursorFreshness).
+    private var stamps: [String: CursorFreshness.Stamp] = [:]
+    /// Pointer moves seen on the window (ToolCursor's hover watcher), and where the last one was.
+    private var moveSerial = 0
+    private var pointerAt: CGPoint? = nil
     /// The clip action shown last and on which clip: a trackpad press on that clip reads the
     /// same zone (ClipPointerRule's sticky margin), so the edit is the one the pointer showed.
     private(set) var clipHover: (id: UUID, action: ClipAction)? = nil
@@ -41,7 +46,7 @@ final class CursorEngine {
     /// A setting changed (Settings › View › Intelligent Cursor).
     func reload() {
         options = CursorEngine.read()
-        if !options.enabled { claims.removeAll(); again.removeAll(); clipHover = nil; latch.release() }
+        if !options.enabled { claims.removeAll(); again.removeAll(); stamps.removeAll(); clipHover = nil; latch.release() }
         ToolCursor.refresh()
     }
 
@@ -53,12 +58,14 @@ final class CursorEngine {
         !options.enabled || ScrollMotion.movingArea(now: ProcessInfo.processInfo.systemUptime) == .mixer
     }
 
-    /// The view `source` is under the pointer and asks for `claim`.
-    func claim(_ source: String, _ claim: CursorClaim, again: (() -> CursorKind)? = nil) {
+    /// The view `source` is under the pointer and asks for `claim`. `live`: the view reports on
+    /// every pointer move over it, so its claim lasts only while it keeps reporting.
+    func claim(_ source: String, _ claim: CursorClaim, again: (() -> CursorKind)? = nil, live: Bool = false) {
         guard !quiet else { return }
         // Another view claiming means the pointer has left the ones on their way out.
         if !leaving.isEmpty { flushLeaving(except: source) }
         self.again[source] = again
+        if live { stamps[source] = CursorFreshness.Stamp(serial: moveSerial, x: pointerAt.map { Double($0.x) }, y: pointerAt.map { Double($0.y) }) }
         guard claims[source] != claim else { return }
         claims[source] = claim
         changed()
@@ -87,15 +94,37 @@ final class CursorEngine {
     private func drop(_ source: String) {
         leaving[source] = nil
         again[source] = nil
+        stamps[source] = nil
         if claims.removeValue(forKey: source) != nil { changed() }
     }
 
     private func flushLeaving(except keep: String) {
         for (k, w) in leaving {
             w.cancel()
-            if k != keep { claims[k] = nil; again[k] = nil }
+            if k != keep { claims[k] = nil; again[k] = nil; stamps[k] = nil }
         }
         leaving.removeAll(keepingCapacity: true)
+    }
+
+    /// The pointer moved over the window with nothing pressed (ToolCursor's hover watcher): a
+    /// press whose lift went unseen lets its shape go, and a live view that has stopped reporting
+    /// while the pointer moved on loses its claim (CursorFreshness). A handful of entries at most.
+    func pointerMoved(to p: CGPoint) {
+        guard options.enabled else { return }
+        moveSerial &+= 1
+        pointerAt = p
+        var gone = latch.hovered(pressed: PressDown.isDown)
+        if !stamps.isEmpty {
+            let x = Double(p.x), y = Double(p.y)
+            for (k, s) in stamps where CursorFreshness.isStale(s, serial: moveSerial, x: x, y: y) {
+                leaving[k]?.cancel()
+                leaving[k] = nil
+                stamps[k] = nil
+                again[k] = nil
+                if claims.removeValue(forKey: k) != nil { gone = true }
+            }
+        }
+        if gone { changed() }
     }
 
     /// The tool or a modifier key changed: every claim that depends on them is worked out again.

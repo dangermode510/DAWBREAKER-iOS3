@@ -98,16 +98,10 @@ extension Session {
         }
     }
 
-    /// A new empty song (the one on the deck is saved first).
-    func newProject() {
-        saveBeforeLeaving()
-        startSong(Project.new())
-    }
-
     /// `p` becomes the song on the deck (opened, recovered or new): no undo history, its own
     /// track windows where they were left, and the view it was left in (else the first track
     /// focused, the playhead at the start).
-    private func startSong(_ p: Project) {
+    func startSong(_ p: Project) {
         history.clear()
         clipLocator.reset()      // the last song's referenced files close; this one's are looked up by commit
         selectedNoteIDs = []
@@ -264,7 +258,7 @@ extension Session {
             if let next = store.listProjects().first(where: { $0.standardizedFileURL != target }) {
                 startSong((try? store.loadLatest(next)) ?? Project.new())
             } else {
-                startSong(Project.new())      // Project.new() is named "Untitled"
+                startSong(newSong(named: ProjectRename.firstFree(takenStems: store.projectStems())))
                 save()
             }
         } else {

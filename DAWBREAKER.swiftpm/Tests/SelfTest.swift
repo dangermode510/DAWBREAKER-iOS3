@@ -580,6 +580,8 @@ enum SelfTest {
         tapeDeckRegressions(check)
         ProjectRenameSelfTest.run(check)
         projectRenameRegressions(check)
+        ProjectTemplateSelfTest.run(check)
+        projectTemplateRegressions(check)
         TapeReelSelfTest.run(check)
         DownshiftSelfTest.run(check)
         KitSelfTest.run(check)
@@ -2542,6 +2544,7 @@ enum SelfTest {
                           "R EXPRESSION WINDOW: Accept must keep the notes as one undo step (got \(label))")
                     NoteExpressionSelfTest.run(check)
                     QuickQuantizeSelfTest.run(check)
+                    StripSilenceSelfTest.run(check)
                     // Control bar readout: pan shows the track, Pan and the value.
                     s.setPan(tid, 0.5)
                     check((s.readout.title ?? "").contains("Pan") && s.readout.value == "+32", "R READOUT: the control bar must show the value being changed (pan +32)")
