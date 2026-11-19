@@ -289,12 +289,7 @@ struct NewTrackPanel: View {
     private func isPicked(_ source: PluginSource) -> Bool { options.midiPatch.isEmpty && options.instrument == source }
 
     /// The AUv3 instruments by developer, without the ones already in the Danger Audio folder.
-    private var developerFolders: [PluginCompany] {
-        let stock = Set(StockCatalog.entries(.instrument, registry: session.plugins).map(\.source))
-        return session.plugins.instruments
-            .map { PluginCompany(name: $0.name, plugins: $0.plugins.filter { !stock.contains(.auv3($0.component)) }) }
-            .filter { !$0.plugins.isEmpty }
-    }
+    private var developerFolders: [PluginCompany] { session.otherInstrumentDevelopers }
 
     // MARK: Audio
 

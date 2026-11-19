@@ -55,9 +55,6 @@ rule UI/ProjectRenameAlert.swift 'session.saveProjectAs($0)' "Save As must go th
 rule Model/Session+Templates.swift 'history.patchAll' "undo after Save As must stay on the copy"
 rule Model/Session+Templates.swift 'store.usesAppDefaults ? templates.defaultName : nil' "only the app's own store starts songs from the default template"
 rule Model/Session+Templates.swift 'ProjectRename.firstFree(takenStems: store.projectStems())' "a new song must take a free name"
-rule UI/ProjectsView.swift '.focused($nameFieldFocused)' "New Tape's card must type its name at once"
-rule UI/ProjectsView.swift 'Text(nameProblem ?? "Name your new tape")' "New Tape must show its prompt above the tape"
-rule UI/ProjectsView.swift 'namingURL = url' "New Tape must start naming the tape it made"
 if grep -q 'session.renameProject(n == 1' "$app/UI/ProjectsView.swift"; then echo "  FAIL New Tape must not name the song with an undo step"; fail=1; fi
 if [ $fail -ne 0 ]; then exit 1; fi
 echo "project templates checks: OK"

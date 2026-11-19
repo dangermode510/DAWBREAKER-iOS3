@@ -8,6 +8,20 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): New Tape asks for the project's name, tempo, key, time signature and tracks
+
+- **New Tape opens a pop-up.** On the Projects page, New Tape now asks for everything a new project starts with, then CREATE PROJECT makes it, saves it, puts it on the deck and scrolls its tape into view. Cancel (or Escape on a keyboard) makes nothing.
+- **Project Name** is blank and typing as the pop-up opens; the grey hint shows the name it takes if left blank (Untitled, Untitled 2…). Another project's name is refused with the reason under the field, and the pop-up stays open with everything kept.
+- **Start From:** Empty Project or any saved template, the default template picked to start. Picking one fills tempo, key and time signature from it (still editable) and shows how many tracks it brings.
+- **Tempo:** type it (20 to 400 BPM, one decimal) or step it with − and +.
+- **Key and scale:** the root (C to B) and any of the 18 scales.
+- **Time signature:** 2/4 to 7/4 in one tap, or − and + for 1 to 16 beats per bar. The beat is always a quarter note; /8 signatures are not offered yet because the ruler, grid and metronome count quarter-note beats.
+- **Tracks:** Add Audio Track and Add MIDI Track, as many as wanted, in order; each MIDI track picks its instrument from the same folders as Create New Track (Default, Danger Audio's instruments, then every installed developer), and ✕ removes a row. They are made the way Create New Track makes them: never an empty instrument slot, the default audio patch and input on audio tracks.
+- **A new project starts with nothing to undo.**
+- **Replaces** the earlier way of naming a new tape on its card and the long-press template menu on New Tape (both now in the pop-up).
+- **Checks.** R NEW TAPE (new, also tools/newtape/check.sh on Linux): typed tempos read and clamped, beats per bar limits, blank name takes the first free Untitled, taken and hidden names refused, tempo, key, scale and metre land in the song, a template's values fill the fields; on the iPad, CREATE PROJECT makes the tracks in order with an instrument on every MIDI track, saves at once and leaves nothing to undo. The templates, project rename, new track, import limits, motion, Library layout and names checks pass.
+- **To try on the next build.** Projects › New Tape: type a name, set 92 BPM, A Dorian, 3/4, add an audio track and two MIDI tracks (pick a different instrument on one), CREATE PROJECT.
+
 ## What changed (2026-11-19): Input Gain in dB
 
 - **Settings › App Settings › Audio › Input Gain** now reads and works in dB, from −30 dB to +30 dB, instead of a percentage. 0.0 dB is the input exactly as it arrives; the slider moves in 0.1 dB steps and the value reads like "+6.0 dB" or "−12.5 dB". Tap the value to return to 0.0 dB.

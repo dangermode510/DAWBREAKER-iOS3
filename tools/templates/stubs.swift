@@ -37,7 +37,7 @@ struct Track: Codable, Equatable {
     init(name: String, kind: TrackKind) { self.name = name; self.kind = kind }
 }
 struct TimeSignature: Codable, Equatable { var beatsPerBar = 4; var beatUnit = 4 }
-struct MusicalKey: Codable, Equatable { var root = 2; var minor = true }
+struct MusicalKey: Codable, Equatable { static let noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]; var root = 2; var minor = true; var scaleID: String? = nil }
 struct QuickControlPicks: Codable, Equatable { var picks: [String: [String]] = [:] }
 struct MIDIAssignment: Codable, Equatable { var cc = 0 }
 struct TrackWindows: Codable, Equatable { var plugins: [UUID] = [] }

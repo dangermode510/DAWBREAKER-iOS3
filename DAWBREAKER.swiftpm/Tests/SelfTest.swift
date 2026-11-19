@@ -582,6 +582,8 @@ enum SelfTest {
         projectRenameRegressions(check)
         ProjectTemplateSelfTest.run(check)
         projectTemplateRegressions(check)
+        NewTapeSelfTest.run(check)
+        newTapeRegressions(check)
         TapeReelSelfTest.run(check)
         DownshiftSelfTest.run(check)
         KitSelfTest.run(check)

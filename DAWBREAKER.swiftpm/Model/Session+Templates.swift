@@ -31,6 +31,41 @@ extension Session {
         return ProjectTemplateRule.start(t, name: name)
     }
 
+    /// New Tape's CREATE PROJECT (UI/NewTapeWindow.swift): the song on the deck is saved, then
+    /// a new one starts from the plan's template (or empty) under the plan's name (blank = the
+    /// first free Untitled name) with its tempo, key and scale and beats per bar, and gets the
+    /// plan's tracks the way Create New Track makes them (an instrument on every MIDI track,
+    /// the default audio patch and input on audio tracks). It opens with no undo steps and is
+    /// saved at once. Returns why the name was refused instead, changing nothing but the save.
+    @discardableResult
+    func createProject(_ plan: NewProjectPlan) -> String? {
+        saveBeforeLeaving()
+        let name: String
+        switch plan.resolvedName(takenStems: store.projectStems()) {
+        case .success(let n): name = n
+        case .failure(let refused): return refused.reason
+        }
+        var song = newSong(named: name, template: plan.template ?? "")
+        plan.applyTiming(to: &song.tempo, key: &song.key, metre: &song.timeSignature)
+        startSong(song)
+        for t in plan.tracks {
+            var o = NewTrackOptions()
+            o.openEditor = false
+            switch t.kind {
+            case .midi:
+                o.instrument = t.instrument
+                createNewTracks(.midi, count: 1, options: o)
+            case .audio:
+                createNewTracks(.audio, count: 1, options: o)
+            }
+        }
+        history.clear()                      // a new song: nothing to undo yet
+        if let first = project.tracks.first?.id { focusTrack(first) }
+        save()
+        flash("NEW TAPE · \(name.uppercased())")
+        return nil
+    }
+
     /// Save As…: the song as it is now becomes a new project under `typed` (its own file, id
     /// and autosave) and stays open; the project it came from keeps its file as it was. Undo
     /// keeps working on the copy. Returns what is wrong with the name instead, changing nothing.

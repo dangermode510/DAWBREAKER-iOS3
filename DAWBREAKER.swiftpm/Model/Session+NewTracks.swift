@@ -96,6 +96,15 @@ extension Session {
         newAudioPatch(o).map { "\(inputDeviceName) · \($0.name)" } ?? inputDeviceName
     }
 
+    /// Every AUv3 instrument developer's folder without Danger Audio's own apps (those sit in
+    /// the Danger Audio folder): Create New Track's and New Tape's instrument menus.
+    var otherInstrumentDevelopers: [PluginCompany] {
+        let stock = Set(StockCatalog.entries(.instrument, registry: plugins).map(\.source))
+        return plugins.instruments
+            .map { PluginCompany(name: $0.name, plugins: $0.plugins.filter { !stock.contains(.auv3($0.component)) }) }
+            .filter { !$0.plugins.isEmpty }
+    }
+
     /// The kit new step sequencers load.
     func newSequencerKit(_ o: NewTrackOptions) -> DrumKit? { DrumKitLibrary.kit(o.kitID) ?? DrumKitLibrary.kits.first }
 
