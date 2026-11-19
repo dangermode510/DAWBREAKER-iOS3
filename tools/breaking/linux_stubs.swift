@@ -16,3 +16,15 @@ extension URL {
     func startAccessingSecurityScopedResource() -> Bool { true }
     func stopAccessingSecurityScopedResource() {}
 }
+
+// Model/ImportLimits.swift builds its file-on-disk check only on Apple systems (cloud download
+// state); the same rule on Linux from the file's size on disk.
+extension ImportLimits {
+    static func refusal(_ url: URL, kind: Kind, checkExtension: Bool = true) -> String? {
+        let name = url.lastPathComponent
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue { return "\(name.uppercased()) ISN'T A FILE" }
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
+        return refusal(name: name, bytes: bytes, kind: kind, checkExtension: checkExtension)
+    }
+}

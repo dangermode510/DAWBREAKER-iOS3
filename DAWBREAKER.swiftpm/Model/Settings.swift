@@ -405,6 +405,14 @@ struct ArticulationRemote: Equatable {
 /// Everything under Settings › App Settings, kept on this iPad for every project.
 final class AppSettings: ObservableObject {
     static let shared = AppSettings()
+    /// Settings › App › Audio › Input Gain's range in dB.
+    static let inputGainRange: ClosedRange<Double> = -30...30
+    /// "+3.0 dB", "0.0 dB", "−12.5 dB".
+    static func inputGainText(_ dB: Double) -> String {
+        let tenths = Int((dB * 10).rounded())
+        if tenths == 0 { return "0.0 dB" }
+        return (tenths > 0 ? "+" : "\u{2212}") + String(format: "%.1f dB", Double(abs(tenths)) / 10)
+    }
     private let d = UserDefaults.standard
     private static let prefix = "DAWBREAKER.App."
 
@@ -425,8 +433,8 @@ final class AppSettings: ObservableObject {
     @Published var preferredInputUID: String { didSet { save("preferredInputUID", preferredInputUID) } }
     /// Built-in microphone: "<data source ID>|<polar pattern raw value>" ("" = system default).
     @Published var microphoneOrientation: String { didSet { save("microphoneOrientation", microphoneOrientation) } }
-    /// 0 … 1.
-    @Published var inputGain: Double { didSet { save("inputGain", inputGain) } }
+    /// Settings › App › Audio › Input Gain in dB, −30 … +30 (0 dB = the input as it arrives).
+    @Published var inputGainDB: Double { didSet { save("inputGainDB", inputGainDB) } }
     /// Library › a patch's menu › Set as Default for New (Model/AudioTrackInput.swift › PatchDefaults):
     /// what every new audio / software instrument track starts with ("" = nothing).
     @Published var defaultAudioPatch: String { didSet { save("defaultAudioPatch", defaultAudioPatch) } }
@@ -518,7 +526,7 @@ final class AppSettings: ObservableObject {
         autoselectAudioDevices = bool("autoselectAudioDevices", true)
         preferredInputUID = string("preferredInputUID", "")
         microphoneOrientation = string("microphoneOrientation", "")
-        inputGain = min(max(double("inputGain", 1), 0), 1)
+        inputGainDB = min(max(double("inputGainDB", 0), Self.inputGainRange.lowerBound), Self.inputGainRange.upperBound)
         defaultAudioPatch = string("defaultAudioPatch", "")
         defaultInstrumentPatch = string("defaultInstrumentPatch", "")
         softwareMonitoring = bool("softwareMonitoring", true)

@@ -15,7 +15,7 @@ when none is armed.
 ## Audio tracks: input monitoring (2026-11-06)
 
 ```
-mic / interface -> input ring (backlog trimmed to two blocks) -> Input Gain
+mic / interface -> input ring (backlog trimmed to two blocks) -> Input Gain (−30 … +30 dB, glides over one block)
    -> monitoring gate (feedback protection: 10 ms fade; howl = instant cut)
    -> source of every monitoring audio track (I ON, or AUTO and armed), summed with its regions
    -> [the channel strip below, unchanged]

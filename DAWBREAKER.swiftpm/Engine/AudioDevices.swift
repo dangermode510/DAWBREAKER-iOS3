@@ -14,8 +14,9 @@ import UIKit
 //                             the system route picker (AirPlay / Bluetooth / wired).
 //   iPad Microphone           which built-in microphone and pattern (Front - Stereo, Back - Mono…),
 //                             from what this iPad offers. Stereo follows the screen's orientation.
-//   Input Gain                the interface's own gain when iOS lets apps set it; otherwise the
-//                             engine scales the input before monitoring and recording.
+//   Input Gain                −30 … +30 dB, applied by the engine before monitoring and recording;
+//                             the interface's own gain (where iOS lets apps set it) stays at full
+//                             scale as the 0 dB reference.
 // All of these act on the shared audio session and only on the main thread.
 
 enum AudioDevices {

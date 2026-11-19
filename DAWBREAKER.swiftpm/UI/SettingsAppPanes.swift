@@ -208,13 +208,20 @@ struct AppAudioPane: View {
                 }
             }
         }
-        SettingsSection(header: "Input Gain", footer: AVAudioSession.sharedInstance().isInputGainSettable
-                        ? "Sets the input's own gain."
-                        : "This input has no gain control of its own: DAWBREAKER scales the input before monitoring and recording.") {
+        SettingsSection(header: "Input Gain", footer: "Raises or lowers the input from −30 to +30 dB before monitoring and recording. Tap the value to return to 0 dB.") {
             HStack(spacing: 12) {
                 Image(systemName: "mic").foregroundStyle(Hardware.textSecondary)
-                Slider(value: Binding(get: { app.inputGain }, set: { app.inputGain = $0; session.applyInputGain() }), in: 0...1).tint(Hardware.accent)
-                Text("\(Int((app.inputGain * 100).rounded())) %").font(Hardware.readout(13)).foregroundStyle(Hardware.textPrimary).frame(width: 52, alignment: .trailing)
+                Slider(value: Binding(get: { app.inputGainDB },
+                                      set: { app.inputGainDB = ($0 * 10).rounded() / 10; session.applyInputGain() }),
+                       in: AppSettings.inputGainRange).tint(Hardware.accent)
+                Button { app.inputGainDB = 0; session.applyInputGain() } label: {
+                    Text(AppSettings.inputGainText(app.inputGainDB)).font(Hardware.readout(13)).foregroundStyle(Hardware.textPrimary)
+                        .monospacedDigit().frame(width: 72, alignment: .trailing)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Input Gain")
+                .accessibilityValue(AppSettings.inputGainText(app.inputGainDB))
+                .accessibilityHint("Returns to 0 dB")
             }
             .padding(.horizontal, 14).frame(minHeight: 50)
         }

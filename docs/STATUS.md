@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): Input Gain in dB
+
+- **Settings › App Settings › Audio › Input Gain** now reads and works in dB, from −30 dB to +30 dB, instead of a percentage. 0.0 dB is the input exactly as it arrives; the slider moves in 0.1 dB steps and the value reads like "+6.0 dB" or "−12.5 dB". Tap the value to return to 0.0 dB.
+- The same dB scale works on every input: the iPad microphone, a USB mic or an interface. The gain is applied before monitoring and recording, and a moving slider glides from block to block, so it never clicks. An interface's own gain (where iOS lets apps set it) stays at full scale as the 0 dB point.
+- Input Gain starts at 0.0 dB; an earlier percentage setting is not carried over.
+- **Checks.** The 28 Linux checks covering the changed files pass (settings, theme, motion, frame, cursor, Get Started, project recall, DSP session, memory, names, CPU and more); the BreaKing check builds again after its sound library started using the import limits. Input Gain adds one multiply per input sample. Not yet compiled on iPad.
+- **To try on the next build.** Record-arm an audio track with monitoring on, then move Input Gain: the level you hear and record follows, and the readout shows dB.
+
 ## What changed (2026-11-19): ⌘Q taken before the menu bar sees it
 
 - **⌘Q can't quit the app.** On iPadOS 26 the menu bar's Quit could still take ⌘Q. Now the app catches the ⌘Q press as soon as it arrives, before any menu or shortcut is matched, and sends it only to Quick Quantize. Every other key press passes through untouched. Quit, and any other ⌘Q item, is also taken out of every menu on the menu bar, however deep.

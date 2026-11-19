@@ -97,11 +97,13 @@ extension Session {
         structureVersion += 1
     }
 
-    /// Settings › App › Audio › Input Gain: the interface's own gain when it has one, else the
-    /// engine scales the input.
+    /// Settings › App › Audio › Input Gain (−30 … +30 dB). The interface's own gain, where iOS
+    /// lets apps set it, stays at full scale as the 0 dB reference (iOS gives that gain no dB
+    /// scale), and the engine applies the dB amount to the input before monitoring and recording,
+    /// so every input reads the same dB.
     func applyInputGain() {
-        let g = AppSettings.shared.inputGain
-        engine.softwareInputGain = AudioDevices.applyInputGain(g) ? 1 : Float(g)
+        AudioDevices.applyInputGain(1)
+        engine.softwareInputGain = Float(Gain.linear(fromDecibels: AppSettings.shared.inputGainDB))
     }
 
     /// External MIDI Clock: the project tempo follows the incoming clock (not an undo step, like

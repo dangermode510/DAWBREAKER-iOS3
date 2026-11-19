@@ -194,8 +194,11 @@ final class AudioEngine {
     let midiClock = MIDIClockOutput()
     /// Sync Mode › External MIDI Clock: incoming clock drives the transport.
     let clockFollower = MIDIClockFollower()
-    /// Settings › App › Audio › Input Gain when the interface has no gain of its own (whole word).
+    /// Settings › App › Audio › Input Gain, linear (−30 … +30 dB); a whole word, so the audio
+    /// thread reads it without a lock. `appliedInputGain` is the audio thread's own copy, ramped
+    /// across one block to each new value so a moving slider never clicks.
     var softwareInputGain: Float = 1
+    private var appliedInputGain: Float = 1
     /// Settings › App › Audio › General › Software Monitoring: audio tracks can hear their input.
     var softwareMonitoring = true
 
@@ -2069,9 +2072,17 @@ final class AudioEngine {
         // is dropped, except while a take writes (a dropped stretch would be a hole in it).
         if inputEnabled && snap.anyInputMonitor && !takeLive { inputRing.trimBacklog(keeping: inFrames * 2) }
         if inputEnabled { inputRing.pop(into: inputL, inputR, count: inFrames) } else { for i in 0..<inFrames { inputL[i] = 0; inputR[i] = 0 } }
-        // Input Gain when the interface has none of its own (Settings › App › Audio).
-        let gain = softwareInputGain
-        if inputEnabled && gain != 1 { for i in 0..<inFrames { inputL[i] *= gain; inputR[i] *= gain } }
+        // Input Gain (Settings › App › Audio): a change glides across this block.
+        let gain = softwareInputGain, from = appliedInputGain
+        if inputEnabled && inFrames > 0 && (gain != 1 || from != 1) {
+            if from == gain {
+                for i in 0..<inFrames { inputL[i] *= gain; inputR[i] *= gain }
+            } else {
+                let step = (gain - from) / Float(inFrames)
+                for i in 0..<inFrames { let g = from + step * Float(i + 1); inputL[i] *= g; inputR[i] *= g }
+            }
+        }
+        appliedInputGain = gain
         let monitored = monitoredInput(snap: snap, frames: inFrames)
         // Record: while the transport records and plays, the input goes to the record ring too.
         // Label Punch records per sub-block instead (below), so punch in and out land on exact frames.

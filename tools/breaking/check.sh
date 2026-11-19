@@ -15,7 +15,7 @@ for f in DSPBasics DrumSynth KitBuffers KitLibrary KnockEngine KnockParams ModeP
   sed 's/^import os$/import Foundation/; s/^import CoreGraphics$//' "$BB/BB$f.swift" > "$OUT/BB$f.swift"
 done
 cp "$here/linux_stubs.swift" "$here/bench_main.swift" "$OUT/"
-cp "$here/../../DAWBREAKER.swiftpm/Stock/BreaKingPadKeys.swift" "$OUT/"
+cp "$here/../../DAWBREAKER.swiftpm/Stock/BreaKingPadKeys.swift" "$here/../../DAWBREAKER.swiftpm/Model/ImportLimits.swift" "$OUT/"
 # R BREAKING FACE: a face pad tap goes into the track's MIDI input (it records) when BreaKing's
 # track is where the MIDI goes; its note off goes the same way; the Face 2 slider is gone.
 APP="$here/../../DAWBREAKER.swiftpm"
