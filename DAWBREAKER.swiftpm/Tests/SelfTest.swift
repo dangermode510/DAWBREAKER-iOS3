@@ -2050,16 +2050,18 @@ enum SelfTest {
                 check(s.project.buses.count == busesBefore + 1 && t1?.sendSlots.last == busesBefore && lvl1 > 0
                       && s.quickAuxID == s.project.buses.last?.id,
                       "R SENDS: Create New Bus must add an aux, feed it from this send and show it")
-                // The Fader window: a shown send puts every aux the track's sends feed beside it.
+                // The Fader window: a tapped send puts only its own aux beside the track.
                 let wasSelected = s.selectedChannelID, wasOpen = s.pluginAreaOpen, wasFader = s.faderDockOpen
-                s.select(src); s.quickAuxID = s.project.buses.last?.id; s.pluginAreaOpen = true; s.faderDockOpen = true
-                let fed = (s.project.track(src)?.sendSlots ?? []).compactMap { s.project.buses.indices.contains($0) ? s.project.buses[$0].id : nil }
-                let paired = s.faderDockAuxIDs == fed && s.faderDockAuxIDs.contains(s.project.buses.last?.id ?? UUID())
-                let wide = s.leftWidths(total: 1366).fader == FaderDockStrips.width(auxes: fed.count) && fed.count >= 1
-                s.pluginAreaOpen = false
-                let hidden = s.faderDockAuxIDs.isEmpty && s.leftWidths(total: 1366).fader == FaderDockStrips.stripWidth
-                check(paired && wide && hidden,
-                      "R FADER AUX: a send shown in Quick Track puts every aux the track's sends feed beside it in the Fader window (closing Quick Track takes them away)")
+                let newAux = s.project.buses.last?.id
+                s.select(src); s.quickAuxID = newAux; s.pluginAreaOpen = true; s.faderDockOpen = true
+                let paired = newAux != nil && s.faderDockAuxID == newAux
+                let wide = s.leftWidths(total: 1366).fader == FaderDockStrips.width(withAux: true)
+                s.quickAuxID = nil
+                let backOne = s.faderDockAuxID == nil && s.leftWidths(total: 1366).fader == FaderDockStrips.stripWidth
+                s.quickAuxID = newAux; s.pluginAreaOpen = false
+                let hidden = s.faderDockAuxID == nil && s.leftWidths(total: 1366).fader == FaderDockStrips.stripWidth
+                check(paired && wide && backOne && hidden,
+                      "R FADER AUX: only the tapped send's aux joins the track in the Fader window (‹ back or closing Quick Track leaves one strip)")
                 check(SendLevel.text(0) == "-∞ dB" && SendLevel.text(1) == "0.0 dB" && SendLevel.text(0.5) == "-6.0 dB"
                       && SendsView.sendSpec.formatted(0.5) == "-6.0 dB",
                       "R SEND DB: send knobs read in dB (-∞ at zero, 0 dB at unity)")

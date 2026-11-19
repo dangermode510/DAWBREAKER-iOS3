@@ -10,9 +10,8 @@ import SwiftUI
 // Double-tap the cap for 0 dB; drag slowly near the cap for fine moves.
 // Above the fader: the selected clip's moving waveform and the peak / clip light
 // (UI/FaderDockScope.swift).
-// While Quick Track shows one of the channel's sends, every aux the channel's sends feed gets a
-// full strip beside it, in send order (the tapped send's aux has its name lit), and the window
-// widens by those strips, up to four; more scroll sideways (Model/FaderDockStrips.swift).
+// While Quick Track shows the aux of a tapped send, that one aux gets a full strip beside it, its
+// name lit, and the window widens by one strip (Model/FaderDockStrips.swift).
 
 struct FaderDock: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -21,28 +20,19 @@ struct FaderDock: View {
 
     var body: some View {
         let id = session.selectedChannelID
-        let auxes = session.faderDockAuxIDs.filter { session.project.track($0) != nil }
+        let aux = session.faderDockAuxID.flatMap { session.project.track($0) != nil ? $0 : nil }
         VStack(spacing: 8) {
             if let id, session.project.track(id) != nil {
                 HStack(spacing: 0) {
                     DockBody(channelID: id, live: session.live(id), meter: clock.meter(id))
                         .frame(width: FaderDockStrips.stripWidth)
-                    if !auxes.isEmpty {
-                        // Every aux this channel's sends feed, each its own strip: all returns stay in view.
-                        let strips = HStack(spacing: 0) {
-                            ForEach(auxes, id: \.self) { aux in
-                                Rectangle().fill(Hardware.shade(0.8)).frame(width: 1)
-                                DockBody(channelID: aux, live: session.live(aux), meter: clock.meter(aux), lit: aux == session.quickAuxID)
-                                    .frame(width: FaderDockStrips.stripWidth - 1)
-                            }
-                        }
-                        if auxes.count > FaderDockStrips.maxAuxStrips {
-                            ScrollView(.horizontal, showsIndicators: true) { strips }
-                                .frame(width: FaderDockStrips.stripWidth * CGFloat(FaderDockStrips.maxAuxStrips))
-                                .transition(.opacity)
-                        } else {
-                            strips.transition(.opacity)
-                        }
+                    if let aux {
+                        // The tapped send's aux, its own strip; another send's aux swaps it in place.
+                        Rectangle().fill(Hardware.shade(0.8)).frame(width: 1)
+                        DockBody(channelID: aux, live: session.live(aux), meter: clock.meter(aux), lit: true)
+                            .frame(width: FaderDockStrips.stripWidth - 1)
+                            .id(aux)
+                            .transition(.opacity)
                     }
                 }
             } else {
@@ -64,7 +54,7 @@ struct FaderDock: View {
         @ObservedObject var live: ChannelLive
         /// Handed to the peak light and the fader's meter, which watch it themselves.
         let meter: ChannelMeter
-        /// The aux of the send Quick Track is showing: its name is lit.
+        /// The aux of the tapped send: its name is lit.
         var lit = false
         @EnvironmentObject var session: Session
         @State private var showRouting = false

@@ -208,7 +208,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Route Effects Rack before Audio FX: checkable item in Quick Track's ••• menu, per channel, saved with the song, one undo; live swap fades 5 ms out / 5 ms in (no click); cards stay put, only the sound changes. Next build, 04f6ca9
 - Fader window: routing menu, moving waveform and clip light. TestFlight, cd85852, 6acc7b4
 - Fader window shows the tapped send's aux as a second strip beside the track. Next build, 42bd3ed
-- Fader window shows every aux the track's sends feed side by side (the tapped one lit), so no return leaves the window while another is worked on; four strips wide at most, more scroll. Next build, 856c29aa
+- Fader window shows every aux the track's sends feed side by side (the tapped one lit), so no return leaves the window while another is worked on; four strips wide at most, more scroll. Removed, 856c29aa (replaced by one aux at a time)
+- Fader window shows only the track until a send's aux is tapped in Quick Track; then only that one aux beside it (name lit), another send's aux swaps it in place. Next build, COMMIT
 - Sends blend: any number of sends from one channel each add into their own aux in parallel, measured on Linux (8 sends, 8 effects, 3 modes) and on the iPad (R SENDS BLEND). Next build, 856c29aa
 - Tapping the clip above the fader in the Fader window opens it in its editor (MIDI: the piano roll), the same as tapping a strip's clip in the Mixer. Next build, c931856
 - Send knobs and sliders read in dB (-∞ to 0 dB). Next build, 42bd3ed
@@ -254,6 +255,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Track Color (Settings › View › Tracks): Static (default), Auto Assign 24 (new tracks step through a 24-colour rainbow), Auto Assign 96 (96 close shades); one perceived lightness, readable in every theme and palette; colour counter saved per song, an undo step; Clip Color as Track Color On / Off switch (clips follow the track). Next build, 00c6d4f
 - Mixer and Fader window: only faders show a pointer shape, no pointer work while the mixer scrolls (mixer trackpad scrolling as smooth as before the Intelligent Cursor). Next build, 096935b2
 - Mixer and Fader window: the system arrow only, faders included; no pointer code runs over them. Next build, 8aa3a1da
+- Fader window takes the Intelligent Cursor again: fader, pan and spread knobs show their pointer shapes (the mixer keeps the system arrow). Next build, COMMIT
 - Crossfades between audio clips: drag the top corner where two audio clips on one track meet (trackpad / mouse, Contextual Tool Switching on); equal-power, limited by each clip's hidden audio, back to the join takes it off, one undo. Next build, c4e7e278
 - Fades and crossfades agree: Export Clip / Add to Library fade equal-power like playback; a fade asked for on a crossfaded side (Fade tool, drawn fade, audio editor, clip menu) resizes the crossfade on both clips. Next build, b1677115
 - Fade handles at an audio clip's bottom corners, crossfade handles at its top corners where another audio clip meets it (trackpad / mouse, Contextual Tool Switching on). Next build, f7c955b4

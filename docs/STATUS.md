@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): One aux at a time in the Fader window
+
+- **One aux strip, the one you tapped.** The Fader window (V) shows only the track's own strip. Tap a send's aux in Quick Track › Sends and that one aux appears beside the track, its name lit; tap another send's aux and it swaps in place. ‹ back, picking another track or closing Quick Track leaves the track alone again. The window widens by one strip while the aux shows, and the Tracks area glides to make room.
+- **Intelligent Cursor in the Fader window.** With a trackpad or mouse, the fader shows the fader pointer and the pan and spread knobs show the knob pointer, as everywhere else outside the mixer. The mixer keeps the plain arrow.
+- **To try on the next build.** Open V, select a track with two sends, open Quick Track › Sends and tap one aux, then the other: one aux strip at a time.
+
 ## What changed (2026-11-19): Every MIDI FX is its own stock plug-in
 
 - **MIDI FX left the 500 RACK.** ARPEGGIATOR, CHORD, CONTROL, REPEAT, GROOVE, KEYMAP, VELOCITY and REMAP are all stock plug-ins now, each opening in its own plug-in window with its own face. The 500-series MIDI faceplates and the separate 500-series ARP are gone; the plug-in lists, Library › INTERNAL › MIDI FX, the Quick Track menu and search list each MIDI FX once, as STOCK. A song or patch saved with the old ARP opens it as the ARPEGGIATOR with the same settings.

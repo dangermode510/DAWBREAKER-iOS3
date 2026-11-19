@@ -76,7 +76,7 @@ struct RootView: View {
                     .transition(.panel(from: .leading))
                 }
                 if session.faderDockOpen && full == nil {
-                    FaderDock().environment(\.cursorZonesMixer, true).frame(width: side.fader).tourSpot(.faderPanel).transition(.panel(from: .leading))
+                    FaderDock().frame(width: side.fader).tourSpot(.faderPanel).transition(.panel(from: .leading))
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.
                 // Docks share the column; Tracks keeps the rest, never less than the focus strip,
@@ -161,8 +161,8 @@ struct RootView: View {
             .motion(.panel, open: session.browserOpen)
             .motion(.panel, open: session.inspectorOpen)
             .motion(.panel, open: session.faderDockOpen)
-            // The auxes a track's sends feed join the Fader window: the window widens, the Tracks area glides.
-            .motion(.panel, value: session.faderDockAuxIDs)
+            // A tapped send's aux joins the Fader window: the window widens, the Tracks area glides.
+            .motion(.panel, value: session.faderDockAuxID != nil)
             .motion(.panel, value: session.fullScreenDock)
             // B and V: floating windows move up above Quick Track's top bar and right past the
             // Fader window's edge (UI/DockClearance.swift).

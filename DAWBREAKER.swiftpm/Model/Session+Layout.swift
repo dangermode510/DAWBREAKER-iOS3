@@ -43,8 +43,8 @@ extension Session {
     typealias SideWidths = (browser: CGFloat, fader: CGFloat)
 
     func leftWidths(total: CGFloat) -> SideWidths {
-        // The Fader window: one strip, plus the auxes the track's sends feed while one of its sends is shown (Model/FaderDockStrips.swift).
-        let fader: CGFloat = faderDockOpen ? FaderDockStrips.width(auxes: faderDockAuxIDs.count) : 0
+        // The Fader window: one strip, plus the tapped send's aux while Quick Track shows it (Model/FaderDockStrips.swift).
+        let fader: CGFloat = faderDockOpen ? FaderDockStrips.width(withAux: faderDockAuxID != nil) : 0
         guard browserOpen || inspectorOpen else { return (0, fader) }
         let room = max(0, total * CGFloat(Self.leftSideMaxFraction) - fader - Self.sideBorderWidth)
         return (max(Self.leftSlotMinimum, min(CGFloat(browserWidth), room)), fader)

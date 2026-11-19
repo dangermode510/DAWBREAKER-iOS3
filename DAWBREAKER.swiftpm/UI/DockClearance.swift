@@ -58,7 +58,7 @@ extension Session {
 
 extension View {
     /// The workspace (`size`): floating windows make room each time Quick Track comes on screen,
-    /// the Fader window opens, or the Fader window widens for its aux strips.
+    /// the Fader window opens, or the Fader window widens for its aux strip.
     func clearsDockedWindows(_ session: Session, size: CGSize) -> some View {
         onChange(of: session.quickTrackShowing) { showing in
             if showing { session.clearDockedWindows(in: size) }
@@ -66,7 +66,7 @@ extension View {
         .onChange(of: session.faderDockOpen) { open in
             if open { session.clearDockedWindows(in: size) }
         }
-        .onChange(of: session.faderDockAuxIDs.count) { _ in
+        .onChange(of: session.faderDockAuxID != nil) { _ in
             if session.faderDockOpen { session.clearDockedWindows(in: size) }
         }
     }

@@ -152,8 +152,7 @@ final class CursorEngine {
 // MARK: - Plain controls
 
 /// A fixed shape over a control (a knob, fader, slider, border, window edge): enter / exit only.
-/// Inside the mixer and the Fader window (`\.cursorZonesMixer`) nothing takes a zone, faders
-/// included: the mixer keeps the system arrow and runs no pointer code at all, so playing tracks
+/// Inside the mixer (`\.cursorZonesMixer`) nothing takes a zone, faders included: the mixer keeps the system arrow and runs no pointer code at all, so playing tracks
 /// with plug-ins and scrolling strips cost exactly what they did before the Intelligent Cursor.
 private struct CursorZoneModifier: ViewModifier {
     let kind: CursorKind
@@ -185,7 +184,8 @@ private struct CursorZoneModifier: ViewModifier {
 private struct CursorZonesMixerKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
-    /// Set on the mixer and the Fader window: nothing inside takes an Intelligent Cursor zone.
+    /// Set on the mixer: nothing inside takes an Intelligent Cursor zone. The Fader window takes zones
+    /// (fader, pan and spread knobs) like any other panel.
     var cursorZonesMixer: Bool {
         get { self[CursorZonesMixerKey.self] }
         set { self[CursorZonesMixerKey.self] = newValue }

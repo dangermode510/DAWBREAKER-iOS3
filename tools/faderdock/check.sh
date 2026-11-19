@@ -1,8 +1,7 @@
 #!/bin/sh
 # The Fader window's second strip and the send knobs' dB readout, on Linux (no Xcode).
-# • FaderDockStrips (Model/FaderDockStrips.swift): while Quick Track shows one of the focused
-#   channel's sends, every aux the channel's sends feed sits beside the track, in send order, and
-#   the window widens by those strips (up to four, the rest scroll); otherwise one strip.
+# • FaderDockStrips (Model/FaderDockStrips.swift): the track's strip alone until a send's aux is
+#   tapped in Quick Track; then that one aux sits beside it and the window widens by one strip.
 # • SendLevel (Catalog/ParameterMap.swift): every send control reads its gain in dB.
 # • DockScope.tapClip (UI/FaderDockScope.swift): a tap on the clip above the fader opens the
 #   selected clip, else the clip under the playhead, else the nearest one, in its editor (the
@@ -28,18 +27,16 @@ var bad = 0
 func expect(_ ok: Bool, _ m: String) { if !ok { bad += 1; print("  FAIL " + m) } }
 let kick = UUID(), auxA = UUID(), auxB = UUID(), auxC = UUID(), other = UUID()
 let sends = [auxA, auxB]
-expect(FaderDockStrips.auxIDs(focused: kick, sendAuxes: sends, shownAux: auxA, quickTrackShowing: true) == [auxA, auxB], "tapping send A shows aux A and aux B, in send order")
-expect(FaderDockStrips.auxIDs(focused: kick, sendAuxes: sends, shownAux: auxB, quickTrackShowing: true) == [auxA, auxB], "tapping send B keeps aux A beside aux B")
-expect(FaderDockStrips.auxIDs(focused: kick, sendAuxes: [auxB, auxC, auxA], shownAux: auxC, quickTrackShowing: true) == [auxB, auxC, auxA], "three sends: three aux strips in send order")
-expect(FaderDockStrips.auxIDs(focused: kick, sendAuxes: sends, shownAux: nil, quickTrackShowing: true).isEmpty, "back in Quick Track: one strip")
-expect(FaderDockStrips.auxIDs(focused: kick, sendAuxes: sends, shownAux: auxA, quickTrackShowing: false).isEmpty, "Quick Track closed: one strip")
-expect(FaderDockStrips.auxIDs(focused: kick, sendAuxes: sends, shownAux: other, quickTrackShowing: true).isEmpty, "an aux this track does not send to never shows")
-expect(FaderDockStrips.auxIDs(focused: nil, sendAuxes: sends, shownAux: auxA, quickTrackShowing: true).isEmpty, "nothing focused: nothing beside it")
-expect(FaderDockStrips.auxIDs(focused: auxA, sendAuxes: [auxA], shownAux: auxA, quickTrackShowing: true).isEmpty, "an aux never pairs with itself")
-expect(FaderDockStrips.auxIDs(focused: kick, sendAuxes: [auxA, auxA, auxB], shownAux: auxA, quickTrackShowing: true) == [auxA, auxB], "an aux is never drawn twice")
-expect(FaderDockStrips.width(auxes: 0) == FaderDockStrips.stripWidth, "one strip wide")
-expect(FaderDockStrips.width(auxes: 2) == FaderDockStrips.stripWidth * 3, "three strips wide with two auxes")
-expect(FaderDockStrips.width(auxes: 12) == FaderDockStrips.stripWidth * CGFloat(1 + FaderDockStrips.maxAuxStrips), "past four auxes the window stops widening (the rest scroll)")
+expect(FaderDockStrips.auxID(focused: kick, sendAuxes: sends, shownAux: auxA, quickTrackShowing: true) == auxA, "tapping send A shows aux A only")
+expect(FaderDockStrips.auxID(focused: kick, sendAuxes: sends, shownAux: auxB, quickTrackShowing: true) == auxB, "tapping send B swaps in aux B only")
+expect(FaderDockStrips.auxID(focused: kick, sendAuxes: [auxB, auxC, auxA], shownAux: auxC, quickTrackShowing: true) == auxC, "three sends: still one aux strip, the tapped one")
+expect(FaderDockStrips.auxID(focused: kick, sendAuxes: sends, shownAux: nil, quickTrackShowing: true) == nil, "no send tapped: the track alone")
+expect(FaderDockStrips.auxID(focused: kick, sendAuxes: sends, shownAux: auxA, quickTrackShowing: false) == nil, "Quick Track closed: the track alone")
+expect(FaderDockStrips.auxID(focused: kick, sendAuxes: sends, shownAux: other, quickTrackShowing: true) == nil, "an aux this track does not send to never shows")
+expect(FaderDockStrips.auxID(focused: nil, sendAuxes: sends, shownAux: auxA, quickTrackShowing: true) == nil, "nothing focused: nothing beside it")
+expect(FaderDockStrips.auxID(focused: auxA, sendAuxes: [auxA], shownAux: auxA, quickTrackShowing: true) == nil, "an aux never pairs with itself")
+expect(FaderDockStrips.width(withAux: false) == FaderDockStrips.stripWidth, "one strip wide")
+expect(FaderDockStrips.width(withAux: true) == FaderDockStrips.stripWidth * 2, "two strips wide with the aux")
 expect(SendLevel.text(0) == "-∞ dB", "zero reads -∞ dB (got \(SendLevel.text(0)))")
 expect(SendLevel.text(1) == "0.0 dB", "unity reads 0.0 dB (got \(SendLevel.text(1)))")
 expect(SendLevel.text(0.99999) == "0.0 dB", "just under unity never reads -0.0 (got \(SendLevel.text(0.99999)))")
@@ -86,10 +83,10 @@ SWIFT
 need() { grep -q -- "$2" "$app/$1" || { echo "  FAIL $1: $3"; fail=1; }; }
 need UI/DockClearance.swift "onChange(of: session.faderDockOpen)" "floating windows must move past the Fader window when it opens"
 need UI/DockClearance.swift "faderDockRight(total: size.width)" "windows clear the Fader window's right edge"
-need UI/FaderDock.swift "session.faderDockAuxIDs" "the Fader window must draw every aux the track's sends feed"
-need UI/FaderDock.swift "DockBody(channelID: aux" "each aux gets a full strip (same DockBody as the track)"
-need Model/Session+Layout.swift "FaderDockStrips.width(auxes: faderDockAuxIDs.count)" "the left side must make room for the aux strips"
-need UI/RootView.swift "motion(.panel, value: session.faderDockAuxIDs)" "the window widens with the panel motion"
+need UI/FaderDock.swift "session.faderDockAuxID" "the Fader window must draw the tapped send's aux"
+need UI/FaderDock.swift "DockBody(channelID: aux" "the aux gets a full strip (same DockBody as the track)"
+need Model/Session+Layout.swift "FaderDockStrips.width(withAux: faderDockAuxID != nil)" "the left side must make room for the aux strip"
+need UI/RootView.swift "motion(.panel, value: session.faderDockAuxID != nil)" "the window widens with the panel motion"
 need Catalog/Modules/ParameterDisplay.swift "l\[SendLevel.parameterID\]" "the send knob's readout comes from SendLevel"
 need UI/SendsView.swift "id: SendLevel.parameterID" "sendSpec uses the send parameter ID"
 need UI/QuickTrackView.swift "Text(SendLevel.text(v))" "Quick Track's send readout is dB"
