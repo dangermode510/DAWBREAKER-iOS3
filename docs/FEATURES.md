@@ -64,7 +64,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Create MIDI Region on any lane; Normalize Audio. TestFlight, 369b600
 - Stacked capture clips select together; Join merges them. TestFlight, 80604ed
 - Freeze, Bounce in Place, Join, Bounce Mix and Dub render in the background. TestFlight, 3b0baf6
-- Cancel on the freeze progress card (and Esc): stops the render and leaves the track as it was; stops a multi-track run. Next build
+- Cancel on the freeze progress card (and Esc): stops the render and leaves the track as it was; stops a multi-track run. Next build, 294a96c
 - Clip menu always wins over the lane menu at every zoom. Next build, efead8c
 
 **Ruler, cycle and punch**
