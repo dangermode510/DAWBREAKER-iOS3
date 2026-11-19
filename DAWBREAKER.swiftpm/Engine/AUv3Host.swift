@@ -317,10 +317,11 @@ final class AUv3Unit {
             }
         }
         collect(tree.children)
+        let writableAddresses = writable
         // The observer can fire from the audio thread. Ignore meters before locking or
         // scheduling any main-thread work; writable controls still coalesce as before.
         parameterToken = tree.token(byAddingParameterObserver: { [weak self, weak tree] address, _ in
-            guard writable.contains(address), batch.add(address) else { return }
+            guard writableAddresses.contains(address), batch.add(address) else { return }
             DispatchQueue.main.async {
                 guard let self else { _ = batch.takeAll(); return }
                 let moved = batch.takeAll()
