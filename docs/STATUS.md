@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): BreaKing records its LOOP hits
+
+- **LOOP mode records.** With BreaKing's track selected (or armed) and Record running, every hit the loop plays goes into the take as a MIDI note, exactly as if the pad had been tapped in ONE SHOT: pad 1 on C3 up to pad 12 on B3, the 808 at the pitch it played from C5, each at the hit's own sample with its velocity. A pad muted in the drum roll records nothing. The keys or pads that start and stop the loop are not recorded, only what the loop plays.
+- **Playing it back.** In LOOP mode a recorded note plays its one hit and never starts a loop, so a clip sounds the same in either mode. With Follow DAW on, LOOP mode also plays the loop itself when the song plays, so switch BreaKing to ONE SHOT after recording to hear only the clip.
+- **Checks.** R BREAKING LOOP NOTES (tools/breaking, tools/midikeys, 9 new): a bar of kicks, snares and an 808 comes out as 7 notes on the right keys, at their samples, with their velocities and note-offs; a muted pad gives none; a clip's note in LOOP mode plays one hit; the take places the notes on their beats with no live shift, keeps none from the count-in or Flashback Capture, and leaves out the key that started the loop. BreaKing CPU unchanged: 0.24 % FX off, 1.6 % worst with every FX on. The other Linux checks covering the changed files pass (dspsession, memory, rackorder, cpu, perf, freeze, meters, sends, theme, track playback, roll keys, names and more). Not yet compiled on iPad.
+- **To try on the next build.** Put BreaKing in LOOP mode, select its track, press Record and let a loop run for a few bars; the clip fills with the loop's hits. Switch to ONE SHOT and play it back.
+
 ## What changed (2026-11-19): Cancel a track freeze
 
 - **CANCEL on the freeze card.** While a track freezes, the progress card has a CANCEL key under the bar (Esc on a keyboard does the same). The render stops after the block it is on, the half-written file is deleted and the track is left exactly as it was: not frozen, no undo step added, its plug-ins loaded or unloaded as before, the song position and playback back where they were. The key reads CANCELLING while it stops. A render that happens to finish in the same moment is thrown away too, so CANCEL always wins.

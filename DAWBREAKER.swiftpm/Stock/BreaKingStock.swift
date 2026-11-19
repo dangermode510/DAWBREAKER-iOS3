@@ -70,7 +70,8 @@ final class BreaKingDrums: StockInstrument, StockAutomatedInstrument {
     func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int) {
         for i in 0..<midiCount {
             let e = midi[i]
-            engine.hostMIDI(offset: max(0, Int(e.sampleOffset)), status: e.b0, data1: e.b1, data2: e.b2)
+            engine.hostMIDI(offset: max(0, Int(e.sampleOffset)), status: e.b0, data1: e.b1, data2: e.b2,
+                            fromTrack: e.port == MidiTrackPlayer.regionPort)
         }
         var host = BBHostTiming()
         if let clock {
@@ -82,6 +83,16 @@ final class BreaKingDrums: StockInstrument, StockAutomatedInstrument {
     }
 
     func allNotesOff() {}
+
+    /// LOOP mode: the loop's hits are what the track records (Model/Session+BreaKingPads.swift).
+    var playsOwnNotes: Bool { engine.loopPlaysHits }
+
+    func forEachOwnNote(_ visit: (Int, UInt8, UInt8, UInt8) -> Void) {
+        for i in 0..<engine.loopNoteCount {
+            let n = engine.loopNotes[i]
+            visit(Int(n.frame), n.velocity > 0 ? 0x90 : 0x80, n.note, n.velocity)
+        }
+    }
 
     /// Audio thread, before the block renders.
     func setAutomatedValue(_ id: String, _ value: Double) {

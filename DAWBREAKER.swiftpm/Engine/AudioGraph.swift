@@ -510,13 +510,16 @@ final class ChannelNode {
         // chain at that point (they hold that output already), then the rest of the chain runs.
         let split = entry.player != nil ? min(entry.midiRecordStages, entry.midiStages.count) : 0
         var rest = entry.midiStages[...]
+        // An instrument playing notes of its own (BreaKing's LOOP mode): its notes are the take,
+        // recorded after it renders; the keys that start and stop them are not recorded.
+        let ownNotes = midiIsForThisTrack && entry.player != nil && entry.stockInstrument?.playsOwnNotes == true
         if let player = entry.player, split > 0 {
             let live = player.playLive(frames: frames, host: host, incoming: liveIn, incomingCount: liveCount,
                                        out: scratch.midiLive, capacity: ChannelNode.midiScratchCapacity, fromTrack: midiSource != nil, record: false)
             let (tapped, tappedCount) = runMidiStages(entry.midiStages[..<split], events: UnsafePointer(scratch.midiLive), count: live,
                                                       block: block, frames: frames, host: host, drainInto: scratch.midiLive,
                                                       drainCapacity: ChannelNode.midiScratchCapacity, scratch: scratch)
-            player.captureTapped(tapped, count: tappedCount, frames: frames, host: host)
+            if !ownNotes { player.captureTapped(tapped, count: tappedCount, frames: frames, host: host) }
             let copied = min(tappedCount, ChannelNode.rollEventCapacity)
             for i in 0..<copied { rollEvents[i] = tapped[i] }
             inCount = player.playPlan(frames: frames, host: host, plan: entry.plan ?? .empty, out: rollEvents, from: copied,
@@ -525,7 +528,8 @@ final class ChannelNode {
         } else if let player = entry.player {
             inCount = player.process(frames: frames, host: host, plan: entry.plan ?? .empty,
                                      incoming: liveIn, incomingCount: liveCount,
-                                     out: rollEvents, capacity: ChannelNode.rollEventCapacity, fromTrack: midiSource != nil)
+                                     out: rollEvents, capacity: ChannelNode.rollEventCapacity, fromTrack: midiSource != nil,
+                                     record: !ownNotes)
         } else if midiIsForThisTrack {
             midi = incoming
             inCount = incomingCount
@@ -552,6 +556,12 @@ final class ChannelNode {
             // Built-in instrument: the MIDI after the MIDI FX chain, or the roll's output.
             let (events, count) = instrumentMIDI(midi, count: inCount, frames: frames, playing: playing, channel: entry.midiOutChannel, scratch: scratch)
             synth.render(block, midi: events, midiCount: count)
+            if ownNotes, let player = entry.player {
+                synth.forEachOwnNote { frame, status, pitch, velocity in
+                    player.captureOwnNote(frame: frame, status: status, pitch: pitch, velocity: velocity, host: host)
+                }
+                player.closeOwnNotes(frames: frames, host: host)
+            }
             instrumentPeak = max(instrumentPeak, VectorOps.maxMagnitude(l, count: frames), VectorOps.maxMagnitude(r, count: frames))
             return
         }

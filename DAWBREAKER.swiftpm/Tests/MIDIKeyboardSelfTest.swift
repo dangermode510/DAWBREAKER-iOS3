@@ -156,6 +156,30 @@ enum MIDIKeyboardSelfTest {
         recorded = []; rec.recordRing.drain { recorded.append($0) }
         check(recorded.isEmpty, "R MIDI CONTROLS: nothing is recorded without a take")
 
+        // An instrument's own notes (BreaKing's LOOP hits): recorded on the song's beat with no live
+        // shift, the count-in left out, nothing without a take, Flashback untouched; the keys that
+        // start the loop are not recorded (process with record: false).
+        let own = MidiTrackPlayer()
+        var take = host(beat: 4, frame: 96_000, recording: true)
+        take.recordFromBeat = 4
+        take.liveShiftBeats = 0.25
+        inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 48, b2: 100, port: 0)
+        _ = own.process(frames: frames, host: take, plan: .empty, incoming: inbox, incomingCount: 1, out: out, capacity: 256, record: false)
+        own.captureOwnNote(frame: 240, status: 0x90, pitch: 49, velocity: 64, host: take)
+        own.captureOwnNote(frame: 479, status: 0x80, pitch: 49, velocity: 0, host: take)
+        own.closeOwnNotes(frames: frames, host: take)
+        var ownTake: [BeatEventRing.Item] = []
+        own.recordRing.drain { ownTake.append($0) }
+        check(ownTake.count == 2 && ownTake[0].status == 0x90 && ownTake[0].data1 == 49 && ownTake[0].data2 == 64
+              && abs(ownTake[0].beat - 4.01) < 1e-9 && ownTake[1].status == 0x80 && abs(ownTake[1].beat - (4 + 479.0 / 24_000)) < 1e-9,
+              "R BREAKING LOOP NOTES: the instrument's own notes are the take, on their beats, the key that started them is not (got \(ownTake.map { ($0.beat, $0.status, $0.data1) }))")
+        var early = host(beat: 2, frame: 48_000, recording: true)
+        early.recordFromBeat = 4
+        own.captureOwnNote(frame: 0, status: 0x90, pitch: 48, velocity: 100, host: early)
+        own.captureOwnNote(frame: 0, status: 0x90, pitch: 48, velocity: 100, host: host(beat: 6, frame: 144_000))
+        ownTake = []; own.recordRing.drain { ownTake.append($0) }
+        check(ownTake.isEmpty && own.flashback.snapshot().isEmpty, "R BREAKING LOOP NOTES: none from the count-in or without a take, none in Flashback Capture")
+
         // Playback: the recorded pedal goes down at its frame, before the chord on the same beat.
         var region = Region(kind: .midi, name: "T", startBeats: 0, lengthBeats: 8)
         region.notes = [MidiNote(pitch: 60, startBeats: 1, lengthBeats: 1, velocity: 100)]

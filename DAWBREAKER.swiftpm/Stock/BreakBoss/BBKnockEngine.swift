@@ -205,6 +205,20 @@ final class KnockEngine {
     private let midiSentAt = UnsafeMutablePointer<Int64>.allocate(capacity: 2048)
     private var renderBase = 0
 
+    // LOOP hits as notes (DAWBREAKER records them into the track's take, Model/Session+BreaKingPads.swift):
+    // each hit the playing loop puts out, on the pad's own note (pad 1 = 48 … pad 12 = 59, the 808
+    // at its played pitch from `Pad.bassRootNote`), with a note-off when its gate ends. Collected per
+    // render call with frame offsets into fixed storage, read right after render() on the same thread.
+    struct LoopNote { var frame: Int32 = 0; var note: UInt8 = 0; var velocity: UInt8 = 0 }   // velocity 0 = note-off
+    static let loopNoteCapacity = 256
+    let loopNotes = UnsafeMutablePointer<LoopNote>.allocate(capacity: KnockEngine.loopNoteCapacity)
+    private(set) var loopNoteCount = 0
+    /// When each MIDI note's note-off is due (sample clock), -1 = none.
+    private let loopNoteOffDue = UnsafeMutablePointer<Int64>.allocate(capacity: 128)
+    /// Audio thread: the pads play the loop (LOOP mode, not recording into a pattern), so a played
+    /// key starts or stops a loop and the loop's own hits are the notes.
+    var loopPlaysHits: Bool { params[KParam.playMode.rawValue] > 0.5 && !recordArmed }
+
     init() {
         precondition(KParam.count <= UInt32.bitWidth)
         heldLoops.initialize(repeating: 0, count: 2064)
@@ -216,6 +230,8 @@ final class KnockEngine {
         midiOffChannel.initialize(repeating: 0, count: Pad.count)
         midiOffNote.initialize(repeating: 0, count: Pad.count)
         midiSentAt.initialize(repeating: Int64.min / 2, count: 2048)
+        loopNotes.initialize(repeating: LoopNote(), count: KnockEngine.loopNoteCapacity)
+        loopNoteOffDue.initialize(repeating: -1, count: 128)
         for pad in 0..<Pad.count { midiPadTable[MIDIPadMap.standardNotes[pad]] = Int8(pad) }
         lastNoteOn.initialize(to: 0)
         recordRing.initialize(repeating: RecordedHit(), count: KnockEngine.recordCapacity)
@@ -287,6 +303,7 @@ final class KnockEngine {
         repeatHold.deallocate(); repeatNext.deallocate(); repeatHit.deallocate()
         midiOut.deallocate(); midiOutChannel.deallocate(); midiOutNote.deallocate()
         midiOffDue.deallocate(); midiOffChannel.deallocate(); midiOffNote.deallocate(); midiSentAt.deallocate()
+        loopNotes.deallocate(); loopNoteOffDue.deallocate()
         heldLoops.deallocate()
         midiPadTable.deallocate()
         lastNoteOn.deallocate()
@@ -523,7 +540,19 @@ final class KnockEngine {
     // MARK: Audio thread
 
     /// Host MIDI for the current block (AUv3), sample-accurate. Call before render().
-    func hostMIDI(offset: Int, status st: UInt8, data1: UInt8, data2: UInt8) {
+    /// `fromTrack`: a note the DAW plays from the track's clips. In LOOP mode it is a hit, like the
+    /// loop hits it was recorded from (never a loop start), and rings out (its note-off is ignored).
+    func hostMIDI(offset: Int, status st: UInt8, data1: UInt8, data2: UInt8, fromTrack: Bool = false) {
+        if fromTrack && loopPlaysHits && (st & 0xF0 == 0x90 || st & 0xF0 == 0x80) {
+            guard st & 0xF0 == 0x90, data2 > 0 else { return }
+            let note = Int(data1), v = Double(data2) / 127
+            if let pad = livePad(note) {
+                addBlockEvent(BlockEvent(offset: max(0, offset), event: KEvent(kind: .pad, a: Int32(pad), value: v)))
+            } else if Pad.bassNoteRange.contains(note) {
+                addBlockEvent(BlockEvent(offset: max(0, offset), event: KEvent(kind: .bass, a: Int32(note - Pad.bassRootNote), value: v)))
+            }
+            return
+        }
         switch st & 0xF0 {
         case 0x90 where data2 > 0:
             let e = KEvent(kind: .midiNoteOn, a: Int32(Int(st & 0x0F) * 128 + Int(data1)), value: Double(data2) / 127)
@@ -560,6 +589,7 @@ final class KnockEngine {
             }
         }
         midiOutCount = 0
+        loopNoteCount = 0
         sortHostParamEvents()
         var automation = 0
         let automated = hostParamEventCount > 0 || hostRampMask != 0
@@ -598,6 +628,7 @@ final class KnockEngine {
             }
         }
         flushMIDIOffs(frames: total)
+        flushLoopNoteOffs(frames: total)
         sampleClock += Int64(total)
         status[7] += 1
         publishPlayheads(frames: total)
@@ -1361,6 +1392,44 @@ final class KnockEngine {
         }
     }
 
+    @inline(__always)
+    private func pushLoopNote(frame: Int, note: Int, velocity: UInt8) {
+        guard loopNoteCount < KnockEngine.loopNoteCapacity else { return }
+        loopNotes[loopNoteCount] = LoopNote(frame: Int32(frame), note: UInt8(note), velocity: velocity)
+        loopNoteCount += 1
+    }
+
+    /// A loop hit as a note: the pad's note (the 808 at its pitch), a muted pad none. A note still
+    /// held from the last hit ends where this one starts.
+    @inline(__always)
+    private func loopNoteHit(pad: Int, velocity: Float, semis: Float, length: Int, offset: Int) {
+        guard pad >= 0, pad < Pad.count, padMask & (1 << UInt16(pad)) != 0 else { return }
+        let bass = pad == Pad.bass808.rawValue
+        let note = bass ? (Pad.bassRootNote + Int(semis.rounded())).clamped(Pad.bassNoteRange.lowerBound, Pad.bassNoteRange.upperBound)
+                        : Pad.firstNote + pad
+        let frame = renderBase + max(0, offset)
+        if loopNoteOffDue[note] >= 0 { pushLoopNote(frame: frame, note: note, velocity: 0) }
+        pushLoopNote(frame: frame, note: note, velocity: UInt8(Int((velocity * 127).rounded()).clamped(1, 127)))
+        let gate = length > 0 ? length : Int(sampleRate * (bass ? 0.3 : 0.06))
+        loopNoteOffDue[note] = sampleClock + Int64(frame + max(1, gate))
+    }
+
+    /// Loop-note offs that fall inside this render call, then the call's notes in time order.
+    private func flushLoopNoteOffs(frames: Int) {
+        let end = sampleClock + Int64(frames)
+        for note in Pad.firstNote...Pad.bassNoteRange.upperBound where loopNoteOffDue[note] >= 0 && loopNoteOffDue[note] < end {
+            pushLoopNote(frame: Int(max(0, loopNoteOffDue[note] - sampleClock)), note: note, velocity: 0)
+            loopNoteOffDue[note] = -1
+        }
+        guard loopNoteCount > 1 else { return }
+        for i in 1..<loopNoteCount {      // insertion sort: a handful of notes per call
+            let m = loopNotes[i]
+            var j = i - 1
+            while j >= 0 && loopNotes[j].frame > m.frame { loopNotes[j + 1] = loopNotes[j]; j -= 1 }
+            loopNotes[j + 1] = m
+        }
+    }
+
     /// Stop / all off: release every MIDI note still held.
     private func midiOutAllOff(offset: Int) {
         for pad in 0..<Pad.count where midiOffDue[pad] >= 0 {
@@ -1997,6 +2066,11 @@ final class KnockEngine {
     // Loop hits use the same trigger with length and glide.
     private func apply(_ b: BlockEvent, offset: Int) {
         if b.fromLoop {
+            if b.event.kind == .bass {
+                loopNoteHit(pad: Pad.bass808.rawValue, velocity: Float(b.event.value), semis: Float(b.event.a), length: b.length, offset: offset)
+            } else {
+                loopNoteHit(pad: b.pad, velocity: Float(b.event.value), semis: 0, length: b.length, offset: offset)
+            }
             if b.event.kind == .bass {
                 midiOutHit(pad: Pad.bass808.rawValue, velocity: Float(b.event.value), semis: Float(b.event.a), length: b.length, offset: offset)
             } else {

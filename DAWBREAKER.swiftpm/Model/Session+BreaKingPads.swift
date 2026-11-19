@@ -8,6 +8,13 @@ import Foundation
 // track, else the selected one): it plays through the track and lands in the take while
 // recording. On any other track's BreaKing the pad plays straight, as before. ONE-SHOT pads only;
 // NOTE REPEAT and LOOP pads always play straight (Stock/BreakBoss/BBScopeAndPads.swift).
+//
+// LOOP mode records too: every hit the playing loop fires is a note in the take, on the pad's own
+// note (the 808 at its pitch), as if the pad had been tapped (`KnockEngine.loopNotes`, recorded by
+// `ChannelNode.renderSource` through `StockInstrument.forEachOwnNote`); the keys that start and
+// stop the loop are not. Played back in LOOP mode, a clip's note is that one hit, never a loop
+// start (`KnockEngine.hostMIDI(fromTrack:)`). Checks: R BREAKING LOOP NOTES (tools/breaking,
+// tools/midikeys).
 
 extension Session {
     /// Hooked up once, when the session starts (`KnockController.dawPadNote`).

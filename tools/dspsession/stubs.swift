@@ -16,6 +16,7 @@ final class AUv3Unit {
     var isReadyForAudio: Bool { false }
     func scheduleMIDI(sampleOffset: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, length: Int) {}
     @discardableResult func render(_ block: StereoBlock, withInput: Bool) -> Bool { false }
+    func beginMIDIBlock() {}
     func drainMIDIOutput(_ body: (MIDIEventBytes) -> Void) {}
     func setAutomatedParameter(_ address: UInt64, _ value: Double) {}
 }

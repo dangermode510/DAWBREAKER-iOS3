@@ -202,6 +202,72 @@ do {
           "R BREAKING PADS: the shortcut letters that stand aside are exactly Z X C V A S D F Q W E R")
 }
 
+// R BREAKING LOOP NOTES (2026-11-19): in LOOP mode the hits the loop plays come out as notes the track
+// records (pad 1 = C3 … pad 12 = B3, the 808 at its pitch from C5), each with its note-off, at the
+// hit's own sample; a muted pad none. A clip's note in LOOP mode plays that one hit, never a loop.
+do {
+    let e = KnockEngine()
+    e.prepare(sampleRate: 48_000, maxFrames: 256)
+    e.setParam(.playMode, 1); e.setParam(.followDAW, 1)
+    let def = KitLibrary.factory[0]
+    e.kitHandoff.publish(KitBuffers(name: def.name, samples: (0..<Pad.count).map { DrumSynth.render(def.pads[$0], sampleRate: 48_000, seed: UInt32($0 + 1)) },
+                                    settings: Array(repeating: PadSettings(), count: Pad.count), bassHz: def.bassHz, renderSampleRate: 48_000))
+    let q = PatternData.ppq
+    // one bar: kick on every beat, snare (pad 2) on 2 and 4, the 808 two semitones up on beat 1
+    var ev: [GrooveEvent] = (0..<4).map { GrooveEvent(tick: Int32($0) * q, pad: 0, velocity: 1) }
+    ev += [GrooveEvent(tick: q, pad: 1, velocity: 0.5), GrooveEvent(tick: 3 * q, pad: 1, velocity: 0.5),
+           GrooveEvent(tick: 0, pad: Int8(Pad.bass808.rawValue), velocity: 0.8, semis: 2)]
+    var loops = Array(repeating: PatternData(name: "EMPTY", lengthTicks: q * 4, events: []), count: Pad.count)
+    loops[0] = PatternData(name: "TEST", lengthTicks: q * 4, events: ev.sorted { $0.tick < $1.tick })
+    e.patternHandoff.publish(PatternSet(loops))
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: 256), r = UnsafeMutablePointer<Float>.allocate(capacity: 256)
+    var clock = 0
+    var ons: [(at: Int, note: Int, velocity: Int)] = [], offs: [Int] = []
+    var beat = 0.0
+    func run(_ blocks: Int, playing: Bool = true) {
+        for _ in 0..<blocks {
+            var h = BBHostTiming(); h.tempo = 120; h.beat = beat; h.playing = playing
+            e.render(frames: 256, left: l, right: r, host: h)
+            for i in 0..<e.loopNoteCount {
+                let n = e.loopNotes[i]
+                if n.velocity > 0 { ons.append((clock + Int(n.frame), Int(n.note), Int(n.velocity))) } else { offs.append(Int(n.note)) }
+            }
+            clock += 256
+            if playing { beat += 256.0 / 48_000 * 2 }
+        }
+    }
+    check(e.loopPlaysHits, "R BREAKING LOOP NOTES: LOOP mode plays its own notes")
+    run(370)                                   // just under 2 s at 120 BPM: one bar
+    let kicks = ons.filter { $0.note == 48 }.map(\.at), snares = ons.filter { $0.note == 49 }, bass = ons.filter { $0.note == Pad.bassRootNote + 2 }
+    check(kicks.count == 4 && zip(kicks, [0, 24_000, 48_000, 72_000]).allSatisfy { abs($0 - $1) <= 1 },
+          "R BREAKING LOOP NOTES: the loop's kicks are notes on C3 at the hit's own sample (\(kicks))")
+    check(snares.count == 2 && snares.allSatisfy { $0.velocity == 64 } && bass.count == 1 && bass[0].velocity == 102,
+          "R BREAKING LOOP NOTES: snare on C#3 and the 808 at its pitch (D5), velocities kept (\(snares.map(\.velocity)), \(bass.map(\.velocity)))")
+    check(ons.count == 7, "R BREAKING LOOP NOTES: nothing else comes out (\(ons.count) notes)")
+    run(80, playing: false)
+    check(offs.count == ons.count && Set(offs) == Set(ons.map(\.note)), "R BREAKING LOOP NOTES: every note gets its note-off (\(offs.count) of \(ons.count))")
+    // a muted pad (drum roll mute) gives no note
+    e.send(KEvent(kind: .padMask, a: Int32(0xFFFF & ~1)))
+    ons.removeAll(); beat = 0
+    run(370)
+    check(!ons.contains { $0.note == 48 } && ons.contains { $0.note == 49 }, "R BREAKING LOOP NOTES: a muted pad's hits give no note")
+    e.send(KEvent(kind: .padMask, a: 0xFFFF))
+    // a clip's note in LOOP mode, transport stopped: one snare hit, no loop starts
+    run(40, playing: false)
+    ons.removeAll()
+    let before = e.padHits[1]
+    e.hostMIDI(offset: 0, status: 0x90, data1: 49, data2: 100, fromTrack: true)
+    run(1, playing: false)
+    e.hostMIDI(offset: 0, status: 0x80, data1: 49, data2: 0, fromTrack: true)
+    run(200, playing: false)
+    check(e.padHits[1] - before == 1 && ons.isEmpty, "R BREAKING LOOP NOTES: a clip's C#3 in LOOP mode plays one snare hit and starts no loop (\(e.padHits[1] - before) hits, \(ons.count) loop notes)")
+    // ONE-SHOT: no loop notes, a clip's note plays as before
+    e.setParam(.playMode, 0)
+    run(2, playing: false)
+    check(!e.loopPlaysHits, "R BREAKING LOOP NOTES: ONE-SHOT plays no notes of its own")
+    l.deallocate(); r.deallocate()
+}
+
 let allFX: [KParam] = [.punch, .grit, .shine, .boost, .analogEQ, .tighten, .noise, .drive, .textureDelay, .gatedReverb, .resample, .instability, .warp, .glitch]
 if CommandLine.arguments.contains("--each") { for m: Float in [0, 1, 2] { _ = bench("mode \(Int(m)) none", fx: true, only: [], mode: m); for p in allFX { _ = bench("mode \(Int(m)) \(p)", fx: true, only: [p], mode: m) } }; exit(0) }
 let dry = bench("MODERN, FX off", fx: false)

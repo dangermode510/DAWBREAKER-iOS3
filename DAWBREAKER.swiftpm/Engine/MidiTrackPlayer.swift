@@ -283,9 +283,9 @@ final class MidiTrackPlayer {
     @inline(__always)
     func process(frames: Int, host: HostTiming, plan: MidiPlan,
                  incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, incomingCount: Int,
-                 out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int, fromTrack: Bool = false) -> Int {
+                 out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int, fromTrack: Bool = false, record: Bool = true) -> Int {
         let n = playLive(frames: frames, host: host, incoming: incoming, incomingCount: incomingCount,
-                         out: out, capacity: capacity, fromTrack: fromTrack, record: true)
+                         out: out, capacity: capacity, fromTrack: fromTrack, record: record)
         return playPlan(frames: frames, host: host, plan: plan, out: out, from: n, capacity: capacity)
     }
 
@@ -449,6 +449,38 @@ final class MidiTrackPlayer {
                 recordRing.push(beat: max(at, host.recordFromBeat), status: status, data1: d1, data2: d2)
             }
         }
+    }
+
+    /// Audio thread. A note the track's instrument played by itself (BreaKing's LOOP hits) into the
+    /// take while recording. It is placed on the song's own beat (it plays in time with the song,
+    /// so no live shift), nothing from the count-in is kept, and Flashback Capture leaves it out.
+    /// `closeOwnNotes` follows the block's last one.
+    @inline(__always)
+    func captureOwnNote(frame: Int, status: UInt8, pitch: UInt8, velocity: UInt8, host: HostTiming) {
+        guard host.recording, host.playing, pitch < 128 else { return }
+        let fpb = MidiTrackPlayer.framesPerBeat(host)
+        let at = host.beat + (fpb > 0 ? Double(frame) / fpb : 0)
+        let p = Int(pitch)
+        if status & 0xF0 == 0x90 && velocity > 0 {
+            guard at >= host.recordFromBeat - 1e-9 else { return }
+            if host.punchInBeat.isFinite {
+                guard PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) else { return }
+                if !punchHeld[p] { punchHeld[p] = true; punchHeldCount += 1 }
+            }
+            recordRing.push(beat: at, status: 0x90, data1: pitch, data2: velocity)
+        } else if host.punchInBeat.isFinite {
+            if punchHeld[p] {
+                punchHeld[p] = false; punchHeldCount -= 1
+                recordRing.push(beat: min(at, host.punchOutBeat), status: 0x80, data1: pitch, data2: 0)
+            }
+        } else {
+            recordRing.push(beat: max(at, host.recordFromBeat), status: 0x80, data1: pitch, data2: 0)
+        }
+    }
+
+    /// Audio thread, after a block's `captureOwnNote`s: Label Punch ends what is held at punch out.
+    @inline(__always) func closeOwnNotes(frames: Int, host: HostTiming) {
+        closePunch(frames: frames, host: host, framesPerBeat: MidiTrackPlayer.framesPerBeat(host))
     }
 
     /// Label Punch: notes still held when the playhead reaches punch out (or leaves the range

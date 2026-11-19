@@ -74,6 +74,17 @@ protocol StockInstrument: AnyObject {
     func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int)
     /// Audio thread. Every voice off (track removed, transport panic).
     func allNotesOff()
+    /// Audio thread, before render: the instrument plays notes of its own (BreaKing's LOOP mode).
+    /// Then those notes are the track's take, and the keys that start and stop them are not.
+    var playsOwnNotes: Bool { get }
+    /// Audio thread, right after render: the notes it played by itself in that block
+    /// (frame, status 0x90 / 0x80, pitch, velocity).
+    func forEachOwnNote(_ visit: (Int, UInt8, UInt8, UInt8) -> Void)
+}
+
+extension StockInstrument {
+    var playsOwnNotes: Bool { false }
+    func forEachOwnNote(_ visit: (Int, UInt8, UInt8, UInt8) -> Void) {}
 }
 
 /// A built-in instrument whose knobs automation lanes can drive. The audio thread calls it
