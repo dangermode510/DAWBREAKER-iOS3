@@ -91,7 +91,10 @@ has UI/DisplayClock.swift "frameWatch.tally.add(area" 1 "the display clock count
 has UI/Motion.swift "ScrollMotion.animated(seconds: duration(k), kind: k.rawValue)" 1 "Motion.run counts its move as a window animation"
 has UI/DisplayClock.swift "let frameTime = link.targetTimestamp - link.timestamp" 1 "dropped frames are counted against the rate the screen really runs at"
 has UI/Motion.swift ".onChange(of: value) { _ in ScrollMotion.animated(seconds: Motion.duration(k), kind: k.rawValue) }" 1 ".motion(_:value:) counts its move"
-old=$(grep -rn "\.animation(Motion\." --include=*.swift . || true)
+# The Library / Inspector swap times its two halves itself and is counted whole (slotSwapMotion).
+has UI/Motion.swift "ScrollMotion.animated(seconds: Motion.slotSwapDuration" 1 "the Library / Inspector swap counts its whole length"
+has UI/RootView.swift ".slotSwapMotion(value: session.leftPanel)" 1 "the Library / Inspector slot counts its swap"
+old=$(grep -rn "\.animation(Motion\." --include=*.swift . | grep -v "\.animation(Motion\.slotSwapIn)\|\.animation(Motion\.slotSwapOut)" || true)
 [ -z "$old" ] && ok || { bad "a shell move not counted in Smoothness (use .motion(kind, value:)):"; echo "$old"; }
 
 echo "frame: $pass passed, $fail failed"

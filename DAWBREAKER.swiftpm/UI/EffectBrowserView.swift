@@ -486,7 +486,6 @@ struct BrowserPanel: View {
             }
         }
         .background(Hardware.sidePanel)
-        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
     /// The Library title bar: ‹ back (on a page), the title, rescan, ✕.
@@ -535,7 +534,6 @@ struct BrowserPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Hardware.sidePanel)
-        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
     /// A page of the Library: a rounded folder header that opens it (one step in, and a little

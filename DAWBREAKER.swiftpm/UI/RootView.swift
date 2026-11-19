@@ -51,23 +51,24 @@ struct RootView: View {
             let full = session.fullScreenDock
             HStack(spacing: 0) {
                 // Library and Inspector are two
-                // pages of ONE fixed-width slot. Switching pages cross-fades inside the slot
-                // (for those moments both pages are drawn in it, fading, then only one is
-                // left). Opening or closing the slot slides it in from the left edge and back
-                // out (UI/Motion.swift), its border with it.
+                // pages of ONE fixed-width slot, drawn as a rounded glass card. Switching pages
+                // slides the open one out to the left, then the other in from the left
+                // (`AnyTransition.slotPage`). Opening or closing the slot slides it in from the
+                // left edge and back out (UI/Motion.swift), its border with it.
                 if (session.browserOpen || session.inspectorOpen) && full == nil {
                     HStack(spacing: 0) {
                         ZStack {
                             if session.browserOpen {
-                                BrowserPanel(registry: session.plugins).tourSpot(.libraryPanel).transition(.opacity)
+                                BrowserPanel(registry: session.plugins).tourSpot(.libraryPanel).transition(.slotPage)
                             }
                             if session.inspectorOpen {
-                                TrackInspectorPanel().tourSpot(.inspectorPanel).transition(.opacity)
+                                TrackInspectorPanel().tourSpot(.inspectorPanel).transition(.slotPage)
                             }
                         }
                         .frame(width: side.browser)
-                        .motion(.panel, value: session.leftPanel)
+                        .slotSwapMotion(value: session.leftPanel)
                         .clipped().contentShape(Rectangle()).dawMenuClip()
+                        .sidePanelCard(gutter: [.leading, .vertical])
                         Grabber(axis: .vertical,
                                 onBegin: { session.borderDrag.side = session.leftWidths(total: outer.size.width) },
                                 onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width, from: session.borderDrag.side) },
@@ -76,7 +77,10 @@ struct RootView: View {
                     .transition(.panel(from: .leading))
                 }
                 if session.faderDockOpen && full == nil {
-                    FaderDock().frame(width: side.fader).tourSpot(.faderPanel).transition(.panel(from: .leading))
+                    FaderDock().frame(width: side.fader)
+                        // A rounded glass card like the Library slot, backdrop on every side.
+                        .sidePanelCard(gutter: [.leading, .trailing, .vertical])
+                        .tourSpot(.faderPanel).transition(.panel(from: .leading))
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.
                 // Docks share the column; Tracks keeps the rest, never less than the focus strip,
@@ -555,7 +559,8 @@ struct Grabber: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(Hardware.rail)
+            // Between two side cards the backdrop shows through (UI/SpatialShell.swift › SidePanelCard).
+            Rectangle().fill(axis == .vertical ? Color.clear : Hardware.rail)
             Capsule().fill(Hardware.textSecondary)
                 .frame(width: axis == .horizontal ? 44 : 4, height: axis == .horizontal ? 4 : 44)
         }

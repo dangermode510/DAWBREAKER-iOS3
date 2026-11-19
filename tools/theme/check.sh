@@ -77,6 +77,8 @@ grep -q "TimelineView\|RestingTimeline\|DisplayClock" UI/SpatialShell.swift && b
 grep -q "} else if paletteWatch.spatial && !onFace {" UI/Neumorphism.swift && ok || bad "every soft surface draws glass in Spatial, except on a 500-series face"
 grep -q "SpatialBar(palette: paletteWatch, fill: fill)" UI/Neumorphism.swift && ok || bad "bars draw glass in Spatial"
 grep -q ".background(ShellBackdrop().ignoresSafeArea())" UI/RootView.swift && ok || bad "the workspace sits on the Spatial backdrop"
+n=$(grep -c "\.sidePanelCard(gutter:" UI/RootView.swift || true)
+[ "$n" -eq 2 ] && ok || bad "the Library / Inspector slot and the Fader window are rounded cards ($n of 2)"
 for f in UI/FloatingPluginWindows.swift UI/BeatSequencerWindow.swift Editors/NoteExpressionWindow.swift UI/FloatingRackWindow.swift UI/ChordGeneratorWindow.swift; do
   grep -q "\.windowShade(corner:" "$f" && grep -q "\.windowBody(corner:" "$f" && ok || bad "$f draws its body and shade through windowBody / windowShade"
 done
@@ -87,7 +89,7 @@ grep -q "reduceTransparencyStatusDidChangeNotification, UIAccessibility.darkerSy
 n=$(grep -c "p.solidGlass ? 1 :" UI/SpatialShell.swift || true)
 [ "$n" -eq 3 ] && ok || bad "panes, grooves and windows are solid under Reduce Transparency ($n of 3)"
 grep -q "if p.strongEdges {" UI/SpatialShell.swift && ok || bad "Increase Contrast gives the glass a clear edge"
-grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(0.45)" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
+grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.workspaceOpacity)" UI/Hardware.swift && ok || bad "the workspace is solid under Reduce Transparency"
 # Shell keys sink on touch (ShellKeyPress) in both themes.
 grep -q "func shellKeyPress() -> some View { buttonStyle(ShellKeyPress()) }" UI/AltShell.swift && ok || bad "shellKeyPress: shell keys sink on touch"
 n=$(grep -rn "\.shellKeyPress()" --include=*.swift UI Editors | wc -l)

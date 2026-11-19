@@ -91,7 +91,7 @@ struct SettingsWindow: View {
                     }
                 }
                 .frame(width: w, height: h)
-                .background(Hardware.popover)
+                .background(Hardware.windowGlass)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contentShape(Rectangle())
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Hardware.hairline, lineWidth: 1).allowsHitTesting(false))
@@ -158,7 +158,7 @@ struct SettingsWindow: View {
             .transition(.paneSwap)
             }
         }
-        .background(Hardware.panel)
+        .background(Hardware.sidePanel)
         .clipped()
         .contentShape(Rectangle())
     }

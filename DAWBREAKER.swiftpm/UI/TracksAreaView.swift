@@ -378,7 +378,7 @@ struct TracksAreaView: View {
             // A MIDI file dropped on a header: Import Tempo / Match Project Tempo there.
             .background(Color.clear.midiFileDropChoice(.headers))
         }
-        .background(Hardware.panel)
+        .background(Hardware.sidePanel)
     }
 
     /// The tracks drawn in full: those within a view's height above or below what is in view, plus

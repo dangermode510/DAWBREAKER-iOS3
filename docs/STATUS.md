@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-19): Rounded side cards, sliding Library and Inspector, clearer glass
+
+- **Rounded cards.** The Library / Inspector panel and the Fader window are rounded glass cards now, with a thin light rim and a little of the backdrop showing round them (top, bottom and sides). Nothing inside them moved or got narrower; floating windows still keep clear of the Fader window's new edge.
+- **Library and Inspector slide.** Switching between them (Y and I, or the bottom keys) slides the open one out to the left, then the other one in from the left. The swap is quick, quicker still from the keyboard; Reduce Motion keeps a short fade. Opening and closing the panel still slides it in from and out to the left edge.
+- **Clearer glass (Spatial).** Panels and pages let more of the backdrop through (Dark 80 % to 66 %, light tones 72 % to 60 %), floating windows too (72 % to 58 %, light tones 70 % to 56 %), and the Tracks area, mixer and editors more again. Settings is a see-through window now, and the Fader window, track headers, Quick Track and Play Surfaces are glass instead of solid. Labels sit on their own keys and plates, so they stay readable. Reduce Transparency or Increase Contrast still draws everything solid. Precision Dark is unchanged apart from the rounded cards.
+- **Checks.** The Linux checks covering the changed files pass (theme, motion, frame, fader window, cursor, Get Started, Library, mixer, Quick Track, track focus, trackpad and more, 30 in all, names included). The frame check now also proves the Library / Inspector swap is counted in Smoothness for its full length. No audio code changed. Not yet compiled or seen on iPad: worth a look at Settings › General › Smoothness with windows open.
 ## What changed (2026-11-19): One aux at a time in the Fader window
 
 - **One aux strip, the one you tapped.** The Fader window (V) shows only the track's own strip. Tap a send's aux in Quick Track › Sends and that one aux appears beside the track, its name lit; tap another send's aux and it swaps in place. ‹ back, picking another track or closing Quick Track leaves the track alone again. The window widens by one strip while the aux shows, and the Tracks area glides to make room.

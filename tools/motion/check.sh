@@ -56,6 +56,7 @@ has() { # file pattern minimum-count message
   [ "$n" -ge "$3" ] && ok || bad "$4 ($1: $n of $3)"
 }
 has UI/RootView.swift ".transition(.panel(from: .leading))" 2 "the Library / Inspector slot and Fader slide in from the left"
+has UI/RootView.swift ".transition(.slotPage)" 2 "Library and Inspector swap: one slides out left, then the other slides in from the left"
 has UI/RootView.swift ".transition(.dockWindow)" 5 "Editor, Efx Rack, Quick Track, Mixer and Play Surfaces slide up with their bars"
 has UI/RootView.swift ".transition(.modalCard)" 4 "Settings, Export Mix, Immersive and the render card slide up over a fading scrim"
 has UI/RootView.swift ".motion(.dock" 4 "docks use the dock motion"

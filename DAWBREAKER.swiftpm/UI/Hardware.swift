@@ -14,18 +14,22 @@ enum Hardware {
     // app-owned screen reads these, so Settings › Appearance › Color Palette recolours all of
     // them. Never write a literal grey for a surface; pick the role.
     static var surround: Color { ColorPalette.current.canvas }      // the workspace behind everything
-    /// The big work areas (Tracks area, its toolbar, the mixer, the piano roll, the docked rack).
-    /// Precision Dark: the canvas. Spatial: the canvas half see-through, so the
-    /// softly lit backdrop (`ShellBackdrop`) glows faintly behind them; still hit-testable.
-    /// The Library / Inspector slot. Spatial: a frosted pane over the backdrop.
+    /// The side cards (Library / Inspector, Fader window), the track headers, Quick Track, Play
+    /// Surfaces and the Settings sidebar. Spatial: a frosted pane over the backdrop.
     static var sidePanel: Color { ColorPalette.current.spatial ? ColorPalette.current.panel.opacity(SpatialLook.paneOpacity(ColorPalette.current)) : ColorPalette.current.panel }
-    static var workspace: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(0.45) : ColorPalette.current.canvas }
+    /// The big work areas (Tracks area, its toolbar, the mixer, the piano roll, the docked rack).
+    /// Precision Dark: the canvas. Spatial: the canvas mostly see-through, so the softly lit
+    /// backdrop (`ShellBackdrop`) glows behind them; still hit-testable.
+    static var workspace: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.workspaceOpacity) : ColorPalette.current.canvas }
     static var panel: Color { ColorPalette.current.panel }          // strips, docks, side panels
     static var panelLight: Color { ColorPalette.current.control }   // raised keys, rows, caps
     static var strip: Color { ColorPalette.current.panelRaised }    // a strip a step above the panel
     static var rail: Color { ColorPalette.current.well }            // recessed wells: lanes, slots
     static var glass: Color { ColorPalette.current.well }           // displays and meter glass
     static var popover: Color { ColorPalette.current.popover }      // menus, sheets, floating windows
+    /// A big window or page over the workspace (Settings). Spatial: frosted at the floating
+    /// windows' opacity; Precision Dark and Reduce Transparency: the solid popover.
+    static var windowGlass: Color { ColorPalette.current.spatial ? ColorPalette.current.popover.opacity(SpatialLook.windowOpacity(ColorPalette.current)) : ColorPalette.current.popover }
     static var control: Color { ColorPalette.current.control }
     static var accent: Color { ColorPalette.current.accent }        // navigation, selection, focus
     static var accentInk: Color { ColorPalette.current.accentInk }  // text on a filled accent

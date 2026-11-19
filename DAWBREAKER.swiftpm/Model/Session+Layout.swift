@@ -55,9 +55,13 @@ extension Session {
     func faderDockRight(total: CGFloat) -> CGFloat? {
         guard faderDockOpen, fullScreenDock == nil else { return nil }
         let w = leftWidths(total: total)
-        let border: CGFloat = (browserOpen || inspectorOpen) ? Self.sideBorderWidth : 0
-        return w.browser + border + w.fader
+        // The Library / Inspector card's left gutter and border, then the Fader card's two gutters.
+        let slot: CGFloat = (browserOpen || inspectorOpen) ? Self.sideGutter + Self.sideBorderWidth : 0
+        return w.browser + slot + w.fader + 2 * Self.sideGutter
     }
+
+    /// The backdrop showing round a side card (UI/SpatialShell.swift › `SidePanelCard`).
+    static let sideGutter: CGFloat = 6
 
     /// A side panel's border (`Grabber`, vertical): its width beside the panel.
     static let sideBorderWidth: CGFloat = 12

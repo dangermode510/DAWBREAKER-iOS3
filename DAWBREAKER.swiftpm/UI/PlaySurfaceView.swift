@@ -34,7 +34,7 @@ struct PlaySurfaceView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Hardware.panel)
+        .background(Hardware.sidePanel)
         .overlay(alignment: .top) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 

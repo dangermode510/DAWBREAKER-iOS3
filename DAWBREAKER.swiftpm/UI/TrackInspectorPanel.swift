@@ -47,7 +47,6 @@ struct TrackInspectorPanel: View {
             }
         }
         .background { Hardware.sidePanel }
-        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
     private var header: some View {

@@ -42,10 +42,8 @@ struct FaderDock: View {
             }
         }
         .frame(maxHeight: .infinity)
-        .background(
-            Hardware.panel
-        )
-        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.shade(0.8)).frame(width: 1) }
+        // Glass like the Library and Inspector; its rounded card and rim come from RootView.
+        .background(Hardware.sidePanel)
     }
 
     private struct DockBody: View {

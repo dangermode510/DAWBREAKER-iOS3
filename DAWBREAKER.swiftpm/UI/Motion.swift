@@ -201,6 +201,12 @@ enum Motion {
     static var fromKey: Bool { keyPressedAt >= 0 && CACurrentMediaTime() - keyPressedAt < keyWindow }
 
 
+    /// The Library / Inspector swap (`AnyTransition.slotPage`): the leaving page's quick close,
+    /// then the arriving page's open, started once the first has cleared the slot.
+    static var slotSwapOut: Animation { animation(.panel, closing: true) }
+    static var slotSwapIn: Animation { animation(.panel).delay(duration(.panel, closing: true)) }
+    static var slotSwapDuration: Double { duration(.panel, closing: true) + duration(.panel) }
+
     /// Makes a change with a kind's move: a folder opening, a page pushed, a panel shown.
     @discardableResult
     static func run<R>(_ k: MotionSpec.Kind, _ body: () throws -> R) rethrows -> R {
@@ -217,6 +223,13 @@ extension View {
             .onChange(of: value) { _ in ScrollMotion.animated(seconds: Motion.duration(k), kind: k.rawValue) }
     }
 
+    /// The Library / Inspector slot's page swap: counted in Smoothness for its whole length
+    /// (the page leaving, then the page arriving), not just one panel move.
+    func slotSwapMotion<V: Equatable>(value: V) -> some View {
+        animation(Motion.animation(.panel), value: value)
+            .onChange(of: value) { _ in ScrollMotion.animated(seconds: Motion.slotSwapDuration, kind: MotionSpec.Kind.panel.rawValue) }
+    }
+
     /// The same for something that opens and closes: `open` is true while it is shown. The
     /// close runs quicker than the open (`MotionSpec.closeShare`).
     func motion(_ k: MotionSpec.Kind, open: Bool) -> some View {
@@ -229,6 +242,17 @@ extension AnyTransition {
     /// A side panel: slides in from (and back out to) `edge`.
     static func panel(from edge: Edge) -> AnyTransition {
         Motion.reduced ? .opacity : .move(edge: edge)
+    }
+
+    /// A page of the Library / Inspector slot (2026-11-19): the page leaving slides out to the
+    /// left (the quick close), then the page arriving slides in from the left. The arrival waits
+    /// for the leaving page to clear, so the two never cross inside the slot.
+    /// Smoothness counts the whole swap (out, then in): `.slotSwapMotion(value:)` on the slot.
+    static var slotPage: AnyTransition {
+        if Motion.reduced { return .opacity }
+        return .asymmetric(
+            insertion: .move(edge: .leading).animation(Motion.slotSwapIn),
+            removal: .move(edge: .leading).animation(Motion.slotSwapOut))
     }
 
     /// A docked window with its bar: slides up from the bottom and back down.

@@ -58,7 +58,7 @@ struct QuickTrackArea: View {
         }
         // The Library's look (UI/LibraryLook.swift): the slot's panel, soft raised
         // cards and keys.
-        .background { Hardware.panel }
+        .background { Hardware.sidePanel }
         .onChange(of: session.selectedChannelID) { _ in session.quickAuxID = nil }
     }
 }

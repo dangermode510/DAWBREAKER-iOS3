@@ -32,14 +32,17 @@ enum SpatialLook {
     // Reduce Transparency or Increase Contrast (`solidGlass`): every pane, groove and window is
     // drawn solid, so nothing behind shows through; same shapes, rims and shades.
 
-    /// How much of a raised pane's colour covers what is behind it.
-    static func paneOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.72 : 0.80) }
+    /// How much of a raised pane's colour covers what is behind it (2026-11-19: clearer glass
+    /// on every pane and page; labels sit on their own keys and plates, so they stay readable).
+    static func paneOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.60 : 0.66) }
     /// A knob's groove lets more through.
     static func wellOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.50 : 0.58) }
     /// A floating window: clearly see-through (2026-11-14: windows have an opacity look), so
     /// the arrangement behind shows through the frame, the title bar and the gaps round the
     /// controls; the plates and keys inside are panes of their own, so labels stay readable.
-    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.70 : 0.72) }
+    static func windowOpacity(_ p: ColorPalette) -> Double { p.solidGlass ? 1 : (p.isLight ? 0.56 : 0.58) }
+    /// The Tracks area, toolbar, mixer and editors over the backdrop (`Hardware.workspace`).
+    static let workspaceOpacity = 0.32
 
     /// The wide soft shadow under a floating pane.
     static func shade(_ p: ColorPalette) -> Color {
@@ -228,6 +231,39 @@ extension View {
     func windowShade(corner: CGFloat, opacity: Double = 0.5, radius: CGFloat = 18, y: CGFloat = 8) -> some View {
         background(WindowShadeFill(corner: corner, opacity: opacity, radius: radius, y: y).allowsHitTesting(false))
     }
+}
+
+// MARK: - Side panels
+
+/// The Library / Inspector slot and the Fader window as rounded cards (2026-11-19): a gutter of
+/// backdrop round them, continuous corners, the glass rim (Precision Dark: a hairline). The gutter
+/// sits outside the panel's own width, so nothing inside narrows or moves.
+enum SidePanelCard {
+    static let corner: CGFloat = 14
+    static let gutter: CGFloat = Session.sideGutter
+}
+
+private struct SidePanelCardShape: ViewModifier {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let gutterEdges: Edge.Set
+
+    func body(content: Content) -> some View {
+        let p = paletteWatch
+        let shape = RoundedRectangle(cornerRadius: SidePanelCard.corner, style: .continuous)
+        content
+            .clipShape(shape)
+            .contentShape(shape)
+            .overlay {
+                shape.strokeBorder(p.spatial ? AnyShapeStyle(SpatialLook.rim(p)) : AnyShapeStyle(Hardware.hairline), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .padding(gutterEdges, SidePanelCard.gutter)
+    }
+}
+
+extension View {
+    /// A side panel drawn as a rounded card (see `SidePanelCard`), with backdrop on `gutter` sides.
+    func sidePanelCard(gutter: Edge.Set) -> some View { modifier(SidePanelCardShape(gutterEdges: gutter)) }
 }
 
 // MARK: - Knobs
