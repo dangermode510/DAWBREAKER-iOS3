@@ -45,6 +45,7 @@ extension Session {
         if expressionOpen { shown.insert(.expression) }
         if quickQuantizeOpen { shown.insert(.quantize) }
         if chordGeneratorOpen { shown.insert(.locksmith) }
+        if stripSilenceOpen { shown.insert(.stripSilence) }
         if !pluginWindowsTucked && !shownPluginWindows.isEmpty { shown.insert(.plugins) }
         return shown
     }

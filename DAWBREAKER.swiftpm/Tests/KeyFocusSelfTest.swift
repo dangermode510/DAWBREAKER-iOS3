@@ -177,8 +177,8 @@ enum KeyFocusSelfTest {
         s.undo()
         check(notesNow().count == count0, "R ROLL KEYS: one undo takes the repeat out")
         s.selectedNoteIDs = [legato[0].id]
-        s.trimNoteEndsToNextNote(regionID: rid, trackID: two)
-        check(notesNow().first { $0.id == legato[0].id }?.lengthBeats == 1, "R ROLL KEYS: ⇧\\ trims the note end to the next note")
+        s.extendNoteEndsToNextChord(regionID: rid, trackID: two)
+        check(notesNow().first { $0.id == legato[0].id }?.lengthBeats == 1, "R ROLL KEYS: ⇧\\ extends the note end to the next chord")
         s.undo()
         s.edit("KF legato off") { p in p.update(two) { $0.update(region: rid) { r in r.notes = saved } } }
         s.selectedNoteIDs = []

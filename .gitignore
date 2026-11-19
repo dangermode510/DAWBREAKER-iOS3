@@ -5,3 +5,12 @@ xcuserdata/
 .swiftpm/xcode/
 DerivedData/
 __pycache__/
+*.pyc
+# Signing keys and secrets never go in the repository (Codemagic holds them).
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.pem
+.env
+.env.*

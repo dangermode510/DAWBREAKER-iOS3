@@ -158,7 +158,8 @@ enum UserSoundLibrary {
         try? FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
         var count = 0
         guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return 0 }
-        for case let url as URL in walker where AudioFormats.isAudio(url) && !url.path.contains("__MACOSX") {
+        for case let url as URL in walker where AudioFormats.isAudio(url) && !url.path.contains("__MACOSX")
+            && ImportLimits.refusal(url, kind: .audio, checkExtension: false) == nil {
             // the sound's path inside the pack decides its section
             let inside = KnockFolders.relative(url, in: folder) ?? url.lastPathComponent
             let sub = dest.appendingPathComponent(KnockFolders.safe(SoundType.guess(inside).rawValue), isDirectory: true)
@@ -179,6 +180,7 @@ enum UserSoundLibrary {
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard AudioFormats.isAudio(url), ImportLimits.refusal(url, kind: .audio, checkExtension: false) == nil else { continue }
             let target = dest.appendingPathComponent(url.lastPathComponent)
             if FileManager.default.fileExists(atPath: target.path) { count += 1; continue }
             if (try? FileManager.default.copyItem(at: url, to: target)) != nil { count += 1 }

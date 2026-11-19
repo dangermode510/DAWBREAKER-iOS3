@@ -37,7 +37,7 @@ let package = Package(
     ],
     dependencies: [
         // Lock-free shared memory for the stock plug-ins (Red Clip's SharedMemory).
-        .package(url: "https://github.com/apple/swift-atomics.git", "1.2.0"..<"2.0.0")
+        .package(url: "https://github.com/apple/swift-atomics.git", "1.3.1"..<"2.0.0")
     ],
     targets: [
         .executableTarget(

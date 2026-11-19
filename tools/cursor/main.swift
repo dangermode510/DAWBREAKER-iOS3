@@ -232,6 +232,37 @@ latch.release()
 check(!latch.isHeld, "R CURSOR LATCH: letting go frees the shape")
 latch.press(showing: .rotary)
 check(latch.held == .rotary, "R CURSOR LATCH: a knob keeps its pointer while it turns")
+check(latch.hovered(pressed: true) == false && latch.isHeld, "R CURSOR LATCH: no pointer move frees a press still down")
+check(latch.hovered(pressed: false) && !latch.isHeld, "R CURSOR LATCH: a press whose lift went unseen lets go on the next pointer move")
+check(latch.hovered(pressed: false) == false, "R CURSOR LATCH: nothing held, a pointer move changes nothing")
+
+// A live view (a clip) that stops reporting while the pointer moves on loses its claim: the
+// stuck trim shape over empty space after a drag that ended off the clip.
+typealias Fresh = CursorFreshness
+let stamp = Fresh.Stamp(serial: 10, x: 100, y: 100)
+check(!Fresh.isStale(stamp, serial: 12, x: 300, y: 300), "R CURSOR FRESH: a claim keeps a few moves of slack (its view's hover may come after the window's)")
+check(!Fresh.isStale(stamp, serial: 40, x: 103, y: 104), "R CURSOR FRESH: a pointer resting on the view keeps its claim")
+check(Fresh.isStale(stamp, serial: 10 + Fresh.moves, x: 100, y: 100 + Fresh.distance), "R CURSOR FRESH: the pointer moved on and the view said nothing: the claim goes")
+check(Fresh.isStale(Fresh.Stamp(serial: 0, x: nil, y: nil), serial: Fresh.moves, x: 0, y: 0), "R CURSOR FRESH: a claim made before the pointer was seen goes once the pointer moves on")
+// The scenario: hover over a clip's left edge (trimLeft), click, drag off the clip, let go
+// over empty lanes, keep moving. The window sees the moves; the clip never reports again.
+do {
+    var claims: [String: CursorClaim] = ["clip.a": CursorClaim(kind: .trimLeft, level: CursorLevel.object)]
+    var stamps: [String: Fresh.Stamp] = ["clip.a": Fresh.Stamp(serial: 3, x: 400, y: 330)]
+    var held = CursorLatch()
+    held.press(showing: .trimLeft)
+    held.release()
+    var serial = 3
+    var shown: CursorKind? = CursorPick.choose(claims, covering: [])
+    check(shown == .trimLeft, "R CURSOR FRESH: just let go, the clip's claim is still there (the stale state)")
+    for step in 1...20 {
+        serial += 1
+        let x = 400.0, y = 330.0 + Double(step) * 30
+        for (k, s) in stamps where Fresh.isStale(s, serial: serial, x: x, y: y) { stamps[k] = nil; claims[k] = nil }
+        shown = held.held ?? CursorPick.choose(claims, covering: [])
+    }
+    check(shown == nil, "R CURSOR FRESH: moving away over empty lanes shows the tool / system pointer, never a stuck trim")
+}
 check(CursorOptions(enabled: false, contextual: true).contextualActive == false, "R CURSOR OPTIONS: no contextual zones while the cursor is off")
 check(ControlCursor.knob(named: "Pan") == .pan && ControlCursor.knob(named: "Volume") == .rotary && ControlCursor.knob(named: nil) == .rotary,
       "R CURSOR CONTROLS: pan knobs show the pan pointer")

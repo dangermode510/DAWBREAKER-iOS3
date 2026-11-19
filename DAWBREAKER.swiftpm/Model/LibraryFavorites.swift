@@ -118,7 +118,8 @@ enum ImportedSounds: String, CaseIterable {
                     return
                 }
                 guard SampleFolders.audioExtensions.contains(url.pathExtension.lowercased()) else { skipped += 1; return }
-                guard FileLoading.makeLocal(url, ticket: LoadTicket()) == .local else { skipped += 1; return }
+                guard FileLoading.makeLocal(url, ticket: LoadTicket()) == .local,
+                      ImportLimits.refusal(url, kind: .audio) == nil else { skipped += 1; return }
                 let target = ImportedSounds.free(dir.appendingPathComponent(url.lastPathComponent))
                 if (try? FileManager.default.copyItem(at: url, to: target)) != nil { count += 1; copied.append(target) } else { skipped += 1 }
             }

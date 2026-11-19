@@ -580,6 +580,8 @@ enum SelfTest {
         tapeDeckRegressions(check)
         ProjectRenameSelfTest.run(check)
         projectRenameRegressions(check)
+        ProjectTemplateSelfTest.run(check)
+        projectTemplateRegressions(check)
         TapeReelSelfTest.run(check)
         DownshiftSelfTest.run(check)
         KitSelfTest.run(check)
@@ -1540,7 +1542,7 @@ enum SelfTest {
               "R ROLL: resizing one selected note must lengthen / shorten every selected note by the same amount, never below one step")
         let gs = RollGeometry.groupStart(start: 1, length: 2, delta: 0.5, minLength: 0.25)
         let gs2 = RollGeometry.groupStart(start: 1, length: 0.5, delta: 1, minLength: 0.25)
-        check(gs.start == 1.5 && gs.length == 1.5 && gs2.start == 1.25 && gs2.length == 0.25 && RollGeometry.trimmedStart(start: 1.13, end: 2, grid: 0.25) == 1.25,
+        check(gs.start == 1.5 && gs.length == 1.5 && gs2.start == 1.25 && gs2.length == 0.25 && NoteTrim.start(wanted: 1.13, end: 2, grid: 0.25, original: 1) == 1.25,
               "R ROLL: trimming one selected note's start must move every selected note's start by the same amount with its end kept")
         // Every note has a trim area inside each end (2026-11-12: 16 pt, drawn as a faint band): Pointer and Pencil trim there.
         check(RollGeometry.trimZone(width: 60) == 16 && RollGeometry.trimZone(width: 12) == 4 && RollGeometry.trimZone(width: -5) == 0,
@@ -1548,6 +1550,9 @@ enum SelfTest {
         check(RollGeometry.noteGrab(x: 105, headX: 100, tailX: 200) == .head && RollGeometry.noteGrab(x: 195, headX: 100, tailX: 200) == .tail
               && RollGeometry.noteGrab(x: 150, headX: 100, tailX: 200) == .body && RollGeometry.noteGrab(x: 105, headX: 100, tailX: 106) == .tail && RollGeometry.noteGrab(x: 101, headX: 100, tailX: 106) == .head,
               "R ROLL TRIM: a press inside a note's start / end trim area trims that end, the middle moves it, a tiny note trims from both ends")
+        check(RollGeometry.edgeGrab(x: 203, headX: 100, tailX: 200) == .tail && RollGeometry.edgeGrab(x: 97, headX: 100, tailX: 200) == .head
+              && RollGeometry.edgeGrab(x: 207, headX: 100, tailX: 200) == nil && RollGeometry.edgeGrab(x: 150, headX: 100, tailX: 200) == nil,
+              "R ROLL TRIM: a pointer just outside a note's end or start still grabs that end")
         check(RollGeometry.showsTrimBands(width: 40) && !RollGeometry.showsTrimBands(width: 12),
               "R ROLL TRIM: notes wide enough show their trim areas as bands inside the note")
         check(RollGeometry.noteTap(tool: .pencil) == .delete && RollGeometry.noteTap(tool: .pointer) == .select(audition: true),
@@ -2539,6 +2544,7 @@ enum SelfTest {
                           "R EXPRESSION WINDOW: Accept must keep the notes as one undo step (got \(label))")
                     NoteExpressionSelfTest.run(check)
                     QuickQuantizeSelfTest.run(check)
+                    StripSilenceSelfTest.run(check)
                     // Control bar readout: pan shows the track, Pan and the value.
                     s.setPan(tid, 0.5)
                     check((s.readout.title ?? "").contains("Pan") && s.readout.value == "+32", "R READOUT: the control bar must show the value being changed (pan +32)")
@@ -2926,7 +2932,7 @@ enum SelfTest {
             owner.release(.swiftUI)
             check(owner.claim(.uikit, now: 1.12), "R EDITOR PINCH: a new pinch must be free to start once the last one ends")
         }
-        check(abs(RollGeometry.trimmedLength(start: 0, end: 1.13, grid: 0.25) - 1.25) < 1e-9 && RollGeometry.trimmedLength(start: 1, end: 1.01, grid: 0.25) == 0.25,
+        check(abs(NoteTrim.length(start: 0, end: 1.13, grid: 0.25, original: 1) - 1.25) < 1e-9 && NoteTrim.length(start: 1, end: 1.01, grid: 0.25, original: 1) == 0.25,
               "R GRID: a trimmed note's end must land on the grid, never shorter than one step")
 
         // Plug-in windows float over the workspace (R PLUG-IN WINDOWS has the rest).

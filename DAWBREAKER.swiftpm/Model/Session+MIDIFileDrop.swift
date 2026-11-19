@@ -84,6 +84,7 @@ enum MIDIFileLibrary {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 guard FileLoading.makeLocal(url, ticket: LoadTicket()) == .local,
+                      ImportLimits.refusal(url, kind: .midi, checkExtension: false) == nil,
                       let data = try? Data(contentsOf: url), MIDIFile.looksLikeMIDI(data) else { skipped += 1; continue }
                 let name = isMIDI(url) ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent + ".mid"
                 let target = ImportedSounds.free(folder.appendingPathComponent(name))
@@ -135,6 +136,7 @@ extension Session {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         let name = url.deletingPathExtension().lastPathComponent
+        if let why = ImportLimits.refusal(url, kind: .midi, checkExtension: false) { flash(why); return }
         do {
             let data = try Data(contentsOf: url)
             let file = try MIDIFile.parse(data, smpteTempo: project.tempo)

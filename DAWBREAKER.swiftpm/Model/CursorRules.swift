@@ -122,6 +122,42 @@ struct CursorLatch: Equatable {
     mutating func release() { held = nil }
 }
 
+/// A press that ended unseen (its lift went to a view that was taken off the screen mid-drag)
+/// must never keep its shape: the first pointer move with nothing pressed lets it go.
+extension CursorLatch {
+    mutating func hovered(pressed: Bool) -> Bool {
+        guard isHeld, !pressed else { return false }
+        release()
+        return true
+    }
+}
+
+/// A view that reports on every pointer move over it (a clip, the piano roll grid, an automation
+/// lane, the audio editor) keeps its claim only while it keeps reporting. The pointer moving on
+/// without a word from it means the pointer left without the view hearing it (a drag ended
+/// outside it, the view moved or was rebuilt under a resting pointer): the claim goes, so a trim
+/// or fade shape can never stay stuck over empty space.
+enum CursorFreshness {
+    /// Pointer moves seen on the window since the view last reported, and how far the pointer has
+    /// gone from where it was then, before the claim counts as left behind. A view's own hover
+    /// event for a move may come a little before or after the window's, so a few moves of slack.
+    static let moves = 6
+    static let distance = 8.0
+
+    struct Stamp: Equatable {
+        var serial: Int
+        /// Where the pointer was (window points); nil = not seen yet.
+        var x: Double?
+        var y: Double?
+    }
+
+    static func isStale(_ s: Stamp, serial: Int, x: Double, y: Double) -> Bool {
+        guard serial - s.serial >= moves else { return false }
+        guard let sx = s.x, let sy = s.y else { return true }
+        return ((x - sx) * (x - sx) + (y - sy) * (y - sy)).squareRoot() >= distance
+    }
+}
+
 /// Leaving a view takes its claim off a moment later, unless another view claims first: moving
 /// from one clip to the next never flashes the system pointer between them.
 enum CursorGrace {

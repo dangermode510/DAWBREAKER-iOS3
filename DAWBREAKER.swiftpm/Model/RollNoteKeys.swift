@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Piano roll note keys: split, join, mute, repeat, trim to the next note
+// MARK: - Piano roll note keys: split, join, mute, repeat, extend ends to the next chord
 //
 //   ⌘T      Split Notes at Playhead: the selected notes the playhead crosses are cut there (none
 //           selected: every note under the playhead). The left piece keeps the note's id; the right
@@ -14,9 +14,10 @@ import Foundation
 //   ⌘R      Repeat Notes: a copy of the selection goes straight after itself, one selection length
 //           later (rounded up to the roll's Snap step, so a groove stays on the grid). The copies
 //           become the selection, so pressing again keeps going.
-//   ⇧\      Trim Note End to Next Note: each selected note ends exactly where the next later note
-//           (any pitch, selected or not) starts: longer or shorter, a full legato line. Notes struck
-//           together are a chord (as \), and the last note, with nothing after it, stays.
+//   ⇧\      Extend Ends to Next Chord (force legato): each selected note ends exactly where the next
+//           chord (or single note, any pitch, selected or not) starts: longer or shorter, so every
+//           note of a chord ends together on the next chord's start. Notes struck together are a
+//           chord (as \), and the last chord, with nothing after it, stays.
 //
 // Pure (no Session, no SwiftUI); each edit is one undo step in Model/Session+Notes.swift.
 // Also run on Linux by tools/rollkeys/check.sh.
@@ -115,20 +116,17 @@ enum RollNoteKeys {
         notes.filter { selected.contains($0.id) }.map { var c = $0; c.id = UUID(); c.startBeats += span; return c }
     }
 
-    // MARK: ⇧\ trim to the next note
+    // MARK: ⇧\ extend ends to the next chord (force legato)
 
-    /// The new length of every target note whose end is not already the next later note's start
-    /// (by id). Notes with no later note stay.
+    /// The new length of every target note whose end is not already where the next chord starts
+    /// (by id): longer or shorter, every note of a chord ends on the same beat. Notes with
+    /// nothing after them stay.
     static func legatoLengths(_ notes: [MidiNote], targets: Set<UUID>) -> [UUID: Double] {
-        guard !targets.isEmpty, notes.count > 1 else { return [:] }
-        let starts = notes.map(\.startBeats).sorted()
         var out: [UUID: Double] = [:]
-        for n in notes where targets.contains(n.id) {
-            let after = n.startBeats + NoteOverlaps.together
-            var lo = 0, hi = starts.count
-            while lo < hi { let mid = (lo + hi) / 2; if starts[mid] <= after { lo = mid + 1 } else { hi = mid } }
-            guard lo < starts.count else { continue }
-            let length = starts[lo] - n.startBeats
+        let next = NoteOverlaps.nextChordStarts(notes, targets: targets)
+        for n in notes {
+            guard let at = next[n.id] else { continue }
+            let length = at - n.startBeats
             if abs(length - n.lengthBeats) > 1e-9 { out[n.id] = length }
         }
         return out

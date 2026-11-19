@@ -5,7 +5,8 @@
 #   2. \ = Trim Note End to Remove Overlaps and Shift-I = invert the selected notes (Model/NoteOverlaps.swift),
 #      with every R ROLL KEYS line of Tests/RollKeysSelfTest.swift;
 #   3. the CPU test: one \ press over 4,000 selected notes, against a frame;
-#   4. ⌘T split, ⌘J join, ⌃M mute, ⌘R repeat and ⇧\ trim to next note (Model/RollNoteKeys.swift), with
+#   4. ⌘T split, ⌘J join, ⌃M mute, ⌘R repeat and ⇧\ extend ends to next chord (Model/RollNoteKeys.swift), and
+#      note trims: press dead zone, short notes never jump, ⌥⇧ align ends (Model/NoteTrim.swift), with
 #      their CPU per press over 4,000 selected notes;
 #   5. source rules: the keys are in the shortcut list, each edit is one undo step, ⌘Q is Quantize and
 #      the system menu's ⌘Q (quit) is taken out, the keyboard draws a name on every key.
@@ -53,7 +54,7 @@ time("⇧\\ legato") { _ = RollNoteKeys.legato(notes, targets: all) }
 if worst > 16 { print("  FAIL a press takes longer than a frame"); exit(1) }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$app/Engine/NoteName.swift" "$app/Model/Scales.swift" "$app/Model/NoteOverlaps.swift" "$app/Model/RollNoteKeys.swift" "$app/Tests/RollKeysSelfTest.swift" \
+"$swiftc" -O "$app/Engine/NoteName.swift" "$app/Model/Scales.swift" "$app/Model/NoteOverlaps.swift" "$app/Model/RollNoteKeys.swift" "$app/Model/NoteTrim.swift" "$app/Tests/RollKeysSelfTest.swift" \
   "$work/model.swift" "$work/main.swift" -o "$work/rollkeys" 2> "$work/build.log" || { cat "$work/build.log"; exit 1; }
 "$work/rollkeys"
 
@@ -74,14 +75,19 @@ rule UI/Shortcuts.swift '"Split Notes at Playhead (piano roll)", "t", .command' 
 rule UI/Shortcuts.swift '"Join Selected Notes (piano roll)", "j", .command' "⌘J must be Join Selected Notes"
 rule UI/Shortcuts.swift '"Mute / Unmute Selected Notes (piano roll)", "m", .control' "⌃M must mute / unmute the selected notes"
 rule UI/Shortcuts.swift '"Repeat Notes (piano roll)", "r", .command' "⌘R must repeat the selected notes"
-rule UI/Shortcuts.swift '"Trim Note End to Next Note (piano roll)", "\\", .shift' "⇧\\ must trim note ends to the next note"
+rule UI/Shortcuts.swift '"Extend Ends to Next Chord (piano roll)", "\\", .shift' "⇧\\ must extend note ends to the next chord"
 rule UI/Shortcuts.swift 'ShortcutTable.resolve(pressed, rollFocused: session.keyFocus == .editor' "a key the roll shares (⌘T) must be the roll's while it has the key focus"
 rule UI/KeyHost.swift 'for s in ShortcutTable.published where' "a shared key must be published to UIKit once"
 rule Model/Session+Notes.swift 'edit("Split Notes")' "a split must be one undo step"
 rule Model/Session+Notes.swift 'edit("Join Notes")' "a join must be one undo step"
 rule Model/Session+Notes.swift 'edit(on ? "Mute Notes" : "Unmute Notes")' "a mute must be one undo step"
 rule Model/Session+Notes.swift 'edit("Repeat Notes")' "a repeat must be one undo step"
-rule Model/Session+Notes.swift 'edit("Trim Note Ends to Next Note")' "a trim to the next note must be one undo step"
+rule Model/Session+Notes.swift 'edit("Extend Ends to Next Chord")' "extending ends to the next chord must be one undo step"
+rule Editors/RollNoteGrid.swift 'NoteTrim.live(dragX: Double(g.translation.width), started: trimLive)' "a note trim must wait for the drag to pass the dead zone"
+rule Editors/RollNoteGrid.swift 'trimAligned = session.shiftHeld && session.optionHeld' "⌥⇧-drag on a note end must align the selected ends"
+rule Editors/RollNoteGrid.swift 'note: view.hit(at: p).map' "the cursor must ask the same hit test as the press"
+if grep -q 'let action = RollPointerRule.action(tool: tool, note: hitAt.map' "$app/Editors/RollNoteGrid.swift"; then :; else echo "  FAIL the press must use the shared hit test"; fail=1; fi
+if awk '/if session.quickQuantizeOpen \{/,/^        \}$/' "$app/UI/Shortcuts.swift" | grep -q 'joinSelectedNotes\|repeatSelectedNotes'; then echo "  FAIL with Quick Quantize open, note keys must not run (they ran twice)"; fail=1; fi
 rule Engine/MidiTrackPlayer.swift 'for n in played where !n.isMuted' "a muted note must never play"
 rule Editors/RollNoteGrid.swift 'n.isMuted ? fill.opacity' "the roll must draw a muted note dimmed"
 rule UI/TracksRegionView.swift 'if n.isMuted { muted.addRect(rect) }' "a clip in the Tracks area must draw its muted notes dimmed"

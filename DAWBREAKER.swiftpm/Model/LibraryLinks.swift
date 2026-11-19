@@ -62,6 +62,7 @@ extension ImportedSounds {
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 guard SampleFolders.audioExtensions.contains(url.pathExtension.lowercased()),
                       FileLoading.makeLocal(url, ticket: LoadTicket()) == .local,
+                      ImportLimits.refusal(url, kind: .audio) == nil,
                       let bookmark = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
                 else { skipped += 1; continue }
                 let path = url.standardizedFileURL.path

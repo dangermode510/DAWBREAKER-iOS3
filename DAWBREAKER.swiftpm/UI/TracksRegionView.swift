@@ -173,6 +173,7 @@ struct RegionView: View {
                 }
             }
             .overlay(alignment: .topLeading) { fades(height: h, lo: lo, width: sw) }
+            .overlay(alignment: .topLeading) { stripSilenceShade(height: h, lo: lo, width: sw) }
             .overlay(alignment: .topLeading) {
                 fadeHandles(lo: lo, height: h)
                     .animation(CursorEngine.shared.options.transitions ? .easeOut(duration: 0.12) : nil, value: hoverAction)
@@ -300,6 +301,31 @@ struct RegionView: View {
                     ctx.fill(shade, with: .color(.black.opacity(0.45)))
                     ctx.stroke(curve(from: x0, to: sz.width, rising: false), with: .color(Hardware.textPrimary), lineWidth: 1.5)
                 }
+            }
+            .frame(width: sw, height: h)
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// Strip Silence open on this clip (Ctrl-X): the parts it would cut out, dimmed, with a light
+    /// line at each kept part's edges. Drawn over the slice on screen only; takes no touches.
+    @ViewBuilder private func stripSilenceShade(height h: CGFloat, lo: CGFloat, width sw: CGFloat) -> some View {
+        if let kept = session.stripSilencePreview[region.id] {
+            let ppb = CGFloat(pointsPerBeat), full = w
+            Canvas { ctx, size in
+                ctx.translateBy(x: -lo, y: 0)
+                var cut = Path(), edges = Path()
+                var from: CGFloat = 0
+                for k in kept {
+                    let a = CGFloat(k.lowerBound) * ppb, b = CGFloat(k.upperBound) * ppb
+                    if a > from { cut.addRect(CGRect(x: from, y: 0, width: a - from, height: size.height)) }
+                    edges.addRect(CGRect(x: a, y: 0, width: 1, height: size.height))
+                    edges.addRect(CGRect(x: b - 1, y: 0, width: 1, height: size.height))
+                    from = max(from, b)
+                }
+                if full > from { cut.addRect(CGRect(x: from, y: 0, width: full - from, height: size.height)) }
+                ctx.fill(cut, with: .color(.black.opacity(0.6)))
+                ctx.fill(edges, with: .color(.white.opacity(0.85)))
             }
             .frame(width: sw, height: h)
             .allowsHitTesting(false)
@@ -506,7 +532,7 @@ struct RegionView: View {
         let a = resolve()
         engine.setClipHover(id, a)
         engine.claim(source, CursorClaim(kind: a.cursor, level: CursorLevel.object, order: region.startBeats, layer: shieldLayer),
-                     again: { resolve().cursor })
+                     again: { resolve().cursor }, live: true)
         // The fade handles show on a hovered audio clip; the one under the pointer lights.
         let hint: ClipAction? = region.kind == .audio && engine.options.contextualActive
             ? (a.fadeSide != nil ? a : .move) : nil

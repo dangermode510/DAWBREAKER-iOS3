@@ -157,5 +157,45 @@ enum RollKeysSelfTest {
               "R ROLL KEYS: a chord's notes all reach the next note, never each other")
         check(RollNoteKeys.legato(gappy, targets: [gappy[0].id]).notes.map(\.lengthBeats) == [1, 1.5, 0.25, 1],
               "R ROLL KEYS: ⇧\\ changes only the selected notes")
+        // ⇧\\ Extend Ends to Next Chord: a strummed chord (each note a little later than the one
+        // before, all inside a 64th of the first) ends as one on the next chord's start.
+        let strum = [note(60, 0, 0.5), note(64, 0.03, 0.5), note(67, 0.06, 3), note(62, 2, 1), note(65, 2.03, 1), note(69, 4, 1)]
+        let sl = RollNoteKeys.legato(strum, targets: Set(strum.map(\.id))).notes
+        check(sl.prefix(3).allSatisfy { abs($0.endBeats - 2) < 1e-9 } && sl[3...4].allSatisfy { abs($0.endBeats - 4) < 1e-9 },
+              "R ROLL KEYS: ⇧\\ ends every note of a chord, strummed too, exactly where the next chord starts")
+        check(sl[5].lengthBeats == 1, "R ROLL KEYS: ⇧\\ leaves the last chord as it is")
+
+        // Note trims (Model/NoteTrim.swift): after \ or ⇧\ a note can be shorter than one grid
+        // step or end off the grid. Pressing or dragging its ends must never make it jump.
+        check(!NoteTrim.live(dragX: 3, started: false) && NoteTrim.live(dragX: -5, started: false) && NoteTrim.live(dragX: 0, started: true),
+              "R ROLL TRIM: a press that has not moved 4 pt trims nothing")
+        // A 1/32 note (0.125) with a 1/16 grid (0.25), dragged a hair: it stays 0.125 long, never a whole step.
+        check(NoteTrim.length(start: 1, end: 1.125, grid: 0.25, original: 0.125) == 0.125
+              && NoteTrim.length(start: 1, end: 1.1, grid: 0.25, original: 0.125) == 0.125,
+              "R ROLL TRIM: a note shorter than one grid step never grows when its end is grabbed")
+        check(NoteTrim.length(start: 1, end: 1.2, grid: 0.25, original: 0.125) == 0.25,
+              "R ROLL TRIM: dragging a short note's end past a grid line lands it there")
+        // An end off the grid (1.2) dragged a little left never jumps right to the 1.25 line.
+        check(NoteTrim.length(start: 1, end: 1.18, grid: 0.25, original: 0.2) == 0.2 && NoteTrim.length(start: 1, end: 1.22, grid: 0.25, original: 0.2) == 0.25,
+              "R ROLL TRIM: an off-grid end only lands on a grid line in the way it is dragged")
+        // Its start trim never pulls the start a step earlier than where it was.
+        check(NoteTrim.start(wanted: 1.02, end: 1.125, grid: 0.25, original: 0.125) == 1,
+              "R ROLL TRIM: a short note's start stays put when grabbed (it used to jump a whole step earlier)")
+        check(NoteTrim.start(wanted: 1.3, end: 2, grid: 0.25, original: 1) == 1.25 && NoteTrim.start(wanted: 1.9, end: 2, grid: 0.25, original: 1) == 1.75,
+              "R ROLL TRIM: a start trim lands on the grid and keeps at least one step")
+        // Song beats: a clip that starts off the grid (offset 0.1) still trims onto the bar lines.
+        let off = 0.1
+        check(abs(NoteTrim.length(start: 0.5 + off, end: 1.62 + off, grid: 0.25, original: 1) + 0.5 + off - 1.75) < 1e-9,
+              "R ROLL TRIM: an end lands on the song's grid line, not one shifted by the clip's offset")
+        // ⌥⇧ Align Ends: every selected note ends on the dragged note's grid line.
+        let group = [note(60, 0, 1), note(64, 0.5, 0.25), note(67, 1, 3), note(72, 3, 1)]
+        let line2 = NoteTrim.alignLine(start: 0, end: 2.1, grid: 0.25, original: 1)
+        let al = NoteTrim.alignedLengths(group, line: line2)
+        check(line2 == 2 && al[group[0].id] == 2 && al[group[1].id] == 1.5 && al[group[2].id] == 1 && al[group[3].id] == 1,
+              "R ROLL TRIM: ⌥⇧-drag ends every selected note on the same grid line; a note starting past it keeps its length")
+        check(NoteTrim.alignLine(start: 0, end: 1.1, grid: 0.25, original: 1.1) == 1,
+              "R ROLL TRIM: ⌥⇧-drag puts an off-grid end on the nearest grid line at once")
+        check(NoteTrim.alignLine(start: 0, end: -1, grid: 0.25, original: 1) == 0.25,
+              "R ROLL TRIM: the align line never goes before the dragged note's own start")
     }
 }

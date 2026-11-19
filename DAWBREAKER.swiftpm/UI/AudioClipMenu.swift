@@ -6,7 +6,7 @@ import SwiftUI
 // In the region menu (UI/TracksMenus.swift › RegionMenu) of every audio clip, in the Tracks area
 // and the audio editor, under Fit to Tempo / Follow Tempo / Stretch Mode / Slicing:
 //
-//   Duplicate · Trim to Cycle · Reverse Audio · Transpose › · Gain › · Fade In › · Fade Out ›
+//   Duplicate · Trim to Cycle · Reverse Audio · Transpose › · Gain › · Strip Silence… · Fade In › · Fade Out ›
 //   Create Sequencer Stack · Sample to Keyboard · Export Clip… · Add to Library
 //   Sample File › (a referenced clip only: where it lives, Relink…, Find Offline Sounds in
 //   Folder…, Copy into Project; titled OFFLINE when its file can't be reached)
@@ -48,6 +48,10 @@ struct AudioClipMenuItems: View {
             Button { session.normalizeAudio(regionID: regionID, trackID: trackID) } label: { Label("Normalize Audio", systemImage: "speaker.wave.3") }
             Button { session.changeClipGain(regionID: regionID, trackID: trackID, by: nil) } label: { Label("Reset Gain (0 dB)", systemImage: "arrow.counterclockwise") }
         } label: { Label(title(String(format: "Gain (%+.1f dB)", region?.gainDecibels ?? 0)), systemImage: "speaker.wave.2") }
+        // Strip Silence… (Ctrl-X): the quiet parts cut out, previewed first (UI/StripSilenceWindow.swift).
+        Button { session.openStripSilence(regionID: regionID, trackID: trackID) } label: {
+            Label(title("Strip Silence…"), systemImage: "waveform.badge.minus")
+        }
         fadeMenu(title("Fade In"), current: region?.fadeInBeats, icon: "chart.line.uptrend.xyaxis") {
             session.setClipFade(regionID: regionID, trackID: trackID, fadeIn: $0)
         }

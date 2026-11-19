@@ -248,6 +248,14 @@ struct RootView: View {
             }
         }
         .motion(.modal, open: session.exportWindowOpen)
+        // Save as Template… (UI/SaveTemplateWindow.swift), on the same scrim.
+        .overlay {
+            if session.templateWindowOpen {
+                SaveTemplateWindow(isPresented: $session.templateWindowOpen)
+                    .transition(.modalCard)
+            }
+        }
+        .motion(.modal, open: session.templateWindowOpen)
         // The Immersive panner (UI/ImmersiveWindow.swift): the room, the selected channel's place,
         // monitoring and the immersive meters, on the same scrim as every modal card.
         .overlay {
@@ -321,6 +329,17 @@ struct RootView: View {
         .modifier(SavePresetAlert())
         // Rename… from the project name's menu (UI/ProjectRenameAlert.swift).
         .modifier(RenameProjectAlert())
+        // ⌘J on audio regions from several tracks (Model/Session+JoinRegions.swift).
+        .alert("Join regions from \(session.joinMixdownAsk?.tracks ?? 0) tracks", isPresented: Binding(get: { session.joinMixdownAsk != nil }, set: { if !$0 { session.joinMixdownAsk = nil } })) {
+            Button("Mono Mixdown") { session.answerJoinMixdown(mono: true) }
+            Button("Stereo Mixdown") { session.answerJoinMixdown(mono: false) }
+            Button("Cancel", role: .cancel) { session.joinMixdownAsk = nil }
+        } message: {
+            Text("The \(session.joinMixdownAsk?.regions ?? 0) regions are mixed into one audio region on the top track.")
+        }
+        // Save As… and Templates › Delete Template from the same menu.
+        .modifier(SaveProjectAsAlert())
+        .modifier(DeleteTemplateAlert())
         .alert("Recover unsaved work?", isPresented: Binding(get: { session.recoveryOffer != nil }, set: { if !$0 { session.declineRecovery() } })) {
             Button("Recover") { session.acceptRecovery() }
             Button("Start fresh", role: .cancel) { session.declineRecovery(); showOpen = true }

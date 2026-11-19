@@ -94,7 +94,7 @@ final class SampleFolders: ObservableObject {
         }
     }
 
-    static let audioExtensions: Set<String> = ["wav", "aif", "aiff", "caf", "m4a", "mp3", "flac", "aac"]
+    static let audioExtensions = ImportLimits.audioExtensions
 
     /// Runs `body` with a top folder open (security scope). `nil` runs it as it is.
     static func withAccess<T>(bookmark: Data?, _ body: () -> T) -> T {

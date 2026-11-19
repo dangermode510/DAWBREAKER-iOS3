@@ -22,6 +22,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Tap to Tempo pop-up under the BPM, with a 20 to 400 BPM slider. TestFlight, a115e82, ebf636c, 729d2e5
 - Undo and Redo keys in the top bar. TestFlight, 03371d5
 - Rename… in the project name's menu (both themes, right after Save): a name prompt prefilled with the current name; renames the song and its file, the title and the Projects page follow, everything inside stays; an empty name or another project's name is refused with the reason and the typed name kept; one undo step, and undo / redo move the file too. Renaming a tape on the Projects page follows the same rule. Next build, 45bf16c
+- Save As… in the project name's menu, after Save: the song as it is becomes a new project under the typed name (prefilled with the next free one) and stays open; the original is left as it is; undo stays on the copy. Next build, 1164f1b
+- Save as Template… in the project name's menu: name plus Mixer / Plug-ins / Tempo & Key (on) and Clips / Automation / Media (off) switches, Default for New Projects; same name replaces. Templates menu: New Project From, Default for New Projects (one at a time, or none), Delete Template (asks). Unlimited templates in Documents/Templates (.dbtemplate). New Project and New Tape start from the default. Next build, 1164f1b
+- New songs take the first free Untitled name (never another song's file). Next build, 1164f1b
 - Space plays and pauses, Return goes to the cycle start, from every window. TestFlight, cd07902
 - SOLO / TAP TO CLEAR key removed from the top bar; Tracks title removed from the toolbar. TestFlight, 6f8a0c5, 623aaf3
 - Control bar shows every value that changes. TestFlight
@@ -113,10 +116,18 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Shift-I in the piano roll inverts the selected notes: they turn upside down across their own span (the highest becomes the lowest), in scale steps when all are in key so they stay in key, by semitones otherwise; every other note is left alone; one undo; a single note never moves. Next build, 5945437
 - \ Trim Note End to Remove Overlaps in the piano roll: each selected note still sounding when a later note starts ends where that note begins; chords keep their notes whole; one undo. Next build, 108291e
 - Piano roll note keys: ⌘T splits notes at the playhead (the selected ones it crosses, or every note under it with none selected), ⌘J joins the selected notes of each pitch into one, ⌃M mutes or unmutes the selected notes (muted notes draw faint with a dashed edge, in the roll and on the clip, and never play), ⌘R repeats the selection straight after itself (rounded to Snap), ⇧\ trims each selected note's end to the next note (longer or shorter); each is one undo; ⌘T is Musical Typing everywhere except while the piano roll has the key focus. Next build, d2c5a97
+- ⇧\ is now Extend Ends to Next Chord (force legato): every selected note, chord notes included, ends exactly where the next chord starts, longer or shorter; a strummed chord counts as one chord; \ uses the same chord grouping. Next build
+- Piano roll note trims never jump: a press on a note's start or end changes nothing until the drag moves 4 pt; a note already shorter than one grid step (after \ or ⇧\) keeps its length and start when grabbed (it used to grow to a whole step, or its start jumped a step earlier); an off-grid edge only snaps to a grid line in the way it is dragged; edges snap to the song's grid even in a clip that starts off it. Next build
+- Piano roll trackpad grab: with the Pointer, 5 pt just outside a note's start or end also grabs that end, and the pointer shape, the |↔| hover and the click all ask one hit test, so what the pointer shows is what the click and drag does. Next build
+- ⌥⇧-drag a note's end in the piano roll (Align Ends to Exact Grid Line): every selected note ends on the same grid line, the nearest to the dragged end; one undo "Align Note Ends". Next build
+- Quick Quantize window open: the ⌘T / ⌘J / ⌃M / ⌘R / ⇧\ note keys no longer run twice behind it (they were wired into the window's key filter by mistake). Next build
 - ⌘Q is the piano roll's Quantize and never quits or closes the app: the iPad menu's own ⌘Q command is taken out. Next build, 108291e
 - ⌘Q never quits: the menu bar's Quit comes out through the iPadOS 26 menu system too, and the app's ⌘Q sits on the window so it reaches Quick Quantize whatever has the keyboard. Next build, 8b31391 + iPad compile fix
 - Command-Q quantizes to Snap; Command-S opens Strum & Expression, a floating window that moves and resizes, Flam on every note. TestFlight, 83c037d, 7c4f101
 - Strum & Expression only changes the selected notes in place: no control adds, doubles or redraws a note (Flam no longer adds a grace note to a lone note; Flam Velocity now softens the flammed notes themselves), and notes drawn or deleted while it is open stay that way. Next build
+- Strip Silence, Ctrl-X (and the audio clip menu): floating window with Threshold, Min Region, Pre-Attack, Post-Release and Fade; the parts to cut are dimmed over the clips live; Accept or Ctrl-X again cuts each selected audio clip into its kept parts, one undo; ✕ / ⌘W leaves them. Next build
+- ⌘J joins the selected regions: one track as the region menu's Join; several tracks onto the top one (MIDI at once, audio after a Mono / Stereo Mixdown choice); ⌘J in the piano roll still joins notes. Next build
+- The trackpad pointer no longer sticks on a clip's trim shape after the pointer leaves a clip unseen (a drag ending off it, Clip Gain edits). Next build
 - Command-Q quantizes to Snap and opens Quick Quantize, a floating window like Strum & Expression: Grid (keys + full list), Classic / Smart, Strength, Swing, Range, Flam, Velocity, Length, previewed live; Accept or ⌘Q again = one undo, ✕ / ⌘W puts the notes back. Next build, 541163d
 - Region Quantize in the clip and piano roll menus: Off, 1/1–1/64, triplets, 1/16 and 1/8 Swing A–F, tuplets; Q-Swing, Q-Strength, Q-Range, Q-Flam, Q-Velocity, Q-Length, Classic / Smart; plays without changing the notes, Apply writes them. Next build, 1e134a2
 - Region parameters (Transpose, Velocity, Dynamics, Gate Time, Delay) and the Inspector's Region page. Next build, 1e134a2
@@ -175,6 +186,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Automatic analysis: every imported sound gets BPM, key and scale (modes, pentatonics, blues) in the background, shown on clips and Library rows; stems only when asked; Smart Tempo off by default (turn it on in Settings › Project › Flex). Next build, d175d06
 - Imported audio never changes the project tempo or key by itself; only Match Project Tempo from the clip menu does. Next build, 65dee46
 - Reference in Place (default, Settings › General › Sample Files): sounds from Files, external drives, Files-app drops and the Library play where they live, nothing copied; OFFLINE regions when a drive is unplugged, back by themselves when it returns; clip menu Relink, Find Offline Sounds in Folder, Copy into Project. Samplers (Q-Sampler, kit pads, DANGER CHOP, Step Sequencer lanes) and Library › Loops / Samples imports reference in place too (Library links; folders become Sample Folders); Settings › General › Offline Sounds › FIND IN FOLDER relinks them. Share-sheet sounds, other apps' drags, bundled kit sounds and Red Clip LOAD still copy. Next build, 9c84d0a + 2f2bdbb
+- Safer file imports: every import path checks the file kind and size first (sounds 2 GB, MIDI 16 MB, songs 128 MB, presets 32 MB) and says why a file is turned down; one list of sound and MIDI kinds for the app. Next build, bf13ec21
 - DOWNSHIFT LOOP ALL: all audio at half speed, an octave down, nothing dropped. TestFlight, 5d5d574
 - USB-C audio devices plug in and out safely. TestFlight, 74f63f8, 4c80285
 - 128-frame buffer by default, audio device watchdog and restart. TestFlight, 60e8218, 669bdbb
@@ -374,6 +386,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Projects page (Spatial and Precision Dark): tape deck with real tape animation, built from the mockup; each song plays as a WAV tape with VU needles, DUB adds FLAC; swipe a tape to delete. TestFlight, 7c08a9e, 69aa7c2, bd0348e, cb38c62
 - J37 tape on the Projects deck: a J37 row under the transport (WOW, FLUTTER, NOISE, SAT, DELAY L / R, FDBK, LEVEL, MIX knobs; J37 ON, SPEED, FORMULA, MODELED TRACKS 2 / 3, delay MODE, SYNC, LINK keys) in the deck's own look; ON plays the tape through the J37 Tape machine live and DUB bakes it into every file type, OFF plays and dubs the plain tape; each song keeps its own settings. Next build, e6790a3
 - Projects page follows the colour palette and tone (Studio Black Dark keeps the mockup colours; layout, reels and green PLAY unchanged). Next build, 3fe7bff
+- New Tape: the new tape's card opens with a blank title in typing mode and "Name your new tape" above it; Return names it, leaving keeps the typed name, blank keeps Untitled N, a taken name shows the reason and stays open; the deck title follows the typing; long-press New Tape for Empty Tape or any template. Next build, 1164f1b
 - Window buttons and edit-bar icons as small bare glyphs; bottom window bar flush on the edge. TestFlight, c5e29f9, 64a798a, a1b0c08
 - Get Started: one-time guided tour of the screen, workflows and every stock plug-in. TestFlight, be1eb95
 - New app icon. TestFlight, 86999be
@@ -412,6 +425,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - TestFlight builds: build number = highest + 1, changelog as What to Test, crash reports that name the code. TestFlight, bc64843, 943dc69
 - Version follows the build number: build N is version 0.N.0 (TestFlight and Settings › General › This Build). Next build
 - Mix renders on every CPU core; far less memory for big sessions; 100+ tracks at low CPU. TestFlight, d9a65c5, 638e856, 3200745
+- Repository hardening: no secrets in history, signing files and compiled Python ignored, website actions pinned to exact commits, stem model checkpoint checked by SHA-256 before it is opened. On main, bf13ec21
 - Website and privacy policy page (site/). On main, 324faf2; not published yet
 - Build on every push to main by itself. Open, needs the build-service webhook
 - Network tempo link between apps. Not possible (licence)
