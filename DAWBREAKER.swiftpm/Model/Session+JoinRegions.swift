@@ -116,7 +116,7 @@ extension Session {
         }
         func finish() {
             let renders = urls.compactMap { url -> (left: [Float], right: [Float])? in
-                guard let b = ClipBuffer.decode(url, to: rate) else { return nil }
+                guard let b = AudioClipStore.decode(url, to: rate) else { return nil }
                 return (Array(UnsafeBufferPointer(start: b.left, count: b.frames)), Array(UnsafeBufferPointer(start: b.right, count: b.frames)))
             }
             guard renders.count == groups.count else { fail(); return }
