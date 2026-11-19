@@ -165,6 +165,98 @@ final class AUv3Unit {
         }
     }
 
+    /// Set before allocateRenderResources: extensions may capture these at initialization.
+    /// The shared clock is updated once per audio block by AudioEngine.hostTiming().
+    private func installHostCallbacks(_ unit: AUAudioUnit) {
+        let clock = hostClock
+        unit.musicalContextBlock = { [weak clock] tempo, numerator, denominator, beat, nextBeat, barStart in
+            guard let clock else { return false }
+            let bpm = max(clock.tempo, 1)
+            let beatsPerBar = max(clock.beatsPerBar, 1)
+            tempo?.pointee = bpm
+            numerator?.pointee = beatsPerBar
+            denominator?.pointee = 4
+            beat?.pointee = clock.beat
+            nextBeat?.pointee = Int((ceil(clock.beat) - clock.beat) * clock.sampleRate * 60 / bpm)
+            barStart?.pointee = floor(clock.beat / beatsPerBar) * beatsPerBar
+            return true
+        }
+        unit.transportStateBlock = { [weak clock] flags, samplePosition, cycleStart, cycleEnd in
+            guard let clock else { return false }
+            var state: AUHostTransportStateFlags = []
+            if clock.playing { state.insert(.moving) }
+            if clock.recording { state.insert(.recording) }
+            if clock.cycling { state.insert(.cycling) }
+            flags?.pointee = state
+            samplePosition?.pointee = clock.beat * clock.sampleRate * 60 / max(clock.tempo, 1)
+            cycleStart?.pointee = clock.cycleStartBeat
+            cycleEnd?.pointee = clock.cycleEndBeat
+            return true
+        }
+        // A MIDI FX needs its output connected before the AU allocates render resources.
+        if kind == .midiEffect {
+            unit.midiOutputEventBlock = { [unowned self] sampleTime, _, length, bytes in
+                self.captureMIDIOutput(sampleTime: sampleTime, length: Int(length), bytes: bytes)
+                return noErr
+            }
+        }
+    }
+
+    /// Audio thread: one AUv3 callback may contain multiple MIDI messages (a whole chord).
+    /// Split them into the existing preallocated, three-byte MIDI event slots.
+    @inline(__always) private func captureMIDIOutput(sampleTime: AUEventSampleTime, length: Int, bytes: UnsafePointer<UInt8>) {
+        guard length > 0 else { return }
+        let offset: Int32
+        if sampleTime >= 0 {
+            offset = Int32(clamping: max(0, sampleTime - AUEventSampleTime(self.sampleTime)))
+        } else {
+            offset = 0
+        }
+        var i = 0
+        var running: UInt8 = 0
+        while i < length && midiOutCount < midiOutCapacity {
+            let first = bytes[i]
+            let status: UInt8
+            if first & 0x80 != 0 {
+                status = first
+                i += 1
+                running = status < 0xF0 ? status : 0
+            } else if running != 0 {
+                status = running
+            } else {
+                i += 1
+                continue
+            }
+
+            if status == 0xF0 {
+                // SysEx cannot fit a fixed three-byte event; skip without allocating.
+                while i < length && bytes[i] != 0xF7 { i += 1 }
+                if i < length { i += 1 }
+                continue
+            }
+            let dataBytes: Int
+            if status >= 0xF0 {
+                switch status {
+                case 0xF1, 0xF3: dataBytes = 1
+                case 0xF2: dataBytes = 2
+                default: dataBytes = 0
+                }
+            } else {
+                dataBytes = (status & 0xF0 == 0xC0 || status & 0xF0 == 0xD0) ? 1 : 2
+            }
+            guard i + dataBytes <= length else { break }
+            var event = MIDIEventBytes()
+            event.sampleOffset = offset
+            event.length = 1 + dataBytes
+            event.b0 = status
+            if dataBytes > 0 { event.b1 = bytes[i] }
+            if dataBytes > 1 { event.b2 = bytes[i + 1] }
+            i += dataBytes
+            midiOut[midiOutCount] = event
+            midiOutCount += 1
+        }
+    }
+
     private func installBlocks(_ unit: AUAudioUnit) {
         let render = unit.renderBlock
         let schedule = unit.scheduleMIDIEventBlock
@@ -182,20 +274,6 @@ final class AUv3Unit {
                 for i in 0..<n { p[i] = (inLp[i] + inRp[i]) * 0.5 }
             }
             return noErr
-        }
-        if kind == .midiEffect {
-            unit.midiOutputEventBlock = { [unowned self] sampleTime, _, length, bytes in
-                guard self.midiOutCount < self.midiOutCapacity, length > 0 else { return noErr }
-                var e = MIDIEventBytes()
-                e.sampleOffset = Int32(max(0, sampleTime - Int64(self.sampleTime)))
-                e.length = min(Int(length), 3)
-                e.b0 = bytes[0]
-                if length > 1 { e.b1 = bytes[1] }
-                if length > 2 { e.b2 = bytes[2] }
-                self.midiOut[self.midiOutCount] = e
-                self.midiOutCount += 1
-                return noErr
-            }
         }
         lock.withLock {
             renderBlock = render
