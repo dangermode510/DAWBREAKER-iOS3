@@ -200,7 +200,7 @@ private struct ChopInfoStrip: View {
 
     private var stemsText: String {
         switch work.stems {
-        case .none: return face.model.extras.strings["file"] == nil ? "—" : "WAITING"
+        case .none: return "—"
         case .splitting(let f): return f >= 1 ? "READING…" : "SPLITTING \(Int(f * 100)) %"
         case .ready(let model): return model ? "READY · AI" : "READY"
         case .failed: return "COULDN'T SPLIT"
@@ -227,8 +227,22 @@ private struct ChopInfoStrip: View {
                         .frame(width: 150)
                 }
                 FaceDivider()
-                readout("STEMS", stemsText, width: 128)
+                stemsSection
             }
+        }
+    }
+
+    /// STEMS: the split's state, or STEM SEPARATION while the sound has no stems (nothing is
+    /// split until it is pressed).
+    @ViewBuilder private var stemsSection: some View {
+        if work.canSeparate {
+            VStack(alignment: .leading, spacing: 2) {
+                FaceLabel(work.stems == .failed ? "COULDN'T SPLIT" : "STEMS", size: 9.5, secondary: true)
+                small(work.stems == .failed ? "TRY AGAIN" : "STEM SEPARATION", width: 128) { work.separateStems(instance) }
+            }
+            .frame(width: 128, alignment: .leading)
+        } else {
+            readout("STEMS", stemsText, width: 128)
         }
     }
 

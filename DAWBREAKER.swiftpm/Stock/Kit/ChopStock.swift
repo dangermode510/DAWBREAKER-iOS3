@@ -9,8 +9,8 @@ import SwiftUI
 // the main thread and once per sound:
 //   1. it is decoded (mapped from a file, so a whole song costs little memory), its tempo, key,
 //      onsets and coloured overview are found, and, the first time, FIND chops it onto bank 1;
-//   2. it is split into its four stems (Engine/ChopAudio.swift), which then switch on and off at
-//      once; the first time, every bank is chopped from its own stem (1 MELODY, 2 VOCALS, 3 BASS,
+//   2. when STEM SEPARATION is pressed (or the stems were split before), it is split into its four
+//      stems (Engine/ChopAudio.swift), which then switch on and off at once; the first time, every bank is chopped from its own stem (1 MELODY, 2 VOCALS, 3 BASS,
 //      4 DRUMS: `chopStems`), each stem's own onsets and colours found first;
 //   3. KEY SHIFT or SYNC (the song's tempo over the sound's, × SPEED) renders the sound and its
 //      stems again, and the voices move over to the render where they are.
@@ -198,9 +198,24 @@ final class ChopWork: ObservableObject, KitSampleReloading {
                 self.autoChopped = file
                 self.refresh(inst)
                 self.watchTempo(inst)
-                self.split(inst, file: file, generation: gen)
+                // Stems split before are read back (no AI); a new sound waits for STEM SEPARATION.
+                if ChopAudio.stemsExist(file) { self.split(inst, file: file, generation: gen) }
             }
         }
+    }
+
+    /// Whether the face offers STEM SEPARATION: a sound is loaded and has no stems yet.
+    var canSeparate: Bool {
+        guard mix != nil else { return false }
+        switch stems { case .none, .failed: return true; default: return false }
+    }
+
+    /// STEM SEPARATION on the face: splits the sound into its four stems. The stem model loads
+    /// for this split only (Engine/StemSeparatorAI.swift).
+    func separateStems(_ inst: KitInstance) {
+        let file = inst.model.extras.strings["file"] ?? ""
+        guard !file.isEmpty, canSeparate else { return }
+        split(inst, file: file, generation: generation)
     }
 
     /// The four stems: read when they exist, else split (once per sound, kept in the Audio folder).

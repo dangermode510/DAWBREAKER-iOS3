@@ -10,9 +10,13 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
 ## What changed (2026-11-20): One AI model left, for stem separation
 
+- **AI loads only for Stem Separation.** Nothing loads the stem model at launch, on import or while sounds are analysed. It loads when stems are split (Stem Separation in the audio region menu, KARATE SAMPLER's new STEM SEPARATION key, or Settings › App › AI Models › Split in Background if switched on) and is let go as soon as the split ends, giving its memory back.
+- **KARATE SAMPLER splits on request.** A new sound loads, chops onto bank 1 and plays at once; the STEMS readout shows a STEM SEPARATION key. Press it to split the sound into its four stems (each bank is then chopped from its own stem, as before). A sound split before reads its stems back straight away. If a split fails, the key reads TRY AGAIN.
+- **Settings › App › AI Models** drops Load Now; the model's row says it loads only while stems are split.
+
 - **Note detection model removed.** Extract Notes (audio to MIDI) and Pitch Detection on audio clips now always use DAWBREAKER's own signal-processing detectors, the same ones that ran before whenever the model was off. Nothing to download, and the app is about 0.3 MB smaller.
 - **Settings › App › AI Models** now shows one model: the stem splitter, with the Use AI Models switch, its status and its licence. Off, Stem Separation and KARATE SAMPLER use the signal-processing splitter (no piano stem).
-- **Checks.** The Linux checks covering the changed files pass (autoanalysis, midikey, samplereference, cursor, frame, getstarted, motion, trackcolors, names). Not yet compiled on iPad.
+- **Checks.** The Linux checks covering the changed files pass (autoanalysis with three new rules: only Stem Separation loads the model, it is let go after each split, KARATE SAMPLER splits only on request; chop, midikey, midifile, samplereference, cursor, frame, getstarted, motion, trackcolors, names, CPU). Not yet compiled on iPad.
 ## What changed (2026-11-19): Song End marker, first-press Delete, roll edge scroll, two renames
 
 - **Song End marker.** A flag in the bar ruler's number row marks where the song ends: bar 129 in a new song (songs saved before open at bar 129, or after their last clip). Drag it sideways to make the song shorter or longer; it lands on a bar line. Drag past the edge of the lanes and they scroll that way while the flag stays under the finger. One undo step. The flag sits over the playhead, so it can always be grabbed.

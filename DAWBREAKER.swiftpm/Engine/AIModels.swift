@@ -8,7 +8,10 @@ import CoreML
 // weights (weight.bin), under neutral extensions so neither Swift Playgrounds nor Xcode tries
 // to compile them, plus a licence file. On first use the .mlpackage is rebuilt in Caches,
 // compiled with `MLModel.compileModel` and the compiled model kept in Application Support,
-// so later runs start at once. Loading happens on the calling background queue.
+// so later runs start at once. Loading happens on the calling background queue, and only when
+// asked: nothing loads a model at launch, on import or during analysis. The stem model loads
+// when Stem Separation runs (the audio region menu, KARATE SAMPLER's STEM SEPARATION key, or
+// Settings' Split in Background) and is let go when the split ends.
 //
 //   HTDemucs 6-stem (Engine/StemSeparatorAI.swift)  HTDemucs6.dmmodel / .dmweights
 // It is the app's only model.
@@ -23,7 +26,8 @@ final class AIModelLoader {
     private var cached: MLModel?
     private var failed = false
     /// What Settings shows: "Ready", "Not loaded yet", or why it can't run.
-    private(set) var statusText = "Not loaded yet"
+    private(set) var statusText = AIModelLoader.restingText
+    static let restingText = "Loads only while stems are split"
 
     init(name: String, specExtension: String, weightsExtension: String, version: String) {
         self.name = name; self.specExtension = specExtension; self.weightsExtension = weightsExtension; self.version = version
@@ -49,6 +53,14 @@ final class AIModelLoader {
             statusText = "Can't load: \(error.localizedDescription)"
             return nil
         }
+    }
+
+    /// Lets the model go (its compiled copy stays on disk, so the next load is quick). A model
+    /// that couldn't load stays marked, so it isn't tried again.
+    func unload() {
+        lock.lock(); defer { lock.unlock() }
+        cached = nil
+        if !failed { statusText = Self.restingText }
     }
 
     /// A bundled file, wherever the build put it (bundle root or AIModels/).

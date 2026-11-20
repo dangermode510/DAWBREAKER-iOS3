@@ -51,6 +51,10 @@ if has Model/Session+AutoAnalysis.swift 'AudioAnalysisCenter.shared.stems(for: u
 if grep -q 'DemucsStems.separate\|StemSeparator.separate' "$app/Model/AudioExtraction.swift"; then bad "AudioExtraction must not split stems itself any more"; else ok; fi
 if has Model/AudioAnalysisCenter.swift 'qos: .utility' && ! grep -q 'DispatchQueue.main.async {[^}]*detect(' "$app/Model/AudioAnalysisCenter.swift"; then ok; else bad "analysis runs on its utility queue"; fi
 if has Model/AudioAnalysisCenter.swift 'keepGoing: keepGoing'; then ok; else bad "splits must be pausable and cancellable"; fi
+# The stem model loads only while stems are split, never at launch, import or analysis.
+if [ "$(grep -rl 'loader\.model(' "$app" --include=*.swift | sed "s#$app/##")" = "Engine/StemSeparatorAI.swift" ]; then ok; else bad "only Stem Separation may load the AI model"; fi
+if has Engine/StemSeparatorAI.swift 'defer { loader.unload(); cpuLoader.unload() }'; then ok; else bad "the AI model must be let go after each split"; fi
+if has Stock/Kit/ChopStock.swift 'if ChopAudio.stemsExist(file) { self.split('; then ok; else bad "KARATE SAMPLER must split only when STEM SEPARATION is pressed"; fi
 if has UI/AutoAnalysisViews.swift '@ObservedObject private var center = AudioAnalysisCenter.shared' && ! grep -q 'EnvironmentObject var session' "$app/UI/AutoAnalysisViews.swift"; then ok; else bad "readouts watch only the analysis center"; fi
 if has Model/AutoAnalysis.swift '?? .onRequest'; then ok; else bad "Automatic Stems defaults to Only When Asked"; fi
 if has Model/Settings.swift 'var flexMode: FlexMode = .flexOnSmartTempoOff'; then ok; else bad "Smart Tempo stays off unless switched on"; fi

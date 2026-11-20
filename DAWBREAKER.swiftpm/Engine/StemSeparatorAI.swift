@@ -56,9 +56,6 @@ enum DemucsStems {
         return Layout(sources: names, segment: mix.shape[2].intValue)
     }
 
-    /// Can the AI split run (switched on and the model loads)? Loads the model.
-    static var available: Bool { DemucsStems.enabled && loader.model() != nil }
-
     /// The periodic Hann window torch.hann_window(4096) uses.
     static let window: [Float] = (0..<nfft).map { 0.5 - 0.5 * cosf(2 * .pi * Float($0) / Float(nfft)) }
 
@@ -92,7 +89,10 @@ enum DemucsStems {
     static func separate(left: UnsafePointer<Float>, right: UnsafePointer<Float>, count: Int,
                          outputs: [[String]], to urls: [URL], progress: (Double) -> Void = { _ in },
                          keepGoing: () -> Bool = { true }) -> Bool? {
-        guard DemucsStems.enabled, let model = loader.model(), let lay = layout(model) else { return nil }
+        guard DemucsStems.enabled else { return nil }
+        // Loaded for this split only; the memory goes back when it ends.
+        defer { loader.unload(); cpuLoader.unload() }
+        guard let model = loader.model(), let lay = layout(model) else { return nil }
         guard count > 0, !outputs.isEmpty, urls.count == outputs.count else { return false }
         let picks: [[Int]] = outputs.map { names in names.compactMap { lay.sources.firstIndex(of: $0) } }
         guard picks.allSatisfy({ !$0.isEmpty }) else { return nil }          // a stem this model lacks
