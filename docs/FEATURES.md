@@ -186,7 +186,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Time-stretch, Fit to Tempo, Follow Tempo and slicing on the audio right-click menu. TestFlight, 56f40d0, 1f5b122
 - Audio region menu: Tempo Detect, Pitch Detection, Stem Separation, Extract Notes, Extract Drums. TestFlight, c8317e6, 0cb455f
 - On-device stem separation (6 stems) on the Neural Engine. TestFlight, f2358fd
-- AI note detection model for Extract Notes and Pitch Detection (both now signal processing only). Removed, NEXTHASH
+- AI note detection model for Extract Notes and Pitch Detection (both now signal processing only). Removed, cdaa803
 - Pitch, note and tempo detection on incoming audio. TestFlight, 9957ba1
 - Audio clip menu on every audio clip: Duplicate, Trim to Cycle, Reverse, Transpose, Gain, Fades, Export Clip, Add to Library. Next build, efead8c
 - Reverse Audio (only the clicked or selected clips, ticked while reversed, again = forwards, no new file) and Reverse MIDI (notes mirrored in the clip, lengths kept, pedal and bend mirrored as held values, again = back). Next build, 6030f473
