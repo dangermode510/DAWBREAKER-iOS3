@@ -10,8 +10,8 @@ import CoreML
 // compiled with `MLModel.compileModel` and the compiled model kept in Application Support,
 // so later runs start at once. Loading happens on the calling background queue.
 //
-//   Basic Pitch (Engine/NeuralNotes.swift)        BasicPitch.bpmodel / .bpweights
 //   HTDemucs 6-stem (Engine/StemSeparatorAI.swift)  HTDemucs6.dmmodel / .dmweights
+// It is the app's only model.
 
 final class AIModelLoader {
     let name: String

@@ -270,26 +270,6 @@ import Foundation
         check(DemucsStems.loader.isBundled, "R AI STEMS: the HTDemucs model files must be in the app (Resources/AIModels)")
         check(abs(DemucsStems.window[1024] - 0.5) < 1e-6 && DemucsStems.window[0] == 0, "R AI STEMS: the STFT window must be torch's periodic Hann")
 
-        // AI note detection (Engine/NeuralNotes.swift): the Basic Pitch post-processing on a
-        // made-up posteriorgram. C4 with a predicted onset at frame 10, held to frame 50; C5 from
-        // frame 60 to 90 with no onset predicted (found from the rise of its frames).
-        let nf = 120, K = NeuralNotes.keys
-        var post = [Float](repeating: 0.02, count: nf * K), ons = [Float](repeating: 0.01, count: nf * K)
-        for t in 10..<50 { post[t * K + 39] = 0.9 }
-        ons[10 * K + 39] = 0.9
-        for t in 60..<90 { post[t * K + 51] = 0.6 }
-        let ai = NeuralNotes.notes(note: post, onset: ons, frameCount: nf)
-        let c4 = ai.first { $0.pitch == 60 }, c5 = ai.first { $0.pitch == 72 }
-        check(ai.count == 2 && c4 != nil && c5 != nil, "R AI NOTES: the posteriorgram must give exactly C4 and C5 (got \(ai.map(\.pitch)))")
-        check(abs((c4?.start ?? -1) - 10.0 * 256 / 22050) < 1e-6 && abs((c4?.end ?? -1) - 50.0 * 256 / 22050) < 1e-6 && c4?.velocity == 114,
-              "R AI NOTES: C4 must run frame 10 → 50 (0.116 → 0.580 s) at velocity 114 (got \(String(describing: c4)))")
-        check(abs((c5?.start ?? -1) - 60.0 * 256 / 22050) < 0.03, "R AI NOTES: C5 must start at frame 60 from its inferred onset (got \(String(describing: c5)))")
-        check(abs(NeuralNotes.frameTime(172) - (172.0 * 256 / 22050 - (256.0 / 22050 * (172 - 43844.0 / 256) + 0.0018))) < 1e-9,
-              "R AI NOTES: frame times must carry Basic Pitch's per-window offset")
-        check(NeuralNotes.hopSamples == 36164 && NeuralNotes.resample([Float](repeating: 1, count: 48000), from: 48000).count == 22050,
-              "R AI NOTES: windows hop 36 164 samples and audio is resampled to 22 050 Hz")
-        check(NeuralNotes.isBundled, "R AI NOTES: the Basic Pitch model files must be in the app (Resources/AIModels)")
-
         // Placing: notes land on a new MIDI track under the source, in beats from the region start.
         let sf = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SelfTest-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: sf) }

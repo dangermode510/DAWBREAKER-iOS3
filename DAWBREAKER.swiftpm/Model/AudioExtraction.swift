@@ -109,11 +109,8 @@ extension Session {
             if count > 0 {
                 let mono = AudioAnalysis.monoDecimated(left: source.left + offset, right: source.right + offset,
                                                        frames: count, sampleRate: rate)
-                // Extract Notes: the AI model (Engine/NeuralNotes.swift) when it can run,
-                // else the signal-processing estimate.
                 notes = kind == .notes
-                    ? (NeuralNotes.extractNotes(mono.samples, sampleRate: mono.rate, progress: report)
-                       ?? AudioToMIDI.extractNotes(mono.samples, sampleRate: mono.rate, progress: report))
+                    ? AudioToMIDI.extractNotes(mono.samples, sampleRate: mono.rate, progress: report)
                     : AudioToMIDI.extractDrums(mono.samples, sampleRate: mono.rate, progress: report)
             }
             DispatchQueue.main.async {

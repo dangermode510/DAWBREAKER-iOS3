@@ -32,6 +32,10 @@ enum DemucsStems {
     /// maths ever overflows (non-finite output).
     static let cpuLoader = AIModelLoader(name: "HTDemucs6", specExtension: "dmmodel", weightsExtension: "dmweights",
                                          version: "htdemucs6s-5c90dfd2-v1")
+    /// Settings › App › AI Models › Use AI Models (on unless switched off). Off, Stem
+    /// Separation and KARATE SAMPLER use the signal-processing splitter.
+    static let enabledKey = "DAWBREAKER.App.useAIModels"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     static let sampleRate = 44100.0
     static let nfft = 4096
     static let hop = 1024
@@ -53,7 +57,7 @@ enum DemucsStems {
     }
 
     /// Can the AI split run (switched on and the model loads)? Loads the model.
-    static var available: Bool { NeuralNotes.enabled && loader.model() != nil }
+    static var available: Bool { DemucsStems.enabled && loader.model() != nil }
 
     /// The periodic Hann window torch.hann_window(4096) uses.
     static let window: [Float] = (0..<nfft).map { 0.5 - 0.5 * cosf(2 * .pi * Float($0) / Float(nfft)) }
@@ -88,7 +92,7 @@ enum DemucsStems {
     static func separate(left: UnsafePointer<Float>, right: UnsafePointer<Float>, count: Int,
                          outputs: [[String]], to urls: [URL], progress: (Double) -> Void = { _ in },
                          keepGoing: () -> Bool = { true }) -> Bool? {
-        guard NeuralNotes.enabled, let model = loader.model(), let lay = layout(model) else { return nil }
+        guard DemucsStems.enabled, let model = loader.model(), let lay = layout(model) else { return nil }
         guard count > 0, !outputs.isEmpty, urls.count == outputs.count else { return false }
         let picks: [[Int]] = outputs.map { names in names.compactMap { lay.sources.firstIndex(of: $0) } }
         guard picks.allSatisfy({ !$0.isEmpty }) else { return nil }          // a stem this model lacks

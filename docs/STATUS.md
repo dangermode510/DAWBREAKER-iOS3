@@ -8,6 +8,11 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-20): One AI model left, for stem separation
+
+- **Note detection model removed.** Extract Notes (audio to MIDI) and Pitch Detection on audio clips now always use DAWBREAKER's own signal-processing detectors, the same ones that ran before whenever the model was off. Nothing to download, and the app is about 0.3 MB smaller.
+- **Settings › App › AI Models** now shows one model: the stem splitter, with the Use AI Models switch, its status and its licence. Off, Stem Separation and KARATE SAMPLER use the signal-processing splitter (no piano stem).
+- **Checks.** The Linux checks covering the changed files pass (autoanalysis, midikey, samplereference, cursor, frame, getstarted, motion, trackcolors, names). Not yet compiled on iPad.
 ## What changed (2026-11-19): Song End marker, first-press Delete, roll edge scroll, two renames
 
 - **Song End marker.** A flag in the bar ruler's number row marks where the song ends: bar 129 in a new song (songs saved before open at bar 129, or after their last clip). Drag it sideways to make the song shorter or longer; it lands on a bar line. Drag past the edge of the lanes and they scroll that way while the flag stays under the finger. One undo step. The flag sits over the playhead, so it can always be grabbed.

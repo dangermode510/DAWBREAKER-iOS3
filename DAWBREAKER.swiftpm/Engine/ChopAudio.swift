@@ -96,7 +96,7 @@ enum ChopAudio {
         let temps = finals.map { $0.deletingLastPathComponent().appendingPathComponent(".part-" + $0.lastPathComponent) }
         defer { temps.forEach { try? FileManager.default.removeItem(at: $0) } }
         var ok = false, model = false
-        if NeuralNotes.enabled, DemucsStems.loader.isBundled, let ai = AudioClipStore.decode(source, to: DemucsStems.sampleRate, toFile: true) {
+        if DemucsStems.enabled, DemucsStems.loader.isBundled, let ai = AudioClipStore.decode(source, to: DemucsStems.sampleRate, toFile: true) {
             if let done = DemucsStems.separate(left: ai.left, right: ai.right, count: ai.frames, outputs: modelOutputs, to: temps,
                                                progress: progress, keepGoing: keepGoing) {
                 ok = done; model = done

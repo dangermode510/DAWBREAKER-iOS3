@@ -355,7 +355,7 @@ final class AudioAnalysisCenter: ObservableObject {
         var byAI = false
         var ok = false
         // The stem model: its six sources, then all but vocals as the instrumental.
-        if NeuralNotes.enabled, DemucsStems.loader.isBundled {
+        if DemucsStems.enabled, DemucsStems.loader.isBundled {
             let sources = ["VOCALS", "DRUMS", "BASS", "GUITAR", "PIANO", "OTHER"]
             let outs = sources.map { [$0] } + [["DRUMS", "BASS", "GUITAR", "PIANO", "OTHER"]]
             let all = sources + ["INSTRUMENTAL"]
