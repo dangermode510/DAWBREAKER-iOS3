@@ -208,16 +208,14 @@ final class AheadTrack {
         }
         if done < a.frames {
             // Short, or the wrong time: back to live from here.
-            mode.store(0, ordering: .releasing)
-            waitForWorker()
+            takeBack()
             if !mismatch { take(into: left, right, a, &done, &mismatch) }
             discardRest()
             cooldown = Int(a.host.sampleRate / 4)
         } else if m == 2 && readChunks == writtenChunks.load(ordering: .acquiring) && !busy.load(ordering: .acquiring) {
             // Drained: live from the next block.
-            mode.store(0, ordering: .releasing)
-            waitForWorker()
-            if readChunks != writtenChunks.load(ordering: .acquiring) { mode.store(2, ordering: .releasing) }
+            takeBack()
+            if readChunks != writtenChunks.load(ordering: .acquiring) { mode.store(2, ordering: .sequentiallyConsistent) }
         }
         return done
     }
@@ -226,11 +224,16 @@ final class AheadTrack {
     /// live notes, render-ahead switched off, an offline render).
     func release() {
         guard mode.load(ordering: .acquiring) != 0 else { return }
-        // Sequentially consistent with the worker's claim (busy, then mode): one of the two sees
-        // the other, so no chunk starts after this without being waited for.
+        takeBack()
+        discardRest()
+    }
+
+    /// The audio thread: no new chunk starts from here, and the one in progress is finished.
+    /// Sequentially consistent with the worker's claim (busy, then mode): one of the two sees the
+    /// other, so no chunk starts after this without being waited for.
+    @inline(__always) private func takeBack() {
         mode.store(0, ordering: .sequentiallyConsistent)
         waitForWorker()
-        discardRest()
     }
 
     /// After a block the track rendered live: hands it to the workers from the next frame on
@@ -302,6 +305,9 @@ final class AheadTrack {
 
     /// Frames rendered ahead and not yet played.
     @inline(__always) private var lead: Int { writtenFrames.load(ordering: .relaxed) - takenFrames.load(ordering: .acquiring) }
+
+    /// Less than two buffers in hand (just handed over): small chunks until it has caught up.
+    @inline(__always) func isShort(buffer: Int) -> Bool { lead < 2 * buffer }
 
     /// Claims the track for one chunk when it is ahead and under `leadFrames`. The caller must
     /// call `finishChunk` (or `abandonChunk`) after.
@@ -576,9 +582,4 @@ final class AheadRenderer {
         }
         return worked
     }
-}
-
-extension AheadTrack {
-    /// Less than two buffers in hand (just handed over): small chunks until it has caught up.
-    @inline(__always) func isShort(buffer: Int) -> Bool { lead < 2 * buffer }
 }

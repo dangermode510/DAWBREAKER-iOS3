@@ -1270,12 +1270,6 @@ final class AutomationPlan {
                           : AutomationCurve.value(from: values[lo], to: values[hi], at: t, curve: curve)
     }
 
-    /// Applies every lane at `beat` (only values that changed): the front's lanes, then the strip's.
-    @inline(__always) func apply(node: ChannelNode, beat: Double) {
-        applyFront(beat: beat)
-        applyStrip(node: node, beat: beat)
-    }
-
     /// The thread rendering the track's front. Plug-in, Dry/Wet and instrument lanes at `beat`.
     @inline(__always) func applyFront(beat: Double) {
         for i in lanes.indices {
