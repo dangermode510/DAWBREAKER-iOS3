@@ -53,7 +53,7 @@ func entry(_ n: ChannelNode, slots: [SlotNode?] = [], inst: StockInstrument? = n
     ChannelEntry(node: n, slots: slots, midiStages: [], instrument: nil, stockInstrument: noInst ? nil : inst, inputMonitor: false, automation: nil,
                  player: p == nil ? nil : MidiTrackPlayer(), plan: p, preview: p == nil ? nil : PreviewSynth(), regions: regions)
 }
-func makeSession() -> GraphSnapshot {
+func makeSession(ahead: AheadRenderer? = nil) -> GraphSnapshot {
     var tracks: [ChannelEntry] = []
     var targets: [Int] = [], mains: [Bool] = []
     // 0 audio
@@ -79,8 +79,9 @@ func makeSession() -> GraphSnapshot {
     // sends: audio track to bus 0
     tracks[0].node.sends[0].set(0.3)
     let master = entry(node(.master))
+    if ahead != nil { for i in tracks.indices where !mains[i] { tracks[i].ahead = AheadTrack() } }
     return GraphSnapshot(generation: 1, tracks: tracks, buses: buses, master: master, maximumFrames: AudioEngine.maximumFrames,
-                         trackTargets: targets, renderOrder: order, stackMains: mains)
+                         trackTargets: targets, renderOrder: order, stackMains: mains, renderAhead: ahead)
 }
 
 /// Renders `snap` block by block, as the engine does (positions advance, transport playing).
@@ -92,16 +93,22 @@ final class Player {
     let midi = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 16)
     var monitor = SmoothedValue(0.9)
     var pos: Int64 = 0
-    init(_ snap: GraphSnapshot, workers: RenderWorkers?) {
-        self.snap = snap; self.workers = workers
+    /// The engine's running clock and transport run (play / stop / locate bump `run`).
+    var clock: Int64 = 0
+    var run: UInt32 = 0
+    var target: UUID? = nil
+    let aheadOn: Bool
+    init(_ snap: GraphSnapshot, workers: RenderWorkers?, aheadOn: Bool = false) {
+        self.snap = snap; self.workers = workers; self.aheadOn = aheadOn
         inL.initialize(repeating: 0, count: 8192)
         midi.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: 16)
     }
     func block() {
-        var h = HostTiming(); h.tempo = 120; h.beat = Double(pos) / rate * 2; h.playing = true; h.sampleRate = rate; h.valid = true; h.frame = pos
-        snap.render(frames: frames, playing: true, host: h, positionFrames: pos, monitorLevel: &monitor, midi: midi, midiCount: 0, midiTarget: nil,
-                    inputL: inL, inputR: inL, outL: outL, outR: outR, workers: workers)
-        pos += Int64(frames)
+        var h = HostTiming(); h.tempo = 120; h.beat = Double(pos) / rate * h.tempo / 60; h.playing = true; h.sampleRate = rate; h.valid = true
+        h.frame = pos; h.clock = clock; h.run = run
+        snap.render(frames: frames, playing: true, host: h, positionFrames: pos, monitorLevel: &monitor, midi: midi, midiCount: 0, midiTarget: target,
+                    inputL: inL, inputR: inL, outL: outL, outR: outR, workers: workers, aheadOn: aheadOn)
+        pos += Int64(frames); clock += Int64(frames)
     }
     /// Percent of the buffer's time per block (best of three runs of `seconds`), and the
     /// one-core work the meter would count (the render time minus waiting, plus the workers' time).
@@ -231,6 +238,64 @@ do {
     let wait = unit.renders
     unit.renders = 0; run = 2; play(seconds: 1)
     check(wait < Int(12 * rate) / frames && unit.renders == Int(rate) / frames, "after the note off it rests again, and play / stop / locate wakes it")
+}
+
+// 5. Render-ahead: tracks not played live are rendered ahead in bigger chunks on worker threads
+//    (Engine/RenderAhead.swift). What is heard is the same sound, bit for bit, as rendering live:
+//    through the hand-over, and while a track that became the live MIDI target plays out what
+//    it has ahead and comes back. After a locate the ahead audio is dropped and the track plays
+//    on live from where its instrument and plug-ins had got to, so it matches again once the
+//    notes rendered ahead have died away, and is handed over again.
+do {
+    let renderer = AheadRenderer(clock: HostClockBox(), workers: 3)
+    renderer.setBuffer(frames: frames, seconds: Double(frames) / rate)
+    renderer.setTransport(AheadTransport(sampleRate: rate, tempo: 120))
+    let aheadSnap = makeSession(ahead: renderer)
+    renderer.publish(aheadSnap)
+    let ahead = Player(aheadSnap, workers: nil, aheadOn: true)
+    let live = Player(makeSession(), workers: nil)
+    var identical = true
+    // Blocks come at the pace of a real audio buffer, as on the iPad (rendering them back to back
+    // would run faster than any worker could stay ahead).
+    var deadline = Date()
+    func paced() { deadline += Double(frames) / rate; let wait = deadline.timeIntervalSinceNow; if wait > 0 { usleep(UInt32(wait * 1e6)) } }
+    func play(_ seconds: Double, _ each: () -> Void = {}) {
+        for _ in 0..<Int(seconds * rate) / frames {
+            ahead.block(); live.block(); each(); paced()
+            for i in 0..<frames where ahead.outL[i].bitPattern != live.outL[i].bitPattern || ahead.outR[i].bitPattern != live.outR[i].bitPattern {
+                identical = false
+            }
+        }
+    }
+    func renderedAhead() -> Int { aheadSnap.tracks.filter { $0.ahead?.isAhead == true }.count }
+    var mostAhead = 0
+    play(3) { mostAhead = max(mostAhead, renderedAhead()) }
+    let candidates = aheadSnap.aheadTracks.count
+    check(candidates > 0 && mostAhead == candidates, "every track not played live renders ahead (\(mostAhead) of \(candidates))")
+    check(identical, "render-ahead output is bit-identical to rendering live")
+
+    let midiTrack = aheadSnap.tracks[1].node.id
+    ahead.target = midiTrack; live.target = midiTrack
+    play(0.1)
+    check(identical && aheadSnap.tracks[1].ahead?.isAhead == false && aheadSnap.tracks[2].ahead?.isAhead == true,
+          "the live MIDI target plays out what it has ahead and comes back to live seamlessly; the rest stay ahead")
+    play(1)
+    check(identical && aheadSnap.tracks[1].ahead?.isAhead == false, "while it is the target it stays live (still identical)")
+    ahead.target = nil; live.target = nil
+
+    for p in [ahead, live] { p.pos = Int64(rate * 7.3); p.run += 1 }       // locate
+    play(Double(frames) / rate)
+    let afterLocate = renderedAhead()
+    play(2)
+    var residual: Float = 0
+    for _ in 0..<Int(2 * rate) / frames {
+        ahead.block(); live.block(); paced()
+        for i in 0..<frames { residual = max(residual, abs(ahead.outL[i] - live.outL[i]), abs(ahead.outR[i] - live.outR[i])) }
+    }
+    let residualDB = residual > 0 ? 20 * log10(Double(residual)) : -Double.infinity
+    check(afterLocate < candidates && renderedAhead() == candidates && residualDB < -60,
+          String(format: "a locate drops the ahead audio and renders live, then hands back; two seconds on it matches live (difference %.0f dBFS, only tails of notes rendered ahead)", residualDB))
+    renderer.stop()
 }
 
 print(failures == 0 ? "dsp session: all checks passed" : "dsp session: \(failures) FAILED")

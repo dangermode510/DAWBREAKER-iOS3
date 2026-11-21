@@ -254,11 +254,13 @@ extension Session {
             }
             return
         }
-        if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil || $0.midiRack.slot(withInstance: instance) != nil }) {
-            latch(c.id, .parameter(instance: instance, id: id), stored)
-        }
+        let owner = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil || $0.midiRack.slot(withInstance: instance) != nil })
+        if let c = owner { latch(c.id, .parameter(instance: instance, id: id), stored) }
         if isMidi {
-            if let proc = engine.midiProcessor(for: instance) { engine.post(.midiParameter(proc, id: id, value: stored)) }
+            if let proc = engine.midiProcessor(for: instance) {
+                let node = owner.flatMap { engine.uiSnapshot?.channel($0.id) }
+                engine.post(.midiParameter(proc, channel: node, id: id, value: stored))
+            }
         } else if let node = engine.uiSnapshot?.slot(instance) {
             engine.post(.parameter(slot: node, id: id, value: stored))
         }

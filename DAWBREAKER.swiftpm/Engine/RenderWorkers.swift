@@ -40,6 +40,26 @@ struct TrackBlockArgs {
     var inputR: UnsafePointer<Float>
     var capture: CaptureTap?
     var monitorInput: Bool
+    /// Render-ahead may serve and take tracks this block (live playback with its workers).
+    var aheadOn = false
+
+    /// The same block from `k` frames in: the rest after a render-ahead buffer ran short.
+    /// Live MIDI is left out (a track with live notes never renders ahead).
+    func advanced(by k: Int) -> TrackBlockArgs {
+        guard k > 0 else { return self }
+        var b = self
+        b.frames -= k
+        b.midiCount = 0
+        b.inputL += k
+        b.inputR += k
+        b.host.clock += Int64(k)
+        if playing {
+            b.positionFrames += Int64(k)
+            b.host.frame = b.positionFrames
+            b.host.beat = Double(b.positionFrames) / host.sampleRate * host.tempo / 60
+        }
+        return b
+    }
 }
 
 final class RenderWorkers {
@@ -230,7 +250,7 @@ final class RenderWorkers {
     #if canImport(Darwin)
     /// A time-constraint (realtime) thread: every buffer period it needs up to most of the
     /// period, finished within the period, like the audio device's own thread.
-    private static func makeRealtime(port: mach_port_t, bufferSeconds: Double) {
+    static func makeRealtime(port: mach_port_t, bufferSeconds: Double) {
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         guard timebase.numer > 0 else { return }

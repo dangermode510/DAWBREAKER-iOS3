@@ -31,6 +31,7 @@ SWIFT
   awk '/^final class SampleBuffer/,/^}/; /^final class SampleDelay/,/^}/' "$APP/Engine/RealtimeLock.swift"
   awk '/^final class RenderScratch/,/^}/; /^final class SlotNode/,/^}/' "$APP/Engine/AudioGraph.swift"
   echo "final class AUv3Unit { struct MIDIEventBytes { var sampleOffset: Int32 = 0; var length = 0; var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0; var port: UInt8 = 0 } }"
+  echo "final class ChannelNode {}   // SlotNode.channel: only the graph sets it"
 } > "$OUT/lifted.swift"
 cat > "$OUT/main.swift" <<'SWIFT'
 import Foundation

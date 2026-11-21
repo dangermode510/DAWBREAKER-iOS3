@@ -519,7 +519,6 @@ final class MidiTrackPlayer {
         var n = from
         let framesPerBeat = MidiTrackPlayer.framesPerBeat(host)
         let b0 = host.beat
-        let b1 = framesPerBeat > 0 ? b0 + Double(frames) / framesPerBeat : b0
 
         // Piano roll auditions: straight to the instrument at the note's own pitch (no Scale
         // Lock, never recorded or captured). A pitch played again stops first, so it retriggers.
@@ -572,13 +571,18 @@ final class MidiTrackPlayer {
         wasPlaying = true
         let events = plan.events
         let controls = plan.controls
+        // Events are placed by their own song frame, not by their distance from the block's
+        // first beat, so a note lands on the same sample whatever the block size (render-ahead
+        // renders in bigger chunks than the live buffer and must sound the same).
+        let end = host.frame + Int64(frames)
         while true {
             // Recorded controllers, merged in time order (one at the same beat as a note goes first:
             // the pedal is down before the chord it holds).
             if controlCursor < controls.count {
                 let c = controls[controlCursor]
-                if c.beat < b1 && (cursor >= events.count || c.beat <= events[cursor].beat) {
-                    let frame = max(0, min(frames - 1, Int(((c.beat - b0) * framesPerBeat).rounded(.down))))
+                let at = MidiTrackPlayer.songFrame(c.beat, framesPerBeat)
+                if at < end && (cursor >= events.count || c.beat <= events[cursor].beat) {
+                    let frame = max(0, min(frames - 1, Int(at - host.frame)))
                     playControl(c, out, &n, capacity: capacity, frame: frame)
                     controlCursor += 1
                     continue
@@ -586,8 +590,9 @@ final class MidiTrackPlayer {
             }
             guard cursor < events.count else { break }
             let ev = events[cursor]
-            if ev.beat >= b1 { break }
-            let frame = max(0, min(frames - 1, Int(((ev.beat - b0) * framesPerBeat).rounded(.down))))
+            let at = MidiTrackPlayer.songFrame(ev.beat, framesPerBeat)
+            if at >= end { break }
+            let frame = max(0, min(frames - 1, Int(at - host.frame)))
             if ev.velocity > 0 && ev.chance < 100 {
                 // CHANCE: roll for this pass (xorshift, no allocation). A skipped note's note-off goes too.
                 chanceState ^= chanceState << 13
@@ -618,6 +623,11 @@ final class MidiTrackPlayer {
         }
         lastBlockEndFrame = host.frame + Int64(frames)
         return n
+    }
+
+    /// The song frame an event at `beat` falls on (the frame its beat starts in).
+    @inline(__always) static func songFrame(_ beat: Double, _ framesPerBeat: Double) -> Int64 {
+        Int64((beat * framesPerBeat).rounded(.down))
     }
 
     /// How far before a jump point (the cycle start after a wrap, a locate, pressing play) a note

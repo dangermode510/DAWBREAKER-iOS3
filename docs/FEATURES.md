@@ -216,6 +216,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Audio into and out of AUv3 effects: mono-out plug-ins play in both sides, plug-ins that bring no buffers or their own buffers are fed and heard. Next build, 5fc3fe2, 32c56fc, 1af8adc
 - External Audio FX keep rendering while the song plays (rest only when stopped and silent); AUv3 Audio FX that take MIDI get the track's notes. Next build, 1af8adc
 - External (AUv3) instruments rest when idle: no notes or pedal held, no MIDI and silent output for 2 s plus their tail; any MIDI, play, stop, locate or cycle wrap wakes them on that buffer. Next build
+- Render-ahead: tracks not played live render about 40 ms ahead on the other cores in bigger blocks (bit-identical to live); played, armed, monitored, MIDI-fed and sidechain tracks stay live; a selected track plays out and comes back. Next build
+- MIDI clip notes are placed by song position, so they land on the same sample at any buffer size. Next build
 - Projects page runs nothing while a song is open: leaving it cancels a tape still rendering, unloads the tape, stops the deck engine and its display tick. Next build
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
 - Route Effects Rack before Audio FX: checkable item in Quick Track's ••• menu, per channel, saved with the song, one undo; live swap fades 5 ms out / 5 ms in (no click); cards stay put, only the sound changes. Next build, 04f6ca9

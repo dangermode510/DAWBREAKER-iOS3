@@ -68,6 +68,9 @@ final class RenderScratch {
 /// One loaded module in one slot.
 final class SlotNode {
     let instanceID: UUID
+    /// The channel whose front holds this slot (set when the graph is built): its changes go
+    /// through that channel's `frontChanges`, so whoever renders the front applies them.
+    unowned(unsafe) var channel: ChannelNode?
     let processor: AudioProcessor
     let correlated: Bool
     /// One delay line per channel (a shared one interleaved L and R: static on the dry path
@@ -441,6 +444,47 @@ final class ChannelNode {
         midiOut = .allocate(capacity: midiOutCapacity)
         midiOut.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: midiOutCapacity)
         truePeakMeter = kind == .master ? TruePeakMeter() : nil
+        frontL = left.pointer
+        frontR = right.pointer
+    }
+
+    // MARK: The track's front: where it renders, and the changes it takes
+
+    /// Where the track's front (source, trim, console, plug-ins) writes: its own buffers, or
+    /// while a render-ahead worker renders a chunk of it, that worker's chunk buffers
+    /// (Engine/RenderAhead.swift). Only the thread rendering the front touches these.
+    private(set) var frontL: UnsafeMutablePointer<Float>
+    private(set) var frontR: UnsafeMutablePointer<Float>
+    @inline(__always) func renderFront(into l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>) { frontL = l; frontR = r }
+    @inline(__always) func renderFrontHome() { frontL = left.pointer; frontR = right.pointer }
+    @inline(__always) func clearFront(_ frames: Int) {
+        frontL.update(repeating: 0, count: frames)
+        frontR.update(repeating: 0, count: frames)
+    }
+
+    /// Changes to the front's state (plug-in parameters, Dry/Wet, bypass, trim, console, region
+    /// gate, test tone, articulation key) from the engine's mailbox. They are applied by whoever
+    /// renders the front, at the start of its next render, so a render-ahead worker never has a
+    /// plug-in changed under it; a live track takes them in the same block, as before.
+    let frontChanges = FrontChangeQueue()
+
+    /// The thread rendering the front: applies every change waiting for it.
+    @inline(__always) func applyFrontChanges() {
+        frontChanges.drain { c in
+            switch c {
+            case let .parameter(slot, id, value): slot.processor.setParameter(id, value: value)
+            case let .midiParameter(proc, id, value): proc.setParameter(id, value: value)
+            case let .dryWet(slot, value): slot.dryWet.set(value)
+            case let .bypass(slot, bypassed): slot.setBypassed(bypassed)
+            case let .trim(gain): trim.set(gain)
+            case let .regionGate(open): regionGate.set(open ? 1 : 0)
+            case let .console(id, value, active): console.setParameter(id, value: value); consoleActive = active
+            case let .channelE(active): channelEActive = active
+            case let .testTone(enabled, increment, level):
+                testToneEnabled = enabled; testToneIncrement = increment; testToneLevel.set(level)
+            case let .articulation(key): articulationKey = key; articulationPending = key >= 0
+            }
+        }
     }
 
     deinit { midiOut.deallocate() }
@@ -538,7 +582,7 @@ final class ChannelNode {
                                         inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>, monitorInput: Bool = true,
                                         midiSource: ChannelNode? = nil, scratch: RenderScratch) {
         let rollEvents = scratch.rollEvents
-        let l = left.pointer, r = right.pointer
+        let l = frontL, r = frontR
         let block = StereoBlock(left: l, right: r, frames: frames)
         midiOutCount = 0
 
@@ -621,8 +665,7 @@ final class ChannelNode {
             instrumentSleep.hear(events, count: count, run: host.run, lap: host.lap)
             if instrumentSleep.isAsleep(after: Int(host.sampleRate * (2 + inst.tailSeconds))) {
                 inst.skip(frames: frames)
-                left.clear(frames)
-                right.clear(frames)
+                clearFront(frames)
                 return
             }
             for i in 0..<count {
@@ -630,8 +673,7 @@ final class ChannelNode {
                 inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
             }
             if !inst.render(block, withInput: false) {
-                left.clear(frames)
-                right.clear(frames)
+                clearFront(frames)
             }
             let peak = max(VectorOps.maxMagnitude(l, count: frames), VectorOps.maxMagnitude(r, count: frames))
             instrumentPeak = max(instrumentPeak, peak)
@@ -658,8 +700,7 @@ final class ChannelNode {
         let regionsPlay = playing && !gateShut && entry.regions.contains(where: { $0.buffer != nil })
         if !regionsPlay && !regionGate.isSettled { regionGate.snap() }     // nothing to fade: no blip on the next Play
         if hearsInput || regionsPlay {
-            left.clear(frames)
-            right.clear(frames)
+            clearFront(frames)
             if regionsPlay {
                 let blockStart = positionFrames
                 let blockEnd = positionFrames + Int64(frames)
@@ -697,8 +738,7 @@ final class ChannelNode {
             }
             testTonePhase = phase
         } else {
-            left.clear(frames)
-            right.clear(frames)
+            clearFront(frames)
         }
     }
 
@@ -753,7 +793,7 @@ final class ChannelNode {
     @inline(__always) func renderRack(slots: [SlotNode?], keys: [SidechainFeed?] = [], frames: Int, scratch: RenderScratch,
                                       strip: Bool = true, tapAfter: Int = -1,
                                       tapL: UnsafeMutablePointer<Float>? = nil, tapR: UnsafeMutablePointer<Float>? = nil) {
-        let l = left.pointer, r = right.pointer
+        let l = frontL, r = frontR
         if strip { renderStrip(frames: frames) }
         let block = StereoBlock(left: l, right: r, frames: frames)
         let keyed = !keys.isEmpty
@@ -796,7 +836,7 @@ final class ChannelNode {
     /// Multiplies the block by a straight ramp from `from` toward `target` at 1 / `reorderFadeFrames`
     /// per sample (holding once it gets there). Returns where it ended.
     @inline(__always) private func applyReorderRamp(frames: Int, from: Float, toward target: Float) -> Float {
-        let l = left.pointer, r = right.pointer
+        let l = frontL, r = frontR
         let step = (target > from ? 1 : -1) / Float(reorderFadeFrames)
         var g = from
         for i in 0..<frames {
@@ -809,7 +849,7 @@ final class ChannelNode {
 
     /// Input trim and the built-in console (DESK, Console E's strip), before the plug-ins.
     @inline(__always) private func renderStrip(frames: Int) {
-        let l = left.pointer, r = right.pointer
+        let l = frontL, r = frontR
         if !(trim.isSettled && trim.current == 1) {      // trim at 0 dB: nothing to do
             for i in 0..<frames {
                 let g = trim.step()
@@ -1204,8 +1244,18 @@ final class AutomationPlan {
         var curves: [Double] = []
         var last: Double = .nan
     }
-    var lanes: [Lane]
-    init(lanes: [Lane]) { self.lanes = lanes }
+    let lanes: [Lane]
+    /// Each lane's last applied value. Front lanes (plug-ins, instruments) are applied by the
+    /// thread rendering the track's front, which can be a render-ahead worker; fader, pan, send
+    /// and 3D lanes by the audio thread with the strip. Kept outside `lanes` so the two never
+    /// write the same storage.
+    private let lastValues: UnsafeMutablePointer<Double>
+    init(lanes: [Lane]) {
+        self.lanes = lanes
+        lastValues = .allocate(capacity: max(1, lanes.count))
+        for i in lanes.indices { (lastValues + i).initialize(to: lanes[i].last) }
+    }
+    deinit { lastValues.deallocate() }
 
     @inline(__always) private func value(_ lane: Lane, at b: Double) -> Double {
         let beats = lane.beats, values = lane.values
@@ -1220,23 +1270,44 @@ final class AutomationPlan {
                           : AutomationCurve.value(from: values[lo], to: values[hi], at: t, curve: curve)
     }
 
-    /// Audio thread. Applies every lane at `beat` (only values that changed).
+    /// Applies every lane at `beat` (only values that changed): the front's lanes, then the strip's.
     @inline(__always) func apply(node: ChannelNode, beat: Double) {
+        applyFront(beat: beat)
+        applyStrip(node: node, beat: beat)
+    }
+
+    /// The thread rendering the track's front. Plug-in, Dry/Wet and instrument lanes at `beat`.
+    @inline(__always) func applyFront(beat: Double) {
         for i in lanes.indices {
-            let v = value(lanes[i], at: beat)
-            guard !v.isNaN, v != lanes[i].last else { continue }
-            lanes[i].last = v
             switch lanes[i].target {
-            case .fader: node.fader.set(Gain.linear(fromDecibels: v))
-            case .pan: node.pan.set(v)
-            case .send(let k): if k >= 0 && k < node.sendCapacity { node.sends[k].set(v) }
-            case .slot(let s, let id): s.processor.setParameter(id, value: v)
-            case .instrument(let inst, let id): inst.setAutomatedValue(id, v)
-            case .unit(let u, let address): u.setAutomatedParameter(address, v)
-            case .dryWet(let s): s.dryWet.set(v)
-            case .immersive(let pan, let axis): pan.target.set(axis, v)
+            case .slot(let s, let id): if let v = changed(i, beat) { s.processor.setParameter(id, value: v) }
+            case .instrument(let inst, let id): if let v = changed(i, beat) { inst.setAutomatedValue(id, v) }
+            case .unit(let u, let address): if let v = changed(i, beat) { u.setAutomatedParameter(address, v) }
+            case .dryWet(let s): if let v = changed(i, beat) { s.dryWet.set(v) }
+            case .fader, .pan, .send, .immersive: break
             }
         }
+    }
+
+    /// Audio thread, before the channel strip. Fader, pan, send and 3D lanes at `beat`.
+    @inline(__always) func applyStrip(node: ChannelNode, beat: Double) {
+        for i in lanes.indices {
+            switch lanes[i].target {
+            case .fader: if let v = changed(i, beat) { node.fader.set(Gain.linear(fromDecibels: v)) }
+            case .pan: if let v = changed(i, beat) { node.pan.set(v) }
+            case .send(let k): if let v = changed(i, beat), k >= 0 && k < node.sendCapacity { node.sends[k].set(v) }
+            case .immersive(let pan, let axis): if let v = changed(i, beat) { pan.target.set(axis, v) }
+            case .slot, .instrument, .unit, .dryWet: break
+            }
+        }
+    }
+
+    /// Lane `i`'s value at `beat` when it moved since it was last applied.
+    @inline(__always) private func changed(_ i: Int, _ beat: Double) -> Double? {
+        let v = value(lanes[i], at: beat)
+        guard !v.isNaN, v != lastValues[i] else { return nil }
+        lastValues[i] = v
+        return v
     }
 }
 
@@ -1378,6 +1449,9 @@ struct ChannelEntry {
         let bus: Int
     }
     var multiOut: StockMultiOutput? = nil
+    /// Render-ahead (Engine/RenderAhead.swift): the track's ahead buffer, when the engine lets it
+    /// render ahead (nil for a monitored or record-armed track).
+    var ahead: AheadTrack? = nil
     var multiOutBuses: [AuxOut] = []
     /// Route Effects Rack before Audio FX: bumped each time this channel's rack order is swapped.
     /// With it, the order the node played until now (`fadeFromSlots`, `fadeFromKeys`; same
@@ -1444,10 +1518,19 @@ final class GraphSnapshot {
     let compScratch: CompensationScratch
     /// Scratch for the thread that calls `render` (render workers bring their own).
     let scratch: RenderScratch
+    /// Render-ahead (Engine/RenderAhead.swift): its workers, and the tracks they may render ahead
+    /// (every track with an ahead buffer except a stack main, an Internal MIDI or sidechain
+    /// source or receiver, and a multi-output instrument: those must render in the block).
+    unowned(unsafe) let renderAhead: AheadRenderer?
+    let aheadTracks: [Int]
+    /// The same, per track index.
+    let aheadFlags: [Bool]
 
     init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int,
-         trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = [], immersive: ImmersiveGraph? = nil) {
+         trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = [], immersive: ImmersiveGraph? = nil,
+         renderAhead: AheadRenderer? = nil) {
         self.generation = generation
+        self.renderAhead = renderAhead
         self.tracks = tracks
         self.buses = buses
         self.master = master
@@ -1522,6 +1605,15 @@ final class GraphSnapshot {
         lateTracks = SidechainOrder.lateTracks(deps: deps, excluded: mains)
         let chained = Set(lateTracks)
         parallelTracks = tracks.indices.filter { !mains[$0] && !chained.contains($0) }.sorted { costs[$0] != costs[$1] ? costs[$0] > costs[$1] : $0 < $1 }
+        let sources = Set(src.filter { $0 >= 0 })
+        aheadTracks = parallelTracks.filter { i in
+            let t = tracks[i]
+            return t.ahead != nil && !sources.contains(i) && t.keyTap == nil && t.multiOut == nil && !t.inputMonitor && !t.liveShift
+                && t.keyFeeds.allSatisfy { $0 == nil }
+        }
+        var flags = [Bool](repeating: false, count: nt)
+        for i in aheadTracks { flags[i] = true }
+        aheadFlags = flags
     }
 
     func channel(_ id: UUID) -> ChannelNode? { channelsByID[id] }
@@ -1532,14 +1624,13 @@ final class GraphSnapshot {
         renderFront(parallelTracks[task], a, scratch: scratch ?? self.scratch)
     }
 
-    /// One track's own part of a block, everything before it meets another channel: its
-    /// automation, its source (a stack main's input is already mixed in), the capture taps
-    /// and its plug-ins. Touches only this track's node, entry and slots.
+    /// One track's front for the block: served from its render-ahead buffer when it has one
+    /// ready (Engine/RenderAhead.swift), otherwise rendered here, then offered to the ahead
+    /// workers when it may render ahead.
     @inline(__always) private func renderFront(_ ti: Int, _ a: TrackBlockArgs, scratch: RenderScratch) {
         let started = DSPClock.now()
         let t = tracks[ti]
         let n = t.node
-        let frames = a.frames
         defer { n.telemetry.addDSP(DSPClock.now() &- started) }
         if t.off {
             // Switched off: no MIDI out for tracks that take this one's, and its buffers are
@@ -1547,11 +1638,46 @@ final class GraphSnapshot {
             // that a block costs nothing.
             n.midiOutCount = 0
             if !n.offSilenced { n.left.clear(n.left.capacity); n.right.clear(n.right.capacity); n.offSilenced = true }
-            if let tap = t.keyTap { tap.capture(n.left.pointer, n.right.pointer, frames: frames) }
+            if let tap = t.keyTap { tap.capture(n.left.pointer, n.right.pointer, frames: a.frames) }
+            t.ahead?.release()
+            n.applyFrontChanges()       // kept current (and the queue empty) while it is off
             return
         }
         n.offSilenced = false
-        if a.playing, let auto = t.automation { auto.apply(node: n, beat: a.host.beat) }
+        guard let ahead = t.ahead, aheadFlags[ti] else {
+            t.ahead?.release()
+            renderFrontBody(ti, a, scratch: scratch)
+            return
+        }
+        let target = a.midiTarget.map { $0 == n.id || t.keyboardAliases.contains($0) } ?? false
+        let wanted = a.aheadOn && a.playing && !target
+        let served = ahead.serve(into: n.left.pointer, n.right.pointer, args: a, wanted: wanted, liveInput: target && a.midiCount > 0)
+        n.telemetry.dspTicks &+= ahead.takeWorkerTicks()
+        if served < a.frames {
+            // The rest of the block (all of it, unless the ahead buffer ran short part way) here.
+            if served > 0 { n.renderFront(into: n.left.pointer + served, n.right.pointer + served) }
+            renderFrontBody(ti, a.advanced(by: served), scratch: scratch)
+            n.renderFrontHome()
+        }
+        if wanted, let r = renderAhead { ahead.offerHandoff(after: a, renderer: r) }
+    }
+
+    /// A render-ahead worker: `frames` of track `ti`'s front from `a`, into its chunk buffers
+    /// (already set with `ChannelNode.renderFront(into:)`).
+    func renderFrontAhead(_ ti: Int, _ a: TrackBlockArgs, scratch: RenderScratch) {
+        renderFrontBody(ti, a, scratch: scratch)
+    }
+
+    /// The track's own part of a block, everything before it meets another channel: its
+    /// waiting front changes, automation of its plug-ins, its source (a stack main's input is
+    /// already mixed in), the capture taps and its plug-ins. Touches only this track's node,
+    /// entry and slots, and writes where the node's front points.
+    @inline(__always) private func renderFrontBody(_ ti: Int, _ a: TrackBlockArgs, scratch: RenderScratch) {
+        let t = tracks[ti]
+        let n = t.node
+        let frames = a.frames
+        n.applyFrontChanges()
+        if a.playing, let auto = t.automation { auto.applyFront(beat: a.host.beat) }
         if !stackMains[ti] {
             let source = midiSources[ti]
             var forThis = false
@@ -1654,7 +1780,7 @@ final class GraphSnapshot {
                 midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiTarget: UUID?,
                 inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>,
                 outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil,
-                monoMonitor: Bool = false, monitorInput: Bool = true, workers: RenderWorkers? = nil) {
+                monoMonitor: Bool = false, monitorInput: Bool = true, workers: RenderWorkers? = nil, aheadOn: Bool = false) {
         if !banksAdopted {
             // A project that outgrew a channel's send bank brings a bigger one (ChannelNode.sendBank).
             for e in allEntries { if let b = e.sendBank { e.node.adopt(b) } }
@@ -1662,7 +1788,10 @@ final class GraphSnapshot {
         }
         let args = TrackBlockArgs(frames: frames, playing: playing, host: host, positionFrames: positionFrames,
                                   midi: midi, midiCount: midiCount, midiTarget: midiTarget, inputL: inputL, inputR: inputR,
-                                  capture: capture, monitorInput: monitorInput)
+                                  capture: capture, monitorInput: monitorInput,
+                                  aheadOn: aheadOn && capture == nil && renderAhead != nil)
+        // Render-ahead: the workers top up every track rendering ahead while this block renders.
+        if args.aheadOn && playing && !aheadTracks.isEmpty, let r = renderAhead { r.beginBlock(tracks: aheadTracks.count) }
         // Every track's front on all cores at once (or none: then each runs in the loop below).
         var frontsDone = workers?.run(self, args, count: parallelTracks.count) ?? false
         // Internal MIDI In and sidechain receivers: after everything else, sources first. Without
@@ -1698,6 +1827,7 @@ final class GraphSnapshot {
                 // An aux: what was sent / routed to it, its rack, then the same strip as a track.
                 let b = buses[ci - nt]
                 let busStarted = DSPClock.now()
+                b.node.applyFrontChanges()
                 b.node.renderRack(entry: b, frames: frames, scratch: scratch)
                 if let tap = b.keyTap { tap.capture(b.node.left.pointer, b.node.right.pointer, frames: frames) }
                 renderStripTail(b, at: ci, frames: frames, soloActive: soloActive, master: m)
@@ -1709,6 +1839,7 @@ final class GraphSnapshot {
             // Switched off: no fader, sends or output (its meter reads nothing, so it rests at
             // the floor). A switched-off stack's subtracks are all off, so its main has nothing in it.
             if t.off { continue }
+            if playing, let auto = t.automation { auto.applyStrip(node: t.node, beat: host.beat) }
             // The channel strip's order: Audio FX inserts (above), then the strip.
             renderStripTail(t, at: ci, frames: frames, soloActive: soloActive, master: m)
             if let mo = t.multiOut {
@@ -1723,6 +1854,7 @@ final class GraphSnapshot {
             }
         }
 
+        m.applyFrontChanges()       // the master's plug-in changes (always on this thread)
         if let imm {
             // The immersive master: its fader on every channel, the meters, the monitoring (or the
             // export's writer). The master's plug-ins are stereo and don't run here.

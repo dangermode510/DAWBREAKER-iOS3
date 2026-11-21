@@ -108,22 +108,75 @@ extension InstrumentSlot {
     }
 }
 
-/// The DAW's clock as a built-in instrument reads it on the audio thread (written by the
-/// engine just before each render; whole-word fields, no lock).
+/// The DAW's clock as a built-in instrument, a synced module or a hosted AUv3 reads it while it
+/// renders (written by the engine just before each render; whole-word fields, no lock).
+/// One set of values per rendering thread (`Lane`): the audio thread and the render workers
+/// share lane 0 (the block being played); each render-ahead worker has its own lane holding the
+/// time of the chunk it renders (Engine/RenderAhead.swift), so a synced plug-in rendered ahead
+/// sees exactly the time it will be heard at.
 final class HostClockBox {
-    var tempo: Double = 120
-    var beat: Double = 0           // quarter notes from song start at the block's first frame
-    var playing = false
-    var recording = false
-    var cycling = false
-    var cycleStartBeat: Double = 0
-    var cycleEndBeat: Double = 0
-    var beatsPerBar: Double = 4
-    var sampleRate: Double = 48000
-    /// Bumped on play / stop / locate (`run`) and on every cycle wrap (`lap`): a hosted AUv3 is
-    /// told the transport changed on its first look after either moves.
-    var run: UInt32 = 0
-    var lap: UInt32 = 0
+    struct Values {
+        var tempo: Double = 120
+        var beat: Double = 0           // quarter notes from song start at the block's first frame
+        var playing = false
+        var recording = false
+        var cycling = false
+        var cycleStartBeat: Double = 0
+        var cycleEndBeat: Double = 0
+        var beatsPerBar: Double = 4
+        var sampleRate: Double = 48000
+        /// Bumped on play / stop / locate (`run`) and on every cycle wrap (`lap`): a hosted AUv3 is
+        /// told the transport changed on its first look after either moves.
+        var run: UInt32 = 0
+        var lap: UInt32 = 0
+    }
+
+    static let laneCount = 8
+    private let lanes: UnsafeMutablePointer<Values>
+
+    init() {
+        lanes = .allocate(capacity: HostClockBox.laneCount)
+        lanes.initialize(repeating: Values(), count: HostClockBox.laneCount)
+        _ = Lane.current            // the thread-local key is made here, never on the audio thread
+    }
+
+    deinit {
+        lanes.deinitialize(count: HostClockBox.laneCount)
+        lanes.deallocate()
+    }
+
+    @inline(__always) private var here: UnsafeMutablePointer<Values> { lanes + Lane.current }
+
+    var tempo: Double { get { here.pointee.tempo } set { here.pointee.tempo = newValue } }
+    var beat: Double { get { here.pointee.beat } set { here.pointee.beat = newValue } }
+    var playing: Bool { get { here.pointee.playing } set { here.pointee.playing = newValue } }
+    var recording: Bool { get { here.pointee.recording } set { here.pointee.recording = newValue } }
+    var cycling: Bool { get { here.pointee.cycling } set { here.pointee.cycling = newValue } }
+    var cycleStartBeat: Double { get { here.pointee.cycleStartBeat } set { here.pointee.cycleStartBeat = newValue } }
+    var cycleEndBeat: Double { get { here.pointee.cycleEndBeat } set { here.pointee.cycleEndBeat = newValue } }
+    var beatsPerBar: Double { get { here.pointee.beatsPerBar } set { here.pointee.beatsPerBar = newValue } }
+    var sampleRate: Double { get { here.pointee.sampleRate } set { here.pointee.sampleRate = newValue } }
+    var run: UInt32 { get { here.pointee.run } set { here.pointee.run = newValue } }
+    var lap: UInt32 { get { here.pointee.lap } set { here.pointee.lap = newValue } }
+
+    /// A render-ahead worker, before each chunk: its lane's values.
+    @inline(__always) func set(_ v: Values, lane: Int) { lanes[lane % HostClockBox.laneCount] = v }
+
+    /// Which lane the calling thread reads and writes (0 unless it adopted another).
+    enum Lane {
+        private static let key: pthread_key_t = {
+            var k = pthread_key_t()
+            pthread_key_create(&k, nil)
+            return k
+        }()
+        @inline(__always) static var current: Int {
+            Int(bitPattern: pthread_getspecific(key)) % HostClockBox.laneCount
+        }
+        /// A render-ahead worker, once when it starts.
+        static func adopt(_ lane: Int) {
+            pthread_setspecific(key, UnsafeRawPointer(bitPattern: lane % HostClockBox.laneCount))
+        }
+    }
 }
 
 struct StockDescriptor {

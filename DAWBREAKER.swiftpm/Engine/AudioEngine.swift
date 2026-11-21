@@ -217,6 +217,11 @@ final class AudioEngine {
     /// before its first render, and kept for the engine's life. Settings › Audio › General ›
     /// Use All CPU Cores switches it (`useAllCores`); off, every track renders on the audio thread.
     private(set) var renderWorkers: RenderWorkers?
+    /// Render-ahead (Engine/RenderAhead.swift): workers that render the tracks nobody is playing
+    /// live a little ahead of the playhead, in bigger blocks. Made with `renderWorkers`; on with
+    /// Use All CPU Cores. `aheadTracks` keeps each track's ahead buffer across graphs (main thread).
+    private(set) var renderAhead: AheadRenderer?
+    private var aheadTracks: [UUID: AheadTrack] = [:]
     private let multiCore = ManagedAtomic<Bool>(true)
     /// Audio thread. The other cores join in only when the mix needs them: a light session
     /// renders on the audio thread alone (waking worker threads every buffer for a few tracks
@@ -818,6 +823,7 @@ final class AudioEngine {
         guard sourceNode == nil else { return }
         RealtimeCalls.prepare()       // workgroup + flush-to-zero calls looked up before any render
         if renderWorkers == nil { renderWorkers = RenderWorkers() }
+        if renderAhead == nil { renderAhead = AheadRenderer(clock: hostClock) }
         attachSourceNode()
 
         // Every device notification only schedules a pass (deviceChanged); the graph is never
@@ -1044,7 +1050,10 @@ final class AudioEngine {
         health.bufferMilliseconds = session.ioBufferDuration * 1000
         renderWorkers?.setBuffer(seconds: session.ioBufferDuration)
         // The render workers join the device's audio workgroup (Engine/RenderWorkers.swift).
-        renderWorkers?.setWorkgroup(avEngine.isRunning ? AudioWorkgroup.of(outputUnit: avEngine.outputNode.audioUnit) : nil)
+        let group = avEngine.isRunning ? AudioWorkgroup.of(outputUnit: avEngine.outputNode.audioUnit) : nil
+        renderWorkers?.setWorkgroup(group)
+        renderAhead?.setBuffer(frames: frames, seconds: session.ioBufferDuration)
+        renderAhead?.setWorkgroup(group)
         health.renderCores = useAllCores ? 1 + (renderWorkers?.workerCount ?? 0) : 1
         health.renderSpread = isSpreading
         health.requestedBufferFrames = monitoringBufferFrames ?? preferredBufferFrames
@@ -1401,6 +1410,7 @@ final class AudioEngine {
                 sn.appliedParameters = slot.parameters
                 sn.appliedDryWet = slot.dryWet
                 sn.appliedBypass = finalBypass
+                sn.channel = n
                 newSlots[i] = sn
                 // Sidechain: the slot listens to another channel's key.
                 if let receiver = sn.processor as? SidechainReceiver {
@@ -1738,6 +1748,18 @@ final class AudioEngine {
             }
         }
         compensationLines = lines
+        // Render-ahead: every track but a monitored or record-armed one gets its ahead buffer
+        // (the same one as in the last graph, so a track rendering ahead carries on).
+        var keptAhead: [UUID: AheadTrack] = [:]
+        if renderAhead != nil {
+            for c in 0..<nt where !live[c] {
+                let id = allChannels[c].id
+                let a = aheadTracks[id] ?? AheadTrack()
+                keptAhead[id] = a
+                tracks[c].ahead = a
+            }
+        }
+        aheadTracks = keptAhead
         if plan.total != compensationFrames {
             compensationFrames = plan.total
             post(.compensation(Int64(plan.total)))
@@ -1754,7 +1776,7 @@ final class AudioEngine {
         }
         let snap = GraphSnapshot(generation: generation, tracks: tracks, buses: buses, master: master, maximumFrames: maxFrames,
                                  trackTargets: routing.targets, renderOrder: routing.order, stackMains: routing.mains,
-                                 immersive: immersiveGraph)
+                                 immersive: immersiveGraph, renderAhead: renderAhead)
 
         // Telemetry staging arrays are sized for this snapshot and built here, off the audio
         // thread. They are swapped in under the telemetry lock.
@@ -1832,7 +1854,8 @@ final class AudioEngine {
         var toFree: [GraphSnapshot] = []
         snapshotLock.withLock {
             for i in retired.indices {
-                if let r = retired[i] { toFree.append(r); retired[i] = nil }
+                // A render-ahead worker still rendering from it: next time.
+                if let r = retired[i], !(renderAhead?.isInUse(r) ?? false) { toFree.append(r); retired[i] = nil }
             }
         }
         toFree.removeAll()   // released here, on the main thread
@@ -1842,7 +1865,7 @@ final class AudioEngine {
 
     enum EngineMessage {
         case parameter(slot: SlotNode, id: ParameterID, value: Double)
-        case midiParameter(MidiProcessor, id: ParameterID, value: Double)
+        case midiParameter(MidiProcessor, channel: ChannelNode?, id: ParameterID, value: Double)
         case dryWet(slot: SlotNode, value: Double)
         case bypass(slot: SlotNode, bypassed: Bool)
         case channelTrim(ChannelNode, decibels: Double)
@@ -1926,11 +1949,12 @@ final class AudioEngine {
         }
     }
 
-    /// Audio thread.
+    /// Audio thread. A message for a track's front that cannot be queued yet (its queue is full)
+    /// stays in the mailbox, with everything after it, for the next block.
     private func drainMailbox() {
         guard mailboxLock.tryLock() else { return }
         while mailboxCount > 0 {
-            if let m = mailbox[mailboxHead] { handle(m) }
+            if let m = mailbox[mailboxHead], !handle(m) { break }
             // Leave the slot populated (no release on this thread); it is overwritten later.
             mailboxHead = (mailboxHead + 1) % mailbox.count
             mailboxCount -= 1
@@ -1938,23 +1962,30 @@ final class AudioEngine {
         mailboxLock.unlock()
     }
 
-    /// Audio thread.
-    private func handle(_ m: EngineMessage) {
+    /// Audio thread. A change to a track's front goes into that track's `frontChanges`, to be
+    /// applied by whichever thread renders the front next (the audio thread itself for a live
+    /// track, the same block). false = that queue is full.
+    @discardableResult
+    private func handle(_ m: EngineMessage) -> Bool {
         switch m {
         case let .parameter(slot, id, value):
-            slot.processor.setParameter(id, value: value)
-        case let .midiParameter(proc, id, value):
-            proc.setParameter(id, value: value)
+            guard let c = slot.channel else { slot.processor.setParameter(id, value: value); return true }
+            return c.frontChanges.push(.parameter(slot, id, value))
+        case let .midiParameter(proc, channel, id, value):
+            guard let c = channel else { proc.setParameter(id, value: value); return true }
+            return c.frontChanges.push(.midiParameter(proc, id, value))
         case let .dryWet(slot, value):
-            slot.dryWet.set(value)
+            guard let c = slot.channel else { slot.dryWet.set(value); return true }
+            return c.frontChanges.push(.dryWet(slot, value))
         case let .bypass(slot, bypassed):
-            slot.setBypassed(bypassed)
+            guard let c = slot.channel else { slot.setBypassed(bypassed); return true }
+            return c.frontChanges.push(.bypass(slot, bypassed))
         case let .channelTrim(c, dB):
-            c.trim.set(Gain.linear(fromDecibels: dB))
+            return c.frontChanges.push(.trim(Gain.linear(fromDecibels: dB)))
         case let .channelFader(c, dB):
             c.fader.set(Gain.linear(fromDecibels: dB))
         case let .regionGate(c, open):
-            c.regionGate.set(open ? 1 : 0)
+            return c.frontChanges.push(.regionGate(open))
         case let .channelPan(c, v):
             c.pan.set(v)
         case let .channelPanMode(c, stereo, width):
@@ -1963,10 +1994,9 @@ final class AudioEngine {
         case let .channelSend(b, index, level):
             if index >= 0 && index < b.capacity { b.levels[index].set(level) }
         case let .console(c, id, value, active):
-            c.console.setParameter(id, value: value)
-            c.consoleActive = active
+            return c.frontChanges.push(.console(id, value, active))
         case let .channelE(c, active):
-            c.channelEActive = active
+            return c.frontChanges.push(.channelE(active))
         case let .channelSendMode(b, index, mode):
             if index >= 0 && index < b.capacity { b.modes[index] = mode }
         case let .channelMute(c, on):
@@ -1974,9 +2004,8 @@ final class AudioEngine {
         case let .channelSolo(c, on):
             c.solo = on
         case let .testTone(c, enabled, hz, dB):
-            c.testToneEnabled = enabled
-            c.testToneIncrement = 2 * Double.pi * hz / sampleRate
-            c.testToneLevel.set(enabled ? Gain.linear(fromDecibels: dB) : 0)
+            return c.frontChanges.push(.testTone(enabled: enabled, increment: 2 * Double.pi * hz / sampleRate,
+                                                 level: enabled ? Gain.linear(fromDecibels: dB) : 0))
         case let .midiTarget(id):
             midiTarget = id
         case let .metronome(on):
@@ -1984,8 +2013,7 @@ final class AudioEngine {
         case let .metronomeConfig(c):
             metronomeConfig = c
         case let .articulation(n, key):
-            n.articulationKey = key
-            n.articulationPending = key >= 0
+            return n.frontChanges.push(.articulation(key))
         case let .record(on):
             recording = on
         case let .recordFrom(beats):
@@ -2050,6 +2078,7 @@ final class AudioEngine {
         case let .immersiveHead(yaw, pitch, roll):
             immersiveBus.binaural.setHead(yaw: yaw, pitch: pitch, roll: roll)
         }
+        return true
     }
 
     // MARK: Render
@@ -2146,11 +2175,13 @@ final class AudioEngine {
                                     run: transportRun, lap: cycleLap)
             }
             let workers = spreadAcrossCores ? renderWorkers : nil
+            let aheadOn = renderAhead != nil && multiCore.load(ordering: .relaxed) && !RenderContext.offline
+            if aheadOn { publishAheadTransport() }
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         inputL: UnsafePointer(monitored.left + min(offset, inFrames - 1)), inputR: UnsafePointer(monitored.right + min(offset, inFrames - 1)),
                         outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor, monitorInput: monitored.on,
-                        workers: workers)
+                        workers: workers, aheadOn: aheadOn)
             if let workers { blockWaitTicks &+= workers.lastWaitTicks }
             renderMetronome(frames: n, buffers: buffers, offset: offset)
             midiClock.audioBlock(hostTime: hostTime &+ UInt64(Double(offset) / max(sampleRate, 1) * MIDIClockOutput.hostPerSecond),
@@ -2198,6 +2229,17 @@ final class AudioEngine {
         dspWorkAverage += (work - dspWorkAverage) * 0.02
         spreadSwitch.update(work: work, average: dspWorkAverage, holdBlocks: Int(2 * sampleRate) / frames)
     }
+    /// Audio thread: the transport as the render-ahead workers must predict it.
+    @inline(__always) private func publishAheadTransport() {
+        // The same sums as `hostTiming()`, so a chunk's timing is bit for bit the live block's.
+        renderAhead?.setTransport(AheadTransport(
+            sampleRate: sampleRate, tempo: tempo, recording: recording,
+            cycling: loopEnabled && loopEndFrames > loopStartFrames, loopStartFrames: loopStartFrames, loopEndFrames: loopEndFrames,
+            beatsPerBar: beatsPerBar, recordFromBeat: max(0, Double(recordFromFrames) / max(sampleRate, 1) * tempo / 60),
+            punchInBeat: punchEnabled ? Double(punchInFrames) / max(sampleRate, 1) * tempo / 60 : -Double.infinity,
+            punchOutBeat: punchEnabled ? Double(punchOutFrames) / max(sampleRate, 1) * tempo / 60 : Double.infinity))
+    }
+
     /// Audio thread: this buffer's waiting for the other cores (summed over its sub-blocks).
     private var blockWaitTicks: UInt64 = 0
 
@@ -2453,19 +2495,17 @@ final class AudioEngine {
         guard snapshotLock.tryLock() else { return }
         if let p = pending {
             // Park the old snapshot for the main thread to free. If every parking space is
-            // taken, keep the current snapshot one more block rather than release here.
+            // taken, keep the current snapshot one more block rather than release here. The
+            // render-ahead workers move to the new one before the old one is parked.
             if let old = current {
-                var parked = false
-                for i in retired.indices where retired[i] == nil {
+                if let i = retired.firstIndex(where: { $0 == nil }) {
+                    renderAhead?.publish(p)
                     retired[i] = old
-                    parked = true
-                    break
-                }
-                if parked {
                     current = p
                     pending = nil
                 }
             } else {
+                renderAhead?.publish(p)
                 current = p
                 pending = nil
             }
