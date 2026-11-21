@@ -539,6 +539,10 @@ final class AUv3Unit {
         return true
     }
 
+    /// Audio thread: a block the resting instrument was not asked to render. Its clock moves
+    /// on, so the next render's timestamp follows the song as if it had played.
+    @inline(__always) func skip(frames: Int) { sampleTime += Double(frames) }
+
     /// MIDI events the unit produced during the last `render` (MIDI processors).
     @inline(__always) func drainMIDIOutput(_ body: (MIDIEventBytes) -> Void) {
         for i in 0..<midiOutCount { body(midiOut[i]) }

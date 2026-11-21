@@ -255,6 +255,14 @@ final class TapeDeck: NSObject, ObservableObject {
             guard self.token == mine else { try? FileManager.default.removeItem(at: tmp); return }
             guard ok else {
                 try? FileManager.default.removeItem(at: tmp)
+                if self.abandonThreading {
+                    // Cancelled by leaving the page: nothing failed, the tape is simply not made.
+                    self.abandonThreading = false
+                    self.forgetTape()
+                    self.settle()
+                    if self.onPage { self.threadCurrent() }      // back on the page already
+                    return
+                }
                 self.status = .failed("TAPE FAILED — PRESS PLAY TO TRY AGAIN")
                 self.settle()
                 return
@@ -463,11 +471,42 @@ final class TapeDeck: NSObject, ObservableObject {
         threadCurrent()
     }
 
-    /// Leaving the Projects page.
+    /// True while the Projects page is on screen. Off it, the deck runs nothing: no tape is
+    /// rendered, mapped or played, and the display clock skips it.
+    private(set) var onPage = false
+
+    /// Arriving on the Projects page: the deck may load and play again.
+    func arrive() { onPage = true }
+
+    /// Leaving the Projects page: everything the deck holds goes, so the open song has the
+    /// engine and the CPU to itself. A tape still rendering is cancelled (the next visit
+    /// renders it again), the mapped tape is let go and the deck's audio engine stops.
     func leave() {
+        onPage = false
         stop(rewind: false)
         pendingDub = nil
+        // A project chosen while the tape rendered still opens, without a tape of its own.
+        if let p = pending { pending = (p.url, false, p.then) }
+        if isThreading {
+            abandonThreading = true
+            session?.engine.cancelOfflineRender()
+        } else {
+            forgetTape()
+        }
         machine.sleep()
+    }
+
+    /// The tape render was cancelled by leaving the page.
+    private var abandonThreading = false
+
+    /// No tape on the deck and none remembered: the next visit threads the song afresh (from
+    /// the cache when it is unchanged).
+    private func forgetTape() {
+        unloadTape()
+        projectURL = nil
+        tapeKey = nil
+        playWhenReady = false
+        status = .unloaded
     }
 
     // MARK: Display (called by DisplayClock every tick)

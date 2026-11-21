@@ -13,9 +13,20 @@ final class AUv3Unit {
         var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0
         var port: UInt8 = 0
     }
-    var isReadyForAudio: Bool { false }
+    // A stand-in instrument for the resting check: `ready` makes it render, `sounding` makes
+    // its output loud, `renders` counts the calls into it.
+    var ready = false, sounding = false, renders = 0
+    var tailSeconds = 5.0
+    var isReadyForAudio: Bool { ready }
     func scheduleMIDI(sampleOffset: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, length: Int) {}
-    @discardableResult func render(_ block: StereoBlock, withInput: Bool) -> Bool { false }
+    @discardableResult func render(_ block: StereoBlock, withInput: Bool) -> Bool {
+        guard ready else { return false }
+        renders += 1
+        let v: Float = sounding ? 0.5 : 0
+        for i in 0..<block.frames { block.left[i] = v; block.right[i] = v }
+        return true
+    }
+    func skip(frames: Int) {}
     func beginMIDIBlock() {}
     func drainMIDIOutput(_ body: (MIDIEventBytes) -> Void) {}
     func setAutomatedParameter(_ address: UInt64, _ value: Double) {}

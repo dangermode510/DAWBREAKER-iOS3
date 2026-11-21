@@ -194,7 +194,7 @@ final class DisplayClock: ObservableObject {
             immersiveMeter.apply(engine.immersiveBus.fetch(), dt: dt)
             if immersiveMeter.isActive { anyActive = true }
         }
-        if let deck = tapeDeck {
+        if let deck = tapeDeck, deck.onPage {      // off the Projects page the deck runs nothing
             deck.tick(dt: dt)
             if deck.playing || deck.meter.isActive { anyActive = true }
         }

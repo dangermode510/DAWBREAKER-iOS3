@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-21): Lighter DSP with outside instruments, Projects page off while a song is open
+
+- **Idle outside instruments rest.** An AUv3 instrument with no note or sustain pedal held, no MIDI coming in and silent output for two seconds plus its own tail is no longer called each buffer, so it costs nothing while it waits. Any note, pedal, play, stop, locate or cycle wrap wakes it on that same buffer, and a plug-in that plays by itself with the transport still hears the start. Outside effects already rested this way.
+- **The Projects page stops when you leave it.** Opening a song cancels a tape that was still being recorded onto the deck, lets go of the loaded tape and stops the deck's audio engine; the screen no longer checks the deck every frame. Nothing from the Projects page runs while a song is open; it loads again only when the page is opened.
+- **Where the DSP goes.** DAWBREAKER's own engine plays a 17-track test session (an audio track with six plug-ins, two sampler chord tracks, twelve drum lanes, two sends) at about 8.4 % of one core on the Linux test machine (no iPad measure yet). Outside AUv3s run in their own process and the DSP meter counts the time the engine waits for them, so a few heavy outside synths can take most of the meter.
+- **Checks.** tools/dspsession has five new rules for the resting instrument; it and the 29 other Linux checks covering the changed files pass, including CPU, memory, meters, perf, reels, frame and names (knob audit skipped: no knob changes). Not yet compiled on iPad.
 ## What changed (2026-11-20): One AI model left, for stem separation
 
 - **AI loads only for Stem Separation.** Nothing loads the stem model at launch, on import or while sounds are analysed. It loads when stems are split (Stem Separation in the audio region menu, KARATE SAMPLER's new STEM SEPARATION key, or Settings › App › AI Models › Split in Background if switched on) and is let go as soon as the split ends, giving its memory back.

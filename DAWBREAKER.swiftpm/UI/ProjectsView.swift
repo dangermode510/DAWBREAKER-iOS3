@@ -98,6 +98,7 @@ struct ProjectsView: View {
             session.saveBeforeLeaving()
             reload()
             loadedURL = session.store.url(for: session.project)
+            deck.arrive()
             deck.threadCurrent()
             clock.wake()
         }

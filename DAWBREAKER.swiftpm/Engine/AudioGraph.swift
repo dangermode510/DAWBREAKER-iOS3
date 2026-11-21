@@ -242,6 +242,42 @@ final class SlotNode {
     }
 }
 
+/// Audio thread. When a track's AUv3 instrument may skip its render. It rests once no note
+/// or sustain pedal is held and its output has been silent for the wait the caller gives (two
+/// seconds plus the plug-in's tail); it wakes on any MIDI event and on every play, stop,
+/// locate or cycle wrap (`HostTiming.run`, `lap`), so a plug-in that plays by itself with the transport still
+/// hears the start. Missed note-offs only keep it awake, never asleep.
+struct InstrumentSleep {
+    private(set) var quietFrames = 0
+    private var held = 0
+    private var pedal = false
+    private var run: UInt32 = .max, lap: UInt32 = .max
+
+    /// This block's events and transport run, before the instrument would render.
+    mutating func hear(_ events: UnsafePointer<AUv3Unit.MIDIEventBytes>, count: Int, run r: UInt32, lap c: UInt32) {
+        if r != run || c != lap { run = r; lap = c; quietFrames = 0 }
+        if count > 0 { quietFrames = 0 }
+        for i in 0..<count {
+            let e = events[i]
+            guard e.length >= 3 else { continue }
+            switch e.b0 & 0xF0 {
+            case 0x90: if e.b2 > 0 { held += 1 } else { held = max(0, held - 1) }
+            case 0x80: held = max(0, held - 1)
+            case 0xB0:
+                if e.b1 == 64 { pedal = e.b2 >= 64 } else if e.b1 == 120 || e.b1 == 123 { held = 0; pedal = false }
+            default: break
+            }
+        }
+    }
+
+    func isAsleep(after wait: Int) -> Bool { held == 0 && !pedal && quietFrames >= wait }
+
+    /// After a render: silent output with nothing held counts toward the rest.
+    mutating func rendered(silent: Bool, frames: Int) {
+        quietFrames = silent && held == 0 && !pedal ? min(quietFrames + frames, Int.max / 2) : 0
+    }
+}
+
 /// One mixer channel: a track, a bus or the master.
 final class ChannelNode {
     let id: UUID
@@ -339,6 +375,10 @@ final class ChannelNode {
     var telemetry = ChannelTelemetry()
     /// Peak of the instrument's output since the last publish (audio thread).
     var instrumentPeak: Float = 0
+    /// Audio thread: when the track's AUv3 instrument may rest (`InstrumentSleep`), and which
+    /// unit that state belongs to (a new instrument starts awake).
+    var instrumentSleep = InstrumentSleep()
+    var sleepingUnit: ObjectIdentifier? = nil
     /// This block's MIDI after the roll (its clip + live keys), before the MIDI FX chain; the
     /// ping-pong buffers of the internal MIDI FX chain; what reaches the instrument after Tune
     /// and the articulation switch are folded in. All three are only used while the channel
@@ -573,6 +613,18 @@ final class ChannelNode {
 
         if let inst = entry.instrument, inst.isReadyForAudio {
             let (events, count) = instrumentMIDI(midi, count: inCount, frames: frames, playing: playing, channel: entry.midiOutChannel, scratch: scratch)
+            // An AUv3 instrument with nothing to play rests: no notes held, no MIDI and silent
+            // output for two seconds plus its tail. Its render (a call into the plug-in's own
+            // process) is skipped; any MIDI, play, stop or locate wakes it on that block.
+            let unitID = ObjectIdentifier(inst)
+            if sleepingUnit != unitID { sleepingUnit = unitID; instrumentSleep = InstrumentSleep() }
+            instrumentSleep.hear(events, count: count, run: host.run, lap: host.lap)
+            if instrumentSleep.isAsleep(after: Int(host.sampleRate * (2 + inst.tailSeconds))) {
+                inst.skip(frames: frames)
+                left.clear(frames)
+                right.clear(frames)
+                return
+            }
             for i in 0..<count {
                 let e = events[i]
                 inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
@@ -581,7 +633,9 @@ final class ChannelNode {
                 left.clear(frames)
                 right.clear(frames)
             }
-            instrumentPeak = max(instrumentPeak, VectorOps.maxMagnitude(l, count: frames), VectorOps.maxMagnitude(r, count: frames))
+            let peak = max(VectorOps.maxMagnitude(l, count: frames), VectorOps.maxMagnitude(r, count: frames))
+            instrumentPeak = max(instrumentPeak, peak)
+            instrumentSleep.rendered(silent: peak < SlotNode.silenceFloor, frames: frames)
             return
         }
 
