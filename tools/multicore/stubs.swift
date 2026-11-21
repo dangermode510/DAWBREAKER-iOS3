@@ -1,6 +1,6 @@
 // Stand-ins for the engine types RenderWorkers names, and a fake snapshot whose tasks do uneven work.
 import Foundation
-struct HostTiming { var beat = 0.0 }
+struct HostTiming { var beat = 0.0; var tempo = 120.0; var sampleRate = 48_000.0; var frame: Int64 = 0; var clock: Int64 = 0 }
 enum AUv3Unit { struct MIDIEventBytes { var b0: UInt8 = 0 } }
 struct CaptureTap { let channelID: UUID }
 final class GraphSnapshot {
