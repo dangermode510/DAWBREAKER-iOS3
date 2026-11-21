@@ -161,6 +161,8 @@ final class TapeDeck: NSObject, ObservableObject {
     private var playWhenReady = false
     /// Work waiting for the tape that is rendering to finish (deleting the project on the deck).
     private var afterThreading: [() -> Void] = []
+    /// The tape's render is running in the engine (not still waiting for plug-ins to load).
+    private var renderRunning = false
 
     var tapesFolder: URL
 
@@ -253,11 +255,12 @@ final class TapeDeck: NSObject, ObservableObject {
             self.status = .threading(min(0.99, p))
         }) { [weak self] ok in
             guard let self else { return }
+            self.renderRunning = false
             guard self.token == mine else { try? FileManager.default.removeItem(at: tmp); return }
             guard ok else {
                 try? FileManager.default.removeItem(at: tmp)
                 if self.abandonThreading {
-                    // Cancelled by leaving the page: nothing failed, the tape is simply not made.
+                    // Cancelled (leaving the page, New Tape): nothing failed, the tape is simply not made.
                     self.abandonThreading = false
                     self.forgetTape()
                     self.settle()
@@ -276,6 +279,7 @@ final class TapeDeck: NSObject, ObservableObject {
             }
             self.loadTape(file)
         }
+        renderRunning = started
         if !started {
             status = .failed("BUSY RENDERING — PRESS PLAY TO TRY AGAIN")
             settle()
@@ -360,6 +364,37 @@ final class TapeDeck: NSObject, ObservableObject {
         j37 = s
         applyJ37()
         if let id = session?.project.id { DeckTapeStore.shared.save(s, for: id) }
+    }
+
+    // MARK: New Tape first
+
+    /// New Tape comes before anything the deck is doing: a tape still threading is stopped (it
+    /// threads again on PLAY), a waiting switch, play or dub is dropped, and `work` runs at once,
+    /// or as soon as the engine has stopped the render (within a buffer).
+    func dropEverything(then work: @escaping () -> Void) {
+        pending = nil
+        playWhenReady = false
+        if let d = pendingDub { pendingDub = nil; d.completion(nil) }
+        stop(rewind: true)
+        if isThreading && renderRunning {
+            afterThreading.append(work)          // runs once the engine has let the render go
+            cancelThreading()
+        } else {
+            if isThreading { cancelThreading() } // still waiting for plug-ins: nothing rendered yet
+            work()
+        }
+    }
+
+    /// Stops the tape that is threading. A running render is cancelled in the engine and its
+    /// completion lets go of the tape; one still waiting for plug-ins is simply forgotten.
+    private func cancelThreading() {
+        if renderRunning {
+            abandonThreading = true
+            session?.engine.cancelOfflineRender()
+        } else {
+            forgetTape()
+            settle()
+        }
     }
 
     // MARK: Deleting a project
@@ -487,16 +522,11 @@ final class TapeDeck: NSObject, ObservableObject {
         pendingDub = nil
         // A project chosen while the tape rendered still opens, without a tape of its own.
         if let p = pending { pending = (p.url, false, p.then) }
-        if isThreading {
-            abandonThreading = true
-            session?.engine.cancelOfflineRender()
-        } else {
-            forgetTape()
-        }
+        if isThreading { cancelThreading() } else { forgetTape() }
         machine.sleep()
     }
 
-    /// The tape render was cancelled by leaving the page.
+    /// The tape render was cancelled (leaving the page, or New Tape).
     private var abandonThreading = false
 
     /// No tape on the deck and none remembered: the next visit threads the song afresh (from

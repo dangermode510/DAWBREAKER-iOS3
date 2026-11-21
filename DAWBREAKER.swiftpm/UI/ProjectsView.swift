@@ -577,21 +577,22 @@ struct ProjectsView: View {
 
     /// New Tape: the pop-up asks for the name, template, tempo, key, metre and tracks.
     private func newTape() {
-        guard !deck.isThreading else { session.flash("THE TAPE IS STILL THREADING"); return }
         newTapeOpen = true
     }
 
     /// CREATE PROJECT: the song on the deck is saved, the new one is made, saved, put on the
     /// deck and its tape scrolled into view. Returns why the name was refused instead.
+    /// New Tape comes first: anything the deck is threading is stopped for it.
     private func createTape(_ plan: NewProjectPlan) -> String? {
-        if deck.isThreading { return "The tape on the deck is still threading. Try again in a moment." }
-        deck.stop(rewind: true)
-        if let problem = session.createProject(plan) { return problem }
-        query = ""
-        reload()
-        let url = session.store.url(for: session.project)
-        loadedURL = url
-        revealURL = url
+        if case .failure(let refused) = plan.resolvedName(takenStems: session.store.projectStems()) { return refused.reason }
+        deck.dropEverything {
+            if let problem = session.createProject(plan) { session.flash(problem.uppercased()); return }
+            query = ""
+            reload()
+            let url = session.store.url(for: session.project)
+            loadedURL = url
+            revealURL = url
+        }
         return nil
     }
 
