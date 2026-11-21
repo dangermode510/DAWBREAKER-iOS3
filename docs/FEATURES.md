@@ -219,6 +219,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - External (AUv3) instruments rest when idle: no notes or pedal held, no MIDI and silent output for 2 s plus their tail; any MIDI, play, stop, locate or cycle wrap wakes them on that buffer. Next build
 - Render-ahead: tracks not played live render about 40 ms ahead on the other cores in bigger blocks (bit-identical to live); played, armed, monitored, MIDI-fed and sidechain tracks stay live; a selected track plays out and comes back. Next build
 - MIDI clip notes are placed by song position, so they land on the same sample at any buffer size. Next build
+- Projects page threads a tape only when PLAY is pressed (tapping, opening the page, New Tape or Delete load nothing; deck reads PRESS PLAY TO THREAD). Next build
 - Projects page runs nothing while a song is open: leaving it cancels a tape still rendering, unloads the tape, stops the deck engine and its display tick. Next build
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
 - Route Effects Rack before Audio FX: checkable item in Quick Track's ••• menu, per channel, saved with the song, one undo; live swap fades 5 ms out / 5 ms in (no click); cards stay put, only the sound changes. Next build, 04f6ca9

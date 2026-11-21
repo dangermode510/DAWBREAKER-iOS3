@@ -192,13 +192,14 @@ final class TapeDeck: NSObject, ObservableObject {
         return hasher.finalize().prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Choose a project on the deck. `thread` false only switches the project (Open).
-    /// While a tape is rendering the switch waits for it, then happens.
-    func select(_ url: URL, thread: Bool = true, then: (() -> Void)? = nil) {
+    /// Choose a project on the deck. `thread` false only switches the project: its tape threads
+    /// when PLAY is pressed. While a tape is rendering the switch waits for it, then happens.
+    func select(_ url: URL, thread: Bool, then: (() -> Void)? = nil) {
         guard let session else { return }
         if isThreading { pending = (url, thread, then); return }
         if session.store.url(for: session.project).standardizedFileURL != url.standardizedFileURL {
             stop(rewind: true)
+            forgetTape()        // the last song's tape is not this one's
             session.load(projectAt: url)
         }
         if thread { threadCurrent() }
@@ -260,7 +261,6 @@ final class TapeDeck: NSObject, ObservableObject {
                     self.abandonThreading = false
                     self.forgetTape()
                     self.settle()
-                    if self.onPage { self.threadCurrent() }      // back on the page already
                     return
                 }
                 self.status = .failed("TAPE FAILED — PRESS PLAY TO TRY AGAIN")

@@ -98,8 +98,7 @@ struct ProjectsView: View {
             session.saveBeforeLeaving()
             reload()
             loadedURL = session.store.url(for: session.project)
-            deck.arrive()
-            deck.threadCurrent()
+            deck.arrive()       // nothing threads until PLAY is pressed
             clock.wake()
         }
         .onDisappear { deck.leave() }
@@ -516,7 +515,7 @@ struct ProjectsView: View {
         if let m = deck.message { return m }
         if deck.dubbing { return "DUBBING…" }
         switch deck.status {
-        case .unloaded: return "NO TAPE"
+        case .unloaded: return "PRESS PLAY TO THREAD"
         case .blank: return "BLANK TAPE"
         case .threading(let p): return "THREADING \(Int(p * 100))%"
         case .ready: return "TAPE \(TapeCounterReadout.clock(deck.position.duration, hundredths: false))"
@@ -563,10 +562,11 @@ struct ProjectsView: View {
         }
     }
 
-    /// Tapping a tape: that song goes onto the deck (rendered to its WAV tape).
+    /// Tapping a tape: that song goes onto the deck; it threads (renders to its WAV tape, or
+    /// loads it from the cache) only when PLAY is pressed.
     private func load(_ url: URL) {
         loadedURL = url
-        deck.select(url)
+        deck.select(url, thread: false)
     }
 
     /// Open / double-tap: that song in the arrangement (waits for a tape still rendering).
@@ -591,7 +591,6 @@ struct ProjectsView: View {
         reload()
         let url = session.store.url(for: session.project)
         loadedURL = url
-        deck.threadCurrent()
         revealURL = url
         return nil
     }
@@ -606,7 +605,6 @@ struct ProjectsView: View {
             reload()
             if isOpen {
                 loadedURL = now
-                deck.threadCurrent()
             } else if loadedURL?.standardizedFileURL == t.url.standardizedFileURL {
                 loadedURL = session.store.url(for: session.project)
             }
