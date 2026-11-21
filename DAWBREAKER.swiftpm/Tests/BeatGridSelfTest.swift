@@ -173,6 +173,33 @@ enum BeatGridSelfTest {
               && BeatGrid.freePlaceBeat(0, length: 8, beatsPerBar: 4, taken: [(0, 13), (40, 48)]) == 16
               && BeatGrid.freePlaceBeat(0, length: 8, beatsPerBar: 4, taken: [(8, 16)]) == 0,
               "R SEQ PLACE: PIANO ROLL clips never land on top of a lane's clips; they move on to the next free bar")
+        // R SEQ HALF TIME: the pattern plays at half speed (each step an 1/8, twice the bars, same
+        // tempo); the steps never change; the loop, the ruler and the clips follow; SWING moves off 1/8s.
+        var half = settings
+        half.halfTime = true
+        let slow = BeatGrid.auditionRegion(id: laneID, name: "KICK", notes: [note(0), note(5), note(40)], settings: half, start: 0, end: 64)
+        check(half.patternLengthBeats == 16 && slow.loopLengthBeats == 16 && slow.notes.map(\.startBeats) == [0, 2.5]
+              && slow.notes.allSatisfy { abs($0.lengthBeats - 2 * step) < 1e-9 } && slow.swing == half.swing && slow.swingStep == 0.5,
+              "R SEQ HALF TIME: the loop is twice as long, each step plays twice as long and twice as late, swing on the 1/8")
+        check(BeatGrid.position(songBeat: 9, start: 0, end: 64, steps: 32, stepBeats: half.playedStepBeats) == 18
+              && BeatGrid.position(songBeat: 17, start: 0, end: 64, steps: 32, stepBeats: half.playedStepBeats) == 2,
+              "R SEQ HALF TIME: the ruler moves at half speed and loops after twice the bars")
+        let slowClip = BeatGrid.clip(name: "KICK", notes: [note(0), note(12)], settings: half, at: 16)
+        check(slowClip.lengthBeats == 16 && slowClip.notes.map(\.startBeats) == [0, 6] && slowClip.swingStep == 0.5,
+              "R SEQ HALF TIME: PIANO ROLL makes the clip as it plays: twice the bars, notes on 1/8s")
+        let backUp = BeatGrid.updated(slowClip, notes: [note(4)], settings: settings, nextStart: nil)
+        check(backUp.lengthBeats == 8 && backUp.notes.map(\.startBeats) == [1] && backUp.swingStep == step,
+              "R SEQ HALF TIME: UPDATE with half time off puts the clip back to full speed")
+        let w8 = { (b: Double) in GrooveSwing.warp(b, amount: 0.5, step: 0.5) }
+        check(w8(0) == 0 && abs(w8(0.5) - 0.75) < 1e-9 && abs(w8(1) - 1) < 1e-9,
+              "R SEQ HALF TIME: SWING plays every off 1/8 late, the beats stay put")
+        if let data = try? JSONEncoder().encode(half), let back = try? JSONDecoder().decode(BeatSequencer.self, from: data),
+           let plain = try? JSONEncoder().encode(settings), let plainBack = try? JSONDecoder().decode(BeatSequencer.self, from: plain),
+           let old = try? JSONDecoder().decode(BeatSequencer.self, from: Data(#"{"steps":32}"#.utf8)) {
+            check(back.halfTime && !plainBack.halfTime && !old.halfTime, "R SEQ HALF TIME: saved with the song (older songs open at full speed)")
+        } else {
+            check(false, "R SEQ HALF TIME: saved with the song (older songs open at full speed)")
+        }
         let oldRegion = Region(kind: .midi, name: "KICK", startBeats: 8, lengthBeats: 16, looped: true, loopLengthBeats: 8)
         check(BeatGrid.patternRegion(in: [oldRegion], at: 8)?.id == oldRegion.id && BeatGrid.patternRegion(in: [oldRegion], at: 30) == nil,
               "R SEQ GRID: an old lane's steps are read from its region at the old pattern start")

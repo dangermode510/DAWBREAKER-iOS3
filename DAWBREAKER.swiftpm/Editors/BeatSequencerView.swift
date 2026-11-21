@@ -242,6 +242,7 @@ struct BeatSequencerView: View {
             kitControl(settings: s)
             patternControl(settings: s)
             lengthControl(settings: s)
+            halfTimeKey(settings: s)
             grooveControls(settings: s)
             velocityMenu
             textKey("FILES", lit: false, name: "Add sounds from the Files app") { importRow = nil; importing = true }
@@ -323,6 +324,13 @@ struct BeatSequencerView: View {
         }
         .padding(3)
         .neuInset(palette.well, corner: 9, depth: 1.5)
+    }
+
+    /// HALF TIME: the pattern at half speed (each step an 1/8, twice the bars, same tempo).
+    private func halfTimeKey(settings s: BeatSequencer) -> some View {
+        textKey("HALF TIME", lit: s.halfTime, name: "Half time: the pattern plays at half speed, twice the bars") {
+            session.toggleSequencerHalfTime(mainID: mainID)
+        }
     }
 
     /// SWING (played by the regions) · HUMANIZE (written into the notes) · QUANTIZE.
@@ -430,7 +438,7 @@ struct BeatSequencerView: View {
             : (view.contentWidth > view.width + 0.5 ? "STRETCH THE WINDOW FOR 4 BARS · 2 FINGERS SIDEWAYS FOR BARS 3–4" : "STRETCH THE WINDOW FOR 4 BARS")
         return HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(view.barsShown) BARS SHOWN · \(view.barsText) · \(s.steps) STEPS")
+                Text("\(view.barsShown) BARS SHOWN · \(view.barsText) · \(s.steps) STEPS\(s.halfTime ? " · HALF TIME" : "")")
                     .font(.system(size: 9, weight: .semibold)).foregroundStyle(paint.dim).lineLimit(1)
                 Text(hint)
                     .font(.system(size: ShellType.floor, weight: .medium)).foregroundStyle(paint.dim.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.6)
@@ -438,7 +446,8 @@ struct BeatSequencerView: View {
             .padding(.leading, 12)
             .frame(width: Self.headerWidth, alignment: .leading)
             TransportReader(clock.position) { t in
-                let at = BeatGrid.position(songBeat: t.positionBeats, start: span.start, end: span.end, steps: s.steps)
+                let at = BeatGrid.position(songBeat: t.positionBeats, start: span.start, end: span.end, steps: s.steps,
+                                           stepBeats: s.playedStepBeats)
                 Canvas { ctx, size in
                     for i in view.visibleSteps where i % 4 == 0 {
                         let x = view.x(ofStep: i) + 3

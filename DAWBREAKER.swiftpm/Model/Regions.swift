@@ -134,6 +134,9 @@ struct Region: Codable, Equatable, Identifiable {
     /// 0 = straight). The notes stay on the grid (the piano roll shows them there); the step
     /// sequencer's SWING sets it on its lanes' regions (Model/BeatGrid.swift, GrooveSwing).
     var swing: Double = 0
+    /// MIDI regions: the swung note value in beats (a 1/16; a 1/8 on a HALF TIME sequencer's
+    /// lanes, whose steps play as 1/8s).
+    var swingStep: Double = 0.25
     /// MIDI regions: Quantize and the playback rows (Transpose, Velocity, Dynamics, Gate Time,
     /// Delay), applied as the region plays; the notes stay as recorded (Model/RegionQuantize.swift).
     var params = RegionParameters()
@@ -155,8 +158,8 @@ struct Region: Codable, Equatable, Identifiable {
                 guard s >= 0, s < windowEnd else { continue }
                 let e = min(n.endBeats - offsetBeats, windowEnd)
                 guard e > s else { continue }
-                let on = max(0, GrooveSwing.warp(startBeats + repeatStart + s, amount: swing) + delay)
-                let off = max(0, GrooveSwing.warp(startBeats + repeatStart + e, amount: swing) + delay)
+                let on = max(0, GrooveSwing.warp(startBeats + repeatStart + s, amount: swing, step: swingStep) + delay)
+                let off = max(0, GrooveSwing.warp(startBeats + repeatStart + e, amount: swing, step: swingStep) + delay)
                 var m = MidiNote(pitch: n.pitch, startBeats: on, lengthBeats: max(off - on, MidiNote.minimumLengthBeats / 4), velocity: n.velocity)
                 m.muted = n.muted            // a muted note stays muted (and silent) in the joined clip
                 out.append(m)
@@ -437,6 +440,7 @@ extension Region {
         stretchMode = try c.decodeIfPresent(StretchMode.self, forKey: .stretchMode) ?? .auto
         warpMarkers = try c.decodeIfPresent([WarpMarker].self, forKey: .warpMarkers) ?? []
         swing = min(0.5, max(0, (try? c.decodeIfPresent(Double.self, forKey: .swing)) ?? 0))
+        swingStep = min(1, max(1.0 / 64, (try? c.decodeIfPresent(Double.self, forKey: .swingStep)) ?? 0.25))
         params = ((try? c.decodeIfPresent(RegionParameters.self, forKey: .params)) ?? nil) ?? RegionParameters()
     }
 }

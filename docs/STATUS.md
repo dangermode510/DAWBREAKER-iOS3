@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-21): Half Time on the Step Sequencer
+
+- **HALF TIME key.** A new key after STEPS on the Step Sequencer toolbar plays the pattern at half speed: each step lasts an 1/8 instead of a 1/16, so a 2-bar pattern fills 4 bars, at the same project tempo. The steps themselves never change; press it again for full speed. One undo step, saved with the song.
+- **Everywhere the pattern plays.** Half time holds in Pattern and Song Mode, with the window open, hidden or closed, and over the arrangement from a lamp. The ruler's playhead moves at half speed and loops after twice the bars; the ruler note and the STEPS readout say HALF TIME.
+- **Clips follow it.** PIANO ROLL, ROLL, NEW and UPDATE make clips that play the way you hear it: twice as long, notes on the 1/8s. Turning half time off and pressing UPDATE puts a clip back to full speed.
+- **Swing in half time** moves the off 1/8s late, the same feel one level slower.
+- **Checks.** New R SEQ HALF TIME rules in tools/beatseq and a half-time swing rule in tools/trackplayback; the Linux checks covering the changed files pass, including CPU and names (knob audit skipped: no knob changes). Not yet compiled on iPad.
 ## What changed (2026-11-21): Render-ahead, tracks not played live render early on the other cores
 
 - **Render-ahead.** While the song plays, every track nobody is playing live is rendered a little ahead of the playhead (about 40 ms, or four buffers at bigger buffer sizes) on the iPad's other cores, in bigger blocks, and the audio buffer just picks up the finished audio. Its instruments and plug-ins, outside AUv3s included, no longer have to finish inside each buffer, so a heavy mix crackles far less at small buffers and the DSP meter counts only the live work. On with Settings › Audio › General › Use All CPU Cores.

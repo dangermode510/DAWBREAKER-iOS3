@@ -26,7 +26,7 @@ trap 'rm -rf "$work"' EXIT
 struct AudioTake: Codable, Equatable {}
 struct ChordMark: Codable, Equatable {}
 struct MidiRegionTake: Codable, Equatable { var notes: [MidiNote] = []; var controls: [MidiControl] = [] }
-enum GrooveSwing { static func warp(_ b: Double, amount: Double) -> Double { b } }
+enum GrooveSwing { static func warp(_ b: Double, amount: Double, step: Double = 0.25) -> Double { b } }
 SWIFT
     awk '/^struct MusicalKey/,/^}/' "$app/Model/Project.swift"
     awk '/^enum TrackColor/,/^}/' "$app/Model/Project.swift"

@@ -42,6 +42,8 @@ import Foundation
 //   PATTERN      writes the kit lanes' notes from the pattern bank, and its swing.
 //   LENGTH       16 / 32 / 64 steps. Lighting a step past the end (the window shows up to 64)
 //                makes the pattern long enough to hold it.
+//   HALF TIME    the pattern plays at half speed (each step an 1/8, twice the bars, same tempo):
+//                the loop, the playhead and PIANO ROLL / UPDATE clips follow; the steps never change.
 //   SWING        played by the loop and the clips (`Region.swing`), never written into the notes.
 //   HUMANIZE     written into the notes: random velocity and small timing moves.
 //   VELOCITY     the window's velocity lane (the picked lane's steps): drag to draw, RANDOMIZE.
@@ -635,7 +637,8 @@ extension Session {
         guard var s = project.track(mainID)?.sequencer else { return }
         s.steps = BeatSequencer.fitSteps(steps)
         changeSequencer(mainID: mainID, label: "Pattern \(s.steps) steps", settings: s)
-        flash("\(s.steps) STEPS · \(s.bars) BAR\(s.bars == 1 ? "" : "S")")
+        let bars = s.playedBars
+        flash("\(s.steps) STEPS · \(bars) BAR\(bars == 1 ? "" : "S")\(s.halfTime ? " · HALF TIME" : "")")
     }
 
     func toggleSequencerSwing(mainID: UUID) {
@@ -643,6 +646,16 @@ extension Session {
         s.swingOn.toggle()
         changeSequencer(mainID: mainID, label: s.swingOn ? "Swing on" : "Swing off", settings: s)
         flash(s.swingOn ? "SWING \(Int((s.swing * 200).rounded()))%" : "SWING OFF")
+    }
+
+    /// HALF TIME: the pattern plays at half speed (each step an 1/8, twice the bars) at the same
+    /// project tempo; the steps stay as they are. One undo step.
+    func toggleSequencerHalfTime(mainID: UUID) {
+        guard var s = project.track(mainID)?.sequencer else { return }
+        s.halfTime.toggle()
+        changeSequencer(mainID: mainID, label: s.halfTime ? "Half time on" : "Half time off", settings: s)
+        let bars = s.playedBars
+        flash(s.halfTime ? "HALF TIME · \(bars) BAR\(bars == 1 ? "" : "S")" : "HALF TIME OFF")
     }
 
     /// A knob turn (SWING or HUMANIZE amount): live while turning, one undo step at the end

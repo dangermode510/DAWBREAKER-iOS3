@@ -121,6 +121,11 @@ struct BeatSequencer: Codable, Equatable {
     var swingOn = false
     /// HUMANIZE's amount (0 … 1): how far one press moves velocity and timing.
     var humanize = 0.35
+    /// HALF TIME: the pattern plays at half speed: every step lasts an 1/8 instead of a 1/16, so
+    /// the pattern spans twice the bars at the same project tempo. The steps never change; the
+    /// loop, the playhead and the clips PIANO ROLL / UPDATE make follow it, and SWING moves the
+    /// off 1/8s instead of the off 1/16s.
+    var halfTime = false
     /// The kit and pattern last loaded (shown on the drop-downs).
     var kitID: String? = nil
     var patternName: String? = nil
@@ -136,7 +141,7 @@ struct BeatSequencer: Codable, Equatable {
         self.patternStartBeat = max(0, patternStartBeat)
     }
 
-    private enum CodingKeys: String, CodingKey { case steps, patternStartBeat, swing, swingOn, humanize, kitID, patternName, nextPlaceBeat, placedCycle }
+    private enum CodingKeys: String, CodingKey { case steps, patternStartBeat, swing, swingOn, humanize, halfTime, kitID, patternName, nextPlaceBeat, placedCycle }
     /// Projects from before the 2026-11-09 rebuild saved a length in bars (1, 2 or 4).
     private enum LegacyKeys: String, CodingKey { case bars }
 
@@ -155,6 +160,7 @@ struct BeatSequencer: Codable, Equatable {
         let rebuilt = c.contains(.steps)
         swingOn = rebuilt ? ((try? c.decodeIfPresent(Bool.self, forKey: .swingOn)) ?? false) : false
         humanize = min(1, max(0, (try? c.decodeIfPresent(Double.self, forKey: .humanize)) ?? 0.35))
+        halfTime = (try? c.decodeIfPresent(Bool.self, forKey: .halfTime)) ?? false
         kitID = (try? c.decodeIfPresent(String.self, forKey: .kitID)) ?? nil
         patternName = (try? c.decodeIfPresent(String.self, forKey: .patternName)) ?? nil
         nextPlaceBeat = (try? c.decodeIfPresent(Double.self, forKey: .nextPlaceBeat)) ?? nil
@@ -168,6 +174,7 @@ struct BeatSequencer: Codable, Equatable {
         try c.encode(swing, forKey: .swing)
         try c.encode(swingOn, forKey: .swingOn)
         try c.encode(humanize, forKey: .humanize)
+        if halfTime { try c.encode(halfTime, forKey: .halfTime) }
         try c.encodeIfPresent(kitID, forKey: .kitID)
         try c.encodeIfPresent(patternName, forKey: .patternName)
         try c.encodeIfPresent(nextPlaceBeat, forKey: .nextPlaceBeat)
@@ -178,7 +185,12 @@ struct BeatSequencer: Codable, Equatable {
     static func fitSteps(_ s: Int) -> Int { s > 32 ? 64 : (s > 16 ? 32 : 16) }
 
     var bars: Int { steps / BeatSequencer.stepsPerBar }
-    var patternLengthBeats: Double { Double(steps) * BeatSequencer.stepBeats }
+    /// The bars the pattern fills as it plays (twice `bars` in HALF TIME).
+    var playedBars: Int { bars * (halfTime ? 2 : 1) }
+    /// How long one step plays, in beats: a 1/16, or a 1/8 in HALF TIME.
+    var playedStepBeats: Double { BeatSequencer.stepBeats * (halfTime ? 2 : 1) }
+    /// How long the pattern plays before it loops, in beats (twice the steps' length in HALF TIME).
+    var patternLengthBeats: Double { Double(steps) * playedStepBeats }
     /// The swing in force (0 while SWING is off): what the lanes' regions play with.
     var activeSwing: Double { swingOn ? swing : 0 }
 }
@@ -354,9 +366,10 @@ struct BeatViewport: Equatable {
 /// the off 16th starts `amount` × 1/16 late. Notes between keep their order. Song beats in, song
 /// beats out; `amount` 0 changes nothing.
 enum GrooveSwing {
-    static func warp(_ beat: Double, amount: Double) -> Double {
-        guard amount > 0 else { return beat }
-        let step = 0.25            // a 1/16 in beats (self-contained: the engine checks lift this enum alone)
+    /// `step`: the swung note value in beats (a 1/16; a 1/8 for a HALF TIME sequencer's regions).
+    /// Self-contained: the engine checks lift this enum alone.
+    static func warp(_ beat: Double, amount: Double, step: Double = 0.25) -> Double {
+        guard amount > 0, step > 0 else { return beat }
         let late = min(0.5, amount) * step
         let pair = 2 * step
         let base = (beat / pair + 1e-12).rounded(.down) * pair
@@ -668,9 +681,24 @@ enum BeatGrid {
         let pattern = max(s.patternLengthBeats, 1.0 / 64)
         var r = Region(id: id, kind: .midi, name: name, startBeats: max(0, start), lengthBeats: max(end - start, pattern),
                        looped: true, loopLengthBeats: pattern)
-        r.notes = trimmed(notes, count: s.steps)
-        r.swing = s.activeSwing
+        played(notes, settings: s, into: &r)
         return r
+    }
+
+    /// A lane's steps as the sequencer plays them, into a region (the live loop, a PIANO ROLL
+    /// clip, UPDATE): the notes past the pattern's end dropped, in HALF TIME every start and length
+    /// doubled (steps of 1/8), and the swing on the played step (off 1/16s, or off 1/8s).
+    static func played(_ notes: [MidiNote], settings s: BeatSequencer, into r: inout Region) {
+        let kept = trimmed(notes, count: s.steps)
+        let scale = s.playedStepBeats / step
+        r.notes = scale == 1 ? kept : kept.map { n in
+            var m = n
+            m.startBeats *= scale
+            m.lengthBeats *= scale
+            return m
+        }
+        r.swing = s.activeSwing
+        r.swingStep = s.playedStepBeats
     }
 
     /// Where a lane's track plays from (`LaneSource`): Pattern Mode, the lamp alone; Song Mode, a
@@ -767,8 +795,7 @@ enum BeatGrid {
     static func updated(_ clip: Region, notes: [MidiNote], settings s: BeatSequencer, nextStart: Double?) -> Region {
         var r = clip
         let pattern = max(s.patternLengthBeats, 1.0 / 64)
-        r.notes = trimmed(notes, count: s.steps)
-        r.swing = s.activeSwing
+        played(notes, settings: s, into: &r)
         r.offsetBeats = 0
         if r.looped {
             r.loopLengthBeats = pattern
@@ -787,8 +814,7 @@ enum BeatGrid {
     /// PIANO ROLL: one lane's pattern as a clip at `beat`, one pattern long, at the sequencer's swing.
     static func clip(name: String, notes: [MidiNote], settings s: BeatSequencer, at beat: Double) -> Region {
         var r = Region(kind: .midi, name: name, startBeats: max(0, beat), lengthBeats: max(s.patternLengthBeats, 1.0 / 64))
-        r.notes = trimmed(notes, count: s.steps)
-        r.swing = s.activeSwing
+        played(notes, settings: s, into: &r)
         return r
     }
 
@@ -814,10 +840,11 @@ enum BeatGrid {
     }
 
     /// Where the song is in the looping pattern, in steps (fractional), or nil (the ruler's line).
-    static func position(songBeat: Double, start: Double, end: Double, steps: Int) -> Double? {
+    /// `stepBeats`: how long a step plays (a 1/8 in HALF TIME).
+    static func position(songBeat: Double, start: Double, end: Double, steps: Int, stepBeats: Double = step) -> Double? {
         guard songBeat >= start - eps, songBeat < end - eps else { return nil }
-        let p = max(Double(steps) * step, 1.0 / 64)
-        return (songBeat - start).truncatingRemainder(dividingBy: p) / step
+        let p = max(Double(steps) * stepBeats, 1.0 / 64)
+        return (songBeat - start).truncatingRemainder(dividingBy: p) / stepBeats
     }
 
     /// The bar line at or before `beat`.

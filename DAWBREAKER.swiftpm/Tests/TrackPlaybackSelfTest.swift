@@ -86,6 +86,17 @@ enum TrackPlaybackSelfTest {
         n = p.playPlan(frames: 256, host: host(0, 512, playing: false), plan: .empty, out: out, from: 0, capacity: 256)
         check(n == 1 && out[0].b1 == 55, "R TRACK PLAYBACK: a piano roll audition sounds as the note plays")
 
+        // HALF TIME sequencer lanes: the region's swing step (a 1/8) is what the engine swings.
+        var half = Region(kind: .midi, name: "Half", startBeats: 0, lengthBeats: 2)
+        half.notes = [MidiNote(pitch: 36, startBeats: 0.5, lengthBeats: 0.5)]
+        half.swing = 0.5
+        half.swingStep = 0.5
+        let halfOn = MidiPlan.build(regions: [half]).events.first { $0.velocity > 0 }?.beat ?? -1
+        half.swingStep = 0.25
+        let sixteenthOn = MidiPlan.build(regions: [half]).events.first { $0.velocity > 0 }?.beat ?? -1
+        check(abs(halfOn - 0.75) < 1e-9 && abs(sixteenthOn - 0.5) < 1e-9,
+              "R TRACK PLAYBACK: a half-time lane swings its off 1/8s; a 1/16 swing leaves the 8ths alone")
+
         // No Reset: stop leaves a pedal the regions pressed down.
         var r = Region(kind: .midi, name: "Pedal", startBeats: 0, lengthBeats: 8)
         r.controls = [MidiControl(beat: 0, controller: 64, value: 127)]
