@@ -1,3 +1,7 @@
+## Clip Aurora — 22 November 2026
+
+- Clip Aurora: optional Settings › App › View switch, off by default. Audio and MIDI regions longer than one bar get a fine-thread aurora overlay in their track colour. The original notes and waveform stay behind it and are uncovered by a temporary pointer sweep. Source audio RMS, MIDI notes/velocities and active track level shape the animation; no new audio-thread DSP or changes to clip tools, signal routing or the overall layout. Next build; iPad runtime testing pending.
+
 ## Audio engine and AUv3 hosting — 22 November 2026
 
 - External AUv3 audio I/O validates the negotiated Float32 mono/stereo bus formats and supports stereo interleaved output; unsupported formats now fail visibly instead of being accepted blindly. Next build.

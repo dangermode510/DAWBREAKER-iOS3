@@ -794,14 +794,17 @@ struct AppViewPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            SettingsSection(header: "Tracks", footer: "Static: each new track gets the colour it always has. Auto Assign 24: every new track takes the next of 24 colours, stepping through a smooth rainbow from red back to red. Auto Assign 96: the same rainbow in 96 close shades. Tracks already in the song keep their colours. Clip Color as Track Color: every MIDI and audio clip shows its track's colour, and colouring a clip colours its track; off, a clip shows its own colour once you give it one.") {
+            SettingsSection(header: "Tracks", footer: "Static: each new track gets the colour it always has. Auto Assign 24 and 96 step through the colour spectrum. Clip Color as Track Color uses the track colour for clips. Clip Aurora overlays long MIDI and audio clips with sound-reactive threads in the track colour; move the pointer to reveal their notes or waveform. Off keeps the original clip display.") {
                 SettingsRow(title: "Track Color") {
                     SettingsChoice(options: TrackColorMode.allCases, selected: app.trackColorMode, label: \.rawValue) { app.trackColorMode = $0 }
                 }
-                SettingsRow(title: "Clip Color as Track Color", last: true) {
+                SettingsRow(title: "Clip Color as Track Color") {
                     SettingsChoice(options: [true, false], selected: app.regionColor == .asTrackColor, label: { $0 ? "On" : "Off" }) {
                         app.regionColor = $0 ? .asTrackColor : .individual; session.appSettingsChanged()
                     }
+                }
+                SettingsRow(title: "Clip Aurora", last: true) {
+                    SettingsSwitch(isOn: Binding(get: { app.clipAurora }, set: { app.clipAurora = $0 }))
                 }
             }
             SettingsSection(header: "Grid Lines", footer: "Background: the grid is behind the regions. Foreground: it is drawn over them, so it shows through every region.") {

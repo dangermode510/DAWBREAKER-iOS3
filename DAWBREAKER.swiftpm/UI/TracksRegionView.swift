@@ -13,6 +13,11 @@ struct RegionView: View {
     let laneWidth: CGFloat
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
+    @ObservedObject private var app = AppSettings.shared
+    // Cursor-only effect, never a new touch target or clip gesture.
+    @State private var auroraSweeps: [ClipAuroraSweep] = []
+    @State private var auroraHovering = false
+    @State private var auroraClearTicket = 0
     @State private var dragStartBeat: Double? = nil
     @State private var dragMode: Mode = .none
     /// The drag the first finger started was taken back when a second finger landed (a scroll).
@@ -127,6 +132,17 @@ struct RegionView: View {
                         lineWidth: 1).padding(1))
                     .overlay(shape.strokeBorder(isSelected ? Hardware.textPrimary : tint.darker(0.35), lineWidth: isSelected ? 2 : 1))
                 content(height: h, lo: lo, width: sw)
+                // Optional visual layer only for MIDI/audio clips longer than one bar.
+                // Placed below the name, markers and resize handles; it takes no touches.
+                if app.clipAurora && region.lengthBeats > Double(session.beatsPerBar) {
+                    ClipAuroraView(region: region, trackID: track.id, color: track.color.color,
+                                   silent: region.muted || heldQuiet || track.mute,
+                                   buffer: session.engine.playBuffer(for: region),
+                                   tempo: session.project.tempo, sampleRate: session.engine.sampleRate,
+                                   fullWidth: w, from: lo, sweeps: auroraSweeps)
+                        .frame(width: sw, height: h)
+                        .allowsHitTesting(false)
+                }
                 VStack(alignment: .leading, spacing: 0) {
                     // The name's dark edge is a second copy under it, not a blurred shadow: a
                     // shadow cost every clip on screen an extra render pass on each scroll frame.
@@ -516,6 +532,7 @@ struct RegionView: View {
     /// Trackpad / mouse over the clip: the pointer shows the action a press here takes
     /// (Intelligent Cursor, UI/CursorEngine.swift). `p` is in the slice on screen.
     private func hover(_ phase: HoverPhase, lo: CGFloat, height h: CGFloat) {
+        updateAuroraSweep(phase)
         let engine = CursorEngine.shared
         let source = "clip." + region.id.uuidString
         guard !engine.quiet, case .active(let p) = phase else {
@@ -537,6 +554,29 @@ struct RegionView: View {
         let hint: ClipAction? = region.kind == .audio && engine.options.contextualActive
             ? (a.fadeSide != nil ? a : .move) : nil
         if hint != hoverAction { hoverAction = hint }
+    }
+
+    /// A soft cursor brush reveals the existing waveform or notes. Releasing the hover
+    /// lets the trail close again; this never changes the pointer tool or the clip gesture.
+    private func updateAuroraSweep(_ phase: HoverPhase) {
+        guard app.clipAurora, region.lengthBeats > Double(session.beatsPerBar) else { return }
+        if case .active(let p) = phase, dragMode == .none {
+            if let last = auroraSweeps.last {
+                let dx = last.point.x - p.x, dy = last.point.y - p.y
+                if dx * dx + dy * dy < 72 { return }
+            }
+            auroraHovering = true
+            auroraClearTicket &+= 1
+            auroraSweeps.append(ClipAuroraSweep(point: p, time: Date().timeIntervalSinceReferenceDate))
+            if auroraSweeps.count > 24 { auroraSweeps.removeFirst(auroraSweeps.count - 24) }
+        } else if auroraHovering {
+            auroraHovering = false
+            auroraClearTicket &+= 1
+            let ticket = auroraClearTicket
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.9) {
+                if !auroraHovering && auroraClearTicket == ticket { auroraSweeps.removeAll() }
+            }
+        }
     }
 
     /// The Clip Gain tool is picked and this audio clip is selected: its volume slider is out.

@@ -577,6 +577,7 @@ enum SelfTest {
         MIDIPatternSelfTest.run(check)
         chordGeneratorRegressions(check)
         settingsRegressions(check)
+        clipAuroraRegressions(check)
         tapeDeckRegressions(check)
         ProjectRenameSelfTest.run(check)
         projectRenameRegressions(check)
