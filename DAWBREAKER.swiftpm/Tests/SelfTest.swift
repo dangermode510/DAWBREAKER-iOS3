@@ -1312,7 +1312,8 @@ enum SelfTest {
               "R TOOLS: a ⌘-pie pick must make that window's ⌘ tool the pick (and only that window's)")
         check(s.activeTool(.tracks) == .scissors, "R TOOLS: with ⌘ still held after the pick, the pointer must be the picked tool")
         s.setCmdHeld(false)
-        check(s.activeTool(.tracks) == .pointer, "R TOOLS: letting go of ⌘ must put the Pointer back")
+        check(s.activeTool(.tracks) == .pointer && s.tracksCmdTool == .scissors,
+              "R TOOLS: releasing ⌘ restores Pointer but retains Scissors as secondary")
         s.setCmdHeld(true)
         check(s.activeTool(.tracks) == .scissors, "R TOOLS: holding ⌘ again must give the picked tool straight away")
         s.setCmdHeld(false)
@@ -1386,12 +1387,23 @@ enum SelfTest {
         check(!s.audioEditor.selectMode && s.toolBubble != nil, "R TOOLS: the audio editor's pie must not offer the Marquee")
         s.toolBubble = Session.ToolBubble(window: .audioEditor, point: .zero, touch: false)
         s.pickTool(.fade)
-        check(s.audioEditor.tool == .fade && !s.audioEditor.selectMode, "R TOOLS: Fade from the pie must be the audio editor's Fade tool")
+        check(s.audioEditor.tool == .trim && !s.audioEditor.selectMode && s.audioEditorCmdTool == .fade
+              && s.activeTool(.audioEditor) == .pointer,
+              "R TOOLS: the audio editor's ⌥ pie must store Fade as secondary without activating it")
+        s.setCmdHeld(true)
+        check(s.activeTool(.audioEditor) == .fade, "R TOOLS: ⌘ must temporarily activate audio editor Fade")
+        s.setCmdHeld(false)
+        check(s.activeTool(.audioEditor) == .pointer && s.audioEditorCmdTool == .fade,
+              "R TOOLS: audio editor returns to Pointer while Fade remains assigned")
+        s.setCmdHeld(true)
+        check(s.activeTool(.audioEditor) == .fade, "R TOOLS: audio editor secondary must survive repeated ⌘ holds")
+        s.setCmdHeld(false)
         s.toolBubble = Session.ToolBubble(window: .audioEditor, point: .zero, touch: false)
         s.pickTool(.pencil)
         check(s.audioEditor.tool == .fade && s.toolBubble != nil, "R TOOLS: the audio editor has no Pencil to pick")
         s.pickTool(.pointer)
-        check(s.audioEditor.tool == .trim && s.activeTool(.audioEditor) == .pointer, "R TOOLS: Pointer must put the audio editor back on Trim")
+        check(s.audioEditor.tool == .trim && s.activeTool(.audioEditor) == .pointer
+              && s.audioEditorCmdTool == .pointer, "R TOOLS: picking Pointer in ⌥ pie must clear the audio secondary")
         check(AudioEditorTool.allCases.allSatisfy { AudioEditorTool($0.editTool) == $0 }, "R TOOLS: every audio editor tool must have its pie slice")
 
         // The tool pie: slices clockwise from the top; moving toward one and letting go of ⌥ picks it.

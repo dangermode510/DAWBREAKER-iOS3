@@ -32,7 +32,7 @@ extension Session {
         switch w {
         case .tracks: return tracksCmdTool
         case .pianoRoll: return rollCmdTool
-        case .audioEditor: return .pointer
+        case .audioEditor: return audioEditorCmdTool
         }
     }
 
@@ -49,7 +49,7 @@ extension Session {
     /// its alternate (the last picked tool while the Pointer is on, else the Pointer).
     func activeTool(_ w: ToolWindow) -> EditTool {
         let t = tool(w)
-        guard cmdHeld, w != .audioEditor else { return t }
+        guard cmdHeld else { return t }
         return t == .pointer ? cmdTool(w) : .pointer
     }
 
@@ -79,6 +79,9 @@ extension Session {
     func setCmdHeld(_ down: Bool) {
         guard down != cmdHeld else { return }
         cmdHeld = down
+        // A pressed pointer may have latched the secondary cursor's artwork. Releasing ⌘
+        // must restore the Pointer shape immediately, even before that mouse button lifts.
+        if !down { ToolCursor.shared.pressEnded() }
     }
 
     /// KeyHost: ⌥ went down or up. ⌥ opens the tool pie over the Tracks area, the piano roll or
@@ -169,19 +172,22 @@ extension Session {
         toolBubble = nil
     }
 
-    /// The ⌥ pie's pick: the tool used while ⌘ is held; the window's main tool goes back to the Pointer.
+    /// The ⌥ pie's pick: the tool used only while ⌘ is held; the window's main tool
+    /// returns to Pointer. The assignment survives every ⌘ release until changed again.
     func setCmdTool(_ t: EditTool, window w: ToolWindow) {
         guard w.pieTools.contains(t) else { return }
         switch w {
         case .tracks:
             tracksTool = .pointer
-            if t != .pointer { tracksCmdTool = t }
+            tracksCmdTool = t
             trackTool = .pointer
         case .pianoRoll:
             rollTool = .pointer
-            if t != .pointer { rollCmdTool = t }
+            rollCmdTool = t
         case .audioEditor:
-            audioEditor.setPieTool(t)
+            // Assign, never activate: ⌘ enables this tool only while physically held.
+            audioEditor.setPieTool(.pointer)
+            audioEditorCmdTool = t
         }
         ToolCursor.refresh()
     }

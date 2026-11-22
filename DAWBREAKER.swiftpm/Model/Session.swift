@@ -828,6 +828,8 @@ final class Session: ObservableObject {
     /// (Pencil in both to start; the Marquee is no longer a tool there, the Pointer drag-selects).
     @Published var tracksCmdTool: EditTool = .pencil
     @Published var rollCmdTool: EditTool = .pencil
+    /// Audio Editor's momentary secondary tool, independent of its normal Trim/Pointer tool.
+    @Published var audioEditorCmdTool: EditTool = .scissors
     /// Each window's pointer tool, picked in the tool pie (⌥ held or two-finger touch-and-hold)
     /// or the piano roll's tool keys. It stays on until Pointer is picked again.
     @Published var tracksTool: EditTool = .pointer { didSet { if tracksTool != oldValue { ToolCursor.refresh() } } }

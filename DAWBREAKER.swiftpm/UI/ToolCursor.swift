@@ -106,6 +106,11 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// pointer, as before.
     func shown(at p: CGPoint?) -> CursorKind? {
         let engine = CursorEngine.shared
+        // Momentary ⌘ tools outrank contextual hover claims and always show their own shape.
+        if session?.toolBubble != nil { return nil }
+        if session?.cmdHeld == true, session?.pointerWindow != nil {
+            return shownTool.flatMap(CursorKind.init(tool:))
+        }
         guard engine.options.enabled else {
             if ToolCursor.resizePointer { return .resizeH }
             return shownTool.flatMap(CursorKind.init(tool:))

@@ -555,6 +555,11 @@ private struct AELane: View {
     @State private var regionAtStart: UUID? = nil
     @State private var rangeAtStart: ClosedRange<Double>? = nil
 
+    /// The cursor and edit gestures share this momentary tool (Pointer when ⌘ is up).
+    private var effectiveEditTool: EditTool { session.activeTool(.audioEditor) }
+    private var effectiveAudioTool: AudioEditorTool { AudioEditorTool(effectiveEditTool) ?? .trim }
+    private var effectiveSelectMode: Bool { effectiveEditTool == .marquee }
+
     private var ppb: Double { model.pointsPerBeat }
     private func beat(_ x: CGFloat) -> Double { model.scrollBeats + Double(x) / ppb }
     private func x(_ beat: Double) -> CGFloat { CGFloat((beat - model.scrollBeats) * ppb) }
@@ -573,7 +578,7 @@ private struct AELane: View {
             let r = view.region(at: p)
             let edge = r.map { RegionEdge.hit(x: Double(p.x - view.x($0.startBeats)), width: $0.lengthBeats * view.ppb) }
             let left = r.map { p.x < view.x($0.startBeats + $0.lengthBeats / 2) } ?? false
-            return AudioEditorPointerRule.cursor(selectMode: view.model.selectMode, tool: view.model.tool, edge: edge,
+            return AudioEditorPointerRule.cursor(selectMode: view.effectiveSelectMode, tool: view.effectiveAudioTool, edge: edge,
                                                  leftHalf: left, copyHeld: view.session.copyHeld)
         }
         engine.claim(cursorSource, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve, live: true)
@@ -643,7 +648,7 @@ private struct AELane: View {
     }
 
     private func regionView(_ r: Region) -> some View {
-        let selected = model.selection.contains(r.id) || (!model.selectMode && model.selection.isEmpty && session.selectedRegionID == r.id)
+        let selected = model.selection.contains(r.id) || (!effectiveSelectMode && model.selection.isEmpty && session.selectedRegionID == r.id)
         let x0 = max(x(r.startBeats), -4), x1 = min(x(r.endBeats), width + 4)
         return AERegionView(region: r, trackColor: track.color, selected: selected, progress: session.regionProgress(for: r),
                             visibleStart: beat(x0), visibleEnd: beat(x1), pointsPerBeat: ppb, waveZoom: model.waveZoom,
@@ -751,7 +756,7 @@ private struct AELane: View {
                 }
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
                 if mode == .none {
-                    guard moved || model.tool == .split && !model.selectMode else { return }
+                    guard moved || effectiveAudioTool == .split && !effectiveSelectMode else { return }
                     selectionAtStart = model.selection
                     regionAtStart = session.selectedRegionID
                     rangeAtStart = model.range
@@ -781,8 +786,8 @@ private struct AELane: View {
     private func begin(_ g: DragGesture.Value) {
         let hit = region(at: g.startLocation)
         target = hit
-        if model.selectMode { mode = .range; return }
-        switch model.tool {
+        if effectiveSelectMode { mode = .range; return }
+        switch effectiveAudioTool {
         case .split:
             mode = .split
         case .trim:
@@ -853,7 +858,7 @@ private struct AELane: View {
         case .fadeOut: if let o = originals.first { session.setFade(o.id, trackID: track.id, fadeOut: o.endBeats - session.audioSnap(b), commit: true) }
         case .range:
             // Outside Select mode a range drawn on empty space selects the regions it touches.
-            if !model.selectMode, let r = model.range {
+            if !effectiveSelectMode, let r = model.range {
                 model.selection = Set(track.regions.filter { $0.endBeats > r.lowerBound && $0.startBeats < r.upperBound }.map(\.id))
                 model.range = nil
             }
@@ -863,7 +868,7 @@ private struct AELane: View {
 
     private func tap(at p: CGPoint) {
         let hit = region(at: p)
-        if model.selectMode {
+        if effectiveSelectMode {
             model.range = nil
             guard let r = hit else { model.selection = []; return }
             session.select(track.id)
@@ -871,7 +876,7 @@ private struct AELane: View {
             session.selectedRegionID = model.selection.contains(r.id) ? r.id : model.selection.first
             return
         }
-        if model.tool == .split, hit != nil {
+        if effectiveAudioTool == .split, hit != nil {
             session.audioSplit(track.id, at: beat(p.x))
             return
         }

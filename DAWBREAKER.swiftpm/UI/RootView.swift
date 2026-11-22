@@ -666,8 +666,8 @@ struct ToolPieView: View {
     let tools: [EditTool]
     @EnvironmentObject var session: Session
 
-    /// The window's pointer tool (ringed in the pie).
-    private var current: EditTool { session.tool(bubble.window) }
+    /// The ⌥ pie rings the stored secondary tool; the touch pie rings its primary tool.
+    private var current: EditTool { bubble.touch ? session.tool(bubble.window) : session.cmdTool(bubble.window) }
 
     // The hovered slice lives in the gesture box (Model/GestureBox.swift).
     var body: some View { Watching(session.gesture) { gestureBody } }
