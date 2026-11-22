@@ -56,6 +56,8 @@ final class AUv3Unit {
     private var scheduleMIDI: AUScheduleMIDIEventBlock?
     private var scheduleParameter: AUScheduleParameterBlock?
     private var sharedReady = false
+    // Written only on a failed render under a try-lock; the UI reads it on the main thread.
+    private var lastRenderFailure: OSStatus = noErr
     // Audio thread's cached view.
     private var cachedReady = false
     private var cachedRender: AURenderBlock?
@@ -67,10 +69,18 @@ final class AUv3Unit {
     private let inR: SampleBuffer
     private let monoInput: SampleBuffer
     private let interleavedInput: SampleBuffer
+    private let interleavedOutput: SampleBuffer
+    private let sideL: SampleBuffer
+    private let sideR: SampleBuffer
     private let hostClock: HostClockBox
     /// A music effect: an audio effect that also takes MIDI (the track's notes reach it).
     var takesMIDI: Bool { component.type == kAudioUnitType_MusicEffect }
     private var monoOutput = false
+    private var interleavedOutputFormat = false
+    private var outputBusCount = 0
+    private var hasAuxiliaryInput = false
+    private var sidechainFrames = 0
+    private var sidechainWasPresent = false
     private let outputList: UnsafeMutableAudioBufferListPointer
     private var pullInput: AURenderPullInputBlock?
     private var sampleTime: Double = 0
@@ -97,6 +107,9 @@ final class AUv3Unit {
         inR = SampleBuffer(capacity: maximumFrames)
         monoInput = SampleBuffer(capacity: maximumFrames)
         interleavedInput = SampleBuffer(capacity: maximumFrames * 2)
+        interleavedOutput = SampleBuffer(capacity: maximumFrames * 2)
+        sideL = SampleBuffer(capacity: maximumFrames)
+        sideR = SampleBuffer(capacity: maximumFrames)
         outputList = AudioBufferList.allocate(maximumBuffers: 2)
         midiOut = Array(repeating: MIDIEventBytes(), count: midiOutCapacity)
         for i in 0..<2 {
@@ -119,6 +132,7 @@ final class AUv3Unit {
     /// `installed` only decides how a failure is labelled.
     func load(sampleRate: Double, maximumFrames: Int, savedState: Data?, installed: Bool) {
         setState(.loading)
+        lock.withLock { lastRenderFailure = noErr }
         let desc = component.description
         AUAudioUnit.instantiate(with: desc, options: [.loadOutOfProcess]) { [weak self] unit, error in
           // The completion may arrive on any queue; everything below is main-thread work.
@@ -130,25 +144,39 @@ final class AUv3Unit {
                 return
             }
             do {
-                // Stereo float at our rate. Some units fix their own bus formats (instruments with
-                // no input, mono effects); a refused format is not fatal, we keep theirs.
-                let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
-                if unit.inputBusses.count > 0 {
-                    if (try? unit.inputBusses[0].setFormat(format)) == nil,
-                       let mono = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) {
-                        try? unit.inputBusses[0].setFormat(mono)
+                // Negotiate every bus we may render (including an auxiliary sidechain).
+                // Never accept a fallback format the render loop cannot actually supply.
+                let stereo = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
+                let mono = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
+                func configure(_ bus: AUAudioUnitBus, label: String) throws {
+                    if (try? bus.setFormat(stereo)) == nil { try? bus.setFormat(mono) }
+                    let actual = bus.format
+                    guard actual.commonFormat == .pcmFormatFloat32,
+                          actual.sampleRate == sampleRate,
+                          actual.channelCount == 1 || actual.channelCount == 2 else {
+                        throw NSError(domain: "DAWBREAKER.AUv3", code: 1,
+                                      userInfo: [NSLocalizedDescriptionKey: "Unsupported " + label + " audio format"])
                     }
                 }
-                if unit.outputBusses.count > 0 {
-                    if (try? unit.outputBusses[0].setFormat(format)) == nil,
-                       let mono = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) {
-                        try? unit.outputBusses[0].setFormat(mono)
-                    }
+                for i in 0..<unit.inputBusses.count {
+                    try configure(unit.inputBusses[i], label: "input bus " + String(i))
+                }
+                for i in 0..<unit.outputBusses.count {
+                    try configure(unit.outputBusses[i], label: "output bus " + String(i))
+                }
+                guard unit.outputBusses.count > 0 || self.kind == .midiEffect else {
+                    throw NSError(domain: "DAWBREAKER.AUv3", code: 2,
+                                  userInfo: [NSLocalizedDescriptionKey: "No audio output bus"])
                 }
                 unit.maximumFramesToRender = AUAudioFrameCount(maximumFrames)
                 // AUv3s cache host callbacks when preparing their render resources.
                 self.installHostCallbacks(unit)
+                self.outputBusCount = unit.outputBusses.count
+                self.hasAuxiliaryInput = unit.inputBusses.count > 1
                 self.monoOutput = unit.outputBusses.count > 0 && unit.outputBusses[0].format.channelCount == 1
+                self.interleavedOutputFormat = unit.outputBusses.count > 0
+                    && unit.outputBusses[0].format.channelCount == 2
+                    && unit.outputBusses[0].format.isInterleaved
                 if let savedState, let plist = try? PropertyListSerialization.propertyList(from: savedState, format: nil) as? [String: Any] {
                     unit.fullState = plist
                 }
@@ -165,6 +193,25 @@ final class AUv3Unit {
             }
           }
         }
+    }
+
+    /// Main thread: READY must not hide a render error from the extension.
+    var diagnosticState: State {
+        guard state == .ready else { return state }
+        let failure = lock.withLock { lastRenderFailure }
+        return failure == noErr ? .ready : .failed("RENDER " + String(failure))
+    }
+
+    /// Audio thread: the sidechain tap is copied before this plug-in renders.
+    @inline(__always) func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        guard hasAuxiliaryInput, let left, let right else { sidechainFrames = 0; return }
+        let n = min(max(0, frames), sideL.capacity)
+        if n > 0 {
+            sideL.pointer.update(from: left, count: n)
+            sideR.pointer.update(from: right, count: n)
+            sidechainWasPresent = true
+        }
+        sidechainFrames = n
     }
 
     /// Set before allocateRenderResources: extensions may capture these at initialization.
@@ -280,16 +327,21 @@ final class AUv3Unit {
         let scheduleParameter = unit.scheduleParameterBlock
         // Pull block for effects: hands the unit the input we copied before the call.
         let inLp = inL.pointer, inRp = inR.pointer
+        let sideLp = sideL.pointer, sideRp = sideR.pointer
         let mono = monoInput.pointer, interleaved = interleavedInput.pointer
-        let pull: AURenderPullInputBlock = { [unowned self] _, _, frameCount, _, inputData in
+        let pull: AURenderPullInputBlock = { [unowned self] _, _, frameCount, bus, inputData in
+            let auxiliary = bus == 1
+            guard bus == 0 || (auxiliary && self.hasAuxiliaryInput) else { return kAudioUnitErr_InvalidElement }
+            let sourceL = auxiliary ? sideLp : inLp
+            let sourceR = auxiliary ? sideRp : inRp
             let list = UnsafeMutableAudioBufferListPointer(inputData)
             let n = min(Int(frameCount), self.inputFrames)
             if list.count >= 2 {
                 // Some AUv3s supply their own buffers; others request pointers to host-owned data.
-                if let d = list[0].mData { d.assumingMemoryBound(to: Float.self).update(from: inLp, count: n) }
-                else { list[0].mData = UnsafeMutableRawPointer(inLp) }
-                if let d = list[1].mData { d.assumingMemoryBound(to: Float.self).update(from: inRp, count: n) }
-                else { list[1].mData = UnsafeMutableRawPointer(inRp) }
+                if let d = list[0].mData { d.assumingMemoryBound(to: Float.self).update(from: sourceL, count: n) }
+                else { list[0].mData = UnsafeMutableRawPointer(sourceL) }
+                if let d = list[1].mData { d.assumingMemoryBound(to: Float.self).update(from: sourceR, count: n) }
+                else { list[1].mData = UnsafeMutableRawPointer(sourceR) }
                 list[0].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
                 list[1].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
             } else if list.count == 1 {
@@ -300,9 +352,9 @@ final class AUv3Unit {
                 if let d = list[0].mData {
                     let p = d.assumingMemoryBound(to: Float.self)
                     if stereoInterleaved {
-                        for i in 0..<n { p[2 * i] = inLp[i]; p[2 * i + 1] = inRp[i] }
+                        for i in 0..<n { p[2 * i] = sourceL[i]; p[2 * i + 1] = sourceR[i] }
                     } else {
-                        for i in 0..<n { p[i] = (inLp[i] + inRp[i]) * 0.5 }
+                        for i in 0..<n { p[i] = (sourceL[i] + sourceR[i]) * 0.5 }
                     }
                 }
             }
@@ -487,6 +539,14 @@ final class AUv3Unit {
         refreshCache()
         guard cachedReady, let render = cachedRender else { return false }
         let n = block.frames
+        guard n > 0, n <= inL.capacity else { return false }
+        if hasAuxiliaryInput {
+            if sidechainFrames < n && (sidechainWasPresent || sidechainFrames > 0) {
+                sideL.pointer.advanced(by: sidechainFrames).update(repeating: 0, count: n - sidechainFrames)
+                sideR.pointer.advanced(by: sidechainFrames).update(repeating: 0, count: n - sidechainFrames)
+            }
+            if sidechainFrames == 0 { sidechainWasPresent = false }
+        }
         if withInput {
             inL.pointer.update(from: block.left, count: min(n, inL.capacity))
             inR.pointer.update(from: block.right, count: min(n, inR.capacity))
@@ -495,9 +555,10 @@ final class AUv3Unit {
         // MIDI FX output was reset before scheduling input in beginMIDIBlock().
         if kind != .midiEffect { midiOutCount = 0 }
 
-        outputList[0].mData = UnsafeMutableRawPointer(block.left)
-        outputList[0].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
-        outputList[0].mNumberChannels = 1
+        let interleavedOutputPointer = interleavedOutput.pointer
+        outputList[0].mData = UnsafeMutableRawPointer(interleavedOutputFormat ? interleavedOutputPointer : block.left)
+        outputList[0].mDataByteSize = UInt32(n * (interleavedOutputFormat ? 2 : 1) * MemoryLayout<Float>.size)
+        outputList[0].mNumberChannels = interleavedOutputFormat ? 2 : 1
         outputList[1].mData = UnsafeMutableRawPointer(block.right)
         outputList[1].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
         outputList[1].mNumberChannels = 1
@@ -507,25 +568,33 @@ final class AUv3Unit {
         timestamp.mSampleTime = sampleTime
         timestamp.mHostTime = mach_absolute_time()
         timestamp.mFlags = [.sampleTimeValid, .hostTimeValid]
-        // A mono AUv3 must receive a one-buffer output list, then fill both host channels.
-        // Keep the existing stereo list for normal plug-ins.
-        outputList.unsafeMutablePointer.pointee.mNumberBuffers = monoOutput ? 1 : 2
+        // MIDI-only processors may have no audio output; stereo interleaved and mono use
+        // one buffer, while non-interleaved stereo uses two.
+        outputList.unsafeMutablePointer.pointee.mNumberBuffers =
+            outputBusCount == 0 ? 0 : ((monoOutput || interleavedOutputFormat) ? 1 : 2)
         let status = render(&flags, &timestamp, AUAudioFrameCount(n), 0, outputList.unsafeMutablePointer, withInput ? pullInput : nil)
         outputList.unsafeMutablePointer.pointee.mNumberBuffers = 2
         sampleTime += Double(n)
-        if status == noErr {
-            // A unit may answer in its own buffers instead of ours: bring the sound back.
-            if let d = outputList[0].mData, d != UnsafeMutableRawPointer(block.left) {
-                block.left.update(from: d.assumingMemoryBound(to: Float.self), count: n)
+        sidechainFrames = 0
+        if status == noErr && outputBusCount > 0 {
+            // Units may replace host-owned pointers. Deinterleave when negotiated.
+            if interleavedOutputFormat {
+                if let data = outputList[0].mData?.assumingMemoryBound(to: Float.self) {
+                    for i in 0..<n { block.left[i] = data[2 * i]; block.right[i] = data[2 * i + 1] }
+                }
+            } else {
+                if let d = outputList[0].mData, d != UnsafeMutableRawPointer(block.left) {
+                    block.left.update(from: d.assumingMemoryBound(to: Float.self), count: n)
+                }
+                if monoOutput {
+                    block.right.update(from: block.left, count: n)
+                } else if let d = outputList[1].mData, d != UnsafeMutableRawPointer(block.right) {
+                    block.right.update(from: d.assumingMemoryBound(to: Float.self), count: n)
+                }
             }
-            if !monoOutput, let d = outputList[1].mData, d != UnsafeMutableRawPointer(block.right) {
-                block.right.update(from: d.assumingMemoryBound(to: Float.self), count: n)
-            }
-        }
-        if status == noErr && monoOutput {
-            block.right.update(from: block.left, count: n)
         }
         if status != noErr {
+            if lock.tryLock() { lastRenderFailure = status; lock.unlock() }
             // Leave the dry audio in place rather than a buffer of garbage.
             if withInput {
                 block.left.update(from: inL.pointer, count: n)
@@ -552,7 +621,7 @@ final class AUv3Unit {
 
 // MARK: - AUv3 effect as a rack processor
 
-final class AUv3EffectProcessor: AudioProcessor {
+final class AUv3EffectProcessor: AudioProcessor, SidechainReceiver {
     let typeID: String
     let unit: AUv3Unit
     private var peakL: Float = 0, peakR: Float = 0
@@ -574,6 +643,9 @@ final class AUv3EffectProcessor: AudioProcessor {
 
     func prepare(sampleRate: Double, maximumFrames: Int) {}   // loaded by AudioEngine.loadUnit
     func reset() { unit.audioUnit?.reset() }
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        unit.setSidechain(left: left, right: right, frames: frames)
+    }
     /// AUv3 parameters ("au.<address>") are automated through `AutomationPlan.Target.unit`.
     func setParameter(_ id: ParameterID, value: Double) {}
 

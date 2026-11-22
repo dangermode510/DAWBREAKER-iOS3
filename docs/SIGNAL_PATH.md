@@ -28,8 +28,8 @@ and stacks it feeds, the master) while monitoring is heard. Model/InputMonitorin
 ## Per track (the channel strip; 2026-11-06)
 
 ```
-source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number, then Efx Rack 1..8;
-            |            Route Effects Rack before Audio FX: Efx Rack 1..8 first, then Audio FX)
+source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number)
+            -> Efx Rack 1..8 (only while this track's RACK ON switch is enabled)
             |
             +--> PRE FADER sends   (blue ring with a line: no fader, no pan)
             |
@@ -44,10 +44,11 @@ source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number, then Efx Ra
           OUTPUT: Stereo Out, a bus or a Summing Stack main
 ```
 
-- Route Effects Rack before Audio FX (Quick Track ••• menu, per channel, saved with the song):
-  the Efx Rack plays before the Audio FX. A live swap dips: the old order fades out over 5 ms,
-  the new one fades in over 5 ms (ChannelNode.renderRack(entry:)), so it never clicks.
-- Every send taps the signal AFTER the Audio FX inserts, whatever its mode: what the
+- Audio FX always play before the Efx Rack. The old reverse-order setting is ignored on
+  load; existing projects keep every slot and all their plug-in state.
+- RACK ON/OFF is independent per channel. OFF fades the eight rack bays out and then skips
+  their DSP; it never bypasses ordinary Audio FX, sends or the rest of the mixer.
+- Every send taps the signal AFTER Audio FX and the enabled Efx Rack, whatever its mode: what the
   inserts do to the sound is what the aux gets.
 - Each send has its own mode (Model/SendModes.swift); Post Pan is the default and is what
   the old POST switch was; the old PRE is Pre Fader.
@@ -137,8 +138,8 @@ in --+--> [delay = module latency] --> dry --+
   dry delay is rebuilt to match.
 - Bypass multiplies `w` by an in-circuit gain that fades over 30 ms; when it reaches 0 the
   module's DSP is skipped and only the delayed dry passes.
-- Chain bypass sets every slot's in-circuit gain, so it is the same click-free, time-aligned
-  path.
+- Rack OFF fades only the eight rack bays' in-circuit gain. Audio FX remain active and
+  time-aligned; the slots' DSP is skipped after the 30 ms fade.
 
 ## Latency
 

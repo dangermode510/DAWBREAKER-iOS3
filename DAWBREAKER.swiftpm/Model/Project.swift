@@ -362,8 +362,8 @@ struct Rack: Codable, Equatable {
     //           Red Clip's 500-series panel). Eight bays: the one fixed limit.
     //   8...    Audio FX: regular audio plug-ins (AUv3 effects, any stock plug-in without a
     //           500-series face). No limit: a new slot is added whenever they are all taken.
-    // The SOUND runs the Audio FX first, then the Efx Rack (engine: `processingOrder`), unless
-    // Route Effects Rack before Audio FX is on (`efxRackFirst`): then the Efx Rack plays first.
+    // Every channel uses one fixed order: Audio FX first, then the Efx Rack.
+    // The old order flag is retained only for decoding older projects.
     static let slotCount = 8                       // Efx Rack bays (what RACK n/8 counts)
     /// Audio FX slots a new channel starts with (more are added as they fill).
     static let quickCount = 8
@@ -373,10 +373,10 @@ struct Rack: Codable, Equatable {
     static func quickRange(count: Int) -> Range<Int> { slotCount..<max(slotCount, count) }
     var quickRange: Range<Int> { Rack.quickRange(count: slots.count) }
     /// Slot indices in the order the audio passes through them.
-    var processingOrder: [Int] { Rack.processingOrder(count: slots.count, efxRackFirst: efxRackFirst) }
-    /// The order for a rack of `count` slots: Audio FX then the Efx Rack, or the Efx Rack first.
+    var processingOrder: [Int] { Rack.processingOrder(count: slots.count, efxRackFirst: false) }
+    /// Legacy argument is ignored: Audio FX must always precede the 500-series rack.
     static func processingOrder(count: Int, efxRackFirst: Bool) -> [Int] {
-        efxRackFirst ? Array(efxRange) + Array(quickRange(count: count)) : Array(quickRange(count: count)) + Array(efxRange)
+        Array(quickRange(count: count)) + Array(efxRange)
     }
 
     enum Zone { case quick, efx }
@@ -401,10 +401,10 @@ struct Rack: Codable, Equatable {
 
     /// Eight bays, then the Audio FX (at least eight positions, nil = empty; grows as they fill).
     var slots: [RackSlot?] = Array(repeating: nil, count: Rack.totalSlots)
-    var chainBypassed = false
+    var chainBypassed = false              // true = this channel's Efx Rack is OFF, not Audio FX
+    func bypassesSlot(at index: Int) -> Bool { chainBypassed && Rack.efxRange.contains(index) }
     var chainPresetName: String = "DEFAULT"
-    /// Route Effects Rack before Audio FX (Quick Track ••• menu): the eight bays play before the
-    /// Audio FX instead of after them. Per channel, saved with the song.
+    /// Kept for older saved projects; no longer affects processing order.
     var efxRackFirst = false
 
     /// Efx Rack (500-series) counts, as on every RACK n/8 key.
@@ -629,7 +629,7 @@ extension Rack {
         slots = try c.decodeIfPresent([RackSlot?].self, forKey: .slots) ?? Array(repeating: nil, count: Rack.totalSlots)
         chainBypassed = try c.decodeIfPresent(Bool.self, forKey: .chainBypassed) ?? false
         chainPresetName = try c.decodeIfPresent(String.self, forKey: .chainPresetName) ?? "DEFAULT"
-        efxRackFirst = try c.decodeIfPresent(Bool.self, forKey: .efxRackFirst) ?? false
+        efxRackFirst = false  // old songs with reversed order now follow the fixed signal path
     }
 }
 

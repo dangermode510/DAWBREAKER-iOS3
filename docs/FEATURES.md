@@ -1,3 +1,13 @@
+## Audio engine and AUv3 hosting — 22 November 2026
+
+- External AUv3 audio I/O validates the negotiated Float32 mono/stereo bus formats and supports stereo interleaved output; unsupported formats now fail visibly instead of being accepted blindly. Next build.
+- AUv3 render failures are captured without logging or allocating on the audio thread, and plug-in badges show a render error on their next status refresh. Next build.
+- AUv3 effects with auxiliary input busses receive sidechain audio through the existing per-channel sidechain taps. Next build.
+- A failed external MIDI FX render passes incoming notes onward rather than silently dropping them. Next build.
+- Audio FX always precede the eight 500-series Efx Rack bays; the old reverse-order option no longer changes signal flow. Next build.
+- Each channel's RACK ON/OFF control bypasses only the 500-series DSP, preserves the regular Audio FX chain and survives project save and chain recall. Next build.
+- The TestFlight workflow is manual, not triggered by every push to main. Next build.
+
 # DAWBREAKER — feature list
 
 Every feature built into DAWBREAKER since 31 October 2026, grouped by area, with its state and the

@@ -271,7 +271,7 @@ extension Session {
 
     func setChainBypass(channelID: UUID, _ bypassed: Bool) {
         edit(bypassed ? "Bypass rack" : "Enable rack") { p in p.update(channelID) { $0.rack.chainBypassed = bypassed } }
-        showReadout(channelID, "Rack Bypass", bypassed ? "ON" : "OFF")
+        showReadout(channelID, "Efx Rack", bypassed ? "OFF" : "ON")
     }
 
     func clearRack(channelID: UUID) {
@@ -294,7 +294,7 @@ extension Session {
         edit("Recall chain \(chain.name)") { p in p.update(channelID) { t in
             var r = chain.makeRack()
             r.slots = Array(r.slots.prefix(Rack.slotCount)) + t.rack.slots[t.rack.quickRange]   // the Audio FX stay
-            r.efxRackFirst = t.rack.efxRackFirst                                              // and the track's routing
+            r.chainBypassed = t.rack.chainBypassed                                           // keep this track's rack power
             t.rack = r
         } }
     }

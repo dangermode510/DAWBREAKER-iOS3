@@ -1322,18 +1322,30 @@ extension ChannelNode {
             switch stage {
             case .au(let unit):
                 guard unit.isReadyForAudio else { continue }
-                unit.beginMIDIBlock()
+                // Materialise the previous stage first, so a failed downstream AUv3
+                // can pass the MIDI on instead of silently swallowing every note.
+                var input = midi
+                var inputCount = inCount
                 if let previous = lastStage {
-                    previous.drainMIDIOutput { e in unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length) }
-                } else {
-                    for i in 0..<inCount {
-                        let e = midi[i]
-                        unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
-                    }
+                    let dest = usingA ? scratch.midiB : scratch.midiA
+                    var n = 0
+                    previous.drainMIDIOutput { e in if n < ChannelNode.midiScratchCapacity { dest[n] = e; n += 1 } }
+                    input = UnsafePointer(dest); inputCount = n
+                    usingA.toggle()
+                    lastStage = nil
                 }
-                unit.render(block, withInput: false)
-                lastStage = unit
-                inCount = 0
+                unit.beginMIDIBlock()
+                for i in 0..<inputCount {
+                    let e = input[i]
+                    unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                }
+                if unit.render(block, withInput: false) {
+                    lastStage = unit
+                    inCount = 0
+                } else {
+                    midi = input
+                    inCount = inputCount
+                }
             case .internal(let proc):
                 let cap = ChannelNode.midiScratchCapacity
                 var inPtr = midi, inN = inCount

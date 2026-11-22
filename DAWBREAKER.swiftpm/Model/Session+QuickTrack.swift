@@ -68,17 +68,6 @@ extension Session {
         openRack(channelID)
     }
 
-    /// Route Effects Rack before Audio FX (Quick Track ••• menu): on, the channel's eight Efx Rack
-    /// bays play before its Audio FX; off, after them (the default). One undo step; the engine
-    /// swaps the order live with a short dip, so it never clicks (Engine/AudioGraph.swift).
-    func setEfxRackFirst(channelID: UUID, _ on: Bool) {
-        guard let t = project.track(channelID), t.rack.efxRackFirst != on else { return }
-        edit(on ? "Route Effects Rack before Audio FX" : "Route Effects Rack after Audio FX") { p in
-            p.update(channelID) { $0.rack.efxRackFirst = on }
-        }
-        showReadout(channelID, "Effects Rack", on ? "BEFORE AUDIO FX" : "AFTER AUDIO FX")
-    }
-
     /// Output › Mastering: the master's MASTER module (glue, width, air, limiter) in its Efx
     /// Rack; added the first time, then opened.
     func openMastering() {

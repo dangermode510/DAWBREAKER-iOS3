@@ -111,7 +111,7 @@ struct RackDrawerView: View {
                 .font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary).kerning(1)
             Spacer()
             Group {
-                SquareSwitch(title: "CHAIN BYPASS", isOn: track?.rack.chainBypassed ?? false, onColor: Hardware.capAmber, width: 100) {
+                SquareSwitch(title: "RACK ON", isOn: !(track?.rack.chainBypassed ?? false), onColor: Hardware.capAmber, width: 100) {
                     session.setChainBypass(channelID: channelID, !(track?.rack.chainBypassed ?? false))
                 }
                 EngravedLabel(text: "CHAIN PRESET", size: 9)
@@ -685,19 +685,23 @@ struct PluginStateBadge: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let unit: AUv3Unit?
     var body: some View {
-        let label = unit?.state.label ?? "—"
-        let color: Color = {
-            switch unit?.state {
-            case .ready: return Hardware.ledGreen
-            case .loading, .none: return Hardware.amber
-            case .missing, .failed: return Hardware.ledRed
-            }
-        }()
-        Text(label).font(Hardware.label(8)).kerning(1)
-            .foregroundStyle(color)
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .padding(.horizontal, 6).padding(.vertical, 3)
-            .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.Face.glass).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(color.opacity(0.5))))
+        // Poll only this small badge on the main thread, not the audio callback.
+        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+            let status = unit?.diagnosticState
+            let label = status?.label ?? "—"
+            let color: Color = {
+                switch status {
+                case .ready: return Hardware.ledGreen
+                case .loading, .none: return Hardware.amber
+                case .missing, .failed: return Hardware.ledRed
+                }
+            }()
+            Text(label).font(Hardware.label(8)).kerning(1)
+                .foregroundStyle(color)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .padding(.horizontal, 6).padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.Face.glass).overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(color.opacity(0.5))))
+        }
     }
 }
 

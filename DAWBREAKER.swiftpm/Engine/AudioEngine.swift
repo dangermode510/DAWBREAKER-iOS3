@@ -1320,14 +1320,14 @@ final class AudioEngine {
             }
             n.appliedArticulationKey = articulationKey
 
-            // The Audio FX first (any number), then the Efx Rack, or the Efx Rack first (Rack.processingOrder).
+            // Fixed path: Audio FX first (any number), then the eight 500-series rack bays.
             let order = track.rack.processingOrder
             var newSlots: [SlotNode?] = Array(repeating: nil, count: order.count)
             var keyFeeds: [SidechainFeed?] = []
             for (i, rackIndex) in order.enumerated() where !deferred {
                 guard let slot = track.rack.slots[rackIndex] else { continue }
                 liveInstances.insert(slot.instanceID)
-                let effectiveBypass = slot.bypassed || track.rack.chainBypassed
+                let effectiveBypass = slot.bypassed || track.rack.bypassesSlot(at: rackIndex)
                 let wantedType = AudioEngine.processorTypeID(for: slot.source)
                 let existing = old?.slot(slot.instanceID)
                 let sn: SlotNode
@@ -1655,7 +1655,12 @@ final class AudioEngine {
             }
             entry.keyTap = taps[track.id]
             entry.keyFeeds = keyFeeds
-            entry.musicEffects = newSlots.compactMap { ($0?.processor as? AUv3EffectProcessor)?.unit }.filter(\.takesMIDI)
+            entry.musicEffects = newSlots.compactMap { slot -> AUv3Unit? in
+                guard let slot, !slot.appliedBypass,
+                      let unit = (slot.processor as? AUv3EffectProcessor)?.unit,
+                      unit.takesMIDI else { return nil }
+                return unit
+            }
             return entry
         }
 
@@ -1665,7 +1670,7 @@ final class AudioEngine {
         let uptime = ProcessInfo.processInfo.systemUptime
         func followRackOrder(_ e: ChannelEntry, _ track: Track) -> ChannelEntry {
             var e = e
-            let n = e.node, first = track.rack.efxRackFirst
+            let n = e.node, first = false
             defer { n.appliedEfxRackFirst = first }
             guard let was = n.appliedEfxRackFirst, !e.off, !e.frozen else { e.orderFlip = n.orderFlip; return e }
             func previous() -> ChannelEntry? { old?.allEntries.first { $0.node === n } }
