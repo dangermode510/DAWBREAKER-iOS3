@@ -568,7 +568,8 @@ final class TapeDeck: NSObject, ObservableObject {
         guard let session else { completion(nil); return }
         if let target, target.standardizedFileURL != projectURL?.standardizedFileURL {
             pendingDub = (format, completion)
-            select(target)
+            // Dubbing another project needs its tape threaded before the queued export.
+            select(target, thread: true)
             return
         }
         switch status {
