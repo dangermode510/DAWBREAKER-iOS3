@@ -190,6 +190,10 @@ final class AUv3Unit {
                 if let savedState, let plist = try? PropertyListSerialization.propertyList(from: savedState, format: nil) as? [String: Any] {
                     unit.fullState = plist
                 }
+                // Restoring a third-party preset can also restore bus-enable flags.
+                // Reassert the host's connections immediately before render allocation.
+                for i in 0..<unit.inputBusses.count { unit.inputBusses[i].isEnabled = true }
+                for i in 0..<unit.outputBusses.count { unit.outputBusses[i].isEnabled = true }
                 try unit.allocateRenderResources()
                 self.audioUnit = unit
                 self.latencySamples = Int((unit.latency * sampleRate).rounded())
@@ -346,7 +350,11 @@ final class AUv3Unit {
             // A unit may pull multiple sub-blocks; honor each pull's sample timestamp.
             let offset: Int
             if timestamp.pointee.mFlags.contains(.sampleTimeValid) {
-                offset = max(0, Int((timestamp.pointee.mSampleTime - self.sampleTime).rounded()))
+                let delta = timestamp.pointee.mSampleTime - self.sampleTime
+                // Third-party units may use a different clock or supply an invalid
+                // timestamp. Never convert NaN, infinity or a huge Double to Int.
+                offset = delta.isFinite && delta >= 0 && delta < Double(self.inputFrames)
+                    ? Int(delta.rounded(.down)) : 0
             } else {
                 offset = 0
             }
