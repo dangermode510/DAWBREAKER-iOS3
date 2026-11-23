@@ -19,5 +19,19 @@ import Foundation
         check(ClipAuroraEnergy.at(energy, position: -10) == Double(energy[0]) &&
               ClipAuroraEnergy.at(energy, position: 10) == Double(energy[energy.count - 1]),
               "R CLIP AURORA: out-of-range cursor/playhead positions are clamped")
+        check(ClipAuroraMotion.speed(.zero) == 0 &&
+              ClipAuroraMotion.speed(CGSize(width: 460, height: 0)) == 1,
+              "R CLIP AURORA: cursor speed controls ribbon deformation")
+        check(ClipAuroraMotion.influence(distance: 0, radius: 50) == 1 &&
+              ClipAuroraMotion.influence(distance: 50, radius: 50) == 0 &&
+              ClipAuroraMotion.influence(distance: -50, radius: 50) == 0,
+              "R CLIP AURORA: cursor push is strongest at the pointer and fades away")
+        check(ClipAuroraMotion.life(age: 0) == 1 &&
+              ClipAuroraMotion.life(age: ClipAuroraMotion.trailSeconds) == 0,
+              "R CLIP AURORA: reactive ribbon trail settles without a permanent animation")
+        let sweep = ClipAuroraSweep(point: CGPoint(x: 42, y: 14), time: 10,
+                                   velocity: CGSize(width: 420, height: -30))
+        check(sweep.point.x == 42 && sweep.velocity.width == 420,
+              "R CLIP AURORA: pointer position and movement direction are retained")
     }
 }

@@ -7,9 +7,18 @@ import SwiftUI
 // graph, plug-ins, clip editing and cursor handling are unchanged. All work is on the UI
 // side; nothing is installed on the realtime audio thread.
 
+/// A cursor sweep stores the direction and speed of the pointer, so the luminous
+/// ribbons move *away* from its path rather than only changing opacity.
 struct ClipAuroraSweep {
     let point: CGPoint
     let time: TimeInterval
+    let velocity: CGSize
+
+    init(point: CGPoint, time: TimeInterval, velocity: CGSize = .zero) {
+        self.point = point
+        self.time = time
+        self.velocity = velocity
+    }
 }
 
 /// One small, fixed envelope per region. Audio uses the clip's cached RMS, MIDI uses the
@@ -50,9 +59,30 @@ enum ClipAuroraEnergy {
     }
 }
 
-/// Fine luminous threads with a few vertical particles, clipped to the region's existing
-/// rounded rectangle. The source dynamics change the waves across each clip; the live
-/// channel meter adds movement at this clip's playhead. Nothing intercepts pointer/touch.
+/// Cursor response is pure geometry: no particles, timers, audio-thread work or
+/// additional input recognizers. These also give the self-test deterministic rules.
+enum ClipAuroraMotion {
+    static let trailSeconds: TimeInterval = 1.2
+
+    @inline(__always) static func speed(_ velocity: CGSize) -> CGFloat {
+        min(1, (velocity.width * velocity.width + velocity.height * velocity.height).squareRoot() / 460)
+    }
+
+    @inline(__always) static func influence(distance: CGFloat, radius: CGFloat) -> CGFloat {
+        let t = max(0, 1 - abs(distance) / max(1, radius))
+        return t * t * (3 - 2 * t)
+    }
+
+    @inline(__always) static func life(age: TimeInterval) -> CGFloat {
+        CGFloat(max(0, 1 - max(0, age) / trailSeconds))
+    }
+}
+
+/// An airy, *filled* aurora sheet. No thin strands, particles or black backing:
+/// the clip's existing waveform / MIDI notes remain visible under broad light ribbons.
+/// Source-specific audio RMS or note velocity shapes the sheets; only the active clip's
+/// live level gives them extra movement. Cursor impulses push and separate the sheets,
+/// leaving a short clear trail through the ribbons (not through the clip underneath).
 struct ClipAuroraView: View {
     let region: Region
     let trackID: UUID
@@ -84,7 +114,10 @@ struct ClipAuroraView: View {
 
     var body: some View {
         PlayStateReader(clock.state) { state in
-            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !state.playing && sweeps.isEmpty)) { timeline in
+            // At rest the ribbons are still. Pointer movement gets a faster visual
+            // cadence while it is happening; ordinary playback uses the lighter cadence.
+            TimelineView(.animation(minimumInterval: sweeps.isEmpty ? 1.0 / 30.0 : 1.0 / 60.0,
+                                    paused: (!state.playing || silent) && sweeps.isEmpty)) { timeline in
                 Canvas(opaque: false, rendersAsynchronously: true) { graphics, size in
                     draw(graphics, size: size, now: timeline.date.timeIntervalSinceReferenceDate, playing: state.playing)
                 }
@@ -105,79 +138,136 @@ struct ClipAuroraView: View {
         envelope = ClipAuroraEnergy.make(region: region, buffer: buffer, tempo: tempo, sampleRate: sampleRate)
     }
 
+    /// A ribbon has width; all layers fill these broad bands instead of stroking thin paths.
+    private struct Ribbon {
+        var middle: [CGFloat] = []
+        var halfWidth: [CGFloat] = []
+        let step: CGFloat
+
+        func path(expansion: CGFloat) -> Path {
+            var p = Path()
+            for i in middle.indices {
+                let point = CGPoint(x: CGFloat(i) * step,
+                                    y: middle[i] - halfWidth[i] * expansion)
+                if i == 0 { p.move(to: point) } else { p.addLine(to: point) }
+            }
+            for i in middle.indices.reversed() {
+                p.addLine(to: CGPoint(x: CGFloat(i) * step,
+                                      y: middle[i] + halfWidth[i] * expansion))
+            }
+            p.closeSubpath()
+            return p
+        }
+    }
+
+    private struct Impulse {
+        let point: CGPoint
+        let life: CGFloat
+        let speed: CGFloat
+        let up: CGFloat
+        let radius: CGFloat
+    }
+
     private func draw(_ graphics: GraphicsContext, size: CGSize, now: TimeInterval, playing: Bool) {
         guard size.width > 2, size.height > 12 else { return }
         let beat = clock.transport.positionBeats
         let active = playing && beat >= region.startBeats && beat < region.endBeats && !silent
-        let at = min(1, max(0, (beat - region.startBeats) / max(0.001, region.lengthBeats)))
-        let sound = active ? ClipAuroraEnergy.at(envelope, position: at) : 0
-        // The track's actual level adds life to the source-specific amplitude, without a
-        // new engine meter or a per-clip realtime processing pass.
+        let position = min(1, max(0, (beat - region.startBeats) / max(0.001, region.lengthBeats)))
+        let source = active ? ClipAuroraEnergy.at(envelope, position: position) : 0
         let db = active ? clock.meter(trackID).vuDecibels : -90
-        let signal = active ? max(sound, min(1, max(0, (db + 55) / 55))) : 0
-        let phase = active ? now * (1.35 + signal * 1.8) : 0
-        let latest = sweeps.last?.point
+        let meter = active ? min(1, max(0, (db + 55) / 55)) : 0
+        let signal = max(source, meter)
+        let phase = active ? now * (2.2 + signal * 3.2) : 0
+        let h = size.height
         let width = max(1, fullWidth)
+        // Limited work per clip/frame: three bands, <= 72 samples each and only the
+        // six latest cursor impulses. No view-wide blur, particle simulation or DSP.
+        let count = max(24, min(72, Int(size.width / 7)))
+        let step = size.width / CGFloat(count)
+        let impulses: [Impulse] = sweeps.suffix(6).compactMap { sweep in
+            let life = ClipAuroraMotion.life(age: now - sweep.time)
+            guard life > 0 else { return nil }
+            let speed = ClipAuroraMotion.speed(sweep.velocity)
+            let vertical = max(-1, min(1, sweep.velocity.height / 480))
+            return Impulse(point: sweep.point, life: life, speed: speed,
+                           up: vertical, radius: 38 + speed * 38)
+        }
 
-        graphics.drawLayer { layer in
-            // The notes/waveform are underneath, not replaced. Brushing a hole in this
-            // backing reveals them, while keeping the existing clip title and grabbers.
-            layer.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color.black.opacity(0.93)))
-
-            let strands = 14
-            let segments = 44
-            for strand in 0..<strands {
-                let strandFraction = Double(strand) / Double(strands - 1)
-                var thread = Path()
-                for k in 0...segments {
-                    let x = size.width * CGFloat(k) / CGFloat(segments)
-                    let u = min(1, max(0, Double((x + from) / width)))
-                    let source = ClipAuroraEnergy.at(envelope, position: u)
-                    let swell = 0.7 + source * 0.75 + signal * 0.38
-                    let a = (u * 3.7 + strandFraction * 0.4) * Double.pi * 2
-                    let ripple = sin(a + phase * 0.8) * 0.56 + sin(a * 0.48 - phase * 0.52) * 0.44
-                    let ribbon = (strandFraction - 0.5) * (0.15 + 0.10 * source)
-                    var y = size.height * CGFloat(0.52 + ribbon + ripple * 0.19 * swell)
-                    if let latest {
-                        let dx = Double(x - latest.x)
-                        let influence = exp(-(dx * dx) / (2 * 42 * 42))
-                        y += CGFloat(influence * sin(strandFraction * 12 + now * 4) * 5)
-                    }
-                    let point = CGPoint(x: x, y: min(size.height - 1, max(1, y)))
-                    if k == 0 { thread.move(to: point) } else { thread.addLine(to: point) }
-                }
-                let bright = strand % 5 == 0
-                layer.stroke(thread,
-                             with: .color((bright ? Color.white : color).opacity(bright ? 0.38 : 0.25 + 0.20 * signal)),
-                             style: StrokeStyle(lineWidth: bright ? 0.65 : 0.9, lineCap: .round, lineJoin: .round))
-            }
-
-            // Sparse fine vertical fibers: stronger over a louder part of this clip.
-            for i in 0..<28 {
-                let x = (CGFloat(i) + 0.5) * size.width / 28
+        var bands: [Ribbon] = []
+        for band in 0..<3 {
+            var ribbon = Ribbon(step: step)
+            for k in 0...count {
+                let x = CGFloat(k) * step
                 let u = min(1, max(0, Double((x + from) / width)))
-                let level = ClipAuroraEnergy.at(envelope, position: u)
-                guard level > 0.035 else { continue }
-                let tip = CGFloat(0.22 * level + 0.08 * signal) * size.height
-                var ray = Path()
-                ray.move(to: CGPoint(x: x, y: size.height * 0.52 - tip * 0.35))
-                ray.addLine(to: CGPoint(x: x, y: size.height * 0.52 + tip))
-                layer.stroke(ray, with: .color(color.opacity(0.12 + level * 0.16)), lineWidth: 0.55)
+                let energy = CGFloat(ClipAuroraEnergy.at(envelope, position: u))
+                let live = CGFloat(signal)
+                let a = u * Double.pi * 3.6 + phase * 0.72 + Double(band) * 0.28
+                let b = u * Double.pi * 1.7 - phase * 0.36 + Double(band) * 0.62
+                let wave = CGFloat(sin(a) * 0.64 + sin(b) * 0.36)
+                let offset = CGFloat(band - 1) * 0.075
+                let amount = h * (0.11 + energy * 0.10 + live * 0.09)
+                var y = h * (0.50 + offset) + wave * amount
+
+                for impulse in impulses {
+                    let weight = ClipAuroraMotion.influence(distance: x - impulse.point.x, radius: impulse.radius) * impulse.life
+                    if weight == 0 { continue }
+                    // Physically part the broad sheets above / below the passing
+                    // pointer, with the strength determined by cursor velocity.
+                    let away: CGFloat = y >= impulse.point.y ? 1 : -1
+                    y += away * h * (0.10 + 0.19 * impulse.speed) * weight
+                    y += h * 0.075 * impulse.up * weight
+                }
+
+                ribbon.middle.append(y)
+                ribbon.halfWidth.append(h * (0.070 + 0.040 * energy + 0.030 * live)
+                                        * (band == 1 ? 1.18 : 1))
+            }
+            bands.append(ribbon)
+        }
+
+        graphics.drawLayer { surface in
+            // A soft GPU glow for the whole set, rather than shadowing every strand.
+            // Blurring is restricted to this single bounded layer.
+            surface.drawLayer { glow in
+                glow.addFilter(.blur(radius: 3.5))
+                for band in bands {
+                    glow.fill(band.path(expansion: 2.0),
+                              with: .color(color.opacity(0.25 + signal * 0.15)))
+                }
+            }
+            for (i, band) in bands.enumerated() {
+                // Broad translucent light sheets with luminous centers and feathery
+                // transparent borders; the original clip art remains readable.
+                let body = band.path(expansion: 1)
+                let peak = band.path(expansion: 0.40)
+                let startY = h * (0.15 + CGFloat(i) * 0.035)
+                let endY = h * (0.87 + CGFloat(i) * 0.020)
+                let light = Gradient(stops: [
+                    .init(color: color.opacity(0.08), location: 0),
+                    .init(color: color.opacity(0.44 + signal * 0.20), location: 0.35),
+                    .init(color: color.opacity(0.54 + signal * 0.25), location: 0.62),
+                    .init(color: color.opacity(0.06), location: 1)
+                ])
+                surface.fill(body, with: .linearGradient(light,
+                    startPoint: CGPoint(x: 0, y: startY), endPoint: CGPoint(x: 0, y: endY)))
+                surface.fill(peak, with: .color(Color.white.opacity(0.11 + signal * 0.16)))
             }
 
-            // Destination-out operates only on this overlay layer. The clip's notes and
-            // waveform remain untouched below it; a sweeping cursor clears a soft trail.
-            layer.blendMode = .destinationOut
-            for sweep in sweeps {
-                let age = max(0, now - sweep.time)
-                let opacity = max(0, 1 - age / 1.8)
-                guard opacity > 0 else { continue }
-                let radius: CGFloat = 40
-                let glow = Path(ellipseIn: CGRect(x: sweep.point.x - radius, y: sweep.point.y - radius,
+            // Clear only the generated ribbons along the moving cursor's track.
+            // This never erases the waveform, MIDI notes or original clip color.
+            surface.blendMode = .destinationOut
+            for impulse in impulses {
+                let radius = 15 + impulse.speed * 20
+                let hole = Path(ellipseIn: CGRect(x: impulse.point.x - radius,
+                                                   y: impulse.point.y - radius,
                                                    width: radius * 2, height: radius * 2))
-                layer.fill(glow, with: .radialGradient(
-                    Gradient(colors: [.white.opacity(opacity), .white.opacity(opacity * 0.85), .clear]),
-                    center: sweep.point, startRadius: 4, endRadius: radius))
+                surface.fill(hole, with: .radialGradient(
+                    Gradient(colors: [
+                        Color.white.opacity(Double(impulse.life) * 0.85),
+                        Color.white.opacity(Double(impulse.life) * 0.60),
+                        .clear
+                    ]),
+                    center: impulse.point, startRadius: 3, endRadius: radius))
             }
         }
     }

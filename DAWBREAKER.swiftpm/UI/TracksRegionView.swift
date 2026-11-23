@@ -16,8 +16,7 @@ struct RegionView: View {
     @ObservedObject private var app = AppSettings.shared
     // Cursor-only effect, never a new touch target or clip gesture.
     @State private var auroraSweeps: [ClipAuroraSweep] = []
-    @State private var auroraHovering = false
-    @State private var auroraClearTicket = 0
+    @State private var auroraCleanupPending = false
     @State private var dragStartBeat: Double? = nil
     @State private var dragMode: Mode = .none
     /// The drag the first finger started was taken back when a second finger landed (a scroll).
@@ -556,26 +555,39 @@ struct RegionView: View {
         if hint != hoverAction { hoverAction = hint }
     }
 
-    /// A soft cursor brush reveals the existing waveform or notes. Releasing the hover
-    /// lets the trail close again; this never changes the pointer tool or the clip gesture.
+    /// Pointer movement parts the broad translucent auroras in the direction of travel.
+    /// This is observation only: the region's drag/trim/cursor gestures are untouched.
     private func updateAuroraSweep(_ phase: HoverPhase) {
         guard app.clipAurora, region.lengthBeats > Double(session.beatsPerBar) else { return }
-        if case .active(let p) = phase, dragMode == .none {
-            if let last = auroraSweeps.last {
-                let dx = last.point.x - p.x, dy = last.point.y - p.y
-                if dx * dx + dy * dy < 72 { return }
+        guard case .active(let p) = phase, dragMode == .none else { return }
+        let now = Date().timeIntervalSinceReferenceDate
+        var velocity = CGSize.zero
+        if let previous = auroraSweeps.last {
+            let dx = p.x - previous.point.x
+            let dy = p.y - previous.point.y
+            guard dx * dx + dy * dy >= 4 else { return }
+            let elapsed = now - previous.time
+            if elapsed > 0 && elapsed < 0.22 {
+                let dt = max(elapsed, 1.0 / 120.0)
+                velocity = CGSize(width: max(-1200, min(1200, dx / dt)),
+                                  height: max(-1200, min(1200, dy / dt)))
             }
-            auroraHovering = true
-            auroraClearTicket &+= 1
-            auroraSweeps.append(ClipAuroraSweep(point: p, time: Date().timeIntervalSinceReferenceDate))
-            if auroraSweeps.count > 24 { auroraSweeps.removeFirst(auroraSweeps.count - 24) }
-        } else if auroraHovering {
-            auroraHovering = false
-            auroraClearTicket &+= 1
-            let ticket = auroraClearTicket
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.9) {
-                if !auroraHovering && auroraClearTicket == ticket { auroraSweeps.removeAll() }
-            }
+        }
+        auroraSweeps.append(ClipAuroraSweep(point: p, time: now, velocity: velocity))
+        if auroraSweeps.count > 12 { auroraSweeps.removeFirst(auroraSweeps.count - 12) }
+        scheduleAuroraCleanup()
+    }
+
+    /// A single low-frequency cleanup while the pointer is active, not a timer or a
+    /// deferred callback for each hover event. Idle clips stop animating when it clears.
+    private func scheduleAuroraCleanup() {
+        guard !auroraCleanupPending else { return }
+        auroraCleanupPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + ClipAuroraMotion.trailSeconds + 0.04) {
+            auroraCleanupPending = false
+            let now = Date().timeIntervalSinceReferenceDate
+            auroraSweeps.removeAll { now - $0.time >= ClipAuroraMotion.trailSeconds }
+            if !auroraSweeps.isEmpty { scheduleAuroraCleanup() }
         }
     }
 

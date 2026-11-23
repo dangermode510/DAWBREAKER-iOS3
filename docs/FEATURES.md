@@ -1,3 +1,7 @@
+## Clip Aurora appearance and interaction — 22 November 2026
+
+- **Next build:** The optional Clip Aurora remains OFF by default and applies only to MIDI/audio clips longer than one bar. Replaced the dark cover and fine strands with three wide, translucent, softly glowing ribbon waves in the **track's color**. Source audio energy / MIDI velocity and active track level modulate the light field; pointer direction and speed push the waves aside, revealing the existing notes/waveform underneath. No clip controls, layout, audio engine or DSP changes. Includes focused geometry and source regression checks; iPad runtime visual/performance verification is pending.
+
 ## Mixer trackpad scrolling — 22 November 2026
 
 - Indirect two-finger pans keep their locked axis for the whole active gesture, regardless of UIKit touch-drag flags. Passive scrollbar thumb redraws are coalesced while actual scroll movement and direct thumb dragging remain immediate. Mixer graphics, editing controls and DSP unchanged. Next build; iPad gesture and rendering checks pending.

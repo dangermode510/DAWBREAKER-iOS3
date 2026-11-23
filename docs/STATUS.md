@@ -1,5 +1,18 @@
 ## What changed (22 November 2026)
 
+- Refined the optional track-coloured Clip Aurora for MIDI and audio clips longer than one bar: three broad translucent light ribbons replace the opaque black cloud, hairline strands and particle fibers.
+- The original waveform and MIDI notes remain visible behind the ribbons. Cursor speed and direction push the glowing sheets apart and make a short transparent reveal trail; the sheets settle again when movement stops.
+- Each clip's stored audio energy or MIDI velocities shape the waves. Its live track meter adds extra swell and glow while that clip plays.
+- Kept the existing Settings › App › View › Clip Aurora switch (default OFF), all clip editing tools, existing mixer / layout and audio DSP unchanged. One shared soft-glow pass and bounded frame/sample counts limit visualization work.
+
+### What to test
+- Turn Clip Aurora ON in Settings › App › View. Longer-than-one-bar MIDI and audio clips show translucent ribbons in the track's own color, **not** a black mask; one-bar and shorter clips are unchanged.
+- Move the pointer slowly, quickly and diagonally across a clip: the broad ribbons should bend, part, clear briefly, and recover without intercepting clicks, trims or drags.
+- Play clips with quiet and loud passages and MIDI notes of different velocities: check that swell and glow follow the individual clip and active track.
+- With the feature ON and OFF, check clip selection, moving, trimming, fades, two-finger scroll, zoom, track color changes and idle CPU/GPU smoothness. An iPad device build is required to verify animation and performance.
+
+## What changed (22 November 2026)
+
 - Fixed intermittent mixer two-finger scrolling interruptions by retaining the directional axis while an indirect trackpad pan is active, even when the touch-drag flags are false.
 - Combined redundant always-visible scrollbar thumb updates during high-frequency trackpad movement; the scroll content still follows UIKit immediately, and dragging the scrollbar thumb still responds immediately.
 - Left the mixer layout, strips, faders, plug-ins and audio processing unchanged.
