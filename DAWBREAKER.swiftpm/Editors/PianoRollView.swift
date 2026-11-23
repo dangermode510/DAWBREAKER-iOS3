@@ -435,8 +435,11 @@ struct PianoRollView: View {
                     .lineLimit(1).frame(width: 34)
             }
             Button { session.editorTypingOn.toggle() } label: {
-                AltKeyFace(lit: session.editorTypingOn, width: 42, height: 32) {
-                    Image(systemName: "keyboard").font(.system(size: 15, weight: .semibold))
+                AltKeyFace(lit: session.editorTypingOn, width: 60, height: 32) {
+                    VStack(spacing: 1) {
+                        Image(systemName: "keyboard").font(.system(size: 13, weight: .semibold))
+                        Text("Typing").font(.system(size: 8, weight: .medium))
+                    }
                 }
             }
             .shellKeyPress()
