@@ -326,6 +326,24 @@ extension Session {
         updateNotes(regionID: regionID, trackID: trackID, commit: true) { _ in }
     }
 
+    /// Randomizes the selection, or the whole clip when no notes are selected.
+    /// Only velocity changes; the complete operation is a single undo step.
+    func randomizeNoteVelocities(regionID: UUID, trackID: UUID) {
+        guard let region = rollRegion(regionID, trackID: trackID) else { return }
+        let targets = rollTargets(region)
+        guard !targets.isEmpty, !frozenRefuses(channel: trackID, .regions) else { return }
+        let values: [UUID: Int] = Dictionary(uniqueKeysWithValues:
+            region.notes.filter { targets.contains($0.id) }.map { ($0.id, Int.random(in: 1...127)) })
+        edit("Randomize velocity") { project in
+            updateRollRegion(&project, regionID: regionID, trackID: trackID) { clip in
+                for i in clip.notes.indices {
+                    if let velocity = values[clip.notes[i].id] { clip.notes[i].velocity = velocity }
+                }
+            }
+        }
+        showReadout(trackID, "Velocity", "Randomized \(values.count)")
+    }
+
     // MARK: Piano roll menu: Quantize, Velocity, Nudge
 
     /// The notes a roll command works on: the selection, or every note when none is selected.
