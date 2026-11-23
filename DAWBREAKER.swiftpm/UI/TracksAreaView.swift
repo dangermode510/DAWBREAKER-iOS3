@@ -179,79 +179,77 @@ struct TracksAreaView: View {
         let k: CGFloat = compact ? 54 : 62
         return HStack(spacing: compact ? 6 : 10) {
             EditorToolbarSection("View") {
-            HStack(spacing: 4) {
-                AltIconKey(icon: "list.bullet", lit: session.headerWidth >= 300, width: k, height: 40, labelUnderIcon: true, name: "Wide track headers") {
-                    Motion.run(.panel) { session.toggleHeaderWidth() }
+                HStack(spacing: 4) {
+                    AltIconKey(icon: "list.bullet", lit: session.headerWidth >= 300, width: k, height: 40, labelUnderIcon: true, name: "Wide track headers") {
+                        Motion.run(.panel) { session.toggleHeaderWidth() }
+                    }
+                    AltIconKey(icon: "rectangle", lit: !session.automationView, width: k, height: 40, labelUnderIcon: true, name: "Regions") { session.automationView = false }
+                    AltIconKey(icon: "point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, width: k, height: 40, labelUnderIcon: true, name: "Automation") { session.automationView.toggle() }
                 }
-                AltIconKey(icon: "rectangle", lit: !session.automationView, width: k, height: 40, labelUnderIcon: true, name: "Regions") { session.automationView = false }
-                AltIconKey(icon: "point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, width: k, height: 40, labelUnderIcon: true, name: "Automation") { session.automationView.toggle() }
-            }
             }
             EditorToolbarSection("Tools") {
-            // Select (function buttons): taps add tracks and regions to the selection.
-            AltIconKey(icon: Self.selectKeyIcon, lit: session.trackSelectMode, width: k, height: 40, labelUnderIcon: true, name: "Select") { session.toggleTrackSelectMode() }
-            HStack(spacing: 4) {
-                AltIconKey(icon: "cursorarrow", lit: session.tracksTool == .pointer && session.trackTool == .pointer, width: k, height: 40, labelUnderIcon: true, name: "Pointer") {
-                    session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
+                HStack(spacing: 4) {
+                    AltIconKey(icon: Self.selectKeyIcon, lit: session.trackSelectMode, width: k, height: 40, labelUnderIcon: true, name: "Select") { session.toggleTrackSelectMode() }
+                    AltIconKey(icon: "cursorarrow", lit: session.tracksTool == .pointer && session.trackTool == .pointer, width: k, height: 40, labelUnderIcon: true, name: "Pointer") {
+                        session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
+                    }
+                    AltIconKey(icon: "pencil", lit: session.tracksTool == .pencil, width: k, height: 40, labelUnderIcon: true, name: "Pencil") { session.setTool(.pencil, window: .tracks) }
+                    AltIconKey(icon: EditTool.gain.symbol, lit: session.tracksTool == .gain, width: k, height: 40, labelUnderIcon: true, name: "Clip Gain") { session.setTool(.gain, window: .tracks) }
+                    AltIconKey(icon: "arrow.left.and.right.square", lit: session.trackTool == .pointer && session.tracksTool == .pointer, width: k, height: 40, labelUnderIcon: true, name: "Trim") { session.trackTool = .pointer }
+                    AltIconKey(icon: "arrow.triangle.2.circlepath", lit: session.trackTool == .loop, width: k, height: 40, labelUnderIcon: true, name: "Loop") { session.trackTool = .loop }
+                    AltIconKey(icon: "scissors", lit: session.trackTool == .split, width: k, height: 40, labelUnderIcon: true, name: "Scissors") { session.trackTool = .split }
+                    AltIconKey(icon: "arrow.left.and.right", lit: session.trackTool == .stretch, width: k, height: 40, labelUnderIcon: true, name: "Stretch") {
+                        session.trackTool = session.trackTool == .stretch ? .pointer : .stretch
+                    }
                 }
-                AltIconKey(icon: "pencil", lit: session.tracksTool == .pencil, width: k, height: 40, labelUnderIcon: true, name: "Pencil") { session.setTool(.pencil, window: .tracks) }
-                AltIconKey(icon: EditTool.gain.symbol, lit: session.tracksTool == .gain, width: k, height: 40, labelUnderIcon: true, name: "Clip Gain") { session.setTool(.gain, window: .tracks) }
-                AltIconKey(icon: "arrow.left.and.right.square", lit: session.trackTool == .pointer && session.tracksTool == .pointer, width: k, height: 40, labelUnderIcon: true, name: "Trim") { session.trackTool = .pointer }
-                AltIconKey(icon: "arrow.triangle.2.circlepath", lit: session.trackTool == .loop, width: k, height: 40, labelUnderIcon: true, name: "Loop") { session.trackTool = .loop }
-                AltIconKey(icon: "scissors", lit: session.trackTool == .split, width: k, height: 40, labelUnderIcon: true, name: "Scissors") { session.trackTool = .split }
-                AltIconKey(icon: "arrow.left.and.right", lit: session.trackTool == .stretch, width: k, height: 40, labelUnderIcon: true, name: "Stretch") { session.trackTool = session.trackTool == .stretch ? .pointer : .stretch }
-            }
             }
             EditorToolbarSection("Snap") {
-            if !compact { Text("Snap").font(.system(size: 16)).foregroundStyle(Hardware.textPrimary) }
-            Menu {
-                SnapMenuItems(selection: $session.arrangeSnap, includeMain: false) { v in
-                    v.readout(beatsPerBar: session.beatsPerBar, lineBeats: session.arrangementLineBeats)
-                }
-            } label: { AltDropdownFace(text: snapLabel, width: compact ? 110 : 150) }
-            .accessibilityLabel("Snap")
+                Menu {
+                    SnapMenuItems(selection: $session.arrangeSnap, includeMain: false) { v in
+                        v.readout(beatsPerBar: session.beatsPerBar, lineBeats: session.arrangementLineBeats)
+                    }
+                } label: { AltDropdownFace(text: snapLabel, width: compact ? 110 : 150) }
+                .accessibilityLabel("Snap")
             }
             EditorToolbarSection("Files") {
-            Menu {
-                Button("Import audio file…") { showImporter = true }
-                Button("New MIDI region at playhead") {
-                    guard let id = session.selectedChannelID, session.project.track(id)?.kind == .midi else { session.flash("SELECT A MIDI TRACK FIRST"); return }
-                    session.addMidiRegion(trackID: id, atBeat: clock.transport.positionBeats)
-                }
-                Button("New audio track") { session.addTrack(kind: .audio) }
-                Button("New MIDI track") { session.addTrack(kind: .midi) }
-                if let rid = session.selectedRegionID {
-                    Divider()
-                    Button("Delete region", role: .destructive) {
-                        if let t = session.project.tracks.first(where: { $0.region(rid) != nil }) { session.deleteRegion(rid, trackID: t.id) }
+                Menu {
+                    Button("Import audio file…") { showImporter = true }
+                    Button("New MIDI region at playhead") {
+                        guard let id = session.selectedChannelID, session.project.track(id)?.kind == .midi else { session.flash("SELECT A MIDI TRACK FIRST"); return }
+                        session.addMidiRegion(trackID: id, atBeat: clock.transport.positionBeats)
+                    }
+                    Button("New audio track") { session.addTrack(kind: .audio) }
+                    Button("New MIDI track") { session.addTrack(kind: .midi) }
+                    if let rid = session.selectedRegionID {
+                        Divider()
+                        Button("Delete region", role: .destructive) {
+                            if let t = session.project.tracks.first(where: { $0.region(rid) != nil }) { session.deleteRegion(rid, trackID: t.id) }
+                        }
+                    }
+                } label: {
+                    AltKeyFace(width: 68, height: 40) {
+                        VStack(spacing: 1) {
+                            Image(systemName: "doc.on.doc").font(.system(size: 14, weight: .semibold))
+                            Text("Files").font(.system(size: 9, weight: .medium))
+                        }
                     }
                 }
-            } label: {
-                AltKeyFace(width: 62, height: 40) {
-                    VStack(spacing: 1) {
-                        Image(systemName: "doc.on.doc").font(.system(size: 14, weight: .semibold))
-                        Text("Files").font(.system(size: 9, weight: .medium))
-                    }
-                }
-            }
-            .accessibilityLabel("Region and file menu")
+                .accessibilityLabel("Region and file menu")
             }
             EditorToolbarSection("Navigate") {
-            AltIconKey(icon: "arrow.right.to.line", lit: session.followArrange, width: k, height: 40,
-                       name: session.followArrange ? "Follow playhead on" : "Follow playhead off") { session.followArrange.toggle() }
-            HStack(spacing: 4) {
-                AltIconKey(icon: "minus.magnifyingglass", width: k, height: 40, labelUnderIcon: true, name: "Zoom out") { zoom(by: 1 / 1.25) }
-                AltIconKey(icon: "plus.magnifyingglass", width: k, height: 40, labelUnderIcon: true, name: "Zoom in") { zoom(by: 1.25) }
+                HStack(spacing: 4) {
+                    AltIconKey(icon: "arrow.right.to.line", lit: session.followArrange, width: k, height: 40, labelUnderIcon: true, name: "Follow playhead") { session.followArrange.toggle() }
+                    AltIconKey(icon: "minus.magnifyingglass", width: k, height: 40, labelUnderIcon: true, name: "Zoom out") { zoom(by: 1 / 1.25) }
+                    AltIconKey(icon: "plus.magnifyingglass", width: k, height: 40, labelUnderIcon: true, name: "Zoom in") { zoom(by: 1.25) }
+                }
             }
-            }
-            Spacer(minLength: 4)
             EditorToolbarSection("Scale") {
-            // LOCKSMITH (Shift-G): chords in the project's key, dragged onto the tracks.
-            AltIconKey(icon: "circle.hexagongrid", lit: session.chordGeneratorOpen, width: k, height: 40, labelUnderIcon: true, name: "LOCKSMITH") {
-                session.toggleChordGenerator()
-            }
-            // Snap to Scale (key and scale menu) · Map to White · Reject Out.
-            ScaleSnapControls(compact: compact)
+                HStack(spacing: 4) {
+                    AltIconKey(icon: "circle.hexagongrid", lit: session.chordGeneratorOpen, width: k, height: 40, labelUnderIcon: true, name: "LOCKSMITH") {
+                        session.toggleChordGenerator()
+                    }
+                    ScaleSnapControls(compact: compact)
+                }
             }
         }
         .padding(.horizontal, compact ? 10 : 14)
