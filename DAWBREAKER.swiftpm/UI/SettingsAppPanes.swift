@@ -803,9 +803,6 @@ struct AppViewPane: View {
                         app.regionColor = $0 ? .asTrackColor : .individual; session.appSettingsChanged()
                     }
                 }
-                SettingsRow(title: "Clip Aurora", last: true) {
-                    SettingsSwitch(isOn: Binding(get: { app.clipAurora }, set: { app.clipAurora = $0 }))
-                }
             }
             SettingsSection(header: "Grid Lines", footer: "Background: the grid is behind the regions. Foreground: it is drawn over them, so it shows through every region.") {
                 SettingsRow(title: "Placement", last: true) {
