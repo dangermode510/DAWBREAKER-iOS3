@@ -1,5 +1,19 @@
 ## What changed (23 November 2026)
 
+- Clip Aurora now uses a continuous, volumetric-looking track-colored smoke veil with broad, diffuse, overlapping light fields. Removed the previous hairline/ribbon emphasis; no opaque black clip backing, fibers or particles are drawn.
+- MIDI notes are completely absent from the normal clip drawing when Aurora is enabled on a MIDI clip longer than one bar. Only while the cursor is actually over the clip is a masked copy rendered in a small 13-point-radius opening exactly at the cursor. Leaving the clip hides every note immediately, with no lingering note-reveal trail.
+- The cursor stirs only a 24-point local area of the light-smoke field; direction and speed shape the displacement while nearby light settles. Existing clip audio energy, MIDI velocities and live track level control the cloud's flowing motion and brightness.
+- Original track color, clip controls, existing layout, the OFF-by-default Settings › App › View switch, recording data, routing, plug-ins, audio engine and clip-editing gestures remain untouched. Cloud drawing is bounded to nine diffuse fields and uses no per-sample audio processing.
+- Visual fidelity and smoothness require an iPad build and device review; a code check is not visual validation.
+
+### What to test
+- In Settings › App › View, turn Clip Aurora ON. On MIDI clips longer than one bar, no note bars should be visible without the cursor, including during recording and after the cursor leaves.
+- Hover and move the cursor: only notes directly under the pointer should be exposed, in a roughly cursor-sized area; the cloud should locally swirl and then return without revealing the rest of the clip.
+- The effect should resemble a softly illuminated smoke/cloud, not horizontal hairlines or wireframe waves; no black rectangle should appear.
+- Check audio/MIDI dynamics, track recoloring, short clips, active MIDI recording, clip trim/copy/drag, mixer scrolling, and sessions with many visible clips for UI performance.
+
+## What changed (23 November 2026)
+
 - Reworked Clip Aurora to a soft, track-colored cloud that moves like suspended smoke/water rather than thin threads, particles or a black panel.
 - On MIDI clips longer than one bar, notes are hidden by default. They are rendered only inside a small 16-point cursor reveal, with the surrounding cloud locally displaced within 24 points; the aperture fades closed after about 0.65 seconds.
 - Cursor position, speed and direction make a tight local wake like a small swirl. Audio RMS / MIDI velocity plus the active clip's level modulate the cloud's shape and brightness. The audio DSP and clip data are untouched.

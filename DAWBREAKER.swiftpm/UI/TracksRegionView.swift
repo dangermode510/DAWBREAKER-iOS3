@@ -16,6 +16,8 @@ struct RegionView: View {
     @ObservedObject private var app = AppSettings.shared
     // Cursor-only effect, never a new touch target or clip gesture.
     @State private var auroraSweeps: [ClipAuroraSweep] = []
+    /// The ONLY point allowed to reveal MIDI notes; nil means notes are not drawn.
+    @State private var auroraPointer: CGPoint? = nil
     @State private var auroraCleanupPending = false
     @State private var dragStartBeat: Double? = nil
     @State private var dragMode: Mode = .none
@@ -86,11 +88,11 @@ struct RegionView: View {
     /// A clip held quiet right now (Pattern Mode, or its sequencer lane playing its steps over it),
     /// drawn dimmed (Model/PlaybackModes.swift).
     private var heldQuiet: Bool { session.project.clipHeldQuiet(region.id, on: track) }
-    /// MIDI notes remain entirely absent from the ordinary clip layer while Aurora
-    /// is enabled. During a live recording they remain visible for performance feedback.
+    /// MIDI notes are never drawn unmasked while Aurora is enabled on a long
+    /// MIDI region, including during a live take. Recording itself is unchanged.
     private var auroraHidesMidiNotes: Bool {
-        region.kind == .midi && app.clipAurora && region.lengthBeats > Double(session.beatsPerBar)
-            && !(session.takeInProgress && region.id == session.recordRegionID)
+        region.kind == .midi && app.clipAurora &&
+            region.lengthBeats > Double(session.beatsPerBar)
     }
     private var isSelected: Bool { session.selectedRegionID == region.id || session.selectedRegionIDs.contains(region.id) }
     /// Region menu › Color: the region's own color, else the track's.
@@ -144,17 +146,18 @@ struct RegionView: View {
                                    silent: region.muted || heldQuiet || track.mute,
                                    buffer: session.engine.playBuffer(for: region),
                                    tempo: session.project.tempo, sampleRate: session.engine.sampleRate,
-                                   fullWidth: w, from: lo, sweeps: auroraSweeps)
+                                   fullWidth: w, from: lo, pointer: auroraPointer,
+                                   sweeps: auroraSweeps)
                         .frame(width: sw, height: h)
                         .allowsHitTesting(false)
                 }
-                if auroraHidesMidiNotes {
-                    // Only the tiny cursor opening reveals MIDI notes behind the fog.
-                    // Outside it, the original note view is never drawn.
+                if auroraHidesMidiNotes, let pointer = auroraPointer {
+                    // This layer DOES NOT EXIST at all unless the pointer is inside
+                    // the clip. The clip never draws unmasked MIDI notes behind smoke.
                     MiniNotesView(region: region, beatsPerBar: session.beatsPerBar,
                                   color: tint.lighter(0.55), fullWidth: w, from: lo)
                         .frame(width: sw, height: h)
-                        .mask(ClipAuroraRevealMask(sweeps: auroraSweeps))
+                        .mask(ClipAuroraRevealMask(pointer: pointer))
                         .allowsHitTesting(false)
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -226,7 +229,11 @@ struct RegionView: View {
             .background(alignment: .leading) { gainSliderLayer(height: h) }
             // Trackpad / mouse: the pointer shows what a press here does (Intelligent Cursor).
             .onContinuousHover(coordinateSpace: .local) { hover($0, lo: lo, height: h) }
-            .onDisappear { CursorEngine.shared.leave("clip." + region.id.uuidString) }
+            .onDisappear {
+                CursorEngine.shared.leave("clip." + region.id.uuidString)
+                auroraPointer = nil
+                auroraSweeps.removeAll()
+            }
             // Two-finger tap, right-click or two-finger trackpad click: the region menu. Set
             // before the offset so the menu's area sits where the region is drawn (after it, the
             // area stayed at the lane's left edge and the lane's menu opened instead).
@@ -573,8 +580,17 @@ struct RegionView: View {
     /// Pointer movement parts the broad translucent auroras in the direction of travel.
     /// This is observation only: the region's drag/trim/cursor gestures are untouched.
     private func updateAuroraSweep(_ phase: HoverPhase) {
-        guard app.clipAurora, region.lengthBeats > Double(session.beatsPerBar) else { return }
-        guard case .active(let p) = phase, dragMode == .none else { return }
+        guard app.clipAurora, region.lengthBeats > Double(session.beatsPerBar) else {
+            auroraPointer = nil
+            return
+        }
+        guard case .active(let p) = phase, dragMode == .none else {
+            // On cursor exit MIDI notes vanish at once; only the cloud may
+            // continue settling briefly from the last disturbance.
+            auroraPointer = nil
+            return
+        }
+        auroraPointer = p
         let now = Date().timeIntervalSinceReferenceDate
         var velocity = CGSize.zero
         if let previous = auroraSweeps.last {

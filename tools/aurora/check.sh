@@ -15,17 +15,27 @@ fi
 if grep -Fq 'let strands = 14' "$view" || grep -Fq 'for i in 0..<28' "$view"; then
     echo "FAIL: old hairline strands/particles returned"; exit 1
 fi
-grep -Fq 'for layer in 0..<3' "$view"
-grep -Fq 'var clouds: [Cloud] = []' "$view"
+grep -Fq 'let billows = max(4, min(9, Int(size.width / 58)))' "$view"
+grep -Fq 'private func veil(size: CGSize' "$view"
+grep -Fq 'puff.scaleBy(x: radiusX, y: radiusY)' "$view"
+grep -Fq 'init(region: Region, trackID: UUID, color: Color' "$view"
+grep -Fq 'let pointer: CGPoint' "$view"
 grep -Fq 'ClipAuroraRevealMask: View' "$view"
-grep -Fq 'surface.fill(cloud.outline(), with: .linearGradient' "$view"
+grep -Fq 'surface.fill(fog, with: .linearGradient' "$view"
 grep -Fq 'surface.blendMode = .destinationOut' "$view"
-grep -Fq 'haze.addFilter(.blur(radius: 4))' "$view"
-grep -Fq 'static let revealRadius: CGFloat = 16' "$view"
+grep -Fq 'glow.addFilter(.blur(radius: 7))' "$view"
+grep -Fq 'static let revealRadius: CGFloat = 13' "$view"
 grep -Fq 'static let pushRadius: CGFloat = 24' "$view"
 grep -Fq 'else if region.kind == .midi, !auroraHidesMidiNotes' "$region"
-grep -Fq '.mask(ClipAuroraRevealMask(sweeps: auroraSweeps))' "$region"
-grep -Fq '!(session.takeInProgress && region.id == session.recordRegionID)' "$region"
+grep -Fq '.mask(ClipAuroraRevealMask(pointer: pointer))' "$region"
+grep -Fq 'if auroraHidesMidiNotes, let pointer = auroraPointer' "$region"
+grep -Fq 'else if region.kind == .midi, !auroraHidesMidiNotes' "$region"
+grep -Fq 'auroraPointer = nil' "$region"
+grep -Fq 'fullWidth: w, from: lo, pointer: auroraPointer' "$region"
+grep -Fq 'region.kind == .midi && app.clipAurora' "$region"
+if grep -Fq '&& !(session.takeInProgress && region.id == session.recordRegionID)' "$region"; then
+    echo "FAIL: live recording must not bypass the note concealment rule"; exit 1
+fi
 grep -Fq 'color: track.color.color' "$region"
 grep -Fq 'region.lengthBeats > Double(session.beatsPerBar)' "$region"
 grep -Fq 'let dx = p.x - previous.point.x' "$region"
@@ -49,12 +59,12 @@ check(ClipAuroraMotion.influence(distance: 20, radius: 50) ==
       ClipAuroraMotion.influence(distance: -20, radius: 50), "symmetric response")
 check(ClipAuroraMotion.life(age: 0) == 1, "new gesture")
 check(ClipAuroraMotion.life(age: ClipAuroraMotion.trailSeconds) == 0, "expired gesture")
-check(ClipAuroraMotion.revealRadius == 16, "cursor-size MIDI reveal")
+check(ClipAuroraMotion.revealRadius == 13, "cursor-size MIDI reveal")
 check(ClipAuroraMotion.pushRadius == 24, "small water-like displacement")
 check(ClipAuroraMotion.displacement(dx: 0, dy: 0, radius: 24, speed: 1) == 8, "local push")
 check(ClipAuroraMotion.displacement(dx: 24, dy: 0, radius: 24, speed: 1) == 0, "no wide x push")
 check(ClipAuroraMotion.displacement(dx: 0, dy: 24, radius: 24, speed: 1) == 0, "no wide y push")
-print("Clip Aurora ribbon motion: pass")
+print("Clip Aurora smoke motion: pass")
 SWIFT
 } > "$work/main.swift"
 swiftc "$work/main.swift" -o "$work/aurora"

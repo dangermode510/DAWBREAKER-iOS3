@@ -62,10 +62,11 @@ enum ClipAuroraEnergy {
 /// Cursor response is pure geometry: no particles, timers, audio-thread work or
 /// additional input recognizers. These also give the self-test deterministic rules.
 enum ClipAuroraMotion {
-    // Cursor-sized reveal, not a wide brush. A short after-image settles like mist.
-    static let revealRadius: CGFloat = 16
+    // The note reveal stays attached to the actual pointer, never to its trail.
+    // A cursor-disturbed patch of smoke is slightly larger than the reveal itself.
+    static let revealRadius: CGFloat = 13
     static let pushRadius: CGFloat = 24
-    static let trailSeconds: TimeInterval = 0.65
+    static let trailSeconds: TimeInterval = 0.7
 
     @inline(__always) static func speed(_ velocity: CGSize) -> CGFloat {
         min(1, (velocity.width * velocity.width + velocity.height * velocity.height).squareRoot() / 460)
@@ -80,17 +81,20 @@ enum ClipAuroraMotion {
         CGFloat(max(0, 1 - max(0, age) / trailSeconds))
     }
 
-    /// The center of the displacement stays under the pointer. A small directional
-    /// water-like wake follows its speed, without moving other parts of the clip.
-    @inline(__always) static func displacement(dx: CGFloat, dy: CGFloat, radius: CGFloat, speed: CGFloat) -> CGFloat {
-        influence(distance: dx, radius: radius) * influence(distance: dy, radius: radius)
-            * (2.5 + 5.5 * speed)
+    @inline(__always) static func displacement(dx: CGFloat, dy: CGFloat,
+                                                radius: CGFloat, speed: CGFloat) -> CGFloat {
+        influence(distance: dx, radius: radius) *
+            influence(distance: dy, radius: radius) * (2.5 + 5.5 * speed)
     }
 }
 
-/// Thick, layered clouds of colored light, like water in slow motion. The existing
-/// audio engine and clip gestures are unaffected. MIDI notes are intentionally drawn
-/// separately through a cursor-sized reveal mask, never unmasked under this cloud.
+/// An optional, *volumetric-looking* light-smoke overlay. There are NO outline strokes,
+/// strand paths, dust particles or opaque background layers: luminous fog is made from
+/// wide, feathered shapes and overlapping radial density fields. Its input is only
+/// existing clip audio/MIDI analysis and the track's existing meter.
+///
+/// The MIDI notes underneath are separately masked by the true pointer location in
+/// RegionView. This cloud can never disclose note data by itself.
 struct ClipAuroraView: View {
     let region: Region
     let trackID: UUID
@@ -102,12 +106,13 @@ struct ClipAuroraView: View {
     @State private var envelope: [Float] = []
     let fullWidth: CGFloat
     let from: CGFloat
+    let pointer: CGPoint?
     let sweeps: [ClipAuroraSweep]
     @EnvironmentObject private var clock: DisplayClock
 
     init(region: Region, trackID: UUID, color: Color, silent: Bool, buffer: ClipBuffer?,
          tempo: Double, sampleRate: Double, fullWidth: CGFloat, from: CGFloat,
-         sweeps: [ClipAuroraSweep]) {
+         pointer: CGPoint?, sweeps: [ClipAuroraSweep]) {
         self.region = region
         self.trackID = trackID
         self.color = color
@@ -117,15 +122,19 @@ struct ClipAuroraView: View {
         self.sampleRate = sampleRate
         self.fullWidth = fullWidth
         self.from = from
+        self.pointer = pointer
         self.sweeps = sweeps
     }
 
     var body: some View {
         PlayStateReader(clock.state) { state in
-            TimelineView(.animation(minimumInterval: sweeps.isEmpty ? 1.0 / 30.0 : 1.0 / 60.0,
-                                    paused: (!state.playing || silent) && sweeps.isEmpty)) { timeline in
-                Canvas(opaque: false, rendersAsynchronously: true) { graphics, size in
-                    draw(graphics, size: size, now: timeline.date.timeIntervalSinceReferenceDate, playing: state.playing)
+            TimelineView(.animation(
+                minimumInterval: pointer != nil ? 1.0 / 60 : 1.0 / 30,
+                paused: (!state.playing || silent) && pointer == nil && sweeps.isEmpty
+            )) { timeline in
+                Canvas(opaque: false, rendersAsynchronously: true) { context, size in
+                    draw(context, size: size, at: timeline.date.timeIntervalSinceReferenceDate,
+                         playing: state.playing)
                 }
             }
         }
@@ -138,26 +147,49 @@ struct ClipAuroraView: View {
         .onChange(of: bufferIdentity) { _ in updateEnvelope() }
     }
 
-    private var bufferIdentity: ObjectIdentifier? { buffer.map { ObjectIdentifier($0) } }
-
-    private func updateEnvelope() {
-        envelope = ClipAuroraEnergy.make(region: region, buffer: buffer, tempo: tempo, sampleRate: sampleRate)
+    private var bufferIdentity: ObjectIdentifier? {
+        buffer.map { ObjectIdentifier($0) }
     }
 
-    /// Wide soft-sided fog volumes rather than hairline threads or particles.
-    private struct Cloud {
-        var top: [CGPoint] = []
-        var bottom: [CGPoint] = []
+    private func updateEnvelope() {
+        envelope = ClipAuroraEnergy.make(region: region, buffer: buffer, tempo: tempo,
+                                         sampleRate: sampleRate)
+    }
 
-        func outline() -> Path {
-            var shape = Path()
-            for (index, point) in top.enumerated() {
-                if index == 0 { shape.move(to: point) } else { shape.addLine(to: point) }
+    /// The outer veil stays one connected, flowing volume, not a stack of waves.
+    /// Soft edges dissolve into the clip face; it is never a black mask.
+    private func veil(size: CGSize, phase: Double, energy: CGFloat, wake: [Wake]) -> Path {
+        let steps = max(20, min(56, Int(size.width / 10)))
+        let strideX = size.width / CGFloat(steps)
+        var high: [CGPoint] = []
+        var low: [CGPoint] = []
+        high.reserveCapacity(steps + 1)
+        low.reserveCapacity(steps + 1)
+        for i in 0...steps {
+            let x = CGFloat(i) * strideX
+            let u = Double((x + from) / max(1, fullWidth))
+            let locally = CGFloat(ClipAuroraEnergy.at(envelope, position: u))
+            let flow = CGFloat(sin(u * 9.2 + phase * 0.54) * 0.7 +
+                               sin(u * 5.7 - phase * 0.36) * 0.3)
+            var y = size.height * 0.50 + flow * size.height *
+                (0.065 + 0.075 * locally + 0.04 * energy)
+            var depth = size.height * (0.25 + 0.035 * locally + 0.045 * energy)
+            for w in wake {
+                let d = ClipAuroraMotion.displacement(dx: x - w.point.x, dy: y - w.point.y,
+                                                       radius: w.radius, speed: w.speed) * w.life
+                y += (y < w.point.y ? -1 : 1) * d
+                depth -= d * 0.35
             }
-            for point in bottom.reversed() { shape.addLine(to: point) }
-            shape.closeSubpath()
-            return shape
+            high.append(CGPoint(x: x, y: y - depth))
+            low.append(CGPoint(x: x, y: y + depth))
         }
+        var p = Path()
+        for (i, point) in high.enumerated() {
+            if i == 0 { p.move(to: point) } else { p.addLine(to: point) }
+        }
+        for point in low.reversed() { p.addLine(to: point) }
+        p.closeSubpath()
+        return p
     }
 
     private struct Wake {
@@ -165,136 +197,137 @@ struct ClipAuroraView: View {
         let life: CGFloat
         let speed: CGFloat
         let radius: CGFloat
-        let velocity: CGSize
+        let direction: CGSize
     }
 
-    private func draw(_ graphics: GraphicsContext, size: CGSize, now: TimeInterval, playing: Bool) {
+    private func draw(_ graphics: GraphicsContext, size: CGSize,
+                      at now: TimeInterval, playing: Bool) {
         guard size.width > 2, size.height > 12 else { return }
         let beat = clock.transport.positionBeats
-        let active = playing && beat >= region.startBeats && beat < region.endBeats && !silent
-        let position = min(1, max(0, (beat - region.startBeats) / max(0.001, region.lengthBeats)))
-        let source = active ? ClipAuroraEnergy.at(envelope, position: position) : 0
+        let active = playing && !silent &&
+            beat >= region.startBeats && beat < region.endBeats
+        let position = min(1, max(0, (beat - region.startBeats) /
+                                   max(0.001, region.lengthBeats)))
+        let clipLevel = active ? ClipAuroraEnergy.at(envelope, position: position) : 0
         let db = active ? clock.meter(trackID).vuDecibels : -90
-        let meter = active ? min(1, max(0, (db + 55) / 55)) : 0
-        let loudness = max(source, meter)
-        let h = size.height
-        let phase = active ? now * (1.2 + loudness * 2.6) : 0
-        let width = max(1, fullWidth)
-        // Keep this UI-only effect bounded when many clips are visible.
-        let count = max(24, min(64, Int(size.width / 8)))
-        let step = size.width / CGFloat(count)
-        let wakes: [Wake] = sweeps.suffix(4).compactMap { sweep in
+        let trackLevel = active ? min(1, max(0, (db + 55) / 55)) : 0
+        let level = CGFloat(max(clipLevel, trackLevel))
+        // Flow is anchored to clip coordinates. Sound controls movement, brightness and
+        // thickness, while silence gives a calm, still colored cloud.
+        let phase = active ? now * (0.8 + Double(level) * 2.8) : 0
+        let wake: [Wake] = sweeps.suffix(5).compactMap { sweep in
             let life = ClipAuroraMotion.life(age: now - sweep.time)
             guard life > 0 else { return nil }
             let speed = ClipAuroraMotion.speed(sweep.velocity)
             return Wake(point: sweep.point, life: life, speed: speed,
-                        radius: ClipAuroraMotion.pushRadius + speed * 2,
-                        velocity: sweep.velocity)
+                        radius: ClipAuroraMotion.pushRadius,
+                        direction: sweep.velocity)
         }
 
-        var clouds: [Cloud] = []
-        for layer in 0..<3 {
-            var cloud = Cloud()
-            for index in 0...count {
-                let x = CGFloat(index) * step
-                let u = min(1, max(0, Double((x + from) / width)))
-                let energy = CGFloat(ClipAuroraEnergy.at(envelope, position: u))
-                let audio = CGFloat(loudness)
-                let offset = CGFloat(layer - 1) * h * 0.065
-                // Slower, rounded motion like illuminated smoke suspended in water.
-                let slow = CGFloat(sin(u * 11.5 + phase * 0.53 + Double(layer) * 0.6))
-                let curl = CGFloat(sin(u * 19.0 - phase * 0.38 + Double(layer) * 1.2))
-                let wave = slow * 0.75 + curl * 0.25
-                let turbulence = h * (0.030 + energy * 0.065 + audio * 0.070)
-                var middle = h * 0.50 + offset + wave * turbulence
-                var thick = h * (0.185 + energy * 0.040 + audio * 0.035)
-                thick *= 0.88 + 0.12 * CGFloat(cos(u * 8 + Double(layer)))
-
-                for wake in wakes {
-                    let dx = x - wake.point.x
-                    let dy = middle - wake.point.y
-                    let motion = ClipAuroraMotion.displacement(dx: dx, dy: dy, radius: wake.radius, speed: wake.speed) * wake.life
-                    if motion <= 0 { continue }
-                    // Small cursor-sized vortex: squeeze open the mist and push the
-                    // nearby fluid aside. The rest of the clip stays undisturbed.
-                    let away: CGFloat = middle >= wake.point.y ? 1 : -1
-                    middle += away * motion
-                    middle += CGFloat(max(-1, min(1, wake.velocity.height / 460))) * motion * 0.18
-                    thick -= motion * 0.27
-                }
-                cloud.top.append(CGPoint(x: x, y: middle - thick))
-                cloud.bottom.append(CGPoint(x: x, y: middle + thick))
-            }
-            clouds.append(cloud)
-        }
-
+        let fog = veil(size: size, phase: phase, energy: level, wake: wake)
         graphics.drawLayer { surface in
-            // A single bounded blur makes these actual soft clouds, not a black
-            // rectangle, thin ribbons, animated strings or spray of particles.
-            surface.drawLayer { haze in
-                haze.addFilter(.blur(radius: 4))
-                for cloud in clouds {
-                    haze.fill(cloud.outline(), with: .color(color.opacity(0.45 + loudness * 0.10)))
+            // A single soft-edged outer volume: no dark backing behind the smoke.
+            surface.drawLayer { glow in
+                glow.addFilter(.blur(radius: 7))
+                glow.fill(fog, with: .color(color.opacity(0.42 + Double(level) * 0.12)))
+            }
+
+            // The center of the cloud has depth, without any line strokes. The
+            // three wide levels of the gradient make it feel luminous and airy.
+            let middle = Gradient(stops: [
+                .init(color: color.opacity(0.06), location: 0),
+                .init(color: color.opacity(0.26), location: 0.16),
+                .init(color: color.opacity(0.62 + Double(level) * 0.13), location: 0.44),
+                .init(color: color.opacity(0.70 + Double(level) * 0.12), location: 0.56),
+                .init(color: color.opacity(0.29), location: 0.82),
+                .init(color: color.opacity(0.05), location: 1)
+            ])
+            surface.fill(fog, with: .linearGradient(
+                middle, startPoint: CGPoint(x: 0, y: size.height * 0.14),
+                endPoint: CGPoint(x: 0, y: size.height * 0.86)))
+
+            // Broad luminous smoke billows. Each is a stretched Gaussian-like
+            // light volume, NOT a particle or strand. Overlapping fields blend
+            // into one continuous cloud. Cap the draw count for large sessions.
+            let billows = max(4, min(9, Int(size.width / 58)))
+            let spacing = size.width / CGFloat(billows - 1)
+            for i in 0..<billows {
+                let x = CGFloat(i) * spacing
+                let u = Double((x + from) / max(1, fullWidth))
+                let source = CGFloat(ClipAuroraEnergy.at(envelope, position: u))
+                let swelling = CGFloat(sin(u * 10.4 - phase * 0.75 +
+                                            Double(i % 3) * 0.35))
+                let drifting = CGFloat(sin(u * 6.2 + phase * 0.42))
+                var center = CGPoint(
+                    x: x,
+                    y: size.height * (0.50 + 0.11 * drifting + 0.055 * swelling)
+                )
+                let baseRadius = max(spacing * 1.55, size.height * 0.52)
+                for w in wake {
+                    let dx = center.x - w.point.x
+                    let dy = center.y - w.point.y
+                    let push = ClipAuroraMotion.displacement(
+                        dx: dx, dy: dy, radius: w.radius, speed: w.speed) * w.life
+                    if push > 0 {
+                        // A local, vortex-like curl caused by the pointer.
+                        center.x += (dx < 0 ? -1 : 1) * push * 0.40
+                        center.y += (dy < 0 ? -1 : 1) * push
+                        center.y += max(-1, min(1, w.direction.height / 460)) *
+                            push * 0.24
+                    }
                 }
+
+                let radiusX = baseRadius * (0.78 + 0.16 * source + 0.14 * level)
+                let radiusY = size.height * (0.24 + 0.055 * source + 0.05 * level)
+                // Transform a round radial falloff into a wide oval *before*
+                // evaluating the gradient. The smoke fades to zero at ALL its
+                // edges, avoiding the hard oval borders of a clipped circle.
+                var puff = surface
+                puff.translateBy(x: center.x, y: center.y)
+                puff.scaleBy(x: radiusX, y: radiusY)
+                puff.fill(Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)),
+                          with: .radialGradient(
+                              Gradient(stops: [
+                                  .init(color: Color.white.opacity(0.12 + Double(level) * 0.08), location: 0),
+                                  .init(color: color.opacity(0.28 + Double(source) * 0.17), location: 0.25),
+                                  .init(color: color.opacity(0.18), location: 0.55),
+                                  .init(color: .clear, location: 1)
+                              ]),
+                              center: .zero, startRadius: 0, endRadius: 1))
             }
-            for (i, cloud) in clouds.enumerated() {
-                let gradient = Gradient(stops: [
-                    .init(color: color.opacity(0.08), location: 0),
-                    .init(color: color.opacity(0.35 + loudness * 0.10), location: 0.19),
-                    .init(color: color.opacity(0.61 + loudness * 0.14), location: 0.48),
-                    .init(color: color.opacity(0.42 + loudness * 0.10), location: 0.76),
-                    .init(color: color.opacity(0.06), location: 1)
-                ])
-                surface.fill(cloud.outline(), with: .linearGradient(gradient,
-                     startPoint: CGPoint(x: 0, y: h * (0.12 + CGFloat(i) * 0.035)),
-                     endPoint: CGPoint(x: 0, y: h * (0.91 + CGFloat(i) * 0.025))))
-            }
-            // The cloud parts only under the pointer, never across a large brush.
-            // This cut applies to the cloud layer alone; notes are revealed separately.
-            surface.blendMode = .destinationOut
-            for wake in wakes {
+
+            // Only the smoke is pushed aside here. The MIDI notes themselves
+            // are NEVER drawn unless the live pointer-only reveal is present.
+            if let pointer {
+                surface.blendMode = .destinationOut
                 let radius = ClipAuroraMotion.revealRadius
-                let hole = Path(ellipseIn: CGRect(x: wake.point.x - radius,
-                                                  y: wake.point.y - radius,
-                                                  width: radius * 2, height: radius * 2))
-                surface.fill(hole, with: .radialGradient(
-                    Gradient(colors: [
-                        .white.opacity(Double(wake.life) * 0.96),
-                        .white.opacity(Double(wake.life) * 0.65),
-                        .clear
-                    ]),
-                    center: wake.point, startRadius: 2, endRadius: radius))
+                surface.fill(Path(ellipseIn: CGRect(
+                    x: pointer.x - radius, y: pointer.y - radius,
+                    width: radius * 2, height: radius * 2)),
+                    with: .radialGradient(
+                        Gradient(colors: [.white, .white.opacity(0.82), .clear]),
+                        center: pointer, startRadius: radius * 0.24,
+                        endRadius: radius))
             }
         }
     }
 }
 
-/// The MIDI notes are not rendered anywhere outside this mask while Clip Aurora is
-/// enabled. Only a cursor-sized aperture can show them, and it closes as the
-/// transient wake settles. No touch handling, clip edits, or recording data changes.
+/// Deliberately a single live-pointer aperture, not a history of translucent
+/// trails. A MIDI clip with no pointer renders NO MIDI-note layer at all.
 struct ClipAuroraRevealMask: View {
-    let sweeps: [ClipAuroraSweep]
+    let pointer: CGPoint
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: sweeps.isEmpty)) { timeline in
-            Canvas(opaque: false, rendersAsynchronously: true) { ctx, _ in
-                let now = timeline.date.timeIntervalSinceReferenceDate
-                for sweep in sweeps.suffix(4) {
-                    let life = ClipAuroraMotion.life(age: now - sweep.time)
-                    guard life > 0 else { continue }
-                    let radius = ClipAuroraMotion.revealRadius
-                    let aperture = Path(ellipseIn: CGRect(x: sweep.point.x - radius,
-                                                          y: sweep.point.y - radius,
-                                                          width: radius * 2, height: radius * 2))
-                    ctx.fill(aperture, with: .radialGradient(
-                        Gradient(colors: [
-                            .white.opacity(Double(life)),
-                            .white.opacity(Double(life) * 0.86),
-                            .clear
-                        ]),
-                        center: sweep.point, startRadius: 2, endRadius: radius))
-                }
-            }
+        Canvas(opaque: false, rendersAsynchronously: true) { context, _ in
+            let radius = ClipAuroraMotion.revealRadius
+            context.fill(Path(ellipseIn: CGRect(
+                x: pointer.x - radius, y: pointer.y - radius,
+                width: radius * 2, height: radius * 2)),
+                with: .radialGradient(
+                    Gradient(colors: [.white, .white.opacity(0.88), .clear]),
+                    center: pointer, startRadius: radius * 0.18,
+                    endRadius: radius))
         }
         .allowsHitTesting(false)
     }

@@ -21,16 +21,16 @@ import Foundation
               "R CLIP AURORA: out-of-range cursor/playhead positions are clamped")
         check(ClipAuroraMotion.speed(.zero) == 0 &&
               ClipAuroraMotion.speed(CGSize(width: 460, height: 0)) == 1,
-              "R CLIP AURORA: cursor speed controls ribbon deformation")
+              "R CLIP AURORA: cursor speed controls smoke displacement")
         check(ClipAuroraMotion.influence(distance: 0, radius: 50) == 1 &&
               ClipAuroraMotion.influence(distance: 50, radius: 50) == 0 &&
               ClipAuroraMotion.influence(distance: -50, radius: 50) == 0,
               "R CLIP AURORA: cursor push is strongest at the pointer and fades away")
         check(ClipAuroraMotion.life(age: 0) == 1 &&
               ClipAuroraMotion.life(age: ClipAuroraMotion.trailSeconds) == 0,
-              "R CLIP AURORA: cloud closes after a short cursor wake")
-        check(ClipAuroraMotion.revealRadius <= 16 && ClipAuroraMotion.pushRadius <= 24,
-              "R CLIP AURORA: MIDI reveal and cloud displacement stay cursor sized")
+              "R CLIP AURORA: smoke settles after a short cursor wake")
+        check(ClipAuroraMotion.revealRadius == 13 && ClipAuroraMotion.pushRadius == 24,
+              "R CLIP AURORA: MIDI aperture is pointer-sized and fluid disturbance stays local")
         check(ClipAuroraMotion.displacement(dx: 0, dy: 0, radius: 24, speed: 1) == 8 &&
               ClipAuroraMotion.displacement(dx: 24, dy: 0, radius: 24, speed: 1) == 0 &&
               ClipAuroraMotion.displacement(dx: 0, dy: 24, radius: 24, speed: 1) == 0,
