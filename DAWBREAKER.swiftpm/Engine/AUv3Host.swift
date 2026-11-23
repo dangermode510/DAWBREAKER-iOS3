@@ -85,6 +85,10 @@ final class AUv3Unit {
     private var pullInput: AURenderPullInputBlock?
     private var sampleTime: Double = 0
     private var inputFrames = 0
+    /// Host audio thread only; the UI diagnostics mirror is guarded by `lock`.
+    private var primaryInputPulled = false
+    private var missedPrimaryInputBlocks = 0
+    private var mainInputNotPulled = false
 
     // MIDI output capture (MIDI processors), filled by the unit during render.
     private let midiOutCapacity = 512
@@ -132,7 +136,7 @@ final class AUv3Unit {
     /// `installed` only decides how a failure is labelled.
     func load(sampleRate: Double, maximumFrames: Int, savedState: Data?, installed: Bool) {
         setState(.loading)
-        lock.withLock { lastRenderFailure = noErr }
+        lock.withLock { lastRenderFailure = noErr; mainInputNotPulled = false }
         let desc = component.description
         AUAudioUnit.instantiate(with: desc, options: [.loadOutOfProcess]) { [weak self] unit, error in
           // The completion may arrive on any queue; everything below is main-thread work.
@@ -158,11 +162,17 @@ final class AUv3Unit {
                                       userInfo: [NSLocalizedDescriptionKey: "Unsupported " + label + " audio format"])
                     }
                 }
+                // Hosts must explicitly activate input busses: an installed AUv3
+                // may open its editor without ever receiving an audio pull otherwise.
                 for i in 0..<unit.inputBusses.count {
-                    try configure(unit.inputBusses[i], label: "input bus " + String(i))
+                    let bus = unit.inputBusses[i]
+                    try configure(bus, label: "input bus " + String(i))
+                    bus.isEnabled = true
                 }
                 for i in 0..<unit.outputBusses.count {
-                    try configure(unit.outputBusses[i], label: "output bus " + String(i))
+                    let bus = unit.outputBusses[i]
+                    try configure(bus, label: "output bus " + String(i))
+                    bus.isEnabled = true
                 }
                 guard unit.outputBusses.count > 0 || self.kind == .midiEffect else {
                     throw NSError(domain: "DAWBREAKER.AUv3", code: 2,
@@ -198,8 +208,9 @@ final class AUv3Unit {
     /// Main thread: READY must not hide a render error from the extension.
     var diagnosticState: State {
         guard state == .ready else { return state }
-        let failure = lock.withLock { lastRenderFailure }
-        return failure == noErr ? .ready : .failed("RENDER " + String(failure))
+        let result = lock.withLock { (lastRenderFailure, mainInputNotPulled) }
+        if result.0 != noErr { return .failed("RENDER " + String(result.0)) }
+        return result.1 ? .failed("AUDIO INPUT NOT PULLED") : .ready
     }
 
     /// Audio thread: the sidechain tap is copied before this plug-in renders.
@@ -329,13 +340,24 @@ final class AUv3Unit {
         let inLp = inL.pointer, inRp = inR.pointer
         let sideLp = sideL.pointer, sideRp = sideR.pointer
         let mono = monoInput.pointer, interleaved = interleavedInput.pointer
-        let pull: AURenderPullInputBlock = { [unowned self] _, _, frameCount, bus, inputData in
+        let pull: AURenderPullInputBlock = { [unowned self] _, timestamp, frameCount, bus, inputData in
             let auxiliary = bus == 1
             guard bus == 0 || (auxiliary && self.hasAuxiliaryInput) else { return kAudioUnitErr_InvalidElement }
-            let sourceL = auxiliary ? sideLp : inLp
-            let sourceR = auxiliary ? sideRp : inRp
+            // A unit may pull multiple sub-blocks; honor each pull's sample timestamp.
+            let offset: Int
+            if timestamp.pointee.mFlags.contains(.sampleTimeValid) {
+                offset = max(0, Int((timestamp.pointee.mSampleTime - self.sampleTime).rounded()))
+            } else {
+                offset = 0
+            }
+            let n = Int(frameCount)
+            guard n > 0, offset <= self.inputFrames, n <= self.inputFrames - offset else {
+                return kAudioUnitErr_TooManyFramesToProcess
+            }
+            if !auxiliary { self.primaryInputPulled = true }
+            let sourceL = (auxiliary ? sideLp : inLp).advanced(by: offset)
+            let sourceR = (auxiliary ? sideRp : inRp).advanced(by: offset)
             let list = UnsafeMutableAudioBufferListPointer(inputData)
-            let n = min(Int(frameCount), self.inputFrames)
             if list.count >= 2 {
                 // Some AUv3s supply their own buffers; others request pointers to host-owned data.
                 if let d = list[0].mData { d.assumingMemoryBound(to: Float.self).update(from: sourceL, count: n) }
@@ -552,6 +574,7 @@ final class AUv3Unit {
             inR.pointer.update(from: block.right, count: min(n, inR.capacity))
         }
         inputFrames = n
+        primaryInputPulled = false
         // MIDI FX output was reset before scheduling input in beginMIDIBlock().
         if kind != .midiEffect { midiOutCount = 0 }
 
@@ -576,6 +599,21 @@ final class AUv3Unit {
         outputList.unsafeMutablePointer.pointee.mNumberBuffers = 2
         sampleTime += Double(n)
         sidechainFrames = 0
+        // READY must not hide an audio effect that has ignored non-silent input for
+        // repeated renders. Report this through the existing plug-in status badge.
+        if status == noErr && withInput && outputBusCount > 0 {
+            if primaryInputPulled {
+                missedPrimaryInputBlocks = 0
+                if lock.tryLock() { mainInputNotPulled = false; lock.unlock() }
+            } else if VectorOps.maxMagnitude(inL.pointer, count: n) > 0.00001
+                        || VectorOps.maxMagnitude(inR.pointer, count: n) > 0.00001 {
+                missedPrimaryInputBlocks += 1
+                if missedPrimaryInputBlocks >= 16, lock.tryLock() {
+                    mainInputNotPulled = true
+                    lock.unlock()
+                }
+            }
+        }
         if status == noErr && outputBusCount > 0 {
             // Units may replace host-owned pointers. Deinterleave when negotiated.
             if interleavedOutputFormat {
