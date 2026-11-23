@@ -43,6 +43,9 @@ final class ScrollSpanBox {
         if axis == .horizontal { o.x = CGFloat(offset) - inset.left } else { o.y = CGFloat(offset) - inset.top }
         guard o != s.contentOffset else { return }
         s.setContentOffset(o, animated: false)
+        // Thumb dragging should be immediate, not use the passive scroll observer's
+        // coalesced display update.
+        update(from: s)
     }
 }
 
@@ -69,13 +72,17 @@ private struct ScrollBarProbe: UIViewRepresentable {
         private weak var y: ScrollSpanBox?
         private weak var scroll: UIScrollView?
         private var observations: [NSKeyValueObservation] = []
+        // The scroll view keeps moving at UIKit's native rate. Only the decorative
+        // scrollbar layers wait until the next main-loop turn, collapsing multiple
+        // trackpad offsets and any axis correction into one layer update.
+        private var feedScheduled = false
 
         func set(x: ScrollSpanBox?, y: ScrollSpanBox?) {
             x?.axis = .horizontal
             y?.axis = .vertical
             self.x = x
             self.y = y
-            if let s = scroll { feedLater(s) }
+            if scroll != nil { feedLater() }
         }
 
         func attach(_ s: UIScrollView) {
@@ -85,13 +92,13 @@ private struct ScrollBarProbe: UIViewRepresentable {
             // Offset (every scroll step), content size (strips added, a section opened) and the
             // view's own size (the dock resized).
             observations = [
-                s.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in self?.feed(s) },
+                s.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in self?.feedLater() },
                 // These change while SwiftUI lays the content out: read on the next turn of the
                 // main loop (publishing in the middle of a view update is not allowed).
-                s.observe(\.contentSize, options: [.new]) { [weak self] s, _ in self?.feedLater(s) },
-                s.observe(\.bounds, options: [.new]) { [weak self] s, _ in self?.feedLater(s) }
+                s.observe(\.contentSize, options: [.new]) { [weak self] _, _ in self?.feedLater() },
+                s.observe(\.bounds, options: [.new]) { [weak self] _, _ in self?.feedLater() }
             ]
-            feedLater(s)
+            feedLater()
         }
 
         func detach() {
@@ -100,8 +107,15 @@ private struct ScrollBarProbe: UIViewRepresentable {
             scroll = nil
         }
 
-        private func feedLater(_ s: UIScrollView) {
-            DispatchQueue.main.async { [weak self, weak s] in if let s { self?.feed(s) } }
+        private func feedLater() {
+            guard !feedScheduled else { return }
+            feedScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.feedScheduled = false
+                guard let s = self.scroll else { return }
+                self.feed(s)
+            }
         }
 
         private func feed(_ s: UIScrollView) {

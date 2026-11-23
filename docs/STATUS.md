@@ -1,5 +1,17 @@
 ## What changed (22 November 2026)
 
+- Fixed intermittent mixer two-finger scrolling interruptions by retaining the directional axis while an indirect trackpad pan is active, even when the touch-drag flags are false.
+- Combined redundant always-visible scrollbar thumb updates during high-frequency trackpad movement; the scroll content still follows UIKit immediately, and dragging the scrollbar thumb still responds immediately.
+- Left the mixer layout, strips, faders, plug-ins and audio processing unchanged.
+
+### What to test
+- With a trackpad, scroll sideways and vertically across the mixer using two fingers; compare motion to mouse-wheel and scrollbar-thumb scrolling in both mixer layouts.
+- Check short swipes, slow swipes, diagonal starts and momentum; verify no snap-back, jitter, skipped strips or axis switching.
+- Drag and tap the always-visible scrollbar; its thumb must follow directly.
+- Play a session while scrolling, and check Settings › General › Smoothness and DSP Load on the iPad. No iPad build or runtime gesture test has been completed yet.
+
+## What changed (22 November 2026)
+
 - Added Clip Aurora under App Settings › View, off by default, for MIDI and audio clips longer than one bar.
 - Draws fine, flowing threads in each track's own colour over its existing MIDI notes or audio waveform.
 - The movement follows each clip's source dynamics (audio RMS or MIDI note velocities) with a live track-level pulse during playback.

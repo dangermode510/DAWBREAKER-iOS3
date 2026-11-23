@@ -171,6 +171,12 @@ expect(ScrollAxisLock.axis(for: CGPoint(x: 0.5, y: 0.2), velocity: CGPoint(x: 30
 expect(ScrollAxisLock.axis(for: .zero, velocity: CGPoint(x: 5, y: 5)) == nil, "a scroll barely moving waits for the axis")
 expect(ScrollAxisLock.axis(for: CGPoint(x: 30, y: 2), velocity: CGPoint(x: 0, y: 900)) == .horizontal, "travel past the dead zone decides by travel")
 expect(ScrollAxisLock.locked(CGPoint(x: 80, y: 33), start: CGPoint(x: 20, y: 10), axis: .horizontal) == CGPoint(x: 80, y: 10), "the other axis is held")
+expect(ScrollAxisLock.keepsTracking(gestureActive: true, dragging: false, decelerating: false, touching: false),
+       "an active two-finger indirect pan keeps its locked axis without a glass touch")
+expect(ScrollAxisLock.keepsTracking(gestureActive: false, dragging: false, decelerating: true, touching: false),
+       "a coasting scroll keeps its axis")
+expect(!ScrollAxisLock.keepsTracking(gestureActive: false, dragging: false, decelerating: false, touching: false),
+       "a completed gesture releases its axis")
 print("mixer axis lock: \(bad == 0 ? "pass" : "FAIL")")
 exit(bad == 0 ? 0 : 1)
 SWIFT
@@ -179,6 +185,10 @@ SWIFT
 n=$(grep -c "\.bouncesOnlyWhereItScrolls()" "$app/UI/MixerStripParts.swift" || true)
 [ "$n" -ge 2 ] || { echo "  FAIL the mixer's strip row and master scroll must bounce only where they scroll ($n of 2)"; fail=1; }
 grep -q "guard let self, !self.clamping else { return }" "$app/UI/AxisLockedScroll.swift" || { echo "  FAIL the axis lock must skip the KVO its own clamp causes"; fail=1; }
+grep -q "let panActive = gesture == .began || gesture == .changed" "$app/UI/AxisLockedScroll.swift" || { echo "  FAIL the axis lock must preserve indirect two-finger pan state"; fail=1; }
+grep -q 'guard !feedScheduled else { return }' "$app/UI/ShownScrollBar.swift" || { echo "  FAIL trackpad offsets must coalesce scrollbar layer updates"; fail=1; }
+grep -Fq 's.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in self?.feedLater() }' "$app/UI/ShownScrollBar.swift" || { echo "  FAIL passive contentOffset observation must be coalesced"; fail=1; }
+grep -q 'update(from: s)' "$app/UI/ShownScrollBar.swift" || { echo "  FAIL direct scrollbar dragging must update its thumb immediately"; fail=1; }
 n=$(grep -c "\.noPointerHover()" "$app/UI/MixerStripParts.swift" || true)
 [ "$n" -ge 2 ] || { echo "  FAIL the strip row and master scroll must have no pointer hover effects ($n of 2)"; fail=1; }
 grep -q "AltStrip.consoleKey) private var consoleDefault = false" "$app/UI/AltMixer.swift" || { echo "  FAIL Console E on the Alternate strips must start folded"; fail=1; }

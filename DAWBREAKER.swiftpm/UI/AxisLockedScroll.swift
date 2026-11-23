@@ -53,6 +53,13 @@ enum ScrollAxisLock {
         return o
     }
 
+    /// An indirect two-finger trackpad pan may be active while UIKit reports no glass
+    /// touches, isDragging or isTracking. Do not discard its axis during that gesture:
+    /// reacquiring it during every offset callback makes the strips jump.
+    static func keepsTracking(gestureActive: Bool, dragging: Bool, decelerating: Bool, touching: Bool) -> Bool {
+        gestureActive || dragging || decelerating || touching
+    }
+
     static func inverted(start: CGPoint, travel: CGPoint, axis: Axis?, in s: UIScrollView) -> CGPoint {
         let inset = s.adjustedContentInset
         let minO = CGPoint(x: -inset.left, y: -inset.top)
@@ -206,7 +213,12 @@ private struct AxisLockProbe: UIViewRepresentable {
 
         private func offsetChanged(_ s: UIScrollView) {
             guard tracking, !clamping else { return }
-            if !s.isDragging && !s.isDecelerating && !s.isTracking {
+            // UIScrollView's touch flags can all be false for an active indirect
+            // trackpad pan. The recognizer, not those flags alone, owns its lifetime.
+            let gesture = s.panGestureRecognizer.state
+            let panActive = gesture == .began || gesture == .changed
+            if !ScrollAxisLock.keepsTracking(gestureActive: panActive, dragging: s.isDragging,
+                                            decelerating: s.isDecelerating, touching: s.isTracking) {
                 tracking = false; axis = nil
                 return
             }
