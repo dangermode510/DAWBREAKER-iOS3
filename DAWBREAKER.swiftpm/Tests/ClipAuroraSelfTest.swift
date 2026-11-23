@@ -28,7 +28,15 @@ import Foundation
               "R CLIP AURORA: cursor push is strongest at the pointer and fades away")
         check(ClipAuroraMotion.life(age: 0) == 1 &&
               ClipAuroraMotion.life(age: ClipAuroraMotion.trailSeconds) == 0,
-              "R CLIP AURORA: reactive ribbon trail settles without a permanent animation")
+              "R CLIP AURORA: cloud closes after a short cursor wake")
+        check(ClipAuroraMotion.revealRadius <= 16 && ClipAuroraMotion.pushRadius <= 24,
+              "R CLIP AURORA: MIDI reveal and cloud displacement stay cursor sized")
+        check(ClipAuroraMotion.displacement(dx: 0, dy: 0, radius: 24, speed: 1) == 8 &&
+              ClipAuroraMotion.displacement(dx: 24, dy: 0, radius: 24, speed: 1) == 0 &&
+              ClipAuroraMotion.displacement(dx: 0, dy: 24, radius: 24, speed: 1) == 0,
+              "R CLIP AURORA: cursor pushes mist only within a local two-dimensional radius")
+        check(ClipAuroraMotion.displacement(dx: 0, dy: 0, radius: 24, speed: 0) == 2.5,
+              "R CLIP AURORA: slower cursor makes a gentler wake")
         let sweep = ClipAuroraSweep(point: CGPoint(x: 42, y: 14), time: 10,
                                    velocity: CGSize(width: 420, height: -30))
         check(sweep.point.x == 42 && sweep.velocity.width == 420,

@@ -86,6 +86,12 @@ struct RegionView: View {
     /// A clip held quiet right now (Pattern Mode, or its sequencer lane playing its steps over it),
     /// drawn dimmed (Model/PlaybackModes.swift).
     private var heldQuiet: Bool { session.project.clipHeldQuiet(region.id, on: track) }
+    /// MIDI notes remain entirely absent from the ordinary clip layer while Aurora
+    /// is enabled. During a live recording they remain visible for performance feedback.
+    private var auroraHidesMidiNotes: Bool {
+        region.kind == .midi && app.clipAurora && region.lengthBeats > Double(session.beatsPerBar)
+            && !(session.takeInProgress && region.id == session.recordRegionID)
+    }
     private var isSelected: Bool { session.selectedRegionID == region.id || session.selectedRegionIDs.contains(region.id) }
     /// Region menu › Color: the region's own color, else the track's.
     /// Settings › App › View › Region Color: Individual (the region's own colour, else the
@@ -140,6 +146,15 @@ struct RegionView: View {
                                    tempo: session.project.tempo, sampleRate: session.engine.sampleRate,
                                    fullWidth: w, from: lo, sweeps: auroraSweeps)
                         .frame(width: sw, height: h)
+                        .allowsHitTesting(false)
+                }
+                if auroraHidesMidiNotes {
+                    // Only the tiny cursor opening reveals MIDI notes behind the fog.
+                    // Outside it, the original note view is never drawn.
+                    MiniNotesView(region: region, beatsPerBar: session.beatsPerBar,
+                                  color: tint.lighter(0.55), fullWidth: w, from: lo)
+                        .frame(width: sw, height: h)
+                        .mask(ClipAuroraRevealMask(sweeps: auroraSweeps))
                         .allowsHitTesting(false)
                 }
                 VStack(alignment: .leading, spacing: 0) {
@@ -385,7 +400,7 @@ struct RegionView: View {
                 if region.kind == .audio, let buffer = session.engine.playBuffer(for: region) {
                     RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: tint.lighter(0.45),
                                        markers: session.sliceMarkerBeats(for: region), fullWidth: w, from: s.from)
-                } else if region.kind == .midi {
+                } else if region.kind == .midi, !auroraHidesMidiNotes {
                     if session.takeInProgress, region.id == session.recordRegionID {
                         // Being recorded into: drawn on the rows that include the keys held now.
                         Watching(session.liveTake) {

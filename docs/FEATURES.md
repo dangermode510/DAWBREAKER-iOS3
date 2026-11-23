@@ -1,3 +1,7 @@
+## Clip Aurora small cursor reveal and cloud motion — 23 November 2026
+
+- **Next build:** Optional track-colored, fluid/smoke-like aurora replaces ribbon-only treatment. On MIDI clips longer than one bar, normal notes are suppressed except in a 16-point cursor mask; a 24-point localized displacement and short settling wake create the reveal. MIDI recording still shows notes, audio waveforms are unaffected, the setting defaults OFF, and no audio-engine, track-layout or editing changes were made. iPad visual verification pending.
+
 ## Clip Aurora appearance and interaction — 22 November 2026
 
 - **Next build:** The optional Clip Aurora remains OFF by default and applies only to MIDI/audio clips longer than one bar. Replaced the dark cover and fine strands with three wide, translucent, softly glowing ribbon waves in the **track's color**. Source audio energy / MIDI velocity and active track level modulate the light field; pointer direction and speed push the waves aside, revealing the existing notes/waveform underneath. No clip controls, layout, audio engine or DSP changes. Includes focused geometry and source regression checks; iPad runtime visual/performance verification is pending.

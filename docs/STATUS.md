@@ -1,3 +1,18 @@
+## What changed (23 November 2026)
+
+- Reworked Clip Aurora to a soft, track-colored cloud that moves like suspended smoke/water rather than thin threads, particles or a black panel.
+- On MIDI clips longer than one bar, notes are hidden by default. They are rendered only inside a small 16-point cursor reveal, with the surrounding cloud locally displaced within 24 points; the aperture fades closed after about 0.65 seconds.
+- Cursor position, speed and direction make a tight local wake like a small swirl. Audio RMS / MIDI velocity plus the active clip's level modulate the cloud's shape and brightness. The audio DSP and clip data are untouched.
+- Existing Settings › App › View › Clip Aurora switch (OFF by default) remains. Audio waveforms and clip controls remain available; live MIDI recording continues to show notes.
+- No changes to mixer, project routing, plug-ins, cursor tools, scrolling or layout.
+
+### What to test
+- Enable Clip Aurora in Settings › App › View. A MIDI clip longer than one bar should show its track-color cloud but no notes before the cursor arrives.
+- Sweep the pointer over the clip: only MIDI notes within a small area roughly the cursor's size should appear, with a localized water/smoke wake; the rest of the notes must remain hidden.
+- Stop moving or leave the clip: the reveal closes and notes disappear; repeat quickly, slowly and diagonally.
+- Play both MIDI and audio clips with different dynamics: the cloud should respond to each clip's signal without changing playback; ensure mouse/trackpad select, drag, trim, zoom and scroll still work.
+- Verify clips no longer than one bar and active MIDI recording still show normal notes. Check many-clip performance with the feature ON/OFF. iPad visual and performance verification still required.
+
 ## What changed (22 November 2026)
 
 - Refined the optional track-coloured Clip Aurora for MIDI and audio clips longer than one bar: three broad translucent light ribbons replace the opaque black cloud, hairline strands and particle fibers.
