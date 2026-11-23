@@ -382,9 +382,8 @@ struct PianoRollView: View {
             .padding(.horizontal, 10).frame(height: 32)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill((track?.color.color ?? Hardware.accent).opacity(0.35)))
             .frame(maxWidth: 150, alignment: .leading)
-            AltRule(height: 26)
-            altTools
-            AltRule(height: 26)
+            EditorToolbarSection("Tools") { altTools }
+            EditorToolbarSection("Velocity") {
             Menu {
                 ForEach(NoteVelocity.menu, id: \.self) { v in
                     Button { session.noteVelocity = v } label: {
@@ -395,6 +394,8 @@ struct PianoRollView: View {
                 altChip("Velocity", width: 112, lit: false)
             }
             .accessibilityLabel("New note velocity")
+            }
+            EditorToolbarSection("Grid") {
             // Line / Cell follow the zoom: only this menu watches it (Session.rollZoom).
             Watching(session.rollZoom) {
                 Menu {
@@ -404,7 +405,8 @@ struct PianoRollView: View {
             }
             AltKeyMenu(face: false)
                 .font(.system(size: 13))
-            Spacer(minLength: 4)
+            }
+            EditorToolbarSection("Scale") {
             altToggle("Scale Lock", icon: key.scaleLock ? "lock.fill" : "lock.open", on: key.scaleLock) { session.setKey(scaleLock: !key.scaleLock) }
                 .accessibilityHint("Snaps notes to the key and highlights the scale")
             if let region {
@@ -412,11 +414,15 @@ struct PianoRollView: View {
                     pick(region); session.fitToScale(regionID: region.id, trackID: trackID)
                 }
             }
+            }
+            EditorToolbarSection("View") {
             altToggle("Ghost", icon: "square.on.square.dashed", on: session.ghostNotesOn) { session.ghostNotesOn.toggle() }
                 .accessibilityLabel("Ghost notes")
                 .accessibilityHint("Two-finger tap or right-click to tick which tracks show")
                 .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
             altIcon("arrow.right.to.line", on: session.followRoll, name: "Follow playhead") { session.followRoll.toggle() }
+            }
+            EditorToolbarSection("Playback") {
             // New-note velocity.
             HStack(spacing: 4) {
                 Text("Vel").font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textSecondary)
@@ -443,13 +449,19 @@ struct PianoRollView: View {
                     pick(region); session.deleteSelectedNotes(trackID: trackID)
                 }
             }
+            }
         }
         .padding(.horizontal, 10).frame(height: 46)
     }
 
     private func altIcon(_ icon: String, on: Bool, name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            AltKeyFace(lit: on, width: 36, height: 32) { Image(systemName: icon).font(.system(size: 14, weight: .semibold)) }
+            AltKeyFace(lit: on, width: 62, height: 32) {
+                VStack(spacing: 1) {
+                    Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+                    Text(name).font(.system(size: 8, weight: .medium)).lineLimit(1).minimumScaleFactor(0.65)
+                }
+            }
         }
         .shellKeyPress()
         .accessibilityLabel(name)
@@ -463,8 +475,11 @@ struct PianoRollView: View {
                 let on = session.rollTool == t
                 let isCmd = session.rollTool == .pointer && session.rollCmdTool == t
                 Button { session.setTool(t, window: .pianoRoll) } label: {
-                    AltKeyFace(lit: on, width: 40, height: 32) {
-                        Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
+                    AltKeyFace(lit: on, width: 58, height: 32) {
+                        VStack(spacing: 1) {
+                            Image(systemName: t.symbol).font(.system(size: 13, weight: .semibold))
+                            Text(t.rawValue.capitalized).font(.system(size: 8, weight: .medium)).lineLimit(1).minimumScaleFactor(0.65)
+                        }
                     }
                     .overlay(alignment: .topTrailing) {
                         if isCmd { Text("⌘").font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(Hardware.textSecondary).padding(2) }
