@@ -330,10 +330,16 @@ extension Session {
     /// Only velocity changes; the complete operation is a single undo step.
     func randomizeNoteVelocities(regionID: UUID, trackID: UUID) {
         guard let region = rollRegion(regionID, trackID: trackID) else { return }
-        let targets = rollTargets(region)
+        let all = Set(region.notes.map(\.id))
+        let picked = selectedNoteIDs.intersection(all)
+        let targets = picked.isEmpty ? all : picked
         guard !targets.isEmpty, !frozenRefuses(channel: trackID, .regions) else { return }
+        // Exclude each note's old value so even a one-note click visibly changes it.
         let values: [UUID: Int] = Dictionary(uniqueKeysWithValues:
-            region.notes.filter { targets.contains($0.id) }.map { ($0.id, Int.random(in: 1...127)) })
+            region.notes.filter { targets.contains($0.id) }.map { note in
+                let random = Int.random(in: 1...126)
+                return (note.id, random >= note.velocity ? random + 1 : random)
+            })
         edit("Randomize velocity") { project in
             updateRollRegion(&project, regionID: regionID, trackID: trackID) { clip in
                 for i in clip.notes.indices {
