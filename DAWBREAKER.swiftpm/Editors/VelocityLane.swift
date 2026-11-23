@@ -66,6 +66,9 @@ struct VelocityLane: View {
                 if !folded {
                     laneTool("Draw", icon: "pencil", on: !ramp) { ramp = false }
                     laneTool("Ramp", icon: "line.diagonal", on: ramp) { ramp = true }
+                    laneTool("Randomize", icon: "dice.fill", on: false) {
+                        session.randomizeNoteVelocities(regionID: region.id, trackID: track.id)
+                    }
                 }
             }
             .padding(.horizontal, 10).frame(height: Self.foldedHeight)
