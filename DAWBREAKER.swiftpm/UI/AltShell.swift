@@ -148,13 +148,26 @@ struct AltIconKey: View {
     var height: CGFloat = 40
     var iconSize: CGFloat = 17
     var whiteInk = false
+    var labelUnderIcon = false
     var name: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             AltKeyFace(lit: lit, tint: tint, width: width, height: height, whiteInk: whiteInk) {
-                Image(systemName: icon).font(.system(size: iconSize, weight: .semibold))
+                if labelUnderIcon {
+                    VStack(spacing: 1) {
+                        Image(systemName: icon).font(.system(size: 14, weight: .semibold))
+                        Text(name.hasPrefix("Follow playhead") ? "Follow" :
+                             (name == "Wide track headers" ? "Headers" : name))
+                            .font(.system(size: 9, weight: .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                    }
+                    .padding(.horizontal, 2)
+                } else {
+                    Image(systemName: icon).font(.system(size: iconSize, weight: .semibold))
+                }
             }
         }
         .shellKeyPress()
