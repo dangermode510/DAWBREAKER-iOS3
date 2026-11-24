@@ -767,10 +767,12 @@ struct AltViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
 
-    static let height: CGFloat = 64
+    // A tighter invisible placement lane lets the existing 54/48 pt circles
+    // sit about 10 pt lower without shrinking hit targets or drawing a bar.
+    static let height: CGFloat = 60
     static let buttonDiameter: CGFloat = 54
     static let compactDiameter: CGFloat = 48
-    static let edgeGap: CGFloat = 12
+    static let edgeGap: CGFloat = FloatingControlClearance.edgeGap
 
     /// Kept for source compatibility. RootView positions us *above* the home
     /// indicator instead of painting a strip over it.
