@@ -609,7 +609,7 @@ final class PitchLineFeed {
     /// Takes in what the DSP wrote since the last frame. Several screens may ask in one frame:
     /// the later ones find nothing new.
     func update() {
-        guard let instance, instance.processor?.dsp is PitchLineDSP else { return }
+        guard let instance, let dsp = instance.processor?.dsp as? PitchLineDSP else { return }
         let now = CACurrentMediaTime()
         let dt = lastUpdate > 0 ? min(0.25, now - lastUpdate) : 0
         lastUpdate = now

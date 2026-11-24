@@ -8,6 +8,10 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): iPad build compiles again
+
+- **Build fix.** The PITCHLINE screen's live trace reads the plug-in's pitch history again; one line of the "one key for the song" change dropped the name it reads it through, and the iPad build stopped there. Nothing else changes.
+
 ## What changed (2026-11-24): Clip Gain moves faster and follows the mouse wheel
 
 - **Faster drag.** With the Clip Gain tool, dragging up or down on an audio clip (Tracks area or audio editor) now changes its gain twice as fast: 20 pt is 6 dB (it was 3 dB). Shift still moves a quarter as far for fine changes. The slider beside a selected clip is unchanged: its thumb follows the finger.
