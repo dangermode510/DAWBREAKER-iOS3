@@ -1,0 +1,38 @@
+#!/bin/sh
+# Floating DAWBREAKER navigation: no solid bottom bar or reserved layout height.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+app="$here/../../DAWBREAKER.swiftpm"
+root="$app/UI/RootView.swift"
+projects="$app/UI/ProjectsView.swift"
+controls="$app/UI/AltShell.swift"
+metrics="$app/UI/ShellBars.swift"
+
+has() { grep -Fq "$2" "$1" || { echo "FAIL $3"; exit 1; }; }
+absent() { if grep -Fq "$2" "$1"; then echo "FAIL $3"; exit 1; fi; }
+
+has "$root" '.overlay(alignment: .bottom) {' "window navigation must overlay the full-height workspace"
+has "$root" 'AltViewBar()' "floating window controls missing from workstation"
+has "$root" '.ignoresSafeArea(.container, edges: .bottom)' "workspace must reach the bottom"
+has "$root" 'floatingControlsClearance' "navigation must clear the home indicator and keyboard"
+absent "$root" 'AltViewBar(homeInset:' "old bottom bar still reserves height"
+absent "$root" '.defersSystemGestures(on: .bottom)' "don't block the home gesture for a removed bar"
+has "$projects" 'AltViewBar(deckLook: true' "Projects needs the same floating controls"
+has "$projects" '.ignoresSafeArea(.container, edges: .bottom)' "Projects page should extend to bottom"
+has "$metrics" 'enum FloatingControlClearance' "safe-area / keyboard placement helper missing"
+has "$controls" 'Circle().fill(.ultraThinMaterial)' "separate glass circles missing"
+has "$controls" '.contentShape(Circle())' "only the circular buttons should catch taps"
+has "$controls" 'Self.compactDiameter' "keep 48 pt touch targets on narrower windows"
+absent "$controls" 'NeuBar(fill: barFill)' "old full-width bottom bar reappeared"
+for action in 'session.toggleBrowser()' 'session.toggleInspector()' 'session.faderDockOpen.toggle()' 'session.toggleEditor()' 'session.togglePluginArea()' 'session.toggleMixerPane()' 'session.togglePlaySurface()'; do
+    has "$controls" "$action" "a window toggle was lost"
+done
+for spot in libraryKey inspectorKey faderKey editorsKey pluginsKey mixerKey playSurfaceKey; do
+    has "$controls" ".$spot" "Get Started tour anchor is missing"
+done
+if command -v swiftc >/dev/null; then
+    for file in "$root" "$projects" "$controls" "$metrics"; do
+        swiftc -frontend -parse "$file"
+    done
+fi
+echo "Floating navigation: source, touch and layout checks passed"
