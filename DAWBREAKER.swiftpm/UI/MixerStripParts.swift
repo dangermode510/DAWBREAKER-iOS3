@@ -277,6 +277,9 @@ struct ClipTile: View {
     /// An armed audio track: while a take records, the tile shows it coming in (UI/LiveTakeViews.swift).
     var armedAudio = false
     @SessionRef private var session: Session
+    // DisplayClock itself does not publish; its TransportPositionBox updates the
+    // Core Animation line only, never the whole mixer strip or clip preview.
+    @EnvironmentObject private var clock: DisplayClock
 
     var body: some View {
         // Only this tile's own look (MixerClipDrag.watch): a clip drag redraws the held tile and
@@ -304,7 +307,24 @@ struct ClipTile: View {
                 } else if state == .accepts && clip == nil {
                     Text("COPY HERE").font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(Analog.midiGreen)
                 } else if let c = clip {
-                    picture(c).padding(3)
+                    picture(c)
+                        .overlay {
+                            if c.isMIDI {
+                                // Same transport-driven playhead implementation as
+                                // the piano roll/audio editor, now above the preview.
+                                // The notes remain static; only the line/head travels
+                                // through the region, including after seek or loop.
+                                LayerPlayhead(position: clock.position,
+                                              scrollBeats: c.startBeats,
+                                              pointsPerBeat: 1,
+                                              lineWidth: 1.5,
+                                              color: Hardware.accent,
+                                              head: (color: Hardware.accent, top: 0),
+                                              clipLengthBeats: max(c.lengthBeats, 0.25))
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .padding(3)
                 } else {
                     Text("NO CLIP").font(.system(size: ShellType.floor, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                 }
