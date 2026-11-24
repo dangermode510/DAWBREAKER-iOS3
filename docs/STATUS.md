@@ -1,3 +1,16 @@
+## What changed (23 November 2026) — lower floating keys and mixer MIDI playheads
+
+- The existing seven glass navigation circles now sit approximately 10 points closer to the bottom of the available space: the invisible button lane is 60 pt (was 64) and the clearance is 4 pt (was 12). Circle sizes and hit targets remain 54 pt/48 pt. The controls still respect the home-indicator inset and rise above Quick Track, the Mixer beneath it, or Play Surfaces; the Projects page still hides them.
+- MIDI clip preview tiles at the top of each Mixer channel now have a playhead line and small head that follows the same transport-position box used by the Fader/editor playheads. The line traverses the clip from its song-beat start to end as the transport plays, and also follows seeking, stopping, and loop restarts.
+- The preview uses the existing `LayerPlayhead` Core Animation layer with an optional normalized-to-clip-width mode, rather than a per-strip SwiftUI GeometryReader, separate clock, timer or repeating Canvas redraw. Audio clip waveforms and all tile tap, long-press, drag-to-copy, and other mixer behaviors remain unchanged.
+- Updated focused floating-navigation assertions and debug self-tests and added `tools/mixerplayhead/check.sh` for view wiring, beat alignment, and syntax. Changes committed to `main`; no iPad runtime build or TestFlight upload has been performed.
+
+### What to test
+- With no lower dock open, verify the seven glass circles are lower but remain above the home indicator on iPads with and without Stage Manager; their hit areas and labels should still work.
+- Open Quick Track, Mixer and Play Surfaces in different combinations and resize each: floating navigation should be closer to the top edge of the lower dock but never block plug-in controls or keyboard notes.
+- In the Mixer, play a MIDI region: its miniature notes remain fixed while the line/head runs left-to-right across its clip preview. Seek to another bar, pause, restart and engage Cycle: the playhead follows each change and disappears outside the clip's time span. Confirm audio tiles do not show a MIDI playhead.
+- Tap a Mixer preview to open its editor; long-press and drag it to another track: the playhead never intercepts these gestures. Scroll a large mixer with meters and playback running and verify no performance regression.
+
 ## What changed (23 November 2026) — independent overlapping MIDI takes
 
 - MIDI clips that overlap on one track are no longer automatically selected or moved as a group. A regular click or drag selects the specific clip hit; moving, copying, trimming or deleting it does not act on the other overlapping take.
