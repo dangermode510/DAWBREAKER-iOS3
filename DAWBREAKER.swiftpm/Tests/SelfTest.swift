@@ -1300,8 +1300,10 @@ enum SelfTest {
               && AltViewBar.compactDiameter >= 44
               && FloatingControlClearance.bottom(homeInset: 20) == 32
               && FloatingControlClearance.bottom(homeInset: -4) == 12
-              && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24) == 400,
-              "R FLOATING CONTROLS: glass circles must stay clear of home gestures and Play Surfaces")
+              && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24) == 400
+              && FloatingControlClearance.bottom(homeInset: 20, quickTrackHeight: 216) == 248
+              && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24, quickTrackHeight: 216) == 616,
+              "R FLOATING CONTROLS: glass circles must clear home gestures, Quick Track and Play Surfaces")
 
         // Tools (2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
         // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is
