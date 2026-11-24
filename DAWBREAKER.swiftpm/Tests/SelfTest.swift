@@ -1293,11 +1293,15 @@ enum SelfTest {
         s.pluginAreaOpen = false; s.mixerPaneOpen = false
         check(s.playSurfaceHeight(screen: 1024) == 364, "R DOCK SIZES: Play Surfaces alone must open at 364 pt")
 
-        // Bottom bar clear of the home indicator (2026-11-09): a 57 pt key band with
-        // the keys centred in it, plus the home-indicator strip under the band in the bar's fill.
-        check(AltViewBar.height == BottomBar.band && BottomBar.band == 57
-              && BottomBar.height(homeInset: 20) == 77 && BottomBar.height(homeInset: 0) == 57 && BottomBar.height(homeInset: -4) == 57,
-              "R HOME BAR: the bottom bar must be a 57 pt key band, with the home-indicator strip added under it (77 pt on a 20 pt inset)")
+        // Floating controls (2026-11-23): the workspace takes the entire height.
+        // Individual glass circles remain touch-sized and clear the home indicator
+        // or the Play Surfaces keybed without a full-width navigation background.
+        check(AltViewBar.height == 64 && AltViewBar.buttonDiameter >= 44
+              && AltViewBar.compactDiameter >= 44
+              && FloatingControlClearance.bottom(homeInset: 20) == 32
+              && FloatingControlClearance.bottom(homeInset: -4) == 12
+              && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24) == 400,
+              "R FLOATING CONTROLS: glass circles must stay clear of home gestures and Play Surfaces")
 
         // Tools (2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
         // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is
