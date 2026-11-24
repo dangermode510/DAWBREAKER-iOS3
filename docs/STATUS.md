@@ -1,3 +1,17 @@
+## 23 November 2026 — Console E knobs stop after screen recording / Control Center
+
+- **Likely root cause:** Console E's rotary controls use `ColorKnob` → `KnobTurnModifier`, which requires `PressDown.grabMayStart` from a window-wide `PressDownTracker`. The switches are regular Buttons and bypass this guard. When iPadOS interrupts the app for Control Center / screen capture, that press recognizer can lose the active touch sequence, explaining why buttons still tap but knob drags are refused. A device reproduction is still needed to prove this was the exact failure.
+- **Recovery on main:** `ToolCursor` now clears the global press state on `UIApplication.willResignActiveNotification`, replaces the window's `PressDownTracker` on `UIApplication.didBecomeActiveNotification`, and also restores it on `UIScreen.capturedDidChangeNotification` (recording status changes without a full foreground cycle). Reattachment on the same UIWindow also checks that the recognizer still exists before returning.
+- **Interrupted gesture cleanup:** UIKit `PressDownTracker.reset()` now releases knob scroll guards and track reorder holds on every reset path. `KnobTurnModifier.onDisappear` uses its full `close()` path to end a started knob edit's undo transaction when an individual Console E section closes.
+- **Non-goals:** No Console E DSP, mixer values, knobs' response curve, pointer behavior, or trackpad scroll gating was changed. The guard that ignores indirect two-finger trackpad scrolling stays intact.
+- Added `tools/consoleinput/check.sh`; updated `tools/trackpad/check.sh` for the revised cleanup. Source-level checks must still be run by the iPad/macOS build; no TestFlight upload.
+
+### Device verification
+1. Open several Console E sections in the Mixer, including mixed ON/OFF and expanded/collapsed strips; check HPF, EQ, gate/comp, pan and faders before recording.
+2. Start an iPad screen recording from Control Center, return to DAWBREAKER, and adjust the same knobs, then repeat with recording stopped. Buttons and knob drag gestures should both respond.
+3. While recording, toggle Console E ON/OFF and open/close various strips, then rotate their controls again. Recheck knobs after a phone/notification interruption and switching apps.
+4. Two-finger trackpad scroll across a knob must not change its value; an actual click-drag must. Vertical scrolling must not fight a held knob, and undo of one turn must remain one step.
+
 ## What changed (23 November 2026) — lower floating keys and mixer MIDI playheads
 
 - The existing seven glass navigation circles now sit approximately 10 points closer to the bottom of the available space: the invisible button lane is 60 pt (was 64) and the clearance is 4 pt (was 12). Circle sizes and hit targets remain 54 pt/48 pt. The controls still respect the home-indicator inset and rise above Quick Track, the Mixer beneath it, or Play Surfaces; the Projects page still hides them.
