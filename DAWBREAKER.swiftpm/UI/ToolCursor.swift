@@ -33,11 +33,58 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     private weak var pressWatcher: PressWatcher?
     private weak var pressDown: PressDownTracker?
     private weak var moveWatcher: PointerMoveWatcher?
+    private var inputRecoveryTokens: [NSObjectProtocol] = []
+
+    override init() {
+        super.init()
+        // Control Center (including Screen Recording), an incoming call, or a
+        // capture start can interrupt UIKit touches before SwiftUI's knob drag
+        // gets its final onEnded. A stopped window-wide PressDownTracker then
+        // makes every knob reject its next drag while Button taps still work.
+        let center = NotificationCenter.default
+        inputRecoveryTokens = [
+            center.addObserver(forName: UIApplication.willResignActiveNotification,
+                               object: nil, queue: .main) { [weak self] _ in
+                self?.pressDown?.clearForInterruption()
+            },
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+                               object: nil, queue: .main) { [weak self] _ in
+                self?.restorePressTracking()
+            },
+            // Covers capture state changes that don't trigger a complete
+            // application foreground cycle (e.g. recording started in-place).
+            center.addObserver(forName: UIScreen.capturedDidChangeNotification,
+                               object: nil, queue: .main) { [weak self] _ in
+                self?.restorePressTracking()
+            }
+        ]
+    }
+
+    deinit { inputRecoveryTokens.forEach { NotificationCenter.default.removeObserver($0) } }
+
+    /// Restore the global press gate after iPadOS interrupts the active window.
+    /// Rebuild only the touch observer; don't discard intelligent pointer hover,
+    /// keyboard modifiers, existing mixer windows, or a running audio engine.
+    private func restorePressTracking() {
+        guard let window else { return }
+        pressDown?.clearForInterruption()
+        if let previous = pressDown, previous.view === window {
+            window.removeGestureRecognizer(previous)
+        }
+        let next = PressDownTracker(target: nil, action: nil)
+        window.addGestureRecognizer(next)
+        pressDown = next
+    }
 
     /// Put the interaction on `window` (once per window).
     func attach(to window: UIWindow, session: Session) {
         self.session = session
-        guard self.window !== window else { return }
+        // The same UIWindow can outlive a recording/Control Center interruption
+        // even if its PressDown recognizer has been detached by UIKit.
+        if self.window === window {
+            if pressDown?.view !== window { restorePressTracking() }
+            return
+        }
         if let old = interaction, let v = old.view { v.removeInteraction(old) }
         if let old = pressWatcher, let v = old.view { v.removeGestureRecognizer(old) }
         let watcher = PressWatcher(target: nil, action: nil)
@@ -306,15 +353,26 @@ final class PressDownTracker: UIGestureRecognizer {
     private func lift(_ t: Set<UITouch>) {
         touches.subtract(t)
         PressDown.set(touches.count)
-        if touches.isEmpty { state = .failed; PressDown.clear(); first = nil; KnobTurnActivity.releaseAll(); TrackReorderHold.end(); ToolCursor.shared.pressEnded() }
+        if touches.isEmpty {
+            state = .failed
+            clearForInterruption()
+        }
     }
-    override func reset() {
-        super.reset()
+    /// UIKit may reset a recognizer without a matching touchesEnded when the
+    /// scene becomes inactive. A knob's pending scroll lock must be released in
+    /// EVERY reset path, not only after an ordinary finger lift.
+    func clearForInterruption() {
         touches.removeAll()
         PressDown.set(0)
         PressDown.clear()
         first = nil
+        KnobTurnActivity.releaseAll()
+        TrackReorderHold.end()
         ToolCursor.shared.pressEnded()
+    }
+    override func reset() {
+        super.reset()
+        clearForInterruption()
     }
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
