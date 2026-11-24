@@ -1,3 +1,18 @@
+## What changed (23 November 2026) — independent overlapping MIDI takes
+
+- MIDI clips that overlap on one track are no longer automatically selected or moved as a group. A regular click or drag selects the specific clip hit; moving, copying, trimming or deleting it does not act on the other overlapping take.
+- The existing box/rubber-band selection, Shift-click and Select All remain explicit multi-selection actions. Dragging a clip that is already in that selection moves the selected clips together, including across tracks where their types match. Undo continues to treat the group move as one edit.
+- After recording, the newest clip on the focused track is selected by default; other cycle-recorded or simultaneously recorded clips remain independent instead of all being automatically selected together.
+- A new **Select Overlapping Take** submenu on a MIDI clip makes fully covered takes reachable. Choosing a take focuses just that clip and temporarily brings its view forward for hit-testing, so the next drag moves the chosen take without relocating or merging it.
+- Overlapping MIDI data, playback, record takes, clip IDs, and join behavior remain otherwise unchanged. Added model self-tests for one-take movement versus explicit group movement, plus focused source and pure Swift regression scripts. No iPad build or TestFlight deployment was performed.
+
+### What to test
+- Record two MIDI takes with overlapping or identical start/end bars. Click either exposed clip and drag: only the chosen clip moves; the other notes stay on their original beats.
+- With one take completely covering another, open the clip context menu › Select Overlapping Take › choose the lower take. It should become accessible and move independently.
+- Draw a rubber-band box touching both takes and drag either selected clip: both move together. Confirm Shift-click selection behaves the same; click another region to exit the group.
+- Stop a cycle recording that created multiple regions: the newest take alone is selected, and each take keeps its recorded notes. Verify Undo/Redo, copy, trim, loop, Join, trackpad and touch dragging.
+- Recheck disabled/muted takes and projects with many overlapping regions. iPad visual/hit-test and recording validation are still required.
+
 ## What changed (23 November 2026) — dock-aware navigation, New Tape and snap toolbar
 
 - Floating navigation now uses the actual current dock layout: when Quick Track is open, the circular window buttons float above its cards instead of covering controls. If the Mixer is docked beneath Quick Track, its height is included; Play Surfaces clearance still stacks correctly. Resizing the iPad window or dock recomputes the position without reserving a navigation bar.
