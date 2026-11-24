@@ -77,6 +77,18 @@ enum MIDIInputRouting {
                         channel: UInt8(channel.map { max(1, min(16, $0)) } ?? 0))
     }
 
+    /// A message that only lets go: a note off (or a note on at velocity 0), or a controller
+    /// that ends notes (All Sound Off, Reset All Controllers, All Notes Off and the mode messages
+    /// 120 – 127). The only input that passes while the Projects page shows.
+    static func isRelease(status: UInt8, data1: UInt8, data2: UInt8) -> Bool {
+        switch status & 0xF0 {
+        case 0x80: return true
+        case 0x90: return data2 == 0
+        case 0xB0: return data1 >= 120
+        default: return false
+        }
+    }
+
     /// What a keyboard that disappears (unplugged, Bluetooth dropped) leaves behind is cleared:
     /// pedal up, bend centred, every note off — on all 16 channels, from the on-screen port so
     /// every track's filter passes them.

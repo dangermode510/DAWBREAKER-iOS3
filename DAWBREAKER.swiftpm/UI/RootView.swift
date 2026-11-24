@@ -386,7 +386,10 @@ struct RootView: View {
         }
         // Get Started opens by itself the first time a project shows (after the Projects page
         // closes, or after Recover), and only once (Model/Session+GetStarted.swift).
-        .onChange(of: showOpen) { open in if !open { startGetStartedSoon() } }
+        .onChange(of: showOpen) { open in
+            session.projectsPageShowing = open
+            if !open { startGetStartedSoon() }
+        }
         .onChange(of: session.recoveryOffer == nil) { cleared in if cleared && !showOpen { startGetStartedSoon() } }
         .onAppear {
             clock.start()

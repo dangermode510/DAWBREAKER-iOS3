@@ -46,10 +46,16 @@ struct KeyHost: UIViewRepresentable {
     func updateUIView(_ v: HostView, context: Context) {
         v.perform = perform
         v.session = session
-        v.typingActive = session.typingOwnsKeys
-        let breaKing = session.breaKingPadsOwnKeys
+        // The Projects page: no key plays a note (its notes would be dropped anyway), so the
+        // letters are left alone and typing comes back quietly when a song opens.
+        let blocked = session.projectsPageShowing
+        v.quietTypingChange = blocked != v.notesBlocked
+        v.notesBlocked = blocked
+        v.typingActive = session.typingOwnsKeys && !blocked
+        v.quietTypingChange = false
+        let breaKing = session.breaKingPadsOwnKeys && !blocked
         v.breaKingActive = breaKing
-        v.chopActive = !breaKing && session.chopWithKeys != nil
+        v.chopActive = !breaKing && !blocked && session.chopWithKeys != nil
         v.reclaimIfNeeded()
     }
 
@@ -61,9 +67,15 @@ struct KeyHost: UIViewRepresentable {
                 guard typingActive != oldValue else { return }
                 if !typingActive { releaseAll() }
                 refreshKeyCommands()
-                session?.flash(typingActive ? "TYPING KEYBOARD ON — A S D F… PLAY NOTES" : "TYPING KEYBOARD OFF")
+                if !quietTypingChange {
+                    session?.flash(typingActive ? "TYPING KEYBOARD ON — A S D F… PLAY NOTES" : "TYPING KEYBOARD OFF")
+                }
             }
         }
+        /// The Projects page is up: typing, pads and KARATE SAMPLER keys all stand aside.
+        var notesBlocked = false
+        /// Typing switched by the Projects page opening or closing, not by TYPING: no flash.
+        var quietTypingChange = false
 
         /// A KARATE SAMPLER window shows: its keys are pads, [ ] and ← → (Model/ChopKeys.swift).
         var chopActive = false {

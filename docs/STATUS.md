@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): Projects page plays no instruments
+
+- **Projects page is for projects only.** While the Projects page is up, a MIDI keyboard (USB, Bluetooth or network), the typing keyboard and pad keys no longer play any instrument behind it. Keys, pads, the pedal, the wheels and pitch bend are all ignored there; the deck's own Space and Return still play and rewind the tape.
+- **Nothing hangs on.** Opening the Projects page lets go of anything still sounding (pedal up, bend centred, all notes off on every channel). Once a song is open, every keyboard plays as before, and the typing keyboard comes back as it was, without the TYPING KEYBOARD ON / OFF note.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-24): Lighter mixer, effects and Q-Sampler
 
 - **Same sound, less work.** Every built-in effect was rendered before and after on the same input: all 105 give the same samples, bit for bit, and so do eight Q-Sampler patches (loops, filters, drive, pitch envelope, glide, pan modulation, mod slots, one-shot fades, reverse loop crossfade).

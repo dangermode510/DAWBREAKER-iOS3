@@ -45,6 +45,8 @@ final class MIDIInput: ObservableObject {
     private var ringHead = 0
     private var ringCount = 0
     private let ringCapacity = 1024
+    /// The Projects page shows: only releases reach the ring (`setNotesBlocked`).
+    private var notesBlocked = false
 
     // Settings (main thread writes under `parserLock`; the MIDI thread reads under it).
     private var disabledNames = Set<String>()
@@ -264,9 +266,28 @@ final class MIDIInput: ObservableObject {
         }
     }
 
+    /// Main thread. While the Projects page shows, nothing plays: every key, pad, wheel and pedal
+    /// from any source is dropped, and only releases get through. Turning it on lets go of
+    /// whatever was sounding (pedal up, bend centred, all notes off), so no note hangs on under
+    /// the page or carries into the song that opens next.
+    func setNotesBlocked(_ on: Bool) {
+        let changed = ringLock.withLock { () -> Bool in
+            guard notesBlocked != on else { return false }
+            notesBlocked = on
+            return true
+        }
+        guard changed, on else { return }
+        for (b0, b1, b2) in MIDIInputRouting.releaseMessages() { enqueue(status: b0, data1: b1, data2: b2, port: MIDIPortIDs.onScreen) }
+    }
+
     /// Any thread. Drops the event if the ring is full (the audio thread drains it every block).
     /// `port`: the device it came from (0 = the iPad's own keys, which every track takes).
     func push(status: UInt8, data1: UInt8, data2: UInt8, port: UInt8 = MIDIPortIDs.onScreen) {
+        if ringLock.withLock({ notesBlocked }) && !MIDIInputRouting.isRelease(status: status, data1: data1, data2: data2) { return }
+        enqueue(status: status, data1: data1, data2: data2, port: port)
+    }
+
+    private func enqueue(status: UInt8, data1: UInt8, data2: UInt8, port: UInt8) {
         let command = status & 0xF0
         let length = (command == 0xC0 || command == 0xD0) ? 2 : 3
         if command == 0x80 || command == 0x90 || command == 0xB0 { heldKeys.note(status: status, data1: data1, data2: data2) }

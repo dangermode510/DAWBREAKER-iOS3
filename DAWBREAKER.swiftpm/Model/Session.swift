@@ -145,6 +145,12 @@ final class Session: ObservableObject {
     }
     /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
     @Published var playSurfaceOpen = false
+    /// The Projects page (the tapes) is up. It is only for picking and making songs: no MIDI
+    /// keyboard, typing key or pad plays an instrument behind it, and whatever was sounding stops
+    /// (Engine/MIDIInput.swift › setNotesBlocked). Set by RootView as the page opens and closes.
+    @Published var projectsPageShowing = false {
+        didSet { if projectsPageShowing != oldValue { engine.midiInput.setNotesBlocked(projectsPageShowing) } }
+    }
     /// A sound dropped on the track headers: Sample to Keyboard / Cancel (Model/HeaderDrop.swift).
     @Published var sampleDropChoice: SampleDropChoice? = nil
     /// A MIDI file dropped on the Tracks area: Import Tempo / Match Project Tempo (Model/Session+MIDIFileDrop.swift).

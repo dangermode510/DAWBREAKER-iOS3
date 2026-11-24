@@ -48,6 +48,15 @@ enum MIDIKeyboardSelfTest {
         let release = MIDIInputRouting.releaseMessages()
         check(release.count == 48 && release.contains { $0 == (0xB3, 64, 0) } && release.contains { $0 == (0xEF, 0, 64) } && release.contains { $0 == (0xB0, 123, 0) },
               "R MIDI KEYBOARDS: an unplugged keyboard leaves pedal up, bend centred, notes off on all 16 channels")
+
+        // The Projects page: only messages that let go pass (Engine/MIDIInput.swift › setNotesBlocked).
+        let passes: [(UInt8, UInt8, UInt8)] = [(0x80, 60, 0), (0x92, 60, 0), (0xB0, 123, 0), (0xBF, 120, 0)]
+        let dropped: [(UInt8, UInt8, UInt8)] = [(0x90, 60, 100), (0x9F, 36, 1), (0xB0, 64, 127), (0xB0, 1, 90), (0xE0, 0, 96), (0xD0, 80, 0), (0xA0, 60, 50), (0xC0, 5, 0)]
+        check(passes.allSatisfy { MIDIInputRouting.isRelease(status: $0.0, data1: $0.1, data2: $0.2) }
+              && !dropped.contains { MIDIInputRouting.isRelease(status: $0.0, data1: $0.1, data2: $0.2) },
+              "R PROJECTS PAGE SILENT: behind the Projects page no key, pedal, wheel or bend plays; only note offs and all-notes-off pass")
+        check(release.allSatisfy { $0.0 & 0xF0 != 0x90 },
+              "R PROJECTS PAGE SILENT: opening the page only lets go (pedal up, bend centred, all notes off), never plays")
     }
 
     // MARK: Controller data
