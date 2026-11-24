@@ -477,7 +477,7 @@ struct PianoRollView: View {
         HStack(spacing: 4) {
             ForEach([EditTool.pointer] + ToolWindow.pianoRoll.cmdTools, id: \.self) { t in
                 let on = session.rollTool == t
-                let isCmd = session.rollTool == .pointer && session.rollCmdTool == t
+                let isCmd = t == MomentaryToolRule.tool(main: session.rollTool, secondary: session.rollCmdTool, cmdHeld: true)
                 Button { session.setTool(t, window: .pianoRoll) } label: {
                     AltKeyFace(lit: on, width: 58, height: 32) {
                         VStack(spacing: 1) {

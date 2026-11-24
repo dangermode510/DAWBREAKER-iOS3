@@ -186,8 +186,12 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         guard g.state == .began || g.state == .changed else { return }
         let p = g.location(in: nil)
         lastLocation = p
+        syncModifiers(g.modifierFlags)
         CursorEngine.shared.pointerMoved(to: p)
     }
+
+    /// The keys held with a press or a pointer move: ⌘ follows them (Session.syncCmd).
+    func syncModifiers(_ flags: UIKeyModifierFlags) { session?.syncCmd(with: flags) }
 
     /// Every touch is up: the pointer shows what is under it again.
     func pressEnded() {
@@ -331,6 +335,8 @@ final class PressDownTracker: UIGestureRecognizer {
         allowedTouchTypes = [UITouch.TouchType.direct, .indirect, .pencil, .indirectPointer].map { NSNumber(value: $0.rawValue) }
     }
     override func touchesBegan(_ t: Set<UITouch>, with event: UIEvent) {
+        // ⌘ as held at this press, before the latch reads the shape or any drag reads the tool.
+        ToolCursor.shared.syncModifiers(event.modifierFlags)
         if touches.isEmpty, let f = t.first {
             first = f
             firstAt = f.location(in: nil)

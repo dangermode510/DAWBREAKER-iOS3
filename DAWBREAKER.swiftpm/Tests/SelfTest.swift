@@ -1413,6 +1413,33 @@ enum SelfTest {
         check(s.audioEditor.tool == .trim && s.activeTool(.audioEditor) == .pointer
               && s.audioEditorCmdTool == .pointer, "R TOOLS: picking Pointer in ⌥ pie must clear the audio secondary")
         check(AudioEditorTool.allCases.allSatisfy { AudioEditorTool($0.editTool) == $0 }, "R TOOLS: every audio editor tool must have its pie slice")
+        // ⌘ always gives the secondary tool, whatever the main tool (2026-11-24): slicing with ⌘
+        // works with any tool-row key or Select mode on; the Tracks toolbar's modes stand aside.
+        s.audioEditorCmdTool = .scissors; s.tracksCmdTool = .pencil; s.rollCmdTool = .pencil
+        s.audioEditor.tool = .fade
+        s.setCmdHeld(true)
+        check(s.activeTool(.audioEditor) == .scissors, "R TOOLS: ⌘ with the audio editor's Fade key on must slice")
+        s.setCmdHeld(false)
+        s.audioEditor.selectMode = true
+        s.setCmdHeld(true)
+        check(s.activeTool(.audioEditor) == .scissors, "R TOOLS: ⌘ in the audio editor's Select mode must slice")
+        s.setCmdHeld(false)
+        s.audioEditor.setPieTool(.scissors)
+        s.setCmdHeld(true)
+        check(s.activeTool(.audioEditor) == .pointer, "R TOOLS: ⌘ with Split already on must give the Pointer")
+        s.setCmdHeld(false)
+        s.audioEditor.setPieTool(.pointer)
+        s.trackTool = .split
+        s.setCmdHeld(true)
+        check(s.activeTrackTool == .pointer && s.activeTool(.tracks) == .pencil,
+              "R TOOLS: ⌘ with the Tracks toolbar's Scissors on must give the secondary tool")
+        s.setCmdHeld(false)
+        check(s.activeTrackTool == .split, "R TOOLS: letting go of ⌘ must put the toolbar mode back")
+        s.trackTool = .pointer
+        s.syncCmd(with: .command)
+        check(s.cmdHeld && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: a press carrying ⌘ must turn the secondary tool on")
+        s.syncCmd(with: [])
+        check(!s.cmdHeld, "R TOOLS: a press without ⌘ must free a stuck ⌘")
 
         // The tool pie: slices clockwise from the top; moving toward one and letting go of ⌥ picks it.
         check(ToolPieGeometry.slice(dx: 0, dy: -60, count: 4) == 0 && ToolPieGeometry.slice(dx: 60, dy: 0, count: 4) == 1

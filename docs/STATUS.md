@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): Holding ⌘ always gives the secondary tool
+
+- **⌘ in every editing window.** Holding ⌘ in the Tracks area, the piano roll and the audio editor always switches to that window's ⌘ tool (the one picked in the ⌥ pie) while it is held, whatever tool is on. Before, with any tool other than the Pointer on (the audio editor's Fade, Loop, Stretch or Copy keys, Select mode, or the Tracks toolbar's Loop, Scissors or Stretch) ⌘ gave the Pointer instead, so ⌘-slicing in the audio editor did nothing. When the main tool already is the ⌘ tool, ⌘ gives the Pointer.
+- **⌘ never gets stuck.** Every click, touch and pointer move now reads whether ⌘ is really held, so a ⌘ key-up or key-down that went elsewhere (a ⌘ shortcut that opened a window, a sheet, a text box) can no longer leave the ⌘ tool stuck on or off until ⌘ is pressed again.
+- The piano roll's ⌘ badge marks the key ⌘ will give.
+
 ## What changed (2026-11-24): Smart snap is the default
 
 - **Smart (Zoom) snap from the start.** The Tracks area, the piano roll and the audio editor all start on Smart (Zoom), the snap that follows the zoom (Bar at a wide zoom down to 1/128 beat zoomed right in).

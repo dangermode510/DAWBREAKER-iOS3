@@ -270,6 +270,33 @@ for t in EditTool.allCases {
     check((CursorKind(tool: t) == nil) == (t == .pointer), "R CURSOR: \(t) must have a shape (the Pointer keeps the system pointer)")
 }
 
+// MARK: ⌘ held: the secondary tool (MomentaryToolRule)
+
+for main in EditTool.allCases {
+    for second in EditTool.allCases {
+        let t = MomentaryToolRule.tool(main: main, secondary: second, cmdHeld: true)
+        check(MomentaryToolRule.tool(main: main, secondary: second, cmdHeld: false) == main,
+              "R TOOLS CMD: ⌘ up must leave the main tool \(main)")
+        check(main == second ? t == .pointer : t == second,
+              "R TOOLS CMD: ⌘ held with \(main) on must give the secondary \(second) (or the Pointer when they match), got \(t)")
+    }
+}
+// Slicing in the audio editor: whatever tool-row key is on, ⌘ gives the Scissors (Split).
+for a in AudioEditorTool.allCases where a != .split {
+    let t = MomentaryToolRule.tool(main: a.editTool, secondary: .scissors, cmdHeld: true)
+    check(t == .scissors && AudioEditorTool(t) == .split && AudioEditorPointerRule.cursor(selectMode: false, tool: .split, edge: .middle, leftHalf: true, copyHeld: false) == .razor,
+          "R TOOLS CMD: ⌘ with the audio editor's \(a.rawValue) key on must slice")
+}
+check(MomentaryToolRule.tool(main: .marquee, secondary: .scissors, cmdHeld: true) == .scissors,
+      "R TOOLS CMD: ⌘ in the audio editor's Select mode must slice")
+for m in TrackTool.allCases {
+    check(MomentaryToolRule.trackTool(m, cmdHeld: true) == .pointer && MomentaryToolRule.trackTool(m, cmdHeld: false) == m,
+          "R TOOLS CMD: ⌘ held must put the Tracks toolbar's \(m) mode aside for the secondary tool")
+    var c = ClipPointerContext(); c.tool = .pencil; c.trackTool = MomentaryToolRule.trackTool(m, cmdHeld: true)
+    check(ClipPointerRule.action(x: 120, y: 40, width: 240, height: 80, c, pointer: true) != .scissors,
+          "R TOOLS CMD: ⌘ with the toolbar's \(m) mode must not cut a clip unless the secondary tool is Scissors")
+}
+
 // MARK: Shapes
 
 for k in CursorKind.allCases {

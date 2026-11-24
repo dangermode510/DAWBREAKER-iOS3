@@ -253,14 +253,14 @@ struct RegionView: View {
                 // Select mode keeps the track selection (and its focus) while regions are picked.
                 if !session.trackSelectMode { session.selectTrackForRegion(track.id) }
                 // Shift-click (or a tap in Select mode) adds the region to the selection or takes it out.
-                if session.shiftHeld || session.trackSelectMode, session.trackTool == .pointer, session.activeTool(.tracks) == .pointer {
+                if session.shiftHeld || session.trackSelectMode, session.activeTrackTool == .pointer, session.activeTool(.tracks) == .pointer {
                     session.toggleRegionInSelection(region.id)
                 } else {
                     session.selectRegionForDirectHit(region.id)
                 }
                 session.tracksMarquee = nil
                 // Scissors (⌘ tool, touch tool, or the toolbar's split): cut where clicked.
-                if session.activeTool(.tracks) == .scissors || session.trackTool == .split {
+                if session.activeTool(.tracks) == .scissors || session.activeTrackTool == .split {
                     session.splitRegion(trackID: track.id, atBeat: map.beat(at: e.location.x))
                 }
             })
@@ -499,7 +499,7 @@ struct RegionView: View {
     /// What decides a press's action on this clip now (the tool, the keys, the fades on screen).
     private var clipContext: ClipPointerContext {
         let sides = crossfadeSides
-        return ClipPointerContext(tool: session.activeTool(.tracks), trackTool: session.trackTool, isAudio: region.kind == .audio,
+        return ClipPointerContext(tool: session.activeTool(.tracks), trackTool: session.activeTrackTool, isAudio: region.kind == .audio,
                            optionHeld: session.optionHeld, copyHeld: session.copyHeld,
                            contextual: CursorEngine.shared.options.contextualActive,
                            fadeInWidth: region.fadeInBeats * pointsPerBeat, fadeOutWidth: region.fadeOutBeats * pointsPerBeat,

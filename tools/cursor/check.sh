@@ -19,6 +19,7 @@ trap 'rm -rf "$work"' EXIT
   awk '/^enum TrackTool/,/^}/' "$app/Model/Regions.swift"
   awk '/^enum RegionEdge/,/^}/' "$app/Model/Regions.swift"
   awk '/^enum AudioEditorTool/,/^}/' "$app/Model/AudioEditing.swift"
+  awk '/^extension AudioEditorTool/,/^}/' "$app/Model/AudioEditing.swift"
   echo "struct Region { var startBeats: Double }"
 } > "$work/types.swift"
 "$swiftc" -O "$app/Model/CursorRules.swift" "$app/Model/CursorGlyphs.swift" "$app/Model/ClipGain.swift" "$app/Model/GestureShieldRule.swift" \
@@ -57,5 +58,9 @@ rule 'grep -q "cursorZone(vertical ? .resizeV : .resizeH, level: CursorLevel.bor
 rule 'grep -q "cursorZone(.windowResize, level: CursorLevel.window)" "$app/UI/FloatingWindowChrome.swift"' "window corners show the window resize pointer"
 rule 'grep -q "intelligentCursor = bool(\"intelligentCursor\", true)" "$app/Model/Settings.swift"' "Intelligent Cursor is on by default and kept"
 rule 'grep -q "SettingsSection(header: \"Intelligent Cursor\"" "$app/UI/SettingsAppPanes.swift"' "the settings section is missing"
+rule 'grep -q "ToolCursor.shared.syncModifiers(event.modifierFlags)" "$tc"' "every press must read the keys held with it (⌘ never stuck)"
+rule 'grep -q "syncModifiers(g.modifierFlags)" "$tc"' "every pointer move must read the keys held with it (⌘ never stuck)"
+rule '[ $(grep -c "session.activeTrackTool" "$region") -ge 3 ] && ! grep -q "session.trackTool" "$region"' "a clip press must read the toolbar mode through ⌘ (activeTrackTool)"
+rule 'grep -q "MomentaryToolRule.tool(main: main, secondary: cmdTool(w), cmdHeld: true)" "$app/Model/Session+Tools.swift"' "every window's ⌘ tool must come from MomentaryToolRule"
 echo "cursor source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

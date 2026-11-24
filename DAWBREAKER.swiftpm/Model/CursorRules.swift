@@ -376,6 +376,21 @@ enum AutomationPointerRule {
     }
 }
 
+// MARK: - ⌘ held: the secondary tool
+
+/// Holding ⌘ in the Tracks area, the piano roll or the audio editor (R TOOLS, Model/Session+Tools.swift):
+/// the click is the window's secondary (⌘) tool whatever the main tool is: Pointer, a tool-row
+/// key, Select mode or a toolbar mode. Only when the main tool already is the secondary tool does
+/// ⌘ give the Pointer, so ⌘ always changes what a click does.
+enum MomentaryToolRule {
+    static func tool(main: EditTool, secondary: EditTool, cmdHeld: Bool) -> EditTool {
+        guard cmdHeld else { return main }
+        return main == secondary ? .pointer : secondary
+    }
+    /// The Tracks toolbar mode a click uses: ⌘ held puts it aside for the secondary tool.
+    static func trackTool(_ mode: TrackTool, cmdHeld: Bool) -> TrackTool { cmdHeld ? .pointer : mode }
+}
+
 // MARK: - Audio editor
 
 enum AudioEditorPointerRule {

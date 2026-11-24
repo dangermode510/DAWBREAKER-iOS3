@@ -45,13 +45,18 @@ extension Session {
         }
     }
 
-    /// The tool a click / touch uses right now in window `w`: the pointer tool, or with ⌘ held
-    /// its alternate (the last picked tool while the Pointer is on, else the Pointer).
+    /// The tool a click / touch uses right now in window `w`: the main tool, or with ⌘ held the
+    /// window's secondary (⌘) tool, whatever the main tool is (MomentaryToolRule, Model/CursorRules.swift). In the
+    /// Tracks area the toolbar's Scissors mode counts as the main tool too.
     func activeTool(_ w: ToolWindow) -> EditTool {
-        let t = tool(w)
-        guard cmdHeld else { return t }
-        return t == .pointer ? cmdTool(w) : .pointer
+        guard cmdHeld else { return tool(w) }
+        let main: EditTool = w == .tracks && trackTool == .split ? .scissors : tool(w)
+        return MomentaryToolRule.tool(main: main, secondary: cmdTool(w), cmdHeld: true)
     }
+
+    /// The Tracks toolbar mode (Loop / Scissors / Stretch) a click uses right now: ⌘ held hands
+    /// the click to the secondary tool, so the toolbar mode stands aside.
+    var activeTrackTool: TrackTool { MomentaryToolRule.trackTool(trackTool, cmdHeld: cmdHeld) }
 
     /// Make `t` window `w`'s pointer tool (the pie, the piano roll's tool keys). A tool other
     /// than the Pointer also becomes the ⌘-click alternate for when the Pointer is back. In
@@ -83,6 +88,12 @@ extension Session {
         // must restore the Pointer shape immediately, even before that mouse button lifts.
         if !down { ToolCursor.shared.pressEnded() }
     }
+
+    /// Every click, touch and pointer move carries the keys held at that moment (ToolCursor):
+    /// ⌘ follows them, so a ⌘ key-up or key-down that went to another responder (a sheet, a text
+    /// field, a floating window that took focus, a ⌘ shortcut that moved focus) can never leave
+    /// the secondary tool stuck on or off. Read at the press itself, before any drag starts.
+    func syncCmd(with flags: UIKeyModifierFlags) { setCmdHeld(flags.contains(.command)) }
 
     /// KeyHost: ⌥ went down or up. ⌥ opens the tool pie over the Tracks area, the piano roll or
     /// the audio editor, centred on the pointer:
