@@ -236,8 +236,8 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             AltViewBar()
                 .padding(.bottom, floatingControlsClearance)
-                .animation(Motion.reduced ? nil : .easeInOut(duration: 0.20), value: session.playSurfaceOpen)
-                .animation(Motion.reduced ? nil : .easeInOut(duration: 0.20), value: session.openDocks)
+                .motion(.dock, value: session.playSurfaceOpen)
+                .motion(.dock, value: session.openDocks)
         }
         // Freeze / Bounce / Join / Export Mix render in the background: the screen keeps moving
         // and this card shows how far it is. It takes the touches meanwhile, because an edit

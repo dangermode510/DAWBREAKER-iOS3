@@ -410,7 +410,7 @@ struct PianoRollView: View {
             altToggle("Scale Lock", icon: key.scaleLock ? "lock.fill" : "lock.open", on: key.scaleLock) { session.setKey(scaleLock: !key.scaleLock) }
                 .accessibilityHint("Snaps notes to the key and highlights the scale")
             if let region {
-                altIcon("music.note.list", on: false, name: "Fit to Scale") {
+                altIcon("music.note.list", on: false, name: "Fit to Scale", label: "Fit") {
                     pick(region); session.fitToScale(regionID: region.id, trackID: trackID)
                 }
             }
@@ -420,7 +420,7 @@ struct PianoRollView: View {
                 .accessibilityLabel("Ghost notes")
                 .accessibilityHint("Two-finger tap or right-click to tick which tracks show")
                 .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
-            altIcon("arrow.right.to.line", on: session.followRoll, name: "Follow playhead") { session.followRoll.toggle() }
+            altIcon("arrow.right.to.line", on: session.followRoll, name: "Follow playhead", label: "Follow") { session.followRoll.toggle() }
             }
             EditorToolbarSection("Playback") {
             // New-note velocity.
@@ -438,17 +438,17 @@ struct PianoRollView: View {
                 AltKeyFace(lit: session.editorTypingOn, width: 60, height: 32) {
                     VStack(spacing: 1) {
                         Image(systemName: "keyboard").font(.system(size: 13, weight: .semibold))
-                        Text("Typing").font(.system(size: 8, weight: .medium))
+                        Text("Typing").font(.system(size: ShellType.floor, weight: .medium))
                     }
                 }
             }
             .shellKeyPress()
             .accessibilityLabel("Musical typing")
             .accessibilityValue(session.editorTypingOn ? "On" : "Off")
-            altIcon("minus.magnifyingglass", on: false, name: "Zoom out") { zoomKey(1 / 1.25) }
-            altIcon("plus.magnifyingglass", on: false, name: "Zoom in") { zoomKey(1.25) }
+            altIcon("minus.magnifyingglass", on: false, name: "Zoom out", label: "Zoom −") { zoomKey(1 / 1.25) }
+            altIcon("plus.magnifyingglass", on: false, name: "Zoom in", label: "Zoom +") { zoomKey(1.25) }
             if let region {
-                altIcon("trash", on: false, name: "Delete selected notes") {
+                altIcon("trash", on: false, name: "Delete selected notes", label: "Delete") {
                     pick(region); session.deleteSelectedNotes(trackID: trackID)
                 }
             }
@@ -457,12 +457,13 @@ struct PianoRollView: View {
         .padding(.horizontal, 10).frame(height: 46)
     }
 
-    private func altIcon(_ icon: String, on: Bool, name: String, action: @escaping () -> Void) -> some View {
+    /// `label`: the short name under the icon (the full `name` is what VoiceOver reads).
+    private func altIcon(_ icon: String, on: Bool, name: String, label: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             AltKeyFace(lit: on, width: 62, height: 32) {
                 VStack(spacing: 1) {
                     Image(systemName: icon).font(.system(size: 13, weight: .semibold))
-                    Text(name).font(.system(size: 8, weight: .medium)).lineLimit(1).minimumScaleFactor(0.65)
+                    Text(label ?? name).font(.system(size: ShellType.floor, weight: .medium)).lineLimit(1)
                 }
             }
         }
@@ -481,7 +482,7 @@ struct PianoRollView: View {
                     AltKeyFace(lit: on, width: 58, height: 32) {
                         VStack(spacing: 1) {
                             Image(systemName: t.symbol).font(.system(size: 13, weight: .semibold))
-                            Text(t.rawValue.capitalized).font(.system(size: 8, weight: .medium)).lineLimit(1).minimumScaleFactor(0.65)
+                            Text(t.rawValue.capitalized).font(.system(size: ShellType.floor, weight: .medium)).lineLimit(1)
                         }
                     }
                     .overlay(alignment: .topTrailing) {

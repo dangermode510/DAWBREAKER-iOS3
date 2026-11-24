@@ -160,9 +160,8 @@ struct AltIconKey: View {
                         Image(systemName: icon).font(.system(size: 14, weight: .semibold))
                         Text(name.hasPrefix("Follow playhead") ? "Follow" :
                              (name == "Wide track headers" ? "Headers" : name))
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(size: ShellType.floor, weight: .medium))
                             .lineLimit(1)
-                            .minimumScaleFactor(0.65)
                     }
                     .padding(.horizontal, 2)
                 } else {
@@ -760,8 +759,9 @@ struct AltKeyMenu: View {
 // MARK: - Floating window controls
 //
 // This is NOT a dock/bar: seven separate glass circles, with no full-width fill or
-// reserved vertical space. RootView lays this on top of the full-bleed workspace.
-// The same controls work in Projects (deckLook), and all seven tour anchors remain.
+// reserved vertical space. RootView lays this on top of the full-bleed workspace; the
+// Projects page has none. Each circle is the theme's own soft surface (`NeuCircle`): painted
+// glass in Spatial, never a live blur, so the arrangement moving under it costs no frames.
 
 struct AltViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -774,15 +774,8 @@ struct AltViewBar: View {
     static let compactDiameter: CGFloat = 48
     static let edgeGap: CGFloat = FloatingControlClearance.edgeGap
 
-    /// Kept for source compatibility. RootView positions us *above* the home
-    /// indicator instead of painting a strip over it.
-    var homeInset: CGFloat = 0
-    var deckLook = false
-    var onPick: (() -> Void)? = nil
-
-    private var ink: Color { deckLook ? DeckLook.text : paletteWatch.textPrimary }
-    private var litInk: Color { deckLook ? DeckLook.accent : paletteWatch.accent }
-    private var glassTint: Color { deckLook ? DeckLook.control : paletteWatch.control }
+    private var ink: Color { paletteWatch.textPrimary }
+    private var litInk: Color { paletteWatch.accent }
 
     var body: some View {
         GeometryReader { geometry in
@@ -858,39 +851,17 @@ struct AltViewBar: View {
 
     private func key(_ icon: String, lit: Bool, name: String, diameter: CGFloat,
                      spot: TourSpot, action: @escaping () -> Void) -> some View {
-        Button {
-            action()
-            onPick?()
-        } label: {
+        Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: diameter <= Self.compactDiameter ? 19 : 21, weight: .regular))
                 .foregroundStyle(lit ? litInk : ink)
                 .frame(width: diameter, height: diameter)
                 .background {
-                    Circle()
-                        .fill(glassTint.opacity(paletteWatch.solidGlass ? 1 : 0.30))
-                        .background {
-                            if !paletteWatch.solidGlass {
-                                Circle().fill(.ultraThinMaterial)
-                            }
-                        }
+                    // A lit key is pressed in, with an accent ring; an unlit one floats raised.
+                    NeuCircle(style: lit ? .inset : .raised, fill: paletteWatch.control, depth: 3)
                         .overlay {
-                            Circle().fill(
-                                LinearGradient(colors: [Color.white.opacity(0.14), .clear],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing))
+                            if lit { Circle().strokeBorder(litInk.opacity(0.82), lineWidth: 1.5).padding(1.5) }
                         }
-                        .overlay {
-                            Circle().strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1)
-                        }
-                        .overlay {
-                            if lit {
-                                Circle().fill(litInk.opacity(0.12))
-                                Circle().strokeBorder(litInk.opacity(0.82), lineWidth: 1.5)
-                                    .padding(1.5)
-                            }
-                        }
-                        .shadow(color: Color.black.opacity(paletteWatch.isLight ? 0.16 : 0.34),
-                                radius: 7, x: 0, y: 4)
                 }
                 .contentShape(Circle())
         }

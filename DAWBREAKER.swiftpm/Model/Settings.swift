@@ -488,8 +488,6 @@ final class AppSettings: ObservableObject {
     // View
     @Published var trackColorMode: TrackColorMode { didSet { save("trackColorMode", trackColorMode.rawValue) } }
     @Published var regionColor: RegionColorMode { didSet { save("regionColor", regionColor.rawValue) } }
-    // View › Clip Aurora: an optional visual-only overlay, off until enabled.
-    @Published var clipAurora: Bool { didSet { save("clipAurora", clipAurora) } }
     @Published var gridPlacement: GridPlacement { didSet { save("gridPlacement", gridPlacement.rawValue) } }
     @Published var midiValueDisplay: MIDIValueDisplay { didSet { save("midiValueDisplay", midiValueDisplay.rawValue) } }
     // View › Intelligent Cursor (Model/CursorRules.swift, UI/CursorEngine.swift)
@@ -557,7 +555,6 @@ final class AppSettings: ObservableObject {
         moveAutomationWithRegions = AutomationFollow(rawValue: string("moveAutomationWithRegions", "")) ?? .always
         trackColorMode = TrackColorMode(rawValue: string("trackColorMode", "")) ?? .fixed
         regionColor = RegionColorMode(rawValue: string("regionColor", "")) ?? .asTrackColor
-        clipAurora = bool("clipAurora", false)
         gridPlacement = GridPlacement(rawValue: string("gridPlacement", "")) ?? .background
         midiValueDisplay = MIDIValueDisplay(rawValue: string("midiValueDisplay", "")) ?? .midi1
         intelligentCursor = bool("intelligentCursor", true)

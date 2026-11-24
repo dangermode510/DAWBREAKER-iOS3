@@ -1,52 +1,3 @@
-## Console E knob interruption recovery — 23 November 2026
-
-- **Next build:** After iPad Control Center / screen-recording interruptions, the mixer rebuilds only its global press watcher and releases stale knob/track scroll locks. Console E knobs still use the standard press-gated drag (so trackpad scrolling cannot turn them), and folding a section mid-turn closes its undo gesture. Device reproduction and performance validation pending.
-
-## Lower floating navigation and Mixer MIDI mini-playheads — 23 November 2026
-
-- **Next build:** Seven circular window controls sit ~10 pt lower (including above Quick Track with its optional Mixer beneath it, and Play Surfaces), without shrinking their hit areas or encroaching on the home indicator. The Projects page remains free of the controls.
-- **Next build:** Mixer MIDI clip previews have a transport-synced playhead line/head using the shared Core Animation playhead used by editors, with the clip's true start beat and live-width scaling. Audio previews, tap-to-open and drag-to-copy remain unchanged. Source checks added; iPad runtime and performance verification pending.
-
-## Independent overlapping MIDI takes — 23 November 2026
-
-- **Next build:** An ordinary click/drag of one overlapping recorded MIDI region selects and moves only that region. Multi-region moves require an explicit box selection, Shift-click or Select All; stopping recording selects one newest take, not an automatically grouped stack. A context submenu selects hidden/fully covered takes and lifts them for hit-testing. Source and model regression checks added; iPad runtime verification pending.
-
-## DAWBREAKER navigation and Tracks toolbar refinements — 23 November 2026
-
-- **Next build:** Floating glass window controls reposition above Quick Track, the Mixer below it, and/or Play Surfaces based on the actual dock layout. They no longer appear on the Projects page. Full-height workspace and existing icon actions stay unchanged.
-- **Next build:** New Tape › Create Project opens the new saved arrangement after the deck stops any active tape render, preserving the selected template, tempo, key/scale, time signature, tracks and instruments.
-- **Next build:** Removed the Tracks toolbar Files and duplicate White / Reject keys (both remain available in the key-and-scale menu); Smart (Zoom) and Smart Fine (Zoom) readouts follow pinch/zoom-key changes, while fixed snap divisions remain fixed. Device build and gesture verification pending.
-
-## Clip Aurora — cloud-only visual and strict pointer reveal (23 November 2026)
-
-- **Next build:** Optional, OFF-by-default clip auroras now form soft, track-colored smoke/light clouds, with no hairline mesh, fiber particles or black backing. MIDI notes, including notes in an active take, are not drawn unless the pointer is inside the clip, then only through a 13-point mask at its current location; local smoke deflection stays within 24 points. Audio/MIDI activity drives flow and luminosity. No changes to layout, audio DSP or editing gestures; iPad validation pending.
-
-## Clip Aurora small cursor reveal and cloud motion — 23 November 2026
-
-- **Next build:** Optional track-colored, fluid/smoke-like aurora replaces ribbon-only treatment. On MIDI clips longer than one bar, normal notes are suppressed except in a 16-point cursor mask; a 24-point localized displacement and short settling wake create the reveal. MIDI recording still shows notes, audio waveforms are unaffected, the setting defaults OFF, and no audio-engine, track-layout or editing changes were made. iPad visual verification pending.
-
-## Clip Aurora appearance and interaction — 22 November 2026
-
-- **Next build:** The optional Clip Aurora remains OFF by default and applies only to MIDI/audio clips longer than one bar. Replaced the dark cover and fine strands with three wide, translucent, softly glowing ribbon waves in the **track's color**. Source audio energy / MIDI velocity and active track level modulate the light field; pointer direction and speed push the waves aside, revealing the existing notes/waveform underneath. No clip controls, layout, audio engine or DSP changes. Includes focused geometry and source regression checks; iPad runtime visual/performance verification is pending.
-
-## Mixer trackpad scrolling — 22 November 2026
-
-- Indirect two-finger pans keep their locked axis for the whole active gesture, regardless of UIKit touch-drag flags. Passive scrollbar thumb redraws are coalesced while actual scroll movement and direct thumb dragging remain immediate. Mixer graphics, editing controls and DSP unchanged. Next build; iPad gesture and rendering checks pending.
-
-## Clip Aurora — 22 November 2026
-
-- Clip Aurora: optional Settings › App › View switch, off by default. Audio and MIDI regions longer than one bar get a fine-thread aurora overlay in their track colour. The original notes and waveform stay behind it and are uncovered by a temporary pointer sweep. Source audio RMS, MIDI notes/velocities and active track level shape the animation; no new audio-thread DSP or changes to clip tools, signal routing or the overall layout. Next build; iPad runtime testing pending.
-
-## Audio engine and AUv3 hosting — 22 November 2026
-
-- External AUv3 audio I/O validates the negotiated Float32 mono/stereo bus formats and supports stereo interleaved output; unsupported formats now fail visibly instead of being accepted blindly. Next build.
-- AUv3 render failures are captured without logging or allocating on the audio thread, and plug-in badges show a render error on their next status refresh. Next build.
-- AUv3 effects with auxiliary input busses receive sidechain audio through the existing per-channel sidechain taps. Next build.
-- A failed external MIDI FX render passes incoming notes onward rather than silently dropping them. Next build.
-- Audio FX always precede the eight 500-series Efx Rack bays; the old reverse-order option no longer changes signal flow. Next build.
-- Each channel's RACK ON/OFF control bypasses only the 500-series DSP, preserves the regular Audio FX chain and survives project save and chain recall. Next build.
-- The TestFlight workflow is manual, not triggered by every push to main. Next build.
-
 # DAWBREAKER — feature list
 
 Every feature built into DAWBREAKER since 31 October 2026, grouped by area, with its state and the
@@ -138,6 +89,10 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Tool pie on Option; Command uses the picked tool; the picked tool becomes the pointer; Marquee removed. TestFlight, 085cfe5, f89a456, 81a5f37
 - Paint tool for notes (piano roll). Painting regions on Tracks lanes removed; Clip Gain holds its Tracks slot. TestFlight, a3d9f7c; Next build, 7e94fdb2
 - Clip Gain tool (Tracks toolbar and pie, in Paint's place): the selected audio clip's volume slider slides out from behind its left edge and back in when deselected or another tool is picked; thumb follows the finger −48 to +24 dB, Shift fine, 0 dB catch, double-tap resets; drag on the clip works too; applied before plug-ins and fader in playback, bounces and exports; waveform drawn at the gain; several selected clips move together, one undo; Inspector Clip Gain row. Next build, 7e94fdb2
+- Option pie in every editor (Tracks, piano roll, audio editor) assigns the Command tool only: the window's main tool stays the Pointer, the picked tool works while ⌘ is held and the pointer shape follows ⌘ at once. Next build, 909b3111
+- Tracks toolbar in foldable labelled groups (View, Tools, Snap, Navigate, Scale), each folds with its own arrow; every key has its name under the icon. Files menu key and the separate Map to White / Reject Out keys taken off the toolbar (both stay in the key and scale menu). Next build, e6b46f77, bdd1db87, 0256ae50, 29d761a5
+- Snap menu names its zoom-following choices Smart (Zoom) and Smart Fine (Zoom); the Snap chip updates live while zooming. Next build, 0256ae50, 4fcc20a4
+- Overlapping MIDI takes stay separate: a click or drag picks only the clip hit; a box, Shift-click or Select All still moves several together; after recording only the newest take is selected; clip menu › Select Overlapping Take reaches a fully covered take. Next build, 81cd0e8, bdd7468, 46b2f18, 94dcb9f
 - Bendable automation curves. TestFlight, 970d3e2
 - Automation lanes: Pointer drag-selects, Pencil draws. TestFlight, 1b2e7d7
 - Delete acts only on the area clicked last; with a lane picked while the Step Sequencer window shows it never removes the sequencer or lanes. TestFlight, 046dbde, b16c2fc
@@ -186,6 +141,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Region Quantize in the clip and piano roll menus: Off, 1/1–1/64, triplets, 1/16 and 1/8 Swing A–F, tuplets; Q-Swing, Q-Strength, Q-Range, Q-Flam, Q-Velocity, Q-Length, Classic / Smart; plays without changing the notes, Apply writes them. Next build, 1e134a2
 - Region parameters (Transpose, Velocity, Dynamics, Gate Time, Delay) and the Inspector's Region page. Next build, 1e134a2
 - Velocity lane folds with an arrow and starts folded. TestFlight, f6d7afe
+- Velocity lane Randomize key: new random velocities for the selected notes (or every note in the clip), each one different from before, one undo. Next build, f02e5dc1, 2686d81c, 1f818613
+- Piano roll toolbar in foldable labelled groups (Tools, Velocity, Grid, Scale, View, Playback); tool keys show their names, Musical Typing key labelled Typing. Next build, 296e16af, baaebaa5
 - Notes coloured by velocity in the piano roll and its velocity lane: soft purple / blue, middle green / yellow, hard orange / red; the colour follows every velocity change at once; selected notes lighter with an edge in the text colour. Next build, see the velocity colours STATUS entry
 - Ghost notes: pick which tracks show, each in its own colour; ticks stay open and redraw at once. TestFlight, dbd8410, 5a24796, 41e1c72
 - Fit to Scale, Snap to Scale, Map to White and Reject Out on the edit bar. TestFlight, 21c9816, a3d9f7c
@@ -269,10 +226,15 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Render-ahead: tracks not played live render about 40 ms ahead on the other cores in bigger blocks (bit-identical to live); played, armed, monitored, MIDI-fed and sidechain tracks stay live; a selected track plays out and comes back. Next build
 - MIDI clip notes are placed by song position, so they land on the same sample at any buffer size. Next build
 - New Tape takes priority on the Projects page: opens and creates at once, stopping a tape still threading. Next build
+- NEW TAPE › CREATE PROJECT opens the new song in the arrangement straight away. Next build, c8f9c5eb
 - Projects page threads a tape only when PLAY is pressed (tapping, opening the page, New Tape or Delete load nothing; deck reads PRESS PLAY TO THREAD). Next build
 - Projects page runs nothing while a song is open: leaving it cancels a tape still rendering, unloads the tape, stops the deck engine and its display tick. Next build
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
-- Route Effects Rack before Audio FX: checkable item in Quick Track's ••• menu, per channel, saved with the song, one undo; live swap fades 5 ms out / 5 ms in (no click); cards stay put, only the sound changes. Next build, 04f6ca9
+- Audio FX always play before the Efx Rack; RACK ON / OFF in the docked Efx Rack switches only the eight 500-series bays, kept through chain recall. Next build, 65171ba1
+- Outside AUv3s: every input and output bus is set up and switched on, stereo interleaved output is handled, an auxiliary input gets the channel's sidechain, a failed MIDI FX passes its notes on, and the plug-in badge reads RENDER or AUDIO INPUT NOT PULLED when a plug-in fails. Next build, 65171ba1, 75b79c4b, 1bc7f4e7
+- Mixer clip tiles: a MIDI clip's preview has a playhead line that follows the transport across the clip. Next build, 6499516, cf7b818, 9ee9abe
+- Mixer two-finger trackpad scrolling keeps its axis for the whole gesture (no jitter); scroll bars redraw once per frame. Next build, 9ac71f2b
+- Console E knobs keep working after Control Center, screen recording or another interruption; a section folded mid-turn closes that knob's undo step. Next build, 57609d9, 152f1d1
 - Fader window: routing menu, moving waveform and clip light. TestFlight, cd85852, 6acc7b4
 - Fader window shows the tapped send's aux as a second strip beside the track. Next build, 42bd3ed
 - Fader window shows every aux the track's sends feed side by side (the tapped one lit), so no return leaves the window while another is worked on; four strips wide at most, more scroll. Removed, 856c29aa (replaced by one aux at a time)
@@ -306,7 +268,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - V (Fader window) nudges overlapping floating windows right past its edge; with Quick Track open too, they clear both. Next build, b861fd8a
 - Every pop-up window moves aside for the Library (Y), Inspector (I), Fader window (V), Quick Track (B), docked Efx Rack and Mixer (X) as they open or grow; newly opened pop-ups start clear of them; grid plug-in windows tile in the room left; all stay floating and resizable. Next build, e22f09f
 - Open and close animations everywhere. TestFlight, 8ffa81c
-- Bottom bar: piano key opens Play Surfaces, 4-square opens Editors, clear of the home indicator. TestFlight, 7411a5f, 7122855, 2ad7244
+- Window keys float: seven separate glass circles (Library, Inspector, Fader · Editors, Plug-ins, Mixer · Play Surfaces) over a full-height workspace, no bottom bar; they rise above Quick Track (and the Mixer under it) and Play Surfaces, stay clear of the home indicator, and are not shown on the Projects page. Next build, d0aaf018, 4b76ac45, f524d6ed, bd7dad36, 1f29c67
 - Library and Inspector share one slot; Inspector key sits between Library and Fader. TestFlight, f374250, 58684c6
 - Resizable window: fills an external display under Stage Manager, any window size or orientation; the Tracks area and Play Surfaces size from the window, not the iPad screen. Next build, e2252ff
 
@@ -506,7 +468,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Mix renders on every CPU core; far less memory for big sessions; 100+ tracks at low CPU. TestFlight, d9a65c5, 638e856, 3200745
 - Repository hardening: no secrets in history, signing files and compiled Python ignored, website actions pinned to exact commits, stem model checkpoint checked by SHA-256 before it is opened. On main, bf13ec21
 - Website and privacy policy page (site/). On main, 324faf2; not published yet
-- Build on every push to main by itself. Open, needs the build-service webhook
+- TestFlight build runs only when started by hand; a push to main never uploads. Next build, 65171ba1
 - Network tempo link between apps. Not possible (licence)
 
 ## Removed
@@ -527,6 +489,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - SOLO / TAP TO CLEAR top-bar key. 6f8a0c5
 - Command-S saving (it opens Strum & Expression in the piano roll). e60ea01
 - Floating Efx Rack window, replaced by the docked rack. 2891c1f
+- Route Effects Rack before Audio FX (Quick Track ••• menu); old songs play Audio FX first. Next build, 65171ba1
+- Bottom bar under the workspace, replaced by the floating window keys. Next build, d0aaf018
+- Clip Aurora (lights over clips that hid their notes); tried and taken out with its setting. Next build, c901edac
 - Fixed tiling or pinned windows: tried and rejected.
 
 ## Open decisions

@@ -196,9 +196,7 @@ struct RegionView: View {
             .background(alignment: .leading) { gainSliderLayer(height: h) }
             // Trackpad / mouse: the pointer shows what a press here does (Intelligent Cursor).
             .onContinuousHover(coordinateSpace: .local) { hover($0, lo: lo, height: h) }
-            .onDisappear {
-                CursorEngine.shared.leave("clip." + region.id.uuidString)
-            }
+            .onDisappear { CursorEngine.shared.leave("clip." + region.id.uuidString) }
             // Two-finger tap, right-click or two-finger trackpad click: the region menu. Set
             // before the offset so the menu's area sits where the region is drawn (after it, the
             // area stayed at the lane's left edge and the lane's menu opened instead).
