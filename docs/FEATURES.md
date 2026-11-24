@@ -1,6 +1,6 @@
 ## Lower floating navigation and Mixer MIDI mini-playheads — 23 November 2026
 
-- **Next build:** Seven circular window controls sit ~10 pt lower (including when floating above Quick Track, Mixer and Play Surfaces), without shrinking their hit areas or encroaching on the home indicator. The Projects page remains free of the controls.
+- **Next build:** Seven circular window controls sit ~10 pt lower (including above Quick Track with its optional Mixer beneath it, and Play Surfaces), without shrinking their hit areas or encroaching on the home indicator. The Projects page remains free of the controls.
 - **Next build:** Mixer MIDI clip previews have a transport-synced playhead line/head using the shared Core Animation playhead used by editors, with the clip's true start beat and live-width scaling. Audio previews, tap-to-open and drag-to-copy remain unchanged. Source checks added; iPad runtime and performance verification pending.
 
 ## Independent overlapping MIDI takes — 23 November 2026
