@@ -258,7 +258,7 @@ struct RegionView: View {
                 if session.shiftHeld || session.trackSelectMode, session.trackTool == .pointer, session.activeTool(.tracks) == .pointer {
                     session.toggleRegionInSelection(region.id)
                 } else {
-                    session.selectRegionStack(region.id, trackID: track.id)
+                    session.selectRegionForDirectHit(region.id)
                 }
                 session.tracksMarquee = nil
                 // Scissors (⌘ tool, touch tool, or the toolbar's split): cut where clicked.
@@ -627,10 +627,10 @@ struct RegionView: View {
                 if dragMode == .none {
                     handMovesAtStart = session.arrangeScroll.handMoves
                     session.selectTrackForRegion(track.id)
-                    // A drag picks the region (or keeps the selection it is in): a Shift-drag on a
+                    // A drag picks just the hit clip (or keeps an explicit selection it belongs to): Shift-drag on a
                     // region that isn't picked copies that region, not the old selection with it.
                     // A Shift-click (no drag) still adds it to the selection or takes it out.
-                    session.selectRegionStack(region.id, trackID: track.id)
+                    session.selectRegionForDirectHit(region.id)
                     dragStartBeat = region.startBeats
                     // Where on the clip the drag began (points from its left edge).
                     let start = CGPoint(x: g.startLocation.x - x, y: g.startLocation.y)
