@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): Move toolbar sections by holding their header
+
+- **Reorder the toolbar.** In the Tracks area's toolbar (View, Tools, Snap, Navigate, Scale) and the piano roll's (Tools, Velocity, Grid, Scale, View, Playback), touch and hold a section's header for a moment, then drag it sideways: the section lifts and follows the finger, the sections it passes slide over to make room, and when let go it glides into its new place. It works the same with a trackpad or mouse: click, hold, drag.
+- **The order is kept.** Each toolbar remembers its own order, also after the app is closed.
+- **A tap still folds.** A quick tap on a header folds or unfolds that section as before; a quick swipe or a two-finger scroll still scrolls a toolbar that is too wide for the window.
+- Linux checks: R TOOLBAR ORDER 22 of 22 (tools/toolbarorder). Not yet tried on an iPad.
+
 ## What changed (2026-11-24): Holding ⌘ always gives the secondary tool
 
 - **⌘ in every editing window.** Holding ⌘ in the Tracks area, the piano roll and the audio editor always switches to that window's ⌘ tool (the one picked in the ⌥ pie) while it is held, whatever tool is on. Before, with any tool other than the Pointer on (the audio editor's Fade, Loop, Stretch or Copy keys, Select mode, or the Tracks toolbar's Loop, Scissors or Stretch) ⌘ gave the Pointer instead, so ⌘-slicing in the audio editor did nothing. When the main tool already is the ⌘ tool, ⌘ gives the Pointer.

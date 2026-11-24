@@ -158,15 +158,27 @@ struct TracksAreaView: View {
         ViewThatFits(in: .horizontal) {
             altToolbarRow(compact: false)
             altToolbarRow(compact: true)
-            ScrollView(.horizontal, showsIndicators: false) { altToolbarRow(compact: true) }
+            // Scrolling: holding a section's header to move it stops the scroll taking the finger.
+            ScrollView(.horizontal, showsIndicators: false) { altToolbarRow(compact: true).stillWhileKnobsTurn() }
         }
         .frame(height: Self.altToolbarHeight)
         .background(Hardware.workspace)
     }
 
+    /// The sections in their kept order: hold a header and drag it sideways to move its section
+    /// (UI/EditorToolbarSection.swift).
     private func altToolbarRow(compact: Bool) -> some View {
+        ToolbarSectionStrip(.tracks, spacing: compact ? 6 : 10) { id in
+            altToolbarSection(id, compact: compact)
+        }
+        .padding(.horizontal, compact ? 10 : 14)
+        .frame(height: Self.altToolbarHeight)
+    }
+
+    @ViewBuilder private func altToolbarSection(_ id: String, compact: Bool) -> some View {
         let k: CGFloat = compact ? 54 : 62
-        return HStack(spacing: compact ? 6 : 10) {
+        switch id {
+        case "View":
             EditorToolbarSection("View") {
                 HStack(spacing: 4) {
                     AltIconKey(icon: "list.bullet", lit: session.headerWidth >= 300, width: k, height: 40, labelUnderIcon: true, name: "Wide track headers") {
@@ -176,6 +188,7 @@ struct TracksAreaView: View {
                     AltIconKey(icon: "point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, width: k, height: 40, labelUnderIcon: true, name: "Automation") { session.automationView.toggle() }
                 }
             }
+        case "Tools":
             EditorToolbarSection("Tools") {
                 HStack(spacing: 4) {
                     AltIconKey(icon: Self.selectKeyIcon, lit: session.trackSelectMode, width: k, height: 40, labelUnderIcon: true, name: "Select") { session.toggleTrackSelectMode() }
@@ -192,6 +205,7 @@ struct TracksAreaView: View {
                     }
                 }
             }
+        case "Snap":
             EditorToolbarSection("Snap") {
                 // The arrangement zoom lives in ArrangeScroll, not in Session:
                 // watching it HERE updates only the snap chip/menu as the grid
@@ -208,6 +222,7 @@ struct TracksAreaView: View {
                     .accessibilityValue(snapLabel)
                 }
             }
+        case "Navigate":
             EditorToolbarSection("Navigate") {
                 HStack(spacing: 4) {
                     AltIconKey(icon: "arrow.right.to.line", lit: session.followArrange, width: k, height: 40, labelUnderIcon: true, name: "Follow playhead") { session.followArrange.toggle() }
@@ -215,6 +230,7 @@ struct TracksAreaView: View {
                     AltIconKey(icon: "plus.magnifyingglass", width: k, height: 40, labelUnderIcon: true, name: "Zoom in") { zoom(by: 1.25) }
                 }
             }
+        case "Scale":
             EditorToolbarSection("Scale") {
                 HStack(spacing: 4) {
                     AltIconKey(icon: "circle.hexagongrid", lit: session.chordGeneratorOpen, width: k, height: 40, labelUnderIcon: true, name: "LOCKSMITH") {
@@ -223,9 +239,9 @@ struct TracksAreaView: View {
                     ScaleSnapControls(compact: compact)
                 }
             }
+        default:
+            EmptyView()
         }
-        .padding(.horizontal, compact ? 10 : 14)
-        .frame(height: Self.altToolbarHeight)
     }
 
     private var snapLabel: String {

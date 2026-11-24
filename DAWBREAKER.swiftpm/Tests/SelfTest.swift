@@ -597,6 +597,7 @@ enum SelfTest {
         LibrarySearchSelfTest.run(check)
         PluginFoldersSelfTest.run(check)
         LibraryAccordionSelfTest.run(check)
+        ToolbarOrderSelfTest.run(check)
         ConsoleEKnobTaperSelfTest.run(check)
         SoundNameTagsSelfTest.run(check)
         AutoAnalysisSelfTest.run(check)

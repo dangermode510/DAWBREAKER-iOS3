@@ -357,7 +357,8 @@ struct PianoRollView: View {
         ViewThatFits(in: .horizontal) {
             altHeaderRow(track: track, region: region, compact: false)
             altHeaderRow(track: track, region: region, compact: true)
-            ScrollView(.horizontal, showsIndicators: false) { altHeaderRow(track: track, region: region, compact: true) }
+            // Scrolling: holding a section's header to move it stops the scroll taking the finger.
+            ScrollView(.horizontal, showsIndicators: false) { altHeaderRow(track: track, region: region, compact: true).stillWhileKnobsTurn() }
         }
         .frame(height: 46)
         .background(Hardware.surround)
@@ -365,8 +366,7 @@ struct PianoRollView: View {
     }
 
     private func altHeaderRow(track: Track?, region: Region?, compact: Bool) -> some View {
-        let key = session.project.key
-        return HStack(spacing: compact ? 6 : 8) {
+        HStack(spacing: compact ? 6 : 8) {
             if !compact {
                 Text("Piano Roll").font(.system(size: 17, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).fixedSize()
                     .accessibilityAddTraits(.isHeader)
@@ -382,79 +382,98 @@ struct PianoRollView: View {
             .padding(.horizontal, 10).frame(height: 32)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill((track?.color.color ?? Hardware.accent).opacity(0.35)))
             .frame(maxWidth: 150, alignment: .leading)
-            EditorToolbarSection("Tools") { altTools }
-            EditorToolbarSection("Velocity") {
-            Menu {
-                ForEach(NoteVelocity.menu, id: \.self) { v in
-                    Button { session.noteVelocity = v } label: {
-                        if session.noteVelocity == v { MenuCheckedLabel("New notes: \(MIDIValueDisplay.current.text(v))") } else { Text("New notes: \(MIDIValueDisplay.current.text(v))") }
-                    }
-                }
-            } label: {
-                altChip("Velocity", width: 112, lit: false)
-            }
-            .accessibilityLabel("New note velocity")
-            }
-            EditorToolbarSection("Grid") {
-            // Line / Cell follow the zoom: only this menu watches it (Session.rollZoom).
-            Watching(session.rollZoom) {
-                Menu {
-                    SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
-                } label: { altChip(altSnapLabel, width: 92) }
-                .accessibilityLabel("Snap")
-            }
-            AltKeyMenu(face: false)
-                .font(.system(size: 13))
-            }
-            EditorToolbarSection("Scale") {
-            altToggle("Scale Lock", icon: key.scaleLock ? "lock.fill" : "lock.open", on: key.scaleLock) { session.setKey(scaleLock: !key.scaleLock) }
-                .accessibilityHint("Snaps notes to the key and highlights the scale")
-            if let region {
-                altIcon("music.note.list", on: false, name: "Fit to Scale", label: "Fit") {
-                    pick(region); session.fitToScale(regionID: region.id, trackID: trackID)
-                }
-            }
-            }
-            EditorToolbarSection("View") {
-            altToggle("Ghost", icon: "square.on.square.dashed", on: session.ghostNotesOn) { session.ghostNotesOn.toggle() }
-                .accessibilityLabel("Ghost notes")
-                .accessibilityHint("Two-finger tap or right-click to tick which tracks show")
-                .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
-            altIcon("arrow.right.to.line", on: session.followRoll, name: "Follow playhead", label: "Follow") { session.followRoll.toggle() }
-            }
-            EditorToolbarSection("Playback") {
-            // New-note velocity.
-            HStack(spacing: 4) {
-                Text("Vel").font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textSecondary)
-                AltHSlider(value: Double(session.noteVelocity - 1) / 126,
-                           onChange: { session.noteVelocity = max(1, min(127, Int(($0 * 126).rounded()) + 1)) },
-                           fill: VelocityLane.red, defaultValue: Double(NoteVelocity.newNotes - 1) / 126, thumb: 14, name: "New note velocity",
-                           valueText: { MIDIValueDisplay.current.text(Int(($0 * 126).rounded()) + 1) })
-                    .frame(width: compact ? 60 : 80, height: 28)
-                Text(MIDIValueDisplay.current.text(session.noteVelocity)).font(.system(size: 11).monospacedDigit()).foregroundStyle(Hardware.textPrimary)
-                    .lineLimit(1).frame(width: 34)
-            }
-            Button { session.editorTypingOn.toggle() } label: {
-                AltKeyFace(lit: session.editorTypingOn, width: 60, height: 32) {
-                    VStack(spacing: 1) {
-                        Image(systemName: "keyboard").font(.system(size: 13, weight: .semibold))
-                        Text("Typing").font(.system(size: ShellType.floor, weight: .medium))
-                    }
-                }
-            }
-            .shellKeyPress()
-            .accessibilityLabel("Musical typing")
-            .accessibilityValue(session.editorTypingOn ? "On" : "Off")
-            altIcon("minus.magnifyingglass", on: false, name: "Zoom out", label: "Zoom −") { zoomKey(1 / 1.25) }
-            altIcon("plus.magnifyingglass", on: false, name: "Zoom in", label: "Zoom +") { zoomKey(1.25) }
-            if let region {
-                altIcon("trash", on: false, name: "Delete selected notes", label: "Delete") {
-                    pick(region); session.deleteSelectedNotes(trackID: trackID)
-                }
-            }
+            ToolbarSectionStrip(.pianoRoll, spacing: compact ? 6 : 8) { id in
+                altHeaderSection(id, region: region, compact: compact)
             }
         }
         .padding(.horizontal, 10).frame(height: 46)
+    }
+
+    /// The header's sections in their kept order: hold a header and drag it sideways to move its
+    /// section (UI/EditorToolbarSection.swift).
+    @ViewBuilder private func altHeaderSection(_ id: String, region: Region?, compact: Bool) -> some View {
+        let key = session.project.key
+        switch id {
+        case "Tools":
+            EditorToolbarSection("Tools") { altTools }
+        case "Velocity":
+            EditorToolbarSection("Velocity") {
+                Menu {
+                    ForEach(NoteVelocity.menu, id: \.self) { v in
+                        Button { session.noteVelocity = v } label: {
+                            if session.noteVelocity == v { MenuCheckedLabel("New notes: \(MIDIValueDisplay.current.text(v))") } else { Text("New notes: \(MIDIValueDisplay.current.text(v))") }
+                        }
+                    }
+                } label: {
+                    altChip("Velocity", width: 112, lit: false)
+                }
+                .accessibilityLabel("New note velocity")
+            }
+        case "Grid":
+            EditorToolbarSection("Grid") {
+                // Line / Cell follow the zoom: only this menu watches it (Session.rollZoom).
+                Watching(session.rollZoom) {
+                    Menu {
+                        SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
+                    } label: { altChip(altSnapLabel, width: 92) }
+                    .accessibilityLabel("Snap")
+                }
+                AltKeyMenu(face: false)
+                    .font(.system(size: 13))
+            }
+        case "Scale":
+            EditorToolbarSection("Scale") {
+                altToggle("Scale Lock", icon: key.scaleLock ? "lock.fill" : "lock.open", on: key.scaleLock) { session.setKey(scaleLock: !key.scaleLock) }
+                    .accessibilityHint("Snaps notes to the key and highlights the scale")
+                if let region {
+                    altIcon("music.note.list", on: false, name: "Fit to Scale", label: "Fit") {
+                        pick(region); session.fitToScale(regionID: region.id, trackID: trackID)
+                    }
+                }
+            }
+        case "View":
+            EditorToolbarSection("View") {
+                altToggle("Ghost", icon: "square.on.square.dashed", on: session.ghostNotesOn) { session.ghostNotesOn.toggle() }
+                    .accessibilityLabel("Ghost notes")
+                    .accessibilityHint("Two-finger tap or right-click to tick which tracks show")
+                    .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
+                altIcon("arrow.right.to.line", on: session.followRoll, name: "Follow playhead", label: "Follow") { session.followRoll.toggle() }
+            }
+        case "Playback":
+            EditorToolbarSection("Playback") {
+                // New-note velocity.
+                HStack(spacing: 4) {
+                    Text("Vel").font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textSecondary)
+                    AltHSlider(value: Double(session.noteVelocity - 1) / 126,
+                               onChange: { session.noteVelocity = max(1, min(127, Int(($0 * 126).rounded()) + 1)) },
+                               fill: VelocityLane.red, defaultValue: Double(NoteVelocity.newNotes - 1) / 126, thumb: 14, name: "New note velocity",
+                               valueText: { MIDIValueDisplay.current.text(Int(($0 * 126).rounded()) + 1) })
+                        .frame(width: compact ? 60 : 80, height: 28)
+                    Text(MIDIValueDisplay.current.text(session.noteVelocity)).font(.system(size: 11).monospacedDigit()).foregroundStyle(Hardware.textPrimary)
+                        .lineLimit(1).frame(width: 34)
+                }
+                Button { session.editorTypingOn.toggle() } label: {
+                    AltKeyFace(lit: session.editorTypingOn, width: 60, height: 32) {
+                        VStack(spacing: 1) {
+                            Image(systemName: "keyboard").font(.system(size: 13, weight: .semibold))
+                            Text("Typing").font(.system(size: ShellType.floor, weight: .medium))
+                        }
+                    }
+                }
+                .shellKeyPress()
+                .accessibilityLabel("Musical typing")
+                .accessibilityValue(session.editorTypingOn ? "On" : "Off")
+                altIcon("minus.magnifyingglass", on: false, name: "Zoom out", label: "Zoom −") { zoomKey(1 / 1.25) }
+                altIcon("plus.magnifyingglass", on: false, name: "Zoom in", label: "Zoom +") { zoomKey(1.25) }
+                if let region {
+                    altIcon("trash", on: false, name: "Delete selected notes", label: "Delete") {
+                        pick(region); session.deleteSelectedNotes(trackID: trackID)
+                    }
+                }
+            }
+        default:
+            EmptyView()
+        }
     }
 
     /// `label`: the short name under the icon (the full `name` is what VoiceOver reads).
