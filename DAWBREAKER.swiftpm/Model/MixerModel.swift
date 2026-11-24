@@ -40,6 +40,9 @@ struct MixerClipPreview: Equatable {
     var regionID: UUID
     var name: String
     var isMIDI: Bool
+    /// Song beat at the selected clip's left edge. The clip tile's Core Animation
+    /// playhead uses this to map the transport to the MIDI preview's width.
+    var startBeats: Double
     var lengthBeats: Double
     var notes: [MixerClipNote]
     /// Audio: the clip it plays (the tile draws that clip's peaks), and whether its audio is
