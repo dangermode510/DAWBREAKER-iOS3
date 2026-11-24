@@ -12,9 +12,10 @@ import UIKit
 //   Inspector strip Track · Sends · Output tabs, automation mode (I)
 //   Plug-in area    the selected track's MIDI FX + · instrument · Audio FX cards · +
 //   Docks stack: Tracks · Editor (E) · Plug-ins (B, a track's Efx Rack, or a plug-in's own window)
-//   · Mixer (X) · bottom buttons · Play Surfaces (P) at the very bottom; all can be open at once,
+//   · Mixer (X) · Play Surfaces (P) at the very bottom; all can be open at once,
 //   each resizes from its own drag bar, and opening one shrinks the others to make room
-//   Bottom toolbar  browser, mixer, inspector · editor, metronome, mixer · play surface
+//   Floating circles overlay the full-height workspace: Library / Inspector / Fader,
+//   Editors / Plug-ins / Mixer, Play Surfaces. No bottom toolbar consumes space.
 
 struct RootView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -22,11 +23,20 @@ struct RootView: View {
     @EnvironmentObject var clock: DisplayClock
     @State private var showSettings = false
     @State private var showOpen = false
-    /// The screen's home-indicator strip (bottom safe-area inset), for the bottom bar.
+    /// The home-indicator inset keeps floating circles clear of the system gesture zone.
     @State private var homeInset: CGFloat = 0
     /// The window's own height (not the iPad's screen): under Stage Manager the window can be any
     /// size, on the iPad or an external display. Sizes Play Surfaces.
     @State private var windowHeight: CGFloat = 0
+
+    /// Place the circles over the arrangement, or immediately ABOVE the playable
+    /// keyboard when Play Surfaces is open. No window loses height to navigation.
+    private var floatingControlsClearance: CGFloat {
+        FloatingControlClearance.bottom(
+            homeInset: homeInset,
+            playSurfaceHeight: session.playSurfaceOpen ? session.playSurfaceHeight(screen: windowHeight) : 0,
+            dockBarHeight: session.playSurfaceOpen ? Session.dockBarHeight : 0)
+    }
 
     // The body is split in two (workspace + the dialogs and covers) so the compiler checks it in time.
     var body: some View {
@@ -178,13 +188,11 @@ struct RootView: View {
             // Each moves by its title bar and resizes from its edges and corner; the one last pressed
             // or opened is on top. Intentional overlays (windows over the workspace), listed in docs/STATUS.md.
             .overlay { FloatingWindowsLayer() }
-            // Get Started's card (UI/GetStartedViews.swift): docked here in the column, above the
-            // bottom bar, taking its own height while the tour runs (no overlay).
+            // The tour card still docks normally; the floating navigation doesn't
+            // reserve a bar or change the height of any editor, mixer or track.
             GetStartedDock(guide: session.getStarted)
-            // The bottom bar: a 57 pt key band, and the home-indicator strip under it when the bar
-            // is the bottom-most thing on screen (with Play Surfaces open they take the bottom edge).
-            AltViewBar(homeInset: session.playSurfaceOpen ? 0 : homeInset)
-            // Play Surfaces always dock at the very bottom, under the button rail
+            // Play Surfaces remains a real, playable dock. The floating circles
+            // move above its title/keys instead of blocking touch notes.
             // (364 pt alone, ~31 % of the screen while another window is open).
             if session.playSurfaceOpen {
                 VStack(spacing: 0) {
@@ -199,15 +207,17 @@ struct RootView: View {
             }
         }
         .motion(.dock, open: session.playSurfaceOpen)
-        // The bottom bar (or Play Surfaces) reaches the screen's bottom edge: no empty strip of
-        // background under it. The bar keeps its keys above the home indicator by filling the
-        // home-indicator strip with its own surface (`BottomBar`). The keyboard inset still applies.
+        // Full bleed to the home-indicator edge, even with no docks open. The
+        // floating controls aren't a layout child and don't shrink the Tracks area.
         .ignoresSafeArea(.container, edges: .bottom)
         .readHomeInset($homeInset)
         .readWindowHeight($windowHeight)
-        // A tap on the bottom bar is a tap; a swipe up there needs a second swipe to go home.
-        .defersSystemGestures(on: .bottom)
         .background(ShellBackdrop().ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            AltViewBar()
+                .padding(.bottom, floatingControlsClearance)
+                .animation(Motion.reduced ? nil : .easeInOut(duration: 0.20), value: session.playSurfaceOpen)
+        }
         // Freeze / Bounce / Join / Export Mix render in the background: the screen keeps moving
         // and this card shows how far it is. It takes the touches meanwhile, because an edit
         // mid-render would change what is being rendered.
@@ -223,8 +233,8 @@ struct RootView: View {
                 Text(m).font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.accentInk)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.accent))
-                    // Clear of the bottom bar (band + home-indicator strip), never over its keys.
-                    .padding(.bottom, BottomBar.height(homeInset: homeInset) + 23)
+                    // Toasts clear the floating buttons and the keyboard below them.
+                    .padding(.bottom, floatingControlsClearance + AltViewBar.height + 8)
                     .allowsHitTesting(false)      // a toast never eats a tap on what is under it
                     .transition(.opacity)
             }
