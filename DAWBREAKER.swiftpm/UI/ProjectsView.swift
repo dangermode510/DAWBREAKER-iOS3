@@ -61,7 +61,6 @@ struct ProjectsView: View {
     @State private var cardWidth: CGFloat = 0
     private static let deleteKeyWidth: CGFloat = 104
     private static let fullSwipe: CGFloat = 220
-    @State private var homeInset: CGFloat = 0
     @State private var showImporter = false
     @State private var dubbedFile: DubbedFile? = nil
 
@@ -88,15 +87,10 @@ struct ProjectsView: View {
                 }
             }
         }
-        // The tape browser and deck reach the bottom edge. Project navigation
-        // uses the same unbacked, floating glass circles as the arrangement.
+        // The Projects deck stays full-bleed without the arrangement's floating
+        // window buttons. OPEN PROJECT and tape double-tap remain its navigation.
         .ignoresSafeArea(.container, edges: .bottom)
-        .readHomeInset($homeInset)
         .background(DeckLook.canvas.ignoresSafeArea())
-        .overlay(alignment: .bottom) {
-            AltViewBar(deckLook: true, onPick: { isPresented = false })
-                .padding(.bottom, FloatingControlClearance.bottom(homeInset: homeInset))
-        }
         .preferredColorScheme(.dark)
         .onAppear {
             session.stop()
@@ -585,9 +579,10 @@ struct ProjectsView: View {
         newTapeOpen = true
     }
 
-    /// CREATE PROJECT: the song on the deck is saved, the new one is made, saved, put on the
-    /// deck and its tape scrolled into view. Returns why the name was refused instead.
-    /// New Tape comes first: anything the deck is threading is stopped for it.
+    /// CREATE PROJECT: the song on the deck is saved, the new one is made with
+    /// the selected template, tempo, key/scale, time signature and tracks, then
+    /// the Projects deck closes to show the new song in the arrangement. A pending
+    /// tape render must finish cancelling before the new song starts.
     private func createTape(_ plan: NewProjectPlan) -> String? {
         if case .failure(let refused) = plan.resolvedName(takenStems: session.store.projectStems()) { return refused.reason }
         deck.dropEverything {
@@ -597,6 +592,11 @@ struct ProjectsView: View {
             let url = session.store.url(for: session.project)
             loadedURL = url
             revealURL = url
+            // Do not close early: dropEverything may be waiting for an offline tape
+            // render to release the engine. Only show the newly created project
+            // after it is the active session and has been saved.
+            newTapeOpen = false
+            isPresented = false
         }
         return nil
     }
