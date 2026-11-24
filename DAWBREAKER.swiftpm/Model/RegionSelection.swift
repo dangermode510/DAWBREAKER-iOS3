@@ -154,19 +154,18 @@ extension Session {
         return stack
     }
 
-    /// A plain click or drag on a region picks it, and every clip stacked with it, so clips
-    /// lying on top of each other select (and move, copy, join) together. A region already in a
-    /// multi-selection keeps that selection.
-    func selectRegionStack(_ id: UUID, trackID: UUID) {
-        setKeyFocus(.tracks)                    // clips picked here: Delete takes them, first press
-        if selectedRegionIDs.count > 1 && selectedRegionIDs.contains(id) { selectedRegionID = id; return }
-        let stack = project.track(trackID).map { Session.overlapStack(id, in: $0.regions) } ?? []
-        if stack.count > 1 {
-            selectedRegionIDs = stack           // the set first: picking one keeps a set that holds it
+    /// A plain click/drag acts on ONE clip, even when two recorded takes overlap.
+    /// An explicit multi-selection (marquee, Shift-click or Select All) stays intact
+    /// only when the grabbed clip is already part of it, so that dragging it moves
+    /// every deliberately selected clip. Overlap in time is NEVER implicit grouping.
+    func selectRegionForDirectHit(_ id: UUID) {
+        setKeyFocus(.tracks)
+        if selectedRegionIDs.count > 1 && selectedRegionIDs.contains(id) {
             selectedRegionID = id
-        } else {
-            selectedRegionID = id
+            return
         }
+        selectedRegionIDs = []
+        selectedRegionID = id
     }
 
     /// Shift-click on a region: add it to the selection, or take it out.
