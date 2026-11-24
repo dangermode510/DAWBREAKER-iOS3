@@ -18,6 +18,43 @@ extension Session {
         flash("STAMP: \(c.name.uppercased()) — TAP THE ROLL")
     }
 
+    // MARK: Stamp length and note length (⌘ + mouse wheel / ⌘↑ ⌘↓, Model/RollWheel.swift)
+
+    /// The Stamp's length at snap `snap`: the length set with the wheel or ⌘↑ / ⌘↓, else one bar
+    /// (or the snap when that is longer).
+    func stampLength(snap: Double) -> Double {
+        stampLengthBeats ?? StampChord.length(snap: snap, beatsPerBar: beatsPerBar)
+    }
+
+    /// The Stamp is picked in the roll, as the ⌘ tool or the main tool: ⌘ + wheel and ⌘↑ / ⌘↓
+    /// set its length.
+    var stampLengthKeysOn: Bool { rollCmdTool == .stamp || rollTool == .stamp }
+
+    /// The Stamp `steps` snap steps longer (+) or shorter (−); the flash says the new length.
+    func stepStampLength(_ steps: Int) {
+        let step = rollCommandStep
+        let l = RollWheel.stampLength(stampLength(snap: step), steps: steps, step: step, beatsPerBar: beatsPerBar)
+        stampLengthBeats = l
+        flash("STAMP LENGTH " + RollWheel.label(l, beatsPerBar: beatsPerBar))
+    }
+
+    /// Every selected note in the region `steps` snap steps longer (+) or shorter (−), never
+    /// shorter than a step. `commit` false: live, the wheel turn's end makes it one undo step;
+    /// true: one undo step now (⌘↑ / ⌘↓). The next Pencil note takes the last one's length.
+    func stepSelectedNoteLengths(regionID: UUID, trackID: UUID, steps: Int, commit: Bool) {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty else { flash("SELECT NOTES TO CHANGE THEIR LENGTH"); return }
+        let step = rollCommandStep
+        var last: Double? = nil
+        updateNotes(regionID: regionID, trackID: trackID, commit: commit, label: "Note Length") { notes in
+            for i in notes.indices where ids.contains(notes[i].id) {
+                notes[i].lengthBeats = RollWheel.noteLength(notes[i].lengthBeats, steps: steps, step: step)
+                last = notes[i].lengthBeats
+            }
+        }
+        if let last { lastNoteLength = last }
+    }
+
     struct ToolBubble: Equatable { var window: ToolWindow; var point: CGPoint; var touch: Bool
         /// The slices of the pie, clockwise from the top: Pointer, then the window's tools.
         var tools: [EditTool] { window.pieTools }

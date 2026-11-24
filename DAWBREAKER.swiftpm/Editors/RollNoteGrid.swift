@@ -40,6 +40,9 @@ struct NoteGrid: View {
     /// Stamp Chord: where the chord would go (root row, song beat on the snap), shown as outlines
     /// under the finger while it is down or under the pointer while it hovers; nil = nothing shown.
     @State private var stampAt: (root: Int, beat: Double)? = nil
+    /// Where the pointer hovers (no redraw as it moves): ⌘ going down or up shows or hides the
+    /// Stamp outline there at once, before the pointer moves again.
+    @State private var hoverSpot = PointerSpot()
     /// Paint: the stroke (one note per snap step the finger passes), the notes it painted by
     /// step, the region's notes before it began, and where the finger was last (song beat, pitch).
     @State private var paintStroke: PaintStroke.NotePainter? = nil
@@ -168,7 +171,7 @@ struct NoteGrid: View {
     /// like every other note. The outline shown before the lift is these same notes.
     private func stampNotes(_ spot: (root: Int, beat: Double)) -> [MidiNote] {
         let raw = session.stampChord.notes(root: spot.root, start: spot.beat - region.startBeats + region.offsetBeats,
-                                           length: StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar), velocity: velocity,
+                                           length: session.stampLength(snap: newNoteLength), velocity: velocity,
                                            key: session.project.key, voicing: session.stampVoicing)
         return ScaleFit.fit(raw, targets: Set(raw.map(\.id)), mask: session.scaleLockMask(for: track.id)).notes
     }
@@ -354,7 +357,7 @@ struct NoteGrid: View {
                 ctx.stroke(selEdges, with: .color(Hardware.textPrimary), lineWidth: 1.6)
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
                 if let at = stampAt {
-                    let len = StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar)
+                    let len = session.stampLength(snap: newNoteLength)
                     // Exactly where the lift puts them (Scale Lock fits them the same way).
                     for p in Set(stampNotes(at).map(\.pitch)) {
                         let r = CGRect(x: x(forBeat: at.beat), y: y(forPitch: p) + 1, width: max(3, CGFloat(len * ppb) - 1), height: rowH - 2)
@@ -383,6 +386,15 @@ struct NoteGrid: View {
             .gesture(mainGesture)
             // Shift going down or up while notes are dragged: copies appear (originals back in
             // place) or go away (the notes themselves move) at once; the release decides.
+            // ⌘ down / up with the Stamp as the ⌘ tool: its outline shows / goes at once (⌘ + wheel
+            // sets its length there, Editors/RollWheelTake.swift).
+            .onReceive(session.$cmdHeld.removeDuplicates()) { held in
+                guard case .none = drag, let p = hoverSpot.at else { return }
+                // The new value (the publisher sends it before the session holds it).
+                let tool = MomentaryToolRule.tool(main: session.tool(.pianoRoll), secondary: session.cmdTool(.pianoRoll), cmdHeld: held)
+                let spot = tool == .stamp ? stampSpot(p) : nil
+                if spot?.root != stampAt?.root || spot?.beat != stampAt?.beat { stampAt = spot }
+            }
             .onReceive(session.copyKey.$held) { _ in
                 guard case let .move(_, originals) = drag, !lastMoved.isEmpty else { return }
                 placeMove(originals: originals, moved: lastMoved, commit: false)
@@ -395,6 +407,7 @@ struct NoteGrid: View {
             // Stamp Chord with a trackpad / mouse: the chord follows the pointer before the click.
             // Over a note's trim area (Pointer or Pencil) the pointer turns into |↔|.
             .onContinuousHover(coordinateSpace: .local) { phase in
+                hoverSpot.follow(phase)
                 guard case .none = drag else { return }
                 let tool = session.activeTool(.pianoRoll)
                 if case .active(let p) = phase, tool == .stamp { stampAt = stampSpot(p) }
@@ -668,6 +681,8 @@ struct NoteGrid: View {
                 if case .none = drag {
                     pressedAtStart = PressDown.isDown
                     if !PressDown.dragIsEdit(pressed: pressedAtStart) { return }
+                    // A wheel turn still setting note lengths ends here: its own undo step.
+                    RollWheelTake.finish(session)
                 }
                 switch drag {
                 case .none:

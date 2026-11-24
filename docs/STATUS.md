@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): Mouse wheel sets note length and Stamp length
+
+- **Note length with the wheel.** In the piano roll, with notes or a chord selected, turning a mouse wheel over the notes makes every selected note one snap step longer (wheel up) or shorter (wheel down): at a 1/16 snap each notch is a sixteenth, at 1/4 a beat; with the snap off it is one grid line. Every note changes by the same amount, so a chord keeps its shape, and a note never gets shorter than one step. One turn of the wheel is one undo step. With nothing selected the wheel scrolls as before; Shift and Option keep their scroll and zoom.
+- **Stamp length with ⌘ + wheel.** With the Stamp as the ⌘ tool (or the main tool), hold ⌘ and turn the wheel: the Stamp gets one snap step longer or shorter, from one step up to 16 bars. The outline under the pointer shows the new length straight away (it now also appears the moment ⌘ goes down) and a short note at the bottom of the screen says it, for example STAMP LENGTH 2 BARS. Click where the chord should go and it lands at that length. The length stays until it is changed again; until then the Stamp is one bar as before.
+- **Trackpad: ⌘↑ / ⌘↓.** On a trackpad (no wheel) ⌘↑ makes the Stamp a snap step longer and ⌘↓ shorter while it is picked; with another tool, ⌘↑ / ⌘↓ lengthen or shorten the selected notes instead (one undo step a press). Trackpad two-finger scrolling always scrolls.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-24): iPad build compiles again
 
 - **Build fix.** The PITCHLINE screen's live trace reads the plug-in's pitch history again; one line of the "one key for the song" change dropped the name it reads it through, and the iPad build stopped there. Nothing else changes.

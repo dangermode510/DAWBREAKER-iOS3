@@ -157,6 +157,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Fit to Scale, Snap to Scale, Map to White and Reject Out on the edit bar. TestFlight, 21c9816, a3d9f7c
 - Scale Lock snaps drawn, dragged, pasted and arrow-moved notes on every clip, sequencer clips too. TestFlight, 52978bd, 7f7cded
 - Scale Lock checked for every scale, every key and every row: Pencil, Paint, Stamp Chord and paste always land on the nearest scale note; the Stamp Chord outline shows exactly where its notes will land. Next build, c931856
+- Mouse wheel over selected notes: one snap step longer / shorter a notch (never under a step, one undo per turn); ⌘ + wheel with the Stamp picked sets the Stamp's length (one step to 16 bars, outline + flash show it); ⌘↑ / ⌘↓ do the same on a trackpad. Next build
 - Pan / volume column beside the keys removed. TestFlight, b547d69
 
 **MIDI input and routing**

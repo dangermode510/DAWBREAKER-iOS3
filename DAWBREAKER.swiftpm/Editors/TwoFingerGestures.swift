@@ -80,8 +80,13 @@ struct RollGestures: UIViewRepresentable {
     /// An area that only scrolls sideways (the audio editor): a mouse wheel, which only turns up
     /// and down, scrolls it through time instead of doing nothing.
     var wheelScrollsSideways = false
+    /// A wheel turn `onWheel` took makes drags stand aside, as for any scroll. The piano roll
+    /// says no: its wheel sets note / Stamp lengths, and the Stamp outline under the pointer must
+    /// stay (a held press keeps the wheel a scroll there anyway).
+    var wheelStandsDragsAside = true
     /// Asked first about every trackpad / mouse scroll: true = it took the scroll (a mouse wheel
-    /// setting clip gain in the audio editor, UI/ClipGainSliderView.swift › ClipGainWheel).
+    /// setting clip gain in the audio editor, UI/ClipGainSliderView.swift › ClipGainWheel; note and
+    /// Stamp lengths in the piano roll, Editors/RollWheelTake.swift).
     var onWheel: ((UIPanGestureRecognizer) -> Bool)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -264,7 +269,7 @@ struct RollGestures: UIViewRepresentable {
             guard let v = g.view else { return }
             if parent.onWheel?(g) == true {
                 // Region drags still stand aside while the wheel turns, as for any scroll.
-                parent.onTwoFingers?(g.state == .began || g.state == .changed)
+                if parent.wheelStandsDragsAside { parent.onTwoFingers?(g.state == .began || g.state == .changed) }
                 return
             }
             let t = g.translation(in: v)

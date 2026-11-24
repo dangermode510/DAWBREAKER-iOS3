@@ -849,6 +849,9 @@ final class Session: ObservableObject {
     /// menu (CPTP's list), and the voicing its "From the Key" chords use.
     @Published var stampChord: StampChord = .major
     @Published var stampVoicing: StampVoicing = .close
+    /// The Stamp's length in beats, set with ⌘ + mouse wheel or ⌘↑ / ⌘↓ (Model/RollWheel.swift);
+    /// nil = the default (one bar, or the snap when that is longer).
+    @Published var stampLengthBeats: Double? = nil
 
     /// The tool pie on screen, centred on the pointer / fingers (global coordinates), if any.
     @Published var toolBubble: ToolBubble? = nil {

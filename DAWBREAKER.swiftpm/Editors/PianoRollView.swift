@@ -126,7 +126,14 @@ struct PianoRollView: View {
                     }, onPan: { dx, dy in pan(dx: Double(dx), dy: Double(dy), geo)
                     }, onTouchHold: { p in session.showTouchToolBubble(.pianoRoll, at: p) },
                        onTwoFingers: { on in twoFingers = on }, pinchOwner: pinchOwner,
-                       onOptionScroll: { session.optionScrolled() }))
+                       onOptionScroll: { session.optionScrolled() },
+                       // A mouse wheel over the notes: selected notes' length, or with ⌘ the
+                       // Stamp's length (Editors/RollWheelTake.swift); else it scrolls.
+                       wheelStandsDragsAside: false,
+                       onWheel: { g in
+                           let overGrid = pointer.at.map { $0.x >= keyWidth && $0.y >= rulerHeight } ?? false
+                           return RollWheelTake.take(g, overGrid: overGrid, regionID: region.id, trackID: track.id, session: session)
+                       }))
                     // Trackpad / touchpad pinch (no fingers on the screen): spread to zoom in,
                     // pinch to zoom out, around the pointer; ⇧ zooms time and rows together. The same path as
                     // the Tracks area; finger pinches stay with RollGestures.

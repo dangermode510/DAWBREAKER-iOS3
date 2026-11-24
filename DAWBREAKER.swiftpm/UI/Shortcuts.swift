@@ -115,6 +115,8 @@ enum ShortcutTable {
         Shortcut(.editing, "Nudge notes right (Nudge Value)", .rightArrow, .shift, label: "Shift-→"),
         Shortcut(.editing, "Select highest notes", .upArrow, .option, label: "Opt-↑"),
         Shortcut(.editing, "Select lowest notes", .downArrow, .option, label: "Opt-↓"),
+        Shortcut(.editing, "Longer Stamp, or longer selected notes (piano roll)", .upArrow, .command, label: "Cmd-↑"),
+        Shortcut(.editing, "Shorter Stamp, or shorter selected notes (piano roll)", .downArrow, .command, label: "Cmd-↓"),
         Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
         Shortcut(.editing, "Invert selected notes (piano roll)", "i", .shift, label: "Shift-I"),
         Shortcut(.editing, "Trim Note End to Remove Overlaps (piano roll)", "\\", label: "\\"),
@@ -177,6 +179,12 @@ struct ShortcutLayer: View {
 
     private func arrow(_ key: ArrowKey, shift: Bool = false, option: Bool = false) {
         session.arrowKey(key, shift: shift, option: option, atBeat: clock.transport.positionBeats)
+    }
+
+    private func stepLength(_ steps: Int) {
+        guard let (rid, tid) = editingRegion else { session.flash("OPEN THE PIANO ROLL (E) TO SET LENGTHS"); return }
+        if session.stampLengthKeysOn { session.stepStampLength(steps) }
+        else { session.stepSelectedNoteLengths(regionID: rid, trackID: tid, steps: steps, commit: true) }
     }
 
     private func perform(_ pressed: Shortcut) {
@@ -306,6 +314,10 @@ struct ShortcutLayer: View {
         case "Nudge notes right (Nudge Value)": arrow(.right, shift: true)
         case "Select highest notes": arrow(.up, option: true)
         case "Select lowest notes": arrow(.down, option: true)
+        // ⌘↑ / ⌘↓ (a trackpad's ⌘ + mouse wheel, Model/RollWheel.swift): the Stamp one snap
+        // step longer / shorter while it is picked, else the selected notes.
+        case "Longer Stamp, or longer selected notes (piano roll)": stepLength(1)
+        case "Shorter Stamp, or shorter selected notes (piano roll)": stepLength(-1)
         case "Select all notes" where audioEditorTrack != nil: session.audioSelectAll(audioEditorTrack!)
         case "Select all notes": if let (rid, tid) = editingRegion { session.selectAllNotes(regionID: rid, trackID: tid) }
         case "Invert selected notes (piano roll)":
