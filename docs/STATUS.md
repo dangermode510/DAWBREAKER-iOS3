@@ -21,6 +21,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - LOCKSMITH, Chord Assist, Scale Lock, the Play Surface and the chord MIDI FX already read the project's key directly.
 - PITCHLINE's KEY menu is wider so the note name shows in full.
 - Linux checks: R PROJECT KEY 20 of 20 plus source rules (tools/projectkey); the rule costs 0.8 ms per edit on a 100-track song with a PITCHLINE, TUNE and KEYMAP on every track (main thread, never the audio thread). Not yet tried on an iPad.
+
 ## What changed (2026-11-24): Toolbar sections fold again; window keys sit lower
 
 - **Tap a section's arrow to fold it.** In the Tracks area and piano roll toolbars, a tap on a section's header (the ‹ arrow and name) folds or unfolds that section again, as before; holding the header and dragging still moves the section. Each toolbar now remembers which sections are folded, also after the app is closed.
@@ -110,6 +111,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **Clips follow it.** PIANO ROLL, ROLL, NEW and UPDATE make clips that play the way you hear it: twice as long, notes on the 1/8s. Turning half time off and pressing UPDATE puts a clip back to full speed.
 - **Swing in half time** moves the off 1/8s late, the same feel one level slower.
 - **Checks.** New R SEQ HALF TIME rules in tools/beatseq and a half-time swing rule in tools/trackplayback; the Linux checks covering the changed files pass, including CPU and names (knob audit skipped: no knob changes). Not yet compiled on iPad.
+
 ## What changed (2026-11-21): Render-ahead, tracks not played live render early on the other cores
 
 - **Render-ahead.** While the song plays, every track nobody is playing live is rendered a little ahead of the playhead (about 40 ms, or four buffers at bigger buffer sizes) on the iPad's other cores, in bigger blocks, and the audio buffer just picks up the finished audio. Its instruments and plug-ins, outside AUv3s included, no longer have to finish inside each buffer, so a heavy mix crackles far less at small buffers and the DSP meter counts only the live work. On with Settings › Audio › General › Use All CPU Cores.
@@ -120,12 +122,14 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **New Tape comes first.** NEW TAPE opens at once and CREATE PROJECT never waits: a tape still threading is stopped for it (it threads again on PLAY), and a waiting switch, play or dub is dropped. Before, both refused while a tape threaded.
 - **Tidy-up.** Every way a track comes back from rendering ahead now goes through one path with the strictest thread ordering (two of them used a weaker one).
 - **Checks.** tools/dspsession has four new rules: every track not played live renders ahead, the result is bit-identical to rendering live, a track that is selected comes back seamlessly, and after a locate it matches live again within two seconds (only the tails of notes rendered ahead differ, below −60 dB). The other Linux checks covering the changed files pass. Not yet compiled or measured on iPad.
+
 ## What changed (2026-11-21): Lighter DSP with outside instruments, Projects page off while a song is open
 
 - **Idle outside instruments rest.** An AUv3 instrument with no note or sustain pedal held, no MIDI coming in and silent output for two seconds plus its own tail is no longer called each buffer, so it costs nothing while it waits. Any note, pedal, play, stop, locate or cycle wrap wakes it on that same buffer, and a plug-in that plays by itself with the transport still hears the start. Outside effects already rested this way.
 - **The Projects page stops when you leave it.** Opening a song cancels a tape that was still being recorded onto the deck, lets go of the loaded tape and stops the deck's audio engine; the screen no longer checks the deck every frame. Nothing from the Projects page runs while a song is open; it loads again only when the page is opened.
 - **Where the DSP goes.** DAWBREAKER's own engine plays a 17-track test session (an audio track with six plug-ins, two sampler chord tracks, twelve drum lanes, two sends) at about 8.4 % of one core on the Linux test machine (no iPad measure yet). Outside AUv3s run in their own process and the DSP meter counts the time the engine waits for them, so a few heavy outside synths can take most of the meter.
 - **Checks.** tools/dspsession has five new rules for the resting instrument; it and the 29 other Linux checks covering the changed files pass, including CPU, memory, meters, perf, reels, frame and names (knob audit skipped: no knob changes). Not yet compiled on iPad.
+
 ## What changed (2026-11-20): One AI model left, for stem separation
 
 - **AI loads only for Stem Separation.** Nothing loads the stem model at launch, on import or while sounds are analysed. It loads when stems are split (Stem Separation in the audio region menu, KARATE SAMPLER's new STEM SEPARATION key, or Settings › App › AI Models › Split in Background if switched on) and is let go as soon as the split ends, giving its memory back.
@@ -135,6 +139,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **Note detection model removed.** Extract Notes (audio to MIDI) and Pitch Detection on audio clips now always use DAWBREAKER's own signal-processing detectors, the same ones that ran before whenever the model was off. Nothing to download, and the app is about 0.3 MB smaller.
 - **Settings › App › AI Models** now shows one model: the stem splitter, with the Use AI Models switch, its status and its licence. Off, Stem Separation and KARATE SAMPLER use the signal-processing splitter (no piano stem).
 - **Checks.** The Linux checks covering the changed files pass (autoanalysis with three new rules: only Stem Separation loads the model, it is let go after each split, KARATE SAMPLER splits only on request; chop, midikey, midifile, samplereference, cursor, frame, getstarted, motion, trackcolors, names, CPU). Not yet compiled on iPad.
+
 ## What changed (2026-11-19): Song End marker, first-press Delete, roll edge scroll, two renames
 
 - **Song End marker.** A flag in the bar ruler's number row marks where the song ends: bar 129 in a new song (songs saved before open at bar 129, or after their last clip). Drag it sideways to make the song shorter or longer; it lands on a bar line. Drag past the edge of the lanes and they scroll that way while the flag stays under the finger. One undo step. The flag sits over the playhead, so it can always be grabbed.
@@ -144,6 +149,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **Piano roll edge scroll for moved notes.** Drag selected notes or a chord to any edge of the roll and it scrolls that way (left, right, up, down), faster the further past; held still at the edge, the notes keep following the finger.
 - **Renames.** DANGER CHOP is now KARATE SAMPLER and GRAIN is now MORPHEIND everywhere they show; saved songs open them as before.
 - **Checks.** New tools/songend (10 rules plus engine, export and flag wiring) and R ROLL MOVE SCROLL in tools/timeline pass. 121 of the 122 Linux checks covering the changed files pass (knob audit skipped: no knob changes), including CPU (no plug-in over 2 %, MS26 patches at most 0.69 % average) and names. tools/breaking fails the same way on main before this change (a compile list missing a file), not from it. Not yet compiled on iPad.
+
 ## What changed (2026-11-19): Plug-ins follow the song
 
 - **Every AUv3 hears the song's clock.** External instruments, Audio FX and MIDI FX are told the tempo, the time signature, the beat and bar they are at, whether the song is playing, recording or cycling, and the cycle's start and end. They are also told the moment Play, Stop, a jump or a cycle wrap happens, so a plug-in restarts its pattern in time instead of drifting on. Tempo-synced delays, gates, LFOs, arpeggiators and step sequencers inside plug-ins lock to the song instead of running free or sitting still.
@@ -154,6 +160,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **Smoother plug-in windows.** A plug-in whose view animates (meters, scopes) no longer makes the whole window lay itself out again, and a plug-in's own meters no longer count as edits (they kept the screen and autosave busy while sound played).
 - **To try on the next build.** Put a tempo-synced delay or gate on a track and press Play: it follows the song's tempo and position, and restarts on a cycle wrap. Put an external arpeggiator in MIDI FX, choose Record MIDI to Track Here on it, arm the track and record: the arpeggio lands in the region.
 - **Checks.** CPU: the 1,000-plug-in case stays at 8.7 % of one core with 900 asleep; every module under 2 %. The Linux checks covering the changed engine files pass (dspsession, memory, meters, perf, multicore, freeze, sends, rackorder, plugindsp, latency, names; the dspsession stub gained the MIDI-block call main now makes). The AUv3 hosting code only compiles on iPad (not yet built).
+
 ## What changed (2026-11-19): BreaKing records its LOOP hits
 
 - **LOOP mode records.** With BreaKing's track selected (or armed) and Record running, every hit the loop plays goes into the take as a MIDI note, exactly as if the pad had been tapped in ONE SHOT: pad 1 on C3 up to pad 12 on B3, the 808 at the pitch it played from C5, each at the hit's own sample with its velocity. A pad muted in the drum roll records nothing. The keys or pads that start and stop the loop are not recorded, only what the loop plays.
