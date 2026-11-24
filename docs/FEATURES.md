@@ -1,3 +1,7 @@
+## Independent overlapping MIDI takes — 23 November 2026
+
+- **Next build:** An ordinary click/drag of one overlapping recorded MIDI region selects and moves only that region. Multi-region moves require an explicit box selection, Shift-click or Select All; stopping recording selects one newest take, not an automatically grouped stack. A context submenu selects hidden/fully covered takes and lifts them for hit-testing. Source and model regression checks added; iPad runtime verification pending.
+
 ## DAWBREAKER navigation and Tracks toolbar refinements — 23 November 2026
 
 - **Next build:** Floating glass window controls reposition above Quick Track, the Mixer below it, and/or Play Surfaces based on the actual dock layout. They no longer appear on the Projects page. Full-height workspace and existing icon actions stay unchanged.
@@ -99,7 +103,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Moving or copying a clip onto the track headers, the ruler or any edge of the lanes scrolls the Tracks area that way (sideways and up / down, faster further past), the clip staying under the finger. Next build, ddf2866
 - Piano roll drag-select with the Pointer selects each note the moment the box reaches it and plays it there (notes leaving and coming back play again; chords play together). Next build, c931856
 - Create MIDI Region on any lane; Normalize Audio. TestFlight, 369b600
-- Stacked capture clips select together; Join merges them. TestFlight, 80604ed
+- Historical: stacked capture clips selected together automatically (80604ed); superseded by independent take selection in the next build. Explicit Join remains available.
 - Freeze, Bounce in Place, Join, Bounce Mix and Dub render in the background. TestFlight, 3b0baf6
 - Cancel on the freeze progress card (and Esc): stops the render and leaves the track as it was; stops a multi-track run. Next build, 294a96c
 - Clip menu always wins over the lane menu at every zoom. Next build, efead8c
