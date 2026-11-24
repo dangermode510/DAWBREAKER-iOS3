@@ -30,7 +30,11 @@ has "$cursor" 'func clearForInterruption()' "press state must clear after UIKit 
 has "$cursor" 'KnobTurnActivity.releaseAll()' "the mixer scroll lock must be released on interruption"
 has "$cursor" 'TrackReorderHold.end()' "interrupted track reorder must not keep the scroll locked"
 has "$knobs" 'close()' "a disappearing Console E control should close its pending undo gesture"
-absent "$knobs" 'if holding { holding = false; KnobTurnActivity.end() }\n            turn = nil' "old disappear path may leak undo transactions"
+# Check the exact drop-out cleanup directly instead of accidentally passing a
+# grep pattern containing a literal backslash-n.
+has "$knobs" '.onDisappear {' "knob gestures must clean up when the console folds"
+has "$knobs" 'measureNow = false' "knob layout probe should clear on interruption"
+has "$knobs" 'if wasTurning { onEnd() }' "closing a drag must close its undo gesture"
 if command -v swiftc >/dev/null; then
     for f in "$cursor" "$knobs" "$console" "$mixer"; do swiftc -frontend -parse "$f"; done
 fi
