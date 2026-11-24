@@ -1,3 +1,7 @@
+## Console E knob interruption recovery — 23 November 2026
+
+- **Next build:** After iPad Control Center / screen-recording interruptions, the mixer rebuilds only its global press watcher and releases stale knob/track scroll locks. Console E knobs still use the standard press-gated drag (so trackpad scrolling cannot turn them), and folding a section mid-turn closes its undo gesture. Device reproduction and performance validation pending.
+
 ## Lower floating navigation and Mixer MIDI mini-playheads — 23 November 2026
 
 - **Next build:** Seven circular window controls sit ~10 pt lower (including above Quick Track with its optional Mixer beneath it, and Play Surfaces), without shrinking their hit areas or encroaching on the home indicator. The Projects page remains free of the controls.
