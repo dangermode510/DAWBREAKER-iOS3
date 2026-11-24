@@ -62,5 +62,7 @@ rule 'grep -q "ToolCursor.shared.syncModifiers(event.modifierFlags)" "$tc"' "eve
 rule 'grep -q "syncModifiers(g.modifierFlags)" "$tc"' "every pointer move must read the keys held with it (⌘ never stuck)"
 rule '[ $(grep -c "session.activeTrackTool" "$region") -ge 3 ] && ! grep -q "session.trackTool" "$region"' "a clip press must read the toolbar mode through ⌘ (activeTrackTool)"
 rule 'grep -q "MomentaryToolRule.tool(main: main, secondary: cmdTool(w), cmdHeld: true)" "$app/Model/Session+Tools.swift"' "every window's ⌘ tool must come from MomentaryToolRule"
+rule 'grep -q "if !keep { tracksCmdTool = t }" "$app/Model/Session+Tools.swift" && grep -q "if !keep { rollCmdTool = t }" "$app/Model/Session+Tools.swift" && grep -q "if !keep { audioEditorCmdTool = t }" "$app/Model/Session+Tools.swift"' "picking Pointer in the ⌥ pie must keep every window's ⌘ tool"
+rule 'grep -q "if eventFlags.contains(.command) { setCmdHeld(true) }" "$app/Model/Session+Tools.swift"' "an event's flags may only turn ⌘ on; only the keyboard itself turns it off"
 echo "cursor source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

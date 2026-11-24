@@ -1,4 +1,5 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import GameController
 import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
@@ -190,8 +191,16 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         CursorEngine.shared.pointerMoved(to: p)
     }
 
-    /// The keys held with a press or a pointer move: ⌘ follows them (Session.syncCmd).
-    func syncModifiers(_ flags: UIKeyModifierFlags) { session?.syncCmd(with: flags) }
+    /// A press or a pointer move: ⌘ is checked against the keyboard (Session.syncCmd).
+    func syncModifiers(_ flags: UIKeyModifierFlags) {
+        session?.syncCmd(keyboard: ToolCursor.keyboardCommandHeld(), eventFlags: flags)
+    }
+
+    /// The hardware keyboard's own ⌘ state (either ⌘ key), nil when no keyboard is connected.
+    static func keyboardCommandHeld() -> Bool? {
+        guard let k = GCKeyboard.coalesced?.keyboardInput else { return nil }
+        return k.button(forKeyCode: .leftGUI)?.isPressed == true || k.button(forKeyCode: .rightGUI)?.isPressed == true
+    }
 
     /// Every touch is up: the pointer shows what is under it again.
     func pressEnded() {

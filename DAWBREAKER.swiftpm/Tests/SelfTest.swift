@@ -1409,10 +1409,17 @@ enum SelfTest {
         s.setCmdHeld(false)
         s.toolBubble = Session.ToolBubble(window: .audioEditor, point: .zero, touch: false)
         s.pickTool(.pencil)
-        check(s.audioEditor.tool == .fade && s.toolBubble != nil, "R TOOLS: the audio editor has no Pencil to pick")
+        check(s.audioEditor.tool == .trim && s.toolBubble != nil, "R TOOLS: the audio editor has no Pencil to pick")
         s.pickTool(.pointer)
         check(s.audioEditor.tool == .trim && s.activeTool(.audioEditor) == .pointer
-              && s.audioEditorCmdTool == .pointer, "R TOOLS: picking Pointer in ⌥ pie must clear the audio secondary")
+              && s.audioEditorCmdTool == .fade, "R TOOLS: picking Pointer in the ⌥ pie must keep the audio editor's ⌘ tool")
+        s.toolBubble = Session.ToolBubble(window: .tracks, point: .zero, touch: false)
+        s.tracksCmdTool = .scissors
+        s.pickTool(.pointer)
+        s.setCmdHeld(true)
+        check(s.tracksCmdTool == .scissors && s.activeTool(.tracks) == .scissors,
+              "R TOOLS: picking Pointer in the ⌥ pie must never leave ⌘ with nothing to switch to")
+        s.setCmdHeld(false)
         check(AudioEditorTool.allCases.allSatisfy { AudioEditorTool($0.editTool) == $0 }, "R TOOLS: every audio editor tool must have its pie slice")
         // ⌘ always gives the secondary tool, whatever the main tool (2026-11-24): slicing with ⌘
         // works with any tool-row key or Select mode on; the Tracks toolbar's modes stand aside.
@@ -1437,10 +1444,12 @@ enum SelfTest {
         s.setCmdHeld(false)
         check(s.activeTrackTool == .split, "R TOOLS: letting go of ⌘ must put the toolbar mode back")
         s.trackTool = .pointer
-        s.syncCmd(with: .command)
+        s.syncCmd(keyboard: nil, eventFlags: .command)
         check(s.cmdHeld && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: a press carrying ⌘ must turn the secondary tool on")
-        s.syncCmd(with: [])
-        check(!s.cmdHeld, "R TOOLS: a press without ⌘ must free a stuck ⌘")
+        s.syncCmd(keyboard: nil, eventFlags: [])
+        check(s.cmdHeld, "R TOOLS: an event without flags must never cancel a real ⌘ hold")
+        s.syncCmd(keyboard: false, eventFlags: [])
+        check(!s.cmdHeld, "R TOOLS: the keyboard reporting ⌘ up must free a stuck ⌘")
 
         // The tool pie: slices clockwise from the top; moving toward one and letting go of ⌥ picks it.
         check(ToolPieGeometry.slice(dx: 0, dy: -60, count: 4) == 0 && ToolPieGeometry.slice(dx: 60, dy: 0, count: 4) == 1

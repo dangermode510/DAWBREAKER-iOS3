@@ -89,11 +89,16 @@ extension Session {
         if !down { ToolCursor.shared.pressEnded() }
     }
 
-    /// Every click, touch and pointer move carries the keys held at that moment (ToolCursor):
-    /// ⌘ follows them, so a ⌘ key-up or key-down that went to another responder (a sheet, a text
-    /// field, a floating window that took focus, a ⌘ shortcut that moved focus) can never leave
-    /// the secondary tool stuck on or off. Read at the press itself, before any drag starts.
-    func syncCmd(with flags: UIKeyModifierFlags) { setCmdHeld(flags.contains(.command)) }
+    /// Every click, touch and pointer move checks ⌘ against the keyboard itself (ToolCursor), so a
+    /// ⌘ key-up or key-down that went to another responder (a sheet, a text field, a floating
+    /// window that took focus, a ⌘ shortcut that moved focus) can never leave the secondary tool
+    /// stuck on or off. `keyboard`: the hardware keyboard's own ⌘ state (GameController), the
+    /// truth when a keyboard is connected; nil (none seen) falls back to the event's flags, which
+    /// may only turn ⌘ ON, never off, so an event that carries no flags can't cancel a real hold.
+    func syncCmd(keyboard: Bool?, eventFlags: UIKeyModifierFlags) {
+        if let k = keyboard { setCmdHeld(k); return }
+        if eventFlags.contains(.command) { setCmdHeld(true) }
+    }
 
     /// KeyHost: ⌥ went down or up. ⌥ opens the tool pie over the Tracks area, the piano roll or
     /// the audio editor, centred on the pointer:
@@ -185,20 +190,24 @@ extension Session {
 
     /// The ⌥ pie's pick: the tool used only while ⌘ is held; the window's main tool
     /// returns to Pointer. The assignment survives every ⌘ release until changed again.
+    /// Pointer (the top slice) puts the main tool back and KEEPS the ⌘ tool: letting go of ⌥
+    /// with the pointer drifted upward, or clicking Pointer to close the pie, must never leave
+    /// ⌘ with nothing to switch to (R TOOLS).
     func setCmdTool(_ t: EditTool, window w: ToolWindow) {
         guard w.pieTools.contains(t) else { return }
+        let keep = t == .pointer
         switch w {
         case .tracks:
             tracksTool = .pointer
-            tracksCmdTool = t
+            if !keep { tracksCmdTool = t }
             trackTool = .pointer
         case .pianoRoll:
             rollTool = .pointer
-            rollCmdTool = t
+            if !keep { rollCmdTool = t }
         case .audioEditor:
             // Assign, never activate: ⌘ enables this tool only while physically held.
             audioEditor.setPieTool(.pointer)
-            audioEditorCmdTool = t
+            if !keep { audioEditorCmdTool = t }
         }
         ToolCursor.refresh()
     }

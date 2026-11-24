@@ -8,6 +8,11 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): ⌘ tool kept when Pointer is picked in the ⌥ pie
+
+- **⌘ keeps its tool.** Picking Pointer in the ⌥ pie (clicking it, or letting go of ⌥ with the pointer drifted onto the top slice) puts the main tool back to the Pointer and keeps the ⌘ tool. Before, it set the ⌘ tool to the Pointer too, so holding ⌘ did nothing in that window (Tracks area, piano roll or audio editor) until another tool was picked in the pie.
+- **⌘ checked against the keyboard.** Each click, touch and pointer move asks the hardware keyboard whether ⌘ is down, so ⌘ can't stay stuck; a click or move without key information never cancels a real ⌘ hold.
+
 ## What changed (2026-11-24): One key for the whole song
 
 - **PITCHLINE comes in in the song's key.** Adding PITCHLINE to a track, or opening a song that has it, sets its KEY and SCALE to the project's key and scale (the Scale key menu in the Tracks toolbar). Its face and its tile on the channel strip show that key, not C.
