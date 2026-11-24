@@ -24,8 +24,8 @@ struct ProjectViewState: Codable, Equatable {
     /// The lane each track shows (missing = VOLUME).
     var automationLanes: [UUID: AutomationTarget] = [:]
     var metronomeOn = false
-    var arrangeSnap: SnapValue = .line
-    var editorSnap: SnapValue = .main
+    var arrangeSnap: SnapValue = SnapValue.smartDefault
+    var editorSnap: SnapValue = SnapValue.smartDefault
     var editorPointsPerBeat: Double = 48
     var editorRowHeight: Double = 16
     var followArrange = true

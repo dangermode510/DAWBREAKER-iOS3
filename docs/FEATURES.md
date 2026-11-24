@@ -92,6 +92,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Option pie in every editor (Tracks, piano roll, audio editor) assigns the Command tool only: the window's main tool stays the Pointer, the picked tool works while ⌘ is held and the pointer shape follows ⌘ at once. Next build, 909b3111
 - Tracks toolbar in foldable labelled groups (View, Tools, Snap, Navigate, Scale), each folds with its own arrow; every key has its name under the icon. Files menu key and the separate Map to White / Reject Out keys taken off the toolbar (both stay in the key and scale menu). Next build, e6b46f77, bdd1db87, 0256ae50, 29d761a5
 - Snap menu names its zoom-following choices Smart (Zoom) and Smart Fine (Zoom); the Snap chip updates live while zooming. Next build, 0256ae50, 4fcc20a4
+- Smart (Zoom) is the default snap in the Tracks area, the piano roll and the audio editor; every new song (New Project, New Tape, templates) opens on it instead of the last song's snap; saved songs keep theirs. Next build
 - Overlapping MIDI takes stay separate: a click or drag picks only the clip hit; a box, Shift-click or Select All still moves several together; after recording only the newest take is selected; clip menu › Select Overlapping Take reaches a fully covered take. Next build, 81cd0e8, bdd7468, 46b2f18, 94dcb9f
 - Bendable automation curves. TestFlight, 970d3e2
 - Automation lanes: Pointer drag-selects, Pencil draws. TestFlight, 1b2e7d7

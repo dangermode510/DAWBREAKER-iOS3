@@ -97,7 +97,7 @@ final class AudioEditorModel: ObservableObject {
     let followPause = FollowPause()
     /// Two or more fingers are on the editor: a scroll or pinch zoom, so one-finger edits stand aside.
     @Published var twoFingers = false
-    @Published var snap: SnapValue = .line
+    @Published var snap: SnapValue = SnapValue.smartDefault
     /// Amplitude scale in percent (standard 100 … −100) or dBFS.
     @Published var scaleInDecibels = false
     /// The editor's clipboard: regions with their start relative to the first one.

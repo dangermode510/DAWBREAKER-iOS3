@@ -152,6 +152,9 @@ enum SnapValue: String, CaseIterable, Codable, Identifiable {
 
     /// Line and Cell follow the zoom; the rest are fixed sizes.
     var followsZoom: Bool { self == .line || self == .cell }
+    /// Where every snap menu starts (Tracks area, piano roll, audio editor; new songs too):
+    /// Smart, the grid line the zoom draws.
+    static let smartDefault: SnapValue = .line
 
     /// What the Snap readout shows: the value the zoom has made an adaptive snap ("Bar", "1/4",
     /// "1/16", "1/128 beat"…), or a fixed snap's own name.

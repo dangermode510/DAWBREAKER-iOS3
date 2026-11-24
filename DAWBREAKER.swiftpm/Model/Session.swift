@@ -149,12 +149,13 @@ final class Session: ObservableObject {
     @Published var sampleDropChoice: SampleDropChoice? = nil
     /// A MIDI file dropped on the Tracks area: Import Tempo / Match Project Tempo (Model/Session+MIDIFileDrop.swift).
     @Published var midiFileDropChoice: MIDIFileDropChoice? = nil
-    /// Snap (FL-style list, Model/Snap.swift): arrangement, and the piano roll's own (Main = follow
-    /// the arrangement).
-    @Published var arrangeSnap: SnapValue = .line
+    /// Snap (Model/Snap.swift): arrangement, and the piano roll's own (Main = follow the
+    /// arrangement). Both start on Smart (`.line`, the grid that follows the zoom): every new
+    /// song, and every editor (`SnapValue.smartDefault`).
+    @Published var arrangeSnap: SnapValue = SnapValue.smartDefault
     /// Stereo Out shown as a track at the bottom of the Tracks area (+ menu).
     @Published var showMasterTrack = false
-    @Published var editorSnap: SnapValue = .main
+    @Published var editorSnap: SnapValue = SnapValue.smartDefault
     /// The Tracks area's scroll (time and tracks). Not on the session itself: a scroll changes
     /// it every frame, and every view that watches the session (the mixer's strips, the top bar,
     /// the inspector, the racks) would redraw with it. Only the Tracks area watches this box.

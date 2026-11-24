@@ -32,6 +32,9 @@ enum ProjectRecallSelfTest {
         let partial = #"{"metronomeOn":true,"playheadBeats":-4}"#.data(using: .utf8).flatMap { try? JSONDecoder().decode(ProjectViewState.self, from: $0) }
         var expect = ProjectViewState(); expect.metronomeOn = true
         check(partial == expect, "R PROJECT RECALL: a view missing fields opens with their defaults (and never a playhead before bar 1)")
+        check(SnapValue.smartDefault == .line && ProjectViewState().arrangeSnap == .smartDefault && ProjectViewState().editorSnap == .smartDefault
+              && partial?.arrangeSnap == .smartDefault && partial?.editorSnap == .smartDefault,
+              "R PROJECT RECALL: a new song, and a view saved without snaps, opens the Tracks area and the piano roll on Smart snap")
         func oldSong(_ json: String) -> Int? { json.data(using: .utf8).flatMap { try? JSONDecoder().decode(ProjectViewState.self, from: $0) }?.newNoteVelocity }
         check(ProjectViewState().newNoteVelocity == 127 && oldSong(#"{"noteVelocity":100}"#) == 127 && oldSong(#"{"noteVelocity":64}"#) == 64
               && oldSong(#"{"noteVelocity":100,"newNoteVelocity":100}"#) == 100,

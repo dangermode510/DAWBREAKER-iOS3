@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): Smart snap is the default
+
+- **Smart (Zoom) snap from the start.** The Tracks area, the piano roll and the audio editor all start on Smart (Zoom), the snap that follows the zoom (Bar at a wide zoom down to 1/128 beat zoomed right in).
+- **New songs** (New Project, New Tape, a template) always open on Smart in the Tracks area and the piano roll; they no longer carry over the snap the last song was left on.
+- **Saved songs** still open with the snap they were saved with. The audio editor's snap isn't saved, so every song opens it on Smart.
+- The piano roll's own default is now Smart (it was Main, which followed the Tracks area's snap); Main is still in its menu.
+
 ## What changed (2026-11-24): Window keys drawn as the theme's glass
 
 - **Window keys.** The seven floating window keys (Library, Inspector, Fader · Editors, Plug-ins, Mixer · Play Surfaces) are drawn with the theme's own glass: painted, never a live blur of the arrangement moving underneath, so scrolling and playback keep their frame rate. A lit key is pressed in with an accent ring; Spatial and Precision Dark each draw them their own way, and Reduce Transparency makes them solid.

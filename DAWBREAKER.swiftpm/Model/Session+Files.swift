@@ -149,9 +149,14 @@ extension Session {
     }
 
     /// Puts the song's view back; nil (a new song, or one saved before views were kept) focuses
-    /// the first track with the playhead at the start and leaves the rest as it is.
+    /// the first track with the playhead at the start, puts every snap on Smart (a new song
+    /// never inherits the last song's grid) and leaves the rest as it is.
+    /// The audio editor's snap isn't saved with the song, so every song opens it on Smart.
     func restoreProjectView(_ saved: ProjectViewState?) {
+        if audioEditor.snap != SnapValue.smartDefault { audioEditor.snap = SnapValue.smartDefault }
         guard let v = saved else {
+            arrangeSnap = SnapValue.smartDefault
+            editorSnap = SnapValue.smartDefault
             select(project.tracks.first?.id)
             engine.post(.returnToStart)
             return
