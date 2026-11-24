@@ -757,73 +757,143 @@ struct AltKeyMenu: View {
     }
 }
 
-// MARK: - Bottom bar
+// MARK: - Floating window controls
+//
+// This is NOT a dock/bar: seven separate glass circles, with no full-width fill or
+// reserved vertical space. RootView lays this on top of the full-bleed workspace.
+// The same controls work in Projects (deckLook), and all seven tour anchors remain.
 
 struct AltViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    /// The key band (`BottomBar.band`); the home-indicator strip goes under it.
-    static let height: CGFloat = BottomBar.band
-    /// The home-indicator strip under the keys (0 when Play Surfaces sit under the bar).
+
+    static let height: CGFloat = 64
+    static let buttonDiameter: CGFloat = 54
+    static let compactDiameter: CGFloat = 48
+    static let edgeGap: CGFloat = 12
+
+    /// Kept for source compatibility. RootView positions us *above* the home
+    /// indicator instead of painting a strip over it.
     var homeInset: CGFloat = 0
-    /// Library · Inspector · Fader keys sit shoulder to shoulder at the left.
-    static let pairKeyWidth: CGFloat = 56
-    static let pairGap: CGFloat = 2
-    /// On the Projects page: the bar in that page's fixed colours (`DeckLook`); a key there
-    /// also leaves the page (`onPick`) so the view it opens is seen.
     var deckLook = false
     var onPick: (() -> Void)? = nil
 
-    private var barFill: Color { deckLook ? DeckLook.bar : paletteWatch.panel }
-    private var keyFill: Color { deckLook ? DeckLook.control : paletteWatch.control }
-    private var lineColor: Color { deckLook ? DeckLook.divider : paletteWatch.divider }
     private var ink: Color { deckLook ? DeckLook.text : paletteWatch.textPrimary }
     private var litInk: Color { deckLook ? DeckLook.accent : paletteWatch.accent }
+    private var glassTint: Color { deckLook ? DeckLook.control : paletteWatch.control }
 
     var body: some View {
-        ZStack {
-            HStack(spacing: 8) {
-                // The order: Library and Inspector first, side by side (they are
-                // the two pages of one slot), then the channel strip (Fader).
-                HStack(spacing: AltViewBar.pairGap) {
-                    key("folder", lit: session.browserVisible, name: "Library", tile: false, width: AltViewBar.pairKeyWidth, spot: .libraryKey) { session.toggleBrowser() }
-                    key("info.circle", lit: session.inspectorVisible, name: "Inspector", tile: false, width: AltViewBar.pairKeyWidth, spot: .inspectorKey) { session.toggleInspector() }
-                    key("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", tile: false, width: AltViewBar.pairKeyWidth, spot: .faderKey) { session.faderDockOpen.toggle() }
+        GeometryReader { geometry in
+            let compact = geometry.size.width < 760
+            let diameter = compact ? Self.compactDiameter : Self.buttonDiameter
+            let keyGap: CGFloat = compact ? 5 : 9
+
+            Group {
+                if geometry.size.width < 410 {
+                    // A narrow Stage Manager window: keep every target at least 48 pt
+                    // rather than shrinking the touch controls below an accessible size.
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 16) {
+                            leftKeys(diameter: diameter, gap: keyGap)
+                            centerKeys(diameter: diameter, gap: keyGap)
+                            playKey(diameter: diameter)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: Self.height)
+                    }
+                } else {
+                    HStack(spacing: 0) {
+                        leftKeys(diameter: diameter, gap: keyGap)
+                        Spacer(minLength: 8)
+                        centerKeys(diameter: diameter, gap: keyGap)
+                        Spacer(minLength: 8)
+                        playKey(diameter: diameter)
+                    }
+                    .padding(.horizontal, compact ? 12 : 18)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                Spacer()
-                key("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces", tile: false, spot: .playSurfaceKey) { session.togglePlaySurface() }
-            }
-            HStack(spacing: 10) {
-                key("square.grid.2x2", lit: session.editorKeyLit, name: "Editors", tile: true, spot: .editorsKey) { session.toggleEditor() }
-                key("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins", tile: true, spot: .pluginsKey) { session.togglePluginArea() }
-                key("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer", tile: true, spot: .mixerKey) { session.toggleMixerPane() }
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: AltViewBar.height)
-        // The home-indicator strip: the bar's own surface runs on under the keys to the edge.
-        .padding(.bottom, max(0, homeInset))
-        .background { if deckLook { barFill } else { NeuBar(fill: barFill) } }
-        .overlay(alignment: .top) { if deckLook { Rectangle().fill(lineColor).frame(height: 1) } }
+        .frame(height: Self.height)
+        // Deliberately no background, material strip, rectangle, or hit-test surface
+        // between the circles: touches there belong to the arrangement underneath.
+        .accessibilityElement(children: .contain)
     }
 
-    /// Side keys are bare glyphs that get a tile when lit; the middle three always sit on tiles.
-    private func key(_ icon: String, lit: Bool, name: String, tile: Bool, width: CGFloat? = nil, spot: TourSpot, action: @escaping () -> Void) -> some View {
+    private func leftKeys(diameter: CGFloat, gap: CGFloat) -> some View {
+        HStack(spacing: gap) {
+            key("folder", lit: session.browserVisible, name: "Library", diameter: diameter, spot: .libraryKey) {
+                session.toggleBrowser()
+            }
+            key("info.circle", lit: session.inspectorVisible, name: "Inspector", diameter: diameter, spot: .inspectorKey) {
+                session.toggleInspector()
+            }
+            key("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", diameter: diameter, spot: .faderKey) {
+                session.faderDockOpen.toggle()
+            }
+        }
+    }
+
+    private func centerKeys(diameter: CGFloat, gap: CGFloat) -> some View {
+        HStack(spacing: gap) {
+            key("square.grid.2x2", lit: session.editorKeyLit, name: "Editors", diameter: diameter, spot: .editorsKey) {
+                session.toggleEditor()
+            }
+            key("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins", diameter: diameter, spot: .pluginsKey) {
+                session.togglePluginArea()
+            }
+            key("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer", diameter: diameter, spot: .mixerKey) {
+                session.toggleMixerPane()
+            }
+        }
+    }
+
+    private func playKey(diameter: CGFloat) -> some View {
+        key("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces", diameter: diameter, spot: .playSurfaceKey) {
+            session.togglePlaySurface()
+        }
+    }
+
+    private func key(_ icon: String, lit: Bool, name: String, diameter: CGFloat,
+                     spot: TourSpot, action: @escaping () -> Void) -> some View {
         Button {
             action()
             onPick?()
         } label: {
-            Image(systemName: icon).font(.system(size: 22, weight: .regular))
+            Image(systemName: icon)
+                .font(.system(size: diameter <= Self.compactDiameter ? 19 : 21, weight: .regular))
                 .foregroundStyle(lit ? litInk : ink)
-                .frame(width: width ?? (tile ? 104 : 84), height: 46)
+                .frame(width: diameter, height: diameter)
                 .background {
-                    // Soft keys: tiles stand out, a lit key is pressed in; bare glyphs stay bare.
-                    if lit { NeuSurface(style: .inset, fill: keyFill, corner: AltShell.corner) }
-                    else if tile { NeuSurface(style: .raised, fill: keyFill, corner: AltShell.corner) }
+                    Circle()
+                        .fill(glassTint.opacity(paletteWatch.solidGlass ? 1 : 0.30))
+                        .background {
+                            if !paletteWatch.solidGlass {
+                                Circle().fill(.ultraThinMaterial)
+                            }
+                        }
+                        .overlay {
+                            Circle().fill(
+                                LinearGradient(colors: [Color.white.opacity(0.14), .clear],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing))
+                        }
+                        .overlay {
+                            Circle().strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1)
+                        }
+                        .overlay {
+                            if lit {
+                                Circle().fill(litInk.opacity(0.12))
+                                Circle().strokeBorder(litInk.opacity(0.82), lineWidth: 1.5)
+                                    .padding(1.5)
+                            }
+                        }
+                        .shadow(color: Color.black.opacity(paletteWatch.isLight ? 0.16 : 0.34),
+                                radius: 7, x: 0, y: 4)
                 }
-                .contentShape(Rectangle())
+                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .shellKeyPress()
+        .hoverEffect(.lift)
         .accessibilityLabel(name)
         .accessibilityValue(lit ? "Shown" : "Hidden")
         .accessibilityAddTraits(lit ? .isSelected : [])
