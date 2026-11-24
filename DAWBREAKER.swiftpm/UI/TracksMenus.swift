@@ -38,14 +38,14 @@ struct RegionMenu: View {
             }
             if takes.count > 1 {
                 Menu {
-                    ForEach(Array(takes.enumerated()), id: \.element.id) { choice in
-                        let candidate = choice.element
+                    ForEach(takes.indices, id: \.self) { index in
+                        let candidate = takes[index]
                         Button {
                             session.selectTrackForRegion(track.id)
                             session.selectRegionForDirectHit(candidate.id)
                             session.tracksMarquee = nil
                         } label: {
-                            let name = "Take \(choice.offset + 1) · \(candidate.name)"
+                            let name = "Take \(index + 1) · \(candidate.name)"
                             if session.selectedRegionID == candidate.id {
                                 MenuCheckedLabel(name)
                             } else {
