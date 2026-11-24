@@ -194,16 +194,25 @@ struct DAWEnvelopeFollower {
 // MARK: Delay line (fractional read, fixed capacity set in prepare)
 
 final class DelayLine {
-    private var buffer: [Float] = []
+    // Raw storage, sized in prepare: a Swift array here cost a uniqueness check and a bounds check
+    // on every write and read, in every effect that delays (the samples are the same).
+    private var buffer: UnsafeMutablePointer<Float>
     private var write = 0
     private(set) var capacity = 0
 
+    init() { buffer = .allocate(capacity: 1); buffer.initialize(to: 0) }
+    deinit { buffer.deallocate() }
+
     func prepare(maxSeconds: Double, sampleRate: Double) {
-        capacity = Int(maxSeconds * sampleRate) + 4
-        buffer = [Float](repeating: 0, count: capacity)
+        let n = Int(maxSeconds * sampleRate) + 4
+        let fresh = UnsafeMutablePointer<Float>.allocate(capacity: n)
+        fresh.initialize(repeating: 0, count: n)
+        let old = buffer
+        buffer = fresh; capacity = n
         write = 0
+        old.deallocate()
     }
-    func reset() { for i in 0..<capacity { buffer[i] = 0 } }
+    func reset() { buffer.update(repeating: 0, count: capacity) }
 
     @inline(__always) func push(_ x: Float) {
         buffer[write] = x

@@ -140,8 +140,15 @@ final class FDNReverb {
     // arrays of objects (no reference counting, no bounds checks on the audio thread).
     private var mem: UnsafeMutablePointer<Float>?
     private var memCount = 0
-    private var start = [Int](repeating: 0, count: 8), cap = [Int](repeating: 1, count: 8), wr = [Int](repeating: 0, count: 8)
-    private var dStart = [Int](repeating: 0, count: 4), dLen = [Int](repeating: 1, count: 4), dIdx = [Int](repeating: 0, count: 4)
+    // Line and diffuser positions in raw memory too (arrays cost a uniqueness check per write):
+    // per line start, cap, wr (3 × 8), then per diffuser dStart, dLen, dIdx (3 × 4).
+    private let pos: UnsafeMutablePointer<Int>
+    private var start: UnsafeMutablePointer<Int> { pos }
+    private var cap: UnsafeMutablePointer<Int> { pos + 8 }
+    private var wr: UnsafeMutablePointer<Int> { pos + 16 }
+    private var dStart: UnsafeMutablePointer<Int> { pos + 24 }
+    private var dLen: UnsafeMutablePointer<Int> { pos + 28 }
+    private var dIdx: UnsafeMutablePointer<Int> { pos + 32 }
     private var dFb: (Float, Float, Float, Float) = (0.43, 0.43, 0.36, 0.36)
     private let pre = DelayLine()
     private var st: UnsafeMutablePointer<Float>   // per line: lp, low, gHi, gLo, o, baseLen (6 × 8)
@@ -157,8 +164,13 @@ final class FDNReverb {
     var freeze = false
     private var rt60: Float = 2, lowMult: Float = 1
 
-    init() { st = .allocate(capacity: 48); st.initialize(repeating: 0, count: 48) }
-    deinit { mem?.deallocate(); st.deallocate() }
+    init() {
+        st = .allocate(capacity: 48); st.initialize(repeating: 0, count: 48)
+        pos = .allocate(capacity: 36); pos.initialize(repeating: 0, count: 36)
+        for i in 0..<8 { pos[8 + i] = 1 }
+        for i in 0..<4 { pos[28 + i] = 1 }
+    }
+    deinit { mem?.deallocate(); st.deallocate(); pos.deallocate() }
 
     func prepare(sampleRate: Double, maxSize: Double = 3) {
         fs = Float(sampleRate)

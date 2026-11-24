@@ -39,13 +39,20 @@ enum MixerFolders {
     /// The strips on show, left to right: a closed folder hides everything inside it.
     static func shown(_ rows: [MixerFolderRow]) -> [UUID] {
         let map = Lookup(rows)
-        return rows.filter { r in !map.ancestors(of: r.id).contains { map.closed.contains($0) } }.map(\.id)
+        var out: [UUID] = []
+        out.reserveCapacity(rows.count)
+        for k in rows.indices where !map.hidden(k) { out.append(rows[k].id) }
+        return out
     }
 
     /// The folders a strip is drawn in, outermost first: every stack it sits in, then its own
     /// folder when it is a main.
     static func chain(of id: UUID, in rows: [MixerFolderRow]) -> [UUID] {
-        Lookup(rows).chain(of: id)
+        let map = Lookup(rows)
+        guard let i = map.first[id] else { return [] }
+        var out = map.ancestors(i).reversed().map { rows[$0].id }
+        if map.isMain[i] { out.append(id) }
+        return out
     }
 
     /// The band levels over every strip on show (index 0 = the outermost folder).
@@ -55,28 +62,36 @@ enum MixerFolders {
     /// rail depth they all share.
     static func layout(_ rows: [MixerFolderRow]) -> (bands: [UUID: [MixerFolderBand]], depth: Int) {
         let map = Lookup(rows)
-        var ids: [UUID] = [], chains: [[UUID]] = []
-        ids.reserveCapacity(rows.count); chains.reserveCapacity(rows.count)
-        for r in rows {
-            let above = map.ancestors(of: r.id)
-            if above.contains(where: { map.closed.contains($0) }) { continue }
-            ids.append(r.id)
-            var c = Array(above.reversed())
-            if map.mains.contains(r.id) { c.append(r.id) }
-            chains.append(c)
+        // Each shown row's chain (row indices of its folders' mains, outermost first), flat:
+        // chain k is `flat[starts[k] ..< starts[k + 1]]`.
+        var shown: [Int] = [], starts: [Int] = [0], flat: [Int] = []
+        shown.reserveCapacity(rows.count); starts.reserveCapacity(rows.count + 1)
+        for k in rows.indices {
+            let i = map.head[k], s0 = flat.count
+            map.appendAncestors(i, to: &flat)
+            if flat[s0...].contains(where: { map.closed[$0] }) { flat.removeSubrange(s0...); continue }
+            flat[s0...].reverse()
+            if map.isMain[i] { flat.append(i) }
+            shown.append(k)
+            starts.append(flat.count)
+        }
+        func level(_ k: Int, _ l: Int) -> Int? {
+            guard k >= 0, k < shown.count, starts[k] + l < starts[k + 1] else { return nil }
+            return flat[starts[k] + l]
         }
         var out: [UUID: [MixerFolderBand]] = [:]
-        out.reserveCapacity(ids.count)
+        out.reserveCapacity(shown.count)
         var deepest = 0
-        for (k, id) in ids.enumerated() {
-            let c = chains[k]
-            deepest = max(deepest, c.count)
-            if c.isEmpty { out[id] = []; continue }
-            out[id] = c.enumerated().map { level, main in
-                let before = k > 0 && chains[k - 1].count > level && chains[k - 1][level] == main
-                let after = k + 1 < chains.count && chains[k + 1].count > level && chains[k + 1][level] == main
-                return MixerFolderBand(main: main, starts: !before, ends: !after)
+        for (k, row) in shown.enumerated() {
+            let n = starts[k + 1] - starts[k]
+            deepest = max(deepest, n)
+            var bands: [MixerFolderBand] = []
+            bands.reserveCapacity(n)
+            for l in 0..<n {
+                let main = flat[starts[k] + l]
+                bands.append(MixerFolderBand(main: rows[main].id, starts: level(k - 1, l) != main, ends: level(k + 1, l) != main))
             }
+            out[rows[row].id] = bands
         }
         return (out, deepest)
     }
@@ -86,10 +101,9 @@ enum MixerFolders {
     static func depth(_ rows: [MixerFolderRow]) -> Int {
         let map = Lookup(rows)
         var deepest = 0
-        for r in rows {
-            let above = map.ancestors(of: r.id)
-            if above.contains(where: { map.closed.contains($0) }) { continue }
-            deepest = max(deepest, above.count + (map.mains.contains(r.id) ? 1 : 0))
+        for k in rows.indices where !map.hidden(k) {
+            let i = map.head[k]
+            deepest = max(deepest, map.ancestors(i).count + (map.isMain[i] ? 1 : 0))
         }
         return deepest
     }
@@ -99,37 +113,57 @@ enum MixerFolders {
         depth == 0 ? 0 : Double(depth) * (level + gap)
     }
 
-    /// The rows looked up by id once (a redraw of a 200-track mixer stays well under 1 % of a core).
+    /// The rows looked up by id once, then walked by index (no hashing or set per row: a redraw
+    /// of a 200-track mixer stays well under 0.5 % of a core). A repeated id counts as its first
+    /// row; a parent that is not a row, or a loop, ends the walk up.
     private struct Lookup {
-        var parentOf: [UUID: UUID] = [:]
-        var known: Set<UUID> = []
-        var mains: Set<UUID> = []
-        var closed: Set<UUID> = []
+        /// Each id's first row.
+        let first: [UUID: Int]
+        /// Each row's first row of its id (itself unless the id repeats).
+        let head: [Int]
+        /// Row index of each row's parent (by the first row of its id), -1 at the top level.
+        let parent: [Int]
+        let isMain: [Bool]
+        let closed: [Bool]
 
         init(_ rows: [MixerFolderRow]) {
-            parentOf.reserveCapacity(rows.count)
-            for r in rows where !known.contains(r.id) {
-                known.insert(r.id)
-                if let p = r.parent { parentOf[r.id] = p }
-                if r.isMain { mains.insert(r.id); if r.collapsed { closed.insert(r.id) } }
-            }
+            var first: [UUID: Int] = [:]
+            first.reserveCapacity(rows.count)
+            for (k, r) in rows.enumerated() where first[r.id] == nil { first[r.id] = k }
+            self.first = first
+            head = rows.indices.map { first[rows[$0].id] ?? $0 }
+            parent = rows.map { r in r.parent.flatMap { first[$0] } ?? -1 }
+            isMain = rows.map(\.isMain)
+            closed = rows.map { $0.isMain && $0.collapsed }
         }
 
-        /// The mains above a track, nearest first (loops and missing mains are cut).
-        func ancestors(of id: UUID) -> [UUID] {
-            var out: [UUID] = []
-            var current = parentOf[id]
-            while let p = current, p != id, known.contains(p), !out.contains(p) {
+        /// The mains above row `i`, nearest first (loops and missing mains are cut).
+        func ancestors(_ i: Int) -> [Int] {
+            var out: [Int] = []
+            appendAncestors(i, to: &out)
+            return out
+        }
+
+        /// `ancestors(i)` added to the end of `out` (no array of its own).
+        func appendAncestors(_ i: Int, to out: inout [Int]) {
+            let s0 = out.count
+            var p = parent[i]
+            while p >= 0, p != i, !out[s0...].contains(p) {
                 out.append(p)
-                current = parentOf[p]
+                p = parent[p]
             }
-            return out
         }
 
-        func chain(of id: UUID) -> [UUID] {
-            var out = Array(ancestors(of: id).reversed())
-            if mains.contains(id) { out.append(id) }
-            return out
+        /// Row `k` sits inside a closed folder (any main above it, by the first row of its id).
+        func hidden(_ k: Int) -> Bool {
+            let i = head[k]
+            var p = parent[i], steps = 0
+            // `steps` ends a loop above the row: the walk has then seen every main above it.
+            while p >= 0, p != i, steps < parent.count {
+                if closed[p] { return true }
+                p = parent[p]; steps += 1
+            }
+            return false
         }
     }
 }
@@ -142,8 +176,11 @@ extension Project {
 
     /// The mixer's track strips, left to right: the same tracks the Tracks area shows (a closed
     /// folder hides its subtracks in both).
-    var mixerTracks: [Track] {
-        let shown = Set(MixerFolders.shown(mixerFolderRows))
+    var mixerTracks: [Track] { mixerTracks(mixerFolderRows) }
+
+    /// `mixerTracks` from rows already made (`mixerFolderRows`).
+    func mixerTracks(_ rows: [MixerFolderRow]) -> [Track] {
+        let shown = Set(MixerFolders.shown(rows))
         return tracks.filter { shown.contains($0.id) }
     }
 }

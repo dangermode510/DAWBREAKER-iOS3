@@ -195,10 +195,13 @@ struct PluginSlotRows: Equatable {
     /// The rows every strip gets: the most loaded slots of any strip in the section, plus the
     /// + row (which says FULL once all eight are loaded).
     static func uniform(_ channels: [Channel]) -> PluginSlotRows {
-        let midiCounts = channels.compactMap(\.midiLoaded)
-        let midi: Int? = midiCounts.isEmpty ? nil : (midiCounts.max() ?? 0) + 1
-        let audio = (channels.map(\.audioLoaded).max() ?? 0) + 1
-        return PluginSlotRows(midi: midi, audio: audio, input: channels.contains { $0.input })
+        var midi: Int?, audio = 0, input = false
+        for c in channels {
+            if let m = c.midiLoaded { midi = max(midi ?? 0, m) }
+            audio = max(audio, c.audioLoaded)
+            input = input || c.input
+        }
+        return PluginSlotRows(midi: midi.map { $0 + 1 }, audio: audio + 1, input: input)
     }
 }
 

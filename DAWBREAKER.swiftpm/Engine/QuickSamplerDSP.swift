@@ -678,6 +678,11 @@ private struct QSVoice {
     var volumeMod = 1.0
     var panMod = 0.0
     var fadeFrames = 0            // slice declick fade
+    // The last control-rate inputs and what they gave (same input, same result, so the maths is
+    // skipped while a knob or the pan holds still): the pitch, the filter's tan, the pan law.
+    var lastSemis = Double.nan
+    var lastWarp = Double.nan, lastG = 0.0
+    var lastAngle = Double.nan, lastPanL: Float = 0, lastPanR: Float = 0
 }
 
 /// The playheads the Q-Sampler's face draws over its waveform: one per sounding voice.
@@ -1247,10 +1252,11 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 let mVol = sum.volume, mPan = sum.pan, mDrive = sum.drive
 
                 // Pitch: key, tune, bend, pitch envelope, glide, modulation.
-                let envT = p.pitchEnvTime > 0 ? exp(-v.time / max(p.pitchEnvTime / 4.6, 0.0001)) : 0
+                // (No depth: the envelope adds 0 whatever it is, so it isn't worked out.)
+                let envT = p.pitchEnvTime > 0 && p.pitchEnvDepth != 0 ? exp(-v.time / max(p.pitchEnvTime / 4.6, 0.0001)) : 0
                 let semis = v.basePitch + p.coarse + p.fine / 100 - p.rootCents / 100 + bend * p.bendRange
                     + p.pitchEnvDepth * envT + v.glide + mPitch * 12
-                v.increment = pow(2, semis / 12)
+                if semis != v.lastSemis { v.lastSemis = semis; v.increment = pow(2, semis / 12) }
                 if p.glide > 0, v.glide != 0 {
                     let k = 1 - exp(-Double(chunkEnd - f) * dt / max(p.glide / 4.6, 0.0001))
                     v.glide -= v.glide * k
@@ -1269,7 +1275,9 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
 
                 // --- audio rate ---
                 let k = 2 - 1.96 * v.resonance
-                let g = tan(Double.pi * v.cutoffHz / sampleRate)
+                let warp = Double.pi * v.cutoffHz / sampleRate
+                if warp != v.lastWarp { v.lastWarp = warp; v.lastG = tan(warp) }
+                let g = v.lastG
                 let a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2
                 let k2 = 1.4142
                 let b1 = 1 / (1 + g * (g + k2)), b2 = g * b1, b3 = g * b2
@@ -1280,14 +1288,20 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 let level1 = Float(QSPatch.velocityLevel(v.velocity, sensitivity: g1.velocity) * g1.gain)
                 let angle0 = (min(max(g0.pan + v.panMod, -1), 1) + 1) * .pi / 4
                 let angle1 = (min(max(g1.pan + v.panMod, -1), 1) + 1) * .pi / 4
-                var gl = Float(cos(angle0) * 1.4142), gr = Float(sin(angle0) * 1.4142), level = level0
+                var (gl, gr) = panLaw(angle0, &v)
+                var level = level0
                 let steps = Float(1) / Float(chunkEnd - f)
-                let dl = (Float(cos(angle1) * 1.4142) - gl) * steps, dr = (Float(sin(angle1) * 1.4142) - gr) * steps
+                let (gl1, gr1) = panLaw(angle1, &v)
+                let dl = (gl1 - gl) * steps, dr = (gr1 - gr) * steps
                 let dLevel = (level1 - level0) * steps
                 var ampEnv = p.ampEnv, filterEnv = p.filterEnv
                 ampEnv.sustain = g1.ampSustain; filterEnv.sustain = g1.filterSustain
                 let driveGain = 1 + v.drive * 8
                 let driveNorm = v.drive > 0 ? 1 / tanh(driveGain) : 1
+                // Region fades (start / end markers): which apply is fixed for the stretch.
+                let fin = p.mode == .slice ? 0 : p.fadeInFrames
+                let fout = p.mode == .slice ? v.fadeFrames : p.fadeOutFrames
+                let fadesOut = fout > 0 && (p.loop == .off || p.mode == .slice || p.mode == .oneShot)
 
                 var i = f
                 while i < chunkEnd {
@@ -1322,13 +1336,13 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
 
                     // Region fades (start / end markers), measured along the playing direction.
                     var fade: Float = 1
-                    let fromStart = v.dir > 0 ? pos - Double(v.regionStart) : Double(v.regionEnd) - pos
-                    let toEnd = v.dir > 0 ? Double(v.regionEnd) - pos : pos - Double(v.regionStart)
-                    let fin = p.mode == .slice ? 0 : p.fadeInFrames
-                    let fout = p.mode == .slice ? v.fadeFrames : p.fadeOutFrames
-                    if fin > 0 && fromStart < Double(fin) { fade *= Float(max(0, fromStart) / Double(fin)) }
-                    if p.loop == .off || p.mode == .slice || p.mode == .oneShot {
-                        if fout > 0 && toEnd < Double(fout) { fade *= Float(max(0, toEnd) / Double(fout)) }
+                    if fin > 0 {
+                        let fromStart = v.dir > 0 ? pos - Double(v.regionStart) : Double(v.regionEnd) - pos
+                        if fromStart < Double(fin) { fade *= Float(max(0, fromStart) / Double(fin)) }
+                    }
+                    if fadesOut {
+                        let toEnd = v.dir > 0 ? Double(v.regionEnd) - pos : pos - Double(v.regionStart)
+                        if toEnd < Double(fout) { fade *= Float(max(0, toEnd) / Double(fout)) }
                     }
 
                     // Filter (TPT state-variable, 12 or 24 dB).
@@ -1410,6 +1424,12 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     }
 
     @inline(__always) private func clampIndex(_ x: Int, _ last: Int) -> Int { min(max(x, 0), last) }
+
+    /// Equal-power pan gains for `angle` (0 … π/2), kept on the voice while the angle holds.
+    @inline(__always) private func panLaw(_ angle: Double, _ v: inout QSVoice) -> (Float, Float) {
+        if angle != v.lastAngle { v.lastAngle = angle; v.lastPanL = Float(cos(angle) * 1.4142); v.lastPanR = Float(sin(angle) * 1.4142) }
+        return (v.lastPanL, v.lastPanR)
+    }
 
     @inline(__always) private func hermite(_ xm: Float, _ x0: Float, _ x1: Float, _ x2: Float, _ t: Float) -> Float {
         let c = (x1 - xm) * 0.5

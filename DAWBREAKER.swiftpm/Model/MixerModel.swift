@@ -139,9 +139,15 @@ enum MixerModel {
     /// The layout of `strips` (tracks first, then any returns) with the project's folder rows.
     static func layout(strips: [MixerStripState], folderRows: [MixerFolderRow]) -> MixerLayout {
         let folders = MixerFolders.layout(folderRows)
-        let rows = PluginSlotRows.uniform(strips.filter(\.canHostPlugins).map(slotNeeds))
-        let tracks = strips.firstIndex { $0.isReturn } ?? strips.count
-        return MixerLayout(strips: strips, bands: folders.bands, depth: folders.depth, slotRows: rows, trackCount: tracks)
+        // Read each strip in place (a filtered copy of every strip state cost more than the rest).
+        var needs: [PluginSlotRows.Channel] = []
+        needs.reserveCapacity(strips.count)
+        var tracks = strips.count
+        for i in strips.indices {
+            if strips[i].canHostPlugins { needs.append(slotNeeds(strips[i])) }
+            if tracks == strips.count, strips[i].isReturn { tracks = i }
+        }
+        return MixerLayout(strips: strips, bands: folders.bands, depth: folders.depth, slotRows: .uniform(needs), trackCount: tracks)
     }
 
     /// What one strip asks of the slot rows: its MIDI FX (strips that take an instrument), its
@@ -151,12 +157,28 @@ enum MixerModel {
     }
 
     /// How many strips redraw going from `old` to `new`: strips that are new or whose state
-    /// changed. (A strip redraws only from its own state; see the top of this file.)
+    /// changed. (A strip redraws only from its own state; see the top of this file.) Strips that
+    /// kept their place (nearly every change) are compared in place; only a reorder, an added or
+    /// a removed strip looks the old ones up by id.
     static func redrawn(from old: [MixerStripState], to new: [MixerStripState]) -> Int {
-        var before: [UUID: MixerStripState] = [:]
+        var count = 0
+        if old.count == new.count {
+            var i = 0
+            while i < new.count, old[i].id == new[i].id {
+                if old[i] != new[i] { count += 1 }
+                i += 1
+            }
+            if i == new.count { return count }
+        }
+        var before: [UUID: Int] = [:]
         before.reserveCapacity(old.count)
-        for s in old { before[s.id] = s }
-        return new.reduce(0) { $0 + (before[$1.id] == $1 ? 0 : 1) }
+        for i in old.indices { before[old[i].id] = i }
+        count = 0
+        for i in new.indices {
+            if let j = before[new[i].id], old[j] == new[i] { continue }
+            count += 1
+        }
+        return count
     }
 }
 

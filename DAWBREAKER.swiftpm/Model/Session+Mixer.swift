@@ -13,12 +13,16 @@ extension Session {
     }
 
     /// The strips of one mixer, built from the project on each redraw of the mixer itself.
+    /// The project is read once for every strip (`MixerStripLookup`): looking each strip's aux
+    /// index and stack contents up track by track made a 200-track redraw quadratic.
     func mixerLayout(_ which: MixerStrips) -> MixerLayout {
         let p = project
-        let tracks: [Track] = which == .returns ? [] : p.mixerTracks
-        let buses: [Track] = which == .tracks ? [] : p.buses
-        let strips = tracks.map { mixerStrip($0) } + buses.map { mixerStrip($0) }
-        return MixerModel.layout(strips: strips, folderRows: which == .returns ? [] : p.mixerFolderRows)
+        let rows = which == .returns ? [] : p.mixerFolderRows
+        let lookup = MixerStripLookup(p)
+        let tracks = which == .returns ? [] : p.mixerTracks(rows)
+        let buses = which == .tracks ? [] : p.buses
+        let strips = tracks.map { mixerStrip($0, lookup) } + buses.map { mixerStrip($0, lookup) }
+        return MixerModel.layout(strips: strips, folderRows: rows)
     }
 
     /// Shows or folds the Console E / channel section on these strips, each strip on its own.
@@ -35,14 +39,16 @@ extension Session {
     }
 
     /// One channel's strip state (a track, a return or the master).
-    func mixerStrip(_ t: Track) -> MixerStripState {
+    func mixerStrip(_ t: Track) -> MixerStripState { mixerStrip(t, MixerStripLookup(project)) }
+
+    private func mixerStrip(_ t: Track, _ lookup: MixerStripLookup) -> MixerStripState {
         let p = project
-        let busIndex = t.kind == .bus ? p.buses.firstIndex { $0.id == t.id } : nil
+        let busIndex = t.kind == .bus ? lookup.busIndex[t.id] : nil
         let slot = { (id: UUID, name: String, bypassed: Bool) in PluginSlotItem(id: id, name: name, bypassed: bypassed) }
         return MixerStripState(
             id: t.id, kind: t.kind, name: t.name, color: t.color, icon: AltTrackIcon.name(t),
             stackKind: t.stackKind, stackCollapsed: t.stackCollapsed,
-            stackTrackCount: t.isStackMain ? p.stackDescendantIDs(of: t.id).count : 0,
+            stackTrackCount: t.isStackMain ? lookup.stackTrackCount[t.id, default: 0] : 0,
             busIndex: busIndex, returnPlugin: busIndex == nil ? nil : t.rack.loaded.first?.displayName,
             sends: t.sendSlots.filter { p.buses.indices.contains($0) }.prefix(MixerSend.rows).map { MixerSend(bus: $0, mode: t.sendMode($0), name: p.buses[$0].name) },
             automationMode: t.automationMode, mute: t.mute, solo: t.solo, armed: t.recordArmed,
@@ -68,5 +74,33 @@ extension Session {
         return MixerClipPreview(regionID: r.id, name: r.name, isMIDI: midi, startBeats: r.startBeats, lengthBeats: r.lengthBeats,
                                 notes: midi ? r.notes.prefix(MixerClipPreview.noteLimit).map { MixerClipNote(start: $0.startBeats, length: $0.lengthBeats, pitch: $0.pitch) } : [],
                                 audioClipID: midi ? nil : r.audioClipID, audioReady: !midi && engine.playBuffer(for: r) != nil)
+    }
+}
+
+/// What every strip of one mixer redraw reads from the project, looked up once: each aux's
+/// index and how many tracks each stack holds (`Project.stackDescendantIDs(of:).count`).
+struct MixerStripLookup {
+    var busIndex: [UUID: Int] = [:]
+    var stackTrackCount: [UUID: Int] = [:]
+
+    init(_ p: Project) {
+        busIndex.reserveCapacity(p.buses.count)
+        for (i, b) in p.buses.enumerated() where busIndex[b.id] == nil { busIndex[b.id] = i }
+        // Each track counts once for every stack above it (Project.stackAncestorIDs: the parent
+        // chain through the first track of each id, cut at a loop or a missing parent).
+        var parent: [UUID: UUID?] = [:]
+        parent.reserveCapacity(p.tracks.count)
+        for t in p.tracks where parent[t.id] == nil { parent[t.id] = .some(t.stackParentID) }
+        var seen: [UUID] = []
+        for t in p.tracks {
+            seen.removeAll(keepingCapacity: true)
+            seen.append(t.id)
+            var current = parent[t.id] ?? nil
+            while let a = current, !seen.contains(a), let up = parent[a] {
+                stackTrackCount[a, default: 0] += 1
+                seen.append(a)
+                current = up
+            }
+        }
     }
 }

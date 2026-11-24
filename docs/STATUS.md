@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): Lighter mixer, effects and Q-Sampler
+
+- **Same sound, less work.** Every built-in effect was rendered before and after on the same input: all 105 give the same samples, bit for bit, and so do eight Q-Sampler patches (loops, filters, drive, pitch envelope, glide, pan modulation, mod slots, one-shot fades, reverse loop crossfade).
+- **Delays and reverbs.** The delay line under nearly every delay, chorus, flanger and reverb, and the reverb tank shared by the reverbs, no longer check their buffers on every sample. Reverbs are about 10–15 % lighter (AMBIENCE 0.57 → 0.50 %, DIGITAL REVERB 0.63 → 0.54 %, STUDIO 0.59 → 0.50 %, INVERSE 1.15 → 1.09 % of one core), TAPE ECHO about 40 % lighter. All 114 rows of the CPU table add up to 34.5 % instead of 37.2 %.
+- **Q-Sampler.** Each voice now keeps its pitch, filter tuning and pan gains until they change, skips the pitch envelope when its depth is 0, and works out its region fades only when it has them. A six-note chord costs 10–30 % less (default patch 0.64 → 0.43 %, looped with filter 1.91 → 1.71 %). The test session (an audio track with six plug-ins, two Q-Sampler chord tracks, an eight-lane sequencer, a Drum Buss and two sends) needs 5.35 % of one core, down from 5.90 %.
+- **Mixer.** The mixer works out its strips, folder bands and plug-in rows in one pass by position instead of looking every strip up by name, and counts each stack's tracks once per redraw instead of once per stack. With 200 tracks, 20 stacks and 8 returns its redraw work is 0.59 % of one core at 60 changes a second, down from 1.3–1.5 %; counting the stacks' tracks went from about 1.3 ms to 0.03 ms a redraw.
+- Measured on the cloud test machine, which is slower than an iPad; not yet tried on an iPad.
+- Still open: a Q-Sampler patch with the LP 24 filter, resonance and drive costs about 2.7 % for a six-note chord, over the 2 % line. Its cost is the exact soft-clip curve run per sample; a faster curve would differ by at most one step in the last bit of a sample.
+
 ## What changed (2026-11-24): Musical typing keeps playing after a plug-in's own window
 
 - **Typing keyboard stays on.** Picking a preset (or using any control) in an external plug-in's own window no longer stops the typing keyboard's notes. The plug-in's window runs in its own process and can take the hardware keyboard without the app being told, so the notes stopped until something in the app was touched. The typing keys (A S D F… for notes, Z / X for the octave) now also play through the keyboard path that hears every key while DAWBREAKER is in front, so they keep playing; each key still plays one note and moves the octave once.
