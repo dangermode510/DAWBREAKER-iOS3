@@ -333,10 +333,12 @@ struct KnobTurnModifier: ViewModifier {
                 }
             }
         }
-        // A knob that goes away mid-turn (strip closed, window shut) still lets scroll views go.
+        // Turning off / folding Console E can remove a knob without an onEnded.
+        // Finish the control transaction as well as releasing the scroll lock:
+        // otherwise the next unrelated knob inherits its pending undo gesture.
         .onDisappear {
-            if holding { holding = false; KnobTurnActivity.end() }
-            turn = nil; touchStart = nil; lastTouch = nil
+            close()
+            measureNow = false
         }
         if highPriority {
             sized.highPriorityGesture(drag)
