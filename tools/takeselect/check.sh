@@ -1,9 +1,8 @@
 #!/bin/sh
-# The clips a recording made come up selected (Model/TakeSelection.swift, R TAKE SELECT): every
-# clip the take wrote is selected when it ends, in place of the old selection; the focused clip is
-# the newest on the focused track; a take that wrote nothing leaves the selection alone; each clip
-# is listed once. Source rules: every take start clears the list, the MIDI take's region and each
-# armed audio track's region are noted, and Stop / disarm / a closing audio take select them.
+# A recording focuses only its newest clip (Model/TakeSelection.swift, R TAKE SELECT),
+# never an implicit group of overlapping cycle takes. The newest one on the focused
+# track wins; an empty take leaves the selection alone. Each created clip is recorded
+# in the take list once. Stop/disarm finalize it. Grouping requires a marquee or Shift-click.
 # Usage: tools/takeselect/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -21,13 +20,13 @@ let a = UUID(), b = UUID(), c = UUID()
 // Nothing recorded: the selection stays.
 expect(TakeSelection.pick([], focusTrack: []) == nil, "a take that wrote nothing selects nothing")
 // One MIDI clip: it alone is picked.
-if let p = TakeSelection.pick([a], focusTrack: [a]) { expect(p.focus == a && p.all == [a], "one clip: that clip") } else { expect(false, "one clip picked") }
-// Three audio tracks at once: all three, the focused track's clip is the focus.
-if let p = TakeSelection.pick([a, b, c], focusTrack: [b]) { expect(p.focus == b && p.all == [a, b, c], "several tracks: all new clips, focus on the focused track's") } else { expect(false, "several picked") }
+if let p = TakeSelection.pick([a], focusTrack: [a]) { expect(p.focus == a && p.selected == [a], "one clip: that clip") } else { expect(false, "one clip picked") }
+// Three tracks at once: never automatically select them as one group.
+if let p = TakeSelection.pick([a, b, c], focusTrack: [b]) { expect(p.focus == b && p.selected == [b], "several tracks: focus one clip; do not group all takes") } else { expect(false, "several picked") }
 // None on the focused track: the newest is the focus.
-if let p = TakeSelection.pick([a, b], focusTrack: []) { expect(p.focus == b, "no clip on the focused track: the newest is the focus") } else { expect(false, "picked") }
+if let p = TakeSelection.pick([a, b], focusTrack: []) { expect(p.focus == b && p.selected == [b], "no clip on the focused track: only the newest is selected") } else { expect(false, "picked") }
 // New Region per cycle pass on the focused track: the newest pass is the focus.
-if let p = TakeSelection.pick([a, b, c], focusTrack: [a, c]) { expect(p.focus == c, "the newest clip on the focused track is the focus") } else { expect(false, "picked") }
+if let p = TakeSelection.pick([a, b, c], focusTrack: [a, c]) { expect(p.focus == c && p.selected == [c], "the newest cycle take alone is selected") } else { expect(false, "picked") }
 // Noting the same clip again (each note of a take writes into it) lists it once.
 var made: [UUID] = []
 for id in [a, a, b, a, b, c] { TakeSelection.noting(id, in: &made) }
@@ -47,5 +46,6 @@ rule 'recordRegionID = rid; TakeSelection.noting(rid' "$rec" "the MIDI take's re
 rule 'if let id = made\[t.id\] { TakeSelection.noting' "$rec" "each armed audio track's new region is noted, in track order"
 rule 'if !takeInProgress { selectTakeRegions() }' "$rec" "an audio take closing after Stop selects its clips"
 rule 'var takeRegionIDs: \[UUID\]' "$app/Model/Session.swift" "Session keeps the take's clips"
+rule 'selectedRegionIDs = \[\]' "$app/Model/TakeSelection.swift" "recording must not implicitly group new clips"
 [ $fail -eq 0 ] && echo "R TAKE SELECT: OK" || echo "R TAKE SELECT: FAILED"
 exit $fail
