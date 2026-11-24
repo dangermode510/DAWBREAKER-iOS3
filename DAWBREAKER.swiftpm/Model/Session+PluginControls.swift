@@ -225,8 +225,9 @@ extension Session {
         learnTouched(.parameter(instance: instance, id: id), instance: instance)
         // A stock plug-in whose state the song keeps (PRISM EQ, DOWNSHIFT, Q-Sampler, kits).
         if let f = track.rack.slot(withInstance: instance), let type = f.slot.source.internalTypeID,
-           let data = StockStateWriter.write(typeID: type, id, value, into: f.slot.auState) {
+           let written = StockStateWriter.write(typeID: type, id, value, into: f.slot.auState) {
             let index = f.index
+            let data = keyFollowHandEdit(instance: instance, typeID: type, old: f.slot.auState, new: written)
             project.update(channel) { $0.rack.slots[index]?.auState = data }
             stockStateWritten(channel, instance: instance, id: id, value: value, data: data, spec: f.slot.automationSpec(id))
         } else if let inst = track.instrument, inst.instanceID == instance, let type = inst.source.internalTypeID,

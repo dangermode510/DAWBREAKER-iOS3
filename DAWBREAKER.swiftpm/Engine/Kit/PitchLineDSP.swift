@@ -79,7 +79,7 @@ enum PitchLine {
             .knob("pitchline.formant", "FORMANT SHIFT", -12, 12, 0),
             .steps("pitchline.root", "KEY", NoteName.letters, 0),
             .steps("pitchline.scale", "SCALE", MusicScale.all.map(\.name), 0),
-            .toggle("pitchline.songkey", "SONG KEY", on: true),
+            .toggle("pitchline.songkey", "FOLLOW PROJECT KEY", on: true),
             .steps("pitchline.range", "VOICE", voices, 0, auto: false),
             .toggle("pitchline.learn", "LEARN", auto: false),
             // SPEED: how fast a note lands (it always lands). Cubic: 25 % of the knob = 6 ms,

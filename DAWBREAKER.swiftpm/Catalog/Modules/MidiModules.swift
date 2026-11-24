@@ -498,12 +498,15 @@ final class GrooveModule: MidiModuleBase {
 // MARK: KEYMAP (transposer)
 
 final class KeymapModule: MidiModuleBase {
-    enum I { static let semitones = 0, octave = 1, snap = 2, root = 3, scale = 4 }
+    enum I { static let semitones = 0, octave = 1, snap = 2, root = 3, scale = 4, follow = 5 }
     static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.keymap", displayName: "KEYMAP", subtitle: "Transposer with scale snap", category: .transposer, searchTags: ["transpose", "scale", "key", "snap", "octave"],
         parameters: [.num("keymap.semitones", "SEMITONES", -12, 12, 0), .num("keymap.octave", "OCTAVE", -3, 3, 0), .toggle("keymap.snap", label: "SNAP"),
                      .steps("keymap.root", label: "ROOT", names: MusicalKey.noteNames, defaultIndex: 0),
-                     .steps("keymap.scale", label: "SCALE", names: MusicScale.all.map { $0.name }, defaultIndex: 0)],
+                     .steps("keymap.scale", label: "SCALE", names: MusicScale.all.map { $0.name }, defaultIndex: 0),
+                     // PROJECT KEY: ROOT and SCALE are the project's and change with it; picking
+                     // either turns it off (Model/ProjectKeyFollow.swift). The session writes them.
+                     .toggle("keymap.follow", label: "PROJECT KEY", defaultOn: true)],
         make: { KeymapModule(descriptor: KeymapModule.descriptor) })
     private var map = [Int16](repeating: -1, count: 128)
     private var mask: UInt16 = 0

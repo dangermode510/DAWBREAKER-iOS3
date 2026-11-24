@@ -8,11 +8,20 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): One key for the whole song
+
+- **PITCHLINE comes in in the song's key.** Adding PITCHLINE to a track, or opening a song that has it, sets its KEY and SCALE to the project's key and scale (the Scale key menu in the Tracks toolbar). Its face and its tile on the channel strip show that key, not C.
+- **Change the key once, everything follows.** Picking a new key or scale in the toolbar (or on the Play Surface) moves PITCHLINE, TUNE in the Efx Rack and the KEYMAP MIDI FX with it at once, on every track, bus and the master. Undo puts them back with the key.
+- **FOLLOW PROJECT KEY.** PITCHLINE's switch under KEY (was SONG KEY) is on by default. Picking a KEY or SCALE on the plug-in itself turns it off and keeps that key for this plug-in only; turning it back on takes the project's key again. Turning it off keeps the key it had, so nothing jumps. A preset doesn't turn it off. TUNE's SONG KEY button and KEYMAP's new PROJECT KEY switch work the same way.
+- LOCKSMITH, Chord Assist, Scale Lock, the Play Surface and the chord MIDI FX already read the project's key directly.
+- PITCHLINE's KEY menu is wider so the note name shows in full.
+- Linux checks: R PROJECT KEY 20 of 20 plus source rules (tools/projectkey); the rule costs 0.8 ms per edit on a 100-track song with a PITCHLINE, TUNE and KEYMAP on every track (main thread, never the audio thread). Not yet tried on an iPad.
 ## What changed (2026-11-24): Toolbar sections fold again; window keys sit lower
 
 - **Tap a section's arrow to fold it.** In the Tracks area and piano roll toolbars, a tap on a section's header (the ‹ arrow and name) folds or unfolds that section again, as before; holding the header and dragging still moves the section. Each toolbar now remembers which sections are folded, also after the app is closed.
 - **Window keys lower.** The round window keys at the bottom (Library, Inspector, Fader, Editors, Plug-ins, Mixer, Play Surfaces) sit about 20 pt lower: right above the home-indicator strip, or just above Quick Track when it is open. They were counting the home-indicator strip twice. Above Play Surfaces they sit where they did.
 - Not yet tried on an iPad.
+
 
 ## What changed (2026-11-24): Move toolbar sections by holding their header
 

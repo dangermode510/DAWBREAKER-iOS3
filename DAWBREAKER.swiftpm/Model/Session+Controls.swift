@@ -48,6 +48,8 @@ extension Session {
            let index = c.rack.slot(withInstance: instance)?.index {
             let old = c.rack.slots[index]?.auState
             if old != data {
+                // A KEY or SCALE picked on the face stops it following the project's key.
+                let data = keyFollowHandEdit(instance: instance, typeID: c.rack.slots[index]?.source.internalTypeID, old: old, new: data)
                 project.update(c.id) { $0.rack.slots[index]?.auState = data }
                 // A choice that changes the plug-in's delay (PITCHLINE's MODE or STYLE): the engine
                 // re-reads it, so delay compensation and Low Latency Mode follow at once.
@@ -201,16 +203,22 @@ extension Session {
 
     // MARK: Module parameters
 
-    func setParameter(instance: UUID, _ id: ParameterID, value: Double) {
+    /// `keyFollow: false`: the follow rule's own writes (they never count as a hand pick).
+    func setParameter(instance: UUID, _ id: ParameterID, value: Double, keyFollow: Bool = true) {
         guard !frozenRefuses(instance: instance) else { return }      // a frozen track's render holds it
         learnTouched(.parameter(instance: instance, id: id), instance: instance)
         var stored = value
         var isMidi = false
+        // TUNE / KEYMAP: their parameters before and after, for the one-key rule below.
+        var keyLink: (link: ProjectKeyFollow.Link, before: ParameterValues, after: ParameterValues)? = nil
         for c in project.allChannels {
             if let found = c.rack.slot(withInstance: instance) {
                 let index = found.index, slot = found.slot
                 if let spec = slot.descriptor?.spec(id) { stored = spec.clamped(value) }
                 project.update(c.id) { $0.rack.slots[index]?.parameters[id] = stored }
+                if let link = ProjectKeyFollow.link(slot.source.internalTypeID), !slot.isStock {
+                    keyLink = (link: link, before: slot.parameters, after: project.track(c.id)?.rack.slots[index]?.parameters ?? slot.parameters)
+                }
                 break
             }
             if let found = c.midiRack.slot(withInstance: instance) {
@@ -218,8 +226,16 @@ extension Session {
                 if let spec = slot.midiDescriptor?.spec(id) { stored = spec.clamped(value) }
                 project.update(c.id) { $0.midiRack.slots[index]?.parameters[id] = stored }
                 isMidi = true
+                if let link = ProjectKeyFollow.link(slot.source.internalTypeID) {
+                    keyLink = (link: link, before: slot.parameters, after: project.track(c.id)?.midiRack.slots[index]?.parameters ?? slot.parameters)
+                }
                 break
             }
+        }
+        defer {
+            // One key for the song (Model/ProjectKeyFollow.swift): a KEY or SCALE picked by hand
+            // turns the plug-in's follow switch off; the switch turned on takes the project's key.
+            if keyFollow, let k = keyLink { settleKeyFollow(instance: instance, k.link, before: k.before, after: k.after) }
         }
         // The built-in console: the "instance" is the channel itself.
         var isConsole = false
@@ -264,6 +280,38 @@ extension Session {
         } else if let node = engine.uiSnapshot?.slot(instance) {
             engine.post(.parameter(slot: node, id: id, value: stored))
         }
+    }
+
+    private func settleKeyFollow(instance: UUID, _ link: ProjectKeyFollow.Link, before: ParameterValues, after: ParameterValues) {
+        let key = project.key
+        let now = after.stringKeyed
+        var settled = now
+        guard ProjectKeyFollow.handEdit(&settled, old: before.stringKeyed, link, root: key.root, scaleIndex: key.scaleIndex) else { return }
+        for id in [link.follow, link.root, link.scale] {
+            if let v = settled[id], v != now[id] { setParameter(instance: instance, ParameterID(id), value: v, keyFollow: false) }
+        }
+    }
+
+    /// A kit plug-in's new state after a hand edit (its face, a Quick Track card, a learned
+    /// control), with the one-key rule applied: picking KEY or SCALE turns the follow switch
+    /// off; turning it on takes the project's key (Model/ProjectKeyFollow.swift). The instance
+    /// is handed the settled state when the rule changed it.
+    func keyFollowHandEdit(instance: UUID, typeID: String?, old: Data?, new data: Data) -> Data {
+        guard let typeID, let link = ProjectKeyFollow.link(typeID), let index = KitParamCatalog.byType[typeID],
+              var state = KitState.decoded(data) else { return data }
+        // Both states in full (a saved state may hold only some values; missing = default).
+        func full(_ d: Data?) -> [String: Double] {
+            let v = index.values(from: KitState.decoded(d)?.values ?? [:])
+            var out: [String: Double] = [:]
+            for (p, x) in zip(index.params, v) { out[p.spec.id.rawValue] = x }
+            return out
+        }
+        state.values = full(data)
+        let key = project.key
+        guard ProjectKeyFollow.handEdit(&state.values, old: full(old), link, root: key.root, scaleIndex: key.scaleIndex),
+              let settled = state.encoded() else { return data }
+        (engine.stockInstance(for: instance) as? StockProjectState)?.projectStateChanged(settled)
+        return settled
     }
 
     func setDryWet(instance: UUID, _ value: Double) {

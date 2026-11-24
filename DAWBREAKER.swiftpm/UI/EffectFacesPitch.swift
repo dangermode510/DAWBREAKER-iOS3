@@ -85,10 +85,11 @@ private struct PitchLineFace: View {
         FacePlate("KEY", line: true, titleSize: 15, padding: 10) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 7) {
-                    FaceMenu("pitchline.root", width: 62) { NoteName.letters[min(max($0, 0), 11)] }
-                    FaceMenu("pitchline.scale", width: 147) { MusicScale.all[min(max($0, 0), MusicScale.all.count - 1)].name }
+                    FaceMenu("pitchline.root", width: 78) { NoteName.letters[min(max($0, 0), 11)] }
+                    FaceMenu("pitchline.scale", width: 131) { MusicScale.all[min(max($0, 0), MusicScale.all.count - 1)].name }
                 }
-                FaceLatch("pitchline.songkey", title: "SONG KEY", width: 216)
+                // On: KEY and SCALE are the project's and change with it; picking either turns it off.
+                FaceLatch("pitchline.songkey", title: "FOLLOW PROJECT KEY", width: 216)
                 PitchLineKeys(meters: meters).frame(width: 216, height: 92)
             }
         }
@@ -177,13 +178,9 @@ private struct PitchLineHeader: View {
 
     private var status: String {
         let r = meters.reading
-        let key: String
-        if face.on("pitchline.songkey") && r.songKey {
-            key = "SONG KEY"
-        } else {
-            let scale = MusicScale.all[min(max(face.index("pitchline.scale"), 0), MusicScale.all.count - 1)]
-            key = "\(NoteName.letters[min(max(face.index("pitchline.root"), 0), 11)]) \(scale.name.uppercased())"
-        }
+        // KEY and SCALE hold the project's key while it follows (Model/ProjectKeyFollow.swift).
+        let scale = MusicScale.all[min(max(face.index("pitchline.scale"), 0), MusicScale.all.count - 1)]
+        let key = "\(NoteName.letters[min(max(face.index("pitchline.root"), 0), 11)]) \(scale.name.uppercased())"
         let mode = PitchLine.path(mode: face.index("pitchline.mode"), classic: classic)
         let rate = instance.sampleRate
         let ms = Double(PitchLine.latency(mode: mode, sampleRate: rate)) / rate * 1000
@@ -507,7 +504,6 @@ struct PitchLineReading: Equatable {
     /// The note it is pulled to (−1 = none).
     var target = -1
     var mask: UInt16 = 0
-    var songKey = false
     /// 0…1 in twentieths: the glass's backlight.
     var glow: Float = 0
     /// LEARN: how much singing it has heard (hundredths) and the range it picked (−1 = not yet).
@@ -522,12 +518,11 @@ struct PitchLineReading: Equatable {
     }
 
     /// The reading from the DSP's raw meters, rounded to what is shown.
-    static func from(sung: Float, target: Float, mask: Float, songKey: Bool, level: Float, learnHeard: Float, learned: Float) -> PitchLineReading {
+    static func from(sung: Float, target: Float, mask: Float, level: Float, learnHeard: Float, learned: Float) -> PitchLineReading {
         var r = PitchLineReading()
         r.sung = sung > 0 ? (sung * 100).rounded() / 100 : 0
         r.target = Int(target)
         r.mask = UInt16(max(0, min(4095, Int(mask))))
-        r.songKey = songKey
         r.glow = (min(1, max(0, level * 2)) * 20).rounded() / 20
         r.learnHeard = (learnHeard * 100).rounded() / 100
         r.learned = Int(learned)
@@ -557,10 +552,10 @@ final class PitchLineMeters: ObservableObject {
     }
 
     private func poll() {
-        guard let instance, let dsp = instance.processor?.dsp as? PitchLineDSP else { return }
+        guard let instance, instance.processor?.dsp is PitchLineDSP else { return }
         let m = instance.mailbox.meters
         let r = PitchLineReading.from(sung: m[PitchLine.Meter.sung], target: m[PitchLine.Meter.target], mask: m[PitchLine.Meter.mask],
-                                      songKey: dsp.songMask != 0, level: m[PitchLine.Meter.level],
+                                      level: m[PitchLine.Meter.level],
                                       learnHeard: m[PitchLine.Meter.learnHeard], learned: m[PitchLine.Meter.learned])
         if r != reading { reading = r }
     }
@@ -614,7 +609,7 @@ final class PitchLineFeed {
     /// Takes in what the DSP wrote since the last frame. Several screens may ask in one frame:
     /// the later ones find nothing new.
     func update() {
-        guard let instance, let dsp = instance.processor?.dsp as? PitchLineDSP else { return }
+        guard let instance, instance.processor?.dsp is PitchLineDSP else { return }
         let now = CACurrentMediaTime()
         let dt = lastUpdate > 0 ? min(0.25, now - lastUpdate) : 0
         lastUpdate = now

@@ -1050,6 +1050,7 @@ struct FaceMenu: View {
                     .monospacedDigit()
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)       // a long name shrinks a little before it is cut
                 Spacer(minLength: 2)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .heavy))

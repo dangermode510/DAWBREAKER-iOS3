@@ -689,6 +689,9 @@ final class Session: ObservableObject {
     }
 
     func commit(_ newProject: Project) {
+        // One key for the song: plug-ins that follow it take the project's key (Model/ProjectKeyFollow.swift).
+        var newProject = newProject
+        ProjectKeyFollow.apply(to: &newProject)
         project = newProject
         prunePlayers()
         applySettingsToEngine()

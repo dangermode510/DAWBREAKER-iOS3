@@ -107,7 +107,12 @@ struct KeymapStockFace: View {
         let scale = MusicScale.all[max(0, min(ctx.index("keymap.scale"), MusicScale.all.count - 1))]
         let snap = ctx.on("keymap.snap")
         VStack(spacing: KitFaceLayout.gap) {
-            MidiFaceHeader(status: status(scale), lamp: snap) { MidiLatch(id: "keymap.snap", title: "SNAP") }
+            MidiFaceHeader(status: status(scale), lamp: snap) {
+                HStack(spacing: 8) {
+                    MidiLatch(id: "keymap.follow", title: "PROJECT KEY", width: 140)
+                    MidiLatch(id: "keymap.snap", title: "SNAP")
+                }
+            }
             HStack(spacing: KitFaceLayout.gap) {
                 FacePlate("MOVE", rule: true) {
                     HStack(alignment: .top, spacing: 6) {
