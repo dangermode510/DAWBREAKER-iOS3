@@ -536,12 +536,14 @@ private struct AELane: View {
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
 
-    private enum Mode { case none, move, trimLeft, trimRight, loop, split, stretch, copy, fadeIn, fadeOut, range }
+    private enum Mode { case none, move, trimLeft, trimRight, loop, split, stretch, copy, fadeIn, fadeOut, gain, range }
     @State private var mode: Mode = .none
     @State private var originals: [Region] = []
     @State private var target: Region? = nil
     @State private var previewBeat: Double? = nil
     @State private var ghostDelta: Double = 0
+    /// A Clip Gain drag: the regions it moves and each one's gain when it began.
+    @State private var gainOrigins: [UUID: (track: UUID, decibels: Double)] = [:]
     /// A middle drag with the Pointer / Trim: Shift (or ⌥) decides move or copy, read again at
     /// every step and when the drag ends (Model/CopyDrag.swift). The Copy tool always copies.
     @State private var keyDecides = false
@@ -634,7 +636,12 @@ private struct AELane: View {
         reset()
     }
 
-    private func reset() { mode = .none; originals = []; target = nil; previewBeat = nil; ghostDelta = 0; keyDecides = false; lastDelta = nil }
+    private func reset() { mode = .none; originals = []; target = nil; previewBeat = nil; ghostDelta = 0; keyDecides = false; lastDelta = nil; gainOrigins = [:] }
+
+    /// One step of a Clip Gain drag (Shift: fine); the last is one undo step.
+    private func setGain(_ g: DragGesture.Value, anchor: UUID, commit: Bool) {
+        session.setClipGain(gainOrigins, delta: ClipGain.delta(dy: Double(g.translation.height), fine: session.shiftHeld), anchor: anchor, commit: commit)
+    }
 
     /// A middle drag follows the copy key: down = a copy (the live move is taken back and ghosts
     /// show where the copies land), up = a move again.
@@ -819,6 +826,15 @@ private struct AELane: View {
             guard let r = hit else { mode = .range; return }
             mode = g.startLocation.x < x(r.startBeats + r.lengthBeats / 2) ? .fadeIn : .fadeOut
             originals = [r]; pick(r)
+        case .gain:
+            // Clip Gain: up / down raises / lowers the region's gain (every selected region
+            // when it is among them), as the Tracks area's tool does (Model/ClipGain.swift).
+            guard let r = hit else { mode = .range; return }
+            if !model.selection.contains(r.id) { pick(r) }
+            mode = .gain; originals = [r]
+            gainOrigins = Dictionary(session.audioTargets(track.id).map { ($0.id, (track: track.id, decibels: $0.gainDecibels)) },
+                                     uniquingKeysWith: { a, _ in a })
+            if gainOrigins[r.id] == nil { gainOrigins[r.id] = (track.id, r.gainDecibels) }
         }
     }
 
@@ -835,6 +851,7 @@ private struct AELane: View {
         case .copy: ghostDelta = d
         case .fadeIn: if let o = originals.first { session.setFade(o.id, trackID: track.id, fadeIn: session.audioSnap(b) - o.startBeats, commit: false) }
         case .fadeOut: if let o = originals.first { session.setFade(o.id, trackID: track.id, fadeOut: o.endBeats - session.audioSnap(b), commit: false) }
+        case .gain: if let o = originals.first { setGain(g, anchor: o.id, commit: false) }
         case .range:
             let a = session.audioSnap(beat(g.startLocation.x)), e = session.audioSnap(b)
             model.range = a == e ? nil : min(a, e)...max(a, e)
@@ -856,6 +873,7 @@ private struct AELane: View {
         case .copy: session.audioCopyDrag(originals, trackID: track.id, by: d)
         case .fadeIn: if let o = originals.first { session.setFade(o.id, trackID: track.id, fadeIn: session.audioSnap(b) - o.startBeats, commit: true) }
         case .fadeOut: if let o = originals.first { session.setFade(o.id, trackID: track.id, fadeOut: o.endBeats - session.audioSnap(b), commit: true) }
+        case .gain: if let o = originals.first { setGain(g, anchor: o.id, commit: true) }
         case .range:
             // Outside Select mode a range drawn on empty space selects the regions it touches.
             if !effectiveSelectMode, let r = model.range {

@@ -22,7 +22,7 @@ enum EditTool: String, CaseIterable {
     /// Paint: a brush. Drag to paint a note (piano roll) or a region (Tracks area) on every snap
     /// step the finger passes; a tap paints one (Model/PaintStroke.swift).
     case paint = "PAINT"
-    /// Tracks area only: Clip Gain. Drag up / down on an audio clip to raise or lower its gain
+    /// Tracks area and audio editor: Clip Gain. Drag up / down on an audio clip to raise or lower its gain
     /// (Model/ClipGain.swift).
     case gain = "CLIP GAIN"
     /// Piano roll only: Stamp Chord puts the chord picked in the roll's chord menu where you tap.
@@ -58,7 +58,7 @@ enum ToolWindow { case tracks, pianoRoll, audioEditor
         switch self {
         case .tracks: return [.pencil, .gain, .scissors, .fade]
         case .pianoRoll: return [.pencil, .paint, .scissors, .stamp]
-        case .audioEditor: return [.scissors, .fade, .loop, .stretch, .copy]
+        case .audioEditor: return [.scissors, .fade, .gain, .loop, .stretch, .copy]
         }
     }
     /// Every slice of the pie, clockwise from the top: the Pointer, then the window's tools.

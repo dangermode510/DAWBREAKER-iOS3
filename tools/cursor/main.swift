@@ -194,6 +194,7 @@ for tool in AudioEditorTool.allCases {
         case .loop: check(k == .loop, "R CURSOR AUDIO EDITOR: Loop")
         case .stretch: check(k == .stretch, "R CURSOR AUDIO EDITOR: Stretch")
         case .copy: check(k == .copy, "R CURSOR AUDIO EDITOR: Copy")
+        case .gain: check(k == .clipGain, "R CURSOR AUDIO EDITOR: Clip Gain")
         case .split: break
         }
     }

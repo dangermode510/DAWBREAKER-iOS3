@@ -411,6 +411,7 @@ enum AudioEditorPointerRule {
         case .stretch: return .stretch
         case .copy: return .copy
         case .fade: return leftHalf ? .fadeIn : .fadeOut
+        case .gain: return .clipGain
         case .split: return .razor
         }
     }

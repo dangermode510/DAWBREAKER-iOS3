@@ -89,6 +89,9 @@ rule '! grep -q "EditTool.paint" "$app/UI/TracksAreaView.swift"' "Clip Gain must
 rule '! grep -q "paintRegions\|regionPainter" "$app/UI/TracksLane.swift"' "the Tracks lanes must not paint regions any more"
 rule 'grep -q "case .tracks: return \[.pencil, .gain, .scissors, .fade\]" "$app/Model/Regions.swift"' "the Tracks pie must offer Clip Gain in Paint's place"
 rule 'grep -q "row(\"Clip Gain\")" "$app/UI/TrackInspectorPanel.swift"' "the Inspector must show Clip Gain"
+rule 'grep -q "case gain = \"Clip Gain\"" "$app/Model/AudioEditing.swift"' "the audio editor's tool row must carry the Clip Gain key"
+rule 'grep -q "case .audioEditor: return \[.scissors, .fade, .gain, .loop, .stretch, .copy\]" "$app/Model/Regions.swift"' "the audio editor's pie must offer Clip Gain"
+rule 'grep -q "mode = .gain; originals = \[r\]" "$app/Editors/AudioEditorView.swift" && grep -q "session.setClipGain(gainOrigins" "$app/Editors/AudioEditorView.swift"' "the audio editor's Clip Gain drag on a region must set its gain"
 rule '! grep -rq "ClipGain" "$app/Engine"' "nothing on the audio side may read the UI's clip gain rules"
 echo "clip gain source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

@@ -8,6 +8,11 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): Clip Gain in the audio editor
+
+- **Clip Gain tool in the audio editor.** The audio editor's tool row now has the Clip Gain key, after Fade, and its ⌥ tool pie offers Clip Gain too (it can be the ⌘ tool). With it picked, drag up or down on a region to raise or lower its gain (−48 to +24 dB, Shift for fine moves, catches at 0 dB); with several regions selected they all move together. The readout shows the gain while dragging, the waveform redraws at the new level, and each drag is one undo step. It is the same gain as the Tracks area's Clip Gain tool.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-24): ⌘ tool kept when Pointer is picked in the ⌥ pie
 
 - **⌘ keeps its tool.** Picking Pointer in the ⌥ pie (clicking it, or letting go of ⌥ with the pointer drifted onto the top slice) puts the main tool back to the Pointer and keeps the ⌘ tool. Before, it set the ⌘ tool to the Pointer too, so holding ⌘ did nothing in that window (Tracks area, piano roll or audio editor) until another tool was picked in the pie.

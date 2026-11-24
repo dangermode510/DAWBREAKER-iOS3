@@ -18,6 +18,8 @@ import Foundation
 
 enum AudioEditorTool: String, CaseIterable {
     case trim = "Trim", loop = "Loop", split = "Split", stretch = "Stretch", copy = "Copy", fade = "Fade"
+    /// Clip Gain, as in the Tracks area: drag up / down on a region to raise or lower its gain.
+    case gain = "Clip Gain"
     var symbol: String {
         switch self {
         case .fade: return "chart.line.downtrend.xyaxis"
@@ -26,6 +28,7 @@ enum AudioEditorTool: String, CaseIterable {
         case .split: return "scissors"
         case .stretch: return "arrow.left.and.right.square"
         case .copy: return "doc.on.doc"
+        case .gain: return EditTool.gain.symbol
         }
     }
 }
@@ -41,6 +44,7 @@ extension AudioEditorTool {
         case .stretch: return .stretch
         case .copy: return .copy
         case .fade: return .fade
+        case .gain: return .gain
         }
     }
     /// The audio editor tool for a pie slice (nil for Marquee, which is Select mode, and Pencil).
@@ -52,7 +56,8 @@ extension AudioEditorTool {
         case .stretch: self = .stretch
         case .copy: self = .copy
         case .fade: self = .fade
-        case .marquee, .pencil, .paint, .stamp, .gain: return nil
+        case .gain: self = .gain
+        case .marquee, .pencil, .paint, .stamp: return nil
         }
     }
 }
