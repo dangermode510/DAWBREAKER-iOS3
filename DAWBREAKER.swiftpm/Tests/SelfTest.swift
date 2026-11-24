@@ -1296,14 +1296,15 @@ enum SelfTest {
         // Floating controls (2026-11-23): the workspace takes the entire height.
         // Individual glass circles remain touch-sized and clear the home indicator
         // or the Play Surfaces keybed without a full-width navigation background.
-        check(AltViewBar.height == 64 && AltViewBar.buttonDiameter >= 44
+        check(AltViewBar.height == 60 && AltViewBar.buttonDiameter >= 44
               && AltViewBar.compactDiameter >= 44
-              && FloatingControlClearance.bottom(homeInset: 20) == 32
-              && FloatingControlClearance.bottom(homeInset: -4) == 12
-              && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24) == 400
-              && FloatingControlClearance.bottom(homeInset: 20, quickTrackHeight: 216) == 248
-              && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24, quickTrackHeight: 216) == 616,
-              "R FLOATING CONTROLS: glass circles must clear home gestures, Quick Track and Play Surfaces")
+              && FloatingControlClearance.edgeGap == 4
+              && FloatingControlClearance.bottom(homeInset: 20) == 24
+              && FloatingControlClearance.bottom(homeInset: -4) == 4
+              && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24) == 392
+              && FloatingControlClearance.bottom(homeInset: 20, quickTrackHeight: 216) == 240
+              && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24, quickTrackHeight: 216) == 608,
+              "R FLOATING CONTROLS: lower circles stay clear of home gestures, Quick Track and Play Surfaces")
 
         // Tools (2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
         // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is
