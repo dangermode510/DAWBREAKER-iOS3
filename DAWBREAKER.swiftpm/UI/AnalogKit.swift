@@ -266,7 +266,15 @@ struct SnapMenuItems: View {
 
     private func item(_ v: SnapValue) -> some View {
         let note = v.followsZoom ? adaptiveValue(v) : v.noteValue
-        let title = note.map { "\(v.label)  (\($0))" } ?? v.label
+        // "Line" used to hide the actual smart behavior. Make the two zoom-
+        // sensitive choices explicit; manual step/beat/bar settings stay fixed.
+        let name: String
+        switch v {
+        case .line: name = "Smart (Zoom)"
+        case .cell: name = "Smart Fine (Zoom)"
+        default: name = v.label
+        }
+        let title = note.map { "\(name)  (\($0))" } ?? name
         return Button {
             selection = v
         } label: {
