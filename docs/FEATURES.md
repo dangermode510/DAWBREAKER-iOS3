@@ -1,3 +1,9 @@
+## DAWBREAKER navigation and Tracks toolbar refinements — 23 November 2026
+
+- **Next build:** Floating glass window controls reposition above Quick Track, the Mixer below it, and/or Play Surfaces based on the actual dock layout. They no longer appear on the Projects page. Full-height workspace and existing icon actions stay unchanged.
+- **Next build:** New Tape › Create Project opens the new saved arrangement after the deck stops any active tape render, preserving the selected template, tempo, key/scale, time signature, tracks and instruments.
+- **Next build:** Removed the Tracks toolbar Files and duplicate White / Reject keys (both remain available in the key-and-scale menu); Smart (Zoom) and Smart Fine (Zoom) readouts follow pinch/zoom-key changes, while fixed snap divisions remain fixed. Device build and gesture verification pending.
+
 ## Clip Aurora — cloud-only visual and strict pointer reveal (23 November 2026)
 
 - **Next build:** Optional, OFF-by-default clip auroras now form soft, track-colored smoke/light clouds, with no hairline mesh, fiber particles or black backing. MIDI notes, including notes in an active take, are not drawn unless the pointer is inside the clip, then only through a 13-point mask at its current location; local smoke deflection stays within 24 points. Audio/MIDI activity drives flow and luminosity. No changes to layout, audio DSP or editing gestures; iPad validation pending.
