@@ -1303,7 +1303,7 @@ enum SelfTest {
               && FloatingControlClearance.bottom(homeInset: 20) == 24
               && FloatingControlClearance.bottom(homeInset: -4) == 4
               && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24) == 392
-              && FloatingControlClearance.bottom(homeInset: 20, quickTrackHeight: 216) == 240
+              && FloatingControlClearance.bottom(homeInset: 20, quickTrackHeight: 216) == 220
               && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24, quickTrackHeight: 216) == 608,
               "R FLOATING CONTROLS: lower circles stay clear of home gestures, Quick Track and Play Surfaces")
 

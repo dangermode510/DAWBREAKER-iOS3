@@ -145,7 +145,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Velocity lane folds with an arrow and starts folded. TestFlight, f6d7afe
 - Velocity lane Randomize key: new random velocities for the selected notes (or every note in the clip), each one different from before, one undo. Next build, f02e5dc1, 2686d81c, 1f818613
 - Piano roll toolbar in foldable labelled groups (Tools, Velocity, Grid, Scale, View, Playback); tool keys show their names, Musical Typing key labelled Typing. Next build, 296e16af, baaebaa5
-- Tracks and piano roll toolbar sections reorder by holding a section's header and dragging it sideways (finger, trackpad or mouse): it follows the finger, the others slide aside, it glides into place; a tap still folds; each toolbar keeps its order across launches. Next build
+- Tracks and piano roll toolbar sections reorder by holding a section's header and dragging it sideways (finger, trackpad or mouse): it follows the finger, the others slide aside, it glides into place; a tap still folds; each toolbar keeps its order across launches. Next build, 43f69b5
+- Toolbar section headers: tap folds / unfolds again (lost in 43f69b5), fold state kept per toolbar across launches. Next build
+- Floating window keys about 20 pt lower (home-indicator strip no longer counted twice; just above Quick Track when open). Next build
 - Notes coloured by velocity in the piano roll and its velocity lane: soft purple / blue, middle green / yellow, hard orange / red; the colour follows every velocity change at once; selected notes lighter with an edge in the text colour. Next build, see the velocity colours STATUS entry
 - Ghost notes: pick which tracks show, each in its own colour; ticks stay open and redraw at once. TestFlight, dbd8410, 5a24796, 41e1c72
 - Fit to Scale, Snap to Scale, Map to White and Reject Out on the edit bar. TestFlight, 21c9816, a3d9f7c

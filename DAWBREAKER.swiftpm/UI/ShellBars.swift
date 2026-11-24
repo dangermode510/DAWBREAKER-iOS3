@@ -39,11 +39,14 @@ enum FloatingControlClearance {
         // Quick Track is a true dock: the buttons should hover ABOVE its cards,
         // not cover the instrument or effect controls. A Mixer below Quick Track
         // is included in quickTrackHeight by the workspace layout.
+        // Measured from the screen's very bottom edge (the row ignores the bottom safe area):
+        // a dock already reaches that edge, so only a bare bottom adds the home-indicator strip.
         let aboveDocks = max(0, quickTrackHeight)
         if playSurfaceHeight > 0 {
             return aboveDocks + max(0, playSurfaceHeight) + max(0, dockBarHeight) + edgeGap
         }
-        return aboveDocks + max(0, homeInset) + edgeGap
+        if aboveDocks > 0 { return aboveDocks + edgeGap }
+        return max(0, homeInset) + edgeGap
     }
 }
 

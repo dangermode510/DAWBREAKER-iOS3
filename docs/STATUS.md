@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): Toolbar sections fold again; window keys sit lower
+
+- **Tap a section's arrow to fold it.** In the Tracks area and piano roll toolbars, a tap on a section's header (the ‹ arrow and name) folds or unfolds that section again, as before; holding the header and dragging still moves the section. Each toolbar now remembers which sections are folded, also after the app is closed.
+- **Window keys lower.** The round window keys at the bottom (Library, Inspector, Fader, Editors, Plug-ins, Mixer, Play Surfaces) sit about 20 pt lower: right above the home-indicator strip, or just above Quick Track when it is open. They were counting the home-indicator strip twice. Above Play Surfaces they sit where they did.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-24): Move toolbar sections by holding their header
 
 - **Reorder the toolbar.** In the Tracks area's toolbar (View, Tools, Snap, Navigate, Scale) and the piano roll's (Tools, Velocity, Grid, Scale, View, Playback), touch and hold a section's header for a moment, then drag it sideways: the section lifts and follows the finger, the sections it passes slide over to make room, and when let go it glides into its new place. It works the same with a trackpad or mouse: click, hold, drag.

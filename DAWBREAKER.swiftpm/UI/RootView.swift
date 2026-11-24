@@ -236,6 +236,9 @@ struct RootView: View {
         .overlay(alignment: .bottom) {
             AltViewBar()
                 .padding(.bottom, floatingControlsClearance)
+                // The clearance counts from the screen's bottom edge: without this the overlay
+                // also stood off the home-indicator strip, so the circles sat ~20 pt too high.
+                .ignoresSafeArea(.container, edges: .bottom)
                 .motion(.dock, value: session.playSurfaceOpen)
                 .motion(.dock, value: session.openDocks)
         }
@@ -256,6 +259,7 @@ struct RootView: View {
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.accent))
                     // Toasts clear the floating buttons and the keyboard below them.
                     .padding(.bottom, floatingControlsClearance + AltViewBar.height + 8)
+                    .ignoresSafeArea(.container, edges: .bottom)
                     .allowsHitTesting(false)      // a toast never eats a tap on what is under it
                     .transition(.opacity)
             }

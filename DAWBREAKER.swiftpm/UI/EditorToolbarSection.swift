@@ -13,7 +13,10 @@ import UIKit
 /// Independently collapsible toolbar group. The left arrow folds its controls;
 /// the right arrow unfolds them, without changing any selected editing tool.
 struct EditorToolbarSection<Content: View>: View {
-    @State private var expanded = true
+    /// Outside a `ToolbarSectionStrip` only; in one, the fold is kept by `ToolbarSectionOrderStore`
+    /// (so the row's wide, compact and scrolling layouts agree, and it outlives the app).
+    @State private var localExpanded = true
+    @ObservedObject private var store = ToolbarSectionOrderStore.shared
     /// Set by `ToolbarSectionStrip`: the header can be held and dragged (nil: a plain fold key).
     @Environment(\.toolbarSectionDrag) private var drag
     let title: String
@@ -32,7 +35,13 @@ struct EditorToolbarSection<Content: View>: View {
         .fixedSize(horizontal: true, vertical: false)
     }
 
-    private func toggle() { withAnimation(.easeInOut(duration: 0.16)) { expanded.toggle() } }
+    private var expanded: Bool { drag.map { store.isOpen($0.row, title) } ?? localExpanded }
+
+    private func toggle() {
+        withAnimation(.easeInOut(duration: 0.16)) {
+            if let drag { store.toggleOpen(drag.row, title) } else { localExpanded.toggle() }
+        }
+    }
 
     private var face: some View {
         HStack(spacing: 4) {
@@ -71,12 +80,13 @@ struct ToolbarSectionStrip<Section: View>: View {
     let spacing: CGFloat
     let section: (String) -> Section
     @ObservedObject private var store = ToolbarSectionOrderStore.shared
-    @StateObject private var box = ToolbarSectionDragBox()
+    @StateObject private var box: ToolbarSectionDragBox
 
     init(_ row: ToolbarRow, spacing: CGFloat, @ViewBuilder section: @escaping (String) -> Section) {
         self.row = row
         self.spacing = spacing
         self.section = section
+        _box = StateObject(wrappedValue: ToolbarSectionDragBox(row: row))
     }
 
     var body: some View {
@@ -91,7 +101,7 @@ struct ToolbarSectionStrip<Section: View>: View {
         }
         .environment(\.toolbarSectionDrag, box)
         .onPreferenceChange(ToolbarSectionWidths.self) { w in box.widths = w }
-        .onAppear { box.row = row; box.spacing = Double(spacing) }
+        .onAppear { box.spacing = Double(spacing) }
         .onChange(of: spacing) { s in box.spacing = Double(s) }
     }
 }
@@ -119,6 +129,18 @@ final class ToolbarSectionOrderStore: ObservableObject {
 
     func order(_ row: ToolbarRow) -> [String] { orders[row] ?? row.defaultSections }
 
+    /// Folded sections, "<row>/<section>"; every section starts open.
+    @Published private(set) var folded: Set<String> = Set(UserDefaults.standard.stringArray(forKey: ToolbarSectionOrderStore.foldedKey) ?? [])
+    private static let foldedKey = "DAWBREAKER.ToolbarSectionFolded"
+
+    func isOpen(_ row: ToolbarRow, _ id: String) -> Bool { !folded.contains(row.rawValue + "/" + id) }
+
+    func toggleOpen(_ row: ToolbarRow, _ id: String) {
+        let k = row.rawValue + "/" + id
+        if folded.contains(k) { folded.remove(k) } else { folded.insert(k) }
+        UserDefaults.standard.set(folded.sorted(), forKey: Self.foldedKey)
+    }
+
     func set(_ order: [String], for row: ToolbarRow) {
         let clean = ToolbarSectionOrder.merged(saved: order, defaults: row.defaultSections)
         guard clean != self.order(row) else { return }
@@ -138,12 +160,14 @@ final class ToolbarSectionDragBox: ObservableObject {
     @Published private(set) var liftedOffset: Double = 0
     /// How far the sections it passed have slid over to make room.
     @Published private(set) var shifts: [String: Double] = [:]
-    var row: ToolbarRow = .tracks
+    let row: ToolbarRow
     var spacing: Double = 0
     var widths: [String: Double] = [:]
     private var plan: TrackReorderPlan? = nil
     private var order: [String] = []
     private var travel: Double = 0
+
+    init(row: ToolbarRow) { self.row = row }
 
     var isDragging: Bool { plan != nil }
 
@@ -236,7 +260,8 @@ private struct ToolbarSectionSlide: ViewModifier {
     }
 }
 
-/// The header: tap to fold; hold, then drag sideways to move the section.
+/// The header: tap to fold (a plain button, as before); hold, then drag sideways to move the
+/// section. The hold runs alongside the button; a press that lifted the section never folds it.
 private struct ToolbarSectionHeader<Face: View>: View {
     @ObservedObject var box: ToolbarSectionDragBox
     let id: String
@@ -244,37 +269,44 @@ private struct ToolbarSectionHeader<Face: View>: View {
     @ViewBuilder let face: () -> Face
     @GestureState private var pressing = false
     @State private var held = false
+    /// This press lifted the section: its release is not a tap.
+    @State private var liftedThisPress = false
 
     var body: some View {
-        face()
-            // Pressed: a small give under the finger before the hold lands.
-            .scaleEffect(pressing && !held ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.12), value: pressing)
-            .cursorZone(.grab)
-            .gesture(
-                LongPressGesture(minimumDuration: 0.3, maximumDistance: 10)
-                    .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-                    .updating($pressing) { _, state, _ in state = true }
-                    .onChanged { value in
-                        guard case .second(true, let drag) = value else { return }
-                        if !held {
-                            guard box.begin(id) else { return }
-                            held = true
-                            TrackReorderHold.begin()          // a scrolling row lets go of the finger
-                            DAWMenuHold.suppressed = true      // no hold menu behind it opens mid-drag
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        }
-                        if let drag { box.move(Double(drag.translation.width)) }
+        Button {
+            if liftedThisPress { liftedThisPress = false; return }
+            onTap()
+        } label: {
+            face()
+                // Pressed: a small give under the finger before the hold lands.
+                .scaleEffect(pressing && !held ? 0.97 : 1)
+                .animation(.easeOut(duration: 0.12), value: pressing)
+        }
+        .buttonStyle(.plain)
+        .cursorZone(.grab)
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.3, maximumDistance: 10)
+                .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+                .updating($pressing) { _, state, _ in state = true }
+                .onChanged { value in
+                    guard case .second(true, let drag) = value else { return }
+                    if !held {
+                        guard box.begin(id) else { return }
+                        held = true
+                        liftedThisPress = true
+                        TrackReorderHold.begin()          // a scrolling row lets go of the finger
+                        DAWMenuHold.suppressed = true      // no hold menu behind it opens mid-drag
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     }
-                    .onEnded { _ in finish(commit: true) }
-                    // Let go before the hold landed: a tap.
-                    .exclusively(before: TapGesture().onEnded { onTap() })
-            )
-            // A touch taken away (a sheet, a second finger) never sends its end.
-            .onChange(of: pressing) { on in if !on, held { finish(commit: false) } }
-            .onDisappear { if held { finish(commit: false) } }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { onTap() }
+                    if let drag { box.move(Double(drag.translation.width)) }
+                }
+                .onEnded { _ in finish(commit: true) }
+        )
+        .onChange(of: pressing) { on in
+            // A new press starts clean; a touch taken away (a sheet, a second finger) never sends its end.
+            if on { liftedThisPress = false } else if held { finish(commit: false) }
+        }
+        .onDisappear { if held { finish(commit: false) } }
     }
 
     private func finish(commit: Bool) {
