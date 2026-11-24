@@ -26,16 +26,19 @@ enum ShellTopBarLCD {
     }
 }
 
-/// The bottom bar's measurements on
-/// iPad: a 57 pt key band with the glyphs centred in it, and under the band the home-indicator
-/// strip, filled with the bar's own surface, so the home indicator never draws over a key.
-enum BottomBar {
-    /// The key band, above the home-indicator strip.
-    static let band: CGFloat = 57
+/// Clearance for bottom-floating window controls. Pure geometry: no navigation bar
+/// is drawn and no height is taken from the tracks, mixer, piano roll or Projects.
+/// When a keyboard is open, controls float ABOVE the playable surface.
+enum FloatingControlClearance {
+    static let edgeGap: CGFloat = 12
 
-    /// The whole bar: the band plus the strip under it (`homeInset` is the screen's bottom
-    /// safe-area inset where the bar is the bottom-most thing on screen, 0 otherwise).
-    static func height(homeInset: CGFloat) -> CGFloat { band + max(0, homeInset) }
+    static func bottom(homeInset: CGFloat, playSurfaceHeight: CGFloat = 0,
+                       dockBarHeight: CGFloat = 0) -> CGFloat {
+        if playSurfaceHeight > 0 {
+            return max(0, playSurfaceHeight) + max(0, dockBarHeight) + edgeGap
+        }
+        return max(0, homeInset) + edgeGap
+    }
 }
 
 /// Measures the bottom safe-area inset (the home-indicator strip) under the view it is on and
