@@ -398,7 +398,8 @@ struct AudioEditorView: View {
                 model.scrollBeats = max(0, model.scrollBeats - Double(dx) / model.pointsPerBeat)
             }, onTouchHold: { p in session.showTouchToolBubble(.audioEditor, at: p) },
                onTwoFingers: { on in model.twoFingers = on }, pinchOwner: pinchOwner,
-               onOptionScroll: { session.optionScrolled() }, wheelScrollsSideways: true))
+               onOptionScroll: { session.optionScrolled() }, wheelScrollsSideways: true,
+               onWheel: { ClipGainWheel.take($0, window: .audioEditor, session: session) }))
             // Trackpad / touchpad pinch (no fingers on the screen): spread to zoom in, pinch to
             // zoom out, around the pointer; ⇧ zooms time and the waveform together. The Tracks area's path.
             .simultaneousGesture(
@@ -573,6 +574,12 @@ private struct AELane: View {
     /// Trackpad / mouse over the lane: the shape of what a press here does, by the same tests as
     /// `begin` (AudioEditorPointerRule, Model/CursorRules.swift).
     private func cursorHover(_ phase: HoverPhase) {
+        // The region under the pointer: a mouse wheel there sets its gain with the Clip Gain tool.
+        if case .active(let p) = phase, let r = region(at: p) {
+            ClipGainWheel.hover(region: r.id, track: track.id, window: .audioEditor)
+        } else {
+            ClipGainWheel.leave(window: .audioEditor)
+        }
         let engine = CursorEngine.shared
         guard !engine.quiet, case .active(let p) = phase, mode == .none else { engine.leave(cursorSource); return }
         let view = self
@@ -832,9 +839,7 @@ private struct AELane: View {
             guard let r = hit else { mode = .range; return }
             if !model.selection.contains(r.id) { pick(r) }
             mode = .gain; originals = [r]
-            gainOrigins = Dictionary(session.audioTargets(track.id).map { ($0.id, (track: track.id, decibels: $0.gainDecibels)) },
-                                     uniquingKeysWith: { a, _ in a })
-            if gainOrigins[r.id] == nil { gainOrigins[r.id] = (track.id, r.gainDecibels) }
+            gainOrigins = session.audioEditorGainOrigins(regionID: r.id, trackID: track.id)
         }
     }
 

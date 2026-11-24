@@ -24,9 +24,12 @@ import Foundation
 var passed = 0, failed: [String] = []
 func check(_ ok: Bool, _ msg: String) { if ok { passed += 1 } else { failed.append(msg) } }
 
-// The drag law: up raises, down lowers, 0.15 dB a point, Shift a quarter of that.
-check(ClipGain.delta(dy: -20) == 3 && ClipGain.delta(dy: 20) == -3, "R CLIP GAIN: 20 pt up must add 3 dB, down take 3 dB")
-check(abs(ClipGain.delta(dy: -20, fine: true) - 0.75) < 1e-9, "R CLIP GAIN: Shift must move a quarter as far")
+// The drag law: up raises, down lowers, 0.3 dB a point, Shift a quarter of that.
+check(abs(ClipGain.delta(dy: -20) - 6) < 1e-9 && abs(ClipGain.delta(dy: 20) + 6) < 1e-9, "R CLIP GAIN: 20 pt up must add 6 dB, down take 6 dB")
+check(abs(ClipGain.delta(dy: -20, fine: true) - 1.5) < 1e-9, "R CLIP GAIN: Shift must move a quarter as far")
+// The wheel: half a dB a notch, up raises, Shift a tenth of a dB, no travel no change.
+check(ClipGain.wheelDelta(dy: 3) == 0.5 && ClipGain.wheelDelta(dy: -12) == -0.5 && ClipGain.wheelDelta(dy: 0) == 0
+      && ClipGain.wheelDelta(dy: 5, fine: true) == 0.1, "R CLIP GAIN: a wheel notch is 0.5 dB (Shift 0.1), up raises")
 // Landing: tenths, the range, the detent at 0 dB.
 check(ClipGain.clamp(1.234) == 1.2 && ClipGain.clamp(-7.06) == -7.1, "R CLIP GAIN: gains land on tenths of a dB")
 check(ClipGain.clamp(99) == 24 && ClipGain.clamp(-99) == -48, "R CLIP GAIN: gain stays in +24 … −48 dB")
@@ -92,6 +95,9 @@ rule 'grep -q "row(\"Clip Gain\")" "$app/UI/TrackInspectorPanel.swift"' "the Ins
 rule 'grep -q "case gain = \"Clip Gain\"" "$app/Model/AudioEditing.swift"' "the audio editor's tool row must carry the Clip Gain key"
 rule 'grep -q "case .audioEditor: return \[.scissors, .fade, .gain, .loop, .stretch, .copy\]" "$app/Model/Regions.swift"' "the audio editor's pie must offer Clip Gain"
 rule 'grep -q "mode = .gain; originals = \[r\]" "$app/Editors/AudioEditorView.swift" && grep -q "session.setClipGain(gainOrigins" "$app/Editors/AudioEditorView.swift"' "the audio editor's Clip Gain drag on a region must set its gain"
+rule 'grep -q "wheel: { ClipGainWheel.take(\$0, window: .tracks, session: session) }" "$app/UI/TracksAreaView.swift" && grep -q "if parent.wheel?(g) == true" "$app/UI/TracksGestures.swift"' "a mouse wheel over a Tracks clip must set its gain with the Clip Gain tool"
+rule 'grep -q "onWheel: { ClipGainWheel.take(\$0, window: .audioEditor, session: session) }" "$app/Editors/AudioEditorView.swift" && grep -q "if parent.onWheel?(g) == true" "$app/Editors/TwoFingerGestures.swift"' "a mouse wheel over an audio editor region must set its gain with the Clip Gain tool"
+rule 'grep -q "guard Trackpad.isWheel(g)" "$app/UI/ClipGainSliderView.swift"' "only a mouse wheel sets gain; trackpad scrolls still scroll"
 rule '! grep -rq "ClipGain" "$app/Engine"' "nothing on the audio side may read the UI's clip gain rules"
 echo "clip gain source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

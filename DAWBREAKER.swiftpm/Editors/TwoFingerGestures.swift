@@ -80,6 +80,9 @@ struct RollGestures: UIViewRepresentable {
     /// An area that only scrolls sideways (the audio editor): a mouse wheel, which only turns up
     /// and down, scrolls it through time instead of doing nothing.
     var wheelScrollsSideways = false
+    /// Asked first about every trackpad / mouse scroll: true = it took the scroll (a mouse wheel
+    /// setting clip gain in the audio editor, UI/ClipGainSliderView.swift › ClipGainWheel).
+    var onWheel: ((UIPanGestureRecognizer) -> Bool)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -259,6 +262,11 @@ struct RollGestures: UIViewRepresentable {
         /// wheel notch often arrives as began + ended alone.
         @objc func scroll(_ g: UIPanGestureRecognizer) {
             guard let v = g.view else { return }
+            if parent.onWheel?(g) == true {
+                // Region drags still stand aside while the wheel turns, as for any scroll.
+                parent.onTwoFingers?(g.state == .began || g.state == .changed)
+                return
+            }
             let t = g.translation(in: v)
             let wheel = Trackpad.isWheel(g)
             // A trackpad / mouse scroll reaches SwiftUI's drags too (iPadOS): while it runs, note

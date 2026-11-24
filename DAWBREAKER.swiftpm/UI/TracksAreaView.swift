@@ -643,7 +643,8 @@ struct TracksAreaView: View {
                 touchHold: { p in session.showTouchToolBubble(.tracks, at: p) },
                 touchPinch: { on in session.touchPinchActive = on },
                 touchScroll: { on in session.touchScrollActive = on },
-                optionScroll: { session.optionScrolled() })
+                optionScroll: { session.optionScrolled() },
+                wheel: { ClipGainWheel.take($0, window: .tracks, session: session) })
         }
         .frame(width: size.width, height: size.height)
         .clipped()

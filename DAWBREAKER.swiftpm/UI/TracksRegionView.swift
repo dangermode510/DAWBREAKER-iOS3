@@ -516,6 +516,12 @@ struct RegionView: View {
     /// Trackpad / mouse over the clip: the pointer shows the action a press here takes
     /// (Intelligent Cursor, UI/CursorEngine.swift). `p` is in the slice on screen.
     private func hover(_ phase: HoverPhase, lo: CGFloat, height h: CGFloat) {
+        // The audio clip under the pointer: a mouse wheel there sets its gain with the Clip Gain tool.
+        if case .active = phase, region.kind == .audio {
+            ClipGainWheel.hover(region: region.id, track: track.id, window: .tracks)
+        } else {
+            ClipGainWheel.leave(region: region.id)
+        }
         let engine = CursorEngine.shared
         let source = "clip." + region.id.uuidString
         guard !engine.quiet, case .active(let p) = phase else {

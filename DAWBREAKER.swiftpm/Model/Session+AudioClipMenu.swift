@@ -93,6 +93,16 @@ extension Session {
         return out
     }
 
+    /// The same in the audio editor: every region selected there when `regionID` is among them,
+    /// else that region alone.
+    func audioEditorGainOrigins(regionID: UUID, trackID: UUID) -> [UUID: (track: UUID, decibels: Double)] {
+        guard let r = project.track(trackID)?.region(regionID), r.kind == .audio else { return [:] }
+        let picked = audioEditor.selection.contains(regionID) ? audioTargets(trackID) : [r]
+        var out: [UUID: (track: UUID, decibels: Double)] = [:]
+        for x in picked where x.kind == .audio { out[x.id] = (trackID, x.gainDecibels) }
+        return out
+    }
+
     /// One step of a clip gain drag: each clip's gain `delta` dB from where it began. The live
     /// steps redraw the clips (waveform and slider); the last (`commit`) is one undo step and
     /// reaches the engine. The readout shows `anchor`'s gain.

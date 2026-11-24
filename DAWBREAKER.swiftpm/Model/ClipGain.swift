@@ -16,8 +16,9 @@ import Foundation
 enum ClipGain {
     /// The range a clip's gain stays in (dB).
     static let range: ClosedRange<Double> = -48...24   // = AudioClipEdits.gainRange (the clip menu's steps)
-    /// Gain per point dragged up (dB); Shift: a quarter of it, for fine moves.
-    static let decibelsPerPoint = 0.15
+    /// Gain per point dragged up (dB); Shift: a quarter of it, for fine moves. 0.3: 20 pt is
+    /// 6 dB, so a short drag makes a real change (was 0.15).
+    static let decibelsPerPoint = 0.3
     static let fineFactor = 0.25
     /// A drag that lands this close to 0 dB lands on it (the fader's detent).
     static let detent = 0.25
@@ -26,6 +27,14 @@ enum ClipGain {
     /// lands through `moved` (rounded, held in `range`, caught at 0 dB).
     static func delta(dy: Double, fine: Bool = false) -> Double {
         -dy * decibelsPerPoint * (fine ? fineFactor : 1)
+    }
+
+    /// A mouse wheel turned over an audio clip with the Clip Gain tool: each notch (each step of
+    /// wheel travel) is `wheelStep` dB, up raises, down lowers; Shift a fifth of it.
+    static let wheelStep = 0.5
+    static let wheelFineStep = 0.1
+    static func wheelDelta(dy: Double, fine: Bool = false) -> Double {
+        dy == 0 ? 0 : (dy > 0 ? 1 : -1) * (fine ? wheelFineStep : wheelStep)
     }
 
     /// `v` rounded to 0.1 dB, inside `range`, with the 0 dB detent.

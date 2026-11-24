@@ -28,6 +28,9 @@ struct TracksGestures: UIViewRepresentable {
     /// zoom as before.
     var stepsFocus = false
     var focusStep: ((Int) -> Void)? = nil
+    /// Asked first about every trackpad / mouse scroll: true = it took the scroll (a mouse wheel
+    /// setting clip gain, UI/ClipGainSliderView.swift › ClipGainWheel) and the view stays put.
+    var wheel: ((UIPanGestureRecognizer) -> Bool)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -211,6 +214,11 @@ struct TracksGestures: UIViewRepresentable {
         /// (began, changed, ended): a wheel notch often arrives as began + ended alone.
         @objc func scrolled(_ g: UIPanGestureRecognizer) {
             guard let area else { return }
+            if parent.wheel?(g) == true {
+                // Clip drags still stand aside while the wheel turns, as for any scroll.
+                parent.touchScroll?(g.state == .began || g.state == .changed)
+                return
+            }
             let p = g.translation(in: area)
             let wheel = Trackpad.isWheel(g)
             switch g.state {

@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - The Clip Gain tool's volume slider
 //
@@ -87,5 +88,58 @@ struct ClipGainSliderView: View {
         guard let o = origins else { return }
         let d = ClipGainSlider.delta(dy: Double(g.translation.height), length: Double(trackLength), fine: session.shiftHeld)
         session.setClipGain(o, delta: d, anchor: region.id, commit: commit)
+    }
+}
+
+// MARK: - The mouse wheel sets clip gain
+//
+// With the Clip Gain tool picked, a mouse wheel turned over an audio clip (Tracks area) or a
+// region (audio editor) raises (up) or lowers (down) its gain 0.5 dB a notch (Shift 0.1 dB;
+// ClipGain.wheelDelta) instead of scrolling; every selected clip moves with it when it is among
+// them. One undo step per wheel turn. A trackpad swipe or Magic Mouse scroll still scrolls.
+// The clip under the pointer comes from hover (RegionView, the audio editor lane); the scroll
+// handlers (UI/TracksGestures.swift, Editors/TwoFingerGestures.swift) ask `take` first.
+
+enum ClipGainWheel {
+    /// The audio clip under the pointer, and the window it is in. Main thread only.
+    private(set) static var hovered: (region: UUID, track: UUID, window: ToolWindow)? = nil
+    private static var origins: [UUID: (track: UUID, decibels: Double)] = [:]
+    private static var anchor: UUID? = nil
+    private static var total = 0.0
+    private static var lastY: CGFloat = 0
+
+    static func hover(region: UUID, track: UUID, window: ToolWindow) { hovered = (region, track, window) }
+    static func leave(region: UUID) { if hovered?.region == region { hovered = nil } }
+    static func leave(window: ToolWindow) { if hovered?.window == window { hovered = nil } }
+
+    /// A scroll in `window`: true when it is a wheel turn this rule takes (the caller doesn't scroll).
+    static func take(_ g: UIPanGestureRecognizer, window: ToolWindow, session: Session) -> Bool {
+        guard Trackpad.isWheel(g), let v = g.view else { return false }
+        let y = g.translation(in: v).y
+        if g.state == .began {
+            finish(session)
+            guard session.activeTool(window) == .gain, let h = hovered, h.window == window else { return false }
+            let o = window == .tracks ? session.clipGainOrigins(regionID: h.region, trackID: h.track)
+                                      : session.audioEditorGainOrigins(regionID: h.region, trackID: h.track)
+            guard !o.isEmpty else { return false }
+            origins = o; anchor = h.region; total = 0; lastY = 0
+        }
+        guard let anchor else { return false }
+        let fine = session.shiftHeld || g.modifierFlags.contains(.shift)
+        let step = ClipGain.wheelDelta(dy: Double(y - lastY), fine: fine)
+        lastY = y
+        if step != 0 {
+            total += step
+            session.setClipGain(origins, delta: total, anchor: anchor, commit: false)
+        }
+        if g.state != .began && g.state != .changed { finish(session) }
+        return true
+    }
+
+    /// The turn is over: what it set is one undo step.
+    private static func finish(_ session: Session) {
+        guard let a = anchor else { return }
+        if total != 0 { session.setClipGain(origins, delta: total, anchor: a, commit: true) }
+        anchor = nil; origins = [:]; total = 0; lastY = 0
     }
 }
