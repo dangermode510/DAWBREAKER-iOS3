@@ -1,3 +1,19 @@
+## What changed (23 November 2026) — dock-aware navigation, New Tape and snap toolbar
+
+- Floating navigation now uses the actual current dock layout: when Quick Track is open, the circular window buttons float above its cards instead of covering controls. If the Mixer is docked beneath Quick Track, its height is included; Play Surfaces clearance still stacks correctly. Resizing the iPad window or dock recomputes the position without reserving a navigation bar.
+- The Projects tape deck no longer displays the workstation's floating circles. OPEN PROJECT and tape selection remain the Projects navigation.
+- NEW TAPE › CREATE PROJECT enters the arrangement with the newly created, saved project, using the chosen name, template, tempo, key/scale, time signature and track/instrument choices. If the deck is rendering a tape, it releases the engine first and dismisses Projects only after the new song is active.
+- The Tracks toolbar no longer has the redundant Files section or separate Map to White / Reject Out buttons; those scale options remain inside the key-and-scale context menu. Import and create actions elsewhere in the app are unchanged.
+- The arrangement Snap chip watches the zoom's own observable box, updating its displayed value immediately as the user pinches or presses Zoom ±. The Snap menu names its adaptive choices Smart (Zoom) and Smart Fine (Zoom); manually chosen Step, Beat and Bar values stay fixed intentionally.
+- Focused regression checks cover dock clearance, hidden Projects buttons, new tape navigation, and smart-snap source and numerical behavior. Changes are on `main`; no iPad build or TestFlight submission has been performed.
+
+### What to test
+- Open Quick Track alone, with Mixer, and alongside Play Surfaces: floating circles should hover above the highest lower dock, never covering cards or playable keys. Close/reopen while resizing a Stage Manager window.
+- In Projects, verify there are no floating circles. NEW TAPE › CREATE PROJECT should immediately enter the newly created arrangement and recall its chosen tempo, key, scale, meter, tracks, instruments and template. Repeat when the tape deck is rendering.
+- Confirm the Tracks toolbar has no Files / White / Reject keys; key-and-scale menu still offers Map to White and Reject Out.
+- Pick Smart (Zoom) in the Snap menu, then pinch or use zoom keys: the readout and actual clip placement should shift from coarse bars/beats to finer divisions as the grid becomes denser. Explicit Step/Beat/Bar snap choices should remain fixed.
+- Verify reduced motion, narrow windows, pointer/touch interaction and no DSP regression.
+
 ## What changed (23 November 2026) — floating navigation and editor cleanup
 
 - Removed the solid bottom navigation bar from both the workstation and Projects screen. All seven existing window actions remain, with unchanged SF Symbols and Get Started tour anchors, in independent glass circles (Library / Inspector / Fader · Editors / Plug-ins / Mixer · Play Surfaces).
