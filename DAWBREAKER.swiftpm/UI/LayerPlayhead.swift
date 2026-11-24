@@ -29,13 +29,19 @@ struct LayerPlayhead: UIViewRepresentable {
     /// A small down-pointing head over the line (the audio editor's ruler): its colour and the
     /// y of its top edge. nil = a plain line.
     var head: (color: Color, top: CGFloat)? = nil
+    /// When set, position the line using the view's actual width divided by the
+    /// clip's song-beat length. This lets tiny mixer clip tiles share the same
+    /// transport-backed CALayer as the editor, without a per-strip GeometryReader
+    /// or a per-frame SwiftUI update. Nil retains editor scroll/zoom behavior.
+    var clipLengthBeats: Double? = nil
 
     func makeUIView(context: Context) -> PlayheadLineView { PlayheadLineView() }
 
     func updateUIView(_ view: PlayheadLineView, context: Context) {
         view.configure(PlayheadLineView.Look(scrollBeats: scrollBeats, pointsPerBeat: pointsPerBeat, lineWidth: lineWidth,
                                              xShift: xShift, clampAtZero: clampAtZero, color: UIColor(color),
-                                             headColor: head.map { UIColor($0.color) }, headTop: head?.top ?? 0),
+                                             headColor: head.map { UIColor($0.color) }, headTop: head?.top ?? 0,
+                                             clipLengthBeats: clipLengthBeats),
                        position: position)
     }
 }
@@ -50,6 +56,7 @@ final class PlayheadLineView: UIView {
         var color = UIColor.white
         var headColor: UIColor? = nil
         var headTop: CGFloat = 0
+        var clipLengthBeats: Double? = nil
     }
 
     /// The audio editor's head: 10 pt wide, 9 pt tall, its tip on the line.
@@ -113,7 +120,11 @@ final class PlayheadLineView: UIView {
 
     private func place(_ t: TransportTelemetry) {
         let beat = look.clampAtZero ? max(0, t.positionBeats) : t.positionBeats
-        let x = CGFloat((beat - look.scrollBeats) * look.pointsPerBeat)
+        // Mixer previews are always exactly one clip wide; editors still use the
+        // ordinary zoom in points/beat. Use the current layer bounds so resizing
+        // the mixer strip stays sample-position accurate without SwiftUI churn.
+        let scale = look.clipLengthBeats.flatMap { $0 > 0 ? Double(bounds.width) / $0 : nil } ?? look.pointsPerBeat
+        let x = CGFloat((beat - look.scrollBeats) * scale)
         let w = bounds.width
         CATransaction.begin()
         CATransaction.setDisableActions(true)
