@@ -282,8 +282,9 @@ final class Session: ObservableObject {
     /// Notes held while recording: pitch → (song beat, velocity).
     var openRecordNotes: [Int: (Double, Int)] = [:]
     var recordRegionID: UUID?
-    /// Every clip the take running now (or just ended) wrote, oldest first; selected when it
-    /// ends (Model/TakeSelection.swift).
+    /// Every clip the take running now (or just ended) wrote, oldest first; the
+    /// newest on the focused track is selected when it ends, never automatically grouped
+    /// with another cycle take (Model/TakeSelection.swift).
     var takeRegionIDs: [UUID] = []
     /// Where the take started (beats), the latest note start written, and the notes written in
     /// this pass (Replace keeps them; a new cycle pass starts a fresh set).
