@@ -28,14 +28,30 @@ struct RootView: View {
     /// The window's own height (not the iPad's screen): under Stage Manager the window can be any
     /// size, on the iPad or an external display. Sizes Play Surfaces.
     @State private var windowHeight: CGFloat = 0
+    /// The actual column between the top bar and the Play Surfaces dock.
+    /// It can change independently of the whole Stage Manager window height.
+    @State private var centerColumnHeight: CGFloat = 0
 
     /// Place the circles over the arrangement, or immediately ABOVE the playable
     /// keyboard when Play Surfaces is open. No window loses height to navigation.
     private var floatingControlsClearance: CGFloat {
-        FloatingControlClearance.bottom(
+        // Follow the same measured dock layout the workspace renders. The button
+        // row must clear Quick Track's full height (plus Mixer if below it), even
+        // in a resized Stage Manager window, without reserving layout space.
+        let quickTrackBelow: CGFloat
+        if session.quickTrackShowing {
+            let layout = session.dockLayout(column: centerColumnHeight)
+            let mixer = layout[.mixer] ?? 0
+            quickTrackBelow = (layout[.plugins] ?? 0) + mixer
+                + (layout[.mixer] == nil ? 0 : Session.dockBarHeight)
+        } else {
+            quickTrackBelow = 0
+        }
+        return FloatingControlClearance.bottom(
             homeInset: homeInset,
             playSurfaceHeight: session.playSurfaceOpen ? session.playSurfaceHeight(screen: windowHeight) : 0,
-            dockBarHeight: session.playSurfaceOpen ? Session.dockBarHeight : 0)
+            dockBarHeight: session.playSurfaceOpen ? Session.dockBarHeight : 0,
+            quickTrackHeight: quickTrackBelow)
     }
 
     // The body is split in two (workspace + the dialogs and covers) so the compiler checks it in time.
@@ -180,6 +196,10 @@ struct RootView: View {
             .motion(.panel, value: session.fullScreenDock)
             // Floating windows move aside for the side panels and bottom docks (UI/DockClearance.swift).
             .clearsDockedWindows(session, size: outer.size)
+            .onAppear { if centerColumnHeight != outer.size.height { centerColumnHeight = outer.size.height } }
+            .onChange(of: outer.size.height) { height in
+                if centerColumnHeight != height { centerColumnHeight = height }
+            }
             }
             // The pop-up windows over the workspace, in one stack (UI/FloatingWindowStack.swift):
             // the Step Sequencer (UI/BeatSequencerWindow.swift), the FX rack (UI/FloatingRackWindow.swift),
@@ -217,6 +237,7 @@ struct RootView: View {
             AltViewBar()
                 .padding(.bottom, floatingControlsClearance)
                 .animation(Motion.reduced ? nil : .easeInOut(duration: 0.20), value: session.playSurfaceOpen)
+                .animation(Motion.reduced ? nil : .easeInOut(duration: 0.20), value: session.openDocks)
         }
         // Freeze / Bounce / Join / Export Mix render in the background: the screen keeps moving
         // and this card shows how far it is. It takes the touches meanwhile, because an edit
