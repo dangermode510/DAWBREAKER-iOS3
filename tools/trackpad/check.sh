@@ -81,7 +81,9 @@ done
 # must never grab one (a knob's grab switched the mixer's scroll off: the "frozen" mixer), and once
 # every touch is up no knob may still hold the scroll off.
 rule 'grep -q "static func grabMayStart(started: Bool, pressed: Bool = PressDown.isDown) -> Bool { started || pressed }" "$app/UI/ToolCursor.swift"' "PressDown.grabMayStart: a new grab needs a press"
-rule 'grep -q "KnobTurnActivity.releaseAll(); TrackReorderHold.end()" "$app/UI/ToolCursor.swift"' "every touch up releases every knob and track hold (PressDownTracker)"
+rule 'grep -q "KnobTurnActivity.releaseAll()" "$app/UI/ToolCursor.swift"' "every touch-up and interruption releases knob scroll holds"
+rule 'grep -q "TrackReorderHold.end()" "$app/UI/ToolCursor.swift"' "every touch-up and interruption releases track reorder holds"
+rule 'grep -q "clearForInterruption()" "$app/UI/ToolCursor.swift"' "PressDownTracker reset must restore input after interruption"
 n=$(grep -c "guard PressDown.grabMayStart(started:" "$app/UI/KnobTurn.swift" || true)
 rule '[ "$n" = 2 ]' "the knob drag and the slider drag check for a press ($n found)"
 rule 'grep -q "updating(\$down) { _, state, _ in state = PressDown.isDown }" "$app/UI/KnobTurn.swift"' "a slider holds the scroll only while pressed"
