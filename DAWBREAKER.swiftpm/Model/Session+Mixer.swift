@@ -65,7 +65,7 @@ extension Session {
         guard t.kind == .audio || t.kind == .midi, t.stackKind == nil else { return nil }
         guard let r = selectedRegionID.flatMap(t.region) ?? t.regions.max(by: { $0.startBeats < $1.startBeats }) else { return nil }
         let midi = r.kind == .midi
-        return MixerClipPreview(regionID: r.id, name: r.name, isMIDI: midi, lengthBeats: r.lengthBeats,
+        return MixerClipPreview(regionID: r.id, name: r.name, isMIDI: midi, startBeats: r.startBeats, lengthBeats: r.lengthBeats,
                                 notes: midi ? r.notes.prefix(MixerClipPreview.noteLimit).map { MixerClipNote(start: $0.startBeats, length: $0.lengthBeats, pitch: $0.pitch) } : [],
                                 audioClipID: midi ? nil : r.audioClipID, audioReady: !midi && engine.playBuffer(for: r) != nil)
     }
