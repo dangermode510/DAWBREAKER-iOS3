@@ -237,7 +237,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - NEW TAPE › CREATE PROJECT opens the new song in the arrangement straight away. Next build, c8f9c5eb
 - Projects page threads a tape only when PLAY is pressed (tapping, opening the page, New Tape or Delete load nothing; deck reads PRESS PLAY TO THREAD). Next build
 - Projects page runs nothing while a song is open: leaving it cancels a tape still rendering, unloads the tape, stops the deck engine and its display tick. Next build
-- Projects page plays no instruments: MIDI keyboards, the typing keyboard and pad keys are ignored while it shows (only note offs pass), anything sounding is let go as it opens, and playing comes back once a song is open. Next build, COMMIT_MIDI
+- Projects page plays no instruments: MIDI keyboards, the typing keyboard and pad keys are ignored while it shows (only note offs pass), anything sounding is let go as it opens, and playing comes back once a song is open. Next build, e50c04e
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
 - Audio FX always play before the Efx Rack; RACK ON / OFF in the docked Efx Rack switches only the eight 500-series bays, kept through chain recall. Next build, 65171ba1
 - Outside AUv3s: every input and output bus is set up and switched on, stereo interleaved output is handled, an auxiliary input gets the channel's sidechain, a failed MIDI FX passes its notes on, and the plug-in badge reads RENDER or AUDIO INPUT NOT PULLED when a plug-in fails. Next build, 65171ba1, 75b79c4b, 1bc7f4e7
