@@ -2339,16 +2339,52 @@ enum SelfTest {
             check(j.startBeats == 0 && j.lengthBeats == 12 && j.notes.map(\.startBeats) == [0, 2, 9] && j.notes.map(\.pitch) == [60, 60, 64] && !j.looped,
                   "R JOIN: joined MIDI must hold every note exactly where it played")
         }
-        // Two Flashback captures stacked on one track (Tyrone, 2026-11-06): a click picks both,
-        // Join makes one clip with every note and the overlap removed.
+        // Two overlapping MIDI takes stay independent until the user explicitly selects
+        // several clips; Join still merges the deliberately specified regions.
         do {
             var c1 = Region(kind: .midi, name: "CAP 1", startBeats: 0, lengthBeats: 8)
             c1.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 2, velocity: 80), MidiNote(pitch: 64, startBeats: 4, lengthBeats: 1)]
             var c2 = Region(kind: .midi, name: "CAP 2", startBeats: 4, lengthBeats: 8)
             c2.notes = [MidiNote(pitch: 64, startBeats: 0.5, lengthBeats: 1, velocity: 120), MidiNote(pitch: 67, startBeats: 2, lengthBeats: 1)]
             let far = Region(kind: .midi, name: "FAR", startBeats: 20, lengthBeats: 4)
-            check(Session.overlapStack(c1.id, in: [c1, c2, far]) == [c1.id, c2.id], "R CAPTURE STACK: clips on top of each other select together, a clip apart does not")
+            check(Session.overlapStack(c1.id, in: [c1, c2, far]) == [c1.id, c2.id], "R CAPTURE STACK: the overlapping take list is discoverable without selecting it")
             check(Session.overlapStack(far.id, in: [c1, c2, far]) == [far.id], "R CAPTURE STACK: a clip on its own selects alone")
+            // Direct clicks/drags choose only the touched clip. Group selection is
+            // opt-in and a marquee selection can still drag both as one undo step.
+            let storeRoot = FileManager.default.temporaryDirectory
+                .appendingPathComponent("DAWBREAKER-TAKE-SELECT-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: storeRoot) }
+            let single = Session(engine: AudioEngine(), store: ProjectStore(root: storeRoot))
+            var takeTrack = Track(name: "MIDI TAKE TEST", kind: .midi)
+            takeTrack.regions = [c1, c2, far]
+            let testTrackID = takeTrack.id
+            single.edit("Test takes") { $0.tracks.append(takeTrack) }
+            single.selectRegionForDirectHit(c1.id)
+            check(single.selectedRegionID == c1.id && single.selectedRegionIDs.isEmpty
+                  && single.groupSelection(containing: c1.id) == nil,
+                  "R CAPTURE STACK: click on lower take selects that take only")
+            single.selectRegionForDirectHit(c2.id)
+            check(single.selectedRegionID == c2.id && single.selectedRegionIDs.isEmpty
+                  && single.groupSelection(containing: c2.id) == nil,
+                  "R CAPTURE STACK: click on upper take selects that take only")
+            single.moveRegion(c2.id, trackID: testTrackID, toBeat: 6, commit: true)
+            check(single.project.track(testTrackID)?.region(c1.id)?.startBeats == 0
+                  && single.project.track(testTrackID)?.region(c2.id)?.startBeats == 6,
+                  "R CAPTURE STACK: moving one take never shifts its overlapping neighbor")
+            single.selectedRegionIDs = [c1.id, c2.id]
+            single.selectedRegionID = c1.id
+            single.selectRegionForDirectHit(c2.id)
+            check(single.groupSelection(containing: c2.id) == [c1.id, c2.id],
+                  "R CAPTURE STACK: an explicit two-clip selection stays grouped for dragging")
+            let originals = single.regionOrigins([c1.id, c2.id])
+            single.moveRegionGroup(originals, anchor: c2.id, toBeat: 8, rows: 0, commit: true)
+            check(single.project.track(testTrackID)?.region(c1.id)?.startBeats == 2
+                  && single.project.track(testTrackID)?.region(c2.id)?.startBeats == 8,
+                  "R CAPTURE STACK: the two selected takes move together by the same beat delta")
+            single.selectRegionForDirectHit(far.id)
+            check(single.selectedRegionID == far.id && single.selectedRegionIDs.isEmpty,
+                  "R CAPTURE STACK: clicking outside an explicit selection ends its group")
+
             let j = Session.joinedMidiRegion([c2, c1])
             check(j.startBeats == 0 && j.lengthBeats == 12, "R CAPTURE STACK: the joined clip runs from the first start to the last end")
             check(j.notes.count == 3 && j.notes.map(\.pitch) == [60, 64, 67], "R CAPTURE STACK: overlapping notes of one pitch become one note")
