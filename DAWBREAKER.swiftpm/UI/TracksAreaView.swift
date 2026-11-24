@@ -21,7 +21,6 @@ struct TracksAreaView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    @State private var showImporter = false
     /// The header a Library drag is over: that one cell lights (HeaderCellDrop).
     @State private var headerDropTarget: UUID? = nil
     /// The trackpad pinch's last scale, so each change applies only its own step.
@@ -74,16 +73,6 @@ struct TracksAreaView: View {
             .onChange(of: session.selectedChannelID) { _ in keepFocusInView() }
         }
         .background(Hardware.workspace)
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
-            if case .success(let urls) = result, let url = urls.first {
-                let target = session.selectedChannelID.flatMap { id in session.project.track(id)?.kind == .audio ? id : nil }
-                let beat = clock.transport.positionBeats
-                // Brought down from iCloud off the main thread first (Model/FileLoading.swift).
-                FileLoading.whenLocal([url], bookmark: nil) { ready in
-                    if let url = ready.first { session.importAudio(from: url, trackID: target, atBeat: beat) }
-                }
-            }
-        }
         .alert("Track name", isPresented: Binding(get: { session.renameTrackRequest != nil }, set: { if !$0 { session.renameTrackRequest = nil } })) {
             TextField("Name", text: $trackRenameText)
             // Several tracks selected: they all take the name, numbered (NAME 1, NAME 2 …).
@@ -164,7 +153,7 @@ struct TracksAreaView: View {
     // MARK: Function buttons (UI/ShellTheme.swift)
 
     /// No window title (the keys take that room): header size, regions, automation · Select · Pointer, Pencil, Paint, Trim, Loop, Scissors, Stretch,
-    /// Text · Snap · the file menu · Follow · zoom · Snap to Scale, key, Map to White, Reject Out. When the window is too narrow for the row it scrolls sideways.
+    /// Snap · Follow · zoom · Snap to Scale and key/scale menu. No duplicate Files, White or Reject keys. When the window is too narrow the row scrolls sideways.
     private var altToolbar: some View {
         ViewThatFits(in: .horizontal) {
             altToolbarRow(compact: false)
@@ -204,37 +193,20 @@ struct TracksAreaView: View {
                 }
             }
             EditorToolbarSection("Snap") {
-                Menu {
-                    SnapMenuItems(selection: $session.arrangeSnap, includeMain: false) { v in
-                        v.readout(beatsPerBar: session.beatsPerBar, lineBeats: session.arrangementLineBeats)
-                    }
-                } label: { AltDropdownFace(text: snapLabel, width: compact ? 110 : 150) }
-                .accessibilityLabel("Snap")
-            }
-            EditorToolbarSection("Files") {
-                Menu {
-                    Button("Import audio file…") { showImporter = true }
-                    Button("New MIDI region at playhead") {
-                        guard let id = session.selectedChannelID, session.project.track(id)?.kind == .midi else { session.flash("SELECT A MIDI TRACK FIRST"); return }
-                        session.addMidiRegion(trackID: id, atBeat: clock.transport.positionBeats)
-                    }
-                    Button("New audio track") { session.addTrack(kind: .audio) }
-                    Button("New MIDI track") { session.addTrack(kind: .midi) }
-                    if let rid = session.selectedRegionID {
-                        Divider()
-                        Button("Delete region", role: .destructive) {
-                            if let t = session.project.tracks.first(where: { $0.region(rid) != nil }) { session.deleteRegion(rid, trackID: t.id) }
+                // The arrangement zoom lives in ArrangeScroll, not in Session:
+                // watching it HERE updates only the snap chip/menu as the grid
+                // changes. Fixed step/beat/bar choices remain deliberately fixed.
+                Watching(session.arrangeScroll) {
+                    Menu {
+                        SnapMenuItems(selection: $session.arrangeSnap, includeMain: false) { v in
+                            v.readout(beatsPerBar: session.beatsPerBar, lineBeats: session.arrangementLineBeats)
                         }
+                    } label: {
+                        AltDropdownFace(text: snapLabel, width: compact ? 112 : 150)
                     }
-                } label: {
-                    AltKeyFace(width: 68, height: 40) {
-                        VStack(spacing: 1) {
-                            Image(systemName: "doc.on.doc").font(.system(size: 14, weight: .semibold))
-                            Text("Files").font(.system(size: 9, weight: .medium))
-                        }
-                    }
+                    .accessibilityLabel("Snap to grid")
+                    .accessibilityValue(snapLabel)
                 }
-                .accessibilityLabel("Region and file menu")
             }
             EditorToolbarSection("Navigate") {
                 HStack(spacing: 4) {
@@ -256,7 +228,15 @@ struct TracksAreaView: View {
         .frame(height: Self.altToolbarHeight)
     }
 
-    private var snapLabel: String { session.arrangementSnapReadout }
+    private var snapLabel: String {
+        // Smart snap follows both pinch and zoom-key changes: Bar / 1/4 / 1/16...
+        // A manually chosen fixed resolution (Step, Beat, Bar) stays fixed.
+        switch session.arrangeSnap {
+        case .line: return "Smart " + session.arrangementSnapReadout
+        case .cell: return "Fine " + session.arrangementSnapReadout
+        default: return session.arrangementSnapReadout
+        }
+    }
 
     /// The Select key's glyph: a dashed square.
     private static let selectKeyIcon = "rectangle.dashed"
