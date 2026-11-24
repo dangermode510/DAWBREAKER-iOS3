@@ -7,7 +7,7 @@
 
 ### What to test
 - With no lower dock open, verify the seven glass circles are lower but remain above the home indicator on iPads with and without Stage Manager; their hit areas and labels should still work.
-- Open Quick Track, Mixer and Play Surfaces in different combinations and resize each: floating navigation should be closer to the top edge of the lower dock but never block plug-in controls or keyboard notes.
+- Open Quick Track alone, Quick Track with Mixer beneath it, and Play Surfaces in either configuration: the circles should hug the top of those docks more closely without blocking plug-in controls or keyboard notes.
 - In the Mixer, play a MIDI region: its miniature notes remain fixed while the line/head runs left-to-right across its clip preview. Seek to another bar, pause, restart and engage Cycle: the playhead follows each change and disappears outside the clip's time span. Confirm audio tiles do not show a MIDI playhead.
 - Tap a Mixer preview to open its editor; long-press and drag it to another track: the playhead never intercepts these gestures. Scroll a large mixer with meters and playback running and verify no performance regression.
 
