@@ -237,6 +237,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - New Tape takes priority on the Projects page: opens and creates at once, stopping a tape still threading. Next build
 - NEW TAPE › CREATE PROJECT opens the new song in the arrangement straight away. Next build, c8f9c5eb
 - Projects page threads a tape only when PLAY is pressed (tapping, opening the page, New Tape or Delete load nothing; deck reads PRESS PLAY TO THREAD). Next build
+- Projects page loads nothing until Open: tapping a tape reads only its file (name, tempo, key, J37 settings); PLAY plays its cached WAV tape (with J37 when lit) from the file alone, and only a song with no tape for its current version is opened and rendered once. OPEN PROJECT / double-tap is the only load. Next build, COMMIT_DECK
 - Projects page runs nothing while a song is open: leaving it cancels a tape still rendering, unloads the tape, stops the deck engine and its display tick. Next build
 - Projects page plays no instruments: MIDI keyboards, the typing keyboard and pad keys are ignored while it shows (only note offs pass), anything sounding is let go as it opens, and playing comes back once a song is open. Next build, e50c04e
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f

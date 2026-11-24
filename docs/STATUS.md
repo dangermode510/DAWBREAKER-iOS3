@@ -14,9 +14,11 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **Mouse wheel.** With the Clip Gain tool picked, turning a mouse wheel over an audio clip in the Tracks area, or a region in the audio editor, raises (wheel up) or lowers (wheel down) its gain 0.5 dB a notch, 0.1 dB with Shift; with several clips selected they all move. Each turn of the wheel is one undo step. Away from a clip, or with another tool, the wheel scrolls as before; trackpad swipes always scroll.
 - Not yet tried on an iPad.
 
-## What changed (2026-11-24): Projects page plays no instruments
+## What changed (2026-11-24): Projects page plays and loads nothing until Open
 
 - **Projects page is for projects only.** While the Projects page is up, a MIDI keyboard (USB, Bluetooth or network), the typing keyboard and pad keys no longer play any instrument behind it. Keys, pads, the pedal, the wheels and pitch bend are all ignored there; the deck's own Space and Return still play and rewind the tape.
+- **Picking a project loads nothing.** Tapping a tape only puts it on the deck: its name, tempo, metre, key and J37 settings are read from its file, and none of its instruments, plug-ins or audio load. Only OPEN PROJECT (or a double-tap) opens the song.
+- **PLAY plays the song as a WAV tape.** The deck plays the project's tape, a WAV of the whole mix, with J37 on top while J37 is lit (J37 is the extra layer over the finished mix). A song that already has a tape for exactly this version plays it straight away, from the file alone. A new or edited song has none yet: on the first PLAY it is opened behind the page and rendered once, then plays from the WAV every time after. Tapes made before this update are made once more on their first PLAY.
 - **Nothing hangs on.** Opening the Projects page lets go of anything still sounding (pedal up, bend centred, all notes off on every channel). Once a song is open, every keyboard plays as before, and the typing keyboard comes back as it was, without the TYPING KEYBOARD ON / OFF note.
 - Not yet tried on an iPad.
 

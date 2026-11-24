@@ -60,6 +60,14 @@ import Foundation
         }
         let fm = FileManager.default
         let a = make("Delete A"), b = make("Delete B"), c = make("Delete C")
+        // Picking a tape only reads its file: the open song stays open, nothing of the picked one loads.
+        s.tapeDeck.select(b.url, thread: false)
+        check(s.project.id == c.id && s.tapeDeck.song?.id == b.id && s.tapeDeck.projectURL?.standardizedFileURL == b.url.standardizedFileURL,
+              "R TAPE: tapping a tape must put it on the deck without opening it")
+        var opened = false
+        s.tapeDeck.openSong(b.url) { opened = true }
+        check(opened && s.project.id == b.id, "R TAPE: OPEN PROJECT must open the song on the deck")
+        s.tapeDeck.openSong(c.url) { }
         try? fm.createDirectory(at: s.tapeDeck.tapesFolder, withIntermediateDirectories: true)
         try? fm.createDirectory(at: s.store.autosaveFolder, withIntermediateDirectories: true)
         let cTape = s.tapeDeck.tapesFolder.appendingPathComponent("\(c.id.uuidString)-abc.wav")

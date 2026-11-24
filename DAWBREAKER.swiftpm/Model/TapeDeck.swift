@@ -5,10 +5,14 @@ import Foundation
 
 // MARK: - The Projects deck's tape
 //
-// Selecting a project on the PROJECTS page threads it onto the deck: the whole song is rendered
-// through every track, rack, bus and the master (the same offline render as Bounce / Dub) into a
-// 32-bit float WAV, the "tape". PREVIEW then plays that WAV file on the deck's own tape machine
-// (Engine/TapeMachine.swift):
+// Tapping a project on the PROJECTS page only puts it on the deck: its file is read (name, tempo,
+// key, its J37 settings) and nothing of the song loads, no instrument, plug-in or audio file.
+// Only OPEN PROJECT (or a double-tap) opens the song in the arrangement (`openSong`).
+// PLAY threads the tape: the song's 32-bit float WAV, the "tape", from the cache when one was
+// made for this exact song, which costs nothing but reading the file. Only when there is none
+// yet (a new or edited song) is the song opened and rendered through every track, rack, bus and
+// the master (the same offline render as Bounce / Dub), once. PREVIEW then plays that WAV file
+// on the deck's own tape machine (Engine/TapeMachine.swift):
 //   • Play / Space plays and pauses it, Stop pauses, Rewind (and Return) goes back to the top,
 //     RESET stops and rewinds.
 //   • J37 ON (the deck's J37 row, `j37`) plays the tape through the J37 Tape machine live, every
@@ -178,15 +182,18 @@ final class TapeDeck: NSObject, ObservableObject {
     // MARK: Loading tapes
 
     /// The tape's name in the cache: changes whenever the song or one of its audio files changes.
-    static func fingerprint(of project: Project, file: (AudioClip) -> URL) -> String {
+    /// `file` is where a clip's audio is (nil: a referenced file not looked up, which counts by
+    /// its reference only). Where the song was left on screen (`view`) is not part of it.
+    static func fingerprint(of project: Project, file: (AudioClip) -> URL?) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var hasher = SHA256()
         var sound = project
         sound.name = ""                     // renaming a tape doesn't change what is on it
+        sound.view = nil                    // nor does scrolling or zooming the song
         if let data = try? encoder.encode(sound) { hasher.update(data: data) }
         for clip in project.audioClips {
-            let url = file(clip)
+            guard let url = file(clip) else { continue }
             let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
             let stamp = "\(clip.fileName)|\(values?.fileSize ?? -1)|\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)"
             hasher.update(data: Data(stamp.utf8))
@@ -194,34 +201,72 @@ final class TapeDeck: NSObject, ObservableObject {
         return hasher.finalize().prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Choose a project on the deck. `thread` false only switches the project: its tape threads
-    /// when PLAY is pressed. While a tape is rendering the switch waits for it, then happens.
+    /// The song on the deck, as its file holds it (nothing of it is loaded). Nil: none picked.
+    @Published private(set) var song: Project?
+
+    /// Choose a project on the deck: only its file is read. `thread` false leaves it at that: its
+    /// tape threads when PLAY is pressed. While a tape is rendering the switch waits for it.
     func select(_ url: URL, thread: Bool, then: (() -> Void)? = nil) {
-        guard let session else { return }
         if isThreading { pending = (url, thread, then); return }
-        if session.store.url(for: session.project).standardizedFileURL != url.standardizedFileURL {
+        if url.standardizedFileURL != projectURL?.standardizedFileURL || song == nil {
             stop(rewind: true)
             forgetTape()        // the last song's tape is not this one's
-            session.load(projectAt: url)
+            projectURL = url
+            song = readSong(url)
+            if let song { loadJ37(for: song) }
         }
         if thread { threadCurrent() }
         then?()
     }
 
-    /// Puts the project on screen onto the deck (rendered or from the cache).
+    /// OPEN PROJECT / double-tap: the song goes into the arrangement, the only way a song loads
+    /// from this page. A tape still rendering finishes first (the engine is the render's).
+    func openSong(_ url: URL, then: @escaping () -> Void) {
+        whenIdle(note: "OPENING AFTER THE TAPE IS THREADED") { [weak self] in
+            guard let self, let session = self.session else { return }
+            self.stop(rewind: true)
+            if session.store.url(for: session.project).standardizedFileURL != url.standardizedFileURL {
+                session.load(projectAt: url)
+            }
+            then()
+        }
+    }
+
+    /// The song at `url` as Open would show it (its file, or its newer autosave). The open song
+    /// before it was ever saved has no file: it is read from memory.
+    private func readSong(_ url: URL) -> Project? {
+        guard let session else { return nil }
+        if let p = try? session.store.loadLatest(url) { return p }
+        return session.store.url(for: session.project).standardizedFileURL == url.standardizedFileURL ? session.project : nil
+    }
+
+    /// Where a clip's audio is, without the song loaded: a recorded or imported clip is in the
+    /// Audio folder; a referenced one counts by its reference (looking it up would open the song).
+    private func clipFile(_ clip: AudioClip) -> URL? {
+        guard let session, !clip.isReferenced else { return nil }
+        return session.store.audioFolder.appendingPathComponent(clip.fileName)
+    }
+
+    /// Threads the tape of the song on the deck (the open song if none was picked): from the
+    /// cache when this exact song has one, else the song is opened and rendered, once.
     func threadCurrent() {
         guard let session else { return }
         if isThreading { return }
-        let project = session.project
-        let url = session.store.url(for: project)
-        let key = TapeDeck.fingerprint(of: project, file: { session.clipFileURL($0) })
+        let url = projectURL ?? session.store.url(for: session.project)
+        guard let project = (url.standardizedFileURL == projectURL?.standardizedFileURL ? song : nil) ?? readSong(url) else {
+            status = .failed("TAPE FAILED — THE PROJECT FILE COULD NOT BE READ")
+            settle()
+            return
+        }
+        let key = TapeDeck.fingerprint(of: project, file: { clipFile($0) })
         if url.standardizedFileURL == projectURL?.standardizedFileURL, key == tapeKey,
            status == .ready || status == .blank { return }        // already on the deck
         unloadTape()
         projectURL = url
+        song = project
         tapeKey = key
-        loadJ37(for: project.id)
-        guard session.songRenderSeconds() != nil else {
+        loadJ37(for: project)
+        guard Session.renderSeconds(of: project) != nil else {
             status = .blank
             settle()
             return
@@ -231,6 +276,11 @@ final class TapeDeck: NSObject, ObservableObject {
             status = .threading(1)
             loadTape(file)
             return
+        }
+        // No tape of this song yet: it has to be played through its instruments and effects
+        // once, so it is opened (behind the page; MIDI input stays shut there) and rendered.
+        if session.store.url(for: session.project).standardizedFileURL != url.standardizedFileURL {
+            session.load(projectAt: url)
         }
         let mine = UUID()
         token = mine
@@ -349,13 +399,13 @@ final class TapeDeck: NSObject, ObservableObject {
 
     // MARK: J37
 
-    private func loadJ37(for project: UUID) {
-        j37 = DeckTapeStore.shared.settings(for: project)
+    private func loadJ37(for project: Project) {
+        j37 = DeckTapeStore.shared.settings(for: project.id)
         applyJ37()
     }
 
     private func applyJ37() {
-        machine.apply(j37, tempo: session?.project.tempo ?? 120)
+        machine.apply(j37, tempo: song?.tempo ?? session?.project.tempo ?? 120)
     }
 
     /// A change on the J37 row: heard at once, saved with the project on the deck.
@@ -363,7 +413,7 @@ final class TapeDeck: NSObject, ObservableObject {
         guard s != j37 else { return }
         j37 = s
         applyJ37()
-        if let id = session?.project.id { DeckTapeStore.shared.save(s, for: id) }
+        if let id = song?.id ?? session?.project.id { DeckTapeStore.shared.save(s, for: id) }
     }
 
     // MARK: New Tape first
@@ -415,6 +465,7 @@ final class TapeDeck: NSObject, ObservableObject {
     func eject() {
         unloadTape()
         projectURL = nil
+        song = nil
         tapeKey = nil
         pending = nil
         playWhenReady = false
@@ -422,9 +473,18 @@ final class TapeDeck: NSObject, ObservableObject {
         status = .unloaded
     }
 
-    /// A project was deleted: a switch waiting to go to it is dropped, and every cached tape
-    /// of it (any fingerprint, plus a half-written render) is removed from Caches/Tapes.
+    /// A tape was renamed: the deck keeps it (and its tape: renaming changes nothing on it).
+    func renamed(from old: URL, to new: URL, name: String) {
+        guard old.standardizedFileURL == projectURL?.standardizedFileURL else { return }
+        projectURL = new
+        song?.name = name
+    }
+
+    /// A project was deleted: a switch waiting to go to it is dropped, the deck lets it go if
+    /// it was on it, and every cached tape of it (any fingerprint, plus a half-written render) is
+    /// removed from Caches/Tapes.
     func forget(projectAt url: URL, id: UUID) {
+        if url.standardizedFileURL == projectURL?.standardizedFileURL { eject() }
         if let p = pending, p.url.standardizedFileURL == url.standardizedFileURL {
             pending = nil
             if let d = pendingDub { pendingDub = nil; d.completion(nil) }
@@ -494,14 +554,15 @@ final class TapeDeck: NSObject, ObservableObject {
     /// the reels turn while it records. Playing carries on from the top once it is recorded.
     func recordAgain() {
         guard let session, !isThreading else { return }
-        guard session.songRenderSeconds() != nil else {
+        guard let project = song ?? projectURL.flatMap({ readSong($0) }) ?? Optional(session.project),
+              Session.renderSeconds(of: project) != nil else {
             say("BLANK TAPE — NOTHING TO RECORD")
             return
         }
         let wasPlaying = playing
         unloadTape()
         tapeKey = nil
-        removeTapes(for: session.project.id)
+        removeTapes(for: project.id)
         playWhenReady = wasPlaying
         threadCurrent()
     }
@@ -534,6 +595,7 @@ final class TapeDeck: NSObject, ObservableObject {
     private func forgetTape() {
         unloadTape()
         projectURL = nil
+        song = nil
         tapeKey = nil
         playWhenReady = false
         status = .unloaded
@@ -576,7 +638,8 @@ final class TapeDeck: NSObject, ObservableObject {
         case .ready:
             guard let tapeURL else { completion(nil); return }
             dubbing = true
-            session.dub(format, fromTape: tapeURL, j37: j37.on ? j37 : nil) { [weak self] url, note in
+            let p = song ?? session.project
+            session.dub(format, fromTape: tapeURL, title: p.name, tempo: p.tempo, j37: j37.on ? j37 : nil) { [weak self] url, note in
                 self?.dubbing = false
                 self?.say(note)
                 completion(url)

@@ -120,7 +120,10 @@ extension Session {
     /// How long a full-song render runs: bar 1 to the Song End marker, plus a two-second tail for
     /// the effects (the transport stops on the marker, so nothing past it plays; Model/SongEnd.swift).
     /// Nil when the song has no regions.
-    func songRenderSeconds() -> Double? {
+    func songRenderSeconds() -> Double? { Session.renderSeconds(of: project) }
+
+    /// The same for any song, loaded or not (the Projects deck reads it from the file).
+    static func renderSeconds(of project: Project) -> Double? {
         SongEnd.exportSeconds(end: project.songEndBeats, tempo: project.tempo,
                               hasRegions: project.tracks.contains { !$0.regions.isEmpty })
     }
@@ -145,16 +148,15 @@ extension Session {
     /// DUB from the deck: encodes an already rendered tape in `format` with the saved export
     /// options (bit depth, sample rate, dither, MP3 bit rate; no second render). With `j37` (the
     /// deck's J37 is ON) the tape goes through the J37 Tape machine first, so the file has the tape
-    /// sound baked in, and its name ends in "J37".
-    /// Completion (main thread) gets the file, or nil, and a line for the deck.
-    func dub(_ format: DubFormat, fromTape wav: URL, j37: DeckTapeSettings? = nil, completion: @escaping (URL?, String) -> Void) {
+    /// sound baked in, and its name ends in "J37". `title` and `tempo` are the tape's song (on the
+    /// deck, not necessarily open). Completion (main thread) gets the file, or nil, and a line for the deck.
+    func dub(_ format: DubFormat, fromTape wav: URL, title: String, tempo: Double, j37: DeckTapeSettings? = nil,
+             completion: @escaping (URL?, String) -> Void) {
         let options = AppSettings.shared.exportOptions
-        let title = project.name
-        let tempo = project.tempo
         let folder = store.documents.appendingPathComponent("Dubs", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let out = folder.appendingPathComponent("\(project.name) \(stamp)\(j37 != nil ? " J37" : "")\(format.fileSuffix)")
+        let out = folder.appendingPathComponent("\(title) \(stamp)\(j37 != nil ? " J37" : "")\(format.fileSuffix)")
         DispatchQueue.global(qos: .userInitiated).async {
             let result: Result<URL, Error> = Result {
                 guard let j37 else { return try DubEncoder.encode(wav: wav, to: out, format: format, options: options, title: title) }

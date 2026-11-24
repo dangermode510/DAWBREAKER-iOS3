@@ -8,8 +8,9 @@ import UniformTypeIdentifiers
 // Left: every saved project as a tape (name, BPM · key, last edited), search and sort, ⋯ menu
 // (Open, Dub, Rename, Duplicate, Delete) and NEW TAPE (a pop-up: name, template, tempo, key and
 // scale, beats per bar, audio / MIDI tracks with their instruments, CREATE PROJECT). Swipe a tape left to show its DELETE key
-// (swipe all the way to ask straight away); deleting always asks first. Right: the deck. Tapping a tape loads
-// that project onto the reels: the song is rendered to a WAV tape (Model/TapeDeck.swift). PREVIEW
+// (swipe all the way to ask straight away); deleting always asks first. Right: the deck. Tapping a tape puts
+// that project on the reels without loading it; PLAY plays it as a WAV tape (its cached tape, or
+// rendered once when it has none; Model/TapeDeck.swift), and only OPEN PROJECT loads the song. PREVIEW
 // (and Space / Return) plays, stops and rewinds that WAV; the L / R VU needles read its samples,
 // the counter is its position, the reels turn while it plays. The J37 row under the transport
 // (UI/DeckJ37Row.swift) plays the tape through the J37 Tape machine while J37 is lit, and DUB then
@@ -98,6 +99,7 @@ struct ProjectsView: View {
             reload()
             loadedURL = session.store.url(for: session.project)
             deck.arrive()       // nothing threads until PLAY is pressed
+            if let loadedURL { deck.select(loadedURL, thread: false) }
             clock.wake()
         }
         .onDisappear { deck.leave() }
@@ -313,20 +315,23 @@ struct ProjectsView: View {
         .accessibilityAction(named: "Open") { open(s.url) }
     }
 
+    /// The song on the deck (picked, not loaded), else the open one.
+    private var shown: Project { deck.song ?? session.project }
+
     private var altDeckPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(session.project.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(2).minimumScaleFactor(0.6)
+                Text(shown.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(2).minimumScaleFactor(0.6)
                 Spacer(minLength: 8)
                 Text(tapeStatus).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(DeckLook.textDim).lineLimit(1)
             }
             .padding(.horizontal, 8)
             HStack(spacing: 12) {
-                Text("\(Int(session.project.tempo.rounded())) BPM")
+                Text("\(Int(shown.tempo.rounded())) BPM")
                 Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 17)
-                Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)")
+                Text("\(shown.timeSignature.beatsPerBar)/\(shown.timeSignature.beatUnit)")
                 Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 17)
-                Text(AltShell.keyName(session.project.key))
+                Text(AltShell.keyName(shown.key))
             }
             .font(.system(size: 17)).foregroundStyle(DeckLook.textDim).lineLimit(1)
             .padding(.horizontal, 8).padding(.top, 4)
@@ -561,17 +566,19 @@ struct ProjectsView: View {
         }
     }
 
-    /// Tapping a tape: that song goes onto the deck; it threads (renders to its WAV tape, or
-    /// loads it from the cache) only when PLAY is pressed.
+    /// Tapping a tape: that song goes onto the deck, read from its file and nothing loaded; it
+    /// threads (its WAV tape from the cache, or rendered once) only when PLAY is pressed.
     private func load(_ url: URL) {
         loadedURL = url
         deck.select(url, thread: false)
     }
 
-    /// Open / double-tap: that song in the arrangement (waits for a tape still rendering).
+    /// Open / double-tap: that song in the arrangement, the only place it loads (waits for a
+    /// tape still rendering).
     private func open(_ url: URL) {
         loadedURL = url
-        deck.select(url, thread: false) { isPresented = false }
+        deck.select(url, thread: false)
+        deck.openSong(url) { isPresented = false }
     }
 
     /// New Tape: the pop-up asks for the name, template, tempo, key, metre and tracks.
@@ -641,7 +648,9 @@ struct ProjectsView: View {
             guard name != t.name else { return nil }
             guard (try? session.store.rename(t.url, to: name)) != nil else { return "That project could not be renamed." }
         }
-        if loadedURL?.standardizedFileURL == t.url.standardizedFileURL { loadedURL = session.store.url(forName: ProjectRename.cleaned(typed)) }
+        let renamed = session.store.url(forName: ProjectRename.cleaned(typed))
+        if loadedURL?.standardizedFileURL == t.url.standardizedFileURL { loadedURL = renamed }
+        deck.renamed(from: t.url, to: renamed, name: ProjectRename.cleaned(typed))
         reload()
         return nil
     }
