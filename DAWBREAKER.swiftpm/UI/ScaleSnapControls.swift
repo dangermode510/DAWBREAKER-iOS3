@@ -1,8 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-/// The Tracks toolbar's scale keys: Snap to Scale (the project's Scale Lock) with its key and
-/// scale menu, Map to White and Reject Out. They are the same switches as the Play Surface's
+/// The Tracks toolbar has Snap to Scale and the key/scale menu. Map to White and
+/// Reject Out stay in that context menu, not as duplicate toolbar buttons.
+/// They are the same switches as the Play Surface's
 /// Scale Lock row (`MusicalKey.scaleLock / mapToWhites / rejectOut`, changed only through
 /// `Session.setKey`), so live notes from any MIDI keyboard are fitted, mapped or dropped in the
 /// engine before they reach the armed track or the recording (`MusicScale.liveNote` in
@@ -22,14 +23,6 @@ struct ScaleSnapControls: View {
                 session.setKey(scaleLock: !key.scaleLock)
             }
             keyMenu(key)
-            toggle(icon: "pianokeys", label: compact ? "White" : "Map to White", on: key.scaleLock && key.mapToWhites,
-                   name: "Map to White", width: compact ? 72 : 116) {
-                session.setKey(mapToWhites: !(key.scaleLock && key.mapToWhites))
-            }
-            toggle(icon: "nosign", label: compact ? "Reject" : "Reject Out", on: key.scaleLock && key.rejectOut,
-                   name: "Reject Out", width: compact ? 74 : 104) {
-                session.setKey(rejectOut: !(key.scaleLock && key.rejectOut))
-            }
         }
     }
 
