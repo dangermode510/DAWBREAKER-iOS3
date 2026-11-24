@@ -27,6 +27,37 @@ struct RegionMenu: View {
                 else { session.deleteRegion(region.id, trackID: track.id) }
             } label: { Label("Delete", systemImage: "trash") }
         }
+        // Overlapping MIDI takes remain separate clips. When one take completely
+        // covers another, this menu exposes the lower one without merging or
+        // moving either. Selecting it lifts its clip above the stack so the next
+        // pointer/touch drag edits THAT take alone. The user still makes groups
+        // explicitly with the selection box or Shift-click.
+        if region.kind == .midi {
+            let takes = track.sortedRegions.filter {
+                $0.kind == .midi && $0.startBeats < region.endBeats && $0.endBeats > region.startBeats
+            }
+            if takes.count > 1 {
+                Menu {
+                    ForEach(Array(takes.enumerated()), id: \.element.id) { choice in
+                        let candidate = choice.element
+                        Button {
+                            session.selectTrackForRegion(track.id)
+                            session.selectRegionForDirectHit(candidate.id)
+                            session.tracksMarquee = nil
+                        } label: {
+                            let name = "Take \(choice.offset + 1) · \(candidate.name)"
+                            if session.selectedRegionID == candidate.id {
+                                MenuCheckedLabel(name)
+                            } else {
+                                Text(name)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Select Overlapping Take", systemImage: "square.on.square")
+                }
+            }
+        }
         // Audio: the clip items right under Cut / Copy, where a right-click on the
         // waveform lands (2026-11-05: they were buried mid-menu, below the fold).
         if region.kind == .audio {
