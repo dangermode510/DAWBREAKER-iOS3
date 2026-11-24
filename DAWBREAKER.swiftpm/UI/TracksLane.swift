@@ -109,6 +109,11 @@ struct TrackLaneView: View {
             // trims the right clip, and the left clip's right grabber still has its own side.
             ForEach(RegionEdge.layered(shownRegions)) { region in
                 RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, laneWidth: width, onRename: onRename)
+                    // A fully covered take can be picked through the region menu's
+                    // "Select Overlapping Take" action. Lift that chosen take for
+                    // hit-testing so its NEXT drag actually moves it, not the
+                    // previously topmost take. No region content or z-order is saved.
+                    .zIndex(session.selectedRegionID == region.id ? 1 : 0)
                     // Track On/Off (Model/TrackPower.swift): a switched-off track's regions show dimmed.
                     .opacity(regionDim)
             }
