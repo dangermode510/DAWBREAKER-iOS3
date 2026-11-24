@@ -1,3 +1,18 @@
+## What changed (23 November 2026) — floating navigation and editor cleanup
+
+- Removed the solid bottom navigation bar from both the workstation and Projects screen. All seven existing window actions remain, with unchanged SF Symbols and Get Started tour anchors, in independent glass circles (Library / Inspector / Fader · Editors / Plug-ins / Mixer · Play Surfaces).
+- Arrangement, mixer, docked editors and Projects canvas now lay out down to the bottom of the window. Navigation is an overlay, not a fixed-height row. Buttons clear the home indicator and move above Play Surfaces when the keyboard is open, so playable keys are not covered.
+- Adaptive 54 pt / 48 pt circular targets (44 pt minimum), native translucent material, theme-aware rims, restrained shadow, active-state tint and reduced-motion-aware key press feedback. Narrow Stage Manager widths get a horizontally scrolling fallback rather than tiny targets.
+- Removed the Aurora rendering overlays and Settings switch; normal MIDI notes and audio waveforms are visible again. Added the velocity-lane Randomize action (selected notes, or every note when none selected; one Undo step). Improved AUv3 bus enablement, timestamped input pulls and diagnostic display.
+- Added a floating navigation regression script and updated debug self-test clearance rules. Changes are committed to `main` only; no TestFlight/App Store upload. The current changes still need an Xcode/iPad build and gesture/visual verification.
+
+### What to test
+- Confirm no horizontal navigation bar appears on the Tracks, Mixer, Editor, Play Surfaces or Projects screens; content extends behind the floating controls.
+- Tap every original circular window key; check its lit/off state, iPad pointer hover, project open/close, Get Started highlighting and window stacking.
+- With Play Surfaces open, verify floating controls lift above the keyboard; multi-touch playing at its bottom edge must not be intercepted.
+- Check 13-inch iPad, compact Stage Manager window, light/dark/Spatial/Precision Dark palettes, Reduce Transparency/Reduce Motion, and screen rotation.
+- Confirm Pro-Q 4 actually receives and modifies audio in a new iPad build; a previously captured flat analyzer recording alone does not verify the latest host changes.
+
 ## What changed (23 November 2026)
 
 - Clip Aurora now uses a continuous, volumetric-looking track-colored smoke veil with broad, diffuse, overlapping light fields. Removed the previous hairline/ribbon emphasis; no opaque black clip backing, fibers or particles are drawn.
