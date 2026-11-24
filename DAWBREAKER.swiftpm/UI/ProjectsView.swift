@@ -61,6 +61,7 @@ struct ProjectsView: View {
     @State private var cardWidth: CGFloat = 0
     private static let deleteKeyWidth: CGFloat = 104
     private static let fullSwipe: CGFloat = 220
+    @State private var homeInset: CGFloat = 0
     @State private var showImporter = false
     @State private var dubbedFile: DubbedFile? = nil
 
@@ -86,12 +87,16 @@ struct ProjectsView: View {
                     altDeckPanel
                 }
             }
-            // The app's bottom bar, as in the mockup: a key opens its view and leaves Projects.
-            // Its bar fill runs on under the keys through the home-indicator strip, as in the workspace.
-            AltViewBar(deckLook: true, onPick: { isPresented = false })
-                .background(DeckLook.bar.ignoresSafeArea(.container, edges: .bottom))
         }
+        // The tape browser and deck reach the bottom edge. Project navigation
+        // uses the same unbacked, floating glass circles as the arrangement.
+        .ignoresSafeArea(.container, edges: .bottom)
+        .readHomeInset($homeInset)
         .background(DeckLook.canvas.ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            AltViewBar(deckLook: true, onPick: { isPresented = false })
+                .padding(.bottom, FloatingControlClearance.bottom(homeInset: homeInset))
+        }
         .preferredColorScheme(.dark)
         .onAppear {
             session.stop()
