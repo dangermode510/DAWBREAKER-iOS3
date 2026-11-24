@@ -37,6 +37,9 @@ SWIFT
 rule() { if ! grep -qF -- "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
 rule UI/ProjectsView.swift 'NewTapeWindow(isPresented: $newTapeOpen)' "NEW TAPE must open the pop-up"
 rule UI/ProjectsView.swift 'session.createProject(plan)' "the pop-up must make the project through Session.createProject"
+rule UI/ProjectsView.swift 'deck.dropEverything {' "NEW TAPE must stop any active tape render before replacing the song"
+rule UI/ProjectsView.swift 'isPresented = false' "CREATE PROJECT must enter the newly created arrangement after saving"
+rule UI/ProjectsView.swift 'newTapeOpen = false' "the New Tape dialog must close after creation"
 rule UI/NewTapeWindow.swift '.focused($focus, equals: .name)' "the name field must take the typing"
 rule UI/NewTapeWindow.swift 'DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { focus = .name }' "the name field must be typing as the pop-up opens"
 rule UI/NewTapeWindow.swift 'row("Tempo")' "the pop-up must set the tempo"
