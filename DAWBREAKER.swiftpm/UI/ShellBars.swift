@@ -30,7 +30,9 @@ enum ShellTopBarLCD {
 /// is drawn and no height is taken from the tracks, mixer, piano roll or Projects.
 /// When a keyboard is open, controls float ABOVE the playable surface.
 enum FloatingControlClearance {
-    static let edgeGap: CGFloat = 12
+    // Keep glass controls close to the bottom edge or the top of a dock. The
+    // home-indicator safe area is still respected on every device.
+    static let edgeGap: CGFloat = 4
 
     static func bottom(homeInset: CGFloat, playSurfaceHeight: CGFloat = 0,
                        dockBarHeight: CGFloat = 0, quickTrackHeight: CGFloat = 0) -> CGFloat {
