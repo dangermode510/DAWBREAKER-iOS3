@@ -15,6 +15,9 @@ import UIKit
 //   A S D F G H J K L ; '   white keys from C          W E   T Y U   O   black keys
 //   (P, R, C, B, I, M, V, Shift-V, Space, Return, Delete, arrows and ⌘ keys are never notes)
 //   Z / X  octave down / up     (velocity: the VEL slider in the piano roll header)
+//   The notes come from both keyboard paths: a plug-in's own view runs in another process and
+//   can take the keyboard (picking a preset in it) without this view ever losing first responder,
+//   and then only the GameController keyboard still hears the keys.
 //
 // While a KARATE SAMPLER window shows, its 16 pad keys (Z X C V / A S D F / Q W E R / 1 2 3 4), [ ]
 // and ← → are KARATE SAMPLER's (Model/ChopKeys.swift): they play the shown bank's pads, change bank
@@ -234,7 +237,11 @@ struct KeyHost: UIViewRepresentable {
                     return
                 }
                 if !pressed {
-                    DispatchQueue.main.async { self.chopKeyUp(Int(keyCode.rawValue)) }
+                    DispatchQueue.main.async {
+                        if !self.chopKeyUp(Int(keyCode.rawValue)), let usage = UIKeyboardHIDUsage(rawValue: Int(keyCode.rawValue)) {
+                            self.typingKeyUp(usage)
+                        }
+                    }
                     return
                 }
                 let modifierKey = [GCKeyCode.leftShift, .rightShift, .leftControl, .rightControl].contains(keyCode)
@@ -256,6 +263,9 @@ struct KeyHost: UIViewRepresentable {
             if down([.leftAlt, .rightAlt]) { mods.insert(.option) }
             if down([.leftControl, .rightControl]) { mods.insert(.control) }
             if chopKeyDown(Int(keyCode.rawValue), modified: !mods.isEmpty, source: .gameController) { return }
+            if mods.intersection([.command, .option, .control]).isEmpty,
+               let usage = UIKeyboardHIDUsage(rawValue: Int(keyCode.rawValue)),
+               typingKeyDown(usage, source: .gameController) { return }
             guard let input = KeyHost.gcInput[Int(keyCode.rawValue)] else { return }
             guard let s = ShortcutTable.published.first(where: { sc in
                 KeyHost.input(for: sc.key)?.lowercased() == input && sc.modifiers == mods
@@ -325,18 +335,42 @@ struct KeyHost: UIViewRepresentable {
             var handled = false
             for press in pending {
                 guard let key = press.key, key.modifierFlags.intersection([.command, .control, .alternate]).isEmpty else { continue }
-                let code = key.keyCode
-                if let offset = Self.whites[code] ?? Self.blacks[code] {
-                    guard held[code] == nil else { handled = true; continue }
-                    let pitch = min(127, max(0, (octave + 1) * 12 + offset))
-                    held[code] = pitch
-                    session?.liveNoteOn(pitch, velocity: session?.noteVelocity ?? 100)   // the VEL slider's value
-                    handled = true
-                } else if code == .keyboardZ { octave = max(-1, octave - 1); session?.flash("TYPING OCTAVE C\(octave)"); handled = true }
-                else if code == .keyboardX { octave = min(8, octave + 1); session?.flash("TYPING OCTAVE C\(octave)"); handled = true }
-
+                if typingKeyDown(key.keyCode, source: .press) { handled = true }
             }
             if !handled { super.pressesBegan(pending, with: event) }
+        }
+
+        /// A musical-typing key went down (true when it was one). Both keyboard paths call this:
+        /// UIKit's raw press only arrives while this view holds the keyboard, and a plug-in's own
+        /// view (another process) can take the keyboard without this app ever hearing of it, so
+        /// the GameController copy keeps the notes playing. `held` makes a note sound once
+        /// whichever copy comes first; the octave keys go through the one-press gate.
+        private func typingKeyDown(_ code: UIKeyboardHIDUsage, source: Source) -> Bool {
+            guard typingActive, let session, session.renderJob == nil else { return false }
+            if let offset = Self.whites[code] ?? Self.blacks[code] {
+                guard held[code] == nil else { return true }
+                let pitch = min(127, max(0, (octave + 1) * 12 + offset))
+                held[code] = pitch
+                session.liveNoteOn(pitch, velocity: session.noteVelocity)   // the VEL slider's value
+                return true
+            }
+            guard code == .keyboardZ || code == .keyboardX else { return false }
+            let up = code == .keyboardX
+            let now = ProcessInfo.processInfo.systemUptime
+            if gate.allow(up ? "Typing octave up" : "Typing octave down", source: source, now: now,
+                          gameControllerCanSee: true, repeats: false) {
+                octave = up ? min(8, octave + 1) : max(-1, octave - 1)
+                session.flash("TYPING OCTAVE C\(octave)")
+            }
+            return true
+        }
+
+        /// A musical-typing key came up: its note ends (true when it was one sounding).
+        @discardableResult
+        private func typingKeyUp(_ code: UIKeyboardHIDUsage) -> Bool {
+            guard let pitch = held.removeValue(forKey: code) else { return false }
+            session?.liveNoteOff(pitch)
+            return true
         }
 
         override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -344,10 +378,7 @@ struct KeyHost: UIViewRepresentable {
             var handled = false
             for press in presses {
                 guard let key = press.key else { continue }
-                if chopKeyUp(key.keyCode.rawValue) { handled = true; continue }
-                guard let pitch = held.removeValue(forKey: key.keyCode) else { continue }
-                session?.liveNoteOff(pitch)
-                handled = true
+                if chopKeyUp(key.keyCode.rawValue) || typingKeyUp(key.keyCode) { handled = true }
             }
             if !handled { super.pressesEnded(presses, with: event) }
         }

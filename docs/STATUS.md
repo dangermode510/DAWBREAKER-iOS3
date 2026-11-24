@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-24): Musical typing keeps playing after a plug-in's own window
+
+- **Typing keyboard stays on.** Picking a preset (or using any control) in an external plug-in's own window no longer stops the typing keyboard's notes. The plug-in's window runs in its own process and can take the hardware keyboard without the app being told, so the notes stopped until something in the app was touched. The typing keys (A S D F… for notes, Z / X for the octave) now also play through the keyboard path that hears every key while DAWBREAKER is in front, so they keep playing; each key still plays one note and moves the octave once.
+- While a plug-in's own text box is being typed in, those letters still play notes.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-24): Clip Gain in the audio editor
 
 - **Clip Gain tool in the audio editor.** The audio editor's tool row now has the Clip Gain key, after Fade, and its ⌥ tool pie offers Clip Gain too (it can be the ⌘ tool). With it picked, drag up or down on a region to raise or lower its gain (−48 to +24 dB, Shift for fine moves, catches at 0 dB); with several regions selected they all move together. The readout shows the gain while dragging, the waveform redraws at the new level, and each drag is one undo step. It is the same gain as the Tracks area's Clip Gain tool.
