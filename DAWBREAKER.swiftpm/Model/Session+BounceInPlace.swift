@@ -208,7 +208,8 @@ extension Session {
     }
 
     /// Every file into the song as one undo step: a new audio track per source track (under it,
-    /// or in its place for Replace Track), and the source regions muted, left or deleted.
+    /// or in its place for Replace Track). New Track switches each original source fully
+    /// OFF (including its plug-ins), then applies the chosen mute/leave/delete region action.
     private func placeBounces(_ files: [BouncedFile], settings: BounceInPlaceSettings, trackName: String) {
         guard !files.isEmpty else { flash("NOTHING TO BOUNCE"); return }
         var order: [UUID] = []
@@ -228,6 +229,18 @@ extension Session {
                 case .newTrack:
                     let bounced = Set(mine.flatMap(\.job.regionIDs))
                     p.update(trackID) { t in
+                        // A finished bounce replaces this track's playback. Switch the ENTIRE
+                        // source track off, rather than only muting the bounced regions:
+                        // TrackPower excludes its instrument, MIDI FX, Audio FX, Console E,
+                        // 500-series rack, monitoring, sends and automation from the engine.
+                        // Regions and plug-in settings stay intact for power-on / Undo.
+                        // The Source choice still controls whether the bounced regions
+                        // are muted, untouched, or deleted inside this disabled track.
+                        t.trackOff = true
+                        t.recordArmed = false
+                        // Solo must follow the active bounced track rather than leaving
+                        // a silent, powered-off source soloing the rest of the project out.
+                        t.solo = false
                         switch settings.source {
                         case .mute: for i in t.regions.indices where bounced.contains(t.regions[i].id) { t.regions[i].muted = true }
                         case .leave: break
@@ -243,10 +256,10 @@ extension Session {
             }
             p.normalizeStacks()
         }
-        if !replaced.isEmpty {
-            forgetRacks(replaced)
-            if let sel = selectedChannelID, replaced.contains(sel) { select(made.first) }
-        }
+        if !replaced.isEmpty { forgetRacks(replaced) }
+        // Focus the playable render, not the source track that is now powered off.
+        // This also prevents a globally armed MIDI input from following the old source.
+        if let first = made.first { select(first) }
         selectedRegionIDs = []
         selectedRegionID = files.first?.region.id
         let n = files.count
@@ -259,7 +272,10 @@ extension Session {
     static func bouncedTrack(from source: Track, name: String, regions: [Region], settings: BounceInPlaceSettings) -> Track {
         var t = Track(name: name, kind: .audio)
         t.color = source.color
-        t.stackParentID = source.isStackMain ? source.id : source.stackParentID
+        // Never put a bounced track *inside* the source if it is a stack main:
+        // powering off the source stack would silence the bounced track as well.
+        t.stackParentID = source.stackParentID
+        t.solo = source.solo
         t.laneHeight = source.laneHeight
         t.output = source.output
         t.sendLevels = source.sendLevels
