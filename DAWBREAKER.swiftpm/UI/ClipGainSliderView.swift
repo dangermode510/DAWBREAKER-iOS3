@@ -7,8 +7,8 @@ import UIKit
 // With the Clip Gain tool picked (Tracks toolbar or tool pie), a selected audio clip's slider
 // slides out from behind the clip's left edge; deselect the clip or pick another tool and it
 // slides back behind the clip (RegionView draws it as the clip's background, so the clip covers
-// it on the way in and out). Drag the thumb, or anywhere on the slider, up or down: the thumb
-// follows the finger over −48 … +24 dB (Shift: a quarter as far), catching at 0 dB. With several
+// it on the way in and out). Drag the thumb, or anywhere on the slider, up or down: a heavy drag
+// for fine-tuning, 20 pt a dB over −48 … +24 dB (Shift: 80 pt a dB), catching at 0 dB. With several
 // clips selected every one moves by the same amount, one undo step per drag. Double-tap: 0 dB.
 // Rules: Model/ClipGain.swift (ClipGainSlider).
 

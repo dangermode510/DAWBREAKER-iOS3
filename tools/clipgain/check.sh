@@ -24,9 +24,10 @@ import Foundation
 var passed = 0, failed: [String] = []
 func check(_ ok: Bool, _ msg: String) { if ok { passed += 1 } else { failed.append(msg) } }
 
-// The drag law: up raises, down lowers, 0.3 dB a point, Shift a quarter of that.
-check(abs(ClipGain.delta(dy: -20) - 6) < 1e-9 && abs(ClipGain.delta(dy: 20) + 6) < 1e-9, "R CLIP GAIN: 20 pt up must add 6 dB, down take 6 dB")
-check(abs(ClipGain.delta(dy: -20, fine: true) - 1.5) < 1e-9, "R CLIP GAIN: Shift must move a quarter as far")
+// The drag law (heavy, for fine-tuning): up raises, down lowers, 20 pt a dB, Shift 80 pt a dB.
+check(abs(ClipGain.delta(dy: -20) - 1) < 1e-9 && abs(ClipGain.delta(dy: 20) + 1) < 1e-9, "R CLIP GAIN: 20 pt up must add 1 dB, down take 1 dB")
+check(abs(ClipGain.delta(dy: -80, fine: true) - 1) < 1e-9, "R CLIP GAIN: Shift must move a quarter as far (80 pt a dB)")
+check(ClipGain.clamp(3 + ClipGain.delta(dy: -2)) == 3.1, "R CLIP GAIN: 2 pt moves a tenth of a dB")
 // The wheel: half a dB a notch, up raises, Shift a tenth of a dB, no travel no change.
 check(ClipGain.wheelDelta(dy: 3) == 0.5 && ClipGain.wheelDelta(dy: -12) == -0.5 && ClipGain.wheelDelta(dy: 0) == 0
       && ClipGain.wheelDelta(dy: 5, fine: true) == 0.1, "R CLIP GAIN: a wheel notch is 0.5 dB (Shift 0.1), up raises")
@@ -54,10 +55,10 @@ check(ClipGainSlider.position(-48) == 0 && ClipGainSlider.position(24) == 1 && a
       && ClipGainSlider.position(99) == 1, "R CLIP GAIN: the thumb runs −48 dB at the bottom to +24 dB at the top")
 for h in stride(from: 20.0, through: 400, by: 1) {
     let len = ClipGainSlider.trackLength(height: ClipGainSlider.height(clipHeight: h))
-    // Dragging the thumb the track's whole length moves it the whole range: it follows the finger.
-    if abs(ClipGainSlider.delta(dy: -len, length: len) - 72) > 1e-9 || len < 30 { failed.append("R CLIP GAIN: thumb law at height \(h)"); break }
+    // The slider drags as heavily as the clip, whatever its height: 20 pt a dB.
+    if abs(ClipGainSlider.delta(dy: -20, length: len) - 1) > 1e-9 || len < 30 { failed.append("R CLIP GAIN: slider law at height \(h)"); break }
 }
-check(abs(ClipGainSlider.delta(dy: -40, length: 40, fine: true) - 18) < 1e-9, "R CLIP GAIN: Shift moves the slider a quarter as far")
+check(abs(ClipGainSlider.delta(dy: -80, length: 40, fine: true) - 1) < 1e-9, "R CLIP GAIN: Shift moves the slider a quarter as far")
 // CPU: the slider's position and law run per drag step (UI thread).
 let t0 = Date(); var acc = 0.0
 for i in 0..<1_000_000 { acc += ClipGainSlider.position(ClipGain.clamp(ClipGainSlider.delta(dy: Double(i % 200) - 100, length: 120))) }

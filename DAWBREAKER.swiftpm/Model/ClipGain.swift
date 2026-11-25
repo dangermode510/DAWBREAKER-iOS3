@@ -16,9 +16,9 @@ import Foundation
 enum ClipGain {
     /// The range a clip's gain stays in (dB).
     static let range: ClosedRange<Double> = -48...24   // = AudioClipEdits.gainRange (the clip menu's steps)
-    /// Gain per point dragged up (dB); Shift: a quarter of it, for fine moves. 0.3: 20 pt is
-    /// 6 dB, so a short drag makes a real change (was 0.15).
-    static let decibelsPerPoint = 0.3
+    /// Gain per point dragged up (dB); Shift: a quarter of it, for fine moves. A heavy drag for
+    /// fine-tuning: 20 pt is 1 dB, with Shift 80 pt is 1 dB (was 0.15, 20 pt = 3 dB).
+    static let decibelsPerPoint = 0.05
     static let fineFactor = 0.25
     /// A drag that lands this close to 0 dB lands on it (the fader's detent).
     static let detent = 0.25
@@ -96,10 +96,11 @@ enum ClipGainSlider {
         return min(max((db - r.lowerBound) / (r.upperBound - r.lowerBound), 0), 1)
     }
 
-    /// The gain change for a drag of `dy` points along a track `length` points long (down is
-    /// positive, so it lowers): the thumb follows the finger; Shift moves a quarter as far.
+    /// The gain change for a drag of `dy` points on the slider (down is positive, so it lowers):
+    /// the same heavy law as a drag on the clip (`ClipGain.delta`, 20 pt a dB, Shift a quarter as
+    /// far), so the thumb moves slower than the finger and lands to a tenth of a dB. `length` is
+    /// kept for callers; a long drag still reaches either end of the range.
     static func delta(dy: Double, length: Double, fine: Bool = false) -> Double {
-        let r = ClipGain.range
-        return -dy / max(length, 1) * (r.upperBound - r.lowerBound) * (fine ? ClipGain.fineFactor : 1)
+        ClipGain.delta(dy: dy, fine: fine)
     }
 }

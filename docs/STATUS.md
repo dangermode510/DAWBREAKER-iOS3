@@ -33,9 +33,9 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-25):
 - **Build fix.** The PITCHLINE screen's live trace reads the plug-in's pitch history again; one line of the "one key for the song" change dropped the name it reads it through, and the iPad build stopped there. Nothing else changes.
 - **Build fix.** The Tracks area's punch ruler no longer receives the Snap value it never used (the grid-lines change passed it one), which stopped the iPad build. Nothing on screen changes.
 
-## What changed (2026-11-24): Clip Gain moves faster and follows the mouse wheel
+## What changed (2026-11-24): Clip Gain drags finer and follows the mouse wheel
 
-- **Faster drag.** With the Clip Gain tool, dragging up or down on an audio clip (Tracks area or audio editor) now changes its gain twice as fast: 20 pt is 6 dB (it was 3 dB). Shift still moves a quarter as far for fine changes. The slider beside a selected clip is unchanged: its thumb follows the finger.
+- **Heavier drag for fine-tuning.** With the Clip Gain tool, dragging up or down on an audio clip (Tracks area or audio editor) or on the slider beside a selected clip now takes 20 pt for 1 dB (it was 3 dB per 20 pt on the clip, and the slider's thumb ran the whole −48 to +24 dB range in its own height). Every 2 pt is a tenth of a dB. Hold Shift for finer still: 80 pt for 1 dB. It still catches at 0 dB.
 - **Mouse wheel.** With the Clip Gain tool picked, turning a mouse wheel over an audio clip in the Tracks area, or a region in the audio editor, raises (wheel up) or lowers (wheel down) its gain 0.5 dB a notch, 0.1 dB with Shift; with several clips selected they all move. Each turn of the wheel is one undo step. Away from a clip, or with another tool, the wheel scrolls as before; trackpad swipes always scroll.
 - Not yet tried on an iPad.
 
