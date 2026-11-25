@@ -55,7 +55,7 @@ struct KitFace: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: display.height)
                         .padding(8)
-                        .neuInset(palette.well, corner: 12)
+                        .stockHybridWell(palette.well, corner: 12)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .onDrop(of: DragPayload.types, isTargeted: $dropTargeted) { providers in
                             guard d.takesAudio else { return false }
@@ -69,7 +69,7 @@ struct KitFace: View {
                     KitPlayKeys(instance: instance)
                         .frame(height: 74)
                         .padding(8)
-                        .neuInset(palette.well, corner: 12)
+                        .stockHybridWell(palette.well, corner: 12)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 KitFlow(spacing: 12) {
@@ -81,7 +81,7 @@ struct KitFace: View {
             .padding(16)
         }
         .stillWhileKnobsTurn()
-        .background(palette.panel)
+        .background(StockHybridBackdrop(accent: d.accent))
         .environment(\.pluginFace, false)          // follows the shell's soft theme
         .onReceive(tick) { _ in live.take(instance.mailbox.automatedNow()) }
         .onDisappear { model.endGesture() }
@@ -101,7 +101,7 @@ struct KitFace: View {
                 .kerning(1.6)
                 .foregroundStyle(d.accent)
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .neuRaised(palette.panel, corner: 10)
+                .stockHybridPlate(palette.panel, corner: 10)
             Text(d.subtitle.uppercased())
                 .font(Hardware.label(9))
                 .foregroundStyle(palette.textSecondary)
@@ -113,7 +113,7 @@ struct KitFace: View {
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .neuInset(palette.well, corner: 8, depth: 1.5)
+                    .stockHybridWell(palette.well, corner: 8)
             }
             if d.takesAudio {
                 Button { importing = true } label: {
@@ -121,7 +121,7 @@ struct KitFace: View {
                         .font(Hardware.label(10))
                         .foregroundStyle(palette.textPrimary)
                         .padding(.horizontal, 12).padding(.vertical, 7)
-                        .neuKey(on: false, fill: palette.panel, onFill: palette.well, corner: 8)
+                        .stockHybridKey(on: false, accent: d.accent, fill: palette.control, corner: 8)
                 }
                 .buttonStyle(.plain)
             }
@@ -150,7 +150,7 @@ private struct KitSectionPlate: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
-        .neuRaised(palette.panel, corner: 12, depth: Neu.panelDepth)
+        .stockHybridPlate(palette.panel, corner: 12)
     }
 
     private func shown(_ id: String) -> Double {
