@@ -2,13 +2,13 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - The kit plug-ins' face (soft / neumorphic)
+// MARK: - Stock kit plug-ins' hybrid Spatial face
 //
 // A kit plug-in without its own face (`KitDefinition.face`) draws this one: today that is OFFSET,
 // and the generic view any kit plug-in falls back to. It follows the shell's look
-// rather than the dark plug-in face palette: the window's surface colour, soft raised
-// section plates lit from the upper left, an inset well for the plug-in's own display, soft
-// keys that press in when on, and virtual knobs (VirtualKnob + KnobTurn: up / down only,
+// rather than the dark plug-in face palette: the window's surface colour, thin glass
+// section plates edged with light, a dark display well, glass
+// keys that light when on, and metallic virtual knobs (FaceDial + KnobTurn: up / down only,
 // Shift = fine, double-tap = default). Top to bottom:
 //
 //   [ NAME ]  subtitle                                  status   [ IMPORT ]
@@ -173,6 +173,7 @@ private struct KitSectionPlate: View {
 /// A parameter on a virtual knob.
 struct KitKnob: View {
     @PaletteWatch() private var palette: ColorPalette
+    @State private var turning = false
     let id: String
     var big = false
     let instance: KitInstance
@@ -181,17 +182,34 @@ struct KitKnob: View {
     var body: some View {
         let spec = instance.definition.spec(id)!
         let model = instance.model
-        let steps = spec.isSwitch && !spec.stepNames.isEmpty ? spec.stepNames.count : nil
-        VirtualKnob(normalized: spec.normalized(value),
-                    onChange: { model.set(id, spec.denormalized($0)) },
-                    label: spec.label, valueText: spec.formatted(value), name: spec.label,
-                    cap: palette.control, fill: instance.definition.accent,
-                    diameter: big ? 52 : 38,
-                    origin: VirtualKnobStyle.origin(minimum: spec.minimum, maximum: spec.maximum, defaultNormalized: spec.normalized(spec.defaultValue)),
-                    ticks: VirtualKnobStyle.tickCount(steps: steps),
-                    defaultNormalized: spec.normalized(spec.defaultValue),
-                    onBegin: { model.beginGesture() }, onEnd: { model.endGesture() })
-            .frame(minWidth: big ? 70 : 58)
+        let normalized = spec.normalized(value)
+        VStack(spacing: 5) {
+            Text(spec.label)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            FaceDial(normalized: normalized,
+                     origin: VirtualKnobStyle.origin(minimum: spec.minimum,
+                                                     maximum: spec.maximum,
+                                                     defaultNormalized: spec.normalized(spec.defaultValue)),
+                     size: big ? 59 : 48, value: spec.formatted(value),
+                     unit: nil, accent: instance.definition.accent, turning: turning)
+                .contentShape(Rectangle())
+                .knobTurn(value: normalized,
+                          onBegin: { turning = true; model.beginGesture() },
+                          onChange: { model.set(id, spec.denormalized($0)) },
+                          onEnd: { turning = false; model.endGesture() },
+                          onDoubleTap: {
+                              model.beginGesture()
+                              model.set(id, spec.defaultValue)
+                              model.endGesture()
+                          })
+        }
+        .frame(minWidth: big ? 76 : 62)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spec.label)
+        .accessibilityValue(spec.formatted(value))
     }
 }
 
@@ -216,7 +234,8 @@ private struct KitKeys: View {
                             .lineLimit(1)
                             .padding(.horizontal, 8)
                             .frame(minWidth: 34, minHeight: 26)
-                            .neuKey(on: i == current, fill: palette.panel, onFill: palette.well, corner: 7)
+                            .stockHybridKey(on: i == current, accent: instance.definition.accent,
+                                                fill: palette.control, corner: 7)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(spec.label) \(name)")
@@ -244,7 +263,8 @@ private struct KitToggle: View {
             }
             .padding(.horizontal, 10)
             .frame(minWidth: 52, minHeight: 44)
-            .neuKey(on: on, fill: palette.panel, onFill: palette.well, corner: 8)
+            .stockHybridKey(on: on, accent: instance.definition.accent,
+                                        fill: palette.control, corner: 8)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(spec.label)
