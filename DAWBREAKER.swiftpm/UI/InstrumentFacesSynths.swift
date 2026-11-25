@@ -280,7 +280,7 @@ private struct SpectraPad: View {
             .accessibilityValue("X \(Int(x * 100)) percent, Y \(Int(y * 100)) percent")
         }
         .padding(3)
-        .neuInset(palette.well, corner: 11, depth: 1.5)
+        .stockHybridWell(palette.well, corner: 11)
     }
 
     private func readout(_ title: String, _ value: Int) -> some View {
@@ -289,7 +289,7 @@ private struct SpectraPad: View {
             Text("\(value)%").font(.system(size: 12, weight: .heavy)).monospacedDigit().foregroundStyle(accent)
         }
         .frame(maxWidth: .infinity, minHeight: 24)
-        .neuRaised(palette.control, corner: 12, depth: 1.5)
+        .stockHybridPlate(palette.control, corner: 12)
     }
 }
 
@@ -462,7 +462,7 @@ private struct VectorPad: View {
             Text(String(format: "%+.2f", v)).font(.system(size: 14, weight: .heavy)).monospacedDigit().foregroundStyle(palette.textPrimary)
         }
         .frame(width: 74, height: 40)
-        .neuRaised(palette.control, corner: 8, depth: 2)
+        .stockHybridPlate(palette.control, corner: 8)
     }
 
     /// Corners: 1 top, 2 bottom left, 3 bottom right (the DSP's own map: Vector.shares).
