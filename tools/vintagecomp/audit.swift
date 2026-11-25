@@ -426,15 +426,14 @@ cpu({ let r = Rig(CompBusDSP(), CompBus.params); r.set("buscomp.threshold", -10)
 
 // MARK: RED COMP
 
-print("RED COMP (published: input ±18, threshold −50 … −10, ratio 1.5 … ∞, attack 300 µs … 90 ms, release 0.1 … 4 s, auto release, make-up 0 … 40, dry/wet, soft knee; limiter −24 … +12 dBu in 3 dB steps after the compressor)")
+print("RED COMP (published: ratio 1.5, 2, 3, 5, 7, 10; threshold −24 … +12 dBu; attack 300 µs … 90 ms; release 0.1 … 4 s + auto; make-up 0 … +20 dB; limiter −24 … +12 dBu in 3 dB steps after the compressor; meter 0 VU = +4 or +14 dBu; soft knee; INPUT and DRY/WET are additions)")
 do {
     let rig = Rig(CompRedDSP(), CompRed.params)
-    rig.set("redcomp.threshold", -40)
+    rig.set("redcomp.threshold", -18)     // −18 dBu = −40 dBFS
     for (i, r) in CompRed.ratios.enumerated() {
         rig.set("redcomp.ratio", Double(i))
         let m = ratio(rig, -24, -14, settle: 1.5)
-        let ok = r.isInfinite ? abs(m) > 40 : abs(m - Double(r)) / Double(r) < 0.06
-        line(ok, "RATIO \(r.isInfinite ? "∞" : f1(Double(r))):1 measures \(abs(m) > 1000 ? "∞" : f2(m)):1")
+        line(abs(m - Double(r)) / Double(r) < 0.06, "RATIO \(f1(Double(r))):1 measures \(f2(m)):1")
     }
     rig.set("redcomp.ratio", 2)
     let knee = (-40 - steady(rig, -40)) - 0
@@ -445,7 +444,7 @@ do {
         rig.set("redcomp.attack", a)
         let tr = trace(rig, low: -70, high: -10, hold: 0.5, after: 0.1, block: 4, hz: 3000)
         let t = timeTo(tr, from: 0, settle: 0.45, share: 0.632).0
-        line(t > last, "ATTACK \(a)/10 (\(f2(CompRed.attackMs(a))) ms): \(f2(t * 1000)) ms to 63 %")
+        line(t > last && (a > 0 || t < 0.0006), "ATTACK \(a)/10 (\(f2(CompRed.attackMs(a))) ms): \(f2(t * 1000)) ms to 63 %\(a == 0 ? " (fastest < 0.6 ms)" : "")")
         last = t
     }
     rig.set("redcomp.attack", 0)
@@ -460,20 +459,32 @@ do {
     let far = trace(rig, low: -70, high: -6, hold: 1, after: 9, block: 16, hz: 3000)
     let tn = timeTo(near, from: 1, settle: 6.9, share: 0.632).0, tf = timeTo(far, from: 1, settle: 9.9, share: 0.632).0
     line(tf > tn * 2, "AUTO RELEASE: \(f2(tn)) s from 4 dB over, \(f2(tf)) s from 34 dB over (further over, longer)")
-    rig.set("redcomp.auto", 0); rig.set("redcomp.threshold", -10); rig.set("redcomp.makeup", 40)
+    rig.set("redcomp.auto", 0); rig.set("redcomp.threshold", 12); rig.set("redcomp.makeup", 20)
     let mk = steady(rig, -70) - -70
-    line(abs(mk - 40) < 0.1, "MAKE-UP 40: \(f2(mk)) dB")
+    line(abs(mk - 20) < 0.1, "MAKE-UP +20: \(f2(mk)) dB")
     rig.set("redcomp.makeup", 0); rig.set("redcomp.input", 18)
     let inp = steady(rig, -70) - -70
     line(abs(inp - 18) < 0.1, "INPUT +18: \(f2(inp)) dB")
-    rig.set("redcomp.input", 0); rig.set("redcomp.threshold", -50); rig.set("redcomp.mix", 0)
+    rig.set("redcomp.input", 0); rig.set("redcomp.threshold", -24); rig.set("redcomp.mix", 0)
     let dry = steady(rig, -10) - -10
     line(abs(dry) < 0.05, "DRY/WET 0: \(f2(dry)) dB (dry)")
+    rig.set("redcomp.mix", 100); rig.set("redcomp.comp", 0)
+    let out = steady(rig, -10) - -10
+    line(abs(out) < 0.1 && rig.meters[CompMeterSlot.reduction] == 0, "COMPRESSOR OFF: \(f2(out)) dB, no reduction 14 dB over")
+    rig.set("redcomp.comp", 1)
+    // The VU: 0 VU = +4 dBu (−18 dBFS RMS), or +14 dBu with +14 dB lit.
+    rig.set("redcomp.threshold", 12)
+    for (mode, level, name) in [(0, -18.0, "+4 dB: −18 dBFS"), (1, -8.0, "+14 dB: −8 dBFS")] {
+        rig.set("redcomp.meter", Double(mode))
+        _ = steady(rig, level, settle: 1.5)
+        let a = rig.meters[CompMeterSlot.needle]
+        line(abs(a - CompDials.redLevel.angle(for: 1)) < 1.5, "VU \(name) reads 0 VU (\(f1(Double(a)))° vs the 0 mark's \(f1(Double(CompDials.redLevel.angle(for: 1))))°)")
+    }
 }
 do {
     // The limiter: after compression, an absolute ceiling in dBu, ∞:1, LIMIT lit while it works.
     let rig = Rig(CompRedDSP(), CompRed.params)
-    rig.set("redcomp.threshold", -10); rig.set("redcomp.makeup", 20)
+    rig.set("redcomp.threshold", 12); rig.set("redcomp.makeup", 20)
     rig.set("redcomp.limit", 1)
     for step in [4, 8, 12] {
         rig.set("redcomp.limthresh", Double(step))
@@ -498,7 +509,7 @@ do {
     for x in l[Int(0.5 * rate)...] { top = max(top, abs(x)) }
     line(CompLevel.db(top) > 2.5, "LIMITER out: peaks pass at \(f1(Double(CompLevel.db(top)))) dBFS")
 }
-cpu({ let r = Rig(CompRedDSP(), CompRed.params); r.set("redcomp.threshold", -30); r.set("redcomp.auto", 1); r.set("redcomp.limit", 1); r.set("redcomp.limthresh", 4); return r }, label: "RED COMP")
+cpu({ let r = Rig(CompRedDSP(), CompRed.params); r.set("redcomp.threshold", -8); r.set("redcomp.auto", 1); r.set("redcomp.limit", 1); r.set("redcomp.limthresh", 4); return r }, label: "RED COMP")
 
 // MARK: Sample rates
 

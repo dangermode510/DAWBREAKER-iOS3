@@ -385,14 +385,14 @@ enum StockFactoryPresets {
             ("Hard Limit", ["vca.threshold": 620, "vca.ratio": 8, "vca.output": 5]),
         ])
         + set("danger.redcomp", "Mix and Master", [
-            ("Mix Bus Glue", ["redcomp.ratio": 1, "redcomp.threshold": -22, "redcomp.attack": 6, "redcomp.auto": 1, "redcomp.makeup": 2]),
-            ("Loud Master", ["redcomp.ratio": 1, "redcomp.threshold": -20, "redcomp.attack": 6, "redcomp.auto": 1, "redcomp.makeup": 4,
+            ("Mix Bus Glue", ["redcomp.ratio": 1, "redcomp.threshold": 0, "redcomp.attack": 6, "redcomp.auto": 1, "redcomp.makeup": 2]),
+            ("Loud Master", ["redcomp.ratio": 1, "redcomp.threshold": 2, "redcomp.attack": 6, "redcomp.auto": 1, "redcomp.makeup": 4,
                              "redcomp.limit": 1, "redcomp.limthresh": 10]),
-            ("Gentle Master", ["redcomp.ratio": 0, "redcomp.threshold": -20, "redcomp.attack": 7, "redcomp.release": 0.8, "redcomp.makeup": 1]),
+            ("Gentle Master", ["redcomp.ratio": 0, "redcomp.threshold": 2, "redcomp.attack": 7, "redcomp.release": 0.8, "redcomp.makeup": 1]),
         ]) + set("danger.redcomp", "Parallel", [
-            ("Parallel Drums", ["redcomp.ratio": 4, "redcomp.threshold": -40, "redcomp.attack": 1, "redcomp.release": 0.2,
+            ("Parallel Drums", ["redcomp.ratio": 5, "redcomp.threshold": -18, "redcomp.attack": 1, "redcomp.release": 0.2,
                                 "redcomp.makeup": 16, "redcomp.mix": 45]),
-            ("Vocal Thickener", ["redcomp.ratio": 3, "redcomp.threshold": -35, "redcomp.attack": 3, "redcomp.auto": 1,
+            ("Vocal Thickener", ["redcomp.ratio": 3, "redcomp.threshold": -13, "redcomp.attack": 3, "redcomp.auto": 1,
                                  "redcomp.makeup": 12, "redcomp.mix": 40]),
         ])
         + set("danger.buscomp", "Mix and Master", [

@@ -63,7 +63,7 @@ enum VintageCompressors {
                               category: .dynamics,
                               tags: ["compressor", "bus", "stereo", "mix bus", "soft knee", "parallel", "glue", "mastering", "vintage", "analog"],
                               params: CompRed.params,
-                              sections: [KitSection("COMPRESSION", [.knob("redcomp.input"), .stepKnob("redcomp.ratio"), .big("redcomp.threshold")]),
+                              sections: [KitSection("COMPRESSION", [.toggle("redcomp.comp"), .knob("redcomp.input"), .stepKnob("redcomp.ratio"), .big("redcomp.threshold")]),
                                          KitSection("TIME", [.knob("redcomp.attack"), .knob("redcomp.release"), .toggle("redcomp.auto")]),
                                          KitSection("OUTPUT", [.knob("redcomp.makeup"), .knob("redcomp.mix"), .keys("redcomp.meter")]),
                                          KitSection("LIMITER", [.toggle("redcomp.limit"), .stepKnob("redcomp.limthresh")])],

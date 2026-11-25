@@ -74,9 +74,9 @@ enum CompDials {
     /// BUS COMP: dB COMPRESSION 0 … 20, rest at 0 on the left.
     static let busGR = CompDial([(0, -43), (4, -20), (6, 2.5), (8, 22.5), (10, 35.5), (12, 48), (16, 57.5), (20, 66)],
                                    rest: -43, pin: 69, low: -45)
-    /// RED COMP INPUT / OUTPUT: −60 … 0 dB.
-    static let redLevel = CompDial([(-60, -56.5), (-50, -40), (-40, -21.5), (-30, -2), (-20, 21), (-10, 39), (0, 54)],
-                                      rest: -58, pin: 57, low: -58)
+    /// RED COMP level meter: VU −20 … +3 (0 VU at +4 or +14 dBu, the +14 dB switch).
+    static let redLevel = CompDial.vu([(-20, -56.5), (-10, -40), (-7, -21.5), (-5, -2), (-3, 21), (0, 39), (3, 54)],
+                                      rest: -58, pin: 57)
     /// RED COMP GAIN REDUCTION: −20 … 0 dB, rest at 0 on the right, swinging left.
     static let redGR = CompDial([(-20, -63), (-15, -49), (-10, -30), (-5, -7), (0, 25)], rest: 25, pin: 27, low: -65)
 }

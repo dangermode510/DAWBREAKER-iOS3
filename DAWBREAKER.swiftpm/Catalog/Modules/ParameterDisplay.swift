@@ -502,6 +502,7 @@ enum ParameterDisplay {
         l["buscomp.rate"] = { _, v, _ in seconds(v) }
         l["redcomp.attack"] = { _, v, _ in ms(0.3 * pow(300, min(max(v, 0), 10) / 10)) }   // CompRed.attackMs: 300 µs … 90 ms
         l["redcomp.release"] = { _, v, _ in seconds(v) }
+        l["redcomp.threshold"] = { _, v, _ in String(format: "%+.1f dBu", abs(v) < 0.05 ? 0 : v) }   // CompRed.thresholdDBFS
 
         return l
     }()

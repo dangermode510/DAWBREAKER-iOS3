@@ -607,17 +607,19 @@ final class CompBusDSP: KitEffectDSP {
 // MARK: RED COMP: stereo bus compressor (VCA, soft knee)
 
 enum CompRed {
-    static let ratios: [Float] = [1.5, 2, 3, 5, 10, .infinity]
+    /// RATIO: switched 1.5, 2, 3, 5, 7 and 10 to 1, as on the hardware.
+    static let ratios: [Float] = [1.5, 2, 3, 5, 7, 10]
     static let params: [KitParam] = [
         .knob("redcomp.input", "INPUT", -18, 18, 0, .decibels),
-        .steps("redcomp.ratio", "RATIO", ["1.5:1", "2:1", "3:1", "5:1", "10:1", "∞:1"], 2),
-        .knob("redcomp.threshold", "THRESHOLD", -50, -10, -30, .decibels),
+        .steps("redcomp.ratio", "RATIO", ["1.5:1", "2:1", "3:1", "5:1", "7:1", "10:1"], 2),
+        .knob("redcomp.threshold", "THRESHOLD", -24, 12, -6),
         .knob("redcomp.attack", "ATTACK", 0, 10, 3),
         .knob("redcomp.release", "RELEASE", 0.1, 4, 0.5, log: true),
         .toggle("redcomp.auto", "AUTO RELEASE"),
-        .knob("redcomp.makeup", "MAKE-UP GAIN", 0, 40, 0, .decibels),
+        .knob("redcomp.makeup", "MAKE-UP GAIN", 0, 20, 0, .decibels),
         .knob("redcomp.mix", "DRY/WET", 0, 100, 100, .percent),
-        .steps("redcomp.meter", "METER", ["INPUT", "OUTPUT"], 0, auto: false),
+        .steps("redcomp.meter", "METER", ["+4 dB", "+14 dB"], 0, auto: false),
+        .toggle("redcomp.comp", "COMPRESSOR", on: true),
         .toggle("redcomp.limit", "LIMITER"),
         .steps("redcomp.limthresh", "LIMIT THRESHOLD", limitNames, 12)
     ]
@@ -625,7 +627,11 @@ enum CompRed {
     static let input = ix["redcomp.input"], ratio = ix["redcomp.ratio"], threshold = ix["redcomp.threshold"]
     static let attack = ix["redcomp.attack"], release = ix["redcomp.release"], auto = ix["redcomp.auto"]
     static let makeup = ix["redcomp.makeup"], mix = ix["redcomp.mix"], meter = ix["redcomp.meter"]
-    static let limit = ix["redcomp.limit"], limitThreshold = ix["redcomp.limthresh"]
+    static let limit = ix["redcomp.limit"], limitThreshold = ix["redcomp.limthresh"], compress = ix["redcomp.comp"]
+    /// THRESHOLD: −24 … +12 dBu (0 VU = +4 dBu = −18 dBFS RMS), continuously variable.
+    static func thresholdDBFS(_ dbu: Double) -> Float { Float(dbu) + CompLevel.dbuToDBFS }
+    /// The meter: input level after INPUT, 0 VU at +4 dBu, or at +14 dBu with +14 dB lit.
+    static func meterReferenceDBFS(_ mode: Int) -> Float { CompLevel.zeroVU + (mode == 1 ? 10 : 0) }
     /// The limiter: its own VCA after the compressor and make-up gain ("true compression
     /// followed by limiting"), an absolute ceiling in dBu (0 dBFS = +22 dBu), not relative to
     /// the compressor's threshold. Peak sensing, ∞:1, fast attack, short release; LIMIT lights
@@ -642,18 +648,18 @@ enum CompRed {
     /// AUTO RELEASE: the further over threshold it was pushed, the longer the release: 0.1 s at
     /// the knee, doubling for every 6 dB of reduction it is giving back, at most 3 s.
     static func autoReleaseSeconds(over: Float) -> Double { min(3, 0.1 * pow(2, Double(max(over, 0)) / 6)) }
-    /// The detector: RMS over 5 ms, so the attack works on the level, not on single cycles.
-    static let rmsSeconds = 0.005
+    /// The detector: RMS over 1 ms, short enough for the 300 µs attack to act on the level.
+    static let rmsSeconds = 0.001
 }
 
 final class CompRedDSP: KitEffectDSP {
     private var rate = 48_000.0
-    private var ms: Float = 0, gr: Float = 0, levelIn: Float = 0, levelOut: Float = 0
+    private var ms: Float = 0, gr: Float = 0
     private var inRamp = GainRamp(1), makeupRamp = GainRamp(1), mixRamp = GainRamp(1)
     private var color = CompColor(even: 0.012, odd: 0.008, core: 0.02)
-    private var levelNeedle = CompMeter(rest: CompDials.redLevel.restAngle, low: CompDials.redLevel.lowAngle, high: CompDials.redLevel.pinAngle)
+    private var levelNeedle = CompMeter(rest: 0, low: 0, high: CompVU.pin)
     private var grNeedle = CompMeter(rest: CompDials.redGR.restAngle, low: CompDials.redGR.lowAngle, high: CompDials.redGR.pinAngle)
-    private var aRMS: Float = 0, aMeter: Float = 0, aLimA: Float = 0, aLimR: Float = 0
+    private var aRMS: Float = 0, aLimA: Float = 0, aLimR: Float = 0
     private var deepest: Float = 0, peak: Float = -120, autoLamp: Float = 0
     private var limGR: Float = 0, limitLamp: Float = 0
 
@@ -664,19 +670,19 @@ final class CompRedDSP: KitEffectDSP {
         aLimA = CompLevel.coefficient(CompRed.limitAttackSeconds, rate)
         aLimR = CompLevel.coefficient(CompRed.limitReleaseSeconds, rate)
         aRMS = CompLevel.coefficient(CompRed.rmsSeconds, rate)
-        aMeter = CompLevel.coefficient(0.03, rate)
         color.prepare(sampleRate: rate)
         levelNeedle.prepare(sampleRate: rate)
         grNeedle.prepare(sampleRate: rate)
         reset()
     }
-    func reset() { ms = 0; gr = 0; levelIn = 0; levelOut = 0; color.reset(); deepest = 0; peak = -120; limGR = 0; limitLamp = 0 }
+    func reset() { ms = 0; gr = 0; color.reset(); deepest = 0; peak = -120; limGR = 0; limitLamp = 0 }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         let n = block.frames
         let ratio = CompRed.ratios[min(max(v.int(CompRed.ratio), 0), 5)]
-        let slope: Float = ratio.isInfinite ? 1 : 1 - 1 / ratio
-        let T = v.f(CompRed.threshold)
+        let slope: Float = 1 - 1 / ratio
+        let T = CompRed.thresholdDBFS(v[CompRed.threshold])
+        let compressing = v.on(CompRed.compress)
         let aA = CompLevel.coefficient(CompRed.attackMs(v[CompRed.attack]) / 1000, rate)
         let auto = v.on(CompRed.auto)
         autoLamp = auto ? 1 : 0
@@ -685,7 +691,7 @@ final class CompRedDSP: KitEffectDSP {
         makeupRamp.set(CompLevel.lin(v.f(CompRed.makeup)))
         mixRamp.set(MixLaw.wet(v.f(CompRed.mix) / 100))
         inRamp.begin(frames: n); makeupRamp.begin(frames: n); mixRamp.begin(frames: n)
-        let showOutput = v.int(CompRed.meter) == 1
+        let reference = CompRed.meterReferenceDBFS(v.int(CompRed.meter))
         let limiting = v.on(CompRed.limit)
         let LT = CompRed.limitDBFS(step: v.int(CompRed.limitThreshold))
         var blockDeepest: Float = 0, blockPeak: Float = 0, blockLimit: Float = 0
@@ -696,7 +702,7 @@ final class CompRedDSP: KitEffectDSP {
             let xl = L[i] * gi, xr = R[i] * gi
             ms += aRMS * (0.5 * (xl * xl + xr * xr) - ms)
             let level = 10 * log10f(max(ms, 1e-12))
-            let target = compKnee(level - T, slope: slope, width: CompRed.knee)
+            let target = compressing ? compKnee(level - T, slope: slope, width: CompRed.knee) : 0
             if auto && (i & 15) == 0 { aR = CompLevel.coefficient(CompRed.autoReleaseSeconds(over: gr), rate) }
             gr += (target > gr ? aA : aR) * (target - gr)
             blockDeepest = max(blockDeepest, gr)
@@ -715,13 +721,8 @@ final class CompRedDSP: KitEffectDSP {
             let ol = xl + (cl - xl) * wet, or = xr + (cr - xr) * wet
             L[i] = ol; R[i] = or
             blockPeak = max(blockPeak, max(abs(ol), abs(or)))
-            if showOutput {
-                levelOut += aMeter * (0.5 * (ol * ol + or * or) - levelOut)
-                levelNeedle.add(CompDials.redLevel.angle(for: 10 * log10f(max(levelOut, 1e-12))))
-            } else {
-                levelIn += aMeter * (0.5 * (xl * xl + xr * xr) - levelIn)
-                levelNeedle.add(CompDials.redLevel.angle(for: 10 * log10f(max(levelIn, 1e-12))))
-            }
+            // The VU reads the input after INPUT (its rectified average, as a VU movement does).
+            levelNeedle.add(CompVU.drive(0.5 * (abs(xl) + abs(xr)), referenceDBFS: reference))
             grNeedle.add(CompDials.redGR.angle(for: -gr))
         }
         deepest = blockDeepest
@@ -730,7 +731,7 @@ final class CompRedDSP: KitEffectDSP {
     }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {
-        out[CompMeterSlot.needle] = levelNeedle.reading
+        out[CompMeterSlot.needle] = CompDials.redLevel.angle(for: levelNeedle.reading)
         out[CompMeterSlot.needle2] = grNeedle.reading
         out[CompMeterSlot.reduction] = deepest
         out[CompMeterSlot.lampA] = autoLamp
