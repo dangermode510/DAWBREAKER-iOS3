@@ -150,7 +150,7 @@ struct MidiStockFaceRoot<Content: View>: View {
         .environmentObject(context)
         .environment(\.faceAccent, accent.color(palette))
         .environment(\.pluginFace, false)          // follows the shell's palette and theme
-        .background(palette.panel)
+        .background(StockHybridBackdrop(accent: accent.color(palette)))
     }
 }
 
