@@ -303,8 +303,35 @@ for m in TrackTool.allCases {
 // Intelligent Cursor shape; it wins over the tool's plain icon.
 let clipContext = CursorClaim(kind: .trimLeft, level: CursorLevel.object)
 let rollContext = CursorClaim(kind: .moveNote, level: CursorLevel.surface)
-var cmdClip = ClipPointerContext(); cmdClip.tool = .scissors; cmdClip.isAudio = true
-let clipContextCmd = CursorClaim(kind: ClipPointerRule.action(x: 2, y: 40, width: 240, height: 80, cmdClip, pointer: true).cursor, level: CursorLevel.object)
+var cmdClip = ClipPointerContext(); cmdClip.tool = .scissors; cmdClip.isAudio = true; cmdClip.cmdHeld = true; cmdClip.contextual = true
+let clipContextCmd = CursorClaim(kind: ClipPointerRule.action(x: 120, y: 40, width: 240, height: 80, cmdClip, pointer: true).cursor, level: CursorLevel.object)
+// ⌘ held never cuts the Intelligent Cursor's shapes: edges, fade handles and crossfade corners
+// stay what they are with every ⌘ tool; only the middle takes the tool.
+for t in ToolWindow.tracks.cmdTools {
+    var c = cmdClip; c.tool = t
+    check(ClipPointerRule.action(x: 2, y: 40, width: 240, height: 80, c, pointer: true) == .trimLeft,
+          "R CURSOR CMD: ⌘ \(t) must keep a clip's start edge a trim")
+    check(ClipPointerRule.action(x: 238, y: 40, width: 240, height: 80, c, pointer: true) == .trimRight,
+          "R CURSOR CMD: ⌘ \(t) must keep a clip's end edge a trim")
+    check(ClipPointerRule.action(x: 4, y: 78, width: 240, height: 80, c, pointer: true) == .fadeIn,
+          "R CURSOR CMD: ⌘ \(t) must keep an audio clip's fade-in handle")
+    var x = c; x.crossfadeRight = true
+    check(ClipPointerRule.action(x: 236, y: 2, width: 240, height: 80, x, pointer: true) == .crossfadeOut,
+          "R CURSOR CMD: ⌘ \(t) must keep an audio clip's crossfade corner")
+}
+for t in ToolWindow.pianoRoll.cmdTools {
+    check(RollPointerRule.action(tool: t, note: .tail, cmdHeld: true) == .resizeEnd
+          && RollPointerRule.action(tool: t, note: .head, cmdHeld: true) == .trimStart,
+          "R CURSOR CMD: ⌘ \(t) must keep a note's ends resizable")
+}
+check(RollPointerRule.action(tool: .scissors, note: .body, cmdHeld: true) == .cut, "R CURSOR CMD: ⌘ Scissors still cuts a note's body")
+for t in AudioEditorTool.allCases {
+    check(AudioEditorPointerRule.cursor(selectMode: false, tool: t, edge: .start, leftHalf: true, copyHeld: false, cmdHeld: true) == .trimLeft
+          && AudioEditorPointerRule.cursor(selectMode: false, tool: t, edge: .end, leftHalf: false, copyHeld: false, cmdHeld: true) == .trimRight,
+          "R CURSOR CMD: ⌘ \(t) must keep an audio editor region's edges a trim")
+}
+check(AudioEditorPointerRule.cursor(selectMode: false, tool: .split, edge: .middle, leftHalf: true, copyHeld: false, cmdHeld: true) == .razor,
+      "R CURSOR CMD: ⌘ Split still shows the razor in a region's middle")
 var fadeClip = ClipPointerContext(); fadeClip.tool = .fade; fadeClip.isAudio = true
 let fadeContextCmd = CursorClaim(kind: ClipPointerRule.action(x: 20, y: 40, width: 240, height: 80, fadeClip, pointer: true).cursor, level: CursorLevel.object)
 let rollContextCmd = CursorClaim(kind: .paint, level: CursorLevel.surface)

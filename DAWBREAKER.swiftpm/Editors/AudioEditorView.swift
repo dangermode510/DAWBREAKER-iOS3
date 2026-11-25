@@ -592,7 +592,7 @@ private struct AELane: View {
             let edge = r.map { RegionEdge.hit(x: Double(p.x - view.x($0.startBeats)), width: $0.lengthBeats * view.ppb) }
             let left = r.map { p.x < view.x($0.startBeats + $0.lengthBeats / 2) } ?? false
             return AudioEditorPointerRule.cursor(selectMode: view.effectiveSelectMode, tool: view.effectiveAudioTool, edge: edge,
-                                                 leftHalf: left, copyHeld: view.session.copyHeld)
+                                                 leftHalf: left, copyHeld: view.session.copyHeld, cmdHeld: view.session.cmdHeld)
         }
         engine.claim(cursorSource, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve, live: true)
     }
@@ -827,6 +827,14 @@ private struct AELane: View {
         let hit = region(at: g.startLocation)
         target = hit
         if effectiveSelectMode { mode = .range; return }
+        // ⌘ held over a region's start or end: the edge trims, as the pointer shows, whatever the
+        // ⌘ tool (AudioEditorPointerRule.keptEdge); the ⌘ tool takes the rest of the region.
+        if let r = hit, let edge = AudioEditorPointerRule.keptEdge(cmdHeld: session.cmdHeld,
+                                                                   edge: RegionEdge.hit(x: Double(g.startLocation.x - x(r.startBeats)), width: r.lengthBeats * ppb)) {
+            mode = edge == .start ? .trimLeft : .trimRight; originals = [r]
+            if !model.selection.contains(r.id) { pick(r) }
+            return
+        }
         switch effectiveAudioTool {
         case .split:
             mode = .split

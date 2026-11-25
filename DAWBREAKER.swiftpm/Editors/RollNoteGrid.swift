@@ -458,7 +458,8 @@ struct NoteGrid: View {
         let view = self
         let resolve: () -> CursorKind = {
             let action = RollPointerRule.action(tool: view.session.activeTool(.pianoRoll),
-                                                note: view.hit(at: p).map { RollNotePart($0.part) })
+                                                note: view.hit(at: p).map { RollNotePart($0.part) },
+                                                cmdHeld: view.session.cmdHeld)
             return RollPointerRule.cursor(action, copyHeld: view.session.copyHeld)
         }
         engine.claim(cursorSource, CursorClaim(kind: resolve(), level: CursorLevel.surface, layer: shieldLayer), again: resolve, live: true)
@@ -706,7 +707,7 @@ struct NoteGrid: View {
                     // The action is the one the pointer shows here (RollPointerRule, Model/CursorRules.swift).
                     let hitAt = hit(at: g.startLocation)
                     let hitNote = hitAt?.note
-                    let action = RollPointerRule.action(tool: tool, note: hitAt.map { RollNotePart($0.part) })
+                    let action = RollPointerRule.action(tool: tool, note: hitAt.map { RollNotePart($0.part) }, cmdHeld: session.cmdHeld)
                     trimLive = false
                     trimAligned = false
                     if action == .stamp {

@@ -259,8 +259,10 @@ struct RegionView: View {
                     session.selectRegionForDirectHit(region.id)
                 }
                 session.tracksMarquee = nil
-                // Scissors (⌘ tool, touch tool, or the toolbar's split): cut where clicked.
-                if session.activeTool(.tracks) == .scissors || session.activeTrackTool == .split {
+                // Scissors (⌘ tool, touch tool, or the toolbar's split): cut where clicked. With ⌘
+                // held a click on a trim edge stays the edge's (the Intelligent Cursor showed it).
+                let onEdge = ClipPointerRule.cmdKeepsEdge(x: Double(e.location.x - x), width: Double(w), cmdHeld: session.cmdHeld)
+                if !onEdge, session.activeTool(.tracks) == .scissors || session.activeTrackTool == .split {
                     session.splitRegion(trackID: track.id, atBeat: map.beat(at: e.location.x))
                 }
             })
@@ -501,7 +503,7 @@ struct RegionView: View {
         let sides = crossfadeSides
         return ClipPointerContext(tool: session.activeTool(.tracks), trackTool: session.activeTrackTool, isAudio: region.kind == .audio,
                            optionHeld: session.optionHeld, copyHeld: session.copyHeld,
-                           contextual: CursorEngine.shared.options.contextualActive,
+                           contextual: CursorEngine.shared.options.contextualActive, cmdHeld: session.cmdHeld,
                            fadeInWidth: region.fadeInBeats * pointsPerBeat, fadeOutWidth: region.fadeOutBeats * pointsPerBeat,
                            crossfadeLeft: sides.left, crossfadeRight: sides.right)
     }

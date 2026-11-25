@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): Intelligent Cursor shapes stay while ⌘ is held
+
+- **Nothing is cut while ⌘ is held.** The Intelligent Cursor keeps working with every ⌘ tool: a clip's trim edges, its round fade handles and its crossfade corners in the Tracks area, a note's ends in the piano roll and a region's edges in the audio editor show their own pointer and do their own job (trim, fade, crossfade, resize). The ⌘ tool (Scissors, Pencil, Clip Gain, Paint, Stamp…) takes the middle of the clip, note or region and the empty space, with its own shape. A ⌘ click on a clip's edge no longer cuts it there.
+- **Everywhere but the mixer.** The mixer keeps the plain arrow; every other window has the Intelligent Cursor.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-25): Vintage EQs follow their circuits
 
 - **VINTAGE TUBE EQ's program section is now its real passive network,** part for part: the high boost's tuned coil and capacitor with BANDWIDTH in that branch, the high attenuator, the low boost and low attenuator capacitors, and the make-up amplifier's load. LOW BOOST and LOW ATTEN act on the same parts, so using both on one frequency gives the hardware's result: the bottom stays lifted and a dip opens above it (30 Hz at 10 and 10: +13.9 dB at 20 Hz, −6.5 dB at 280 Hz). Full boost and full cut on every LOW setting land within 0.84 dB of measured hardware curves (up to +16 dB and −20 dB). HIGH BOOST peaks at +20 dB on SHARP and +10 dB on BROAD, as the network does.

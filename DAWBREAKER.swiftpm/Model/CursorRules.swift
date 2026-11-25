@@ -231,6 +231,9 @@ struct ClipPointerContext: Equatable {
     var copyHeld = false
     /// Contextual Tool Switching is on (fade handles on audio clips).
     var contextual = false
+    /// ⌘ is held (the tool is the ⌘ tool): the Intelligent Cursor's handles and edges keep
+    /// their own shapes and actions; only the clip's middle takes the ⌘ tool (R CURSOR CMD).
+    var cmdHeld = false
     /// The clip's fade lengths on screen (points).
     var fadeInWidth: Double = 0
     var fadeOutWidth: Double = 0
@@ -259,6 +262,8 @@ enum ClipPointerRule {
     /// keeps the touch rules). `sticky`: the action shown last on this clip.
     static func action(x: Double, y: Double, width w: Double, height h: Double, _ c: ClipPointerContext,
                        pointer: Bool, sticky: ClipAction? = nil) -> ClipAction {
+        // ⌘ held: the fade handles, crossfade corners and trim edges stay what they are.
+        if c.cmdHeld, pointer, let kept = handleOrEdge(x: x, y: y, width: w, height: h, c, sticky: sticky) { return kept }
         if c.tool == .scissors || c.trackTool == .split { return .scissors }
         switch c.tool {
         case .marquee: return .marquee
@@ -286,6 +291,36 @@ enum ClipPointerRule {
         case (true, true): return x < w / 2 ? (stretch ? .stretchLeft : .trimLeft) : (stretch ? .stretchRight : .trimRight)
         default: return c.copyHeld ? .copy : .move
         }
+    }
+
+    /// A fade handle, crossfade corner or trim edge under the pointer (the Pointer's own rules),
+    /// or nil for the clip's middle.
+    static func handleOrEdge(x: Double, y: Double, width w: Double, height h: Double, _ c: ClipPointerContext,
+                             sticky: ClipAction?) -> ClipAction? {
+        let stretch = c.optionHeld
+        if !stretch, c.contextual, c.isAudio {
+            if c.crossfadeLeft || c.crossfadeRight,
+               let f = fadeHandle(x: x, y: y, width: w, height: h, c, top: true, sticky: sticky) {
+                return f == .fadeIn ? .crossfadeIn : .crossfadeOut
+            }
+            if let f = fadeHandle(x: x, y: y, width: w, height: h, c, top: false, sticky: sticky) { return f }
+        }
+        let m = stickyMargin
+        let z = RegionEdge.zone(width: w)
+        let start = x <= z || (x <= z + m && (sticky == .trimLeft || sticky == .stretchLeft))
+        let end = x >= w - z || (x >= w - z - m && (sticky == .trimRight || sticky == .stretchRight))
+        switch (start, end) {
+        case (true, false): return stretch ? .stretchLeft : .trimLeft
+        case (false, true): return stretch ? .stretchRight : .trimRight
+        case (true, true): return x < w / 2 ? (stretch ? .stretchLeft : .trimLeft) : (stretch ? .stretchRight : .trimRight)
+        default: return nil
+        }
+    }
+
+    /// A ⌘ click at `x` on a clip `w` wide lands on a trim edge the Intelligent Cursor keeps, so
+    /// the ⌘ tool's tap (the Scissors' cut) stands aside there.
+    static func cmdKeepsEdge(x: Double, width w: Double, cmdHeld: Bool) -> Bool {
+        cmdHeld && RegionEdge.hit(x: x, width: w) != .middle
     }
 
     /// The handle under the pointer, as the side it works on (.fadeIn = the clip's start,
@@ -331,7 +366,10 @@ enum RollPointerRule {
     /// Mirrors the grid's press, in its order: the tool's own action first (Stamp, Paint,
     /// Marquee), then a note (Scissors cut, its ends trim, its body moves), then empty grid
     /// (Pencil draws, every other tool drag-selects).
-    static func action(tool: EditTool, note: RollNotePart?) -> RollPointerAction {
+    /// `cmdHeld`: ⌘ is held (the tool is the ⌘ tool): a note's ends still trim and resize, as the
+    /// Pointer's do; the ⌘ tool takes the note's body and the empty grid (R CURSOR CMD).
+    static func action(tool: EditTool, note: RollNotePart?, cmdHeld: Bool = false) -> RollPointerAction {
+        if cmdHeld, let note, note != .body { return note == .tail ? .resizeEnd : .trimStart }
         switch tool {
         case .stamp: return .stamp
         case .paint: return .paint
@@ -470,8 +508,10 @@ enum CmdKeyRule {
 enum AudioEditorPointerRule {
     /// Mirrors the editor lane's press (Editors/AudioEditorView.swift › begin).
     /// `edge`: where on the region under the pointer (nil: no region); `leftHalf`: in its left half.
-    static func cursor(selectMode: Bool, tool: AudioEditorTool, edge: RegionEdge?, leftHalf: Bool, copyHeld: Bool) -> CursorKind {
+    static func cursor(selectMode: Bool, tool: AudioEditorTool, edge: RegionEdge?, leftHalf: Bool, copyHeld: Bool,
+                       cmdHeld: Bool = false) -> CursorKind {
         if selectMode { return .marquee }
+        if let kept = keptEdge(cmdHeld: cmdHeld, edge: edge) { return kept == .start ? .trimLeft : .trimRight }
         if tool == .split { return .razor }
         guard let edge else { return .select }
         switch tool {
@@ -488,6 +528,12 @@ enum AudioEditorPointerRule {
         case .gain: return .clipGain
         case .split: return .razor
         }
+    }
+
+    /// ⌘ held over a region's start or end: it stays a trim edge whatever the ⌘ tool (R CURSOR CMD).
+    static func keptEdge(cmdHeld: Bool, edge: RegionEdge?) -> RegionEdge? {
+        guard cmdHeld, let edge, edge != .middle else { return nil }
+        return edge
     }
 }
 
