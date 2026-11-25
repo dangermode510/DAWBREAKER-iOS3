@@ -101,7 +101,9 @@ struct CursorClaim: Equatable {
 /// (GestureShieldRule), then the highest level, then the highest order; ties go to the source
 /// name so the answer never depends on the order claims came in.
 enum CursorPick {
-    static func choose(_ claims: [String: CursorClaim], covering: Set<UUID>) -> CursorKind? {
+    /// Preserve the winning priority: Command overrides editor claims, not knobs
+    /// or floating-window borders.
+    static func winningClaim(_ claims: [String: CursorClaim], covering: Set<UUID>) -> CursorClaim? {
         var best: (key: String, claim: CursorClaim)? = nil
         for (k, c) in claims where GestureShieldRule.answers(layer: c.layer, covering: covering) {
             guard let b = best else { best = (k, c); continue }
@@ -109,7 +111,11 @@ enum CursorPick {
                 best = (k, c)
             }
         }
-        return best?.claim.kind
+        return best?.claim
+    }
+
+    static func choose(_ claims: [String: CursorClaim], covering: Set<UUID>) -> CursorKind? {
+        winningClaim(claims, covering: covering)?.kind
     }
 }
 
@@ -380,15 +386,32 @@ enum AutomationPointerRule {
 
 /// Holding ⌘ in the Tracks area, the piano roll or the audio editor (R TOOLS, Model/Session+Tools.swift):
 /// the click is the window's secondary (⌘) tool whatever the main tool is: Pointer, a tool-row
-/// key, Select mode or a toolbar mode. Only when the main tool already is the secondary tool does
-/// ⌘ give the Pointer, so ⌘ always changes what a click does.
+/// key, Select mode or a toolbar mode. Releasing ⌘ returns to the main tool
+/// without changing the assigned secondary.
 enum MomentaryToolRule {
     static func tool(main: EditTool, secondary: EditTool, cmdHeld: Bool) -> EditTool {
-        guard cmdHeld else { return main }
-        return main == secondary ? .pointer : secondary
+        cmdHeld ? secondary : main
     }
     /// The Tracks toolbar mode a click uses: ⌘ held puts it aside for the secondary tool.
     static func trackTool(_ mode: TrackTool, cmdHeld: Bool) -> TrackTool { cmdHeld ? .pointer : mode }
+}
+
+/// Intelligent Cursor is primary. Command temporarily draws the Option pie's
+/// secondary tool over editing surfaces, without replacing the pointer for
+/// independent controls, panel borders or floating-window handles.
+enum MomentaryCursorRule {
+    static func shown(contextual: CursorClaim?, main: CursorKind?, secondary: EditTool?,
+                      command: Bool, resizeHandle: Bool = false) -> CursorKind? {
+        if let contextual, contextual.level >= CursorLevel.border {
+            return contextual.kind == .select ? nil : contextual.kind
+        }
+        if command, let secondary, let chosen = CursorKind(tool: secondary) {
+            return chosen
+        }
+        if let contextual { return contextual.kind == .select ? nil : contextual.kind }
+        if resizeHandle { return .resizeH }
+        return main
+    }
 }
 
 // MARK: - Tools follow the key focus
