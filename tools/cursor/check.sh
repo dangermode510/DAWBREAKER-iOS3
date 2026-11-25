@@ -18,6 +18,7 @@ trap 'rm -rf "$work"' EXIT
   awk '/^enum EditTool/,/^}/' "$app/Model/Regions.swift"
   awk '/^enum TrackTool/,/^}/' "$app/Model/Regions.swift"
   awk '/^enum RegionEdge/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum ToolWindow /,/^}/' "$app/Model/Regions.swift"
   awk '/^enum AudioEditorTool/,/^}/' "$app/Model/AudioEditing.swift"
   awk '/^extension AudioEditorTool/,/^}/' "$app/Model/AudioEditing.swift"
   echo "struct Region { var startBeats: Double }"
@@ -70,5 +71,10 @@ rule '[ $(grep -c "CmdKeyWatch.observe(event)" "$app_swift") -eq 1 ] && awk "/fu
 rule 'grep -q "if !cancelled { session?.setCmdHeld(down) }" "$kh"' "a cancelled ⌘ press (focus moved, system overlay) must never release ⌘"
 rule 'grep -q "keysUp(presses, with: event, cancelled: true)" "$kh"' "pressesCancelled must go through the cancel path"
 rule 'grep -q "guard keyboardReportsCommand, let k = GCKeyboard" "$tc"' "the keyboard's ⌘ state is trusted only once it has reported ⌘"
+rule 'grep -q "guard !optionUsedForOther, let w = toolWindowNow," "$app/Model/Session+Tools.swift"' "the ⌥ pie must open for the window in focus"
+rule 'grep -q "let w = s.toolWindowNow else" "$tc"' "the pointer's tool shape must follow the window in focus"
+rule 'grep -q "session.focusedToolWindow == .tracks" "$region"' "the Tracks Clip Gain slider must stand aside while the editor has the focus"
+rule 'grep -q "session.setTool(t.editTool, window: .audioEditor)" "$ae"' "the audio editor's tool keys must remember the ⌘ tool like the other windows"
+rule 'grep -q "if t != .pointer { audioEditorCmdTool = t }" "$app/Model/Session+Tools.swift"' "a picked audio editor tool must become its ⌘ tool"
 echo "cursor source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

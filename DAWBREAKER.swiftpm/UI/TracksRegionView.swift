@@ -548,6 +548,7 @@ struct RegionView: View {
     /// The Clip Gain tool is picked and this audio clip is selected: its volume slider is out.
     private var showsGainSlider: Bool {
         ClipGainSlider.shown(tool: session.activeTool(.tracks), isAudio: region.kind == .audio, selected: isSelected)
+            && session.focusedToolWindow == .tracks   // the audio editor in focus has the clip (R TOOL FOCUS)
     }
 
     /// The volume slider, drawn behind the clip at its left edge (the part on screen): it slides

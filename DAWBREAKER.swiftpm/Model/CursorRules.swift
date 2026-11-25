@@ -391,6 +391,22 @@ enum MomentaryToolRule {
     static func trackTool(_ mode: TrackTool, cmdHeld: Bool) -> TrackTool { cmdHeld ? .pointer : mode }
 }
 
+// MARK: - Tools follow the key focus
+
+/// Which window's tools (the ⌥ pie, the pointer's tool shape, the Tracks area's Clip Gain slider)
+/// follow the key focus (R TOOL FOCUS): the Tracks area, or the editor that is open (the audio
+/// editor on an audio track, else the piano roll). The Mixer has no tools (nil).
+enum ToolWindowFocus {
+    enum Focus { case tracks, editor, mixer }
+    static func window(focus: Focus, editorShowsAudio: Bool) -> ToolWindow? {
+        switch focus {
+        case .tracks: return .tracks
+        case .editor: return editorShowsAudio ? .audioEditor : .pianoRoll
+        case .mixer: return nil
+        }
+    }
+}
+
 // MARK: - ⌘ key state from the app's whole event stream
 
 /// Every key event in the app passes UIApplication.sendEvent (CmdKeyWatch, UI/ToolCursor.swift),

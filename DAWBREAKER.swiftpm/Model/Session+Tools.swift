@@ -111,8 +111,29 @@ extension Session {
             if t != .pointer { rollCmdTool = t }
         case .audioEditor:
             audioEditor.setPieTool(t)
+            if t != .pointer { audioEditorCmdTool = t }
         }
         ToolCursor.refresh()
+    }
+
+    /// The editing window that has the key focus (UI/KeyFocusViews.swift): the Tracks area, or
+    /// the open editor (the audio editor on an audio track, else the piano roll); nil for the Mixer.
+    var focusedToolWindow: ToolWindow? {
+        let f: ToolWindowFocus.Focus
+        switch keyFocus {
+        case .tracks: f = .tracks
+        case .editor: f = .editor
+        case .mixer: f = .mixer
+        }
+        return ToolWindowFocus.window(focus: f, editorShowsAudio: selectedChannelID.flatMap { project.track($0) }?.kind == .audio)
+    }
+
+    /// The window the ⌥ pie and the pointer's tool shape belong to: with the pointer over the
+    /// Tracks area or an editor, the one that has the key focus wins (a touch or click in a window
+    /// gives it the focus, Tab moves it), so ⌥ and ⌘ act where the work is; else where the pointer is.
+    var toolWindowNow: ToolWindow? {
+        guard let w = pointerWindow else { return nil }
+        return focusedToolWindow ?? w
     }
 
     /// KeyHost: ⌘ went down or up. ⌘ no longer opens the pie (2026-11-05; ⌥ opens the pie,
@@ -171,7 +192,7 @@ extension Session {
     /// Opens the ⌥ pie at the pointer if this ⌥ press did nothing else and the pointer is over
     /// an editing window and stayed put.
     private func openOptionPie() {
-        guard !optionUsedForOther, let w = pointerWindow,
+        guard !optionUsedForOther, let w = toolWindowNow,
               Session.pieWaits(from: optionDownPoint, to: pointerPoint) else { return }
         toolBubble = ToolBubble(window: w, point: pointerPoint, touch: false)
     }

@@ -16,6 +16,7 @@ trap 'rm -rf "$work"' EXIT
   awk '/^enum EditTool/,/^}/' "$app/Model/Regions.swift"
   awk '/^enum TrackTool/,/^}/' "$app/Model/Regions.swift"
   awk '/^enum RegionEdge/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum ToolWindow /,/^}/' "$app/Model/Regions.swift"
   awk '/^enum AudioEditorTool/,/^}/' "$app/Model/AudioEditing.swift"
   echo "struct Region { var startBeats: Double }"
 } > "$work/types.swift"

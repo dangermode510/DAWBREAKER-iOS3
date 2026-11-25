@@ -143,7 +143,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// The tool the pointer shows now (nil = the system pointer): only over an editing window,
     /// never while the pie is open (picking in the pie uses the normal pointer).
     var shownTool: EditTool? {
-        guard let s = session, s.toolBubble == nil, let w = s.pointerWindow else { return nil }
+        guard let s = session, s.toolBubble == nil, let w = s.toolWindowNow else { return nil }
         let t = s.activeTool(w)
         return t == .pointer ? nil : t
     }

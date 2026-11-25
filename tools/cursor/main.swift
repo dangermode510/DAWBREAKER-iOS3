@@ -298,6 +298,14 @@ for m in TrackTool.allCases {
           "R TOOLS CMD: ⌘ with the toolbar's \(m) mode must not cut a clip unless the secondary tool is Scissors")
 }
 
+// MARK: Tools follow the key focus (ToolWindowFocus)
+
+check(ToolWindowFocus.window(focus: .tracks, editorShowsAudio: true) == .tracks, "R TOOL FOCUS: Tracks in focus must use the Tracks area's tools")
+check(ToolWindowFocus.window(focus: .editor, editorShowsAudio: true) == .audioEditor, "R TOOL FOCUS: the audio editor in focus must use its own tools")
+check(ToolWindowFocus.window(focus: .editor, editorShowsAudio: false) == .pianoRoll, "R TOOL FOCUS: the piano roll in focus must use its own tools")
+check(ToolWindowFocus.window(focus: .mixer, editorShowsAudio: true) == nil, "R TOOL FOCUS: the Mixer has no tools")
+check(ToolWindow.audioEditor.cmdTools.contains(.gain), "R TOOL FOCUS: Clip Gain must be an audio editor ⌘ tool")
+
 // MARK: ⌘ key state from the event stream (CmdKeyRule)
 
 typealias CP = CmdKeyRule.Phase

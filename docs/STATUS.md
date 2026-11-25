@@ -8,6 +8,11 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): Tools follow the window in focus; ⌘ Clip Gain in the audio editor
+
+- **Tools follow the focus.** With the audio editor (or piano roll) open, the ⌥ tool pie, the pointer's tool shape and ⌘'s secondary tool belong to whichever window has the focus: click or touch in the editor and they are the editor's, click back in the Tracks area and they are the Tracks area's (Tab moves the focus too). The Tracks area's Clip Gain slider stays hidden while the editor has the focus.
+- **⌘ Clip Gain in the audio editor.** The audio editor's tool keys now remember the ⌘ tool like the piano roll's: pick Clip Gain once, go back to Trim, and holding ⌘ gives Clip Gain (or pick it in the ⌥ pie over the editor). Drag up or down on a region, or turn the mouse wheel over it, with the same heavy feel as the Tracks area: 20 pt a dB, Shift for finer steps, one undo per drag.
+
 ## What changed (2026-11-25): ⌘ stays held when the keyboard focus moves
 
 - **⌘ secondary tool holds.** Holding ⌘ keeps the secondary tool on in the Tracks area, the piano roll and the audio editor even when iPadOS moves the keyboard to something else while ⌘ is down: its ⌘-hold shortcut overlay or menu bar, a plug-in face or MS26's typing keys taking the keyboard, a floating window coming to the front. Before, iPadOS cancelling the ⌘ press counted as letting go, so the tool dropped back to the Pointer while ⌘ was still held.

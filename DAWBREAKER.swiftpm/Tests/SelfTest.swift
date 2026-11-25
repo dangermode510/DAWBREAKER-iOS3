@@ -1443,6 +1443,14 @@ enum SelfTest {
         s.setCmdHeld(false)
         check(s.activeTrackTool == .split, "R TOOLS: letting go of ⌘ must put the toolbar mode back")
         s.trackTool = .pointer
+        // The audio editor's tool keys remember the ⌘ tool like the piano roll's: Clip Gain
+        // picked once, back to Trim, ⌘ held = Clip Gain.
+        s.setTool(.gain, window: .audioEditor)
+        s.setTool(.pointer, window: .audioEditor)
+        s.setCmdHeld(true)
+        check(s.audioEditor.tool == .trim && s.activeTool(.audioEditor) == .gain,
+              "R TOOLS: Clip Gain picked in the audio editor must be what ⌘ gives there")
+        s.setCmdHeld(false)
         s.syncCmd(keyboard: nil, eventFlags: .command)
         check(s.cmdHeld && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: a press carrying ⌘ must turn the secondary tool on")
         s.syncCmd(keyboard: nil, eventFlags: [])
