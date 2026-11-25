@@ -13,6 +13,8 @@ enum StudioAnalyzers {
     static let correlationParams: [KitParam] = [
         .knob("studiocorr.smooth", "AVERAGE", 50, 1500, 300, .milliseconds)
     ]
+    static let bpmParamsIndex = KitIndex(bpmParams)
+    static let correlationParamsIndex = KitIndex(correlationParams)
 }
 
 // Transparent stereo analyser estimating tempo from amplitude transients.
