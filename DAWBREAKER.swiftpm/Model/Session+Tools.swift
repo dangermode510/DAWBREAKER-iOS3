@@ -132,7 +132,10 @@ extension Session {
     /// just like the visual cursor and its next click. A keyboard focus left in a
     /// different editor must not send the pick to that other window.
     /// The Mixer has no tool pie and never participates.
-    var toolWindowNow: ToolWindow? { pointerWindow }
+    var toolWindowNow: ToolWindow? {
+        guard !ToolCursor.shared.isPointerOverMixer else { return nil }
+        return pointerWindow
+    }
 
     /// KeyHost: ⌘ down temporarily activates the editor's assigned Option-pie
     /// tool and changes the actual iPad pointer to its shape. ⌘ up restores the
