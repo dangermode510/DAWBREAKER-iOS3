@@ -35,7 +35,7 @@ enum StockStateWriter {
             return p.encodedSorted()
         default:
             // A kit plug-in: its values by ID; extras (samples, curves) and the other values stay.
-            guard let index = KitParamCatalog.byType[typeID], let i = index.lookup(id.rawValue) else { return nil }
+            guard let index = KitParamCatalog.index(for: typeID), let i = index.lookup(id.rawValue) else { return nil }
             var state = KitState.decoded(data) ?? KitState()
             state.values[id.rawValue] = index.params[i].spec.clamped(value)
             return state.encoded()
@@ -46,6 +46,22 @@ enum StockStateWriter {
 /// Every kit plug-in's parameter map by type. The plug-ins' definitions (Stock/Kit/) are built
 /// from the same lists; R KIT checks they match.
 enum KitParamCatalog {
+    // Created once while StockCatalog builds the in-app KitDefinition collection.
+    // The existing built-in maps remain a pure Foundation-only fallback for
+    // command-line checks that compile the DSP host without SwiftUI.
+    private(set) static var additional: [String: KitIndex] = [:]
+
+    static func register(typeID: String, params: [KitParam]) {
+        guard byType[typeID] == nil else { return }
+        additional[typeID] = KitIndex(params)
+    }
+
+    static func index(for typeID: String) -> KitIndex? {
+        byType[typeID] ?? additional[typeID]
+    }
+
+    static var allCount: Int { byType.count + additional.count }
+
     static let byType: [String: KitIndex] = [
         "danger.truephase": TruePhaseEQ.params, "danger.mirror": MirrorEQ.params, "danger.quadpress": QuadPress.params,
         "danger.halo": Halo.params, "danger.tapgrid": TapGrid.params, "danger.offset": Offset.params,
