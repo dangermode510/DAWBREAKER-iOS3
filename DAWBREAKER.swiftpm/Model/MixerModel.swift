@@ -93,6 +93,10 @@ struct MixerStripState: Equatable {
     /// or DESK section at all (no knobs, no gain-reduction meters to lay out, scroll past or tear
     /// down), and their DSP is skipped.
     var consoleOn = true
+    /// Track On/Off: a powered-down channel stays in the mixer but its whole strip,
+    /// including every plug-in slot and Console E control, is visibly greyed out.
+    /// The engine uses Project.offTrackIDs to skip and unload the source processors.
+    var trackOff = false
 
     var isBus: Bool { kind == .bus }
     /// An aux return (stack mains are buses too, but sit among the tracks).
