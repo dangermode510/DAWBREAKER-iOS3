@@ -12,13 +12,15 @@ import Foundation
 // (no UIKit) so tools/cursor/check.sh runs every rule on Linux.
 //
 // Priority, from the top:
-//  1. A press holds the shape it started with until every touch is up (`CursorLatch`).
-//  2. Explicit handles (a clip's fade handles, an automation curve handle, window edges).
-//  3. Boundaries (a clip's or note's trim edges).
-//  4. The object's body (move).
-//  5. The window's tool (the ⌘ / pie tool's shape), else the system pointer.
-// 2–4 are decided inside each object's rule. Between objects the one drawn on top wins
-// (`CursorPick`): the same view that takes the press, so overlapping clips agree too.
+//  1. The Mixer ALWAYS keeps the ordinary iPad system arrow (UI/ToolCursor.swift).
+//  2. An active press holds the shape it began with (`CursorLatch`).
+//  3. Real controls and window/panel borders keep their own hardware cursor.
+//  4. ⌘ held: the Option pie's assigned secondary cursor over editing surfaces.
+//  5. ⌘ released: Intelligent Cursor auto-selects fades, trim edges, move,
+//     pencil, note resize and other hovered editing actions.
+//  6. Else the window's ordinary main tool, or the system pointer.
+// Hover claims are chosen by drawing priority (`CursorPick`) and resolved only
+// on actual hover/modifier changes, never per audio block or per video frame.
 
 /// What the pointer shows. `.select` is the system pointer.
 enum CursorKind: String, CaseIterable {
