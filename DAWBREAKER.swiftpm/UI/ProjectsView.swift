@@ -371,15 +371,15 @@ struct ProjectsView: View {
     }
 
     private var altDeckActions: some View {
-        let open = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
+        let openButtonShape = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
         return HStack(spacing: 20) {
             Button { if let loadedURL { open(loadedURL) } else { isPresented = false } } label: {
                 Text("OPEN PROJECT").font(.system(size: 22, weight: .bold)).kerning(0.3)
                     .foregroundStyle(DeckLook.accentInk)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity).frame(height: 51)
-                    .background(open.fill(LinearGradient(colors: [DeckLook.openTop, DeckLook.openBottom], startPoint: .top, endPoint: .bottom)))
-                    .contentShape(open)
+                    .background(openButtonShape.fill(LinearGradient(colors: [DeckLook.openTop, DeckLook.openBottom], startPoint: .top, endPoint: .bottom)))
+                    .contentShape(openButtonShape)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open project")
