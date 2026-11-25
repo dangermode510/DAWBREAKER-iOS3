@@ -2529,6 +2529,45 @@ enum SelfTest {
                 check((s.project.track(tid)?.regions.count ?? 0) > (regions?.count ?? 0), "R FREEZE: an unfrozen track is editable again")
             }
         }
+        // R BOUNCE SOURCE OFF: after a successful Bounce in Place to New Track,
+        // the entire original track is powered off (not merely its selected regions),
+        // and the bounce stays ON. Preserve the source's plug-in settings for re-enable.
+        do {
+            let a = Region(kind: .midi, name: "A", startBeats: 0, lengthBeats: 4)
+            let b = Region(kind: .midi, name: "B", startBeats: 8, lengthBeats: 4)
+            var source = Track(name: "Source", kind: .midi)
+            source.regions = [a, b]
+            source.recordArmed = true
+            source.solo = true
+            let original = source
+            let render = Region(kind: .audio, name: "A_bip", startBeats: 0, lengthBeats: 4)
+            let audio = Session.bouncedTrack(from: source, name: "A_bip", regions: [render], settings: .defaults)
+            check(!audio.trackOff && !audio.recordArmed && audio.solo
+                  && audio.regions.map(\\.id) == [render.id],
+                  "R BOUNCE SOURCE OFF: bounced audio stays on and carries a soloed source's solo state")
+            Session.powerDownBouncedSource(&source, bounced: [a.id], action: .mute)
+            check(source.trackOff && !source.recordArmed && !source.solo,
+                  "R BOUNCE SOURCE OFF: the whole original track stops, releases record arm and solo")
+            check(source.regions.count == 2 && source.regions[0].muted && !source.regions[1].muted
+                  && source.rack == original.rack && source.midiRack == original.midiRack
+                  && source.console == original.console && source.automation == original.automation,
+                  "R BOUNCE SOURCE OFF: source audio regions and plug-in state remain recoverable")
+            var left = original
+            Session.powerDownBouncedSource(&left, bounced: [a.id], action: .leave)
+            check(left.trackOff && left.regions.count == 2 && !left.regions[0].muted,
+                  "R BOUNCE SOURCE OFF: Leave keeps clips intact but still powers down the whole source")
+            var deleted = original
+            Session.powerDownBouncedSource(&deleted, bounced: [a.id], action: .delete)
+            check(deleted.trackOff && deleted.regions.map(\\.id) == [b.id],
+                  "R BOUNCE SOURCE OFF: Delete still powers down the source while removing only bounced clips")
+            var stack = original
+            stack.stackKind = .summing
+            let fromMain = Session.bouncedTrack(from: stack, name: "Stack render", regions: [render], settings: .defaults)
+            check(fromMain.stackParentID == stack.stackParentID && fromMain.stackParentID != stack.id,
+                  "R BOUNCE SOURCE OFF: the bounced audio must not be a child of a powered-down stack source")
+            check(TrackPowerDim.of(source.trackOff) == TrackPowerDim.opacity,
+                  "R BOUNCE SOURCE OFF: original's header, clips and mixer controls use disabled tint")
+        }
         // Track On/Off (Model/TrackPower.swift): the switch saves, takes the track out of the
         // engine (no plug-ins, no source, silent), a press in a selection acts on all of it, a
         // switched-off stack switches off what is inside, and the header shows the light by default.
