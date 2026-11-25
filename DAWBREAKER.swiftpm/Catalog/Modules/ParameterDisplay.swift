@@ -481,8 +481,8 @@ enum ParameterDisplay {
         l["qs.lfo2Rate"] = { _, v, _ in hz(v) }
 
         // VINTAGE COMPRESSORS (Engine/Kit/VintageCompDSP.swift; tools/vintagecomp holds each readout to its DSP formula)
-        l["opto.gain"] = { _, v, _ in                                      // CompOpto.gainDB: 40 dB pot, audio taper
-            v <= 0 ? "-inf dB" : db(40 + 20 * log10((pow(10, 2 * min(v, 100) / 100) - 1) / 99))
+        l["opto.gain"] = { _, v, _ in                                      // CompOpto.gainDB: audio-taper pot, unity at 50
+            v <= 0 ? "-inf dB" : db(20 * log10((pow(10, 2 * min(v, 100) / 100) - 1) / (pow(10, 1.0) - 1)))
         }
         l["fet.input"] = { _, v, _ in db(v - 24) }                         // CompFet.inputDB
         l["fet.output"] = { _, v, _ in db(v - 24) }
@@ -500,7 +500,7 @@ enum ParameterDisplay {
         }
         l["buscomp.hpf"] = { _, v, _ in v < 20.5 ? "OFF" : hz(v) }         // CompBus.filterOff
         l["buscomp.rate"] = { _, v, _ in seconds(v) }
-        l["redcomp.attack"] = { _, v, _ in ms(0.3 * pow(100, min(max(v, 0), 10) / 10)) }   // CompRed.attackMs
+        l["redcomp.attack"] = { _, v, _ in ms(0.3 * pow(300, min(max(v, 0), 10) / 10)) }   // CompRed.attackMs: 300 µs … 90 ms
         l["redcomp.release"] = { _, v, _ in seconds(v) }
 
         return l

@@ -70,6 +70,8 @@ struct CompKnobSpec {
     var stepped = false
     /// RED COMP: the cap stays still, only `<sprite>_dot` turns.
     var fixedCap = false
+    /// A pull switch in the shaft (VCA THRESHOLD's PULL/SC): the knob stands proud while on.
+    var pull: String? = nil
 }
 
 /// A push button, latching switch or toggle on the plate.
@@ -118,6 +120,38 @@ struct CompPrintedSwitch {
     let names: [String]
     let ink: Color
     let lit: Color
+    /// A printed name before the choices ("LIMITER  OFF · ON").
+    var title: String? = nil
+    var fontSize: CGFloat = 20
+}
+
+/// A stepped control the art has no part for (RED COMP's LIMIT THRESHOLD), printed: its name and
+/// the step it is on. Drag up / down like a knob (Shift fine), double-tap for the default.
+struct CompPrintedStepper {
+    let id: String
+    let rect: CGRect
+    let title: String
+    let ink: Color
+    let lit: Color
+}
+
+/// A printed lamp: a dot and a word that light while the DSP lights the slot (RED COMP's LIMIT).
+struct CompPrintedLamp {
+    let slot: Int
+    let rect: CGRect
+    let text: String
+    let ink: Color
+    let lit: Color
+}
+
+/// The VCA's PULL/SC: the printed words open the key menu (internal, or a track / input to
+/// listen to); while pulled they are lit and the key's name is printed under them.
+struct CompSidechainSpec {
+    let id: String
+    let rect: CGRect
+    let nameRect: CGRect
+    let ink: Color
+    let lit: Color
 }
 
 struct CompFaceLayout {
@@ -128,6 +162,9 @@ struct CompFaceLayout {
     let lamps: [CompLampSpec]
     let meters: [CompMeterSpec]
     var switches: [CompPrintedSwitch] = []
+    var steppers: [CompPrintedStepper] = []
+    var printedLamps: [CompPrintedLamp] = []
+    var sidechain: CompSidechainSpec? = nil
 }
 
 // MARK: The five plates
@@ -135,9 +172,9 @@ struct CompFaceLayout {
 enum CompFaces {
     private static func R(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x, y: y, width: w, height: h) }
     private static func knob(_ unit: String, _ id: String, _ part: String, _ r: CGRect, _ s: CGRect?, _ marks: [(Double, Double)],
-                             pictured: Double, log: Bool = false, stepped: Bool = false, fixedCap: Bool = false) -> CompKnobSpec {
+                             pictured: Double, log: Bool = false, stepped: Bool = false, fixedCap: Bool = false, pull: String? = nil) -> CompKnobSpec {
         CompKnobSpec(id: id, sprite: "vcomp_\(unit)_\(part)\(fixedCap ? "_cap" : "")", rect: r, shadow: s,
-                        scale: CompScale(marks: marks, log: log), pictured: pictured, stepped: stepped, fixedCap: fixedCap)
+                        scale: CompScale(marks: marks, log: log), pictured: pictured, stepped: stepped, fixedCap: fixedCap, pull: pull)
     }
 
     static let fet: CompFaceLayout = {
@@ -176,7 +213,7 @@ enum CompFaces {
             plate: "vcomp_vca_plate", size: CGSize(width: 1345, height: 589),
             knobs: [
                 knob("vca", "vca.threshold", "threshold", R(185, 190, 115, 115), R(176, 183, 139, 139),
-                     [(10, -116), (30, -75), (100, -26), (300, 27), (1000, 65), (3000, 113)], pictured: -32, log: true),
+                     [(10, -116), (30, -75), (100, -26), (300, 27), (1000, 65), (3000, 113)], pictured: -32, log: true, pull: "vca.sc"),
                 knob("vca", "vca.ratio", "compression", R(424, 175, 141, 141), R(415, 168, 165, 165),
                      [(0, -152), (1, -119), (2, -81), (3, -41), (4, 0), (5, 41), (6, 81), (7, 120), (8, 150)], pictured: -34),
                 knob("vca", "vca.output", "output_gain", R(682, 192, 113, 113), R(673, 185, 137, 137),
@@ -191,7 +228,9 @@ enum CompFaces {
                     CompLampSpec(slot: CompMeterSlot.lampB, rect: R(271, 115, 41, 41), on: "vcomp_vca_above_on", off: "vcomp_vca_above_off",
                                     glow: ("vcomp_vca_above_glow", R(230, 74, 123, 123)))],
             meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_vca_vu", rect: R(886, 130, 314, 144),
-                                      needle: "vcomp_vca_vu_needle", needleRect: R(911, 162, 222, 222), arch: false)])
+                                      needle: "vcomp_vca_vu_needle", needleRect: R(911, 162, 222, 222), arch: false)],
+            sidechain: CompSidechainSpec(id: "vca.sc", rect: R(188, 312, 116, 32), nameRect: R(120, 344, 252, 22),
+                                         ink: Color(red: 0.86, green: 0.84, blue: 0.80), lit: Color(red: 0.96, green: 0.30, blue: 0.22)))
     }()
 
     static let redComp = CompFaceLayout(
@@ -221,7 +260,14 @@ enum CompFaces {
         meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_redcomp_input_output_vu", rect: R(691, 77, 255, 147),
                                   needle: "vcomp_redcomp_input_output_vu_needle", needleRect: R(723, 124, 198, 198), arch: true),
                  CompMeterSpec(slot: CompMeterSlot.needle2, dial: "vcomp_redcomp_gain_reduction_vu", rect: R(1063, 160, 255, 145),
-                                  needle: "vcomp_redcomp_gain_reduction_vu_needle", needleRect: R(1180, 235, 140, 140), arch: true)])
+                                  needle: "vcomp_redcomp_gain_reduction_vu_needle", needleRect: R(1180, 235, 140, 140), arch: true)],
+        switches: [CompPrintedSwitch(id: "redcomp.limit", rect: R(1066, 468, 196, 36), names: ["OFF", "ON"], ink: redInk, lit: redLit,
+                                       title: "LIMITER", fontSize: 15)],
+        steppers: [CompPrintedStepper(id: "redcomp.limthresh", rect: R(1266, 468, 150, 36), title: "THRESH", ink: redInk, lit: redLit)],
+        printedLamps: [CompPrintedLamp(slot: CompMeterSlot.lampB, rect: R(1420, 468, 100, 36), text: "LIMIT", ink: redInk,
+                                       lit: Color(red: 1.0, green: 0.86, blue: 0.40))])
+    private static let redInk = Color(red: 0.97, green: 0.90, blue: 0.82)
+    private static let redLit = Color(red: 1.0, green: 0.97, blue: 0.90)
 
     static let busComp = CompFaceLayout(
         plate: "vcomp_buscomp_plate", size: CGSize(width: 636, height: 1425),
@@ -311,6 +357,15 @@ private struct CompFaceRoot: View {
                 ForEach(layout.switches.indices, id: \.self) { w in
                     CompSwitchView(spec: layout.switches[w])
                 }
+                ForEach(layout.steppers.indices, id: \.self) { w in
+                    CompStepperView(spec: layout.steppers[w])
+                }
+                ForEach(layout.printedLamps.indices, id: \.self) { w in
+                    CompPrintedLampView(instance: face.instance, spec: layout.printedLamps[w])
+                }
+                if let sc = layout.sidechain {
+                    CompSidechainView(spec: sc)
+                }
                 ForEach(layout.knobs.indices, id: \.self) { k in
                     CompKnobView(spec: layout.knobs[k], scale: s)
                 }
@@ -353,6 +408,7 @@ private struct CompKnobView: View {
         let p = face.spec(spec.id)
         let value = face.value(spec.id)
         let angle = spec.scale.angle(value)
+        let pulled = spec.pull.map { face.on($0) } ?? false
         let (a0, a1) = spec.scale.sweep
         let travel = (angle - a0) / max(a1 - a0, 1e-9)
         let r = spec.rect
@@ -374,6 +430,9 @@ private struct CompKnobView: View {
             }
         }
         .frame(width: r.width, height: r.height)
+        .scaleEffect(pulled ? 1.05 : 1)
+        .shadow(color: .black.opacity(pulled ? 0.55 : 0), radius: pulled ? 10 : 0, y: pulled ? 6 : 0)
+        .animation(.spring(response: 0.22, dampingFraction: 0.68), value: pulled)
         .animation(spec.stepped ? .spring(response: 0.16, dampingFraction: 0.72) : nil, value: angle)
         .contentShape(Circle())
         .knobTurn(value: travel,
@@ -512,13 +571,14 @@ private struct CompSwitchView: View {
     var body: some View {
         let chosen = face.index(spec.id)
         let r = spec.rect
-        HStack(spacing: 10) {
+        HStack(spacing: spec.fontSize * 0.5) {
+            if let t = spec.title { Text(t).foregroundStyle(spec.ink.opacity(0.85)).padding(.trailing, spec.fontSize * 0.2) }
             ForEach(spec.names.indices, id: \.self) { i in
                 if i > 0 { Text("·").foregroundStyle(spec.ink.opacity(0.5)) }
                 Text(spec.names[i]).foregroundStyle(i == chosen ? spec.lit : spec.ink.opacity(0.42))
             }
         }
-        .font(.system(size: 20, weight: .bold)).tracking(2.2)
+        .font(.system(size: spec.fontSize, weight: .bold)).tracking(spec.fontSize * 0.11)
         .frame(width: r.width, height: r.height)
         .animation(.easeOut(duration: 0.12), value: chosen)
         .contentShape(Rectangle())
@@ -528,6 +588,122 @@ private struct CompSwitchView: View {
         .accessibilityLabel(face.spec(spec.id).label)
         .accessibilityValue(spec.names[min(max(chosen, 0), spec.names.count - 1)])
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A printed stepped control: drag up / down through its steps, double-tap for the default.
+private struct CompStepperView: View {
+    @EnvironmentObject private var face: FaceState
+    let spec: CompPrintedStepper
+
+    var body: some View {
+        let p = face.spec(spec.id)
+        let names = p.stepNames
+        let last = max(names.count - 1, 1)
+        let i = min(max(face.index(spec.id), 0), names.count - 1)
+        let r = spec.rect
+        HStack(spacing: 8) {
+            Text(spec.title).foregroundStyle(spec.ink.opacity(0.85))
+            Text(names.isEmpty ? "" : names[i]).foregroundStyle(spec.lit).monospacedDigit()
+        }
+        .font(.system(size: 15, weight: .bold)).tracking(1.6)
+        .frame(width: r.width, height: r.height)
+        .contentShape(Rectangle())
+        .knobTurn(value: Double(i) / Double(last),
+                  onBegin: { face.begin() },
+                  onChange: { t in face.set(spec.id, (min(max(t, 0), 1) * Double(last)).rounded()) },
+                  onEnd: { face.end() },
+                  onDoubleTap: { face.begin(); face.set(spec.id, p.defaultValue); face.end() })
+        .position(x: r.midX, y: r.midY)
+        .accessibilityElement()
+        .accessibilityLabel(p.label)
+        .accessibilityValue(names.isEmpty ? "" : names[i])
+        .accessibilityAdjustableAction { d in
+            face.begin(); face.set(spec.id, Double(min(max(i + (d == .increment ? 1 : -1), 0), last))); face.end()
+        }
+    }
+}
+
+/// A printed lamp: dot and word, lit by the DSP.
+private struct CompPrintedLampView: View {
+    @StateObject private var row: FaceMeterRow
+    let spec: CompPrintedLamp
+
+    init(instance: KitInstance, spec: CompPrintedLamp) {
+        self.spec = spec
+        _row = StateObject(wrappedValue: FaceMeterRow(instance, spec.slot..<(spec.slot + 1), step: 1))
+    }
+
+    var body: some View {
+        let on = (row.values.first ?? 0) >= 0.5
+        let r = spec.rect
+        HStack(spacing: 7) {
+            Circle().fill(on ? spec.lit : Color.black.opacity(0.45))
+                .frame(width: 11, height: 11)
+                .shadow(color: spec.lit.opacity(on ? 0.9 : 0), radius: on ? 6 : 0)
+            Text(spec.text).foregroundStyle(spec.ink.opacity(on ? 1 : 0.6))
+        }
+        .font(.system(size: 15, weight: .bold)).tracking(1.6)
+        .frame(width: r.width, height: r.height)
+        .animation(.easeOut(duration: 0.08), value: on)
+        .position(x: r.midX, y: r.midY)
+        .allowsHitTesting(false)
+        .accessibilityElement()
+        .accessibilityLabel(spec.text)
+        .accessibilityValue(on ? "Lit" : "Off")
+    }
+}
+
+/// VCA's PULL/SC: the words open the key menu. Pulled (EXT), they light and the key is printed
+/// under them; the knob above stands proud (CompKnobView).
+private struct CompSidechainView: View {
+    @EnvironmentObject private var face: FaceState
+    @EnvironmentObject private var session: Session
+    let spec: CompSidechainSpec
+
+    var body: some View {
+        let pulled = face.on(spec.id)
+        let slot = face.instance.slotInstanceID
+        let source = slot.flatMap { session.sidechainSource(instance: $0) }
+        let input = slot.flatMap { session.sidechainInput(instance: $0) }
+        let keyName = input?.title ?? source.flatMap { id in session.project.allChannels.first { $0.id == id }?.name }
+        let r = spec.rect, nr = spec.nameRect
+        ZStack(alignment: .topLeading) {
+            Menu {
+                Button("Pushed in: the unit's own input") { face.tap(spec.id, 0) }
+                if let slot {
+                    Divider()
+                    ForEach(InputChannels.allCases, id: \.self) { i in
+                        Button("Pulled: " + i.title) { session.setSidechainInput(instance: slot, i); face.tap(spec.id, 1) }
+                    }
+                    let choices = session.sidechainChoices(instance: slot)
+                    if !choices.isEmpty { Divider() }
+                    ForEach(choices, id: \.id) { c in
+                        Button("Pulled: " + c.name) { session.setSidechainSource(instance: slot, c.id); face.tap(spec.id, 1) }
+                    }
+                }
+            } label: {
+                Text("PULL/SC")
+                    .font(.system(size: 17, weight: .medium)).tracking(1.2)
+                    .foregroundStyle(pulled ? spec.lit : Color.clear)
+                    .shadow(color: spec.lit.opacity(pulled ? 0.7 : 0), radius: 5)
+                    .frame(width: r.width, height: r.height)
+                    .contentShape(Rectangle())
+            }
+            .position(x: r.midX, y: r.midY)
+            .accessibilityLabel("Side chain")
+            .accessibilityValue(pulled ? "Pulled, key " + (keyName ?? "none") : "Pushed in")
+            if pulled {
+                Text(keyName.map { "KEY: " + $0.uppercased() } ?? "KEY: NONE PATCHED")
+                    .font(.system(size: 12, weight: .semibold)).tracking(1)
+                    .foregroundStyle(spec.ink.opacity(0.8))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(width: nr.width, height: nr.height)
+                    .position(x: nr.midX, y: nr.midY)
+                    .allowsHitTesting(false)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: pulled)
     }
 }
 

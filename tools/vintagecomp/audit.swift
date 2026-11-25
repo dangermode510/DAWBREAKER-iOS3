@@ -163,13 +163,22 @@ do {
 print("OPTO (published: attack 10 ms average; release ~60 ms to 50 %, then 0.5 … 15 s to full depending on program; gain 40 dB)")
 do {
     let rig = Rig(CompOptoDSP(), CompOpto.params)
-    rig.set("opto.gain", 15); rig.set("opto.peak", 0)
+    rig.set("opto.gain", 50); rig.set("opto.peak", 0)
     let unity = steady(rig, -30) - -30
-    line(abs(unity) < 0.6, "GAIN 15, PEAK REDUCTION 0: \(f2(unity)) dB (unity ± 0.6)")
+    line(abs(unity) < 0.6, "GAIN 50, PEAK REDUCTION 0: \(f2(unity)) dB (unity at half the pot, the manual's input pad ± 0.6)")
     rig.set("opto.gain", 100)
     let full = steady(rig, -50) - -50
-    line(abs(full - 40) < 0.7, "GAIN 100: \(f1(full)) dB (40 ± 0.7)")
-    rig.set("opto.gain", 15)
+    line(abs(full - (40 - CompOpto.padDB)) < 0.7, "GAIN 100: \(f1(full)) dB (the 40 dB amplifier less the \(f1(CompOpto.padDB)) dB pad ± 0.7)")
+    rig.set("opto.gain", 0)
+    let shut = steady(rig, -30) - -30
+    line(shut < -100, "GAIN 0: \(f1(shut)) dB (pot shut)")
+    // GAIN sits after the light cell: it never changes the compression.
+    rig.set("opto.peak", 60); rig.set("opto.gain", 30)
+    _ = steady(rig, -12, settle: 3); let grLow = rig.meters[CompMeterSlot.reduction]
+    rig.set("opto.gain", 80)
+    _ = steady(rig, -12, settle: 3); let grHigh = rig.meters[CompMeterSlot.reduction]
+    line(abs(grLow - grHigh) < 0.2, "GAIN 30 → 80 leaves the reduction alone: \(f2(Double(grLow))) → \(f2(Double(grHigh))) dB")
+    rig.set("opto.peak", 0); rig.set("opto.gain", 50)
     for (pr, lo, hi) in [(30.0, 1.0, 6.0), (50.0, 4.0, 12.0), (70.0, 8.0, 20.0)] {
         rig.set("opto.peak", pr)
         let gr = -18 - steady(rig, -18, settle: 3)
@@ -233,7 +242,7 @@ do {
     for b in 0..<4 {
         rig.set("fet.ratio", Double((1 << b) - 1))
         rig.set("fet.input", 48)
-        let r = ratio(rig, -14, -4, settle: 1)
+        let r = ratio(rig, -14, -4, settle: 4)   // the slowest of the four to settle after the attack overshoot
         let tol = expected[b] * 0.3
         line(abs(r - expected[b]) <= tol || (b == 3 && r > 14), "button \(Int(expected[b])): ratio \(f1(r)):1 (\(f1(expected[b])) ± \(f1(tol)))")
     }
@@ -266,8 +275,8 @@ do {
     let r7 = dcTrace(attack: 4, release: 7, hold: 0.2, after: 2, block: 16)
     let r1 = dcTrace(attack: 4, release: 1, hold: 0.2, after: 4, block: 16)
     let tr7 = timeTo(r7, from: 0.2, settle: 2.1, share: 0.632).0, tr1 = timeTo(r1, from: 0.2, settle: 4.1, share: 0.632).0
-    line(tr7 >= 0.02 && tr7 <= 0.12, "release 7: \(f1(tr7 * 1000)) ms to 63 % (20 … 120, published 50)")
-    line(tr1 >= 0.5 && tr1 <= 2.2, "release 1: \(f2(tr1)) s to 63 % (0.5 … 2.2, published 1.1)")
+    line(abs(tr7 - 0.05) / 0.05 < 0.1, "release 7: \(f1(tr7 * 1000)) ms to 63 % (published 50 ± 10 %)")
+    line(abs(tr1 - 1.1) / 1.1 < 0.1, "release 1: \(f2(tr1)) s to 63 % (published 1.1 ± 10 %)")
     rig.set("fet.meter", 3)
     let off = steady(rig, -12) - -12
     line(abs(off) < 0.01 && rig.meters[CompMeterSlot.power] == 0, "METER OFF (power): \(f2(off)) dB, dark")
@@ -316,6 +325,44 @@ do {
     _ = steady(rig, -10)
     let lampsAbove = (rig.meters[CompMeterSlot.lampA], rig.meters[CompMeterSlot.lampB])
     line(lampsBelow == (1, 0) && lampsAbove == (0, 1), "threshold lamps: BELOW lit under, ABOVE lit over")
+}
+do {
+    // PULL/SC: the detector hears the key, not the input; nothing patched = no compression.
+    let rig = Rig(CompVcaDSP(), CompVca.params)
+    rig.set("vca.threshold", 100); rig.set("vca.ratio", 8)
+    let quiet = sine(-50, seconds: 1.5), loudKey = sine(-6, seconds: 1.5, hz: 200)
+    func keyed(_ key: [Float]?) -> Double {
+        rig.dsp.reset()
+        var l = quiet, r = quiet
+        let n = l.count
+        rig.values.withUnsafeBufferPointer { vp in
+            let v = KitValues(base: vp.baseAddress!)
+            var i = 0
+            while i < n {
+                let m = min(256, n - i)
+                l.withUnsafeMutableBufferPointer { lp in r.withUnsafeMutableBufferPointer { rp in
+                    if let key { key.withUnsafeBufferPointer { kp in
+                        (rig.dsp as? KitSidechainDSP)?.setSidechain(left: kp.baseAddress! + i, right: kp.baseAddress! + i, frames: m)
+                        rig.dsp.process(StereoBlock(left: lp.baseAddress! + i, right: rp.baseAddress! + i, frames: m), v)
+                    } } else {
+                        (rig.dsp as? KitSidechainDSP)?.setSidechain(left: nil, right: nil, frames: 0)
+                        rig.dsp.process(StereoBlock(left: lp.baseAddress! + i, right: rp.baseAddress! + i, frames: m), v)
+                    }
+                } }
+                rig.dsp.meter(rig.meters)
+                i += m
+            }
+        }
+        return rmsDB(l[Int(rate)...]) - -50
+    }
+    rig.set("vca.sc", 0)
+    let inside = keyed(loudKey)
+    line(abs(inside) < 0.1, "PULL/SC in: a loud key is ignored, a −50 dB input passes at \(f2(inside)) dB")
+    rig.set("vca.sc", 1)
+    let ducked = keyed(loudKey)
+    line(ducked < -30 && rig.meters[CompMeterSlot.key] == 1, "PULL/SC out, loud key: the quiet input is pushed down \(f1(ducked)) dB (∞:1 on the key's 34 dB over)")
+    let none = keyed(nil)
+    line(abs(none) < 0.1 && rig.meters[CompMeterSlot.key] == 0, "PULL/SC out, nothing patched: \(f2(none)) dB (the detector hears silence)")
 }
 cpu({ let r = Rig(CompVcaDSP(), CompVca.params); r.set("vca.threshold", 50); r.set("vca.ratio", 6); return r }, label: "VCA")
 
@@ -379,7 +426,7 @@ cpu({ let r = Rig(CompBusDSP(), CompBus.params); r.set("buscomp.threshold", -10)
 
 // MARK: RED COMP
 
-print("RED COMP (published: input ±18, threshold −50 … −10, ratio 1.5 … ∞, release 0.1 … 4 s, auto release, make-up 0 … 40, dry/wet, soft knee)")
+print("RED COMP (published: input ±18, threshold −50 … −10, ratio 1.5 … ∞, attack 300 µs … 90 ms, release 0.1 … 4 s, auto release, make-up 0 … 40, dry/wet, soft knee; limiter −24 … +12 dBu in 3 dB steps after the compressor)")
 do {
     let rig = Rig(CompRedDSP(), CompRed.params)
     rig.set("redcomp.threshold", -40)
@@ -423,7 +470,35 @@ do {
     let dry = steady(rig, -10) - -10
     line(abs(dry) < 0.05, "DRY/WET 0: \(f2(dry)) dB (dry)")
 }
-cpu({ let r = Rig(CompRedDSP(), CompRed.params); r.set("redcomp.threshold", -30); r.set("redcomp.auto", 1); return r }, label: "RED COMP")
+do {
+    // The limiter: after compression, an absolute ceiling in dBu, ∞:1, LIMIT lit while it works.
+    let rig = Rig(CompRedDSP(), CompRed.params)
+    rig.set("redcomp.threshold", -10); rig.set("redcomp.makeup", 20)
+    rig.set("redcomp.limit", 1)
+    for step in [4, 8, 12] {
+        rig.set("redcomp.limthresh", Double(step))
+        let ceiling = Double(CompRed.limitDBU(step: step))
+        rig.dsp.reset()
+        var l = sine(-20, seconds: 1.5), r = l          // +20 make-up: 0 dBFS RMS, +3 dBFS peaks
+        rig.run(&l, &r)
+        var top: Float = 0
+        for x in l[Int(rate)...] { top = max(top, abs(x)) }
+        let topDBU = CompLevel.db(top) - CompLevel.dbuToDBFS
+        line(abs(Double(topDBU) - ceiling) < 0.5 && rig.meters[CompMeterSlot.lampB] == 1,
+             "LIMITER \(Int(ceiling)) dBu: peaks held at \(f1(Double(topDBU))) dBu (± 0.5), LIMIT lit")
+    }
+    rig.set("redcomp.limthresh", 12)
+    let under = steady(rig, -50) - -50
+    line(abs(under - 20) < 0.1 && rig.meters[CompMeterSlot.lampB] == 0, "LIMITER under its threshold: \(f2(under)) dB (only the make-up), LIMIT dark")
+    rig.set("redcomp.limit", 0)
+    rig.dsp.reset()
+    var l = sine(-20, seconds: 1), r = l
+    rig.run(&l, &r)
+    var top: Float = 0
+    for x in l[Int(0.5 * rate)...] { top = max(top, abs(x)) }
+    line(CompLevel.db(top) > 2.5, "LIMITER out: peaks pass at \(f1(Double(CompLevel.db(top)))) dBFS")
+}
+cpu({ let r = Rig(CompRedDSP(), CompRed.params); r.set("redcomp.threshold", -30); r.set("redcomp.auto", 1); r.set("redcomp.limit", 1); r.set("redcomp.limthresh", 4); return r }, label: "RED COMP")
 
 // MARK: Sample rates
 
@@ -467,7 +542,9 @@ do {
     hold(CompBus.params, "buscomp.hpf") { CompBus.filterOff($0) ? "OFF" : ParameterDisplay.hz($0) }
     hold(CompRed.params, "redcomp.attack") { ParameterDisplay.ms(CompRed.attackMs($0)) }
     line(misses.isEmpty, misses.isEmpty ? "every readout matches its unit's formula" : misses.joined(separator: "; "))
-    line(text(spec(CompOpto.params, "opto.gain"), 100) == "+40.0 dB", "OPTO GAIN at 100: \(text(spec(CompOpto.params, "opto.gain"), 100)) (40 dB of gain)")
+    line(text(spec(CompOpto.params, "opto.gain"), 50) == "+0.0 dB", "OPTO GAIN at 50: \(text(spec(CompOpto.params, "opto.gain"), 50)) (unity)")
+    line(CompRed.limitNames.first == "-24 dBu" && CompRed.limitNames[8] == "0 dBu" && CompRed.limitNames.last == "+12 dBu",
+         "RED COMP LIMIT THRESHOLD steps: \(CompRed.limitNames.joined(separator: " "))")
     line(text(spec(CompVca.params, "vca.threshold"), 3000) == "3.00 V", "VCA THRESHOLD top: \(text(spec(CompVca.params, "vca.threshold"), 3000))")
 }
 

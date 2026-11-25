@@ -45,12 +45,12 @@ enum VintageCompressors {
 
     static let vca: KitDefinition = {
         let d = KitDefinition(typeID: "danger.vca", name: "VCA",
-                              subtitle: "VCA compressor / limiter · true-RMS, hard knee, punchy", kind: .audioEffect,
+                              subtitle: "VCA compressor / limiter · true-RMS, hard knee, external side chain", kind: .audioEffect,
                               category: .dynamics,
                               tags: ["compressor", "limiter", "vca", "rms", "hard knee", "punch", "drums", "bass", "kick", "vintage", "analog"],
                               params: CompVca.params,
                               sections: [KitSection("COMPRESSION", [.big("vca.threshold"), .big("vca.ratio"), .knob("vca.output")]),
-                                         KitSection("METER", [.keys("vca.meter"), .toggle("vca.power")])],
+                                         KitSection("METER", [.keys("vca.meter"), .toggle("vca.sc"), .toggle("vca.power")])],
                               effect: { CompVcaDSP() })
         d.accent = Color(red: 0.42, green: 0.62, blue: 0.86)
         d.face = { CompFaces.face($0, CompFaces.vca) }
@@ -59,13 +59,14 @@ enum VintageCompressors {
 
     static let redComp: KitDefinition = {
         let d = KitDefinition(typeID: "danger.redcomp", name: "RED COMP",
-                              subtitle: "Stereo bus compressor · soft knee, auto release, dry/wet", kind: .audioEffect,
+                              subtitle: "Stereo bus compressor / limiter · soft knee, auto release, dry/wet", kind: .audioEffect,
                               category: .dynamics,
                               tags: ["compressor", "bus", "stereo", "mix bus", "soft knee", "parallel", "glue", "mastering", "vintage", "analog"],
                               params: CompRed.params,
                               sections: [KitSection("COMPRESSION", [.knob("redcomp.input"), .stepKnob("redcomp.ratio"), .big("redcomp.threshold")]),
                                          KitSection("TIME", [.knob("redcomp.attack"), .knob("redcomp.release"), .toggle("redcomp.auto")]),
-                                         KitSection("OUTPUT", [.knob("redcomp.makeup"), .knob("redcomp.mix"), .keys("redcomp.meter")])],
+                                         KitSection("OUTPUT", [.knob("redcomp.makeup"), .knob("redcomp.mix"), .keys("redcomp.meter")]),
+                                         KitSection("LIMITER", [.toggle("redcomp.limit"), .stepKnob("redcomp.limthresh")])],
                               effect: { CompRedDSP() })
         d.accent = Color(red: 0.86, green: 0.20, blue: 0.18)
         d.face = { CompFaces.face($0, CompFaces.redComp) }

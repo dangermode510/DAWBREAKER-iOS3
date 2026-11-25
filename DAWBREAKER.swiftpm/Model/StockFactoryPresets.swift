@@ -356,13 +356,13 @@ enum StockFactoryPresets {
     /// hardware. FET ratio values are the button set less one (4 = 0, 8 = 1, 12 = 3, 20 = 7, all four = 14).
     static let vintageCompressors: [StockFactoryPreset] =
         set("danger.opto", "Vocals", [
-            ("Smooth Vocal Leveling", ["opto.peak": 45, "opto.gain": 20.5]),
-            ("Gentle Vocal Ride", ["opto.peak": 32, "opto.gain": 17.5]),
-            ("Bright Vocal Limit", ["opto.peak": 50, "opto.gain": 26.5, "opto.mode": 1, "opto.emphasis": 60]),
+            ("Smooth Vocal Leveling", ["opto.peak": 45, "opto.gain": 59.2]),
+            ("Gentle Vocal Ride", ["opto.peak": 32, "opto.gain": 54.4]),
+            ("Bright Vocal Limit", ["opto.peak": 50, "opto.gain": 67.8, "opto.mode": 1, "opto.emphasis": 60]),
         ]) + set("danger.opto", "Instruments", [
-            ("Bass Leveler", ["opto.peak": 55, "opto.gain": 24]),
-            ("Acoustic Guitar Glue", ["opto.peak": 38, "opto.gain": 18.5]),
-            ("Mix Bus Leveling", ["opto.peak": 25, "opto.gain": 16, "opto.emphasis": 30]),
+            ("Bass Leveler", ["opto.peak": 55, "opto.gain": 64.3]),
+            ("Acoustic Guitar Glue", ["opto.peak": 38, "opto.gain": 56.1]),
+            ("Mix Bus Leveling", ["opto.peak": 25, "opto.gain": 51.9, "opto.emphasis": 30]),
         ])
         + set("danger.fet", "Vocals", [
             ("Vocal Presence", ["fet.input": 30, "fet.output": 26, "fet.attack": 3, "fet.release": 5, "fet.ratio": 0]),
@@ -386,6 +386,8 @@ enum StockFactoryPresets {
         ])
         + set("danger.redcomp", "Mix and Master", [
             ("Mix Bus Glue", ["redcomp.ratio": 1, "redcomp.threshold": -22, "redcomp.attack": 6, "redcomp.auto": 1, "redcomp.makeup": 2]),
+            ("Loud Master", ["redcomp.ratio": 1, "redcomp.threshold": -20, "redcomp.attack": 6, "redcomp.auto": 1, "redcomp.makeup": 4,
+                             "redcomp.limit": 1, "redcomp.limthresh": 10]),
             ("Gentle Master", ["redcomp.ratio": 0, "redcomp.threshold": -20, "redcomp.attack": 7, "redcomp.release": 0.8, "redcomp.makeup": 1]),
         ]) + set("danger.redcomp", "Parallel", [
             ("Parallel Drums", ["redcomp.ratio": 4, "redcomp.threshold": -40, "redcomp.attack": 1, "redcomp.release": 0.2,

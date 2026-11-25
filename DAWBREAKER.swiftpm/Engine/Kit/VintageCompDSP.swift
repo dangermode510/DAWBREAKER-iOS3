@@ -6,23 +6,23 @@ import Foundation
 // Five stock Audio FX (Dynamics), each a model of a classic analog circuit, measured against the
 // published hardware figures by tools/vintagecomp/check.sh. Shared parts (meter movement, colour
 // stage, filters, knee) in VintageCompParts.swift, the printed meter dials in
-// VintageCompDials.swift, faces in UI/VintageCompFaces.swift, definitions in Stock/Kit/KitEffects.swift.
+// VintageCompDials.swift, faces in UI/VintageCompFaces.swift, definitions in Stock/Kit/VintageCompressors.swift.
 // Every unit is stereo-linked (one detector for both sides, so the image never moves).
 //
 // Meter slots, the same for all five: 0 the main needle's angle (degrees from straight up),
 // 1 the second needle (RED COMP's gain reduction), 2 the deepest gain reduction this block (dB),
-// 3 and 4 lamps (VCA BELOW / ABOVE, RED COMP AUTO RELEASE), 5 the output peak (dBFS),
-// 6 the unit's power (1 lit, 0 dark).
+// 3 and 4 lamps (VCA BELOW / ABOVE, RED COMP AUTO RELEASE / LIMIT), 5 the output peak (dBFS),
+// 6 the unit's power (1 lit, 0 dark), 7 a side-chain key arriving (VCA with PULL/SC).
 
 enum CompMeterSlot {
-    static let needle = 0, needle2 = 1, reduction = 2, lampA = 3, lampB = 4, peak = 5, power = 6
+    static let needle = 0, needle2 = 1, reduction = 2, lampA = 3, lampB = 4, peak = 5, power = 6, key = 7
 }
 
 // MARK: OPTO: optical leveling amplifier
 
 enum CompOpto {
     static let params: [KitParam] = [
-        .knob("opto.gain", "GAIN", 0, 100, 15),
+        .knob("opto.gain", "GAIN", 0, 100, 50),
         .knob("opto.peak", "PEAK REDUCTION", 0, 100, 40),
         .knob("opto.emphasis", "EMPHASIS", 0, 100, 0, .percent),
         .steps("opto.mode", "MODE", ["COMPRESS", "LIMIT"], 0),
@@ -36,8 +36,12 @@ enum CompOpto {
 
     /// An audio-taper pot (10 % at half travel): the share of the signal it passes, 0 … 1.
     static func audioTaper(_ v: Double) -> Double { v <= 0 ? 0 : (pow(10, 2 * min(v, 100) / 100) - 1) / 99 }
-    /// GAIN: the amplifier's 40 dB through the output pot. 0 = silent, 15 ≈ unity, 100 = +40 dB.
-    static func gainDB(_ v: Double) -> Double { v <= 0 ? -120 : 40 + 20 * log10(audioTaper(v)) }
+    /// GAIN: the output pot after the light cell (it never changes the compression) into the
+    /// 40 dB two-stage amplifier, with the fixed input pad the manual calls for in front of the
+    /// unit, "normal output at approximately 50 % setting of the gain control": 50 = unity,
+    /// 100 = +20.8 dB (the amplifier's 40 dB less the pad), 0 = silent.
+    static let padDB = 40 + 20 * log10(audioTaper(50))
+    static func gainDB(_ v: Double) -> Double { v <= 0 ? -120 : 40 + 20 * log10(audioTaper(v)) - padDB }
     /// PEAK REDUCTION: the side chain's gain into the light panel, 0 (none) … +40 dB.
     static func sideChainDB(_ v: Double) -> Double { v <= 0 ? -120 : 20 * log10(100 * audioTaper(v)) }
 
@@ -196,8 +200,12 @@ enum CompFet {
     static func attackOff(_ v: Double) -> Bool { v < 0.5 }
     /// ATTACK 1 … 7: 800 µs … 20 µs (clockwise is faster), log between.
     static func attackSeconds(_ v: Double) -> Double { 0.000_8 * pow(0.020 / 0.8, (min(max(v, 1), 7) - 1) / 6) }
-    /// RELEASE 1 … 7: 1.1 s … 50 ms.
+    /// RELEASE 1 … 7: 1.1 s … 50 ms, the time the unit takes to come back from reduction (63 %).
     static func releaseSeconds(_ v: Double) -> Double { 1.1 * pow(0.05 / 1.1, (min(max(v, 1), 7) - 1) / 6) }
+    /// The feedback loop gives gain back faster than its release network alone (the detector
+    /// sees the output rise as the FET opens): the network is this much slower, so the unit's
+    /// recovery lands on the published times.
+    static let releaseLoop = 1.6
     /// The threshold each ratio button sets (dBFS peak at the gain stage): higher ratios start later.
     static let thresholds: [Float] = [-20, -19, -18.2, -17]
     /// Knee width per button (dB): 4 soft, 20 nearly hard.
@@ -268,8 +276,8 @@ final class CompFetDSP: KitEffectDSP {
         let reference: Float = meterMode == 1 ? -14 : CompLevel.zeroVU
         var blockDeepest: Float = 0, blockPeak: Float = 0
         // The release grows a little with the depth of reduction (the gate's charge).
-        let aRbase = CompLevel.coefficient(releaseS, rate)
-        let aRdeep = CompLevel.coefficient(releaseS * 1.6, rate)
+        let aRbase = CompLevel.coefficient(releaseS * CompFet.releaseLoop, rate)
+        let aRdeep = CompLevel.coefficient(releaseS * CompFet.releaseLoop * 1.6, rate)
         let L = block.left, R = block.right
         let ln10over20: Float = 0.115_129_25
         for i in 0..<n {
@@ -341,11 +349,12 @@ enum CompVca {
         .knob("vca.ratio", "COMPRESSION", 0, 8, 4),
         .knob("vca.output", "OUTPUT GAIN", -20, 20, 0, .decibels),
         .steps("vca.meter", "METER", ["INPUT", "OUTPUT", "GAIN CHANGE"], 2, auto: false),
-        .toggle("vca.power", "POWER", on: true, auto: false)
+        .toggle("vca.power", "POWER", on: true, auto: false),
+        .toggle("vca.sc", "PULL/SC", auto: false)
     ]
     static let ix = KitIndex(params)
     static let threshold = ix["vca.threshold"], ratio = ix["vca.ratio"], output = ix["vca.output"]
-    static let meter = ix["vca.meter"], power = ix["vca.power"]
+    static let meter = ix["vca.meter"], power = ix["vca.power"], sidechain = ix["vca.sc"]
 
     /// THRESHOLD in millivolts RMS (10 mV … 3 V = −37.8 … +11.8 dBu) → dBFS RMS.
     static func thresholdDBFS(_ mv: Double) -> Double { CompLevel.dbu(volts: mv / 1000) + Double(CompLevel.dbuToDBFS) }
@@ -365,8 +374,19 @@ enum CompVca {
     static let rmsSeconds = 10 / log(10.0) / 125
 }
 
-final class CompVcaDSP: KitEffectDSP {
+/// PULL/SC (THRESHOLD pulled out): the detector listens to the side-chain key instead of the
+/// unit's own input, as when the rear SIDE CHAIN jack is patched; with nothing patched it hears
+/// silence and the unit does not compress. The key arrives through `setSidechain` (the rack
+/// slot's key source, set from the face).
+final class CompVcaDSP: KitEffectDSP, KitSidechainDSP {
     private var rate = 48_000.0
+    private var keyL: UnsafePointer<Float>?, keyR: UnsafePointer<Float>?
+    private var keyFrames = 0
+    private var keyLive: Float = 0
+
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        keyL = left; keyR = right; keyFrames = left == nil ? 0 : frames
+    }
     private var ms: Float = 0, meterMS: Float = 0
     private var outRamp = GainRamp(1)
     private var color = CompColor(even: 0.008, odd: 0.012, core: 0)
@@ -384,7 +404,7 @@ final class CompVcaDSP: KitEffectDSP {
         needle.prepare(sampleRate: rate)
         reset()
     }
-    func reset() { ms = 0; meterMS = 0; color.reset(); deepest = 0; peak = -120 }
+    func reset() { ms = 0; meterMS = 0; color.reset(); deepest = 0; peak = -120; keyL = nil; keyR = nil; keyFrames = 0 }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         let n = block.frames
@@ -396,6 +416,10 @@ final class CompVcaDSP: KitEffectDSP {
         outRamp.begin(frames: n)
         let mode = v.int(CompVca.meter)
         let dial = CompDials.vca
+        let external = v.on(CompVca.sidechain)
+        let kl = external ? keyL : nil, kr = external ? keyR : nil
+        let keyN = external ? keyFrames : 0
+        keyLive = external && kl != nil && keyN > 0 ? 1 : 0
         var blockDeepest: Float = 0, blockPeak: Float = 0, level: Float = -120
         let L = block.left, R = block.right
         for i in 0..<n {
@@ -406,7 +430,12 @@ final class CompVcaDSP: KitEffectDSP {
                 blockPeak = max(blockPeak, max(abs(xl), abs(xr)))
                 continue
             }
-            ms += aRMS * (0.5 * (xl * xl + xr * xr) - ms)
+            // The detector's feed: the input, or with PULL/SC the key (silence when none).
+            var dl = xl, dr = xr
+            if external {
+                if let kl, let kr, i < keyN { dl = kl[i]; dr = kr[i] } else { dl = 0; dr = 0 }
+            }
+            ms += aRMS * (0.5 * (dl * dl + dr * dr) - ms)
             level = 10 * log10f(max(ms, 1e-12))
             let gr = level > T ? (level - T) * s : 0
             let g = powf(10, -gr / 20)
@@ -441,6 +470,7 @@ final class CompVcaDSP: KitEffectDSP {
         out[CompMeterSlot.lampB] = above
         out[CompMeterSlot.peak] = peak
         out[CompMeterSlot.power] = lit
+        out[CompMeterSlot.key] = keyLive
     }
     var gainReductionDB: Float { -deepest }
 }
@@ -587,16 +617,27 @@ enum CompRed {
         .toggle("redcomp.auto", "AUTO RELEASE"),
         .knob("redcomp.makeup", "MAKE-UP GAIN", 0, 40, 0, .decibels),
         .knob("redcomp.mix", "DRY/WET", 0, 100, 100, .percent),
-        .steps("redcomp.meter", "METER", ["INPUT", "OUTPUT"], 0, auto: false)
+        .steps("redcomp.meter", "METER", ["INPUT", "OUTPUT"], 0, auto: false),
+        .toggle("redcomp.limit", "LIMITER"),
+        .steps("redcomp.limthresh", "LIMIT THRESHOLD", limitNames, 12)
     ]
     static let ix = KitIndex(params)
     static let input = ix["redcomp.input"], ratio = ix["redcomp.ratio"], threshold = ix["redcomp.threshold"]
     static let attack = ix["redcomp.attack"], release = ix["redcomp.release"], auto = ix["redcomp.auto"]
     static let makeup = ix["redcomp.makeup"], mix = ix["redcomp.mix"], meter = ix["redcomp.meter"]
+    static let limit = ix["redcomp.limit"], limitThreshold = ix["redcomp.limthresh"]
+    /// The limiter: its own VCA after the compressor and make-up gain ("true compression
+    /// followed by limiting"), an absolute ceiling in dBu (0 dBFS = +22 dBu), not relative to
+    /// the compressor's threshold. Peak sensing, ∞:1, fast attack, short release; LIMIT lights
+    /// while it works.
+    /// LIMIT THRESHOLD: switched from −24 to +12 dBu in 3 dB steps, as published.
+    static let limitNames: [String] = (0...12).map { String(format: "%+d dBu", -24 + 3 * $0).replacingOccurrences(of: "+0", with: "0") }
+    static func limitDBU(step: Int) -> Float { Float(-24 + 3 * min(max(step, 0), 12)) }
+    static func limitDBFS(step: Int) -> Float { limitDBU(step: step) + CompLevel.dbuToDBFS }
+    static let limitAttackSeconds = 0.000_2, limitReleaseSeconds = 0.1
 
-    /// ATTACK FAST … SLOW: 0.3 ms … 30 ms, log (the published range names no numbers; ~1 ms,
-    /// suitable for tape, sits at a quarter of the travel).
-    static func attackMs(_ v: Double) -> Double { 0.3 * pow(100, min(max(v, 0), 10) / 10) }
+    /// ATTACK FAST … SLOW: continuously variable from 300 µs to 90 ms (the published range), log.
+    static func attackMs(_ v: Double) -> Double { 0.3 * pow(300, min(max(v, 0), 10) / 10) }
     static let knee: Float = 8
     /// AUTO RELEASE: the further over threshold it was pushed, the longer the release: 0.1 s at
     /// the knee, doubling for every 6 dB of reduction it is giving back, at most 3 s.
@@ -612,13 +653,16 @@ final class CompRedDSP: KitEffectDSP {
     private var color = CompColor(even: 0.012, odd: 0.008, core: 0.02)
     private var levelNeedle = CompMeter(rest: CompDials.redLevel.restAngle, low: CompDials.redLevel.lowAngle, high: CompDials.redLevel.pinAngle)
     private var grNeedle = CompMeter(rest: CompDials.redGR.restAngle, low: CompDials.redGR.lowAngle, high: CompDials.redGR.pinAngle)
-    private var aRMS: Float = 0, aMeter: Float = 0
+    private var aRMS: Float = 0, aMeter: Float = 0, aLimA: Float = 0, aLimR: Float = 0
     private var deepest: Float = 0, peak: Float = -120, autoLamp: Float = 0
+    private var limGR: Float = 0, limitLamp: Float = 0
 
     var latencySamples: Int { 0 }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         rate = sampleRate
+        aLimA = CompLevel.coefficient(CompRed.limitAttackSeconds, rate)
+        aLimR = CompLevel.coefficient(CompRed.limitReleaseSeconds, rate)
         aRMS = CompLevel.coefficient(CompRed.rmsSeconds, rate)
         aMeter = CompLevel.coefficient(0.03, rate)
         color.prepare(sampleRate: rate)
@@ -626,7 +670,7 @@ final class CompRedDSP: KitEffectDSP {
         grNeedle.prepare(sampleRate: rate)
         reset()
     }
-    func reset() { ms = 0; gr = 0; levelIn = 0; levelOut = 0; color.reset(); deepest = 0; peak = -120 }
+    func reset() { ms = 0; gr = 0; levelIn = 0; levelOut = 0; color.reset(); deepest = 0; peak = -120; limGR = 0; limitLamp = 0 }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         let n = block.frames
@@ -642,7 +686,9 @@ final class CompRedDSP: KitEffectDSP {
         mixRamp.set(MixLaw.wet(v.f(CompRed.mix) / 100))
         inRamp.begin(frames: n); makeupRamp.begin(frames: n); mixRamp.begin(frames: n)
         let showOutput = v.int(CompRed.meter) == 1
-        var blockDeepest: Float = 0, blockPeak: Float = 0
+        let limiting = v.on(CompRed.limit)
+        let LT = CompRed.limitDBFS(step: v.int(CompRed.limitThreshold))
+        var blockDeepest: Float = 0, blockPeak: Float = 0, blockLimit: Float = 0
         var aR = manualR
         let L = block.left, R = block.right
         for i in 0..<n {
@@ -656,7 +702,16 @@ final class CompRedDSP: KitEffectDSP {
             blockDeepest = max(blockDeepest, gr)
             let g = powf(10, -gr / 20) * makeupRamp.next()
             let wet = mixRamp.next()
-            let (cl, cr) = color.run(xl * g, xr * g, drive: 1)
+            var (cl, cr) = color.run(xl * g, xr * g, drive: 1)
+            if limiting {
+                let over = max(0, CompLevel.db(max(abs(cl), abs(cr))) - LT)
+                limGR += (over > limGR ? aLimA : aLimR) * (over - limGR)
+                let lg = powf(10, -limGR / 20)
+                cl *= lg; cr *= lg
+                blockLimit = max(blockLimit, limGR)
+            } else {
+                limGR = 0
+            }
             let ol = xl + (cl - xl) * wet, or = xr + (cr - xr) * wet
             L[i] = ol; R[i] = or
             blockPeak = max(blockPeak, max(abs(ol), abs(or)))
@@ -671,6 +726,7 @@ final class CompRedDSP: KitEffectDSP {
         }
         deepest = blockDeepest
         peak = CompLevel.db(blockPeak)
+        limitLamp = blockLimit > 0.5 ? 1 : 0
     }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {
@@ -678,6 +734,7 @@ final class CompRedDSP: KitEffectDSP {
         out[CompMeterSlot.needle2] = grNeedle.reading
         out[CompMeterSlot.reduction] = deepest
         out[CompMeterSlot.lampA] = autoLamp
+        out[CompMeterSlot.lampB] = limitLamp
         out[CompMeterSlot.peak] = peak
         out[CompMeterSlot.power] = 1
     }
