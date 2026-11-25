@@ -31,6 +31,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-25):
 ## What changed (2026-11-24): iPad build compiles again
 
 - **Build fix.** The PITCHLINE screen's live trace reads the plug-in's pitch history again; one line of the "one key for the song" change dropped the name it reads it through, and the iPad build stopped there. Nothing else changes.
+- **Build fix.** The Tracks area's punch ruler no longer receives the Snap value it never used (the grid-lines change passed it one), which stopped the iPad build. Nothing on screen changes.
 
 ## What changed (2026-11-24): Clip Gain moves faster and follows the mouse wheel
 
