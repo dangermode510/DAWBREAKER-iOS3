@@ -437,6 +437,16 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
 
     var latencySamples: Int { dsp.latencySamples }
     var silentTailSeconds: Double { dsp.silentTailSeconds }
+    /// A stock test oscillator creates sound even on a silent channel. Hardware I/O
+    /// can return live sound without a DAW input. Both must never be slept just
+    /// because their input was previously silent. All other Kit effects keep
+    /// their original sleep policy.
+    var sleepsWhenSilent: Bool {
+        typeID != "danger.studiotestoscillator" && typeID != "danger.studioio"
+    }
+    var staysAwakeWhilePlaying: Bool {
+        typeID == "danger.studiotestoscillator" || typeID == "danger.studioio"
+    }
     func prepare(sampleRate: Double, maximumFrames: Int) {
         dsp.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames)
         mailbox.prepareGlide(index, sampleRate: sampleRate)
