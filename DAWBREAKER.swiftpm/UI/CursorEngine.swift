@@ -132,12 +132,17 @@ final class CursorEngine {
         for (k, f) in again where claims[k] != nil { claims[k]?.kind = f() }
     }
 
-    /// The claim on top at `p` (window points; nil = unknown, every claim answers).
-    func pick(at p: CGPoint?) -> CursorKind? {
+    /// The top contextual cursor AND its interaction level. Command must know
+    /// whether this was an editor clip/note or an independent control, so its
+    /// momentary tool replaces only editor actions (never a knob/window handle).
+    func pickClaim(at p: CGPoint?) -> CursorClaim? {
         guard !claims.isEmpty else { return nil }
         let covering = p.map { GestureShields.covering($0) } ?? []
-        return CursorPick.choose(claims, covering: covering)
+        return CursorPick.winningClaim(claims, covering: covering)
     }
+
+    /// Existing callers that only need the pointer shape.
+    func pick(at p: CGPoint?) -> CursorKind? { pickClaim(at: p)?.kind }
 
     func setClipHover(_ id: UUID, _ action: ClipAction) { clipHover = (id, action) }
 
