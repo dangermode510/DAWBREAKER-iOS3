@@ -28,9 +28,11 @@ func check(_ ok: Bool, _ msg: String) { if ok { passed += 1 } else { failed.appe
 check(abs(ClipGain.delta(dy: -20) - 1) < 1e-9 && abs(ClipGain.delta(dy: 20) + 1) < 1e-9, "R CLIP GAIN: 20 pt up must add 1 dB, down take 1 dB")
 check(abs(ClipGain.delta(dy: -80, fine: true) - 1) < 1e-9, "R CLIP GAIN: Shift must move a quarter as far (80 pt a dB)")
 check(ClipGain.clamp(3 + ClipGain.delta(dy: -2)) == 3.1, "R CLIP GAIN: 2 pt moves a tenth of a dB")
-// The wheel: half a dB a notch, up raises, Shift a tenth of a dB, no travel no change.
-check(ClipGain.wheelDelta(dy: 3) == 0.5 && ClipGain.wheelDelta(dy: -12) == -0.5 && ClipGain.wheelDelta(dy: 0) == 0
-      && ClipGain.wheelDelta(dy: 5, fine: true) == 0.1, "R CLIP GAIN: a wheel notch is 0.5 dB (Shift 0.1), up raises")
+// The wheel: as heavy as the drag (20 pt of travel a dB, Shift 80 pt), up raises, no travel no change.
+check(abs(ClipGain.wheelDelta(dy: 20) - 1) < 1e-9 && abs(ClipGain.wheelDelta(dy: -20) + 1) < 1e-9 && ClipGain.wheelDelta(dy: 0) == 0
+      && abs(ClipGain.wheelDelta(dy: 80, fine: true) - 1) < 1e-9, "R CLIP GAIN: the wheel moves 1 dB per 20 pt (Shift 80 pt), up raises")
+check(abs(ClipGain.wheelDelta(dy: 20) - ClipGain.delta(dy: -20)) < 1e-9 && abs(ClipGain.wheelDelta(dy: 20, fine: true) - ClipGain.delta(dy: -20, fine: true)) < 1e-9,
+      "R CLIP GAIN: the wheel and the drag have the same weight")
 // Landing: tenths, the range, the detent at 0 dB.
 check(ClipGain.clamp(1.234) == 1.2 && ClipGain.clamp(-7.06) == -7.1, "R CLIP GAIN: gains land on tenths of a dB")
 check(ClipGain.clamp(99) == 24 && ClipGain.clamp(-99) == -48, "R CLIP GAIN: gain stays in +24 … −48 dB")

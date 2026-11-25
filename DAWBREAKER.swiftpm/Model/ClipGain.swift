@@ -29,12 +29,10 @@ enum ClipGain {
         -dy * decibelsPerPoint * (fine ? fineFactor : 1)
     }
 
-    /// A mouse wheel turned over an audio clip with the Clip Gain tool: each notch (each step of
-    /// wheel travel) is `wheelStep` dB, up raises, down lowers; Shift a fifth of it.
-    static let wheelStep = 0.5
-    static let wheelFineStep = 0.1
+    /// A mouse wheel turned over an audio clip with the Clip Gain tool: as heavy as a drag, its
+    /// travel at `decibelsPerPoint` (20 pt a dB, Shift 80 pt a dB); wheel up raises, down lowers.
     static func wheelDelta(dy: Double, fine: Bool = false) -> Double {
-        dy == 0 ? 0 : (dy > 0 ? 1 : -1) * (fine ? wheelFineStep : wheelStep)
+        dy * decibelsPerPoint * (fine ? fineFactor : 1)
     }
 
     /// `v` rounded to 0.1 dB, inside `range`, with the 0 dB detent.

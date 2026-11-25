@@ -94,8 +94,8 @@ struct ClipGainSliderView: View {
 // MARK: - The mouse wheel sets clip gain
 //
 // With the Clip Gain tool picked, a mouse wheel turned over an audio clip (Tracks area) or a
-// region (audio editor) raises (up) or lowers (down) its gain 0.5 dB a notch (Shift 0.1 dB;
-// ClipGain.wheelDelta) instead of scrolling; every selected clip moves with it when it is among
+// region (audio editor) raises (up) or lowers (down) its gain as heavily as a drag: 20 pt of
+// wheel travel a dB (Shift 80 pt; ClipGain.wheelDelta) instead of scrolling; every selected clip moves with it when it is among
 // them. One undo step per wheel turn. A trackpad swipe or Magic Mouse scroll still scrolls.
 // The clip under the pointer comes from hover (RegionView, the audio editor lane); the scroll
 // handlers (UI/TracksGestures.swift, Editors/TwoFingerGestures.swift) ask `take` first.

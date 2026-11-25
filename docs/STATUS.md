@@ -36,7 +36,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-25):
 ## What changed (2026-11-24): Clip Gain drags finer and follows the mouse wheel
 
 - **Heavier drag for fine-tuning.** With the Clip Gain tool, dragging up or down on an audio clip (Tracks area or audio editor) or on the slider beside a selected clip now takes 20 pt for 1 dB (it was 3 dB per 20 pt on the clip, and the slider's thumb ran the whole −48 to +24 dB range in its own height). Every 2 pt is a tenth of a dB. Hold Shift for finer still: 80 pt for 1 dB. It still catches at 0 dB.
-- **Mouse wheel.** With the Clip Gain tool picked, turning a mouse wheel over an audio clip in the Tracks area, or a region in the audio editor, raises (wheel up) or lowers (wheel down) its gain 0.5 dB a notch, 0.1 dB with Shift; with several clips selected they all move. Each turn of the wheel is one undo step. Away from a clip, or with another tool, the wheel scrolls as before; trackpad swipes always scroll.
+- **Mouse wheel.** With the Clip Gain tool picked, turning a mouse wheel over an audio clip in the Tracks area, or a region in the audio editor, raises (wheel up) or lowers (wheel down) its gain with the same weight as the drag: 20 pt of wheel travel for 1 dB, 80 pt with Shift; with several clips selected they all move. Each turn of the wheel is one undo step. Away from a clip, or with another tool, the wheel scrolls as before; trackpad swipes always scroll.
 - Not yet tried on an iPad.
 
 ## What changed (2026-11-24): Projects page plays and loads nothing until Open
