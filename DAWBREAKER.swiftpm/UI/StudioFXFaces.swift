@@ -1,0 +1,304 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// Every effect has an independent full-window face with its OWN real controls.
+// The layout grammar is Danger Audio's InstrumentFaceRoot, FaceHeader, FacePlate,
+// FaceScreen and original virtual knobs: no Logic UI or 500-series artwork.
+//
+// DSP readouts come from KitMailbox; there are no animated decorative meters.
+
+enum StudioFXFace {
+    static func accent(for category: EffectCategory) -> FaceAccent {
+        switch category {
+        case .metering: return FaceAccent(light: Color(red: 0.07, green: 0.60, blue: 0.43),
+                                          dark: Color(red: 0.32, green: 0.97, blue: 0.72))
+        case .imaging: return FaceAccent(light: Color(red: 0.19, green: 0.46, blue: 0.82),
+                                         dark: Color(red: 0.40, green: 0.79, blue: 1.0))
+        case .utility: return FaceAccent(light: Color(red: 0.47, green: 0.40, blue: 0.12),
+                                         dark: Color(red: 0.99, green: 0.79, blue: 0.30))
+        case .eq: return FaceAccent(light: Color(red: 0.47, green: 0.27, blue: 0.77),
+                                    dark: Color(red: 0.77, green: 0.56, blue: 1.0))
+        case .dynamics: return FaceAccent(light: Color(red: 0.09, green: 0.45, blue: 0.73),
+                                          dark: Color(red: 0.38, green: 0.77, blue: 1.0))
+        case .distortion: return FaceAccent(light: Color(red: 0.67, green: 0.28, blue: 0.16),
+                                            dark: Color(red: 1.0, green: 0.54, blue: 0.38))
+        case .delay: return FaceAccent(light: Color(red: 0.18, green: 0.48, blue: 0.63),
+                                       dark: Color(red: 0.33, green: 0.87, blue: 0.96))
+        default: return FaceAccent(light: Color(red: 0.48, green: 0.31, blue: 0.69),
+                                    dark: Color(red: 0.72, green: 0.58, blue: 0.94))
+        }
+    }
+
+    @MainActor static func present(_ instance: KitInstance, category: EffectCategory) -> AnyView {
+        AnyView(InstrumentFaceRoot(instance: instance, accent: accent(for: category)) {
+            StudioFXPanel(instance: instance, category: category)
+        })
+    }
+}
+
+private struct StudioFXPanel: View {
+    @EnvironmentObject private var face: FaceState
+    @Environment(\.faceAccent) private var accent
+    let instance: KitInstance
+    let category: EffectCategory
+    @StateObject private var data: FaceMeterRow
+
+    init(instance: KitInstance, category: EffectCategory) {
+        self.instance = instance
+        self.category = category
+        _data = StateObject(wrappedValue: FaceMeterRow(instance, 0..<7, step: 0.01))
+    }
+
+    private var isIO: Bool { instance.definition.typeID == "danger.studioio" }
+    private var isTempo: Bool { instance.definition.typeID == "danger.studiobpmcounter" }
+    private var isCorrelation: Bool { instance.definition.typeID == "danger.studiocorrelation" }
+    private var isTuner: Bool { instance.definition.typeID == "danger.studiotuner" }
+    private var isGraphic: Bool { instance.definition.typeID == "danger.studiographiceq" }
+
+    var body: some View {
+        let m = data.values
+        VStack(spacing: KitFaceLayout.gap) {
+            FaceHeader(instance.definition.name, instance.definition.subtitle,
+                       status: status(m), lamp: activity(m)) {
+                if isIO {
+                    FaceActionKey(title: "PING", symbol: "waveform.path", width: 100) {
+                        instance.hand(Outpost.Ping())
+                    }
+                }
+            }
+            FaceScreen(glow: activity(m) ? 0.30 : 0) {
+                VStack(spacing: 12) {
+                    FaceScreenCaption(left: header, right: "DANGER AUDIO · STOCK FX")
+                    if isTempo {
+                        tempoView(m)
+                    } else if isCorrelation {
+                        correlationView(m)
+                    } else if isTuner {
+                        tunerView(m)
+                    } else if isGraphic {
+                        graphicView()
+                    } else {
+                        generalView(m)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(20)
+            }
+            .frame(height: 244)
+
+            FacePlate("CONTROLS", titleSize: 16, padding: 12, fit: false) {
+                ScrollView(.vertical) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
+                              alignment: .center, spacing: 20) {
+                        ForEach(instance.definition.params, id: \.spec.id.rawValue) { param in
+                            paramControl(param.spec)
+                        }
+                    }
+                    .padding(12)
+                }
+                .scrollIndicators(.visible)
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func paramControl(_ spec: ParameterSpec) -> some View {
+        let id = spec.id.rawValue
+        return VStack(spacing: 5) {
+            if !spec.stepNames.isEmpty {
+                Text(spec.label).font(.system(size: 10, weight: .heavy))
+                    .foregroundStyle(accent)
+                // Wider than a single knob, but never hides the actual step names.
+                FaceKeys(id, height: 30, fontSize: 9, look: .solid)
+            } else if spec.isSwitch {
+                FaceLatch(id, title: spec.label, width: 175, height: 34)
+                    .frame(maxWidth: .infinity)
+            } else {
+                KitFaceKnob(id, size: 75, top: true, labelSize: 10)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(minHeight: 90)
+    }
+
+    private var header: String {
+        if isTempo { return "TEMPO DETECTION" }
+        if isCorrelation { return "PHASE / MONO COMPATIBILITY" }
+        if isTuner { return "CHROMATIC TUNER" }
+        if isGraphic { return "TEN-BAND FREQUENCY RESPONSE" }
+        switch category {
+        case .imaging: return "STEREO IMAGE"
+        case .dynamics: return "DYNAMIC RESPONSE"
+        case .distortion: return "SIGNAL COLOR"
+        case .delay: return "DELAY / REPEAT MONITOR"
+        case .eq: return "TONAL RESPONSE"
+        case .utility: return isIO ? "EXTERNAL AUDIO I/O" : "SIGNAL UTILITY"
+        default: return "LIVE TELEMETRY"
+        }
+    }
+
+    private func value(_ m: [Float], _ index: Int) -> Float {
+        m.indices.contains(index) ? m[index] : 0
+    }
+
+    private func activity(_ m: [Float]) -> Bool {
+        if isCorrelation { return value(m, 1) > 0.0005 }
+        if isTempo { return value(m, 2) > 0.0005 }
+        if isTuner { return value(m, 3) > 0 }
+        return max(abs(value(m, 0)), abs(value(m, 1))) > 0.0005
+    }
+
+    private func status(_ m: [Float]) -> String {
+        if isTempo {
+            return value(m, 0) > 0 ? String(format: "ESTIMATED %.0f BPM", value(m, 0)) : "LISTENING FOR TRANSIENTS"
+        }
+        if isCorrelation {
+            return value(m, 0) < -0.25 ? "PHASE CANCELLATION RISK" : "STEREO CORRELATION"
+        }
+        if isTuner {
+            return value(m, 3) > 0 ? "PITCH DETECTED" : "WAITING FOR A NOTE"
+        }
+        if isIO { return "HARDWARE INSERT" }
+        return activity(m) ? "PROCESSING" : "READY"
+    }
+
+    private func tempoView(_ m: [Float]) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(value(m, 0) > 0 ? String(format: "%.1f", value(m, 0)) : "—")
+                .font(.system(size: 74, weight: .bold, design: .monospaced))
+                .foregroundStyle(accent)
+            Text("BPM").font(.system(size: 21, weight: .bold))
+                .foregroundStyle(FaceGlass.ink.opacity(0.8))
+            Spacer(minLength: 12)
+            VStack(alignment: .leading) {
+                Text("CONFIDENCE")
+                Text(String(format: "%.0f%%", value(m, 1) * 100))
+                    .font(.system(size: 25, weight: .bold, design: .monospaced))
+            }
+            .foregroundStyle(FaceGlass.ink)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func correlationView(_ m: [Float]) -> some View {
+        VStack(spacing: 18) {
+            Text(String(format: "%+.2f", value(m, 0)))
+                .font(.system(size: 54, weight: .bold, design: .monospaced))
+                .foregroundStyle(value(m, 0) < -0.25 ? Hardware.ledRed : accent)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.10)).frame(height: 13)
+                    Rectangle().fill(Color.white.opacity(0.65)).frame(width: 1, height: 28)
+                        .offset(x: g.size.width / 2)
+                    Circle().fill(value(m, 0) < -0.25 ? Hardware.ledRed : accent)
+                        .frame(width: 19, height: 19)
+                        .offset(x: CGFloat((value(m, 0) + 1) * 0.5) * max(g.size.width - 19, 0))
+                }
+            }
+            .frame(height: 30)
+            HStack {
+                Text("−1  OUT OF PHASE")
+                Spacer()
+                Text("0  UNRELATED")
+                Spacer()
+                Text("+1  IN PHASE")
+            }
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(FaceGlass.ink.opacity(0.72))
+        }
+    }
+
+    private func tunerView(_ m: [Float]) -> some View {
+        let hz = Double(value(m, 3))
+        let reference = Double(max(400, value(m, 4)))
+        let semitone = hz > 0 ? 69 + 12 * log2(hz / reference) : 0
+        let nearest = Int(semitone.rounded())
+        let cents = hz > 0 ? (semitone - Double(nearest)) * 100 : 0
+        return HStack(alignment: .center, spacing: 34) {
+            Text(hz > 0 ? NoteName.of(nearest) : "—")
+                .font(.system(size: 80, weight: .bold))
+                .foregroundStyle(accent)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(hz > 0 ? String(format: "%.2f Hz", hz) : "NO PITCH")
+                    .font(.system(size: 24, weight: .bold, design: .monospaced))
+                Text(hz > 0 ? String(format: "%+.1f cents", cents) : "PLAY A NOTE")
+                    .font(.system(size: 17, weight: .medium, design: .monospaced))
+            }
+            .foregroundStyle(FaceGlass.ink)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func graphicView() -> some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            ForEach(0..<10, id: \.self) { index in
+                let gain = face.value("studiographic.band" + String(index))
+                VStack(spacing: 5) {
+                    GeometryReader { g in
+                        ZStack {
+                            Rectangle().fill(Color.white.opacity(0.09)).frame(width: 2)
+                            Rectangle().fill(accent)
+                                .frame(width: 12, height: 7)
+                                .offset(y: -CGFloat(gain / 15) * g.size.height * 0.40)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    Text(String(format: "%.0f", StudioGraphicEQ.centers[index]))
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(FaceGlass.ink.opacity(0.75))
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: 140)
+    }
+
+    private func generalView(_ m: [Float]) -> some View {
+        let peakL = value(m, 0), peakR = value(m, 1)
+        let dbL = LevelMeter.db(abs(peakL)), dbR = LevelMeter.db(abs(peakR))
+        return VStack(spacing: 22) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading) {
+                    Text("LEFT").font(.system(size: 12, weight: .heavy))
+                    Text(dbText(dbL)).font(.system(size: 35, weight: .bold, design: .monospaced))
+                }
+                Spacer()
+                if category == .dynamics {
+                    VStack(alignment: .center) {
+                        Text("GAIN REDUCTION").font(.system(size: 11, weight: .heavy))
+                        Text(String(format: "%.1f dB", value(m, 2)))
+                            .font(.system(size: 23, weight: .bold, design: .monospaced))
+                            .foregroundStyle(accent)
+                    }
+                }
+                Spacer()
+                VStack(alignment: .trailing) {
+                    Text("RIGHT").font(.system(size: 12, weight: .heavy))
+                    Text(dbText(dbR)).font(.system(size: 35, weight: .bold, design: .monospaced))
+                }
+            }
+            .foregroundStyle(FaceGlass.ink)
+            signalBar("L", level: peakL)
+            signalBar("R", level: peakR)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private func dbText(_ x: Float) -> String {
+        x <= -119 ? "−∞" : String(format: "%.1f dB", x).replacingOccurrences(of: "-", with: "−")
+    }
+
+    private func signalBar(_ label: String, level: Float) -> some View {
+        HStack(spacing: 12) {
+            Text(label).font(.system(size: 12, weight: .heavy))
+                .foregroundStyle(FaceGlass.ink)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.08))
+                    Capsule().fill(accent).frame(width: g.size.width * CGFloat(min(1, max(0, abs(level)))))
+                }
+            }
+            .frame(height: 14)
+        }
+    }
+}
