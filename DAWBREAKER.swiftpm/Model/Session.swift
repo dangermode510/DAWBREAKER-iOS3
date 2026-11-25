@@ -378,6 +378,17 @@ final class Session: ObservableObject {
     @Published var stripSilenceSettings = Session.savedStripSilenceSettings()
     @Published var stripSilencePreview: [UUID: [ClosedRange<Double>]] = [:]
     var stripSilenceTargets: [(trackID: UUID, regionID: UUID)] = []
+    /// Bounce in Place (UI/BounceInPlaceWindow.swift, Model/Session+BounceInPlace.swift): open,
+    /// where it sits, its choices (kept on this iPad for the next bounce), the name typed for this
+    /// bounce, and the regions it bounces, by track.
+    @Published var bounceInPlaceOpen = false
+    @Published var bounceInPlaceFrame: CGRect? = Session.savedWindowFrame(Session.bounceInPlaceFrameKey) {
+        didSet { Session.saveWindowFrame(bounceInPlaceFrame, Session.bounceInPlaceFrameKey) }
+    }
+    static let bounceInPlaceFrameKey = "DAWBREAKER.BounceInPlaceWindowFrame.v1"
+    var bounceInPlaceSettings = Session.savedBounceInPlaceSettings()
+    var bounceInPlaceName = ""
+    var bounceInPlaceTargets: [(trackID: UUID, regionIDs: [UUID])] = []
     /// ⌘J on audio regions from several tracks asks Mono or Stereo Mixdown first (RootView).
     @Published var joinMixdownAsk: JoinMixdownAsk? = nil
     /// Copied notes (Cmd-C), relative to the earliest one.

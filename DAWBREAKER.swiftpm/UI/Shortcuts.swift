@@ -225,6 +225,13 @@ struct ShortcutLayer: View {
             default: if s.group != .transport { return }
             }
         }
+        // Bounce In Place is open: ⌘W is its Cancel (Return is its Bounce key, in the window).
+        if session.bounceInPlaceOpen {
+            switch s.name {
+            case "Close Window": session.cancelBounceInPlace(); return
+            default: if s.group != .transport { return }
+            }
+        }
         if let when = s.notBuiltUntil {
             session.flash("\(s.name.uppercased()) — NOT BUILT YET (\(when.uppercased()))")
             return

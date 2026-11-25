@@ -6,7 +6,22 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-25): Projects page is for projects only
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-25): Bounce In Place window
+
+- **Bounce in Place asks first.** Bounce in Place… in a region's menu (and in the audio Editor's Edit menu) no longer renders straight away. It opens the Bounce In Place window, with Cancel and Bounce in its title bar. Nothing changes in the song until Bounce (or Return); Cancel or ⌘W closes it and leaves everything as it was. With several regions selected, it bounces all of them.
+- **Name.** Starts as the region's name with _bip on the end, already picked so typing replaces it. It names the new track and its audio.
+- **Destination.** New Track puts the audio on a new audio track right under the source track. Replace Track puts the audio track in the source track's place, with its name, colour, output and sends; one Undo brings the source track back. The window says when the track has other regions that go with it.
+- **Destination File.** One File per Track renders the bounced regions as one file from the first one's start to the last one's end. One File per Region makes a file and a region for each one.
+- **Source** (New Track): Mute mutes the bounced regions, Leave leaves them playing, Delete removes them.
+- **Include Effect Plug-ins.** On: the sound after the track's plug-ins. Off: the instrument or the audio alone, and on Replace Track the plug-ins stay on the new track.
+- **Include Audio Tail in File.** The render keeps going after the region ends while reverb, delay or a note's release still rings (up to 10 seconds) and stops where it falls silent. **Include Audio Tail in Region** makes the new region as long as the file; off, the region keeps the original length and the tail can be pulled out by trimming.
+- **Include Volume/Pan Automation.** On: the sound after the track's fader and pan, their automation included, so the new track sits at 0 dB in the centre. Off: the sound before them, and the new track takes over the fader, the pan and their automation so it plays back the same.
+- **Normalize.** Off leaves the level as rendered. Prevent Overload turns the file down only when it would go over 0 dBFS. On puts the loudest peak at 0 dBFS.
+- **Restore Defaults** puts every choice back (New Track, One File per Track, Mute, all four switches on, Prevent Overload). Every choice is kept for the next bounce.
+- The window floats like Strip Silence: drag its title bar to move it, it remembers where it was, Shift-V hides it with the other pop-up windows, and it follows the Spatial and Precision Dark themes. The whole bounce is one undo step; Cancel on the progress card stops it and leaves the song as it was.
+- Not yet tried on an iPad.
+
+## What changed (2026-11-25): Projects page is for projects only
 
 - **No tape deck.** The Projects page no longer plays songs. The tape deck, its reels, counter, VU needles, transport keys and the J37 row are gone, and no song is rendered to a tape in the background. Space and Return do nothing on the page. Old cached tapes are cleared from the iPad.
 - **Pick, open, make, rename.** Tapping a tape picks it and shows its BPM, metre, key, number of tracks, length and the date it was last edited, all read from its file; nothing of the song loads. OPEN PROJECT (or a double-tap) opens it. New Tape, Import, Rename, Duplicate and swipe to delete work as before.

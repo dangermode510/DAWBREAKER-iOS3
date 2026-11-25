@@ -93,7 +93,7 @@ struct RegionMenu: View {
             Button("Split at Marquee Selection") { session.isolateMarquee(m) }
         }
         Menu {
-            Button { session.bounceInPlace(region.id, trackID: track.id) } label: { Label("Bounce in Place", systemImage: "waveform.badge.plus") }
+            Button { session.openBounceInPlace(regionID: region.id, trackID: track.id) } label: { Label("Bounce in Place…", systemImage: "waveform.badge.plus") }
             let joinCount = session.joinCandidates(trackID: track.id, regionID: region.id).count
             Button { session.joinRegions(trackID: track.id, regionID: region.id) } label: {
                 Label(joinCount >= 2 ? "Join \(joinCount) Regions" : "Join (select two or more regions)", systemImage: "rectangle.compress.vertical")

@@ -5,43 +5,10 @@ import CoreGraphics
 import Foundation
 import UIKit
 
-// MARK: - Session: whole-arrangement edits (Bounce in Place, Join, Insert Silence, Delete Section, song length)
+// MARK: - Session: whole-arrangement edits (Join, Insert Silence, Delete Section, song length)
 
 extension Session {
-    // MARK: Region menu: Bounce in Place, Join
-
-    /// Bounce in Place: the region through the track's plug-ins to audio, on a new audio track
-    /// right under it; the original region is muted.
-    func bounceInPlace(_ regionID: UUID, trackID: UUID) {
-        guard let t = project.track(trackID), let r = t.region(regionID), t.kind != .bus else { return }
-        guard t.frozenClipID == nil else { flash("UNFREEZE \(t.name) FIRST"); return }
-        let frames = Int64(r.lengthBeats * 60 / max(project.tempo, 1) * engine.sampleRate)
-        guard frames > 0 else { return }
-        guard beginRender("BOUNCING \(r.name.uppercased())") else { return }
-        let live = storeLivePluginStates()
-        var solo = live
-        solo.transport.loopEnabled = false
-        solo.update(trackID) { tt in for i in tt.regions.indices where tt.regions[i].id != regionID { tt.regions[i].muted = true } }
-        let clipID = UUID()
-        try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
-        let url = store.audioFolder.appendingPathComponent("\(clipID.uuidString).wav")
-        engine.renderTrack(trackID, preRack: false, fromBeat: r.startBeats, frames: frames, to: url, using: solo, restore: live,
-                           progress: { [weak self] p in self?.renderProgress(p) }) { [self] ok in
-            endRender()
-            guard ok else { try? FileManager.default.removeItem(at: url); flash("BOUNCE FAILED"); return }
-            let clip = AudioClip(id: clipID, name: "\(r.name) BNC", fileName: url.lastPathComponent, sampleRate: engine.sampleRate, frames: frames, channels: 2)
-            var newTrack = Track(name: "\(t.name) BNC", kind: .audio)
-            newTrack.color = t.color
-            newTrack.regions = [Region(kind: .audio, name: clip.name, startBeats: r.startBeats, lengthBeats: r.lengthBeats, audioClipID: clipID)]
-            edit("Bounce in Place") { p in
-                p.audioClips.append(clip)
-                p.update(trackID) { $0.update(region: regionID) { $0.muted = true } }
-                let at = (p.tracks.firstIndex { $0.id == trackID } ?? (p.tracks.count - 1)) + 1
-                p.tracks.insert(newTrack, at: min(at, p.tracks.count))
-            }
-            flash("BOUNCED TO \(newTrack.name)")
-        }
-    }
+    // MARK: Region menu: Join (Bounce in Place: Model/Session+BounceInPlace.swift)
 
     /// The regions Join would merge on a track: every region the Marquee selection touches; else
     /// the selected regions on that track (drag-select, Shift-click, a tapped stack); else the

@@ -216,7 +216,7 @@ struct AudioEditorView: View {
             Button(targets.allSatisfy(\.muted) && !none ? "Unmute" : "Mute") { session.audioSetMuted(trackID, !(targets.allSatisfy(\.muted))) }.disabled(none)
             Button(targets.allSatisfy(\.looped) && !none ? "Loop Off" : "Loop On") { session.audioSetLooped(trackID, !(targets.allSatisfy(\.looped))) }.disabled(none)
             Button("Join") { session.audioJoin(trackID) }.disabled(targets.count < 2)
-            Button("Bounce in Place") { if let r = targets.first { session.bounceInPlace(r.id, trackID: trackID) } }.disabled(targets.count != 1)
+            Button("Bounce in Place…") { if let r = targets.first { session.openBounceInPlace(regionID: r.id, trackID: trackID, regionIDs: targets.map(\.id)) } }.disabled(none)
         }
         Menu("Cycle") {
             Button("Set Cycle to Selection") { session.audioCycleToSelection(trackID) }.disabled(none && model.range == nil)

@@ -2299,10 +2299,15 @@ final class AudioEngine {
     /// put back afterwards. Renders off the main thread, like the mix bounce.
     /// `through` (Commit Through This Effect): the sound after the Audio FX at that position in
     /// the processing order, the ones after it left out.
-    func renderTrack(_ trackID: UUID, preRack: Bool, through: Int? = nil, fromBeat: Double, frames totalFrames: Int64, to url: URL,
+    /// `postFader` (Bounce in Place with volume / pan): after the fader and pan instead, mute and
+    /// solo as the render project has them. `floatFile`: 32-bit float, so a level over 0 dBFS
+    /// survives until Normalize looks at it.
+    func renderTrack(_ trackID: UUID, preRack: Bool, through: Int? = nil, postFader: Bool = false, floatFile: Bool = false,
+                     fromBeat: Double, frames totalFrames: Int64, to url: URL,
                      using renderProject: Project? = nil, restore liveProject: Project? = nil,
                      progress: @escaping (Double) -> Void = { _ in }, completion: @escaping (Bool) -> Void) {
-        runOffline(capture: trackID, preRack: preRack, through: through ?? -1, fromBeat: fromBeat, frames: totalFrames, to: url, floatFile: false,
+        runOffline(capture: trackID, preRack: preRack && !postFader, through: postFader ? -1 : (through ?? -1), postFader: postFader,
+                   fromBeat: fromBeat, frames: totalFrames, to: url, floatFile: floatFile,
                    using: renderProject, restore: liveProject, progress: progress, completion: completion)
     }
 
@@ -2321,7 +2326,7 @@ final class AudioEngine {
                    progress: progress, completion: { _ in completion(outcome) })
     }
 
-    private func runOffline(capture trackID: UUID?, preRack: Bool, through: Int = -1, fromBeat: Double, frames totalFrames: Int64, to url: URL,
+    private func runOffline(capture trackID: UUID?, preRack: Bool, through: Int = -1, postFader: Bool = false, fromBeat: Double, frames totalFrames: Int64, to url: URL,
                             floatFile: Bool, using renderProject: Project?, restore liveProject: Project?,
                             immersive job: ImmersiveExportJob? = nil, finished: ((Result<URL, Error>) -> Void)? = nil,
                             progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
@@ -2339,7 +2344,7 @@ final class AudioEngine {
         // Follow Tempo stretches and note-edit renders still running: wait for them, so the render hears the audio
         // on the grid, not the unstretched clip (Engine/FlexCache.swift).
         waitForFlex { [weak self] in
-            self?.runOfflineBody(capture: trackID, preRack: preRack, through: through, fromBeat: fromBeat, frames: totalFrames, to: url,
+            self?.runOfflineBody(capture: trackID, preRack: preRack, through: through, postFader: postFader, fromBeat: fromBeat, frames: totalFrames, to: url,
                                  immersive: job, finished: finished,
                                  floatFile: floatFile, restore: liveProject, wasPlaying: wasPlaying, resumeBeats: resumeBeats,
                                  progress: progress, completion: completion)
@@ -2358,7 +2363,7 @@ final class AudioEngine {
         }
     }
 
-    private func runOfflineBody(capture trackID: UUID?, preRack: Bool, through: Int, fromBeat: Double, frames totalFrames: Int64, to url: URL,
+    private func runOfflineBody(capture trackID: UUID?, preRack: Bool, through: Int, postFader: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
                                 immersive job: ImmersiveExportJob?, finished: ((Result<URL, Error>) -> Void)?,
                                 floatFile: Bool, restore liveProject: Project?, wasPlaying: Bool, resumeBeats: Double,
                                 progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
@@ -2431,7 +2436,7 @@ final class AudioEngine {
                 if let trackID {
                     data[0].update(repeating: 0, count: n); data[1].update(repeating: 0, count: n)
                     renderOffline(frames: n, outL: mixL, outR: mixR,
-                                  capture: CaptureTap(channelID: trackID, preRack: preRack, throughSlot: through, left: data[0], right: data[1]),
+                                  capture: CaptureTap(channelID: trackID, preRack: preRack, throughSlot: through, postFader: postFader, left: data[0], right: data[1]),
                                   freeRetired: false)
                 } else {
                     renderOffline(frames: n, outL: data[0], outR: data[1], freeRetired: false)
@@ -2484,7 +2489,7 @@ final class AudioEngine {
                             midi: blockMIDI, midiCount: 0, midiTarget: nil,
                             inputL: UnsafePointer(inputL), inputR: UnsafePointer(inputR),
                             outL: outL + offset, outR: outR + offset,
-                            capture: capture.map { CaptureTap(channelID: $0.channelID, preRack: $0.preRack, throughSlot: $0.throughSlot, left: $0.left + offset, right: $0.right + offset) })
+                            capture: capture.map { CaptureTap(channelID: $0.channelID, preRack: $0.preRack, throughSlot: $0.throughSlot, postFader: $0.postFader, left: $0.left + offset, right: $0.right + offset) })
                 advanceTransport(frames: n)
             } else {
                 (outL + offset).update(repeating: 0, count: n)

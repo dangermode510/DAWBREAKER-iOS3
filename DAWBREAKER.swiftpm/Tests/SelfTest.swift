@@ -103,7 +103,7 @@ enum SelfTest {
         "Freeze a MIDI track with an instrument: ❄ lights, it plays the same, CPU drops; Unfreeze brings everything back",
         "Every track header (wide and narrow) shows ❄ after R; the keys line up down the column; select 3 tracks, press ❄ on one: all three freeze one after another; ❄ on a frozen one unfreezes them",
         "Frozen track: dragging its regions, adding notes, loading or turning a plug-in, arming it all say it is frozen; fader, pan, sends, mute and solo still work. Inspector › Freeze Mode Source Only: freeze a synth with a reverb on it, the reverb's knobs still work",
-        "Region menu: Cut / Copy / Paste / Delete, Loop, Split at Playhead, Bounce in Place (new BNC track, original muted), Join (Marquee 2+ regions), Rename…, Color, Mute Region",
+        "Region menu: Cut / Copy / Paste / Delete, Loop, Split at Playhead, Bounce in Place… (opens the Bounce In Place window first: Name, Destination, File, Source, Include switches, Normalize; nothing renders until Bounce), Join (Marquee 2+ regions), Rename…, Color, Mute Region",
         "Empty grid menu: Create Track, Paste, Insert Silence / Delete Section (Marquee selection or Cycle)",
         "Piano roll right-click: Quantize, Velocity… slider, Transpose, Nudge",
         "Piano roll + Tracks: playhead shows; FOLLOW / Catch pages with playback; scrolling by hand while playing turns it off",

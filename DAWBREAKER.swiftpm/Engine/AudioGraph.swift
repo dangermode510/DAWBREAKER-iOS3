@@ -1706,7 +1706,7 @@ final class GraphSnapshot {
                 }
             }
         }
-        if let c = a.capture, c.channelID == n.id, c.preRack {
+        if let c = a.capture, c.channelID == n.id, c.preRack, !c.postFader {
             c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
         }
         if let c = a.capture, c.channelID == n.id, c.throughSlot >= 0 {
@@ -1717,7 +1717,7 @@ final class GraphSnapshot {
         }
         // Sidechain: the post-insert signal, for the slots that key from this track.
         if let tap = t.keyTap { tap.capture(n.left.pointer, n.right.pointer, frames: frames) }
-        if let c = a.capture, c.channelID == n.id, !c.preRack, c.throughSlot < 0 {
+        if let c = a.capture, c.channelID == n.id, !c.preRack, !c.postFader, c.throughSlot < 0 {
             c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
         }
     }
@@ -1848,6 +1848,14 @@ final class GraphSnapshot {
             if playing, let auto = t.automation { auto.applyStrip(node: t.node, beat: host.beat) }
             // The channel strip's order: Audio FX inserts (above), then the strip.
             renderStripTail(t, at: ci, frames: frames, soloActive: soloActive, master: m)
+            if let c = capture, c.postFader, c.channelID == t.node.id {
+                // Bounce in Place with volume / pan: what the strip sends on, faded and panned.
+                if t.node.postFaderSilent {
+                    c.left.update(repeating: 0, count: frames); c.right.update(repeating: 0, count: frames)
+                } else {
+                    c.left.update(from: t.node.left.pointer, count: frames); c.right.update(from: t.node.right.pointer, count: frames)
+                }
+            }
             if let mo = t.multiOut {
                 // Extra outputs into their auxes (only auxes that render later: no loops).
                 let here = position[ci]
@@ -1914,6 +1922,9 @@ struct CaptureTap {
     /// Commit Through This Effect: ≥ 0 = after the Audio FX at this position (processing
     /// order), the later ones left out; -1 = as `preRack` says.
     var throughSlot: Int = -1
+    /// Bounce in Place with volume / pan: after the fader and pan (their automation included),
+    /// before the sends' and output's own levels. Overrides `preRack` and `throughSlot`.
+    var postFader = false
     let left: UnsafeMutablePointer<Float>
     let right: UnsafeMutablePointer<Float>
 }
