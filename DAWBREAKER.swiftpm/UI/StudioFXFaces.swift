@@ -82,11 +82,11 @@ private struct StudioFXPanel: View {
         default:
             return params
         }
-        return params.sorted {
-            let a = first.firstIndex(of: $0.spec.id.rawValue) ?? (first.count + params.firstIndex(where: { $0.spec.id == $0.spec.id })!)
-            let b = first.firstIndex(of: $1.spec.id.rawValue) ?? (first.count + params.count)
+        return params.enumerated().sorted { lhs, rhs in
+            let a = first.firstIndex(of: lhs.element.spec.id.rawValue) ?? (first.count + lhs.offset)
+            let b = first.firstIndex(of: rhs.element.spec.id.rawValue) ?? (first.count + rhs.offset)
             return a < b
-        }
+        }.map(\.element)
     }
 
     var body: some View {
