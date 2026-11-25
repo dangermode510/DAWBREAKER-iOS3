@@ -11,18 +11,17 @@ import Combine
 //   InstrumentFaceRoot   the face's state, accent and theme; lays the face out on its design
 //                        canvas (1020 × 680) and scales it to the window (scrolls when the
 //                        window is much shorter than the face).
-//   FacePlate            a soft raised section with its title (optionally an accent rule).
+//   FacePlate            a thin smoked-glass section with its title and rim.
 //   FaceHeader           the top bar: accent rule, NAME, subtitle, a live status line.
 //   KitFaceKnob             a parameter on a virtual knob: value arc on the 270° ring, the value
-//                        inside a soft raised cap, label under (or over) it. Turns with KnobTurn
+//                        inside a satin-metal cap, label under (or over) it. Turns with KnobTurn
 //                        (up / down, Shift = fine, double-tap = default) like every knob.
 //   FaceKeys / FaceOnOff / FaceSwitch / FaceLatch / FaceMenu / FaceStepper   keys and choices.
 //   FacePiano            the full-width keyboard (notes from the face, keyswitch keys tinted).
 //
-// Theme: everything reads the shell palette (Dark / Grey / White tones, Spatial and Precision
-// Dark) with the plug-in's own accent. The waveform screens (UI/InstrumentFaceScreens.swift) stay dark glass in
-// every theme, as a display would. Nothing sits over anything else: every soft surface is the
-// background of its own frame.
+// Stock faces use the approved hybrid: spatial glass plates and precise metallic
+// controls, with the plug-in's own accent. The separate BreaKing/MS26/500 RACK
+// art is not part of this component family. No live backdrop blur or redraw loop.
 
 // MARK: Accent and state
 
@@ -301,7 +300,7 @@ struct InstrumentFaceRoot<Content: View>: View {
         .environmentObject(face)
         .environment(\.faceAccent, accent.color(palette))
         .environment(\.pluginFace, false)          // follows the shell's palette and theme
-        .background(palette.panel)
+        .background(StockHybridBackdrop(accent: accent.color(palette)))
         .onReceive(tick) { _ in face.pollAutomation() }
         .onDisappear { face.end() }
     }
@@ -403,7 +402,7 @@ struct FacePlate<Content: View>: View {
         }
         .padding(padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .neuRaised(palette.panel, corner: KitFaceLayout.plateCorner, depth: Neu.panelDepth)
+        .stockHybridPlate(palette.panel, corner: KitFaceLayout.plateCorner)
     }
 }
 
@@ -476,12 +475,12 @@ struct FaceHeader<Trailing: View>: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(name)
-                    .font(.system(size: 30, weight: .black))
+                    .font(.system(size: 30, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
                 Text(subtitle.uppercased())
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .kerning(2.2)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .kerning(1.6)
                     .foregroundStyle(palette.textPrimary.opacity(0.8))
                     .lineLimit(1)
             }
@@ -504,7 +503,7 @@ struct FaceHeader<Trailing: View>: View {
         .padding(.horizontal, 16)
         .frame(height: 58)
         .frame(maxWidth: .infinity)
-        .neuRaised(palette.panel, corner: KitFaceLayout.plateCorner, depth: Neu.panelDepth)
+        .stockHybridPlate(palette.panel, corner: KitFaceLayout.plateCorner)
     }
 }
 
@@ -642,7 +641,7 @@ struct FaceDial: View {
                 .animation(turning ? nil : .easeOut(duration: 0.22), value: normalized)
             Color.clear
                 .frame(width: capD, height: capD)
-                .background(NeuCircle(style: .raised, fill: palette.control, depth: max(1.5, size * 0.035)))
+                .background(StockHybridDialCap(active: turning, accent: accent))
                 .overlay(Circle().strokeBorder(turning ? accent : Color.clear, lineWidth: 1.5))
             VStack(spacing: -1) {
                 if let title {
@@ -812,11 +811,12 @@ struct FaceKeySurface: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         ZStack {
-            NeuSurface(style: on ? .inset : .raised, fill: on ? palette.well : palette.control, corner: corner, depth: 2)
+            StockHybridSurface(fill: on ? palette.well : palette.control,
+                               corner: corner, selected: on, accent: accent)
             if on {
-                shape.fill(look == .solid ? accent : accent.opacity(0.16))
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
-                shape.strokeBorder(accent.opacity(look == .solid ? 0.6 : 0.85), lineWidth: 1.5)
+                shape.fill(look == .solid ? accent.opacity(0.81) : accent.opacity(0.16))
+                    .transition(.opacity)
+                shape.strokeBorder(accent.opacity(look == .solid ? 0.8 : 0.68), lineWidth: 1)
                     .transition(.opacity)
             }
         }
@@ -963,11 +963,12 @@ struct FaceSwitch: View {
                 Capsule()
                     .fill(Color.clear)
                     .frame(width: 50, height: 26)
-                    .background(NeuCapsule(style: .inset, fill: on ? accent : palette.well, depth: 1.5))
+                    .background(Capsule().fill(on ? accent.opacity(0.55) : palette.well)
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 0.8)))
                 Circle()
                     .fill(Color.clear)
                     .frame(width: 22, height: 22)
-                    .background(NeuCircle(style: .raised, fill: palette.control, depth: 1.5))
+                    .background(StockHybridDialCap(active: on, accent: accent))
                     .padding(2)
             }
             .frame(width: 50, height: 26)
@@ -1081,7 +1082,7 @@ struct FaceStepper: View {
                 .monospacedDigit()
                 .foregroundStyle(palette.textPrimary)
                 .frame(minWidth: 66, minHeight: 28)
-                .neuInset(palette.well, corner: 6, depth: 1.5)
+                .stockHybridWell(palette.well, corner: 6)
             arrow("chevron.right", "Next", next)
         }
     }
@@ -1092,7 +1093,7 @@ struct FaceStepper: View {
                 .font(.system(size: 11, weight: .heavy))
                 .foregroundStyle(palette.textPrimary)
                 .frame(width: 30, height: 28)
-                .neuRaised(palette.control, corner: 6, depth: 2)
+                .stockHybridPlate(palette.control, corner: 6)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1119,7 +1120,7 @@ struct FaceActionKey: View {
             .foregroundStyle(palette.textPrimary)
             .padding(.horizontal, 14)
             .frame(width: width, height: 34)
-            .neuRaised(palette.control, corner: 9, depth: 2.5)
+            .stockHybridPlate(palette.control, corner: 9)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
