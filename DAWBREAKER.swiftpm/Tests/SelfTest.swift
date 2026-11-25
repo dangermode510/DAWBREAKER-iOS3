@@ -3274,9 +3274,20 @@ extension SelfTest {
               "R KIT: every kit plug-in is in the stock catalog once")
         check(KitInstruments.all.count == 12 && KitInstruments.all.allSatisfy { $0.kind == .instrument && $0.makeSynth != nil },
               "R KIT: the twelve kit instruments are instruments")
-        check(defs.allSatisfy { d in KitParamCatalog.byType[d.typeID]?.params.map(\.spec.id) == d.params.map(\.spec.id) }
-              && KitParamCatalog.byType.count == defs.count,
+        check(defs.allSatisfy { d in KitParamCatalog.index(for: d.typeID)?.params.map(\.spec.id) == d.params.map(\.spec.id) }
+              && KitParamCatalog.allCount == defs.count,
               "R KIT: the host's controls know every kit plug-in's parameters (Engine/StockStateWriter.swift)")
+        check(StudioFXSuite.all.count == 31
+              && Set(StudioFXSuite.all.map(\.typeID)).count == 31
+              && [KitEffects.levelMeter, KitEffects.exciter, KitEffects.chorus].allSatisfy { !Rack.isSeries500(.internalModule(typeID: $0.typeID)) },
+              "R STOCK: 31 additional screenshot stock effects plus the original three are independent of Efx Rack")
+        for d in StudioFXSuite.all {
+            let src = PluginSource.internalModule(typeID: d.typeID)
+            check(StockCatalog.descriptor(for: d.typeID) != nil
+                  && !Rack.isSeries500(src) && d.kind == .audioEffect && d.makeEffect != nil
+                  && Session.opensWindowOnLoad(src),
+                  "R STOCK: \(d.name) opens a dedicated stock Audio FX window")
+        }
         for d in KitEffects.all {
             let src = PluginSource.internalModule(typeID: d.typeID)
             check(d.kind == .audioEffect && !Rack.isSeries500(src) && Rack.zone(for: src) == .quick && Session.opensWindowOnLoad(src),
