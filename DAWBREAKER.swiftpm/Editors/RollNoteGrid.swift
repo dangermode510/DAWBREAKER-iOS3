@@ -51,10 +51,10 @@ struct NoteGrid: View {
     @State private var paintLast: (beat: Double, pitch: Int) = (0, 0)
 
     private var step: Double { snapStep }
-    /// Grid lines: the snap when it is coarse enough to draw (≥ 4 pt apart), else the zoom's line.
+    /// Grid lines follow the roll's own snap (triplets too); Smart, None, or a snap too fine to
+    /// draw at this zoom keep the zoom's line (Model/Snap.swift, SnapGrid).
     private var drawStep: Double {
-        let candidate = snapStep >= 1.0 / 96 ? snapStep : lineStep
-        return candidate * ppb >= 4 ? candidate : lineStep
+        SnapGrid.drawStep(snapBeats: snapStep, lineBeats: lineStep, pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
     }
     /// The snap step, or with no snap one grid line: Paint's step and note length.
     private var newNoteLength: Double { snapStep < 1.0 / 96 ? lineStep : snapStep }
@@ -283,11 +283,15 @@ struct NoteGrid: View {
                 if lit < sz.width { ctx.fill(Path(CGRect(x: lit, y: rulerHeight, width: sz.width - lit, height: sz.height)), with: .color(.black.opacity(0.35))) }
                 // Grid lines + ruler.
                 ctx.fill(Path(CGRect(x: 0, y: 0, width: sz.width, height: rulerHeight)), with: .color(Hardware.rail))
-                var b = (scrollBeats / drawStep).rounded(.down) * drawStep
+                // Each line is a whole multiple of the step (never summed up), so triplet
+                // lines stay exactly on their beats however far the roll scrolls.
+                let gridStep = drawStep
+                var line = Int((scrollBeats / gridStep).rounded(.down))
                 let endBeat = scrollBeats + Double(sz.width) / ppb
                 // Bar numbers step 1, 2, 4, 8… as you zoom out, like the Tracks area's ruler.
                 let labelStep = RulerBars.step(pointsPerBar: ppb * beatsPerBar)
-                while b <= endBeat {
+                while Double(line) * gridStep <= endBeat {
+                    let b = Double(line) * gridStep
                     let xx = x(forBeat: b)
                     let isBar = abs(b - (b / beatsPerBar).rounded() * beatsPerBar) < 1e-4
                     let isBeat = abs(b - b.rounded()) < 1e-4
@@ -297,7 +301,7 @@ struct NoteGrid: View {
                         ctx.draw(Text("\(Int((b / beatsPerBar).rounded()) + 1)").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.textPrimary),
                                  at: CGPoint(x: xx + 10, y: rulerHeight / 2))
                     }
-                    b += drawStep
+                    line += 1
                 }
                 // Ghost notes, each in its track's colour (translucent fill, faint edge).
                 for g in ghosts(from: scrollBeats, to: endBeat) {

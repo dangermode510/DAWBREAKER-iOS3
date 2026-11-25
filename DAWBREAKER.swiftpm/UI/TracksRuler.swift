@@ -19,6 +19,8 @@ struct RulerView: View {
     /// playhead use the same one, so every bar number sits on its bar line at every zoom.
     let map: BeatMap
     let beatsPerBar: Double
+    /// The Tracks area's snap: the ticks follow it, as the lanes' grid lines do.
+    let snap: SnapValue
     let width: CGFloat
     let loop: TransportState
     let height: CGFloat
@@ -68,11 +70,11 @@ struct RulerView: View {
                     .frame(width: max(0, min(width, map.x(0))), height: height)
                     .allowsHitTesting(false)
             }
-            // Ticks at the zoom's grid (the same lines the lanes draw and Line snap uses), bars
+            // Ticks at the snap's grid (the same lines the lanes draw, Model/Snap.swift SnapGrid), bars
             // full height in the number row, beats taller than finer divisions. Every line is
             // centred on its exact x, as the grid's are.
             Canvas { context, size in
-                let lineStep = ZoomGrid.lineBeats(pointsPerBeat: Double(ppb), beatsPerBar: beatsPerBar)
+                let lineStep = SnapGrid.drawStep(snap, pointsPerBeat: Double(ppb), beatsPerBar: beatsPerBar)
                 // Numbered bars are every `barStep` bars counted from bar 1 (no set built per frame).
                 let numberedEvery = Double(barStep)
                 // One path per kind of tick, each filled once.
@@ -333,6 +335,8 @@ struct GridView: View {
     /// The same mapping as the ruler, the regions and the playhead (Model/Timeline.swift).
     let map: BeatMap
     let beatsPerBar: Double
+    /// The Tracks area's snap: the lines are drawn at it (Model/Snap.swift, SnapGrid).
+    let snap: SnapValue
 
     var body: some View {
         let hud = paletteWatch.hud, accent = paletteWatch.accent
@@ -342,12 +346,12 @@ struct GridView: View {
                 context.fill(Path(CGRect(x: 0, y: 0, width: max(0, min(size.width, map.x(0))), height: size.height)),
                              with: .color(Color.black.opacity(0.12)))
             }
-            // Lines at the zoom's grid (finer as you zoom in, down to 1/128 beat);
-            // bars strongest, beats medium, finer lines faint. Each line is a whole multiple of
+            // Lines at the snap (Smart: the zoom's grid, finer as you zoom in, down to 1/128
+            // beat; a fixed snap: its own value, triplets included); bars strongest, beats medium, finer lines faint. Each line is a whole multiple of
             // the step, centred on its exact x, the same x the ruler's tick has.
             // One path per kind of line, each stroked once (a frame of scrolling draws three
             // strokes, not one per line).
-            let step = ZoomGrid.lineBeats(pointsPerBeat: map.pointsPerBeat, beatsPerBar: beatsPerBar)
+            let step = SnapGrid.drawStep(snap, pointsPerBeat: map.pointsPerBeat, beatsPerBar: beatsPerBar)
             var bars = Path(), beats = Path(), fine = Path()
             for b in map.lines(step: step, width: size.width) {
                 let x = map.x(b)

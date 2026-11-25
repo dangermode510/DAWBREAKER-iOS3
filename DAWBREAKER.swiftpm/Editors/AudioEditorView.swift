@@ -459,11 +459,13 @@ private struct AERuler: View {
                 let band = CGRect(x: cx0, y: 0, width: cx1 - cx0, height: size.height * 0.55)
                 ctx.fill(Path(band), with: .color(Color(red: 0.80, green: 0.74, blue: 0.30).opacity(tr.loopEnabled ? 0.95 : 0.30)))
             }
-            let line = ZoomGrid.lineBeats(pointsPerBeat: ppb, beatsPerBar: bpb)
+            // Ticks at the editor's own snap, like its grid (Model/Snap.swift, SnapGrid).
+            let line = SnapGrid.drawStep(model.snap, pointsPerBeat: ppb, beatsPerBar: bpb)
             let labelEvery = Double(RulerBars.step(pointsPerBar: bpb * ppb))     // bars between numbers: 1, 2, 4, 8… (Tracks area's rule)
-            var b = (model.scrollBeats / line).rounded(.down) * line
             let end = model.scrollBeats + Double(size.width) / ppb
-            while b <= end {
+            var i = Int((model.scrollBeats / line).rounded(.down))
+            while Double(i) * line <= end {
+                let b = Double(i) * line
                 let x = CGFloat((b - model.scrollBeats) * ppb)
                 let isBar = abs(b / bpb - (b / bpb).rounded()) < 1e-6
                 let tick = isBar ? size.height : size.height * 0.3
@@ -475,7 +477,7 @@ private struct AERuler: View {
                                  at: CGPoint(x: x + 4, y: 8), anchor: .leading)
                     }
                 }
-                b += line
+                i += 1
             }
             ctx.fill(Path(CGRect(x: 0, y: size.height - 1, width: size.width, height: 1)), with: .color(.black))
         }
@@ -933,14 +935,17 @@ private struct AEGrid: View {
         Canvas { ctx, size in
             ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hardware.glass))
             let ppb = model.pointsPerBeat
-            let line = ZoomGrid.lineBeats(pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
-            var b = (model.scrollBeats / line).rounded(.down) * line
+            // Lines at the editor's own snap (Smart: the zoom's grid), each a whole multiple of
+            // the step so triplet lines never drift (Model/Snap.swift, SnapGrid).
+            let line = SnapGrid.drawStep(model.snap, pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
             let end = model.scrollBeats + Double(size.width) / ppb
-            while b <= end {
+            var i = Int((model.scrollBeats / line).rounded(.down))
+            while Double(i) * line <= end {
+                let b = Double(i) * line
                 let x = CGFloat((b - model.scrollBeats) * ppb)
                 let isBar = abs(b / beatsPerBar - (b / beatsPerBar).rounded()) < 1e-6
                 ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(Color.white.opacity(isBar ? 0.13 : 0.05)))
-                b += line
+                i += 1
             }
         }
         .allowsHitTesting(false)

@@ -489,21 +489,21 @@ struct TracksAreaView: View {
         return ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
                 ArrangeLive(scroll: scroll) { live in
-                    RulerView(map: live, beatsPerBar: bpb, width: size.width,
+                    RulerView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap, width: size.width,
                               loop: session.project.transport, height: fit.strip ? CGFloat(TracksAreaFit.stripRuler) : RulerView.baseHeight)
                 }
                 .tourSpot(.ruler)
                 // Label Punch's own ruler, its own row under the bar ruler (not in the focus strip).
                 if session.project.transport.punchEnabled && !fit.strip {
                     ArrangeLive(scroll: scroll) { live in
-                        PunchRulerView(map: live, beatsPerBar: bpb, width: size.width, transport: session.project.transport)
+                        PunchRulerView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap, width: size.width, transport: session.project.transport)
                     }
                 }
                 ZStack(alignment: .topLeading) {
                     // Settings › App › View › Grid Lines › Placement: Background (behind the
                     // regions, here) or Foreground (over them, below).
                     if AppSettings.shared.gridPlacement == .background {
-                        ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb) }
+                        ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap) }
                     }
                     let shown = shownRows(viewHeight: size.height)
                     VStack(spacing: 2) {
@@ -599,7 +599,7 @@ struct TracksAreaView: View {
                     // Grid Lines in the Foreground: drawn over the regions, taking no touches
                     // (a decoration on purpose, listed in docs/STATUS.md).
                     if AppSettings.shared.gridPlacement == .foreground {
-                        ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb) }
+                        ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap) }
                             .allowsHitTesting(false)
                     }
                     // While the cycle (or Label Punch) band is dragged, its two locators run down

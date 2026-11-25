@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): Grid lines follow the Snap
+
+- **The grid shows the snap.** Picking a value in the Snap menu now redraws the grid at that spacing: a finer value (1/4 step, 1/6 beat…) brings the lines closer together, a coarser one (Beat, Bar) spaces them out and hides the finer lines. Triplet values (1/3 step, 1/3 beat, 1/6 beat, 1/6 step) draw triplet lines that land exactly on every beat. The ruler's ticks follow the same lines.
+- **Each window keeps its own.** The Tracks area, the piano roll and the audio editor each draw their grid from their own Snap; the piano roll on Main draws the Tracks area's.
+- **Moves match the lines.** Moving, resizing and drawing clips and notes jump by the picked value, so every edit lands on a line that is drawn.
+- **Smart stays the default** and keeps the grid that follows the zoom. When a fixed value is finer than the zoom can draw (lines closer than 6 pt) or the snap is off, the grid shows the zoom's lines instead; 2 and 4 bars still draw every bar.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-24): Mouse wheel sets note length and Stamp length
 
 - **Note length with the wheel.** In the piano roll, with notes or a chord selected, turning a mouse wheel over the notes makes every selected note one snap step longer (wheel up) or shorter (wheel down): at a 1/16 snap each notch is a sixteenth, at 1/4 a beat; with the snap off it is one grid line. Every note changes by the same amount, so a chord keeps its shape, and a note never gets shorter than one step. One turn of the wheel is one undo step. With nothing selected the wheel scrolls as before; Shift and Option keep their scroll and zoom.

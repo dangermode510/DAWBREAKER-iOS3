@@ -34,6 +34,29 @@ enum ZoomGrid {
     }
 }
 
+/// The grid lines each window draws follow its own Snap: pick 1/4 step and the lines close up
+/// to a sixteenth of a beat, 1/3 beat and they fall on the triplets, Beat or Bar and the finer
+/// lines go. Line (Smart) and Cell keep the zoom's grid. A snap finer than can be drawn at the
+/// zoom (lines under `minimumSpacing` apart), or None, falls back to the zoom's own grid; a snap
+/// coarser than a bar (2 or 4 bars) still draws every bar. Pure; checked by tools/snapzoom.
+enum SnapGrid {
+    static let minimumSpacing = 6.0       // points between drawn snap lines
+    /// Beats between drawn grid lines. `snapBeats` is the window's snap in beats (Main already
+    /// resolved), `lineBeats` the zoom's own grid line.
+    static func drawStep(snapBeats: Double, lineBeats: Double, pointsPerBeat ppb: Double, beatsPerBar: Double) -> Double {
+        let step = min(snapBeats, beatsPerBar)
+        // Zoomed out past one bar per line, a bar-sized snap keeps the zoom's 2- or 4-bar lines.
+        if step >= beatsPerBar && lineBeats > beatsPerBar { return lineBeats }
+        return step > SnapValue.tick && step * ppb >= minimumSpacing ? step : lineBeats
+    }
+    /// The same for a snap setting at a zoom (the Tracks area's grid and ruler, the audio editor).
+    static func drawStep(_ snap: SnapValue, pointsPerBeat ppb: Double, beatsPerBar: Double) -> Double {
+        let line = ZoomGrid.lineBeats(pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
+        return drawStep(snapBeats: snap.beats(beatsPerBar: beatsPerBar, lineBeats: line), lineBeats: line,
+                        pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
+    }
+}
+
 /// Pinch zoom around a point (Tracks area, piano roll, audio editor): the scroll that keeps the
 /// beat under `anchor` (points from the view's left edge) where it is after the zoom.
 enum ZoomAnchor {
