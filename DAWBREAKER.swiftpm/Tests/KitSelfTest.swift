@@ -1355,7 +1355,8 @@ extension KitSelfTest {
                                       ["exciter.harmonics": 100, "exciter.drive": 80,
                                        "exciter.frequency": 1800, "exciter.output": 0],
                                       seconds: 0.20, signal: input)
-            check(sane(wet) && rms(ArraySlice(zip(wet, dry).map { $0 - $1 }[2400...])) > 0.0001,
+            let harmonicDifference = zip(wet, dry).map { $0 - $1 }
+            check(sane(wet) && rms(harmonicDifference[2400...]) > 0.0001,
                   "R STOCK: Exciter harmonics produce real signal alteration without NaNs")
         }
 
@@ -1414,7 +1415,8 @@ extension KitSelfTest {
                   "R STOCK: Phase Distortion mix 0 keeps dry audio")
             let (warped, _) = runEffect(StudioPhaseDistortionDSP(), KitIndex(StudioPhaseDistortion.params),
                                          ["studiophase.warp": 90, "studiophase.mix": 100], seconds: 0.2, signal: input)
-            check(sane(warped) && rms(ArraySlice(zip(dry, warped).map { $0 - $1 })) > 0.01,
+            let phaseDifference = zip(dry, warped).map { $0 - $1 }
+            check(sane(warped) && rms(phaseDifference[...]) > 0.01,
                   "R STOCK: Phase Distortion performs phase-domain waveshaping")
         }
 
