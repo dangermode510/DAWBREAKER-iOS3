@@ -27,6 +27,7 @@ check 'has UI/StudioFXFaces.swift "InstrumentFaceRoot(instance:"' "new 31 stock 
 check 'has UI/EffectFacesEveryday.swift "InstrumentFaceRoot(instance:"' "Level Meter, Exciter and Chorus inherit hybrid UI"
 
 check 'has UI/ChopFace.swift ".stockHybridPlate("' "sampler custom controls must use hybrid"
+check 'has UI/InstrumentFacesSamplers.swift ".stockHybridWell("' "granular sampler must use glass telemetry well"
 check 'has UI/EffectFacesPitch.swift "StockHybridSurface(fill:"' "pitch keyboard must use glass keys"
 check 'has UI/InstrumentFacesSynths.swift ".stockHybridWell("' "synth custom wells must be glass"
 check 'has UI/EffectFacesTimebomb.swift ".stockHybridPlate("' "pattern controls must be hybrid"
@@ -44,6 +45,7 @@ check '! grep -rEq "StockHybrid|stockHybrid" "$app/UI/ModuleFace500.swift" "$app
 check 'absent UI/InstrumentFaceKit.swift "\\.neuRaised\\(|\\.neuInset\\(|NeuCircle\\(|NeuSurface\\("' "shared stock components must not fall back to neoprene soft shells"
 check 'absent UI/KitFace.swift "\\.neuRaised\\(|\\.neuInset\\(|\\.neuKey\\("' "generic stock effects must not use neumorphic controls"
 check 'absent UI/ChopFace.swift "\\.neuRaised\\(|\\.neuInset\\(|NeuSurface\\("' "sampler must not use neumorphic controls"
+check 'absent UI/InstrumentFacesSamplers.swift "\\.neuInset\\("' "granular sampler must not use soft inset wells"
 check 'absent UI/InstrumentFacesSynths.swift "\\.neuRaised\\(|\\.neuInset\\("' "synth must not use neumorphic plates"
 check '! grep -Eq "CADisplayLink|Timer\\.publish|TimelineView|UIVisualEffectView|\\.ultraThinMaterial|\\.blur\\(" "$app/UI/StockFaceHybrid.swift"' "new materials must not add update loops or live backdrop blur"
 
@@ -53,7 +55,7 @@ if command -v swiftc >/dev/null 2>&1; then
   for f in \
     UI/StockFaceHybrid.swift UI/InstrumentFaceKit.swift UI/InstrumentFaceScreens.swift \
     UI/MidiStockFaces.swift UI/KitFace.swift UI/EffectFaces.swift UI/EffectFacesVoice.swift \
-    UI/EffectFacesTimebomb.swift UI/InstrumentFacesSynths.swift UI/ChopFace.swift \
+    UI/EffectFacesTimebomb.swift UI/InstrumentFacesSynths.swift UI/InstrumentFacesSamplers.swift UI/ChopFace.swift \
     UI/EffectFacesPitch.swift UI/EffectFacesMore.swift UI/RedClipStockHybridFace.swift \
     UI/PrismEQFace.swift UI/DownshiftFace.swift Stock/RedClipStock.swift; do
     swiftc -frontend -parse "$app/$f" >/dev/null
