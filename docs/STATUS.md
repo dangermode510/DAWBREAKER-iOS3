@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): ⌘Q is Quick Quantize again, Route Effects Rack before Audio FX is back, knob moves on time
+
+- **⌘Q never quits.** ⌘Q is caught the moment it reaches the app, before any menu, and Quit is taken out of the menu bar again. In the piano roll ⌘Q quantizes to Snap and opens the Quick Quantize window; Accept or ⌘Q again keeps it, ✕ or ⌘W puts the notes back. Anywhere else it asks you to open the piano roll. (It had moved to ⌥Q, and ⌘Q could quit the app.)
+- **Route Effects Rack before Audio FX** is back in Quick Track's ••• menu, one switch per channel. On, the eight 500-series bays play before the channel's Audio FX; off (the default), after them. Only the order of the two blocks changes: every plug-in keeps its slot, its settings and its place in its own block, and the swap fades the sound out and in over a few milliseconds so it never clicks. Songs saved with it on open with it on; recalling a rack chain keeps the channel's order; one undo.
+- **Knob moves heard at once on every track.** A track that wasn't selected is rendered a little ahead of the playhead on the other cores; a knob, switch, Dry/Wet, bypass or trim moved on it used to be heard up to about 40 ms late. Now the move takes the track back to live in the very next buffer: the move is heard there, the first few milliseconds fade over from the audio rendered ahead so nothing clicks, and the track stays live until its controls have been still for a second, then goes back to rendering ahead. While you turn a knob, that track costs what it did before render-ahead existed; the rest of the mix keeps rendering ahead.
+- The website is no longer part of the app's code.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-25): Intelligent Cursor shapes with ⌘ held
 
 - **⌘ shows the real shape.** Holding ⌘ shows what a click with the secondary tool does at that spot, with the Intelligent Cursor's full shapes: trim at a clip's edge, the fade-in or fade-out side, loop, move, the razor and so on, worked out from that tool's own rules. Before, ⌘ swapped in the tool's plain icon everywhere.

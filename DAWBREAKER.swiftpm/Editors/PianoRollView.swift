@@ -254,7 +254,7 @@ struct PianoRollView: View {
             Label("Quantize to \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))", systemImage: "square.grid.3x3")
         }
         Button { session.openQuickQuantize(regionID: region.id, trackID: track.id) } label: {
-            Label("Quick Quantize…  ⌥Q", systemImage: "square.grid.3x3.topleft.filled")
+            Label("Quick Quantize…  ⌘Q", systemImage: "square.grid.3x3.topleft.filled")
         }
         // The region's own Quantize grid and playback rows (same items as the clip menu; with
         // several clips picked they set every picked clip).

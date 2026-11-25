@@ -295,6 +295,49 @@ do {
     let residualDB = residual > 0 ? 20 * log10(Double(residual)) : -Double.infinity
     check(afterLocate < candidates && renderedAhead() == candidates && residualDB < -60,
           String(format: "a locate drops the ahead audio and renders live, then hands back; two seconds on it matches live (difference %.0f dBFS, only tails of notes rendered ahead)", residualDB))
+
+    // A knob on a track rendering ahead is heard in the very next block, never ~40 ms late: the
+    // change takes the track back to live (crossfading from what was rendered ahead), it stays
+    // live while its controls move, and goes ahead again a second after they stop.
+    let movedIndices = aheadSnap.tracks.indices.filter { aheadSnap.tracks[$0].ahead?.isAhead == true }
+    check(!movedIndices.isEmpty, "tracks are rendering ahead before the knob moves")
+    func power(_ p: Player) -> Double { (0..<frames).reduce(0) { $0 + Double(p.outL[$1] * p.outL[$1] + p.outR[$1] * p.outR[$1]) } }
+    let span = max(1, Int(0.04 * rate) / frames)        // 40 ms: what render-ahead holds
+    var stepBefore: Float = 0, ePlain = 0.0
+    for _ in 0..<span {
+        ahead.block(); live.block(); paced()
+        ePlain += power(live)
+        for i in 1..<frames { stepBefore = max(stepBefore, abs(ahead.outL[i] - ahead.outL[i - 1])) }
+    }
+    let lastBefore = ahead.outL[frames - 1]
+    for i in movedIndices {
+        _ = aheadSnap.tracks[i].node.frontChanges.push(.trim(0))
+        _ = live.snap.tracks[i].node.frontChanges.push(.trim(0))
+    }
+    ahead.block(); live.block(); paced()
+    let liveNow = movedIndices.allSatisfy { aheadSnap.tracks[$0].ahead?.isAhead == false }
+    var handStep = abs(ahead.outL[0] - lastBefore)
+    for i in 1..<frames { handStep = max(handStep, abs(ahead.outL[i] - ahead.outL[i - 1])) }
+    // The next 40 ms (what was rendered ahead before the move): the level follows the move at
+    // once, as live does. The waveform is not bit-identical to live: the instruments and plug-ins
+    // had already run those 40 ms ahead, so they carry on from there (the same as after a locate).
+    var eAhead = 0.0, eLive = 0.0
+    for _ in 0..<span {
+        ahead.block(); live.block(); paced()
+        eAhead += power(ahead); eLive += power(live)
+    }
+    func dB(_ e: Double, _ ref: Double) -> Double { e > 0 && ref > 0 ? 10 * log10(e / ref) : -Double.infinity }
+    print(String(format: "     40 ms after the move, against the 40 ms before it: ahead %.1f dB, live %.1f dB",
+                 dB(eAhead, ePlain), dB(eLive, ePlain)))
+    check(liveNow, "a knob move takes its track back to live in the block it arrives")
+    // (Before, the 40 ms already rendered played on unchanged: about 0 dB here.)
+    check(dB(eLive, ePlain) < -2 && abs(dB(eAhead, ePlain) - dB(eLive, ePlain)) < 1.5,
+          String(format: "the move is heard at once: in the 40 ms after it the level drops with live (%.1f vs %.1f dB)", dB(eAhead, ePlain), dB(eLive, ePlain)))
+    check(handStep <= max(stepBefore * 2, 0.05),
+          String(format: "the hand-back crossfades: largest step %.4f vs %.4f in the block before", handStep, stepBefore))
+    let stillLive = movedIndices.allSatisfy { aheadSnap.tracks[$0].ahead?.isAhead == false }
+    play(1.5)
+    check(stillLive && renderedAhead() == candidates, "it stays live while its controls move, and renders ahead again a second after they stop")
     renderer.stop()
 }
 

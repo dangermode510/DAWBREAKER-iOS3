@@ -1651,19 +1651,25 @@ final class GraphSnapshot {
         }
         n.offSilenced = false
         guard let ahead = t.ahead, aheadFlags[ti] else {
+            _ = n.frontChanges.takeLiveRequest()   // live anyway: nothing to take back
             t.ahead?.release()
             renderFrontBody(ti, a, scratch: scratch)
             return
         }
         let target = a.midiTarget.map { $0 == n.id || t.keyboardAliases.contains($0) } ?? false
         let wanted = a.aheadOn && a.playing && !target
-        let served = ahead.serve(into: n.left.pointer, n.right.pointer, args: a, wanted: wanted, liveInput: target && a.midiCount > 0)
+        // A knob, switch or trim on this track moved: heard in this block, never late.
+        let control = n.frontChanges.takeLiveRequest()
+        if control { ahead.holdLive(frames: Int(a.host.sampleRate * AheadTrack.liveHoldSeconds)) }
+        let served = ahead.serve(into: n.left.pointer, n.right.pointer, args: a, wanted: wanted,
+                                 liveInput: (target && a.midiCount > 0) || control)
         n.telemetry.dspTicks &+= ahead.takeWorkerTicks()
         if served < a.frames {
             // The rest of the block (all of it, unless the ahead buffer ran short part way) here.
             if served > 0 { n.renderFront(into: n.left.pointer + served, n.right.pointer + served) }
             renderFrontBody(ti, a.advanced(by: served), scratch: scratch)
             n.renderFrontHome()
+            if served == 0 { ahead.blendHandBack(n.left.pointer, n.right.pointer, frames: a.frames) }
         }
         if wanted, let r = renderAhead { ahead.offerHandoff(after: a, renderer: r) }
     }

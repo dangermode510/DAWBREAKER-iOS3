@@ -1670,7 +1670,7 @@ final class AudioEngine {
         let uptime = ProcessInfo.processInfo.systemUptime
         func followRackOrder(_ e: ChannelEntry, _ track: Track) -> ChannelEntry {
             var e = e
-            let n = e.node, first = false
+            let n = e.node, first = track.rack.efxRackFirst
             defer { n.appliedEfxRackFirst = first }
             guard let was = n.appliedEfxRackFirst, !e.off, !e.frozen else { e.orderFlip = n.orderFlip; return e }
             func previous() -> ChannelEntry? { old?.allEntries.first { $0.node === n } }

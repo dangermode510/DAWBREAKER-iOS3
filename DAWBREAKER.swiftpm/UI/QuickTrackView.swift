@@ -165,6 +165,11 @@ private struct QuickTrackHeader: View {
                 Menu {
                     if let t = track {
                         Button { session.openEfxRack(t.id) } label: { Label("Open Efx Rack (500 Series)", systemImage: "rectangle.split.3x1") }
+                        // Read from the project so the tick redraws as soon as it changes.
+                        Toggle(isOn: Binding(get: { session.project.track(t.id)?.rack.efxRackFirst ?? false },
+                                             set: { session.setEfxRackFirst(channelID: t.id, $0) })) {
+                            Label("Route Effects Rack before Audio FX", systemImage: "arrow.left.arrow.right")
+                        }
                     }
                     Button { Motion.run(.dock) { session.pluginAreaOpen = false } } label: {
                         Label("Hide Quick Track", systemImage: "chevron.down")

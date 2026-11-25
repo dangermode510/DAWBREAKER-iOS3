@@ -149,6 +149,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Bounce in Place opens the Bounce In Place window first (nothing renders until Bounce): Name (region name + _bip), Destination New Track / Replace Track, Destination File one per track / per region, Source Mute / Leave / Delete, Include Effect Plug-ins, Audio Tail in File, Audio Tail in Region, Volume/Pan Automation, Normalize Off / Prevent Overload / On, Restore Defaults; the choices are kept for the next bounce. Next build, 517abaf
 - ⌘J joins the selected regions: one track as the region menu's Join; several tracks onto the top one (MIDI at once, audio after a Mono / Stereo Mixdown choice); ⌘J in the piano roll still joins notes. Next build
 - The trackpad pointer no longer sticks on a clip's trim shape after the pointer leaves a clip unseen (a drag ending off it, Clip Gain edits). Next build
+- ⌘Q is Quick Quantize again and never quits (it had moved to ⌥Q and ⌘Q could quit): caught before any menu, Quit out of the menu bar. Next build
 - Command-Q quantizes to Snap and opens Quick Quantize, a floating window like Strum & Expression: Grid (keys + full list), Classic / Smart, Strength, Swing, Range, Flam, Velocity, Length, previewed live; Accept or ⌘Q again = one undo, ✕ / ⌘W puts the notes back. Next build, 541163d
 - Region Quantize in the clip and piano roll menus: Off, 1/1–1/64, triplets, 1/16 and 1/8 Swing A–F, tuplets; Q-Swing, Q-Strength, Q-Range, Q-Flam, Q-Velocity, Q-Length, Classic / Smart; plays without changing the notes, Apply writes them. Next build, 1e134a2
 - Region parameters (Transpose, Velocity, Dynamics, Gate Time, Delay) and the Inspector's Region page. Next build, 1e134a2
@@ -240,6 +241,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - External Audio FX keep rendering while the song plays (rest only when stopped and silent); AUv3 Audio FX that take MIDI get the track's notes. Next build, 1af8adc
 - External (AUv3) instruments rest when idle: no notes or pedal held, no MIDI and silent output for 2 s plus their tail; any MIDI, play, stop, locate or cycle wrap wakes them on that buffer. Next build
 - Render-ahead: tracks not played live render about 40 ms ahead on the other cores in bigger blocks (bit-identical to live); played, armed, monitored, MIDI-fed and sidechain tracks stay live; a selected track plays out and comes back. Next build
+- Knob moves heard at once on tracks rendering ahead: a knob, switch, Dry/Wet, bypass or trim takes the track back to live in the next buffer (5 ms fade from the audio rendered ahead), and it stays live until its controls are still for a second. Next build
+- Route Effects Rack before Audio FX, per channel in Quick Track's ••• menu: only the 500-series bays and the Audio FX swap places (5 ms dip, no click), saved with the song, kept on chain recall, one undo. Next build
 - MIDI clip notes are placed by song position, so they land on the same sample at any buffer size. Next build
 - NEW TAPE › CREATE PROJECT opens the new song in the arrangement straight away. Next build, c8f9c5eb
 - Projects page only opens, makes, renames, dubs and deletes projects: tapping a tape reads only its file (name, BPM, metre, key, tracks, length, last edited), nothing loads or plays; OPEN PROJECT / double-tap is the only load. DUB exports the picked song in any of the 11 formats, with bit depth, sample rate, 16-bit dither and MP3 bit rate in the same menu (shared with Export Mix); a song that isn't open is opened to render its mix. Next build, c7a5828, 72ed997
@@ -484,8 +487,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Lighter mixer redraws (0.59 % of a core for 228 strips, was 1.3–1.5 %), delay lines and reverb tanks, and Q-Sampler voices; every effect and Q-Sampler patch tested sample-identical. Next build, 88951b4
 - Plug-in faces draw less: rotary horn rests while stopped, blink lamps redraw only on their edges, REEL face at 60 frames a second. Next build, 9c93de9
 - Repository hardening: no secrets in history, signing files and compiled Python ignored, website actions pinned to exact commits, stem model checkpoint checked by SHA-256 before it is opened. On main, bf13ec21
-- Website and privacy policy page (site/). On main, 324faf2; not published yet
-- Website redrawn on one design system (site/): the app's own colours, its Tracks area, piano roll, instrument faces and mixer drawn in HTML, a FAQ, a phone layout; fonts served from the site itself, so a visit makes no outside request; the privacy policy text is unchanged. On main; not published yet
+- Website and privacy policy page (site/) taken out of the app's repository. Removed
 - TestFlight build runs only when started by hand; a push to main never uploads. Next build, 65171ba1
 - Network tempo link between apps. Not possible (licence)
 
@@ -508,7 +510,6 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - SOLO / TAP TO CLEAR top-bar key. 6f8a0c5
 - Command-S saving (it opens Strum & Expression in the piano roll). e60ea01
 - Floating Efx Rack window, replaced by the docked rack. 2891c1f
-- Route Effects Rack before Audio FX (Quick Track ••• menu); old songs play Audio FX first. Next build, 65171ba1
 - Bottom bar under the workspace, replaced by the floating window keys. Next build, d0aaf018
 - Clip Aurora (lights over clips that hid their notes); tried and taken out with its setting. Next build, c901edac
 - Fixed tiling or pinned windows: tried and rejected.
@@ -523,7 +524,6 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Red as its own theme card or a palette.
 - First feature for an in-house AI model.
 - Window docking.
-- Publishing the website and privacy page.
 - International and Pop sound packs.
 - Keep the Trapsoul, Drill, Memphis and Phonk patterns.
 - Keep the current swing style name.

@@ -1,23 +1,24 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Self-test: fixed Audio FX → Efx Rack order and independent rack power
+// MARK: - Self-test: Route Effects Rack before Audio FX and independent rack power
 
 @MainActor extension SelfTest {
     static func efxRackOrderRegressions(_ check: (Bool, String) -> Void) {
         var rack = Rack()
         let expected = Array(Rack.slotCount..<Rack.totalSlots) + Array(Rack.efxRange)
-        check(rack.processingOrder == expected, "R RACK ROUTING: Audio FX precedes the rack")
-        rack.efxRackFirst = true // a project saved with the old reversed setting
-        check(rack.processingOrder == expected, "R RACK ROUTING: old reverse flag cannot change the audio path")
+        check(rack.processingOrder == expected, "R RACK ROUTING: Audio FX precede the rack by default")
+        rack.efxRackFirst = true
+        let flipped = Array(Rack.efxRange) + Array(Rack.slotCount..<Rack.totalSlots)
+        check(rack.processingOrder == flipped, "R RACK ROUTING: Route Effects Rack before Audio FX puts the bays first")
         rack.chainBypassed = true
         check((0..<Rack.slotCount).allSatisfy { rack.bypassesSlot(at: $0) },
               "R RACK POWER: OFF bypasses every 500-series bay")
         check((Rack.slotCount..<Rack.totalSlots).allSatisfy { !rack.bypassesSlot(at: $0) },
               "R RACK POWER: OFF leaves all ordinary Audio FX on")
         if let data = try? JSONEncoder().encode(rack), let back = try? JSONDecoder().decode(Rack.self, from: data) {
-            check(back.chainBypassed && !back.efxRackFirst && back.processingOrder == expected,
-                  "R RACK POWER: OFF survives save; legacy order is migrated")
+            check(back.chainBypassed && back.efxRackFirst && back.processingOrder == flipped,
+                  "R RACK POWER: OFF and the rack order survive save")
         } else { check(false, "R RACK ROUTING: rack project must encode and decode") }
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-RACK-\(UUID().uuidString)", isDirectory: true)
@@ -36,6 +37,13 @@ import Foundation
         let order = loaded.processingOrder.compactMap { loaded.slots[$0]?.instanceID }
         check(quick != nil && bay != nil && order == [quick, bay].compactMap { $0 },
               "R RACK ROUTING: Audio FX plays before rack bays on a real track")
+        session.setEfxRackFirst(channelID: track.id, true)
+        if let r = session.project.track(track.id)?.rack {
+            check(r.processingOrder.compactMap { r.slots[$0]?.instanceID } == [bay, quick].compactMap { $0 },
+                  "R RACK ROUTING: the switch plays the rack bay before the Audio FX, same plug-ins")
+        }
+        session.undo()
+        check(session.project.track(track.id)?.rack.efxRackFirst == false, "R RACK ROUTING: the switch is one undo")
         session.setChainBypass(channelID: track.id, true)
         if let off = session.project.track(track.id)?.rack {
             check(off.chainBypassed && off.bypassesSlot(at: 0) && !off.bypassesSlot(at: Rack.slotCount),

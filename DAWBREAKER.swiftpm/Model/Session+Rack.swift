@@ -274,6 +274,16 @@ extension Session {
         showReadout(channelID, "Efx Rack", bypassed ? "OFF" : "ON")
     }
 
+    /// Route Effects Rack before Audio FX, per channel (Quick Track's ••• menu). One undo; the
+    /// engine swaps the two blocks with a 5 ms dip (ChannelNode.renderRack(entry:)).
+    func setEfxRackFirst(channelID: UUID, _ on: Bool) {
+        guard project.track(channelID)?.rack.efxRackFirst != on else { return }
+        edit(on ? "Route Effects Rack before Audio FX" : "Route Audio FX before Effects Rack") { p in
+            p.update(channelID) { $0.rack.efxRackFirst = on }
+        }
+        showReadout(channelID, "Efx Rack", on ? "BEFORE AUDIO FX" : "AFTER AUDIO FX")
+    }
+
     func clearRack(channelID: UUID) {
         edit("Clear rack") { p in p.update(channelID) { t in for i in Rack.efxRange { t.rack.slots[i] = nil } } }   // the Efx Rack only
     }
@@ -295,6 +305,7 @@ extension Session {
             var r = chain.makeRack()
             r.slots = Array(r.slots.prefix(Rack.slotCount)) + t.rack.slots[t.rack.quickRange]   // the Audio FX stay
             r.chainBypassed = t.rack.chainBypassed                                           // keep this track's rack power
+            r.efxRackFirst = t.rack.efxRackFirst                                             // and its rack order
             t.rack = r
         } }
     }

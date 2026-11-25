@@ -49,14 +49,21 @@ final class LandscapeOnly: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        OptionQGuard.install()
+        CommandQGuard.install()
+        MainMenuQuit.remove()
         return true
+    }
+
+    /// The menu bar before iPadOS 26: Quit and every ⌘Q command come out (MainMenuQuit).
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        MainMenuQuit.strip(builder)
     }
 
 }
 
-/// Legacy Command-Q menu filtering. Left unused now that Quick Quantize uses Option-Q;
-/// the system owns Command-Q and its default Quit behavior.
+/// ⌘Q never quits DAWBREAKER: Quit and any ⌘Q command are taken out of every menu of the menu
+/// bar (⌘Q is the piano roll's Quick Quantize, caught first by `CommandQGuard`).
 @MainActor
 enum MainMenuQuit {
     /// Called at launch and each time the key host joins a window (after SwiftUI has set up its
@@ -98,10 +105,10 @@ enum MainMenuQuit {
     }
 }
 
-/// Option-Q fallback: intercept Quick Quantize before UIKit dispatches key commands.
-/// Every other shortcut, including system Command-Q, passes through unchanged.
+/// ⌘Q is caught as soon as it reaches the app, before any menu or key command is matched, so it
+/// can never quit: key-down opens or closes Quick Quantize. Every other press passes untouched.
 @MainActor
-enum OptionQGuard {
+enum CommandQGuard {
     private static var installed = false
 
     static func install() {
@@ -113,29 +120,29 @@ enum OptionQGuard {
         method_exchangeImplementations(original, ours)
     }
 
-    /// True when `event` is an ⌥Q press; key-down opens or closes Quick Quantize.
-    /// Its key-up and repeats are swallowed with it.
+    /// True when `event` is a ⌘Q press (⌘ with or without other keys: none of them may quit);
+    /// key-down opens or closes Quick Quantize. Its key-up and repeats are swallowed with it.
     static func take(_ event: UIEvent) -> Bool {
         guard let presses = event as? UIPressesEvent else { return false }
-        var isOptionQ = false, down = false
+        var isCommandQ = false, down = false
         for p in presses.allPresses {
             guard let key = p.key, key.charactersIgnoringModifiers.lowercased() == "q",
-                  key.modifierFlags.intersection([.command, .alternate, .control, .shift]) == .alternate else { continue }
-            isOptionQ = true
+                  key.modifierFlags.contains(.command) else { continue }
+            isCommandQ = true
             if p.phase == .began { down = true }
         }
-        guard isOptionQ else { return false }
+        guard isCommandQ else { return false }
         if down { WindowSpace.host?.windowShortcut(WindowSpace.quantizeShortcut) }
         return true
     }
 }
 
 extension UIApplication {
-    /// Swapped with `sendEvent(_:)` by `OptionQGuard.install()`: calling it here calls the original.
+    /// Swapped with `sendEvent(_:)` by `CommandQGuard.install()`: calling it here calls the original.
     @objc dynamic func dawbreakerSendEvent(_ event: UIEvent) {
         // ⌘ held for the secondary tool, from every key event in the app (UI/ToolCursor.swift).
         CmdKeyWatch.observe(event)
-        if OptionQGuard.take(event) { return }
+        if CommandQGuard.take(event) { return }
         dawbreakerSendEvent(event)
     }
 }

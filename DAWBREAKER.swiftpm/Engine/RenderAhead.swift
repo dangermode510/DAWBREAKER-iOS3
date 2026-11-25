@@ -30,14 +30,17 @@ import Darwin
 //   • A track is handed to the workers after a block it rendered live, one track per block, while
 //     the song plays (stopped, everything renders live: nothing is ahead of a still playhead).
 //   • It comes back (drains) when it becomes the track you play: what was rendered ahead plays
-//     out first (about 40 ms) unless a note arrives, which takes it back at once.
+//     out first (about 40 ms) unless a note arrives, which takes it back at once (with the same
+//     short fade as a control change, below).
 //   • If a worker falls behind, the audio thread waits only for the chunk already being
 //     rendered, then renders the rest itself; the track is offered again a quarter second later.
 //   • Changes from the screen to a track's plug-ins, trim, console, region gate and test tone go
 //     through the track's `FrontChangeQueue`, applied by whichever thread renders its front next,
-//     so a plug-in is never changed while a worker renders it. On a track rendering ahead they are
-//     heard about 40 ms later, as in any DAW that renders ahead. Fader, pan, sends, mute and solo
-//     stay on the audio thread and are heard at once.
+//     so a plug-in is never changed while a worker renders it. A change takes the track back at
+//     once, like a live note: it renders live from that block (the change heard in it) and stays
+//     live until its controls have been still for a second (`liveHoldSeconds`). The first live
+//     block crossfades from what was rendered ahead (`handBackFade` frames), since the plug-ins'
+//     state ran a little ahead. Fader, pan, sends, mute and solo stay on the audio thread.
 //   • Synced plug-ins read the song position from `HostClockBox`, which keeps one set of values
 //     per rendering thread (`HostClockBox.Lane`), so a worker's plug-ins see the chunk's time.
 //
@@ -68,6 +71,8 @@ final class FrontChangeQueue {
     /// Changes added / applied so far (they only grow).
     private let added = ManagedAtomic<Int>(0)
     private let applied = ManagedAtomic<Int>(0)
+    /// A change came in since the track last looked: it must render live (render-ahead).
+    private let wantsLive = ManagedAtomic<Bool>(false)
 
     init() {
         items = .allocate(capacity: FrontChangeQueue.capacity)
@@ -85,7 +90,13 @@ final class FrontChangeQueue {
         guard a - applied.load(ordering: .acquiring) < FrontChangeQueue.capacity else { return false }
         items[a % FrontChangeQueue.capacity] = change      // an empty place: nothing is released here
         added.store(a + 1, ordering: .releasing)
+        wantsLive.store(true, ordering: .releasing)
         return true
+    }
+
+    /// The thread rendering the front, before it does: true once after any change was added.
+    @inline(__always) func takeLiveRequest() -> Bool {
+        wantsLive.load(ordering: .relaxed) && wantsLive.exchange(false, ordering: .acquiring)
     }
 
     /// The thread rendering the front: every change waiting, oldest first. Each place is emptied
@@ -134,6 +145,10 @@ final class AheadTrack {
     /// Frames the ring holds (about 170 ms at 48 kHz): the lead plus the biggest chunk.
     static let capacity = 8192
     static let chunkCapacity = 128
+    /// Frames the hand-back to live crossfades over (about 5 ms at 48 kHz).
+    static let handBackFade = 256
+    /// A track whose controls move stays live until they have been still this long.
+    static let liveHoldSeconds = 1.0
 
     /// One rendered stretch and the time it was rendered for.
     struct Chunk {
@@ -146,6 +161,11 @@ final class AheadTrack {
     private let ringL: UnsafeMutablePointer<Float>
     private let ringR: UnsafeMutablePointer<Float>
     private let chunks: UnsafeMutablePointer<Chunk>
+    /// What the ring held for the block a live change took the track back in (`fadePending`
+    /// frames), faded into the live render (`blendHandBack`).
+    private let fadeL: UnsafeMutablePointer<Float>
+    private let fadeR: UnsafeMutablePointer<Float>
+    private var fadePending = 0
 
     /// 0 live (the audio thread renders the front), 1 ahead (workers add chunks), 2 draining
     /// (no new chunks; the audio thread plays out what is there).
@@ -176,10 +196,15 @@ final class AheadTrack {
         ringR.initialize(repeating: 0, count: AheadTrack.capacity)
         chunks = .allocate(capacity: AheadTrack.chunkCapacity)
         chunks.initialize(repeating: Chunk(), count: AheadTrack.chunkCapacity)
+        fadeL = .allocate(capacity: AheadTrack.handBackFade)
+        fadeR = .allocate(capacity: AheadTrack.handBackFade)
+        fadeL.initialize(repeating: 0, count: AheadTrack.handBackFade)
+        fadeR.initialize(repeating: 0, count: AheadTrack.handBackFade)
     }
 
     deinit {
         ringL.deallocate(); ringR.deallocate()
+        fadeL.deallocate(); fadeR.deallocate()
         chunks.deinitialize(count: AheadTrack.chunkCapacity)
         chunks.deallocate()
     }
@@ -194,9 +219,14 @@ final class AheadTrack {
     /// `liveInput`: notes for it arrived this block, so it must render live now.
     func serve(into left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, args a: TrackBlockArgs,
                wanted: Bool, liveInput: Bool) -> Int {
+        fadePending = 0
         let m = mode.load(ordering: .acquiring)
         if m == 0 { return 0 }
-        guard a.aheadOn && a.playing && !liveInput else { release(); return 0 }
+        guard a.aheadOn && a.playing && !liveInput else {
+            if liveInput && a.aheadOn && a.playing { keepForFade(a) }
+            release()
+            return 0
+        }
         if m == 1 && !wanted { mode.store(2, ordering: .sequentiallyConsistent) }
         var done = 0
         var mismatch = false
@@ -227,6 +257,35 @@ final class AheadTrack {
         takeBack()
         discardRest()
     }
+
+    /// A live change (a knob, a note) takes the track back this block: the ring's frames for the
+    /// start of the block are kept to crossfade from, and the rest is dropped.
+    private func keepForFade(_ a: TrackBlockArgs) {
+        takeBack()
+        var start = a
+        start.frames = min(a.frames, AheadTrack.handBackFade)
+        var done = 0, mismatch = false
+        take(into: fadeL, fadeR, start, &done, &mismatch)
+        discardRest()
+        fadePending = done
+    }
+
+    /// After the block was rendered live in `left` / `right`: the first frames fade from what was
+    /// rendered ahead into the live render, so taking the track back never clicks.
+    @inline(__always) func blendHandBack(_ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, frames: Int) {
+        let n = min(fadePending, frames)
+        fadePending = 0
+        guard n > 0 else { return }
+        let step = 1 / Float(n + 1)
+        for i in 0..<n {
+            let g = Float(i + 1) * step
+            left[i] = fadeL[i] + (left[i] - fadeL[i]) * g
+            right[i] = fadeR[i] + (right[i] - fadeR[i]) * g
+        }
+    }
+
+    /// A control on the track moved: it stays live (not offered to the workers) for `frames`.
+    @inline(__always) func holdLive(frames: Int) { cooldown = max(cooldown, frames) }
 
     /// The audio thread: no new chunk starts from here, and the one in progress is finished.
     /// Sequentially consistent with the worker's claim (busy, then mode): one of the two sees the

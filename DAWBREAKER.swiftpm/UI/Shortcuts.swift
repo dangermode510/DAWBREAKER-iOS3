@@ -127,7 +127,7 @@ enum ShortcutTable {
         Shortcut(.editing, "Strip Silence (selected audio clips)", "x", .control, label: "Ctrl-X"),
         Shortcut(.editing, "Mute / Unmute Selected Notes (piano roll)", "m", .control, label: "Ctrl-M"),
         Shortcut(.editing, "Repeat Notes (piano roll)", "r", .command, label: "Cmd-R"),
-        Shortcut(.editing, "Quick Quantize (piano roll)", "q", .option, label: "Opt-Q"),
+        Shortcut(.editing, "Quick Quantize (piano roll)", "q", .command, label: "Cmd-Q"),
         Shortcut(.editing, "Strum & Expression (piano roll)", "s", .command, label: "Cmd-S"),
         Shortcut(.editing, "Save Project", "s", [.command, .shift], label: "Shift-Cmd-S"),
         Shortcut(.editing, "New Project", "n", .command, label: "Cmd-N"),
@@ -209,7 +209,7 @@ struct ShortcutLayer: View {
             default: if s.group != .transport { return }
             }
         }
-        // The ⌥Q window is open: ⌥Q keeps the quantized notes, ⌘W puts them back.
+        // The ⌘Q window is open: ⌘Q keeps the quantized notes, ⌘W puts them back.
         if session.quickQuantizeOpen {
             switch s.name {
             case "Quick Quantize (piano roll)": session.acceptQuickQuantize(); return
