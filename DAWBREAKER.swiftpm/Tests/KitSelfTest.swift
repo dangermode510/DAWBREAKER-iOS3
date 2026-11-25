@@ -644,6 +644,13 @@ enum KitSelfTest {
          ("PITCHLINE LOW", { PitchLineDSP.inMode(1) }, PitchLine.ix), ("PITCHLINE HQ", { PitchLineDSP.inMode(2) }, PitchLine.ix),
          ("PITCHLINE CLASSIC", { PitchLineDSP.inMode(0, classic: true) }, PitchLine.ix),
          ("DEFUSE", { DefuseDSP() }, Defuse.ix), ("TIMEBOMB", { TimebombDSP.playing("Beat One Four Times") }, Timebomb.ix),
+         ("LEVEL METER", { LevelMeterDSP() }, LevelMeter.ix),
+         ("EXCITER", { StockExciterDSP() }, StockExciter.ix),
+         ("CHORUS", { StockChorusDSP() }, StockChorus.ix),
+         ("BPM COUNTER", { StudioBPMDSP() }, StudioAnalyzers.bpmParamsIndex),
+         ("CORRELATION", { StudioCorrelationDSP() }, StudioAnalyzers.correlationParamsIndex),
+         ("GRAPHIC EQ", { StudioGraphicEQDSP() }, StudioGraphicEQ.ix),
+         ("PHASE DISTORTION", { StudioPhaseDistortionDSP() }, KitIndex(StudioPhaseDistortion.params)),
          ("LUFS METER", { LufsMeterDSP() }, LufsMeter.ix), ("SCANNER", { ScannerDSP() }, Scanner.ix),
          ("BUNKER", { BunkerDSP() }, Bunker.ix), ("BLAST RADIUS", { BlastRadiusDSP() }, BlastRadius.ix),
          ("SHRAPNEL", { ShrapnelDSP() }, Shrapnel.ix), ("DETONATOR", { DetonatorDSP() }, Detonator.ix),
@@ -1348,7 +1355,7 @@ extension KitSelfTest {
                                       ["exciter.harmonics": 100, "exciter.drive": 80,
                                        "exciter.frequency": 1800, "exciter.output": 0],
                                       seconds: 0.20, signal: input)
-            check(sane(wet) && rms(ArraySlice(zip(wet, dry).map(-)[2400...])) > 0.0001,
+            check(sane(wet) && rms(ArraySlice(zip(wet, dry).map { $0 - $1 }[2400...])) > 0.0001,
                   "R STOCK: Exciter harmonics produce real signal alteration without NaNs")
         }
 
@@ -1407,7 +1414,7 @@ extension KitSelfTest {
                   "R STOCK: Phase Distortion mix 0 keeps dry audio")
             let (warped, _) = runEffect(StudioPhaseDistortionDSP(), KitIndex(StudioPhaseDistortion.params),
                                          ["studiophase.warp": 90, "studiophase.mix": 100], seconds: 0.2, signal: input)
-            check(sane(warped) && rms(ArraySlice(zip(dry, warped).map(-))) > 0.01,
+            check(sane(warped) && rms(ArraySlice(zip(dry, warped).map { $0 - $1 })) > 0.01,
                   "R STOCK: Phase Distortion performs phase-domain waveshaping")
         }
 
