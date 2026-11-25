@@ -33,15 +33,24 @@ enum VintageAnalog {
     /// DC, at Nyquist and at `matchHz` (its corner, or a third of the rate when the corner is
     /// higher): exact where it is heard even when the pole lies above Nyquist (a 12 kHz boost).
     static func first(b1: Double, b0: Double, a1: Double, a0: Double, sampleRate fs: Double, matchHz: Double? = nil) -> PrismSection {
-        func mag2(_ w: Double) -> Double { (b0 * b0 + b1 * b1 * w * w) / (a0 * a0 + a1 * a1 * w * w) }
         let corner = a0 / a1 / (2 * Double.pi)
-        let fm = min(matchHz ?? corner, fs / 3)
+        let wp = a0 / a1, fp = min(wp / (2 * Double.pi), fs * 0.49)
+        let fallback = PrismSection.first(g: tan(Double.pi * fp / fs), m0: b1 * wp / a0, m2: b0 / a0 - b1 * wp / a0)
+        return fitted(sampleRate: fs, matchHz: matchHz ?? corner, fallback: fallback) { w in
+            (b0 * b0 + b1 * b1 * w * w) / (a0 * a0 + a1 * a1 * w * w)
+        }
+    }
+
+    /// A one-pole digital section whose magnitude equals `mag2` (an analog squared magnitude of
+    /// ω in rad/s) at DC, at Nyquist and at `matchHz` (at most a third of the rate).
+    static func fitted(sampleRate fs: Double, matchHz: Double, fallback: PrismSection, _ mag2: (Double) -> Double) -> PrismSection {
+        let fm = min(matchHz, fs / 3)
         let wm = 2 * Double.pi * fm / fs
         let M0 = mag2(0), Mn = mag2(Double.pi * fs), Mm = mag2(2 * Double.pi * fm), c = cos(wm)
         // Mm(1 + p² + 2pc) = [M0(1+p)²(1+c) + Mn(1−p)²(1−c)] / 2, a quadratic in the pole p.
         let qa = Mm - 0.5 * (M0 * (1 + c) + Mn * (1 - c))
         let qb = 2 * Mm * c - (M0 * (1 + c) - Mn * (1 - c))
-        let qc = Mm - 0.5 * (M0 * (1 + c) + Mn * (1 - c))
+        let qc = qa
         var p = Double.nan
         if abs(qa) < 1e-14 { p = abs(qb) > 1e-14 ? -qc / qb : .nan } else {
             let disc = qb * qb - 4 * qa * qc
@@ -50,13 +59,20 @@ enum VintageAnalog {
                 p = abs(r1) < 1 ? r1 : r2
             }
         }
-        guard p.isFinite, abs(p) < 1 else {
-            let wp = a0 / a1
-            let fp = min(wp / (2 * Double.pi), fs * 0.49)
-            return PrismSection.first(g: tan(Double.pi * fp / fs), m0: b1 * wp / a0, m2: b0 / a0 - b1 * wp / a0)
-        }
+        guard p.isFinite, abs(p) < 1 else { return fallback }
         let s0 = M0.squareRoot() * (1 + p), s1 = Mn.squareRoot() * (1 - p)
         return PrismSection.fromFirstOrder(b0: 0.5 * (s0 + s1), b1: 0.5 * (s0 - s1), a1: p)
+    }
+
+    /// The channel's top end: second-order Butterworth, −3 dB at `hz`. Above the audio band at
+    /// 44.1 / 48 kHz it is fitted as one pole (exact at DC, a third of the rate and Nyquist).
+    static func topRollOff(_ hz: Double, sampleRate fs: Double) -> PrismSection {
+        let w0 = w(hz)
+        if hz < fs * 0.45 { return second(b2: 0, b1: 0, b0: w0 * w0, a2: 1, a1: w0 * 2.0.squareRoot(), a0: w0 * w0, sampleRate: fs) }
+        return fitted(sampleRate: fs, matchHz: fs / 3, fallback: .identity) { x in
+            let r = x / w0
+            return 1 / (1 + r * r * r * r)
+        }
     }
 
     @inline(__always) static func w(_ hz: Double) -> Double { 2 * Double.pi * hz }
@@ -86,16 +102,11 @@ enum VintageAnalog {
         return second(b2: A, b1: A * sA / q * w0, b0: A * A * w0 * w0, a2: A, a1: sA / q * w0, a0: w0 * w0, sampleRate: fs)
     }
 
-    /// First-order low shelf: DC gain `gainDB`, unity at the top, midpoint `hz`.
-    static func lowShelf1(_ hz: Double, gainDB: Double, sampleRate fs: Double) -> PrismSection {
-        let g = pow(10, gainDB / 20), wp = w(hz) / g.squareRoot()
-        return first(b1: 1, b0: g * wp, a1: 1, a0: wp, sampleRate: fs)
-    }
-
-    /// First-order high shelf: unity at DC, `gainDB` at the top, midpoint `hz`.
+    /// First-order high shelf: unity at DC, `gainDB` at the top, midpoint `hz` (exactly half
+    /// the gain there, matched at the midpoint).
     static func highShelf1(_ hz: Double, gainDB: Double, sampleRate fs: Double) -> PrismSection {
         let g = pow(10, gainDB / 20), wp = w(hz) * g.squareRoot()
-        return first(b1: g, b0: wp, a1: 1, a0: wp, sampleRate: fs)
+        return first(b1: g, b0: wp, a1: 1, a0: wp, sampleRate: fs, matchHz: hz)
     }
 
     static func highPass2(_ hz: Double, q: Double, sampleRate fs: Double) -> PrismSection {
@@ -107,10 +118,6 @@ enum VintageAnalog {
         first(b1: 1, b0: 0, a1: 1, a0: w(hz), sampleRate: fs)
     }
 
-    static func lowPass1(_ hz: Double, sampleRate fs: Double) -> PrismSection {
-        let w0 = w(hz)
-        return first(b1: 0, b0: w0, a1: 1, a0: w0, sampleRate: fs)
-    }
 }
 
 /// A fixed set of sections run on both channels (the audio thread's only filter loop).
@@ -141,6 +148,193 @@ final class VintageChain {
         let t = tan(Double.pi * min(hz, fs * 0.4999) / fs)
         for i in 0..<count { db += sections[i].magnitudeDB(tanW: t) }
         return db
+    }
+}
+
+/// A small passive circuit (resistors, capacitors, inductors) driven by one ideal voltage
+/// source, solved every sample by nodal analysis with trapezoidal companions: the network itself,
+/// so every control interacts with every other the way the real parts do. Node 0 is ground, node
+/// 1 the input; the others are solved. Each reactive part may be pre-warped to the frequency it
+/// works at (its companion then matches the part exactly there), so a 16 kHz resonance stays at
+/// 16 kHz at 44.1 kHz. Values change between samples without allocation; the matrix is inverted
+/// again only when a value changed.
+final class VintageCircuit {
+    enum Kind { case resistor, capacitor, inductor }
+    struct Part { var kind: Kind; var a: Int; var b: Int; var value: Double; var warpHz: Double }
+
+    let nodes: Int, unknowns: Int
+    let parts: KitStore<Part>
+    private let conductance: KitStore<Double>
+    private let inverse: KitStore<Double>, fromInput: KitStore<Double>, work: KitStore<Double>
+    private let rhs: KitStore<Double>, solved: KitStore<Double>
+    /// Per channel: each part's last voltage and current.
+    private let lastV: KitStore<Double>, lastI: KitStore<Double>
+    private var rate = 48000.0
+    private var dirty = true
+
+    init(nodes: Int, parts: [Part]) {
+        self.nodes = nodes
+        unknowns = nodes - 2
+        self.parts = KitStore(repeating: parts[0], count: parts.count)
+        for (i, p) in parts.enumerated() { self.parts[i] = p }
+        conductance = KitStore(repeating: 0, count: parts.count)
+        inverse = KitStore(repeating: 0, count: unknowns * unknowns)
+        fromInput = KitStore(repeating: 0, count: unknowns)
+        work = KitStore(repeating: 0, count: unknowns * unknowns * 2)
+        rhs = KitStore(repeating: 0, count: unknowns)
+        solved = KitStore(repeating: 0, count: nodes)
+        lastV = KitStore(repeating: 0, count: parts.count * 2)
+        lastI = KitStore(repeating: 0, count: parts.count * 2)
+    }
+    deinit {
+        parts.free(); conductance.free(); inverse.free(); fromInput.free(); work.free()
+        rhs.free(); solved.free(); lastV.free(); lastI.free()
+    }
+
+    func prepare(sampleRate fs: Double) { rate = fs; dirty = true; reset() }
+    func reset() { for i in lastV.indices { lastV[i] = 0; lastI[i] = 0 } }
+
+    /// A part's value (ohms, farads, henries; a resistor never below 10 mΩ).
+    func set(_ i: Int, _ value: Double, warpHz: Double? = nil) {
+        let v = parts[i].kind == .resistor ? max(value, 0.01) : value
+        if parts[i].value != v { parts[i].value = v; dirty = true }
+        if let w = warpHz, parts[i].warpHz != w { parts[i].warpHz = w; dirty = true }
+    }
+
+    /// The companions' conductances and the inverted node matrix.
+    private func rebuild() {
+        dirty = false
+        let m = unknowns, w2 = 2 * m
+        for i in 0..<(m * w2) { work[i] = 0 }
+        for i in 0..<m { fromInput[i] = 0 }
+        for i in parts.indices {
+            let p = parts[i]
+            var k = 2 * rate
+            if p.warpHz > 0 {
+                let w = 2 * Double.pi * min(p.warpHz, rate * 0.45)
+                k = w / tan(w / (2 * rate))
+            }
+            let g: Double
+            switch p.kind {
+            case .resistor: g = 1 / p.value
+            case .capacitor: g = p.value * k
+            case .inductor: g = 1 / (p.value * k)
+            }
+            conductance[i] = g
+            let a = p.a - 2, b = p.b - 2
+            if a >= 0 { work[a * w2 + a] += g }
+            if b >= 0 { work[b * w2 + b] += g }
+            if a >= 0 && b >= 0 { work[a * w2 + b] -= g; work[b * w2 + a] -= g }
+            // The driven input node's column moves to the right-hand side.
+            if p.a == 1 && b >= 0 { fromInput[b] += g }
+            if p.b == 1 && a >= 0 { fromInput[a] += g }
+        }
+        // Gauss–Jordan with partial pivoting on [G | I].
+        for i in 0..<m { work[i * w2 + m + i] = 1 }
+        for c in 0..<m {
+            var pivot = c
+            for r in (c + 1)..<max(m, c + 1) where abs(work[r * w2 + c]) > abs(work[pivot * w2 + c]) { pivot = r }
+            if pivot != c { for j in 0..<w2 { let t = work[c * w2 + j]; work[c * w2 + j] = work[pivot * w2 + j]; work[pivot * w2 + j] = t } }
+            let d = work[c * w2 + c]
+            let inv = abs(d) > 1e-300 ? 1 / d : 0
+            for j in 0..<w2 { work[c * w2 + j] *= inv }
+            for r in 0..<m where r != c {
+                let f = work[r * w2 + c]
+                if f == 0 { continue }
+                for j in 0..<w2 { work[r * w2 + j] -= f * work[c * w2 + j] }
+            }
+        }
+        for r in 0..<m { for c in 0..<m { inverse[r * m + c] = work[r * w2 + m + c] } }
+    }
+
+    // The solve each sample: x = inverse · (fromInput · vin + history currents).
+
+    /// One sample on `channel` (0 or 1): drives the input with `vin` and returns the voltage on
+    /// node `out` (to ground).
+    @inline(__always) func tick(_ vin: Double, channel: Int, out: Int) -> Double {
+        if dirty { rebuild() }
+        let m = unknowns, base = channel * parts.count
+        for i in 0..<m { rhs[i] = fromInput[i] * vin }
+        // History currents of the capacitors and inductors.
+        for i in parts.indices {
+            let p = parts[i]
+            if p.kind == .resistor { continue }
+            let g = conductance[i]
+            let h = g * lastV[base + i] + lastI[base + i]
+            // Capacitor: i = g·v − h; inductor: i = g·v + h (current from a to b).
+            let src = p.kind == .capacitor ? h : -h
+            if p.a >= 2 { rhs[p.a - 2] += src }
+            if p.b >= 2 { rhs[p.b - 2] -= src }
+        }
+        solved[0] = 0; solved[1] = vin
+        for r in 0..<m {
+            var acc = 0.0
+            let row = inverse.base + r * m
+            for c in 0..<m { acc += row[c] * rhs[c] }
+            solved[r + 2] = acc
+        }
+        for i in parts.indices {
+            let p = parts[i]
+            if p.kind == .resistor { continue }
+            let g = conductance[i]
+            let v = solved[p.a] - solved[p.b]
+            let h = g * lastV[base + i] + lastI[base + i]
+            lastI[base + i] = p.kind == .capacitor ? g * v - h : g * v + h
+            lastV[base + i] = v
+        }
+        return solved[out]
+    }
+
+    /// Tests: the analog network's gain at `hz` (complex nodal solve, no discretisation).
+    func analogGain(_ hz: Double, out: Int) -> Double {
+        let m = unknowns, w = 2 * Double.pi * hz
+        var re = [Double](repeating: 0, count: m * m), im = re
+        var bre = [Double](repeating: 0, count: m), bim = bre
+        for i in parts.indices {
+            let p = parts[i]
+            var gr = 0.0, gi = 0.0
+            switch p.kind {
+            case .resistor: gr = 1 / p.value
+            case .capacitor: gi = w * p.value
+            case .inductor: gi = -1 / (w * p.value)
+            }
+            let a = p.a - 2, b = p.b - 2
+            if a >= 0 { re[a * m + a] += gr; im[a * m + a] += gi }
+            if b >= 0 { re[b * m + b] += gr; im[b * m + b] += gi }
+            if a >= 0 && b >= 0 { re[a * m + b] -= gr; im[a * m + b] -= gi; re[b * m + a] -= gr; im[b * m + a] -= gi }
+            if p.a == 1 && b >= 0 { bre[b] += gr; bim[b] += gi }
+            if p.b == 1 && a >= 0 { bre[a] += gr; bim[a] += gi }
+        }
+        // Complex Gaussian elimination.
+        for c in 0..<m {
+            var pivot = c
+            for r in c..<m where hypot(re[r * m + c], im[r * m + c]) > hypot(re[pivot * m + c], im[pivot * m + c]) { pivot = r }
+            if pivot != c {
+                for j in 0..<m { re.swapAt(c * m + j, pivot * m + j); im.swapAt(c * m + j, pivot * m + j) }
+                bre.swapAt(c, pivot); bim.swapAt(c, pivot)
+            }
+            let dr = re[c * m + c], di = im[c * m + c], dd = dr * dr + di * di
+            for r in (c + 1)..<max(m, c + 1) {
+                let nr = re[r * m + c], ni = im[r * m + c]
+                let fr = (nr * dr + ni * di) / dd, fi = (ni * dr - nr * di) / dd
+                for j in c..<m {
+                    let xr = re[c * m + j], xi = im[c * m + j]
+                    re[r * m + j] -= fr * xr - fi * xi; im[r * m + j] -= fr * xi + fi * xr
+                }
+                bre[r] -= fr * bre[c] - fi * bim[c]; bim[r] -= fr * bim[c] + fi * bre[c]
+            }
+        }
+        var xr = [Double](repeating: 0, count: m), xi = xr
+        for r in stride(from: m - 1, through: 0, by: -1) {
+            var sr = bre[r], si = bim[r]
+            for j in (r + 1)..<max(m, r + 1) {
+                sr -= re[r * m + j] * xr[j] - im[r * m + j] * xi[j]
+                si -= re[r * m + j] * xi[j] + im[r * m + j] * xr[j]
+            }
+            let dr = re[r * m + r], di = im[r * m + r], dd = dr * dr + di * di
+            xr[r] = (sr * dr + si * di) / dd; xi[r] = (si * dr - sr * di) / dd
+        }
+        return out == 1 ? 1 : hypot(xr[out - 2], xi[out - 2])
     }
 }
 
@@ -291,15 +485,8 @@ enum VintageTubeEQ {
     static let dipFrequencies: [Double] = [200, 300, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000, 7000]
     static let peakHighFrequencies: [Double] = [1500, 2000, 3000, 4000, 5000]
 
-    /// Published maxima of the program section (dB at 10 on the knob).
-    static let lowBoostMax = 13.5, lowAttenMax = 17.5, highBoostMax = 18.0, highAttenMax = 16.0
     /// The midrange section's peaks and dip: 10 dB at 10.
     static let midMax = 10.0
-    /// The low boost is a resonant shelf whose midpoint sits 4.25× above the printed frequency;
-    /// the attenuator a first-order shelf at 4.5×. Boosting and cutting the same setting gives the
-    /// published result: a lift a little above it and a dip about 6.7× above it (30 Hz: ≈ 80 Hz
-    /// up, ≈ 200 Hz down), because the cut's slope is gentler than the boost's.
-    static let boostMidpoint = 4.25, boostQ = 1.1, boostShelfDB = 12.31, attenMidpoint = 4.5
 
     static func names(_ hz: [Double]) -> [String] {
         hz.map { $0 >= 1000 ? ($0.truncatingRemainder(dividingBy: 1000) == 0 ? String(Int($0 / 1000)) + "k" : String(format: "%.1fk", $0 / 1000)) : String(Int($0)) }
@@ -335,29 +522,77 @@ enum VintageTubeEQ {
     /// Meter slots: the program and midrange needles (VU volts, 1 = 0 VU), each section's lamp.
     enum Meter { static let programNeedle = 0, midNeedle = 1 }
 
-    /// The high boost's Q from BANDWIDTH (0 sharp … 10 broad): 2.6 down to 0.36, even in log.
-    static func highQ(_ bandwidth: Double) -> Double { 2.6 * pow(0.36 / 2.6, min(max(bandwidth, 0), 10) / 10) }
+    // The program equaliser is its passive network, part for part: one series loop from the
+    // input through the high boost (a pot across a series LC tuned to HIGH FREQ, BANDWIDTH a
+    // resistance in that branch), a parallel pair (the high attenuator's pot and capacitor; the
+    // low attenuator's capacitor and pot in series with the 11 kΩ make-up amplifier load) and
+    // the low boost (a pot across a capacitor) in the return leg. The output is the load's top
+    // to ground, so LOW BOOST and LOW ATTEN act at the same time on the same parts: boosting and
+    // cutting one frequency together leaves a lift below and a dip above, as on the hardware.
+    // Values: the published circuit with the frequency capacitors fitted to measured curves of
+    // the hardware (max boost +16 dB, max cut −20 dB at 20 Hz on the 100 Hz setting).
+    enum Net {
+        static let nodes = 11
+        static let input = 1, a = 2, b = 3, c = 4, d = 5, e = 6, out = 7, g = 8, h = 9, i = 10
+        static let rB = 0, c1 = 1, l1 = 2, rQ = 3, rD = 4, rE = 5, rF = 6, cHi = 7, r91 = 8, cLo1 = 9, rLoCut = 10,
+                   r2 = 11, r3 = 12, rLoBoost = 13, cLo2 = 14
+        static let highBoostPot = 12_000.0, bandwidthPot = 3_900.0, bandwidthFloor = 390.0, highAttenPot = 1_000.0
+        static let lowBoostPot = 8_200.0, lowAttenPot = 110_000.0, load1 = 1_000.0, load2 = 10_000.0
+        /// L / C of the high boost's tuned branch (its characteristic impedance squared).
+        static let highLC = 12e6
+        /// Low frequency capacitors (the attenuator's is a thirtieth of the boost's).
+        static let lowCaps: [Double] = [2.2e-6, 1.1e-6, 560e-9, 330e-9]
+        static let attenCaps: [Double] = [270e-9, 135e-9, 68e-9]
+        /// The loss of the flat network, made up by the amplifier (≈ +23.8 dB).
+        static let makeup: Double = {
+            let par = 1 / (1 / highAttenPot + 1 / (load1 + load2))
+            return (highBoostPot + par) / par * (load1 + load2) / load2
+        }()
 
-    /// Program sections (4): low boost, low atten, high boost, high atten.
-    static func designProgram(_ v: KitValues, into c: VintageChain, sampleRate fs: Double) {
-        let lf = lowFrequencies[min(max(v.int(P.lowFreq), 0), 3)]
-        let boost = min(max(v[P.lowBoost], 0), 10) / 10, atten = min(max(v[P.lowAtten], 0), 10) / 10
-        if boost > 0 {
-            c.sections[0] = VintageAnalog.lowShelf(lf * boostMidpoint, gainDB: boostShelfDB * boost, q: boostQ, sampleRate: fs)
-        } else { c.clear(0) }
-        if atten > 0 {
-            c.sections[1] = VintageAnalog.lowShelf1(lf * attenMidpoint, gainDB: -lowAttenMax * atten, sampleRate: fs)
-        } else { c.clear(1) }
+        static func make() -> VintageCircuit {
+            typealias Part = VintageCircuit.Part
+            return VintageCircuit(nodes: nodes, parts: [
+                Part(kind: .resistor, a: input, b: a, value: highBoostPot, warpHz: 0),
+                Part(kind: .capacitor, a: a, b: g, value: 1e-8, warpHz: 0),
+                Part(kind: .inductor, a: g, b: h, value: 0.1, warpHz: 0),
+                Part(kind: .resistor, a: h, b: b, value: bandwidthFloor, warpHz: 0),
+                Part(kind: .resistor, a: a, b: b, value: 0.01, warpHz: 0),
+                Part(kind: .resistor, a: b, b: d, value: highAttenPot, warpHz: 0),
+                Part(kind: .resistor, a: d, b: c, value: 0.01, warpHz: 0),
+                Part(kind: .capacitor, a: d, b: i, value: attenCaps[1], warpHz: 10_000),
+                Part(kind: .resistor, a: i, b: c, value: 91, warpHz: 0),
+                Part(kind: .capacitor, a: b, b: e, value: lowCaps[2] / 30, warpHz: 0),
+                Part(kind: .resistor, a: b, b: e, value: 0.01, warpHz: 0),
+                Part(kind: .resistor, a: e, b: out, value: load1, warpHz: 0),
+                Part(kind: .resistor, a: out, b: c, value: load2, warpHz: 0),
+                Part(kind: .resistor, a: c, b: 0, value: 0.01, warpHz: 0),
+                Part(kind: .capacitor, a: c, b: 0, value: lowCaps[2], warpHz: 0)
+            ])
+        }
+    }
+
+    /// Sets the network's parts from the program controls (knobs 0…10 are the pots' travel).
+    static func designProgram(_ v: KitValues, into n: VintageCircuit) {
+        func knob(_ i: Int) -> Double { min(max(v[i], 0), 10) / 10 }
+        let hb = knob(P.highBoost), bw = knob(P.bandwidth), ha = knob(P.highAtten)
+        let lb = knob(P.lowBoost), la = knob(P.lowAtten)
         let hf = highFrequencies[min(max(v.int(P.highFreq), 0), 6)]
-        let hb = min(max(v[P.highBoost], 0), 10) / 10
-        if hb > 0 {
-            c.sections[2] = VintageAnalog.poleBell(hf, q: highQ(v[P.bandwidth]), gain: pow(10, highBoostMax * hb / 20), sampleRate: fs)
-        } else { c.clear(2) }
-        let ha = min(max(v[P.highAtten], 0), 10) / 10
-        if ha > 0 {
-            let af = attenFrequencies[min(max(v.int(P.attenSel), 0), 2)]
-            c.sections[3] = VintageAnalog.highShelf1(af, gainDB: -highAttenMax * ha, sampleRate: fs)
-        } else { c.clear(3) }
+        let w = 2 * Double.pi * hf
+        let cHigh = (1 / (Net.highLC * w * w)).squareRoot()
+        n.set(Net.rB, (1 - hb) * Net.highBoostPot)
+        n.set(Net.rD, hb * Net.highBoostPot)
+        n.set(Net.c1, cHigh, warpHz: hf)
+        n.set(Net.l1, Net.highLC * cHigh, warpHz: hf)
+        n.set(Net.rQ, bw * Net.bandwidthPot + Net.bandwidthFloor)
+        let sel = min(max(v.int(P.attenSel), 0), 2)
+        n.set(Net.rE, (1 - ha) * Net.highAttenPot)
+        n.set(Net.rF, ha * Net.highAttenPot)
+        n.set(Net.cHi, Net.attenCaps[sel], warpHz: attenFrequencies[sel])
+        let lc = Net.lowCaps[min(max(v.int(P.lowFreq), 0), 3)]
+        n.set(Net.cLo1, lc / 30)
+        n.set(Net.cLo2, lc)
+        n.set(Net.rLoCut, la * Net.lowAttenPot)
+        n.set(Net.rLoBoost, lb * Net.lowBoostPot)
     }
 
     /// Midrange sections (3): low peak, dip, high peak. Passive LC bells (poles fixed).
@@ -395,7 +630,7 @@ struct VintageTubeAmp {
 }
 
 final class VintageTubeEQDSP: KitEffectDSP {
-    private let program = VintageChain(4), mid = VintageChain(3)
+    private let program = VintageTubeEQ.Net.make(), mid = VintageChain(3)
     private let saved = KitStore(repeating: Double.nan, count: VintageTubeEQ.params.count)
     private var rate: Double = 48000
     private var progAmp = VintageTubeAmp(), midAmp = VintageTubeAmp()
@@ -410,6 +645,7 @@ final class VintageTubeEQDSP: KitEffectDSP {
     func prepare(sampleRate: Double, maximumFrames: Int) {
         rate = max(8000, sampleRate)
         for i in saved.indices { saved[i] = .nan }
+        program.prepare(sampleRate: rate)
         progAmp.prepare(sampleRate: rate); midAmp.prepare(sampleRate: rate)
         progNeedle.prepare(sampleRate: rate); midNeedle.prepare(sampleRate: rate)
         humHz = 0
@@ -429,7 +665,7 @@ final class VintageTubeEQDSP: KitEffectDSP {
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         typealias P = VintageTubeEQ.P
-        if changed(v, P.lowFreq...P.attenSel) { VintageTubeEQ.designProgram(v, into: program, sampleRate: rate) }
+        if changed(v, P.lowFreq...P.attenSel) { VintageTubeEQ.designProgram(v, into: program) }
         if changed(v, P.peakLowFreq...P.peakHigh) { VintageTubeEQ.designMid(v, into: mid, sampleRate: rate) }
         let mains = v.int(P.mains)
         humOn = mains > 0
@@ -450,8 +686,12 @@ final class VintageTubeEQDSP: KitEffectDSP {
             let pl = l + start, pr = r + start
             let dl = scratch.left, dr = scratch.right
             // Program: the passive network (wet) blended with the unequalised signal by IN.
-            for i in 0..<m { dl[i] = pl[i]; dr[i] = pr[i] }
-            program.run(pl, pr, m)
+            let out = VintageTubeEQ.Net.out, makeup = VintageTubeEQ.Net.makeup
+            for i in 0..<m {
+                dl[i] = pl[i]; dr[i] = pr[i]
+                pl[i] = Float(program.tick(Double(dl[i]), channel: 0, out: out) * makeup)
+                pr[i] = Float(program.tick(Double(dr[i]), channel: 1, out: out) * makeup)
+            }
             for i in 0..<m {
                 let w = progMix.next()
                 var a = (dl[i] + (pl[i] - dl[i]) * w) * VintageLevel.toVU
@@ -489,7 +729,7 @@ final class VintageTubeEQDSP: KitEffectDSP {
 
     /// Tests: the program and midrange curves (dB) at `hz` as designed now.
     func curveDB(_ hz: Double) -> (program: Double, mid: Double) {
-        (program.magnitudeDB(hz, sampleRate: rate), mid.magnitudeDB(hz, sampleRate: rate))
+        (20 * log10(program.analogGain(hz, out: VintageTubeEQ.Net.out) * VintageTubeEQ.Net.makeup), mid.magnitudeDB(hz, sampleRate: rate))
     }
 }
 
@@ -498,12 +738,45 @@ final class VintageTubeEQDSP: KitEffectDSP {
 enum VintageGraphicEQ {
     static let centers: [Double] = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     static let bandNames = ["31", "63", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"]
-    /// ±12 dB a band; 12 dB/oct skirts at full boost or cut.
+    /// ±12 dB a band.
     static let range = 12.0
-    /// Proportional Q: the bands' resonance rises with the amount, 0.6 near the centre detent to
-    /// 2.0 at ±12 dB (half-gain width ≈ 1.7 octaves at 3 dB, ≈ 1.4 at 12 dB).
-    static let qCentre = 0.6, qFull = 2.0
-    static func q(_ gainDB: Double) -> Double { qCentre + (qFull - qCentre) * min(abs(gainDB), range) / range }
+
+    // One amplifier for all ten bands, as on the hardware: each slider is a pot between the
+    // amplifier's input side and its feedback side, its wiper to ground through a series LC
+    // tuned to the band. At the centre a band adds the same to both sides (flat); up, it feeds
+    // the output; down, it shunts the input. All ten share the one summing node, so neighbours
+    // interact the way the hardware's do, a cut is the exact mirror of the same boost, and the
+    // pot's resistance in the branch is what makes the Q proportional (broad near the centre,
+    // tight at ±12). Values relative to the amplifier's input and feedback resistors (1):
+    /// the branch's own loss (sets ±12 dB at the ends, the other sliders at 0),
+    static let seriesR = 0.1364
+    /// the slider pot (±4 dB at half travel: the extra resolution round the centre detent),
+    static let potR = 0.6628
+    /// and the branches' characteristic impedance √(L/C) (one octave wide at half gain at ±12,
+    /// so neighbouring bands meet at their half-gain points).
+    static let branchZ = 0.3
+
+    /// Slider `band`'s gain at its own frequency from its travel (−1 … 1; the wiper at
+    /// (1 + t) / 2), with the other nine at 0. The end bands have one neighbour, not two, so
+    /// each band's scale is its own.
+    static func dB(travel t: Double, band: Int = 5) -> Double {
+        var nr = 1.0, ni = 0.0, dr = 1.0, di = 0.0
+        let f = centers[band]
+        for i in 0..<10 {
+            let k = i == band ? (1 + min(max(t, -1), 1)) / 2 : 0.5
+            let r = seriesR + potR * k * (1 - k)
+            let x = branchZ * (f / centers[i] - centers[i] / f)
+            let m = r * r + x * x, yr = r / m, yi = -x / m
+            nr += k * yr; ni += k * yi; dr += (1 - k) * yr; di += (1 - k) * yi
+        }
+        return 10 * log10((nr * nr + ni * ni) / (dr * dr + di * di))
+    }
+    static func travel(dB d: Double, band: Int = 5) -> Double {
+        let want = min(max(d, -range), range)
+        var lo = -1.0, hi = 1.0
+        for _ in 0..<44 { let mid = 0.5 * (lo + hi); if dB(travel: mid, band: band) < want { lo = mid } else { hi = mid } }
+        return 0.5 * (lo + hi)
+    }
 
     static let bands: [KitParam] = (0..<10).map { (i: Int) -> KitParam in
         let label: String = bandNames[i] + (i < 5 ? " Hz" : "Hz")
@@ -519,27 +792,82 @@ enum VintageGraphicEQ {
     enum P { static let eqIn = 10, polarity = 11, analog = 12, output = 13 }
     enum Meter { static let left = 0, right = 1, overload = 2 }
 
-    /// Slider travel (−1 … 1) to dB: the middle of the travel is spread out, so ±4 dB takes
-    /// about half of each side (the hardware's extra resolution around the centre detent).
-    static func dB(travel t: Double) -> Double { let a = min(abs(t), 1); return (t < 0 ? -1 : 1) * range * a * (0.35 + 0.65 * a) }
-    static func travel(dB d: Double) -> Double {
-        let x = min(abs(d) / range, 1)
-        // Inverse of a·(0.35 + 0.65a) = x.
-        let a = (-0.35 + (0.35 * 0.35 + 4 * 0.65 * x).squareRoot()) / (2 * 0.65)
-        return d < 0 ? -a : a
+}
+
+/// The graphic's band network around its amplifier, solved each sample: every branch is its LC
+/// admittance (bilinear, pre-warped to its own centre), and the one node they share is solved
+/// directly, so no band is a separate filter. The DSP runs it at twice the rate, so the broad
+/// top bands keep their analog skirts all the way up.
+final class VintageGraphicNetwork {
+    static let count = 10
+    private let wiper = KitStore(repeating: 0.5, count: count)
+    private let b0 = KitStore(repeating: 0.0, count: count), a1 = KitStore(repeating: 0.0, count: count), a2 = KitStore(repeating: 0.0, count: count)
+    private let s1 = KitStore(repeating: 0.0, count: count * 2), s2 = KitStore(repeating: 0.0, count: count * 2)
+    private var inSide = 1.0
+    private var rate = 48000.0
+    deinit { wiper.free(); b0.free(); a1.free(); a2.free(); s1.free(); s2.free() }
+
+    func prepare(sampleRate fs: Double) {
+        rate = fs
+        for i in 0..<Self.count { place(i, travel: 2 * wiper[i] - 1) }
+        reset()
+    }
+    func reset() { for i in s1.indices { s1[i] = 0; s2[i] = 0 } }
+
+    /// Moves slider `i` (travel −1 … 1).
+    func place(_ i: Int, travel t: Double) {
+        let k = (1 + min(max(t, -1), 1)) / 2
+        wiper[i] = k
+        let w0 = 2 * Double.pi * min(VintageGraphicEQ.centers[i], rate * 0.45)
+        let K = w0 / tan(w0 / (2 * rate))
+        let r = VintageGraphicEQ.seriesR + VintageGraphicEQ.potR * k * (1 - k)
+        let x = K * K / (w0 * w0), y = K * r / (VintageGraphicEQ.branchZ * w0)
+        let n = 1 / (x + y + 1)
+        b0[i] = K / (VintageGraphicEQ.branchZ * w0) * n
+        a1[i] = (2 - 2 * x) * n
+        a2[i] = (x - y + 1) * n
+        var d = 1.0
+        for j in 0..<Self.count { d += (1 - wiper[j]) * b0[j] }
+        inSide = d
     }
 
-    static func design(_ v: KitValues, into c: VintageChain, sampleRate fs: Double) {
-        for i in 0..<10 {
-            let g = min(max(v[i], -range), range)
-            if abs(g) < 0.01 { c.clear(i); continue }
-            c.sections[i] = VintageAnalog.reciprocalBell(centers[i], q: q(g), gainDB: g, sampleRate: fs)
+    @inline(__always) func tick(_ x: Double, channel: Int) -> Double {
+        let base = channel * Self.count
+        var hist = 0.0
+        for i in 0..<Self.count { hist += (1 - wiper[i]) * s1[base + i] }
+        let v = (x - hist) / inSide
+        var y = v
+        for i in 0..<Self.count {
+            let c = b0[i]
+            let current = c * v + s1[base + i]
+            y += wiper[i] * current
+            s1[base + i] = -a1[i] * current + s2[base + i]
+            s2[base + i] = -c * v - a2[i] * current
         }
+        return y
+    }
+
+    /// Tests and the face: the network's analog gain in dB at `hz`.
+    func analogDB(_ hz: Double) -> Double {
+        var nr = 1.0, ni = 0.0, dr = 1.0, di = 0.0
+        let w = 2 * Double.pi * hz
+        for i in 0..<Self.count {
+            let w0 = 2 * Double.pi * VintageGraphicEQ.centers[i], k = wiper[i]
+            let r = VintageGraphicEQ.seriesR + VintageGraphicEQ.potR * k * (1 - k)
+            let xr = VintageGraphicEQ.branchZ * (w / w0 - w0 / w)
+            let m = r * r + xr * xr, yr = r / m, yi = -xr / m
+            nr += k * yr; ni += k * yi; dr += (1 - k) * yr; di += (1 - k) * yi
+        }
+        return 10 * log10((nr * nr + ni * ni) / (dr * dr + di * di))
     }
 }
 
 final class VintageGraphicEQDSP: KitEffectDSP {
-    private let chain = VintageChain(10)
+    private let network = VintageGraphicNetwork()
+    private let osL = Oversampler2x(), osR = Oversampler2x()
+    /// The dry side's matching delay (the oversampler's latency), per channel.
+    private let dryDelay = KitStore(repeating: Float(0), count: Oversampler2x.latency * 2)
+    private var delayAt = 0
     private let saved = KitStore(repeating: Double.nan, count: 10)
     private let scratch = VintageScratch()
     private var rate: Double = 48000
@@ -548,8 +876,8 @@ final class VintageGraphicEQDSP: KitEffectDSP {
     private var xfL = VintageTransformer(), xfR = VintageTransformer()
     private var needleL = VintageVUNeedle(), needleR = VintageVUNeedle()
     private var peak: Float = 0
-    var latencySamples: Int { 0 }
-    deinit { saved.free() }
+    var latencySamples: Int { Oversampler2x.latency }
+    deinit { saved.free(); dryDelay.free() }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         rate = max(8000, sampleRate)
@@ -560,18 +888,23 @@ final class VintageGraphicEQDSP: KitEffectDSP {
         var xf = VintageTransformer(); xf.drive = 0.035; xf.prepare(sampleRate: rate, fluxHz: 18, topHz: 60000, lowHz: 4)
         xfL = xf; xfR = xf
         needleL.prepare(sampleRate: rate); needleR.prepare(sampleRate: rate)
+        network.prepare(sampleRate: rate * 2)
         reset()
     }
     func reset() {
-        chain.reset(); opL.reset(); opR.reset(); xfL.reset(); xfR.reset(); needleL.reset(); needleR.reset()
+        network.reset(); osL.reset(); osR.reset()
+        for i in dryDelay.indices { dryDelay[i] = 0 }
+        delayAt = 0
+        opL.reset(); opR.reset(); xfL.reset(); xfR.reset(); needleL.reset(); needleR.reset()
         mix.snap(); out.snap(); colour.snap(); flip.snap(); peak = 0
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         typealias P = VintageGraphicEQ.P
-        var redesign = false
-        for i in 0..<10 where saved[i] != v[i] { saved[i] = v[i]; redesign = true }
-        if redesign { VintageGraphicEQ.design(v, into: chain, sampleRate: rate) }
+        for i in 0..<10 where saved[i] != v[i] {
+            saved[i] = v[i]
+            network.place(i, travel: VintageGraphicEQ.travel(dB: v[i], band: i))
+        }
         let n = block.frames, l = block.left, r = block.right
         mix.set(v.on(P.eqIn) ? 1 : 0); mix.begin(frames: n)
         out.set(KitMath.dbGain(v.f(P.output))); out.begin(frames: n)
@@ -583,8 +916,19 @@ final class VintageGraphicEQDSP: KitEffectDSP {
             let m = min(VintageScratch.size, n - start)
             let pl = l + start, pr = r + start
             let dl = scratch.left, dr = scratch.right
-            for i in 0..<m { dl[i] = pl[i]; dr[i] = pr[i] }
-            chain.run(pl, pr, m)
+            let lag = Oversampler2x.latency
+            for i in 0..<m {
+                let xl = pl[i], xr = pr[i]
+                let (a0, a1) = osL.upsample(xl), (b0, b1) = osR.upsample(xr)
+                let ya0 = network.tick(Double(a0), channel: 0), ya1 = network.tick(Double(a1), channel: 0)
+                let yb0 = network.tick(Double(b0), channel: 1), yb1 = network.tick(Double(b1), channel: 1)
+                pl[i] = osL.downsample(Float(ya0), Float(ya1))
+                pr[i] = osR.downsample(Float(yb0), Float(yb1))
+                // The dry side, delayed by the same latency (IN off, and the IN crossfade).
+                dl[i] = dryDelay[delayAt]; dr[i] = dryDelay[lag + delayAt]
+                dryDelay[delayAt] = xl; dryDelay[lag + delayAt] = xr
+                delayAt += 1; if delayAt == lag { delayAt = 0 }
+            }
             for i in 0..<m {
                 let w = mix.next(), c = colour.next(), s = flip.next() * out.next()
                 var a = (dl[i] + (pl[i] - dl[i]) * w) * VintageLevel.toVU
@@ -610,7 +954,7 @@ final class VintageGraphicEQDSP: KitEffectDSP {
         peak = 0
     }
 
-    func curveDB(_ hz: Double) -> Double { chain.magnitudeDB(hz, sampleRate: rate) }
+    func curveDB(_ hz: Double) -> Double { network.analogDB(hz) }
 }
 
 // MARK: - VINTAGE CONSOLE EQ: a class-A console channel
@@ -624,6 +968,8 @@ enum VintageConsoleEQ {
     static let lowFrequencies: [Double] = [0, 35, 60, 110, 220]
     static let hpfFrequencies: [Double] = [0, 50, 80, 160, 300]
     static let highShelfHz = 12000.0
+    /// The channel's −3 dB point at the top (published: −3 dB at 40 kHz).
+    static let topHz = 40000.0
     static let highRange = 16.0, midRange = 18.0, lowRange = 16.0
     /// Mid peak's pole Q, low shelf's resonance (the inductor shelf's lift-and-dip).
     static let midQ = 1.4, lowQ = 0.95
@@ -689,8 +1035,9 @@ enum VintageConsoleEQ {
 
 final class VintageConsoleEQDSP: KitEffectDSP {
     private let eq = VintageChain(5)
-    /// The input transformer's low corner: −3 dB near 6 Hz with a +0.5 dB lift around 15 Hz.
-    private let input = VintageChain(1)
+    /// The input transformer's low corner (−3 dB near 6 Hz with a +0.5 dB lift around 15 Hz)
+    /// and the channel's published top: ±0.5 dB to 20 kHz, −3 dB at 40 kHz.
+    private let input = VintageChain(2)
     private let saved = KitStore(repeating: Double.nan, count: VintageConsoleEQ.params.count)
     private let scratch = VintageScratch(), scratch2 = VintageScratch()
     private var rate: Double = 48000
@@ -708,6 +1055,7 @@ final class VintageConsoleEQDSP: KitEffectDSP {
         rate = max(8000, sampleRate)
         for i in saved.indices { saved[i] = .nan }
         input.sections[0] = VintageAnalog.highPass2(7.15, q: 0.88, sampleRate: rate)
+        input.sections[1] = VintageAnalog.topRollOff(VintageConsoleEQ.topHz, sampleRate: rate)
         // Class-A transistor stages: single-ended, so the second harmonic leads. 0.003 % at
         // +4 dBu out, rising fast past +20 dBu; rail at +28 dBu.
         var a = VintageStage(); a.even = 0.000_015; a.odd = 0.000_004; a.ceiling = 22.4; a.prepare(sampleRate: rate)
@@ -781,4 +1129,6 @@ final class VintageConsoleEQDSP: KitEffectDSP {
     func meter(_ o: UnsafeMutablePointer<Float>) { o[VintageConsoleEQ.Meter.level] = peak; peak = 0 }
 
     func curveDB(_ hz: Double) -> Double { eq.magnitudeDB(hz, sampleRate: rate) }
+    /// Tests: the channel's fixed response (input transformer and top) at `hz`.
+    func channelDB(_ hz: Double) -> Double { input.magnitudeDB(hz, sampleRate: rate) }
 }

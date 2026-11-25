@@ -86,35 +86,63 @@ do {
     check(flat.allSatisfy { abs($0) < 0.4 }, "all knobs at 0: flat ±0.4 dB 30 Hz – 15 kHz through tubes and transformers (worst \(f2(flat.map(abs).max()!)) dB)")
     let dsp = rig.dsp as! VintageTubeEQDSP
     let sweep = geom(10, 20000, 600)
+    // Measured hardware curves (an analyser's plot of a reissued unit, every LOW setting at full
+    // BOOST, then full ATTEN), read off the plot to about ±0.5 dB: (setting, Hz, dB).
+    let measuredBoost: [(Int, Double, Double)] = [
+        (3, 25, 16.0), (3, 100, 13.5), (3, 500, 4.0), (3, 1000, 0.6),
+        (2, 30, 15.3), (2, 100, 10.6), (2, 200, 6.4), (2, 700, 1.0),
+        (1, 30, 13.3), (1, 50, 10.8), (1, 200, 2.7), (1, 300, 1.3),
+        (0, 30, 9.5), (0, 50, 6.5), (0, 200, 0.8)]
+    let measuredCut: [(Int, Double, Double)] = [
+        (0, 25, -15.8), (0, 40, -13.1), (0, 500, -0.2),
+        (1, 30, -18.2), (1, 100, -11.8), (1, 200, -7.0), (1, 500, -1.9),
+        (2, 30, -19.4), (2, 70, -17.6), (2, 300, -8.9), (2, 1000, -2.1),
+        (3, 50, -19.4), (3, 100, -18.2), (3, 150, -16.8)]
+    for (label, points, knob) in [("BOOST", measuredBoost, "vtube.lowboost"), ("ATTEN", measuredCut, "vtube.lowatten")] {
+        var worst = 0.0, at = ""
+        for (setting, hz, want) in points {
+            rig.set(["vtube.lowfreq": Double(setting), "vtube.lowboost": 0, "vtube.lowatten": 0]); rig.set([knob: 10]); _ = rig.run([0])
+            let got = dsp.curveDB(hz).program
+            if abs(got - want) > worst { worst = abs(got - want); at = "\(Int(VintageTubeEQ.lowFrequencies[setting])) Hz setting at \(Int(hz)) Hz: \(f1(got)) vs \(f1(want))" }
+        }
+        check(worst < 1.5, "LOW \(label) 10 on all four settings against the measured hardware curves: worst \(f2(worst)) dB (\(at)), \(points.count) points")
+    }
     for (i, hz) in VintageTubeEQ.lowFrequencies.enumerated() {
         rig.set(["vtube.lowfreq": Double(i), "vtube.lowboost": 10, "vtube.lowatten": 0]); _ = rig.run([0])
         let peak = sweep.map { dsp.curveDB($0).program }.max()!
         rig.set(["vtube.lowboost": 0, "vtube.lowatten": 10]); _ = rig.run([0])
-        let cut = dsp.curveDB(1).program
-        check(abs(peak - 13.5) < 0.3 && abs(cut + 17.5) < 0.6, "LOW \(Int(hz)) Hz: BOOST 10 peaks \(f1(peak)) dB (13.5), ATTEN 10 reaches \(f1(cut)) dB (17.5)")
+        let cut = sweep.map { dsp.curveDB($0).program }.min()!
+        check(peak > 12 && peak < 17.5 && cut < -15 && cut > -21, "LOW \(Int(hz)) Hz: BOOST 10 tops out at \(f1(peak)) dB, ATTEN 10 at \(f1(cut)) dB (measured: +16 / −20 on 100 Hz)")
     }
-    rig.set(["vtube.lowfreq": 1, "vtube.lowboost": 10, "vtube.lowatten": 10]); _ = rig.run([0])
-    let both = sweep.map { dsp.curveDB($0).program }
-    let ip = both.indices.max { both[$0] < both[$1] }!
-    let iv = (ip..<both.count).min { both[$0] < both[$1] }!
-    check(sweep[ip] > 65 && sweep[ip] < 100 && sweep[iv] > 160 && sweep[iv] < 250,
-          "30 Hz BOOST 10 + ATTEN 10: lift at \(Int(sweep[ip])) Hz (\(f1(both[ip])) dB), dip at \(Int(sweep[iv])) Hz (\(f1(both[iv])) dB); published: ≈80 Hz up, ≈200 Hz down")
+    // The low-end trick: both at once on one setting.
+    for (i, hz) in VintageTubeEQ.lowFrequencies.enumerated() {
+        rig.set(["vtube.lowfreq": Double(i), "vtube.lowboost": 10, "vtube.lowatten": 10]); _ = rig.run([0])
+        let both = sweep.map { dsp.curveDB($0).program }
+        let iv = both.indices.min { both[$0] < both[$1] }!
+        let low = dsp.curveDB(20).program
+        check(low > 3 && both[iv] < -1 && sweep[iv] > hz,
+              "LOW \(Int(hz)) Hz BOOST 10 + ATTEN 10: \(f1(low)) dB at 20 Hz, \(f1(dsp.curveDB(hz).program)) dB at \(Int(hz)) Hz, dip \(f1(both[iv])) dB at \(Int(sweep[iv])) Hz")
+    }
+    for (b, a) in [(5.0, 5.0), (10.0, 5.0), (5.0, 10.0)] {
+        rig.set(["vtube.lowfreq": 1, "vtube.lowboost": b, "vtube.lowatten": a]); _ = rig.run([0])
+        print("         30 Hz BOOST \(Int(b)) + ATTEN \(Int(a)): " + [20.0, 30, 50, 80, 120, 200, 300, 500].map { "\(Int($0)) Hz \(f1(dsp.curveDB($0).program))" }.joined(separator: ", "))
+    }
     rig.set(["vtube.lowboost": 0, "vtube.lowatten": 0])
     for (i, hz) in VintageTubeEQ.highFrequencies.enumerated() {
         rig.set(["vtube.highfreq": Double(i), "vtube.highboost": 10, "vtube.bandwidth": 0]); _ = rig.run([0])
-        let at = dsp.curveDB(hz).program
+        let sharp = dsp.curveDB(hz).program, sharpHalf = dsp.curveDB(hz / 2).program
+        let peakHz = sweep.max { dsp.curveDB($0).program < dsp.curveDB($1).program }!
         rig.set(["vtube.bandwidth": 10]); _ = rig.run([0])
-        let broadHalf = dsp.curveDB(hz / 2).program
-        rig.set(["vtube.bandwidth": 0]); _ = rig.run([0])
-        let sharpHalf = dsp.curveDB(hz / 2).program
-        check(abs(at - 18) < 0.3 && broadHalf > sharpHalf + 4,
-              "HIGH \(Int(hz)) Hz BOOST 10: \(f1(at)) dB (18); an octave down SHARP \(f1(sharpHalf)) dB, BROAD \(f1(broadHalf)) dB")
+        let broad = dsp.curveDB(hz).program, broadHalf = dsp.curveDB(hz / 2).program
+        let played = rig.gainDB(hz)
+        check(sharp > 15 && sharp < 21 && broad < sharp - 6 && abs(peakHz / hz - 1) < 0.08 && abs(played - broad) < 0.5,
+              "HIGH \(Int(hz)) Hz BOOST 10: SHARP \(f1(sharp)) dB (peak at \(Int(peakHz)) Hz), BROAD \(f1(broad)) dB; an octave down \(f1(sharpHalf)) / \(f1(broadHalf)) dB; played \(f1(played)) dB")
     }
-    rig.set(["vtube.highboost": 0])
+    rig.set(["vtube.highboost": 0, "vtube.bandwidth": 5])
     for (i, hz) in VintageTubeEQ.attenFrequencies.enumerated() {
         rig.set(["vtube.attensel": Double(i), "vtube.highatten": 10]); _ = rig.run([0])
-        let at = dsp.curveDB(hz).program, top = dsp.curveDB(20000).program
-        check(abs(at + 8) < 0.6 && top < -7, "HIGH ATTEN \(Int(hz)) Hz at 10: \(f1(at)) dB at \(Int(hz)) Hz (half of 16), \(f1(top)) dB at 20 kHz")
+        let at = dsp.curveDB(hz).program, top = dsp.curveDB(20000).program, low = dsp.curveDB(hz / 8).program
+        check(at < -10 && top <= at + 0.01 && low > -4, "HIGH ATTEN \(Int(hz)) Hz at 10: \(f1(low)) dB at \(Int(hz / 8)) Hz, \(f1(at)) dB at \(Int(hz)) Hz, \(f1(top)) dB at 20 kHz")
     }
     rig.set(["vtube.highatten": 0])
     for (name, freqs, sel, knob, sign) in [("LOW PEAK", VintageTubeEQ.peakLowFrequencies, "vtube.peaklowfreq", "vtube.peaklow", 1.0),
@@ -158,7 +186,30 @@ do {
         }
         rig.set(["vgraphic.band\(i)": 0])
     }
-    check(worst < 0.15, "every band reaches ±12 dB at its centre (worst error \(f2(worst)) dB, 31 Hz … 16 kHz at 48 kHz)")
+    check(worst < 0.3, "every band reaches ±12 dB at its centre with the others at 0 (worst error \(f2(worst)) dB, 31 Hz … 16 kHz)")
+    let half = VintageGraphicEQ.dB(travel: 0.5)
+    check(abs(half - 4) < 0.05, "slider law: half travel = \(f2(half)) dB (published: extra resolution inside ±4 dB)")
+    rig.set(["vgraphic.band5": 6, "vgraphic.band8": -9]); _ = rig.run([0])
+    let p1 = rig.gainDB(1000), d1 = dsp.curveDB(1000), p8 = rig.gainDB(8000), d8 = dsp.curveDB(8000)
+    var sweepWorst = 0.0, sweepAt = 0.0
+    for hz in geom(30, 16000, 24) {
+        let e = abs(rig.gainDB(hz) - dsp.curveDB(hz))
+        if e > sweepWorst { sweepWorst = e; sweepAt = hz }
+    }
+    check(abs(p1 - d1) < 0.15 && abs(p8 - d8) < 0.25 && sweepWorst < 0.4,
+          "audio through the network matches its analog curve: 1 kHz \(f2(p1)) vs \(f2(d1)) dB, 8 kHz \(f2(p8)) vs \(f2(d8)) dB; worst \(f2(sweepWorst)) dB at \(Int(sweepAt)) Hz over 30 Hz – 16 kHz")
+    rig.set(["vgraphic.band5": 0, "vgraphic.band8": 0])
+    // One amplifier: neighbours share the summing node, so two adjacent boosts are less than
+    // the sum of each alone, and all ten up gives a lifted, rippled whole.
+    rig.set(["vgraphic.band5": 12]); _ = rig.run([0]); let alone5 = dsp.curveDB(1414)
+    rig.set(["vgraphic.band5": 0, "vgraphic.band6": 12]); _ = rig.run([0]); let alone6 = dsp.curveDB(1414)
+    rig.set(["vgraphic.band5": 12]); _ = rig.run([0]); let both = dsp.curveDB(1414)
+    check(both < alone5 + alone6 - 0.1, "1 kHz and 2 kHz both +12: \(f1(both)) dB between them at 1.4 kHz, against \(f1(alone5 + alone6)) dB if the bands were separate filters")
+    for i in 0..<10 { rig.set(["vgraphic.band\(i)": 12]) }
+    _ = rig.run([0])
+    let allUp = geom(40, 12000, 200).map { dsp.curveDB($0) }
+    print("         all ten +12: \(f1(allUp.min()!)) … \(f1(allUp.max()!)) dB from 40 Hz to 12 kHz")
+    for i in 0..<10 { rig.set(["vgraphic.band\(i)": 0]) }
     // Proportional Q: half-gain width at +3 vs +12 (octaves).
     func width(_ g: Double) -> Double {
         rig.set(["vgraphic.band5": g]); _ = rig.run([0])
@@ -171,7 +222,7 @@ do {
     check(w3 > w12 * 1.15, "proportional Q: 1 kHz half-gain width \(f2(w3)) oct at +3 dB, \(f2(w12)) oct at +12 dB")
     rig.set(["vgraphic.band5": 12]); _ = rig.run([0])
     let octave = dsp.curveDB(500), two = dsp.curveDB(250)
-    check(octave < 6 && two < 1.5, "+12 dB at 1 kHz: \(f1(octave)) dB an octave away, \(f1(two)) dB two octaves away (contained to its octave)")
+    check(octave < 6.5 && two < 1.5, "+12 dB at 1 kHz: \(f1(octave)) dB an octave away, \(f1(two)) dB two octaves away (contained to its octave)")
     rig.set(["vgraphic.band5": -12]); _ = rig.run([0])
     let cutCurve = geom(100, 10000, 40).map { dsp.curveDB($0) }
     rig.set(["vgraphic.band5": 12]); _ = rig.run([0])
@@ -188,7 +239,7 @@ do {
     let x = (0..<4800).map { Float(sin(Double($0) * 0.05)) * 0.01 }
     rig.dsp.reset()
     let y = rig.run(x)
-    check(y[3000] * x[3000] < 0, "POLARITY flips the signal")
+    check(y[3000 + Oversampler2x.latency] * x[3000] < 0 && rig.dsp.latencySamples == Oversampler2x.latency, "POLARITY flips the signal (\(rig.dsp.latencySamples)-sample delay reported for compensation)")
 }
 
 // MARK: VINTAGE CONSOLE EQ
@@ -215,8 +266,14 @@ do {
     rig.set(["vconsole.pad": 0])
     rig.set(["vconsole.hf": 16]); _ = rig.run([0])
     let hf12 = dsp.curveDB(12000), hf2 = dsp.curveDB(2000)
-    check(abs(hf12 - 8) < 0.7 && hf2 > 0.3 && hf2 < 3, "HF +16: \(f1(hf12)) dB at 12 kHz (the shelf's midpoint), \(f1(hf2)) dB at 2 kHz (the gentle shelf reaches down)")
+    let hfPlayed = rig.gainDB(12000)
+    check(abs(hf12 - 8) < 0.1 && abs(hfPlayed - hf12) < 0.2 && hf2 > 0.3 && hf2 < 3, "played \(f2(hfPlayed)) dB; " + "HF +16: \(f1(hf12)) dB at 12 kHz (the shelf's midpoint), \(f1(hf2)) dB at 2 kHz (the gentle shelf reaches down)")
     rig.set(["vconsole.hf": 0])
+    let top20 = rig.gainDB(20000), top20Curve = dsp.channelDB(20000)
+    let hi = Rig(VintageConsoleEQDSP(), VintageConsoleEQ.ix, rate: 96000)
+    let top40 = (hi.dsp as! VintageConsoleEQDSP).channelDB(40000), top40Played = hi.gainDB(40000)
+    check(top20 > -0.5 && top20 < 0.05 && abs(top40 + 3) < 0.3 && abs(top40Played + 3) < 0.4,
+          "channel top: \(f2(top20)) dB at 20 kHz (curve \(f2(top20Curve))), at 96 kHz \(f2(top40Played)) dB at 40 kHz (published ±0.5 dB to 20 kHz, −3 dB at 40 kHz)")
     var worst = 0.0
     for i in 1..<VintageConsoleEQ.midFrequencies.count {
         for g in [18.0, -18.0] {

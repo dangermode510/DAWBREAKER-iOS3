@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): Vintage EQs follow their circuits
+
+- **VINTAGE TUBE EQ's program section is now its real passive network,** part for part: the high boost's tuned coil and capacitor with BANDWIDTH in that branch, the high attenuator, the low boost and low attenuator capacitors, and the make-up amplifier's load. LOW BOOST and LOW ATTEN act on the same parts, so using both on one frequency gives the hardware's result: the bottom stays lifted and a dip opens above it (30 Hz at 10 and 10: +13.9 dB at 20 Hz, −6.5 dB at 280 Hz). Full boost and full cut on every LOW setting land within 0.84 dB of measured hardware curves (up to +16 dB and −20 dB). HIGH BOOST peaks at +20 dB on SHARP and +10 dB on BROAD, as the network does.
+- **VINTAGE GRAPHIC EQ's ten bands now share one amplifier,** as on the hardware: each slider feeds its tuned branch into the amplifier's input or feedback side, so neighbouring bands interact the way the original's do, a cut is the exact mirror of a boost, and the Q narrows as a slider moves out (1.37 octaves wide at ±3 dB, 0.96 at ±12). Half travel is ±4 dB. Every band reaches ±12 dB. The network runs at twice the sample rate so the top bands keep their shape (0.5 ms delay, compensated).
+- **VINTAGE CONSOLE EQ:** the 12 kHz shelf is exactly half its setting at 12 kHz (8.0 dB at +16), and the channel's top end follows the published response (−0.3 dB at 20 kHz, −3 dB at 40 kHz).
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-25): Five vintage compressors
 
 - **OPTO, FET, VCA, RED COMP and BUS COMP** are new stock Audio FX in Library › INTERNAL › Audio FX › Dynamics. Each plays like the classic analog unit it models, on its own hardware face: knobs turn on their printed scales, buttons and switches light, and the needles move with real VU or gain-reduction meter ballistics.
@@ -18,6 +25,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **BUS COMP** (console bus compressor): THRESHOLD, RATIO 2 / 4 / 10, stepped ATTACK and RELEASE with AUTO, MAKE-UP, sidechain high-pass filter, MIX, IN, and AUTO FADE with its RATE.
 - 29 factory presets, readouts in real units (dB, µs, ms, mV, ratio), and Get Started words for each. Each uses well under 1 % of one core.
 - Not yet tried on an iPad.
+
 ## What changed (2026-11-25): Vintage EQ family
 
 - **Three vintage EQs, modelled on classic analog circuits,** in Library › INTERNAL › Audio FX › EQ. Each has its own photographic hardware face: knobs and selectors turn with a heavy drag (hold Shift for fine moves), switches flip, lamps light, faders slide and the VU needles swing with real meter ballistics (99 % in 300 ms, a 1.35 % overshoot).

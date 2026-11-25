@@ -509,13 +509,13 @@ private struct VintageGraphicFace: View {
 
     /// Slider centre on the plate for a band's dB, and back (−12 … 0 … +12 printed at these x).
     private static let xLow: CGFloat = 222 - 75, xMid: CGFloat = 323 - 75, xHigh: CGFloat = 428 - 75
-    static func x(_ db: Double) -> CGFloat {
-        let t = CGFloat(VintageGraphicEQ.travel(dB: db))
+    static func x(_ db: Double, band: Int) -> CGFloat {
+        let t = CGFloat(VintageGraphicEQ.travel(dB: db, band: band))
         return t < 0 ? xMid + t * (xMid - xLow) : xMid + t * (xHigh - xMid)
     }
-    static func db(_ x: CGFloat) -> Double {
+    static func db(_ x: CGFloat, band: Int) -> Double {
         let t = x < xMid ? (x - xMid) / (xMid - xLow) : (x - xMid) / (xHigh - xMid)
-        let d = VintageGraphicEQ.dB(travel: Double(min(max(t, -1), 1)))
+        let d = min(max(VintageGraphicEQ.dB(travel: Double(min(max(t, -1), 1)), band: band), -VintageGraphicEQ.range), VintageGraphicEQ.range)
         return abs(d) < 0.15 ? 0 : d   // the centre detent catches
     }
     private static let bandParts = ["band_31", "band_63", "band_125", "band_250", "band_500", "band_1k", "band_2k", "band_4k", "band_8k", "band_16k"]
@@ -524,7 +524,7 @@ private struct VintageGraphicFace: View {
         ZStack(alignment: .topLeading) {
             ForEach(0..<10, id: \.self) { i in
                 VintageFader(part: art[Self.bandParts[i]], id: "vgraphic.band\(i)", vertical: false,
-                             position: { Self.x($0) }, value: { Self.db($0) })
+                             position: { Self.x($0, band: i) }, value: { Self.db($0, band: i) })
             }
             Group {
                 VintageButton(part: art["polarity"], id: "vgraphic.polarity")

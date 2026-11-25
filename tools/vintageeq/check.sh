@@ -22,7 +22,9 @@ final class SampleBuffer {
 }
 SWIFT
 cp "$here/audit.swift" "$work/main.swift"
-"$swiftc" -O -wmo -swift-version 5 -module-name VintageEQCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
+# The 2x oversampler the graphic runs its network in (its file needs the rack's module base).
+awk '/^final class Oversampler2x/,/^}/' "$app/Catalog/Modules/FXKit.swift" > "$work/oversampler.swift"
+"$swiftc" -O -wmo -swift-version 5 -module-name VintageEQCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/oversampler.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" \
     "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" \
     "$app/Engine/VectorOps.swift" "$app/Engine/VintageEQDSP.swift"
