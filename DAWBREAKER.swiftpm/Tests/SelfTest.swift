@@ -1319,9 +1319,19 @@ enum SelfTest {
         check(s.tracksTool == .pointer && s.tracksCmdTool == .scissors && s.rollCmdTool == .pencil && s.toolBubble == nil,
               "R TOOLS: a ⌘-pie pick must make that window's ⌘ tool the pick (and only that window's)")
         check(s.activeTool(.tracks) == .scissors, "R TOOLS: with ⌘ still held after the pick, the pointer must be the picked tool")
+        check(MomentaryCursorRule.shown(
+                  contextual: CursorClaim(kind: .trimLeft, level: CursorLevel.object),
+                  main: nil, secondary: s.tracksCmdTool, command: s.cmdHeld) == .razor,
+              "R TOOLS: the real pointer visually switches to Scissors over an auto-trimmable clip on Command")
+
         s.setCmdHeld(false)
         check(s.activeTool(.tracks) == .pointer && s.tracksCmdTool == .scissors,
               "R TOOLS: releasing ⌘ restores Pointer but retains Scissors as secondary")
+        check(MomentaryCursorRule.shown(
+                  contextual: CursorClaim(kind: .trimLeft, level: CursorLevel.object),
+                  main: nil, secondary: s.tracksCmdTool, command: s.cmdHeld) == .trimLeft,
+              "R TOOLS: releasing Command immediately restores the intelligent clip trim cursor")
+
         s.setCmdHeld(true)
         check(s.activeTool(.tracks) == .scissors, "R TOOLS: holding ⌘ again must give the picked tool straight away")
         s.setCmdHeld(false)
@@ -1433,7 +1443,7 @@ enum SelfTest {
         s.setCmdHeld(false)
         s.audioEditor.setPieTool(.scissors)
         s.setCmdHeld(true)
-        check(s.activeTool(.audioEditor) == .pointer, "R TOOLS: ⌘ with Split already on must give the Pointer")
+        check(s.activeTool(.audioEditor) == .scissors, "R TOOLS: ⌘ always preserves the selected secondary, even if Split was already on")
         s.setCmdHeld(false)
         s.audioEditor.setPieTool(.pointer)
         s.trackTool = .split
