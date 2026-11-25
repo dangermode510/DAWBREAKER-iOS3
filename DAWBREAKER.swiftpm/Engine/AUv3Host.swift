@@ -426,6 +426,9 @@ final class AUv3Unit {
                 let moved = batch.takeAll()
                 // Every control showing it (Quick Track cards, the generic window) follows.
                 self.parametersMoved?(moved)
+                // Many at once with a plug-in's view up: a preset picked in that view, which may
+                // have taken the hardware keyboard (UI/KeyHost.swift › PluginKeyboard).
+                if (moved?.count ?? 2) > 1, self.viewShowing { PluginKeyboard.mayHaveTaken() }
                 guard let moved, moved.count == 1, let address = moved.first, let p = tree?.parameter(withAddress: address),
                       p.flags.contains(.flag_IsWritable) else { return }     // read-only = a meter, not a control
                 var v = p.value
@@ -515,6 +518,9 @@ final class AUv3Unit {
     }
 
     /// Main thread. The extension's own UI, if it has one.
+    /// The plug-in's own view is on screen (UI/PluginWindowView.swift). Main thread.
+    var viewShowing = false
+
     func requestViewController(_ completion: @escaping (UIViewController?) -> Void) {
         guard let unit = audioUnit else { completion(nil); return }
         unit.requestViewController { vc in DispatchQueue.main.async { completion(vc) } }

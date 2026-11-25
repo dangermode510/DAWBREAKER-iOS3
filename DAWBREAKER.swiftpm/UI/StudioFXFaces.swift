@@ -3,7 +3,7 @@ import SwiftUI
 
 // Every effect has an independent full-window face with its OWN real controls.
 // The layout grammar is Danger Audio's InstrumentFaceRoot, FaceHeader, FacePlate,
-// FaceScreen and original virtual knobs: no Logic UI or 500-series artwork.
+// FaceScreen and original virtual knobs: no copied host UI or 500-series artwork.
 //
 // DSP readouts come from KitMailbox; there are no animated decorative meters.
 

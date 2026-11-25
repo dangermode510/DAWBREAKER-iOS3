@@ -17,7 +17,7 @@ struct StudioFXEntry {
 }
 
 enum StudioFXSuite {
-    // Apple-branded ChromaGlow and the Logic product-name-specific "Distortion II"
+    // Effects known elsewhere by branded or product names
     // get original Danger Audio names, not copied trademarks or hardware artwork.
     static let entries: [StudioFXEntry] = [
         .init(slug: "tuner", name: "TUNER", subtitle: "Precision chromatic tuning", category: .metering,

@@ -1,4 +1,10 @@
-## 24 November 2026 — Full standalone stock Audio FX lineup from Logic reference screenshots
+## What changed (2026-11-25): Typing keyboard takes the keyboard back from a plug-in's window
+
+- **Notes keep playing after a preset change.** A plug-in's own window runs in its own process, and pressing in it (a preset menu, a preset list) can take the hardware keyboard away from DAWBREAKER without the app being told, so the typing keyboard went silent until the screen was touched. Now, when a press in a plug-in's window ends, or the plug-in reports a preset load while its window shows, DAWBREAKER asks for the keyboard back right away (and once more just after, for a menu still closing). This happens only while the typing keyboard, BreaKing's pads or KARATE SAMPLER own the letter keys, never while a note is held and never over one of the app's own text boxes.
+- With the typing keyboard on, a plug-in's own text box (naming a preset) loses the keyboard once the press ends; turn the typing keyboard off to type there.
+- Not yet tried on an iPad.
+
+## 24 November 2026 — Full standalone stock Audio FX lineup
 
 Added **34 new built-in, full-window Audio FX**, bringing the requested screenshot feature set to **35 including existing LUFS METER**. All new effects have new stable `PluginSource.internalModule` IDs, independent per-instance state, automation, own stock faces using the native `InstrumentFaceRoot / FaceHeader / FacePlate / FaceScreen` components, search tags, Get Started descriptions and the existing project serialization paths. **None** are Efx Rack / 500-series inserts or reuse 500-series artwork.
 

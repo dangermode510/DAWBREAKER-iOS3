@@ -1,6 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 // MARK: - A plug-in's own user interface (AUv3, built-in face or 500-series module)
 //
@@ -171,9 +172,47 @@ struct FittedPluginFace<Face: View>: View {
 /// preferred size or ask for layout every frame; passed up, that re-laid out the SwiftUI window
 /// around it each frame, which can hold half a core of the main thread while it plays. Here it
 /// stops: size changes from the plug-in are ignored, and its view simply fills the box.
+/// It also watches touches on the plug-in's view: the view runs in the plug-in's own process,
+/// and a press there (a preset menu) can take the hardware keyboard away from the app without
+/// the app's key host ever losing first responder. When the press ends, the key host takes the
+/// keyboard back (PluginKeyboard).
 private final class AUViewContainer: UIViewController {
+    private let touchWatch = PluginTouchWatch(target: nil, action: nil)
+    weak var unit: AUv3Unit?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.addGestureRecognizer(touchWatch)
+    }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        unit?.viewShowing = true
+    }
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        unit?.viewShowing = false
+    }
     override func preferredContentSizeDidChange(forChildContentContainer container: UIContentContainer) {}
     override func systemLayoutFittingSizeDidChange(forChildContentContainer container: UIContentContainer) {}
+}
+
+/// Sees every touch on a plug-in's view without taking it: never recognizes, never delays or
+/// cancels the plug-in's own touches. When a press ends, the keyboard is asked back.
+private final class PluginTouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        delegate = self
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { finish() }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { finish() }
+    private func finish() {
+        state = .failed
+        PluginKeyboard.mayHaveTaken()
+    }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 
 private struct AUViewControllerHost: UIViewControllerRepresentable, Equatable {
@@ -187,6 +226,7 @@ private struct AUViewControllerHost: UIViewControllerRepresentable, Equatable {
 
     func makeUIViewController(context: Context) -> UIViewController {
         let container = AUViewContainer()
+        container.unit = unit
         container.view.backgroundColor = .black
         // Third-party AUv3 content keeps its native presentation: stop the app's palette
         // accent (window tint) from reaching the extension's own controls.

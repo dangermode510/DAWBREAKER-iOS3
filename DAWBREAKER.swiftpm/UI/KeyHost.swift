@@ -123,6 +123,9 @@ struct KeyHost: UIViewRepresentable {
             installGameControllerKeyboard()
             if observers.isEmpty {
                 let c = NotificationCenter.default
+                observers.append(c.addObserver(forName: PluginKeyboard.mayHaveTakenNotification, object: nil, queue: .main) { [weak self] _ in
+                    self?.retakeFromPlugin()
+                })
                 for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification,
                              UIResponder.keyboardDidHideNotification, UIApplication.didBecomeActiveNotification] {
                     observers.append(c.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.reclaimIfNeeded() })
@@ -156,6 +159,34 @@ struct KeyHost: UIViewRepresentable {
                 if let first = self.window?.firstResponderView, first is UITextField || first is UITextView { return }
                 self.becomeFirstResponder()
             }
+        }
+
+        /// A plug-in's own view (another process) may hold the hardware keyboard now: it can take
+        /// it when pressed (a preset menu) while this view still counts as first responder here, so
+        /// `reclaimIfNeeded` sees nothing wrong and the typing notes stop until the app is touched.
+        /// Letting go of first responder and taking it again asks the system for the keyboard. Only
+        /// while the letters play (typing, pads, KARATE SAMPLER), never over a text field of this
+        /// app, never with a note held (that would cut it); twice, because a plug-in's menu can
+        /// still be closing at the first try.
+        private var retakePendingUntil: TimeInterval = 0
+        func retakeFromPlugin() {
+            // One pending pair at a time: a plug-in moving several controls on every block
+            // (automation) never keeps pushing the retake away.
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now >= retakePendingUntil else { return }
+            retakePendingUntil = now + 0.6
+            for delay in [0.15, 0.6] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.retakeKeyboard() }
+            }
+        }
+
+        private func retakeKeyboard() {
+            guard let window, typingActive || chopActive || breaKingActive,
+                  held.isEmpty, chopHeld.isEmpty else { return }
+            if let first = window.firstResponderView, first is UITextField || first is UITextView { return }
+            if !window.isKeyWindow { window.makeKey() }
+            if isFirstResponder { _ = resignFirstResponder() }
+            _ = becomeFirstResponder()
         }
 
         // MARK: Shortcuts
@@ -513,6 +544,16 @@ struct KeyHost: UIViewRepresentable {
         if c == KeyEquivalent.upArrow.character { return UIKeyCommand.inputUpArrow }
         if c == KeyEquivalent.downArrow.character { return UIKeyCommand.inputDownArrow }
         return String(c)
+    }
+}
+
+/// A plug-in's own view may have taken the hardware keyboard (UI/PluginWindowView.swift's
+/// touch watch, or a preset load reported by a plug-in whose view shows: AUv3Unit.viewShowing); the key host
+/// asks for it back (`KeyHost.HostView.retakeFromPlugin`). Main thread.
+enum PluginKeyboard {
+    static let mayHaveTakenNotification = Notification.Name("DAWBREAKERPluginMayHaveTakenKeyboard")
+    static func mayHaveTaken() {
+        NotificationCenter.default.post(name: mayHaveTakenNotification, object: nil)
     }
 }
 

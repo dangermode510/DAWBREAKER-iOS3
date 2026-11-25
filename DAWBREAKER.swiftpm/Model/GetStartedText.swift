@@ -310,7 +310,7 @@ enum GetStartedText {
         "danger.studiogain": "Independent gain and channel-utility Audio FX. Use trim, pan, swap, polarity and mono controls to correct the signal before effects.",
         "danger.studiotestoscillator": "Generate a calibrated test tone even when the track has no recorded audio. Use this with Level Meter to inspect signal flow and output levels.",
         "danger.studioconsoleeq": "An original console-style EQ with usable low, mid and high tone shaping. Use gentle boosts and cuts to shape recorded tracks.",
-        "danger.studiotubeeq": "Broad program-style EQ for musical tonal boosts and cuts using a vintage-inspired response. Turn down output gain if boosts add too much level.",
+        "danger.studiotubeeq": "Broad program-style EQ for musical tonal boosts and cuts using a vintage-style response. Turn down output gain if boosts add too much level.",
         "danger.studioadaptivelimiter": "Mastering-oriented dynamics adapted from the existing DAW DSP. Set output level and ceiling while watching the resulting level on a meter.",
         "danger.studiocompressor": "A standalone compressor with its own attack, release, ratio and threshold parameters, independent of the 500-series face.",
         "danger.studiodeesser": "A de-esser that detects strong sibilance and reduces it. Tune its frequency and sensitivity for vocals without dulling consonants.",
