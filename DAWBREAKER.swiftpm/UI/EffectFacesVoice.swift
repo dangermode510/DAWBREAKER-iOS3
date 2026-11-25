@@ -159,7 +159,7 @@ private struct WiretapSidechainMenu: View {
             }
             .padding(.horizontal, 10)
             .frame(width: 210, height: 32)
-            .neuRaised(palette.control, corner: 7, depth: 2)
+            .stockHybridPlate(palette.control, corner: 7)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Sidechain")
