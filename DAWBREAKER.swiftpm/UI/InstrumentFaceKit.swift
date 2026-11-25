@@ -330,7 +330,7 @@ struct FaceTitle: View {
                 RoundedRectangle(cornerRadius: 1.5).fill(accent).frame(width: 3, height: size * 1.05)
             }
             Text(text)
-                .font(.system(size: size, weight: .heavy))
+                 .font(.system(size: size, weight: .semibold))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -357,7 +357,7 @@ struct FaceLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: size, weight: .bold))
+             .font(.system(size: size, weight: .medium))
             .foregroundStyle(secondary ? palette.textSecondary : palette.textPrimary)
             .multilineTextAlignment(.center)
             .lineLimit(2)
@@ -471,7 +471,11 @@ struct FaceHeader<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 14) {
             if rule {
-                RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 4, height: 38)
+                Circle()
+                    .strokeBorder(accent.opacity(0.90), lineWidth: 2)
+                    .overlay { Circle().fill(accent).padding(6) }
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(name)
@@ -503,7 +507,10 @@ struct FaceHeader<Trailing: View>: View {
         .padding(.horizontal, 16)
         .frame(height: 58)
         .frame(maxWidth: .infinity)
-        .stockHybridPlate(palette.panel, corner: KitFaceLayout.plateCorner)
+        .background(alignment: .bottom) {
+            Rectangle().fill(StockHybrid.rim(palette)).frame(height: 1)
+                .allowsHitTesting(false)
+        }
     }
 }
 
@@ -623,14 +630,14 @@ struct FaceDial: View {
     var title: String? = nil
 
     var body: some View {
-        let ring = max(3, size * 0.075)
-        let capD = size - ring * 2 - max(4, size * 0.07)
+        let ring = max(2.5, size * 0.055)
+        let capD = size - ring * 2 - max(4, size * 0.055)
         ZStack {
             KnobArc(from: 0, to: 1)
                 .stroke(palette.textPrimary.opacity(palette.isLight ? 0.13 : 0.2), style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: size - ring, height: size - ring)
             KnobArc(from: origin, to: normalized)
-                .stroke(VirtualKnobStyle.arc(accent, glow: palette.spatial, ring: ring), style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                 .stroke(accent, style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: size - ring, height: size - ring)
                 .animation(turning ? nil : .easeOut(duration: 0.22), value: normalized)
             Capsule()
@@ -654,7 +661,7 @@ struct FaceDial: View {
                         .padding(.bottom, 2)
                 }
                 Text(value)
-                    .font(.system(size: max(8, capD * (unit == nil ? 0.27 : 0.25)), weight: .semibold))
+                     .font(.system(size: max(8, capD * (unit == nil ? 0.25 : 0.23)), weight: .medium, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
