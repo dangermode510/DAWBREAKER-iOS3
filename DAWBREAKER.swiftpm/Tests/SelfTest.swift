@@ -2543,7 +2543,7 @@ enum SelfTest {
             let render = Region(kind: .audio, name: "A_bip", startBeats: 0, lengthBeats: 4)
             let audio = Session.bouncedTrack(from: source, name: "A_bip", regions: [render], settings: .defaults)
             check(!audio.trackOff && !audio.recordArmed && audio.solo
-                  && audio.regions.map(\\.id) == [render.id],
+                  && audio.regions.map(\.id) == [render.id],
                   "R BOUNCE SOURCE OFF: bounced audio stays on and carries a soloed source's solo state")
             Session.powerDownBouncedSource(&source, bounced: [a.id], action: .mute)
             check(source.trackOff && !source.recordArmed && !source.solo,
@@ -2558,7 +2558,7 @@ enum SelfTest {
                   "R BOUNCE SOURCE OFF: Leave keeps clips intact but still powers down the whole source")
             var deleted = original
             Session.powerDownBouncedSource(&deleted, bounced: [a.id], action: .delete)
-            check(deleted.trackOff && deleted.regions.map(\\.id) == [b.id],
+            check(deleted.trackOff && deleted.regions.map(\.id) == [b.id],
                   "R BOUNCE SOURCE OFF: Delete still powers down the source while removing only bounced clips")
             var stack = original
             stack.stackKind = .summing
