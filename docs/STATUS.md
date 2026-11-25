@@ -33,6 +33,10 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **Nothing hangs on.** Opening the Projects page lets go of anything still sounding (pedal up, bend centred, all notes off on every channel). Once a song is open, every keyboard plays as before, and the typing keyboard comes back as it was, without the TYPING KEYBOARD ON / OFF note.
 - Not yet tried on an iPad.
 
+## What changed (2026-11-25): iPad build fix for the Projects page
+
+- **Builds again.** The Projects page had two values with the same name (the list of tapes and the song on the deck), which stopped the iPad build. The deck's song has its own name now; nothing on the page changes.
+
 ## What changed (2026-11-24): Lighter mixer, effects and Q-Sampler
 
 - **Same sound, less work.** Every built-in effect was rendered before and after on the same input: all 105 give the same samples, bit for bit, and so do eight Q-Sampler patches (loops, filters, drive, pitch envelope, glide, pan modulation, mod slots, one-shot fades, reverse loop crossfade).

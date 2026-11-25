@@ -316,22 +316,22 @@ struct ProjectsView: View {
     }
 
     /// The song on the deck (picked, not loaded), else the open one.
-    private var shown: Project { deck.song ?? session.project }
+    private var deckSong: Project { deck.song ?? session.project }
 
     private var altDeckPanel: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(shown.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(2).minimumScaleFactor(0.6)
+                Text(deckSong.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(2).minimumScaleFactor(0.6)
                 Spacer(minLength: 8)
                 Text(tapeStatus).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(DeckLook.textDim).lineLimit(1)
             }
             .padding(.horizontal, 8)
             HStack(spacing: 12) {
-                Text("\(Int(shown.tempo.rounded())) BPM")
+                Text("\(Int(deckSong.tempo.rounded())) BPM")
                 Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 17)
-                Text("\(shown.timeSignature.beatsPerBar)/\(shown.timeSignature.beatUnit)")
+                Text("\(deckSong.timeSignature.beatsPerBar)/\(deckSong.timeSignature.beatUnit)")
                 Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 17)
-                Text(AltShell.keyName(shown.key))
+                Text(AltShell.keyName(deckSong.key))
             }
             .font(.system(size: 17)).foregroundStyle(DeckLook.textDim).lineLimit(1)
             .padding(.horizontal, 8).padding(.top, 4)
