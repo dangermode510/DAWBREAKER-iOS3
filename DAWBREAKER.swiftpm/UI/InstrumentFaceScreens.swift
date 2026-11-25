@@ -304,15 +304,12 @@ struct FaceScreen<Content: View>: View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         content()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                shape.fill(LinearGradient(colors: [FaceGlass.top, FaceGlass.bottom], startPoint: .top, endPoint: .bottom)
-                    .shadow(.inner(color: Color.black.opacity(0.7), radius: 5, x: 2, y: 3)))
-            )
-            .background(shape.fill(RadialGradient(colors: [accent.opacity(0.08 + 0.22 * Double(min(max(glow, 0), 1))), Color.clear],
-                                                   center: .center, startRadius: 4, endRadius: 420)))
+            // A dark, glass-edged telemetry well. The real scope/meters remain
+            // untouched; their existing DSP feeds still own every bright pixel.
+            .background(StockHybridScreenSurface(accent: accent, corner: corner, glow: glow))
             .clipShape(shape)
-            .padding(5)
-            .neuInset(palette.well, corner: corner + 4, depth: 2)
+            .padding(4)
+            .stockHybridWell(palette.well, corner: corner + 4)
     }
 }
 
