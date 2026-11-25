@@ -269,6 +269,7 @@ enum KitSelfTest {
         defuse(check)
         timebomb(check)
         newEffects(check)
+        studioEffects(check)
         // TRUEPHASE: identity until a curve arrives, then the curve.
         do {
             let dsp = TruePhaseDSP()
@@ -1296,5 +1297,131 @@ extension KitSelfTest {
         let (tp, _) = runEffect(SwingShiftDSP(), SwingShift.ix, ["swing.amount": 70, "swing.mode": 1], seconds: 1, signal: sine(1000))
         check(keep > 0.35 && keep > toneLevel(tp[12_000...], hz: 1000) * 1.5,
               "R KIT: SWINGSHIFT STRETCH keeps the pitch (1 kHz \(keep)); TAPE bends it (\(toneLevel(tp[12_000...], hz: 1000)))")
+    }
+}
+
+
+// MARK: - Standalone stock Audio FX: correctness and stereo pass-through
+extension KitSelfTest {
+    static func studioEffects(_ check: (Bool, String) -> Void) {
+        let samples = UnsafeMutablePointer<Float>.allocate(capacity: KitMailbox.meterCount)
+        samples.initialize(repeating: 0, count: KitMailbox.meterCount)
+        defer {
+            samples.deinitialize(count: KitMailbox.meterCount)
+            samples.deallocate()
+        }
+
+        // PEAK, RMS, 0dB clipping, hold and Reset are actual audio measurements;
+        // every incoming sample passes completely untouched.
+        do {
+            let meter = LevelMeterDSP()
+            let amp: Float = 0.5
+            let (l, r) = runEffect(meter, LevelMeter.ix, seconds: 0.8, signal: sine(1000, amp))
+            meter.meter(samples)
+            let peak = samples[LevelMeter.Meter.peakL]
+            let rmsDB = samples[LevelMeter.Meter.rmsL]
+            check(abs(peak + 6.02) < 0.3 && abs(rmsDB + 9.03) < 0.65,
+                  "R STOCK: Level Meter peak = −6 dBFS and RMS = −9 dBFS for a half-scale sine")
+            check(zip(l, r).allSatisfy { $0 == $1 } &&
+                  l.indices.allSatisfy { abs(l[$0] - sine(1000, amp)($0).0) < 1e-7 },
+                  "R STOCK: Level Meter never changes or delays its input")
+            meter.take(LevelMeter.Reset())
+            meter.meter(samples)
+            check(samples[LevelMeter.Meter.holdL] <= -115 && samples[LevelMeter.Meter.clipL] == 0,
+                  "R STOCK: reset clears Level Meter peak hold and clipping")
+            _ = runEffect(meter, LevelMeter.ix, seconds: 0.1) { _ in (1.2, 1.1) }
+            meter.meter(samples)
+            check(samples[LevelMeter.Meter.clipL] == 1 && samples[LevelMeter.Meter.clipR] == 1,
+                  "R STOCK: true-peak overs are retained as latched clips")
+        }
+
+        // The Exciter is not a second fixed EQ: its harmonic controls change
+        // the waveform. Mix/harmonics zero must restore a clean, exact wire.
+        do {
+            let input = sine(1200, 0.35)
+            let (dry, _) = runEffect(StockExciterDSP(), StockExciter.ix,
+                                      ["exciter.harmonics": 0, "exciter.output": 0],
+                                      seconds: 0.20, signal: input)
+            check(dry.indices.allSatisfy { abs(dry[$0] - input($0).0) < 1e-6 },
+                  "R STOCK: Exciter 0 harmonics is an untouched wire")
+            let (wet, _) = runEffect(StockExciterDSP(), StockExciter.ix,
+                                      ["exciter.harmonics": 100, "exciter.drive": 80,
+                                       "exciter.frequency": 1800, "exciter.output": 0],
+                                      seconds: 0.20, signal: input)
+            check(sane(wet) && rms(ArraySlice(zip(wet, dry).map(-)[2400...])) > 0.0001,
+                  "R STOCK: Exciter harmonics produce real signal alteration without NaNs")
+        }
+
+        // Conventional stereo chorus, not the organ SCANNER or any rack chorus.
+        do {
+            let input = sine(440, 0.3)
+            let (dry, _) = runEffect(StockChorusDSP(), StockChorus.ix,
+                                      ["chorus.mix": 0], seconds: 0.3, signal: input)
+            check(dry.indices.allSatisfy { abs(dry[$0] - input($0).0) < 1e-6 },
+                  "R STOCK: Chorus 0 mix is an untouched wire")
+            let (l, r) = runEffect(StockChorusDSP(), StockChorus.ix,
+                                     ["chorus.depth": 80, "chorus.mix": 70, "chorus.width": 100],
+                                     seconds: 0.4, signal: input)
+            let diff = zip(l, r).map { $0 - $1 }
+            check(sane(l) && sane(r) && rms(diff[4000...]) > 0.002,
+                  "R STOCK: Chorus has audible stereo modulation, no NaNs")
+        }
+
+        // Analysis is transparent; stereo polarity goes from +1 to −1.
+        do {
+            let tone: (Int) -> (Float, Float) = { i in
+                let x = 0.4 * Float(sin(2 * Double.pi * 900 * Double(i) / rate))
+                return (x, x)
+            }
+            let meter = StudioCorrelationDSP()
+            let (out, _) = runEffect(meter, StudioAnalyzers.correlationParamsIndex,
+                                       seconds: 0.4, signal: tone)
+            meter.meter(samples)
+            check(samples[0] > 0.98 && sane(out), "R STOCK: identical left/right channels correlate +1")
+            let anti = StudioCorrelationDSP()
+            _ = runEffect(anti, StudioAnalyzers.correlationParamsIndex, seconds: 0.4) { i in
+                let (x, _) = tone(i); return (x, -x)
+            }
+            anti.meter(samples)
+            check(samples[0] < -0.98, "R STOCK: opposite polarity correlates −1")
+        }
+
+        // Graphic band filters really target their fixed center frequencies.
+        do {
+            let clean = sine(1000, 0.1)
+            let (wire, _) = runEffect(StudioGraphicEQDSP(), StudioGraphicEQ.ix,
+                                       seconds: 0.2, signal: clean)
+            check(sane(wire) && wire.indices.allSatisfy { abs(wire[$0] - clean($0).0) < 0.0005 },
+                  "R STOCK: flat graphic EQ is effectively transparent")
+            let (boost, _) = runEffect(StudioGraphicEQDSP(), StudioGraphicEQ.ix,
+                                        ["studiographic.band5": 6], seconds: 0.3, signal: clean)
+            check(sane(boost) && rms(boost[4800...]) > rms(wire[4800...]) * 1.3,
+                  "R STOCK: 1kHz graphic band boosts actual 1kHz audio")
+        }
+
+        do {
+            let input = sine(440, 0.25)
+            let (dry, _) = runEffect(StudioPhaseDistortionDSP(), KitIndex(StudioPhaseDistortion.params),
+                                      ["studiophase.mix": 0, "studiophase.output": 0], seconds: 0.2, signal: input)
+            check(dry.indices.allSatisfy { abs(dry[$0] - input($0).0) < 1e-6 },
+                  "R STOCK: Phase Distortion mix 0 keeps dry audio")
+            let (warped, _) = runEffect(StudioPhaseDistortionDSP(), KitIndex(StudioPhaseDistortion.params),
+                                         ["studiophase.warp": 90, "studiophase.mix": 100], seconds: 0.2, signal: input)
+            check(sane(warped) && rms(ArraySlice(zip(dry, warped).map(-))) > 0.01,
+                  "R STOCK: Phase Distortion performs phase-domain waveshaping")
+        }
+
+        do {
+            let tap: (Int) -> (Float, Float) = { i in
+                let click: Float = i % 24000 < 700 ? 0.6 : 0
+                return (click, click)
+            }
+            let counter = StudioBPMDSP()
+            let (pass, _) = runEffect(counter, StudioAnalyzers.bpmParamsIndex,
+                                      seconds: 5, signal: tap)
+            counter.meter(samples)
+            check(sane(pass) && abs(samples[0] - 120) < 3 && samples[1] >= 0.1,
+                  "R STOCK: transient BPM counter estimates a steady 120 BPM pulse")
+        }
     }
 }
