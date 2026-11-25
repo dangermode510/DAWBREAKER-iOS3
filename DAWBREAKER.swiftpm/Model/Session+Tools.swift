@@ -128,17 +128,15 @@ extension Session {
         return ToolWindowFocus.window(focus: f, editorShowsAudio: selectedChannelID.flatMap { project.track($0) }?.kind == .audio)
     }
 
-    /// The window the ⌥ pie opens for: with the pointer over the Tracks area or an editor, the
-    /// one that has the key focus wins (a touch or click in a window gives it the focus, Tab moves
-    /// it). The pointer's shape always follows the window under it (what a click there does).
-    var toolWindowNow: ToolWindow? {
-        guard let w = pointerWindow else { return nil }
-        return focusedToolWindow ?? w
-    }
+    /// The ⌥ pie assigns the secondary tool to the editor actually UNDER the pointer,
+    /// just like the visual cursor and its next click. A keyboard focus left in a
+    /// different editor must not send the pick to that other window.
+    /// The Mixer has no tool pie and never participates.
+    var toolWindowNow: ToolWindow? { pointerWindow }
 
-    /// KeyHost: ⌘ went down or up. ⌘ no longer opens the pie (2026-11-05; ⌥ opens the pie,
-    /// ⌘ held uses the picked tool): while ⌘ is held
-    /// the pointer IS the tool picked in the ⌥ pie; let go and the Pointer is back.
+    /// KeyHost: ⌘ down temporarily activates the editor's assigned Option-pie
+    /// tool and changes the actual iPad pointer to its shape. ⌘ up restores the
+    /// primary Intelligent Cursor's contextual shape and editing behavior.
     func setCmdHeld(_ down: Bool) {
         guard down != cmdHeld else { return }
         cmdHeld = down
