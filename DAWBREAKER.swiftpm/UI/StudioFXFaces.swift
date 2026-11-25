@@ -105,14 +105,14 @@ private struct StudioFXPanel: View {
     private func paramControl(_ spec: ParameterSpec) -> some View {
         let id = spec.id.rawValue
         return VStack(spacing: 5) {
-            if !spec.stepNames.isEmpty {
-                Text(spec.label).font(.system(size: 10, weight: .heavy))
-                    .foregroundStyle(accent)
-                // Wider than a single knob, but never hides the actual step names.
-                FaceKeys(id, height: 30, fontSize: 9, look: .solid)
-            } else if spec.isSwitch {
+            if spec.unit == .toggle {
                 FaceLatch(id, title: spec.label, width: 175, height: 34)
                     .frame(maxWidth: .infinity)
+            } else if !spec.stepNames.isEmpty {
+                Text(spec.label).font(.system(size: 10, weight: .heavy))
+                    .foregroundStyle(accent)
+                // A discrete mode stays a visible button, never a continuous dial.
+                FaceKeys(id, height: 30, fontSize: 9, look: .solid)
             } else {
                 KitFaceKnob(id, size: 75, top: true, labelSize: 10)
                     .frame(maxWidth: .infinity)
