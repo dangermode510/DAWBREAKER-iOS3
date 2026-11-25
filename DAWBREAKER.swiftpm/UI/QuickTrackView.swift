@@ -29,6 +29,11 @@ struct QuickTrackArea: View {
 
     var body: some View {
         let _ = session.structureVersion
+        // The source track after Bounce in Place is genuinely off in the engine.
+        // Dim and disable its Quick Track instrument/MIDI FX/Audio FX controls too;
+        // leave the header usable for navigating to another track or output.
+        let sourceOff = session.quickAuxID == nil && session.pluginTab != 2
+            && session.selectedChannelID.map { session.project.trackIsOff($0) } == true
         VStack(spacing: 0) {
             QuickTrackHeader(editing: $editing)
             Group {
@@ -52,6 +57,10 @@ struct QuickTrackArea: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // An off source cannot play any processor. Do not offer responsive-looking
+            // knobs on a powered-down strip; its card positions and settings remain saved.
+            .opacity(TrackPowerDim.of(sourceOff))
+            .disabled(sourceOff)
             .transition(.opacity)
             .motion(.menu, value: session.pluginTab)
             .motion(.page, value: session.quickAuxID)
