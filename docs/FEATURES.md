@@ -1,3 +1,7 @@
+## Bounce in Place full source power-off — 24 November 2026
+
+- **Next build:** A completed Bounce in Place to New Track powers down the entire original track instead of only muting the bounced source clips. Its clips, header, mixer strip and Quick Track plug-in controls are greyed out; instrument, MIDI FX, Audio FX, Console E, 500-series rack, sends, input and automation do not run on the powered-off source. New bounced audio stays on and receives solo if needed. Source Mute/Leave/Delete choices remain for its saved clips, and Undo restores the pre-bounce project. Replace Track, failed and cancelled renders are unchanged. Source and UI checks added; iPad validation pending.
+
 # DAWBREAKER — feature list
 
 Every feature built into DAWBREAKER since 31 October 2026, grouped by area, with its state and the
