@@ -143,7 +143,8 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// The tool the pointer shows now (nil = the system pointer): only over an editing window,
     /// never while the pie is open (picking in the pie uses the normal pointer).
     var shownTool: EditTool? {
-        guard let s = session, s.toolBubble == nil, let w = s.toolWindowNow else { return nil }
+        // The window under the pointer: the shape is what a click there does (R TOOL FOCUS).
+        guard let s = session, s.toolBubble == nil, let w = s.pointerWindow else { return nil }
         let t = s.activeTool(w)
         return t == .pointer ? nil : t
     }
@@ -154,11 +155,10 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// pointer, as before.
     func shown(at p: CGPoint?) -> CursorKind? {
         let engine = CursorEngine.shared
-        // Momentary ⌘ tools outrank contextual hover claims and always show their own shape.
-        if session?.toolBubble != nil { return nil }
-        if session?.cmdHeld == true, session?.pointerWindow != nil {
-            return shownTool.flatMap(CursorKind.init(tool:))
-        }
+        // ⌘ held changes nothing here: each view's claim is worked out again from the ⌘ tool's
+        // own rules (ToolCursor.refresh → CursorEngine.reresolve, Model/CursorRules.swift), so
+        // ⌘ shows that tool's trim, fade, loop… shape for the spot under the pointer, exactly as
+        // picking the tool would; where nothing claims, the tool's own shape.
         guard engine.options.enabled else {
             if ToolCursor.resizePointer { return .resizeH }
             return shownTool.flatMap(CursorKind.init(tool:))

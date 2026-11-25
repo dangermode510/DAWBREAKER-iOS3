@@ -8,6 +8,11 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): Intelligent Cursor shapes with ⌘ held
+
+- **⌘ shows the real shape.** Holding ⌘ shows what a click with the secondary tool does at that spot, with the Intelligent Cursor's full shapes: trim at a clip's edge, the fade-in or fade-out side, loop, move, the razor and so on, worked out from that tool's own rules. Before, ⌘ swapped in the tool's plain icon everywhere.
+- **The shape matches the window under the pointer.** Over the Tracks area the pointer shows the Tracks area's tool, over the editor the editor's, because that is what a click there does. The ⌥ pie still opens for the window with the focus.
+
 ## What changed (2026-11-25): The pointer keeps the ⌘ tool's shape while it moves
 
 - **⌘ shape holds.** Holding ⌘ over the Tracks area, the piano roll or the audio editor turns the pointer into the secondary tool's shape at once, and it now stays that shape while the pointer moves until ⌘ is let go. Before, the first pointer move could count as ⌘ let go, so the pointer snapped back to its normal shape. Only a real ⌘ key-up ends it now.

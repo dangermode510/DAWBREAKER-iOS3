@@ -128,9 +128,9 @@ extension Session {
         return ToolWindowFocus.window(focus: f, editorShowsAudio: selectedChannelID.flatMap { project.track($0) }?.kind == .audio)
     }
 
-    /// The window the ⌥ pie and the pointer's tool shape belong to: with the pointer over the
-    /// Tracks area or an editor, the one that has the key focus wins (a touch or click in a window
-    /// gives it the focus, Tab moves it), so ⌥ and ⌘ act where the work is; else where the pointer is.
+    /// The window the ⌥ pie opens for: with the pointer over the Tracks area or an editor, the
+    /// one that has the key focus wins (a touch or click in a window gives it the focus, Tab moves
+    /// it). The pointer's shape always follows the window under it (what a click there does).
     var toolWindowNow: ToolWindow? {
         guard let w = pointerWindow else { return nil }
         return focusedToolWindow ?? w
