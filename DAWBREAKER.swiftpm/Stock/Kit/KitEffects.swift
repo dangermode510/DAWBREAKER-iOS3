@@ -16,7 +16,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb,
-                                       lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
+                                       levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                        outpost]
 
     // MARK: TRUEPHASE EQ
@@ -308,6 +308,62 @@ enum KitEffects {
             inst.cache["timebombKey"] = key
             inst.hand(Timebomb.program(values: model.values, extras: model.extras))
         }
+        return d
+    }()
+
+    // MARK: LEVEL METER (stock Audio FX, not LUFS METER or a 500 RACK module)
+
+    static let levelMeter: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.levelmeter", name: "LEVEL METER",
+                              subtitle: "Stereo peak, true peak, RMS and clipping · transparent monitoring",
+                              kind: .audioEffect, category: .metering,
+                              tags: ["meter", "level", "level meter", "dB", "dbfs", "rms", "peak", "true peak",
+                                     "clipping", "headroom", "loudness", "stereo", "utility"],
+                              params: LevelMeter.params,
+                              sections: [KitSection("DISPLAY", [.keys("levelmeter.mode"), .keys("levelmeter.range")])],
+                              effect: { LevelMeterDSP() })
+        d.accent = Color(red: 0.30, green: 0.88, blue: 0.70)
+        d.face = { InstrumentFaces.levelMeter($0) }
+        return d
+    }()
+
+    // MARK: EXCITER (independent stock effect, not SOUND IMPROVED / 500 RACK)
+
+    static let exciter: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.stockexciter", name: "EXCITER",
+                              subtitle: "Harmonic enhancement · warm even and bright odd overtones",
+                              kind: .audioEffect, category: .distortion,
+                              tags: ["exciter", "harmonics", "air", "presence", "brightness", "saturation",
+                                     "enhance", "vocal", "mixing", "tone"],
+                              params: StockExciter.params,
+                              sections: [
+                                KitSection("COLOR", [.keys("exciter.color")]),
+                                KitSection("HARMONICS", [.big("exciter.frequency"), .knob("exciter.drive"), .knob("exciter.harmonics")]),
+                                KitSection("BLEND", [.knob("exciter.mix"), .knob("exciter.output")])
+                              ],
+                              effect: { StockExciterDSP() })
+        d.accent = Color(red: 0.38, green: 0.80, blue: 1.0)
+        d.face = { InstrumentFaces.stockExciter($0) }
+        return d
+    }()
+
+    // MARK: CHORUS (dedicated stock modulator, separate from 500 RACK CHORUS)
+
+    static let chorus: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.stockchorus", name: "CHORUS",
+                              subtitle: "Stereo delay modulation · classic and dimension modes",
+                              kind: .audioEffect, category: .modulation,
+                              tags: ["chorus", "modulation", "stereo", "width", "dimension", "d-mode",
+                                     "detune", "movement", "rate", "depth", "ensemble"],
+                              params: StockChorus.params,
+                              sections: [
+                                KitSection("MODE", [.keys("chorus.mode")]),
+                                KitSection("MOVEMENT", [.big("chorus.rate"), .knob("chorus.depth"), .knob("chorus.width")]),
+                                KitSection("TONE & BLEND", [.knob("chorus.feedback"), .big("chorus.mix")])
+                              ],
+                              effect: { StockChorusDSP() })
+        d.accent = Color(red: 0.66, green: 0.50, blue: 1.0)
+        d.face = { InstrumentFaces.stockChorus($0) }
         return d
     }()
 
