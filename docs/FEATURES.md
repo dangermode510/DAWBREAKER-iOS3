@@ -484,6 +484,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Plug-in faces draw less: rotary horn rests while stopped, blink lamps redraw only on their edges, REEL face at 60 frames a second. Next build, 9c93de9
 - Repository hardening: no secrets in history, signing files and compiled Python ignored, website actions pinned to exact commits, stem model checkpoint checked by SHA-256 before it is opened. On main, bf13ec21
 - Website and privacy policy page (site/). On main, 324faf2; not published yet
+- Website redrawn on one design system (site/): the app's own colours, its Tracks area, piano roll, instrument faces and mixer drawn in HTML, a FAQ, a phone layout; fonts served from the site itself, so a visit makes no outside request; the privacy policy text is unchanged. On main; not published yet
 - TestFlight build runs only when started by hand; a push to main never uploads. Next build, 65171ba1
 - Network tempo link between apps. Not possible (licence)
 
