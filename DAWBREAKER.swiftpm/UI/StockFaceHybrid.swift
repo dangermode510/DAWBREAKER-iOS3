@@ -47,7 +47,7 @@ struct StockHybridBackdrop: View {
             .fill(LinearGradient(
                 colors: palette.isLight
                     ? [StockHybrid.tone(0xE6EAF0), StockHybrid.tone(0xB9C2CF), StockHybrid.tone(0xD9DFE6)]
-                    : [StockHybrid.tone(0x252D37), StockHybrid.tone(0x10151D), StockHybrid.tone(0x080C12)],
+                    : [StockHybrid.tone(0x292E35), StockHybrid.tone(0x15191F), StockHybrid.tone(0x0B0E12)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ))
             .overlay {
@@ -85,8 +85,8 @@ struct StockHybridSurface: View {
                ? [StockHybrid.tone(0xBFC9D5), StockHybrid.tone(0xE1E7ED)]
                : [StockHybrid.tone(0xF4F7FA), StockHybrid.tone(0xD0D9E3), StockHybrid.tone(0xE2E8EF)])
             : (inset
-               ? [StockHybrid.tone(0x080E16), StockHybrid.tone(0x111B27)]
-               : [StockHybrid.tone(0x36414E), StockHybrid.tone(0x202A36), StockHybrid.tone(0x151D27)])
+               ? [StockHybrid.tone(0x0B0E13), StockHybrid.tone(0x131920)]
+               : [StockHybrid.tone(0x383E46), StockHybrid.tone(0x242930), StockHybrid.tone(0x171B21)])
         shape
             .fill(LinearGradient(colors: tones, startPoint: .top, endPoint: .bottom))
             .overlay {
@@ -124,9 +124,9 @@ struct StockHybridScreenSurface: View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         shape
             .fill(LinearGradient(colors: [
-                palette.isLight ? StockHybrid.tone(0xD6DFE9) : StockHybrid.tone(0x080F19),
-                palette.isLight ? StockHybrid.tone(0xEAF0F5) : StockHybrid.tone(0x101B28),
-                palette.isLight ? StockHybrid.tone(0xCBD6E2) : StockHybrid.tone(0x070C13)
+                StockHybrid.tone(0x080D13),
+                StockHybrid.tone(0x121920),
+                StockHybrid.tone(0x070A0E)
             ], startPoint: .top, endPoint: .bottom))
             .overlay {
                 shape.fill(RadialGradient(
@@ -165,7 +165,7 @@ struct StockHybridDialCap: View {
                     .fill(LinearGradient(
                         colors: palette.isLight
                             ? [StockHybrid.tone(0xF1F5F8), StockHybrid.tone(0xCCD5DE), StockHybrid.tone(0xB8C4D1)]
-                            : [StockHybrid.tone(0x2B3744), StockHybrid.tone(0x151E29), StockHybrid.tone(0x0B121B)],
+                            : [StockHybrid.tone(0x31363D), StockHybrid.tone(0x191E24), StockHybrid.tone(0x0C1015)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ))
                     .padding(3)
