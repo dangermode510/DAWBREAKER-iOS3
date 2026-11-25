@@ -150,7 +150,8 @@ private struct AltStrip: View, Equatable {
             // The plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift),
             // then the 500-series Efx Rack key (those bays play after the Audio FX).
             MixerPluginSlots(state: state, rows: slotRows)
-            fxKey
+                .disabled(state.trackOff)
+            fxKey.disabled(state.trackOff)
             sends
             // CONSOLE E (show / fold the section) and the console ON / OFF key beside it
             // (Model/ChannelConsole.swift): off skips the console's DSP entirely. The section is a
@@ -168,6 +169,7 @@ private struct AltStrip: View, Equatable {
                         .padding(.top, 10)
                 }
             }
+            .disabled(state.trackOff)
             Rectangle().fill(paletteWatch.divider).frame(height: 1).padding(.horizontal, 2)
             Watching(live) {
                 VStack(spacing: 2) {
