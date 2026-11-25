@@ -54,6 +54,19 @@ private struct StudioFXPanel: View {
     private var isCorrelation: Bool { instance.definition.typeID == "danger.studiocorrelation" }
     private var isTuner: Bool { instance.definition.typeID == "danger.studiotuner" }
     private var isGraphic: Bool { instance.definition.typeID == "danger.studiographiceq" }
+    private var isDesigner: Bool { instance.definition.typeID == "danger.studiodelaydesigner" }
+
+    /// A 26-tap designer must not instantiate 165 knobs at once. Show the
+    /// common controls and the six real parameters of the selected tap.
+    private var visibleParams: [KitParam] {
+        guard isDesigner else { return instance.definition.params }
+        let chosen = min(max(1, face.index("tapgrid.selected")), TapGrid.maxTaps)
+        let names: Set<String> = Set(["time", "level", "pan", "cutoff", "pitch", "mute"].map {
+            "tapgrid." + $0 + String(chosen)
+        })
+        return Array(instance.definition.params.prefix(9)) +
+               instance.definition.params.filter { names.contains($0.spec.id.rawValue) }
+    }
 
     var body: some View {
         let m = data.values
@@ -77,6 +90,8 @@ private struct StudioFXPanel: View {
                         tunerView(m)
                     } else if isGraphic {
                         graphicView()
+                    } else if isDesigner {
+                        tapDesignerView()
                     } else {
                         generalView(m)
                     }
@@ -90,7 +105,7 @@ private struct StudioFXPanel: View {
                 ScrollView(.vertical) {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
                               alignment: .center, spacing: 20) {
-                        ForEach(instance.definition.params, id: \.spec.id.rawValue) { param in
+                        ForEach(visibleParams, id: \.spec.id.rawValue) { param in
                             paramControl(param.spec)
                         }
                     }
@@ -126,6 +141,7 @@ private struct StudioFXPanel: View {
         if isCorrelation { return "PHASE / MONO COMPATIBILITY" }
         if isTuner { return "CHROMATIC TUNER" }
         if isGraphic { return "TEN-BAND FREQUENCY RESPONSE" }
+        if isDesigner { return "26-TAP RHYTHM DESIGNER" }
         switch category {
         case .imaging: return "STEREO IMAGE"
         case .dynamics: return "DYNAMIC RESPONSE"
@@ -227,6 +243,40 @@ private struct StudioFXPanel: View {
             .foregroundStyle(FaceGlass.ink)
         }
         .frame(maxHeight: .infinity)
+    }
+
+    private func tapDesignerView() -> some View {
+        let current = min(max(1, face.index("tapgrid.selected")), TapGrid.maxTaps)
+        return VStack(alignment: .leading, spacing: 16) {
+            Text("SELECT A TAP TO EDIT ITS TIME, LEVEL, PAN, TONE AND PITCH")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(FaceGlass.ink.opacity(0.65))
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 13),
+                      spacing: 12) {
+                ForEach(1...TapGrid.maxTaps, id: \.self) { tap in
+                    let selected = current == tap
+                    let muted = face.on("tapgrid.mute" + String(tap))
+                    Button { face.tap("tapgrid.selected", Double(tap)) } label: {
+                        VStack(spacing: 3) {
+                            Text(String(tap))
+                                .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                            Capsule().fill(muted ? Color.white.opacity(0.15) : accent)
+                                .frame(height: 4)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .foregroundStyle(selected ? Color.black : FaceGlass.ink)
+                        .background(RoundedRectangle(cornerRadius: 5)
+                                        .fill(selected ? accent : Color.white.opacity(0.075)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Select delay tap " + String(tap))
+                }
+            }
+            Text("TAP " + String(current) + "  ·  " +
+                 String(format: "%.0f ms", face.value("tapgrid.time" + String(current))))
+                .font(.system(size: 16, weight: .bold, design: .monospaced))
+                .foregroundStyle(accent)
+        }
     }
 
     private func graphicView() -> some View {
