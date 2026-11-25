@@ -16,13 +16,20 @@ enum StockHybrid {
     static let plateCorner: CGFloat = 12
     static let keyCorner: CGFloat = 7
 
+    // Independent stock materials: do not inherit the old soft-panel RGB values.
+    static func tone(_ hex: UInt32) -> Color {
+        Color(red: Double((hex >> 16) & 255) / 255,
+              green: Double((hex >> 8) & 255) / 255,
+              blue: Double(hex & 255) / 255)
+    }
+
     static func rim(_ p: ColorPalette, emphasized: Bool = false) -> LinearGradient {
         LinearGradient(
             colors: [
-                Color.white.opacity(p.isLight ? 0.57 : (emphasized ? 0.51 : 0.31)),
-                Color.white.opacity(0.14),
-                Color.white.opacity(0.045),
-                Color.white.opacity(p.isLight ? 0.34 : 0.18)
+                Color.white.opacity(p.isLight ? 0.96 : (emphasized ? 0.72 : 0.47)),
+                Color.white.opacity(p.isLight ? 0.50 : 0.21),
+                Color.black.opacity(p.isLight ? 0.19 : 0.24),
+                Color.white.opacity(p.isLight ? 0.64 : 0.16)
             ],
             startPoint: .topLeading, endPoint: .bottomTrailing
         )
@@ -38,9 +45,17 @@ struct StockHybridBackdrop: View {
     var body: some View {
         Rectangle()
             .fill(LinearGradient(
-                colors: [palette.panel, palette.canvas, palette.panel],
+                colors: palette.isLight
+                    ? [StockHybrid.tone(0xE6EAF0), StockHybrid.tone(0xB9C2CF), StockHybrid.tone(0xD9DFE6)]
+                    : [StockHybrid.tone(0x252D37), StockHybrid.tone(0x10151D), StockHybrid.tone(0x080C12)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             ))
+            .overlay {
+                Rectangle().fill(RadialGradient(
+                    colors: [accent.opacity(palette.isLight ? 0.035 : 0.09), Color.clear],
+                    center: .topLeading, startRadius: 0, endRadius: 520))
+                .allowsHitTesting(false)
+            }
             .overlay(alignment: .top) {
                 Rectangle().fill(
                     LinearGradient(colors: [accent.opacity(0.27), Color.white.opacity(0.12), Color.clear],
@@ -48,7 +63,8 @@ struct StockHybridBackdrop: View {
                 ).frame(height: 1)
                 .allowsHitTesting(false)
             }
-            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -63,33 +79,36 @@ struct StockHybridSurface: View {
     var accent: Color = .clear
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: min(corner, inset ? 7 : 9), style: .continuous)
+        let tones: [Color] = palette.isLight
+            ? (inset
+               ? [StockHybrid.tone(0xBFC9D5), StockHybrid.tone(0xE1E7ED)]
+               : [StockHybrid.tone(0xF4F7FA), StockHybrid.tone(0xD0D9E3), StockHybrid.tone(0xE2E8EF)])
+            : (inset
+               ? [StockHybrid.tone(0x080E16), StockHybrid.tone(0x111B27)]
+               : [StockHybrid.tone(0x36414E), StockHybrid.tone(0x202A36), StockHybrid.tone(0x151D27)])
         shape
-            .fill(
-                LinearGradient(
-                    colors: inset
-                        ? [palette.well, fill, palette.well.opacity(0.94)]
-                        : [fill.opacity(palette.solidGlass ? 1 : 0.96),
-                           palette.control.opacity(0.22),
-                           fill.opacity(palette.solidGlass ? 1 : 0.90)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
-                )
-                .shadow(.drop(color: Color.black.opacity(inset ? 0.16 : 0.23),
-                              radius: inset ? 1 : 5, x: 0, y: inset ? 1 : 3))
-            )
+            .fill(LinearGradient(colors: tones, startPoint: .top, endPoint: .bottom))
+            .overlay {
+                // A single optical reflection, not a soft raised pillow.
+                shape.fill(LinearGradient(colors: [Color.white.opacity(inset ? 0.015 : 0.09),
+                                                    Color.clear, Color.clear],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+            }
             .overlay {
                 shape.strokeBorder(selected ? accent.opacity(0.85) : Color.white.opacity(0.02),
                                    lineWidth: selected ? 1.25 : 0.5)
             }
             .overlay {
-                shape.strokeBorder(StockHybrid.rim(palette, emphasized: selected), lineWidth: 0.8)
+                shape.strokeBorder(StockHybrid.rim(palette, emphasized: selected), lineWidth: 1)
             }
             .overlay(alignment: .top) {
                 if selected {
                     shape.fill(accent.opacity(0.075)).allowsHitTesting(false)
                 }
             }
-            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -105,20 +124,21 @@ struct StockHybridScreenSurface: View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         shape
             .fill(LinearGradient(colors: [
-                palette.well,
-                palette.canvas.opacity(0.98),
-                palette.well
+                palette.isLight ? StockHybrid.tone(0xD6DFE9) : StockHybrid.tone(0x080F19),
+                palette.isLight ? StockHybrid.tone(0xEAF0F5) : StockHybrid.tone(0x101B28),
+                palette.isLight ? StockHybrid.tone(0xCBD6E2) : StockHybrid.tone(0x070C13)
             ], startPoint: .top, endPoint: .bottom))
             .overlay {
                 shape.fill(RadialGradient(
-                    colors: [accent.opacity(Double(min(max(glow, 0), 1)) * 0.13), Color.clear],
+                    colors: [accent.opacity(Double(min(max(glow, 0), 1)) * 0.20), Color.clear],
                     center: .center, startRadius: 5, endRadius: 380
                 ))
             }
             .overlay {
                 shape.strokeBorder(StockHybrid.rim(palette), lineWidth: 0.9)
             }
-            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -133,20 +153,28 @@ struct StockHybridDialCap: View {
         Circle()
             .fill(AngularGradient(
                 colors: [
-                    Color.white.opacity(0.76), palette.control,
-                    Color.white.opacity(0.17), palette.well,
-                    Color.white.opacity(0.55), palette.control,
-                    Color.white.opacity(0.76)
+                    StockHybrid.tone(0xD6E0EB), StockHybrid.tone(0x647486),
+                    StockHybrid.tone(0x263442), StockHybrid.tone(0x101923),
+                    StockHybrid.tone(0xA5B5C7), StockHybrid.tone(0x46586A),
+                    StockHybrid.tone(0xD6E0EB)
                 ],
                 center: .center
             ))
             .overlay {
                 Circle()
                     .fill(LinearGradient(
-                        colors: [palette.control, palette.well, palette.control],
+                        colors: palette.isLight
+                            ? [StockHybrid.tone(0xF1F5F8), StockHybrid.tone(0xCCD5DE), StockHybrid.tone(0xB8C4D1)]
+                            : [StockHybrid.tone(0x2B3744), StockHybrid.tone(0x151E29), StockHybrid.tone(0x0B121B)],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ))
                     .padding(3)
+            }
+            .overlay {
+                Circle()
+                    .fill(LinearGradient(colors: [Color.white.opacity(0.15), Color.clear, Color.black.opacity(0.08)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .padding(4)
             }
             .overlay {
                 Circle()
@@ -162,7 +190,8 @@ struct StockHybridDialCap: View {
                                        Color.white.opacity(0.19),
                                        lineWidth: active ? 1.35 : 0.65)
             }
-            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
