@@ -34,13 +34,14 @@ enum LevelMeter {
 final class LevelMeterDSP: KitEffectDSP {
     private static let taps = 12, phases = 4
     private static let interpolator: [Float] = {
-        var h = [Float](repeating: 0, count: taps * phases)
+        var h = [Float](repeating: 0, count: LevelMeterDSP.taps * LevelMeterDSP.phases)
         ImmersiveLoudnessMeter.designOversampler(&h)
         return h
     }()
 
-    private var historyL = [Float](repeating: 0, count: 12)
-    private var historyR = [Float](repeating: 0, count: 12)
+    // KitStore never copy-on-writes during the render callback.
+    private let historyL = KitStore(repeating: Float(0), count: 12)
+    private let historyR = KitStore(repeating: Float(0), count: 12)
     private var head = 0
     private var sampleRate: Float = 48000
     private var powerL: Float = 0, powerR: Float = 0
@@ -49,13 +50,14 @@ final class LevelMeterDSP: KitEffectDSP {
     private var clippedL: Float = 0, clippedR: Float = 0
 
     var latencySamples: Int { 0 }
+    deinit { historyL.free(); historyR.free() }
     func prepare(sampleRate: Double, maximumFrames: Int) {
+        _ = Self.interpolator       // prewarm FIR coefficients on main, never audio thread
         self.sampleRate = Float(max(sampleRate, 8000))
         reset()
     }
     func reset() {
-        historyL.withUnsafeMutableBufferPointer { b in for i in b.indices { b[i] = 0 } }
-        historyR.withUnsafeMutableBufferPointer { b in for i in b.indices { b[i] = 0 } }
+        for i in 0..<Self.taps { historyL[i] = 0; historyR[i] = 0 }
         head = 0
         powerL = 0; powerR = 0
         displayedL = 0; displayedR = 0
@@ -78,8 +80,10 @@ final class LevelMeterDSP: KitEffectDSP {
             powerL += (l * l - powerL) * rmsK
             powerR += (r * r - powerR) * rmsK
             pL = max(pL, abs(l)); pR = max(pR, abs(r))
+            // Keep the FIR history ready even if the user changes mode during
+            // playback; only the expensive interpolator is skipped in PEAK mode.
+            historyL[head] = l; historyR[head] = r
             if truePeak {
-                historyL[head] = l; historyR[head] = r
                 for phase in 0..<Self.phases {
                     var sL: Float = 0, sR: Float = 0
                     var at = head
@@ -90,8 +94,8 @@ final class LevelMeterDSP: KitEffectDSP {
                     }
                     pL = max(pL, abs(sL)); pR = max(pR, abs(sR))
                 }
-                head = head + 1 == Self.taps ? 0 : head + 1
             }
+            head = head + 1 == Self.taps ? 0 : head + 1
         }
         let fall = expf(-Float(block.frames) / (0.28 * sampleRate))
         displayedL = max(pL, displayedL * fall)
