@@ -287,8 +287,9 @@ private struct PitchLineKeys: View {
                 if black {
                     shape.fill(blackFill)
                 } else {
-                    // Soft white keys: raised, pressed in while left alone.
-                    NeuSurface(style: bypassed ? .inset : .raised, fill: bypassed ? palette.well : palette.control, corner: 5, depth: 2)
+                    // The original keyboard geometry is unchanged; use a crisp glass key.
+                    StockHybridSurface(fill: bypassed ? palette.well : palette.control,
+                                       corner: 5, selected: !bypassed && inKey, accent: accent)
                 }
                 if inKey && !bypassed {
                     shape.fill(accent.opacity(0.28))
