@@ -149,25 +149,30 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         return t == .pointer ? nil : t
     }
 
-    /// What the pointer shows at `p` (nil = the system pointer).
-    /// Intelligent Cursor on: a press holds its shape; else the top claim under the pointer; else
-    /// a ruler's resize pointer; else the window's tool. Off: the tool's shape and the resize
-    /// pointer, as before.
+    /// The actual iPad pointer's visible outline, not merely the editing action.
+    /// Without Command, the Intelligent Cursor follows the hovered clip/note/handle.
+    /// Holding Command temporarily shows the Option-pie's selected secondary tool
+    /// over an editor surface; releasing Command immediately restores contextual
+    /// hover. Real controls/window handles keep their own cursors.
     func shown(at p: CGPoint?) -> CursorKind? {
         let engine = CursorEngine.shared
-        // ⌘ held changes nothing here: each view's claim is worked out again from the ⌘ tool's
-        // own rules (ToolCursor.refresh → CursorEngine.reresolve, Model/CursorRules.swift), so
-        // ⌘ shows that tool's trim, fade, loop… shape for the spot under the pointer, exactly as
-        // picking the tool would; where nothing claims, the tool's own shape.
+        if session?.toolBubble != nil { return nil }
         guard engine.options.enabled else {
             if ToolCursor.resizePointer { return .resizeH }
             return shownTool.flatMap(CursorKind.init(tool:))
         }
-        if session?.toolBubble != nil { return nil }
+        // An in-progress edit holds its initiating cursor; a subsequent new press
+        // takes the Command tool. Releasing Command clears that latch in setCmdHeld.
         if let held = engine.latch.held { return held == .select ? nil : held }
-        if let k = engine.pick(at: p) { return k == .select ? nil : k }
-        if ToolCursor.resizePointer { return .resizeH }
-        return shownTool.flatMap(CursorKind.init(tool:))
+        let hovered = engine.pickClaim(at: p)
+        let secondary = session?.pointerWindow.flatMap { session?.cmdTool($0) }
+        return MomentaryCursorRule.shown(
+            contextual: hovered,
+            main: shownTool.flatMap(CursorKind.init(tool:)),
+            secondary: secondary,
+            command: session?.cmdHeld == true,
+            resizeHandle: ToolCursor.resizePointer
+        )
     }
 
     private func identifier(_ k: CursorKind?) -> String {
