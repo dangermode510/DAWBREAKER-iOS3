@@ -502,9 +502,10 @@ struct PianoRollView: View {
     private var altTools: some View {
         HStack(spacing: 4) {
             ForEach([EditTool.pointer] + ToolWindow.pianoRoll.cmdTools, id: \.self) { t in
-                let on = session.rollTool == t
-                let isCmd = t == MomentaryToolRule.tool(main: session.rollTool, secondary: session.rollCmdTool, cmdHeld: true)
-                Button { session.setTool(t, window: .pianoRoll) } label: {
+                // A tool key picks the ⌘ tool; the click itself is always the Pointer (R TOOLS).
+                let on = t == .pointer ? session.rollTool == .pointer : session.rollCmdTool == t
+                let isCmd = t != .pointer && session.rollCmdTool == t
+                Button { session.setCmdTool(t, window: .pianoRoll) } label: {
                     AltKeyFace(lit: on, width: 58, height: 32) {
                         VStack(spacing: 1) {
                             Image(systemName: t.symbol).font(.system(size: 13, weight: .semibold))

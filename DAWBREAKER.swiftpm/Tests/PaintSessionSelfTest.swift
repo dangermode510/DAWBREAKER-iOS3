@@ -23,11 +23,11 @@ import Foundation
         s.edit("Paint track") { $0.tracks.append(m) }
 
         s.setTool(.gain, window: .tracks)
-        check(s.activeTool(.tracks) == .gain, "R CLIP GAIN: the Tracks Clip Gain key must make Clip Gain the pointer")
+        check(s.activeTool(.tracks) == .gain, "R CLIP GAIN: the touch pie's Clip Gain must make Clip Gain the pointer")
         s.setTool(.paint, window: .tracks)
         check(s.activeTool(.tracks) == .gain, "R PAINT: the Tracks area must not take Paint any more")
         s.setTool(.paint, window: .pianoRoll)
-        check(s.activeTool(.pianoRoll) == .paint, "R PAINT: the piano roll's Paint key must make Paint the pointer")
+        check(s.activeTool(.pianoRoll) == .paint, "R PAINT: the touch pie's Paint must make Paint the pointer")
         s.setTool(.pointer, window: .tracks); s.setTool(.pointer, window: .pianoRoll)
 
         // Clip gain drag (badge or tool): every selected audio clip moves by the same amount from

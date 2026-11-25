@@ -195,11 +195,13 @@ struct TracksAreaView: View {
                     AltIconKey(icon: "cursorarrow", lit: session.tracksTool == .pointer && session.trackTool == .pointer, width: k, height: 40, labelUnderIcon: true, name: "Pointer") {
                         session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
                     }
-                    AltIconKey(icon: "pencil", lit: session.tracksTool == .pencil, width: k, height: 40, labelUnderIcon: true, name: "Pencil") { session.setTool(.pencil, window: .tracks) }
-                    AltIconKey(icon: EditTool.gain.symbol, lit: session.tracksTool == .gain, width: k, height: 40, labelUnderIcon: true, name: "Clip Gain") { session.setTool(.gain, window: .tracks) }
+                    // Pencil, Clip Gain and Scissors are the ⌘ tool (held ⌘ only): a click is always
+                    // the Pointer with the Intelligent Cursor (R TOOLS, Session.setCmdTool).
+                    AltIconKey(icon: "pencil", lit: session.tracksCmdTool == .pencil, width: k, height: 40, labelUnderIcon: true, name: "Pencil") { session.setCmdTool(.pencil, window: .tracks) }
+                    AltIconKey(icon: EditTool.gain.symbol, lit: session.tracksCmdTool == .gain, width: k, height: 40, labelUnderIcon: true, name: "Clip Gain") { session.setCmdTool(.gain, window: .tracks) }
                     AltIconKey(icon: "arrow.left.and.right.square", lit: session.trackTool == .pointer && session.tracksTool == .pointer, width: k, height: 40, labelUnderIcon: true, name: "Trim") { session.trackTool = .pointer }
                     AltIconKey(icon: "arrow.triangle.2.circlepath", lit: session.trackTool == .loop, width: k, height: 40, labelUnderIcon: true, name: "Loop") { session.trackTool = .loop }
-                    AltIconKey(icon: "scissors", lit: session.trackTool == .split, width: k, height: 40, labelUnderIcon: true, name: "Scissors") { session.trackTool = .split }
+                    AltIconKey(icon: "scissors", lit: session.tracksCmdTool == .scissors, width: k, height: 40, labelUnderIcon: true, name: "Scissors") { session.setCmdTool(.scissors, window: .tracks) }
                     AltIconKey(icon: "arrow.left.and.right", lit: session.trackTool == .stretch, width: k, height: 40, labelUnderIcon: true, name: "Stretch") {
                         session.trackTool = session.trackTool == .stretch ? .pointer : .stretch
                     }

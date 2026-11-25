@@ -142,10 +142,10 @@ struct AudioEditorView: View {
 
     /// A tool key: the chosen tool shows its name next to its icon.
     private func toolKey(_ t: AudioEditorTool) -> some View {
-        let on = model.tool == t
-        // Through the session, like the piano roll's keys: a tool other than Trim also becomes
-        // ⌘'s secondary tool here, so pick Clip Gain once, go back to Trim and hold ⌘ for it.
-        return Button { session.setTool(t.editTool, window: .audioEditor) } label: {
+        // Trim is the editor's Pointer and always what a click does; any other key picks the tool
+        // ⌘ gives while held (R TOOLS, Session.setCmdTool), lit as the ⌘ tool.
+        let on = t == .trim ? model.tool == .trim : session.audioEditorCmdTool == t.editTool
+        return Button { session.setCmdTool(t.editTool, window: .audioEditor) } label: {
             HStack(spacing: 6) {
                 Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
                 if on { Text(t.rawValue).font(.system(size: 14, weight: .medium)) }

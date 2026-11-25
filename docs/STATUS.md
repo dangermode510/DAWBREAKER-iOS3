@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): The click is always the Pointer
+
+- **No main tool.** A click is always the Pointer with the Intelligent Cursor, in the Tracks area, the piano roll and the audio editor. The tool keys (Pencil, Clip Gain and Scissors in the Tracks toolbar, the piano roll's tool keys, the audio editor's tool row) now pick the tool ⌘ gives while held, the same as the ⌥ pie; that key lights up. Let go of ⌘ and the Pointer is back.
+- The two-finger touch pie, for use without a keyboard, still sets a tool for fingers. Loop and Stretch stay Tracks toolbar modes.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-25): ⌘ tools let go when ⌘ does, and the Stamp's wheel stays separate
 
 - **No stuck ⌘ tool.** When the app learns ⌘ is down from a click or a wheel turn (the key itself went elsewhere), the next pointer move, click or wheel turn without ⌘ puts the main tool back, so the Stamp (or any ⌘ tool) never stays after ⌘ is let go. A ⌘ hold the app sees from the key itself still lasts until the key comes up.
