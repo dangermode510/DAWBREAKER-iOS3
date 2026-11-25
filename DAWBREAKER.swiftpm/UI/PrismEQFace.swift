@@ -288,6 +288,7 @@ extension EnvironmentValues {
 }
 
 struct PrismEQFace: View {
+    @PaletteWatch() private var palette: ColorPalette
     @ObservedObject var model: PrismEQModel
     let processor: PrismEQProcessor
     /// The slot this face belongs to (the sidechain menu, the instance list); nil = neither.
@@ -305,10 +306,12 @@ struct PrismEQFace: View {
     var body: some View {
         VStack(spacing: 0) {
             PrismHeader(model: model)
+                .stockHybridPlate(palette.panel, corner: 10)
             PrismModeBar(model: model, spectrum: spectrum, sampleRate: processor.tap.sampleRate, instanceID: instanceID)
             PrismToolsBar(model: model, spectrum: spectrum, hasInstances: instanceID != nil)
             HStack(spacing: 8) {
                 PrismDisplayColumn(model: model, spectrum: spectrum, match: match, sampleRate: processor.tap.sampleRate)
+                    .stockHybridWell(palette.well, corner: 12)
                 if model.showInstances, let instanceID {
                     PrismInstancesPanel(model: model, spectrum: spectrum, me: instanceID)
                         .frame(width: 220)
@@ -325,7 +328,8 @@ struct PrismEQFace: View {
                 PrismBandEditor(model: model, keyLive: spectrum.keyLive)
             }
         }
-        .background(Hardware.Art.surround)
+        .background(StockHybridBackdrop(accent: palette.accent))
+        .environment(\.pluginFace, false)
         .environment(\.prismGesture, { [model] began in if began { model.beginGesture() } else { model.endGesture() } })
         .onDisappear { model.endGesture(); match.learning = false }
         .onReceive(tick) { _ in refresh() }
