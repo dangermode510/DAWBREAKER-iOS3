@@ -215,6 +215,10 @@ final class StudioFXBridge: KitEffectDSP, KitSidechainDSP {
             }
         }
         processor.process(block)
+        // Each telemetry snapshot must begin empty. Some modules merge peaks
+        // into the supplied slot; retaining it would make the stock face's
+        // level bars stick at a past maximum forever.
+        reading = ModuleTelemetry()
         processor.publishTelemetry(into: &reading)
     }
 
