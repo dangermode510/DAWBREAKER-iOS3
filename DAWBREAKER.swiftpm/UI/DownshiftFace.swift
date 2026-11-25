@@ -66,16 +66,19 @@ struct DownshiftFace: View {
         ScrollView(.vertical) {
             VStack(spacing: 12) {
                 DSHeader(model: model, live: live, patch: p)
+                    .stockHybridPlate(paletteWatch.panel, corner: 10)
                 DSLoopRow(model: model, patch: p)
                 DSLoopDisplay(live: live, patch: p)
                     .frame(height: 166)
+                    .padding(6)
+                    .stockHybridWell(paletteWatch.well, corner: 10)
                 DSControls(model: model, patch: p)
             }
             .padding(14)
         }
         .stillWhileKnobsTurn()
-        .background(Hardware.Face.panel)
-        .pluginFace()
+        .background(StockHybridBackdrop(accent: paletteWatch.accent))
+        .environment(\.pluginFace, false)
         .environmentObject(model)
         .onDisappear { model.endGesture() }
         .onReceive(tick) { _ in
@@ -254,7 +257,7 @@ private struct DSControls: View {
                    format: { String(format: "%.0f %%", $0) }) { v in model.set("MIX") { $0.mix = v } }
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.strip))
+        .stockHybridPlate(paletteWatch.panel, corner: 8)
     }
 }
 
