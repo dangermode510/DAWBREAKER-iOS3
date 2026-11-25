@@ -179,7 +179,8 @@ final class StudioFXBridge: KitEffectDSP {
 
     var latencySamples: Int { processor.latencySamples }
     var silentTailSeconds: Double { processor.silentTailSeconds }
-    var gainReductionDB: Float { reading.gainReductionDecibels }
+    // KitEffectProcessor expects negative GR; module telemetry stores positive GR.
+    var gainReductionDB: Float { -reading.gainReductionDecibels }
     var readout: Float { reading.readout }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
