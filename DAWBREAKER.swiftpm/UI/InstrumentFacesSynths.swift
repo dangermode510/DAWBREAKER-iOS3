@@ -695,7 +695,7 @@ private struct VoltFace: View {
                     }
                 }
                 .padding(6)
-                .neuInset(palette.well, corner: 10, depth: 1.5)
+                .stockHybridWell(palette.well, corner: 10)
             }
         }
     }
