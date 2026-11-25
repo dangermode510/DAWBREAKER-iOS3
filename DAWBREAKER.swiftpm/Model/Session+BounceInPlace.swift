@@ -82,6 +82,8 @@ extension Session {
             }
             line += others > 0 ? " · the source track and its other \(others) region\(others == 1 ? "" : "s") are replaced (Undo brings them back)"
                                : " · the source track is replaced (Undo brings it back)"
+        } else {
+            line += tracks == 1 ? " · source track turns OFF (including plug-ins)" : " · all \(tracks) source tracks turn OFF (including plug-ins)"
         }
         return line
     }
@@ -257,6 +259,8 @@ extension Session {
             p.normalizeStacks()
         }
         if !replaced.isEmpty { forgetRacks(replaced) }
+        // Do not leave global MIDI record armed on a newly disabled source.
+        if recordArmed, let selected = selectedChannelID, order.contains(selected) { recordArmed = false }
         // Focus the playable render, not the source track that is now powered off.
         // This also prevents a globally armed MIDI input from following the old source.
         if let first = made.first { select(first) }
