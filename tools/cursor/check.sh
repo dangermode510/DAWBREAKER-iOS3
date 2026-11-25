@@ -91,5 +91,6 @@ rule 'grep -q "session.setCmdTool(t.editTool, window: .audioEditor)" "$ae" && gr
 rule 'grep -q "if t != .pointer { audioEditorCmdTool = t }" "$app/Model/Session+Tools.swift"' "a picked audio editor tool must become its ⌘ tool"
 rule 'grep -q "cmdReadout = bool(\"cmdReadout\", false)" "$app/Model/Settings.swift"' "the ⌘ Key Readout must be off by default"
 rule 'grep -A1 "command: Bool, resizeHandle: Bool = false) -> CursorKind? {" "$app/Model/CursorRules.swift" | grep -q "if let contextual { return"' "with ⌘ held the Intelligent Cursor's claim (worked out from the ⌘ tool) must win over the plain tool icon"
+rule 'grep -q "static let fadeBand = 20.0" "$app/Model/CursorRules.swift" && grep -q "static let handleDiameter = 12.0" "$app/Model/CursorRules.swift" && grep -A2 "private func fadeKey" "$app/UI/TracksRegionView.swift" | grep -q "Circle()"' "the fade handles must be big round circles with a wide catch band"
 echo "cursor source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

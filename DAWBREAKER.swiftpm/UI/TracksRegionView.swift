@@ -566,31 +566,33 @@ struct RegionView: View {
         .motion(.folder, open: showsGainSlider)
     }
 
-    /// The handles of a hovered audio clip (Contextual Tool Switching): a small key at each
+    /// The handles of a hovered audio clip (Contextual Tool Switching): a round handle at each
     /// bottom corner (its fades), and at each top corner another audio clip meets (the
     /// crossfade), each at the end of a fade already drawn; the one a press would pull is lit.
     /// Drawn only while the pointer is over the clip; takes no touches.
     @ViewBuilder private func fadeHandles(lo: CGFloat, height h: CGFloat) -> some View {
         if let a = hoverAction, region.kind == .audio, w >= 24 {
             let fi = CGFloat(region.fadeInBeats * pointsPerBeat), fo = CGFloat(region.fadeOutBeats * pointsPerBeat)
-            let inX = min(max(fi, 4), w / 2), outX = max(min(w - fo, w - 4), w / 2)
+            let d = CGFloat(ClipPointerRule.handleDiameter), r = d / 2
+            let inX = min(max(fi, r + 1), w / 2), outX = max(min(w - fo, w - r - 1), w / 2)
             let sides = crossfadeSides
             ZStack(alignment: .topLeading) {
-                fadeKey(lit: a == .fadeIn).offset(x: inX - 3.5 - lo, y: h - 8.5)
-                fadeKey(lit: a == .fadeOut).offset(x: outX - 3.5 - lo, y: h - 8.5)
-                if sides.left { fadeKey(lit: a == .crossfadeIn).offset(x: inX - 3.5 - lo, y: 1.5) }
-                if sides.right { fadeKey(lit: a == .crossfadeOut).offset(x: outX - 3.5 - lo, y: 1.5) }
+                fadeKey(lit: a == .fadeIn).offset(x: inX - r - lo, y: h - d - 1.5)
+                fadeKey(lit: a == .fadeOut).offset(x: outX - r - lo, y: h - d - 1.5)
+                if sides.left { fadeKey(lit: a == .crossfadeIn).offset(x: inX - r - lo, y: 1.5) }
+                if sides.right { fadeKey(lit: a == .crossfadeOut).offset(x: outX - r - lo, y: 1.5) }
             }
             .allowsHitTesting(false)
             .transition(.opacity)
         }
     }
 
+    /// A round fade handle, big enough to aim at with a trackpad; the one a press would pull is lit.
     private func fadeKey(lit: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 1.5)
-            .fill(lit ? paletteWatch.accent : Hardware.textPrimary.opacity(0.7))
-            .overlay(RoundedRectangle(cornerRadius: 1.5).strokeBorder(Color.black.opacity(0.55), lineWidth: 1))
-            .frame(width: 7, height: 7)
+        Circle()
+            .fill(lit ? paletteWatch.accent : Hardware.textPrimary.opacity(0.8))
+            .overlay(Circle().strokeBorder(Color.black.opacity(0.55), lineWidth: 1))
+            .frame(width: CGFloat(ClipPointerRule.handleDiameter), height: CGFloat(ClipPointerRule.handleDiameter))
     }
 
     private func regionDrag(height: CGFloat) -> some Gesture {

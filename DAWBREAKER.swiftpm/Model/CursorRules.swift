@@ -243,9 +243,11 @@ struct ClipPointerContext: Equatable {
 enum ClipPointerRule {
     /// The bands along a clip's bottom (fade handles) and top (crossfade handles, where another
     /// audio clip meets it), never more than a third of its height each.
-    static let fadeBand = 14.0
+    static let fadeBand = 20.0
     /// How close to an existing fade's end its handle catches (points).
-    static let handleReach = 8.0
+    static let handleReach = 12.0
+    /// The round handle drawn at each fade corner (UI/TracksRegionView.swift › fadeKey), points.
+    static let handleDiameter = 12.0
     /// The zone shown last grows by this much, so a pointer resting on a border never flickers
     /// between two shapes. A press reads the same zone, so the shape and the edit still agree.
     static let stickyMargin = 3.0
