@@ -56,6 +56,7 @@ struct RootView: View {
 
     // The body is split in two (workspace + the dialogs and covers) so the compiler checks it in time.
     var body: some View {
+        let _ = LagFinder.hit(.shell)
         // Get Started (UI/GetStartedViews.swift): the ring around the step's part of the screen,
         // hidden while a modal card is up; starting the tour from Settings closes Settings.
         dialogs(GetStartedScope(guide: session.getStarted,
@@ -244,6 +245,9 @@ struct RootView: View {
         }
         // Settings › View › ⌘ Key Readout (off by default): where ⌘ goes, for a screenshot.
         .overlay(alignment: .topLeading) { CmdReadoutLayer() }
+        // Settings › General › Smoothness › Lag Finder (off by default): where each second goes.
+        .overlay(alignment: .topTrailing) { LagFinderLayer() }
+        .onAppear { LagFinder.shared.set(AppSettings.shared.lagFinder, session: session) }
         // Freeze / Bounce / Join / Export Mix render in the background: the screen keeps moving
         // and this card shows how far it is. It takes the touches meanwhile, because an edit
         // mid-render would change what is being rendered.

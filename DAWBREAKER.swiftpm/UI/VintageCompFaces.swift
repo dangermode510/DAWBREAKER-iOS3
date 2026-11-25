@@ -487,6 +487,8 @@ private struct CompButtonView: View {
     let spec: CompButtonSpec
     let all: [CompButtonSpec]
     @State private var pressed = false
+    /// A two-finger trackpad / mouse scroll passing over never presses the key.
+    @State private var pressGate = PressGate()
     /// FET ratio buttons held down right now (a press while another is held adds to the set).
     @MainActor static var heldRatioBits = Set<Int>()
 
@@ -519,9 +521,13 @@ private struct CompButtonView: View {
         .animation(.easeOut(duration: 0.12), value: lit)
         .animation(.spring(response: 0.18, dampingFraction: 0.7), value: pressed)
         .contentShape(Rectangle())
+        // A two-finger trackpad scroll passing over never presses the key (PressGate, UI/ToolCursor.swift).
         .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in if !pressed { pressed = true; press() } }
-            .onEnded { _ in pressed = false; release() })
+            .onChanged { g in if !pressed, pressGate.admit(g.startLocation) { pressed = true; press() } }
+            .onEnded { g in
+                if pressGate.end(g.startLocation), pressed { release() }
+                pressed = false
+            })
         .position(x: r.midX, y: r.midY)
         .accessibilityElement()
         .accessibilityLabel(spec.label)

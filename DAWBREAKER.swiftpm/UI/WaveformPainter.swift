@@ -1,4 +1,5 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import QuartzCore
 import SwiftUI
 
 // MARK: - Drawing a clip's waveform, sharp at every zoom
@@ -34,6 +35,8 @@ enum WaveformPainter {
     static func draw(_ ctx: inout GraphicsContext, buffer: ClipBuffer, segments: [WaveSegment], lanes: [WaveLane],
                      scale: CGFloat, color: Color, level: Float = 1, amp: (CGFloat) -> CGFloat = { _ in 1 }) {
         guard buffer.frames > 0, !segments.isEmpty, !lanes.isEmpty else { return }
+        let lagStart = LagFinder.on ? CACurrentMediaTime() : 0
+        defer { if LagFinder.on { LagFinder.add(.waveforms, seconds: CACurrentMediaTime() - lagStart) } }
         let px = 1 / max(scale, 1)
         let body = color.opacity(0.55)
         for lane in lanes {

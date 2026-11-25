@@ -79,7 +79,7 @@ struct TrackLaneView: View {
     }
 
     // Redraws on drag steps too (Model/GestureBox.swift).
-    var body: some View { Watching(session.gesture) { gestureBody } }
+    var body: some View { Watching(session.gesture) { let _ = LagFinder.hit(.trackLane); gestureBody } }
 
     private var regionDim: Double { TrackPowerDim.of(session.project.trackIsOff(track.id)) }
 

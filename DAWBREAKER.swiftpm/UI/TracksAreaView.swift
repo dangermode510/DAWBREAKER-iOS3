@@ -53,6 +53,7 @@ struct TracksAreaView: View {
     // still turns the area into the focus strip (no function buttons, slim ruler, one row).
     var body: some View {
         let _ = session.structureVersion
+        let _ = LagFinder.hit(.tracksArea)
         GeometryReader { geo in
             let area = Double(geo.size.height)
             let fit = session.tracksFit(area: area)

@@ -91,7 +91,7 @@ struct RegionView: View {
     }
 
     // Redraws on drag steps too (Model/GestureBox.swift).
-    var body: some View { Watching(session.gesture) { gestureBody } }
+    var body: some View { Watching(session.gesture) { let _ = LagFinder.hit(.clip); gestureBody } }
 
     /// The clip's name, ⟳ when looped, and ⧉ take/takes on a take folder (audio or MIDI).
     private var regionTitle: String {

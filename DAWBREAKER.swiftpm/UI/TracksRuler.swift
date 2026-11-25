@@ -399,6 +399,7 @@ struct PlayheadView: View {
     }
 
     @ViewBuilder private func clockedBody(engine: Double) -> some View {
+        let _ = LagFinder.hit(.playhead)
         let beat = session.playheadScrub.shown(engine: engine)
         let x = map.x(beat)
         ZStack(alignment: .top) {

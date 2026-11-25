@@ -66,7 +66,7 @@ struct PianoRollView: View {
     @State private var gridWidth: CGFloat = 0
 
     // Redraws on drag steps too (Model/GestureBox.swift).
-    var body: some View { Watching(session.gesture) { gestureBody } }
+    var body: some View { Watching(session.gesture) { let _ = LagFinder.hit(.pianoRoll); gestureBody } }
 
     @ViewBuilder private var gestureBody: some View {
         let _ = session.structureVersion

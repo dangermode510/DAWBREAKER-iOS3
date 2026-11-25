@@ -27,6 +27,10 @@ final class DisplayClock: ObservableObject {
     // Read them in a view with `TransportReader`, `PlayStateReader` or `HealthReader`.
     // `transport`, `health`, `renderDrops` and `reducedRate` stay as plain reads for actions.
     let position = TransportPositionBox()
+    /// The song position for readouts people read (the LCD's bar/beat and time), at most
+    /// `ReadoutPace.hz` a second (Model/Timeline.swift): digits changing 120 times a second
+    /// can't be read and cost a text layout per field per frame. The playhead keeps `position`.
+    let readoutPosition = TransportPositionBox()
     let state = PlayStateBox()
     let engineHealth = EngineHealthBox()
     /// The immersive master's 12 meters and loudness (only while the Immersive window shows them).
@@ -133,6 +137,14 @@ final class DisplayClock: ObservableObject {
     private var lastFeedbackTrips: UInt32 = 0
 
     @objc private func tick(_ link: CADisplayLink) {
+        let started = LagFinder.on ? CACurrentMediaTime() : 0
+        var meterSeconds = 0.0
+        defer {
+            if LagFinder.on, started > 0 {
+                LagFinder.add(.clock, seconds: CACurrentMediaTime() - started - meterSeconds)
+                LagFinder.add(.meters, seconds: meterSeconds)
+            }
+        }
         let now = link.timestamp
         let dt = lastTick == 0 ? 1.0 / Double(Self.screenHz) : min(max(now - lastTick, 1.0 / 240.0), 0.25)
         let expected = 1.0 / Double(reducedRate ? Self.screenHz / 2 : Self.screenHz)
@@ -154,6 +166,8 @@ final class DisplayClock: ObservableObject {
         }
         lastTick = now
         FreezeWatch.shared.tick(playing: position.value.playing)
+        LagFinder.shared.tick(now: now, frame: pace, screenHz: Double(Self.screenHz), playing: position.value.playing,
+                              dspLoad: engineHealth.health.dspLoad)
 
         // Drop to half rate when frames keep arriving late; back to full when they stop.
         let wantReduced = lateTicks > 10
@@ -179,14 +193,19 @@ final class DisplayClock: ObservableObject {
         frame &+= 1
         let clockHz = Int(reducedRate ? Self.screenHz / 2 : Self.screenHz)
         let every = idling ? 1 : MeterPace.every(clockHz: clockHz, scrolling: MeterPace.slows(moving))
-        for (id, t) in engine.publishedChannels {
-            let m = meter(id)
-            m.apply(t, dt: dt, fresh: fresh, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))
-            if m.isActive { anyActive = true }
-        }
-        for (id, t) in engine.publishedModules {
-            let m = meter(module: id)
-            m.apply(t, dt: dt, fresh: fresh, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))
+        // Lag Finder's Meters switch holds every meter still (to see whether the lag goes with them).
+        if !LagFinder.metersOff {
+            let meterStart = LagFinder.on ? CACurrentMediaTime() : 0
+            for (id, t) in engine.publishedChannels {
+                let m = meter(id)
+                m.apply(t, dt: dt, fresh: fresh, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))
+                if m.isActive { anyActive = true }
+            }
+            for (id, t) in engine.publishedModules {
+                let m = meter(module: id)
+                m.apply(t, dt: dt, fresh: fresh, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))
+            }
+            if meterStart > 0 { meterSeconds = CACurrentMediaTime() - meterStart }
         }
         if immersiveMeter.watchers > 0 {
             immersiveMeter.apply(engine.immersiveBus.fetch(), dt: dt)
@@ -198,7 +217,15 @@ final class DisplayClock: ObservableObject {
             lastFeedbackTrips = newTransport.feedbackTrips
             engine.feedbackDetected?()
         }
-        position.update(newTransport)
+        // Lag Finder's Playhead switch holds the playhead, the LCD and Follow still while playing.
+        if !(LagFinder.playheadOff && newTransport.playing) {
+            position.update(newTransport)
+            // The readouts: on the readout pace, and at once on play / stop or a locate while stopped.
+            if ReadoutPace.due(frame: frame, clockHz: clockHz, playing: newTransport.playing)
+                || newTransport.playing != readoutPosition.value.playing {
+                readoutPosition.update(newTransport)
+            }
+        }
         state.update(PlayState(newTransport))
 
         healthCountdown -= 1

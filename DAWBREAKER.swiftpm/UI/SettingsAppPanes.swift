@@ -375,6 +375,8 @@ struct AppAudioPane: View {
 /// zooms, windows opening and closing), measured on this iPad by the display clock, worst first.
 struct SmoothnessSection: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject private var app = AppSettings.shared
     @ObservedObject var watch: FrameWatchBox
 
     /// "681 frames, 358 dropped"; for windows also the slowest kind ("slowest: docked windows 61 %").
@@ -394,6 +396,13 @@ struct SmoothnessSection: View {
         let areas = t.ranked
         SettingsSection(header: "Smoothness",
                         footer: "Counted while you use the app: every frame the screen should have shown while that part moved, and how many it missed because the app was busy. Under 1 % looks smooth. Scroll, zoom and open windows for a while, then read the worst first.") {
+            // A card over the screen that times where each second goes (UI/LagFinder.swift).
+            SettingsRow(title: "Lag Finder", subtitle: "A card, top right, that says each second what keeps the screen busy. Play the song and read it; its Meters and Playhead keys take those out to compare") {
+                SettingsSwitch(isOn: Binding(get: { app.lagFinder }, set: { on in
+                    app.lagFinder = on
+                    LagFinder.shared.set(on, session: session)
+                }))
+            }
             if areas.isEmpty {
                 SettingsRow(title: "Nothing measured yet", subtitle: "Scroll the Tracks area, the piano roll, the mixer or the Library", last: false) { EmptyView() }
             }

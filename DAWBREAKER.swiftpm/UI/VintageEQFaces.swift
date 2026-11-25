@@ -294,7 +294,8 @@ struct VintageButton: View {
         .animation(.spring(response: 0.18, dampingFraction: 0.7), value: pressed)
         .placed(part.rect)
         .contentShape(Rectangle())
-        .simultaneousGesture(DragGesture(minimumDistance: 0).updating($pressed) { _, s, _ in s = true })
+        // A two-finger trackpad scroll passing over never shows the key pressed (PressDown, UI/ToolCursor.swift).
+        .simultaneousGesture(DragGesture(minimumDistance: 0).updating($pressed) { _, s, _ in if PressDown.isDown { s = true } })
         .onTapGesture { UIImpactFeedbackGenerator(style: .medium).impactOccurred(); face.tap(id, on ? 0 : 1) }
         .accessibilityElement()
         .accessibilityLabel(face.spec(id).label)
@@ -378,13 +379,15 @@ struct VintageVU: View {
     let dial: VintageDial
     let glass: String
     var needle = Color(red: 0.15, green: 0.12, blue: 0.10)
+    /// The needle's last reading, so the redraw rests while it is still (RestingTimeline).
+    @State private var motion = VintageVUMotion()
 
     var body: some View {
         // The dial pictures are drawn at 2× the plate's meter size.
         let k = rect.width / (dial.pivotScaleWidth)
         ZStack(alignment: .topLeading) {
             VintagePicture(name: dial.image)
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { _ in
+            RestingTimeline(minimumInterval: 1.0 / 60.0, moving: { motion.moved(Double(instance.mailbox.meters[slot])) }) { _ in
                 let volts = Double(instance.mailbox.meters[slot])
                 let a = dial.angle(volts.isFinite ? volts : 0) * .pi / 180
                 Canvas { ctx, _ in
@@ -401,6 +404,18 @@ struct VintageVU: View {
         .clipped()
         .position(x: rect.midX, y: rect.midY)
         .allowsHitTesting(false)
+    }
+}
+
+/// Whether a VU needle moved since the last look: a parked needle (silence, power off) lets its
+/// redraw rest instead of drawing the same picture 60 times a second.
+final class VintageVUMotion {
+    private var last = Double.nan
+
+    func moved(_ volts: Double) -> Bool {
+        let v = volts.isFinite ? volts : 0
+        defer { last = v }
+        return !(abs(v - last) < 1e-4)
     }
 }
 

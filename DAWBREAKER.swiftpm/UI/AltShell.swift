@@ -295,6 +295,7 @@ struct AltTopBar: View {
     private static let glyph = CGFloat(AltBarFit.glyph)
 
     var body: some View {
+        let _ = LagFinder.hit(.topBar)
         GeometryReader { g in
             bar(AltBarFit.plan(width: Double(g.size.width), hud: paletteWatch.hud))
         }
@@ -461,7 +462,8 @@ struct AltTopBar: View {
         LCDReadoutSwap(readout: session.readout, keepsPosition: plan.has(.hudSlot)) {
             HStack(spacing: 0) {
                 lcdField(.lcdPosition, plan, legend: "BAR   BEAT   TICK") {
-                    TransportReader(clock.position) { t in
+                    TransportReader(clock.readoutPosition) { t in
+                        let _ = LagFinder.hit(.lcd)
                         LCDSegmentText(text: ShellTopBarLCD.position(beats: t.positionBeats, beatsPerBar: t.beatsPerBar),
                                        template: "888:88:888", digitHeight: plan.compactPosition ? 17 : 23)
                     }
@@ -469,7 +471,7 @@ struct AltTopBar: View {
                 if plan.has(.lcdTime) {
                     LCDRule()
                     lcdField(.lcdTime, plan, legend: "TIME") {
-                        TransportReader(clock.position) { t in
+                        TransportReader(clock.readoutPosition) { t in
                             LCDSegmentText(text: ShellTopBarLCD.time(seconds: t.positionSeconds), template: "8:88:88", digitHeight: 15)
                         }
                     }

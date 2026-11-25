@@ -497,6 +497,8 @@ final class AppSettings: ObservableObject {
     @Published var contextualToolSwitching: Bool { didSet { save("contextualToolSwitching", contextualToolSwitching) } }
     /// A live readout of where ⌘ goes on this iPad (UI/CmdReadout.swift): off by default.
     @Published var cmdReadout: Bool { didSet { save("cmdReadout", cmdReadout); CmdReadout.shared.on = cmdReadout } }
+    /// Settings › General › Smoothness › Lag Finder (UI/LagFinder.swift): off by default.
+    @Published var lagFinder: Bool { didSet { save("lagFinder", lagFinder) } }
     // Export (Export Mix window, the Projects deck's DUB): WAV 24-bit at the project rate by default.
     @Published var exportOptions: ExportOptions {
         didSet { if let data = try? JSONEncoder().encode(exportOptions) { save("exportOptions", data) } }
@@ -564,6 +566,7 @@ final class AppSettings: ObservableObject {
         cursorTransitions = bool("cursorTransitions", true)
         contextualToolSwitching = bool("contextualToolSwitching", true)
         cmdReadout = bool("cmdReadout", false)
+        lagFinder = bool("lagFinder", false)
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
         immersiveMonitor = ImmersiveMonitor(rawValue: string("immersiveMonitor", "")) ?? .binaural
         immersiveHeadTracking = bool("immersiveHeadTracking", false)

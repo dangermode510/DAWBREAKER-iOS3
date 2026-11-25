@@ -280,6 +280,19 @@ enum MeterPace {
     static func slows(_ moving: FrameArea?) -> Bool { moving != nil && moving != .mixer }
 }
 
+/// How often the song-position readouts people read (the LCD's bar/beat and time) redraw while
+/// playing: 30 a second, whatever the screen's rate. Stopped, every tick (a locate shows at once;
+/// an unchanged position publishes nothing). The playhead itself moves on every tick.
+enum ReadoutPace {
+    static let hz = 30
+
+    static func due(frame: Int, clockHz: Int, playing: Bool) -> Bool {
+        guard playing else { return true }
+        let every = max(1, clockHz / hz)
+        return frame % every == 0
+    }
+}
+
 /// When any scroll view last moved (the Tracks area, the piano roll, the mixer, the Library) and
 /// which one, and when a window last opened or closed. The display clock reads it to slow the
 /// meters while something moves, to keep ticking at the screen's rate while it does (so the

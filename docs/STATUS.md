@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): Lag Finder, and a lighter LCD while playing
+
+- **Lag Finder** (Settings › General › Smoothness, off by default): a card at the top right that says, once a second, where the time goes while the app runs. It shows how busy the main thread is and splits it into the display clock, the meters, the waveforms and drawing views; frames a second and frames that came late; how many times a second the big views redraw (whole screen, top bar, Tracks area, lanes, headers, clips, playhead, LCD, mixer, strips, piano roll) and how often the whole screen is told to look again; CPU for each kind of thread (main, audio, render helpers, the rest) against the cores; the DSP load; and whether the iPad is hot or in Low Power Mode. A line in bold names the most likely cause. When the main thread keeps up and the screen still stutters, the time is in the graphics, which the app can't measure itself: the card says so and suggests comparing with the Precision Dark theme.
+- Two keys on the card take a suspect out while a song plays: **Meters** holds every meter still, **Playhead** holds the playhead, the LCD and Follow still. If the lag goes with one of them, that part is the cause. Turning the card off puts both back.
+- Settings › Audio › Use All CPU Cores off also turns off rendering ahead on the other cores, for the same kind of comparison.
+- **The LCD's bar / beat / tick and time readouts redraw 30 times a second while playing** (they redrew at the screen's rate, up to 120, which nobody can read and which laid out their text every frame). The playhead still moves on every frame; a locate while stopped shows at once.
+- **Vintage EQ VU needles rest when still:** they redrew 60 times a second for as long as the face was open, even in silence; now they draw only while the needle moves. The Vintage EQ and Vintage compressor keys no longer press when a two-finger trackpad scroll passes over them.
+- Checked on Linux by tools/lagfinder/check.sh (R LAG FINDER, 25 checks). Not yet tried on an iPad.
 ## What changed (2026-11-25): Intelligent Cursor shapes stay while ⌘ is held
 
 - **Nothing is cut while ⌘ is held.** The Intelligent Cursor keeps working with every ⌘ tool: a clip's trim edges, its round fade handles and its crossfade corners in the Tracks area, a note's ends in the piano roll and a region's edges in the audio editor show their own pointer and do their own job (trim, fade, crossfade, resize). The ⌘ tool (Scissors, Pencil, Clip Gain, Paint, Stamp…) takes the middle of the clip, note or region and the empty space, with its own shape. A ⌘ click on a clip's edge no longer cuts it there.

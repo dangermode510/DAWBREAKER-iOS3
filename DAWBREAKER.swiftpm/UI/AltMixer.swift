@@ -26,6 +26,7 @@ struct AltMixerView: View {
     static let rail = MixerRailStyle(level: 8, gap: 4, bridge: 0, inset: 8)
 
     var body: some View {
+        let _ = LagFinder.hit(.mixer)
         // Track stacks are folders here too (Model/MixerFolders.swift): a closed folder hides its
         // subtracks' strips, as in the Tracks area. Returns has no folders.
         let returns = tab == "Returns"
@@ -140,6 +141,7 @@ private struct AltStrip: View, Equatable {
     private var id: UUID { state.id }
 
     var body: some View {
+        let _ = LagFinder.hit(.mixerStrip)
         VStack(spacing: 10) {
             namePlate
             // The clip preview (tap: open it in its editor).

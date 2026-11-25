@@ -14,6 +14,7 @@ struct TrackHeaderRow: View {
     @EnvironmentObject var clock: DisplayClock
 
     var body: some View {
+        let _ = LagFinder.hit(.trackHeader)
         let selected = session.isTrackSelected(track.id)
         let focused = session.isTrackFocused(track.id)
         HStack(spacing: 0) {
