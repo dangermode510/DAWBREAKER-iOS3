@@ -59,13 +59,34 @@ private struct StudioFXPanel: View {
     /// A 26-tap designer must not instantiate 165 knobs at once. Show the
     /// common controls and the six real parameters of the selected tap.
     private var visibleParams: [KitParam] {
-        guard isDesigner else { return instance.definition.params }
-        let chosen = min(max(1, face.index("tapgrid.selected")), TapGrid.maxTaps)
-        let names: Set<String> = Set(["time", "level", "pan", "cutoff", "pitch", "mute"].map {
-            "tapgrid." + $0 + String(chosen)
-        })
-        return Array(instance.definition.params.prefix(9)) +
-               instance.definition.params.filter { names.contains($0.spec.id.rawValue) }
+        let params = instance.definition.params
+        if isDesigner {
+            let chosen = min(max(1, face.index("tapgrid.selected")), TapGrid.maxTaps)
+            let names: Set<String> = Set(["time", "level", "pan", "cutoff", "pitch", "mute"].map {
+                "tapgrid." + $0 + String(chosen)
+            })
+            return Array(params.prefix(9)) + params.filter { names.contains($0.spec.id.rawValue) }
+        }
+        // These pairs share a mature DSP engine but have different jobs, so
+        // their distinctive controls lead instead of opening identical layouts.
+        let first: [String]
+        switch instance.definition.typeID {
+        case "danger.studiodirectionmixer":
+            first = ["im.balance", "im.output", "im.monocheck", "im.phase"]
+        case "danger.studiostereospread":
+            first = ["im.width", "im.bassmono", "im.bassfreq", "im.delay"]
+        case "danger.studioexpander":
+            first = ["sil.range", "sil.threshold", "sil.release", "sil.attack"]
+        case "danger.studionoisegate":
+            first = ["sil.threshold", "sil.hold", "sil.attack", "sil.release"]
+        default:
+            return params
+        }
+        return params.sorted {
+            let a = first.firstIndex(of: $0.spec.id.rawValue) ?? (first.count + params.firstIndex(where: { $0.spec.id == $0.spec.id })!)
+            let b = first.firstIndex(of: $1.spec.id.rawValue) ?? (first.count + params.count)
+            return a < b
+        }
     }
 
     var body: some View {
