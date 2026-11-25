@@ -63,8 +63,9 @@ final class RedClipInstance: StockInstance {
     }
 
     @MainActor func makeFace() -> AnyView {
-        // DAWBREAKER's own 500-series Red Clip panel (the app and its AUv3 keep their face).
-        AnyView(RedClipPanelFace(face: face, params: face.params))
+        // The stock plug-in window uses the approved hybrid Spatial face.
+        // The separate 500-series Red Clip panel and AUv3 app keep their art.
+        AnyView(RedClipStockHybridFace(face: face, params: face.params))
     }
 }
 
