@@ -391,6 +391,25 @@ enum MomentaryToolRule {
     static func trackTool(_ mode: TrackTool, cmdHeld: Bool) -> TrackTool { cmdHeld ? .pointer : mode }
 }
 
+// MARK: - ⌘ key state from the app's whole event stream
+
+/// Every key event in the app passes UIApplication.sendEvent (CmdKeyWatch, UI/ToolCursor.swift),
+/// whichever view holds the keyboard. This rule turns one event into ⌘ held or not (R CMD KEY).
+/// A CANCELLED ⌘ press is not a release: iPadOS cancels the presses a view holds when the
+/// keyboard focus moves (another view or window takes first responder, the system's ⌘-hold
+/// overlay or menu bar shows) while the key is still down. Only a real key-up lets go.
+enum CmdKeyRule {
+    enum Phase { case began, held, ended, cancelled }
+    /// `cmd`: the phases of this event's ⌘ presses (either ⌘ key). `flagsCommand`: whether the
+    /// event's modifier flags carry ⌘ (nil: the event says nothing about the keys, e.g. a touch).
+    static func held(now: Bool, cmd: [Phase], flagsCommand: Bool?) -> Bool {
+        if cmd.contains(where: { $0 == .began || $0 == .held }) { return true }
+        if cmd.contains(.ended) { return false }
+        if !cmd.isEmpty { return now }                 // cancelled only: the key is still down
+        return flagsCommand ?? now                     // another key: its flags tell
+    }
+}
+
 // MARK: - Audio editor
 
 enum AudioEditorPointerRule {

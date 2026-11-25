@@ -191,14 +191,22 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         CursorEngine.shared.pointerMoved(to: p)
     }
 
+    /// The session ⌘ belongs to (CmdKeyWatch).
+    var watchedSession: Session? { session }
+
     /// A press or a pointer move: ⌘ is checked against the keyboard (Session.syncCmd).
     func syncModifiers(_ flags: UIKeyModifierFlags) {
         session?.syncCmd(keyboard: ToolCursor.keyboardCommandHeld(), eventFlags: flags)
     }
 
-    /// The hardware keyboard's own ⌘ state (either ⌘ key), nil when no keyboard is connected.
+    /// The GameController keyboard has reported a ⌘ key change, so its ⌘ state is live (main
+    /// thread). Until then its state is never trusted to turn ⌘ off.
+    static var keyboardReportsCommand = false
+
+    /// The hardware keyboard's own ⌘ state (either ⌘ key), nil when no keyboard is connected or
+    /// it hasn't shown that it reports ⌘.
     static func keyboardCommandHeld() -> Bool? {
-        guard let k = GCKeyboard.coalesced?.keyboardInput else { return nil }
+        guard keyboardReportsCommand, let k = GCKeyboard.coalesced?.keyboardInput else { return nil }
         return k.button(forKeyCode: .leftGUI)?.isPressed == true || k.button(forKeyCode: .rightGUI)?.isPressed == true
     }
 
@@ -425,6 +433,37 @@ final class PressWatcher: UIGestureRecognizer {
     }
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+}
+
+/// ⌘ from the app's whole event stream (UIApplication.sendEvent, DAWBREAKERApp.swift): every key
+/// event passes here whichever view or window holds the keyboard, so ⌘ held is known even when
+/// the key host isn't first responder (a plug-in face, MS26's typing keys, a sheet, a text field)
+/// or UIKit cancelled its presses when the focus moved. A click or touch carrying ⌘ turns it on.
+@MainActor
+enum CmdKeyWatch {
+    static func observe(_ event: UIEvent) {
+        if let presses = event as? UIPressesEvent {
+            var cmd: [CmdKeyRule.Phase] = []
+            for p in presses.allPresses {
+                guard let code = p.key?.keyCode, code == .keyboardLeftGUI || code == .keyboardRightGUI else { continue }
+                switch p.phase {
+                case .began: cmd.append(.began)
+                case .ended: cmd.append(.ended)
+                case .cancelled: cmd.append(.cancelled)
+                default: cmd.append(.held)
+                }
+            }
+            apply(cmd: cmd, flagsCommand: presses.modifierFlags.contains(.command))
+        } else if event.type == .touches, event.modifierFlags.contains(.command) {
+            apply(cmd: [], flagsCommand: true)
+        }
+    }
+
+    private static func apply(cmd: [CmdKeyRule.Phase], flagsCommand: Bool) {
+        guard let s = ToolCursor.shared.watchedSession else { return }
+        let next = CmdKeyRule.held(now: s.cmdHeld, cmd: cmd, flagsCommand: flagsCommand)
+        if next != s.cmdHeld { s.setCmdHeld(next) }
+    }
 }
 
 /// Puts ToolCursor on the window this view lands in. A zero-size background view that takes no

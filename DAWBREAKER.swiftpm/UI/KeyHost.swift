@@ -240,7 +240,7 @@ struct KeyHost: UIViewRepresentable {
                 // ⌥-scroll zoom (Session.setOptionHeld).
                 if keyCode == .leftGUI || keyCode == .rightGUI {
                     let held = pressed || keyboard.button(forKeyCode: keyCode == .leftGUI ? .rightGUI : .leftGUI)?.isPressed == true
-                    DispatchQueue.main.async { self.session?.setCmdHeld(held) }
+                    DispatchQueue.main.async { ToolCursor.keyboardReportsCommand = true; self.session?.setCmdHeld(held) }
                     return
                 }
                 if keyCode == .leftAlt || keyCode == .rightAlt {
@@ -297,10 +297,12 @@ struct KeyHost: UIViewRepresentable {
         ]
 
         /// ⌘ / ⌥ by themselves (UIKit path; the GameController path does the same).
-        private func trackModifiers(_ presses: Set<UIPress>, down: Bool) {
+        /// `cancelled`: UIKit took the presses away (the keyboard focus moved) with the keys still
+        /// down: ⌘ stays held (CmdKeyRule); CmdKeyWatch sees the real key-up wherever it goes.
+        private func trackModifiers(_ presses: Set<UIPress>, down: Bool, cancelled: Bool = false) {
             for press in presses {
                 guard let code = press.key?.keyCode else { continue }
-                if code == .keyboardLeftGUI || code == .keyboardRightGUI { session?.setCmdHeld(down) }
+                if code == .keyboardLeftGUI || code == .keyboardRightGUI { if !cancelled { session?.setCmdHeld(down) }; continue }
                 if code == .keyboardLeftAlt || code == .keyboardRightAlt { session?.setOptionHeld(down); continue }
                 let modifiers: [UIKeyboardHIDUsage] = [.keyboardLeftGUI, .keyboardRightGUI, .keyboardLeftShift, .keyboardRightShift,
                                                        .keyboardLeftControl, .keyboardRightControl]
@@ -386,17 +388,23 @@ struct KeyHost: UIViewRepresentable {
         }
 
         override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-            trackModifiers(presses, down: false)
+            keysUp(presses, with: event, cancelled: false)
+        }
+
+        private func keysUp(_ presses: Set<UIPress>, with event: UIPressesEvent?, cancelled: Bool) {
+            trackModifiers(presses, down: false, cancelled: cancelled)
             var handled = false
             for press in presses {
                 guard let key = press.key else { continue }
                 if chopKeyUp(key.keyCode.rawValue) || typingKeyUp(key.keyCode) { handled = true }
             }
-            if !handled { super.pressesEnded(presses, with: event) }
+            if !handled {
+                if cancelled { super.pressesCancelled(presses, with: event) } else { super.pressesEnded(presses, with: event) }
+            }
         }
 
         override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-            pressesEnded(presses, with: event)
+            keysUp(presses, with: event, cancelled: true)
         }
 
         private func releaseAll() {

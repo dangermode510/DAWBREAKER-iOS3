@@ -21,6 +21,11 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-25):
 - The window floats like Strip Silence: drag its title bar to move it, it remembers where it was, Shift-V hides it with the other pop-up windows, and it follows the Spatial and Precision Dark themes. The whole bounce is one undo step; Cancel on the progress card stops it and leaves the song as it was.
 - Not yet tried on an iPad.
 
+## What changed (2026-11-25): ⌘ stays held when the keyboard focus moves
+
+- **⌘ secondary tool holds.** Holding ⌘ keeps the secondary tool on in the Tracks area, the piano roll and the audio editor even when iPadOS moves the keyboard to something else while ⌘ is down: its ⌘-hold shortcut overlay or menu bar, a plug-in face or MS26's typing keys taking the keyboard, a floating window coming to the front. Before, iPadOS cancelling the ⌘ press counted as letting go, so the tool dropped back to the Pointer while ⌘ was still held.
+- ⌘ is now read from every key event in the app, whichever view has the keyboard; only a real ⌘ key-up ends the hold, and a click made with ⌘ held always counts as ⌘.
+
 ## What changed (2026-11-25): Projects page is for projects only
 
 - **No tape deck.** The Projects page no longer plays songs. The tape deck, its reels, counter, VU needles, transport keys and the J37 row are gone, and no song is rendered to a tape in the background. Space and Return do nothing on the page. Old cached tapes are cleared from the iPad.

@@ -133,6 +133,8 @@ enum OptionQGuard {
 extension UIApplication {
     /// Swapped with `sendEvent(_:)` by `OptionQGuard.install()`: calling it here calls the original.
     @objc dynamic func dawbreakerSendEvent(_ event: UIEvent) {
+        // ⌘ held for the secondary tool, from every key event in the app (UI/ToolCursor.swift).
+        CmdKeyWatch.observe(event)
         if OptionQGuard.take(event) { return }
         dawbreakerSendEvent(event)
     }

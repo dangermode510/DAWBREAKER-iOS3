@@ -298,6 +298,28 @@ for m in TrackTool.allCases {
           "R TOOLS CMD: ⌘ with the toolbar's \(m) mode must not cut a clip unless the secondary tool is Scissors")
 }
 
+// MARK: ⌘ key state from the event stream (CmdKeyRule)
+
+typealias CP = CmdKeyRule.Phase
+for now in [false, true] {
+    check(CmdKeyRule.held(now: now, cmd: [.began], flagsCommand: true), "R CMD KEY: ⌘ down must hold")
+    check(CmdKeyRule.held(now: now, cmd: [.held], flagsCommand: true), "R CMD KEY: ⌘ still down must hold")
+    check(!CmdKeyRule.held(now: now, cmd: [.ended], flagsCommand: false), "R CMD KEY: ⌘ up must let go")
+    check(CmdKeyRule.held(now: now, cmd: [.cancelled], flagsCommand: false) == now,
+          "R CMD KEY: a cancelled ⌘ (focus moved, system overlay) must leave ⌘ as it was, never let go")
+    check(CmdKeyRule.held(now: now, cmd: [.ended, .held], flagsCommand: true), "R CMD KEY: one ⌘ up with the other ⌘ down must hold")
+    check(CmdKeyRule.held(now: now, cmd: [], flagsCommand: true), "R CMD KEY: another key with ⌘ in its flags must hold")
+    check(!CmdKeyRule.held(now: now, cmd: [], flagsCommand: false), "R CMD KEY: another key without ⌘ must let go (a missed key-up)")
+    check(CmdKeyRule.held(now: now, cmd: [], flagsCommand: nil) == now, "R CMD KEY: an event with no key info must change nothing")
+}
+// A whole hold: down, focus moves (cancel), the overlay shows, click, then the real key-up.
+var h = false
+for (phases, flags) in [([CP.began], true), ([CP.cancelled], false), ([CP](), true), ([CP.ended], false)] as [([CP], Bool)] {
+    h = CmdKeyRule.held(now: h, cmd: phases, flagsCommand: flags)
+    if phases == [.cancelled] || phases.isEmpty { check(h, "R CMD KEY: ⌘ must stay held through a focus change while the key is down") }
+}
+check(!h, "R CMD KEY: the real key-up must end the hold")
+
 // MARK: Shapes
 
 for k in CursorKind.allCases {

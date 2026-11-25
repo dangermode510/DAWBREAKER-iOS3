@@ -64,5 +64,11 @@ rule '[ $(grep -c "session.activeTrackTool" "$region") -ge 3 ] && ! grep -q "ses
 rule 'grep -q "MomentaryToolRule.tool(main: main, secondary: cmdTool(w), cmdHeld: true)" "$app/Model/Session+Tools.swift"' "every window's ⌘ tool must come from MomentaryToolRule"
 rule 'grep -q "if !keep { tracksCmdTool = t }" "$app/Model/Session+Tools.swift" && grep -q "if !keep { rollCmdTool = t }" "$app/Model/Session+Tools.swift" && grep -q "if !keep { audioEditorCmdTool = t }" "$app/Model/Session+Tools.swift"' "picking Pointer in the ⌥ pie must keep every window's ⌘ tool"
 rule 'grep -q "if eventFlags.contains(.command) { setCmdHeld(true) }" "$app/Model/Session+Tools.swift"' "an event's flags may only turn ⌘ on; only the keyboard itself turns it off"
+app_swift="$app/DAWBREAKERApp.swift"; kh="$app/UI/KeyHost.swift"
+rule 'grep -q "CmdKeyWatch.observe(event)" "$app_swift"' "every app event must pass the ⌘ watcher (sendEvent), whoever has the keyboard"
+rule '[ $(grep -c "CmdKeyWatch.observe(event)" "$app_swift") -eq 1 ] && awk "/func dawbreakerSendEvent/,/^    }/" "$app_swift" | grep -B1 "OptionQGuard.take(event)" | grep -q "CmdKeyWatch.observe"' "the ⌘ watcher must see the event before anything can swallow it"
+rule 'grep -q "if !cancelled { session?.setCmdHeld(down) }" "$kh"' "a cancelled ⌘ press (focus moved, system overlay) must never release ⌘"
+rule 'grep -q "keysUp(presses, with: event, cancelled: true)" "$kh"' "pressesCancelled must go through the cancel path"
+rule 'grep -q "guard keyboardReportsCommand, let k = GCKeyboard" "$tc"' "the keyboard's ⌘ state is trusted only once it has reported ⌘"
 echo "cursor source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad
