@@ -143,10 +143,36 @@ struct FaceLampSpecView: View {
         let content: (Bool) -> Content
         @EnvironmentObject var clock: DisplayClock
         var body: some View {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: clock.reduceMotion || period < 0.02)) { tl in
+            // Redraws only at the lamp's own on and off edges (was 30 times a second).
+            TimelineView(BlinkEdges(period: period, running: !clock.reduceMotion && period >= 0.02)) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 let p = max(0.02, period)
-                content(period >= 0.02 && t.truncatingRemainder(dividingBy: p) < min(0.12, p * 0.25))
+                content(period >= 0.02 && t.truncatingRemainder(dividingBy: p) < BlinkEdges.onTime(p))
+            }
+        }
+    }
+
+    /// The dates a blink lamp changes: each period's start (on) and `onTime` later (off), a
+    /// millisecond past each edge so the redraw lands on the new side of it.
+    private struct BlinkEdges: TimelineSchedule {
+        let period: Double
+        let running: Bool
+        static func onTime(_ p: Double) -> Double { min(0.12, p * 0.25) }
+
+        func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+            var first: Date? = start
+            guard running else { return AnyIterator { defer { first = nil }; return first } }
+            let p = max(0.02, period), on = BlinkEdges.onTime(p), nudge = 0.001
+            let t0 = start.timeIntervalSinceReferenceDate
+            var k = (t0 / p).rounded(.down)
+            // Next edge after `start`: this period's off edge, or the next period's on edge.
+            var offNext = t0 < k * p + on + nudge
+            return AnyIterator {
+                if let f = first { first = nil; return f }
+                let edge = offNext ? k * p + on + nudge : (k + 1) * p + nudge
+                if !offNext { k += 1 }
+                offNext.toggle()
+                return Date(timeIntervalSinceReferenceDate: edge)
             }
         }
     }

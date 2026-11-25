@@ -280,7 +280,8 @@ struct RotaryHorn500: View {
 
     var body: some View {
         let hz = max(0, meter.readout)
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: clock.reduceMotion)) { tl in
+        // A stopped motor (0 turns a second) leaves the horn where it is: no frames to draw.
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: clock.reduceMotion || hz <= 0)) { tl in
             let a = MotionPhase.of(instanceID, "horn").advance(now: tl.date.timeIntervalSinceReferenceDate, speed: hz * 360, target: 1, tau: 0.15) * .pi / 180
             let u = 0.5 + 0.42 * sin(a)
             let facing = cos(a)

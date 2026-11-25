@@ -481,6 +481,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Version follows the build number: build N is version 0.N.0 (TestFlight and Settings › General › This Build). Next build
 - Mix renders on every CPU core; far less memory for big sessions; 100+ tracks at low CPU. TestFlight, d9a65c5, 638e856, 3200745
 - Lighter mixer redraws (0.59 % of a core for 228 strips, was 1.3–1.5 %), delay lines and reverb tanks, and Q-Sampler voices; every effect and Q-Sampler patch tested sample-identical. Next build, 88951b4
+- Plug-in faces draw less: rotary horn rests while stopped, blink lamps redraw only on their edges, REEL face at 60 frames a second. Next build
 - Repository hardening: no secrets in history, signing files and compiled Python ignored, website actions pinned to exact commits, stem model checkpoint checked by SHA-256 before it is opened. On main, bf13ec21
 - Website and privacy policy page (site/). On main, 324faf2; not published yet
 - TestFlight build runs only when started by hand; a push to main never uploads. Next build, 65171ba1

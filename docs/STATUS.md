@@ -6,7 +6,12 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-25): Fewer screen redraws on plug-in faces
+
+- **Same picture, less drawing.** The ROTARY SPEAKER horn stops drawing frames while its motor stands still (it used to redraw 60 times a second even at 0 turns). Blinking lamps on plug-in faces (tempo LEDs) redraw only when they switch on or off, instead of 30 times a second. The REEL face turns its reels at 60 frames a second like the other machine faces, not at the screen's full 120.
+- Not yet tried on an iPad.
+
+## What changed (date)".
 
 ## What changed (2026-11-25): Grid lines follow the Snap
 

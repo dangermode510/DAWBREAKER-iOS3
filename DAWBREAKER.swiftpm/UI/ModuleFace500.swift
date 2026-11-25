@@ -223,7 +223,8 @@ struct ReelFace: View {
     var body: some View { PlayStateReader(clock.state) { _ in clockedBody } }
 
     @ViewBuilder private var clockedBody: some View {
-        TimelineView(.animation(paused: !clock.transport.playing)) { tl in
+        // 60 frames a second, like the other machine faces (the reels never need 120).
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !clock.transport.playing)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let speed = [0.35, 0.7, 1.4][max(0, min(2, ips))]
             HStack(spacing: 18) {
