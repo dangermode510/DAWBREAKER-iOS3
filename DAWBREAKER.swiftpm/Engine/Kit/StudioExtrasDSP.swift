@@ -136,12 +136,6 @@ enum StudioGraphicEQ {
         .knob("studiographic.band" + String(i), String(Int(hz)) + " Hz", -15, 15, 0, .decibels)
     } + [.knob("studiographic.output", "OUTPUT", -18, 18, 0, .decibels)]
     static let ix = KitIndex(params)
-    static let sections: [KitSection] = [
-        KitSection("LOW", (0..<4).map { .knob("studiographic.band" + String($0)) }),
-        KitSection("MID", (4..<7).map { .knob("studiographic.band" + String($0)) }),
-        KitSection("HIGH", (7..<10).map { .knob("studiographic.band" + String($0)) }),
-        KitSection("OUTPUT", [.knob("studiographic.output")])
-    ]
 }
 
 final class StudioGraphicEQDSP: KitEffectDSP {
