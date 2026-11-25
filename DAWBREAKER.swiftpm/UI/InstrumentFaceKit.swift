@@ -1059,7 +1059,7 @@ struct FaceMenu: View {
             }
             .padding(.horizontal, 10)
             .frame(width: width, height: 30)
-            .neuRaised(palette.control, corner: 7, depth: 2)
+            .stockHybridPlate(palette.control, corner: 7)
             .contentShape(Rectangle())
         }
         .accessibilityLabel(spec.label)
@@ -1316,7 +1316,7 @@ struct FaceSelector: View {
             }
             .padding(.horizontal, 6)
             .frame(height: height * 0.56)
-            .neuRaised(palette.control, corner: height * 0.28, depth: 2)
+            .stockHybridPlate(palette.control, corner: height * 0.28)
         }
         .frame(width: width, height: height)
         .accessibilityElement(children: .contain)
