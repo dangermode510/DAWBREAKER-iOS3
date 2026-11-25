@@ -258,7 +258,7 @@ private struct TimebombBankMenu: View {
             }
             .padding(.horizontal, 10)
             .frame(width: 160, height: 30)
-            .neuRaised(palette.control, corner: 7, depth: 2)
+            .stockHybridPlate(palette.control, corner: 7)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("\(layer.title.lowercased()) patterns")
