@@ -649,7 +649,6 @@ enum KitSelfTest {
          ("CHORUS", { StockChorusDSP() }, StockChorus.ix),
          ("BPM COUNTER", { StudioBPMDSP() }, StudioAnalyzers.bpmParamsIndex),
          ("CORRELATION", { StudioCorrelationDSP() }, StudioAnalyzers.correlationParamsIndex),
-         ("GRAPHIC EQ", { StudioGraphicEQDSP() }, StudioGraphicEQ.ix),
          ("PHASE DISTORTION", { StudioPhaseDistortionDSP() }, KitIndex(StudioPhaseDistortion.params)),
          ("LUFS METER", { LufsMeterDSP() }, LufsMeter.ix), ("SCANNER", { ScannerDSP() }, Scanner.ix),
          ("BUNKER", { BunkerDSP() }, Bunker.ix), ("BLAST RADIUS", { BlastRadiusDSP() }, BlastRadius.ix),
@@ -1392,19 +1391,6 @@ extension KitSelfTest {
             }
             anti.meter(samples)
             check(samples[0] < -0.98, "R STOCK: opposite polarity correlates −1")
-        }
-
-        // Graphic band filters really target their fixed center frequencies.
-        do {
-            let clean = sine(1000, 0.1)
-            let (wire, _) = runEffect(StudioGraphicEQDSP(), StudioGraphicEQ.ix,
-                                       seconds: 0.2, signal: clean)
-            check(sane(wire) && wire.indices.allSatisfy { abs(wire[$0] - clean($0).0) < 0.0005 },
-                  "R STOCK: flat graphic EQ is effectively transparent")
-            let (boost, _) = runEffect(StudioGraphicEQDSP(), StudioGraphicEQ.ix,
-                                        ["studiographic.band5": 6], seconds: 0.3, signal: clean)
-            check(sane(boost) && rms(boost[4800...]) > rms(wire[4800...]) * 1.3,
-                  "R STOCK: 1kHz graphic band boosts actual 1kHz audio")
         }
 
         do {

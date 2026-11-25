@@ -128,57 +128,6 @@ final class StudioCorrelationDSP: KitEffectDSP {
     }
 }
 
-// Ten true EQ bands: fixed octave frequencies, with independent peaking filters.
-// This is an EQ, not a repackaged tilt control from the 500 Rack.
-enum StudioGraphicEQ {
-    static let centers: [Double] = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
-    static let params: [KitParam] = centers.enumerated().map { i, hz in
-        .knob("studiographic.band" + String(i), String(Int(hz)) + " Hz", -15, 15, 0, .decibels)
-    } + [.knob("studiographic.output", "OUTPUT", -18, 18, 0, .decibels)]
-    static let ix = KitIndex(params)
-}
-
-final class StudioGraphicEQDSP: KitEffectDSP {
-    private let filters = KitStore(repeating: DAWStereoBiquad(), count: 10)
-    private let saved = KitStore(repeating: Double.nan, count: 10)
-    private var rate: Double = 48000
-    private var gain = GainRamp()
-    private var peak: Float = 0
-    var latencySamples: Int { 0 }
-    deinit { filters.free(); saved.free() }
-    func prepare(sampleRate: Double, maximumFrames: Int) {
-        rate = max(8000, sampleRate)
-        for i in saved.indices { saved[i] = .nan }
-        reset()
-    }
-    func reset() {
-        for i in filters.indices { filters[i].reset() }
-        gain.snap(); peak = 0
-    }
-    func process(_ block: StereoBlock, _ v: KitValues) {
-        for i in filters.indices where saved[i] != v[i] {
-            saved[i] = v[i]
-            filters[i].set(.peak, frequency: StudioGraphicEQ.centers[i], q: 1.414,
-                           gainDB: v[i], sampleRate: rate)
-        }
-        gain.set(KitMath.dbGain(v.f(10)))
-        gain.begin(frames: block.frames)
-        var top: Float = 0
-        for n in 0..<block.frames {
-            var l = block.left[n], r = block.right[n]
-            for i in filters.indices {
-                l = filters[i].l.process(l)
-                r = filters[i].r.process(r)
-            }
-            let output = gain.next()
-            block.left[n] = l * output; block.right[n] = r * output
-            top = max(top, max(abs(l * output), abs(r * output)))
-        }
-        peak = top
-    }
-    func meter(_ out: UnsafeMutablePointer<Float>) { out[0] = peak }
-}
-
 // An original phase-warp waveshaper. Dry at 0% mix; at full mix uses a
 // phase-domain sine warp, rather than a phaser/allpass modulation effect.
 enum StudioPhaseDistortion {

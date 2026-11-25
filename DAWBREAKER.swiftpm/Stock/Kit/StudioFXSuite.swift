@@ -30,10 +30,6 @@ enum StudioFXSuite {
               source: TrimProcessor.descriptor, tags: ["gain", "trim", "mono", "phase", "pan", "swap"]),
         .init(slug: "testoscillator", name: "TEST OSCILLATOR", subtitle: "Signal generator and system calibration", category: .utility,
               source: TestModule.descriptor, tags: ["test", "tone", "oscillator", "sine", "calibration"]),
-        .init(slug: "consoleeq", name: "VINTAGE CONSOLE EQ", subtitle: "Analog-style console equalization", category: .eq,
-              source: SculptModule.descriptor, tags: ["eq", "console", "vintage", "shelf", "analog"]),
-        .init(slug: "tubeeq", name: "VINTAGE TUBE EQ", subtitle: "Program equalization with vintage character", category: .eq,
-              source: ProgramEQModule.descriptor, tags: ["eq", "tube", "vintage", "program", "shelf"]),
         .init(slug: "adaptivelimiter", name: "ADAPTIVE LIMITER", subtitle: "Automatic mastering dynamics", category: .dynamics,
               source: MasterModule.descriptor, tags: ["adaptive", "limiter", "mastering", "dynamics"]),
         .init(slug: "compressor", name: "COMPRESSOR", subtitle: "Flexible dynamics control", category: .dynamics,
@@ -71,7 +67,7 @@ enum StudioFXSuite {
     ]
 
     static let all: [KitDefinition] = entries.map(make)
-        + [bpmCounter, correlationMeter, io, graphicEQ, phaseDistortion, delayDesigner, sampleDelay]
+        + [bpmCounter, correlationMeter, io, phaseDistortion, delayDesigner, sampleDelay]
 
     private static func controls(_ specs: [ParameterSpec]) -> [KitControl] {
         specs.map { p in
@@ -132,15 +128,6 @@ enum StudioFXSuite {
                            KitSection("LEVEL", [.knob("outpost.sendlevel"), .knob("outpost.returnlevel"), .knob("outpost.mix")]),
                            KitSection("LATENCY", [.knob("outpost.latency")])],
                           { OutpostDSP(io: OutboardIO()) })
-
-    static let graphicEQ = built("graphiceq", "VINTAGE GRAPHIC EQ", "Ten bands of fixed-frequency equalization", .eq,
-                                 ["graphic", "equalizer", "eq", "10 band", "vintage"],
-                                 StudioGraphicEQ.params,
-                                 [KitSection("LOW", (0..<4).map { .knob("studiographic.band" + String($0)) }),
-                                  KitSection("MID", (4..<7).map { .knob("studiographic.band" + String($0)) }),
-                                  KitSection("HIGH", (7..<10).map { .knob("studiographic.band" + String($0)) }),
-                                  KitSection("OUTPUT", [.knob("studiographic.output")])],
-                                 { StudioGraphicEQDSP() })
 
     static let phaseDistortion = built("phasedistortion", "PHASE DISTORTION", "Phase-warped harmonic drive", .distortion,
                                        ["phase", "distortion", "waveshape", "phase distortion"],

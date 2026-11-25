@@ -20,8 +20,8 @@ dsp="$APP/Engine/Kit/StudioExtrasDSP.swift"
 
 bridges=$(grep -Ec '^[[:space:]]*\.init\(slug:' "$suite" || true)
 custom=$(grep -Ec '^[[:space:]]*static let [a-zA-Z]+ = built\(' "$suite" || true)
-rule '[ "$bridges" -eq 24 ]' '24 bridged stock effects'
-rule '[ "$custom" -eq 7 ]' '7 custom specialty effects'
+rule '[ "$bridges" -eq 22 ]' '22 bridged stock effects'
+rule '[ "$custom" -eq 6 ]' '6 custom specialty effects'
 rule 'grep -qF "StudioFXSuite.all" "$kit"' 'stock catalog includes full suite'
 rule 'grep -qF "KitParamCatalog.register(typeID:" "$kit"' 'register stock parameter maps'
 rule 'grep -qF "KitParamCatalog.index(for:" "$stock"' 'new stock knobs save and restore'
@@ -32,10 +32,11 @@ rule 'grep -qF "d.face = { InstrumentFaces.stockExciter" "$kit"' 'Exciter has it
 rule 'grep -qF "d.face = { InstrumentFaces.stockChorus" "$kit"' 'Chorus has its own face'
 rule 'grep -qF "instance.definition.params.filter" "$faces"' 'multi-tap designer only renders active tap controls'
 rule 'grep -qF "TapGrid.maxTaps" "$faces"' '26-tap selector matches the DSP'
-rule 'grep -qF "StudioGraphicEQ.centers" "$faces"' 'graphic EQ renders its actual band positions'
+rule 'grep -qF "VintageEQStock.all" "$kit"' 'stock catalog includes the Vintage EQ family'
+rule 'grep -qF "danger.studiographiceq" "$APP/Stock/Kit/VintageEQStock.swift"' 'Vintage EQs keep the saved type IDs'
 rule 'grep -qF "StudioCorrelationDSP" "$dsp"' 'correlation reads transparent audio'
 rule 'grep -qF "StudioBPMDSP" "$dsp"' 'BPM counts transients'
-rule 'grep -qF "StudioGraphicEQDSP" "$dsp"' 'graphic EQ has actual ten-band DSP'
+rule 'grep -qF "VintageGraphicEQDSP" "$APP/Engine/VintageEQDSP.swift"' 'graphic EQ has actual ten-band DSP'
 rule 'grep -qF "var sleepsWhenSilent: Bool" "$APP/Engine/KitCore.swift"' 'test tone / I/O are not skipped on silence'
 rule 'grep -qF "R STOCK: 31 additional screenshot stock effects" "$tests"' 'self-tests verify standalone insert identities'
 rule 'grep -qF "studioEffects(check)" "$APP/Tests/KitSelfTest.swift"' 'new DSP regressions included'
@@ -45,7 +46,11 @@ rule '! grep -E "DispatchQueue|NSLock|malloc|\\.allocate\\(" "$dsp" >/dev/null' 
 for f in \
   "$APP/Stock/Kit/StudioFXSuite.swift" \
   "$APP/Stock/Kit/KitEffects.swift" \
+  "$APP/Stock/Kit/VintageEQStock.swift" \
   "$APP/UI/StudioFXFaces.swift" \
+  "$APP/UI/VintageEQFaces.swift" \
+  "$APP/UI/VintageEQArt.swift" \
+  "$APP/Engine/VintageEQDSP.swift" \
   "$APP/UI/EffectFacesEveryday.swift" \
   "$APP/Engine/Kit/EverydayFXDSP.swift" \
   "$APP/Engine/Kit/StudioExtrasDSP.swift" \

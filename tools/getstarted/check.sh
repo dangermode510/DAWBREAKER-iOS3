@@ -34,6 +34,7 @@ ids() { sed 's/.*"\(danger\.[a-z0-9]*\)".*/"\1"/' | sort -u | tr '\n' ',' ; }
 inst=$( { grep -o 'instrument("danger\.[a-z0-9]*"' Stock/Kit/KitInstruments.swift; echo '"danger.ms26"'; echo '"danger.breakboss"'; echo '"danger.quicksampler"'; echo '"danger.chop"'; } | ids)
 fx=$( {
   grep -o 'typeID: "danger\.[a-z0-9]*"' Stock/Kit/KitEffects.swift
+  grep -o 'typeID: "danger\.[a-z0-9]*"' Stock/Kit/VintageEQStock.swift
   # The full-window stock suite declares its stable IDs via slug, separate
   # from the 500 RACK module IDs behind its reusable DSP.
   grep -oE 'slug: "[a-z0-9]+"' Stock/Kit/StudioFXSuite.swift | sed -E 's/slug: "([a-z0-9]+)"/"danger.studio\1"/'

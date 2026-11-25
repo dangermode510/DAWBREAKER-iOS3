@@ -3278,11 +3278,12 @@ extension SelfTest {
         check(defs.allSatisfy { d in KitParamCatalog.index(for: d.typeID)?.params.map(\.spec.id) == d.params.map(\.spec.id) }
               && KitParamCatalog.allCount == defs.count,
               "R KIT: the host's controls know every kit plug-in's parameters (Engine/StockStateWriter.swift)")
-        check(StudioFXSuite.all.count == 31
-              && Set(StudioFXSuite.all.map(\.typeID)).count == 31
+        let studio = StudioFXSuite.all + VintageEQStock.all
+        check(studio.count == 31
+              && Set(studio.map(\.typeID)).count == 31
               && [KitEffects.levelMeter, KitEffects.exciter, KitEffects.chorus].allSatisfy { !Rack.isSeries500(.internalModule(typeID: $0.typeID)) },
               "R STOCK: 31 additional screenshot stock effects plus the original three are independent of Efx Rack")
-        for d in StudioFXSuite.all {
+        for d in studio {
             let src = PluginSource.internalModule(typeID: d.typeID)
             check(StockCatalog.descriptor(for: d.typeID) != nil
                   && !Rack.isSeries500(src) && d.kind == .audioEffect && d.makeEffect != nil

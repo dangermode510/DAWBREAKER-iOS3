@@ -111,3 +111,6 @@ tiktok
 meta's
 case:Meta Platforms
 pro-?q
+eqp-?1a
+meq-?5
+case:API ?-?5[0-9]{2}[AB]?

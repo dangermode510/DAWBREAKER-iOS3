@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): Vintage EQ family
+
+- **Three vintage EQs, modelled on classic analog circuits,** in Library › INTERNAL › Audio FX › EQ. Each has its own photographic hardware face: knobs and selectors turn with a heavy drag (hold Shift for fine moves), switches flip, lamps light, faders slide and the VU needles swing with real meter ballistics (99 % in 300 ms, a 1.35 % overshoot).
+- **VINTAGE TUBE EQ.** A passive tube program EQ with its midrange partner racked above it. LOW FREQUENCY 20 / 30 / 60 / 100 Hz with BOOST and ATTEN that work at the same time: both up gives a firm bottom with a dip just above it. HIGH FREQUENCY 3 to 16 kHz boost with BANDWIDTH, HIGH ATTEN at 5 / 10 / 20 kHz. The midrange unit has a low peak (200 Hz to 1 kHz), a dip (200 Hz to 7 kHz) and a high peak (1.5 to 5 kHz). Tube amplifier and transformer colour on both units: 0.13 % distortion at 0 VU, rising to about 1 % when pushed 14 dB, more in the lows. IN switches compare the EQ against its flat setting; MAINS adds the optional 50 or 60 Hz hum of the original (off by default).
+- **VINTAGE GRAPHIC EQ.** Ten octave bands from 31 Hz to 16 kHz, ±12 dB each, whose curves get narrower the further they are pushed. Cuts mirror boosts. IN, POLARITY and ANALOG switches (ANALOG adds the op-amp and output transformer colour), OUTPUT, left and right VU meters and an overload lamp.
+- **VINTAGE CONSOLE EQ.** A class-A console channel: the red knob is a stepped preamp (−10 to +20 dB on line, 20 to 80 dB on mic), PAD, PHASE and POWER (off is a true bypass). A 12 kHz shelf (±16 dB), a mid band at 360 Hz to 7.2 kHz and a low band at 35 to 220 Hz (±18 dB each), and an 18 dB-per-octave high-pass at 50, 80, 160 or 300 Hz. Transformer in and out, the input's low-end bump, and a fader.
+- The three replace the earlier placeholder EQs of the same names; songs that used them open the new units in the same slots with their settings reset.
+- Each takes under 0.5 % of one core. Not yet tried on an iPad.
+
 ## What changed (2026-11-25): ⌘ Key Readout follows the pointer's shape
 
 - The ⌘ Key Readout (Settings › View › Intelligent Cursor) now also lists each time ⌘ asks the pointer to change, the shape it wants, and each shape the iPad then asks for and draws, so a shape that never reaches the screen shows where it stops. It keeps the last 14 lines.
@@ -76,7 +85,7 @@ Added **34 new built-in, full-window Audio FX**, bringing the requested screensh
 **Metering (5):** BPM COUNTER (new transient estimator), CORRELATION METER (real stereo phase correlation), LEVEL METER (new transparent stereo dBFS sample/4x true-peak, 300 ms RMS, peak hold, clip latch/reset), existing LUFS METER (momentary/short-term/integrated LUFS and true peak), TUNER (standalone interface reusing proven tuner DSP).
 **Imaging (2):** DIRECTION MIXER, STEREO SPREAD (separately saved stock instances with their own controls and faces, both leveraging the native Stereo Imager DSP).
 **Utility (3):** GAIN (native trim/phase/pan DSP), I/O (real Outpost send/return/latency PING engine), TEST OSCILLATOR (existing test-tone/noise DSP; not auto-slept on silence).
-**EQ (3):** VINTAGE CONSOLE EQ (Sculpt DSP), VINTAGE GRAPHIC EQ (new ten peaking filters at 31 Hz…16 kHz), VINTAGE TUBE EQ (Program EQ DSP).
+**EQ (3):** VINTAGE CONSOLE EQ, VINTAGE GRAPHIC EQ, VINTAGE TUBE EQ (since 2026-11-25 their own circuit models and hardware faces; see the Vintage EQ family entry).
 **Dynamics (8):** ADAPTIVE LIMITER (Master chain DSP), COMPRESSOR (Press), DE-ESSER (Sibil), ENVELOPER (Transient), EXPANDER (Silence), LIMITER (Brick), MULTIPRESSOR (BandPress), NOISE GATE (Silence). These use proven family-specific DSP, not a generic fake dynamics pass-through.
 **Distortion (8 counting Exciter):** BITCRUSHER (Crush), COLOR GLOW (SatX), CLIP DISTORTION (Edge), DISTORTION (Distortion), DISTORTION PLUS (Digital Distortion), OVERDRIVE (Over), PHASE DISTORTION (new phase-warp waveshaping), EXCITER (new parallel harmonic generator with frequency, color, drive, amount, mix).
 **Delay (5):** MULTI-TAP DESIGNER (true TAPGRID 26-tap DSP with selected-tap editor and only six active tap knobs rendered), ECHO (Echo), SAMPLE DELAY (sample-accurate Offset), STEREO DELAY (Digital Delay), TAPE DELAY (Tape Echo).

@@ -53,7 +53,6 @@ private struct StudioFXPanel: View {
     private var isTempo: Bool { instance.definition.typeID == "danger.studiobpmcounter" }
     private var isCorrelation: Bool { instance.definition.typeID == "danger.studiocorrelation" }
     private var isTuner: Bool { instance.definition.typeID == "danger.studiotuner" }
-    private var isGraphic: Bool { instance.definition.typeID == "danger.studiographiceq" }
     private var isDesigner: Bool { instance.definition.typeID == "danger.studiodelaydesigner" }
 
     /// A 26-tap designer must not instantiate 165 knobs at once. Show the
@@ -109,8 +108,6 @@ private struct StudioFXPanel: View {
                         correlationView(m)
                     } else if isTuner {
                         tunerView(m)
-                    } else if isGraphic {
-                        graphicView()
                     } else if isDesigner {
                         tapDesignerView()
                     } else {
@@ -161,7 +158,6 @@ private struct StudioFXPanel: View {
         if isTempo { return "TEMPO DETECTION" }
         if isCorrelation { return "PHASE / MONO COMPATIBILITY" }
         if isTuner { return "CHROMATIC TUNER" }
-        if isGraphic { return "TEN-BAND FREQUENCY RESPONSE" }
         if isDesigner { return "26-TAP RHYTHM DESIGNER" }
         switch category {
         case .imaging: return "STEREO IMAGE"
@@ -298,30 +294,6 @@ private struct StudioFXPanel: View {
                 .font(.system(size: 16, weight: .bold, design: .monospaced))
                 .foregroundStyle(accent)
         }
-    }
-
-    private func graphicView() -> some View {
-        HStack(alignment: .bottom, spacing: 10) {
-            ForEach(0..<10, id: \.self) { index in
-                let gain = face.value("studiographic.band" + String(index))
-                VStack(spacing: 5) {
-                    GeometryReader { g in
-                        ZStack {
-                            Rectangle().fill(Color.white.opacity(0.09)).frame(width: 2)
-                            Rectangle().fill(accent)
-                                .frame(width: 12, height: 7)
-                                .offset(y: -CGFloat(gain / 15) * g.size.height * 0.40)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    Text(String(format: "%.0f", StudioGraphicEQ.centers[index]))
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(FaceGlass.ink.opacity(0.75))
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-        .frame(height: 140)
     }
 
     private func generalView(_ m: [Float]) -> some View {
