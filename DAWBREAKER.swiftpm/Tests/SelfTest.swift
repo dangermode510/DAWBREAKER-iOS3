@@ -1456,7 +1456,8 @@ enum SelfTest {
         s.syncCmd(keyboard: nil, eventFlags: [])
         check(s.cmdHeld, "R TOOLS: an event without flags must never cancel a real ⌘ hold")
         s.syncCmd(keyboard: false, eventFlags: [])
-        check(!s.cmdHeld, "R TOOLS: the keyboard reporting ⌘ up must free a stuck ⌘")
+        check(s.cmdHeld, "R TOOLS: a pointer move must never release ⌘ (only a real key-up does)")
+        s.setCmdHeld(false)
 
         // The tool pie: slices clockwise from the top; moving toward one and letting go of ⌥ picks it.
         check(ToolPieGeometry.slice(dx: 0, dy: -60, count: 4) == 0 && ToolPieGeometry.slice(dx: 60, dy: 0, count: 4) == 1

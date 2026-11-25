@@ -64,7 +64,7 @@ rule 'grep -q "syncModifiers(g.modifierFlags)" "$tc"' "every pointer move must r
 rule '[ $(grep -c "session.activeTrackTool" "$region") -ge 3 ] && ! grep -q "session.trackTool" "$region"' "a clip press must read the toolbar mode through ⌘ (activeTrackTool)"
 rule 'grep -q "MomentaryToolRule.tool(main: main, secondary: cmdTool(w), cmdHeld: true)" "$app/Model/Session+Tools.swift"' "every window's ⌘ tool must come from MomentaryToolRule"
 rule 'grep -q "if !keep { tracksCmdTool = t }" "$app/Model/Session+Tools.swift" && grep -q "if !keep { rollCmdTool = t }" "$app/Model/Session+Tools.swift" && grep -q "if !keep { audioEditorCmdTool = t }" "$app/Model/Session+Tools.swift"' "picking Pointer in the ⌥ pie must keep every window's ⌘ tool"
-rule 'grep -q "if eventFlags.contains(.command) { setCmdHeld(true) }" "$app/Model/Session+Tools.swift"' "an event's flags may only turn ⌘ on; only the keyboard itself turns it off"
+rule 'grep -q "if keyboard == true || eventFlags.contains(.command) { setCmdHeld(true) }" "$app/Model/Session+Tools.swift" && ! awk "/func syncCmd/,/^    }/" "$app/Model/Session+Tools.swift" | grep -q "setCmdHeld(false\|setCmdHeld(k)"' "a click or pointer move may only turn ⌘ on, never off (the ⌘ shape held through pointer moves)"
 app_swift="$app/DAWBREAKERApp.swift"; kh="$app/UI/KeyHost.swift"
 rule 'grep -q "CmdKeyWatch.observe(event)" "$app_swift"' "every app event must pass the ⌘ watcher (sendEvent), whoever has the keyboard"
 rule '[ $(grep -c "CmdKeyWatch.observe(event)" "$app_swift") -eq 1 ] && awk "/func dawbreakerSendEvent/,/^    }/" "$app_swift" | grep -B1 "OptionQGuard.take(event)" | grep -q "CmdKeyWatch.observe"' "the ⌘ watcher must see the event before anything can swallow it"

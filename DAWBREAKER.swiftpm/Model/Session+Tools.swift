@@ -147,15 +147,13 @@ extension Session {
         if !down { ToolCursor.shared.pressEnded() }
     }
 
-    /// Every click, touch and pointer move checks ⌘ against the keyboard itself (ToolCursor), so a
-    /// ⌘ key-up or key-down that went to another responder (a sheet, a text field, a floating
-    /// window that took focus, a ⌘ shortcut that moved focus) can never leave the secondary tool
-    /// stuck on or off. `keyboard`: the hardware keyboard's own ⌘ state (GameController), the
-    /// truth when a keyboard is connected; nil (none seen) falls back to the event's flags, which
-    /// may only turn ⌘ ON, never off, so an event that carries no flags can't cancel a real hold.
+    /// A click, touch or pointer move that shows ⌘ is down (the keyboard's own state, or the
+    /// event's flags) turns ⌘ on, so a ⌘ key-down that went to another responder still counts.
+    /// It NEVER turns ⌘ off: hover events and polled keyboard state can lag or carry no keys, and
+    /// letting them release ⌘ dropped the secondary tool's pointer shape on the first pointer
+    /// move while ⌘ was still held (R CMD KEY). Only a real ⌘ key-up lets go (CmdKeyWatch, KeyHost).
     func syncCmd(keyboard: Bool?, eventFlags: UIKeyModifierFlags) {
-        if let k = keyboard { setCmdHeld(k); return }
-        if eventFlags.contains(.command) { setCmdHeld(true) }
+        if keyboard == true || eventFlags.contains(.command) { setCmdHeld(true) }
     }
 
     /// KeyHost: ⌥ went down or up. ⌥ opens the tool pie over the Tracks area, the piano roll or
