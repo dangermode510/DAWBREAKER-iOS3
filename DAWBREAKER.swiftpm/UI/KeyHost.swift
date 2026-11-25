@@ -271,7 +271,10 @@ struct KeyHost: UIViewRepresentable {
                 // ⌥-scroll zoom (Session.setOptionHeld).
                 if keyCode == .leftGUI || keyCode == .rightGUI {
                     let held = pressed || keyboard.button(forKeyCode: keyCode == .leftGUI ? .rightGUI : .leftGUI)?.isPressed == true
-                    DispatchQueue.main.async { ToolCursor.keyboardReportsCommand = true; self.session?.setCmdHeld(held) }
+                    DispatchQueue.main.async {
+                        CmdReadout.shared.log("game keyboard ⌘ \(pressed ? "down" : "up") → held \(held)")
+                        ToolCursor.keyboardReportsCommand = true; self.session?.setCmdHeld(held)
+                    }
                     return
                 }
                 if keyCode == .leftAlt || keyCode == .rightAlt {
@@ -333,7 +336,11 @@ struct KeyHost: UIViewRepresentable {
         private func trackModifiers(_ presses: Set<UIPress>, down: Bool, cancelled: Bool = false) {
             for press in presses {
                 guard let code = press.key?.keyCode else { continue }
-                if code == .keyboardLeftGUI || code == .keyboardRightGUI { if !cancelled { session?.setCmdHeld(down) }; continue }
+                if code == .keyboardLeftGUI || code == .keyboardRightGUI {
+                    CmdReadout.shared.log("key host ⌘ \(cancelled ? "cancelled" : down ? "down" : "up")")
+                    if !cancelled { session?.setCmdHeld(down) }
+                    continue
+                }
                 if code == .keyboardLeftAlt || code == .keyboardRightAlt { session?.setOptionHeld(down); continue }
                 let modifiers: [UIKeyboardHIDUsage] = [.keyboardLeftGUI, .keyboardRightGUI, .keyboardLeftShift, .keyboardRightShift,
                                                        .keyboardLeftControl, .keyboardRightControl]
@@ -595,6 +602,14 @@ extension UIResponder {
     /// ⌘Q from the window's key command (`WindowSpace`): Quick Quantize opens or closes.
     @objc func dawbreakerWindowQuantize(_ sender: UIKeyCommand) {
         WindowSpace.host?.windowShortcut(WindowSpace.quantizeShortcut)
+    }
+}
+
+enum KeyboardHolder {
+    /// The type of the view holding the keyboard in `window` (the ⌘ Key Readout).
+    static func name(in window: UIWindow?) -> String {
+        guard let v = window?.firstResponderView else { return "none" }
+        return String(describing: type(of: v))
     }
 }
 

@@ -242,6 +242,8 @@ struct RootView: View {
                 .motion(.dock, value: session.playSurfaceOpen)
                 .motion(.dock, value: session.openDocks)
         }
+        // Settings › View › ⌘ Key Readout (off by default): where ⌘ goes, for a screenshot.
+        .overlay(alignment: .topLeading) { CmdReadoutLayer() }
         // Freeze / Bounce / Join / Export Mix render in the background: the screen keeps moving
         // and this card shows how far it is. It takes the touches meanwhile, because an edit
         // mid-render would change what is being rendered.

@@ -401,16 +401,18 @@ enum MomentaryToolRule {
 /// Intelligent Cursor is primary. Command temporarily draws the Option pie's
 /// secondary tool over editing surfaces, without replacing the pointer for
 /// independent controls, panel borders or floating-window handles.
+/// The pointer's shape, ⌘ held or not (R CURSOR CMD). `contextual`: the claim under the pointer,
+/// which every editor works out again from the tool a click uses NOW, so with ⌘ held it is
+/// already the ⌘ tool's own Intelligent Cursor shape (trim edge, fade side, razor, note move…):
+/// it wins over the tool's plain icon, which shows only where nothing claims. `secondary`: the
+/// tool a click uses now in the window under the pointer.
 enum MomentaryCursorRule {
     static func shown(contextual: CursorClaim?, main: CursorKind?, secondary: EditTool?,
                       command: Bool, resizeHandle: Bool = false) -> CursorKind? {
-        if let contextual, contextual.level >= CursorLevel.border {
-            return contextual.kind == .select ? nil : contextual.kind
-        }
+        if let contextual { return contextual.kind == .select ? nil : contextual.kind }
         if command, let secondary, let chosen = CursorKind(tool: secondary) {
             return chosen
         }
-        if let contextual { return contextual.kind == .select ? nil : contextual.kind }
         if resizeHandle { return .resizeH }
         return main
     }

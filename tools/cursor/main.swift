@@ -298,17 +298,25 @@ for m in TrackTool.allCases {
           "R TOOLS CMD: ⌘ with the toolbar's \(m) mode must not cut a clip unless the secondary tool is Scissors")
 }
 
-// The *visible iPad pointer*, not only activeTool, must switch to the
-// Option-pie secondary on Command and become contextual on release.
+// The visible iPad pointer with ⌘: each editor's claim is worked out again from the ⌘ tool
+// (CursorEngine.reresolve on ⌘ down / up), so the claim passed in is the ⌘ tool's own
+// Intelligent Cursor shape; it wins over the tool's plain icon.
 let clipContext = CursorClaim(kind: .trimLeft, level: CursorLevel.object)
 let rollContext = CursorClaim(kind: .moveNote, level: CursorLevel.surface)
+var cmdClip = ClipPointerContext(); cmdClip.tool = .scissors; cmdClip.isAudio = true
+let clipContextCmd = CursorClaim(kind: ClipPointerRule.action(x: 2, y: 40, width: 240, height: 80, cmdClip, pointer: true).cursor, level: CursorLevel.object)
+var fadeClip = ClipPointerContext(); fadeClip.tool = .fade; fadeClip.isAudio = true
+let fadeContextCmd = CursorClaim(kind: ClipPointerRule.action(x: 20, y: 40, width: 240, height: 80, fadeClip, pointer: true).cursor, level: CursorLevel.object)
+let rollContextCmd = CursorClaim(kind: .paint, level: CursorLevel.surface)
 let physicalKnob = CursorClaim(kind: .rotary, level: CursorLevel.control)
 let windowEdge = CursorClaim(kind: .windowResize, level: CursorLevel.window)
 check(MomentaryCursorRule.shown(contextual: clipContext, main: nil, secondary: .scissors, command: false) == .trimLeft,
       "R CURSOR CMD: without Command the clip auto-shows its trim pointer")
-check(MomentaryCursorRule.shown(contextual: clipContext, main: nil, secondary: .scissors, command: true) == .razor,
-      "R CURSOR CMD: Command visually morphs a clip trim cursor into the chosen Scissors")
-check(MomentaryCursorRule.shown(contextual: rollContext, main: nil, secondary: .paint, command: true) == .paint,
+check(MomentaryCursorRule.shown(contextual: clipContextCmd, main: nil, secondary: .scissors, command: true) == .razor,
+      "R CURSOR CMD: Command turns a clip's trim cursor into the Scissors' razor")
+check(MomentaryCursorRule.shown(contextual: fadeContextCmd, main: nil, secondary: .fade, command: true) == .fadeIn,
+      "R CURSOR CMD: Command with Fade shows the Intelligent Cursor's fade-in side, not a plain Fade icon")
+check(MomentaryCursorRule.shown(contextual: rollContextCmd, main: nil, secondary: .paint, command: true) == .paint,
       "R CURSOR CMD: Command visually shows Paint over a MIDI note instead of Move")
 check(MomentaryCursorRule.shown(contextual: rollContext, main: nil, secondary: .paint, command: false) == .moveNote,
       "R CURSOR CMD: releasing Command immediately restores automatic note Move")

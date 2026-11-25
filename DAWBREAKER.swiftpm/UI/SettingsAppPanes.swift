@@ -831,9 +831,12 @@ struct AppViewPane: View {
                     SettingsChoice(options: [true, false], selected: app.cursorTransitions, label: { $0 ? "On" : "Off" },
                                    disabled: app.intelligentCursor ? [] : [true, false]) { app.cursorTransitions = $0; CursorEngine.shared.reload() }
                 }
-                SettingsRow(title: "Contextual Tool Switching", last: true) {
+                SettingsRow(title: "Contextual Tool Switching") {
                     SettingsChoice(options: [true, false], selected: app.contextualToolSwitching, label: { $0 ? "On" : "Off" },
                                    disabled: app.intelligentCursor ? [] : [true, false]) { app.contextualToolSwitching = $0; CursorEngine.shared.reload() }
+                }
+                SettingsRow(title: "⌘ Key Readout", subtitle: "Shows where ⌘ goes, top left, for a screenshot", last: true) {
+                    SettingsChoice(options: [true, false], selected: app.cmdReadout, label: { $0 ? "On" : "Off" }) { app.cmdReadout = $0 }
                 }
             }
         }

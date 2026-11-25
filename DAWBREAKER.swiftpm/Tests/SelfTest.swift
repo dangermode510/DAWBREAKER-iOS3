@@ -1320,8 +1320,8 @@ enum SelfTest {
               "R TOOLS: a ⌘-pie pick must make that window's ⌘ tool the pick (and only that window's)")
         check(s.activeTool(.tracks) == .scissors, "R TOOLS: with ⌘ still held after the pick, the pointer must be the picked tool")
         check(MomentaryCursorRule.shown(
-                  contextual: CursorClaim(kind: .trimLeft, level: CursorLevel.object),
-                  main: nil, secondary: s.tracksCmdTool, command: s.cmdHeld) == .razor,
+                  contextual: CursorClaim(kind: .razor, level: CursorLevel.object),   // the clip's claim, re-resolved for ⌘
+                  main: nil, secondary: s.activeTool(.tracks), command: s.cmdHeld) == .razor,
               "R TOOLS: the real pointer visually switches to Scissors over an auto-trimmable clip on Command")
 
         s.setCmdHeld(false)

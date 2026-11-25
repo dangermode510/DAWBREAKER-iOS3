@@ -89,5 +89,7 @@ rule 'grep -q "CursorEngine.shared.reresolve()" "$tc"' "modifiers re-resolve onl
 rule 'grep -q "session.focusedToolWindow == .tracks" "$region"' "the Tracks Clip Gain slider must stand aside while the editor has the focus"
 rule 'grep -q "session.setTool(t.editTool, window: .audioEditor)" "$ae"' "the audio editor's tool keys must remember the ⌘ tool like the other windows"
 rule 'grep -q "if t != .pointer { audioEditorCmdTool = t }" "$app/Model/Session+Tools.swift"' "a picked audio editor tool must become its ⌘ tool"
+rule 'grep -q "cmdReadout = bool(\"cmdReadout\", false)" "$app/Model/Settings.swift"' "the ⌘ Key Readout must be off by default"
+rule 'grep -A1 "command: Bool, resizeHandle: Bool = false) -> CursorKind? {" "$app/Model/CursorRules.swift" | grep -q "if let contextual { return"' "with ⌘ held the Intelligent Cursor's claim (worked out from the ⌘ tool) must win over the plain tool icon"
 echo "cursor source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

@@ -495,6 +495,8 @@ final class AppSettings: ObservableObject {
     @Published var cursorStyle: CursorStyle { didSet { save("cursorStyle", cursorStyle.rawValue) } }
     @Published var cursorTransitions: Bool { didSet { save("cursorTransitions", cursorTransitions) } }
     @Published var contextualToolSwitching: Bool { didSet { save("contextualToolSwitching", contextualToolSwitching) } }
+    /// A live readout of where ⌘ goes on this iPad (UI/CmdReadout.swift): off by default.
+    @Published var cmdReadout: Bool { didSet { save("cmdReadout", cmdReadout); CmdReadout.shared.on = cmdReadout } }
     // Export (Export Mix window, the Projects deck's DUB): WAV 24-bit at the project rate by default.
     @Published var exportOptions: ExportOptions {
         didSet { if let data = try? JSONEncoder().encode(exportOptions) { save("exportOptions", data) } }
@@ -561,6 +563,7 @@ final class AppSettings: ObservableObject {
         cursorStyle = CursorStyle(rawValue: string("cursorStyle", "")) ?? .standard
         cursorTransitions = bool("cursorTransitions", true)
         contextualToolSwitching = bool("contextualToolSwitching", true)
+        cmdReadout = bool("cmdReadout", false)
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
         immersiveMonitor = ImmersiveMonitor(rawValue: string("immersiveMonitor", "")) ?? .binaural
         immersiveHeadTracking = bool("immersiveHeadTracking", false)

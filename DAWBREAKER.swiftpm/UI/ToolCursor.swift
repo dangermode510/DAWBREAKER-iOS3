@@ -180,7 +180,8 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         // takes the Command tool. Releasing Command clears that latch in setCmdHeld.
         if let held = engine.latch.held { return held == .select ? nil : held }
         let hovered = engine.pickClaim(at: p)
-        let secondary = session?.pointerWindow.flatMap { session?.cmdTool($0) }
+        // The tool a click uses now (⌘-aware); the claim under the pointer was worked out from it.
+        let secondary = session?.pointerWindow.flatMap { session?.activeTool($0) }
         return MomentaryCursorRule.shown(
             contextual: hovered,
             main: shownTool.flatMap(CursorKind.init(tool:)),
@@ -222,6 +223,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
 
     /// A press or a pointer move: ⌘ is checked against the keyboard (Session.syncCmd).
     func syncModifiers(_ flags: UIKeyModifierFlags) {
+        if CmdReadout.shared.on, flags.contains(.command), session?.cmdHeld == false { CmdReadout.shared.log("pointer move carries ⌘") }
         session?.syncCmd(keyboard: ToolCursor.keyboardCommandHeld(), eventFlags: flags)
     }
 
@@ -479,9 +481,19 @@ enum CmdKeyWatch {
                 default: cmd.append(.held)
                 }
             }
-            apply(cmd: cmd, flagsCommand: presses.modifierFlags.contains(.command))
-        } else if event.type == .touches, event.modifierFlags.contains(.command) {
-            apply(cmd: [], flagsCommand: true)
+            let flags = presses.modifierFlags.contains(.command)
+            if !cmd.isEmpty || CmdReadout.shared.on && flags {
+                CmdReadout.shared.log("app event ⌘ \(cmd.map { "\($0)" }.joined(separator: "+")) flags ⌘ \(flags)")
+            }
+            apply(cmd: cmd, flagsCommand: flags)
+        } else if event.type == .touches, let touches = event.allTouches,
+                  touches.contains(where: { $0.phase == .began }) {
+            // A click or touch going down carries the keys held right then (the one path that
+            // works even while the keyboard is held elsewhere): ⌘ follows them, on or off, so a
+            // ⌘ key-up the app never saw can't leave the secondary tool stuck on.
+            let flags = event.modifierFlags.contains(.command)
+            CmdReadout.shared.log("press: flags ⌘ \(flags), keyboard ⌘ \(ToolCursor.keyboardCommandHeld().map { "\($0)" } ?? "unknown")")
+            apply(cmd: [], flagsCommand: flags)
         }
     }
 
