@@ -1,0 +1,608 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+import GameController
+
+// MARK: - OPTO, FET, VCA, BUS COMP and RED COMP: the hardware faces
+//
+// Each face is its supplied faceplate (Resources/VintageComp/vcomp_<unit>_plate.jpg, the model
+// names painted out and the Danger Audio name printed in) with every moving part a separate layer
+// placed in the plate's own pixels: knobs turn about their pivot, buttons and switches swap their
+// lit / dark art, lamps glow, needles swing on the meter's pivot under its glass. The whole plate
+// scales uniformly to the window (letterboxed on black, never stretched).
+//
+// Knobs read their printed scale: each has the angle of every printed mark (measured on the art),
+// so the pointer lands on the number the sound is at. Stepped controls (BUS COMP's ATTACK /
+// RELEASE / RATIO, RED COMP's RATIO, OPTO's meter switch) click from mark to mark. RED COMP's
+// spun caps keep their reflections still while the pointer dot turns, as on the real knobs.
+// Needles are driven by the DSP's own meter movement (Engine/Kit/VintageCompParts.swift), read at
+// 60 Hz; the face never animates them itself. A dark unit (POWER off, FET's METER OFF) shows its
+// dim dial and the needle on its pin.
+
+// MARK: Layout
+
+/// A printed scale: (value, angle) pairs, angles in degrees clockwise from straight up.
+struct CompScale {
+    let marks: [(Double, Double)]
+    var log = false
+
+    private func key(_ v: Double) -> Double { log ? Foundation.log(max(v, 1e-9)) : v }
+
+    func angle(_ value: Double) -> Double {
+        let v = key(value)
+        guard let first = marks.first, let last = marks.last else { return 0 }
+        if v <= key(first.0) { return first.1 }
+        if v >= key(last.0) { return last.1 }
+        for i in 1..<marks.count where v <= key(marks[i].0) {
+            let a = marks[i - 1], b = marks[i]
+            let t = (v - key(a.0)) / max(key(b.0) - key(a.0), 1e-12)
+            return a.1 + (b.1 - a.1) * t
+        }
+        return last.1
+    }
+
+    func value(_ angle: Double) -> Double {
+        guard let first = marks.first, let last = marks.last else { return 0 }
+        if angle <= first.1 { return first.0 }
+        if angle >= last.1 { return last.0 }
+        for i in 1..<marks.count where angle <= marks[i].1 {
+            let a = marks[i - 1], b = marks[i]
+            let t = (angle - a.1) / max(b.1 - a.1, 1e-12)
+            let k = key(a.0) + (key(b.0) - key(a.0)) * t
+            return log ? exp(k) : k
+        }
+        return last.0
+    }
+
+    var sweep: (Double, Double) { (marks.first?.1 ?? -135, marks.last?.1 ?? 135) }
+}
+
+/// A rotary control on the plate.
+struct CompKnobSpec {
+    let id: String
+    let sprite: String
+    let rect: CGRect
+    let shadow: CGRect?
+    let scale: CompScale
+    /// The angle the sprite's pointer has as drawn.
+    let pictured: Double
+    /// Clicks between marks (a step parameter: mark values are its indices).
+    var stepped = false
+    /// RED COMP: the cap stays still, only `<sprite>_dot` turns.
+    var fixedCap = false
+}
+
+/// A push button, latching switch or toggle on the plate.
+struct CompButtonSpec {
+    enum Action {
+        /// Sets a step parameter to this index (lit while it is).
+        case select(Int)
+        /// Flips a toggle.
+        case toggle
+        /// A FET ratio button: this bit of the ratio set.
+        case ratioBit(Int)
+    }
+    let id: String
+    let rect: CGRect
+    let lit: String
+    let dark: String
+    let action: Action
+    var glow: (String, CGRect)?
+    var label: String
+}
+
+/// A lamp the DSP lights (meter slot ≥ 0.5).
+struct CompLampSpec {
+    let slot: Int
+    let rect: CGRect
+    let on: String
+    let off: String
+    let glow: (String, CGRect)?
+}
+
+/// A meter: dial (lit and dim), needle on its pivot, glass.
+struct CompMeterSpec {
+    let slot: Int
+    let dial: String
+    let rect: CGRect
+    let needle: String
+    let needleRect: CGRect
+    let arch: Bool
+}
+
+/// A two-way switch the art has no part for (OPTO's COMPRESS / LIMIT), printed in the plate's
+/// own ink: the chosen word in the red of the logo, the other in faded ink.
+struct CompPrintedSwitch {
+    let id: String
+    let rect: CGRect
+    let names: [String]
+    let ink: Color
+    let lit: Color
+}
+
+struct CompFaceLayout {
+    let plate: String
+    let size: CGSize
+    let knobs: [CompKnobSpec]
+    let buttons: [CompButtonSpec]
+    let lamps: [CompLampSpec]
+    let meters: [CompMeterSpec]
+    var switches: [CompPrintedSwitch] = []
+}
+
+// MARK: The five plates
+
+enum CompFaces {
+    private static func R(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x, y: y, width: w, height: h) }
+    private static func knob(_ unit: String, _ id: String, _ part: String, _ r: CGRect, _ s: CGRect?, _ marks: [(Double, Double)],
+                             pictured: Double, log: Bool = false, stepped: Bool = false, fixedCap: Bool = false) -> CompKnobSpec {
+        CompKnobSpec(id: id, sprite: "vcomp_\(unit)_\(part)\(fixedCap ? "_cap" : "")", rect: r, shadow: s,
+                        scale: CompScale(marks: marks, log: log), pictured: pictured, stepped: stepped, fixedCap: fixedCap)
+    }
+
+    static let fet: CompFaceLayout = {
+        let dial: [(Double, Double)] = [(0, -138), (6, -105), (12, -71), (18, -36), (24, 0), (30, 35), (36, 70), (42, 104), (48, 132)]
+        let ratioRects = [R(1140, 279, 51, 63), R(1140, 220, 51, 63), R(1140, 158, 51, 63), R(1140, 96, 51, 63)]   // 4, 8, 12, 20
+        let meterRects = [R(1696, 93, 49, 63), R(1696, 153, 49, 63), R(1696, 215, 49, 63), R(1696, 275, 49, 63)]  // GR, +8, +4, OFF
+        let ratioArt = ["4", "8", "12", "20"]
+        let meterArt = ["gr", "plus8", "plus4", "off"]
+        let meterNames = ["GR", "+8", "+4", "OFF"]
+        return CompFaceLayout(
+            plate: "vcomp_fet_plate", size: CGSize(width: 1896, height: 447),
+            knobs: [
+                knob("fet", "fet.input", "input", R(177, 115, 203, 203), R(168, 108, 227, 227), dial, pictured: 29),
+                knob("fet", "fet.output", "output", R(539, 115, 203, 203), R(530, 108, 227, 227), dial, pictured: 29),
+                knob("fet", "fet.attack", "attack", R(895, 89, 87, 87), R(886, 82, 111, 111),
+                     [(0, -132), (1, -96), (3, -47.5), (5, 47.5), (7, 94)], pictured: 0),
+                knob("fet", "fet.release", "release", R(895, 254, 87, 87), R(886, 247, 111, 111),
+                     [(1, -96), (3, -47.5), (5, 47.5), (7, 94)], pictured: 0)],
+            buttons: (0..<4).map { b in
+                CompButtonSpec(id: "fet.ratio", rect: ratioRects[b], lit: "vcomp_fet_ratio_\(ratioArt[b])_on", dark: "vcomp_fet_ratio_\(ratioArt[b])_off",
+                                  action: .ratioBit(b), label: "Ratio \(Int(CompFet.ratios[b]))")
+            } + (0..<4).map { m in
+                CompButtonSpec(id: "fet.meter", rect: meterRects[m], lit: "vcomp_fet_meter_\(meterArt[m])_on", dark: "vcomp_fet_meter_\(meterArt[m])_off",
+                                  action: .select(m), label: "Meter \(meterNames[m])")
+            },
+            lamps: [],
+            meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_fet_vu", rect: R(1257, 105, 370, 137),
+                                      needle: "vcomp_fet_vu_needle", needleRect: R(1285, 127, 228, 228), arch: false)])
+    }()
+
+    static let vca: CompFaceLayout = {
+        let meterButtons: [(String, CGRect, String)] = [("meter_input", R(420, 404, 111, 71), "Meter input"),
+                                                         ("meter_output", R(528, 404, 113, 71), "Meter output"),
+                                                         ("meter_gain_change", R(636, 404, 111, 71), "Meter gain change")]
+        return CompFaceLayout(
+            plate: "vcomp_vca_plate", size: CGSize(width: 1345, height: 589),
+            knobs: [
+                knob("vca", "vca.threshold", "threshold", R(185, 190, 115, 115), R(176, 183, 139, 139),
+                     [(10, -116), (30, -75), (100, -26), (300, 27), (1000, 65), (3000, 113)], pictured: -32, log: true),
+                knob("vca", "vca.ratio", "compression", R(424, 175, 141, 141), R(415, 168, 165, 165),
+                     [(0, -152), (1, -119), (2, -81), (3, -41), (4, 0), (5, 41), (6, 81), (7, 120), (8, 150)], pictured: -34),
+                knob("vca", "vca.output", "output_gain", R(682, 192, 113, 113), R(673, 185, 137, 137),
+                     [(-20, -132), (-10, -66), (0, 0), (10, 67), (20, 130)], pictured: 27)],
+            buttons: [CompButtonSpec(id: "vca.power", rect: R(174, 407, 111, 71), lit: "vcomp_vca_power_on", dark: "vcomp_vca_power_off",
+                                        action: .toggle, label: "Power")]
+                + meterButtons.enumerated().map { i, b in
+                    CompButtonSpec(id: "vca.meter", rect: b.1, lit: "vcomp_vca_\(b.0)_on", dark: "vcomp_vca_\(b.0)_off", action: .select(i), label: b.2)
+                },
+            lamps: [CompLampSpec(slot: CompMeterSlot.lampA, rect: R(183, 115, 41, 41), on: "vcomp_vca_below_on", off: "vcomp_vca_below_off",
+                                    glow: ("vcomp_vca_below_glow", R(142, 74, 123, 123))),
+                    CompLampSpec(slot: CompMeterSlot.lampB, rect: R(271, 115, 41, 41), on: "vcomp_vca_above_on", off: "vcomp_vca_above_off",
+                                    glow: ("vcomp_vca_above_glow", R(230, 74, 123, 123)))],
+            meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_vca_vu", rect: R(886, 130, 314, 144),
+                                      needle: "vcomp_vca_vu_needle", needleRect: R(911, 162, 222, 222), arch: false)])
+    }()
+
+    static let redComp = CompFaceLayout(
+        plate: "vcomp_redcomp_plate", size: CGSize(width: 1633, height: 569),
+        knobs: [
+            knob("redcomp", "redcomp.ratio", "ratio", R(263, 97, 111, 111), R(254, 90, 135, 135),
+                 [(0, -135), (1, -80), (2, -30), (3, 32), (4, 90), (5, 132)], pictured: 0, stepped: true, fixedCap: true),
+            knob("redcomp", "redcomp.threshold", "threshold", R(504, 94, 111, 111), R(495, 87, 135, 135),
+                 [(-50, -135), (-40, -69), (-30, -2), (-20, 68), (-10, 132)], pictured: 0, fixedCap: true),
+            knob("redcomp", "redcomp.input", "input", R(79, 312, 111, 111), R(70, 305, 135, 135),
+                 [(-18, -145), (-12, -96), (-6, -54), (0, 3), (6, 59), (12, 92), (18, 140)], pictured: 0, fixedCap: true),
+            knob("redcomp", "redcomp.attack", "attack", R(296, 312, 111, 111), R(287, 305, 135, 135),
+                 [(0, -145), (10, 140)], pictured: 0, fixedCap: true),
+            knob("redcomp", "redcomp.release", "release", R(521, 312, 111, 111), R(512, 305, 135, 135),
+                 [(0.1, -135), (1, -62), (2, 0), (3, 62), (4, 132)], pictured: 0, fixedCap: true),
+            knob("redcomp", "redcomp.makeup", "makeup_gain", R(1421, 90, 113, 113), R(1412, 83, 137, 137),
+                 [(0, -132), (10, -72), (20, 0), (30, 72), (40, 132)], pictured: 0, fixedCap: true),
+            knob("redcomp", "redcomp.mix", "dry_wet", R(1421, 311, 113, 113), R(1412, 304, 137, 137),
+                 [(0, -135), (100, 127)], pictured: 0, fixedCap: true)],
+        buttons: [
+            CompButtonSpec(id: "redcomp.auto", rect: R(416, 226, 49, 49), lit: "vcomp_redcomp_auto_release_on",
+                              dark: "vcomp_redcomp_auto_release_off", action: .toggle,
+                              glow: ("vcomp_redcomp_auto_release_glow", R(367, 177, 147, 147)), label: "Auto release"),
+            CompButtonSpec(id: "redcomp.meter", rect: R(768, 357, 93, 49), lit: "vcomp_redcomp_input_output_alternate",
+                              dark: "vcomp_redcomp_input_output_default", action: .select(1), label: "Meter input or output")],
+        lamps: [],
+        meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_redcomp_input_output_vu", rect: R(691, 77, 255, 147),
+                                  needle: "vcomp_redcomp_input_output_vu_needle", needleRect: R(723, 124, 198, 198), arch: true),
+                 CompMeterSpec(slot: CompMeterSlot.needle2, dial: "vcomp_redcomp_gain_reduction_vu", rect: R(1063, 160, 255, 145),
+                                  needle: "vcomp_redcomp_gain_reduction_vu_needle", needleRect: R(1180, 235, 140, 140), arch: true)])
+
+    static let busComp = CompFaceLayout(
+        plate: "vcomp_buscomp_plate", size: CGSize(width: 636, height: 1425),
+        knobs: [
+            knob("buscomp", "buscomp.threshold", "threshold", R(138, 385, 107, 107), R(129, 378, 131, 131),
+                 [(-15, -127.5), (0, 0), (15, 127.5)], pictured: -55),
+            knob("buscomp", "buscomp.makeup", "makeup", R(394, 385, 107, 107), R(385, 378, 131, 131),
+                 [(0, -132), (7.5, 0), (15, 130)], pictured: 0),
+            knob("buscomp", "buscomp.attack", "attack", R(134, 577, 105, 105), R(125, 570, 129, 129),
+                 [(0, -88), (1, -57), (2, -21), (3, 12), (4, 52), (5, 88)], pictured: -29, stepped: true),
+            knob("buscomp", "buscomp.release", "release", R(395, 577, 105, 105), R(386, 570, 129, 129),
+                 [(0, -88), (1, -56), (2, -19), (3, 20), (4, 67)], pictured: 72, stepped: true),
+            knob("buscomp", "buscomp.ratio", "ratio", R(134, 776, 107, 107), R(125, 769, 131, 131),
+                 [(0, -30), (1, 1), (2, 32)], pictured: -36, stepped: true),
+            knob("buscomp", "buscomp.hpf", "sidechain_filter", R(114, 992, 107, 107), R(105, 985, 131, 131),
+                 [(20, -130), (80, 0), (500, 128)], pictured: -142, log: true),
+            knob("buscomp", "buscomp.mix", "mix", R(410, 992, 107, 107), R(401, 985, 131, 131),
+                 [(0, -135), (50, 0), (100, 127)], pictured: 140),
+            knob("buscomp", "buscomp.rate", "rate", R(120, 1197, 107, 107), R(111, 1190, 131, 131),
+                 [(1, -135), (3, -92), (5, -47), (10, 2), (20, 50), (40, 92), (60, 132)], pictured: 48)],
+        buttons: [
+            CompButtonSpec(id: "buscomp.in", rect: R(377, 757, 147, 145), lit: "vcomp_buscomp_in_on", dark: "vcomp_buscomp_in_off",
+                              action: .toggle, label: "In"),
+            CompButtonSpec(id: "buscomp.fade", rect: R(377, 1181, 149, 149), lit: "vcomp_buscomp_auto_fade_on",
+                              dark: "vcomp_buscomp_auto_fade_off", action: .toggle, label: "Auto fade")],
+        lamps: [],
+        meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_buscomp_gain_reduction", rect: R(142, 132, 355, 148),
+                                  needle: "vcomp_buscomp_gain_reduction_needle", needleRect: R(140, 153, 252, 252), arch: false)])
+
+    static let opto: CompFaceLayout = {
+        let dial: [(Double, Double)] = [(0, -137.5), (10, -110), (20, -82), (30, -56), (40, -27.5), (50, -1), (60, 26), (70, 52.5),
+                                        (80, 80), (90, 106), (100, 132.5)]
+        return CompFaceLayout(
+            plate: "vcomp_opto_plate", size: CGSize(width: 1631, height: 453),
+            knobs: [
+                knob("opto", "opto.emphasis", "emphasis", R(244, 287, 65, 65), R(235, 280, 89, 89), [(0, -135), (100, 135)], pictured: 0),
+                knob("opto", "opto.gain", "gain", R(421, 197, 141, 141), R(412, 190, 165, 165), dial, pictured: 12.5),
+                knob("opto", "opto.peak", "peak_reduction", R(1091, 197, 141, 141), R(1082, 190, 165, 165), dial, pictured: 20),
+                knob("opto", "opto.meter", "meter_selector", R(1340, 102, 101, 109), R(1331, 95, 125, 133),
+                     [(0, -6), (1, 38)], pictured: -9, stepped: true)],
+            buttons: [
+                CompButtonSpec(id: "opto.power", rect: R(137, 265, 65, 84), lit: "vcomp_opto_power_default",
+                                  dark: "vcomp_opto_power_alternate", action: .toggle, label: "Power"),
+                CompButtonSpec(id: "opto.in", rect: R(1370, 265, 65, 84), lit: "vcomp_opto_bypass_default",
+                                  dark: "vcomp_opto_bypass_alternate", action: .toggle, label: "Bypass in or out")],
+            lamps: [],
+            meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_opto_gain_reduction", rect: R(676, 113, 301, 131),
+                                      needle: "vcomp_opto_gain_reduction_needle", needleRect: R(699, 135, 216, 216), arch: false)],
+            switches: [CompPrintedSwitch(id: "opto.mode", rect: R(145, 166, 236, 36), names: ["COMPRESS", "LIMIT"],
+                                            ink: Color(red: 0.17, green: 0.16, blue: 0.15), lit: Color(red: 0.66, green: 0.10, blue: 0.09))])
+    }()
+
+    @MainActor static func face(_ i: KitInstance, _ layout: CompFaceLayout) -> AnyView {
+        AnyView(CompFaceRoot(instance: i, layout: layout))
+    }
+}
+
+// MARK: The face
+
+/// The plate and its moving parts at the plate's own pixel size, scaled to fit the window.
+private struct CompFaceRoot: View {
+    @StateObject private var face: FaceState
+    let layout: CompFaceLayout
+    private let tick = Timer.publish(every: 1.0 / 15.0, on: .main, in: .common).autoconnect()
+
+    init(instance: KitInstance, layout: CompFaceLayout) {
+        _face = StateObject(wrappedValue: FaceState(instance))
+        self.layout = layout
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let s = min(g.size.width / layout.size.width, g.size.height / layout.size.height)
+            ZStack(alignment: .topLeading) {
+                CompImage(name: layout.plate)
+                    .frame(width: layout.size.width, height: layout.size.height)
+                    .allowsHitTesting(false)
+                ForEach(layout.meters.indices, id: \.self) { m in
+                    CompNeedleView(instance: face.instance, spec: layout.meters[m])
+                }
+                ForEach(layout.lamps.indices, id: \.self) { l in
+                    CompLampView(instance: face.instance, spec: layout.lamps[l])
+                }
+                ForEach(layout.buttons.indices, id: \.self) { b in
+                    CompButtonView(spec: layout.buttons[b], all: layout.buttons)
+                }
+                ForEach(layout.switches.indices, id: \.self) { w in
+                    CompSwitchView(spec: layout.switches[w])
+                }
+                ForEach(layout.knobs.indices, id: \.self) { k in
+                    CompKnobView(spec: layout.knobs[k], scale: s)
+                }
+            }
+            .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+            .scaleEffect(s, anchor: .topLeading)
+            .frame(width: layout.size.width * s, height: layout.size.height * s, alignment: .topLeading)
+            .frame(width: g.size.width, height: g.size.height)
+        }
+        .background(Color.black)
+        .environmentObject(face)
+        .onReceive(tick) { _ in face.pollAutomation() }
+        .onDisappear { face.end() }
+    }
+}
+
+/// A face image, decoded once (ApprovedFaces' cache).
+private struct CompImage: View {
+    let name: String
+    var body: some View {
+        if let ui = ApprovedFaces.image(name) {
+            Image(uiImage: ui).resizable().interpolation(.high)
+        } else {
+            Color.clear
+        }
+    }
+}
+
+/// A knob: its shadow stays put, the sprite (or RED COMP's pointer dot) turns to the angle of
+/// the value on the printed scale. Turns with KnobTurn like every knob (up / down, Shift = fine,
+/// double-tap = default); a stepped knob clicks from mark to mark. The value shows above it
+/// while it turns.
+private struct CompKnobView: View {
+    @EnvironmentObject private var face: FaceState
+    let spec: CompKnobSpec
+    let scale: CGFloat
+    @State private var turning = false
+
+    var body: some View {
+        let p = face.spec(spec.id)
+        let value = face.value(spec.id)
+        let angle = spec.scale.angle(value)
+        let (a0, a1) = spec.scale.sweep
+        let travel = (angle - a0) / max(a1 - a0, 1e-9)
+        let r = spec.rect
+        ZStack {
+            if let s = spec.shadow {
+                CompImage(name: "\(spec.sprite.replacingOccurrences(of: "_cap", with: ""))_shadow")
+                    .frame(width: s.width, height: s.height)
+                    .position(x: s.midX - r.minX, y: s.midY - r.minY)
+                    .allowsHitTesting(false)
+            }
+            if spec.fixedCap {
+                CompImage(name: spec.sprite).frame(width: r.width, height: r.height)
+                CompImage(name: spec.sprite.replacingOccurrences(of: "_cap", with: "_dot"))
+                    .frame(width: r.width, height: r.height)
+                    .rotationEffect(.degrees(angle - spec.pictured))
+            } else {
+                CompImage(name: spec.sprite).frame(width: r.width, height: r.height)
+                    .rotationEffect(.degrees(angle - spec.pictured))
+            }
+        }
+        .frame(width: r.width, height: r.height)
+        .animation(spec.stepped ? .spring(response: 0.16, dampingFraction: 0.72) : nil, value: angle)
+        .contentShape(Circle())
+        .knobTurn(value: travel,
+                  onBegin: { turning = true; face.begin() },
+                  onChange: { t in face.set(spec.id, target(t)) },
+                  onEnd: { turning = false; face.end() },
+                  onDoubleTap: { face.begin(); face.set(spec.id, p.defaultValue); face.end() })
+        .overlay(alignment: .top) {
+            if turning {
+                Text(readout(p, value))
+                    .font(.system(size: 13 / max(scale, 0.2) * 0.55, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(Color(white: 0.95))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Capsule().fill(Color.black.opacity(0.78)))
+                    .fixedSize()
+                    .offset(y: -r.height * 0.32 - 14 / max(scale, 0.2) * 0.55)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .position(x: r.midX, y: r.midY)
+        .accessibilityElement()
+        .accessibilityLabel(p.label)
+        .accessibilityValue(readout(p, value))
+        .accessibilityAdjustableAction { direction in
+            let step = spec.stepped ? 1.0 / Double(max(spec.scale.marks.count - 1, 1)) : 0.02
+            face.begin()
+            face.set(spec.id, target(min(max(travel + (direction == .increment ? step : -step), 0), 1)))
+            face.end()
+        }
+    }
+
+    /// The value for a travel 0 … 1 along the printed sweep (stepped knobs snap to a mark).
+    private func target(_ t: Double) -> Double {
+        let (a0, a1) = spec.scale.sweep
+        let v = spec.scale.value(a0 + (a1 - a0) * min(max(t, 0), 1))
+        return spec.stepped ? v.rounded() : v
+    }
+
+    private func readout(_ p: ParameterSpec, _ v: Double) -> String {
+        ParameterDisplay.text(p, v, context: nil) ?? p.formatted(v, context: nil)
+    }
+}
+
+/// A push button / switch: lit or dark art, pressed in while held. FET's ratio buttons latch
+/// together when pressed together (or with Shift held), as on the hardware: all four in is the
+/// all-buttons mode.
+private struct CompButtonView: View {
+    @EnvironmentObject private var face: FaceState
+    let spec: CompButtonSpec
+    let all: [CompButtonSpec]
+    @State private var pressed = false
+    /// FET ratio buttons held down right now (a press while another is held adds to the set).
+    @MainActor static var heldRatioBits = Set<Int>()
+
+    private var isLit: Bool {
+        switch spec.action {
+        case .select(let i): return face.index(spec.id) == i
+        case .toggle: return face.on(spec.id)
+        case .ratioBit(let b): return (face.index(spec.id) + 1) & (1 << b) != 0
+        }
+    }
+
+    var body: some View {
+        let lit = isLit
+        let r = spec.rect
+        ZStack {
+            if let glow = spec.glow, lit {
+                let g = glow.1
+                CompImage(name: glow.0)
+                    .frame(width: g.width, height: g.height)
+                    .position(x: g.midX - r.minX, y: g.midY - r.minY)
+                    .blendMode(.screen)
+                    .allowsHitTesting(false)
+            }
+            CompImage(name: lit ? spec.lit : spec.dark)
+                .frame(width: r.width, height: r.height)
+                .scaleEffect(pressed ? 0.965 : 1)
+                .brightness(pressed ? -0.06 : 0)
+        }
+        .frame(width: r.width, height: r.height)
+        .animation(.easeOut(duration: 0.12), value: lit)
+        .animation(.spring(response: 0.18, dampingFraction: 0.7), value: pressed)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in if !pressed { pressed = true; press() } }
+            .onEnded { _ in pressed = false; release() })
+        .position(x: r.midX, y: r.midY)
+        .accessibilityElement()
+        .accessibilityLabel(spec.label)
+        .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { press(); release() }
+    }
+
+    private func press() {
+        switch spec.action {
+        case .select(let i):
+            if all.filter({ $0.id == spec.id }).count == 1 {
+                // A single key for a two-way choice (RED COMP's INPUT / OUTPUT): it flips.
+                face.tap(spec.id, face.index(spec.id) == i ? Double(1 - i) : Double(i))
+            } else {
+                face.tap(spec.id, Double(i))
+            }
+        case .toggle:
+            face.tap(spec.id, face.on(spec.id) ? 0 : 1)
+        case .ratioBit(let b):
+            let mask = face.index(spec.id) + 1
+            // Pressed with another held: joins the set. Shift: toggles this one in or out.
+            // Alone: this ratio only.
+            var next: Int
+            if !Self.heldRatioBits.isEmpty { next = mask | (1 << b) }
+            else if Self.shiftHeld { next = mask ^ (1 << b) }
+            else { next = 1 << b }
+            if next == 0 { next = 1 << b }
+            Self.heldRatioBits.insert(b)
+            face.tap(spec.id, Double(next - 1))
+        }
+    }
+
+    private func release() {
+        if case .ratioBit(let b) = spec.action { Self.heldRatioBits.remove(b) }
+    }
+
+    /// Shift on a hardware keyboard adds / removes a ratio button instead of choosing it alone.
+    private static var shiftHeld: Bool {
+        guard let k = GCKeyboard.coalesced?.keyboardInput else { return false }
+        return (k.button(forKeyCode: .leftShift)?.isPressed ?? false) || (k.button(forKeyCode: .rightShift)?.isPressed ?? false)
+    }
+}
+
+/// A printed two-way switch: tap flips it; the chosen word is lit.
+private struct CompSwitchView: View {
+    @EnvironmentObject private var face: FaceState
+    let spec: CompPrintedSwitch
+
+    var body: some View {
+        let chosen = face.index(spec.id)
+        let r = spec.rect
+        HStack(spacing: 10) {
+            ForEach(spec.names.indices, id: \.self) { i in
+                if i > 0 { Text("·").foregroundStyle(spec.ink.opacity(0.5)) }
+                Text(spec.names[i]).foregroundStyle(i == chosen ? spec.lit : spec.ink.opacity(0.42))
+            }
+        }
+        .font(.system(size: 20, weight: .bold)).tracking(2.2)
+        .frame(width: r.width, height: r.height)
+        .animation(.easeOut(duration: 0.12), value: chosen)
+        .contentShape(Rectangle())
+        .onTapGesture { face.tap(spec.id, Double((chosen + 1) % spec.names.count)) }
+        .position(x: r.midX, y: r.midY)
+        .accessibilityElement()
+        .accessibilityLabel(face.spec(spec.id).label)
+        .accessibilityValue(spec.names[min(max(chosen, 0), spec.names.count - 1)])
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// A lamp the audio lights (VCA's BELOW / ABOVE).
+private struct CompLampView: View {
+    @StateObject private var row: FaceMeterRow
+    let spec: CompLampSpec
+
+    init(instance: KitInstance, spec: CompLampSpec) {
+        self.spec = spec
+        _row = StateObject(wrappedValue: FaceMeterRow(instance, spec.slot..<(spec.slot + 1), step: 1))
+    }
+
+    var body: some View {
+        let on = (row.values.first ?? 0) >= 0.5
+        let r = spec.rect
+        ZStack(alignment: .topLeading) {
+            if let glow = spec.glow {
+                let g = glow.1
+                CompImage(name: glow.0)
+                    .frame(width: g.width, height: g.height)
+                    .position(x: g.midX, y: g.midY)
+                    .blendMode(.screen)
+                    .opacity(on ? 1 : 0)
+            }
+            CompImage(name: on ? spec.on : spec.off)
+                .frame(width: r.width, height: r.height)
+                .position(x: r.midX, y: r.midY)
+        }
+        .animation(.easeOut(duration: 0.08), value: on)
+        .allowsHitTesting(false)
+    }
+}
+
+/// A meter: the lit dial (dim when the unit is dark), the needle at the angle the DSP's meter
+/// movement reports, the glass over both. Redraws only itself, 60 times a second at most.
+private struct CompNeedleView: View {
+    @StateObject private var row: FaceMeterRow
+    let spec: CompMeterSpec
+
+    init(instance: KitInstance, spec: CompMeterSpec) {
+        self.spec = spec
+        _row = StateObject(wrappedValue: FaceMeterRow(instance, 0..<(CompMeterSlot.power + 1), step: 0.05))
+    }
+
+    var body: some View {
+        let v = row.values
+        let angle = Double(v.indices.contains(spec.slot) ? v[spec.slot] : 0)
+        let lit = (v.indices.contains(CompMeterSlot.power) ? v[CompMeterSlot.power] : 1) >= 0.5
+        let r = spec.rect, n = spec.needleRect
+        ZStack(alignment: .topLeading) {
+            CompImage(name: spec.dial + (lit ? "_dial" : "_dim"))
+                .frame(width: r.width, height: r.height)
+            CompImage(name: spec.needle)
+                .frame(width: n.width, height: n.height)
+                .rotationEffect(.degrees(angle))
+                .position(x: n.midX - r.minX, y: n.midY - r.minY)
+            CompImage(name: spec.dial + "_glass")
+                .frame(width: r.width, height: r.height)
+        }
+        .frame(width: r.width, height: r.height, alignment: .topLeading)
+        .clipShape(CompWindowShape(arch: spec.arch))
+        .clipped()
+        .position(x: r.midX, y: r.midY)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A meter's window: its rectangle, or the round meter's arch (the top half of an ellipse as wide
+/// as the window and twice as tall; `.clipped()` after it trims the lower half).
+private struct CompWindowShape: Shape {
+    let arch: Bool
+    func path(in rect: CGRect) -> Path {
+        guard arch else { return Path(rect) }
+        return Path(ellipseIn: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height * 2))
+    }
+}

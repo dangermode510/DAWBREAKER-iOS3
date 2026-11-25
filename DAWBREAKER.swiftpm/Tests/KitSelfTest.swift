@@ -654,7 +654,10 @@ enum KitSelfTest {
          ("BUNKER", { BunkerDSP() }, Bunker.ix), ("BLAST RADIUS", { BlastRadiusDSP() }, BlastRadius.ix),
          ("SHRAPNEL", { ShrapnelDSP() }, Shrapnel.ix), ("DETONATOR", { DetonatorDSP() }, Detonator.ix),
          ("WIRETAP", { WiretapDSP() }, Wiretap.ix), ("SWINGSHIFT", { SwingShiftDSP() }, SwingShift.ix),
-         ("OUTPOST", { OutpostDSP(io: OutboardIO()) }, Outpost.ix)]
+         ("OUTPOST", { OutpostDSP(io: OutboardIO()) }, Outpost.ix),
+         ("OPTO", { CompOptoDSP() }, CompOpto.ix), ("FET", { CompFetDSP() }, CompFet.ix),
+         ("VCA", { CompVcaDSP() }, CompVca.ix), ("RED COMP", { CompRedDSP() }, CompRed.ix),
+         ("BUS COMP", { CompBusDSP() }, CompBus.ix)]
     }
 
     /// DEFUSE: DEPTH 0 is a wire delayed by its latency; a ring in noise is cut by DEPTH while the

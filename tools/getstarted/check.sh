@@ -35,6 +35,7 @@ inst=$( { grep -o 'instrument("danger\.[a-z0-9]*"' Stock/Kit/KitInstruments.swif
 fx=$( {
   grep -o 'typeID: "danger\.[a-z0-9]*"' Stock/Kit/KitEffects.swift
   grep -o 'typeID: "danger\.[a-z0-9]*"' Stock/Kit/VintageEQStock.swift
+  grep -o 'typeID: "danger\.[a-z0-9]*"' Stock/Kit/VintageCompressors.swift
   # The full-window stock suite declares its stable IDs via slug, separate
   # from the 500 RACK module IDs behind its reusable DSP.
   grep -oE 'slug: "[a-z0-9]+"' Stock/Kit/StudioFXSuite.swift | sed -E 's/slug: "([a-z0-9]+)"/"danger.studio\1"/'

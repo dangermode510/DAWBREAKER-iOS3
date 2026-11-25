@@ -12,14 +12,15 @@ import SwiftUI
 // UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift, TIMEBOMB in UI/EffectFacesTimebomb.swift, LUFS METER,
 // SCANNER and BUNKER in UI/EffectFacesUtility.swift, BLAST RADIUS, SHRAPNEL and DETONATOR in UI/EffectFacesMotion.swift,
 // WIRETAP, SWINGSHIFT and OUTPOST in UI/EffectFacesVoice.swift; the Vintage EQ family
-// (Stock/Kit/VintageEQStock.swift) in UI/VintageEQFaces.swift. Only OFFSET
+// (Stock/Kit/VintageEQStock.swift) in UI/VintageEQFaces.swift; the vintage compressors (OPTO, FET,
+// VCA, RED COMP, BUS COMP; Stock/Kit/VintageCompressors.swift) in UI/VintageCompFaces.swift. Only OFFSET
 // still uses KitFace (with its display).
 
 enum KitEffects {
     static let all: [KitDefinition] = {
         let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
-                                     outpost] + VintageEQStock.all + StudioFXSuite.all
+                                     outpost] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
         // including the separate full-window versions of existing rack DSP.
         // One-time registration happens before the catalog is exposed.

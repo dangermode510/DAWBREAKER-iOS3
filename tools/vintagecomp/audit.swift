@@ -1,0 +1,475 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// The vintage compressors' audit: every line prints what it measured and the limit it is held
+// to (the published hardware figure, with the tolerance written beside it); any miss fails.
+
+var failures = 0
+func line(_ ok: Bool, _ text: String) {
+    print((ok ? "  ok    " : "  FAIL  ") + text)
+    if !ok { failures += 1 }
+}
+func f1(_ x: Double) -> String { String(format: "%.1f", x) }
+func f2(_ x: Double) -> String { String(format: "%.2f", x) }
+
+let rate = 48_000.0
+
+/// A plug-in under test: its DSP and its parameter values.
+final class Rig {
+    let dsp: KitEffectDSP
+    var values: [Double]
+    let index: KitIndex
+    let meters = UnsafeMutablePointer<Float>.allocate(capacity: 64)
+    init(_ dsp: KitEffectDSP, _ params: [KitParam], rate r: Double = rate) {
+        self.dsp = dsp
+        index = KitIndex(params)
+        values = index.defaults
+        meters.initialize(repeating: 0, count: 64)
+        dsp.prepare(sampleRate: r, maximumFrames: 4096)
+    }
+    func set(_ id: String, _ v: Double) { values[index[id]] = v }
+    /// Runs `left`/`right` through in blocks of `block`, calling `each` after every block.
+    func run(_ l: inout [Float], _ r: inout [Float], block: Int = 256, each: ((Int) -> Void)? = nil) {
+        let n = l.count
+        values.withUnsafeBufferPointer { vp in
+            let v = KitValues(base: vp.baseAddress!)
+            l.withUnsafeMutableBufferPointer { lp in
+                r.withUnsafeMutableBufferPointer { rp in
+                    var i = 0
+                    while i < n {
+                        let m = min(block, n - i)
+                        dsp.process(StereoBlock(left: lp.baseAddress! + i, right: rp.baseAddress! + i, frames: m), v)
+                        dsp.meter(meters)
+                        each?(i + m)
+                        i += m
+                    }
+                }
+            }
+        }
+    }
+}
+
+func sine(_ db: Double, seconds: Double, hz: Double = 1000, r: Double = rate) -> [Float] {
+    let a = pow(10, db / 20) * 2.0.squareRoot()   // db is RMS
+    return (0..<Int(seconds * r)).map { Float(a * sin(2 * .pi * hz * Double($0) / r)) }
+}
+func rmsDB(_ x: ArraySlice<Float>) -> Double {
+    var s = 0.0
+    for v in x { s += Double(v) * Double(v) }
+    return 10 * log10(max(s / Double(max(x.count, 1)), 1e-20))
+}
+/// Output RMS (dB) of a steady sine at `db` RMS after `settle` seconds.
+func steady(_ rig: Rig, _ db: Double, settle: Double = 2.0, hz: Double = 1000) -> Double {
+    rig.dsp.reset()
+    var l = sine(db, seconds: settle + 0.5, hz: hz), r = l
+    rig.run(&l, &r)
+    return rmsDB(l[Int(settle * rate)...])
+}
+/// Gain reduction (dB) every `block` samples while a tone burst steps from `low` to `high` dB
+/// for `hold` seconds and back to `low` for `after` seconds.
+func trace(_ rig: Rig, low: Double, high: Double, hold: Double, after: Double, before: Double = 1, block: Int = 16, hz: Double = 1000) -> [(Double, Float)] {
+    rig.dsp.reset()
+    let a = sine(low, seconds: before, hz: hz), b = sine(high, seconds: hold, hz: hz), c = sine(low, seconds: after, hz: hz)
+    // Keep the phase continuous across the steps.
+    var l: [Float] = []
+    let total = a.count + b.count + c.count
+    l.reserveCapacity(total)
+    for i in 0..<total {
+        let db = i < a.count ? low : (i < a.count + b.count ? high : low)
+        l.append(Float(pow(10, db / 20) * 2.0.squareRoot() * sin(2 * .pi * hz * Double(i) / rate)))
+    }
+    var r = l
+    var out: [(Double, Float)] = []
+    rig.run(&l, &r, block: block) { end in out.append((Double(end) / rate - before, rig.meters[CompMeterSlot.reduction])) }
+    return out
+}
+/// The time (s, from the step) for the reduction to cover `share` of its way from its value
+/// at `from` to its value at `to` seconds (the step at 0 or at the release).
+func timeTo(_ t: [(Double, Float)], from: Double, settle: Double, share: Double) -> (Double, Double, Double) {
+    let start = Double(t.last { $0.0 <= from }?.1 ?? 0)
+    let end = Double(t.last { $0.0 <= settle }?.1 ?? 0)
+    let goal = start + (end - start) * share
+    let rising = end > start
+    let hit = t.first { $0.0 > from && (rising ? Double($0.1) >= goal : Double($0.1) <= goal) }
+    return ((hit?.0 ?? 99) - from, start, end)
+}
+/// Harmonic distortion (%) of a 1 kHz sine at `db` RMS.
+func thd(_ rig: Rig, _ db: Double) -> Double {
+    rig.dsp.reset()
+    var l = sine(db, seconds: 2), r = l
+    rig.run(&l, &r)
+    let x = Array(l[Int(rate)...])
+    func amp(_ hz: Double) -> Double {
+        var re = 0.0, im = 0.0
+        for (i, v) in x.enumerated() { let p = 2 * .pi * hz * Double(i) / rate; re += Double(v) * cos(p); im += Double(v) * sin(p) }
+        return 2 * (re * re + im * im).squareRoot() / Double(x.count)
+    }
+    let f = amp(1000)
+    var h = 0.0
+    for k in 2...6 { let a = amp(1000 * Double(k)); h += a * a }
+    return 100 * h.squareRoot() / max(f, 1e-12)
+}
+/// The static slope between two input levels: the ratio the curve has there.
+func ratio(_ rig: Rig, _ a: Double, _ b: Double, settle: Double = 2) -> Double {
+    let oa = steady(rig, a, settle: settle), ob = steady(rig, b, settle: settle)
+    let d = ob - oa
+    return abs(d) < 1e-6 ? .infinity : (b - a) / d
+}
+func cpu(_ make: () -> Rig, label: String) {
+    let rig = make()
+    var l = sine(-12, seconds: 10, hz: 220), r = sine(-14, seconds: 10, hz: 330)
+    let t0 = Date()
+    rig.run(&l, &r, block: 256)
+    let share = Date().timeIntervalSince(t0) / 10 * 100
+    line(share < 2, "\(label) CPU \(f2(share)) % of one core, stereo 48 kHz (limit 2 %)")
+}
+
+// MARK: The meter movement
+
+print("METER MOVEMENT (VU standard: 99 % of a step in 300 ms ± 10 %, overshoot 1 … 1.5 %)")
+do {
+    var m = CompMeter(rest: 0, low: -100, high: 100)
+    m.prepare(sampleRate: rate)
+    var t99 = -1.0, top: Float = 0
+    for i in 0..<Int(rate * 1.5) {
+        m.add(10)
+        if (i + 1) % CompNeedle.slice == 0 {
+            top = max(top, m.reading)
+            if t99 < 0 && m.reading >= 9.9 { t99 = Double(i + 1) / rate }
+        }
+    }
+    let over = Double(top - 10) / 10 * 100
+    line(abs(t99 - 0.3) <= 0.03, "step to 99 % in \(Int(t99 * 1000)) ms (270 … 330)")
+    line(over >= 0.9 && over <= 1.6, "overshoot \(f2(over)) % (0.9 … 1.6)")
+}
+do {
+    // A sine at the reference reads 0 VU on the FET in +4 mode.
+    let rig = Rig(CompFetDSP(), CompFet.params)
+    rig.set("fet.meter", 2); rig.set("fet.attack", 0)
+    var l = sine(-18, seconds: 2), r = l
+    rig.run(&l, &r)
+    let angle = rig.meters[CompMeterSlot.needle]
+    line(abs(angle - CompDials.fetVU.angle(for: 1)) < 1.5, "FET +4: −18 dBFS sine reads 0 VU (needle \(f1(Double(angle)))°, mark \(f1(Double(CompDials.fetVU.angle(for: 1))))°)")
+    rig.set("fet.meter", 1)
+    var l2 = sine(-18, seconds: 2), r2 = l2
+    rig.run(&l2, &r2)
+    let a8 = rig.meters[CompMeterSlot.needle]
+    let expect = CompDials.fetVU.angle(for: CompLevel.lin(-4))
+    line(abs(a8 - expect) < 1.5, "FET +8: the same sine reads −4 VU (needle \(f1(Double(a8)))°, mark \(f1(Double(expect)))°)")
+}
+
+// MARK: OPTO
+
+print("OPTO (published: attack 10 ms average; release ~60 ms to 50 %, then 0.5 … 15 s to full depending on program; gain 40 dB)")
+do {
+    let rig = Rig(CompOptoDSP(), CompOpto.params)
+    rig.set("opto.gain", 15); rig.set("opto.peak", 0)
+    let unity = steady(rig, -30) - -30
+    line(abs(unity) < 0.6, "GAIN 15, PEAK REDUCTION 0: \(f2(unity)) dB (unity ± 0.6)")
+    rig.set("opto.gain", 100)
+    let full = steady(rig, -50) - -50
+    line(abs(full - 40) < 0.7, "GAIN 100: \(f1(full)) dB (40 ± 0.7)")
+    rig.set("opto.gain", 15)
+    for (pr, lo, hi) in [(30.0, 1.0, 6.0), (50.0, 4.0, 12.0), (70.0, 8.0, 20.0)] {
+        rig.set("opto.peak", pr)
+        let gr = -18 - steady(rig, -18, settle: 3)
+        line(gr >= lo && gr <= hi, "PEAK REDUCTION \(Int(pr)), 0 VU sine: \(f1(gr)) dB reduction (\(f1(lo)) … \(f1(hi)))")
+    }
+    // Static curve: COMPRESS about 3:1 at depth, LIMIT steeper.
+    rig.set("opto.peak", 60)
+    let rc = ratio(rig, -10, 0, settle: 4)
+    line(rc >= 2.3 && rc <= 4.0, "COMPRESS ratio at depth \(f2(rc)):1 (2.3 … 4)")
+    rig.set("opto.mode", 1)
+    let rl = ratio(rig, -10, 0, settle: 4)
+    line(rl >= 4.5 && rl <= 12 && rl > rc * 1.4, "LIMIT ratio at depth \(f2(rl)):1 (4.5 … 12, steeper than COMPRESS)")
+    rig.set("opto.mode", 0)
+    // Attack: average 10 ms (63 % of the way to the reduction a 10 dB jump settles at).
+    rig.set("opto.peak", 50)
+    let at = trace(rig, low: -40, high: -12, hold: 2, after: 0.1)
+    let attack = timeTo(at, from: 0, settle: 1.9, share: 0.632)
+    line(attack.0 >= 0.004 && attack.0 <= 0.02, "attack \(f1(attack.0 * 1000)) ms to 63 % of \(f1(attack.2)) dB (4 … 20, published 10 average)")
+    // Release after a short burst: half the reduction back within ~60 ms, all of it within 0.5 … 2 s.
+    let short = trace(rig, low: -60, high: -12, hold: 0.25, after: 6)
+    let half = timeTo(short, from: 0.25, settle: 6, share: 0.5)
+    line(half.0 >= 0.03 && half.0 <= 0.11, "after 0.25 s: half released in \(f1(half.0 * 1000)) ms (30 … 110, published ~60)")
+    let fullShort = timeTo(short, from: 0.25, settle: 6, share: 0.97)
+    // After long deep compression: the rest takes much longer.
+    let long = trace(rig, low: -60, high: -6, hold: 20, after: 20)
+    let halfLong = timeTo(long, from: 20, settle: 40, share: 0.5)
+    let fullLong = timeTo(long, from: 20, settle: 40, share: 0.97)
+    line(fullShort.0 >= 0.4 && fullShort.0 <= 2.5, "after 0.25 s: released (97 %) in \(f2(fullShort.0)) s (0.4 … 2.5)")
+    line(fullLong.0 >= 4 && fullLong.0 <= 15 && fullLong.0 > fullShort.0 * 2.5, "after 20 s deep: released (97 %) in \(f2(fullLong.0)) s (4 … 15, published up to 15), half in \(f1(halfLong.0 * 1000)) ms")
+    // EMPHASIS: highs pull harder.
+    rig.set("opto.peak", 45); rig.set("opto.emphasis", 0)
+    let flat = -12 - steady(rig, -12, settle: 3, hz: 8000)
+    rig.set("opto.emphasis", 100)
+    let emph = -12 - steady(rig, -12, settle: 3, hz: 8000)
+    let lowTone = -12 - steady(rig, -12, settle: 3, hz: 200)
+    rig.set("opto.emphasis", 0)
+    let lowFlat = -12 - steady(rig, -12, settle: 3, hz: 200)
+    line(emph > flat + 2 && abs(lowTone - lowFlat) < 0.5, "EMPHASIS 100: 8 kHz reduced \(f1(emph)) dB vs \(f1(flat)) flat; 200 Hz \(f1(lowTone)) vs \(f1(lowFlat))")
+    rig.set("opto.peak", 0)
+    let d = thd(rig, -18)
+    line(d >= 0.05 && d <= 0.6, "distortion at 0 VU \(f2(d)) % (0.05 … 0.6: valve stage and transformer)")
+    rig.set("opto.in", 0); rig.set("opto.peak", 80)
+    let wire = steady(rig, -12) - -12
+    line(abs(wire) < 0.01, "BYPASS OUT: \(f2(wire)) dB (a wire)")
+    rig.set("opto.in", 1); rig.set("opto.power", 0)
+    let off = steady(rig, -12) - -12
+    line(abs(off) < 0.01 && rig.meters[CompMeterSlot.power] == 0, "POWER off: \(f2(off)) dB, dark")
+}
+cpu({ let r = Rig(CompOptoDSP(), CompOpto.params); r.set("opto.peak", 60); r.set("opto.emphasis", 50); return r }, label: "OPTO")
+
+// MARK: FET
+
+print("FET (published: attack 20 µs … 800 µs, release 50 ms … 1.1 s; ratios 4, 8, 12, 20; all buttons)")
+do {
+    let rig = Rig(CompFetDSP(), CompFet.params)
+    rig.set("fet.attack", 0)
+    let unity = steady(rig, -30) - -30
+    line(abs(unity) < 0.3, "INPUT 24, OUTPUT 24, ATTACK OFF: \(f2(unity)) dB (unity ± 0.3)")
+    rig.set("fet.attack", 3)
+    let expected: [Double] = [4, 8, 12, 20]
+    for b in 0..<4 {
+        rig.set("fet.ratio", Double((1 << b) - 1))
+        rig.set("fet.input", 48)
+        let r = ratio(rig, -14, -4, settle: 1)
+        let tol = expected[b] * 0.3
+        line(abs(r - expected[b]) <= tol || (b == 3 && r > 14), "button \(Int(expected[b])): ratio \(f1(r)):1 (\(f1(expected[b])) ± \(f1(tol)))")
+    }
+    rig.set("fet.ratio", 14)
+    let o1 = steady(rig, -20, settle: 1), o2 = steady(rig, -10, settle: 1), o3 = steady(rig, -2, settle: 1)
+    line(o3 < o2 && o2 - o1 < 3, "ALL buttons: out \(f1(o1)) → \(f1(o2)) → \(f1(o3)) dB for in −20 → −10 → −2 (falls past the knee)")
+    rig.set("fet.input", 30)
+    let dAll = thd(rig, -14)
+    rig.set("fet.ratio", 0)
+    let d4 = thd(rig, -14)
+    line(dAll > d4 * 1.3, "ALL buttons distort more: \(f2(dAll)) % vs \(f2(d4)) % at 4")
+    rig.set("fet.input", 30)
+    // Attack: use a DC step (a rectifier sees it at once) to time the loop itself.
+    func dcTrace(attack: Double, release: Double, hold: Double, after: Double, block: Int) -> [(Double, Float)] {
+        rig.set("fet.attack", attack); rig.set("fet.release", release)
+        rig.dsp.reset()
+        let n0 = Int(0.2 * rate), n1 = Int(hold * rate), n2 = Int(after * rate)
+        var l = [Float](repeating: 0.01, count: n0) + [Float](repeating: 0.5, count: n1) + [Float](repeating: 0.01, count: n2)
+        var r = l
+        var out: [(Double, Float)] = []
+        rig.run(&l, &r, block: block) { end in out.append((Double(end) / rate - 0.2, rig.meters[CompMeterSlot.reduction])) }
+        return out
+    }
+    let fast = dcTrace(attack: 7, release: 4, hold: 0.05, after: 0.1, block: 1)
+    let slowA = dcTrace(attack: 1, release: 4, hold: 0.05, after: 0.1, block: 1)
+    let tf = timeTo(fast, from: 0, settle: 0.04, share: 0.632).0, ts = timeTo(slowA, from: 0, settle: 0.04, share: 0.632).0
+    // The feedback loop speeds the attack up by its loop gain; the published figures are the
+    // time constants of the attack network, so the loop's 63 % times are held to them / loop.
+    line(tf <= 0.000_1 && ts >= 0.000_1 && ts <= 0.001, "attack 7: \(f1(tf * 1e6)) µs, attack 1: \(f1(ts * 1e6)) µs to 63 % (≤ 100 µs; 100 … 1000 µs)")
+    let r7 = dcTrace(attack: 4, release: 7, hold: 0.2, after: 2, block: 16)
+    let r1 = dcTrace(attack: 4, release: 1, hold: 0.2, after: 4, block: 16)
+    let tr7 = timeTo(r7, from: 0.2, settle: 2.1, share: 0.632).0, tr1 = timeTo(r1, from: 0.2, settle: 4.1, share: 0.632).0
+    line(tr7 >= 0.02 && tr7 <= 0.12, "release 7: \(f1(tr7 * 1000)) ms to 63 % (20 … 120, published 50)")
+    line(tr1 >= 0.5 && tr1 <= 2.2, "release 1: \(f2(tr1)) s to 63 % (0.5 … 2.2, published 1.1)")
+    rig.set("fet.meter", 3)
+    let off = steady(rig, -12) - -12
+    line(abs(off) < 0.01 && rig.meters[CompMeterSlot.power] == 0, "METER OFF (power): \(f2(off)) dB, dark")
+}
+cpu({ let r = Rig(CompFetDSP(), CompFet.params); r.set("fet.input", 40); r.set("fet.attack", 7); r.set("fet.ratio", 14); return r }, label: "FET")
+
+// MARK: VCA
+
+print("VCA (published: true RMS; attack 15 ms for 10 dB over, 5 ms for 20, 3 ms for 30; release 125 dB/s; threshold 10 mV … 3 V)")
+do {
+    let rig = Rig(CompVcaDSP(), CompVca.params)
+    // Threshold calibration: 100 mV = −17.8 dBu = −39.8 dBFS.
+    let t = CompVca.thresholdDBFS(100)
+    line(abs(t - -39.78) < 0.05, "THRESHOLD 100 mV = \(f2(t)) dBFS (−17.8 dBu, +4 dBu = −18 dBFS)")
+    rig.set("vca.threshold", 245)   // −30 dBFS
+    for (pos, r) in [(1.0, 1.5), (2.0, 2.0), (3.0, 3.0), (4.0, 4.0), (5.0, 6.0), (6.0, 10.0), (7.0, 20.0)] {
+        rig.set("vca.ratio", pos)
+        let m = ratio(rig, -20, -10, settle: 1.5)
+        line(abs(m - r) / r < 0.05, "COMPRESSION \(f1(r)):1 measures \(f2(m)):1 (± 5 %, hard knee)")
+    }
+    rig.set("vca.ratio", 8)
+    let oi1 = steady(rig, -20, settle: 1.5), oi2 = steady(rig, -5, settle: 1.5)
+    line(abs(oi2 - oi1) < 0.3, "COMPRESSION ∞: output moves \(f2(oi2 - oi1)) dB for 15 dB more input (< 0.3)")
+    rig.set("vca.ratio", 8)
+    let below = steady(rig, -40, settle: 1.5) - -40
+    line(abs(below) < 0.05, "below threshold: \(f2(below)) dB (untouched)")
+    // Attack times (63 % of the final reduction) for 10 / 20 / 30 dB over threshold, at ∞:1.
+    for (over, published, lo, hi) in [(10.0, 15.0, 11.0, 20.0), (20.0, 5.0, 3.5, 8.0), (30.0, 3.0, 1.8, 4.5)] {
+        let tr = trace(rig, low: -60, high: -30 + over, hold: 1, after: 0.1, block: 8, hz: 2000)
+        let a = timeTo(tr, from: 0, settle: 0.9, share: 0.632)
+        line(a.0 * 1000 >= lo && a.0 * 1000 <= hi, "attack \(Int(over)) dB over: \(f1(a.0 * 1000)) ms (published \(f1(published)), \(f1(lo)) … \(f1(hi)))")
+    }
+    // Release rate: 125 dB/s, measured between 80 % and 20 % of a 30 dB release.
+    let rel = trace(rig, low: -70, high: 0, hold: 1, after: 1, block: 16, hz: 2000)
+    let a80 = timeTo(rel, from: 1, settle: 1.9, share: 0.2), a20 = timeTo(rel, from: 1, settle: 1.9, share: 0.8)
+    let dbs = (a80.1 - a80.2) * 0.6 / max(a20.0 - a80.0, 1e-6)
+    line(abs(dbs - 125) < 12, "release rate \(f1(dbs)) dB/s (125 ± 12)")
+    rig.set("vca.output", 20)
+    let up = steady(rig, -60) - -60
+    line(abs(up - 20) < 0.1, "OUTPUT GAIN +20: \(f2(up)) dB")
+    rig.set("vca.output", 0); rig.set("vca.ratio", 8)
+    let d = thd(rig, -10)
+    line(d < 0.4, "distortion at 20 dB reduction \(f2(d)) % (published < 0.2 typical at 1 kHz; < 0.4 with the detector's ripple)")
+    _ = steady(rig, -50)
+    let lampsBelow = (rig.meters[CompMeterSlot.lampA], rig.meters[CompMeterSlot.lampB])
+    _ = steady(rig, -10)
+    let lampsAbove = (rig.meters[CompMeterSlot.lampA], rig.meters[CompMeterSlot.lampB])
+    line(lampsBelow == (1, 0) && lampsAbove == (0, 1), "threshold lamps: BELOW lit under, ABOVE lit over")
+}
+cpu({ let r = Rig(CompVcaDSP(), CompVca.params); r.set("vca.threshold", 50); r.set("vca.ratio", 6); return r }, label: "VCA")
+
+// MARK: BUS COMP
+
+print("BUS COMP (published: threshold ±15, ratio 2 / 4 / 10, attack 0.1 … 30 ms, release 0.1 … 1.2 s + AUTO, make-up 0 … 15, SC filter 20 … 500 Hz 12 dB/oct, mix, auto fade 1 … 60 s)")
+do {
+    let rig = Rig(CompBusDSP(), CompBus.params)
+    rig.set("buscomp.threshold", -15)
+    for (i, r) in [(0, 2.0), (1, 4.0), (2, 10.0)] {
+        rig.set("buscomp.ratio", Double(i))
+        let m = ratio(rig, -15, -5, settle: 1.5)
+        line(abs(m - r) / r < 0.12, "RATIO \(Int(r)):1 measures \(f2(m)):1 (± 12 %)")
+    }
+    rig.set("buscomp.ratio", 1); rig.set("buscomp.release", 0)
+    var last = -1.0
+    for a in 0..<6 {
+        rig.set("buscomp.attack", Double(a))
+        let tr = trace(rig, low: -60, high: -3, hold: 0.4, after: 0.1, block: 4, hz: 3000)
+        let t = timeTo(tr, from: 0, settle: 0.35, share: 0.632).0
+        let pub = CompBus.attackMs[a] / 1000
+        line(t > last && t <= pub * 2.5 + 0.0005, "ATTACK \(CompBus.attackMs[a]) ms: \(f2(t * 1000)) ms to 63 % (rises step to step, ≤ 2.5× + 0.5 ms)")
+        last = t
+    }
+    rig.set("buscomp.attack", 0)
+    for r in 0..<4 {
+        rig.set("buscomp.release", Double(r))
+        let tr = trace(rig, low: -60, high: -3, hold: 0.3, after: 4, block: 16, hz: 3000)
+        let t = timeTo(tr, from: 0.3, settle: 4.2, share: 0.632).0
+        let pub = CompBus.releaseSeconds[r]
+        line(abs(t - pub) / pub < 0.35, "RELEASE \(pub) s: \(f2(t)) s to 63 % (± 35 %)")
+    }
+    rig.set("buscomp.release", 4)
+    let shortAuto = trace(rig, low: -60, high: -3, hold: 0.03, after: 4, block: 16, hz: 3000)
+    let longAuto = trace(rig, low: -60, high: -3, hold: 4, after: 6, block: 16, hz: 3000)
+    let ts = timeTo(shortAuto, from: 0.03, settle: 4, share: 0.632).0, tl = timeTo(longAuto, from: 4, settle: 9.9, share: 0.632).0
+    line(ts < 0.25 && tl > 0.7, "AUTO: \(f2(ts)) s after a 30 ms burst, \(f2(tl)) s after 4 s of compression (program dependent)")
+    rig.set("buscomp.release", 1); rig.set("buscomp.threshold", -10)
+    rig.set("buscomp.hpf", 20)
+    let bassFlat = -6 - steady(rig, -6, settle: 1, hz: 60)
+    rig.set("buscomp.hpf", 500)
+    let bassCut = -6 - steady(rig, -6, settle: 1, hz: 60)
+    line(bassCut < bassFlat - 3, "SC FILTER 500 Hz: a 60 Hz tone reduced \(f1(bassCut)) dB vs \(f1(bassFlat)) OFF")
+    rig.set("buscomp.hpf", 20); rig.set("buscomp.mix", 0)
+    let dry = steady(rig, -6) - -6
+    line(abs(dry) < 0.05, "MIX 0: \(f2(dry)) dB (dry)")
+    rig.set("buscomp.mix", 100); rig.set("buscomp.in", 0)
+    let out = steady(rig, -6) - -6
+    line(abs(out) < 0.01, "IN off: \(f2(out)) dB")
+    rig.set("buscomp.in", 1); rig.set("buscomp.threshold", 15); rig.set("buscomp.makeup", 15)
+    let mk = steady(rig, -40) - -40
+    line(abs(mk - 15) < 0.1, "MAKE-UP 15: \(f2(mk)) dB")
+    rig.set("buscomp.makeup", 0); rig.set("buscomp.fade", 1); rig.set("buscomp.rate", 2)
+    rig.dsp.reset()
+    var l = sine(-12, seconds: 3), r = l
+    rig.run(&l, &r)
+    let at1 = rmsDB(l[Int(0.95 * rate)..<Int(1.05 * rate)]) - -12, at3 = rmsDB(l[Int(2.5 * rate)...])
+    line(abs(at1 - -40) < 3 && at3 < -150, "AUTO FADE, RATE 2 s: \(f1(at1)) dB at 1 s (−40 ± 3, straight in dB), silent at 2.5 s")
+}
+cpu({ let r = Rig(CompBusDSP(), CompBus.params); r.set("buscomp.threshold", -10); r.set("buscomp.hpf", 100); r.set("buscomp.mix", 70); return r }, label: "BUS COMP")
+
+// MARK: RED COMP
+
+print("RED COMP (published: input ±18, threshold −50 … −10, ratio 1.5 … ∞, release 0.1 … 4 s, auto release, make-up 0 … 40, dry/wet, soft knee)")
+do {
+    let rig = Rig(CompRedDSP(), CompRed.params)
+    rig.set("redcomp.threshold", -40)
+    for (i, r) in CompRed.ratios.enumerated() {
+        rig.set("redcomp.ratio", Double(i))
+        let m = ratio(rig, -24, -14, settle: 1.5)
+        let ok = r.isInfinite ? abs(m) > 40 : abs(m - Double(r)) / Double(r) < 0.06
+        line(ok, "RATIO \(r.isInfinite ? "∞" : f1(Double(r))):1 measures \(abs(m) > 1000 ? "∞" : f2(m)):1")
+    }
+    rig.set("redcomp.ratio", 2)
+    let knee = (-40 - steady(rig, -40)) - 0
+    line(knee > 0.5 && knee < 2.5, "soft knee: \(f2(knee)) dB of reduction right at threshold")
+    rig.set("redcomp.release", 0.1)
+    var last = -1.0
+    for a in [0.0, 2.5, 5, 7.5, 10] {
+        rig.set("redcomp.attack", a)
+        let tr = trace(rig, low: -70, high: -10, hold: 0.5, after: 0.1, block: 4, hz: 3000)
+        let t = timeTo(tr, from: 0, settle: 0.45, share: 0.632).0
+        line(t > last, "ATTACK \(a)/10 (\(f2(CompRed.attackMs(a))) ms): \(f2(t * 1000)) ms to 63 %")
+        last = t
+    }
+    rig.set("redcomp.attack", 0)
+    for s in [0.1, 1, 4] {
+        rig.set("redcomp.release", s)
+        let tr = trace(rig, low: -70, high: -10, hold: 0.3, after: 9, block: 16, hz: 3000)
+        let t = timeTo(tr, from: 0.3, settle: 9.2, share: 0.632).0
+        line(abs(t - s) / s < 0.3, "RELEASE \(s) s: \(f2(t)) s to 63 % (± 30 %)")
+    }
+    rig.set("redcomp.auto", 1)
+    let near = trace(rig, low: -70, high: -36, hold: 1, after: 6, block: 16, hz: 3000)
+    let far = trace(rig, low: -70, high: -6, hold: 1, after: 9, block: 16, hz: 3000)
+    let tn = timeTo(near, from: 1, settle: 6.9, share: 0.632).0, tf = timeTo(far, from: 1, settle: 9.9, share: 0.632).0
+    line(tf > tn * 2, "AUTO RELEASE: \(f2(tn)) s from 4 dB over, \(f2(tf)) s from 34 dB over (further over, longer)")
+    rig.set("redcomp.auto", 0); rig.set("redcomp.threshold", -10); rig.set("redcomp.makeup", 40)
+    let mk = steady(rig, -70) - -70
+    line(abs(mk - 40) < 0.1, "MAKE-UP 40: \(f2(mk)) dB")
+    rig.set("redcomp.makeup", 0); rig.set("redcomp.input", 18)
+    let inp = steady(rig, -70) - -70
+    line(abs(inp - 18) < 0.1, "INPUT +18: \(f2(inp)) dB")
+    rig.set("redcomp.input", 0); rig.set("redcomp.threshold", -50); rig.set("redcomp.mix", 0)
+    let dry = steady(rig, -10) - -10
+    line(abs(dry) < 0.05, "DRY/WET 0: \(f2(dry)) dB (dry)")
+}
+cpu({ let r = Rig(CompRedDSP(), CompRed.params); r.set("redcomp.threshold", -30); r.set("redcomp.auto", 1); return r }, label: "RED COMP")
+
+// MARK: Sample rates
+
+print("SAMPLE RATES (timing the same at 44.1 … 192 kHz)")
+var reference = 0.0
+for r in [48_000.0, 44_100, 96_000, 192_000] {
+    let rig = Rig(CompVcaDSP(), CompVca.params, rate: r)
+    rig.set("vca.threshold", 245); rig.set("vca.ratio", 8)
+    rig.dsp.reset()
+    var gr: [(Double, Float)] = []
+    let n0 = Int(0.5 * r), n1 = Int(0.5 * r)
+    var l = (0..<(n0 + n1)).map { i -> Float in Float((i < n0 ? 0.0001 : 0.3) * sin(2 * .pi * 2000 * Double(i) / r)) }
+    var rr = l
+    rig.run(&l, &rr, block: 16) { end in gr.append((Double(end) / r - 0.5, rig.meters[CompMeterSlot.reduction])) }
+    let t = timeTo(gr, from: 0, settle: 0.45, share: 0.632).0
+    if r == 48_000 { reference = t }
+    line(abs(t - reference) / reference < 0.1, "VCA at \(Int(r)) Hz: attack \(f2(t * 1000)) ms for 16.5 dB over (48 kHz: \(f2(reference * 1000)) ms, ± 10 %)")
+}
+
+// MARK: Readouts (the tag shows what the DSP does)
+
+print("READOUTS (ParameterDisplay against each unit's own formula, every 1 % of travel)")
+do {
+    func spec(_ params: [KitParam], _ id: String) -> ParameterSpec { params.first { $0.spec.id.rawValue == id }!.spec }
+    func text(_ p: ParameterSpec, _ v: Double) -> String { ParameterDisplay.text(p, v, context: nil) ?? "?" }
+    func value(_ p: ParameterSpec, _ t: Double) -> Double { p.minimum + (p.maximum - p.minimum) * t }
+    var misses: [String] = []
+    func hold(_ params: [KitParam], _ id: String, _ expect: (Double) -> String) {
+        let p = spec(params, id)
+        for k in 0...100 {
+            let v = value(p, Double(k) / 100)
+            if text(p, v) != expect(v) { misses.append("\(id) at \(v): \(text(p, v)) ≠ \(expect(v))"); return }
+        }
+    }
+    hold(CompOpto.params, "opto.gain") { v in v <= 0 ? "-inf dB" : ParameterDisplay.db(CompOpto.gainDB(v)) }
+    hold(CompFet.params, "fet.input") { ParameterDisplay.db(CompFet.inputDB($0)) }
+    hold(CompFet.params, "fet.output") { ParameterDisplay.db(CompFet.outputDB($0)) }
+    hold(CompFet.params, "fet.attack") { CompFet.attackOff($0) ? "OFF" : ParameterDisplay.ms(1000 * CompFet.attackSeconds($0)) }
+    hold(CompFet.params, "fet.release") { ParameterDisplay.ms(1000 * CompFet.releaseSeconds($0)) }
+    hold(CompVca.params, "vca.ratio") { v in let r = CompVca.ratio(v); return r.isInfinite ? "∞:1" : ParameterDisplay.ratio(r) }
+    hold(CompBus.params, "buscomp.hpf") { CompBus.filterOff($0) ? "OFF" : ParameterDisplay.hz($0) }
+    hold(CompRed.params, "redcomp.attack") { ParameterDisplay.ms(CompRed.attackMs($0)) }
+    line(misses.isEmpty, misses.isEmpty ? "every readout matches its unit's formula" : misses.joined(separator: "; "))
+    line(text(spec(CompOpto.params, "opto.gain"), 100) == "+40.0 dB", "OPTO GAIN at 100: \(text(spec(CompOpto.params, "opto.gain"), 100)) (40 dB of gain)")
+    line(text(spec(CompVca.params, "vca.threshold"), 3000) == "3.00 V", "VCA THRESHOLD top: \(text(spec(CompVca.params, "vca.threshold"), 3000))")
+}
+
+print(failures == 0 ? "VINTAGE COMPRESSORS: all checks pass" : "VINTAGE COMPRESSORS: \(failures) FAILED")
+exit(failures == 0 ? 0 : 1)

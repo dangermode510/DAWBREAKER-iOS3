@@ -480,6 +480,29 @@ enum ParameterDisplay {
         l["qs.lfo1Rate"] = { _, v, _ in hz(v) }
         l["qs.lfo2Rate"] = { _, v, _ in hz(v) }
 
+        // VINTAGE COMPRESSORS (Engine/Kit/VintageCompDSP.swift; tools/vintagecomp holds each readout to its DSP formula)
+        l["opto.gain"] = { _, v, _ in                                      // CompOpto.gainDB: 40 dB pot, audio taper
+            v <= 0 ? "-inf dB" : db(40 + 20 * log10((pow(10, 2 * min(v, 100) / 100) - 1) / 99))
+        }
+        l["fet.input"] = { _, v, _ in db(v - 24) }                         // CompFet.inputDB
+        l["fet.output"] = { _, v, _ in db(v - 24) }
+        l["fet.attack"] = { _, v, _ in                                     // CompFet.attackSeconds: 800 µs … 20 µs
+            v < 0.5 ? "OFF" : ms(1000 * 0.000_8 * pow(0.020 / 0.8, (min(max(v, 1), 7) - 1) / 6))
+        }
+        l["fet.release"] = { _, v, _ in ms(1000 * 1.1 * pow(0.05 / 1.1, (min(max(v, 1), 7) - 1) / 6)) }   // 1.1 s … 50 ms
+        l["vca.threshold"] = { _, v, _ in v >= 1000 ? String(format: "%.2f V", v / 1000) : String(format: "%.0f mV", v) }
+        l["vca.ratio"] = { _, v, _ in                                      // CompVca.ratio: marks 1 … ∞, linear in slope
+            let marks: [Double] = [1, 1.5, 2, 3, 4, 6, 10, 20]
+            let p = min(max(v, 0), 8), i = min(Int(p), 7), f = p - Double(i)
+            let s0 = 1 - 1 / marks[i], s1 = i + 1 < marks.count ? 1 - 1 / marks[i + 1] : 1
+            let s = s0 + (s1 - s0) * f
+            return s >= 0.9995 ? "∞:1" : ratio(1 / (1 - s))
+        }
+        l["buscomp.hpf"] = { _, v, _ in v < 20.5 ? "OFF" : hz(v) }         // CompBus.filterOff
+        l["buscomp.rate"] = { _, v, _ in seconds(v) }
+        l["redcomp.attack"] = { _, v, _ in ms(0.3 * pow(100, min(max(v, 0), 10) / 10)) }   // CompRed.attackMs
+        l["redcomp.release"] = { _, v, _ in seconds(v) }
+
         return l
     }()
 

@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): Five vintage compressors
+
+- **OPTO, FET, VCA, RED COMP and BUS COMP** are new stock Audio FX in Library › INTERNAL › Audio FX › Dynamics. Each plays like the classic analog unit it models, on its own hardware face: knobs turn on their printed scales, buttons and switches light, and the needles move with real VU or gain-reduction meter ballistics.
+- **OPTO** (optical leveling amplifier): PEAK REDUCTION and GAIN (40 dB), COMPRESS / LIMIT (tap the words under the name), EMPHASIS for a brighter sidechain, a meter for GAIN REDUCTION or OUTPUT, POWER and BYPASS. Attack about 10 ms; release in two stages, about 60 ms for the first half and up to several seconds after long, heavy reduction.
+- **FET** (FET limiting amplifier): INPUT, OUTPUT, ATTACK (20 to 800 µs, OFF at the stop) and RELEASE (50 ms to 1.1 s), ratio buttons 4, 8, 12 and 20. Press two together, or hold Shift, to combine them; all four in gives the aggressive all-buttons sound. The METER keys pick GR, +8, +4 or OFF (OFF switches the unit out).
+- **VCA** (VCA compressor / limiter): THRESHOLD in mV, COMPRESSION from 1:1 to ∞:1, OUTPUT GAIN, BELOW / ABOVE threshold lamps, meter INPUT / OUTPUT / GAIN CHANGE. True-RMS detection: the attack shortens the further the signal goes over (about 15, 5 and 3 ms at 10, 20 and 30 dB) and the release runs at 125 dB per second.
+- **RED COMP** (stereo bus compressor): INPUT, RATIO 1.5:1 to ∞:1, THRESHOLD, ATTACK, RELEASE or AUTO RELEASE, MAKE-UP GAIN, DRY/WET for parallel compression, an INPUT / OUTPUT meter and a gain-reduction meter.
+- **BUS COMP** (console bus compressor): THRESHOLD, RATIO 2 / 4 / 10, stepped ATTACK and RELEASE with AUTO, MAKE-UP, sidechain high-pass filter, MIX, IN, and AUTO FADE with its RATE.
+- 28 factory presets, readouts in real units (dB, µs, ms, mV, ratio), and Get Started words for each. Each uses well under 1 % of one core.
+- Not yet tried on an iPad.
 ## What changed (2026-11-25): Vintage EQ family
 
 - **Three vintage EQs, modelled on classic analog circuits,** in Library › INTERNAL › Audio FX › EQ. Each has its own photographic hardware face: knobs and selectors turn with a heavy drag (hold Shift for fine moves), switches flip, lamps light, faders slide and the VU needles swing with real meter ballistics (99 % in 300 ms, a 1.35 % overshoot).

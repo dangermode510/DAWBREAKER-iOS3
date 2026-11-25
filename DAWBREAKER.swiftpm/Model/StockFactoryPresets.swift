@@ -350,7 +350,60 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects
+        ]) + timebomb + newEffects + vintageCompressors
+
+    /// OPTO, FET, VCA, RED COMP and BUS COMP (2026-11-25): starting points as engineers set the
+    /// hardware. FET ratio values are the button set less one (4 = 0, 8 = 1, 12 = 3, 20 = 7, all four = 14).
+    static let vintageCompressors: [StockFactoryPreset] =
+        set("danger.opto", "Vocals", [
+            ("Smooth Vocal Leveling", ["opto.peak": 45, "opto.gain": 20.5]),
+            ("Gentle Vocal Ride", ["opto.peak": 32, "opto.gain": 17.5]),
+            ("Bright Vocal Limit", ["opto.peak": 50, "opto.gain": 26.5, "opto.mode": 1, "opto.emphasis": 60]),
+        ]) + set("danger.opto", "Instruments", [
+            ("Bass Leveler", ["opto.peak": 55, "opto.gain": 24]),
+            ("Acoustic Guitar Glue", ["opto.peak": 38, "opto.gain": 18.5]),
+            ("Mix Bus Leveling", ["opto.peak": 25, "opto.gain": 16, "opto.emphasis": 30]),
+        ])
+        + set("danger.fet", "Vocals", [
+            ("Vocal Presence", ["fet.input": 30, "fet.output": 26, "fet.attack": 3, "fet.release": 5, "fet.ratio": 0]),
+            ("Rap Vocal Control", ["fet.input": 34, "fet.output": 26, "fet.attack": 5, "fet.release": 6, "fet.ratio": 1]),
+        ]) + set("danger.fet", "Drums", [
+            ("All Buttons Room", ["fet.input": 36, "fet.output": 30, "fet.attack": 7, "fet.release": 7, "fet.ratio": 14]),
+            ("Snare Smack", ["fet.input": 30, "fet.output": 27, "fet.attack": 1, "fet.release": 6, "fet.ratio": 1]),
+            ("Drum Bus Grit", ["fet.input": 32, "fet.output": 26, "fet.attack": 2, "fet.release": 7, "fet.ratio": 0]),
+        ]) + set("danger.fet", "Bass", [
+            ("Bass Peak Limit", ["fet.input": 32, "fet.output": 26, "fet.attack": 4, "fet.release": 4, "fet.ratio": 3]),
+            ("Brick Wall", ["fet.input": 36, "fet.output": 25, "fet.attack": 6, "fet.release": 5, "fet.ratio": 7]),
+        ])
+        + set("danger.vca", "Drums", [
+            ("Kick Punch", ["vca.threshold": 490, "vca.ratio": 4, "vca.output": 5]),
+            ("Snare Snap", ["vca.threshold": 400, "vca.ratio": 5, "vca.output": 6]),
+            ("Drum Bus Squash", ["vca.threshold": 270, "vca.ratio": 6, "vca.output": 10]),
+        ]) + set("danger.vca", "Bass & Instruments", [
+            ("Bass Even Out", ["vca.threshold": 520, "vca.ratio": 3, "vca.output": 4]),
+            ("Guitar Tighten", ["vca.threshold": 620, "vca.ratio": 2, "vca.output": 2]),
+            ("Hard Limit", ["vca.threshold": 620, "vca.ratio": 8, "vca.output": 5]),
+        ])
+        + set("danger.redcomp", "Mix and Master", [
+            ("Mix Bus Glue", ["redcomp.ratio": 1, "redcomp.threshold": -22, "redcomp.attack": 6, "redcomp.auto": 1, "redcomp.makeup": 2]),
+            ("Gentle Master", ["redcomp.ratio": 0, "redcomp.threshold": -20, "redcomp.attack": 7, "redcomp.release": 0.8, "redcomp.makeup": 1]),
+        ]) + set("danger.redcomp", "Parallel", [
+            ("Parallel Drums", ["redcomp.ratio": 4, "redcomp.threshold": -40, "redcomp.attack": 1, "redcomp.release": 0.2,
+                                "redcomp.makeup": 16, "redcomp.mix": 45]),
+            ("Vocal Thickener", ["redcomp.ratio": 3, "redcomp.threshold": -35, "redcomp.attack": 3, "redcomp.auto": 1,
+                                 "redcomp.makeup": 12, "redcomp.mix": 40]),
+        ])
+        + set("danger.buscomp", "Mix and Master", [
+            ("Classic Mix Glue", ["buscomp.threshold": -4, "buscomp.ratio": 1, "buscomp.attack": 3, "buscomp.release": 4, "buscomp.makeup": 2]),
+            ("Master Touch", ["buscomp.threshold": -2, "buscomp.ratio": 0, "buscomp.attack": 4, "buscomp.release": 4, "buscomp.makeup": 1,
+                              "buscomp.hpf": 90]),
+        ]) + set("danger.buscomp", "Drums", [
+            ("Drum Bus Pump", ["buscomp.threshold": -10, "buscomp.ratio": 2, "buscomp.attack": 3, "buscomp.release": 0, "buscomp.makeup": 4]),
+            ("Parallel Smash", ["buscomp.threshold": -15, "buscomp.ratio": 2, "buscomp.attack": 0, "buscomp.release": 1, "buscomp.makeup": 10,
+                                "buscomp.mix": 40]),
+            ("Room Glue", ["buscomp.threshold": -6, "buscomp.ratio": 1, "buscomp.attack": 2, "buscomp.release": 4, "buscomp.makeup": 3,
+                           "buscomp.hpf": 150]),
+        ])
 
     /// LUFS METER, SCANNER, BUNKER, BLAST RADIUS, SHRAPNEL and DETONATOR (2026-11-18).
     static let newEffects: [StockFactoryPreset] =

@@ -286,7 +286,9 @@ enum PluginDSPSelfTest {
                            "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse",
                            "TIMEBOMB": Timebomb.typeID, "SCANNER": "danger.scanner", "BUNKER": "danger.bunker",
                            "BLAST RADIUS": "danger.blastradius", "SHRAPNEL": "danger.shrapnel", "DETONATOR": "danger.detonator",
-                           "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift"]
+                           "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift",
+                           "OPTO": "danger.opto", "FET": "danger.fet", "VCA": "danger.vca", "RED COMP": "danger.redcomp",
+                           "BUS COMP": "danger.buscomp"]
         // LUFS METER is left out: it only measures (its controls change the readings, never the
         // sound); R KIT checks its readings, PAUSE and RESET.
         let instrumentTypes = ["VOLT": "danger.volt", "VECTOR": "danger.vector", "SPECTRA": "danger.spectra", "MORPHEIND": "danger.grain",
