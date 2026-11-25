@@ -163,7 +163,7 @@ enum StudioFXSuite {
 
 // Real existing modules wrapped as independent stock plug-ins. Parameter IDs remain
 // native to the processor, but the source ID, face, state and automation are standalone.
-final class StudioFXBridge: KitEffectDSP {
+final class StudioFXBridge: KitEffectDSP, KitSidechainDSP {
     private let processor: AudioProcessor
     private let specs: [ParameterSpec]
     private let previous: KitStore<Double>
@@ -192,6 +192,12 @@ final class StudioFXBridge: KitEffectDSP {
     func reset() {
         processor.reset()
         reading = ModuleTelemetry()
+    }
+
+    /// Forward the DAW's existing external sidechain to processors that support
+    /// one. The other modules simply ignore it without adding DSP work.
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        (processor as? SidechainReceiver)?.setSidechain(left: left, right: right, frames: frames)
     }
 
     func process(_ block: StereoBlock, _ values: KitValues) {
