@@ -140,6 +140,14 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// The region identifier handed out last.
     private var shownID: String? = nil
 
+    /// Mixer has a strict system-arrow policy (including its header and faders).
+    /// KeyFocusBorder already tracks the mixer's global frame for touch focus; read
+    /// that existing rectangle instead of adding any hover gesture or redraw.
+    private func overMixer(_ p: CGPoint?) -> Bool {
+        guard let p, session?.mixerPaneOpen == true else { return false }
+        return KeyFocusFrames.frames[.mixer]?.contains(p) == true
+    }
+
     /// The tool the pointer shows now (nil = the system pointer): only over an editing window,
     /// never while the pie is open (picking in the pie uses the normal pointer).
     var shownTool: EditTool? {
@@ -155,6 +163,9 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// over an editor surface; releasing Command immediately restores contextual
     /// hover. Real controls/window handles keep their own cursors.
     func shown(at p: CGPoint?) -> CursorKind? {
+        // A mixer pointer is always the system arrow. Never let a previous
+        // Tracks/Editor hover claim or held Command tool bleed into the mixer.
+        if overMixer(p) { return nil }
         let engine = CursorEngine.shared
         if session?.toolBubble != nil { return nil }
         guard engine.options.enabled else {
@@ -191,8 +202,14 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     @objc private func pointerMoved(_ g: UIHoverGestureRecognizer) {
         guard g.state == .began || g.state == .changed else { return }
         let p = g.location(in: nil)
+        let mixerBefore = overMixer(lastLocation)
         lastLocation = p
         syncModifiers(g.modifierFlags)
+        // Only on crossing the mixer edge: invalidate once to return the real
+        // system arrow (or resume the intelligent tool outside it).
+        if overMixer(p) != mixerBefore { claimsChanged() }
+        // This was the existing hover watcher. No mixer hover claims, extra
+        // timers, display-link work or SwiftUI view invalidation.
         CursorEngine.shared.pointerMoved(to: p)
     }
 
