@@ -683,7 +683,7 @@ private struct TapGridChart: View {
                 })
         }
         .padding(4)
-        .neuInset(palette.well, corner: 12, depth: 1.5)
+        .stockHybridWell(palette.well, corner: 12)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Taps on the time line, tap \(sel) selected")
     }
