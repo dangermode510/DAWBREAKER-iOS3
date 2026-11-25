@@ -15,9 +15,16 @@ import SwiftUI
 // still uses KitFace (with its display).
 
 enum KitEffects {
-    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb,
-                                       levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
-                                       outpost] + StudioFXSuite.all
+    static let all: [KitDefinition] = {
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb,
+                                     levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
+                                     outpost] + StudioFXSuite.all
+        // The main-thread parameter writer must know every original stock ID,
+        // including the separate full-window versions of existing rack DSP.
+        // One-time registration happens before the catalog is exposed.
+        for d in defs { KitParamCatalog.register(typeID: d.typeID, params: d.params) }
+        return defs
+    }()
 
     // MARK: TRUEPHASE EQ
 
