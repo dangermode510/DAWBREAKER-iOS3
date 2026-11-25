@@ -1,3 +1,9 @@
+## 24 November 2026 — Hybrid Spatial stock plug-in UI (Next build; device testing pending)
+
+All in-app **stock plug-in faces** now share the approved hybrid Spatial treatment: crisp smoked glass panels and meters, metallic virtual knobs, precise reflections, subtle accent arcs, and no soft raised-neumorphic shells. This includes the stock instrument, MIDI FX, audio FX, sampler and utility face families; the newly added meter/imaging/utility, dynamics, distortion, delay and vintage EQ stock lineup; and individual hybrid shells for PRISM EQ, DOWNSHIFT, and Red Clip's **stock window**. Their existing control ranges, DSP, MIDI/automation gestures, real waveforms and meters remain intact.
+
+**Exceptions by design:** BreaKing and MS26 stay unchanged; 500-series faces (including Red Clip's rack panel), external AUv3 artwork and the integrated Console E mixer strip stay unchanged. No additional live blur, per-frame shaders or audio-thread work. The changes are on `main`; they have not been compiled, visually tested or performance-measured on iPad, and they have not been submitted to TestFlight.
+
 ## 24 November 2026 — Stock Audio FX: complete screenshot-inspired lineup (Next build, iPad verification pending)
 
 **34 additional standalone stock Audio FX** plus the existing LUFS METER cover the screenshot reference lineup: Metering (BPM Counter, Correlation Meter, Level Meter, LUFS Meter, Tuner), Imaging (Direction Mixer, Stereo Spread), Utility (Gain, I/O, Test Oscillator), EQ (Vintage Console, ten-band Graphic, Tube), Dynamics (Adaptive Limiter, Compressor, De-Esser, Enveloper, Expander, Limiter, Multipressor, Noise Gate), Distortion (Bitcrusher, Color Glow, Clip Distortion, Distortion, Distortion Plus, Overdrive, Phase Distortion, Exciter), Delay (Multi-Tap Designer, Echo, Sample Delay, Stereo Delay, Tape Delay), and Modulation (Chorus).
