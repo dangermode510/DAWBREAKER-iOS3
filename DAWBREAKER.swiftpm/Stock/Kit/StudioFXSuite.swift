@@ -1,0 +1,219 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+import SwiftUI
+
+// Original full-window stock effects, not Efx Rack / Series500 modules.
+// Each is a separately saved, automatable KitInstance with its own source ID,
+// parameter state and full-size Danger Audio face. Mature existing DSP kernels
+// are reused when the requested function matches; their 500-series UIs are NOT.
+struct StudioFXEntry {
+    let slug: String
+    let name: String
+    let subtitle: String
+    let category: EffectCategory
+    let source: ProcessorDescriptor
+    let tags: [String]
+    var typeID: String { "danger.studio" + slug }
+}
+
+enum StudioFXSuite {
+    // Apple-branded ChromaGlow and the Logic product-name-specific "Distortion II"
+    // get original Danger Audio names, not copied trademarks or hardware artwork.
+    static let entries: [StudioFXEntry] = [
+        .init(slug: "tuner", name: "TUNER", subtitle: "Precision chromatic tuning", category: .metering,
+              source: TunerModule.descriptor, tags: ["pitch", "frequency", "chromatic", "tuning"]),
+        .init(slug: "directionmixer", name: "DIRECTION MIXER", subtitle: "Stereo direction and center balance", category: .imaging,
+              source: StereoImagerModule.descriptor, tags: ["stereo", "direction", "balance", "center", "imaging"]),
+        .init(slug: "stereospread", name: "STEREO SPREAD", subtitle: "Width and spatial image", category: .imaging,
+              source: StereoImagerModule.descriptor, tags: ["stereo", "spread", "width", "imaging"]),
+        .init(slug: "gain", name: "GAIN", subtitle: "Gain, pan and channel utilities", category: .utility,
+              source: TrimProcessor.descriptor, tags: ["gain", "trim", "mono", "phase", "pan", "swap"]),
+        .init(slug: "testoscillator", name: "TEST OSCILLATOR", subtitle: "Signal generator and system calibration", category: .utility,
+              source: TestModule.descriptor, tags: ["test", "tone", "oscillator", "sine", "calibration"]),
+        .init(slug: "consoleeq", name: "VINTAGE CONSOLE EQ", subtitle: "Analog-style console equalization", category: .eq,
+              source: SculptModule.descriptor, tags: ["eq", "console", "vintage", "shelf", "analog"]),
+        .init(slug: "tubeeq", name: "VINTAGE TUBE EQ", subtitle: "Program equalization with vintage character", category: .eq,
+              source: ProgramEQModule.descriptor, tags: ["eq", "tube", "vintage", "program", "shelf"]),
+        .init(slug: "adaptivelimiter", name: "ADAPTIVE LIMITER", subtitle: "Automatic mastering dynamics", category: .dynamics,
+              source: MasterModule.descriptor, tags: ["adaptive", "limiter", "mastering", "dynamics"]),
+        .init(slug: "compressor", name: "COMPRESSOR", subtitle: "Flexible dynamics control", category: .dynamics,
+              source: PressModule.descriptor, tags: ["compression", "compressor", "attack", "release"]),
+        .init(slug: "deesser", name: "DE-ESSER", subtitle: "Vocal sibilance control", category: .dynamics,
+              source: SibilModule.descriptor, tags: ["deesser", "sibilance", "vocal", "dynamics"]),
+        .init(slug: "enveloper", name: "ENVELOPER", subtitle: "Transient and sustain shaping", category: .dynamics,
+              source: TransientModule.descriptor, tags: ["enveloper", "attack", "release", "transient", "sustain"]),
+        .init(slug: "expander", name: "EXPANDER", subtitle: "Level-dependent downward dynamics", category: .dynamics,
+              source: SilenceModule.descriptor, tags: ["expander", "expansion", "threshold", "release"]),
+        .init(slug: "limiter", name: "LIMITER", subtitle: "Peak limiting and output ceiling", category: .dynamics,
+              source: BrickModule.descriptor, tags: ["limiter", "peak", "ceiling", "dynamics"]),
+        .init(slug: "multipressor", name: "MULTIPRESSOR", subtitle: "Multiband dynamics and tonal balance", category: .dynamics,
+              source: BandPressModule.descriptor, tags: ["multiband", "compressor", "multipressor", "dynamics"]),
+        .init(slug: "noisegate", name: "NOISE GATE", subtitle: "Noise reduction by level", category: .dynamics,
+              source: SilenceModule.descriptor, tags: ["gate", "noise gate", "expander", "threshold"]),
+        .init(slug: "bitcrusher", name: "BITCRUSHER", subtitle: "Digital bit and sample-rate reduction", category: .distortion,
+              source: CrushModule.descriptor, tags: ["crush", "bits", "bitcrusher", "lofi"]),
+        .init(slug: "colorglow", name: "COLOR GLOW", subtitle: "Analog-style tonal saturation", category: .distortion,
+              source: SatXModule.descriptor, tags: ["analog", "saturation", "warmth", "harmonics", "color"]),
+        .init(slug: "clipdistortion", name: "CLIP DISTORTION", subtitle: "Hard and soft signal clipping", category: .distortion,
+              source: EdgeModule.descriptor, tags: ["clipping", "distortion", "drive", "clip"]),
+        .init(slug: "distortion", name: "DISTORTION", subtitle: "Classic driven character", category: .distortion,
+              source: DistortionModule.descriptor, tags: ["distortion", "drive", "saturation", "fuzz"]),
+        .init(slug: "distortionplus", name: "DISTORTION PLUS", subtitle: "Modern digital distortion textures", category: .distortion,
+              source: DigitalDistortionModule.descriptor, tags: ["distortion", "digital", "drive", "aggressive"]),
+        .init(slug: "overdrive", name: "OVERDRIVE", subtitle: "Warm nonlinear drive", category: .distortion,
+              source: OverModule.descriptor, tags: ["drive", "overdrive", "warm", "distortion"]),
+        .init(slug: "echo", name: "ECHO", subtitle: "Musical feedback repeats", category: .delay,
+              source: EchoModule.descriptor, tags: ["echo", "delay", "feedback", "repeat"]),
+        .init(slug: "stereodelay", name: "STEREO DELAY", subtitle: "Independent left and right delay timing", category: .delay,
+              source: DigitalDelayModule.descriptor, tags: ["delay", "stereo", "ping pong", "feedback"]),
+        .init(slug: "tapedelay", name: "TAPE DELAY", subtitle: "Characterful tape-style repeats", category: .delay,
+              source: TapeEchoModule.descriptor, tags: ["tape", "delay", "echo", "wow", "flutter"])
+    ]
+
+    static let all: [KitDefinition] = entries.map(make)
+        + [bpmCounter, correlationMeter, io, graphicEQ, phaseDistortion, delayDesigner, sampleDelay]
+
+    private static func controls(_ specs: [ParameterSpec]) -> [KitControl] {
+        specs.map { p in
+            let id = p.id.rawValue
+            if !p.stepNames.isEmpty { return .keys(id) }
+            if p.isSwitch { return .toggle(id) }
+            return .knob(id)
+        }
+    }
+
+    private static func make(_ entry: StudioFXEntry) -> KitDefinition {
+        let desc = entry.source
+        let params = desc.parameters.map { KitParam(spec: $0) }
+        let all = controls(desc.parameters)
+        // Every original parameter is available on its new full-window stock face.
+        // At most six controls per titled plate, so long effects scroll naturally.
+        var sections: [KitSection] = []
+        for start in stride(from: 0, to: all.count, by: 6) {
+            sections.append(KitSection("CONTROLS " + String(sections.count + 1),
+                                       Array(all[start..<min(start + 6, all.count)])))
+        }
+        let d = KitDefinition(typeID: entry.typeID, name: entry.name, subtitle: entry.subtitle,
+                              kind: .audioEffect, category: entry.category, tags: entry.tags,
+                              params: params, sections: sections,
+                              effect: { StudioFXBridge(source: desc) })
+        d.accent = StudioFXFace.accent(for: entry.category).dark
+        d.face = { StudioFXFace.present($0, category: entry.category) }
+        return d
+    }
+
+    private static func built(_ slug: String, _ name: String, _ subtitle: String, _ category: EffectCategory,
+                              _ tags: [String], _ params: [KitParam], _ sections: [KitSection],
+                              _ makeDSP: @escaping () -> KitEffectDSP) -> KitDefinition {
+        let d = KitDefinition(typeID: "danger.studio" + slug, name: name, subtitle: subtitle,
+                              kind: .audioEffect, category: category, tags: tags,
+                              params: params, sections: sections, effect: makeDSP)
+        d.accent = StudioFXFace.accent(for: category).dark
+        d.face = { StudioFXFace.present($0, category: category) }
+        return d
+    }
+
+    static let bpmCounter = built("bpmcounter", "BPM COUNTER", "Audio transient tempo estimator", .metering,
+                                  ["tempo", "bpm", "beat", "meter"],
+                                  StudioAnalyzers.bpmParams,
+                                  [KitSection("DETECTION", [.knob("studiobpm.sensitivity"), .knob("studiobpm.lowbpm"), .knob("studiobpm.highbpm")])],
+                                  { StudioBPMDSP() })
+
+    static let correlationMeter = built("correlation", "CORRELATION METER", "Left/right phase correlation", .metering,
+                                        ["correlation", "phase", "mono", "stereo", "meter"],
+                                        StudioAnalyzers.correlationParams,
+                                        [KitSection("READOUT", [.knob("studiocorr.smooth")])],
+                                        { StudioCorrelationDSP() })
+
+    static let io = built("io", "I/O", "Hardware audio insert with latency ping", .utility,
+                          ["hardware", "routing", "send", "return", "outboard", "latency", "ping"],
+                          Outpost.params,
+                          [KitSection("ROUTING", [.keys("outpost.send"), .keys("outpost.return"), .toggle("outpost.invert")]),
+                           KitSection("LEVEL", [.knob("outpost.sendlevel"), .knob("outpost.returnlevel"), .knob("outpost.mix")]),
+                           KitSection("LATENCY", [.knob("outpost.latency")])],
+                          { OutpostDSP(io: OutboardIO()) })
+
+    static let graphicEQ = built("graphiceq", "VINTAGE GRAPHIC EQ", "Ten bands of fixed-frequency equalization", .eq,
+                                 ["graphic", "equalizer", "eq", "10 band", "vintage"],
+                                 StudioGraphicEQ.params, StudioGraphicEQ.sections,
+                                 { StudioGraphicEQDSP() })
+
+    static let phaseDistortion = built("phasedistortion", "PHASE DISTORTION", "Phase-warped harmonic drive", .distortion,
+                                       ["phase", "distortion", "waveshape", "phase distortion"],
+                                       StudioPhaseDistortion.params,
+                                       [KitSection("DRIVE", [.knob("studiophase.drive"), .knob("studiophase.warp"),
+                                                              .knob("studiophase.mix"), .knob("studiophase.output")])],
+                                       { StudioPhaseDistortionDSP() })
+
+    static let delayDesigner = built("delaydesigner", "MULTI-TAP DESIGNER", "Editable multi-tap delay, up to 26 taps", .delay,
+                                     ["multitap", "delay", "designer", "rhythm", "repeats", "taps"],
+                                     TapGrid.params,
+                                     [KitSection("PATTERN", [.knob("tapgrid.taps"), .toggle("tapgrid.sync"), .keys("tapgrid.grid")]),
+                                      KitSection("REPEATS", [.knob("tapgrid.feedback"), .knob("tapgrid.fbtap"), .knob("tapgrid.mix")]),
+                                      KitSection("TONE", [.knob("tapgrid.lowcut"), .knob("tapgrid.highcut"), .knob("tapgrid.selected")])],
+                                     { TapGridDSP() })
+
+    static let sampleDelay = built("sampledelay", "SAMPLE DELAY", "Stereo sample-accurate offset", .delay,
+                                   ["sample delay", "time alignment", "stereo offset", "phase"],
+                                   Offset.params,
+                                   [KitSection("SAMPLES", [.knob("offset.left"), .knob("offset.right"), .toggle("offset.link")]),
+                                    KitSection("CHANNELS", [.toggle("offset.flipL"), .toggle("offset.flipR"), .toggle("offset.swap"), .knob("offset.output")])],
+                                   { OffsetDSP() })
+}
+
+// Real existing modules wrapped as independent stock plug-ins. Parameter IDs remain
+// native to the processor, but the source ID, face, state and automation are standalone.
+final class StudioFXBridge: KitEffectDSP {
+    private let processor: AudioProcessor
+    private let specs: [ParameterSpec]
+    private let previous: KitStore<Double>
+    private var reading = ModuleTelemetry()
+
+    init(source: ProcessorDescriptor) {
+        processor = source.make()
+        specs = source.parameters
+        previous = KitStore(repeating: .nan, count: source.parameters.count)
+    }
+
+    deinit { previous.free() }
+
+    var latencySamples: Int { processor.latencySamples }
+    var silentTailSeconds: Double { processor.silentTailSeconds }
+    var gainReductionDB: Float { reading.gainReductionDecibels }
+    var readout: Float { reading.readout }
+
+    func prepare(sampleRate: Double, maximumFrames: Int) {
+        processor.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames)
+        for i in previous.indices { previous[i] = .nan }
+        reading = ModuleTelemetry()
+    }
+
+    func reset() {
+        processor.reset()
+        reading = ModuleTelemetry()
+    }
+
+    func process(_ block: StereoBlock, _ values: KitValues) {
+        // No allocation or locking: only changed params are forwarded between
+        // audio blocks, then the mature module's existing DSP renders the signal.
+        for i in previous.indices {
+            let value = values[i]
+            if value != previous[i] {
+                previous[i] = value
+                processor.setParameter(specs[i].id, value: value)
+            }
+        }
+        processor.process(block)
+        processor.publishTelemetry(into: &reading)
+    }
+
+    func meter(_ out: UnsafeMutablePointer<Float>) {
+        out[0] = reading.peakLeft
+        out[1] = reading.peakRight
+        out[2] = reading.gainReductionDecibels
+        out[3] = reading.detectedHz
+        out[4] = reading.referenceHz
+        out[5] = reading.readout
+        out[6] = reading.effectiveWet
+    }
+}
