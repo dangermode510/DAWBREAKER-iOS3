@@ -13,7 +13,7 @@ struct RedClipStockHybridFace: View {
     private let sync = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        FaceCanvas(design: CGSize(width: 1020, height: 680)) {
+        FaceCanvas(design: CGSize(width: 1020, height: 880)) {
             VStack(spacing: KitFaceLayout.gap) {
                 header
                 HStack(spacing: 9) {
@@ -66,6 +66,50 @@ struct RedClipStockHybridFace: View {
                     }
                 }
                 .frame(height: 100)
+
+                // Keep the complete Red Clip feature set accessible. The
+                // approved hardware-style rack panel is separate and unchanged.
+                HStack(spacing: KitFaceLayout.gap) {
+                    FacePlate("COLOR & HARMONICS", titleSize: 14) {
+                        HStack(spacing: 14) {
+                            RedClipHybridKnob(params: params, parameter: .alchemy, title: "ALCHEMY")
+                            VStack(spacing: 5) {
+                                Text("COLOR MODE").font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+                                segments(.goldMode, ["MODERN", "CLASSIC"])
+                            }
+                            .frame(maxWidth: .infinity)
+                            VStack(spacing: 5) {
+                                Text("BOX TONE").font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+                                segments(.boxTone, ["FLAT", "MODERN", "CLASSIC"])
+                            }
+                            .frame(maxWidth: .infinity)
+                            toggle("UNITY", .unity)
+                        }
+                    }
+                    FacePlate("DRY / WET", titleSize: 14) {
+                        if params.mixUnlinked {
+                            HStack(spacing: 12) {
+                                RedClipHybridKnob(params: params, parameter: .dry, title: "DRY")
+                                RedClipHybridKnob(params: params, parameter: .wet, title: "WET")
+                            }
+                        } else {
+                            HStack {
+                                Image(systemName: "link")
+                                    .foregroundStyle(palette.accent)
+                                Text("LINKED MIX. TURN ON UNLINK MIX FOR SEPARATE DRY / WET CONTROLS.")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(palette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer()
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    }
+                    .frame(width: 306)
+                }
+                .frame(height: 168)
             }
             .padding(KitFaceLayout.gap)
         }
