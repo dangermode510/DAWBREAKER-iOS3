@@ -148,6 +148,10 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         return KeyFocusFrames.frames[.mixer]?.contains(p) == true
     }
 
+    /// Used by the Option pie as well as the pointer renderer: a stale Tracks
+    /// hover must never open an editor tool picker on top of the Mixer.
+    var isPointerOverMixer: Bool { overMixer(lastLocation) }
+
     /// The tool the pointer shows now (nil = the system pointer): only over an editing window,
     /// never while the pie is open (picking in the pie uses the normal pointer).
     var shownTool: EditTool? {
