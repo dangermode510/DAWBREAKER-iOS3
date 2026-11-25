@@ -221,7 +221,7 @@ private struct GrainWave: View {
             .accessibilityValue("Start \(Int(start * 100)) percent, end \(Int(end * 100)) percent, position \(Int(pos * 100)) percent")
         }
         .padding(4)
-        .neuInset(palette.well, corner: 14, depth: 2)
+        .stockHybridWell(palette.well, corner: 14)
     }
 
     private func drag(_ gs: DragGesture.Value, size: CGSize, start: Double, end: Double, pos: Double) {

@@ -1,3 +1,13 @@
+## 2026-11-24 — Stock plug-in hybrid Spatial skin (approved direction)
+
+All stock instrument, MIDI and Audio FX window faces use the common `UI/StockFaceHybrid.swift` visual foundation, combined with existing `InstrumentFaceKit` controls: **thin translucent-looking smoked glass, sharp borders, restrained specular edges, readable telemetry wells, brushed/dark-metal cap treatment on interactive knobs, original per-plug-in accent colours, and subtle depth.** No raised, swollen, ceramic or pillow-like neumorphism. The reference is the approved hybrid glass + tactile-metal treatment, not a copy of another app's panel.
+
+Styles are from semantic palette roles, not hard-coded neutral surfaces. Dark display panels use real DSP data and are still transparent processors where appropriate. Every stock plug-in keeps existing layout, parameter identity, gesture behavior and window resizing. Prefer shared components and the stock window roots over individual effect forks; new stock faces should inherit the hybrid recipe automatically. Respect system Reduce Transparency and contrast roles.
+
+The global 500 RACK / analog hardware artwork remains locked: do not modify `Neumorphism.swift`, `ModuleFace500`, approved module art, MS26, or BreaKing when changing the stock hybrid. Red Clip's stock window is a separate face from its rack artwork. Integrated Console E strip lives inside the Mixer and retains its own established hardware controls.
+
+Performance rule: no live backdrop blur, per-frame design effects, timers, extra gesture recognizers or audio-thread work in the hybrid material kit. The existing meter and waveform updates remain DSP-driven. Check `tools/stockhybrid/check.sh` and iPad frame smoothness/128-buffer audio before signing off.
+
 # DAWBREAKER Plugin Design Rules
 
 Standing rules for every plugin, instrument and effect that ships inside DAWBREAKER — stock modules (MS26, Red Clip, Console E, TUNE) and anything new. The goal: one family. A player should be able to pick up any Danger Audio module and already know how it works.

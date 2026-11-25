@@ -336,7 +336,7 @@ struct KitPlayKeys: View {
                             .foregroundStyle(palette.textSecondary)
                             .padding(.bottom, 4)
                             .frame(width: w - 3, height: g.size.height, alignment: .bottom)
-                            .neuKey(on: held == note, fill: palette.control, onFill: palette.well, corner: 6, depth: 1.5)
+                            .stockHybridKey(on: held == note, accent: instance.definition.accent, fill: palette.control, corner: 6)
                             .offset(x: CGFloat(i) * w)
                     }
                     ForEach(0..<10, id: \.self) { k in
@@ -391,7 +391,7 @@ struct KitPlayKeys: View {
         } label: {
             Text(label).font(Hardware.label(12)).foregroundStyle(palette.textPrimary)
                 .frame(width: 34, height: 22)
-                .neuKey(on: false, fill: palette.panel, onFill: palette.well, corner: 6)
+                .stockHybridKey(on: false, accent: instance.definition.accent, fill: palette.control, corner: 6)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(step < 0 ? "Octave down" : "Octave up")

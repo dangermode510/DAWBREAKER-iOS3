@@ -4,6 +4,28 @@
 - With the typing keyboard on, a plug-in's own text box (naming a preset) loses the keyboard once the press ends; turn the typing keyboard off to type there.
 - Not yet tried on an iPad.
 
+## 24 November 2026 — Hybrid Spatial stock plug-in faces (source update, next build)
+
+Replaced the old stock plug-in soft-neumorphic styling with the approved **hybrid Spatial + tactile-metal** visual system: layered smoked-glass surfaces, subtle light rims, dark real-time displays, restrained accent lighting, and precision metal knob caps. Kept the stock parameter maps, gesture recognizers, DSP, automation, preset recall, window scaling and interactive graph layers unchanged. No new live backdrop blurs, shader loops, video timers or audio-thread work were introduced.
+
+**Stock UI implementation:** `UI/StockFaceHybrid.swift` owns the shared materials. `InstrumentFaceRoot`, `FacePlate`, `FaceHeader`, `FaceDial`, `FaceKeySurface`, the toggle and selectors in `InstrumentFaceKit.swift`, `FaceScreen` in `InstrumentFaceScreens.swift`, `MidiStockFaceRoot`, and the generic `KitFace` all use hybrid components instead of the former soft Neu surfaces. This reaches the existing stock synthesizers (SPECTRA, VECTOR, VOLT, etc.), effects (including the 34 newly registered Level Meter, Exciter, Chorus and other new processors), MIDI effects and their parameter controls.
+
+Converted independent custom stock panels or unique UI pieces in `ChopFace.swift` (KARATE SAMPLER), `InstrumentFacesSynths.swift`, `InstrumentFacesSamplers.swift`, `EffectFaces.swift`, `EffectFacesVoice.swift`, `EffectFacesTimebomb.swift`, `EffectFacesMore.swift`, and `EffectFacesPitch.swift`. Custom displays retain original functionality and real DSP/metronome feeds.
+
+**Separate stock apps:** PRISM EQ and DOWNSHIFT now receive hybrid shells and glass-framed displays while preserving their live analyzer, waveform and editing controls. The built-in **Red Clip stock plug-in window** now presents `RedClipStockHybridFace`: original glass face, real waveform and meter readings, exposed core control knobs, clip type, oversampling, preset A/B, and bypass, all bound to its existing `RCParamStore`. Its **500-series rack face** (`RedClipPanelFace`), standalone app and AUv3 product faces remain unchanged.
+
+**Hard exclusions:** BreaKing and MS26 source views and faceplate artwork are untouched. No global changes were made to the 500-series `NeuSurface` components, `ModuleFace500`, approved rack art, or the integrated Console E mixer strip. That mixer strip is not a separate stock plug-in window. The native third-party AUv3 UIs are untouched as well.
+
+**Implementation quality:** All styling is palette-based SwiftUI shape rendering, not live `UIVisualEffectView` blur. No extra active animations or DSP changes. Touch drag, Shift fine adjustment, control reset, MIDI mapping, undo and automation stay on the existing handlers. New `tools/stockhybrid/check.sh` guards stock coverage, old neumorphic calls, the BreaKing/MS26 and 500-series boundaries, and source syntax. The guard has been committed; a native Xcode/iPad build, test execution, accessibility review, and actual device performance/visual validation remain pending. No TestFlight upload.
+
+### Device validation to perform
+1. Open all stock instrument/MIDI/Audio FX families in floating and full-screen windows; inspect glass surfaces, control legibility, metallic knob visibility, clip boundaries and small-panel scrolling.
+2. Check LEVEL METER, EXCITER, CHORUS and new category stock effects for correct live telemetry and parameter edits. No meter may move without corresponding DSP activity.
+3. Test Red Clip stock window: preset step/A-B, in/out/ceiling, mix, bypass, live waveform, meters and clip controls, then open its unchanged 500-series rack panel.
+4. Open PRISM EQ and DOWNSHIFT; test all gestures, graph resizing, value changes, preset recall, saved projects, automation, and no UI regression.
+5. Compare MS26, BreaKing, 500-series rack and Console E mixer appearance and operation to the previous build.
+6. Drag knobs quickly, scroll densely populated faces, and play at 128-frame audio buffer to assess actual responsiveness. Reopen a project and verify saved settings.
+
 ## 24 November 2026 — Full standalone stock Audio FX lineup
 
 Added **34 new built-in, full-window Audio FX**, bringing the requested screenshot feature set to **35 including existing LUFS METER**. All new effects have new stable `PluginSource.internalModule` IDs, independent per-instance state, automation, own stock faces using the native `InstrumentFaceRoot / FaceHeader / FacePlate / FaceScreen` components, search tags, Get Started descriptions and the existing project serialization paths. **None** are Efx Rack / 500-series inserts or reuse 500-series artwork.
