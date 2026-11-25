@@ -37,6 +37,13 @@ check 'has UI/PrismEQFace.swift "StockHybridBackdrop(accent:"' "PRISM EQ must us
 check 'has UI/DownshiftFace.swift "StockHybridBackdrop(accent:"' "DOWNSHIFT must use the hybrid stock shell"
 check 'has Stock/RedClipStock.swift "RedClipStockHybridFace(face:"' "stock Red Clip window must use hybrid face"
 check 'has UI/RedClipStockHybridFace.swift "PlateWaveScreen(shared:"' "Red Clip must retain real waveform"
+check 'has UI/RedClipStockHybridFace.swift "parameter: .alchemy"' "Red Clip color engine remains editable"
+check 'has UI/RedClipStockHybridFace.swift "segments(.goldMode"' "Red Clip Modern/Classic gold modes remain editable"
+check 'has UI/RedClipStockHybridFace.swift "segments(.boxTone"' "Red Clip box-tone modes remain editable"
+check 'has UI/RedClipStockHybridFace.swift "toggle(\"UNITY\", .unity)"' "Red Clip Unity option remains editable"
+check 'has UI/RedClipStockHybridFace.swift "if params.mixUnlinked {"' "Red Clip independent mixer respects link mode"
+check 'has UI/RedClipStockHybridFace.swift "parameter: .dry"' "Red Clip independent dry level remains editable"
+check 'has UI/RedClipStockHybridFace.swift "parameter: .wet"' "Red Clip independent wet level remains editable"
 check 'has UI/RackDrawerView.swift "RedClipPanelFace("' "500-series Red Clip art must be preserved"
 check 'has Stock/RedClipPanelFace.swift "ApprovedFaces.image("' "the printed Red Clip rack face must be unchanged"
 
