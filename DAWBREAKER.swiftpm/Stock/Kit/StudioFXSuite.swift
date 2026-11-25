@@ -76,8 +76,8 @@ enum StudioFXSuite {
     private static func controls(_ specs: [ParameterSpec]) -> [KitControl] {
         specs.map { p in
             let id = p.id.rawValue
+            if p.unit == .toggle { return .toggle(id) }
             if !p.stepNames.isEmpty { return .keys(id) }
-            if p.isSwitch { return .toggle(id) }
             return .knob(id)
         }
     }
