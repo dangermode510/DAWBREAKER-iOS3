@@ -135,7 +135,11 @@ enum StudioFXSuite {
 
     static let graphicEQ = built("graphiceq", "VINTAGE GRAPHIC EQ", "Ten bands of fixed-frequency equalization", .eq,
                                  ["graphic", "equalizer", "eq", "10 band", "vintage"],
-                                 StudioGraphicEQ.params, StudioGraphicEQ.sections,
+                                 StudioGraphicEQ.params,
+                                 [KitSection("LOW", (0..<4).map { .knob("studiographic.band" + String($0)) }),
+                                  KitSection("MID", (4..<7).map { .knob("studiographic.band" + String($0)) }),
+                                  KitSection("HIGH", (7..<10).map { .knob("studiographic.band" + String($0)) }),
+                                  KitSection("OUTPUT", [.knob("studiographic.output")])],
                                  { StudioGraphicEQDSP() })
 
     static let phaseDistortion = built("phasedistortion", "PHASE DISTORTION", "Phase-warped harmonic drive", .distortion,
