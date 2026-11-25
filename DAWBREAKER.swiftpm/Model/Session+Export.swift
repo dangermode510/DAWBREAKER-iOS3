@@ -122,58 +122,9 @@ extension Session {
     /// Nil when the song has no regions.
     func songRenderSeconds() -> Double? { Session.renderSeconds(of: project) }
 
-    /// The same for any song, loaded or not (the Projects deck reads it from the file).
+    /// The same for any song, loaded or not (the Projects page reads it from the file).
     static func renderSeconds(of project: Project) -> Double? {
         SongEnd.exportSeconds(end: project.songEndBeats, tempo: project.tempo,
                               hasRegions: project.tracks.contains { !$0.regions.isEmpty })
-    }
-
-    /// The Projects deck's tape: the whole song rendered to a 32-bit float WAV at `url` (the same
-    /// render as Bounce). Returns false (and calls nothing) when another render is running.
-    @discardableResult
-    func renderTape(to url: URL, progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) -> Bool {
-        guard let seconds = songRenderSeconds() else { return false }
-        guard renderJob == nil, !engine.offlineRenderActive else { return false }
-        renderJob = RenderJob(title: "THREADING TAPE", progress: 0)
-        stop()
-        engine.bounce(to: url, frames: Int64(seconds * engine.sampleRate), progress: { [weak self] p in
-            self?.renderProgress(p); progress(p)
-        }) { [weak self] ok in
-            self?.endRender()
-            completion(ok)
-        }
-        return true
-    }
-
-    /// DUB from the deck: encodes an already rendered tape in `format` with the saved export
-    /// options (bit depth, sample rate, dither, MP3 bit rate; no second render). With `j37` (the
-    /// deck's J37 is ON) the tape goes through the J37 Tape machine first, so the file has the tape
-    /// sound baked in, and its name ends in "J37". `title` and `tempo` are the tape's song (on the
-    /// deck, not necessarily open). Completion (main thread) gets the file, or nil, and a line for the deck.
-    func dub(_ format: DubFormat, fromTape wav: URL, title: String, tempo: Double, j37: DeckTapeSettings? = nil,
-             completion: @escaping (URL?, String) -> Void) {
-        let options = AppSettings.shared.exportOptions
-        let folder = store.documents.appendingPathComponent("Dubs", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let out = folder.appendingPathComponent("\(title) \(stamp)\(j37 != nil ? " J37" : "")\(format.fileSuffix)")
-        DispatchQueue.global(qos: .userInitiated).async {
-            let result: Result<URL, Error> = Result {
-                guard let j37 else { return try DubEncoder.encode(wav: wav, to: out, format: format, options: options, title: title) }
-                let taped = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
-                defer { try? FileManager.default.removeItem(at: taped) }
-                let tape = try MappedTape(url: wav)
-                guard TapeMachine.renderThroughJ37(tape: tape, settings: j37, tempo: tempo, to: taped, progress: { _ in }) else {
-                    throw MappedTape.Failure(message: "the J37 dub could not be written")
-                }
-                return try DubEncoder.encode(wav: taped, to: out, format: format, options: options, title: title)
-            }
-            DispatchQueue.main.async {
-                switch result {
-                case .success(let url): completion(url, "DUB DONE — \(url.lastPathComponent.uppercased())")
-                case .failure(let e): completion(nil, "DUB FAILED — \(e.localizedDescription.uppercased())")
-                }
-            }
-        }
     }
 }

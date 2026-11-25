@@ -34,9 +34,6 @@ final class DAWBREAKERCore {
         ImpulseFiles.folder = store.documents.appendingPathComponent("Impulses", isDirectory: true)
         ImpulseFiles.install()
         clock = DisplayClock(engine: engine)
-        clock.tapeDeck = session.tapeDeck
-        let displayClock = clock
-        session.tapeDeck.wakeDisplay = { [weak displayClock] in displayClock?.wake() }
         SelfTest.runInBackground()   // debug builds only; see Tests/SelfTest.swift
     }
 }

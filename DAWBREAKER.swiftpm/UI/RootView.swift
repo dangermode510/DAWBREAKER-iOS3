@@ -358,7 +358,7 @@ struct RootView: View {
         })
         // PROJECTS: the reel-to-reel project menu (‹ in the top bar, All Projects…, ⌘O).
         .background(Color.clear.fullScreenCover(isPresented: $showOpen) {
-            ProjectsView(isPresented: $showOpen, deck: session.tapeDeck)
+            ProjectsView(isPresented: $showOpen, deck: session.projectsDeck)
                 .sessionScene(session)
                 .environmentObject(clock)
                 .paletteScene()

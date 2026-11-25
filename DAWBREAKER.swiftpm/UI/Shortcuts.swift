@@ -190,11 +190,10 @@ struct ShortcutLayer: View {
     private func perform(_ pressed: Shortcut) {
         // A key the roll shares with an app-wide shortcut (⌘T) is the roll's while it has the key focus.
         let s = ShortcutTable.resolve(pressed, rollFocused: session.keyFocus == .editor && editingRegion != nil)
-        // PROJECTS page: Space plays / pauses the tape on the deck, Return rewinds it.
+        // PROJECTS page: nothing plays there, so Space and Return do nothing (the song behind it stays still).
         if showOpen {
             switch s.name {
-            case "Play / Stop": session.tapeDeck.togglePlay(); clock.wake(); return
-            case "Go to Beginning": session.tapeDeck.rewind(); return
+            case "Play / Stop", "Go to Beginning": return
             default: break
             }
         }

@@ -3,20 +3,18 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-// MARK: - PROJECTS (the reel-to-reel project menu)
+// MARK: - PROJECTS (open, make, rename, dub and delete projects)
 //
 // Left: every saved project as a tape (name, BPM · key, last edited), search and sort, ⋯ menu
 // (Open, Dub, Rename, Duplicate, Delete) and NEW TAPE (a pop-up: name, template, tempo, key and
-// scale, beats per bar, audio / MIDI tracks with their instruments, CREATE PROJECT). Swipe a tape left to show its DELETE key
-// (swipe all the way to ask straight away); deleting always asks first. Right: the deck. Tapping a tape puts
-// that project on the reels without loading it; PLAY plays it as a WAV tape (its cached tape, or
-// rendered once when it has none; Model/TapeDeck.swift), and only OPEN PROJECT loads the song. PREVIEW
-// (and Space / Return) plays, stops and rewinds that WAV; the L / R VU needles read its samples,
-// the counter is its position, the reels turn while it plays. The J37 row under the transport
-// (UI/DeckJ37Row.swift) plays the tape through the J37 Tape machine while J37 is lit, and DUB then
-// bakes it into the file. DUB exports the tape (WAV and MP3
-// first; AIFF, CAF, FLAC, ALAC, AAC, M4A, MP4A, M4R, M4B under More Formats) with the Export Mix
-// window's saved bit depth, sample rate and MP3 bit rate. OPEN PROJECT goes to the arrangement.
+// scale, beats per bar, audio / MIDI tracks with their instruments, CREATE PROJECT). Swipe a tape
+// left to show its DELETE key (swipe all the way to ask straight away); deleting always asks first.
+// Right: the picked project. Tapping a tape picks it: its file is read (name, BPM, metre, key,
+// tracks, length, last edited) and nothing of the song loads or plays (Model/ProjectsDeck.swift).
+// OPEN PROJECT (or a double-tap) opens it in the arrangement, the only load. DUB exports its mix
+// in any format (WAV, MP3, AIFF, CAF, FLAC, ALAC, AAC, M4A, MP4A, M4R, M4B) with the export options
+// chosen in the same menu (bit depth, sample rate, 16-bit dither, MP3 bit rate), shared with the
+// Export Mix window. Rename renames the picked project. No key plays a note here.
 
 struct ProjectSummary: Identifiable, Equatable {
     var id: URL { url }
@@ -34,8 +32,9 @@ struct ProjectsView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var isPresented: Bool
     @EnvironmentObject var session: Session
-    @EnvironmentObject var clock: DisplayClock
-    @ObservedObject var deck: TapeDeck
+    @ObservedObject var deck: ProjectsDeck
+    /// DUB's options menu shows and changes the saved export options.
+    @ObservedObject private var app = AppSettings.shared
 
     enum Sort: String, CaseIterable {
         case recent = "RECENT", name = "NAME", tempo = "BPM"
@@ -98,11 +97,8 @@ struct ProjectsView: View {
             session.saveBeforeLeaving()
             reload()
             loadedURL = session.store.url(for: session.project)
-            deck.arrive()       // nothing threads until PLAY is pressed
-            if let loadedURL { deck.select(loadedURL, thread: false) }
-            clock.wake()
+            if let loadedURL { deck.select(loadedURL) }
         }
-        .onDisappear { deck.leave() }
         // New Tape's pop-up, over the whole page on its own scrim.
         .overlay {
             if newTapeOpen {
@@ -189,17 +185,15 @@ struct ProjectsView: View {
         }
     }
 
-    // MARK: The deck (2026-11-06: 1:1 with the tape-deck Projects mockup)
+    // MARK: The page
     //
-    // Laid out from the mockup's own measurements (1448 × 1086 px picture ≈ 1.21 px per point)
-    // and coloured with colours sampled from it (`DeckLook`), the same in every palette and tone:
+    // Laid out from the Projects mockup's measurements and colour roles (`DeckLook`, UI/ProjectsLook.swift):
     // header // DAWBREAKER | Projects; toolbar with Search Projects, Sort, New Tape and Import;
-    // the tape column (reel mark | name, BPM | key, date; the tape on the deck outlined in blue;
-    // tap loads, double-tap opens, swipe left deletes, long-press for Open / Dub / Rename /
-    // Duplicate / Delete); the deck column with the name, BPM | metre | key, the deck (the
-    // mockup's own deck face with the drawn, animated reels: UI/AltTapeDeck.swift), counter,
-    // L / R VU meters, to start · stop · play · record · loop, then OPEN PROJECT, DUB, Rename;
-    // the bottom bar under both. Nothing is drawn over anything else.
+    // the tape column (reel mark | name, BPM | key, date; the picked tape outlined in the accent;
+    // tap picks, double-tap opens, swipe left deletes, long-press for Open / Dub / Rename /
+    // Duplicate / Delete); the right column with the name, BPM | metre | key, the project's facts
+    // (tracks, length, last edited), then OPEN PROJECT, DUB, Rename. Nothing plays or animates,
+    // and nothing is drawn over anything else.
 
     private var altHeader: some View {
         HStack(spacing: 16) {
@@ -315,7 +309,7 @@ struct ProjectsView: View {
         .accessibilityAction(named: "Open") { open(s.url) }
     }
 
-    /// The song on the deck (picked, not loaded), else the open one.
+    /// The picked song (read from its file, not loaded), else the open one.
     private var deckSong: Project { deck.song ?? session.project }
 
     private var altDeckPanel: some View {
@@ -323,7 +317,7 @@ struct ProjectsView: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(deckSong.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(2).minimumScaleFactor(0.6)
                 Spacer(minLength: 8)
-                Text(tapeStatus).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(DeckLook.textDim).lineLimit(1)
+                Text(statusLine).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(DeckLook.textDim).lineLimit(1)
             }
             .padding(.horizontal, 8)
             HStack(spacing: 12) {
@@ -335,64 +329,51 @@ struct ProjectsView: View {
             }
             .font(.system(size: 17)).foregroundStyle(DeckLook.textDim).lineLimit(1)
             .padding(.horizontal, 8).padding(.top, 4)
-            altDeck.padding(.top, 14)
+            projectFacts.padding(.top, 14)
             altDeckActions.padding(.top, 24)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(DeckLook.canvas)
     }
 
-    /// The deck box: reels, the light line, counter and meters, a hairline, the transport.
-    private var altDeck: some View {
+    /// The picked project at a glance, all from its file: tracks, length, last edited.
+    private var projectFacts: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        return VStack(spacing: 0) {
-            AltTapeReels(deck: deck, position: deck.position, isVisible: isPresented)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 9).padding(.top, 9).padding(.bottom, 3)
-                .allowsHitTesting(false)
-            Rectangle().fill(DeckLook.deckLine).frame(height: 1)
-            HStack(spacing: 0) {
-                AltTapeCounter(position: deck.position).frame(maxWidth: 175)
-                Rectangle().fill(DeckLook.separator).frame(width: 1, height: 60).padding(.horizontal, 32)
-                AltDeckVU(meter: deck.meter, caption: "L").frame(maxWidth: 163).frame(height: 60)
-                Spacer().frame(width: 18)
-                AltDeckVU(meter: deck.meter, caption: "R").frame(maxWidth: 163).frame(height: 60)
-                Rectangle().fill(DeckLook.separator).frame(width: 1, height: 60).padding(.leading, 32)
-            }
-            .padding(.horizontal, 22)
-            .frame(maxWidth: .infinity).frame(height: 82)
-            Rectangle().fill(DeckLook.separator).frame(height: 1).padding(.horizontal, 22)
-            HStack(spacing: 10) {
-                DeckIconKey(icon: "backward.end.fill", width: 68, height: 45, iconSize: 20, name: "Back to the start of the tape") { deck.rewind() }
-                DeckIconKey(icon: "stop.fill", width: 68, height: 45, iconSize: 19, name: "Stop the tape") { deck.stop(rewind: false) }
-                DeckIconKey(icon: "play.fill", lit: deck.playing, tint: DeckLook.playBottom, width: 68, height: 45, iconSize: 21,
-                            name: deck.playing ? "Pause the tape" : "Play the tape") { deck.togglePlay(); clock.wake() }
-                Button { deck.recordAgain(); clock.wake() } label: {
-                    DeckKeyFace(lit: deck.isThreading, tint: Analog.recordRed.opacity(0.35), width: 68, height: 45) {
-                        Circle().fill(Analog.recordRed).frame(width: 18, height: 18)
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Record the tape again")
-                .accessibilityAddTraits(deck.isThreading ? [.isButton, .isSelected] : .isButton)
-                DeckIconKey(icon: "repeat", lit: deck.looping, width: 68, height: 45, iconSize: 19,
-                            name: deck.looping ? "Loop the tape, on" : "Loop the tape, off") { deck.looping.toggle() }
-            }
-            .frame(maxWidth: .infinity).frame(height: 72)
-            // The J37 tape row (UI/DeckJ37Row.swift).
-            Rectangle().fill(DeckLook.separator).frame(height: 1).padding(.horizontal, 22)
-            DeckJ37Row(deck: deck)
+        let edited = summaries.first { $0.url.standardizedFileURL == loadedURL?.standardizedFileURL }?.modified
+        return HStack(spacing: 0) {
+            fact("TRACKS", "\(deckSong.tracks.count)")
+            Rectangle().fill(DeckLook.separator).frame(width: 1, height: 44)
+            fact("LENGTH", Session.renderSeconds(of: deckSong).map { Self.length($0 - SongEnd.exportTailSeconds) } ?? "Empty")
+            Rectangle().fill(DeckLook.separator).frame(width: 1, height: 44)
+            fact("LAST EDITED", altDate(edited))
         }
+        .frame(maxWidth: .infinity).frame(height: 92)
         .background(shape.fill(LinearGradient(colors: [DeckLook.deckTop, DeckLook.deckBottom], startPoint: .top, endPoint: .bottom)))
         .overlay(shape.strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
-        .clipShape(shape)
+    }
+
+    private func fact(_ caption: String, _ value: String) -> some View {
+        VStack(spacing: 6) {
+            Text(caption).font(.system(size: 13, weight: .semibold)).kerning(0.6).foregroundStyle(DeckLook.textDim)
+            Text(value).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(DeckLook.text)
+                .lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Minutes : seconds.
+    static func length(_ seconds: Double) -> String {
+        let s = Int(max(0, seconds).rounded())
+        return String(format: "%d:%02d", s / 60, s % 60)
     }
 
     private var altDeckActions: some View {
         let open = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
         return HStack(spacing: 20) {
-            Button { isPresented = false } label: {
+            Button { if let loadedURL { open(loadedURL) } else { isPresented = false } } label: {
                 Text("OPEN PROJECT").font(.system(size: 22, weight: .bold)).kerning(0.3)
                     .foregroundStyle(DeckLook.accentInk)
                     .lineLimit(1).minimumScaleFactor(0.6)
@@ -502,47 +483,61 @@ struct ProjectsView: View {
         guard let t = deleteTarget else { return "" }
         let onDeck = loadedURL?.standardizedFileURL == t.url.standardizedFileURL
             || session.store.url(for: session.project).standardizedFileURL == t.url.standardizedFileURL
-        var text = "The project file, its autosave and its cached tape are removed from this iPad. This can't be undone. Audio takes stay in the Audio folder."
+        var text = "The project file and its autosave are removed from this iPad. This can't be undone. Audio takes stay in the Audio folder."
         if onDeck {
             let others = summaries.filter { $0.url.standardizedFileURL != t.url.standardizedFileURL }
             let next = others.max { ($0.modified ?? .distantPast) < ($1.modified ?? .distantPast) }
-            text += next.map { " It is the tape on the deck: the deck ejects it and \($0.name) opens." }
-                ?? " It is the tape on the deck and the last project: the deck ejects it and a new Untitled project opens."
+            text += next.map { " It is the open project: \($0.name) opens in its place." }
+                ?? " It is the open project and the last one: a new Untitled project opens in its place."
         }
         return text
     }
 
-    // MARK: Deck
+    // MARK: Status
 
-    /// What is on the tape, or the deck's latest note (dub done, blank tape…).
-    private var tapeStatus: String {
+    /// The page's latest note (dub done, empty song…), or DUBBING… while a dub renders.
+    private var statusLine: String {
         if let m = deck.message { return m }
-        if deck.dubbing { return "DUBBING…" }
-        switch deck.status {
-        case .unloaded: return "PRESS PLAY TO THREAD"
-        case .blank: return "BLANK TAPE"
-        case .threading(let p): return "THREADING \(Int(p * 100))%"
-        case .ready: return "TAPE \(TapeCounterReadout.clock(deck.position.duration, hundredths: false))"
-        case .failed(let why): return why
-        }
+        return deck.dubbing ? "DUBBING…" : ""
     }
 
     // MARK: Dubbing
 
-    /// WAV and MP3 first, the rest under More Formats; each with what the saved export options
-    /// write (bit depth, rate, MP3 bit rate: set in the Export Mix window).
+    /// Every format, each with what it will write; then the options every format shares (the
+    /// Export Mix window's saved bit depth, sample rate, 16-bit dither and MP3 bit rate).
     @ViewBuilder private func dubMenu(for target: ProjectSummary?) -> some View {
-        let options = AppSettings.shared.exportOptions
+        let options = app.exportOptions
         let rate = session.engine.sampleRate
-        // J37 lit on the deck: the dub has the tape sound baked in; off: the plain tape. Another
-        // song's dub uses that song's own J37 settings (it goes onto the deck first).
-        let onDeck = target.map { $0.url.standardizedFileURL == deck.projectURL?.standardizedFileURL } ?? true
-        Section(!onDeck ? "With this song's J37 setting" : deck.j37.on ? "With J37 tape (J37 is on)" : "Plain tape (J37 is off)") {
-            ForEach(DubFormat.main) { f in dubButton(f, options: options, rate: rate, target: target) }
-            Menu("More Formats") {
-                ForEach(DubFormat.more) { f in dubButton(f, options: options, rate: rate, target: target) }
+        Section("Export the mix as") {
+            ForEach(DubFormat.allCases) { f in dubButton(f, options: options, rate: rate, target: target) }
+        }
+        Section("Options") {
+            Menu("Bit Depth — \(options.bitDepth.label)") {
+                ForEach(ExportBitDepth.allCases) { d in
+                    Button { setExport { $0.bitDepth = d } } label: { MenuCheckedRowLabel(checked: options.bitDepth == d) { Text(d.label) } }
+                }
+            }
+            Menu("Sample Rate — \(options.sampleRate.label(projectRate: rate))") {
+                ForEach(ExportSampleRate.allCases) { r in
+                    Button { setExport { $0.sampleRate = r } } label: { MenuCheckedRowLabel(checked: options.sampleRate == r) { Text(r.label(projectRate: rate)) } }
+                }
+            }
+            Button { setExport { $0.dither.toggle() } } label: {
+                MenuCheckedRowLabel(checked: options.dither) { Text("Dither 16-bit") }
+            }
+            Menu("MP3 Bit Rate — \(options.mp3Bitrate) kbps") {
+                ForEach(MP3Encoder.bitrates, id: \.self) { b in
+                    Button { setExport { $0.mp3Bitrate = b } } label: { MenuCheckedRowLabel(checked: options.mp3Bitrate == b) { Text("\(b) kbps") } }
+                }
             }
         }
+    }
+
+    /// Changes the saved export options (the same ones the Export Mix window shows).
+    private func setExport(_ change: (inout ExportOptions) -> Void) {
+        var o = app.exportOptions
+        change(&o)
+        app.exportOptions = o
     }
 
     private func dubButton(_ f: DubFormat, options: ExportOptions, rate: Double, target: ProjectSummary?) -> some View {
@@ -566,18 +561,17 @@ struct ProjectsView: View {
         }
     }
 
-    /// Tapping a tape: that song goes onto the deck, read from its file and nothing loaded; it
-    /// threads (its WAV tape from the cache, or rendered once) only when PLAY is pressed.
+    /// Tapping a tape: it is picked, read from its file; nothing of it loads or plays.
     private func load(_ url: URL) {
         loadedURL = url
-        deck.select(url, thread: false)
+        deck.select(url)
     }
 
     /// Open / double-tap: that song in the arrangement, the only place it loads (waits for a
-    /// tape still rendering).
+    /// dub still rendering).
     private func open(_ url: URL) {
         loadedURL = url
-        deck.select(url, thread: false)
+        deck.select(url)
         deck.openSong(url) { isPresented = false }
     }
 
@@ -586,22 +580,18 @@ struct ProjectsView: View {
         newTapeOpen = true
     }
 
-    /// CREATE PROJECT: the song on the deck is saved, the new one is made with
-    /// the selected template, tempo, key/scale, time signature and tracks, then
-    /// the Projects deck closes to show the new song in the arrangement. A pending
-    /// tape render must finish cancelling before the new song starts.
+    /// CREATE PROJECT: the open song is saved, the new one is made with the selected template,
+    /// tempo, key/scale, time signature and tracks, then the page closes to show the new song in
+    /// the arrangement. A dub still rendering finishes first.
     private func createTape(_ plan: NewProjectPlan) -> String? {
         if case .failure(let refused) = plan.resolvedName(takenStems: session.store.projectStems()) { return refused.reason }
-        deck.dropEverything {
+        deck.whenIdle(note: "CREATING AFTER THE DUB") {
             if let problem = session.createProject(plan) { session.flash(problem.uppercased()); return }
             query = ""
             reload()
             let url = session.store.url(for: session.project)
             loadedURL = url
             revealURL = url
-            // Do not close early: dropEverything may be waiting for an offline tape
-            // render to release the engine. Only show the newly created project
-            // after it is the active session and has been saved.
             newTapeOpen = false
             isPresented = false
         }
@@ -623,7 +613,7 @@ struct ProjectsView: View {
             }
             session.flash("DELETED \(t.name.uppercased())")
         }
-        if isOpen { deck.whenIdle(note: "DELETING AFTER THE TAPE IS THREADED", work) } else { work() }
+        if isOpen { deck.whenIdle(note: "DELETING AFTER THE DUB", work) } else { work() }
     }
 
     /// Rename… on a tape: the same name rule as the project menu's Rename… (no empty name, no
@@ -655,23 +645,6 @@ struct ProjectsView: View {
         return nil
     }
 
-}
-
-/// The amber counter: minutes : seconds : hundredths of the tape that is playing.
-struct TapeCounterReadout: View {
-    @ObservedObject var position: TapePosition
-
-    static func clock(_ seconds: Double, hundredths: Bool = true) -> String {
-        let s = max(0, seconds)
-        let m = Int(s) / 60, sec = Int(s) % 60, ff = Int((s - floor(s)) * 100)
-        return hundredths ? String(format: "%02d:%02d:%02d", m, sec, ff) : String(format: "%d:%02d", m, sec)
-    }
-
-    var body: some View {
-        Text(TapeCounterReadout.clock(position.seconds)).font(.system(size: 30, weight: .medium, design: .monospaced))
-            .foregroundStyle(Hardware.amber).padding(.horizontal, 12).frame(height: 54)
-            .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.edge))
-    }
 }
 
 struct DubbedFile: Identifiable { let url: URL; var id: URL { url } }

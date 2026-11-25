@@ -28,8 +28,8 @@ import UIKit
 final class Session: ObservableObject {
     let engine: AudioEngine
     let store: ProjectStore
-    /// The PROJECTS page's tape deck (Model/TapeDeck.swift).
-    lazy var tapeDeck = TapeDeck(session: self)
+    /// The PROJECTS page's picked project and DUB (Model/ProjectsDeck.swift).
+    lazy var projectsDeck = ProjectsDeck(session: self)
     /// Referenced clips' files (Model/ClipLocator.swift): the app's one, or a self-test's own.
     var clipLocator: ClipLocator = .shared   // set only by Session and self-tests
     let history = UndoHistory()

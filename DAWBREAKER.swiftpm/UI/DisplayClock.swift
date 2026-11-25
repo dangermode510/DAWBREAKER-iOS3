@@ -48,8 +48,6 @@ final class DisplayClock: ObservableObject {
     /// Meter pace (MeterPace): the tick count, and the next meter's turn.
     private var frame = 0
     private var nextPhase = 0
-    /// The PROJECTS deck's tape: its counter and VU needles advance on this clock's tick.
-    weak var tapeDeck: TapeDeck?
     private var healthCountdown = 0
     private var idleTicks = 0
     private var idling = false
@@ -193,10 +191,6 @@ final class DisplayClock: ObservableObject {
         if immersiveMeter.watchers > 0 {
             immersiveMeter.apply(engine.immersiveBus.fetch(), dt: dt)
             if immersiveMeter.isActive { anyActive = true }
-        }
-        if let deck = tapeDeck, deck.onPage {      // off the Projects page the deck runs nothing
-            deck.tick(dt: dt)
-            if deck.playing || deck.meter.isActive { anyActive = true }
         }
         let newTransport = engine.publishedTransport
         // Input monitoring's howl detector tripped on the audio thread (monitoring is already muted).

@@ -247,8 +247,8 @@ extension Session {
         writeAutosave(wait: true)
     }
 
-    /// Deletes a saved project: its file, its autosave and every cached deck tape of it.
-    /// Deleting the project that is open (on the deck) first ejects its tape and opens the
+    /// Deletes a saved project: its file and its autosave.
+    /// Deleting the project that is open first opens the
     /// newest other project, or a new empty "Untitled" when it was the last one, so nothing
     /// saves the deleted project back. Returns the file of the project open afterwards.
     @discardableResult
@@ -257,7 +257,6 @@ extension Session {
         let doomedID = (try? store.load(url))?.id
         let isOpen = store.url(for: project).standardizedFileURL == target
         if isOpen {
-            tapeDeck.eject()
             stop()
             store.deleteProject(url, id: doomedID ?? project.id)
             if let next = store.listProjects().first(where: { $0.standardizedFileURL != target }) {
@@ -269,7 +268,7 @@ extension Session {
         } else {
             store.deleteProject(url, id: doomedID)
         }
-        if let doomedID { tapeDeck.forget(projectAt: url, id: doomedID) }
+        projectsDeck.forget(projectAt: url)
         return store.url(for: project)
     }
 

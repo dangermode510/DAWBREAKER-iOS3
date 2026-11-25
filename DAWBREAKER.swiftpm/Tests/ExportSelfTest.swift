@@ -11,6 +11,21 @@ import Foundation
 // MP3 reads back (Apple's own decoder for the MP3) at the right rate, length and level.
 
 @MainActor extension SelfTest {
+    /// A written file's length and its left channel's peak, read back through Apple's decoder.
+    static func readBack(_ url: URL) throws -> (frames: Int64, peak: Float) {
+        let file = try AVAudioFile(forReading: url)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 32_768) else { return (0, 0) }
+        var frames: Int64 = 0, peak: Float = 0
+        while file.framePosition < file.length {
+            try file.read(into: buffer, frameCount: 32_768)
+            let n = Int(buffer.frameLength)
+            guard n > 0, let left = buffer.floatChannelData?[0] else { break }
+            for i in 0..<n { peak = max(peak, abs(left[i])) }
+            frames += Int64(n)
+        }
+        return (frames, peak)
+    }
+
     static func exportRegressions(_ check: (Bool, String) -> Void) {
         // Defaults and lists.
         let d = ExportOptions()
@@ -84,10 +99,10 @@ import Foundation
         do {
             let url = try DubEncoder.encode(wav: render, to: folder.appendingPathComponent("out.wav"), format: .wav, options: wav16)
             let file = try AVAudioFile(forReading: url)
-            let back = try TapeEnvelope.measure(url)
+            let back = try readBack(url)
             let bits = file.fileFormat.settings[AVLinearPCMBitDepthKey] as? Int
             check(file.fileFormat.sampleRate == 44_100 && bits == 16 && abs(file.length - 44_100) <= 64
-                  && abs(back.telemetry(fromFrame: 0, toFrame: back.frames).peakLeft - 0.5) < 0.02,
+                  && abs(back.peak - 0.5) < 0.02,
                   "R EXPORT: a 48 kHz render exported as 16-bit 44.1 kHz WAV must read back at that rate, length and level")
         } catch { check(false, "R EXPORT: WAV export failed (\(error.localizedDescription))") }
 
@@ -97,9 +112,9 @@ import Foundation
         do {
             let url = try DubEncoder.encode(wav: render, to: folder.appendingPathComponent("out.mp3"), format: .mp3, options: mp3, title: "Self Test")
             let file = try AVAudioFile(forReading: url)
-            let back = try TapeEnvelope.measure(url)
+            let back = try readBack(url)
             check(file.fileFormat.sampleRate == 48_000 && file.length >= 47_000 && file.length <= 48_000 + 3 * 1152
-                  && abs(back.telemetry(fromFrame: 0, toFrame: back.frames).peakLeft - 0.5) < 0.05,
+                  && abs(back.peak - 0.5) < 0.05,
                   "R EXPORT: an MP3 export must decode (Apple's decoder) at 48 kHz with the render's length and level")
         } catch { check(false, "R EXPORT: MP3 export failed (\(error.localizedDescription))") }
     }

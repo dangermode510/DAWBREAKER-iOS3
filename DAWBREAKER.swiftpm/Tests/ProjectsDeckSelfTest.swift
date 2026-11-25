@@ -1,0 +1,86 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVFoundation
+import Foundation
+
+// MARK: - Self-test: the PROJECTS page
+//
+// Tapping a tape only reads its file (the open song stays open); OPEN PROJECT opens it. An empty
+// song can't be dubbed. Deleting a project (swipe to delete) removes its file and autosave;
+// deleting the open one opens the newest other project, or a new Untitled after the last. DUB
+// offers every format, and a FLAC dub reads back with the mix's length and level.
+
+@MainActor extension SelfTest {
+    static func projectsDeckRegressions(_ check: (Bool, String) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-PROJECTS-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+        let deck = s.projectsDeck
+
+        func make(_ name: String) -> (url: URL, id: UUID) {
+            s.newProject(); s.renameProject(name); s.save()
+            return (s.store.url(for: s.project), s.project.id)
+        }
+        let fm = FileManager.default
+        let a = make("Delete A"), b = make("Delete B"), c = make("Delete C")
+
+        // Picking a tape only reads its file: the open song stays open, nothing of the picked one loads.
+        deck.select(b.url)
+        check(s.project.id == c.id && deck.song?.id == b.id && deck.projectURL?.standardizedFileURL == b.url.standardizedFileURL,
+              "R PROJECTS: tapping a tape must pick it without opening it")
+        var dubbed = true
+        deck.dub(.wav) { dubbed = $0 != nil }
+        check(!dubbed && !deck.dubbing && s.project.id == c.id, "R PROJECTS: an empty song must not be dubbed (and must not open)")
+        var opened = false
+        deck.openSong(b.url) { opened = true }
+        check(opened && s.project.id == b.id, "R PROJECTS: OPEN PROJECT must open the picked song")
+        deck.openSong(c.url) { }
+
+        try? fm.createDirectory(at: s.store.autosaveFolder, withIntermediateDirectories: true)
+        let cAuto = s.store.autosaveFolder.appendingPathComponent("\(c.id.uuidString).dawbreaker")
+        fm.createFile(atPath: cAuto.path, contents: Data([0]))
+        // A closed project: its file goes, the open project stays; picked, it is let go.
+        deck.select(a.url)
+        s.deleteProject(at: a.url)
+        check(!fm.fileExists(atPath: a.url.path) && deck.projectURL == nil && deck.song == nil,
+              "R PROJECTS: deleting a project must remove its file and unpick it")
+        check(s.project.id == c.id, "R PROJECTS: deleting a closed project must leave the open one open")
+        // The open project: file + autosave gone, the newest other opens.
+        let after = s.deleteProject(at: c.url)
+        check(!fm.fileExists(atPath: c.url.path) && !fm.fileExists(atPath: cAuto.path),
+              "R PROJECTS: deleting the open project must remove its file and its autosave")
+        check(s.project.id == b.id && after.standardizedFileURL == b.url.standardizedFileURL,
+              "R PROJECTS: deleting the open project must open the newest other project")
+        // The last project: a new empty Untitled is made and saved.
+        s.deleteProject(at: b.url)
+        check(!fm.fileExists(atPath: b.url.path) && s.project.name == "Untitled" && s.project.tracks.isEmpty
+              && s.store.listProjects().count == 1,
+              "R PROJECTS: deleting the last project must leave one new Untitled project")
+
+        // DUB formats.
+        check(DubFormat.allCases.count == 11 && DubFormat.allCases.contains(.flac) && DubFormat.flac.isLossless && DubFormat.flac.fileSuffix == ".flac",
+              "R PROJECTS: DUB must offer every format, FLAC included")
+        let rate = 48_000.0, n = 4_800
+        let wav = folder.appendingPathComponent("tone.wav"), flac = folder.appendingPathComponent("tone.flac")
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2),
+           let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n)),
+           let ch = buf.floatChannelData {
+            buf.frameLength = AVAudioFrameCount(n)
+            for i in 0..<n {
+                let v = 0.5 * Float(sin(2 * Double.pi * 1_000 * Double(i) / rate))
+                ch[0][i] = v; ch[1][i] = v
+            }
+            do {
+                let out = try AVAudioFile(forWriting: wav, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: rate, AVNumberOfChannelsKey: 2,
+                                                                     AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false])
+                try out.write(from: buf)
+            } catch { check(false, "R PROJECTS: could not write the test WAV (\(error.localizedDescription))") }
+            do {
+                let url = try DubEncoder.encode(wav: wav, to: flac, format: .flac)
+                let back = try readBack(url)
+                check(abs(back.frames - Int64(n)) <= 2 && abs(back.peak - 0.5) < 0.01,
+                      "R PROJECTS: a FLAC dub must read back with the mix's length and level")
+            } catch { check(false, "R PROJECTS: FLAC dub failed (\(error.localizedDescription))") }
+        }
+    }
+}

@@ -236,11 +236,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - External (AUv3) instruments rest when idle: no notes or pedal held, no MIDI and silent output for 2 s plus their tail; any MIDI, play, stop, locate or cycle wrap wakes them on that buffer. Next build
 - Render-ahead: tracks not played live render about 40 ms ahead on the other cores in bigger blocks (bit-identical to live); played, armed, monitored, MIDI-fed and sidechain tracks stay live; a selected track plays out and comes back. Next build
 - MIDI clip notes are placed by song position, so they land on the same sample at any buffer size. Next build
-- New Tape takes priority on the Projects page: opens and creates at once, stopping a tape still threading. Next build
 - NEW TAPE › CREATE PROJECT opens the new song in the arrangement straight away. Next build, c8f9c5eb
-- Projects page threads a tape only when PLAY is pressed (tapping, opening the page, New Tape or Delete load nothing; deck reads PRESS PLAY TO THREAD). Next build
-- Projects page loads nothing until Open: tapping a tape reads only its file (name, tempo, key, J37 settings); PLAY plays its cached WAV tape (with J37 when lit) from the file alone, and only a song with no tape for its current version is opened and rendered once. OPEN PROJECT / double-tap is the only load. Next build, c7a5828, bc83e92
-- Projects page runs nothing while a song is open: leaving it cancels a tape still rendering, unloads the tape, stops the deck engine and its display tick. Next build
+- Projects page only opens, makes, renames, dubs and deletes projects: tapping a tape reads only its file (name, BPM, metre, key, tracks, length, last edited), nothing loads or plays; OPEN PROJECT / double-tap is the only load. DUB exports the picked song in any of the 11 formats, with bit depth, sample rate, 16-bit dither and MP3 bit rate in the same menu (shared with Export Mix); a song that isn't open is opened to render its mix. Next build, c7a5828, COMMIT_PAGE
 - Projects page plays no instruments: MIDI keyboards, the typing keyboard and pad keys are ignored while it shows (only note offs pass), anything sounding is let go as it opens, and playing comes back once a song is open. Next build, e50c04e
 - No limit on auxes, sends, Audio FX or MIDI FX (the 500 rack keeps 8 modules). TestFlight, ceea91f
 - Audio FX always play before the Efx Rack; RACK ON / OFF in the docked Efx Rack switches only the eight 500-series bays, kept through chain recall. Next build, 65171ba1
@@ -435,8 +432,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - New stock plug-ins get a spatial face with their own accent. Next build, a751f19
 - 44 pt touch on track header keys (M S I R Freeze, gap round R); drawn Freeze snowflake; dark letter on lit amber keys; long project, track and instrument names take two lines. Next build, b6157ed
 - Spatial glass readability self-test (text on panes and keys over pure white and black behind a window). Next build, b6157ed
-- Projects page (Spatial and Precision Dark): tape deck with real tape animation, built from the mockup; each song plays as a WAV tape with VU needles, DUB adds FLAC; swipe a tape to delete. TestFlight, 7c08a9e, 69aa7c2, bd0348e, cb38c62
-- J37 tape on the Projects deck: a J37 row under the transport (WOW, FLUTTER, NOISE, SAT, DELAY L / R, FDBK, LEVEL, MIX knobs; J37 ON, SPEED, FORMULA, MODELED TRACKS 2 / 3, delay MODE, SYNC, LINK keys) in the deck's own look; ON plays the tape through the J37 Tape machine live and DUB bakes it into every file type, OFF plays and dubs the plain tape; each song keeps its own settings. Next build, e6790a3
+- Projects page (Spatial and Precision Dark): tapes list with search, sort, New Tape, Import, swipe to delete; the picked project's facts with OPEN PROJECT, DUB and Rename. TestFlight, 7c08a9e, 69aa7c2, bd0348e, cb38c62; deck taken out, Next build, COMMIT_PAGE
 - Projects page follows the colour palette and tone (Studio Black Dark keeps the mockup colours; layout, reels and green PLAY unchanged). Next build, 3fe7bff
 - (Replaced by the New Tape pop-up) New Tape: the new tape's card opens with a blank title in typing mode and "Name your new tape" above it; Return names it, leaving keeps the typed name, blank keeps Untitled N, a taken name shows the reason and stays open; the deck title follows the typing; long-press New Tape for Empty Tape or any template. Next build, 1164f1b
 - New Tape pop-up: Project Name (blank, typing, refused names shown), Start From (Empty / templates, default picked, fills tempo / key / metre), Tempo (typed or − +, 20–400), Key + 18 scales, Time Signature 2/4–7/4 or 1–16 beats over a quarter, Add Audio / MIDI Track rows with an instrument per MIDI track, CREATE PROJECT (saved, on the deck, nothing to undo). Next build, ee66cef1
@@ -490,6 +486,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 ## Removed
 
+- Projects page tape deck: the song rendered to a cached WAV tape, PLAY / STOP / REWIND / RECORD / LOOP, the animated reels, counter and L / R VU needles, the J37 tape row (knobs, keys, per-song settings, J37 dubs), Space / Return on the page. The page only opens, makes, renames, dubs and deletes projects. Next build, COMMIT_PAGE
 - Q-Sampler's amber flash over the played region on every note (the playhead line shows each note instead). Removed, 06d7fa1
 - DANGER FLUX eight-pedal multi-effect; old songs open with that slot empty. d16e53c
 - Built-in drum instrument (pad face, bus FX, presets, AUv3 listing), e1b1ea1; brought back as BreaKing with the pad face only (see Stock instruments).

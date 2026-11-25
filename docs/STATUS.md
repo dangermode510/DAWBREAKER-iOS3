@@ -6,7 +6,14 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-25): Fewer screen redraws on plug-in faces
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-25): Projects page is for projects only
+
+- **No tape deck.** The Projects page no longer plays songs. The tape deck, its reels, counter, VU needles, transport keys and the J37 row are gone, and no song is rendered to a tape in the background. Space and Return do nothing on the page. Old cached tapes are cleared from the iPad.
+- **Pick, open, make, rename.** Tapping a tape picks it and shows its BPM, metre, key, number of tracks, length and the date it was last edited, all read from its file; nothing of the song loads. OPEN PROJECT (or a double-tap) opens it. New Tape, Import, Rename, Duplicate and swipe to delete work as before.
+- **DUB exports the mix.** DUB lists every format (WAV, MP3, AIFF, CAF, FLAC, ALAC, AAC, M4A, MP4A, M4R ringtone, M4B) and, under Options, the bit depth, sample rate, 16-bit dither and MP3 bit rate. These are the same saved options as the Export Mix window. A song that isn't open is opened behind the page to render its mix, then the file is offered to share. Opening, creating or deleting the open song waits until a dub is written.
+- Not yet tried on an iPad.
+
+## What changed (2026-11-25): Fewer screen redraws on plug-in faces
 
 - **Same picture, less drawing.** The ROTARY SPEAKER horn stops drawing frames while its motor stands still (it used to redraw 60 times a second even at 0 turns). Blinking lamps on plug-in faces (tempo LEDs) redraw only when they switch on or off, instead of 30 times a second. The REEL face turns its reels at 60 frames a second like the other machine faces, not at the screen's full 120.
 - Not yet tried on an iPad.
