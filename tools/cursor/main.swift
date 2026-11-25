@@ -278,8 +278,8 @@ for main in EditTool.allCases {
         let t = MomentaryToolRule.tool(main: main, secondary: second, cmdHeld: true)
         check(MomentaryToolRule.tool(main: main, secondary: second, cmdHeld: false) == main,
               "R TOOLS CMD: ⌘ up must leave the main tool \(main)")
-        check(main == second ? t == .pointer : t == second,
-              "R TOOLS CMD: ⌘ held with \(main) on must give the secondary \(second) (or the Pointer when they match), got \(t)")
+        check(t == second,
+              "R TOOLS CMD: ⌘ held with \(main) on must ALWAYS give the selected secondary \(second), got \(t)")
     }
 }
 // Slicing in the audio editor: whatever tool-row key is on, ⌘ gives the Scissors (Split).
@@ -297,6 +297,31 @@ for m in TrackTool.allCases {
     check(ClipPointerRule.action(x: 120, y: 40, width: 240, height: 80, c, pointer: true) != .scissors,
           "R TOOLS CMD: ⌘ with the toolbar's \(m) mode must not cut a clip unless the secondary tool is Scissors")
 }
+
+// The *visible iPad pointer*, not only activeTool, must switch to the
+// Option-pie secondary on Command and become contextual on release.
+let clipContext = CursorClaim(kind: .trimLeft, level: CursorLevel.object)
+let rollContext = CursorClaim(kind: .moveNote, level: CursorLevel.surface)
+let physicalKnob = CursorClaim(kind: .rotary, level: CursorLevel.control)
+let windowEdge = CursorClaim(kind: .windowResize, level: CursorLevel.window)
+check(MomentaryCursorRule.shown(contextual: clipContext, main: nil, secondary: .scissors, command: false) == .trimLeft,
+      "R CURSOR CMD: without Command the clip auto-shows its trim pointer")
+check(MomentaryCursorRule.shown(contextual: clipContext, main: nil, secondary: .scissors, command: true) == .razor,
+      "R CURSOR CMD: Command visually morphs a clip trim cursor into the chosen Scissors")
+check(MomentaryCursorRule.shown(contextual: rollContext, main: nil, secondary: .paint, command: true) == .paint,
+      "R CURSOR CMD: Command visually shows Paint over a MIDI note instead of Move")
+check(MomentaryCursorRule.shown(contextual: rollContext, main: nil, secondary: .paint, command: false) == .moveNote,
+      "R CURSOR CMD: releasing Command immediately restores automatic note Move")
+check(MomentaryCursorRule.shown(contextual: physicalKnob, main: nil, secondary: .scissors, command: true) == .rotary,
+      "R CURSOR CMD: independent knobs retain their own pointer and drag")
+check(MomentaryCursorRule.shown(contextual: windowEdge, main: nil, secondary: .scissors, command: true) == .windowResize,
+      "R CURSOR CMD: window edges retain their own resize pointer")
+check(MomentaryCursorRule.shown(contextual: nil, main: nil, secondary: .gain, command: true) == .clipGain,
+      "R CURSOR CMD: Command shows the selected secondary in empty editor space")
+check(MomentaryCursorRule.shown(contextual: nil, main: nil, secondary: .gain, command: false) == nil,
+      "R CURSOR CMD: empty editor space returns the system arrow on Command release")
+check(CursorPick.winningClaim(["clip": clipContext, "knob": physicalKnob], covering: [])?.level == CursorLevel.control,
+      "R CURSOR CMD: the top hit-test preserves priority for real hardware controls")
 
 // MARK: Tools follow the key focus (ToolWindowFocus)
 
