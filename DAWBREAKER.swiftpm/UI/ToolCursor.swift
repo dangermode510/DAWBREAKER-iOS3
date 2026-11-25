@@ -152,6 +152,16 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     /// hover must never open an editor tool picker on top of the Mixer.
     var isPointerOverMixer: Bool { overMixer(lastLocation) }
 
+    /// The ⌘ Key Readout's cursor line: the shape on screen now, the claim under the pointer and
+    /// how many views claim, so one screenshot says why a shape did or didn't show.
+    var readoutLine: String {
+        let engine = CursorEngine.shared
+        let top = engine.pickClaim(at: lastLocation)
+        let shape = shown(at: lastLocation).map { "\($0)" } ?? "system arrow"
+        return "cursor \(engine.options.enabled ? "on" : "OFF") · shape \(shape) · under pointer \(top.map { "\($0.kind)" } ?? "nothing")"
+            + " · claims \(engine.claimCount)" + (overMixer(lastLocation) ? " · over mixer" : "")
+    }
+
     /// The tool the pointer shows now (nil = the system pointer): only over an editing window,
     /// never while the pie is open (picking in the pie uses the normal pointer).
     var shownTool: EditTool? {

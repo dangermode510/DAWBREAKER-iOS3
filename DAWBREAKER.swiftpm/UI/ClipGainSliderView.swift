@@ -18,6 +18,8 @@ struct ClipGainSliderView: View {
     let track: Track
     let region: Region
     let clipHeight: CGFloat
+    /// The window it sits in: its own selection decides which clips move with it.
+    var window: ToolWindow = .tracks
     /// A scroll passing over never takes the slider (UI/ToolCursor.swift).
     @State private var gate = PressGate()
     /// The drag under way: every clip it moves and each one's gain when it began.
@@ -66,7 +68,7 @@ struct ClipGainSliderView: View {
         .accessibilityLabel("Clip gain")
         .accessibilityValue(ClipGain.text(db))
         .accessibilityAdjustableAction { dir in
-            let o = session.clipGainOrigins(regionID: region.id, trackID: track.id)
+            let o = gainOrigins()
             session.setClipGain(o, delta: dir == .increment ? 1 : -1, anchor: region.id, commit: true)
         }
     }
@@ -75,13 +77,19 @@ struct ClipGainSliderView: View {
         DragGesture(minimumDistance: 1, coordinateSpace: .local)
             .onChanged { g in
                 guard gate.admit(g.startLocation) else { return }
-                if origins == nil { origins = session.clipGainOrigins(regionID: region.id, trackID: track.id) }
+                if origins == nil { origins = gainOrigins() }
                 step(g, commit: false)
             }
             .onEnded { g in
                 if gate.end(g.startLocation), origins != nil { step(g, commit: true) }
                 origins = nil
             }
+    }
+
+    /// This clip and, when it is among them, every clip selected in its window.
+    private func gainOrigins() -> [UUID: (track: UUID, decibels: Double)] {
+        window == .audioEditor ? session.audioEditorGainOrigins(regionID: region.id, trackID: track.id)
+                               : session.clipGainOrigins(regionID: region.id, trackID: track.id)
     }
 
     private func step(_ g: DragGesture.Value, commit: Bool) {

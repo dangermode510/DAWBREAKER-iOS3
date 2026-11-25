@@ -63,6 +63,7 @@ private struct CmdReadoutPanel: View {
         let w = session.pointerWindow
         var s = "⌘ held \(session.cmdHeld) · pointer over \(name(w)) · focus \(name(session.focusedToolWindow))"
         if let w { s += "\nmain \(session.tool(w).rawValue) · ⌘ tool \(session.cmdTool(w).rawValue) · click uses \(session.activeTool(w).rawValue)" }
+        s += "\n" + ToolCursor.shared.readoutLine
         let kb = GCKeyboard.coalesced != nil ? "connected" : "not seen"
         s += "\ngame keyboard \(kb) · keyboard held by \(KeyboardHolder.name(in: WindowSpace.host?.window))"
         return s

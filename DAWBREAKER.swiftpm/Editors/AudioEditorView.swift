@@ -609,6 +609,7 @@ private struct AELane: View {
                 }
             }
             overlays
+            gainSliders
             if track.regions.isEmpty { emptyHint }
         }
         .frame(width: width, height: height)
@@ -665,8 +666,12 @@ private struct AELane: View {
         mode = want
     }
 
+    private func isSelected(_ r: Region) -> Bool {
+        model.selection.contains(r.id) || (!effectiveSelectMode && model.selection.isEmpty && session.selectedRegionID == r.id)
+    }
+
     private func regionView(_ r: Region) -> some View {
-        let selected = model.selection.contains(r.id) || (!effectiveSelectMode && model.selection.isEmpty && session.selectedRegionID == r.id)
+        let selected = isSelected(r)
         let x0 = max(x(r.startBeats), -4), x1 = min(x(r.endBeats), width + 4)
         return AERegionView(region: r, trackColor: track.color, selected: selected, progress: session.regionProgress(for: r),
                             visibleStart: beat(x0), visibleEnd: beat(x1), pointsPerBeat: ppb, waveZoom: model.waveZoom,
@@ -682,6 +687,23 @@ private struct AELane: View {
             // Right-click / Control-click on a region that isn't selected selects it first.
             .onDAWContextMenuOpen { _ in if !model.selection.contains(r.id) { pick(r) } }
             .offset(x: x0)
+    }
+
+    /// With the Clip Gain tool picked (or held on ⌘) and the audio editor in focus, each selected
+    /// audio region shows the same volume slider as the Tracks area, just left of its start (kept
+    /// on screen). The Tracks area shows its own only while it has the focus (R TOOL FOCUS).
+    @ViewBuilder private var gainSliders: some View {
+        let tool = session.activeTool(.audioEditor)
+        let focused = session.focusedToolWindow == .audioEditor
+        ForEach(track.sortedRegions) { r in
+            if focused, ClipGainSlider.shown(tool: tool, isAudio: r.kind == .audio, selected: isSelected(r)),
+               x(r.endBeats) > 0, x(r.startBeats) < width {
+                ClipGainSliderView(track: track, region: r, clipHeight: min(height - AudioEditorView.nameBand, 180), window: .audioEditor)
+                    .offset(x: max(x(r.startBeats) - CGFloat(ClipGainSlider.travel), 2), y: AudioEditorView.nameBand)
+                    .transition(.opacity)
+            }
+        }
+        .motion(.folder, open: focused && tool == .gain)
     }
 
     @ViewBuilder private var overlays: some View {

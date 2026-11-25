@@ -141,6 +141,9 @@ final class CursorEngine {
         return CursorPick.winningClaim(claims, covering: covering)
     }
 
+    /// How many views claim the pointer now (the ⌘ Key Readout).
+    var claimCount: Int { claims.count }
+
     /// Existing callers that only need the pointer shape.
     func pick(at p: CGPoint?) -> CursorKind? { pickClaim(at: p)?.kind }
 
