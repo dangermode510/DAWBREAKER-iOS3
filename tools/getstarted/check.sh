@@ -32,7 +32,14 @@ done
 cd "$app"
 ids() { sed 's/.*"\(danger\.[a-z0-9]*\)".*/"\1"/' | sort -u | tr '\n' ',' ; }
 inst=$( { grep -o 'instrument("danger\.[a-z0-9]*"' Stock/Kit/KitInstruments.swift; echo '"danger.ms26"'; echo '"danger.breakboss"'; echo '"danger.quicksampler"'; echo '"danger.chop"'; } | ids)
-fx=$( { grep -o 'typeID: "danger\.[a-z0-9]*"' Stock/Kit/KitEffects.swift; echo '"danger.prismeq"'; echo '"danger.downshift"'; } | ids)
+fx=$( {
+  grep -o 'typeID: "danger\.[a-z0-9]*"' Stock/Kit/KitEffects.swift
+  # The full-window stock suite declares its stable IDs via slug, separate
+  # from the 500 RACK module IDs behind its reusable DSP.
+  grep -oE 'slug: "[a-z0-9]+"' Stock/Kit/StudioFXSuite.swift | sed -E 's/slug: "([a-z0-9]+)"/"danger.studio\1"/'
+  grep -oE 'built\("[a-z0-9]+"' Stock/Kit/StudioFXSuite.swift | sed -E 's/built\("([a-z0-9]+)"/"danger.studio\1"/'
+  echo '"danger.prismeq"'; echo '"danger.downshift"'
+} | ids)
 midi=$(grep -o 'typeID: "danger\.[a-z0-9]*"' Catalog/Modules/MidiModules.swift | ids)
 cats=$(awk '/^enum EffectCategory/,/^}/' Catalog/EffectCatalog.swift | grep -o '= "[A-Z ]*"' | sed 's/= //' | tr '\n' ',')
 grep -q 'static let stockTypeID = "danger.prismeq"' Engine/PrismEQDSP.swift && ok || bad "PRISM EQ's type ID moved: update this check"
