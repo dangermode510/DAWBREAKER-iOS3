@@ -282,7 +282,7 @@ private struct FinisherFace: View {
         }
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .neuRaised(palette.panel, corner: KitFaceLayout.plateCorner, depth: Neu.panelDepth)
+        .stockHybridPlate(palette.panel, corner: KitFaceLayout.plateCorner)
     }
 
     private func meter(_ title: String, text: String, value: Float, hold: Float, range: ClosedRange<Float>, marks: [Int], unit: String,
