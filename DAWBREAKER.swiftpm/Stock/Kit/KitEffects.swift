@@ -17,7 +17,7 @@ import SwiftUI
 enum KitEffects {
     static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb,
                                        levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
-                                       outpost]
+                                       outpost] + StudioFXSuite.all
 
     // MARK: TRUEPHASE EQ
 
