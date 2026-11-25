@@ -231,23 +231,7 @@ extension Session {
                 case .newTrack:
                     let bounced = Set(mine.flatMap(\.job.regionIDs))
                     p.update(trackID) { t in
-                        // A finished bounce replaces this track's playback. Switch the ENTIRE
-                        // source track off, rather than only muting the bounced regions:
-                        // TrackPower excludes its instrument, MIDI FX, Audio FX, Console E,
-                        // 500-series rack, monitoring, sends and automation from the engine.
-                        // Regions and plug-in settings stay intact for power-on / Undo.
-                        // The Source choice still controls whether the bounced regions
-                        // are muted, untouched, or deleted inside this disabled track.
-                        t.trackOff = true
-                        t.recordArmed = false
-                        // Solo must follow the active bounced track rather than leaving
-                        // a silent, powered-off source soloing the rest of the project out.
-                        t.solo = false
-                        switch settings.source {
-                        case .mute: for i in t.regions.indices where bounced.contains(t.regions[i].id) { t.regions[i].muted = true }
-                        case .leave: break
-                        case .delete: t.regions.removeAll { bounced.contains($0.id) }
-                        }
+                        Session.powerDownBouncedSource(&t, bounced: bounced, action: settings.source)
                     }
                     p.tracks.insert(track, at: min(at + 1, p.tracks.count))
                 case .replaceTrack:
@@ -268,6 +252,26 @@ extension Session {
         selectedRegionID = files.first?.region.id
         let n = files.count
         flash(n == 1 ? "BOUNCED TO \(trackName.uppercased())" : "BOUNCED \(n) FILES TO \(made.count) TRACK\(made.count == 1 ? "" : "S")")
+    }
+
+    /// After a successful New Track bounce, disable the source at the TRACK level.
+    /// Keeping its plug-in parameters, MIDI regions and automation intact permits
+    /// Undo or using the track header's power light to restore the original sound.
+    /// The source-region choice only changes what is kept *inside* that off track.
+    /// If the source was soloed, the bounced track inherits solo while this original
+    /// releases it, so the new audio isn't accidentally silenced by solo routing.
+    static func powerDownBouncedSource(_ t: inout Track, bounced: Set<UUID>, action: BounceSourceAction) {
+        t.trackOff = true
+        t.recordArmed = false
+        t.solo = false
+        switch action {
+        case .mute:
+            for i in t.regions.indices where bounced.contains(t.regions[i].id) { t.regions[i].muted = true }
+        case .leave:
+            break
+        case .delete:
+            t.regions.removeAll { bounced.contains($0.id) }
+        }
     }
 
     /// The new audio track for one source track's files: its colour, stack, output and sends;
