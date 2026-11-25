@@ -451,6 +451,16 @@ enum CmdKeyRule {
         if !cmd.isEmpty { return now }                 // cancelled only: the key is still down
         return flagsCommand ?? now                     // another key: its flags tell
     }
+
+    /// A click, touch, pointer move or wheel turn (Session.syncCmd). `fromKey`: the hold now on
+    /// began with a real ⌘ key-down the app saw, so only the key-up ends it (hover flags can lag).
+    /// A hold the app only learned of from an event's flags (the key-down went elsewhere, so its
+    /// key-up will too) ends on the first such event without ⌘: the tool never sticks.
+    static func synced(now: Bool, fromKey: Bool, keyboard: Bool?, flagsCommand: Bool) -> Bool {
+        if keyboard == true || flagsCommand { return true }
+        if now && !fromKey { return false }
+        return now
+    }
 }
 
 // MARK: - Audio editor

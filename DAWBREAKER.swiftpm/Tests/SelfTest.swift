@@ -1464,9 +1464,10 @@ enum SelfTest {
         s.syncCmd(keyboard: nil, eventFlags: .command)
         check(s.cmdHeld && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: a press carrying ⌘ must turn the secondary tool on")
         s.syncCmd(keyboard: nil, eventFlags: [])
-        check(s.cmdHeld, "R TOOLS: an event without flags must never cancel a real ⌘ hold")
+        check(!s.cmdHeld, "R TOOLS: a hold seen only in a click's flags must end on the next event without ⌘ (no stuck tool)")
+        s.setCmdHeld(true)
         s.syncCmd(keyboard: false, eventFlags: [])
-        check(s.cmdHeld, "R TOOLS: a pointer move must never release ⌘ (only a real key-up does)")
+        check(s.cmdHeld, "R TOOLS: a pointer move must never release a ⌘ hold from a real key-down (only its key-up does)")
         s.setCmdHeld(false)
 
         // The tool pie: slices clockwise from the top; moving toward one and letting go of ⌥ picks it.

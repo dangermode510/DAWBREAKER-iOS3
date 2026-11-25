@@ -510,7 +510,9 @@ enum CmdKeyWatch {
     private static func apply(cmd: [CmdKeyRule.Phase], flagsCommand: Bool) {
         guard let s = ToolCursor.shared.watchedSession else { return }
         let next = CmdKeyRule.held(now: s.cmdHeld, cmd: cmd, flagsCommand: flagsCommand)
-        if next != s.cmdHeld { s.setCmdHeld(next) }
+        // Only a ⌘ key event itself makes a key hold (released only by the key-up); a hold seen
+        // in a click's or another key's flags lets go on the next pointer move without ⌘.
+        if next != s.cmdHeld { s.setCmdHeld(next, fromKey: !cmd.isEmpty) }
     }
 }
 

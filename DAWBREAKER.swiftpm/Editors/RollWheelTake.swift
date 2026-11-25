@@ -28,6 +28,9 @@ enum RollWheelTake {
         // A press held down (a drag under way) keeps the wheel a plain scroll.
         guard overGrid, !PressDown.isDown else { return false }
         let mods = g.modifierFlags
+        // The wheel's own keys: ⌘ up here ends a hold the app never saw the key-up of, so a
+        // turn after ⌘ is let go sets the selected notes, never the Stamp (Session.syncCmd).
+        ToolCursor.shared.syncModifiers(mods)
         let selected = session.rollRegion(regionID, trackID: trackID)?.notes.contains { session.selectedNoteIDs.contains($0.id) } ?? false
         let job = RollWheel.job(command: mods.contains(.command) || session.cmdHeld,
                                 option: mods.contains(.alternate) || session.optionHeld,

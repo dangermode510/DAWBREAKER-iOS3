@@ -838,6 +838,8 @@ final class Session: ObservableObject {
 
     /// ⌘ / ⌥ held on a hardware keyboard (KeyHost tracks them on every screen).
     @Published var cmdHeld = false { didSet { if cmdHeld != oldValue { ToolCursor.refresh() } } }   // set only by Session (Model/Session*.swift)
+    /// The ⌘ hold began with a real ⌘ key-down (KeyHost, CmdKeyWatch), not just an event's flags.
+    var cmdFromKey = false
     @Published var optionHeld = false { didSet { if optionHeld != oldValue { syncCopyKey() } } }   // set only by Session.setOptionHeld
     /// Shift held on a hardware keyboard (not published: read by the trackpad zoom, Shift-pinch =
     /// track height). Shift is also the copy key (Model/CopyDrag.swift): `copyKey` follows it.

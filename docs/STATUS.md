@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): ⌘ tools let go when ⌘ does, and the Stamp's wheel stays separate
+
+- **No stuck ⌘ tool.** When the app learns ⌘ is down from a click or a wheel turn (the key itself went elsewhere), the next pointer move, click or wheel turn without ⌘ puts the main tool back, so the Stamp (or any ⌘ tool) never stays after ⌘ is let go. A ⌘ hold the app sees from the key itself still lasts until the key comes up.
+- **Stamp length and note length are two actions.** In the piano roll, ⌘ + mouse wheel with the Stamp as the ⌘ tool only changes the Stamp's length; notes it just laid down (or any selected notes) keep theirs. Let go of ⌘ and the wheel changes the selected notes' length, one snap step a notch.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-25): Clip Gain slider in the audio editor
 
 - **Volume slider in both windows.** With Clip Gain picked (or held on ⌘), each selected audio region in the audio editor shows the same volume slider as the Tracks area, just left of where the region starts and kept on screen. Only the window with the focus shows it: tap the audio editor and its regions get the slider, tap the Tracks area and its clips do. Drag it (Shift for fine steps) or double-tap it for 0 dB; every selected region moves with it, one undo per drag.

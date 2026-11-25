@@ -140,21 +140,25 @@ extension Session {
     /// KeyHost: ⌘ down temporarily activates the editor's assigned Option-pie
     /// tool and changes the actual iPad pointer to its shape. ⌘ up restores the
     /// primary Intelligent Cursor's contextual shape and editing behavior.
-    func setCmdHeld(_ down: Bool) {
+    func setCmdHeld(_ down: Bool, fromKey: Bool = true) {
+        if down && fromKey { cmdFromKey = true }
         guard down != cmdHeld else { return }
+        cmdFromKey = down && fromKey
         cmdHeld = down
         // A pressed pointer may have latched the secondary cursor's artwork. Releasing ⌘
         // must restore the Pointer shape immediately, even before that mouse button lifts.
         if !down { ToolCursor.shared.pressEnded() }
     }
 
-    /// A click, touch or pointer move that shows ⌘ is down (the keyboard's own state, or the
-    /// event's flags) turns ⌘ on, so a ⌘ key-down that went to another responder still counts.
-    /// It NEVER turns ⌘ off: hover events and polled keyboard state can lag or carry no keys, and
-    /// letting them release ⌘ dropped the secondary tool's pointer shape on the first pointer
-    /// move while ⌘ was still held (R CMD KEY). Only a real ⌘ key-up lets go (CmdKeyWatch, KeyHost).
+    /// A click, touch, pointer move or wheel turn: its flags (or the keyboard's own state) turn
+    /// ⌘ on, so a ⌘ key-down that went to another responder still counts. Off only for a hold the
+    /// app learned of this way (CmdKeyRule.synced): a hold from a real key-down waits for the
+    /// real key-up, so a lagging hover event never drops the shape; a hold whose key-down went
+    /// elsewhere lets go on the next event without ⌘, so the ⌘ tool never stays after ⌘ is up.
     func syncCmd(keyboard: Bool?, eventFlags: UIKeyModifierFlags) {
-        if keyboard == true || eventFlags.contains(.command) { setCmdHeld(true) }
+        let next = CmdKeyRule.synced(now: cmdHeld, fromKey: cmdFromKey, keyboard: keyboard,
+                                     flagsCommand: eventFlags.contains(.command))
+        if next != cmdHeld { setCmdHeld(next, fromKey: keyboard == true) }
     }
 
     /// KeyHost: ⌥ went down or up. ⌥ opens the tool pie over the Tracks area, the piano roll or

@@ -360,6 +360,12 @@ for (phases, flags) in [([CP.began], true), ([CP.cancelled], false), ([CP](), tr
     if phases == [.cancelled] || phases.isEmpty { check(h, "R CMD KEY: ⌘ must stay held through a focus change while the key is down") }
 }
 check(!h, "R CMD KEY: the real key-up must end the hold")
+// Holds seen only in event flags (the key-down went to another responder) vs real key-downs.
+check(CmdKeyRule.synced(now: false, fromKey: false, keyboard: nil, flagsCommand: true), "R CMD KEY: a click with ⌘ must turn ⌘ on")
+check(!CmdKeyRule.synced(now: true, fromKey: false, keyboard: nil, flagsCommand: false), "R CMD KEY: a flags-only hold must end on the next move without ⌘ (no stuck tool)")
+check(CmdKeyRule.synced(now: true, fromKey: true, keyboard: nil, flagsCommand: false), "R CMD KEY: a move without flags must never end a real key hold")
+check(CmdKeyRule.synced(now: true, fromKey: false, keyboard: true, flagsCommand: false), "R CMD KEY: the keyboard saying ⌘ is down must hold")
+check(!CmdKeyRule.synced(now: false, fromKey: false, keyboard: false, flagsCommand: false), "R CMD KEY: nothing held stays off")
 
 // MARK: Shapes
 
