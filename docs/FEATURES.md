@@ -1,3 +1,7 @@
+## Intelligent Cursor: contextual primary and visual Command secondary — 24 November 2026
+
+- **Next build:** Normal trackpad/mouse hover chooses the correct edit cursor automatically (trim, fade, move, note resize, pencil). The Option pie stores each editor's persistent secondary without activating it; holding Command makes **the real pointer glyph and editing action** temporarily switch to that chosen tool, and release immediately restores the contextual primary. Both are driven by existing UIKit hover/key-change invalidations, with no display-link polling or added UI update loop. The Mixer is explicitly excluded: ordinary system arrow, regular mixer controls/scroll, and no Option pie there. Runtime regression and source checks added; iPad latency/performance test pending.
+
 ## Bounce in Place full source power-off — 24 November 2026
 
 - **Next build:** A completed Bounce in Place to New Track powers down the entire original track instead of only muting the bounced source clips. Its clips, header, mixer strip and Quick Track plug-in controls are greyed out; instrument, MIDI FX, Audio FX, Console E, 500-series rack, sends, input and automation do not run on the powered-off source. New bounced audio stays on and receives solo if needed. Source Mute/Leave/Delete choices remain for its saved clips, and Undo restores the pre-bounce project. Replace Track, failed and cancelled renders are unchanged. Source and UI checks added; iPad validation pending.
