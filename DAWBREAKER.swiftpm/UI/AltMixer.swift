@@ -217,6 +217,11 @@ private struct AltStrip: View, Equatable {
         .frame(width: AltMixerView.stripWidth)
         .overlay(alignment: .trailing) { Rectangle().fill(paletteWatch.divider).frame(width: 1) }
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(FocusInk.edge(selected: state.selected, focused: state.focused, accent: paletteWatch.accent), lineWidth: 2).padding(1).allowsHitTesting(false))
+        // A bounced source stays visible for later reactivation, but every
+        // control on its strip (Console E, MIDI FX, Audio FX and rack included)
+        // looks disabled, matching the header and clips in the Tracks area.
+        // The actual engine shutdown is Project.trackOff, not this opacity.
+        .opacity(TrackPowerDim.of(state.trackOff))
         .contentShape(Rectangle())
         .onTapGesture { session.clickStrip(id) }   // Shift-click: several tracks
         .accessibilityAddTraits(state.selected ? .isSelected : [])
