@@ -301,7 +301,7 @@ private struct ChopSmallKey: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(width: width, height: height)
-                .neuRaised(palette.control, corner: 6, depth: 2)
+                .stockHybridPlate(palette.control, corner: 6)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -385,7 +385,7 @@ private struct ChopWave: View {
                 .accessibilityValue("Pad \(pad + 1) selected, zoom \(zoom.label)")
         }
         .padding(4)
-        .neuInset(palette.well, corner: 14, depth: 2)
+        .stockHybridWell(palette.well, corner: 14)
         // Another pad picked, or ← / → moved its cut out of view: the view goes to it (not while a
         // handle is dragged, so the view never moves under the finger).
         .onChange(of: ChopCut(start: values[Chop.padIndex(pad, .start)], end: values[Chop.padIndex(pad, .end)])) { cut in
@@ -716,7 +716,7 @@ private struct ChopBankKey: View {
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, 8)
                 .frame(maxWidth: .infinity, minHeight: 26, maxHeight: 26, alignment: .leading)
-                .background(NeuSurface(style: on ? .inset : .raised, fill: palette.control, corner: 6, depth: 2))
+                .background(StockHybridSurface(fill: palette.control, corner: 6, selected: on, accent: accent))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -784,7 +784,7 @@ private struct ChopPad: View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 8)
                 .fill(Color.clear)
-                .background(NeuSurface(style: down ? .inset : .raised, fill: palette.control, corner: 8, depth: 2))
+                .background(StockHybridSurface(fill: palette.control, corner: 8, selected: down, accent: tint))
             if set {
                 RoundedRectangle(cornerRadius: 8).fill(tint.opacity(0.22 + 0.6 * Double(light)))
                 Rectangle().fill(tint).frame(height: 3).padding(.horizontal, 8).padding(.top, 5)
@@ -940,7 +940,7 @@ private struct ChopOutputsRow: View {
             }
             .padding(.horizontal, 8)
             .frame(width: 140, height: 28)
-            .neuRaised(palette.control, corner: 7, depth: 2)
+            .stockHybridPlate(palette.control, corner: 7)
             .contentShape(Rectangle())
         }
         .accessibilityLabel("Out \(k + 2) to")
