@@ -496,7 +496,7 @@ struct TracksAreaView: View {
                 // Label Punch's own ruler, its own row under the bar ruler (not in the focus strip).
                 if session.project.transport.punchEnabled && !fit.strip {
                     ArrangeLive(scroll: scroll) { live in
-                        PunchRulerView(map: live, beatsPerBar: bpb, snap: session.arrangeSnap, width: size.width, transport: session.project.transport)
+                        PunchRulerView(map: live, beatsPerBar: bpb, width: size.width, transport: session.project.transport)
                     }
                 }
                 ZStack(alignment: .topLeading) {

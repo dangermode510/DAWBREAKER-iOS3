@@ -34,6 +34,9 @@ first: it maps every file to its job and holds the rules that keep the app fast 
 
 - Run only the checks that cover the changed files: find them with
   `grep -l '<ChangedFile>.swift' tools/*/check.sh`. Never the whole suite for a small change.
+- Run `tools/uicalls/check.sh` before every push (a few seconds). It reads every source file, the SwiftUI
+  and UIKit ones no Linux check compiles, for two iPad-only errors: an argument a struct's memberwise
+  init doesn't take, and a property declared twice in one type.
 - Skip the knob audit (`tools/knobtaper/check.sh`, about 45 minutes) unless knobs or tapers changed.
 - The build box has 4 cores: at most 2 checks in parallel. Re-run a timing-limited check on its own
   before calling it a failure.
