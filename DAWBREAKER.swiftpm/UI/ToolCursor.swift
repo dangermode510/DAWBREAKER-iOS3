@@ -124,6 +124,9 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
 
     private func refreshNow() {
         CursorEngine.shared.reresolve()
+        if CmdReadout.shared.on {
+            CmdReadout.shared.log("refresh: ⌘ \(session?.cmdHeld == true) → wants \(identifier(shown(at: lastLocation))), pointer \(interaction == nil ? "MISSING" : "ok")")
+        }
         interaction?.invalidate()
         shownID = nil
     }
@@ -260,6 +263,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         lastLocation = request.location
         let k = shown(at: request.location)
         let id = identifier(k)
+        if CmdReadout.shared.on, id != shownID { CmdReadout.shared.log("iPad asks: shape \(id)") }
         shownID = id
         guard k != nil else { return nil }
         // The identifier changes with the shape, so a change asks for a new style.
@@ -269,7 +273,11 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
         guard let k = shown(at: lastLocation),
               let path = ToolCursorShape.path(k, style: CursorEngine.shared.options.enabled ? CursorEngine.shared.options.style : .standard)
-        else { return nil }
+        else {
+            if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: system arrow (region \(region.identifier))") }
+            return nil
+        }
+        if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: drawn \(k)") }
         return UIPointerStyle(shape: .path(path), constrainedAxes: [])
     }
 

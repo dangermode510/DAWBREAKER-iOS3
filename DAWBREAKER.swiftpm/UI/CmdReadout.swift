@@ -21,7 +21,7 @@ final class CmdReadout: ObservableObject {
         guard on else { return }
         let t = String(format: "%.2f", ProcessInfo.processInfo.systemUptime.truncatingRemainder(dividingBy: 1000))
         lines.append(t + "  " + s)
-        if lines.count > 10 { lines.removeFirst(lines.count - 10) }
+        if lines.count > 14 { lines.removeFirst(lines.count - 14) }
     }
 }
 

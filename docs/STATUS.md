@@ -8,6 +8,10 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-25): ⌘ Key Readout follows the pointer's shape
+
+- The ⌘ Key Readout (Settings › View › Intelligent Cursor) now also lists each time ⌘ asks the pointer to change, the shape it wants, and each shape the iPad then asks for and draws, so a shape that never reaches the screen shows where it stops. It keeps the last 14 lines.
+
 ## What changed (2026-11-25): Bigger, round fade handles
 
 - **Easier to grab.** The fade and crossfade handles on a hovered audio clip are now round and almost twice the size (12 pt circles instead of 7 pt squares). The corner areas that catch them are taller (20 pt instead of 14), and the end of a drawn fade catches from further away (12 pt instead of 8). On short clips the areas still take at most a third of the clip's height.
