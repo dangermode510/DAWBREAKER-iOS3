@@ -107,9 +107,10 @@ private struct FloatingPluginWindow: View {
     private typealias L = PluginWindowLayout
 
     var body: some View {
+        let plate = session.pluginPlate(instanceID)
         FloatingWindowFrame(frame: frame,
                             handles: WindowHandles(titleHeight: L.titleHeight, edge: L.edge, bottom: L.edge, grip: .mark, name: "plug-in"),
-                            dragged: { L.dragged($0, handle: $1, by: $2, in: bounds) },
+                            dragged: { L.dragged($0, handle: $1, by: $2, in: bounds, plate: plate) },
                             ended: { session.setPluginWindowFrame(instanceID, $0) }) { f, mover in
             window(f, mover)
         }
@@ -118,14 +119,16 @@ private struct FloatingPluginWindow: View {
     private func window(_ f: CGRect, _ mover: WindowMover) -> some View {
         let corner: CGFloat = 12
         let wide = f.width >= 520
+        // A faceplate fills its window to the edge (the handles lie over the plate's rim).
+        let margin = session.pluginPlate(instanceID) == nil ? L.edge : 0
         return VStack(spacing: 0) {
             titleBar(wide: wide, mover)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped().dawMenuClip().contentShape(Rectangle())
                 // The resize handles' margin: they never sit over the face.
-                .padding(.horizontal, L.edge)
-                .padding(.bottom, L.edge)
+                .padding(.horizontal, margin)
+                .padding(.bottom, margin)
         }
         .frame(width: f.width, height: f.height)
         .windowBody(corner: corner)

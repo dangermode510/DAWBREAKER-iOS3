@@ -76,6 +76,9 @@ final class KitDefinition {
     var accent: Color = Hardware.amber
     /// The plug-in's own face (UI/InstrumentFaces*.swift); nil draws the shared KitFace.
     var face: (@MainActor (KitInstance) -> AnyView)?
+    /// The face is a hardware faceplate: the window opens at its size and keeps its shape
+    /// (Model/PluginWindowLayout.swift › FacePlate); the face then fills the window exactly.
+    var plate: FacePlate?
     /// Instruments with extra outputs (KitAuxOutputs): the aux each one plays into, from the extras.
     var auxRoutes: ((KitExtras) -> [String])?
     /// Fills in values a state saved by an older version lacks (new knobs that took over part
@@ -134,6 +137,7 @@ final class KitDefinition {
             ),
             instrumentCategory: instrumentCategory
         )
+        d.plate = plate
         if let routes = auxRoutes { d.auxOutputs = { routes(KitState.decoded($0)?.extras ?? KitExtras()) } }
         return d
     }

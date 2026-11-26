@@ -6,7 +6,8 @@ import SwiftUI
 // Five stock Audio FX in Library › INTERNAL › Audio FX › Dynamics, each a measured emulation of a
 // classic analog compressor's circuit and meter (DSP in Engine/Kit/VintageCompDSP.swift, parts and
 // meter movements in VintageCompParts.swift, printed dials in VintageCompDials.swift). Each draws
-// its own hardware face from the supplied art (UI/VintageCompFaces.swift). The sections below are
+// its own hardware face from the supplied art (UI/VintageCompFaces.swift); its window opens at
+// the plate's own shape and keeps it when resized (FacePlate). The sections below are
 // what the host's generic controls and automation lists show; the face is what you play.
 // tools/vintagecomp/check.sh measures every unit against the published hardware figures.
 
@@ -25,6 +26,7 @@ enum VintageCompressors {
                               effect: { CompOptoDSP() })
         d.accent = Color(red: 0.86, green: 0.78, blue: 0.62)
         d.face = { CompFaces.face($0, CompFaces.opto) }
+        d.plate = FacePlate(size: CompFaces.opto.size, openWidth: 879)
         return d
     }()
 
@@ -40,6 +42,7 @@ enum VintageCompressors {
                               effect: { CompFetDSP() })
         d.accent = Color(red: 0.62, green: 0.66, blue: 0.72)
         d.face = { CompFaces.face($0, CompFaces.fet) }
+        d.plate = FacePlate(size: CompFaces.fet.size, openWidth: 900)
         return d
     }()
 
@@ -54,6 +57,7 @@ enum VintageCompressors {
                               effect: { CompVcaDSP() })
         d.accent = Color(red: 0.42, green: 0.62, blue: 0.86)
         d.face = { CompFaces.face($0, CompFaces.vca) }
+        d.plate = FacePlate(size: CompFaces.vca.size, openWidth: 772)
         return d
     }()
 
@@ -70,6 +74,7 @@ enum VintageCompressors {
                               effect: { CompRedDSP() })
         d.accent = Color(red: 0.86, green: 0.20, blue: 0.18)
         d.face = { CompFaces.face($0, CompFaces.redComp) }
+        d.plate = FacePlate(size: CompFaces.redComp.size, openWidth: 768)
         return d
     }()
 
@@ -86,6 +91,7 @@ enum VintageCompressors {
                               effect: { CompBusDSP() })
         d.accent = Color(red: 0.36, green: 0.36, blue: 0.40)
         d.face = { CompFaces.face($0, CompFaces.busComp) }
+        d.plate = FacePlate(size: CompFaces.busComp.size, openWidth: 265)
         return d
     }()
 }

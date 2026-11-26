@@ -124,13 +124,26 @@ extension Session {
     /// Where every open window sits in a workspace of `bounds`.
     func pluginWindowLayout(in bounds: CGSize) -> (order: [UUID], frames: [UUID: CGRect]) {
         let order = pluginWindowOrder()
+        var plates: [UUID: FacePlate] = [:]
+        for id in order { if let p = pluginPlate(id) { plates[id] = p } }
         return (order, PluginWindowLayout.frames(order: order, placed: pluginWindowFrames, in: bounds,
-                                                 room: floatingRoom(in: bounds)))
+                                                 room: floatingRoom(in: bounds), plates: plates))
     }
 
-    /// A window moved or resized by hand keeps that frame (until ▦ Tile).
+    /// The faceplate a plug-in's face is drawn on (vintage EQs and compressors): its window
+    /// takes the plate's shape. nil for every other plug-in.
+    func pluginPlate(_ instanceID: UUID) -> FacePlate? { stockDescriptor(for: instanceID)?.plate }
+
+    /// A window moved or resized by hand keeps that frame (until ▦ Tile). A plate window keeps
+    /// the plate's shape whatever nudged it (dock clearance, Quick Track).
     func setPluginWindowFrame(_ instanceID: UUID, _ frame: CGRect) {
-        pluginWindowFrames[instanceID] = frame
+        if let p = pluginPlate(instanceID) {
+            let w = min(frame.width, (frame.height - PluginWindowLayout.titleHeight) * p.aspect)
+            let s = PluginWindowLayout.plateSize(width: w, p, room: CGSize(width: .greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
+            pluginWindowFrames[instanceID] = CGRect(origin: frame.origin, size: s)
+        } else {
+            pluginWindowFrames[instanceID] = frame
+        }
     }
 
     /// ▦: every window of the focused track back in the grid (and back on screen if tucked).

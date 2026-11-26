@@ -196,6 +196,8 @@ struct StockDescriptor {
     /// Instruments with extra outputs (KARATE SAMPLER): the aux each one plays into, from the saved
     /// state (aux IDs as text, "" = not routed). The engine adds output i into that aux.
     var auxOutputs: ((Data?) -> [String])? = nil
+    /// A face that is a hardware faceplate: its window takes the plate's shape (FacePlate).
+    var plate: FacePlate? = nil
 
     /// The category folder every plug-in list puts it in (Model/PluginFolders.swift):
     /// "SYNTHESIZER" … for instruments, "EQ", "DYNAMICS" … for Audio FX.

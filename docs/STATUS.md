@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-26): faceplate windows open at full size
+
+- The compressors' windows (OPTO, FET, VCA, RED COMP, BUS COMP) open at a large default size
+  in the shape of their faceplate. The plate's edge is the window's edge: no black bands, no
+  margin.
+- Dragging any edge or the corner resizes the window with the plate's shape kept, so the face
+  always fills it. The window still floats, moves and tiles like every plug-in window.
+- Tile puts these windows back at their own size, centred on their grid place.
+
 ## What changed (2026-11-25): Lag Finder, and a lighter LCD while playing
 
 - **Lag Finder** (Settings › General › Smoothness, off by default): a card at the top right that says, once a second, where the time goes while the app runs. It shows how busy the main thread is and splits it into the display clock, the meters, the waveforms and drawing views; frames a second and frames that came late; how many times a second the big views redraw (whole screen, top bar, Tracks area, lanes, headers, clips, playhead, LCD, mixer, strips, piano roll) and how often the whole screen is told to look again; CPU for each kind of thread (main, audio, render helpers, the rest) against the cores; the DSP load; and whether the iPad is hot or in Low Power Mode. A line in bold names the most likely cause. When the main thread keeps up and the screen still stutters, the time is in the graphics, which the app can't measure itself: the card says so and suggests comparing with the Precision Dark theme.

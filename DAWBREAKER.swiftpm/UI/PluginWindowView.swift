@@ -111,6 +111,9 @@ struct PluginWindowView: View {
                     stock.makeFace()
                         .pluginFace()
                         .background(Color.black)
+                } else if session.pluginPlate(instanceID) != nil {
+                    // A faceplate: its window has the plate's shape, so the face fills it as is.
+                    stock.makeFace().pluginFace()
                 } else {
                     // Laid out at least the dock's size, scaled down uniformly to the window.
                     FittedPluginFace { stock.makeFace().pluginFace() }

@@ -55,6 +55,18 @@ struct PluginWindowKey: Equatable {
     let openOrder: Int
 }
 
+/// A face drawn from a hardware faceplate (the vintage EQs and compressors): its window opens at
+/// the plate's own shape, the plate's edge is the window's edge (no margin, no black bands), and
+/// every resize keeps that shape, so the face fills the window at any size.
+struct FacePlate: Equatable {
+    /// The plate art's size in pixels: only its shape counts.
+    let size: CGSize
+    /// The plate's width in points when its window opens.
+    let openWidth: CGFloat
+    /// Width over height.
+    var aspect: CGFloat { size.width / max(size.height, 1) }
+}
+
 enum PluginWindowLayout {
     /// The smallest a window can be made by hand or by the grid.
     static let minimumSize = CGSize(width: 280, height: 180)
@@ -121,13 +133,16 @@ enum PluginWindowLayout {
     /// back to the grid finds its own cell.
     /// `room`: the part of the workspace the grid fills (clear of the side panels and bottom
     /// docks, `Session.floatingRoom(in:)`); nil = all of it.
-    static func frames(order: [UUID], placed: [UUID: CGRect], in bounds: CGSize, room: CGRect? = nil) -> [UUID: CGRect] {
+    /// `plates`: windows whose face is a faceplate open at the plate's own size, centred on
+    /// their cell, and always keep its shape.
+    static func frames(order: [UUID], placed: [UUID: CGRect], in bounds: CGSize, room: CGRect? = nil,
+                       plates: [UUID: FacePlate] = [:]) -> [UUID: CGRect] {
         let area = room ?? CGRect(origin: .zero, size: bounds)
         let cells = tiles(count: order.count, in: area.size).map { $0.offsetBy(dx: area.minX, dy: area.minY) }
         var out: [UUID: CGRect] = [:]
         for (i, id) in order.enumerated() {
-            if let p = placed[id] { out[id] = clamp(p, in: bounds) }
-            else if i < cells.count { out[id] = cells[i] }
+            if let p = placed[id] { out[id] = plates[id].map { fitted(p, $0, in: bounds) } ?? clamp(p, in: bounds) }
+            else if i < cells.count { out[id] = plates[id].map { plateFrame($0, centredOn: cells[i], in: bounds) } ?? cells[i] }
         }
         return out
     }
@@ -157,6 +172,62 @@ enum PluginWindowLayout {
     /// A drag of `d` on `handle` from the frame `r`, kept inside `bounds`.
     static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize) -> CGRect {
         WindowFrames.dragged(r, handle: handle, by: d, in: bounds, minimum: minimumSize)
+    }
+
+    // MARK: Plate windows (a face that is a hardware faceplate)
+
+    /// The window's height for a plate `width` points wide: the title bar and the plate.
+    static func plateHeight(width: CGFloat, _ p: FacePlate) -> CGFloat { titleHeight + width / p.aspect }
+
+    /// The narrowest a plate window gets: the window minimum both ways, the plate's shape kept.
+    static func plateMinimumWidth(_ p: FacePlate) -> CGFloat {
+        max(minimumSize.width, (minimumSize.height - titleHeight) * p.aspect)
+    }
+
+    /// A plate window `width` wide (at least its minimum, at most what fits `room`), shape kept.
+    static func plateSize(width: CGFloat, _ p: FacePlate, room: CGSize) -> CGSize {
+        let widest = min(room.width, (room.height - titleHeight) * p.aspect)
+        let w = max(min(width, widest), min(plateMinimumWidth(p), room.width))
+        return CGSize(width: w, height: plateHeight(width: w, p))
+    }
+
+    /// A plate window opening: its own size, centred on its grid cell, inside the workspace.
+    static func plateFrame(_ p: FacePlate, centredOn cell: CGRect, in bounds: CGSize) -> CGRect {
+        let s = plateSize(width: p.openWidth, p, room: bounds)
+        return fitted(CGRect(x: cell.midX - s.width / 2, y: cell.midY - s.height / 2, width: s.width, height: s.height), p, in: bounds)
+    }
+
+    /// Any frame for a plate window: the plate's shape restored from its width (or from its
+    /// height, when that is what limits it), then kept inside the workspace.
+    static func fitted(_ r: CGRect, _ p: FacePlate, in bounds: CGSize) -> CGRect {
+        let w = min(r.width, (r.height - titleHeight) * p.aspect)
+        let s = plateSize(width: w, p, room: bounds)
+        guard bounds.width > 0, bounds.height > 0 else { return CGRect(origin: r.origin, size: s) }
+        let x = min(max(r.minX, 0), max(0, bounds.width - s.width))
+        let y = min(max(r.minY, 0), max(0, bounds.height - s.height))
+        return CGRect(x: x, y: y, width: s.width, height: s.height)
+    }
+
+    /// A drag on a plate window's handle: it grows and shrinks with its shape kept. Left / right
+    /// and the corner follow the finger across; the bottom edge (and the corner when the finger
+    /// went more down than across) follows it down. The edge opposite the handle stays put.
+    static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize, plate p: FacePlate?) -> CGRect {
+        guard let p, handle != .move else { return dragged(r, handle: handle, by: d, in: bounds) }
+        let byWidth: CGFloat, byHeight = (r.height + d.height - titleHeight) * p.aspect
+        switch handle {
+        case .left: byWidth = r.width - d.width
+        default: byWidth = r.width + d.width
+        }
+        let w: CGFloat
+        switch handle {
+        case .bottom: w = byHeight
+        case .corner: w = abs(byWidth - r.width) >= abs(byHeight - r.width) ? byWidth : byHeight
+        default: w = byWidth
+        }
+        let anchoredRight = handle == .left
+        let room = CGSize(width: anchoredRight ? r.maxX : bounds.width - r.minX, height: bounds.height - r.minY)
+        let s = plateSize(width: w, p, room: room)
+        return CGRect(x: anchoredRight ? r.maxX - s.width : r.minX, y: r.minY, width: s.width, height: s.height)
     }
 
     // MARK: Faces scaled to fit

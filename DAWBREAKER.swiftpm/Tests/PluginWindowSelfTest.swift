@@ -127,5 +127,32 @@ enum PluginWindowSelfTest {
               "R PLUG-IN WINDOWS: with both open, a window clear of both stays where it is")
         check(WindowFrames.cleared(CGRect(x: 10, y: 450, width: 400, height: 300), rightOf: nil, above: qtTop, in: wide, minimum: least) == CGRect(x: 10, y: 300, width: 400, height: 300),
               "R PLUG-IN WINDOWS: with the Fader window closed, only Quick Track is cleared")
+
+        // Faceplate windows: open at the plate's size, the plate's shape kept through every resize.
+        let fet = FacePlate(size: CGSize(width: 1896, height: 447), openWidth: 900)
+        let tall = FacePlate(size: CGSize(width: 636, height: 1425), openWidth: 265)
+        func shaped(_ r: CGRect, _ p: FacePlate) -> Bool { abs((r.height - L.titleHeight) * p.aspect - r.width) < 0.01 }
+        let id = UUID(), other = UUID()
+        let opened = L.frames(order: [other, id], placed: [:], in: ipad, plates: [id: fet])
+        check(opened[id].map { $0.width == 900 && shaped($0, fet) } ?? false,
+              "R PLUG-IN WINDOWS: a faceplate window opens at the plate's own width and shape (got \(String(describing: opened[id])))")
+        check(opened[id].map { CGRect(origin: .zero, size: ipad).contains($0) } ?? false, "R PLUG-IN WINDOWS: a faceplate window opens inside the workspace")
+        check(opened[other] == L.tiles(count: 2, in: ipad).first, "R PLUG-IN WINDOWS: other windows keep their grid cells")
+        let start = CGRect(x: 100, y: 100, width: 265, height: L.plateHeight(width: 265, tall))
+        for (h, d) in [(WindowFrames.Handle.right, CGSize(width: 60, height: 0)), (.left, CGSize(width: -40, height: 0)),
+                       (.bottom, CGSize(width: 0, height: 80)), (.corner, CGSize(width: 10, height: 90)), (.corner, CGSize(width: -30, height: 5))] {
+            let r = L.dragged(start, handle: h, by: d, in: ipad, plate: tall)
+            check(shaped(r, tall) && CGRect(origin: .zero, size: ipad).contains(r),
+                  "R PLUG-IN WINDOWS: resizing a faceplate window by \(h) keeps the plate's shape inside the workspace (got \(r))")
+        }
+        check(L.dragged(start, handle: .left, by: CGSize(width: -40, height: 0), in: ipad, plate: tall).maxX == start.maxX,
+              "R PLUG-IN WINDOWS: the left handle keeps the right edge where it is")
+        let squashed = L.dragged(start, handle: .right, by: CGSize(width: -1000, height: 0), in: ipad, plate: tall)
+        check(squashed.width >= L.minimumSize.width && squashed.height >= L.minimumSize.height && shaped(squashed, tall),
+              "R PLUG-IN WINDOWS: a faceplate window never goes under the minimum, shape kept")
+        let huge = L.dragged(start, handle: .corner, by: CGSize(width: 3000, height: 3000), in: ipad, plate: tall)
+        check(huge.maxY <= ipad.height + 0.01 && shaped(huge, tall), "R PLUG-IN WINDOWS: a faceplate window grows only as far as the workspace allows")
+        let nudged = L.fitted(CGRect(x: 900, y: 500, width: 900, height: 200), fet, in: ipad)
+        check(shaped(nudged, fet) && CGRect(origin: .zero, size: ipad).contains(nudged), "R PLUG-IN WINDOWS: any frame given to a faceplate window gets the plate's shape back")
     }
 }
