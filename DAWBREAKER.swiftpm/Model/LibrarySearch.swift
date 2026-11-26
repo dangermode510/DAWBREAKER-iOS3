@@ -278,10 +278,11 @@ final class LibraryIndex: ObservableObject {
     func refreshSaved(session: Session) {
         let patches = session.savedPatches
         let stacks = session.savedStackPatches
-        let chains = session.store.listChains()
-        // Saved MS26 presets live in their own files / settings: read off main.
+        let store = session.store
+        // Saved chains (one file each) and MS26 presets live on disk: read off main, so opening
+        // the Library never waits on a folder listing.
         work.async { [weak self] in
-            let items = LibraryIndex.savedItems(patches: patches, stacks: stacks, chains: chains)
+            let items = LibraryIndex.savedItems(patches: patches, stacks: stacks, chains: store.listChains())
             DispatchQueue.main.async {
                 self?.saved = items
                 self?.rebuildPresetFolders()
@@ -313,11 +314,29 @@ final class LibraryIndex: ObservableObject {
         let all = builtIn + saved + auv3PresetItems
         work.async { [weak self] in
             let folders = LibraryIndex.presetFolders(all)
+            let signature = LibraryIndex.signature(folders)
             DispatchQueue.main.async {
                 guard let self, self.folderGeneration == mine else { return }
+                // Re-opening the Library re-reads the same lists: only a real change redraws.
+                guard signature != self.presetSignature else { return }
+                self.presetSignature = signature
                 self.presetFolders = folders
             }
         }
+    }
+
+    /// What the Plug-in Presets page shows, hashed off the main thread (a big collection holds
+    /// tens of thousands of presets): equal signatures draw the same page, so only one compare of
+    /// two numbers happens on the main thread.
+    private var presetSignature: Int?
+    static func signature(_ folders: [PresetFolder]) -> Int {
+        var h = Hasher()
+        h.combine(folders.count)
+        for f in folders {
+            h.combine(f.id); h.combine(f.title); h.combine(f.company); h.combine(f.items.count)
+            for item in f.items { h.combine(item.id); h.combine(item.title) }
+        }
+        return h.finalize()
     }
 
     private func buildBuiltInIfNeeded() {
@@ -341,14 +360,15 @@ final class LibraryIndex: ObservableObject {
         let ticket = LoadTicket()
         scanTicket = ticket
         let tops = SampleFolders.bookmarkedFolders()
-        scanningFolders = !tops.isEmpty
+        if scanningFolders != !tops.isEmpty { scanningFolders = !tops.isEmpty }
         FileLoading.queue.async { [weak self] in
             let items = LibraryIndex.folderItems(tops, ticket: ticket)
             DispatchQueue.main.async {
                 guard let self, self.scanTicket === ticket, !ticket.isCancelled else { return }
                 self.folderItems = items
-                self.folderSoundCount = items.filter { if case .sound = $0.action { return true } else { return false } }.count
-                self.scanningFolders = false
+                let sounds = items.filter { if case .sound = $0.action { return true } else { return false } }.count
+                if self.folderSoundCount != sounds { self.folderSoundCount = sounds }
+                if self.scanningFolders { self.scanningFolders = false }
                 self.scanTicket = nil
                 self.rerun()
             }
@@ -368,7 +388,8 @@ final class LibraryIndex: ObservableObject {
         generation += 1
         let mine = generation
         let terms = LibrarySearchRank.terms(query)
-        guard !terms.isEmpty else { results = []; return }
+        // No search typed (every plain Library open): nothing to match, and nothing to redraw.
+        guard !terms.isEmpty else { if !results.isEmpty { results = [] }; return }
         let all = [plugins, saved, builtIn, auv3PresetItems, importedItems, folderItems]
         work.async { [weak self] in
             let groups = LibraryIndex.match(all, terms: terms)

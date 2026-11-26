@@ -17,8 +17,10 @@ final class CmdReadout: ObservableObject {
     var on = AppSettings.shared.cmdReadout
     @Published private(set) var lines: [String] = []
 
-    func log(_ s: String) {
+    /// The line is only built while the readout is on: it is called on every key and press.
+    func log(_ s: @autoclosure () -> String) {
         guard on else { return }
+        let s = s()
         let t = String(format: "%.2f", ProcessInfo.processInfo.systemUptime.truncatingRemainder(dividingBy: 1000))
         lines.append(t + "  " + s)
         if lines.count > 14 { lines.removeFirst(lines.count - 14) }

@@ -60,15 +60,19 @@ enum MotionSpec {
 
     static func duration(_ k: Kind) -> Double {
         switch k {
-        // 2026-11-13 speed pass: about a fifth quicker everywhere (still decelerating, still seen).
-        case .panel: return 0.24
-        case .dock: return 0.24
-        case .window: return 0.22
+        // 2026-11-26 speed pass: everything that opens (Library and side panels, Editor, Mixer,
+        // Quick Track, Play Surfaces, pop-up windows, pages, folders, menus) in half the time
+        // (was 0.24 / 0.24 / 0.22 / 0.24 / 0.20 / 0.15 / 0.13). The curve front-loads the move:
+        // 80 % of the way at half time, so the panel is there in about 60 ms and settles by 120.
+        // Modal cards (Settings, Export Mix) keep their slower, deliberate rise.
+        case .panel: return 0.12
+        case .dock: return 0.12
+        case .window: return 0.11
         case .modal: return 0.24
-        case .page: return 0.24
-        case .folder: return 0.20
-        case .menu: return 0.15
-        case .submenu: return 0.13
+        case .page: return 0.12
+        case .folder: return 0.11
+        case .menu: return 0.10
+        case .submenu: return 0.09
         }
     }
 
@@ -80,8 +84,8 @@ enum MotionSpec {
     /// A move started from the hardware keyboard runs this share: a key is pressed over and over,
     /// so its panels still slide, only faster.
     static let keyShare = 0.7
-    /// No move is ever shorter than this (a quick key close is still seen).
-    static let shortest = 0.1
+    /// No move is ever shorter than this (a quick key close is still seen: about 4 frames at 60 Hz).
+    static let shortest = 0.06
 
     static func curve(_ k: Kind, reduced: Bool, closing: Bool = false, fromKey: Bool = false) -> Curve {
         if reduced { return Curve(c0x: 0.42, c0y: 0, c1x: 0.58, c1y: 1, duration: reducedDuration) }
@@ -130,7 +134,7 @@ enum MotionSelfTest {
         var f: [String] = []
         for k in MotionSpec.Kind.allCases {
             let d = MotionSpec.duration(k)
-            if !(d >= 0.12 && d <= 0.25) { f.append("Motion: \(k.rawValue) lasts \(d) s (keep 0.12…0.25 s: seen, never in the way)") }
+            if !(d >= 0.08 && d <= 0.25) { f.append("Motion: \(k.rawValue) lasts \(d) s (keep 0.08…0.25 s: seen, never in the way)") }
             for reduced in [false, true] {
                 let c = MotionSpec.curve(k, reduced: reduced)
                 var last = -1.0

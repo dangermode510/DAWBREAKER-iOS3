@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-26): No crash adding a plug-in, and everything opens twice as fast
+
+- **Adding an external plug-in no longer closes the app.** iPadOS's keyboard-focus system could stop the app while a plug-in's own view was still connecting (it searched inside the half-made view right after the app took the hardware keyboard back). The plug-in's view is now closed to that search, and the app waits until the view has settled (one second) before it takes the keyboard back or changes first responder.
+- **Opening is twice as fast.** The Library and side panels, the Editor and piano roll, the Mixer, Quick Track, Play Surfaces, pop-up windows (plug-ins, Efx Rack, Step Sequencer), Library pages, folders and menus now slide in 0.12 s instead of 0.24 s (pop-up windows 0.11 s instead of 0.22 s, menus 0.10 s). The move is front-loaded: 80 % of the way there in 0.06 s. Closing stays quicker than opening. Settings and Export Mix cards keep their slower rise.
+- **The Mixer builds its off-screen strips sooner:** 0.2 s after it opens instead of 0.45 s.
+- **Lighter redraws.** Opening the Library no longer reads the saved chains from disk on the main thread, and re-opening it redraws nothing when nothing changed (search results, folder scan state, sound count and the Plug-in Presets page are only updated when they really differ). The Efx Rack's chain menu no longer lists and decodes every saved chain file on every redraw: the list is read once and kept until a chain is saved or the folder changes. The ⌘ key readout no longer builds its text on every key and press while it is switched off.
+- Not yet tried on an iPad. How long a window takes to build before it slides is only measurable on the iPad (Settings › General › Smoothness › Lag Finder).
+
 ## What changed (2026-11-26): Placed notes no longer stay selected for the mouse wheel
 
 - **Placing leaves nothing selected.** A chord put down with the Stamp, a note drawn with the Pencil and a Paint stroke are no longer left selected once the click or stroke ends. Turning the mouse wheel next scrolls the piano roll as usual instead of lengthening or shortening what was just placed, and the next click or box selects afresh.

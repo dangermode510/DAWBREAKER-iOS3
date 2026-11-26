@@ -292,8 +292,9 @@ enum MixerWarm {
     static let eagerLimit = 128
     /// One more strip is built this often until all are (about every third frame at 120 Hz).
     static let stepSeconds = 0.025
-    /// Wait this long after the mixer opens before building the rest (its slide-in stays smooth).
-    static let startDelaySeconds = 0.45
+    /// Wait this long after the mixer opens before building the rest (its 0.12 s slide-in stays
+    /// smooth; was 0.45 with the old 0.24 s slide).
+    static let startDelaySeconds = 0.2
 
     static func eager(count: Int) -> Bool { count <= eagerLimit }
 

@@ -209,9 +209,23 @@ final class ProjectStore {
     func saveChain(_ chain: ChainPreset) throws {
         let safe = chain.name.replacingOccurrences(of: "/", with: "-")
         try write(chain, to: chainsFolder.appendingPathComponent("\(safe).dbchain"))
+        chainCache.clear()
     }
 
+    /// The saved chains, read once and kept until a chain is saved or the folder changes (a file
+    /// added or removed in Files): the Efx Rack's menu asks on every redraw, and each read used
+    /// to list the folder and decode every file on the main thread.
+    private let chainCache = ChainCache()
+
     func listChains() -> [ChainPreset] {
+        let date = (try? chainsFolder.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        if let date, let hit = chainCache.chains(at: date) { return hit }
+        let chains = readChains()
+        chainCache.keep(chains, at: date)
+        return chains
+    }
+
+    private func readChains() -> [ChainPreset] {
         let items = (try? FileManager.default.contentsOfDirectory(at: chainsFolder, includingPropertiesForKeys: nil)) ?? []
         return items.filter { $0.pathExtension == "dbchain" }.compactMap { url in
             guard let data = try? Data(contentsOf: url) else { return nil }
@@ -444,5 +458,25 @@ final class UndoHistory: ObservableObject {
         canRedo = !redoStack.isEmpty
         undoLabel = undoStack.last?.label ?? ""
         redoLabel = redoStack.last?.label ?? ""
+    }
+}
+
+/// ProjectStore's saved-chain list and the Chains folder date it was read at (any thread).
+private final class ChainCache {
+    private let lock = NSLock()
+    private var date: Date?
+    private var list: [ChainPreset] = []
+
+    func chains(at folderDate: Date) -> [ChainPreset]? {
+        lock.lock(); defer { lock.unlock() }
+        return date == folderDate ? list : nil
+    }
+    func keep(_ chains: [ChainPreset], at folderDate: Date?) {
+        lock.lock(); defer { lock.unlock() }
+        date = folderDate; list = chains
+    }
+    func clear() {
+        lock.lock(); defer { lock.unlock() }
+        date = nil; list = []
     }
 }

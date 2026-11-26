@@ -153,7 +153,8 @@ struct KeyHost: UIViewRepresentable {
         /// Take the keyboard back unless a text field has it; while a plug-in's own view shows and
         /// the letters play, ask the system for it again every second no key has arrived.
         func reclaimIfNeeded() {
-            guard window != nil else { return }
+            // Never while a plug-in's view is still connecting (PluginKeyboard.viewArrived).
+            guard window != nil, PluginKeyboard.settleRemaining == 0 else { return }
             let now = ProcessInfo.processInfo.systemUptime
             let claimDue = claimWanted && now - lastKeyTime > 1 && now - lastClaimTime > 1 && held.isEmpty && chopHeld.isEmpty
             guard claimDue || !(claimWanted ? claim.isFirstResponder : isFirstResponder) else { return }
@@ -212,8 +213,11 @@ struct KeyHost: UIViewRepresentable {
             // (automation) never keeps pushing the retake away.
             let now = ProcessInfo.processInfo.systemUptime
             guard now >= retakePendingUntil else { return }
-            retakePendingUntil = now + 0.6
-            for delay in [0.15, 0.6] {
+            // A plug-in's view still connecting (it was just added or opened, and its first
+            // parameter burst is its own state, not a preset): wait until it has settled.
+            let settle = PluginKeyboard.settleRemaining
+            retakePendingUntil = now + settle + 0.6
+            for delay in [settle + 0.15, settle + 0.6] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.retakeKeyboard() }
             }
         }
@@ -598,6 +602,18 @@ enum PluginKeyboard {
     static let mayHaveTakenNotification = Notification.Name("DAWBREAKERPluginMayHaveTakenKeyboard")
     /// Plug-in views on screen now (UI/PluginWindowView.swift's AUViewContainer).
     static var viewsShowing = 0
+    /// A plug-in's view arrived this recently: the keyboard is left alone (no first-responder
+    /// change, no focus update) until its view has finished connecting.
+    static let settleSeconds: TimeInterval = 1.0
+    private static var settledAt: TimeInterval = 0
+    /// AUViewContainer: a plug-in's view came on screen (window opened or its view attached).
+    static func viewArrived() {
+        settledAt = ProcessInfo.processInfo.systemUptime + settleSeconds
+    }
+    /// Seconds until the newest plug-in view has settled (0 once it has).
+    static var settleRemaining: TimeInterval {
+        max(0, settledAt - ProcessInfo.processInfo.systemUptime)
+    }
     static func mayHaveTaken() {
         NotificationCenter.default.post(name: mayHaveTakenNotification, object: nil)
     }

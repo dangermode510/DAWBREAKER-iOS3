@@ -183,6 +183,9 @@ private final class AUViewContainer: UIViewController {
     private let touchWatch = PluginTouchWatch(target: nil, action: nil)
     weak var unit: AUv3Unit?
 
+    /// The focus engine never searches inside the plug-in's view (AUFocusFence).
+    override func loadView() { view = AUFocusFence() }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.addGestureRecognizer(touchWatch)
@@ -191,6 +194,7 @@ private final class AUViewContainer: UIViewController {
         super.viewDidAppear(animated)
         unit?.viewShowing = true
         PluginKeyboard.viewsShowing += 1
+        PluginKeyboard.viewArrived()
     }
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
@@ -199,6 +203,17 @@ private final class AUViewContainer: UIViewController {
     }
     override func preferredContentSizeDidChange(forChildContentContainer container: UIContentContainer) {}
     override func systemLayoutFittingSizeDidChange(forChildContentContainer container: UIContentContainer) {}
+}
+
+/// The box a plug-in's own view sits in, closed to the keyboard focus engine. The view is a
+/// window onto the plug-in's process; while it is still connecting (the first moments after a
+/// plug-in is added or its window opens) the focus map UIKit builds on a focus update can reach a
+/// half-made focus guide inside it, and UIKit then stops the app (build 101 crash report: abort
+/// in _UIFocusContainerGuideFallbackItemsContainer under UIFocusSystem.updateFocusIfNeeded).
+/// The app moves through its windows with its own keys, so nothing in here is ever focused.
+private final class AUFocusFence: UIView {
+    override var canBecomeFocused: Bool { false }
+    override func focusItems(in rect: CGRect) -> [UIFocusItem] { [] }
 }
 
 /// Sees every touch on a plug-in's view without taking it: never recognizes, never delays or
@@ -264,6 +279,7 @@ private struct AUViewControllerHost: UIViewControllerRepresentable, Equatable {
             vc.view.frame = container.view.bounds
             container.view.addSubview(vc.view)
             vc.didMove(toParent: container)
+            PluginKeyboard.viewArrived()
         }
         return container
     }
