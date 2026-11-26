@@ -7,7 +7,7 @@ import GameController
 //
 // Each face is its supplied faceplate (Resources/VintageComp/vcomp_<unit>_plate.jpg, the model
 // names painted out and the Danger Audio name printed in) with every moving part a separate layer
-// placed in the plate's own pixels. The window has the plate's shape (FacePlate), so the plate
+// placed in the plate's own pixels. The window has the plate's shape (WindowPlate), so the plate
 // fills it edge to edge at any size.
 //
 // Knobs: a spun-metal knob's body stays still, lit as the room lights it, and only its pointer

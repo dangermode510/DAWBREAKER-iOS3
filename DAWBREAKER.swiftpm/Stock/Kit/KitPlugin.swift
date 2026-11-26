@@ -77,8 +77,8 @@ final class KitDefinition {
     /// The plug-in's own face (UI/InstrumentFaces*.swift); nil draws the shared KitFace.
     var face: (@MainActor (KitInstance) -> AnyView)?
     /// The face is a hardware faceplate: the window opens at its size and keeps its shape
-    /// (Model/PluginWindowLayout.swift › FacePlate); the face then fills the window exactly.
-    var plate: FacePlate?
+    /// (Model/PluginWindowLayout.swift › WindowPlate); the face then fills the window exactly.
+    var plate: WindowPlate?
     /// Instruments with extra outputs (KitAuxOutputs): the aux each one plays into, from the extras.
     var auxRoutes: ((KitExtras) -> [String])?
     /// Fills in values a state saved by an older version lacks (new knobs that took over part

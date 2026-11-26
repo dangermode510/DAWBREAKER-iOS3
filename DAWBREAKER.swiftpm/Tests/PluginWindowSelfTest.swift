@@ -129,9 +129,9 @@ enum PluginWindowSelfTest {
               "R PLUG-IN WINDOWS: with the Fader window closed, only Quick Track is cleared")
 
         // Faceplate windows: open at the plate's size, the plate's shape kept through every resize.
-        let fet = FacePlate(size: CGSize(width: 1896, height: 447), openWidth: 900)
-        let tall = FacePlate(size: CGSize(width: 636, height: 1425), openWidth: 265)
-        func shaped(_ r: CGRect, _ p: FacePlate) -> Bool { abs((r.height - L.titleHeight) * p.aspect - r.width) < 0.01 }
+        let fet = WindowPlate(size: CGSize(width: 1896, height: 447), openWidth: 900)
+        let tall = WindowPlate(size: CGSize(width: 636, height: 1425), openWidth: 265)
+        func shaped(_ r: CGRect, _ p: WindowPlate) -> Bool { abs((r.height - L.titleHeight) * p.aspect - r.width) < 0.01 }
         let id = UUID(), other = UUID()
         let opened = L.frames(order: [other, id], placed: [:], in: ipad, plates: [id: fet])
         check(opened[id].map { $0.width == 900 && shaped($0, fet) } ?? false,

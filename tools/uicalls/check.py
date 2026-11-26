@@ -298,9 +298,35 @@ def load(root):
     return files
 
 
+TOP_TYPE_RE = re.compile(r"^[ \t]*(?:@" + IDENT + r"(?:\([^)\n]*\))?\s+)*((?:(?:public|internal|open|final|private|fileprivate|indirect|nonisolated)\s+)*)(struct|class|enum|actor|protocol|typealias)\s+(" + IDENT + r")\b", re.M)
+
+
+def duplicate_types(files):
+    """Two file-scope types with one name: Xcode stops with 'invalid redeclaration' and every
+    use of the name turns ambiguous (build 169: a window FacePlate beside the UI FacePlate).
+    private / fileprivate types are local to their file and may repeat across files."""
+    public, local, errors = {}, {}, []
+    for path, code in files:
+        for m in TOP_TYPE_RE.finditer(code):
+            mods, kind, name = m.group(1), m.group(2), m.group(3)
+            if name in ("var", "let", "func", "subscript", "init"): continue
+            if enclosing(code, path, m.start(2)) is not None: continue
+            line = code.count("\n", 0, m.start(2)) + 1
+            here = (path, line)
+            if re.search(r"\b(private|fileprivate)\b", mods):
+                other = public.get(name) or local.get((name, path))
+                local.setdefault((name, path), here)
+            else:
+                other = public.get(name) or next((v for k, v in local.items() if k[0] == name), None)
+                public.setdefault(name, here)
+            if other:
+                errors.append(f"{rel(path)}:{line}: invalid redeclaration of type '{name}' (first at {rel(other[0])}:{other[1]})")
+    return errors
+
+
 def run(files):
     types = scan(files)
-    return duplicate_properties(types) + extra_arguments(types, files)
+    return duplicate_properties(types) + extra_arguments(types, files) + duplicate_types(files)
 
 
 def self_test():
@@ -331,8 +357,13 @@ struct Page: View {
     var body: some View { Ruler(map: 1, snap: 2) }
 }
 '''))]
+    bad += [("C.swift", strip("struct FacePlate: Equatable { let size: Int }\n")),
+            ("F.swift", strip("struct FacePlate<Content: View>: View { var body: some View { Text(\"x\") } }\n"))]
+    good += [("D.swift", strip("private struct Local { let a: Int }\nenum Holder { struct Ruler { let x: Int } }\nfinal class Box { class var shared: Int { 0 } }\n")),
+             ("E.swift", strip("private struct Local { let b: Int }\n"))]
     e_bad, e_good = run(bad), run(good)
-    ok = any("extra argument 'snap'" in e for e in e_bad) and any("redeclaration of 'shown'" in e for e in e_bad) and not e_good
+    ok = any("extra argument 'snap'" in e for e in e_bad) and any("redeclaration of 'shown'" in e for e in e_bad) \
+        and any("redeclaration of type 'FacePlate'" in e for e in e_bad) and not e_good
     print("uicalls self-test:", "pass" if ok else "FAIL", e_bad, e_good)
     return ok
 

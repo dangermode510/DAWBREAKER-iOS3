@@ -8,7 +8,7 @@ import UIKit
 // VINTAGE CONSOLE EQ draw their plate and moving parts from the art kit (UI/VintageEQArt.swift,
 // Resources/VintageEQ) at the window's own size: every picture is sized from its source pixels
 // straight to the screen (no scaling of a finished layer, so nothing goes soft), the window has
-// the plate's shape (FacePlate, Stock/Kit/VintageEQStock.swift) so the plate edge is the window edge.
+// the plate's shape (WindowPlate, Stock/Kit/VintageEQStock.swift) so the plate edge is the window edge.
 //
 // Touch: ONE layer over the plate takes every touch and hands it to the control under the
 // finger (UI/VintageEQControls.swift lists each control's area and how it moves; the same code

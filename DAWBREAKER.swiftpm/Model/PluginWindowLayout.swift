@@ -58,7 +58,7 @@ struct PluginWindowKey: Equatable {
 /// A face drawn from a hardware faceplate (the vintage EQs and compressors): its window opens at
 /// the plate's own shape, the plate's edge is the window's edge (no margin, no black bands), and
 /// every resize keeps that shape, so the face fills the window at any size.
-struct FacePlate: Equatable {
+struct WindowPlate: Equatable {
     /// The plate art's size in pixels: only its shape counts.
     let size: CGSize
     /// The plate's width in points when its window opens.
@@ -136,7 +136,7 @@ enum PluginWindowLayout {
     /// `plates`: windows whose face is a faceplate open at the plate's own size, centred on
     /// their cell, and always keep its shape.
     static func frames(order: [UUID], placed: [UUID: CGRect], in bounds: CGSize, room: CGRect? = nil,
-                       plates: [UUID: FacePlate] = [:]) -> [UUID: CGRect] {
+                       plates: [UUID: WindowPlate] = [:]) -> [UUID: CGRect] {
         let area = room ?? CGRect(origin: .zero, size: bounds)
         let cells = tiles(count: order.count, in: area.size).map { $0.offsetBy(dx: area.minX, dy: area.minY) }
         var out: [UUID: CGRect] = [:]
@@ -177,29 +177,29 @@ enum PluginWindowLayout {
     // MARK: Plate windows (a face that is a hardware faceplate)
 
     /// The window's height for a plate `width` points wide: the title bar and the plate.
-    static func plateHeight(width: CGFloat, _ p: FacePlate) -> CGFloat { titleHeight + width / p.aspect }
+    static func plateHeight(width: CGFloat, _ p: WindowPlate) -> CGFloat { titleHeight + width / p.aspect }
 
     /// The narrowest a plate window gets: the window minimum both ways, the plate's shape kept.
-    static func plateMinimumWidth(_ p: FacePlate) -> CGFloat {
+    static func plateMinimumWidth(_ p: WindowPlate) -> CGFloat {
         max(minimumSize.width, (minimumSize.height - titleHeight) * p.aspect)
     }
 
     /// A plate window `width` wide (at least its minimum, at most what fits `room`), shape kept.
-    static func plateSize(width: CGFloat, _ p: FacePlate, room: CGSize) -> CGSize {
+    static func plateSize(width: CGFloat, _ p: WindowPlate, room: CGSize) -> CGSize {
         let widest = min(room.width, (room.height - titleHeight) * p.aspect)
         let w = max(min(width, widest), min(plateMinimumWidth(p), room.width))
         return CGSize(width: w, height: plateHeight(width: w, p))
     }
 
     /// A plate window opening: its own size, centred on its grid cell, inside the workspace.
-    static func plateFrame(_ p: FacePlate, centredOn cell: CGRect, in bounds: CGSize) -> CGRect {
+    static func plateFrame(_ p: WindowPlate, centredOn cell: CGRect, in bounds: CGSize) -> CGRect {
         let s = plateSize(width: p.openWidth, p, room: bounds)
         return fitted(CGRect(x: cell.midX - s.width / 2, y: cell.midY - s.height / 2, width: s.width, height: s.height), p, in: bounds)
     }
 
     /// Any frame for a plate window: the plate's shape restored from its width (or from its
     /// height, when that is what limits it), then kept inside the workspace.
-    static func fitted(_ r: CGRect, _ p: FacePlate, in bounds: CGSize) -> CGRect {
+    static func fitted(_ r: CGRect, _ p: WindowPlate, in bounds: CGSize) -> CGRect {
         let w = min(r.width, (r.height - titleHeight) * p.aspect)
         let s = plateSize(width: w, p, room: bounds)
         guard bounds.width > 0, bounds.height > 0 else { return CGRect(origin: r.origin, size: s) }
@@ -211,7 +211,7 @@ enum PluginWindowLayout {
     /// A drag on a plate window's handle: it grows and shrinks with its shape kept. Left / right
     /// and the corner follow the finger across; the bottom edge (and the corner when the finger
     /// went more down than across) follows it down. The edge opposite the handle stays put.
-    static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize, plate p: FacePlate?) -> CGRect {
+    static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize, plate p: WindowPlate?) -> CGRect {
         guard let p, handle != .move else { return dragged(r, handle: handle, by: d, in: bounds) }
         let byWidth: CGFloat, byHeight = (r.height + d.height - titleHeight) * p.aspect
         switch handle {
