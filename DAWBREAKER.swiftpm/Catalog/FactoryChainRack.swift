@@ -30,7 +30,23 @@ extension FactoryChain {
     /// Input Monitoring Auto and Input 1-2 (what a new audio track has).
     var audioPatch: ChannelStripSetting {
         var t = Track(name: name, kind: .audio)
-        t.rack = preset.makeRack()
+        if modules.allSatisfy({ Rack.zone(for: .internalModule(typeID: $0.typeID)) == .quick }) {
+            // Channel patches, not .dbchain files: the latter intentionally store only 500 bays.
+            for m in modules {
+                guard let d = KitEffects.all.first(where: { $0.typeID == m.typeID }) else { continue }
+                let source = PluginSource.internalModule(typeID: m.typeID)
+                t.rack.makeQuickRoom()
+                guard let i = t.rack.firstEmptyIndex(in: .quick) else { continue }
+                let overrides = KitState(values: m.values)
+                let state = d.state(values: d.values(from: overrides), extras: KitExtras())
+                var slot = RackSlot(source: source, parameters: [:])
+                slot.auState = state.encoded()
+                slot.dryWet = m.dryWet ?? 1
+                t.rack.slots[i] = slot
+            }
+        } else {
+            t.rack = preset.makeRack()
+        }
         return ChannelStripSetting(name: name, track: t)
     }
 }

@@ -83,7 +83,7 @@ struct AudioPatchesPage: View {
                     // Factory folders open in place, several at once, each remembered
                     // (UI/LibraryAccordion.swift).
                     ForEach(FactoryChains.audioPatchFolders, id: \.self) { folder in
-                        let chains = FactoryChains.chains(in: folder)
+                        let chains = FactoryChains.audioPatchChains.filter { $0.folder == folder }
                         LibraryAccordion(key: LibraryFolderKey.audioPatches(folder)) { open in
                             LibraryFolderHeader(title: folder.capitalized, icon: "folder", count: chains.count, open: open)
                                 .padding(.horizontal, LibraryLook.inset).padding(.vertical, 4)

@@ -41,6 +41,9 @@ protocol AudioProcessor: AnyObject {
     /// Audio thread. Process in place.
     func process(_ block: StereoBlock)
 
+    /// Optional observation of the actual slot output, after host blend and bypass.
+    func observeSlotOutput(_ block: StereoBlock)
+
     /// Audio thread. A snapshot of the numbers this module's face shows (gain reduction,
     /// output level...). Written into the telemetry slot the engine hands over; the
     /// processor must not keep the pointer.
@@ -65,6 +68,7 @@ protocol AudioProcessor: AnyObject {
 }
 
 extension AudioProcessor {
+    func observeSlotOutput(_ block: StereoBlock) {}
     var sleepsWhenSilent: Bool { true }
     var silentTailSeconds: Double { 0 }
     var staysAwakeWhilePlaying: Bool { false }

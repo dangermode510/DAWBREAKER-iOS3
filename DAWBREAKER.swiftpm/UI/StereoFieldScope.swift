@@ -270,9 +270,9 @@ final class StereoFieldScopeView: UIView {
         defer { CATransaction.commit() }
 
         // Meters on the right, the field on the left.
-        let metersWidth: CGFloat = min(300, w * 0.34)
+        let metersWidth: CGFloat = min(260, w * 0.27)
         let metersRect = CGRect(x: w - metersWidth, y: 0, width: metersWidth, height: h)
-        let fieldRect = CGRect(x: 0, y: 0, width: w - metersWidth - 22, height: h)
+        let fieldRect = CGRect(x: 0, y: 0, width: w - metersWidth - 12, height: h)
 
         // Correlation bar under the field.
         let corrHeight: CGFloat = 34
@@ -288,7 +288,7 @@ final class StereoFieldScopeView: UIView {
         // The half-circle: its centre on the floor, as large as the room allows.
         let top: CGFloat = 18
         let floorY = fieldRect.maxY - corrHeight
-        radius = max(10, min(fieldRect.width / 2 - 30, floorY - top))
+        radius = max(10, min(fieldRect.width / 2 - 18, floorY - top))
         centre = CGPoint(x: fieldRect.midX, y: floorY)
         layoutField()
 
@@ -461,6 +461,7 @@ final class StereoFieldScopeView: UIView {
         }
         // Correlation: a fill from the centre toward the value, warning colour below zero.
         let c = CGFloat(meters.correlation)
+        correlationFill.isHidden = !meters.correlationValid
         let rect = correlationRect
         let x = rect.midX + c * rect.width / 2
         correlationFill.frame = CGRect(x: min(rect.midX, x), y: rect.minY, width: abs(x - rect.midX), height: rect.height)
@@ -484,7 +485,7 @@ final class StereoFieldScopeView: UIView {
             maximumTexts[i].string = Self.dbText(v)
             maximumTexts[i].foregroundColor = (v > 0 ? warn : ink.withAlphaComponent(0.8)).cgColor
         }
-        correlationText.string = String(format: "%+.2f", meters.correlation).replacingOccurrences(of: "-", with: "−")
+        correlationText.string = meters.correlationValid ? String(format: "%+.2f", meters.correlation).replacingOccurrences(of: "-", with: "−") : "—"
         CATransaction.commit()
     }
 

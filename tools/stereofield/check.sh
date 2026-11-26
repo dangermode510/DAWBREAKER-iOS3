@@ -99,6 +99,13 @@ for k in 0..<400 {
 }
 for _ in 0..<120 { m.take(p, count: 400, seconds: 1.0 / 120) }
 check(abs(m.correlation) < 0.1, "unrelated sides read near 0 (got \(m.correlation))")
+// A hard-panned signal must not retain the last correlation, which is undefined here.
+sine(400, { ($0 * 0.5, 0) })
+m.take(p, count: 400, seconds: 1.0 / 120)
+check(!m.correlationValid && m.correlation == 0, "single-channel signal has no valid correlation")
+sine(400, { (0, $0 * 0.5) })
+m.take(p, count: 400, seconds: 1.0 / 120)
+check(!m.correlationValid && m.correlation == 0, "right-only signal has no valid correlation")
 // Ballistics: the level falls 26 dB/s, the mark holds 1.2 s.
 var b = StereoFieldMeters()
 p[0] = 1; p[1] = 1
@@ -160,7 +167,7 @@ core="$app/Engine/KitCore.swift"
 rule '[ $(grep -c "stereoField: true" "$suite") -eq 1 ] && grep "stereoField: true" "$suite" | grep -q "slug: \"stereospread\"\|\"spread\"" ' "only STEREO SPREAD keeps a stereo field ring"
 rule 'grep -q "d.stereoField = entry.stereoField" "$suite"' "the suite hands the flag to the definition"
 rule 'grep -q "mailbox: mailbox, stereoField: d.stereoField)" "$app/Stock/Kit/KitPlugin.swift"' "the instance makes its processor with the flag"
-rule 'awk "/func process\\(_ block: StereoBlock\\)/,/^    }/" "$core" | grep -q "stereoField?.write(block.left, block.right, frames: block.frames)"' "the processor copies its output after the block"
+rule 'grep -q "stereoField?.write(block.left, block.right, frames: block.frames)" "$core" && grep -q "processor.observeSlotOutput(block)" "$app/Engine/AudioGraph.swift"' "the field reads the actual slot output after host blend and bypass"
 rule 'awk "/final class StereoFieldRing/,/^}/" "$app/Engine/KitDSP.swift" | grep -q "guard watched else { return }"' "no face watching = no copy"
 rule '! grep -qE "Canvas|TimelineView|@Published|ObservableObject|Timer" "$scope"' "the field draws on layers, with no SwiftUI redraw or timer"
 rule '[ $(grep -c "CATransaction.setDisableActions(true)" "$scope") -ge 3 ]' "layer changes run with implicit animation off"

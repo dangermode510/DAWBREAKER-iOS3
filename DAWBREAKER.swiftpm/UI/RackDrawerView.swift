@@ -119,9 +119,9 @@ struct RackDrawerView: View {
                     Button("Save chain as…") { chainNameEntry = track?.rack.chainPresetName ?? ""; showChainSave = true }
                     Divider()
                     // Factory chains: classic studio-style chains of Danger Audio modules.
-                    ForEach(FactoryChains.folders, id: \.self) { folder in
+                    ForEach(FactoryChains.folders.filter { $0 != "VOCALS" }, id: \.self) { folder in
                         Menu(folder) {
-                            ForEach(FactoryChains.chains(in: folder)) { chain in
+                            ForEach(FactoryChains.chains(in: folder).filter { $0.id != "voice.over" }) { chain in
                                 Button(chain.name) { session.recallChain(chain.preset, channelID: channelID) }
                             }
                         }

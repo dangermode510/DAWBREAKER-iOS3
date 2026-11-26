@@ -484,13 +484,16 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
         }
         keyL = nil; keyR = nil; keyFrames = 0
         mailbox.scope.write(block.left, block.right, frames: block.frames)
-        stereoField?.write(block.left, block.right, frames: block.frames)
         var pl: Float = 0, pr: Float = 0
         for i in 0..<block.frames { pl = max(pl, abs(block.left[i])); pr = max(pr, abs(block.right[i])) }
         peakL = pl; peakR = pr
         mailbox.readout = dsp.readout
         mailbox.gainReduction = dsp.gainReductionDB
         dsp.meter(mailbox.meters)
+    }
+
+    func observeSlotOutput(_ block: StereoBlock) {
+        stereoField?.write(block.left, block.right, frames: block.frames)
     }
 
     func publishTelemetry(into slot: inout ModuleTelemetry) {

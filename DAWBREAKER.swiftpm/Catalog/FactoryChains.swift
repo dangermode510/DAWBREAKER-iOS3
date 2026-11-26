@@ -91,6 +91,104 @@ enum FactoryChains {
         ]),
     ]
 
+
+    // Standalone Audio FX vocal patches. Keep legacy rack recipes for old rack-chain
+    // compatibility and their DSP tests; the Library and defaults use these replacements.
+    private static func vocalEQ(_ hp: Double, _ mud: Double, _ presence: Double, _ air: Double, lp: Double? = nil) -> FactoryChain.Module {
+        var v: [String: Double] = ["truephase.on1": 1, "truephase.freq1": hp, "truephase.gain1": 1,
+            "truephase.freq3": 280, "truephase.gain3": mud, "truephase.q3": 1.2,
+            "truephase.freq5": 3200, "truephase.gain5": presence, "truephase.q5": 0.9,
+            "truephase.freq7": 11000, "truephase.gain7": air]
+        if let lp { v["truephase.on8"] = 1; v["truephase.freq8"] = lp; v["truephase.gain8"] = 2 }
+        return m("danger.truephase", nil, v)
+    }
+    private static func consoleEQ(_ low: Double, _ mid: Double, _ air: Double) -> FactoryChain.Module {
+        m("danger.studioconsoleeq", nil, ["vconsole.eq": 1, "vconsole.low": low, "vconsole.mid": mid, "vconsole.hf": air])
+    }
+    private static func fet(_ input: Double, _ output: Double, _ attack: Double, _ release: Double, _ ratio: Double = 0) -> FactoryChain.Module {
+        m("danger.fet", nil, ["fet.input": input, "fet.output": output, "fet.attack": attack, "fet.release": release, "fet.ratio": ratio])
+    }
+    private static func opto(_ peak: Double, _ gain: Double) -> FactoryChain.Module {
+        m("danger.opto", nil, ["opto.peak": peak, "opto.gain": gain])
+    }
+    private static func red(_ threshold: Double, _ ratio: Double, _ makeup: Double, mix: Double = 100) -> FactoryChain.Module {
+        m("danger.redcomp", nil, ["redcomp.threshold": threshold, "redcomp.ratio": ratio, "redcomp.attack": 3,
+                                  "redcomp.auto": 1, "redcomp.makeup": makeup, "redcomp.mix": mix])
+    }
+    private static func ess(_ hz: Double, _ threshold: Double, _ range: Double) -> FactoryChain.Module {
+        m("danger.studiodeesser", nil, ["sibil.frequency": hz, "sibil.threshold": threshold, "sibil.range": range, "sibil.split": 1])
+    }
+    private static func tune(_ speed: Double, _ amount: Double, _ human: Double) -> FactoryChain.Module {
+        m("danger.pitchline", nil, ["pitchline.songkey": 1, "pitchline.speed": speed, "pitchline.amount": amount,
+                                    "pitchline.humanize": human, "pitchline.flex": human / 2, "pitchline.vibrato": human])
+    }
+    private static func tape(_ time: Double, _ feedback: Double, _ mix: Double, sync: Double = 0) -> FactoryChain.Module {
+        m("danger.studiotapedelay", nil, ["tape.time": time, "tape.sync": sync, "tape.feedback": feedback,
+                                         "tape.wow": 8, "tape.drive": 2, "tape.mix": mix])
+    }
+    private static func stereo(_ left: Double, _ right: Double, _ feedback: Double, _ wet: Double) -> FactoryChain.Module {
+        m("danger.studiostereodelay", nil, ["dd.timel": left, "dd.timer": right, "dd.feedback": feedback,
+            "dd.lowcut": 180, "dd.highcut": 5200, "dd.width": 85, "dd.sync": 0, "dd.link": 0], wet: wet)
+    }
+    private static func space(_ room: Double, _ decay: Double, _ pre: Double, _ mix: Double, high: Double = 8500) -> FactoryChain.Module {
+        m("danger.halo", nil, ["halo.room": room, "halo.decay": decay, "halo.predelay": pre,
+                               "halo.lowcut": 180, "halo.highcut": high, "halo.mix": mix])
+    }
+    private static func thick(_ mix: Double) -> FactoryChain.Module {
+        m("danger.stockchorus", nil, ["chorus.mode": 1, "chorus.mix": mix, "chorus.width": 80, "chorus.feedback": 0])
+    }
+    private static func color(_ amount: Double, _ wet: Double) -> FactoryChain.Module {
+        m("danger.studiocolorglow", nil, ["satx.low": 1, "satx.mid": amount, "satx.high": 1, "satx.mode": 1, "satx.link": 1], wet: wet)
+    }
+    private static func vocal(_ id: String, _ name: String, _ note: String, _ modules: [FactoryChain.Module]) -> FactoryChain {
+        chain(id, "VOCALS", name, note, modules)
+    }
+    static let stockVocals: [FactoryChain] = [
+        vocal("vox.rock", "Rock Vocal · Bite & Plate", "Analog bite, controlled peaks and a bright plate.", [
+            vocalEQ(85, -2, 2.5, 1), consoleEQ(0, 1, 1), fet(30, 26, 3, 5), ess(6500, -24, 6), space(3, 1.8, 30, 12)]),
+        vocal("vox.soul", "Soul Vocal · Warm & Bright", "Warm optical leveling, tape color and a long plate.", [
+            vocalEQ(75, -1.5, 0.5, 2), opto(45, 56), color(2.5, 0.15), space(3, 2.6, 35, 17)]),
+        vocal("vox.hiphop", "Hip-Hop Lead · Tight & Forward", "Serial FET and optical leveling, short slap, focused lead.", [
+            vocalEQ(85, -3, 2, 1), fet(34, 26, 5, 6, 1), opto(32, 52), ess(6500, -25, 7), tape(95, 12, 8), space(0, 0.55, 18, 5)]),
+        vocal("vox.rnb", "R&B Vocal · Silky Air", "Velvet leveling, restrained width and filtered hall.", [
+            vocalEQ(80, -2, 0.8, 2.8), red(-9, 2, 2), opto(38, 54), ess(7200, -25, 6), thick(7), space(1, 2.8, 40, 15)]),
+        vocal("vox.pop", "Pop Lead · Polished", "Tight pitch, analog presence, controlled sibilance and plate.", [
+            tune(15, 100, 20), vocalEQ(90, -2.5, 2, 2.5), fet(30, 26, 4, 5), ess(7200, -26, 7), tape(250, 20, 9, sync: 2), space(3, 1.8, 35, 10)]),
+        vocal("vox.trap", "Trap Vocal · Hard Tune", "Hard pitch lock, fast FET, filtered stereo repeats.", [
+            tune(0, 100, 0), vocalEQ(100, -3, 2, 1.5), fet(34, 25, 6, 6, 1), ess(6800, -26, 9), stereo(250, 375, 2.4, 0.08), space(1, 2.1, 32, 10)]),
+        vocal("vox.ballad", "Ballad Vocal · Big Hall", "Natural dynamics, warm repeats and spacious hall.", [
+            vocalEQ(70, -1.5, 0.8, 2), consoleEQ(0, 0, 1.5), opto(37, 54), ess(7000, -24, 5), tape(500, 22, 10, sync: 1), space(1, 3.5, 45, 19)]),
+        vocal("vox.backing", "Backing Vocals · Wide & Tucked", "Lean harmonies, gentle glue and stereo chorus.", [
+            vocalEQ(150, -3, -1, 0), red(-9, 1, 1), thick(25), space(0, 1.1, 18, 16)]),
+        vocal("vox.adlib", "Ad-Lib · Thin & Wide", "Band-limited ad-libs, pinned peaks and wide echoes.", [
+            vocalEQ(220, -2, 1, -2, lp: 7200), fet(35, 22, 6, 7, 1), thick(25), stereo(250, 500, 3, 0.16)]),
+        vocal("vox.lofi", "Lo-Fi Vocal · Telephone Tape", "Telephone EQ, mild digital grit and worn tape repeats.", [
+            vocalEQ(320, -2, 2, -5, lp: 3600), color(4, 0.35), tape(110, 18, 12)]),
+        vocal("vox.gunna", "Gunna Inspired · Velvet Trap", "Smooth tuned melodic rap; warm body and soft wide tails.", [
+            tune(12, 100, 16), vocalEQ(85, -2.5, 1.4, 2), fet(31, 26, 4, 6), opto(35, 54), ess(6500, -25, 6), stereo(250, 375, 2.2, 0.08), space(3, 2, 40, 12)]),
+        vocal("vox.thug", "Young Thug Inspired · Elastic Melody", "Firm pitch, agile peak control, bright animated doubles.", [
+            tune(5, 100, 8), vocalEQ(105, -2, 2.5, 1.5), fet(34, 26, 5, 7, 1), ess(7000, -26, 8), thick(12), stereo(180, 375, 3, 0.1), space(1, 2.5, 35, 13)]),
+        vocal("vox.future", "Future Inspired · Dark Melodic Trap", "Strong correction, dense midrange, dark tape and hall.", [
+            tune(2, 100, 5), vocalEQ(80, -1.5, 1, -0.5), fet(34, 25, 5, 6, 1), opto(38, 54), ess(5900, -25, 7), tape(380, 28, 12), space(7, 2.8, 30, 14, high: 4800)]),
+        vocal("vox.don", "Don Toliver Inspired · Floating Space", "Tuned, airy and spacious with a centered dry vocal.", [
+            tune(8, 100, 12), vocalEQ(100, -3, 1, 3), opto(42, 56), ess(7000, -24, 7), thick(15), stereo(250, 500, 3, 0.12), space(1, 3.2, 48, 19)]),
+        vocal("vox.chris", "Chris Brown Inspired · Silky Lead", "Natural melodic correction, polished analog serial leveling.", [
+            tune(35, 90, 35), vocalEQ(80, -2, 1.5, 2.5), fet(29, 26, 3, 5), opto(37, 55), ess(7200, -25, 6), tape(95, 15, 7), space(3, 1.7, 32, 10)]),
+        vocal("vox.laroi", "The Kid LAROI Inspired · Emotional Pop", "Forward, intimate verses and bright, sustained hooks.", [
+            tune(18, 95, 25), vocalEQ(90, -2, 2.5, 2), red(-12, 3, 3), ess(6800, -26, 7), tape(250, 23, 9, sync: 2), space(3, 2.2, 38, 13)]),
+        vocal("vox.yeat", "YEAT Inspired · Rage Vocal", "Instant tune, hard compression and subtle parallel grit.", [
+            tune(0, 100, 0), vocalEQ(115, -3, 2.5, 0.5), fet(36, 24, 7, 7, 1), color(5, 0.18), ess(6300, -28, 9), stereo(125, 250, 2.5, 0.09), space(7, 1.6, 20, 9)]),
+        vocal("vox.sza", "SZA Inspired · Intimate Air", "Breathy texture, gentle tuning and a quiet plate.", [
+            tune(65, 80, 55), vocalEQ(75, -1.5, 0.5, 3), opto(35, 54), ess(7800, -25, 6), thick(6), tape(130, 15, 6), space(3, 2.5, 45, 12)]),
+        vocal("vox.popradio", "Pop Vocal · Radio Bright", "Firm radio-ready presence and clean short stereo space.", [
+            tune(25, 92, 25), vocalEQ(90, -2.5, 2, 3), red(-12, 2, 3), ess(7400, -27, 7), stereo(110, 160, 1.5, 0.06), space(3, 1.4, 30, 9)]),
+        vocal("vox.gospel", "Gospel Vocal · Open & Powerful", "Natural dynamic rise, smooth opto and open hall.", [
+            vocalEQ(70, -1, 1.5, 2), consoleEQ(0, 0, 1), fet(28, 25, 2, 4), opto(33, 54), ess(7000, -23, 5), space(1, 2.8, 42, 17)])
+    ]
+    static let stockVoiceOver = chain("voice.over", "PODCAST & VOICE", "Voice-Over · Clean & Close", "Dry, articulate broadcast voice with controlled dynamics.", [
+        vocalEQ(80, -2.5, 1.5, 0.5), red(-12, 2, 2), opto(30, 53), ess(6300, -24, 6)
+    ])
+
     static let drums: [FactoryChain] = [
         chain("drum.nyc", "DRUMS", "Drum Bus · Parallel Smash", "Punch EQ, a VCA slammed and blended under the kit, bus glue, Red Clip last.", [
             m("danger.eqcomp", "Drum Punch"), m("danger.press", "Parallel Drum Smash"), m("danger.glue", "Drum Bus Glue"), m("danger.redclip"),
@@ -269,7 +367,9 @@ enum FactoryChains {
     /// Library › Audio Patches › Factory: the chains made for a track (the mix bus, master and
     /// send chains stay Efx Rack chains only).
     static let audioPatchFolders = ["VOCALS", "DRUMS", "BASS", "GUITAR & KEYS", "LO-FI & CREATIVE", "PODCAST & VOICE"]
-    static var audioPatchChains: [FactoryChain] { all.filter { audioPatchFolders.contains($0.folder) } }
+    static var audioPatchChains: [FactoryChain] {
+        stockVocals + all.filter { audioPatchFolders.contains($0.folder) && $0.folder != "VOCALS" && $0.id != "voice.over" } + [stockVoiceOver]
+    }
     static func chain(id: String) -> FactoryChain? { all.first { $0.id == id } }
 
     /// A chain module's parameters and Dry/Wet: the module's defaults, its factory preset, then

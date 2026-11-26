@@ -14,7 +14,7 @@ import Foundation
 extension Session {
     /// The patch a reference points at (a factory audio patch or one you saved), if it is still there.
     func patch(ref: String) -> ChannelStripSetting? {
-        if let id = PatchDefaults.factoryID(ref) { return FactoryChains.chain(id: id)?.audioPatch }
+        if let id = PatchDefaults.factoryID(ref) { return FactoryChains.audioPatchChains.first(where: { $0.id == id })?.audioPatch }
         if let name = PatchDefaults.userName(ref) { return savedPatches.first { $0.name == name } }
         return nil
     }

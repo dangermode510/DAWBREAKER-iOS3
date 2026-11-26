@@ -157,6 +157,7 @@ final class SlotNode {
     /// Audio thread (or a render worker): as above, with the rendering thread's scratch.
     func process(_ block: StereoBlock, scratch: RenderScratch) {
         if render(block, dryL: scratch.dryL, dryR: scratch.dryR) {
+            processor.observeSlotOutput(block)
             let n = block.frames
             let pl = VectorOps.maxMagnitude(block.left, count: n), pr = VectorOps.maxMagnitude(block.right, count: n)
             if pl > telemetry.peakLeft { telemetry.peakLeft = pl }

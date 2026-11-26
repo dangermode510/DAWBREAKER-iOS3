@@ -100,6 +100,23 @@ import Foundation
         // Factory audio patches.
         check(!FactoryChains.audioPatchChains.isEmpty && FactoryChains.audioPatchChains.allSatisfy { !$0.audioPatch.isInstrumentPatch && !$0.audioPatch.rack.loaded.isEmpty },
               "R AUDIO TRACK: every factory audio patch is an Audio FX chain")
+        let vocalPatches = FactoryChains.stockVocals + [FactoryChains.stockVoiceOver]
+        check(vocalPatches.count == 21 && Set(vocalPatches.map(\.id)).count == 21,
+              "R AUDIO TRACK: twenty vocal styles and one voice-over, unique IDs")
+        for chain in vocalPatches {
+            let rack = chain.audioPatch.rack
+            check(rack.efxLoaded.isEmpty && rack.quickLoaded.count == chain.modules.count,
+                  "R AUDIO TRACK: \(chain.name) uses standalone Audio FX only, no missing slots")
+            for (slot, module) in zip(rack.quickLoaded, chain.modules) {
+                let d = KitEffects.all.first { $0.typeID == module.typeID }
+                let state = KitState.decoded(slot.auState)
+                check(slot.source.internalTypeID == module.typeID && state != nil &&
+                      module.values.allSatisfy { key, value in
+                          guard let spec = d?.spec(key) else { return false }
+                          return value >= spec.minimum && value <= spec.maximum && state?.values[key] == spec.clamped(value)
+                      }, "R AUDIO TRACK: \(chain.name) saves real parameters on \(module.typeID)")
+            }
+        }
         if let chain = FactoryChains.audioPatchChains.first {
             s.setDefaultPatch(PatchDefaults.factory(chain.id), for: .audio)
             let f = s.addTrack(kind: .audio)

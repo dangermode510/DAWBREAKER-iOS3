@@ -92,6 +92,7 @@ struct StereoFieldMeters {
     private(set) var maximum = SIMD4<Float>(repeating: StereoFieldMeters.silentDB)
     /// −1 opposed … +1 mono.
     private(set) var correlation: Float = 0
+    private(set) var correlationValid = false
     /// The last frame had sound in it.
     private(set) var sounding: Bool = false
 
@@ -122,10 +123,21 @@ struct StereoFieldMeters {
         maximum = pointwiseMax(maximum, now)
         sounding = count > 0 && max(peak[0], peak[1]) > StereoFieldMath.floor
         let energy: Float = sll * srr
-        if sounding && energy > 1e-18 {
-            let c: Float = min(1, max(-1, slr / sqrtf(energy)))
-            let k: Float = 1 - expf(-step / Self.correlationSeconds)
-            correlation += (c - correlation) * k
+        // Correlation is undefined for silence or a single active channel. Never leave a
+        // stale +1/−1 on the display when the signal moves to one speaker or stops.
+        if count > 0 {
+            let valid = sounding && energy > 1e-18
+            if valid {
+                let c: Float = min(1, max(-1, slr / sqrtf(energy)))
+                let k: Float = 1 - expf(-step / Self.correlationSeconds)
+                correlation = correlationValid ? correlation + (c - correlation) * k : c
+            } else {
+                correlation = 0
+            }
+            correlationValid = valid
+        } else if !sounding && settled {
+            correlationValid = false
+            correlation = 0
         }
     }
 

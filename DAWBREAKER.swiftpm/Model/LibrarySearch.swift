@@ -509,7 +509,7 @@ final class LibraryIndex: ObservableObject {
                                      subtitle: "Audio patch · factory · \(chain.folder.capitalized)", icon: "waveform",
                                      keywords: [chain.folder, chain.notes, "audio patch", "patch", "factory"], action: .channelPatch(chain.audioPatch)))
         }
-        for chain in FactoryChains.all {
+        for chain in FactoryChains.all where chain.folder != "VOCALS" && chain.id != "voice.over" {
             items.append(LibraryItem(id: "chain.factory." + chain.id, group: .presets, title: chain.name,
                                      subtitle: "Efx Rack chain · \(chain.folder.capitalized)", icon: "rectangle.stack",
                                      keywords: [chain.folder, chain.notes, "chain", "efx rack", "factory"], action: .chain(chain.preset)))
