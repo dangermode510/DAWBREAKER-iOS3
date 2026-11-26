@@ -537,6 +537,48 @@ import Foundation
               "R SEQ STACK: Flatten must end the sequencer and keep the sounds' tracks")
     }
 
+    /// R SEQ POWER: the window's ON / OFF key. Off, the lanes' steps stop anywhere and their clips
+    /// play (window open too); lamps, NEW and PIANO ROLL still work on the pattern. The toolbar's
+    /// PIANO ROLL turns it off. Leaves the song as it found it, window closed.
+    private static func power(_ s: Session, main: UUID, kickID: UUID, check: (Bool, String) -> Void) {
+        let before = s.project
+        func kick() -> Track? { s.project.track(kickID) }
+        func played() -> [Region] { kick().map { s.project.playedRegions($0) } ?? [] }
+        func stepsPlay() -> Bool { played().contains { $0.looped && !$0.muted } }
+        s.editorOpen = false
+        s.openSequencerWindow(main)
+        guard stepsPlay(), let old = kick()?.regions, !old.isEmpty else {
+            check(false, "R SEQ POWER: the test needs the kick lane's steps playing with clips out"); return
+        }
+        s.toggleSequencerPower(mainID: main)
+        check(s.project.track(main)?.sequencer?.stepsOff == true && played() == old && !s.project.arrangementBypassed
+              && old.allSatisfy { r in kick().map { !s.project.clipHeldQuiet(r.id, on: $0) } == true },
+              "R SEQ POWER: OFF with the window open must play the lane's clips and not its steps")
+        check(kick()?.seqLane?.keys(regions: old, mode: s.project.editLaneMode(main)) == .updateOrNew,
+              "R SEQ POWER: with the sequencer off a lane with a clip out must still offer NEW")
+        s.setSequencerSteps(mainID: main, rowID: kickID, steps: [8], on: true, velocity: 100)
+        check(played() == kick()?.regions, "R SEQ POWER: a step edit while off must not reach the arrangement")
+        s.placeSequencerClips(mainID: main)
+        let now = kick()?.regions ?? []
+        let added = now.filter { r in !old.contains { $0.id == r.id } }
+        check(added.count == 1 && old.allSatisfy { o in added[0].startBeats >= o.endBeats - 1e-9 || added[0].endBeats <= o.startBeats + 1e-9 }
+              && s.project.track(main)?.sequencer?.stepsOff == true && played() == now,
+              "R SEQ POWER: PIANO ROLL while off must put the pattern in a new clip in a free spot, the sequencer staying off")
+        s.editorOpen = false
+        s.openSequencerWindow(main)
+        s.toggleSequencerPower(mainID: main)
+        check(s.project.track(main)?.sequencer?.stepsOff == false && stepsPlay() && played().filter { !$0.looped }.allSatisfy(\.muted),
+              "R SEQ POWER: ON with the window open must play the steps again, the clips quiet")
+        s.placeSequencerClips(mainID: main)
+        check(s.project.track(main)?.sequencer?.stepsOff == true && s.floatingSequencerID == nil && played() == kick()?.regions,
+              "R SEQ POWER: the toolbar's PIANO ROLL must turn the sequencer off so the clips play")
+        if let data = try? JSONEncoder().encode(s.project), let back = try? JSONDecoder().decode(Project.self, from: data) {
+            check(back.track(main)?.sequencer?.stepsOff == true, "R SEQ POWER: OFF must survive save and open")
+        }
+        s.closeSequencerWindow()
+        s.edit("Back") { $0 = before }
+    }
+
     /// R SEQ HANDOFF: the steps and the clips PIANO ROLL makes are separate things. The lamp is the
     /// sequencer's own; a clip, once made, is edited only in the piano roll (UPDATE aside); a lane
     /// back on holds its clips quiet, window open or closed; UPDATE / NEW hand the steps over again.
@@ -629,6 +671,7 @@ import Foundation
         check(s.floatingSequencerID == nil && s.project.patternFocusID == nil && played() == kick()?.regions,
               "R SEQ AUTO: Back to Arrangement must close the sequencer window and give its lanes back to the arrangement")
 
+        power(s, main: main, kickID: kickID, check: check)
         priority(s, main: main, kickID: kickID, snareID: snareID, check: check)
 
         // Save / open keeps the lamp and the clips the lane made.

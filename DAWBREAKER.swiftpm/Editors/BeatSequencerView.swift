@@ -9,10 +9,10 @@ import UniformTypeIdentifiers
 // PIANO ROLL. The shell's soft (neumorphic) look: raised keys and pads, pressed-in
 // wells, a lit step pressed in and filled with its lane's colour.
 //
-//   toolbar   KIT ◀ ▶ · PATTERN ◀ ▶ · STEPS 16 / 32 / 64 · SWING key + knob · HUMANIZE key + knob ·
+//   toolbar   ON / OFF (off: the steps stop, the arrangement's clips play) · KIT ◀ ▶ · PATTERN ◀ ▶ · STEPS 16 / 32 / 64 · SWING key + knob · HUMANIZE key + knob ·
 //             QUANTIZE · VEL (new steps) · FILES (sounds from the Files app) · PIANO ROLL (every lane
-//             that is on hands its steps over as a MIDI clip on its own track and turns off: at the
-//             cycle's first bar, or after that lane's own clips there) · CLEAR
+//             that is on hands its steps over as a MIDI clip on its own track and the sequencer
+//             turns OFF: at the cycle's first bar, else the lane's first free spot from bar 1) · CLEAR
 //   ruler     bar.beat numbers; a line to where the song is in the looping pattern (the only part
 //             that follows the song position). Lanes that are on play the pattern (through the
 //             cycle, or from bar 1) with the clips they made held quiet, window open or closed;
@@ -239,6 +239,7 @@ struct BeatSequencerView: View {
             .frame(width: 64, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture { session.select(mainID) }
+            powerKey(settings: s)
             kitControl(settings: s)
             patternControl(settings: s)
             lengthControl(settings: s)
@@ -255,6 +256,28 @@ struct BeatSequencerView: View {
         .padding(.horizontal, 12)
         .frame(height: 56)
     }
+
+    /// ON / OFF: whether the steps play (Model/PlaybackModes.swift). Off, every lane's track plays
+    /// its clips in the arrangement while the pattern changes; PIANO ROLL turns it off. One fixed
+    /// width, so the keys after it never shift as it flips.
+    private func powerKey(settings s: BeatSequencer) -> some View {
+        let on = !s.stepsOff
+        return Button { session.toggleSequencerPower(mainID: mainID) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "power").font(.system(size: 11, weight: .bold))
+                Text(on ? "ON" : "OFF").font(.system(size: 10, weight: .bold)).kerning(0.4)
+            }
+            .foregroundStyle(on ? .white : palette.textPrimary)
+            .frame(width: Self.powerKeyWidth, height: 32)
+            .neuKey(on: on, fill: palette.control, onFill: BeatLook.red, corner: 8, depth: 2)
+            .contentShape(Rectangle())
+        }
+        .shellKeyPress()
+        .accessibilityLabel("Step sequencer on or off: off, the arrangement's clips play")
+        .accessibilityValue(on ? "On" : "Off")
+    }
+
+    static let powerKeyWidth: CGFloat = 62
 
     /// KIT (the loaded kit decides the mode: what ◀ ▶ and the PATTERN list offer).
     private func kitControl(settings s: BeatSequencer) -> some View {
@@ -550,7 +573,7 @@ struct BeatSequencerView: View {
     /// Where the lane's track plays from right now (Model/PlaybackModes.swift): its steps, its
     /// clips in the arrangement (the lane bypassed), its steps over them, or nothing.
     private func laneSource(_ row: Track) -> LaneSource {
-        BeatGrid.laneSource(row.seqLane, hasClips: BeatGrid.hasClips(row.regions), mode: session.project.laneMode(mainID))
+        BeatGrid.laneSource(row.seqLane, hasClips: BeatGrid.hasClips(row.regions), mode: session.project.editLaneMode(mainID))
     }
 
     /// The lane's name bar, across the whole lane above its keys: its colour, its FULL name and
@@ -615,7 +638,7 @@ struct BeatSequencerView: View {
     /// steps over as a clip), or UPDATE + NEW once the lane is back on with a clip out.
     private func rollKeys(_ row: Track) -> some View {
         HStack(spacing: 4) {
-            switch row.seqLane?.keys(regions: row.regions, mode: session.project.laneMode(mainID)) ?? .roll {
+            switch row.seqLane?.keys(regions: row.regions, mode: session.project.editLaneMode(mainID)) ?? .roll {
             case .roll:
                 rollKey("pianokeys", "ROLL", name: "Make \(row.name)'s clip and open it in the piano roll") {
                     session.placeSequencerClips(mainID: mainID, rowID: row.id)
@@ -692,7 +715,7 @@ struct BeatSequencerView: View {
             case .pattern, .off:
                 EmptyView()
             }
-            if row.seqLane?.keys(regions: row.regions, mode: session.project.laneMode(mainID)) == .updateOrNew {
+            if row.seqLane?.keys(regions: row.regions, mode: session.project.editLaneMode(mainID)) == .updateOrNew {
                 Button { session.updateSequencerClip(mainID: mainID, rowID: row.id) } label: { Label("Update Clip", systemImage: "arrow.triangle.2.circlepath") }
                 Button { session.placeSequencerClips(mainID: mainID, rowID: row.id) } label: { Label("New Clip", systemImage: "plus") }
             } else {

@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-26): Step Sequencer ON / OFF key
+
+- **ON / OFF key at the left of the Step Sequencer toolbar.** OFF: no lane plays its steps, with the window open or closed, in Song or Pattern Mode. Every lane's track plays its MIDI clips in the arrangement instead, so the pattern can be changed, tried and rebuilt while the arrangement plays, with nothing doubled. ON: the steps play again (with the window open, the lanes' clips are held quiet, as before). One undo step, saved with the song; existing songs open with the sequencer on.
+- **PIANO ROLL turns the sequencer off.** The toolbar's PIANO ROLL hands the steps over as MIDI clips and switches the sequencer OFF, so the clips play from then on. Opening the window again keeps it off until ON is pressed.
+- **New patterns go into new clips.** With the sequencer off, the lane lamps still choose which lanes PIANO ROLL hands over, and a lane with a clip already out offers NEW. Each new clip lands in the lane's next free spot in the arrangement: from the cycle's first bar when a cycle is set, otherwise from bar 1, never on top of that lane's earlier clips.
+- Checked on Linux by tools/beatseq/check.sh (97 checks, 4 new: OFF plays no steps in either mode and lets the clips play; OFF is saved and older songs open on). The launch self-test gained R SEQ POWER (window open with the sequencer off, PIANO ROLL while off and while on). No audio-thread change. Not yet tried on an iPad.
+
 ## What changed (2026-11-26): CONSOLE E window fits the faceplate, meter IN / OUT
 
 - **The CONSOLE E window has no empty space round the face.** The faceplate picture carried a black border round its panels, and the window (which takes the picture's shape) showed it as dead space on every side. The plate is now cut to its panel edges, so the window opens, and resizes, exactly to the faceplate.

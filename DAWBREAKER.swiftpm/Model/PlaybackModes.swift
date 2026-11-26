@@ -29,6 +29,12 @@ import Foundation
 // roll) those lanes go back to Song Mode on their own (`Session.followSequencerWindow`). The
 // PAT / SONG key still switches the whole song by hand.
 //
+// ON / OFF (2026-11-26, the Step Sequencer window's toolbar, `BeatSequencer.stepsOff`): off, no
+// lane of that sequencer plays its steps anywhere (window open or closed, Song or Pattern Mode);
+// each lane's track plays its clips in the arrangement (`Project.playingLane`), so the pattern can
+// change while the arrangement plays, never doubled. The toolbar's PIANO ROLL turns it off as it
+// hands the steps over as clips; ON puts the steps back (the window open: its lanes' clips quiet).
+//
 // Back to Arrangement (control bar, lit while any lane overrides, a sequencer window shows or
 // Pattern Mode is on; Shift-B) closes the sequencer window, hands every track back to the
 // arrangement and goes to Song Mode. Pattern / Song: the control
@@ -46,18 +52,37 @@ extension Project {
     /// Any lane playing its pattern over clips in the arrangement (Song Mode).
     var anyLaneOverriding: Bool {
         tracks.contains { t in
-            guard let lane = t.seqLane, isSequencerRow(t.id) else { return false }
+            guard t.seqLane != nil, isSequencerRow(t.id), let lane = playingLane(t) else { return false }
             return BeatGrid.laneSource(lane, hasClips: BeatGrid.hasClips(t.regions), mode: .song) == .override
         }
     }
 
     /// Back to Arrangement is lit: a lane overrides the arrangement, or Pattern Mode is on.
-    var arrangementBypassed: Bool { playbackMode == .pattern || patternFocusID != nil || anyLaneOverriding }
+    var arrangementBypassed: Bool {
+        playbackMode == .pattern || (patternFocusID != nil && sequencerOn(patternFocusID)) || anyLaneOverriding
+    }
 
     /// The mode a sequencer's lanes play in (`mainID`: the sequencer's main): Pattern while the
-    /// whole song is, or while that sequencer's window shows; else Song.
+    /// whole song is, or while that sequencer's window shows with its ON / OFF key on; else Song.
     func laneMode(_ mainID: UUID?) -> PlaybackMode {
-        playbackMode == .pattern || (mainID != nil && mainID == patternFocusID) ? .pattern : .song
+        playbackMode == .pattern || (mainID != nil && mainID == patternFocusID && sequencerOn(mainID)) ? .pattern : .song
+    }
+
+    /// The sequencer's ON / OFF key (`BeatSequencer.stepsOff`); true for a track with no sequencer.
+    func sequencerOn(_ mainID: UUID?) -> Bool {
+        !(mainID.flatMap { track($0)?.sequencer }?.stepsOff ?? false)
+    }
+
+    /// A lane as it plays (`BeatGrid.playingLane`): as saved, or lamp off while its sequencer is off.
+    func playingLane(_ t: Track) -> BeatLane? {
+        BeatGrid.playingLane(t.seqLane, sequencerOn: sequencerOn(t.stackParentID))
+    }
+
+    /// The mode the window shows a sequencer's lanes in (lamps, ROLL / UPDATE / NEW, PIANO ROLL):
+    /// as they play, or with the sequencer off, as if its steps played (Pattern), so the lamps
+    /// still say which lanes PIANO ROLL hands over and a lane with a clip out offers NEW.
+    func editLaneMode(_ mainID: UUID?) -> PlaybackMode {
+        sequencerOn(mainID) ? laneMode(mainID) : .pattern
     }
 
     /// Whether a track's audio clips (and a frozen track's render) sound: closed for every track

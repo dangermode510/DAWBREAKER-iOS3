@@ -197,6 +197,11 @@ enum BeatGridSelfTest {
            let plain = try? JSONEncoder().encode(settings), let plainBack = try? JSONDecoder().decode(BeatSequencer.self, from: plain),
            let old = try? JSONDecoder().decode(BeatSequencer.self, from: Data(#"{"steps":32}"#.utf8)) {
             check(back.halfTime && !plainBack.halfTime && !old.halfTime, "R SEQ HALF TIME: saved with the song (older songs open at full speed)")
+            var offSeq = settings
+            offSeq.stepsOff = true
+            let offBack = (try? JSONEncoder().encode(offSeq)).flatMap { try? JSONDecoder().decode(BeatSequencer.self, from: $0) }
+            check(offBack?.stepsOff == true && !plainBack.stepsOff && !old.stepsOff,
+                  "R SEQ POWER: OFF saved with the song (older songs open with the sequencer on)")
         } else {
             check(false, "R SEQ HALF TIME: saved with the song (older songs open at full speed)")
         }
@@ -294,6 +299,15 @@ enum BeatGridSelfTest {
                 let clips = played.contains { $0.id != audition.id && !$0.muted }
                 if steps && clips { check(false, "R SEQ PRIORITY: \(mode) plays a lane's steps and its clips together") }
             }
+        }
+        // ON / OFF (BeatSequencer.stepsOff): off, no lane plays its steps; Song Mode, its clips play.
+        for lane in [overriding, bypassed, off] {
+            let still = BeatGrid.playingLane(lane, sequencerOn: false)
+            let song = BeatGrid.lanePlays(regions: regions, lane: still, mode: .song) { audition }
+            let pattern = BeatGrid.lanePlays(regions: regions, lane: still, mode: .pattern) { audition }
+            check(song == regions && !pattern.contains(audition) && BeatGrid.lanePlays(regions: [], lane: still, mode: .song) { audition }.isEmpty
+                  && BeatGrid.playingLane(lane, sequencerOn: true) == lane,
+                  "R SEQ POWER: a sequencer turned off plays no steps (Song Mode: the lane's clips play)")
         }
         // Pattern Mode: the lamp alone; every clip quiet.
         let pat = BeatGrid.lanePlays(regions: regions, lane: bypassed, mode: .pattern) { audition }

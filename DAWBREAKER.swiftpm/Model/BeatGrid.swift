@@ -126,6 +126,11 @@ struct BeatSequencer: Codable, Equatable {
     /// loop, the playhead and the clips PIANO ROLL / UPDATE make follow it, and SWING moves the
     /// off 1/8s instead of the off 1/16s.
     var halfTime = false
+    /// The window's ON / OFF key (2026-11-26): off = no lane plays its steps anywhere (the window
+    /// open, closed or in Pattern Mode); every lane's track plays its clips in the arrangement, so
+    /// the pattern can change without the arrangement's notes doubling it. The toolbar's PIANO
+    /// ROLL turns it off as it hands the steps over. Saved only while off.
+    var stepsOff = false
     /// The kit and pattern last loaded (shown on the drop-downs).
     var kitID: String? = nil
     var patternName: String? = nil
@@ -141,7 +146,7 @@ struct BeatSequencer: Codable, Equatable {
         self.patternStartBeat = max(0, patternStartBeat)
     }
 
-    private enum CodingKeys: String, CodingKey { case steps, patternStartBeat, swing, swingOn, humanize, halfTime, kitID, patternName, nextPlaceBeat, placedCycle }
+    private enum CodingKeys: String, CodingKey { case steps, patternStartBeat, swing, swingOn, humanize, halfTime, stepsOff, kitID, patternName, nextPlaceBeat, placedCycle }
     /// Projects from before the 2026-11-09 rebuild saved a length in bars (1, 2 or 4).
     private enum LegacyKeys: String, CodingKey { case bars }
 
@@ -161,6 +166,7 @@ struct BeatSequencer: Codable, Equatable {
         swingOn = rebuilt ? ((try? c.decodeIfPresent(Bool.self, forKey: .swingOn)) ?? false) : false
         humanize = min(1, max(0, (try? c.decodeIfPresent(Double.self, forKey: .humanize)) ?? 0.35))
         halfTime = (try? c.decodeIfPresent(Bool.self, forKey: .halfTime)) ?? false
+        stepsOff = (try? c.decodeIfPresent(Bool.self, forKey: .stepsOff)) ?? false
         kitID = (try? c.decodeIfPresent(String.self, forKey: .kitID)) ?? nil
         patternName = (try? c.decodeIfPresent(String.self, forKey: .patternName)) ?? nil
         nextPlaceBeat = (try? c.decodeIfPresent(Double.self, forKey: .nextPlaceBeat)) ?? nil
@@ -175,6 +181,7 @@ struct BeatSequencer: Codable, Equatable {
         try c.encode(swingOn, forKey: .swingOn)
         try c.encode(humanize, forKey: .humanize)
         if halfTime { try c.encode(halfTime, forKey: .halfTime) }
+        if stepsOff { try c.encode(stepsOff, forKey: .stepsOff) }
         try c.encodeIfPresent(kitID, forKey: .kitID)
         try c.encodeIfPresent(patternName, forKey: .patternName)
         try c.encodeIfPresent(nextPlaceBeat, forKey: .nextPlaceBeat)
@@ -708,6 +715,17 @@ enum BeatGrid {
         if mode == .pattern { return on ? .pattern : .off }
         if hasClips { return on && lane?.overrides == true ? .override : .arrangement }
         return on ? .pattern : .off
+    }
+
+    /// The lane as it plays (`BeatSequencer.stepsOff`): with the sequencer's ON / OFF key off, a
+    /// lane plays as if its lamp were off and it never overrides, so its track plays its clips in
+    /// Song Mode and nothing in Pattern Mode. The saved lane never changes.
+    static func playingLane(_ lane: BeatLane?, sequencerOn: Bool) -> BeatLane? {
+        guard !sequencerOn else { return lane }
+        var l = lane ?? BeatLane()
+        l.soundOff = true
+        l.overrides = false
+        return l
     }
 
     /// Whether a lane's steps play right now (its own pattern, or over the arrangement).
