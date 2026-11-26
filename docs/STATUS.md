@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-26): STEREO SPREAD shows its stereo field live
+
+- **A live stereo field on STEREO SPREAD's screen.** A half-circle: straight up is mono, the two speaker rays at 45° are hard left and hard right, and the floor on either side is fully out of phase (shaded red). Every screen frame, the newest output samples draw as rays from the centre: direction = where each sample sits between the speakers, length = its level (rim 0 dBFS, centre −48 dB, rings at −32 and −16). The newest rays are brightest with the two frames before fading behind; rays past the speakers (more side than mid) turn red. Turning WIDTH up fans the rays out; BASS MONO pulls the lows back to the middle.
+- **L, R, MID and SIDE bars** (−60 … +6 dB) beside the field, each with a peak mark that holds 1.2 s, and the loudest peak under each bar (red above 0 dB; tap the display to clear them).
+- **Correlation bar** under the field: +1 mono, 0 unrelated, −1 opposed (red below 0), with its value.
+- **Light.** The field reads what the plug-in outputs, after every control. While its window is open, the audio thread copies each block's samples into a ring (0.003 % of one core); with the window closed nothing is copied. The picture is drawn on its own layers by its own display link at the screen's rate (120 Hz on ProMotion) while there is sound, and rests at 15 Hz once everything has fallen; the face around it no longer redraws for the meters. One frame's arithmetic is about 5 µs.
+- Checked on Linux by tools/stereofield/check.sh (36 checks + source rules). Not yet tried on an iPad.
 ## What changed (2026-11-26): Step Sequencer ON / OFF key
 
 - **ON / OFF key at the left of the Step Sequencer toolbar.** OFF: no lane plays its steps, with the window open or closed, in Song or Pattern Mode. Every lane's track plays its MIDI clips in the arrangement instead, so the pattern can be changed, tried and rebuilt while the arrangement plays, with nothing doubled. ON: the steps play again (with the window open, the lanes' clips are held quiet, as before). One undo step, saved with the song; existing songs open with the sequencer on.

@@ -42,11 +42,20 @@ private struct StudioFXPanel: View {
     let instance: KitInstance
     let category: EffectCategory
     @StateObject private var data: FaceMeterRow
+    /// STEREO SPREAD's lamp: whether sound passes, checked 15 times a second and published only
+    /// when it changes. Its field draws itself, so the face reads no meter row (a row that moves
+    /// every frame would rebuild this whole face every frame).
+    @StateObject private var sounding: KitPoll<Bool>
 
     init(instance: KitInstance, category: EffectCategory) {
         self.instance = instance
         self.category = category
-        _data = StateObject(wrappedValue: FaceMeterRow(instance, 0..<7, step: 0.01))
+        let field = instance.definition.stereoField
+        _data = StateObject(wrappedValue: FaceMeterRow(instance, field ? 0..<0 : 0..<7, step: 0.01))
+        _sounding = StateObject(wrappedValue: KitPoll(false, every: field ? 1.0 / 15.0 : 3600) { [weak instance] in
+            guard field, let m = instance?.mailbox.meters else { return false }
+            return max(abs(m[0]), abs(m[1])) > 0.0005
+        })
     }
 
     private var isIO: Bool { instance.definition.typeID == "danger.studioio" }
@@ -54,6 +63,8 @@ private struct StudioFXPanel: View {
     private var isCorrelation: Bool { instance.definition.typeID == "danger.studiocorrelation" }
     private var isTuner: Bool { instance.definition.typeID == "danger.studiotuner" }
     private var isDesigner: Bool { instance.definition.typeID == "danger.studiodelaydesigner" }
+    /// STEREO SPREAD: its output's stereo field (UI/StereoFieldScope.swift), on its own layers.
+    private var stereoField: StereoFieldRing? { instance.processor?.stereoField }
 
     /// A 26-tap designer must not instantiate 165 knobs at once. Show the
     /// common controls and the six real parameters of the selected tap.
@@ -110,6 +121,8 @@ private struct StudioFXPanel: View {
                         tunerView(m)
                     } else if isDesigner {
                         tapDesignerView()
+                    } else if let stereoField {
+                        StereoFieldScope(ring: stereoField, accent: accent)
                     } else {
                         generalView(m)
                     }
@@ -117,7 +130,8 @@ private struct StudioFXPanel: View {
                 }
                 .padding(20)
             }
-            .frame(height: 244)
+            // The stereo field needs the height of its half-circle; the controls scroll below.
+            .frame(height: stereoField == nil ? 244 : 318)
 
             FacePlate("CONTROLS", titleSize: 16, padding: 12, fit: false) {
                 ScrollView(.vertical) {
@@ -175,6 +189,7 @@ private struct StudioFXPanel: View {
     }
 
     private func activity(_ m: [Float]) -> Bool {
+        if stereoField != nil { return sounding.value }
         if isCorrelation { return value(m, 1) > 0.0005 }
         if isTempo { return value(m, 2) > 0.0005 }
         if isTuner { return value(m, 3) > 0 }

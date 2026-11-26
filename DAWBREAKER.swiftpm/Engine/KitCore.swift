@@ -411,12 +411,15 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
     private let keyed: KitSidechainDSP?
     private var keyL: UnsafePointer<Float>?, keyR: UnsafePointer<Float>?
     private var keyFrames = 0
+    /// The output's L, R pairs for a face's stereo field (STEREO SPREAD); nil for every other effect.
+    let stereoField: StereoFieldRing?
 
-    init(typeID: String, index: KitIndex, dsp: KitEffectDSP, mailbox: KitMailbox) {
+    init(typeID: String, index: KitIndex, dsp: KitEffectDSP, mailbox: KitMailbox, stereoField: Bool = false) {
         self.typeID = typeID
         self.index = index
         self.dsp = dsp
         self.mailbox = mailbox
+        self.stereoField = stereoField ? StereoFieldRing() : nil
         keyed = dsp as? KitSidechainDSP
     }
 
@@ -477,6 +480,7 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
         }
         keyL = nil; keyR = nil; keyFrames = 0
         mailbox.scope.write(block.left, block.right, frames: block.frames)
+        stereoField?.write(block.left, block.right, frames: block.frames)
         var pl: Float = 0, pr: Float = 0
         for i in 0..<block.frames { pl = max(pl, abs(block.left[i])); pr = max(pr, abs(block.right[i])) }
         peakL = pl; peakR = pr

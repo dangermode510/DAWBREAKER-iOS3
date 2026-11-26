@@ -72,6 +72,8 @@ final class KitDefinition {
     var onImport: ((KitInstance, _ fileName: String, _ name: String) -> Void)?
     /// Instruments: a soft keyboard under the display to play the sound from the face.
     var keyboard = false
+    /// Effects: the processor keeps its output's L, R pairs for the face's stereo field.
+    var stereoField = false
     /// The face's accent: each plug-in's own colour.
     var accent: Color = Hardware.amber
     /// The plug-in's own face (UI/InstrumentFaces*.swift); nil draws the shared KitFace.
@@ -258,7 +260,7 @@ final class KitInstance: StockInstance, StockProjectState, StockNotesPage {
         definition = d
         model = KitModel(d)
         mailbox = KitMailbox(values: d.defaults)
-        if let make = d.makeEffect { processor = KitEffectProcessor(typeID: d.typeID, index: d.index, dsp: make(), mailbox: mailbox) }
+        if let make = d.makeEffect { processor = KitEffectProcessor(typeID: d.typeID, index: d.index, dsp: make(), mailbox: mailbox, stereoField: d.stereoField) }
         if let make = d.makeSynth { synth = KitSynthHost(index: d.index, dsp: make(), mailbox: mailbox) }
         let readout = self.readout
         model.report = { readout.report($0, $1) }

@@ -13,6 +13,8 @@ struct StudioFXEntry {
     let category: EffectCategory
     let source: ProcessorDescriptor
     let tags: [String]
+    /// The face draws the output's stereo field (half-circle, L / R / MID / SIDE, correlation).
+    var stereoField = false
     var typeID: String { "danger.studio" + slug }
 }
 
@@ -25,7 +27,7 @@ enum StudioFXSuite {
         .init(slug: "directionmixer", name: "DIRECTION MIXER", subtitle: "Stereo direction and center balance", category: .imaging,
               source: StereoImagerModule.descriptor, tags: ["stereo", "direction", "balance", "center", "imaging"]),
         .init(slug: "stereospread", name: "STEREO SPREAD", subtitle: "Width and spatial image", category: .imaging,
-              source: StereoImagerModule.descriptor, tags: ["stereo", "spread", "width", "imaging"]),
+              source: StereoImagerModule.descriptor, tags: ["stereo", "spread", "width", "imaging"], stereoField: true),
         .init(slug: "gain", name: "GAIN", subtitle: "Gain, pan and channel utilities", category: .utility,
               source: TrimProcessor.descriptor, tags: ["gain", "trim", "mono", "phase", "pan", "swap"]),
         .init(slug: "testoscillator", name: "TEST OSCILLATOR", subtitle: "Signal generator and system calibration", category: .utility,
@@ -94,6 +96,7 @@ enum StudioFXSuite {
                               params: params, sections: sections,
                               effect: { StudioFXBridge(source: desc) })
         d.accent = StudioFXFace.accent(for: entry.category).dark
+        d.stereoField = entry.stereoField
         d.face = { StudioFXFace.present($0, category: entry.category) }
         return d
     }
