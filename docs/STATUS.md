@@ -6,7 +6,9 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-26): Placed notes no longer stay selected for the mouse wheel
+prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
+
+## What changed (2026-11-26): Placed notes no longer stay selected for the mouse wheel
 
 - **Placing leaves nothing selected.** A chord put down with the Stamp, a note drawn with the Pencil and a Paint stroke are no longer left selected once the click or stroke ends. Turning the mouse wheel next scrolls the piano roll as usual instead of lengthening or shortening what was just placed, and the next click or box selects afresh.
 - **The wheel never selects.** A plain wheel scroll over the piano roll no longer puts an earlier selection back or leaves the grid ignoring the next click or drag-select. The wheel only changes note lengths when notes were selected on purpose (a tap, a box, ⌘A or the arrow keys); ⌘ + wheel with the Stamp still sets the Stamp's length.
@@ -27,8 +29,6 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-26):
 - **Lamps go fully dark when off** (dark lens, no glow), and with POWER out every lamp, LED and lit key is dark.
 - Knob scales are written in at the window's size so each number sits where that value really is; frequency and time knobs turn evenly by octaves.
 - Checked on Linux by tools/consoleeface/check.sh (305 checks): every control is pressed, turned, dragged or tapped at its own place on the face through the face's own touch code and moves its setting; every audio control changes the sound; POWER out is bit-exact; the mixer's strip is sample-identical to before. CPU with every section on: 1.23 % of one core. Not yet tried on an iPad.
-
-## What changed (date)".
 
 ## What changed (2026-11-26): Nothing in the audio engine switches itself on or off
 
