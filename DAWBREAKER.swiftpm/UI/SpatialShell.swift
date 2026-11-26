@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - Spatial (the default shell theme, 2026-11-14)
 //
@@ -210,12 +211,69 @@ private struct WindowShadeFill: View {
 
     var body: some View {
         let p = paletteWatch
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        if p.spatial {
-            shape.fill(p.popover.opacity(SpatialLook.windowOpacity(p))
-                .shadow(.drop(color: Color.black.opacity(p.isLight ? opacity * 0.5 : opacity), radius: radius * 1.7, x: 0, y: y * 1.6)))
-        } else {
-            shape.fill(p.popover.shadow(.drop(color: Color.black.opacity(opacity), radius: radius, x: 0, y: y)))
+        // Spatial: the glass body is see-through, so its old shape-style drop showed at the
+        // body's own alpha; the layer's shadow is scaled the same way to look the same.
+        let glass = p.spatial ? SpatialLook.windowOpacity(p) : 1
+        let shade = p.spatial ? (p.isLight ? opacity * 0.5 : opacity) * glass : opacity
+        WindowShadeLayer(fill: UIColor(p.spatial ? p.popover.opacity(glass) : p.popover),
+                         corner: corner,
+                         shadowOpacity: Float(shade),
+                         shadowRadius: p.spatial ? radius * 1.7 : radius,
+                         shadowY: p.spatial ? y * 1.6 : y)
+    }
+}
+
+/// A floating window's body fill and soft drop as one Core Animation layer with a fixed shadow
+/// path (2026-11-26). The render server draws and keeps the blurred shadow on the GPU: nothing in
+/// the app redraws it when the window's face changes (meters, step lights, a plug-in's own view),
+/// and a window that only moves never re-blurs it. The old SwiftUI shape-style shadow was blurred
+/// again by the app every time anything else in the window's layer changed. No touches.
+private struct WindowShadeLayer: UIViewRepresentable {
+    let fill: UIColor
+    let corner: CGFloat
+    let shadowOpacity: Float
+    let shadowRadius: CGFloat
+    let shadowY: CGFloat
+
+    func makeUIView(context: Context) -> ShadeView {
+        let v = ShadeView()
+        v.isUserInteractionEnabled = false
+        v.isAccessibilityElement = false
+        apply(to: v)
+        return v
+    }
+
+    func updateUIView(_ v: ShadeView, context: Context) { apply(to: v) }
+
+    private func apply(to v: ShadeView) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let l = v.layer
+        l.backgroundColor = fill.cgColor
+        l.cornerRadius = corner
+        l.cornerCurve = .continuous
+        l.shadowColor = UIColor.black.cgColor
+        l.shadowOpacity = shadowOpacity
+        l.shadowRadius = shadowRadius
+        l.shadowOffset = CGSize(width: CGFloat(0), height: shadowY)
+        CATransaction.commit()
+        v.setNeedsLayout()
+    }
+
+    final class ShadeView: UIView {
+        private var pathSize: CGSize = .zero
+        private var pathCorner: CGFloat = -1
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // The path only changes with the window's size (a move changes nothing here).
+            guard bounds.size != pathSize || layer.cornerRadius != pathCorner else { return }
+            pathSize = bounds.size
+            pathCorner = layer.cornerRadius
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
+            CATransaction.commit()
         }
     }
 }

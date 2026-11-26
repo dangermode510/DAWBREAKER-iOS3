@@ -83,7 +83,12 @@ struct KitFace: View {
         .stillWhileKnobsTurn()
         .background(StockHybridBackdrop(accent: d.accent))
         .environment(\.pluginFace, false)          // follows the shell's soft theme
-        .onReceive(tick) { _ in live.take(instance.mailbox.automatedNow()) }
+        // Nothing automated (the usual case): no lock, no copy, no compare, 15 times a second
+        // for every open window; one last read clears the values when the lanes go.
+        .onReceive(tick) { _ in
+            guard instance.mailbox.anyAutomated || !live.automated.isEmpty else { return }
+            live.take(instance.mailbox.automatedNow())
+        }
         .onDisappear { model.endGesture() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio], allowsMultipleSelection: d.importLimit > 1) { result in
             if case .success(let urls) = result {

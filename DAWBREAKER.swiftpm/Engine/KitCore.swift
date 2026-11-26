@@ -273,8 +273,12 @@ final class KitMailbox {
         }
     }
 
+    /// Main thread only: some parameter has an automation lane (the face polls only then).
+    private(set) var anyAutomated = false
+
     /// Main thread: which parameters have automation lanes.
     func setAutomated(_ on: [Bool]) {
+        anyAutomated = on.prefix(count).contains(true)
         lock.withLock {
             for i in 0..<min(count, on.count) { pendingMask[i] = on[i] }
             maskVersion &+= 1

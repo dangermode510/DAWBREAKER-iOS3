@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-26): Open pop-up windows cost next to nothing
+
+- **Window shadows are drawn once.** Every pop-up window's soft shadow (plug-ins, Efx Rack, Step Sequencer, LOCKSMITH, Strum & Expression, Quick Quantize, Strip Silence, Bounce In Place) is now one GPU layer with a fixed outline. It was blurred again every time anything inside the window changed (a meter, a step light, a plug-in's own view), many times a second while music played. Now it is never redrawn while the window sits still or moves, only when its size changes. Same look.
+- **Open faces stay put when the song changes.** A built-in plug-in's face no longer rebuilds when something elsewhere in the song changes. It still follows every change of its own (knobs, presets, meters), so sixteen open windows cost no more on an edit than one.
+- **No idle polling.** Built-in plug-in faces used to read their automation from the audio side 15 times a second for every open window, automated or not. Now they skip that unless the plug-in actually has an automation lane.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-26): STEREO SPREAD shows its stereo field live
 
 - **A live stereo field on STEREO SPREAD's screen.** A half-circle: straight up is mono, the two speaker rays at 45° are hard left and hard right, and the floor on either side is fully out of phase (shaded red). Every screen frame, the newest output samples draw as rays from the centre: direction = where each sample sits between the speakers, length = its level (rim 0 dBFS, centre −48 dB, rings at −32 and −16). The newest rays are brightest with the two frames before fading behind; rays past the speakers (more side than mid) turn red. Turning WIDTH up fans the rays out; BASS MONO pulls the lows back to the middle.

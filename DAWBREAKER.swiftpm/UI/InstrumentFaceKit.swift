@@ -86,6 +86,8 @@ final class FaceState: ObservableObject {
 
     /// Automation, polled while the face is open (publishes only when it changed).
     func pollAutomation() {
+        // Nothing automated (the usual case): no lock or copy on each tick of every open face.
+        guard instance.mailbox.anyAutomated || !automated.isEmpty else { return }
         let a = instance.mailbox.automatedNow()
         let any = a.contains { !$0.isNaN }
         let v = any ? a : []

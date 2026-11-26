@@ -107,16 +107,17 @@ struct PluginWindowView: View {
                 TuneNoteEditorView(instanceID: instanceID)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let stock {
+                // StockFaceHost: an edit anywhere in the song never rebuilds an open face (each
+                // face watches its own controls); only a new instance builds a new one.
                 if fullScreen {
-                    stock.makeFace()
-                        .pluginFace()
+                    StockFaceHost(stock: stock).equatable()
                         .background(Color.black)
                 } else if session.pluginPlate(instanceID) != nil {
                     // A faceplate: its window has the plate's shape, so the face fills it as is.
-                    stock.makeFace().pluginFace()
+                    StockFaceHost(stock: stock).equatable()
                 } else {
                     // Laid out at least the dock's size, scaled down uniformly to the window.
-                    FittedPluginFace { stock.makeFace().pluginFace() }
+                    FittedPluginFace { StockFaceHost(stock: stock).equatable() }
                         .background(Color.black)
                 }
             } else if let module {
@@ -151,6 +152,18 @@ struct PluginWindowView: View {
         // Spatial: nothing behind the face, so the window's frosted glass shows through.
         .background(paletteWatch.spatial ? Color.clear : paletteWatch.canvas)
     }
+}
+
+/// A stock plug-in's face, cut off from the window around it: the window watches the whole
+/// session (its bar, its title), and every session change re-ran every open face's body with
+/// it, one window or sixteen. The face watches its own controls and meters, so it still follows
+/// every change of its own; only another instance (a swap in the slot) builds a new face.
+private struct StockFaceHost: View, Equatable {
+    let stock: StockInstance
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.stock === rhs.stock }
+
+    var body: some View { stock.makeFace().pluginFace() }
 }
 
 /// A built-in face laid out in at least `PluginWindowLayout.faceReference` and scaled down
