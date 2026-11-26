@@ -147,16 +147,19 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
     }
 
     var body: some View {
-        // The strips, a vertical bar beside them and a sideways bar under them, always shown
-        // (a scroll view's own indicators fade out at rest).
+        // Keep the horizontal bar above the strips, away from the system home indicator.
+        // Its own row keeps it clear of folder bands, controls and the vertical bar.
+        // The outer vertical insets replace the content's old vertical padding.
         VStack(spacing: 0) {
+            ShownScrollBar(box: barX, axis: .horizontal)
+                .padding(.leading, MixerSpacing.edge + 4)
+                .padding(.trailing, ShownScrollBar.room)
+                .padding(.top, MixerSpacing.edge)
             HStack(spacing: 0) {
                 strips
                 ShownScrollBar(box: barY, axis: .vertical)
             }
-            ShownScrollBar(box: barX, axis: .horizontal)
-                .padding(.leading, MixerSpacing.edge)
-                .padding(.trailing, ShownScrollBar.room)
+            .padding(.bottom, MixerSpacing.edge)
         }
     }
 
@@ -168,7 +171,7 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
                     // A 2-D ScrollView centres content smaller than itself; the min frame pins the
                     // first strip to the left edge (and the strips to the top) instead.
                     row(viewportWidth: geo.size.width)
-                        .padding(MixerSpacing.edge)
+                        .padding(.horizontal, MixerSpacing.edge)
                         .frame(minWidth: geo.size.width, minHeight: geo.size.height, alignment: .topLeading)
                         .modifier(MixerWarmup(count: count, viewport: viewport))
                         // Up / down or left / right, never diagonal; reports what is on screen.
@@ -250,7 +253,7 @@ struct MixerMasterScroll<Master: View>: View {
                     Color.clear.frame(height: railHeight)
                     master()
                 }
-                .padding(MixerSpacing.edge)
+                .padding(.horizontal, MixerSpacing.edge)
                 .stillWhileKnobsTurn()
                 .reportsScrollMotion()
                 .noPointerHover()
@@ -259,8 +262,9 @@ struct MixerMasterScroll<Master: View>: View {
             .bouncesOnlyWhereItScrolls()
             ShownScrollBar(box: barY, axis: .vertical)
         }
-        // Level with the strips, whose sideways bar sits under them.
-        .padding(.bottom, ShownScrollBar.room)
+        // Match the strip viewport below the relocated horizontal bar.
+        .padding(.top, ShownScrollBar.room + MixerSpacing.edge)
+        .padding(.bottom, MixerSpacing.edge)
     }
 }
 
