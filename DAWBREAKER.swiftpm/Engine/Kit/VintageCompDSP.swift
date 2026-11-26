@@ -197,7 +197,11 @@ enum CompFet {
     static func inputDB(_ v: Double) -> Double { v - 24 }
     static func outputDB(_ v: Double) -> Double { v - 24 }
     /// ATTACK below 1 on the scale clicks OFF (no gain reduction, the amplifier still colours).
+    /// OFF is a detent at the end of the travel: the face snaps between OFF and 1, there are no
+    /// values in between (`attackDetent`).
     static func attackOff(_ v: Double) -> Bool { v < 0.5 }
+    /// The face's snap for ATTACK: below 1 it is OFF (0) or 1, nothing between.
+    static func attackDetent(_ v: Double) -> Double { v < 1 ? (v < 0.5 ? 0 : 1) : v }
     /// ATTACK 1 … 7: 800 µs … 20 µs (clockwise is faster), log between.
     static func attackSeconds(_ v: Double) -> Double { 0.000_8 * pow(0.020 / 0.8, (min(max(v, 1), 7) - 1) / 6) }
     /// RELEASE 1 … 7: 1.1 s … 50 ms, the time the unit takes to come back from reduction (63 %).
@@ -252,16 +256,9 @@ final class CompFetDSP: KitEffectDSP {
     func process(_ block: StereoBlock, _ v: KitValues) {
         let n = block.frames
         let meterMode = v.int(CompFet.meter)
-        // METER OFF is the unit's power switch: it passes the signal untouched and goes dark.
-        guard meterMode != 3 else {
-            lit = 0
-            for _ in 0..<n { needle.add(0) }
-            var pk: Float = 0
-            for i in 0..<n { pk = max(pk, max(abs(block.left[i]), abs(block.right[i]))) }
-            peak = CompLevel.db(pk); deepest = 0
-            return
-        }
-        lit = 1
+        // METER OFF darkens the meter (lamp out, needle on its pin); the unit keeps working, so no
+        // meter button ever changes the sound.
+        lit = meterMode == 3 ? 0 : 1
         inRamp.set(CompLevel.lin(Float(CompFet.inputDB(v[CompFet.input]))))
         outRamp.set(CompLevel.lin(Float(CompFet.outputDB(v[CompFet.output]))))
         inRamp.begin(frames: n); outRamp.begin(frames: n)
@@ -324,7 +321,7 @@ final class CompFetDSP: KitEffectDSP {
             let ol = cl * g1, or = cr * g1
             L[i] = ol; R[i] = or
             blockPeak = max(blockPeak, max(abs(ol), abs(or)))
-            needle.add(meterMode == 0 ? gain : CompVU.drive(0.5 * (abs(ol) + abs(or)), referenceDBFS: reference))
+            needle.add(meterMode == 3 ? 0 : meterMode == 0 ? gain : CompVU.drive(0.5 * (abs(ol) + abs(or)), referenceDBFS: reference))
         }
         deepest = blockDeepest
         peak = CompLevel.db(blockPeak)
@@ -430,11 +427,10 @@ final class CompVcaDSP: KitEffectDSP, KitSidechainDSP {
                 blockPeak = max(blockPeak, max(abs(xl), abs(xr)))
                 continue
             }
-            // The detector's feed: the input, or with PULL/SC the key (silence when none).
+            // The detector's feed: the input, or with PULL/SC the key. Pulled with nothing patched it
+            // keeps listening to its own input, so pulling the knob never leaves the unit dead.
             var dl = xl, dr = xr
-            if external {
-                if let kl, let kr, i < keyN { dl = kl[i]; dr = kr[i] } else { dl = 0; dr = 0 }
-            }
+            if external, let kl, let kr, i < keyN { dl = kl[i]; dr = kr[i] }
             ms += aRMS * (0.5 * (dl * dl + dr * dr) - ms)
             level = 10 * log10f(max(ms, 1e-12))
             let gr = level > T ? (level - T) * s : 0
@@ -645,9 +641,10 @@ enum CompRed {
     /// ATTACK FAST … SLOW: continuously variable from 300 µs to 90 ms (the published range), log.
     static func attackMs(_ v: Double) -> Double { 0.3 * pow(300, min(max(v, 0), 10) / 10) }
     static let knee: Float = 8
-    /// AUTO RELEASE: the further over threshold it was pushed, the longer the release: 0.1 s at
-    /// the knee, doubling for every 6 dB of reduction it is giving back, at most 3 s.
-    static func autoReleaseSeconds(over: Float) -> Double { min(3, 0.1 * pow(2, Double(max(over, 0)) / 6)) }
+    /// AUTO RELEASE: the further over threshold it was pushed, the longer the release: the
+    /// RELEASE knob's time at the knee, doubling for every 6 dB of reduction it is giving back, at
+    /// most 3 × the knob (the knob keeps setting the time with AUTO in, so it is never dead).
+    static func autoReleaseSeconds(over: Float, base: Double) -> Double { base * min(3, pow(2, Double(max(over, 0)) / 6)) }
     /// The detector: RMS over 1 ms, short enough for the 300 µs attack to act on the level.
     static let rmsSeconds = 0.001
 }
@@ -686,7 +683,8 @@ final class CompRedDSP: KitEffectDSP {
         let aA = CompLevel.coefficient(CompRed.attackMs(v[CompRed.attack]) / 1000, rate)
         let auto = v.on(CompRed.auto)
         autoLamp = auto ? 1 : 0
-        let manualR = CompLevel.coefficient(v[CompRed.release], rate)
+        let releaseS = v[CompRed.release]
+        let manualR = CompLevel.coefficient(releaseS, rate)
         inRamp.set(CompLevel.lin(v.f(CompRed.input)))
         makeupRamp.set(CompLevel.lin(v.f(CompRed.makeup)))
         mixRamp.set(MixLaw.wet(v.f(CompRed.mix) / 100))
@@ -703,7 +701,7 @@ final class CompRedDSP: KitEffectDSP {
             ms += aRMS * (0.5 * (xl * xl + xr * xr) - ms)
             let level = 10 * log10f(max(ms, 1e-12))
             let target = compressing ? compKnee(level - T, slope: slope, width: CompRed.knee) : 0
-            if auto && (i & 15) == 0 { aR = CompLevel.coefficient(CompRed.autoReleaseSeconds(over: gr), rate) }
+            if auto && (i & 15) == 0 { aR = CompLevel.coefficient(CompRed.autoReleaseSeconds(over: gr, base: releaseS), rate) }
             gr += (target > gr ? aA : aR) * (target - gr)
             blockDeepest = max(blockDeepest, gr)
             let g = powf(10, -gr / 20) * makeupRamp.next()

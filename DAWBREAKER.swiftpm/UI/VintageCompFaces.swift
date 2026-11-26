@@ -84,6 +84,8 @@ struct CompKnobSpec {
     var still = false
     /// The point the art turns about, in the sprite's own pixels (nil: its centre).
     var pivot: CGPoint? = nil
+    /// A click at one end of the travel (FET ATTACK's OFF): the value the knob settles on.
+    var detent: ((Double) -> Double)? = nil
 }
 
 /// A push button, latching switch or toggle on the plate.
@@ -203,8 +205,12 @@ enum CompFaces {
             knobs: [
                 knob("fet", "fet.input", "input", R(177, 115, 203, 203), R(168, 108, 227, 227), dial, pictured: 29),
                 knob("fet", "fet.output", "output", R(539, 115, 203, 203), R(530, 108, 227, 227), dial, pictured: 29),
-                knob("fet", "fet.attack", "attack", R(895, 89, 87, 87), R(886, 82, 111, 111),
-                     [(0, -132), (1, -96), (3, -47.5), (5, 47.5), (7, 94)], pictured: 0),
+                {
+                    var k = knob("fet", "fet.attack", "attack", R(895, 89, 87, 87), R(886, 82, 111, 111),
+                                 [(0, -132), (1, -96), (3, -47.5), (5, 47.5), (7, 94)], pictured: 0)
+                    k.detent = CompFet.attackDetent      // OFF clicks in at the end, then 1 … 7
+                    return k
+                }(),
                 knob("fet", "fet.release", "release", R(895, 254, 87, 87), R(886, 247, 111, 111),
                      [(1, -96), (3, -47.5), (5, 47.5), (7, 94)], pictured: 0)],
             buttons: (0..<4).map { b in
@@ -498,6 +504,7 @@ private struct CompKnobView: View {
     private func target(_ t: Double) -> Double {
         let (a0, a1) = spec.scale.sweep
         let v = spec.scale.value(a0 + (a1 - a0) * min(max(t, 0), 1))
+        if let detent = spec.detent { return detent(v) }
         return spec.stepped ? v.rounded() : v
     }
 

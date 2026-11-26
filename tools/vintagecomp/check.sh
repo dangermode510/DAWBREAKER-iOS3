@@ -14,7 +14,8 @@ trap 'rm -rf "$work"' EXIT
 sh "$here/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"
 sed -n "/^cat > \"\$work\/stubs.swift\" <<'SWIFT'$/,/^SWIFT$/p" "$here/../kit/check.sh" | sed '1d;$d' > "$work/stubs.swift"
 cp "$here/audit.swift" "$work/main.swift"
-"$swiftc" -O -wmo -swift-version 5 -module-name VintageCompCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
+cp "$here/sweep.swift" "$work/sweep.swift"
+"$swiftc" -O -wmo -swift-version 5 -module-name VintageCompCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$work/sweep.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" \
     "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/VectorOps.swift" \
     "$app/Engine/Kit/VintageCompParts.swift" "$app/Engine/Kit/VintageCompDials.swift" "$app/Engine/Kit/VintageCompDSP.swift"

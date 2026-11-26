@@ -24,6 +24,14 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - Buttons and lamps that are off show no light: FET's GR and 4 buttons, BUS COMP's IN, VCA's
   POWER, INPUT and BELOW, RED COMP's AUTO RELEASE.
 - Meter needles are drawn sharp at every size and angle.
+- Every compressor control works across its whole travel, and no control leaves another doing
+  nothing. Only a section's own switch does that: COMPRESSOR OFF and LIMITER OFF on RED COMP,
+  and AUTO FADE on BUS COMP for its RATE.
+  - FET METER OFF darkens the meter only; the unit keeps compressing.
+  - FET ATTACK clicks straight from OFF to 1, with no dead travel between.
+  - VCA PULL/SC with nothing patched keeps compressing its own input.
+  - RED COMP's RELEASE knob sets the base time of AUTO RELEASE, so the knob still works with
+    AUTO on.
 
 ## What changed (2026-11-25): Lag Finder, and a lighter LCD while playing
 
@@ -51,7 +59,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **OPTO, FET, VCA, RED COMP and BUS COMP** are new stock Audio FX in Library › INTERNAL › Audio FX › Dynamics. Each plays like the classic analog unit it models, on its own hardware face: knobs turn on their printed scales, buttons and switches light, and the needles move with real VU or gain-reduction meter ballistics.
 - **OPTO** (optical leveling amplifier): PEAK REDUCTION and GAIN (the output pot after the light cell into the 40 dB amplifier, with the input pad the hardware calls for: 50 is unity, 100 is +20.8 dB, and GAIN never changes the compression), COMPRESS / LIMIT (tap the words under the name), EMPHASIS for a brighter sidechain, a meter for GAIN REDUCTION or OUTPUT, POWER and BYPASS. Attack about 10 ms; release in two stages, about 60 ms for the first half and up to several seconds after long, heavy reduction.
 - **FET** (FET limiting amplifier): INPUT, OUTPUT, ATTACK (20 to 800 µs, OFF at the stop) and RELEASE (50 ms to 1.1 s, measured 50 ms and 1.09 s), ratio buttons 4, 8, 12 and 20. Press two together, or hold Shift, to combine them; all four in gives the aggressive all-buttons sound. The METER keys pick GR, +8, +4 or OFF (OFF switches the unit out).
-- **VCA** (VCA compressor / limiter): THRESHOLD in mV, COMPRESSION from 1:1 to ∞:1, OUTPUT GAIN, BELOW / ABOVE threshold lamps, meter INPUT / OUTPUT / GAIN CHANGE. Tap PULL/SC under THRESHOLD to pick another track or an input as the side chain: the knob stands proud, the key's name shows, and the unit compresses on the key instead of its own input (with nothing patched it does not compress). True-RMS detection: the attack shortens the further the signal goes over (about 15, 5 and 3 ms at 10, 20 and 30 dB) and the release runs at 125 dB per second.
+- **VCA** (VCA compressor / limiter): THRESHOLD in mV, COMPRESSION from 1:1 to ∞:1, OUTPUT GAIN, BELOW / ABOVE threshold lamps, meter INPUT / OUTPUT / GAIN CHANGE. Tap PULL/SC under THRESHOLD to pick another track or an input as the side chain: the knob stands proud, the key's name shows, and the unit compresses on the key instead of its own input (with nothing patched it keeps compressing its own input). True-RMS detection: the attack shortens the further the signal goes over (about 15, 5 and 3 ms at 10, 20 and 30 dB) and the release runs at 125 dB per second.
 - **RED COMP** (stereo compressor / limiter, printed and working as the hardware): COMPRESSOR ON / OFF, RATIO switched 1.5, 2, 3, 5, 7 and 10 to 1, THRESHOLD −24 to +12 dBu, ATTACK 300 µs to 90 ms, RELEASE 0.1 to 4 s or AUTO RELEASE, MAKE-UP GAIN 0 to +20 dB, and the limiter after the compressor (LIMITER ON, THRESH −24 to +12 dBu in 3 dB steps, LIMIT lights while it holds the peaks). The VU reads the input level with 0 VU at +4 dBu, or at +14 dBu with +14 dB pressed; the right meter shows the gain reduction. INPUT (±18 dB) and DRY/WET stay as extras the hardware does not have.
 - **BUS COMP** (console bus compressor): THRESHOLD, RATIO 2 / 4 / 10, stepped ATTACK and RELEASE with AUTO, MAKE-UP, sidechain high-pass filter, MIX, IN, and AUTO FADE with its RATE.
 - 29 factory presets, readouts in real units (dB, µs, ms, mV, ratio), and Get Started words for each. Each uses well under 1 % of one core.

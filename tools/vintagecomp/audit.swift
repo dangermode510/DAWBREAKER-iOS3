@@ -277,9 +277,14 @@ do {
     let tr7 = timeTo(r7, from: 0.2, settle: 2.1, share: 0.632).0, tr1 = timeTo(r1, from: 0.2, settle: 4.1, share: 0.632).0
     line(abs(tr7 - 0.05) / 0.05 < 0.1, "release 7: \(f1(tr7 * 1000)) ms to 63 % (published 50 ± 10 %)")
     line(abs(tr1 - 1.1) / 1.1 < 0.1, "release 1: \(f2(tr1)) s to 63 % (published 1.1 ± 10 %)")
+    rig.set("fet.input", 36); rig.set("fet.meter", 0)
+    let working = steady(rig, -12)
     rig.set("fet.meter", 3)
-    let off = steady(rig, -12) - -12
-    line(abs(off) < 0.01 && rig.meters[CompMeterSlot.power] == 0, "METER OFF (power): \(f2(off)) dB, dark")
+    let dark = steady(rig, -12)
+    line(abs(dark - working) < 0.001 && rig.meters[CompMeterSlot.power] == 0,
+         "METER OFF: the meter goes dark and the sound is unchanged (\(f2(working)) dB both ways, \(f2(working - -12)) dB of gain)")
+    line(CompFet.attackDetent(0.3) == 0 && CompFet.attackDetent(0.7) == 1 && CompFet.attackDetent(3.2) == 3.2,
+         "ATTACK OFF is a detent: the knob snaps OFF ↔ 1, no dead travel between")
 }
 cpu({ let r = Rig(CompFetDSP(), CompFet.params); r.set("fet.input", 40); r.set("fet.attack", 7); r.set("fet.ratio", 14); return r }, label: "FET")
 
@@ -327,7 +332,7 @@ do {
     line(lampsBelow == (1, 0) && lampsAbove == (0, 1), "threshold lamps: BELOW lit under, ABOVE lit over")
 }
 do {
-    // PULL/SC: the detector hears the key, not the input; nothing patched = no compression.
+    // PULL/SC: the detector hears the key, not the input; nothing patched = its own input.
     let rig = Rig(CompVcaDSP(), CompVca.params)
     rig.set("vca.threshold", 100); rig.set("vca.ratio", 8)
     let quiet = sine(-50, seconds: 1.5), loudKey = sine(-6, seconds: 1.5, hz: 200)
@@ -362,7 +367,13 @@ do {
     let ducked = keyed(loudKey)
     line(ducked < -30 && rig.meters[CompMeterSlot.key] == 1, "PULL/SC out, loud key: the quiet input is pushed down \(f1(ducked)) dB (∞:1 on the key's 34 dB over)")
     let none = keyed(nil)
-    line(abs(none) < 0.1 && rig.meters[CompMeterSlot.key] == 0, "PULL/SC out, nothing patched: \(f2(none)) dB (the detector hears silence)")
+    line(abs(none) < 0.1 && rig.meters[CompMeterSlot.key] == 0, "PULL/SC out, nothing patched, quiet input: \(f2(none)) dB, KEY lamp dark")
+    rig.set("vca.sc", 0)
+    let ownLoud = steady(rig, -6)
+    rig.set("vca.sc", 1)
+    rig.dsp.reset(); (rig.dsp as? KitSidechainDSP)?.setSidechain(left: nil, right: nil, frames: 0)
+    let pulledLoud = steady(rig, -6)
+    line(abs(pulledLoud - ownLoud) < 0.05, "PULL/SC out, nothing patched: it keeps compressing its own input (\(f2(pulledLoud)) vs \(f2(ownLoud)) dB), never dead")
 }
 cpu({ let r = Rig(CompVcaDSP(), CompVca.params); r.set("vca.threshold", 50); r.set("vca.ratio", 6); return r }, label: "VCA")
 
@@ -454,11 +465,15 @@ do {
         let t = timeTo(tr, from: 0.3, settle: 9.2, share: 0.632).0
         line(abs(t - s) / s < 0.3, "RELEASE \(s) s: \(f2(t)) s to 63 % (± 30 %)")
     }
-    rig.set("redcomp.auto", 1)
+    rig.set("redcomp.auto", 1); rig.set("redcomp.release", 0.1)
     let near = trace(rig, low: -70, high: -36, hold: 1, after: 6, block: 16, hz: 3000)
     let far = trace(rig, low: -70, high: -6, hold: 1, after: 9, block: 16, hz: 3000)
     let tn = timeTo(near, from: 1, settle: 6.9, share: 0.632).0, tf = timeTo(far, from: 1, settle: 9.9, share: 0.632).0
     line(tf > tn * 2, "AUTO RELEASE: \(f2(tn)) s from 4 dB over, \(f2(tf)) s from 34 dB over (further over, longer)")
+    rig.set("redcomp.release", 0.4)
+    let slower = trace(rig, low: -70, high: -36, hold: 1, after: 6, block: 16, hz: 3000)
+    let ts4 = timeTo(slower, from: 1, settle: 6.9, share: 0.632).0
+    line(ts4 > tn * 3, "AUTO RELEASE follows the RELEASE knob: \(f2(tn)) s at 0.1 s, \(f2(ts4)) s at 0.4 s (the knob is never dead)")
     rig.set("redcomp.auto", 0); rig.set("redcomp.threshold", 12); rig.set("redcomp.makeup", 20)
     let mk = steady(rig, -70) - -70
     line(abs(mk - 20) < 0.1, "MAKE-UP +20: \(f2(mk)) dB")
@@ -558,6 +573,26 @@ do {
          "RED COMP LIMIT THRESHOLD steps: \(CompRed.limitNames.joined(separator: " "))")
     line(text(spec(CompVca.params, "vca.threshold"), 3000) == "3.00 V", "VCA THRESHOLD top: \(text(spec(CompVca.params, "vca.threshold"), 3000))")
 }
+
+sweepAudit([
+    SweepUnit(name: "OPTO", params: CompOpto.params, make: { CompOptoDSP() }, working: ["opto.peak": 70],
+              outOfCircuit: ["opto.power": 0, "opto.in": 0],
+              allowed: [("opto.peak", 0, ["opto.emphasis", "opto.mode"], "PEAK REDUCTION at 0 asks for no reduction, so EMPHASIS and COMPRESS / LIMIT have none to shape")]),
+    SweepUnit(name: "FET", params: CompFet.params, make: { CompFetDSP() }, working: ["fet.input": 36],
+              outOfCircuit: ["fet.attack": 0],
+              allowed: [("fet.input", 0, ["fet.attack", "fet.release", "fet.ratio"], "INPUT at 0 sends nothing past the threshold, so attack, release and ratio have nothing to act on")]),
+    SweepUnit(name: "VCA", params: CompVca.params, make: { CompVcaDSP() }, working: [:],
+              outOfCircuit: ["vca.power": 0], keyed: true),
+    SweepUnit(name: "BUS COMP", params: CompBus.params, make: { CompBusDSP() }, working: ["buscomp.threshold": -10],
+              outOfCircuit: ["buscomp.in": 0, "buscomp.mix": 0],
+              allowed: [("buscomp.fade", 0, ["buscomp.rate"], "RATE is AUTO FADE's own time: it works while AUTO FADE is in")],
+              sweepWith: ["buscomp.rate": ["buscomp.fade": 1]]),
+    SweepUnit(name: "RED COMP", params: CompRed.params, make: { CompRedDSP() }, working: ["redcomp.threshold": -15, "redcomp.limit": 1, "redcomp.limthresh": 4],
+              outOfCircuit: ["redcomp.mix": 0],
+              allowed: [("redcomp.comp", 0, ["redcomp.ratio", "redcomp.threshold", "redcomp.attack", "redcomp.release", "redcomp.auto"],
+                         "COMPRESSOR OFF takes the compressor section out, as the hardware's switch does: its own knobs wait for it"),
+                        ("redcomp.limit", 0, ["redcomp.limthresh"], "LIMIT THRESHOLD is the limiter's own knob: it works while LIMITER is on")])
+])
 
 print(failures == 0 ? "VINTAGE COMPRESSORS: all checks pass" : "VINTAGE COMPRESSORS: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
