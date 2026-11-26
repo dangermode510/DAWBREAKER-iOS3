@@ -657,13 +657,15 @@ final class ChannelNode {
 
         if let inst = entry.instrument, inst.isReadyForAudio {
             let (events, count) = instrumentMIDI(midi, count: inCount, frames: frames, playing: playing, channel: entry.midiOutChannel, scratch: scratch)
-            // An AUv3 instrument with nothing to play rests: no notes held, no MIDI and silent
-            // output for two seconds plus its tail. Its render (a call into the plug-in's own
-            // process) is skipped; any MIDI, play, stop or locate wakes it on that block.
+            // An AUv3 instrument with nothing to play rests, only while the song is stopped: no
+            // notes held, no MIDI and silent output for two seconds plus its tail. Its render (a
+            // call into the plug-in's own process) is skipped; any MIDI or play wakes it on that
+            // block. While the song plays it always renders, so one that plays by itself with the
+            // transport (an arpeggiator, a pattern with long rests) never misses a beat.
             let unitID = ObjectIdentifier(inst)
             if sleepingUnit != unitID { sleepingUnit = unitID; instrumentSleep = InstrumentSleep() }
             instrumentSleep.hear(events, count: count, run: host.run, lap: host.lap)
-            if instrumentSleep.isAsleep(after: Int(host.sampleRate * (2 + inst.tailSeconds))) {
+            if !playing && instrumentSleep.isAsleep(after: Int(host.sampleRate * (2 + inst.tailSeconds))) {
                 inst.skip(frames: frames)
                 clearFront(frames)
                 return

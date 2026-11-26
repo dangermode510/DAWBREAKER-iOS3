@@ -240,7 +240,7 @@ final class AudioEngine {
         set { multiCore.store(newValue, ordering: .relaxed) }
     }
     /// Main thread. Settings › Audio › Low Latency Mode and its limit (ms).
-    var lowLatencyMode = true
+    var lowLatencyMode = false
     var lowLatencyLimitMilliseconds = LowLatency.defaultLimitMilliseconds
     /// Main thread. Plug-ins Low Latency Mode has bypassed in the last graph (the rack labels them).
     private(set) var lowLatencyBypassed: Set<UUID> = []
@@ -2180,7 +2180,11 @@ final class AudioEngine {
                                     run: transportRun, lap: cycleLap)
             }
             let workers = spreadAcrossCores ? renderWorkers : nil
-            let aheadOn = renderAhead != nil && multiCore.load(ordering: .relaxed) && !RenderContext.offline
+            // Render-ahead only while the mix needs the other cores (the same switch as spreading,
+            // `SpreadSwitch`): a light session renders every track live, sample for sample, with
+            // no hand-overs and no workers waking each block. A track rendering ahead when the
+            // switch goes off plays out what it has and carries on live from exactly there.
+            let aheadOn = renderAhead != nil && spreadAcrossCores && !RenderContext.offline
             if aheadOn { publishAheadTransport() }
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
@@ -2539,6 +2543,7 @@ final class AudioEngine {
         hostClock.run = transportRun
         hostClock.lap = cycleLap
         SlotNode.transportPlaying = playing
+        KitTransport.playing = playing
         return HostTiming(tempo: tempo, beat: beat, playing: playing, recording: recording, sampleRate: sampleRate, valid: true,
                           recordFromBeat: max(0, Double(recordFromFrames) / max(sampleRate, 1) * tempo / 60),
                           frame: positionFrames, clock: clockFrames, run: transportRun, lap: cycleLap,

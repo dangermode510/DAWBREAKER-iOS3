@@ -200,7 +200,8 @@ do {
     check(!t.on, "Use All CPU Cores off: one core")
 }
 
-// 4. An AUv3 instrument with nothing to play rests (its render is skipped) and wakes at once.
+// 4. An AUv3 instrument with nothing to play rests (its render is skipped) only while the song is
+//    stopped, and wakes at once. While the song plays it renders every block, silent or not.
 do {
     let unit = AUv3Unit(); unit.ready = true
     let n = node(.midi)
@@ -214,12 +215,12 @@ do {
     var mon = SmoothedValue(1)
     var pos: Int64 = 0
     var run: UInt32 = 1
-    func play(seconds: Double, note: (UInt8, UInt8)? = nil) {
+    func play(seconds: Double, note: (UInt8, UInt8)? = nil, playing: Bool = false) {
         for b in 0..<Int(seconds * rate) / frames {
-            var h = HostTiming(); h.tempo = 120; h.playing = true; h.sampleRate = rate; h.valid = true; h.frame = pos; h.run = run
+            var h = HostTiming(); h.tempo = 120; h.playing = playing; h.sampleRate = rate; h.valid = true; h.frame = pos; h.run = run
             var count = 0
             if b == 0, let (status, vel) = note { var m = AUv3Unit.MIDIEventBytes(); m.length = 3; m.b0 = status; m.b1 = 60; m.b2 = vel; ev[0] = m; count = 1 }
-            snap.render(frames: frames, playing: true, host: h, positionFrames: pos, monitorLevel: &mon, midi: ev, midiCount: count,
+            snap.render(frames: frames, playing: playing, host: h, positionFrames: pos, monitorLevel: &mon, midi: ev, midiCount: count,
                         midiTarget: count > 0 ? n.id : nil, inputL: silentIn, inputR: silentIn, outL: oL, outR: oR)
             pos += Int64(frames)
         }
@@ -229,15 +230,17 @@ do {
     check(unit.renders == Int(3 * rate) / frames, "a sounding AUv3 instrument renders every block")
     unit.sounding = false; unit.renders = 0; play(seconds: 12)
     let restAt = Double(unit.renders) / blocksPerSecond
-    check(restAt > 6.9 && restAt < 7.2, String(format: "silent with nothing held, it rests after two seconds plus its tail (%.2f s)", restAt))
+    check(restAt > 6.9 && restAt < 7.2, String(format: "stopped, silent with nothing held, it rests after two seconds plus its tail (%.2f s)", restAt))
+    unit.renders = 0; play(seconds: 12, playing: true)
+    check(unit.renders == Int(12 * rate) / frames, "while the song plays a silent AUv3 instrument still renders every block (never misses a beat it plays by itself)")
     unit.renders = 0; play(seconds: 1, note: (0x90, 100))
     check(unit.renders == Int(rate) / frames, "a note wakes it on that block")
     unit.renders = 0; play(seconds: 12)
     check(unit.renders == Int(12 * rate) / frames, "a held note keeps it awake even while its output is silent")
     play(seconds: 0.1, note: (0x80, 0)); unit.renders = 0; play(seconds: 12)
     let wait = unit.renders
-    unit.renders = 0; run = 2; play(seconds: 1)
-    check(wait < Int(12 * rate) / frames && unit.renders == Int(rate) / frames, "after the note off it rests again, and play / stop / locate wakes it")
+    unit.renders = 0; run = 2; play(seconds: 1, playing: true)
+    check(wait < Int(12 * rate) / frames && unit.renders == Int(rate) / frames, "after the note off it rests again, and play wakes it")
 }
 
 // 5. Render-ahead: tracks not played live are rendered ahead in bigger chunks on worker threads

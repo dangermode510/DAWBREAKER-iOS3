@@ -495,6 +495,12 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
     }
 }
 
+/// Audio thread: the song is playing (set by the engine each block, beside
+/// `SlotNode.transportPlaying`). Kit instruments never rest while it is.
+enum KitTransport {
+    static var playing = false
+}
+
 /// A kit instrument as the engine drives it.
 final class KitSynthHost: StockInstrument, StockAutomatedInstrument, StockMultiOutput {
     let dsp: KitSynthDSP
@@ -503,8 +509,9 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument, StockMultiO
     /// The DSP's extra outputs, when it has any (found once, never on the audio thread).
     private let aux: KitAuxOutputs?
     private var panic = false
-    /// Sleep: frames in a row with no MIDI and silent output; after two seconds the instrument
-    /// is skipped (its output is silence) until the next MIDI message or face note.
+    /// Sleep: frames in a row with no MIDI and silent output; after two seconds with the song
+    /// stopped the instrument is skipped (its output is silence) until the next MIDI message,
+    /// face note or play.
     private(set) var quietFrames = 0
     private var sleepAfter = 96_000
     var isAsleep: Bool { quietFrames >= sleepAfter }
@@ -540,8 +547,10 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument, StockMultiO
         if panic { panic = false; dsp.allNotesOff() }
         var heard = midiCount > 0
         mailbox.drainAudition { heard = true; dsp.midi(KitMIDI.decode(status: $0, $1, $2), notes) }
-        // Asleep: nothing played and nothing sounding for two seconds; the block stays silent.
-        if !heard && quietFrames >= sleepAfter { return }
+        // Asleep: nothing played and nothing sounding for two seconds while the song is stopped;
+        // the block stays silent. While the song plays an instrument always renders, so one that
+        // plays by itself with the transport never misses a beat.
+        if !heard && !KitTransport.playing && quietFrames >= sleepAfter { return }
         var done = 0, e = 0
         while done < n {
             while e < midiCount && Int(max(0, midi[e].sampleOffset)) <= done {

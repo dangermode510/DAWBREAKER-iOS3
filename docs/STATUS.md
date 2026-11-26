@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-26): Nothing in the audio engine switches itself on or off
+
+- **Instruments never rest while the song plays.** Built-in and outside instruments used to stop rendering after two seconds of silence even during playback, so one that plays by itself with the transport (an arpeggiator, a pattern with long rests) could miss its next notes. They now render every block while the song plays and rest only when it is stopped and silent; any note or Play wakes them on that block.
+- **Rendering ahead on the other cores only joins in when the mix needs it** (the same switch that spreads a heavy mix over the cores, on above about 35 % of one core). A light session renders every track live, sample for sample, with no hand-overs and no helper threads waking every buffer. When a heavy mix gets lighter, a track rendering ahead plays out what it has and carries on live from exactly there.
+- **Low Latency Mode is off by default.** No plug-in is bypassed unless you bypass it. Turn the mode on in Settings › Audio (or the toolbar key) for the smallest monitoring delay while recording through slow plug-ins.
+- Signal order checked: rack slot order, sends, the Efx Rack position, latency compensation, multi-core and render-ahead output (bit-identical to one core) all pass their checks. Whole-session bench: 5.5 % of one core here on one core, 3.2 % spread over four.
+- Not yet tried on an iPad.
 ## What changed (2026-11-26): Vintage EQ faces rebuilt, every control works
 
 - **Every knob, selector, switch, button and fader on VINTAGE TUBE EQ, VINTAGE GRAPHIC EQ and VINTAGE CONSOLE EQ now responds.** On the last build the switches' and buttons' touch areas covered the whole panel, so they took every touch and nothing else could be turned. Each face now has one touch layer that hands a press to the control drawn under the finger; the bare plate takes nothing.

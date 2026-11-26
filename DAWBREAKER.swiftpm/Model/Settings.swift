@@ -536,7 +536,7 @@ final class AppSettings: ObservableObject {
         softwareMonitoring = bool("softwareMonitoring", true)
         monitorThroughSpeaker = bool("monitorThroughSpeaker", false)
         feedbackProtection = bool("feedbackProtection", true)
-        lowLatencyMode = bool("lowLatencyMode", true)
+        lowLatencyMode = bool("lowLatencyMode", false)
         lowLatencyLimitMilliseconds = min(max(double("lowLatencyLimitMilliseconds", LowLatency.defaultLimitMilliseconds), 0), 50)
         pluginDelayCompensation = bool("pluginDelayCompensation", true)
         useAllCores = bool("useAllCores", true)

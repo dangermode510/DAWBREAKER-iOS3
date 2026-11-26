@@ -513,6 +513,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Smoothness counter reads the real refresh rate and names the slowest window. Next build, f2854c8
 - Freeze watchdog: Last Freeze in Smoothness, frames over 50 ms counted, R MIXER STALL self-test. Next build, 22af885
 - Lag Finder card in Smoothness: main-thread time per part, redraws per view, CPU per thread kind, heat, verdict, Meters and Playhead hold keys; LCD readouts at 30 a second while playing. Next build, 43c36022
+- Instruments render every block while playing (rest only when stopped); render-ahead only when the mix needs the other cores; Low Latency Mode off by default. Next build, (engine push)
 - About 90 regression checks in tools/ run before every push, including the names check and the weak-knob check. On main
 
 ## Export and build
