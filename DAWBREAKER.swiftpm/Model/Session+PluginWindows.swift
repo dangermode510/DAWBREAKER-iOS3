@@ -139,7 +139,7 @@ extension Session {
     func setPluginWindowFrame(_ instanceID: UUID, _ frame: CGRect) {
         if let p = pluginPlate(instanceID) {
             let w = min(frame.width, (frame.height - PluginWindowLayout.titleHeight) * p.aspect)
-            let s = PluginWindowLayout.plateSize(width: w, p, room: CGSize(width: .greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
+            let s = PluginWindowLayout.plateSize(width: w, p, room: CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
             pluginWindowFrames[instanceID] = CGRect(origin: frame.origin, size: s)
         } else {
             pluginWindowFrames[instanceID] = frame

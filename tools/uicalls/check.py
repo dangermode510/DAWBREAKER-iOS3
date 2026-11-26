@@ -324,9 +324,23 @@ def duplicate_types(files):
     return errors
 
 
+BARE_CG_RE = re.compile(r"\bCG(?:Size|Point|Rect|Vector)\([^()]*:\s*\.(greatestFiniteMagnitude|infinity|pi|leastNormalMagnitude|leastNonzeroMagnitude|ulpOfOne)\b")
+
+
+def bare_cg_constants(files):
+    """CGSize(width: .greatestFiniteMagnitude, …): on the iPad CGSize takes CGFloat, Double and
+    Int, so a bare floating constant is ambiguous (build 172); Linux has one init and compiles it."""
+    errors = []
+    for path, code in files:
+        for m in BARE_CG_RE.finditer(code):
+            line = code.count("\n", 0, m.start()) + 1
+            errors.append(f"{rel(path)}:{line}: ambiguous use of '{m.group(1)}' on the iPad: write CGFloat.{m.group(1)}")
+    return errors
+
+
 def run(files):
     types = scan(files)
-    return duplicate_properties(types) + extra_arguments(types, files) + duplicate_types(files)
+    return duplicate_properties(types) + extra_arguments(types, files) + duplicate_types(files) + bare_cg_constants(files)
 
 
 def self_test():
@@ -358,12 +372,14 @@ struct Page: View {
 }
 '''))]
     bad += [("C.swift", strip("struct FacePlate: Equatable { let size: Int }\n")),
+            ("G.swift", strip("let s = CGSize(width: .greatestFiniteMagnitude, height: 1)\n")),
             ("F.swift", strip("struct FacePlate<Content: View>: View { var body: some View { Text(\"x\") } }\n"))]
     good += [("D.swift", strip("private struct Local { let a: Int }\nenum Holder { struct Ruler { let x: Int } }\nfinal class Box { class var shared: Int { 0 } }\n")),
              ("E.swift", strip("private struct Local { let b: Int }\n"))]
     e_bad, e_good = run(bad), run(good)
     ok = any("extra argument 'snap'" in e for e in e_bad) and any("redeclaration of 'shown'" in e for e in e_bad) \
-        and any("redeclaration of type 'FacePlate'" in e for e in e_bad) and not e_good
+        and any("redeclaration of type 'FacePlate'" in e for e in e_bad) \
+        and any("ambiguous use of 'greatestFiniteMagnitude'" in e for e in e_bad) and not e_good
     print("uicalls self-test:", "pass" if ok else "FAIL", e_bad, e_good)
     return ok
 
