@@ -122,13 +122,16 @@ private struct StudioFXPanel: View {
                     } else if isDesigner {
                         tapDesignerView()
                     } else if let stereoField {
+                        // Fills the whole screen under the caption (a UIKit view otherwise takes
+                        // only the small size it asks for and sits at the bottom).
                         StereoFieldScope(ring: stereoField, accent: accent)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         generalView(m)
                     }
-                    Spacer(minLength: 0)
+                    if stereoField == nil { Spacer(minLength: 0) }
                 }
-                .padding(20)
+                .padding(stereoField == nil ? 20 : 14)
             }
             // The stereo field needs the height of its half-circle; the controls scroll below.
             .frame(height: stereoField == nil ? 244 : 318)

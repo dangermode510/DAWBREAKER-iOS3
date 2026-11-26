@@ -21,6 +21,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - **L, R, MID and SIDE bars** (−60 … +6 dB) beside the field, each with a peak mark that holds 1.2 s, and the loudest peak under each bar (red above 0 dB; tap the display to clear them).
 - **Correlation bar** under the field: +1 mono, 0 unrelated, −1 opposed (red below 0), with its value.
 - **Light.** The field reads what the plug-in outputs, after every control. While its window is open, the audio thread copies each block's samples into a ring (0.003 % of one core); with the window closed nothing is copied. The picture is drawn on its own layers by its own display link at the screen's rate (120 Hz on ProMotion) while there is sound, and rests at 15 Hz once everything has fallen; the face around it no longer redraws for the meters. One frame's arithmetic is about 5 µs.
+- The field fills the whole screen area under the caption (it first drew in a small strip at the bottom).
 - Checked on Linux by tools/stereofield/check.sh (36 checks + source rules). Not yet tried on an iPad.
 ## What changed (2026-11-26): Step Sequencer ON / OFF key
 
