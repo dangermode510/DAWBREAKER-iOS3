@@ -3,19 +3,19 @@
 This is the honest state of the project. The App Store copy never claims more than what is
 marked **Working** here. Update it with every milestone.
 
-**Changelog rule:** every "## What changed (2026-11-26): Typing keyboard holds the keyboard while a plug-in window is open
-
-- **Typing keyboard works with a plug-in's window in focus.** Pressing in an external plug-in's own window (its preset list, a knob) hands the hardware keyboard to that plug-in, and the earlier way of taking it back did nothing. While a plug-in's window is open and the typing keyboard (or BreaKing's pads, or KARATE SAMPLER) has the letter keys, DAWBREAKER now holds the keyboard with a hidden text-input view and asks for it back after every press in the plug-in's window, after every preset load, and every second no key has arrived. Nothing appears on screen.
-- While this is on, a plug-in's own text box (naming a preset) can't keep the keyboard; turn the typing keyboard off to type there.
-- Not yet tried on an iPad.
-
-## " entry below becomes the app's What's New and TestFlight's What to
+**Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-26): Placed notes no longer stay selected for the mouse wheel
 
 - **Placing leaves nothing selected.** A chord put down with the Stamp, a note drawn with the Pencil and a Paint stroke are no longer left selected once the click or stroke ends. Turning the mouse wheel next scrolls the piano roll as usual instead of lengthening or shortening what was just placed, and the next click or box selects afresh.
 - **The wheel never selects.** A plain wheel scroll over the piano roll no longer puts an earlier selection back or leaves the grid ignoring the next click or drag-select. The wheel only changes note lengths when notes were selected on purpose (a tap, a box, ⌘A or the arrow keys); ⌘ + wheel with the Stamp still sets the Stamp's length.
+- Not yet tried on an iPad.
+
+## What changed (2026-11-26): Typing keyboard holds the keyboard while a plug-in window is open
+
+- **Typing keyboard works with a plug-in's window in focus.** Pressing in an external plug-in's own window (its preset list, a knob) hands the hardware keyboard to that plug-in, and the earlier way of taking it back did nothing. While a plug-in's window is open and the typing keyboard (or BreaKing's pads, or KARATE SAMPLER) has the letter keys, DAWBREAKER now holds the keyboard with a hidden text-input view and asks for it back after every press in the plug-in's window, after every preset load, and every second no key has arrived. Nothing appears on screen.
+- While this is on, a plug-in's own text box (naming a preset) can't keep the keyboard; turn the typing keyboard off to type there.
 - Not yet tried on an iPad.
 
 ## What changed (2026-11-26): CONSOLE E is its own stock plug-in with a new hardware face
