@@ -116,9 +116,9 @@ private struct ConsoleEScales: View {
                 scale(k)
             }
             // The HMF Q knob's unit, the meter switch's two positions, the RELEASE knob's AUTO key.
-            ink("Q", at: CGPoint(x: 467, y: 596), size: 14)
-            ink("OUT", at: CGPoint(x: 718, y: 1004), size: 15, colour: VintageInk.dark)
-            ink("IN", at: CGPoint(x: 718, y: 1144), size: 15, colour: VintageInk.dark)
+            ink("Q", at: CGPoint(x: 401, y: 534), size: 14)
+            ink("OUT", at: CGPoint(x: 652, y: 942), size: 15, colour: VintageInk.dark)
+            ink("IN", at: CGPoint(x: 652, y: 1082), size: 15, colour: VintageInk.dark)
             ink("AUTO", at: CGPoint(x: ConsoleEFaceArt.autoRelease.midX, y: ConsoleEFaceArt.autoRelease.midY), size: 12,
                 colour: face.on("cee.autorelease") && face.on("cee.power") ? ConsoleELampColour.amber : VintageInk.cream)
         }
@@ -249,7 +249,7 @@ private struct ConsoleEMeters: View {
             meters[M.input] > 0.0001 || meters[M.output] > 0.0001 || meters[M.reduction] > 0.05
                 || meters[M.inputOverload] > 0 || meters[M.eqOverload] > 0 || hold.db > -200
         }) { date in
-            let level = Double(meters[input ? M.input : M.output])
+            let level = Double(M.shown({ meters[$0] }, inputSelected: input))
             let db = level > 0 ? 20 * log10(level) : -200
             let shown = held(db, holding: holding, now: date.timeIntervalSinceReferenceDate)
             let reduction = Double(meters[M.reduction])

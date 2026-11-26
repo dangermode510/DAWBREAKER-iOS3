@@ -104,7 +104,8 @@ enum ConsoleEChannel {
 
     /// Meter slots the face reads (KitMailbox.meters).
     enum Meter {
-        /// Peak level (linear) into the strip and out of the plug-in, falling 20 dB a second.
+        /// Peak level (linear) falling 20 dB a second: `input` is the incoming signal after the
+        /// input stage (LINE or MIC, and PAD), `output` what leaves the plug-in (after the fader and OUTPUT).
         static let input = 0, output = 1
         /// Gain reduction (dB, positive) of the compressor and the gate together, same fall.
         static let reduction = 2
@@ -112,6 +113,10 @@ enum ConsoleEChannel {
         static let inputOverload = 3
         /// 1 while the EQ's output is within 3 dB of full scale (held 0.3 s): OVERLOAD.
         static let eqOverload = 4
+        /// The LED column's level: the meter switch's IN reads the incoming signal, OUT the output.
+        static func shown(_ meters: (Int) -> Float, inputSelected: Bool) -> Float {
+            meters(inputSelected ? input : output)
+        }
     }
 
     /// The strip value each plug-in control stands for (the face's sections switch whole
@@ -248,12 +253,13 @@ final class ConsoleEChannelDSP: KitEffectDSP, KitSidechainDSP {
         keyFrames = 0
         // Meters fall 20 dB a second between peaks; overload lamps hold 0.3 s.
         let fall = Float(pow(10, -20.0 / 20 * Double(n) / rate))
-        inputLevel = max(inPeak, inputLevel * fall)
+        // PAD sits inside the strip; the input meter and OVLD read the signal after it.
+        let padded = v.on(P.pad) ? inPeak * 0.1 : inPeak
+        inputLevel = max(padded, inputLevel * fall)
         outputLevel = max(outPeak, outputLevel * fall)
         let gr = power ? strip.compressorReductionDB + strip.gateReductionDB : 0
         reduction = max(gr, reduction - Float(20 * Double(n) / rate))
         let hold = Int(0.3 * rate)
-        let padded = v.on(P.pad) ? inPeak * 0.1 : inPeak
         inputOverHold = power && padded >= 1 ? hold : max(0, inputOverHold - n)
         eqOverHold = power && strip.eqHeadroom ? hold : max(0, eqOverHold - n)
         strip.resetMeters()

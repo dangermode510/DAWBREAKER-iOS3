@@ -25,7 +25,7 @@ final class Store: VintageParameters {
 }
 
 let panel = ConsoleEFaceArt.panel
-let scale: CGFloat = 0.35   // screen points per plate pixel (the window's opening size)
+let scale: CGFloat = 360 / ConsoleEFaceArt.size.width   // screen points per plate pixel (the window's opening size)
 
 /// Presses a control where a finger would and moves it: knobs / fader dragged `dy` screen points,
 /// keys tapped. Returns the store after.
@@ -113,6 +113,33 @@ for l in ConsoleEFaceArt.meterLEDs.map(\.lamp) + ConsoleEFaceArt.reductionLEDs.m
 for name in Set(pictures).sorted() {
     let png = "\(appPath)/Resources/ConsoleEFace/\(name).png", jpg = "\(appPath)/Resources/ConsoleEFace/\(name).jpg"
     check(fm.fileExists(atPath: png) || fm.fileExists(atPath: jpg), "picture \(name)")
+}
+
+// The plate picture is exactly the face's size (the window is the plate's shape, so any border
+// round the panels would be dead space in the window), and its edges are panel, not black.
+do {
+    let path = "\(appPath)/Resources/ConsoleEFace/\(ConsoleEFaceArt.plate).jpg"
+    let bytes = [UInt8](fm.contents(atPath: path) ?? Data())
+    var size: (w: Int, h: Int)?
+    var i = 2
+    while i + 9 < bytes.count, bytes[i] == 0xFF {
+        let marker = bytes[i + 1], length = Int(bytes[i + 2]) << 8 | Int(bytes[i + 3])
+        if (0xC0...0xC3).contains(marker) {
+            size = (Int(bytes[i + 7]) << 8 | Int(bytes[i + 8]), Int(bytes[i + 5]) << 8 | Int(bytes[i + 6]))
+            break
+        }
+        i += 2 + length
+    }
+    check(size?.w == Int(ConsoleEFaceArt.size.width) && size?.h == Int(ConsoleEFaceArt.size.height),
+          "plate picture is \(size.map { "\($0.w) × \($0.h)" } ?? "unreadable"), the face's \(Int(ConsoleEFaceArt.size.width)) × \(Int(ConsoleEFaceArt.size.height))")
+    let bounds = CGRect(origin: .zero, size: ConsoleEFaceArt.size)
+    var parts: [(String, CGRect)] = ConsoleEFaceArt.knobs.map {
+        ($0.id, CGRect(x: $0.center.x - $0.radius, y: $0.center.y - $0.radius, width: $0.radius * 2, height: $0.radius * 2))
+    }
+    for (name, k) in ConsoleEFaceArt.keys { parts.append((name, k.frame)) }
+    for (name, r) in ConsoleEFaceArt.plateKeys { parts.append((name, r)) }
+    parts.append(("meter switch", ConsoleEFaceArt.meterSwitch))
+    for (name, r) in parts { check(bounds.contains(r), "\(name) sits on the cropped plate") }
 }
 
 // MARK: 3. Audio: every control heard
@@ -314,6 +341,48 @@ do {
     dsp.process(StereoBlock(left: l, right: r, frames: frames), KitValues(base: UnsafePointer(store)))
     dsp.meter(m)
     check(m[ConsoleEChannel.Meter.inputOverload] == 1, "OVLD lights over 0 dBFS")
+    store.deallocate(); l.deallocate(); r.deallocate(); m.deallocate()
+}
+
+do {
+    // The meter's OUT / IN switch: OUT reads what leaves the plug-in, IN the incoming signal after
+    // the input stage. LINE +6 and OUTPUT −10 on a −12 dBFS tone: IN reads −6, OUT −16.
+    let dsp = ConsoleEChannelDSP(); dsp.prepare(sampleRate: rate, maximumFrames: frames)
+    let s = defaults(); s.set("cee.line", 6); s.set("cee.output", -10)
+    let store = UnsafeMutablePointer<Double>.allocate(capacity: s.values.count)
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+    let m = UnsafeMutablePointer<Float>.allocate(capacity: 64); m.initialize(repeating: 0, count: 64)
+    func run(_ values: [Double]) -> (input: Double, output: Double) {
+        store.initialize(from: values, count: values.count)
+        dsp.reset()
+        for b in 0..<40 {
+            for i in 0..<frames { let t = Double(b * frames + i) / rate; l[i] = Float(0.25 * sin(2 * .pi * 1000 * t)); r[i] = l[i] }
+            dsp.process(StereoBlock(left: l, right: r, frames: frames), KitValues(base: UnsafePointer(store)))
+        }
+        dsp.meter(m)
+        func db(_ slot: Int) -> Double { 20 * log10(Double(m[slot])) }
+        return (db(ConsoleEChannel.Meter.input), db(ConsoleEChannel.Meter.output))
+    }
+    let level = run(s.values)
+    check(abs(level.input - -6.02) < 0.3, "meter input slot reads the incoming −6 dBFS (\(String(format: "%.1f", level.input)))")
+    check(abs(level.output - -16.02) < 0.5, "meter output slot reads the −16 dBFS output (\(String(format: "%.1f", level.output)))")
+    let pads = Store(); pads.values = s.values; pads.set("cee.pad", 1)
+    let padded = run(pads.values)
+    check(abs(padded.input - -26.02) < 0.3, "PAD in: the input slot reads after the pad (\(String(format: "%.1f", padded.input)))")
+    _ = run(s.values)
+    // The switch itself, pressed where a finger would: OUT (up) by default, IN after a tap, OUT again.
+    let face = Store(); face.values = s.values
+    guard let sw = panel.controls.firstIndex(where: { $0.id == "cee.meterin" }) else { preconditionFailure("meter switch missing") }
+    func shown() -> Double {
+        20 * log10(Double(ConsoleEChannel.Meter.shown({ m[$0] }, inputSelected: face.value("cee.meterin") >= 0.5)))
+    }
+    check(face.value("cee.meterin") == 0 && abs(shown() - -16.02) < 0.5, "switch at OUT (default): the meter shows the output (\(String(format: "%.1f", shown())))")
+    touch(face, sw)
+    check(face.value("cee.meterin") == 1 && abs(shown() - -6.02) < 0.3, "switch tapped to IN: the meter shows the input (\(String(format: "%.1f", shown())))")
+    touch(face, sw)
+    check(face.value("cee.meterin") == 0 && abs(shown() - -16.02) < 0.5, "tapped back to OUT: the output again")
+    check(ConsoleEChannel.stripValue(.meterInput, s.values.withUnsafeBufferPointer { KitValues(base: $0.baseAddress!) }) == 0,
+          "the switch never changes the sound")
     store.deallocate(); l.deallocate(); r.deallocate(); m.deallocate()
 }
 

@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-26): CONSOLE E window fits the faceplate, meter IN / OUT
+
+- **The CONSOLE E window has no empty space round the face.** The faceplate picture carried a black border round its panels, and the window (which takes the picture's shape) showed it as dead space on every side. The plate is now cut to its panel edges, so the window opens, and resizes, exactly to the faceplate.
+- **The meter's OUT / IN switch picks what the LED meter reads.** OUT (up, the default): the signal leaving the plug-in, after the fader and OUTPUT. IN (down): the incoming signal after the input stage (LINE or MIC, and the −20 pad). The switch changes only the meter, never the sound.
+- Checked on Linux by tools/consoleeface/check.sh (358 checks): the plate picture is exactly the face's size with every part on it; the switch is tapped at its place on the face and the meter follows (LINE +6, OUTPUT −10 on a −12 dBFS tone: IN reads −6, OUT −16, PAD in: IN −26); every control and the DSP re-checked, the mixer's strip still sample-identical. CPU with every section on: 1.11 % of one core. Not yet tried on an iPad.
+
 ## What changed (2026-11-26): No crash adding a plug-in, and everything opens twice as fast
 
 - **Adding an external plug-in no longer closes the app.** iPadOS's keyboard-focus system could stop the app while a plug-in's own view was still connecting (it searched inside the half-made view right after the app took the hardware keyboard back). The plug-in's view is now closed to that search, and the app waits until the view has settled (one second) before it takes the keyboard back or changes first responder.
