@@ -19,3 +19,28 @@ cp "$here/audit.swift" "$work/main.swift"
     "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/VectorOps.swift" \
     "$app/Engine/Kit/VintageCompParts.swift" "$app/Engine/Kit/VintageCompDials.swift" "$app/Engine/Kit/VintageCompDSP.swift"
 "$work/check"
+
+# The faces (SwiftUI, not compiled here): every parameter has a control on its face and every
+# control drives a real parameter; knobs turn with Console E's weight measured on the screen;
+# needles are drawn shapes; knob bodies stay still while their pointers turn; every image exists.
+faces="$app/UI/VintageCompFaces.swift"
+fail=0
+rule() { grep -qF -- "$1" "$faces" || { echo "  FAIL UI/VintageCompFaces.swift: $2"; fail=1; }; }
+rule 'travel: KnobTurn.heavyTravel, screenTravel: true' "knobs must turn 450 pt on screen per sweep (Console E's weight)"
+rule '.fill(spec.needle.gradient)' "needles are drawn shapes (sharp at any size)"
+rule 'CompImage(name: spec.sprite + "_pointer")' "a spun-metal knob's body stays still and only its pointer turns"
+rule '.rotationEffect(.degrees(angle - spec.pictured), anchor: pivotAnchor)' "a knob that turns whole turns about its art's pivot"
+face_ids=$(grep -oE '(id: |knob\("[a-z]+", )"[a-z]+\.[a-z0-9]+"' "$faces" | grep -oE '"[a-z]+\.[a-z0-9]+"' | sort -u)
+param_ids=$(grep -oE '\.(knob|steps|toggle)\("[a-z]+\.[a-z0-9]+"' "$app/Engine/Kit/VintageCompDSP.swift" | grep -oE '"[a-z]+\.[a-z0-9]+"' | sort -u)
+if [ "$face_ids" != "$param_ids" ]; then
+  echo "$face_ids" > "$work/face"; echo "$param_ids" > "$work/param"
+  echo "  FAIL faces vs parameters differ:"; diff "$work/face" "$work/param" || true; fail=1
+fi
+for n in $(grep -oE '"vcomp_[a-z0-9_]+"' "$faces" | tr -d '"' | sort -u); do
+  case "$n" in *_vu|*_reduction|*_gain_reduction_vu|*_input_output_vu) for s in dial dim glass; do
+      [ -f "$app/Resources/VintageComp/${n}_$s.jpg" ] || [ -f "$app/Resources/VintageComp/${n}_$s.png" ] || { echo "  FAIL missing ${n}_$s"; fail=1; }; done;;
+    *) [ -f "$app/Resources/VintageComp/$n.png" ] || [ -f "$app/Resources/VintageComp/$n.jpg" ] || { echo "  FAIL missing $n"; fail=1; };;
+  esac
+done
+[ "$fail" = 0 ] && echo "vintage compressor faces: ok"
+exit $fail

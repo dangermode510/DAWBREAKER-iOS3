@@ -16,6 +16,14 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - Dragging any edge or the corner resizes the window with the plate's shape kept, so the face
   always fills it. The window still floats, moves and tiles like every plug-in window.
 - Tile puts these windows back at their own size, centred on their grid place.
+- The compressors' knobs look and turn like real knobs: the knob body stays still and lit as the
+  room lights it, and only its pointer line turns (FET, VCA, BUS COMP). OPTO's meter selector
+  turns about its own shaft.
+- Every compressor knob has Console E's heavy drag: 450 pt of drag on the screen for a full turn,
+  whatever the window size. Shift still gives fine adjustment, and double-tap still resets.
+- Buttons and lamps that are off show no light: FET's GR and 4 buttons, BUS COMP's IN, VCA's
+  POWER, INPUT and BELOW, RED COMP's AUTO RELEASE.
+- Meter needles are drawn sharp at every size and angle.
 
 ## What changed (2026-11-25): Lag Finder, and a lighter LCD while playing
 

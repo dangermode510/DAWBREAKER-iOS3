@@ -7,17 +7,23 @@ import GameController
 //
 // Each face is its supplied faceplate (Resources/VintageComp/vcomp_<unit>_plate.jpg, the model
 // names painted out and the Danger Audio name printed in) with every moving part a separate layer
-// placed in the plate's own pixels: knobs turn about their pivot, buttons and switches swap their
-// lit / dark art, lamps glow, needles swing on the meter's pivot under its glass. The whole plate
-// scales uniformly to the window (letterboxed on black, never stretched).
+// placed in the plate's own pixels. The window has the plate's shape (FacePlate), so the plate
+// fills it edge to edge at any size.
 //
-// Knobs read their printed scale: each has the angle of every printed mark (measured on the art),
-// so the pointer lands on the number the sound is at. Stepped controls (BUS COMP's ATTACK /
-// RELEASE / RATIO, RED COMP's RATIO, OPTO's meter switch) click from mark to mark. RED COMP's
-// spun caps keep their reflections still while the pointer dot turns, as on the real knobs.
-// Needles are driven by the DSP's own meter movement (Engine/Kit/VintageCompParts.swift), read at
-// 60 Hz; the face never animates them itself. A dark unit (POWER off, FET's METER OFF) shows its
-// dim dial and the needle on its pin.
+// Knobs: a spun-metal knob's body stays still, lit as the room lights it, and only its pointer
+// turns (`<part>_body` / `<part>_pointer`, cut from the supplied knob art); RED COMP's caps keep
+// their reflections still while the dot turns; OPTO's moulded knobs turn whole about the art's
+// own pivot. Each knob reads its printed scale: the angle of every printed mark (measured on the
+// art), so the pointer lands on the number the sound is at. Stepped controls (BUS COMP's ATTACK /
+// RELEASE / RATIO, RED COMP's RATIO, OPTO's meter switch) click from mark to mark. Every knob
+// turns with Console E's weight: 450 pt of drag on the screen for the whole sweep, whatever the
+// window's size.
+//
+// Buttons and lamps swap between their lit and unlit art; unlit art shows no light at all.
+// Needles are drawn as shapes traced from the supplied needle (sharp at any size and angle) and
+// driven by the DSP's own meter movement (Engine/Kit/VintageCompParts.swift), read at 60 Hz; the
+// face never animates them itself. A dark unit (POWER off, FET's METER OFF) shows its dim dial
+// and the needle on its pin.
 
 // MARK: Layout
 
@@ -72,6 +78,12 @@ struct CompKnobSpec {
     var fixedCap = false
     /// A pull switch in the shaft (VCA THRESHOLD's PULL/SC): the knob stands proud while on.
     var pull: String? = nil
+    /// The knob's body (`<sprite>_body`) stays still, lit as the room lights it, and only its
+    /// pointer (`<sprite>_pointer`) turns: spun metal and skirts look the same at every angle,
+    /// so turning the whole picture would turn its reflections with it.
+    var still = false
+    /// The point the art turns about, in the sprite's own pixels (nil: its centre).
+    var pivot: CGPoint? = nil
 }
 
 /// A push button, latching switch or toggle on the plate.
@@ -107,7 +119,7 @@ struct CompMeterSpec {
     let slot: Int
     let dial: String
     let rect: CGRect
-    let needle: String
+    let needle: CompNeedleInk
     let needleRect: CGRect
     let arch: Bool
 }
@@ -172,9 +184,11 @@ struct CompFaceLayout {
 enum CompFaces {
     private static func R(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x, y: y, width: w, height: h) }
     private static func knob(_ unit: String, _ id: String, _ part: String, _ r: CGRect, _ s: CGRect?, _ marks: [(Double, Double)],
-                             pictured: Double, log: Bool = false, stepped: Bool = false, fixedCap: Bool = false, pull: String? = nil) -> CompKnobSpec {
+                             pictured: Double, log: Bool = false, stepped: Bool = false, fixedCap: Bool = false, pull: String? = nil,
+                             still: Bool = true, pivot: CGPoint? = nil) -> CompKnobSpec {
         CompKnobSpec(id: id, sprite: "vcomp_\(unit)_\(part)\(fixedCap ? "_cap" : "")", rect: r, shadow: s,
-                        scale: CompScale(marks: marks, log: log), pictured: pictured, stepped: stepped, fixedCap: fixedCap, pull: pull)
+                        scale: CompScale(marks: marks, log: log), pictured: pictured, stepped: stepped, fixedCap: fixedCap, pull: pull,
+                        still: still && !fixedCap, pivot: pivot)
     }
 
     static let fet: CompFaceLayout = {
@@ -202,7 +216,7 @@ enum CompFaces {
             },
             lamps: [],
             meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_fet_vu", rect: R(1257, 105, 370, 137),
-                                      needle: "vcomp_fet_vu_needle", needleRect: R(1285, 127, 228, 228), arch: false)])
+                                      needle: .black, needleRect: R(1285, 127, 228, 228), arch: false)])
     }()
 
     static let vca: CompFaceLayout = {
@@ -228,7 +242,7 @@ enum CompFaces {
                     CompLampSpec(slot: CompMeterSlot.lampB, rect: R(271, 115, 41, 41), on: "vcomp_vca_above_on", off: "vcomp_vca_above_off",
                                     glow: ("vcomp_vca_above_glow", R(230, 74, 123, 123)))],
             meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_vca_vu", rect: R(886, 130, 314, 144),
-                                      needle: "vcomp_vca_vu_needle", needleRect: R(911, 162, 222, 222), arch: false)],
+                                      needle: .black, needleRect: R(911, 162, 222, 222), arch: false)],
             sidechain: CompSidechainSpec(id: "vca.sc", rect: R(188, 312, 116, 32), nameRect: R(120, 344, 252, 22),
                                          ink: Color(red: 0.86, green: 0.84, blue: 0.80), lit: Color(red: 0.96, green: 0.30, blue: 0.22)))
     }()
@@ -258,9 +272,9 @@ enum CompFaces {
                               dark: "vcomp_redcomp_input_output_default", action: .select(1), label: "Meter plus 14 dB")],
         lamps: [],
         meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_redcomp_input_output_vu", rect: R(691, 77, 255, 147),
-                                  needle: "vcomp_redcomp_input_output_vu_needle", needleRect: R(723, 124, 198, 198), arch: true),
+                                  needle: .red, needleRect: R(723, 124, 198, 198), arch: true),
                  CompMeterSpec(slot: CompMeterSlot.needle2, dial: "vcomp_redcomp_gain_reduction_vu", rect: R(1063, 160, 255, 145),
-                                  needle: "vcomp_redcomp_gain_reduction_vu_needle", needleRect: R(1180, 235, 140, 140), arch: true)],
+                                  needle: .black, needleRect: R(1180, 235, 140, 140), arch: true)],
         switches: [CompPrintedSwitch(id: "redcomp.comp", rect: R(150, 472, 300, 36), names: ["OFF", "ON"], ink: redInk, lit: redLit,
                                        title: "COMPRESSOR", fontSize: 15),
                    CompPrintedSwitch(id: "redcomp.limit", rect: R(1066, 468, 196, 36), names: ["OFF", "ON"], ink: redInk, lit: redLit,
@@ -297,7 +311,7 @@ enum CompFaces {
                               dark: "vcomp_buscomp_auto_fade_off", action: .toggle, label: "Auto fade")],
         lamps: [],
         meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_buscomp_gain_reduction", rect: R(142, 132, 355, 148),
-                                  needle: "vcomp_buscomp_gain_reduction_needle", needleRect: R(140, 153, 252, 252), arch: false)])
+                                  needle: .black, needleRect: R(140, 153, 252, 252), arch: false)])
 
     static let opto: CompFaceLayout = {
         let dial: [(Double, Double)] = [(0, -137.5), (10, -110), (20, -82), (30, -56), (40, -27.5), (50, -1), (60, 26), (70, 52.5),
@@ -305,11 +319,12 @@ enum CompFaces {
         return CompFaceLayout(
             plate: "vcomp_opto_plate", size: CGSize(width: 1631, height: 453),
             knobs: [
-                knob("opto", "opto.emphasis", "emphasis", R(244, 287, 65, 65), R(235, 280, 89, 89), [(0, -135), (100, 135)], pictured: 0),
-                knob("opto", "opto.gain", "gain", R(421, 197, 141, 141), R(412, 190, 165, 165), dial, pictured: 12.5),
-                knob("opto", "opto.peak", "peak_reduction", R(1091, 197, 141, 141), R(1082, 190, 165, 165), dial, pictured: 20),
+                // The pointer is the whole knob here (moulded bakelite, a slotted trim cap): they turn whole.
+                knob("opto", "opto.emphasis", "emphasis", R(244, 287, 65, 65), R(235, 280, 89, 89), [(0, -135), (100, 135)], pictured: 0, still: false),
+                knob("opto", "opto.gain", "gain", R(421, 197, 141, 141), R(412, 190, 165, 165), dial, pictured: 12.5, still: false),
+                knob("opto", "opto.peak", "peak_reduction", R(1091, 197, 141, 141), R(1082, 190, 165, 165), dial, pictured: 20, still: false),
                 knob("opto", "opto.meter", "meter_selector", R(1340, 102, 101, 109), R(1331, 95, 125, 133),
-                     [(0, -6), (1, 38)], pictured: -9, stepped: true)],
+                     [(0, -6), (1, 38)], pictured: -9, stepped: true, still: false, pivot: CGPoint(x: 50, y: 58))],
             buttons: [
                 CompButtonSpec(id: "opto.power", rect: R(137, 265, 65, 84), lit: "vcomp_opto_power_default",
                                   dark: "vcomp_opto_power_alternate", action: .toggle, label: "Power"),
@@ -317,7 +332,7 @@ enum CompFaces {
                                   dark: "vcomp_opto_bypass_alternate", action: .toggle, label: "Bypass in or out")],
             lamps: [],
             meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_opto_gain_reduction", rect: R(676, 113, 301, 131),
-                                      needle: "vcomp_opto_gain_reduction_needle", needleRect: R(699, 135, 216, 216), arch: false)],
+                                      needle: .black, needleRect: R(699, 135, 216, 216), arch: false)],
             switches: [CompPrintedSwitch(id: "opto.mode", rect: R(145, 166, 236, 36), names: ["COMPRESS", "LIMIT"],
                                             ink: Color(red: 0.17, green: 0.16, blue: 0.15), lit: Color(red: 0.66, green: 0.10, blue: 0.09))])
     }()
@@ -426,9 +441,13 @@ private struct CompKnobView: View {
                 CompImage(name: spec.sprite.replacingOccurrences(of: "_cap", with: "_dot"))
                     .frame(width: r.width, height: r.height)
                     .rotationEffect(.degrees(angle - spec.pictured))
+            } else if spec.still {
+                CompImage(name: spec.sprite + "_body").frame(width: r.width, height: r.height)
+                CompImage(name: spec.sprite + "_pointer").frame(width: r.width, height: r.height)
+                    .rotationEffect(.degrees(angle - spec.pictured))
             } else {
                 CompImage(name: spec.sprite).frame(width: r.width, height: r.height)
-                    .rotationEffect(.degrees(angle - spec.pictured))
+                    .rotationEffect(.degrees(angle - spec.pictured), anchor: pivotAnchor)
             }
         }
         .frame(width: r.width, height: r.height)
@@ -437,7 +456,9 @@ private struct CompKnobView: View {
         .animation(.spring(response: 0.22, dampingFraction: 0.68), value: pulled)
         .animation(spec.stepped ? .spring(response: 0.16, dampingFraction: 0.72) : nil, value: angle)
         .contentShape(Circle())
-        .knobTurn(value: travel,
+        // Console E's weight: a whole sweep takes 450 pt of drag on the screen, whatever size
+        // the window is (the travel is counted in screen points, not plate pixels).
+        .knobTurn(value: travel, travel: KnobTurn.heavyTravel, screenTravel: true,
                   onBegin: { turning = true; face.begin() },
                   onChange: { t in face.set(spec.id, target(t)) },
                   onEnd: { turning = false; face.end() },
@@ -465,6 +486,12 @@ private struct CompKnobView: View {
             face.set(spec.id, target(min(max(travel + (direction == .increment ? step : -step), 0), 1)))
             face.end()
         }
+    }
+
+    /// The art's own turning point as a unit point of its frame (the manifest's pivot).
+    private var pivotAnchor: UnitPoint {
+        guard let p = spec.pivot else { return .center }
+        return UnitPoint(x: p.x / spec.rect.width, y: p.y / spec.rect.height)
     }
 
     /// The value for a travel 0 … 1 along the printed sweep (stepped knobs snap to a mark).
@@ -765,7 +792,8 @@ private struct CompNeedleView: View {
         ZStack(alignment: .topLeading) {
             CompImage(name: spec.dial + (lit ? "_dial" : "_dim"))
                 .frame(width: r.width, height: r.height)
-            CompImage(name: spec.needle)
+            CompNeedleShape()
+                .fill(spec.needle.gradient)
                 .frame(width: n.width, height: n.height)
                 .rotationEffect(.degrees(angle))
                 .position(x: n.midX - r.minX, y: n.midY - r.minY)
@@ -788,5 +816,40 @@ private struct CompWindowShape: Shape {
     func path(in rect: CGRect) -> Path {
         guard arch else { return Path(rect) }
         return Path(ellipseIn: CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height * 2))
+    }
+}
+
+/// A needle's paint, sampled from the supplied needle art: the dark meters' blackened brass, RED
+/// COMP's level needle red.
+enum CompNeedleInk {
+    case black, red
+
+    /// Across the blade: a lit edge and a shaded edge, so it reads as a pressed strip, not a line.
+    var gradient: LinearGradient {
+        let c: [Color]
+        switch self {
+        case .black: c = [Color(red: 0.12, green: 0.09, blue: 0.07), Color(red: 0.25, green: 0.20, blue: 0.14), Color(red: 0.08, green: 0.06, blue: 0.05)]
+        case .red: c = [Color(red: 0.42, green: 0.08, blue: 0.05), Color(red: 0.60, green: 0.20, blue: 0.13), Color(red: 0.36, green: 0.06, blue: 0.04)]
+        }
+        return LinearGradient(colors: c, startPoint: .leading, endPoint: .trailing)
+    }
+}
+
+/// A meter needle drawn as a shape, not a picture: the supplied needle's own outline (a blade
+/// tapering from 5 px at the pivot to a 1 px point, 6 px short of its square's top edge, pointing
+/// straight up from the square's centre). Drawn at the screen's own resolution at every size and
+/// angle, so it stays sharp; a 2 px picture turned and scaled goes soft.
+struct CompNeedleShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        // Plate pixels (the face is laid out in them): every needle in the art is the same blade.
+        let cx = rect.midX + 0.5, tip = rect.minY + 6, base = rect.midY + 1.5
+        let half0: CGFloat = 2.6, half1: CGFloat = 0.55
+        var p = Path()
+        p.move(to: CGPoint(x: cx - half1, y: tip))
+        p.addLine(to: CGPoint(x: cx + half1, y: tip))
+        p.addLine(to: CGPoint(x: cx + half0, y: base))
+        p.addLine(to: CGPoint(x: cx - half0, y: base))
+        p.closeSubpath()
+        return p
     }
 }

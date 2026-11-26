@@ -74,7 +74,7 @@ struct KnobTurn {
     static let doubleTapWindow = 0.35
 
     let mode: Mode
-    let travel: Double
+    private(set) var travel: Double
     /// Degrees of the knob's printed arc (270 unless its art says otherwise); a circular drag
     /// moves the value by the finger's angle over this.
     let sweep: Double
@@ -152,6 +152,10 @@ struct KnobTurn {
     /// The same touch, re-expressed after the view was measured again (see `KnobScreenMap`):
     /// where it landed, where it is now and the knob's centre, in the new units. The value and
     /// the turn so far are kept, so nothing jumps.
+    /// The travel changed with the view's scale on screen (`screenTravel` knobs): the value and
+    /// the turn so far are kept.
+    mutating func retravel(_ t: Double) { travel = max(t, 1) }
+
     mutating func rebase(origin o: CGPoint, last l: CGPoint, center c: CGPoint) {
         turnStart = CGPoint(x: turnStart.x - origin.x + o.x, y: turnStart.y - origin.y + o.y)
         origin = o
@@ -226,6 +230,9 @@ struct KnobTurnModifier: ViewModifier {
     var travel: Double = KnobTurn.standardTravel
     var sweep: Double = KnobTurn.sweepDegrees
     var center: CGPoint? = nil
+    /// `travel` is counted in screen points, not the view's own units: a face drawn at its art's
+    /// pixel size and scaled to its window keeps the same weight under the finger at any size.
+    var screenTravel = false
     /// High priority: the knob turns instead of a scroll view behind it scrolling.
     var highPriority = false
     /// 0 takes the touch at once and counts taps here (double-tap). More than 0 lets taps go
@@ -270,7 +277,14 @@ struct KnobTurnModifier: ViewModifier {
         map = fresh
         if let start = touchStart {
             turn?.rebase(origin: fresh.local(start), last: fresh.local(lastTouch ?? start), center: localCenter)
+            turn?.retravel(turnTravel)
         }
+    }
+
+    /// The travel in the view's own units for the map in force.
+    private var turnTravel: Double {
+        let t = KnobTurn.weighted(travel)
+        return screenTravel ? t / Double(map.scale) : t
     }
 
     private var drag: some Gesture {
@@ -293,7 +307,7 @@ struct KnobTurnModifier: ViewModifier {
                     // scroll before the knob's 3 pt dead zone was crossed).
                     if !holding { holding = true; KnobTurnActivity.begin() }
                     turn = KnobTurn(value: value, at: map.local(g.startLocation), center: localCenter,
-                                    travel: KnobTurn.weighted(travel), sweep: sweep, time: g.time)
+                                    travel: turnTravel, sweep: sweep, time: g.time)
                 }
                 lastTouch = g.location
                 let wasTurning = turn?.turning ?? false
@@ -370,11 +384,11 @@ struct KnobSizeReader: Layout {
 
 extension View {
     /// Turns this view into a virtual knob's touch area (see `KnobTurn`).
-    func knobTurn(value: Double, travel: Double = KnobTurn.standardTravel, sweep: Double = KnobTurn.sweepDegrees, center: CGPoint? = nil,
-                  highPriority: Bool = false, minimumDistance: CGFloat = 0, onBegin: @escaping () -> Void = {},
+    func knobTurn(value: Double, travel: Double = KnobTurn.standardTravel, screenTravel: Bool = false, sweep: Double = KnobTurn.sweepDegrees,
+                  center: CGPoint? = nil, highPriority: Bool = false, minimumDistance: CGFloat = 0, onBegin: @escaping () -> Void = {},
                   onChange: @escaping (Double) -> Void, onEnd: @escaping () -> Void = {},
                   onDoubleTap: (() -> Void)? = nil, cursor: CursorKind = .rotary) -> some View {
-        modifier(KnobTurnModifier(value: value, travel: travel, sweep: sweep, center: center, highPriority: highPriority,
+        modifier(KnobTurnModifier(value: value, travel: travel, sweep: sweep, center: center, screenTravel: screenTravel, highPriority: highPriority,
                                   minimumDistance: minimumDistance,
                                   onBegin: onBegin, onChange: onChange, onEnd: onEnd, onDoubleTap: onDoubleTap))
             // Trackpad / mouse over the knob: the rotary (or pan) pointer (Intelligent Cursor).
