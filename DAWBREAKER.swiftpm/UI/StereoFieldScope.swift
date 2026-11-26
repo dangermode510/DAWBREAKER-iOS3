@@ -427,6 +427,7 @@ final class StereoFieldScopeView: UIView {
         let dt = lastTime > 0 ? Float(now - lastTime) : 0
         lastTime = now
         meters.take(pairs, count: count, seconds: dt)
+        if count == 0 && drawRays { meters.invalidateCorrelation() }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)

@@ -103,7 +103,10 @@ enum FactoryChains {
         return m("danger.truephase", nil, v)
     }
     private static func consoleEQ(_ low: Double, _ mid: Double, _ air: Double) -> FactoryChain.Module {
-        m("danger.studioconsoleeq", nil, ["vconsole.eq": 1, "vconsole.low": low, "vconsole.mid": mid, "vconsole.hf": air])
+        m("danger.studioconsoleeq", nil, ["vconsole.eq": 1, "vconsole.lowfreq": 3, "vconsole.midfreq": 4, "vconsole.low": low, "vconsole.mid": mid, "vconsole.hf": air])
+    }
+    private static func tube(_ air: Double) -> FactoryChain.Module {
+        m("danger.studiotubeeq", nil, ["vtube.highfreq": 5, "vtube.highboost": air, "vtube.bandwidth": 5, "vtube.midin": 0])
     }
     private static func fet(_ input: Double, _ output: Double, _ attack: Double, _ release: Double, _ ratio: Double = 0) -> FactoryChain.Module {
         m("danger.fet", nil, ["fet.input": input, "fet.output": output, "fet.attack": attack, "fet.release": release, "fet.ratio": ratio])
@@ -147,19 +150,19 @@ enum FactoryChains {
         vocal("vox.rock", "Rock Vocal · Bite & Plate", "Analog bite, controlled peaks and a bright plate.", [
             vocalEQ(85, -2, 2.5, 1), consoleEQ(0, 1, 1), fet(30, 26, 3, 5), ess(6500, -24, 6), space(3, 1.8, 30, 12)]),
         vocal("vox.soul", "Soul Vocal · Warm & Bright", "Warm optical leveling, tape color and a long plate.", [
-            vocalEQ(75, -1.5, 0.5, 2), opto(45, 56), color(2.5, 0.15), space(3, 2.6, 35, 17)]),
+            vocalEQ(75, -1.5, 0.5, 0.5), opto(45, 56), tube(1.7), color(2.5, 0.15), space(3, 2.6, 35, 17)]),
         vocal("vox.hiphop", "Hip-Hop Lead · Tight & Forward", "Serial FET and optical leveling, short slap, focused lead.", [
             vocalEQ(85, -3, 2, 1), fet(34, 26, 5, 6, 1), opto(32, 52), ess(6500, -25, 7), tape(95, 12, 8), space(0, 0.55, 18, 5)]),
         vocal("vox.rnb", "R&B Vocal · Silky Air", "Velvet leveling, restrained width and filtered hall.", [
-            vocalEQ(80, -2, 0.8, 2.8), red(-9, 2, 2), opto(38, 54), ess(7200, -25, 6), thick(7), space(1, 2.8, 40, 15)]),
+            vocalEQ(80, -2, 0.8, 1), red(-9, 2, 2), opto(38, 54), tube(1.6), ess(7200, -25, 6), thick(7), space(1, 2.8, 40, 15)]),
         vocal("vox.pop", "Pop Lead · Polished", "Tight pitch, analog presence, controlled sibilance and plate.", [
-            tune(15, 100, 20), vocalEQ(90, -2.5, 2, 2.5), fet(30, 26, 4, 5), ess(7200, -26, 7), tape(250, 20, 9, sync: 2), space(3, 1.8, 35, 10)]),
+            tune(15, 100, 20), vocalEQ(90, -2.5, 2, 2.5), fet(30, 26, 4, 5), ess(7200, -26, 7), tape(250, 20, 9, sync: 5), space(3, 1.8, 35, 10)]),
         vocal("vox.trap", "Trap Vocal · Hard Tune", "Hard pitch lock, fast FET, filtered stereo repeats.", [
             tune(0, 100, 0), vocalEQ(100, -3, 2, 1.5), fet(34, 25, 6, 6, 1), ess(6800, -26, 9), stereo(250, 375, 2.4, 0.08), space(1, 2.1, 32, 10)]),
         vocal("vox.ballad", "Ballad Vocal · Big Hall", "Natural dynamics, warm repeats and spacious hall.", [
-            vocalEQ(70, -1.5, 0.8, 2), consoleEQ(0, 0, 1.5), opto(37, 54), ess(7000, -24, 5), tape(500, 22, 10, sync: 1), space(1, 3.5, 45, 19)]),
+            vocalEQ(70, -1.5, 0.8, 2), consoleEQ(0, 0, 1.5), opto(37, 54), ess(7000, -24, 5), tape(500, 22, 10, sync: 8), space(1, 3.5, 45, 19)]),
         vocal("vox.backing", "Backing Vocals · Wide & Tucked", "Lean harmonies, gentle glue and stereo chorus.", [
-            vocalEQ(150, -3, -1, 0), red(-9, 1, 1), thick(25), space(0, 1.1, 18, 16)]),
+            vocalEQ(150, -3, -1, 0), m("danger.buscomp", nil, ["buscomp.threshold": -3, "buscomp.ratio": 0, "buscomp.attack": 4, "buscomp.release": 4, "buscomp.hpf": 100, "buscomp.makeup": 1]), thick(25), space(0, 1.1, 18, 16)]),
         vocal("vox.adlib", "Ad-Lib · Thin & Wide", "Band-limited ad-libs, pinned peaks and wide echoes.", [
             vocalEQ(220, -2, 1, -2, lp: 7200), fet(35, 22, 6, 7, 1), thick(25), stereo(250, 500, 3, 0.16)]),
         vocal("vox.lofi", "Lo-Fi Vocal · Telephone Tape", "Telephone EQ, mild digital grit and worn tape repeats.", [
@@ -175,7 +178,7 @@ enum FactoryChains {
         vocal("vox.chris", "Chris Brown Inspired · Silky Lead", "Natural melodic correction, polished analog serial leveling.", [
             tune(35, 90, 35), vocalEQ(80, -2, 1.5, 2.5), fet(29, 26, 3, 5), opto(37, 55), ess(7200, -25, 6), tape(95, 15, 7), space(3, 1.7, 32, 10)]),
         vocal("vox.laroi", "The Kid LAROI Inspired · Emotional Pop", "Forward, intimate verses and bright, sustained hooks.", [
-            tune(18, 95, 25), vocalEQ(90, -2, 2.5, 2), red(-12, 3, 3), ess(6800, -26, 7), tape(250, 23, 9, sync: 2), space(3, 2.2, 38, 13)]),
+            tune(18, 95, 25), vocalEQ(90, -2, 2.5, 2), red(-12, 3, 3), ess(6800, -26, 7), tape(250, 23, 9, sync: 5), space(3, 2.2, 38, 13)]),
         vocal("vox.yeat", "YEAT Inspired · Rage Vocal", "Instant tune, hard compression and subtle parallel grit.", [
             tune(0, 100, 0), vocalEQ(115, -3, 2.5, 0.5), fet(36, 24, 7, 7, 1), color(5, 0.18), ess(6300, -28, 9), stereo(125, 250, 2.5, 0.09), space(7, 1.6, 20, 9)]),
         vocal("vox.sza", "SZA Inspired · Intimate Air", "Breathy texture, gentle tuning and a quiet plate.", [

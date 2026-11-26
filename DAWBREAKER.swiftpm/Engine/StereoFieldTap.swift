@@ -146,6 +146,8 @@ struct StereoFieldMeters {
         !sounding && level.max() < Self.bottomDB && mark.max() < Self.bottomDB
     }
 
+    mutating func invalidateCorrelation() { correlation = 0; correlationValid = false }
+
     mutating func resetMaximum() { maximum = SIMD4<Float>(repeating: Self.silentDB) }
 
     /// 0 … 1 up the bar for a level in dB.
