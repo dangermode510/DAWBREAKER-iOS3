@@ -270,15 +270,25 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         return UIPointerRegion(rect: defaultRegion.rect, identifier: id as NSString)
     }
 
+    // UIKit may ask for the same outline repeatedly as the pointer crosses regions.
+    // Keep only the last custom style. The system pointer needs no cached object.
+    private var lastCustomStyle: (kind: CursorKind, size: CursorStyle, pointer: UIPointerStyle)?
+
     func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
-        guard let k = shown(at: lastLocation),
-              let path = ToolCursorShape.path(k, style: CursorEngine.shared.options.enabled ? CursorEngine.shared.options.style : .standard)
-        else {
+        guard let k = shown(at: lastLocation) else {
             if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: system arrow (region \(region.identifier))") }
             return nil
         }
         if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: drawn \(k)") }
-        return UIPointerStyle(shape: .path(path), constrainedAxes: [])
+        let options = CursorEngine.shared.options
+        let size = options.enabled ? options.style : .standard
+        if let cached = lastCustomStyle, cached.kind == k, cached.size == size {
+            return cached.pointer
+        }
+        guard let path = ToolCursorShape.path(k, style: size) else { return nil }
+        let pointer = UIPointerStyle(shape: .path(path), constrainedAxes: [])
+        lastCustomStyle = (k, size, pointer)
+        return pointer
     }
 
     func pointerInteraction(_ interaction: UIPointerInteraction, willExit region: UIPointerRegion, animator: UIPointerInteractionAnimating) {
