@@ -1,0 +1,42 @@
+#!/bin/sh
+# CONSOLE E, the stock channel-strip plug-in (Stock/ConsoleE/ConsoleEChannelDSP.swift, face
+# UI/ConsoleEFaceArt.swift + UI/ConsoleEFace.swift). Every control on the face is pressed, turned,
+# dragged or tapped through the face's own touch code (UI/VintageEQControls.swift) at its own
+# place on the plate, and must move its parameter; every audio control is then heard through the
+# DSP (its change must change the sound). Also: the mixer's Console E strip is sample-identical to
+# the strip before the new controls (the old file from git, renamed), POWER out is bit-exact,
+# the new controls (ATTACK, COMPRESS, AUTO, LINK, gate ATTACK, MIC, fader, OUTPUT) measured,
+# every picture the face names exists, and CPU stays under 2 % of one core with everything on.
+# Usage: tools/consoleeface/check.sh [path/to/swiftc]
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+app="$here/../../DAWBREAKER.swiftpm"
+swiftc=${1:-${SWIFTC:-swiftc}}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+sh "$here/../paramdisplay/lift.sh" "$app" > "$work/paramdisplay.swift"
+sed -n "/^cat > \"\$work\/stubs.swift\" <<'SWIFT'$/,/^SWIFT$/p" "$here/../kit/check.sh" | sed '1d;$d' > "$work/stubs.swift"
+cat >> "$work/stubs.swift" <<'SWIFT'
+final class SampleBuffer {
+    let capacity: Int
+    let pointer: UnsafeMutablePointer<Float>
+    init(capacity: Int) { self.capacity = max(capacity, 1); pointer = .allocate(capacity: self.capacity); pointer.initialize(repeating: 0, count: self.capacity) }
+    deinit { pointer.deallocate() }
+}
+SWIFT
+# The strip as it was before CONSOLE E's new controls (main at f967e57, the commit before them),
+# renamed so both build together.
+for f in CEChannelStripDSP CEConsoleParameters; do
+    git -C "$here/../.." show "f967e57:DAWBREAKER.swiftpm/Stock/ConsoleE/$f.swift" > "$work/old_$f.swift"
+done
+sed -i 's/ChannelStripDSP/OldChannelStripDSP/g; s/StripParameter/OldStripParameter/g; s/CEParameterSpec/OldCEParameterSpec/g' "$work/old_CEChannelStripDSP.swift" "$work/old_CEConsoleParameters.swift"
+cp "$here/main.swift" "$work/main.swift"
+awk '/^final class Oversampler2x/,/^}/' "$app/Catalog/Modules/FXKit.swift" > "$work/oversampler.swift"
+"$swiftc" -O -wmo -swift-version 5 -module-name ConsoleEFaceCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
+    "$work/old_CEChannelStripDSP.swift" "$work/old_CEConsoleParameters.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Catalog/Modules/ParameterDisplay.swift" "$work/paramdisplay.swift" "$app/Engine/AudioProcessor.swift" \
+    "$app/Engine/DSPKit.swift" "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/Sidechain.swift" "$app/Model/AudioTrackInput.swift" \
+    "$app/Engine/VectorOps.swift" "$app/Stock/ConsoleE/CEChannelStripDSP.swift" "$app/Stock/ConsoleE/CEConsoleParameters.swift" \
+    "$app/Stock/ConsoleE/ConsoleEChannelDSP.swift" "$app/UI/VintageEQControls.swift" "$app/UI/ConsoleEFaceArt.swift" \
+    "$app/Engine/VintageEQDSP.swift" "$app/UI/VintageEQArt.swift" "$work/oversampler.swift"
+"$work/check" "$app"

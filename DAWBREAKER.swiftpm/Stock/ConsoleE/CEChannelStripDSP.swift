@@ -68,10 +68,14 @@ final class ChannelStripDSP {
     private var bassMid = StereoBiquad()
     private var bassSide = StereoBiquad()
 
-    private var compressorGainDB = 0.0
-    private var gateGainDB = 0.0
-    private var gateOpen = true
-    private var detectorEnvelope = 0.0
+    /// Detector and gain state: `dyn` for the linked pair (or the left side), `dynRight` for the
+    /// right side while the dynamics are unlinked (`dynUnlink`).
+    private var dyn = CEDynamicsState()
+    private var dynRight = CEDynamicsState()
+    /// Fixed attack times from the ATTACK knobs (0 = the program-dependent attack) and the
+    /// auto-release's fast and slow recovery.
+    private var fixedCompAttack = 0.0, fixedGateAttack = 0.0
+    private var autoFastRelease = 0.0, sustainCoefficient = 0.0
     private var compressorReleaseCoefficient = 0.0
     private var gateReleaseCoefficient = 0.0
     private var fastCoefficient = 0.0
@@ -132,6 +136,7 @@ final class ChannelStripDSP {
         detectorAttackCoefficient = timeCoefficient(0.0001)
         gateAttackCoefficient = timeCoefficient(0.0015 / 4)
         gateFastCoefficient = timeCoefficient(0.0001 / 4)
+        sustainCoefficient = timeCoefficient(0.5)
         switchSamples = max(32, Int(self.sampleRate * 0.004))
         idleThreshold = Int(self.sampleRate * 0.5)
         reset()
@@ -370,7 +375,7 @@ final class ChannelStripDSP {
         widthAmount.aim(p(.width), inverseInterval)
         extraAmount.aim(p(.extraWide), inverseInterval)
         bassProtect.aim(p(.widthFilter), inverseInterval)
-        makeup.aim(max(0, -p(.compThreshold)) * (1 - inverseRatio), inverseInterval)
+        makeup.aim(max(0, -p(.compThreshold)) * (1 - inverseRatio) + p(.compMakeup), inverseInterval)
         hpWet.aim(approach(hpWet.goal, highPassEngaged ? 1 : 0), inverseInterval)
         lpWet.aim(approach(lpWet.goal, lowPassEngaged ? 1 : 0), inverseInterval)
         let solo = raw(.eqSolo) > 0.5
@@ -407,7 +412,7 @@ final class ChannelStripDSP {
         analogMix.snap(p(.analog)); eqBypassMix.snap(p(.eqBypass)); dynamicsWet.snap(1 - p(.dynBypass))
         compFastMix.snap(p(.compFast)); gateFastMix.snap(p(.gateFast)); gateModeMix.snap(p(.gateMode))
         widthAmount.snap(p(.width)); extraAmount.snap(p(.extraWide)); bassProtect.snap(p(.widthFilter))
-        makeup.snap(max(0, -p(.compThreshold)) * (1 - inverseRatio))
+        makeup.snap(max(0, -p(.compThreshold)) * (1 - inverseRatio) + p(.compMakeup))
         hpWet.snap(highPassEngaged ? 1 : 0); lpWet.snap(lowPassEngaged ? 1 : 0)
         soloMix.snap(raw(.eqSolo) > 0.5 ? 1 : 0)
     }
@@ -498,14 +503,13 @@ final class ChannelStripDSP {
         mainFilters.reset(); detectorFilters.reset()
         mainEQ.reset(); detectorEQ.reset(); audition.reset()
         bassMid.reset(); bassSide.reset()
-        compressorGainDB = 0; gateGainDB = 0; detectorEnvelope = 0
-        gateOpen = true
+        dyn = CEDynamicsState(); dynRight = CEDynamicsState()
     }
 
     private func flushDenormals() {
         mainFilters.flush(); detectorFilters.flush(); mainEQ.flush(); detectorEQ.flush()
         audition.flush(); bassMid.flush(); bassSide.flush()
-        if abs(detectorEnvelope) < 1e-20 { detectorEnvelope = 0 }
+        dyn.flush(); dynRight.flush()
     }
 
     // MARK: Sections
@@ -541,24 +545,38 @@ final class ChannelStripDSP {
     /// Compression or expansion can change the signal (or is still releasing).
     private var dynamicsActive: Bool {
         dynamicsWet.value > 0.000001 && (inverseRatio < 1 || p(.gateRange) > 0
-            || compressorGainDB < -0.0001 || gateGainDB < -0.0001)
+            || raw(.compMakeup) != 0 || dyn.reducing || dynRight.reducing)
     }
 
     private func dynamics(_ l: Double, _ r: Double, _ dl: Double, _ dr: Double) -> (Double, Double) {
         let wet = dynamicsWet.value
         guard dynamicsActive else {
-            compressorGainDB = 0; gateGainDB = 0; detectorEnvelope = 0; gateOpen = true
+            dyn = CEDynamicsState(); dynRight = CEDynamicsState()
             return (l, r)
         }
-        let level = max(abs(dl), abs(dr))
-        // A fast peak follower feeds a stereo-linked detector. Compressor
-        // attack adapts between 8 and 30 ms (Fast is 1 ms); the gate opens in
-        // 1.5 ms (Fast 0.1 ms). Release follows each section's knob.
-        detectorEnvelope = smooth(detectorEnvelope, level,
-            level > detectorEnvelope ? detectorAttackCoefficient : envelopeReleaseCoefficient)
-        let levelDB = 20 * log10(max(detectorEnvelope, 1e-12))
+        if raw(.dynUnlink) > 0.5 {
+            // Unlinked: each side has its own detector and gain.
+            let left = gain(detect(&dyn, abs(dl), wet) + makeup.value)
+            let right = gain(detect(&dynRight, abs(dr), wet) + makeup.value)
+            return (l * (1 + (left - 1) * wet), r * (1 + (right - 1) * wet))
+        }
+        if dynRight.reducing || dynRight.envelope != 0 { dynRight = CEDynamicsState() }
+        let dynamicsGain = gain(detect(&dyn, max(abs(dl), abs(dr)), wet) + makeup.value)
+        let applied = 1 + (dynamicsGain - 1) * wet
+        return (l * applied, r * applied)
+    }
 
-        if inverseRatio < 1 || compressorGainDB < -0.0001 {
+    /// One detector: follows `level`, moves the compressor's and gate's gains, records the
+    /// reduction for the meters, and returns the two gains together (dB).
+    private func detect(_ d: inout CEDynamicsState, _ level: Double, _ wet: Double) -> Double {
+        // A fast peak follower feeds the detector. Compressor attack adapts between 8 and
+        // 30 ms (Fast is 1 ms) unless the ATTACK knob fixes it; the gate opens in 1.5 ms
+        // (Fast 0.1 ms) unless its ATTACK knob fixes it. Release follows each section's knob.
+        d.envelope = smooth(d.envelope, level,
+            level > d.envelope ? detectorAttackCoefficient : envelopeReleaseCoefficient)
+        let levelDB = 20 * log10(max(d.envelope, 1e-12))
+
+        if inverseRatio < 1 || d.compDB < -0.0001 {
             let threshold = p(.compThreshold) - 18 // 0 VU = -18 dBFS.
             let over = levelDB - threshold
             let knee = 6.0
@@ -567,35 +585,43 @@ final class ChannelStripDSP {
             else if over < knee * 0.5 {
                 desiredCompDB = -(1 - inverseRatio) * (over + knee * 0.5) * (over + knee * 0.5) / (2 * knee)
             } else { desiredCompDB = -(1 - inverseRatio) * over }
-            let transient = min(1, max(0, over / 24))
-            let programAttack = slowAttackCoefficient + (transientAttackCoefficient - slowAttackCoefficient) * transient
-            let compAttack = programAttack + (fastCoefficient - programAttack) * compFastMix.value
-            compressorGainDB = smooth(compressorGainDB, desiredCompDB,
-                desiredCompDB < compressorGainDB ? compAttack : compressorReleaseCoefficient)
+            let compAttack: Double
+            if fixedCompAttack > 0 { compAttack = fixedCompAttack }
+            else {
+                let transient = min(1, max(0, over / 24))
+                let programAttack = slowAttackCoefficient + (transientAttackCoefficient - slowAttackCoefficient) * transient
+                compAttack = programAttack + (fastCoefficient - programAttack) * compFastMix.value
+            }
+            var release = compressorReleaseCoefficient
+            if raw(.compAutoRelease) > 0.5 {
+                // AUTO: a short burst recovers at a quarter of the RELEASE time; reduction held
+                // for a while recovers at the full time (sustain follows ~0.5 s of reduction).
+                d.sustain = smooth(d.sustain, d.compDB < -1 ? 1 : 0, sustainCoefficient)
+                release = autoFastRelease + (compressorReleaseCoefficient - autoFastRelease) * d.sustain
+            }
+            d.compDB = smooth(d.compDB, desiredCompDB, desiredCompDB < d.compDB ? compAttack : release)
         }
 
         let range = p(.gateRange)
-        if range > 0 || gateGainDB < -0.0001 {
+        if range > 0 || d.gateDB < -0.0001 {
             let gateThreshold = p(.gateThreshold) - 18
             // GATE: the threshold has variable hysteresis, so a signal may decay
             // below its opening level before the gate shuts.
             let hysteresis = 3 + 3 * min(1, p(.gateRelease) / 4)
-            if gateOpen && levelDB < gateThreshold - hysteresis { gateOpen = false }
-            else if !gateOpen && levelDB >= gateThreshold { gateOpen = true }
-            let gateDepth = gateOpen ? 0 : range
+            if d.gateOpen && levelDB < gateThreshold - hysteresis { d.gateOpen = false }
+            else if !d.gateOpen && levelDB >= gateThreshold { d.gateOpen = true }
+            let gateDepth = d.gateOpen ? 0 : range
             // EXPAND (default): a continuous 1:2 downward expander below the
             // threshold, limited by Range. It needs no hysteresis.
             let expansion = min(range, max(0, gateThreshold - levelDB))
             let desiredGateDB = -(expansion + (gateDepth - expansion) * gateModeMix.value)
-            let gateAttack = gateAttackCoefficient + (gateFastCoefficient - gateAttackCoefficient) * gateFastMix.value
-            gateGainDB = smooth(gateGainDB, desiredGateDB,
-                desiredGateDB > gateGainDB ? gateAttack : gateReleaseCoefficient)
+            let gateAttack = fixedGateAttack > 0 ? fixedGateAttack
+                : gateAttackCoefficient + (gateFastCoefficient - gateAttackCoefficient) * gateFastMix.value
+            d.gateDB = smooth(d.gateDB, desiredGateDB, desiredGateDB > d.gateDB ? gateAttack : gateReleaseCoefficient)
         }
-        compressorReductionDB = max(compressorReductionDB, Float(-compressorGainDB * wet))
-        gateReductionDB = max(gateReductionDB, Float(-gateGainDB * wet))
-        let dynamicsGain = gain(compressorGainDB + gateGainDB + makeup.value)
-        let applied = 1 + (dynamicsGain - 1) * wet
-        return (l * applied, r * applied)
+        compressorReductionDB = max(compressorReductionDB, Float(-d.compDB * wet))
+        gateReductionDB = max(gateReductionDB, Float(-d.gateDB * wet))
+        return d.compDB + d.gateDB
     }
 
     private func updateCoefficients() {
@@ -674,6 +700,10 @@ final class ChannelStripDSP {
         inverseRatio = ratio >= 19.9 ? 0 : 1 / max(1, ratio)
         if ratio <= 1.0000001 { inverseRatio = 1 }
         compressorReleaseCoefficient = timeCoefficient(p(.compRelease))
+        autoFastRelease = timeCoefficient(p(.compRelease) / 4)
+        // The ATTACK knobs: the time to reach about 63 % of the change (0 = program-dependent).
+        fixedCompAttack = p(.compAttack) > 0 ? timeCoefficient(p(.compAttack) / 1000) : 0
+        fixedGateAttack = p(.gateAttack) > 0 ? timeCoefficient(p(.gateAttack) / 1000 / 4) : 0
         // The release knob is the time the gate takes to close fully (to
         // within 2% of its range), not one time constant.
         gateReleaseCoefficient = timeCoefficient(p(.gateRelease) / 4)
@@ -691,6 +721,21 @@ final class ChannelStripDSP {
 }
 
 private enum SwitchPhase { case idle, fadingOut, fadingIn }
+
+/// One dynamics detector's state (ChannelStripDSP.detect).
+private struct CEDynamicsState {
+    var envelope = 0.0
+    var compDB = 0.0
+    var gateDB = 0.0
+    var gateOpen = true
+    /// Auto release: how long the compressor has been holding reduction (0…1).
+    var sustain = 0.0
+    var reducing: Bool { compDB < -0.0001 || gateDB < -0.0001 }
+    mutating func flush() {
+        if abs(envelope) < 1e-20 { envelope = 0 }
+        if abs(sustain) < 1e-20 { sustain = 0 }
+    }
+}
 
 /// Settings that change which circuits are in the signal path or a filter's
 /// shape. Changing any of them ducks the output briefly instead of clicking.

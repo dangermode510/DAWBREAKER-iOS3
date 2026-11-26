@@ -47,9 +47,11 @@ extension FaceState: VintageParameters {
         let p = spec(id)
         return (p.minimum, p.maximum, p.defaultValue)
     }
+    func position(_ id: String, of v: Double) -> Double { spec(id).normalized(v) }
+    func value(_ id: String, atPosition t: Double) -> Double { spec(id).denormalized(t) }
 }
 
-/// Loads the artwork once (from the bundle root or a VintageEQ folder, whichever the build used).
+/// Loads the artwork once (from the bundle root or its folder, whichever the build used).
 enum VintageImages {
     @MainActor private static var cache: [String: UIImage] = [:]
     @MainActor static func image(_ name: String) -> UIImage? {
@@ -58,7 +60,9 @@ enum VintageImages {
         if found == nil {
             for bundle in [Bundle.main] + Bundle.allBundles {
                 for ext in ["png", "jpg"] {
-                    if let url = bundle.url(forResource: name, withExtension: ext) ?? bundle.url(forResource: name, withExtension: ext, subdirectory: "VintageEQ"),
+                    // CONSOLE E's face (UI/ConsoleEFace.swift) keeps its pictures in their own folder.
+                    let folder = name.hasPrefix("cef_") ? "ConsoleEFace" : "VintageEQ"
+                    if let url = bundle.url(forResource: name, withExtension: ext) ?? bundle.url(forResource: name, withExtension: ext, subdirectory: folder),
                        let img = UIImage(contentsOfFile: url.path) { found = img; break }
                 }
                 if found != nil { break }

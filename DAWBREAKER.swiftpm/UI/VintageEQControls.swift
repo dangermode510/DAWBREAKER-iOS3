@@ -84,6 +84,8 @@ enum VintageAction {
     case selector(VintageTravel, values: [Double]?)
     /// A switch or button: a tap flips it.
     case toggle
+    /// One key of a group (EXP IN · GATE IN, PRE EQ · POST EQ): a tap sets this value.
+    case choose(Double)
     case fader(VintageFaderLaw)
 }
 
@@ -121,6 +123,22 @@ protocol VintageParameters: AnyObject {
     func begin()
     func set(_ id: String, _ v: Double)
     func end()
+    /// Knob travel (0…1) for a value, on the parameter's own taper (log for frequencies and times).
+    func position(_ id: String, of v: Double) -> Double
+    /// The value at a knob travel (0…1): the inverse of `position`.
+    func value(_ id: String, atPosition t: Double) -> Double
+}
+
+extension VintageParameters {
+    /// Linear travel over the range: what a store with no tapers uses.
+    func position(_ id: String, of v: Double) -> Double {
+        let r = range(id)
+        return r.max > r.min ? min(max((v - r.min) / (r.max - r.min), 0), 1) : 0
+    }
+    func value(_ id: String, atPosition t: Double) -> Double {
+        let r = range(id)
+        return r.min + min(max(t, 0), 1) * (r.max - r.min)
+    }
 }
 
 struct VintagePanel {
@@ -206,12 +224,13 @@ struct VintageTouch {
         let old = params.value(parameter)
         var new = old
         switch action {
-        case .toggle:
+        case .toggle, .choose:
             return false
         case .knob:
-            let span = r.max - r.min
-            guard span > 0 else { return false }
-            new = min(max(old - dy / VintageFeel.knobTravel * g * span, r.min), r.max)
+            guard r.max > r.min else { return false }
+            // Travel on the parameter's own taper, so a frequency knob turns evenly by octaves.
+            let t = params.position(parameter, of: old) - dy / VintageFeel.knobTravel * g
+            new = min(max(params.value(parameter, atPosition: min(max(t, 0), 1)), r.min), r.max)
         case let .selector(t, values):
             let count = t.detents.count
             gathered = min(max(gathered - dy / VintageFeel.selectorTravel(count) * g, 0), 1)
@@ -246,6 +265,11 @@ struct VintageTouch {
         case .toggle:
             params.begin(); began = true
             params.set(parameter, params.value(parameter) >= 0.5 ? 0 : 1)
+            return true
+        case let .choose(v):
+            guard params.value(parameter) != v else { return false }
+            params.begin(); began = true
+            params.set(parameter, v)
             return true
         default:
             if taps.second(index, now) {

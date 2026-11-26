@@ -6,7 +6,17 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-26): CONSOLE E is its own stock plug-in with a new hardware face
+
+- **CONSOLE E is in Library › INTERNAL › Audio FX › CHANNEL STRIP.** Add it to any slot like any other stock effect. It runs the same sound as the Console E section of every mixer channel, and the mixer's Console E strips are unchanged (sample for sample).
+- **New face, built from the supplied faceplate and its knob, key and lamp sheets.** Each knob, key, lamp, LED, the meter switch and the fader cap is drawn from its own full-size picture, so none is a blown-up copy. The window opens as a pop-up in the plate's own shape: its edges are the faceplate's edges, with no empty space around it.
+- **Every Console E feature is there:** LINE trim, XFMR (transformer colour), Ø, −20 pad, HPF (with its own HPF key) and LPF, PRE DYN (filters before the dynamics), the compressor (RATIO, THRESHOLD, RELEASE), the gate / expander (RANGE, THRESH, RELEASE), EQ MODE SEL (BLK or BRN lamp), BELL keys on HF and LF, HF / HMF / LMF / LF gain and frequency, HMF Q, EQ IN, DYN SC (EQ into the dynamics sidechain), PRE EQ / POST EQ, and POWER (bypass). The rest (LMF Q, HPF and LPF slopes, band audition, stereo width, extra wide, external sidechain key) is in the plug-in's control list (Quick Track, automation).
+- **New on this face:** FLIP picks a MIC input with its own MIC gain (MIC 50 = unity; the LINE and MIC lamps show which input is in). Compressor ATTACK (0.1 to 30 ms), COMPRESS (make-up −10 to +10 dB), AUTO release (tap AUTO beside the RELEASE knob: short peaks recover four times faster, held reduction at the knob's time), LINK (linked stereo detection, or each side on its own). Gate ATTACK (0.1 to 20 ms). Section keys: CMP IN, the GATE key for the gate / expander, EXP IN or GATE IN for its mode. GR lamps (1 to 20 dB), OVLD (input over 0 dBFS), OVERLOAD (EQ within 3 dB of full scale), a 12-LED peak meter with HOLD (keeps the peak 2 s) and an IN / OUT switch, the channel fader (+10 dB to off) and OUTPUT (±20 dB).
+- **Lamps go fully dark when off** (dark lens, no glow), and with POWER out every lamp, LED and lit key is dark.
+- Knob scales are written in at the window's size so each number sits where that value really is; frequency and time knobs turn evenly by octaves.
+- Checked on Linux by tools/consoleeface/check.sh (305 checks): every control is pressed, turned, dragged or tapped at its own place on the face through the face's own touch code and moves its setting; every audio control changes the sound; POWER out is bit-exact; the mixer's strip is sample-identical to before. CPU with every section on: 1.23 % of one core. Not yet tried on an iPad.
+
+## What changed (date)".
 
 ## What changed (2026-11-26): Nothing in the audio engine switches itself on or off
 

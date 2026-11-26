@@ -1,0 +1,272 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - CONSOLE E: the channel strip as its own stock plug-in (Library › INTERNAL › Audio FX › CHANNEL STRIP)
+//
+// The same DSP as every mixer channel's Console E strip (ChannelStripDSP, Stock/ConsoleE), run
+// as a kit effect behind its own hardware face (UI/ConsoleEFace.swift, art in Resources/ConsoleEFace,
+// placement in UI/ConsoleEFaceArt.swift). Every Console E feature is here: line trim, the
+// transformer (XFMR), polarity, −20 pad, HPF / LPF with their slopes and PRE DYN (filters before
+// the dynamics), the compressor, the gate / expander, BLACK / BROWN EQ with bell / shelf HF and
+// LF, EQ into the dynamics sidechain (DYN SC), dynamics before or after the EQ, the band
+// audition, stereo width, external sidechain key, bypass (POWER). The face adds what the strip
+// had no control for: a MIC input (FLIP) with its own gain, compressor ATTACK, COMPRESS make-up,
+// AUTO release, LINK (stereo-linked or separate detectors), a gate ATTACK, the section keys
+// CMP IN / GATE with EXP IN · GATE IN, a peak meter with HOLD and an IN / OUT switch, a channel
+// fader and an OUTPUT trim. The settings the face has no control for (LMF Q, width, slopes,
+// audition, external key) are in the plug-in's control list (Quick Track, automation).
+
+enum ConsoleEChannel {
+    static let typeID = "danger.consoleechannel"
+    /// MIC treats the input as a microphone 50 dB under line level: MIC 50 is unity.
+    static let micReference = 50.0
+    /// The fader's bottom: fully down is off (−∞).
+    static let faderFloor = -60.0
+    /// The LPF knob's top: fully right is OUT.
+    static let lpfOut = 21_900.0
+
+    static let params: [KitParam] = [
+        .toggle("cee.power", "POWER", on: true),
+        .toggle("cee.flip", "FLIP · MIC INPUT"),
+        .knob("cee.line", "LINE", -20, 20, 0, .decibels),
+        .knob("cee.mic", "MIC", 20, 70, 50, .decibels),
+        .toggle("cee.xfmr", "XFMR"),
+        .toggle("cee.phase", "PHASE"),
+        .toggle("cee.pad", "−20 PAD"),
+        .toggle("cee.link", "LINK", on: true),
+        .toggle("cee.cmpin", "CMP IN"),
+        .knob("cee.ratio", "RATIO", 1, 20, 4, log: true),
+        .knob("cee.compress", "COMPRESS", -10, 10, 0, .decibels),
+        .knob("cee.threshold", "THRESHOLD", -20, 10, 0, .decibels),
+        .knob("cee.attack", "ATTACK", 0.1, 30, 10, .milliseconds, log: true),
+        .knob("cee.release", "RELEASE", 100, 4000, 400, .milliseconds, log: true),
+        .toggle("cee.autorelease", "AUTO RELEASE"),
+        .toggle("cee.gate", "GATE / EXPAND"),
+        .steps("cee.gatemode", "DYN MODE", ["EXP IN", "GATE IN"], 0),
+        .knob("cee.gaterange", "RANGE", 0, 40, 20, .decibels),
+        .knob("cee.gatethresh", "GATE THRESH", -30, 10, -10, .decibels),
+        .knob("cee.gateattack", "GATE ATTACK", 0.1, 20, 1.5, .milliseconds, log: true),
+        .knob("cee.gaterelease", "GATE RELEASE", 100, 4000, 400, .milliseconds, log: true),
+        .toggle("cee.hpfin", "HPF"),
+        .knob("cee.hpf", "HPF FREQ", 16, 350, 80, .hertz, log: true),
+        .knob("cee.lpf", "LPF FREQ", 3000, 22000, 22000, .hertz, log: true),
+        .toggle("cee.predyn", "PRE DYN"),
+        .knob("cee.hf", "HF", -18, 18, 0, .decibels),
+        .knob("cee.hffreq", "HF FREQ", 1500, 16000, 8000, .hertz, log: true),
+        .toggle("cee.hfbell", "HF BELL"),
+        .knob("cee.hmf", "HMF", -18, 18, 0, .decibels),
+        .knob("cee.hmffreq", "HMF FREQ", 600, 7000, 2500, .hertz, log: true),
+        .knob("cee.hmfq", "HMF Q", 0.1, 3.5, 1, log: true),
+        .knob("cee.lmf", "LMF", -18, 18, 0, .decibels),
+        .knob("cee.lmffreq", "LMF FREQ", 200, 2500, 700, .hertz, log: true),
+        .knob("cee.lmfq", "LMF Q", 0.1, 3.5, 1, log: true),
+        .knob("cee.lf", "LF", -18, 18, 0, .decibels),
+        .knob("cee.lffreq", "LF FREQ", 30, 450, 100, .hertz, log: true),
+        .toggle("cee.lfbell", "LF BELL"),
+        .toggle("cee.black", "EQ MODE BLACK"),
+        .toggle("cee.eqin", "EQ IN", on: true),
+        .toggle("cee.dynsc", "DYN SC"),
+        .steps("cee.posteq", "DYNAMICS", ["PRE EQ", "POST EQ"], 0),
+        .toggle("cee.hold", "HOLD", auto: false),
+        .toggle("cee.meterin", "METER IN", auto: false),
+        .knob("cee.fader", "FADER", faderFloor, 10, 0, .decibels),
+        .knob("cee.output", "OUTPUT", -20, 20, 0, .decibels),
+        .knob("cee.width", "WIDTH", -1, 1, 1),
+        .toggle("cee.extrawide", "EXTRA WIDE"),
+        .toggle("cee.widthfilter", "WIDTH BASS FILTER"),
+        .steps("cee.hpfslope", "HPF SLOPE", ["EQ TYPE", "12 dB/oct", "24 dB/oct"], 0),
+        .steps("cee.lpfslope", "LPF SLOPE", ["12 dB/oct", "24 dB/oct"], 0),
+        .toggle("cee.solo", "AUDITION"),
+        .steps("cee.soloband", "AUDITION BAND", ["HF", "HMF", "LMF", "LF"], 0),
+        .toggle("cee.extsc", "EXTERNAL KEY")
+    ]
+    static let ix = KitIndex(params)
+
+    /// Each parameter's place in `params` (the audio thread reads by index).
+    enum P {
+        static let power = ix["cee.power"], flip = ix["cee.flip"], line = ix["cee.line"], mic = ix["cee.mic"]
+        static let xfmr = ix["cee.xfmr"], phase = ix["cee.phase"], pad = ix["cee.pad"], link = ix["cee.link"]
+        static let cmpIn = ix["cee.cmpin"], ratio = ix["cee.ratio"], compress = ix["cee.compress"], threshold = ix["cee.threshold"]
+        static let attack = ix["cee.attack"], release = ix["cee.release"], autoRelease = ix["cee.autorelease"]
+        static let gate = ix["cee.gate"], gateMode = ix["cee.gatemode"], gateRange = ix["cee.gaterange"], gateThresh = ix["cee.gatethresh"]
+        static let gateAttack = ix["cee.gateattack"], gateRelease = ix["cee.gaterelease"]
+        static let hpfIn = ix["cee.hpfin"], hpf = ix["cee.hpf"], lpf = ix["cee.lpf"], preDyn = ix["cee.predyn"]
+        static let hf = ix["cee.hf"], hfFreq = ix["cee.hffreq"], hfBell = ix["cee.hfbell"]
+        static let hmf = ix["cee.hmf"], hmfFreq = ix["cee.hmffreq"], hmfQ = ix["cee.hmfq"]
+        static let lmf = ix["cee.lmf"], lmfFreq = ix["cee.lmffreq"], lmfQ = ix["cee.lmfq"]
+        static let lf = ix["cee.lf"], lfFreq = ix["cee.lffreq"], lfBell = ix["cee.lfbell"]
+        static let black = ix["cee.black"], eqIn = ix["cee.eqin"], dynSC = ix["cee.dynsc"], postEQ = ix["cee.posteq"]
+        static let fader = ix["cee.fader"], output = ix["cee.output"]
+        static let width = ix["cee.width"], extraWide = ix["cee.extrawide"], widthFilter = ix["cee.widthfilter"]
+        static let hpfSlope = ix["cee.hpfslope"], lpfSlope = ix["cee.lpfslope"], solo = ix["cee.solo"], soloBand = ix["cee.soloband"]
+        static let extSC = ix["cee.extsc"]
+    }
+
+    /// Meter slots the face reads (KitMailbox.meters).
+    enum Meter {
+        /// Peak level (linear) into the strip and out of the plug-in, falling 20 dB a second.
+        static let input = 0, output = 1
+        /// Gain reduction (dB, positive) of the compressor and the gate together, same fall.
+        static let reduction = 2
+        /// 1 while the input stage is over 0 dBFS (held 0.3 s): OVLD.
+        static let inputOverload = 3
+        /// 1 while the EQ's output is within 3 dB of full scale (held 0.3 s): OVERLOAD.
+        static let eqOverload = 4
+    }
+
+    /// The strip value each plug-in control stands for (the face's sections switch whole
+    /// parts in and out: CMP IN off is ratio 1 and no make-up, GATE off is no range).
+    static func stripValue(_ p: StripParameter, _ values: KitValues) -> Float {
+        func v(_ i: Int) -> Double { values[i] }
+        func on(_ i: Int) -> Bool { values[i] >= 0.5 }
+        let value: Double
+        switch p {
+        case .inputTrim, .micGain, .outputGain, .meterInput, .compFast, .gateFast, .dynBypass: value = 0
+        case .analog: value = on(P.xfmr) ? 1 : 0
+        case .pad: value = on(P.pad) ? 1 : 0
+        case .polarity: value = on(P.phase) ? 1 : 0
+        case .hpf: value = on(P.hpfIn) ? v(P.hpf) : 0
+        case .lpf: value = v(P.lpf) >= lpfOut ? 0 : v(P.lpf)
+        case .filterSplit: value = on(P.preDyn) ? 1 : 0
+        case .dynPostEQ: value = on(P.postEQ) ? 1 : 0
+        case .compThreshold: value = v(P.threshold)
+        case .compRatio: value = on(P.cmpIn) ? v(P.ratio) : 1
+        case .compRelease: value = v(P.release) / 1000
+        case .gateThreshold: value = v(P.gateThresh)
+        case .gateRange: value = on(P.gate) ? v(P.gateRange) : 0
+        case .gateRelease: value = v(P.gateRelease) / 1000
+        case .gateMode: value = on(P.gateMode) ? 1 : 0
+        case .eqType: value = on(P.black) ? 1 : 0
+        case .eqBypass: value = on(P.eqIn) ? 0 : 1
+        case .eqSidechain: value = on(P.dynSC) ? 1 : 0
+        case .hfGain: value = v(P.hf)
+        case .hfFrequency: value = v(P.hfFreq)
+        case .hfBell: value = on(P.hfBell) ? 1 : 0
+        case .hmfGain: value = v(P.hmf)
+        case .hmfFrequency: value = v(P.hmfFreq)
+        case .hmfQ: value = v(P.hmfQ)
+        case .lmfGain: value = v(P.lmf)
+        case .lmfFrequency: value = v(P.lmfFreq)
+        case .lmfQ: value = v(P.lmfQ)
+        case .lfGain: value = v(P.lf)
+        case .lfFrequency: value = v(P.lfFreq)
+        case .lfBell: value = on(P.lfBell) ? 1 : 0
+        case .eqSolo: value = on(P.solo) ? 1 : 0
+        case .soloBand: value = v(P.soloBand).rounded()
+        case .width: value = v(P.width)
+        case .extraWide: value = on(P.extraWide) ? 1 : 0
+        case .widthFilter: value = on(P.widthFilter) ? 1 : 0
+        case .bypass: value = on(P.power) ? 0 : 1
+        case .externalSidechain: value = on(P.extSC) ? 1 : 0
+        case .lpfSlope: value = v(P.lpfSlope).rounded()
+        case .hpfSlope: value = v(P.hpfSlope).rounded()
+        case .compAttack: value = v(P.attack)
+        case .compMakeup: value = on(P.cmpIn) ? v(P.compress) : 0
+        case .compAutoRelease: value = on(P.autoRelease) ? 1 : 0
+        case .dynUnlink: value = on(P.link) ? 0 : 1
+        case .gateAttack: value = v(P.gateAttack)
+        }
+        return Float(value)
+    }
+
+    /// The input stage's gain (dB): LINE, or MIC − 50 with FLIP in.
+    static func inputDB(_ v: KitValues) -> Double {
+        v[P.flip] >= 0.5 ? v[P.mic] - micReference : v[P.line]
+    }
+
+    /// The fader and OUTPUT together (linear); the fader's bottom is off.
+    static func outputGain(_ v: KitValues) -> Float {
+        let fader = v[P.fader] <= faderFloor + 0.01 ? Float(0) : KitMath.dbGain(Float(v[P.fader]))
+        return fader * KitMath.dbGain(Float(v[P.output]))
+    }
+}
+
+/// The plug-in's audio: the input stage, Console E's strip, the fader and OUTPUT, the meters.
+final class ConsoleEChannelDSP: KitEffectDSP, KitSidechainDSP {
+    private let strip = ChannelStripDSP(sampleRate: 48_000)
+    private let saved = KitStore(repeating: Double.nan, count: ConsoleEChannel.params.count)
+    private var pre = GainRamp(), post = GainRamp()
+    private var rate: Double = 48_000
+    private var inputLevel: Float = 0, outputLevel: Float = 0, reduction: Float = 0
+    private var inputOverHold = 0, eqOverHold = 0
+    private var keyLeft: UnsafePointer<Float>?, keyRight: UnsafePointer<Float>?
+    private var keyFrames = 0
+    /// The first block after a reset takes every setting at once (no glide in from the defaults).
+    private var fresh = true
+    var latencySamples: Int { 0 }
+    deinit { saved.free() }
+
+    func prepare(sampleRate: Double, maximumFrames: Int) {
+        rate = max(8000, sampleRate)
+        strip.prepare(sampleRate: rate)
+        for i in saved.indices { saved[i] = .nan }
+        reset()
+    }
+
+    func reset() {
+        strip.reset()
+        pre.snap(); post.snap()
+        inputLevel = 0; outputLevel = 0; reduction = 0; inputOverHold = 0; eqOverHold = 0
+        fresh = true
+    }
+
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        keyLeft = left; keyRight = right; keyFrames = left == nil && right == nil ? 0 : frames
+    }
+
+    func process(_ block: StereoBlock, _ v: KitValues) {
+        typealias P = ConsoleEChannel.P
+        var changed = false
+        for i in 0..<ConsoleEChannel.params.count where saved[i] != v[i] { saved[i] = v[i]; changed = true }
+        if changed {
+            for p in StripParameter.allCases { strip.setParameter(p, value: ConsoleEChannel.stripValue(p, v)) }
+        }
+        let power = v.on(P.power)
+        pre.set(power ? KitMath.dbGain(Float(ConsoleEChannel.inputDB(v))) : 1)
+        post.set(power ? ConsoleEChannel.outputGain(v) : 1)
+        if fresh { strip.reset(); pre.snap(); post.snap(); fresh = false }
+        let n = block.frames
+        pre.begin(frames: n); post.begin(frames: n)
+        let l = block.left, r = block.right
+        var inPeak: Float = 0, outPeak: Float = 0
+        let keyed = keyFrames > 0
+        for i in 0..<n {
+            let g = pre.next()
+            let a = l[i] * g, b = r[i] * g
+            inPeak = max(inPeak, max(abs(a), abs(b)))
+            let out: (Float, Float)
+            if keyed && i < keyFrames {
+                out = strip.process(left: a, right: b, sidechainLeft: keyLeft?[i], sidechainRight: keyRight?[i])
+            } else {
+                out = strip.process(left: a, right: b)
+            }
+            let h = post.next()
+            l[i] = out.0 * h
+            r[i] = out.1 * h
+            outPeak = max(outPeak, max(abs(l[i]), abs(r[i])))
+        }
+        keyFrames = 0
+        // Meters fall 20 dB a second between peaks; overload lamps hold 0.3 s.
+        let fall = Float(pow(10, -20.0 / 20 * Double(n) / rate))
+        inputLevel = max(inPeak, inputLevel * fall)
+        outputLevel = max(outPeak, outputLevel * fall)
+        let gr = power ? strip.compressorReductionDB + strip.gateReductionDB : 0
+        reduction = max(gr, reduction - Float(20 * Double(n) / rate))
+        let hold = Int(0.3 * rate)
+        let padded = v.on(P.pad) ? inPeak * 0.1 : inPeak
+        inputOverHold = power && padded >= 1 ? hold : max(0, inputOverHold - n)
+        eqOverHold = power && strip.eqHeadroom ? hold : max(0, eqOverHold - n)
+        strip.resetMeters()
+    }
+
+    var gainReductionDB: Float { -reduction }
+
+    func meter(_ out: UnsafeMutablePointer<Float>) {
+        typealias M = ConsoleEChannel.Meter
+        out[M.input] = inputLevel
+        out[M.output] = outputLevel
+        out[M.reduction] = reduction
+        out[M.inputOverload] = inputOverHold > 0 ? 1 : 0
+        out[M.eqOverload] = eqOverHold > 0 ? 1 : 0
+    }
+}

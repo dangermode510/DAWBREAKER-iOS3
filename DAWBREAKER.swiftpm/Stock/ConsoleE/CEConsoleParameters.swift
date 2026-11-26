@@ -13,6 +13,7 @@ enum StripParameter: Int, CaseIterable, Codable {
     // Added after release: new parameters go last so host automation
     // addresses and saved values keep their places.
     case lpfSlope, hpfSlope
+    case compAttack, compMakeup, compAutoRelease, dynUnlink, gateAttack
 
     var spec: CEParameterSpec { Self.specs[rawValue] }
     static var defaults: [Float] { specs.map(\.defaultValue) }
@@ -56,7 +57,13 @@ enum StripParameter: Int, CaseIterable, Codable {
         .toggle("externalSidechain", "External sidechain", false),
         .toggle("lpfSlope", "Low-pass 24 dB/oct", false),
         // 0 follows EQ TYPE (Brown 12, Black 18 dB/oct); 1 is 12, 2 is 24.
-        .init("hpfSlope", "High-pass slope", 0, 2, 0, "", discrete: true)
+        .init("hpfSlope", "High-pass slope", 0, 2, 0, "", discrete: true),
+        // 0 keeps the program-dependent attack (and the FAST switches); above 0 a fixed time.
+        .init("compAttack", "Compressor attack", 0, 30, 0, "ms"),
+        .init("compMakeup", "Compressor make-up", -10, 10, 0, "dB"),
+        .toggle("compAutoRelease", "Compressor auto release", false),
+        .toggle("dynUnlink", "Dynamics unlinked", false),
+        .init("gateAttack", "Gate attack", 0, 20, 0, "ms")
     ]
 }
 
@@ -111,6 +118,9 @@ struct CEParameterSpec {
         if discrete { return value > 0.5 ? "ON" : "OFF" }
         if identifier == "compRatio" && value >= 19.9 { return "∞:1" }
         if identifier == "hpf" || identifier == "lpf", value == 0 { return "OUT" }
+        if identifier == "compAttack" || identifier == "gateAttack" {
+            return value <= 0 ? "AUTO" : String(format: value < 1 ? "%.2f ms" : "%.1f ms", value)
+        }
         if unit == "Hz" { return value >= 1000 ? String(format: "%.2f kHz", value / 1000) : String(format: "%.0f Hz", value) }
         // Width: a signed share of full stereo, REV when the sides are flipped.
         if identifier == "width" { return abs(value) < 0.005 ? "MONO" : String(format: "%+.0f %%%@", value * 100, value < 0 ? " REV" : "") }
