@@ -23,10 +23,12 @@ enum VintageEQStock {
                                          KitSection("PROGRAM OUT", [.keys("vtube.mains"), .knob("vtube.gain")]),
                                          KitSection("MIDRANGE", [.toggle("vtube.midin"), .keys("vtube.peaklowfreq"), .knob("vtube.peaklow"),
                                                                  .keys("vtube.dipfreq"), .knob("vtube.dip"),
-                                                                 .keys("vtube.peakhighfreq"), .knob("vtube.peakhigh"), .knob("vtube.midgain")])],
+                                                                 .keys("vtube.peakhighfreq"), .knob("vtube.peakhigh"), .knob("vtube.midgain"),
+                                                                 .keys("vtube.midmains")])],
                               effect: { VintageTubeEQDSP() })
         d.accent = Color(red: 0.95, green: 0.70, blue: 0.38)
         d.face = { InstrumentFaces.vintageTube($0) }
+        d.plate = FacePlate(size: VintageArtwork.tube.size, openWidth: 968)
         return d
     }()
 
@@ -45,6 +47,7 @@ enum VintageEQStock {
                               effect: { VintageGraphicEQDSP() })
         d.accent = Color(red: 0.42, green: 0.60, blue: 0.98)
         d.face = { InstrumentFaces.vintageGraphic($0) }
+        d.plate = FacePlate(size: VintageArtwork.graphic.size, openWidth: 335)
         return d
     }()
 
@@ -62,6 +65,7 @@ enum VintageEQStock {
                               effect: { VintageConsoleEQDSP() })
         d.accent = Color(red: 0.90, green: 0.42, blue: 0.36)
         d.face = { InstrumentFaces.vintageConsole($0) }
+        d.plate = FacePlate(size: VintageArtwork.console.size, openWidth: 295)
         return d
     }()
 }

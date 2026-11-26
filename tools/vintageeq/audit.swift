@@ -325,6 +325,208 @@ do {
           "0 VU step: 99 % at \(Int(t99 * 1000)) ms (300 ms standard), overshoot \(f2(Double(top - 1) * 100)) % (1–1.5 %)")
 }
 
+// MARK: Faces: every control pressed, turned and dragged through the face's own touch code
+
+/// What a face's touches read and write, over a rig's values (FaceState on the iPad).
+final class FaceStore: VintageParameters {
+    let rig: Rig
+    var gestures = 0, open = 0
+    init(_ rig: Rig) { self.rig = rig }
+    func value(_ id: String) -> Double { rig.values[rig.index[id]] }
+    func range(_ id: String) -> (min: Double, max: Double, def: Double) {
+        let s = rig.index.params[rig.index[id]].spec
+        return (s.minimum, s.maximum, s.defaultValue)
+    }
+    func begin() { gestures += 1; open += 1 }
+    func set(_ id: String, _ v: Double) { rig.values[rig.index[id]] = v }
+    func end() { open -= 1 }
+}
+
+/// A finger: lands on the control's own spot, slides `dy` points (up is negative), lifts.
+@discardableResult
+func drag(_ panel: VintagePanel, _ store: FaceStore, _ i: Int, dy: CGFloat, scale: CGFloat = 0.5, fine: Bool = false, taps: inout VintageTaps) -> Int? {
+    let p = panel.controls[i].hit.target
+    let screen = CGPoint(x: p.x * scale, y: p.y * scale)
+    guard var t = VintageTouch(panel: panel, plate: p, screen: screen, scale: scale, params: store) else { return nil }
+    var y = screen.y
+    if dy != 0 {
+        let dir: CGFloat = dy < 0 ? -1 : 1
+        y += dir * (VintageFeel.slack + 1)                       // the break-away
+        t.move(to: CGPoint(x: screen.x, y: y), fine: fine, params: store)
+        var left = abs(dy)
+        while left > 0 {
+            let step = min(4, left); left -= step
+            y += dir * step
+            t.move(to: CGPoint(x: screen.x + 0.3, y: y), fine: fine, params: store)
+        }
+    }
+    t.end(params: store, now: Date(), taps: &taps)
+    return t.index
+}
+
+func top(_ a: VintageAction, _ r: (min: Double, max: Double, def: Double)) -> Double {
+    switch a {
+    case let .selector(t, values): return values?.last ?? r.min + Double(t.detents.count - 1)
+    default: return r.max
+    }
+}
+func bottom(_ a: VintageAction, _ r: (min: Double, max: Double, def: Double)) -> Double {
+    switch a {
+    case let .selector(_, values): return values?.first ?? r.min
+    default: return r.min
+    }
+}
+
+func faceAudit(_ name: String, _ panel: VintagePanel, _ make: () -> KitEffectDSP, _ index: KitIndex, setup: [String: Double]) {
+    print("\(name): every control through the face")
+    let store = FaceStore(Rig(make(), index, setup))
+    var taps = VintageTaps()
+    // Every parameter has a control on the face.
+    var reached = Set<String>()
+    for c in panel.controls { reached.insert(c.id); if let a = c.altID { reached.insert(a) } }
+    let missing = index.params.map { $0.spec.id.rawValue }.filter { !reached.contains($0) }
+    check(missing.isEmpty, "every parameter has a control on the face" + (missing.isEmpty ? "" : ": missing \(missing)"))
+    // Blank plate takes nothing (a corner of each edge).
+    let corners = [CGPoint(x: 3, y: 3), CGPoint(x: panel.size.width - 3, y: 3), CGPoint(x: 3, y: panel.size.height - 3),
+                   CGPoint(x: panel.size.width - 3, y: panel.size.height - 3)]
+    check(corners.allSatisfy { panel.control(at: $0) == nil }, "the bare plate's corners take no touch")
+    var dead: [String] = []
+    for (i, c) in panel.controls.enumerated() {
+        for alt in (c.switchID == nil ? [false] : [false, true]) {
+            if let sw = c.switchID { store.set(sw, alt ? 1 : 0) }
+            let (id, action) = c.resolved(store.value)
+            let r = store.range(id)
+            let label = id + (alt ? " (switched)" : "")
+            guard panel.control(at: c.hit.target) == i else { dead.append(label + ": its spot belongs to another control"); continue }
+            switch action {
+            case .toggle:
+                let before = store.value(id)
+                drag(panel, store, i, dy: 0, taps: &taps)
+                let once = store.value(id)
+                taps = VintageTaps()
+                drag(panel, store, i, dy: 0, taps: &taps)
+                taps = VintageTaps()
+                if !((once >= 0.5) != (before >= 0.5) && (store.value(id) >= 0.5) == (before >= 0.5)) { dead.append(label + ": a tap does not flip it") }
+            default:
+                drag(panel, store, i, dy: 4000, taps: &taps)
+                let low = store.value(id)
+                drag(panel, store, i, dy: -4000, taps: &taps)
+                let high = store.value(id)
+                if abs(low - bottom(action, r)) > 1e-6 || abs(high - top(action, r)) > 1e-6 {
+                    dead.append(label + ": drag reached \(f2(low))…\(f2(high)), range \(f2(bottom(action, r)))…\(f2(top(action, r)))")
+                }
+                // Double-tap: back to the default.
+                taps = VintageTaps()
+                drag(panel, store, i, dy: 0, taps: &taps)
+                drag(panel, store, i, dy: 0, taps: &taps)
+                if case .knob = action, abs(store.value(id) - r.def) > 1e-6 { dead.append(label + ": double-tap does not reset it") }
+                taps = VintageTaps()
+            }
+            if let sw = c.switchID { store.set(sw, setup[sw] ?? index.defaults[index[sw]]) }
+        }
+    }
+    check(dead.isEmpty, "every control answers the finger (\(panel.controls.count) controls)" + (dead.isEmpty ? "" : ":\n        " + dead.joined(separator: "\n        ")))
+    check(store.open == 0, "every gesture that opened an undo step closed it")
+    // Console E's weight: 225 pt after the break-away = half a knob, whatever the window's size;
+    // Shift = a fifth.
+    if let k = panel.controls.indices.first(where: { if case .knob = panel.controls[$0].action { return true } else { return false } }) {
+        let id = panel.controls[k].id, r = store.range(id)
+        var halves: [Double] = []
+        for scale in [0.3, 1.0] as [CGFloat] {
+            store.set(id, r.min)
+            drag(panel, store, k, dy: -225, scale: scale, taps: &taps); taps = VintageTaps()
+            halves.append((store.value(id) - r.min) / (r.max - r.min))
+        }
+        store.set(id, r.min)
+        drag(panel, store, k, dy: -225, fine: true, taps: &taps); taps = VintageTaps()
+        let fine = (store.value(id) - r.min) / (r.max - r.min)
+        check(halves.allSatisfy { abs($0 - 0.5) < 0.02 } && abs(fine - 0.1) < 0.01,
+              "\(id): 225 pt turns it \(halves.map { f2($0 * 100) }) % at 0.3× and 1× windows (50 %), Shift \(f2(fine * 100)) % (10 %)")
+    }
+}
+
+// MARK: Every knob's whole range reaches the sound
+
+/// The output at a few probe tones (complex, so polarity counts) for a multi-tone input.
+/// `silent`: no input, for what a unit adds on its own (the MAINS selectors' hum).
+func probe(_ rig: Rig, silent: Bool = false) -> [Double] {
+    let hz: [Double] = silent ? [50, 60, 100, 120, 150, 180] : [50, 60, 120, 220, 700, 1500, 3200, 7000, 12000, 17000]
+    rig.dsp.reset()
+    let n = 24000, skip = 12000
+    let x: [Float] = silent ? [Float](repeating: 0, count: n) : (0..<n).map { i in
+        Float(hz.enumerated().reduce(0.0) { $0 + 0.02 * sin(2 * Double.pi * $1.element * Double(i) / rig.rate + Double($1.offset)) })
+    }
+    let y = rig.run(x)
+    var out: [Double] = []
+    for f in hz {
+        var c = 0.0, s = 0.0
+        let w = 2 * Double.pi * f / rig.rate
+        for i in skip..<n { c += Double(y[i]) * cos(w * Double(i)); s += Double(y[i]) * sin(w * Double(i)) }
+        out += [c / Double(n - skip), s / Double(n - skip)]
+    }
+    return out
+}
+func distance(_ a: [Double], _ b: [Double]) -> Double {
+    var d = 0.0, m = 0.0
+    for i in a.indices { d += (a[i] - b[i]) * (a[i] - b[i]); m += max(a[i] * a[i], b[i] * b[i]) }
+    return (d / max(m, 1e-30)).squareRoot()
+}
+
+/// Sweeps every parameter over its range (21 points, or every step) from two different settings
+/// of everything else: each step must change the sound, the output must stay finite, and the
+/// sound must hold still while nothing moves.
+func sweepAudit(_ name: String, _ make: () -> KitEffectDSP, _ index: KitIndex, bases: [[String: Double]], needs: [String: [String: Double]] = [:], hum: Set<String> = []) {
+    print("\(name): every value of every control reaches the sound")
+    var dead: [String] = []
+    var bad = false
+    for (bi, base) in bases.enumerated() {
+        for p in index.params {
+            let id = p.spec.id.rawValue, s = p.spec
+            let rig = Rig(make(), index, base.merging(needs[id] ?? [:]) { $1 })
+            let steps = s.stepNames.isEmpty ? (s.maximum - s.minimum == 1 ? 2 : 21) : s.stepNames.count
+            var last: [Double]? = nil
+            for k in 0..<steps {
+                let v = steps == 2 && s.stepNames.isEmpty ? s.minimum + Double(k) : (s.stepNames.isEmpty ? s.minimum + (s.maximum - s.minimum) * Double(k) / Double(steps - 1) : s.minimum + Double(k))
+                rig.set([id: v])
+                let o = probe(rig) + (hum.contains(id) ? probe(rig, silent: true).map { $0 * 1e4 } : [])
+                if o.contains(where: { !$0.isFinite }) { bad = true }
+                if let l = last, distance(o, l) < 2e-4 { dead.append("\(id) \(f2(rig.values[index[id]] - (s.maximum - s.minimum) / Double(steps - 1)))→\(f2(v)) (setting \(bi + 1))") }
+                last = o
+            }
+        }
+    }
+    check(!bad, "the output stays finite at every value")
+    check(dead.isEmpty, "no dead values: every step of every control changes the sound, from two settings of the rest" + (dead.isEmpty ? "" : ":\n        " + dead.prefix(30).joined(separator: "\n        ")))
+    // Nothing switches itself: the same settings, the same sound, a second apart.
+    let rig = Rig(make(), index, bases[0])
+    let a = probe(rig)
+    _ = rig.run([Float](repeating: 0.01, count: 48000))
+    let b = probe(rig)
+    check(distance(a, b) < 1e-3, "the sound holds still while nothing moves (\(String(format: "%.1e", distance(a, b))))")
+}
+
+faceAudit("VINTAGE TUBE EQ", VintagePanels.tube, { VintageTubeEQDSP() }, VintageTubeEQ.ix, setup: [:])
+faceAudit("VINTAGE GRAPHIC EQ", VintagePanels.graphic, { VintageGraphicEQDSP() }, VintageGraphicEQ.ix, setup: [:])
+faceAudit("VINTAGE CONSOLE EQ", VintagePanels.console, { VintageConsoleEQDSP() }, VintageConsoleEQ.ix, setup: [:])
+
+let tubeA: [String: Double] = ["vtube.lowboost": 4, "vtube.lowatten": 3, "vtube.highboost": 5, "vtube.highatten": 4,
+                               "vtube.peaklow": 5, "vtube.dip": 4, "vtube.peakhigh": 5]
+let tubeB: [String: Double] = ["vtube.lowboost": 7, "vtube.lowatten": 6, "vtube.highboost": 3, "vtube.highatten": 7, "vtube.bandwidth": 8,
+                               "vtube.peaklow": 2, "vtube.dip": 8, "vtube.peakhigh": 7, "vtube.lowfreq": 1, "vtube.highfreq": 1,
+                               "vtube.attensel": 2, "vtube.peaklowfreq": 3, "vtube.dipfreq": 8, "vtube.peakhighfreq": 1, "vtube.gain": -4, "vtube.midgain": 3]
+// MAINS on each unit adds that unit's own hum (−84 dB): heard with no input.
+sweepAudit("VINTAGE TUBE EQ", { VintageTubeEQDSP() }, VintageTubeEQ.ix, bases: [tubeA, tubeB], hum: ["vtube.mains", "vtube.midmains"])
+let graphicA = Dictionary(uniqueKeysWithValues: (0..<10).map { ("vgraphic.band\($0)", Double($0 % 3) * 3 - 3) })
+let graphicB = Dictionary(uniqueKeysWithValues: (0..<10).map { ("vgraphic.band\($0)", Double(5 - $0)) }).merging(["vgraphic.output": -3]) { $1 }
+sweepAudit("VINTAGE GRAPHIC EQ", { VintageGraphicEQDSP() }, VintageGraphicEQ.ix, bases: [graphicA, graphicB])
+let consoleA: [String: Double] = ["vconsole.linegain": 4, "vconsole.hf": 5, "vconsole.midfreq": 3, "vconsole.mid": 6, "vconsole.lowfreq": 2, "vconsole.low": 5, "vconsole.hpf": 1]
+let consoleB: [String: Double] = ["vconsole.hf": -4, "vconsole.midfreq": 5, "vconsole.mid": -5, "vconsole.lowfreq": 4, "vconsole.low": -6, "vconsole.hpf": 2,
+                                  "vconsole.mic": 1, "vconsole.micgain": 4, "vconsole.pad": 1, "vconsole.fader": -6, "vconsole.output": 3]
+// MIC GAIN is heard with the MIC input picked, LINE GAIN with the line input. (With both gains at
+// their defaults the two inputs are level-matched, so LINE / MIC is swept with LINE at +10.)
+sweepAudit("VINTAGE CONSOLE EQ", { VintageConsoleEQDSP() }, VintageConsoleEQ.ix, bases: [consoleA, consoleB],
+           needs: ["vconsole.micgain": ["vconsole.mic": 1], "vconsole.linegain": ["vconsole.mic": 0]])
+
 // MARK: CPU
 
 print("CPU (one instance, stereo, 48 kHz, % of one core)")

@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-26): Vintage EQ faces rebuilt, every control works
+
+- **Every knob, selector, switch, button and fader on VINTAGE TUBE EQ, VINTAGE GRAPHIC EQ and VINTAGE CONSOLE EQ now responds.** On the last build the switches' and buttons' touch areas covered the whole panel, so they took every touch and nothing else could be turned. Each face now has one touch layer that hands a press to the control drawn under the finger; the bare plate takes nothing.
+- **Console E's drag on every control:** a small break-away before anything moves, 450 pt of vertical drag for a knob's whole sweep (the same at any window size), Shift for a fifth of the rate. Selectors click from step to step as the drag gathers. Double-tap puts a knob, selector or fader back to its default; a tap flips a switch or button.
+- **Graphic EQ sliders** stay in their slots and are dragged up or down (up = boost). **Console channel fader** follows the finger.
+- **The faces open at a large default size in the shape of their plate** (the plate's edge is the window's edge) and keep that shape when resized.
+- **Sharper faces:** every part is drawn from its own pixels at the window's size (no shrinking of a finished picture). The plates no longer carry the smeared ghosts of the knobs, switches and fader caps, or a baked-in glow under the console's EQ button. VU needles are the art's own needle. The console's MID and LOW frequency collars are rings of the knob's own metal.
+- **Lamps are dark when off:** no glow and no lit lens.
+- **VINTAGE TUBE EQ's midrange unit has its own MAINS selector** (OFF, 60 Hz, 50 Hz) with its own hum; it used to move the program unit's MAINS with it.
+- Checked on Linux by tools/vintageeq/check.sh: every control on the three faces is pressed, turned and dragged through the face's own touch code (each reaches both ends of its range and resets), and every value of every control is swept through the audio from two different settings of the rest (each step changes the sound, nothing is dead, nothing switches itself, the output stays finite). Not yet tried on an iPad.
+
 ## What changed (2026-11-26): faceplate windows open at full size
 
 - The compressors' windows (OPTO, FET, VCA, RED COMP, BUS COMP) open at a large default size

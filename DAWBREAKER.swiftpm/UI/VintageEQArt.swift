@@ -1,6 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
-import SwiftUI
-import UIKit
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 // MARK: - The Vintage EQ faces' artwork: where every moving part sits
 //
@@ -10,7 +12,8 @@ import UIKit
 // (inside its own picture); `pictured` is the angle its pointer shows in the picture (degrees
 // clockwise from straight up), so the face turns it by (wanted angle − pictured). Shadows stay
 // put (the light does not turn with the knob); glows are a lamp's light. The VU dials are drawn
-// from the meter's real scale (VU −20 … +3, linear in voltage), the needle is drawn live.
+// from the meter's real scale (VU −20 … +3, linear in voltage); the needle is the art's own,
+// lengthened to the dial's radius. Foundation only (the Linux check reads it).
 // Generated from the art kit's placement data; the face code is UI/VintageEQFaces.swift.
 
 struct VintageSprite {
@@ -47,6 +50,8 @@ struct VintageArt {
 /// own pixels at 1×), the scale's radius and half-span. `angle` is the meter's law.
 struct VintageDial {
     let image: String
+    /// The needle picture: drawn pointing straight up, its pivot at the bottom centre.
+    let needle: String
     let pivot: CGPoint
     let radius: CGFloat
     let span: Double
@@ -56,9 +61,9 @@ struct VintageDial {
 }
 
 enum VintageArtwork {
-    static let tubeMidDial = VintageDial(image: "veq_tube_vu_mid", pivot: CGPoint(x: 123, y: 168), radius: 128, span: 46)
-    static let tubeProgramDial = VintageDial(image: "veq_tube_vu_program", pivot: CGPoint(x: 126, y: 171), radius: 130, span: 46)
-    static let graphicDial = VintageDial(image: "veq_graphic_vu", pivot: CGPoint(x: 164, y: 224), radius: 162, span: 46)
+    static let tubeMidDial = VintageDial(image: "veq_tube_vu_mid", needle: "veq_tube_vu_mid_needle", pivot: CGPoint(x: 123, y: 168), radius: 128, span: 46)
+    static let tubeProgramDial = VintageDial(image: "veq_tube_vu_program", needle: "veq_tube_vu_program_needle", pivot: CGPoint(x: 126, y: 171), radius: 130, span: 46)
+    static let graphicDial = VintageDial(image: "veq_graphic_vu", needle: "veq_graphic_vu_needle", pivot: CGPoint(x: 164, y: 224), radius: 162, span: 46)
 
     static let tube: VintageArt = VintageArt(plate: "veq_tube_plate", size: CGSize(width: 1916, height: 821), parts: [
         "mid_in": VintagePart(image: "veq_tube_mid_in", rect: CGRect(x: 29, y: 121, width: 67, height: 83), pivot: CGPoint(x: 33, y: 41), pictured: 0, states: ["alternate": "veq_tube_mid_in_alternate"], shadow: nil, glow: nil),
@@ -125,24 +130,4 @@ enum VintageArtwork {
         "power": VintagePart(image: "veq_console_power", rect: CGRect(x: 518, y: 1177, width: 65, height: 49), pivot: CGPoint(x: 32, y: 24), pictured: 0, states: ["alternate": "veq_console_power_alternate"], shadow: nil, glow: nil),
         "power_lamp": VintagePart(image: "veq_console_power_lamp", rect: CGRect(x: 234, y: 1290, width: 45, height: 45), pivot: CGPoint(x: 22, y: 22), pictured: 0, states: ["on": "veq_console_power_lamp_on", "off": "veq_console_power_lamp_off"], shadow: nil, glow: VintageSprite(image: "veq_console_power_lamp_glow", rect: CGRect(x: 189, y: 1245, width: 135, height: 135)))
     ], meters: [:])
-}
-
-/// Loads the artwork once (from the bundle root or a VintageEQ folder, whichever the build used).
-enum VintageImages {
-    @MainActor private static var cache: [String: UIImage] = [:]
-    @MainActor static func image(_ name: String) -> UIImage? {
-        if let hit = cache[name] { return hit }
-        var found = UIImage(named: name)
-        if found == nil {
-            for bundle in [Bundle.main] + Bundle.allBundles {
-                for ext in ["png", "jpg"] {
-                    if let url = bundle.url(forResource: name, withExtension: ext) ?? bundle.url(forResource: name, withExtension: ext, subdirectory: "VintageEQ"),
-                       let img = UIImage(contentsOfFile: url.path) { found = img; break }
-                }
-                if found != nil { break }
-            }
-        }
-        if let found { cache[name] = found }
-        return found
-    }
 }

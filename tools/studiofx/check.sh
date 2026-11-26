@@ -50,6 +50,7 @@ for f in \
   "$APP/UI/StudioFXFaces.swift" \
   "$APP/UI/VintageEQFaces.swift" \
   "$APP/UI/VintageEQArt.swift" \
+  "$APP/UI/VintageEQControls.swift" \
   "$APP/Engine/VintageEQDSP.swift" \
   "$APP/UI/EffectFacesEveryday.swift" \
   "$APP/Engine/Kit/EverydayFXDSP.swift" \

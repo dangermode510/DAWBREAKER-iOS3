@@ -452,7 +452,7 @@ final class VintageScratch {
     deinit { left.deallocate(); right.deallocate() }
 }
 
-/// Mains hum and hiss of a tube unit (MAINS on the program equaliser).
+/// Mains hum and hiss of a tube unit (each unit's own MAINS selector).
 struct VintageHum {
     private var c: Float = 1, s: Float = 0
     private var rc: Float = 1, rs: Float = 0
@@ -511,13 +511,14 @@ enum VintageTubeEQ {
         .knob("vtube.dip", "DIP", 0, 10, 0),
         .steps("vtube.peakhighfreq", "HIGH PEAK FREQ", names(peakHighFrequencies).map { $0 + "Hz" }, 2),
         .knob("vtube.peakhigh", "HIGH PEAK", 0, 10, 0),
-        .knob("vtube.midgain", "MIDRANGE GAIN", -18, 18, 0, .decibels)
+        .knob("vtube.midgain", "MIDRANGE GAIN", -18, 18, 0, .decibels),
+        .steps("vtube.midmains", "MIDRANGE MAINS", ["OFF", "60 Hz", "50 Hz"], 0)
     ]
     static let ix = KitIndex(params)
     enum P {
         static let progIn = 0, lowFreq = 1, lowBoost = 2, lowAtten = 3, highFreq = 4, highBoost = 5, bandwidth = 6,
                    highAtten = 7, attenSel = 8, mains = 9, gain = 10, midIn = 11, peakLowFreq = 12, peakLow = 13,
-                   dipFreq = 14, dip = 15, peakHighFreq = 16, peakHigh = 17, midGain = 18
+                   dipFreq = 14, dip = 15, peakHighFreq = 16, peakHigh = 17, midGain = 18, midMains = 19
     }
     /// Meter slots: the program and midrange needles (VU volts, 1 = 0 VU), each section's lamp.
     enum Meter { static let programNeedle = 0, midNeedle = 1 }
@@ -636,8 +637,8 @@ final class VintageTubeEQDSP: KitEffectDSP {
     private var progAmp = VintageTubeAmp(), midAmp = VintageTubeAmp()
     private var progGain = GainRamp(), midGain = GainRamp(), progMix = GainRamp(), midMix = GainRamp()
     private var progNeedle = VintageVUNeedle(), midNeedle = VintageVUNeedle()
-    private var hum = VintageHum()
-    private var humOn = false, humHz: Double = 0
+    private var hum = VintageHum(), midHum = VintageHum()
+    private var humOn = false, humHz: Double = 0, midHumOn = false, midHumHz: Double = 0
     private let scratch = VintageScratch()
     var latencySamples: Int { 0 }
     deinit { saved.free() }
@@ -648,7 +649,7 @@ final class VintageTubeEQDSP: KitEffectDSP {
         program.prepare(sampleRate: rate)
         progAmp.prepare(sampleRate: rate); midAmp.prepare(sampleRate: rate)
         progNeedle.prepare(sampleRate: rate); midNeedle.prepare(sampleRate: rate)
-        humHz = 0
+        humHz = 0; midHumHz = 0
         reset()
     }
     func reset() {
@@ -671,6 +672,11 @@ final class VintageTubeEQDSP: KitEffectDSP {
         humOn = mains > 0
         let hz: Double = mains == 2 ? 50 : 60
         if humOn && hz != humHz { humHz = hz; hum.prepare(hz: hz, sampleRate: rate) }
+        // The midrange unit has its own mains and its own hum (its own MAINS selector).
+        let midMains = v.int(P.midMains)
+        midHumOn = midMains > 0
+        let midHz: Double = midMains == 2 ? 50 : 60
+        if midHumOn && midHz != midHumHz { midHumHz = midHz; midHum.prepare(hz: midHz, sampleRate: rate) }
 
         let n = block.frames, l = block.left, r = block.right
         // IN switches: the passive network in or out; the amplifiers stay in the path, as on the
@@ -711,6 +717,7 @@ final class VintageTubeEQDSP: KitEffectDSP {
                 let w = midMix.next()
                 var a = (dl[i] + (pl[i] - dl[i]) * w) * VintageLevel.toVU
                 var b = (dr[i] + (pr[i] - dr[i]) * w) * VintageLevel.toVU
+                if midHumOn { let h = midHum.tick(); a += h; b += h }
                 a = midAmp.xfL.tick(midAmp.stageL.tick(a))
                 b = midAmp.xfR.tick(midAmp.stageR.tick(b))
                 let g = midGain.next()
