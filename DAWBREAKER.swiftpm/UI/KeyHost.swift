@@ -101,8 +101,7 @@ struct KeyHost: UIViewRepresentable {
         private func refreshKeyCommands() {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window != nil else { return }
-                if self.isFirstResponder { _ = self.resignFirstResponder() }
-                _ = self.becomeFirstResponder()
+                self.takeKeyboard(again: true)
             }
         }
         private var held: [UIKeyboardHIDUsage: Int] = [:]
@@ -151,23 +150,62 @@ struct KeyHost: UIViewRepresentable {
             }
         }
 
-        /// Take the keyboard back unless a text field has it.
+        /// Take the keyboard back unless a text field has it; while a plug-in's own view shows and
+        /// the letters play, ask the system for it again every second no key has arrived.
         func reclaimIfNeeded() {
-            guard window != nil, !isFirstResponder else { return }
+            guard window != nil else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            let claimDue = claimWanted && now - lastKeyTime > 1 && now - lastClaimTime > 1 && held.isEmpty && chopHeld.isEmpty
+            guard claimDue || !(claimWanted ? claim.isFirstResponder : isFirstResponder) else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window != nil else { return }
-                if let first = self.window?.firstResponderView, first is UITextField || first is UITextView { return }
-                self.becomeFirstResponder()
+                self.takeKeyboard(again: claimDue)
             }
         }
 
-        /// A plug-in's own view (another process) may hold the hardware keyboard now: it can take
-        /// it when pressed (a preset menu) while this view still counts as first responder here, so
-        /// `reclaimIfNeeded` sees nothing wrong and the typing notes stop until the app is touched.
-        /// Letting go of first responder and taking it again asks the system for the keyboard. Only
-        /// while the letters play (typing, pads, KARATE SAMPLER), never over a text field of this
-        /// app, never with a note held (that would cut it); twice, because a plug-in's menu can
-        /// still be closing at the first try.
+        // MARK: Keeping the keyboard from a plug-in's own view
+        //
+        // A plug-in's own view runs in the plug-in's process. Pressing in it (a preset menu, a
+        // knob) moves the hardware keyboard to that process, and from then on no key reaches this
+        // app by any path (UIKit or GameController) until something in the app is touched. This
+        // view still counts as first responder here, and taking first responder again asks the
+        // system for nothing: only a text-input responder becoming first responder does. So while
+        // a plug-in's view shows and the letters play, `claim` (a text-input view with no on-screen
+        // keyboard) holds the keyboard instead and asks for it back after every press in the
+        // plug-in's view, every preset it loads, and every second no key has arrived.
+
+        /// Holds the keyboard while a plug-in's view shows (`KeyboardClaim`); its keys come here.
+        private lazy var claim: KeyboardClaim = {
+            let c = KeyboardClaim(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+            addSubview(c)
+            return c
+        }()
+        private var lastKeyTime: TimeInterval = 0
+        private var lastClaimTime: TimeInterval = 0
+
+        /// The letters play and a plug-in's own view is on screen, with a hardware keyboard.
+        private var claimWanted: Bool {
+            (typingActive || chopActive || breaKingActive) && PluginKeyboard.viewsShowing > 0 && GCKeyboard.coalesced != nil
+        }
+
+        /// Gives the keyboard to `claim` or to this view, whichever should have it; `again` lets go
+        /// first so the system is asked anew (and UIKit re-reads the key commands).
+        private func takeKeyboard(again: Bool) {
+            guard let window else { return }
+            if let first = window.firstResponderView, first is UITextField || first is UITextView { return }
+            let target: UIResponder = claimWanted ? claim : self
+            if target.isFirstResponder {
+                guard again else { return }
+                _ = target.resignFirstResponder()
+            }
+            if target === claim { lastClaimTime = ProcessInfo.processInfo.systemUptime }
+            _ = target.becomeFirstResponder()
+        }
+
+        /// A press in a plug-in's own view ended or it loaded a preset: ask for the keyboard back.
+        /// Only while the letters play (typing, pads, KARATE SAMPLER), never over a text field of
+        /// this app, never with a note held (that would cut it); twice, because a plug-in's menu
+        /// can still be closing at the first try.
         private var retakePendingUntil: TimeInterval = 0
         func retakeFromPlugin() {
             // One pending pair at a time: a plug-in moving several controls on every block
@@ -183,10 +221,8 @@ struct KeyHost: UIViewRepresentable {
         private func retakeKeyboard() {
             guard let window, typingActive || chopActive || breaKingActive,
                   held.isEmpty, chopHeld.isEmpty else { return }
-            if let first = window.firstResponderView, first is UITextField || first is UITextView { return }
             if !window.isKeyWindow { window.makeKey() }
-            if isFirstResponder { _ = resignFirstResponder() }
-            _ = becomeFirstResponder()
+            takeKeyboard(again: true)
         }
 
         // MARK: Shortcuts
@@ -266,7 +302,7 @@ struct KeyHost: UIViewRepresentable {
             guard let input = GCKeyboard.coalesced?.keyboardInput else { return }
             input.keyChangedHandler = { [weak self] keyboard, _, keyCode, pressed in
                 guard let self else { return }
-                DispatchQueue.main.async { self.gate.gameControllerSeen = true }
+                DispatchQueue.main.async { self.gate.gameControllerSeen = true; self.lastKeyTime = ProcessInfo.processInfo.systemUptime }
                 // ⌘ held: the picked tool (Session.setCmdHeld). ⌥: the tool pie, ⌥-drag copy,
                 // ⌥-scroll zoom (Session.setOptionHeld).
                 if keyCode == .leftGUI || keyCode == .rightGUI {
@@ -350,6 +386,7 @@ struct KeyHost: UIViewRepresentable {
         }
 
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            lastKeyTime = ProcessInfo.processInfo.systemUptime
             trackModifiers(presses, down: true)
             // A background render (Freeze / Bounce / Join) owns the transport and the graph.
             if let session, session.renderJob != nil {
@@ -559,6 +596,8 @@ struct KeyHost: UIViewRepresentable {
 /// asks for it back (`KeyHost.HostView.retakeFromPlugin`). Main thread.
 enum PluginKeyboard {
     static let mayHaveTakenNotification = Notification.Name("DAWBREAKERPluginMayHaveTakenKeyboard")
+    /// Plug-in views on screen now (UI/PluginWindowView.swift's AUViewContainer).
+    static var viewsShowing = 0
     static func mayHaveTaken() {
         NotificationCenter.default.post(name: mayHaveTakenNotification, object: nil)
     }
@@ -676,4 +715,37 @@ struct KeyPressGate {
         last = (name, source, now)
         return true
     }
+}
+
+/// The key host's keyboard holder while a plug-in's own view shows (`KeyHost.HostView.claim`).
+/// A text-input view, because only a text-input responder taking first responder asks the system
+/// for the hardware keyboard back from another process. It shows nothing: no on-screen keyboard,
+/// no shortcuts bar, no suggestions, and it types nothing. Its presses and key commands go on up
+/// to the key host (its superview), which plays them.
+final class KeyboardClaim: UIView, UIKeyInput {
+    private let noKeyboard = UIView(frame: .zero)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+        inputAssistantItem.leadingBarButtonGroups = []
+        inputAssistantItem.trailingBarButtonGroups = []
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var canBecomeFirstResponder: Bool { true }
+    override var inputView: UIView? { noKeyboard }
+    override var inputAccessoryView: UIView? { nil }
+
+    var hasText: Bool { false }
+    func insertText(_ text: String) {}
+    func deleteBackward() {}
+
+    var autocorrectionType: UITextAutocorrectionType = .no
+    var autocapitalizationType: UITextAutocapitalizationType = .none
+    var spellCheckingType: UITextSpellCheckingType = .no
+    var smartQuotesType: UITextSmartQuotesType = .no
+    var smartDashesType: UITextSmartDashesType = .no
+    var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
 }

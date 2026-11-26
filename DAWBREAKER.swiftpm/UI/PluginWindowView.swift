@@ -190,10 +190,12 @@ private final class AUViewContainer: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         unit?.viewShowing = true
+        PluginKeyboard.viewsShowing += 1
     }
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         unit?.viewShowing = false
+        PluginKeyboard.viewsShowing = max(0, PluginKeyboard.viewsShowing - 1)
     }
     override func preferredContentSizeDidChange(forChildContentContainer container: UIContentContainer) {}
     override func systemLayoutFittingSizeDidChange(forChildContentContainer container: UIContentContainer) {}
