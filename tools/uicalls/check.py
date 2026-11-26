@@ -337,10 +337,23 @@ struct Page: View {
     return ok
 
 
+def duplicate_file_names(root):
+    """Xcode refuses two sources with one file name anywhere in the target (build 167:
+    UI/LagFinder.swift and Model/LagFinder.swift)."""
+    seen, errors = {}, []
+    for dirpath, _, names in os.walk(root):
+        for n in names:
+            if not n.endswith(".swift"): continue
+            path = os.path.relpath(os.path.join(dirpath, n), root)
+            if n in seen: errors.append(f"filename {n} used twice: {seen[n]} and {path}")
+            else: seen[n] = path
+    return errors
+
+
 def main():
     if not self_test(): return 1
     files = load(ROOT)
-    errors = run(files)
+    errors = run(files) + duplicate_file_names(ROOT)
     for e in errors: print(e)
     print(f"uicalls: {len(files)} files, {len(errors)} errors")
     return 1 if errors else 0

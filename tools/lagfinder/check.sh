@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lag Finder on Linux (no Xcode): the arithmetic and verdicts the on-screen card shows
-# (Model/LagFinder.swift), and the readout pace the LCD follows (Model/Timeline.swift › ReadoutPace).
+# (Model/LagReport.swift), and the readout pace the LCD follows (Model/Timeline.swift › ReadoutPace).
 #   1. a sample reads back per second (busy share, fps, ms per part, redraws, views time);
 #   2. late frames are counted from the tick gaps;
 #   3. each verdict names the right cause: heat, full cores, the main thread's top cost (and
@@ -15,7 +15,7 @@ app="$here/../../DAWBREAKER.swiftpm"
 swiftc=${1:-${SWIFTC:-swiftc}}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp "$app/Model/LagFinder.swift" "$work/lag.swift"
+cp "$app/Model/LagReport.swift" "$work/lag.swift"
 awk '/^enum ReadoutPace /,/^}/' "$app/Model/Timeline.swift" > "$work/pace.swift"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation

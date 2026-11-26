@@ -15,7 +15,7 @@ import UIKit
 //     tells every view to look again;
 //   • each thread's CPU from the system (main, audio, render helpers, the rest), the DSP meter,
 //     the iPad's heat and Low Power Mode;
-//   • a verdict (Model/LagFinder.swift › LagReport.verdict).
+//   • a verdict (Model/LagReport.swift › LagReport.verdict).
 // Two switches on the card take a suspect out while playing, to see the lag go with it: Meters
 // (stop moving every meter) and Playhead (hold the playhead, the LCD and Follow still).
 // Off, every probe is one read of a static Bool; nothing is observed and nothing is timed.
