@@ -479,6 +479,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Control bar in the console layout with a backlit LCD (seven-segment position, song time and ‹ tempo ›, dot-matrix metre and key, glass, pixel grid and sheen), smaller keys; never scrolls: what does not fit goes into •••, Settings always at the right edge. Next build, 86796d0
 - Open and close animations about a fifth quicker. Next build, 86796d0
 - Everything opens twice as fast: Library, side panels, Editor, Mixer, Quick Track, Play Surfaces, pages 0.12 s (was 0.24), pop-up windows 0.11 s (was 0.22), menus 0.10 s; Mixer builds off-screen strips from 0.2 s; Library re-opens without redrawing, chains no longer read on the main thread. Next build, 7976d05
+- Open pop-up windows cost next to nothing: shadow drawn once on its own GPU layer, built-in faces not rebuilt by song edits elsewhere, no automation polling unless a lane exists. Next build, f685ba9
 - Closes run at three quarters of the open time; panels and windows opened or closed from the keyboard slide about a third faster (never under 0.1 s). Next build, a527c19
 - Library / Inspector panel and Fader window as rounded glass cards with a rim and backdrop gutter; Library and Inspector swap by sliding out left, then in from the left; clearer Spatial glass on panels, pages, windows, Settings, track headers, Quick Track, Play Surfaces and the Fader window. Next build, 6afecba
 - Colour palettes: Studio Black, Graphite, Midnight Blue and Red. TestFlight, 018f4d1, 3a57127
