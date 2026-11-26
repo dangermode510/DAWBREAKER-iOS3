@@ -276,8 +276,12 @@ struct RollGestures: UIViewRepresentable {
             let wheel = Trackpad.isWheel(g)
             // A trackpad / mouse scroll reaches SwiftUI's drags too (iPadOS): while it runs, note
             // and region drags stand aside and take back anything they started, as for two fingers.
+            // A mouse wheel turned with nothing pressed has no edit to take back: in the piano roll
+            // (wheelStandsDragsAside false) it never touches the grid's drag, so it can't put an
+            // earlier selection back or leave the grid refusing clicks (RollPlacement).
+            let standsAside = !(wheel && !parent.wheelStandsDragsAside && !PressDown.isDown)
             if g.state == .began {
-                lastScroll = .zero; scrollLock.begin(wheel: wheel); momentum.touched(); parent.onTwoFingers?(true)
+                lastScroll = .zero; scrollLock.begin(wheel: wheel); momentum.touched(); if standsAside { parent.onTwoFingers?(true) }
                 wheelSideways = wheel && parent.wheelScrollsSideways
             }
             switch g.state {

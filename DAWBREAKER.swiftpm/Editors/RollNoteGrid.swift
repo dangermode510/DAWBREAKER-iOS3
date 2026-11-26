@@ -176,12 +176,14 @@ struct NoteGrid: View {
         return ScaleFit.fit(raw, targets: Set(raw.map(\.id)), mask: session.scaleLockMask(for: track.id)).notes
     }
 
-    /// Puts the picked chord down: one undo step, the new notes selected, the chord heard (only while stopped).
+    /// Puts the picked chord down: one undo step, the chord heard (only while stopped). Nothing
+    /// is left selected (RollPlacement): a mouse wheel turned next scrolls, it never re-lengthens
+    /// the chord just placed or brings back an earlier selection.
     private func placeStamp(_ spot: (root: Int, beat: Double)) {
         let notes = stampNotes(spot)
         guard !notes.isEmpty else { session.endGesture(label: "Stamp Chord"); return }
         session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { $0.append(contentsOf: notes) }
-        session.selectedNoteIDs = Set(notes.map(\.id))
+        session.selectedNoteIDs = RollPlacement.selectionAfterPlacing
         session.auditionAdded(notes.map { (pitch: $0.pitch, velocity: velocity) }, trackID: track.id, seconds: 0.35)
     }
 
@@ -868,6 +870,8 @@ struct NoteGrid: View {
                     // Paint: the whole stroke is one undo step (nothing painted: no step).
                     if paintNotes.isEmpty { session.endGesture(label: "Paint notes") }
                     else { session.updateNotes(regionID: region.id, trackID: track.id, commit: true, label: "Paint notes") { _ in } }
+                    // Painted notes are placed: nothing stays selected (RollPlacement).
+                    if !paintNotes.isEmpty { session.selectedNoteIDs = RollPlacement.selectionAfterPlacing }
                     endPaint()
                     drag = .none
                     return
@@ -930,6 +934,9 @@ struct NoteGrid: View {
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: true,
                                             label: trimAligned ? "Align Note Ends" : "Trim Notes") { _ in }
                         if case let .resize(grab, _) = drag { rememberLength(grab) } else if case let .trimStart(grab, _) = drag { rememberLength(grab) }
+                        // A note the Pencil just drew (no note was pressed) is placed: nothing stays
+                        // selected (RollPlacement). Trimming an existing note keeps its selection.
+                        if pressedNote == nil, case .resize = drag { session.selectedNoteIDs = RollPlacement.selectionAfterPlacing }
                     }
                 case .lasso:
                     if moved, let l = lassoRect {

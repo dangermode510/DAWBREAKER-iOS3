@@ -5,7 +5,8 @@
 # 16 bars, the flash's length label) and their cost, then source rules: the roll's scroll handler
 # asks the wheel first, only a mouse wheel is taken (trackpad scrolls still scroll), a held press
 # keeps it a scroll, a wheel turn is one undo step, the Stamp outline and the placed chord share
-# the set length, ⌘↑ / ⌘↓ do the same from the keyboard.
+# the set length, ⌘↑ / ⌘↓ do the same from the keyboard, placed notes are left unselected and a
+# plain wheel scroll never takes back the grid (no earlier selection brought back).
 # Usage: tools/rollwheel/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -83,5 +84,8 @@ rule '! grep -q "StampChord.length(snap:" "$grid"' "the grid must not use the de
 rule 'grep -q "stampLengthBeats ?? StampChord.length(snap: snap, beatsPerBar: beatsPerBar)" "$tools"' "no length set = the default Stamp length"
 rule 'grep -q "RollWheel.noteLength(notes\[i\].lengthBeats, steps: steps, step: step)" "$tools" && grep -q "let step = rollCommandStep" "$tools"' "notes step by the roll's snap"
 rule 'grep -q "\.upArrow, .command, label: \"Cmd-↑\"" "$keys" && grep -q "\.downArrow, .command, label: \"Cmd-↓\"" "$keys" && grep -q "if session.stampLengthKeysOn { session.stepStampLength(steps) }" "$keys"' "⌘↑ / ⌘↓ must set the Stamp (or note) length"
+rule '[ $(grep -c "session.selectedNoteIDs = RollPlacement.selectionAfterPlacing" "$grid") -eq 3 ] && grep -q "static let selectionAfterPlacing: Set<UUID> = \[\]" "$app/Model/RollWheel.swift"' "notes the Stamp, Pencil or Paint place must be left unselected (the wheel then scrolls)"
+rule '! grep -q "session.selectedNoteIDs = Set(notes.map" "$grid"' "a placed Stamp chord must not stay selected"
+rule 'grep -q "let standsAside = !(wheel \&\& !parent.wheelStandsDragsAside \&\& !PressDown.isDown)" "$app/Editors/TwoFingerGestures.swift" && grep -q "if standsAside { parent.onTwoFingers?(true) }" "$app/Editors/TwoFingerGestures.swift"' "a plain wheel scroll in the roll must never take back the grid (no old selection back, no refused clicks)"
 echo "roll wheel source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

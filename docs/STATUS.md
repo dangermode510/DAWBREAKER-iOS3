@@ -6,7 +6,13 @@ marked **Working** here. Update it with every milestone.
 **Changelog rule:** every "## " entry below becomes the app's What's New and TestFlight's What to
 Test. Write each one as a plain feature note: what changed and how to use it. Never quote, paraphrase
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
-prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-26): CONSOLE E is its own stock plug-in with a new hardware face
+prompts, no "(date, name)" in titles). Titles are "## What changed (2026-11-26): Placed notes no longer stay selected for the mouse wheel
+
+- **Placing leaves nothing selected.** A chord put down with the Stamp, a note drawn with the Pencil and a Paint stroke are no longer left selected once the click or stroke ends. Turning the mouse wheel next scrolls the piano roll as usual instead of lengthening or shortening what was just placed, and the next click or box selects afresh.
+- **The wheel never selects.** A plain wheel scroll over the piano roll no longer puts an earlier selection back or leaves the grid ignoring the next click or drag-select. The wheel only changes note lengths when notes were selected on purpose (a tap, a box, ⌘A or the arrow keys); ⌘ + wheel with the Stamp still sets the Stamp's length.
+- Not yet tried on an iPad.
+
+## What changed (2026-11-26): CONSOLE E is its own stock plug-in with a new hardware face
 
 - **CONSOLE E is in Library › INTERNAL › Audio FX › CHANNEL STRIP.** Add it to any slot like any other stock effect. It runs the same sound as the Console E section of every mixer channel, and the mixer's Console E strips are unchanged (sample for sample).
 - **New face, built from the supplied faceplate and its knob, key and lamp sheets.** Each knob, key, lamp, LED, the meter switch and the fader cap is drawn from its own full-size picture, so none is a blown-up copy. The window opens as a pop-up in the plate's own shape: its edges are the faceplate's edges, with no empty space around it.

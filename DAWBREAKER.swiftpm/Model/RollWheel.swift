@@ -72,3 +72,13 @@ enum RollWheel {
         return "\(n)/\(den)"
     }
 }
+
+// MARK: - Placed notes are not selected (piano roll)
+//
+// Notes the Stamp, the Pencil or Paint put down are left unselected once the click or stroke
+// ends, so the mouse wheel turned next scrolls (RollWheel.job finds nothing selected) instead
+// of lengthening what was just placed, and the next click or box selects afresh. Selecting
+// (a tap, a box, ⌘A, the arrow keys) is what gives the wheel notes to lengthen.
+enum RollPlacement {
+    static let selectionAfterPlacing: Set<UUID> = []
+}
