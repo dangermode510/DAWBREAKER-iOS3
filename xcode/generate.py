@@ -66,6 +66,9 @@ def main():
                 os.makedirs(target, exist_ok=True)
                 shutil.copyfile(os.path.join(folder, name), os.path.join(target, name))
     shutil.copytree(os.path.join(PACKAGE_DIR, "Resources"), resources)
+    # Xcode uses the layered AppIcon.icon; let actool generate older-iOS fallbacks.
+    # Leave the original catalog icon intact for Swift Playgrounds.
+    shutil.rmtree(os.path.join(resources, "Assets.xcassets", "AppIcon.appiconset"))
     # Package.swift's `accentColor: .presetColor(.orange)`.
     accent = os.path.join(resources, "Assets.xcassets", "__PresetAccentColor.colorset")
     os.makedirs(accent, exist_ok=True)
