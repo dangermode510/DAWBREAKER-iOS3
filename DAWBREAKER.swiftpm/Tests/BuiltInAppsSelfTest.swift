@@ -37,18 +37,19 @@ enum BuiltInAppsSelfTest {
         check(values?[Param.driveDB.rawValue] == 7.5 && (back?["power"] as? Bool) == false && names.count == values?.count,
               "R BUILT-IN APPS: a Red Clip AUv3's knobs and power must reach the built-in Red Clip")
 
-        // Console E is on every channel strip, not a plug-in (2026-11-17): a song with the old
+        // Legacy Console E migration: a song with the old
         // built-in Console E in a bay, or the app's AUv3 in Audio FX, opens with those slots
         // empty and their automation lanes gone; the rest of the channel stays.
         var ceSong = Project.new(name: "OldConsoleE")
         ceSong.tracks = [Track(name: "VOX", kind: .audio)]
-        let ceBay = RackSlot(source: .internalModule(typeID: ConsoleEStock.typeID), parameters: [ConsoleEStock.channelID(.hfGain): 4])
+        // Frozen historical HF gain parameter ID; do not depend on the removed mixer API.
+        let ceBay = RackSlot(source: .internalModule(typeID: ConsoleEStock.typeID), parameters: ["consolee.22": 4])
         let ceAU = RackSlot(source: .auv3(consoleAU), parameters: [:])
         let press = RackSlot(source: .internalModule(typeID: EffectCatalog.all[0].typeID), parameters: [:])
         ceSong.tracks[0].rack.slots[0] = ceBay
         ceSong.tracks[0].rack.slots[1] = press
         ceSong.tracks[0].rack.slots[Rack.slotCount] = ceAU
-        ceSong.tracks[0].automation = [AutomationLane(target: .parameter(instance: ceBay.instanceID, id: ConsoleEStock.channelID(.hfGain))),
+        ceSong.tracks[0].automation = [AutomationLane(target: .parameter(instance: ceBay.instanceID, id: "consolee.22")),
                                        AutomationLane(target: .parameter(instance: ceAU.instanceID, id: "0")),
                                        AutomationLane(target: .volume)]
         if let p = try? ProjectStore.migrate(ceSong), let t = p.tracks.first {
