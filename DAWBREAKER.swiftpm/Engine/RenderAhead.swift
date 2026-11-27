@@ -58,7 +58,6 @@ enum FrontChange {
     case trim(Double)
     case regionGate(Bool)
     case console(ParameterID, Double, Bool)
-    case channelE(Bool)
     case testTone(enabled: Bool, increment: Double, level: Double)
     case articulation(Int)
 }

@@ -576,7 +576,7 @@ final class Session: ObservableObject {
                 return pluginControlValue(instance, parameter) ?? slot.parameters[parameter] ?? 0
             }
             if c.instrument?.instanceID == instance { return pluginControlValue(instance, parameter) ?? 0 }
-            if c.id == instance, let spec = DeskModule.descriptor.spec(parameter) ?? ConsoleEStock.channelSpec(parameter) {
+            if c.id == instance, let spec = DeskModule.descriptor.spec(parameter) {
                 return c.console[parameter] ?? spec.defaultValue
             }
             if c.id == instance, parameter == ChannelConsole.offID { return c.console[parameter] ?? 0 }

@@ -497,10 +497,6 @@ final class ChannelMeter: ObservableObject {
     /// The master's highest true peak (dBTP) since the clip light was last cleared.
     private(set) var truePeakHoldDecibels: Double = -90
     private(set) var consoleGR: Double = 0       // built-in console gate/comp reduction, dB
-    /// The channel's Console E compressor and gate / expander reduction (dB, 0 = none), for the
-    /// mixer's GR meters: instant attack, falling back at `grReleaseDecibelsPerSecond`.
-    private(set) var compGR: Double = 0
-    private(set) var gateGR: Double = 0
 
     private var holdLeftAge = 0.0
     private var holdRightAge = 0.0
@@ -567,14 +563,14 @@ final class ChannelMeter: ObservableObject {
     /// Everything on the floor and nothing new: the tick has nothing to do.
     private var atRest: Bool {
         leftDecibels <= -90 && rightDecibels <= -90 && holdLeft <= -90 && holdRight <= -90
-            && vuBoth.atRest && vuLeft.atRest && vuRight.atRest && consoleGR == 0 && compGR == 0 && gateGR == 0
+            && vuBoth.atRest && vuLeft.atRest && vuRight.atRest && consoleGR == 0
             && lastRMS.both == 0 && lastRMS.left == 0 && lastRMS.right == 0
     }
 
     /// True when a silent period (all zeros) would leave this meter exactly as it is.
     static func isSilent(_ t: ChannelTelemetry) -> Bool {
         t.peakLeft == 0 && t.peakRight == 0 && t.prePeakLeft == 0 && t.prePeakRight == 0
-            && t.sumSquares == 0 && t.consoleGR == 0 && t.compGR == 0 && t.gateGR == 0 && !t.clipped
+            && t.sumSquares == 0 && t.consoleGR == 0 && !t.clipped
             && t.truePeak == 0 && !t.preClipped
     }
 
@@ -624,13 +620,6 @@ final class ChannelMeter: ObservableObject {
         }
         let newGR = fresh ? Double(t.consoleGR) : max(0, consoleGR - 30 * dt)
         if abs(newGR - gr) > 0.2 || (newGR == 0 && gr != 0 && gr <= 0.2) { gr = newGR }
-        // The GR meters: 0.1 dB is the readout's step, so smaller moves aren't a redraw.
-        var cGR = compGR, gGR = gateGR
-        let nc = ChannelMeter.grBallistics(current: compGR, incoming: fresh ? Double(t.compGR) : nil, dt: dt)
-        let ng = ChannelMeter.grBallistics(current: gateGR, incoming: fresh ? Double(t.gateGR) : nil, dt: dt)
-        if abs(nc - cGR) >= 0.05 || (nc == 0 && cGR != 0) { cGR = nc }
-        if abs(ng - gGR) >= 0.05 || (ng == 0 && gGR != 0) { gGR = ng }
-
         // VU: the period's RMS (AES17: ×√2, so a sine reads its peak level) drives each needle's
         // IEC 60268-17 movement. Between audio periods the last reading is held (up to 0.15 s);
         // after that the needles fall as if the signal stopped.
@@ -653,7 +642,7 @@ final class ChannelMeter: ObservableObject {
         isActive = nl > -89 || nr > -89 || (fresh && t.active)
 
         let changed = left != leftDecibels || right != rightDecibels || hL != holdLeft || hR != holdRight
-            || clip != clipped || peakHold != peakHoldDecibels || gr != consoleGR || cGR != compGR || gGR != gateGR
+            || clip != clipped || peakHold != peakHoldDecibels || gr != consoleGR
             || tpHold != truePeakHoldDecibels
             || vu != vuDecibels || vuL != vuLeftDecibels || vuR != vuRightDecibels
         guard changed else {
@@ -663,7 +652,7 @@ final class ChannelMeter: ObservableObject {
         if publish { objectWillChange.send() }
         unshown = !publish
         leftDecibels = left; rightDecibels = right; holdLeft = hL; holdRight = hR
-        clipped = clip; peakHoldDecibels = peakHold; consoleGR = gr; compGR = cGR; gateGR = gGR
+        clipped = clip; peakHoldDecibels = peakHold; consoleGR = gr
         truePeakHoldDecibels = tpHold
         vuDecibels = vu; vuLeftDecibels = vuL; vuRightDecibels = vuR
         // The layer views read the new values, so they move after them.

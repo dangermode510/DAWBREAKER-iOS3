@@ -3,7 +3,7 @@
 # UI/ConsoleEFaceArt.swift + UI/ConsoleEFace.swift). Every control on the face is pressed, turned,
 # dragged or tapped through the face's own touch code (UI/VintageEQControls.swift) at its own
 # place on the plate, and must move its parameter; every audio control is then heard through the
-# DSP (its change must change the sound). Also: the mixer's Console E strip is sample-identical to
+# DSP (its change must change the sound). Also: the core strip DSP is sample-identical to
 # the strip before the new controls (the old file from git, renamed), POWER out is bit-exact,
 # the new controls (ATTACK, COMPRESS, AUTO, LINK, gate ATTACK, MIC, fader, OUTPUT) measured,
 # every picture the face names exists, and CPU stays under 2 % of one core with everything on.

@@ -1,21 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - The channel console's on / off key (2026-11-08)
-//
-// Every mixer strip has an ON key for its built-in console: the strip's Console E section
-// and the E-series channel section (DESK) the engine runs before it. Off takes BOTH built-in
-// consoles out of the channel: their DSP is skipped entirely (no CPU, the audio passes through
-// untouched, the gain-reduction meters rest at 0), and every knob keeps its setting for when it
-// comes back on. The state is one more value in the channel's `console` values, so saving,
-// undo / redo, Copy / Paste Channel Strip Setting and channel patches carry it unchanged.
-// Absent (every project made before the key) = on. A NEW channel starts with it off
-// (`newChannel`, used by Track's initialiser and by Reset Channel Strip): the power key turns
-// it on.
-
+// Legacy DESK on/off state, retained for existing project compatibility.
 enum ChannelConsole {
-    /// 1 = the channel's built-in consoles are off. Not a DESK id ("desk.") nor a Console E one
-    /// ("consolee."), so neither DSP ever reads it.
+    /// 1 = the legacy DESK console is off.
     static let offID: ParameterID = "console.off"
 
     /// True while the channel's console is switched off.
@@ -32,7 +20,7 @@ enum ChannelConsole {
 }
 
 extension Session {
-    /// The strip's console ON key: one undo step ("Console On" / "Console Off").
+    /// Legacy DESK power state: one undo step ("Console On" / "Console Off").
     func setConsoleOn(_ channelID: UUID, _ on: Bool) {
         beginGesture()
         setParameter(instance: channelID, ChannelConsole.offID, value: ChannelConsole.value(on: on))

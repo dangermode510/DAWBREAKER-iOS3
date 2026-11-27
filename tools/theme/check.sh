@@ -94,7 +94,7 @@ grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canv
 grep -q "func shellKeyPress() -> some View { buttonStyle(ShellKeyPress()) }" UI/AltShell.swift && ok || bad "shellKeyPress: shell keys sink on touch"
 n=$(grep -rn "\.shellKeyPress()" --include=*.swift UI Editors | wc -l)
 [ "$n" -ge 32 ] && ok || bad "shell keys use shellKeyPress ($n of 32)"
-n=$(grep -rln "\.shellKeyPress()" --include=*.swift UI/ApprovedFaces*.swift UI/ModuleFace500.swift UI/GearFaces.swift UI/InstrumentFace*.swift UI/KitFace.swift UI/AltConsoleE.swift Stock 2>/dev/null | wc -l)
+n=$(grep -rln "\.shellKeyPress()" --include=*.swift UI/ApprovedFaces*.swift UI/ModuleFace500.swift UI/GearFaces.swift UI/InstrumentFace*.swift UI/KitFace.swift Stock 2>/dev/null | wc -l)
 [ "$n" -eq 0 ] && ok || bad "plug-in faces keep their own presses ($n files)"
 for f in UI/EffectBrowserView.swift UI/LibraryInternalFolders.swift UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift UI/TrackInspectorPanel.swift UI/LibraryAccordion.swift; do
   grep -q "LibraryFolderHeader(\\|LibraryFolderLabel(" "$f" && ok || bad "$f must use the rounded folder header"

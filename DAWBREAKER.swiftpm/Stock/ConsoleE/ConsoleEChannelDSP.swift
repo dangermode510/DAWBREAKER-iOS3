@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - CONSOLE E: the channel strip as its own stock plug-in (Library › INTERNAL › Audio FX › CHANNEL STRIP)
 //
-// The same DSP as every mixer channel's Console E strip (ChannelStripDSP, Stock/ConsoleE), run
+// The Console E core DSP (ChannelStripDSP, Stock/ConsoleE), run
 // as a kit effect behind its own hardware face (UI/ConsoleEFace.swift, art in Resources/ConsoleEFace,
 // placement in UI/ConsoleEFaceArt.swift). Every Console E feature is here: line trim, the
 // transformer (XFMR), polarity, −20 pad, HPF / LPF with their slopes and PRE DYN (filters before

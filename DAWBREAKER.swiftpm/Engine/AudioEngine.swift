@@ -1286,26 +1286,20 @@ final class AudioEngine {
                     post(.testTone(n, enabled: track.testSignal != nil, frequencyHz: tone.frequencyHz, levelDecibels: tone.levelDecibels))
                 }
             }
-            // Built-in console values.
+            // Only legacy DESK controls are processed; old Console E strip settings are inert.
             let consoleActive = AudioEngine.consoleIsActive(track.console)
-            let channelEActive = ConsoleEStock.channelIsActive(track.console)
+            let deskValues = track.console.filter { DeskModule.descriptor.spec($0.key) != nil }
             if isNew {
-                for (id, v) in track.console where !ConsoleEStock.isChannelID(id) { n.console.setParameter(id, value: v) }
-                for (id, v) in track.console where ConsoleEStock.isChannelID(id) { n.channelE.setParameter(id, value: v) }
+                for (id, v) in deskValues { n.console.setParameter(id, value: v) }
                 n.consoleActive = consoleActive
-                n.channelEActive = channelEActive
             } else {
-                for (id, v) in track.console where !ConsoleEStock.isChannelID(id) && n.appliedConsole[id] != v { post(.console(n, id: id, value: v, active: consoleActive)) }
-                if n.consoleActive != consoleActive && track.console.isEmpty { post(.console(n, id: "desk.level", value: 0, active: false)) }
-                // Console E: straight into its mailbox (thread-safe); a value taken away goes back to its default.
-                for (id, v) in track.console where ConsoleEStock.isChannelID(id) && n.appliedConsole[id] != v { n.channelE.setParameter(id, value: v) }
-                for (id, _) in n.appliedConsole where ConsoleEStock.isChannelID(id) && track.console[id] == nil {
-                    if let spec = ConsoleEStock.channelSpec(id) { n.channelE.setParameter(id, value: spec.defaultValue) }
+                for (id, v) in deskValues where n.appliedConsole[id] != v { post(.console(n, id: id, value: v, active: consoleActive)) }
+                for (id, _) in n.appliedConsole where deskValues[id] == nil {
+                    if let spec = DeskModule.descriptor.spec(id) { post(.console(n, id: id, value: spec.defaultValue, active: consoleActive)) }
                 }
-                if n.appliedChannelEActive != channelEActive { post(.channelE(n, active: channelEActive)) }
+                if n.consoleActive != consoleActive { post(.console(n, id: "desk.level", value: deskValues["desk.level"] ?? DeskModule.descriptor.spec("desk.level")?.defaultValue ?? 0, active: consoleActive)) }
             }
-            n.appliedChannelEActive = channelEActive
-            n.appliedConsole = track.console
+            n.appliedConsole = deskValues
             n.applied = ChannelNode.Applied(trimDecibels: track.inputTrimDecibels, faderDecibels: track.faderDecibels,
                                             pan: track.pan, stereoPan: track.panMode == .stereoPan, stereoWidth: track.stereoWidth, sends: sends, sendModes: modes, mute: muteSolo.mute, solo: muteSolo.solo,
                                             testSignal: track.testSignal, regionGateOpen: gateOpen)
@@ -1885,7 +1879,6 @@ final class AudioEngine {
         case channelSend(SendBank, index: Int, level: Double)
         case channelSendMode(SendBank, index: Int, mode: SendMode)
         case console(ChannelNode, id: ParameterID, value: Double, active: Bool)
-        case channelE(ChannelNode, active: Bool)
         case channelMute(ChannelNode, Bool)
         case channelSolo(ChannelNode, Bool)
         case testTone(ChannelNode, enabled: Bool, frequencyHz: Double, levelDecibels: Double)
@@ -2000,8 +1993,6 @@ final class AudioEngine {
             if index >= 0 && index < b.capacity { b.levels[index].set(level) }
         case let .console(c, id, value, active):
             return c.frontChanges.push(.console(id, value, active))
-        case let .channelE(c, active):
-            return c.frontChanges.push(.channelE(active))
         case let .channelSendMode(b, index, mode):
             if index >= 0 && index < b.capacity { b.modes[index] = mode }
         case let .channelMute(c, on):
@@ -2805,8 +2796,6 @@ final class AudioEngine {
                 staged.peakRight = max(staged.peakRight, fresh.peakRight)
                 staged.prePeakLeft = max(staged.prePeakLeft, fresh.prePeakLeft)
                 staged.consoleGR = max(staged.consoleGR, fresh.consoleGR)
-                staged.compGR = max(staged.compGR, fresh.compGR)
-                staged.gateGR = max(staged.gateGR, fresh.gateGR)
                 staged.prePeakRight = max(staged.prePeakRight, fresh.prePeakRight)
                 staged.sumSquares += fresh.sumSquares
                 staged.sumSquaresLeft += fresh.sumSquaresLeft

@@ -7,16 +7,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
 cursor="$app/UI/ToolCursor.swift"
 knobs="$app/UI/KnobTurn.swift"
-console="$app/UI/AltConsoleE.swift"
 mixer="$app/UI/AltMixer.swift"
 
 has() { grep -Fq "$2" "$1" || { echo "FAIL: $3"; exit 1; }; }
 absent() { if grep -Fq "$2" "$1"; then echo "FAIL: $3"; exit 1; fi; }
 
-has "$console" 'ColorKnob(value: Binding(' "Console E knob should still use the stock ColorKnob"
-has "$console" 'session.setParameter(instance: channelID' "Console E knob should still write its sound parameter"
-has "$console" 'Button {' "Console E switches must retain their own tap interaction"
-has "$mixer" 'DropDown(open: consoleOpen && state.consoleOn' "Only opened and powered Console E sections create controls"
 
 has "$knobs" 'guard PressDown.grabMayStart(started: turn != nil)' "knobs must refuse two-finger trackpad scroll without a press"
 has "$cursor" 'static func grabMayStart(started: Bool, pressed: Bool = PressDown.isDown) -> Bool { started || pressed }' "leave trackpad scroll protection intact"
@@ -29,13 +24,13 @@ has "$cursor" 'window.addGestureRecognizer(next)' "replacement recognizer must b
 has "$cursor" 'func clearForInterruption()' "press state must clear after UIKit cancellation"
 has "$cursor" 'KnobTurnActivity.releaseAll()' "the mixer scroll lock must be released on interruption"
 has "$cursor" 'TrackReorderHold.end()' "interrupted track reorder must not keep the scroll locked"
-has "$knobs" 'close()' "a disappearing Console E control should close its pending undo gesture"
+has "$knobs" 'close()' "a disappearing control should close its pending undo gesture"
 # Check the exact drop-out cleanup directly instead of accidentally passing a
 # grep pattern containing a literal backslash-n.
-has "$knobs" '.onDisappear {' "knob gestures must clean up when the console folds"
+has "$knobs" '.onDisappear {' "knob gestures must clean up when a control disappears"
 has "$knobs" 'measureNow = false' "knob layout probe should clear on interruption"
 has "$knobs" 'if wasTurning { onEnd() }' "closing a drag must close its undo gesture"
 if command -v swiftc >/dev/null; then
-    for f in "$cursor" "$knobs" "$console" "$mixer"; do swiftc -frontend -parse "$f"; done
+    for f in "$cursor" "$knobs" "$mixer"; do swiftc -frontend -parse "$f"; done
 fi
-echo "Console E interruption recovery: source checks passed"
+echo "Knob interruption recovery: source checks passed"

@@ -32,13 +32,4 @@ final class AUv3Unit {
     func setAutomatedParameter(_ address: UInt64, _ value: Double) {}
 }
 enum AudioEngine { static let maximumFrames = 4096 }
-final class CEParameterMailbox {}
-final class ConsoleEProcessor {
-    init(parameters: CEParameterMailbox) {}
-    func prepare(sampleRate: Double, maximumFrames: Int) {}
-    func reset() {}
-    func process(_ block: StereoBlock) {}
-    var compressorReductionDB: Float = 0
-    var gateReductionDB: Float = 0
-}
 enum PanReadout { static func text(_ v: Double) -> String { String(v) } }

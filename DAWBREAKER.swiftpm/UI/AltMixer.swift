@@ -16,11 +16,6 @@ struct AltMixerView: View {
     @EnvironmentObject var clock: DisplayClock
     /// Tracks or Returns (the aux buses), kept on this iPad.
     @AppStorage("DAWBREAKER.AltMixerTab.v1") private var tab = "Tracks"
-    /// The Console E section on a strip that was never opened or folded on its own (each strip
-    /// keeps its own fold with the song, Track.consoleOpen). Folded: a strip without it is less
-    /// than half as tall.
-    @AppStorage(AltStrip.consoleKey) private var consoleDefault = false
-
     static let stripWidth: CGFloat = 164
     /// The folder bands over the strips (UI/MixerFolderRail.swift).
     static let rail = MixerRailStyle(level: 8, gap: 4, bridge: 0, inset: 8)
@@ -38,17 +33,11 @@ struct AltMixerView: View {
             header
             GeometryReader { geo in
                 HStack(alignment: .top, spacing: 10) {
-                    // Every strip gets the same plug-in slot rows, so the faders line up; strips
-                    // fill the mixer's height (taller with the Console E section open: it scrolls).
                     let slotHeight = CGFloat(PluginSlotMetrics.standard.totalHeight(layout.slotRows)) + 10
-                    // One height for every strip (the faders line up): tall enough for any strip
-                    // whose Console E is open.
-                    let anyOpen = layout.strips.contains { $0.consoleOn && ($0.consoleOpen ?? consoleDefault) }
-                    let stripHeight: CGFloat = max(AltStrip.minimumHeight(console: anyOpen) + slotHeight, geo.size.height - 12 - railHeight - ShownScrollBar.room)
+                    let stripHeight = max(AltStrip.minimumHeight + slotHeight, geo.size.height - 12 - railHeight - ShownScrollBar.room)
                     MixerStripScroller(layout: layout, stripWidth: AltMixerView.stripWidth, spacing: 0, alignment: .top,
                                        rail: AltMixerView.rail, placeholderHeight: stripHeight) { s, meter in
-                        AltStrip(state: s, slotRows: layout.slotRows, consoleOpen: s.consoleOpen ?? consoleDefault, live: session.live(s.id), meter: meter,
-                                 toggleConsole: { toggleConsole(s) })
+                        AltStrip(state: s, slotRows: layout.slotRows, live: session.live(s.id), meter: meter)
                             .equatable()
                             .frame(height: stripHeight)
                     } empty: {
@@ -77,12 +66,6 @@ struct AltMixerView: View {
         }
         .background(Hardware.workspace)
         .onAppear { clock.wake() }
-    }
-
-    /// CONSOLE E on one strip: shows or folds that strip's section only.
-    private func toggleConsole(_ s: MixerStripState) {
-        let open = !(s.consoleOpen ?? consoleDefault)
-        Motion.run(.folder) { session.setConsoleOpen(open, tracks: [s.id]) }
     }
 
     private var header: some View {
@@ -115,27 +98,20 @@ struct AltMixerView: View {
 private struct AltStrip: View, Equatable {
     /// M S I R share the strip's width: 4 × 32 + 3 × 4 = 140 of its 144 pt inside.
     static let keyWidth: CGFloat = 32
-    /// v2: starts folded (v1 started open), so every iPad starts with it folded once.
-    static let consoleKey = "DAWBREAKER.AltMixerConsoleE.v2"
-    /// With the Console E section open the strip is taller and the mixer scrolls up / down.
-    static func minimumHeight(console: Bool) -> CGFloat { console ? 1590 : 710 }   // +30: the GR meters
-
+    static let minimumHeight: CGFloat = 670
     let state: MixerStripState
     /// The MIDI FX / instrument / Audio FX slot rows every strip in this mixer shows.
     let slotRows: PluginSlotRows
-    let consoleOpen: Bool
     /// Handed to the leaves only: the fader, pan, sends and readouts watch it.
     let live: ChannelLive
-    /// Not observed here: the meter ticks every frame; only AltSegmentMeter and AltGRMeters watch it.
+    /// Not observed here: the meter ticks every frame; only AltSegmentMeter watches it.
     let meter: ChannelMeter
-    /// CONSOLE E: show / fold this strip's section (saved with the song).
-    let toggleConsole: () -> Void
     @PaletteWatch() private var paletteWatch: ColorPalette
     @SessionRef private var session: Session
     @State private var stripPrompt: MixerStripPrompt? = nil
 
     static func == (a: AltStrip, b: AltStrip) -> Bool {
-        a.state == b.state && a.slotRows == b.slotRows && a.consoleOpen == b.consoleOpen && a.live === b.live && a.meter === b.meter
+        a.state == b.state && a.slotRows == b.slotRows && a.live === b.live && a.meter === b.meter
     }
 
     private var id: UUID { state.id }
@@ -155,23 +131,6 @@ private struct AltStrip: View, Equatable {
                 .disabled(state.trackOff)
             fxKey.disabled(state.trackOff)
             sends
-            // CONSOLE E (show / fold the section) and the console ON / OFF key beside it
-            // (Model/ChannelConsole.swift): off skips the console's DSP entirely. The section is a
-            // folder: it drops down under its key and slides back up into it (UI/Motion.swift).
-            VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    consoleToggle
-                    ConsolePowerKeyAlt(channelID: id, live: session.live(instance: id, parameter: ChannelConsole.offID), width: 46, height: 28)
-                }
-                .zIndex(1)
-                // Built only while the console is ON and the section is open: a strip with its
-                // console off carries no Console E knobs or meters at all.
-                DropDown(open: consoleOpen && state.consoleOn && state.stackKind != .folder) {
-                    AltConsoleESection(channelID: id, live: live, meter: meter)
-                        .padding(.top, 10)
-                }
-            }
-            .disabled(state.trackOff)
             Rectangle().fill(paletteWatch.divider).frame(height: 1).padding(.horizontal, 2)
             Watching(live) {
                 VStack(spacing: 2) {
@@ -222,7 +181,7 @@ private struct AltStrip: View, Equatable {
         .overlay(alignment: .trailing) { Rectangle().fill(paletteWatch.divider).frame(width: 1) }
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(FocusInk.edge(selected: state.selected, focused: state.focused, accent: paletteWatch.accent), lineWidth: 2).padding(1).allowsHitTesting(false))
         // A bounced source stays visible for later reactivation, but every
-        // control on its strip (Console E, MIDI FX, Audio FX and rack included)
+        // control on its strip (MIDI FX, Audio FX and rack included)
         // looks disabled, matching the header and clips in the Tracks area.
         // The actual engine shutdown is Project.trackOff, not this opacity.
         .opacity(TrackPowerDim.of(state.trackOff))
@@ -254,24 +213,6 @@ private struct AltStrip: View, Equatable {
             }
             .accessibilityLabel("Automation mode, \(mode.rawValue)")
         }
-    }
-
-    /// Shows or folds this strip's Console E channel section.
-    private var consoleToggle: some View {
-        Button(action: toggleConsole) {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-                    .rotationEffect(.degrees(consoleOpen ? 180 : 0))
-                Text("CONSOLE E").font(.system(size: 12, weight: .bold)).kerning(0.5)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(paletteWatch.textPrimary)
-            .padding(.horizontal, 10).frame(height: 28)
-            .neuRaised(paletteWatch.control, corner: 6, depth: 1.5)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(consoleOpen ? "Hide the Console E channel" : "Show the Console E channel")
     }
 
     /// Icon and name on a plate with the track's colour down its leading edge.

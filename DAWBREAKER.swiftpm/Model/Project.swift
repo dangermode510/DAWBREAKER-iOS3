@@ -331,14 +331,10 @@ struct Track: Codable, Equatable, Identifiable {
     /// Track Inspector › Transpose, Velocity, Key Limit, Velocity Limit, Delay, No Transpose,
     /// No Reset (MIDI tracks, Model/TrackPlayback.swift): how the notes play, not the notes.
     var playback = TrackPlayback()
-    /// The mixer strip's Console E / channel section shown (true) or folded (false), each strip on
-    /// its own, saved with the song. nil = never set on this track: the mixer's default.
-    var consoleOpen: Bool? = nil
-
     init(name: String, kind: TrackKind) {
         self.name = name
         self.kind = kind
-        // A new channel strip's built-in console (Console E + DESK) starts powered off; the
+        // A new channel strip's built-in legacy DESK console starts powered off; the
         // strip's power key turns it on (Model/ChannelConsole.swift). Saved projects keep what
         // they had. The master has no power key, so it is left as it always was.
         if kind != .master { self.console = ChannelConsole.newChannel }
@@ -388,7 +384,7 @@ struct Rack: Codable, Equatable {
     static func zone(for source: PluginSource) -> Zone { isSeries500(source) ? .efx : .quick }
 
     /// Stock plug-ins that are drawn as a 500-series panel in the rack. Console E is not one: it
-    /// is on every channel strip (Stock/ConsoleEStock.swift), never a rack bay.
+    /// is an optional stock Audio FX insert, never an Efx Rack bay.
     static let series500StockTypeIDs: Set<String> = [RedClipStock.descriptor.typeID]
 
     /// The rule (2026-11-05): a plug-in is a 500-series plug-in only if it has a
@@ -702,7 +698,6 @@ extension Track {
         midiInputChannel = ((try? c.decodeIfPresent(Int.self, forKey: .midiInputChannel)) ?? nil).flatMap { (1...16).contains($0) ? $0 : nil }
         trackOff = (try? c.decodeIfPresent(Bool.self, forKey: .trackOff)) ?? false
         playback = (try? c.decodeIfPresent(TrackPlayback.self, forKey: .playback)) ?? TrackPlayback()
-        consoleOpen = (try? c.decodeIfPresent(Bool.self, forKey: .consoleOpen)) ?? nil
     }
 }
 

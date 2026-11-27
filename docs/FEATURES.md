@@ -580,3 +580,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Cut and Copy following the key focus like Delete.
 - New notes at exactly 127 or a natural 121 to 127.
 - The seven planned instruments: PHASE, STRINGLAB, PADWORK, TINES, ROTARY, POCKET, VOXFORM.
+
+## Mixer cleanup — 26 November 2026
+
+- Removed the built-in Console E UI, fold and power buttons, gain-reduction views, and per-channel processor allocation and render path. Console E remains available as an optional stock Audio FX insert. Older mixer Console E values are retained but no longer processed; legacy DESK, input trim, slots, meters, sends, faders and routing remain unchanged. Earlier Console E mixer features listed above are superseded.

@@ -1,5 +1,5 @@
 // CONSOLE E stock plug-in check: the face's every control through the real touch code, every
-// audio control heard, the mixer strip unchanged, the new controls measured, CPU.
+// audio control heard, the core strip DSP unchanged, the new controls measured, CPU.
 import Foundation
 
 var failures = 0
@@ -268,7 +268,7 @@ do {
         let b = new.process(left: source[2 * i], right: source[2 * i + 1])
         worst = max(worst, abs(a.0 - b.0), abs(a.1 - b.1))
     }
-    check(worst == 0, "mixer Console E strip: sample-identical to before (largest difference \(worst))")
+    check(worst == 0, "Console E core DSP: sample-identical to before (largest difference \(worst))")
     check(StripParameter.allCases.count <= 64, "strip parameters fit the mailbox's 64-bit mask (\(StripParameter.allCases.count))")
 }
 

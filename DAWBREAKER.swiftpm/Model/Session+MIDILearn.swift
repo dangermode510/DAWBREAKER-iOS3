@@ -168,7 +168,7 @@ extension Session {
 
     private func consoleSpec(_ id: ParameterID) -> ParameterSpec? {
         if id == ChannelConsole.offID { return .toggle(id, label: "CONSOLE ON") }
-        return DeskModule.descriptor.spec(id) ?? ConsoleEStock.channelSpec(id)
+        return DeskModule.descriptor.spec(id)
     }
 
     func learnRange(_ channel: UUID, _ a: AutomationTarget) -> LearnRange? {

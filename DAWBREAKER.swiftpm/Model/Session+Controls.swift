@@ -240,33 +240,20 @@ extension Session {
         // The built-in console: the "instance" is the channel itself.
         var isConsole = false
         if !isMidi, project.allChannels.contains(where: { $0.id == instance }), project.allChannels.allSatisfy({ $0.rack.slot(withInstance: instance) == nil }) {
-            if let spec = DeskModule.descriptor.spec(id) ?? ConsoleEStock.channelSpec(id) { stored = spec.clamped(value) }
+            // Old mixer Console E controls are no longer live; leave saved values untouched.
+            guard DeskModule.descriptor.spec(id) != nil || id == ChannelConsole.offID else { return }
+            if let spec = DeskModule.descriptor.spec(id) { stored = spec.clamped(value) }
             if id == ChannelConsole.offID { stored = value > 0.5 ? 1 : 0 }
-            if let p = ConsoleEStock.stripParameter(id) {
-                stored = Double(p.spec.clamp(Float(stored)))     // discrete switches land on 0 / 1
-            }
             let wasOff = project.track(instance).map { ChannelConsole.isOff($0.console) }
             project.update(instance) { $0.console[id] = stored }
             isConsole = true
-            // The ON key adds or takes away the strip's console section: only that strip redraws
-            // (MixerStripState.consoleOn changed).
             if id == ChannelConsole.offID, let was = wasOff, was != (stored > 0.5) { structureVersion += 1 }
         }
         live(instance: instance, parameter: id).value = stored
         readoutForParameter(instance: instance, id: id, value: stored)
         if isConsole {
             if let node = engine.uiSnapshot?.channel(instance), let t = project.track(instance) {
-                if ConsoleEStock.isChannelID(id) {
-                    node.channelE.setParameter(id, value: stored)
-                    node.appliedConsole[id] = stored
-                } else {
-                    engine.post(.console(node, id: id, value: stored, active: AudioEngine.consoleIsActive(t.console)))
-                }
-                // A Console E control, or the strip's console ON key (it takes Console E out too).
-                if ConsoleEStock.isChannelID(id) || id == ChannelConsole.offID {
-                    let active = ConsoleEStock.channelIsActive(t.console)
-                    if node.appliedChannelEActive != active { node.appliedChannelEActive = active; engine.post(.channelE(node, active: active)) }
-                }
+                engine.post(.console(node, id: id, value: stored, active: AudioEngine.consoleIsActive(t.console)))
             }
             return
         }
@@ -391,9 +378,6 @@ extension Session {
             }
             if c.id == instance, let spec = DeskModule.descriptor.spec(id) {
                 readout.show(title: "\(c.name) · \(spec.label)", value: spec.formatted(value)); return
-            }
-            if c.id == instance, let p = ConsoleEStock.stripParameter(id) {
-                readout.show(title: "\(c.name) · CONSOLE E · \(p.spec.name.uppercased())", value: ConsoleEStock.text(p, Float(value))); return
             }
             if c.id == instance, id == ChannelConsole.offID {
                 readout.show(title: "\(c.name) · CONSOLE", value: ChannelConsole.text(value)); return

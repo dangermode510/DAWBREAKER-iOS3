@@ -31,10 +31,6 @@ struct ChannelTelemetry {
     var prePeakRight: Float = 0
     /// Built-in console gate/compressor gain reduction (dB).
     var consoleGR: Float = 0
-    /// The channel's Console E strip on its own: compressor and gate / expander reduction (dB),
-    /// the deepest of the period (the mixer's GR meters).
-    var compGR: Float = 0
-    var gateGR: Float = 0
     /// DSP by Track: clock ticks (DSPClock) this channel's own processing took since the last
     /// publish: a track's source, plug-ins and instrument; an aux's or the master's rack and fader.
     var dspTicks: UInt64 = 0
@@ -78,7 +74,7 @@ struct ChannelTelemetry {
     mutating func clearForNextPeriod() {
         peakLeft = 0; peakRight = 0; sumSquares = 0; sampleCount = 0; clipped = false; active = false
         sumSquaresLeft = 0; sumSquaresRight = 0
-        prePeakLeft = 0; prePeakRight = 0; consoleGR = 0; compGR = 0; gateGR = 0
+        prePeakLeft = 0; prePeakRight = 0; consoleGR = 0
         dspTicks = 0
         dspPeakTicks = 0
         truePeak = 0; preClipped = false

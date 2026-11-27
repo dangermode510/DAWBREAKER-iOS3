@@ -418,74 +418,7 @@ enum SelfTest {
         // R MOTION: open / close motion (UI/Motion.swift): timings, curves, Reduce Motion.
         let motionFailures = MotionSelfTest.failures()
         check(motionFailures.isEmpty, "R MOTION: " + motionFailures.joined(separator: "; "))
-        // The channel's built-in Console E strip (the mixer's channel section) is Console
-        // E's own DSP: neutral at its defaults, the high-pass really cuts the lows.
         do {
-            let frames = 4800
-            func rms(hpf: Float?) -> Float {
-                let proc = ConsoleEProcessor(parameters: CEParameterMailbox())
-                proc.prepare(sampleRate: 48_000, maximumFrames: frames)
-                if let hpf { proc.setParameter(ConsoleEStock.channelID(.hpf), value: Double(hpf)) }
-                let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
-                defer { l.deallocate(); r.deallocate() }
-                var sum: Float = 0
-                for pass in 0..<4 {
-                    for i in 0..<frames { let v = 0.5 * sin(2 * Float.pi * 60 * Float(pass * frames + i) / 48_000); l[i] = v; r[i] = v }
-                    proc.process(StereoBlock(left: l, right: r, frames: frames))
-                    if pass == 3 { for i in 0..<frames { sum += l[i] * l[i] } }
-                }
-                return (sum / Float(frames)).squareRoot()
-            }
-            let flat = rms(hpf: nil), cut = rms(hpf: 350)
-            check(abs(flat - 0.3536) < 0.05, String(format: "R CONSOLE E CHANNEL: at its defaults the strip must pass a 60 Hz tone unchanged (rms %.3f)", flat))
-            check(cut < flat * 0.25, String(format: "R CONSOLE E CHANNEL: HPF 350 Hz must cut a 60 Hz tone (%.3f vs %.3f)", cut, flat))
-            check(ConsoleEStock.channelIsActive([:]) == false
-                  && ConsoleEStock.channelIsActive([ConsoleEStock.channelID(.hfGain): 0]) == false
-                  && ConsoleEStock.channelIsActive([ConsoleEStock.channelID(.hfGain): 4]) == true
-                  && ConsoleEStock.stripParameter(ConsoleEStock.channelID(.gateRange)) == .gateRange
-                  && ConsoleEStock.stripParameter("desk.hpf") == nil,
-                  "R CONSOLE E CHANNEL: the strip must be skipped until a control leaves its default, and its ids must not be DESK's")
-            check(!ConsoleEStock.channelIsActive([ConsoleEStock.channelID(.hfGain): 4, ChannelConsole.offID: 1])
-                  && !AudioEngine.consoleIsActive(["desk.hf.gain": 4, ChannelConsole.offID: 1])
-                  && AudioEngine.consoleIsActive(["desk.hf.gain": 4, ChannelConsole.offID: 0])
-                  && ConsoleEStock.stripParameter(ChannelConsole.offID) == nil && DeskModule.descriptor.spec(ChannelConsole.offID) == nil,
-                  "R CONSOLE POWER: the console OFF key must skip both built-in consoles, and its id must be neither console's")
-            // Gain reduction (2026-11-05): the DSP clears its
-            // own figures at the end of each block, so the processor must hold them for the channel.
-            func reduction(_ settings: [(StripParameter, Float)], level: Float) -> (comp: Float, gate: Float, slot: Float) {
-                let proc = ConsoleEProcessor(parameters: CEParameterMailbox())
-                proc.prepare(sampleRate: 48_000, maximumFrames: frames)
-                for (p, v) in settings { proc.setParameter(ConsoleEStock.channelID(p), value: Double(v)) }
-                let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
-                defer { l.deallocate(); r.deallocate() }
-                for pass in 0..<4 {
-                    for i in 0..<frames { let v = level * sin(2 * Float.pi * 220 * Float(pass * frames + i) / 48_000); l[i] = v; r[i] = v }
-                    proc.process(StereoBlock(left: l, right: r, frames: frames))
-                }
-                var slot = ModuleTelemetry()
-                proc.publishTelemetry(into: &slot)
-                return (proc.compressorReductionDB, proc.gateReductionDB, slot.gainReductionDecibels)
-            }
-            let squeezed = reduction([(.compThreshold, -20), (.compRatio, 4)], level: 0.5)
-            check(squeezed.comp > 10 && squeezed.comp < 40 && squeezed.gate < 0.1 && squeezed.slot >= squeezed.comp - 0.01,
-                  String(format: "R CONSOLE E GR: a hot tone into threshold -20 / 4:1 must show its compressor gain reduction to the channel and the slot (%.1f dB, gate %.1f, slot %.1f)",
-                         squeezed.comp, squeezed.gate, squeezed.slot))
-            let expanded = reduction([(.gateThreshold, 0), (.gateRange, 20)], level: 0.05)
-            check(expanded.gate > 3 && expanded.gate <= 20.01 && expanded.comp < 0.1,
-                  String(format: "R CONSOLE E GR: a quiet tone under the expander's threshold must show gate reduction (%.1f dB)", expanded.gate))
-            let untouched = reduction([(.hfGain, 3)], level: 0.5)
-            check(untouched.comp < 0.05 && untouched.gate < 0.05, "R CONSOLE E GR: with the dynamics at their defaults nothing is reduced")
-            // The mixer's GR meters: instant attack, 30 dB/s release, rest at 0; the evenly spaced scale.
-            check(ChannelMeter.grBallistics(current: 2, incoming: 8, dt: 1.0 / 60) == 8
-                  && abs(ChannelMeter.grBallistics(current: 8, incoming: 2, dt: 0.1) - 5) < 1e-9
-                  && ChannelMeter.grBallistics(current: 8, incoming: nil, dt: 1) == 0
-                  && ChannelMeter.grBallistics(current: 0.04, incoming: 0.01, dt: 0) == 0,
-                  "R GR METER: a deeper reduction shows at once, a lighter one falls back at 30 dB/s, and it rests at 0")
-            check(AltGRMeters.position(0) == 0 && abs(AltGRMeters.position(1) - 1.0 / 6) < 1e-9 && abs(AltGRMeters.position(4.5) - 2.5 / 6) < 1e-9
-                  && AltGRMeters.position(20) == 1 && AltGRMeters.position(60) == 1 && AltGRMeters.position(-3) == 0,
-                  "R GR METER: the bar must follow the console's 1 · 3 · 6 · 10 · 15 · 20 dB marks")
-            check(AltGRMeters.text(0) == "0.0" && AltGRMeters.text(4.24) == "-4.2" && AltGRMeters.text(0.01) == "0.0",
-                  "R GR METER: the reading must show the dB being reduced")
             // The mixer's ladder (drawn in one Canvas now): same lit / hold rules as the 40 views it replaced.
             let full = AltMeterScale.fraction(0)
             check(AltSegmentMeter.segmentLit(0, of: 40, litFraction: 0.01) && !AltSegmentMeter.segmentLit(0, of: 40, litFraction: 0)
@@ -597,7 +530,6 @@ enum SelfTest {
         PluginFoldersSelfTest.run(check)
         LibraryAccordionSelfTest.run(check)
         ToolbarOrderSelfTest.run(check)
-        ConsoleEKnobTaperSelfTest.run(check)
         SoundNameTagsSelfTest.run(check)
         AutoAnalysisSelfTest.run(check)
         MS26BuiltInSelfTest.run(check)
@@ -2716,46 +2648,10 @@ enum SelfTest {
                     s.setMute(tid, true)
                     check((s.readout.title ?? "").contains("Mute") && s.readout.value == "ON", "R READOUT: Mute must show")
                     s.setMute(tid, false)
-                    // Console E channel controls are the track's own values (saved, undone, copied).
-                    // A new track's console starts powered off; the strip's power key turns it on.
-                    let hfID = ConsoleEStock.channelID(.hfGain)
-                    if ChannelConsole.isOff(s.project.track(tid)?.console ?? [:]) {
-                        s.setParameter(instance: tid, hfID, value: 6)
-                        check(!ConsoleEStock.channelIsActive(s.project.track(tid)?.console ?? [:]),
-                              "R CONSOLE POWER: a powered-off console must stay skipped whatever its knobs say")
-                        s.setParameter(instance: tid, hfID, value: 0)
-                        s.setConsoleOn(tid, true)
-                    }
-                    s.setParameter(instance: tid, hfID, value: 40)
-                    check(s.project.track(tid)?.console[hfID] == 18 && s.live(instance: tid, parameter: hfID).value == 18
-                          && ConsoleEStock.channelIsActive(s.project.track(tid)?.console ?? [:]),
-                          "R CONSOLE E CHANNEL: a strip knob must store on the track, clamped to Console E's range (+18 dB)")
-                    s.setParameter(instance: tid, ConsoleEStock.channelID(.compFast), value: 0.7)
-                    check(s.project.track(tid)?.console[ConsoleEStock.channelID(.compFast)] == 1, "R CONSOLE E CHANNEL: a switch must land on on / off")
-                    s.setParameter(instance: tid, hfID, value: 0)
-                    s.setParameter(instance: tid, ConsoleEStock.channelID(.compFast), value: 0)
-                    check(!ConsoleEStock.channelIsActive(s.project.track(tid)?.console ?? [:]), "R CONSOLE E CHANNEL: back at its defaults the strip must be skipped again")
-                    // The strip's console ON key (Model/ChannelConsole.swift): off skips Console E and
-                    // DESK whatever their knobs say, keeps every setting, and is one undo step.
-                    s.setParameter(instance: tid, hfID, value: 6)
-                    s.setParameter(instance: tid, "desk.hf.gain", value: 6)
-                    s.setConsoleOn(tid, false)
-                    let offValues = s.project.track(tid)?.console ?? [:]
-                    check(ChannelConsole.isOff(offValues) && !ConsoleEStock.channelIsActive(offValues) && !AudioEngine.consoleIsActive(offValues)
-                          && offValues[hfID] == 6 && offValues["desk.hf.gain"] == 6
-                          && s.live(instance: tid, parameter: ChannelConsole.offID).value == 1
-                          && s.readout.value == "OFF" && s.history.undoLabel == "Console Off",
-                          "R CONSOLE POWER: OFF must skip Console E and DESK, keep their settings, show OFF and be one undo step")
-                    s.undo()
-                    let backValues = s.project.track(tid)?.console ?? [:]
-                    check(!ChannelConsole.isOff(backValues) && ConsoleEStock.channelIsActive(backValues) && AudioEngine.consoleIsActive(backValues)
-                          && s.live(instance: tid, parameter: ChannelConsole.offID).value == 0,
-                          "R CONSOLE POWER: undo must bring the console back on, key and DSP")
-                    s.setConsoleOn(tid, false)
-                    s.setConsoleOn(tid, true)
-                    check(ConsoleEStock.channelIsActive(s.project.track(tid)?.console ?? [:]), "R CONSOLE POWER: ON must bring the console straight back")
-                    s.setParameter(instance: tid, hfID, value: 0)
-                    s.setParameter(instance: tid, "desk.hf.gain", value: 0)
+                    // Legacy mixer Console E controls must no longer be live parameters.
+                    let oldConsoleValues = s.project.track(tid)?.console ?? [:]
+                    s.setParameter(instance: tid, "consolee.0", value: 0.7)
+                    check((s.project.track(tid)?.console ?? [:]) == oldConsoleValues, "R MIXER: removed Console E controls cannot change track processing")
                     // The Efx Rack docks in the Plug-ins window (no overlay): ≡ fills the screen, again = back.
                     // (Docked mode for these checks; the floating window is checked after them.)
                     let hadFloat = s.rackFloating

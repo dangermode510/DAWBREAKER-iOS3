@@ -84,7 +84,6 @@ has UI/TrackInspectorPanel.swift "DropDown(open:" 1 "Inspector sections drop dow
 has UI/TracksAreaView.swift ".transition(.folderDrop)" 4 "stack subtracks drop down (headers, lanes, automation)"
 has UI/TracksHeaderRow.swift "Motion.run(.folder) { session.toggleStackCollapsed" 1 "the stack chevron animates"
 has UI/TracksMenus.swift "Motion.run(.folder) { session.toggleStackCollapsed" 1 "Expand / Collapse Stack animates"
-has UI/AltMixer.swift "DropDown(open: consoleOpen" 1 "the Console E section drops down"
 has UI/SettingsAppPanes.swift "DropDown(open:" 2 "What's New and the shortcut list drop down"
 has Editors/VelocityLane.swift "Motion.run(.folder)" 1 "the velocity lane folds"
 has Editors/TuneNoteEditorView.swift "DropDown(open: correctOpen || quantizeOpen)" 1 "CORRECT / QUANTIZE drop down"

@@ -17,14 +17,14 @@ work=$(mktemp -d)
 fail=0
 
 # Source rules.
-for f in AltConsoleE MixerPluginSlots MixerStripParts MixerFolderRail ConsolePowerKey MonitorKey MixerClipDrag; do
+for f in MixerPluginSlots MixerStripParts MixerFolderRail MonitorKey MixerClipDrag; do
   if grep -n "@EnvironmentObject.*Session$\|@EnvironmentObject.*: Session\b" "$app/UI/$f.swift"; then
     echo "  FAIL UI/$f.swift: a mixer strip part watches the whole session (use @SessionRef)"; fail=1
   fi
 done
 n=$(grep -c "@EnvironmentObject var session: Session" "$app/UI/AltMixer.swift" || true)
 if [ "$n" != "1" ]; then echo "  FAIL UI/AltMixer.swift: only AltMixerView may watch the session (found $n)"; fail=1; fi
-for f in AltMixer AltConsoleE MixerPluginSlots MixerStripParts MixerFolderRail ConsolePowerKey MonitorKey MixerView; do
+for f in AltMixer MixerPluginSlots MixerStripParts MixerFolderRail MonitorKey MixerView; do
   if grep -n "\.shadow(" "$app/UI/$f.swift"; then echo "  FAIL UI/$f.swift: view shadows redraw off-screen every frame"; fail=1; fi
 done
 if awk '/^struct ClipTile/,/^}/' "$app/UI/MixerStripParts.swift" | grep -n "\.samples\|channelData\|\.left\[\|\.right\["; then
@@ -43,7 +43,7 @@ if grep -n "@ObservedObject.*MixerViewportBox\|viewport\.shows\|ChannelMeter\.re
   echo "  FAIL a strip watches the viewport or gets a swapped meter (use MixerStripCell / MeterGate)"; fail=1
 fi
 grep -q "strip(s, clock.meter(s.id))" "$app/UI/MixerStripParts.swift" || { echo "  FAIL strips must get their live meter (MeterGate rests it off screen)"; fail=1; }
-for spec in "AltMixer:1" "AltConsoleE:1"; do
+for spec in "AltMixer:1"; do
   f=${spec%%:*}; want=${spec##*:}
   n=$(grep -c "MeterGate(meter)" "$app/UI/$f.swift" || true)
   [ "$n" -ge "$want" ] || { echo "  FAIL UI/$f.swift: strip meter leaves must sit in a MeterGate ($n of $want)"; fail=1; }
@@ -191,12 +191,6 @@ grep -Fq 's.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in self
 grep -q 'update(from: s)' "$app/UI/ShownScrollBar.swift" || { echo "  FAIL direct scrollbar dragging must update its thumb immediately"; fail=1; }
 n=$(grep -c "\.noPointerHover()" "$app/UI/MixerStripParts.swift" || true)
 [ "$n" -ge 2 ] || { echo "  FAIL the strip row and master scroll must have no pointer hover effects ($n of 2)"; fail=1; }
-grep -q "AltStrip.consoleKey) private var consoleDefault = false" "$app/UI/AltMixer.swift" || { echo "  FAIL Console E on the Alternate strips must start folded"; fail=1; }
-# Console E / channel section: each strip folds on its own, saved with the song (Track.consoleOpen).
-grep -q "var consoleOpen: Bool? = nil" "$app/Model/Project.swift" || { echo "  FAIL each track keeps its own Console E fold"; fail=1; }
-grep -q "forKey: .consoleOpen" "$app/Model/Project.swift" || { echo "  FAIL a song reads each track's Console E fold back"; fail=1; }
-grep -q "consoleOpen: t.consoleOpen" "$app/Model/Session+Mixer.swift" || { echo "  FAIL the strip state carries its own fold (so only that strip redraws)"; fail=1; }
-grep -q "toggleConsole: { toggleConsole(s) }" "$app/UI/AltMixer.swift" || { echo "  FAIL an Alternate strip's CONSOLE E key folds that strip only"; fail=1; }
 # A drag across strips (plug-in slot, clip tile) redraws the boxes it touches, never every strip:
 # no strip part may watch the shared drag object itself.
 ! grep -q "@ObservedObject private var cross = MixerSlotDrag.shared" "$app/UI/MixerPluginSlots.swift" || { echo "  FAIL plug-in slot boxes must watch their own SlotDragWatch, not the shared drag"; fail=1; }
@@ -235,20 +229,10 @@ SWIFT
 grep -q "LaneFences.fences(inWindow)" "$app/Editors/TwoFingerGestures.swift" || { echo "  FAIL the lanes' recognizers must keep out of fenced docks"; fail=1; }
 grep -B3 -A3 "keyFocusArea(.mixer)" "$app/UI/RootView.swift" | grep -q "fencesLaneScrolls()" || { echo "  FAIL the mixer dock must fence the lanes' scrolls out"; fail=1; }
 
-# Console E / DESK only on strips whose console ON key is on: a strip with its console off builds
-# no console section (no knobs, no gain-reduction meters to lay out, scroll past or tear down).
-grep -q "DropDown(open: consoleOpen && state.consoleOn" "$app/UI/AltMixer.swift" \
-  || { echo "  FAIL the Alternate strip must build Console E only while its console is on"; fail=1; }
-grep -q "\$0.consoleOn && (\$0.consoleOpen ?? consoleDefault)" "$app/UI/AltMixer.swift" \
-  || { echo "  FAIL the Alternate strips must only be tall when an open strip's console is on"; fail=1; }
-if grep -rn "ConsoleOffDim" "$app/UI"; then echo "  FAIL a dimmed console section is still built while off"; fail=1; fi
-grep -q "consoleOn: !ChannelConsole.isOff(t.console)" "$app/Model/Session+Mixer.swift" \
-  || { echo "  FAIL MixerStripState.consoleOn must come from the channel's ON key"; fail=1; }
-# Console E never redraws on a scroll: it reads no scroll position or geometry (only its own
-# knobs' values and its strip's meter, which a scroll never changes).
-if grep -n "GeometryReader\|MixerViewportBox\|ScrollMotion\|ScrollSpanBox\|onScrollGeometry\|contentOffset" "$app/UI/AltConsoleE.swift"; then
-  echo "  FAIL Console E must not read the scroll or its own place on screen"; fail=1
-fi
+# No built-in Console E UI or per-channel processor may return.
+[ ! -e "$app/UI/AltConsoleE.swift" ] || { echo 'FAIL obsolete Console E UI'; fail=1; }
+! grep -Eq 'ConsoleEProcessor|channelEActive' "$app/Engine/AudioGraph.swift" || { echo 'FAIL implicit Console E processor'; fail=1; }
+! grep -Eq 'AltConsoleESection|consoleToggle|consoleDefault' "$app/UI/AltMixer.swift" || { echo 'FAIL obsolete mixer section'; fail=1; }
 # Always-shown scroll bars: the strips' row (both ways) and the master column (up / down). The
 # boxes are @State (a scroll never redraws the scroller), the row's own indicators are off.
 sp="$app/UI/MixerStripParts.swift"
@@ -270,7 +254,7 @@ fi
 # Moving meters in the mixer, the track headers and the Fader dock are layer-drawn
 # (UI/LayerMeters.swift): none of their SwiftUI views watches a ChannelMeter, so a meter tick
 # never redraws SwiftUI (build 68 CPU reports: the per-tick view-graph work was most of the load).
-for spec in "AltShell:AltMeterLadder" "AltShell:AltClipLamp" "MeterLeaves:MeterLEDBar" "AltConsoleE:AltGRMeters"; do
+for spec in "AltShell:AltMeterLadder" "AltShell:AltClipLamp" "MeterLeaves:MeterLEDBar"; do
   f=${spec%%:*}; v=${spec##*:}
   if awk "/struct $v[:<]/,/^}/" "$app/UI/$f.swift" | grep -n "@ObservedObject var meter"; then
     echo "  FAIL UI/$f.swift: $v redraws SwiftUI per meter tick (use the layer meters, UI/LayerMeters.swift)"; fail=1

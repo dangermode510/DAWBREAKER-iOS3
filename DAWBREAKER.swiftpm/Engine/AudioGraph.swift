@@ -420,14 +420,6 @@ final class ChannelNode {
     let console = DeskModule(descriptor: DeskModule.descriptor)
     var consoleActive = false
     private var consoleWasActive = false
-    /// The channel's built-in Console E strip (Stock/ConsoleEStock.swift): Console E's own DSP,
-    /// right after the DESK console and before the inserts. Values arrive through its mailbox;
-    /// skipped (and reset when it comes back in) while every control is at its default.
-    let channelE = ConsoleEProcessor(parameters: CEParameterMailbox())
-    var channelEActive = false
-    private var channelEWasActive = false
-    /// Main thread only: the active flag last posted.
-    var appliedChannelEActive = false
     /// Main thread only: the console values last sent to this node.
     var appliedConsole = ParameterValues()
 
@@ -480,7 +472,6 @@ final class ChannelNode {
             case let .trim(gain): trim.set(gain)
             case let .regionGate(open): regionGate.set(open ? 1 : 0)
             case let .console(id, value, active): console.setParameter(id, value: value); consoleActive = active
-            case let .channelE(active): channelEActive = active
             case let .testTone(enabled, increment, level):
                 testToneEnabled = enabled; testToneIncrement = increment; testToneLevel.set(level)
             case let .articulation(key): articulationKey = key; articulationPending = key >= 0
@@ -560,7 +551,6 @@ final class ChannelNode {
 
     func configureSmoothing(sampleRate: Double) {
         console.prepare(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames)
-        channelE.prepare(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames)
         trim.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: sampleRate)
         fader.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: sampleRate)
         pan.configure(smoothingSeconds: ControlGlide.seconds, sampleRate: sampleRate)
@@ -850,7 +840,7 @@ final class ChannelNode {
         return g
     }
 
-    /// Input trim and the built-in console (DESK, Console E's strip), before the plug-ins.
+    /// Input trim and the legacy DESK console, before the plug-ins.
     @inline(__always) private func renderStrip(frames: Int) {
         let l = frontL, r = frontR
         if !(trim.isSettled && trim.current == 1) {      // trim at 0 dB: nothing to do
@@ -869,15 +859,6 @@ final class ChannelNode {
             telemetry.consoleGR = max(telemetry.consoleGR, console.gainReductionDB)
         }
         consoleWasActive = consoleActive
-        if channelEActive {
-            if !channelEWasActive { channelE.reset() }
-            channelE.process(block)
-            let comp = channelE.compressorReductionDB, gate = channelE.gateReductionDB
-            telemetry.consoleGR = max(telemetry.consoleGR, comp, gate)
-            telemetry.compGR = max(telemetry.compGR, comp)
-            telemetry.gateGR = max(telemetry.gateGR, gate)
-        }
-        channelEWasActive = channelEActive
     }
 
     /// Fader, pan, mute/solo. Returns nothing; buffers now hold the post-fader signal that

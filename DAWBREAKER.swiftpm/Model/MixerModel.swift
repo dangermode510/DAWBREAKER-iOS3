@@ -87,14 +87,8 @@ struct MixerStripState: Equatable {
     var clip: MixerClipPreview?
     /// Audio tracks: the Input slot's choice (Input 1-2 / 1 / 2); nil on every other strip.
     var input: InputChannels? = nil
-    /// The strip's own Console E / channel section fold (Track.consoleOpen); nil = the mixer's default.
-    var consoleOpen: Bool? = nil
-    /// The strip's console ON key (Model/ChannelConsole.swift). Off: the strip builds no Console E
-    /// or DESK section at all (no knobs, no gain-reduction meters to lay out, scroll past or tear
-    /// down), and their DSP is skipped.
-    var consoleOn = true
     /// Track On/Off: a powered-down channel stays in the mixer but its whole strip,
-    /// including every plug-in slot and Console E control, is visibly greyed out.
+    /// including every plug-in slot, is visibly greyed out.
     /// The engine uses Project.offTrackIDs to skip and unload the source processors.
     var trackOff = false
 
@@ -279,7 +273,7 @@ struct MixerScrollPlan {
 
 // MARK: - Mixer warm-up (no strip is ever built mid-scroll)
 //
-// A channel strip is a big view (plug-in slots, sends, a Console E section full of knobs).
+// A channel strip is a big view (plug-in slots, sends and fader).
 // Built lazily, each strip was made the moment it scrolled into sight, and making one takes
 // longer than a frame: a sideways scroll stuttered every time a new strip came in. A mixer of
 // up to `eagerLimit` strips (a 100-track session with its returns) builds every strip ahead of
