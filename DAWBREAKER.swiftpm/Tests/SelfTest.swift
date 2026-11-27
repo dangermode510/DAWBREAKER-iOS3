@@ -1305,8 +1305,15 @@ enum SelfTest {
         s.setTool(.scissors, window: .tracks)
         check(s.activeTool(.tracks) == .scissors, "R TOOLS: a tool set as the pointer must be what a click does")
         s.setCmdHeld(true)
-        check(s.activeTool(.tracks) == .pointer, "R TOOLS: ⌘ held with a tool on must flip back to the Pointer")
+        check(s.activeTool(.tracks) == .scissors, "R TOOLS: ⌘ held activates the assigned secondary even after a direct tool pick")
         s.setCmdHeld(false)
+        check(s.activeTool(.tracks) == .pointer && s.tracksCmdTool == .scissors,
+              "R TOOLS: even a latched primary tool resets on Command release")
+        s.setCmdTool(.stamp, window: .pianoRoll)
+        s.setTool(.stamp, window: .pianoRoll)
+        s.setCmdHeld(true); s.setCmdHeld(false)
+        check(s.rollTool == .pointer && s.rollCmdTool == .stamp && s.activeTool(.pianoRoll) == .pointer,
+              "R STAMP: no permanent Stamp after Command release")
         s.setTool(.pointer, window: .tracks)
         check(ToolCursorShape.path(.scissors) != nil && ToolCursorShape.path(.pointer) == nil,
               "R TOOLS: the pointer must take the Scissors' shape (and keep the system pointer for Pointer)")

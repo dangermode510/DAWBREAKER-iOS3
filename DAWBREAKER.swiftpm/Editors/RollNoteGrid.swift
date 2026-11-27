@@ -43,6 +43,9 @@ struct NoteGrid: View {
     /// Where the pointer hovers (no redraw as it moves): ⌘ going down or up shows or hides the
     /// Stamp outline there at once, before the pointer moves again.
     @State private var hoverSpot = PointerSpot()
+    // Cache the harmony, not its pixels: scrolling/zooming only repositions labels.
+    @State private var harmonyCache = SelectionHarmonyCache()
+    @State private var stampStartedWithCommand = false
     /// Paint: the stroke (one note per snap step the finger passes), the notes it painted by
     /// step, the region's notes before it began, and where the finger was last (song beat, pitch).
     @State private var paintStroke: PaintStroke.NotePainter? = nil
@@ -318,6 +321,8 @@ struct NoteGrid: View {
                 let selected = session.selectedNoteIDs
                 var trimBands = Path()
                 var selEdges = Path()
+                var selectedNotes: [MidiNote] = []
+                var selectedRects: [UUID: CGRect] = [:]
                 // Region Quantize on: where each moved note plays, as an outline (the notes stay
                 // where they were recorded; Apply Quantize to Notes writes the outlines in).
                 // Each picked clip has its own Quantize, so each draws its own outlines.
@@ -334,6 +339,8 @@ struct NoteGrid: View {
                     ctx.stroke(outlines, with: .color(Hardware.accent.opacity(0.85)), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                 }
                 for n in region.notes {
+                    let sel = selected.contains(n.id)
+                    if sel { selectedNotes.append(n) }
                     let s = region.startBeats + n.startBeats - region.offsetBeats
                     let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
                     guard r.maxX >= 0, r.minX <= sz.width, r.maxY >= rulerHeight, r.minY <= sz.height else { continue }
@@ -342,7 +349,7 @@ struct NoteGrid: View {
                     // the same colour lighter, with an edge in the text colour (white on dark tones, dark on light).
                     // A muted note (Ctrl-M) is the same colour, faint, with a dashed edge: it stays
                     // where it is, and is plainly not playing.
-                    let sel = selected.contains(n.id)
+                    if sel { selectedRects[n.id] = r }
                     let fill = sel ? VelocityPaint.selected(n.velocity) : VelocityPaint.note(n.velocity)
                     let shape = Path(roundedRect: r, cornerRadius: 2)
                     ctx.fill(shape, with: .color(n.isMuted ? fill.opacity(sel ? 0.42 : 0.24) : fill))
@@ -361,6 +368,25 @@ struct NoteGrid: View {
                 }
                 ctx.fill(trimBands, with: .color(.black.opacity(0.16)))
                 ctx.stroke(selEdges, with: .color(Hardware.textPrimary), lineWidth: 1.6)
+                // Selected notes only. Text is drawn in the existing canvas; no views
+                // per note, hit targets, or frame timer. Clip to the playable grid.
+                if !selectedNotes.isEmpty {
+                    var labels = ctx
+                    labels.clip(to: Path(CGRect(x: 0, y: rulerHeight, width: sz.width, height: max(0, sz.height - rulerHeight))))
+                    for mark in harmonyCache.labels(selectedNotes, key: session.project.key) {
+                        guard let r = selectedRects[mark.noteID] else { continue }
+                        let fontSize = min(12, max(9, CGFloat(rowH) - 3))
+                        let label = labels.resolve(Text(mark.text).font(.system(size: fontSize, weight: .semibold, design: .monospaced)).foregroundColor(.white))
+                        let measured = label.measure(in: CGSize(width: 300, height: 40))
+                        let width = measured.width + 8
+                        let height = max(12, measured.height + 2)
+                        let x = min(max(0, r.minX + 3), max(0, sz.width - width))
+                        let y = r.midY - height / 2
+                        let pill = CGRect(x: x, y: y, width: width, height: height)
+                        labels.fill(Path(roundedRect: pill, cornerRadius: 3), with: .color(.black.opacity(0.83)))
+                        labels.draw(label, at: CGPoint(x: pill.midX, y: pill.midY))
+                    }
+                }
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
                 if let at = stampAt {
                     let len = session.stampLength(snap: newNoteLength)
@@ -395,6 +421,16 @@ struct NoteGrid: View {
             // ⌘ down / up with the Stamp as the ⌘ tool: its outline shows / goes at once (⌘ + wheel
             // sets its length there, Editors/RollWheelTake.swift).
             .onReceive(session.$cmdHeld.removeDuplicates()) { held in
+                if !held {
+                    stampAt = nil
+                    // A Command-initiated stamp is only committed while that hold
+                    // remains active. Releasing first must not place a stale chord.
+                    if case .stamp = drag, stampStartedWithCommand {
+                        session.endGesture(label: "Stamp Chord")
+                        drag = .done
+                    }
+                    return
+                }
                 guard case .none = drag, let p = hoverSpot.at else { return }
                 // The new value (the publisher sends it before the session holds it).
                 let tool = MomentaryToolRule.tool(main: session.tool(.pianoRoll), secondary: session.cmdTool(.pianoRoll), cmdHeld: held)
@@ -717,6 +753,7 @@ struct NoteGrid: View {
                     } else if action == .stamp {
                         // Stamp Chord: the chord shows under the finger and is placed where it lifts
                         // (on top of notes too: the tool always stamps).
+                        stampStartedWithCommand = session.cmdHeld
                         stampAt = stampSpot(g.startLocation)
                         drag = .stamp
                     } else if action == .paint {
@@ -880,7 +917,9 @@ struct NoteGrid: View {
                 }
                 if case .stamp = drag {
                     // Stamp Chord: place it where the finger lifted (the Marquee's tap rules don't apply).
-                    if let spot = stampSpot(g.location) { placeStamp(spot) } else { session.endGesture(label: "Stamp Chord") }
+                    if (!stampStartedWithCommand || session.cmdHeld), let spot = stampSpot(g.location) {
+                        placeStamp(spot)
+                    } else { session.endGesture(label: "Stamp Chord") }
                     stampAt = nil
                     drag = .none
                     return
@@ -971,5 +1010,22 @@ struct NoteGrid: View {
                 copyIDs = [:]; lastMoved = [:]
                 moveDrag = nil; moveScrollStart = nil
             }
+    }
+}
+
+
+// Value comparison keeps recognition off the hot hover/scroll/transport path.
+// This cache is private to one NoteGrid and never publishes view updates.
+private final class SelectionHarmonyCache {
+    private var notes: [MidiNote] = []
+    private var key: MusicalKey?
+    private var marks: [RollSelectionLabel] = []
+    func labels(_ next: [MidiNote], key nextKey: MusicalKey) -> [RollSelectionLabel] {
+        if notes != next || key != nextKey {
+            notes = next
+            key = nextKey
+            marks = RollSelectionHarmony.labels(next, key: nextKey)
+        }
+        return marks
     }
 }

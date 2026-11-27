@@ -10,12 +10,12 @@ import UIKit
 extension Session {
     // MARK: Tools
 
-    /// A pick in the roll's chord menu: that chord, and the Stamp tool on as the pointer so the
-    /// next tap or click on the grid places it.
+    /// The chord dropdown changes the chord and assigns Stamp as the momentary
+    /// secondary; it must never silently latch Stamp as the primary Pointer.
     func pickStampChord(_ c: StampChord) {
         stampChord = c
-        setTool(.stamp, window: .pianoRoll)
-        flash("STAMP: \(c.name.uppercased()) — TAP THE ROLL")
+        setCmdTool(.stamp, window: .pianoRoll)
+        flash("STAMP: \(c.name.uppercased()) — HOLD ⌘ TO PLACE")
     }
 
     // MARK: Stamp length and note length (⌘ + mouse wheel / ⌘↑ ⌘↓, Model/RollWheel.swift)
@@ -144,10 +144,20 @@ extension Session {
         if down && fromKey { cmdFromKey = true }
         guard down != cmdHeld else { return }
         cmdFromKey = down && fromKey
+        if !down {
+            // Clear any persistent touch/menu/toolbar primary tool before notifying
+            // observers of key-up. Do not touch the three secondary assignments.
+            if tracksTool != .pointer { tracksTool = .pointer }
+            if trackTool != .pointer { trackTool = .pointer }
+            if rollTool != .pointer { rollTool = .pointer }
+            if audioEditor.pieTool != .pointer { audioEditor.setPieTool(.pointer) }
+        }
         cmdHeld = down
-        // A pressed pointer may have latched the secondary cursor's artwork. Releasing ⌘
-        // must restore the Pointer shape immediately, even before that mouse button lifts.
-        if !down { ToolCursor.shared.pressEnded() }
+        // Clear any held cursor glyph, and re-resolve from the actual final state.
+        if !down {
+            ToolCursor.shared.pressEnded()
+            ToolCursor.refresh()
+        }
     }
 
     /// A click, touch, pointer move or wheel turn: its flags (or the keyboard's own state) turn

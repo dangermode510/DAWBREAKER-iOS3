@@ -45,10 +45,37 @@ enum ChordAssistSelfTest {
 
     static func run(_ check: (Bool, String) -> Void) {
         readRegressions(check)
+        selectionLabels(check)
         keyRegressions(check)
         nextRegressions(check)
         voicingRegressions(check)
         slotGateBubbleRegressions(check)
+    }
+
+    static func selectionLabels(_ check: (Bool, String) -> Void) {
+        let c = key(root: 0, minor: false)
+        let a = notes([57, 60, 64], at: 0)
+        let am = RollSelectionHarmony.labels(a, key: c)
+        check(am.contains(RollSelectionLabel(noteID: a[2].id, text: "Am")) &&
+              am.contains(RollSelectionLabel(noteID: a[1].id, text: "vi")),
+              "R SELECTION LABEL: Am above vi on the top/middle notes")
+        let sequence = progression([[60,64,67], [55,59,62], [57,60,64], [53,57,60]])
+        let marks = RollSelectionHarmony.labels(sequence, key: c).map(\.text)
+        check(marks == ["C","I","G","V","Am","vi","F","IV"], "R SELECTION LABEL: progression groups stay separate")
+        let g = notes([55,59,62,65], at: 0)
+        let seven = RollSelectionHarmony.labels(g, key: c)
+        check(seven.contains(RollSelectionLabel(noteID: g[3].id, text: "G7")) &&
+              seven.contains(RollSelectionLabel(noteID: g[1].id, text: "V7")), "R SELECTION LABEL: seventh chord, lower middle")
+        let bFlat = notes([58], at: 0)
+        check(RollSelectionHarmony.labels(bFlat, key: key(root: 5, minor: false)).first?.text == "Bb",
+              "R SELECTION LABEL: key-aware flat spelling")
+        check(RollSelectionHarmony.labels(bFlat, key: key(root: 4, minor: false)).first?.text == "A#",
+              "R SELECTION LABEL: key-aware sharp spelling")
+        check(RollSelectionHarmony.pitchName(59, key: key(root: 6, minor: false)) == "Cb",
+              "R SELECTION LABEL: diatonic enharmonic spelling")
+        let melody = notes([60], at: 0, length: 0.04) + notes([64], at: 0.08, length: 0.04)
+        check(RollSelectionHarmony.labels(melody, key: c).map(\.text) == ["C","E"], "R SELECTION LABEL: consecutive melody is not a chord")
+        check(RollSelectionHarmony.labels([], key: c).isEmpty, "R SELECTION LABEL: no selection no labels")
     }
 
     // MARK: Reading chords

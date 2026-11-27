@@ -322,6 +322,88 @@ enum ChordGrouping {
     }
 }
 
+// MARK: Selected note / chord labels (piano roll, no DSP or playback dependency)
+
+struct RollSelectionLabel: Equatable {
+    let noteID: UUID
+    let text: String
+}
+
+enum RollSelectionHarmony {
+    // The project's explicit key is always the reference, even with Scale Lock off.
+    // Derive seven-note spelling from the tonic letter so e.g. F major uses Bb,
+    // and Gb major uses Cb instead of B. MIDI itself stores no accidental spelling.
+    static func pitchName(_ pitch: Int, key: MusicalKey) -> String {
+        let pc = ((pitch % 12) + 12) % 12
+        let root = ((key.root % 12) + 12) % 12
+        let flats = ChordSpelling.usesFlats(root: root, minor: TonalReading.minorQuality(key))
+        let fallback = ChordSpelling.name(pc, flats: flats)
+        let degrees = key.scale.degrees
+        let interval = (pc - root + 12) % 12
+        let letters = Array("CDEFGAB")
+        let natural = [0, 2, 4, 5, 7, 9, 11]
+        guard degrees.count == 7, let index = degrees.firstIndex(of: interval),
+              let tonic = ChordSpelling.name(root, flats: flats).first,
+              let first = letters.firstIndex(of: tonic) else { return fallback }
+        let letter = (first + index) % 7
+        let accidental = ((pc - natural[letter] + 18) % 12) - 6
+        guard abs(accidental) <= 2 else { return fallback }
+        return String(letters[letter]) + (accidental < 0 ? String(repeating: "b", count: -accidental) : String(repeating: "#", count: accidental))
+    }
+
+    static func labels(_ notes: [MidiNote], key: MusicalKey) -> [RollSelectionLabel] {
+        guard !notes.isEmpty else { return [] }
+        let center = TonalCenter(root: key.root, minor: TonalReading.minorQuality(key), mask: key.mask, locked: true, confidence: 1)
+        let sorted = notes.sorted {
+            $0.startBeats != $1.startBeats ? $0.startBeats < $1.startBeats :
+            ($0.pitch != $1.pitch ? $0.pitch < $1.pitch : $0.id.uuidString < $1.id.uuidString)
+        }
+        var output: [RollSelectionLabel] = []
+        var i = 0
+        while i < sorted.count {
+            let start = sorted[i].startBeats
+            var commonEnd = sorted[i].endBeats
+            var group = [sorted[i]]
+            i += 1
+            // Never collapse successive progression chords or non-overlapping melody
+            // notes into one chord. A small strum spread is permitted.
+            while i < sorted.count, sorted[i].startBeats - start <= ChordGrouping.strum + 1e-9,
+                  sorted[i].startBeats < commonEnd - 1e-9 {
+                commonEnd = min(commonEnd, sorted[i].endBeats)
+                group.append(sorted[i])
+                i += 1
+            }
+            let voicing = group.sorted {
+                $0.pitch != $1.pitch ? $0.pitch < $1.pitch : $0.startBeats < $1.startBeats
+            }
+            let actual = voicing.reduce(UInt16(0)) { $0 | (UInt16(1) << UInt16(($1.pitch % 12 + 12) % 12)) }
+            // Give selected pitches equal weight: velocity and length do not rename
+            // a selected voicing. Reject unrelated extra tones instead of guessing.
+            var weights = [Double](repeating: 0, count: 12)
+            for n in voicing { weights[(n.pitch % 12 + 12) % 12] = 1 }
+            if ChordGrouping.isChordal(voicing),
+               let chord = ChordRecognizer.recognize(weights: weights, bass: (voicing[0].pitch % 12 + 12) % 12),
+               actual & ~(chord.classMask | (UInt16(1) << UInt16(chord.bass))) == 0,
+               let highest = voicing.last {
+                let place = ChordAnalysis.place(root: chord.root, shape: chord.shape, in: center)
+                let name = pitchName(chord.root, key: key) + chord.shape.symbol +
+                    (chord.bass == chord.root ? "" : "/" + pitchName(chord.bass, key: key))
+                output.append(RollSelectionLabel(noteID: highest.id, text: name))
+                // For even voicings use the lower of the two middle notes;
+                // for a power chord the bottom note receives the degree.
+                let middle = voicing[(voicing.count - 1) / 2]
+                output.append(RollSelectionLabel(noteID: middle.id, text: place.roman))
+            } else {
+                // Unrecognized clusters and melody keep truthful pitch names.
+                for n in voicing {
+                    output.append(RollSelectionLabel(noteID: n.id, text: pitchName(n.pitch, key: key)))
+                }
+            }
+        }
+        return output
+    }
+}
+
 // MARK: The key
 
 /// The key the progression is read in.
