@@ -32,7 +32,7 @@ enum CursorKind: String, CaseIterable {
     /// A clip's gain: the Clip Gain tool and its slider (drag up / down).
     case clipGain
     // MIDI and automation
-    case pencil, paint, stamp, marquee, moveNote, resizeNote, velocity, automationPencil
+    case pencil, paint, stamp, marquee, moveNote, resizeNote, velocity, automationPencil, eraser
     // Mixer and plug-ins
     case rotary, fader, pan, parameter
     // Built-in instruments' own faces (MS26 jacks and switches, BreaKing pads)
@@ -45,6 +45,7 @@ enum CursorKind: String, CaseIterable {
         case .marquee: self = .marquee
         case .pencil: self = .pencil
         case .paint: self = .paint
+        case .eraser: self = .eraser
         case .scissors: self = .razor
         case .fade: self = .fadeTool
         case .gain: self = .clipGain
@@ -191,7 +192,7 @@ enum ClipAction: Equatable {
     case gain
     /// The crossfade with the audio clip on the left (this clip's start) or on the right (its end):
     /// Model/Crossfades.swift.
-    case crossfadeIn, crossfadeOut
+    case crossfadeIn, crossfadeOut, erase
 
     var cursor: CursorKind {
         switch self {
@@ -201,6 +202,7 @@ enum ClipAction: Equatable {
         case .trimRight: return .trimRight
         case .stretchLeft, .stretchRight: return .stretch
         case .scissors: return .razor
+        case .erase: return .eraser
         case .loop: return .loop
         case .marquee: return .marquee
         case .fadeIn: return .fadeIn
@@ -262,6 +264,8 @@ enum ClipPointerRule {
     /// keeps the touch rules). `sticky`: the action shown last on this clip.
     static func action(x: Double, y: Double, width w: Double, height h: Double, _ c: ClipPointerContext,
                        pointer: Bool, sticky: ClipAction? = nil) -> ClipAction {
+        // Eraser takes the entire hit clip, including its edges.
+        if c.tool == .eraser { return .erase }
         // ⌘ held: the fade handles, crossfade corners and trim edges stay what they are.
         if c.cmdHeld, pointer, let kept = handleOrEdge(x: x, y: y, width: w, height: h, c, sticky: sticky) { return kept }
         if c.tool == .scissors || c.trackTool == .split { return .scissors }
@@ -356,7 +360,7 @@ enum ClipPointerRule {
 
 /// What a press on the piano roll grid does (Editors/RollNoteGrid.swift switches on this).
 enum RollPointerAction: Equatable {
-    case stamp, paint, marquee, cut, resizeEnd, trimStart, move, draw, lasso
+    case stamp, paint, marquee, cut, resizeEnd, trimStart, move, draw, lasso, erase
 }
 
 /// The part of a note under the pointer (RollGeometry.NoteGrab, apart from the editor).
@@ -369,6 +373,7 @@ enum RollPointerRule {
     /// `cmdHeld`: ⌘ is held (the tool is the ⌘ tool): a note's ends still trim and resize, as the
     /// Pointer's do; the ⌘ tool takes the note's body and the empty grid (R CURSOR CMD).
     static func action(tool: EditTool, note: RollNotePart?, cmdHeld: Bool = false) -> RollPointerAction {
+        if tool == .eraser { return .erase }
         if cmdHeld, let note, note != .body { return note == .tail ? .resizeEnd : .trimStart }
         switch tool {
         case .stamp: return .stamp
@@ -393,6 +398,7 @@ enum RollPointerRule {
         case .paint: return .paint
         case .marquee: return .marquee
         case .cut: return .razor
+        case .erase: return .eraser
         case .resizeEnd, .trimStart: return .resizeNote
         case .move: return copyHeld ? .copy : .moveNote
         case .draw: return .pencil
@@ -511,6 +517,7 @@ enum AudioEditorPointerRule {
     static func cursor(selectMode: Bool, tool: AudioEditorTool, edge: RegionEdge?, leftHalf: Bool, copyHeld: Bool,
                        cmdHeld: Bool = false) -> CursorKind {
         if selectMode { return .marquee }
+        if tool == .eraser { return .eraser }
         if let kept = keptEdge(cmdHeld: cmdHeld, edge: edge) { return kept == .start ? .trimLeft : .trimRight }
         if tool == .split { return .razor }
         guard let edge else { return .select }
@@ -527,6 +534,7 @@ enum AudioEditorPointerRule {
         case .fade: return leftHalf ? .fadeIn : .fadeOut
         case .gain: return .clipGain
         case .split: return .razor
+        case .eraser: return .eraser
         }
     }
 

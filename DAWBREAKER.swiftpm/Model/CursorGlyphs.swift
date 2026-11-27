@@ -50,6 +50,7 @@ enum CursorGlyphs {
         case .clipGain: return tool(.gain)
         case .pencil: return tool(.pencil)
         case .paint: return tool(.paint)
+        case .eraser: return tool(.eraser)
         case .stamp: return tool(.stamp)
         case .marquee: return tool(.marquee)
         case .automationPencil:
@@ -124,6 +125,10 @@ enum CursorGlyphs {
             return [[along(0, 0), along(3, 2.6), along(8, 4), along(10, 4), along(10, -4), along(8, -4), along(3, -2.6)],
                     [along(11, 3.4), along(14, 3.4), along(14, -3.4), along(11, -3.4)],
                     [along(15, 2), along(27, 1.4), along(28, 0), along(27, -1.4), along(15, -2)]]
+        case .eraser:
+            // Tilted rubber eraser, split into body and end cap. Hot spot is in the contact end.
+            return [[pt(-5, -2), pt(-1, 2), pt(3, 2), pt(8, -3), pt(0, -11)],
+                    [pt(1.5, -12.5), pt(6.5, -17.5), pt(9, -17.5), pt(15, -11.5), pt(15, -9), pt(9.5, -4.5)]]
         case .scissors:
             // Two blades crossing at the hot spot, tips up, handles below.
             func blade(from base: CGPoint, to tip: CGPoint, width: CGFloat) -> [CGPoint] {

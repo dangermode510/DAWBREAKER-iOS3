@@ -9,7 +9,7 @@ import Foundation
 
         check(ToolWindow.pianoRoll.pieTools.contains(.paint) && !ToolWindow.tracks.pieTools.contains(.paint),
               "R PAINT: Paint must be in the piano roll's tools only (Clip Gain holds its Tracks slot)")
-        check(ToolWindow.tracks.cmdTools == [.pencil, .gain, .scissors, .fade],
+        check(ToolWindow.tracks.cmdTools == [.pencil, .gain, .scissors, .fade, .eraser],
               "R CLIP GAIN: Clip Gain must sit where the Tracks area's Paint was (keys and pie)")
         check(!ToolWindow.audioEditor.pieTools.contains(.paint), "R PAINT: the audio editor must not offer Paint")
         check(ToolWindow.pianoRoll.cmdTools.last == .stamp, "R PAINT: Stamp must stay the roll's last tool (its chord menu sits right of it)")

@@ -10,6 +10,7 @@ func check(_ ok: Bool, _ msg: @autoclosure () -> String) { if ok { passed += 1 }
 /// The clip drag's rule before the Intelligent Cursor (UI/TracksRegionView.swift, 2026-11-17),
 /// plus the Clip Gain tool (2026-11-18), the same for a finger and a pointer, switching on or off.
 func oldClip(x: Double, w: Double, tool: EditTool, trackTool: TrackTool, audio: Bool, option: Bool, copy: Bool) -> ClipAction {
+    if tool == .eraser { return .erase }
     if tool == .scissors || trackTool == .split { return .scissors }
     switch tool {
     case .marquee: return .marquee
@@ -146,6 +147,7 @@ check(ClipAction.stretchLeft.cursor == .stretch && ClipAction.scissors.cursor ==
 
 /// The grid's press before the Intelligent Cursor (Editors/RollNoteGrid.swift, 2026-11-17).
 func oldRoll(_ tool: EditTool, _ note: RollNotePart?) -> RollPointerAction {
+    if tool == .eraser { return .erase }
     if tool == .stamp { return .stamp }
     if tool == .paint { return .paint }
     if tool == .marquee { return .marquee }
@@ -185,6 +187,7 @@ check(AutomationPointerRule.cursor(.draw, copyHeld: false) == .automationPencil 
 for tool in AudioEditorTool.allCases {
     for edge in [nil, RegionEdge.start, .middle, .end] {
         let k = AudioEditorPointerRule.cursor(selectMode: false, tool: tool, edge: edge, leftHalf: true, copyHeld: false)
+        if tool == .eraser { check(k == .eraser, "R ERASER: audio cursor on empty lane and clips"); continue }
         if tool == .split { check(k == .razor, "R CURSOR AUDIO EDITOR: Split shows the razor everywhere"); continue }
         guard let edge else { check(k == .select, "R CURSOR AUDIO EDITOR: empty lane drag-selects"); continue }
         switch tool {
@@ -195,7 +198,7 @@ for tool in AudioEditorTool.allCases {
         case .stretch: check(k == .stretch, "R CURSOR AUDIO EDITOR: Stretch")
         case .copy: check(k == .copy, "R CURSOR AUDIO EDITOR: Copy")
         case .gain: check(k == .clipGain, "R CURSOR AUDIO EDITOR: Clip Gain")
-        case .split: break
+        case .split, .eraser: break
         }
     }
 }
@@ -307,7 +310,7 @@ var cmdClip = ClipPointerContext(); cmdClip.tool = .scissors; cmdClip.isAudio = 
 let clipContextCmd = CursorClaim(kind: ClipPointerRule.action(x: 120, y: 40, width: 240, height: 80, cmdClip, pointer: true).cursor, level: CursorLevel.object)
 // ⌘ held never cuts the Intelligent Cursor's shapes: edges, fade handles and crossfade corners
 // stay what they are with every ⌘ tool; only the middle takes the tool.
-for t in ToolWindow.tracks.cmdTools {
+for t in ToolWindow.tracks.cmdTools where t != .eraser {
     var c = cmdClip; c.tool = t
     check(ClipPointerRule.action(x: 2, y: 40, width: 240, height: 80, c, pointer: true) == .trimLeft,
           "R CURSOR CMD: ⌘ \(t) must keep a clip's start edge a trim")
@@ -319,13 +322,13 @@ for t in ToolWindow.tracks.cmdTools {
     check(ClipPointerRule.action(x: 236, y: 2, width: 240, height: 80, x, pointer: true) == .crossfadeOut,
           "R CURSOR CMD: ⌘ \(t) must keep an audio clip's crossfade corner")
 }
-for t in ToolWindow.pianoRoll.cmdTools {
+for t in ToolWindow.pianoRoll.cmdTools where t != .eraser {
     check(RollPointerRule.action(tool: t, note: .tail, cmdHeld: true) == .resizeEnd
           && RollPointerRule.action(tool: t, note: .head, cmdHeld: true) == .trimStart,
           "R CURSOR CMD: ⌘ \(t) must keep a note's ends resizable")
 }
 check(RollPointerRule.action(tool: .scissors, note: .body, cmdHeld: true) == .cut, "R CURSOR CMD: ⌘ Scissors still cuts a note's body")
-for t in AudioEditorTool.allCases {
+for t in AudioEditorTool.allCases where t != .eraser {
     check(AudioEditorPointerRule.cursor(selectMode: false, tool: t, edge: .start, leftHalf: true, copyHeld: false, cmdHeld: true) == .trimLeft
           && AudioEditorPointerRule.cursor(selectMode: false, tool: t, edge: .end, leftHalf: false, copyHeld: false, cmdHeld: true) == .trimRight,
           "R CURSOR CMD: ⌘ \(t) must keep an audio editor region's edges a trim")
@@ -394,6 +397,20 @@ check(CmdKeyRule.synced(now: true, fromKey: true, keyboard: nil, flagsCommand: f
 check(CmdKeyRule.synced(now: true, fromKey: false, keyboard: true, flagsCommand: false), "R CMD KEY: the keyboard saying ⌘ is down must hold")
 check(!CmdKeyRule.synced(now: false, fromKey: false, keyboard: false, flagsCommand: false), "R CMD KEY: nothing held stays off")
 
+// MARK: Eraser
+for w in [ToolWindow.tracks, .pianoRoll, .audioEditor] {
+    check(w.cmdTools.contains(.eraser), "R ERASER: every editor offers Eraser")
+}
+var eraseClip = ClipPointerContext(); eraseClip.tool = .eraser; eraseClip.cmdHeld = true; eraseClip.isAudio = true
+for x in [0.0, 120.0, 240.0] {
+    check(ClipPointerRule.action(x: x, y: 40, width: 240, height: 80, eraseClip, pointer: true) == .erase, "R ERASER: clip edges and body erase")
+}
+for note in [nil, RollNotePart.head, .body, .tail] {
+    check(RollPointerRule.cursor(RollPointerRule.action(tool: .eraser, note: note, cmdHeld: true), copyHeld: false) == .eraser, "R ERASER: piano roll uses eraser on every note part")
+}
+for edge in [nil, RegionEdge.start, .middle, .end] {
+    check(AudioEditorPointerRule.cursor(selectMode: false, tool: .eraser, edge: edge, leftHalf: true, copyHeld: false, cmdHeld: true) == .eraser, "R ERASER: audio editor cursor matches the selected tool")
+}
 // MARK: Shapes
 
 for k in CursorKind.allCases {

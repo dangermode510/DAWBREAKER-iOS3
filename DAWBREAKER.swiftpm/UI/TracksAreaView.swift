@@ -203,6 +203,7 @@ struct TracksAreaView: View {
                     AltIconKey(icon: "arrow.left.and.right.square", lit: session.trackTool == .pointer && session.tracksTool == .pointer, width: k, height: 40, labelUnderIcon: true, name: "Trim") { session.trackTool = .pointer }
                     AltIconKey(icon: "arrow.triangle.2.circlepath", lit: session.trackTool == .loop, width: k, height: 40, labelUnderIcon: true, name: "Loop") { session.trackTool = .loop }
                     AltIconKey(icon: "scissors", lit: session.tracksCmdTool == .scissors, width: k, height: 40, labelUnderIcon: true, name: "Scissors") { session.setCmdTool(.scissors, window: .tracks) }
+                    AltIconKey(icon: EditTool.eraser.symbol, lit: session.tracksCmdTool == .eraser, width: k, height: 40, labelUnderIcon: true, name: "Eraser") { session.setCmdTool(.eraser, window: .tracks) }
                     AltIconKey(icon: "arrow.left.and.right", lit: session.trackTool == .stretch, width: k, height: 40, labelUnderIcon: true, name: "Stretch") {
                         session.trackTool = session.trackTool == .stretch ? .pointer : .stretch
                     }

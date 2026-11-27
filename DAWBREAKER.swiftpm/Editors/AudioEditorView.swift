@@ -541,7 +541,7 @@ private struct AELane: View {
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
 
-    private enum Mode { case none, move, trimLeft, trimRight, loop, split, stretch, copy, fadeIn, fadeOut, gain, range }
+    private enum Mode { case none, move, trimLeft, trimRight, loop, split, stretch, copy, fadeIn, fadeOut, gain, range, erase }
     @State private var mode: Mode = .none
     @State private var originals: [Region] = []
     @State private var target: Region? = nil
@@ -826,6 +826,7 @@ private struct AELane: View {
     private func begin(_ g: DragGesture.Value) {
         let hit = region(at: g.startLocation)
         target = hit
+        if effectiveAudioTool == .eraser { mode = .erase; return }
         if effectiveSelectMode { mode = .range; return }
         // ⌘ held over a region's start or end: the edge trims, as the pointer shows, whatever the
         // ⌘ tool (AudioEditorPointerRule.keptEdge); the ⌘ tool takes the rest of the region.
@@ -836,6 +837,7 @@ private struct AELane: View {
             return
         }
         switch effectiveAudioTool {
+        case .eraser: mode = .erase
         case .split:
             mode = .split
         case .trim:
@@ -894,7 +896,7 @@ private struct AELane: View {
         case .range:
             let a = session.audioSnap(beat(g.startLocation.x)), e = session.audioSnap(b)
             model.range = a == e ? nil : min(a, e)...max(a, e)
-        case .none: break
+        case .none, .erase: break
         }
     }
 
@@ -919,12 +921,19 @@ private struct AELane: View {
                 model.selection = Set(track.regions.filter { $0.endBeats > r.lowerBound && $0.startBeats < r.upperBound }.map(\.id))
                 model.range = nil
             }
-        case .none: break
+        case .none, .erase: break
         }
     }
 
     private func tap(at p: CGPoint) {
         let hit = region(at: p)
+        if effectiveAudioTool == .eraser {
+            guard let r = hit else { return }
+            session.deleteRegion(r.id, trackID: track.id)
+            model.selection.remove(r.id)
+            session.selectedRegionIDs.remove(r.id)
+            return
+        }
         if effectiveSelectMode {
             model.range = nil
             guard let r = hit else { model.selection = []; return }

@@ -31,7 +31,7 @@ struct NoteGrid: View {
     @EnvironmentObject var clock: DisplayClock
 
     private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(grab: UUID, originals: [UUID: MidiNote]),
-                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(beat: Double, row: Double), marquee(beat: Double), stamp, paint, done }
+                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(beat: Double, row: Double), marquee(beat: Double), stamp, paint, erase(UUID?), done }
     @State private var drag: Drag = .none
     /// Where the finger is during a drag-select box or Marquee (grid points, past the edges too).
     /// Its start is kept in song terms (beat, row), so the roll can scroll under the finger at an
@@ -712,7 +712,9 @@ struct NoteGrid: View {
                     let action = RollPointerRule.action(tool: tool, note: hitAt.map { RollNotePart($0.part) }, cmdHeld: session.cmdHeld)
                     trimLive = false
                     trimAligned = false
-                    if action == .stamp {
+                    if action == .erase {
+                        drag = .erase(hitNote?.id)
+                    } else if action == .stamp {
                         // Stamp Chord: the chord shows under the finger and is placed where it lifts
                         // (on top of notes too: the tool always stamps).
                         stampAt = stampSpot(g.startLocation)
@@ -842,7 +844,7 @@ struct NoteGrid: View {
                     stampAt = stampSpot(g.location)
                 case .paint:
                     paintTo(g.location)
-                case .done:
+                case .erase, .done:
                     break
                 }
             }
@@ -884,6 +886,14 @@ struct NoteGrid: View {
                     return
                 }
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
+                if case let .erase(id) = drag {
+                    if !moved, let id {
+                        session.updateNotes(regionID: region.id, trackID: track.id, commit: true, label: "Erase note") { $0.removeAll { $0.id == id } }
+                        session.selectedNoteIDs.remove(id)
+                    } else { session.endGesture(label: "Erase note") }
+                    drag = .none
+                    return
+                }
                 // A tap inside the Marquee range: play just that section; a second tap cuts there.
                 var resizing = false
                 switch drag { case .resize, .trimStart: resizing = true; default: break }
@@ -905,7 +915,7 @@ struct NoteGrid: View {
                     session.rollMarquee = nil
                 }
                 switch drag {
-                case .none, .done, .stamp, .paint: session.endGesture(label: "Edit notes")
+                case .none, .done, .stamp, .paint, .erase: session.endGesture(label: "Edit notes")
                 case .marquee:
                     if !moved { session.rollMarquee = nil }
                     session.endGesture(label: "Select")

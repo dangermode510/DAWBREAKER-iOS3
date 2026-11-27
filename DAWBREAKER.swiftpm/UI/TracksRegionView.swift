@@ -250,6 +250,12 @@ struct RegionView: View {
                 applyMiddleDrag()
             }
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(TrackLaneView.space)).onEnded { e in
+                if session.activeTool(.tracks) == .eraser {
+                    guard !session.touchScrollActive, !session.touchPinchActive, !PressDown.multiTouched else { return }
+                    session.deleteRegion(region.id, trackID: track.id)
+                    session.selectedRegionIDs.remove(region.id)
+                    return
+                }
                 // Select mode keeps the track selection (and its focus) while regions are picked.
                 if !session.trackSelectMode { session.selectTrackForRegion(track.id) }
                 // Shift-click (or a tap in Select mode) adds the region to the selection or takes it out.
@@ -634,6 +640,7 @@ struct RegionView: View {
                 }
                 let beatAtFinger = map.beat(at: g.location.x)
                 if dragMode == .none {
+                    if session.activeTool(.tracks) == .eraser { takenBack = true; return }
                     handMovesAtStart = session.arrangeScroll.handMoves
                     session.selectTrackForRegion(track.id)
                     // A drag picks just the hit clip (or keeps an explicit selection it belongs to): Shift-drag on a
@@ -652,6 +659,10 @@ struct RegionView: View {
                                                         clipContext, pointer: PressDown.kind == .pointer,
                                                         sticky: CursorEngine.shared.stickyClip(region.id))
                     switch action {
+                    case .erase:
+                        // Tap only. Never turn an eraser drag into a clip move.
+                        takenBack = true
+                        return
                     case .scissors:
                         // Hold and slide: the cut line follows the finger on the snap; let go to cut.
                         dragMode = .scissors

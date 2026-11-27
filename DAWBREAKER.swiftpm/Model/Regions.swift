@@ -22,6 +22,7 @@ enum EditTool: String, CaseIterable {
     /// Paint: a brush. Drag to paint a note (piano roll) or a region (Tracks area) on every snap
     /// step the finger passes; a tap paints one (Model/PaintStroke.swift).
     case paint = "PAINT"
+    case eraser = "ERASER"
     /// Tracks area and audio editor: Clip Gain. Drag up / down on an audio clip to raise or lower its gain
     /// (Model/ClipGain.swift).
     case gain = "CLIP GAIN"
@@ -35,6 +36,7 @@ enum EditTool: String, CaseIterable {
         case .marquee: return "rectangle.dashed"
         case .pencil: return "pencil"
         case .paint: return "paintbrush.pointed"
+        case .eraser: return "eraser"
         case .scissors: return "scissors"
         case .fade: return "chart.line.downtrend.xyaxis"
         case .gain: return "slider.vertical.3"
@@ -56,9 +58,9 @@ enum ToolWindow { case tracks, pianoRoll, audioEditor
     /// audio editor keeps its own Select key in its tool row.
     var cmdTools: [EditTool] {
         switch self {
-        case .tracks: return [.pencil, .gain, .scissors, .fade]
-        case .pianoRoll: return [.pencil, .paint, .scissors, .stamp]
-        case .audioEditor: return [.scissors, .fade, .gain, .loop, .stretch, .copy]
+        case .tracks: return [.pencil, .gain, .scissors, .fade, .eraser]
+        case .pianoRoll: return [.pencil, .paint, .scissors, .eraser, .stamp]
+        case .audioEditor: return [.scissors, .fade, .gain, .loop, .stretch, .copy, .eraser]
         }
     }
     /// Every slice of the pie, clockwise from the top: the Pointer, then the window's tools.
