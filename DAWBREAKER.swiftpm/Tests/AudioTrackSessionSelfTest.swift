@@ -101,8 +101,16 @@ import Foundation
         check(!FactoryChains.audioPatchChains.isEmpty && FactoryChains.audioPatchChains.allSatisfy { !$0.audioPatch.isInstrumentPatch && !$0.audioPatch.rack.loaded.isEmpty },
               "R AUDIO TRACK: every factory audio patch is an Audio FX chain")
         let vocalPatches = FactoryChains.stockVocals + FactoryChains.stockVocalExpansion + [FactoryChains.stockVoiceOver]
-        check(vocalPatches.count == 96 && Set(vocalPatches.map(\.id)).count == 96,
-              "R AUDIO TRACK: 95 vocal styles and one voice-over, unique IDs")
+        check(vocalPatches.count == 121 && Set(vocalPatches.map(\.id)).count == 121,
+              "R AUDIO TRACK: 120 vocal styles and one voice-over, unique IDs")
+        let expansion = FactoryChains.stockVocalExpansion
+        check(expansion.count == 100 &&
+              expansion.filter { $0.name.hasPrefix("Hip-Hop ·") }.count == 20 &&
+              expansion.filter { $0.name.hasPrefix("Rap ·") || $0.name.hasPrefix("Rap / Trap ·") }.count == 20 &&
+              expansion.filter { $0.name.hasPrefix("R&B ·") }.count == 20 &&
+              expansion.filter { $0.folder == "VOCALS · AD-LIBS" }.count == 15 &&
+              expansion.filter { $0.folder == "VOCALS · CREATIVE" }.count == 25,
+              "R AUDIO TRACK: exactly 100 expansion patches with the requested genre split")
         for chain in vocalPatches {
             let rack = chain.audioPatch.rack
             check(rack.efxLoaded.isEmpty && rack.quickLoaded.count == chain.modules.count,
