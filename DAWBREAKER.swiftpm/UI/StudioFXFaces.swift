@@ -113,6 +113,9 @@ private struct StudioFXPanel: View {
             FaceScreen(glow: activity(m) ? 0.30 : 0) {
                 VStack(spacing: stereoField == nil ? 12 : 4) {
                     FaceScreenCaption(left: header, right: "DANGER AUDIO · STOCK FX")
+                        // The shared caption expands vertically unless constrained. Reserve
+                        // only its text row so the scope receives all remaining screen space.
+                        .frame(height: stereoField == nil ? nil : 26)
                     if isTempo {
                         tempoView(m)
                     } else if isCorrelation {
@@ -136,10 +139,10 @@ private struct StudioFXPanel: View {
                 .padding(stereoField == nil ? 20 : 8)
             }
             // The stereo field needs the height of its half-circle; the controls scroll below.
-            .frame(height: stereoField == nil ? 244 : 410)
+            .frame(height: stereoField == nil ? 244 : 430)
             .layoutPriority(stereoField == nil ? 0 : 1)
 
-            FacePlate("CONTROLS", titleSize: 16, padding: 12, fit: false) {
+            FacePlate("CONTROLS", titleSize: 16, padding: stereoField == nil ? 12 : 8, fit: false) {
                 ScrollView(.vertical) {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4),
                               alignment: .center, spacing: 20) {
@@ -147,7 +150,7 @@ private struct StudioFXPanel: View {
                             paramControl(param.spec)
                         }
                     }
-                    .padding(12)
+                    .padding(stereoField == nil ? 12 : 8)
                 }
                 .scrollIndicators(.visible)
             }
