@@ -355,11 +355,11 @@ struct PianoRollView: View {
 
     // MARK: The header row (UI/ShellTheme.swift)
     //
-    // Piano Roll · the track chip · the tools (left, so the row has room) · Velocity · snap ·
+    // The track chip · the tools (left, so the row has room) · Velocity · snap ·
     // key · Scale Lock (also turns the scale highlighting on) · Ghost Notes · typing · more.
 
     /// Follow, zoom − / +, delete selected notes and the new-note velocity slider are their own keys. Too narrow for the row,
-    /// it drops the title, then scrolls sideways.
+    /// it uses compact controls, then scrolls sideways.
     private func altHeader(track: Track?, region: Region?) -> some View {
         ViewThatFits(in: .horizontal) {
             altHeaderRow(track: track, region: region, compact: false)
@@ -367,6 +367,7 @@ struct PianoRollView: View {
             // Scrolling: holding a section's header to move it stops the scroll taking the finger.
             ScrollView(.horizontal, showsIndicators: false) { altHeaderRow(track: track, region: region, compact: true).stillWhileKnobsTurn() }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 46)
         .background(Hardware.surround)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
@@ -374,10 +375,6 @@ struct PianoRollView: View {
 
     private func altHeaderRow(track: Track?, region: Region?, compact: Bool) -> some View {
         HStack(spacing: compact ? 6 : 8) {
-            if !compact {
-                Text("Piano Roll").font(.system(size: 17, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).fixedSize()
-                    .accessibilityAddTraits(.isHeader)
-            }
             HStack(spacing: 6) {
                 Image(systemName: track.map(AltTrackIcon.name) ?? "pianokeys").font(.system(size: 12, weight: .semibold))
                 VStack(alignment: .leading, spacing: 0) {
