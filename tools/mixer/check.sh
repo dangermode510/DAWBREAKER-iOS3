@@ -263,3 +263,8 @@ done
 grep -q "moveLayerViews()" "$app/UI/DisplayClock.swift" || { echo "  FAIL ChannelMeter must move its layer views when it publishes"; fail=1; }
 [ "$fail" = 0 ] || { echo "mixer: source rules failed"; exit 1; }
 echo "mixer: source rules passed"
+
+# Indirect scroll must bypass manual axis correction; labels leave their space to the faders.
+grep -Fq 'if pointer && !inverted {' "$app/UI/AxisLockedScroll.swift" || { echo "FAIL missing indirect native scroll fast path"; exit 1; }
+grep -Fq 'guard tracking, !clamping, !pointer || inverted else { return }' "$app/UI/AxisLockedScroll.swift" || { echo "FAIL indirect scroll offset can be rewritten"; exit 1; }
+grep -Fq '.font(PrecisionHUD.digits(10)).foregroundStyle(paletteWatch.textPrimary)' "$app/UI/AltMixer.swift" || { echo "FAIL mixer dB footer is not compact"; exit 1; }

@@ -2,13 +2,19 @@
   "fill-specializations": [
     {
       "value": {
-        "solid": "srgb:0.40000,0.42745,0.49020,1.00000"
+        "linear-gradient": [
+          "srgb:0.74000,0.78000,0.85000,1.00000",
+          "srgb:0.32000,0.35000,0.42000,1.00000"
+        ]
       }
     },
     {
       "appearance": "dark",
       "value": {
-        "solid": "srgb:0.14510,0.16078,0.19608,1.00000"
+        "linear-gradient": [
+          "srgb:0.42000,0.46000,0.55000,1.00000",
+          "srgb:0.09500,0.11000,0.15000,1.00000"
+        ]
       }
     }
   ],
@@ -25,13 +31,14 @@
       "lighting": "individual",
       "specular": true,
       "shadow": {
-        "kind": "neutral",
-        "opacity": 0.25
+        "kind": "layer-color",
+        "opacity": 0.65
       },
       "translucency": {
         "enabled": false,
         "value": 0
-      }
+      },
+      "blur-material": 0
     },
     {
       "name": "Glass Disc",
@@ -46,12 +53,13 @@
       "specular": true,
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.2
+        "opacity": 0.12
       },
       "translucency": {
         "enabled": true,
-        "value": 0.65
-      }
+        "value": 0.9
+      },
+      "blur-material": 0.08
     }
   ],
   "supported-platforms": {

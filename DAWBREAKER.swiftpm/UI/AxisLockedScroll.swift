@@ -172,6 +172,15 @@ private struct AxisLockProbe: UIViewRepresentable {
                 inverted = pointer && g.modifierFlags.contains(.command)
                 invertedWant = nil
             }
+            // Ordinary indirect scrolling must use the same UIKit content-offset
+            // path as the scrollbar. UIKit already has directional locking enabled.
+            // Never write contentOffset back during a two-finger pan or its coast.
+            // Only Command-swipe needs synthetic motion.
+            if pointer && !inverted {
+                tracking = false
+                axis = nil
+                return
+            }
             if inverted {
                 switch g.state {
                 case .began, .changed:
@@ -212,7 +221,7 @@ private struct AxisLockProbe: UIViewRepresentable {
         }
 
         private func offsetChanged(_ s: UIScrollView) {
-            guard tracking, !clamping else { return }
+            guard tracking, !clamping, !pointer || inverted else { return }
             // UIScrollView's touch flags can all be false for an active indirect
             // trackpad pan. The recognizer, not those flags alone, owns its lifetime.
             let gesture = s.panGestureRecognizer.state

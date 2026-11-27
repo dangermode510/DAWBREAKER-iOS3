@@ -325,9 +325,11 @@ private struct AltLevelText: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(PrecisionHUD.digits(20)).foregroundStyle(paletteWatch.textPrimary)
+            .font(PrecisionHUD.digits(10)).foregroundStyle(paletteWatch.textPrimary)
             .lineLimit(1).minimumScaleFactor(0.7)
-            .frame(height: 28)
+            .frame(height: 14)
+            // Reclaim the readout's unused spacing for the flexible fader and meter above.
+            .padding(.top, -4)
     }
 }
 

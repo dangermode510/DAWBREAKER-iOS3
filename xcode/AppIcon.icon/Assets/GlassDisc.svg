@@ -1,3 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <circle cx="512" cy="512" r="318" fill="#B9C1CE"/>
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#E7F0FF" stop-opacity=".62"/>
+      <stop offset=".42" stop-color="#A8B5CC" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#E1E6F5" stop-opacity=".39"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".98"/>
+      <stop offset=".27" stop-color="#D8E9FF" stop-opacity=".75"/>
+      <stop offset=".53" stop-color="#A8B6CC" stop-opacity=".25"/>
+      <stop offset=".85" stop-color="#FFFFFF" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#EABFCC" stop-opacity=".65"/>
+    </linearGradient>
+  </defs>
+  <circle cx="512" cy="512" r="321" fill="url(#body)"/>
+  <circle cx="512" cy="512" r="318" fill="none" stroke="url(#rim)" stroke-width="6"/>
 </svg>

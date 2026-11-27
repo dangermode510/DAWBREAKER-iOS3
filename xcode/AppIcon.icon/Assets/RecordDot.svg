@@ -1,3 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <circle cx="512" cy="512" r="158" fill="#FF2026"/>
+  <defs>
+    <linearGradient id="red" x1="0" y1="0" x2=".3" y2="1">
+      <stop offset="0" stop-color="#FF5759"/>
+      <stop offset=".33" stop-color="#FF161B"/>
+      <stop offset="1" stop-color="#C90008"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD0C8"/>
+      <stop offset=".48" stop-color="#FF3B40"/>
+      <stop offset="1" stop-color="#FF6B63"/>
+    </linearGradient>
+  </defs>
+  <circle cx="512" cy="512" r="158" fill="url(#red)" stroke="url(#edge)" stroke-width="3"/>
 </svg>
