@@ -368,23 +368,33 @@ struct NoteGrid: View {
                 }
                 ctx.fill(trimBands, with: .color(.black.opacity(0.16)))
                 ctx.stroke(selEdges, with: .color(Hardware.textPrimary), lineWidth: 1.6)
-                // Selected notes only. Text is drawn in the existing canvas; no views
-                // per note, hit targets, or frame timer. Clip to the playable grid.
+                // Tiny engraved-style text INSIDE the selected note, never a badge.
+                // Fit against the visible note interior, not the whole piano roll.
                 if !selectedNotes.isEmpty {
-                    var labels = ctx
-                    labels.clip(to: Path(CGRect(x: 0, y: rulerHeight, width: sz.width, height: max(0, sz.height - rulerHeight))))
+                    let gridBounds = CGRect(x: 0, y: rulerHeight, width: sz.width, height: max(0, sz.height - rulerHeight))
+                    let mutedIDs = Set(selectedNotes.filter { $0.isMuted }.map(\.id))
                     for mark in harmonyCache.labels(selectedNotes, key: session.project.key) {
                         guard let r = selectedRects[mark.noteID] else { continue }
-                        let fontSize = min(12, max(9, CGFloat(rowH) - 3))
-                        let label = labels.resolve(Text(mark.text).font(.system(size: fontSize, weight: .semibold, design: .monospaced)).foregroundColor(.white))
-                        let measured = label.measure(in: CGSize(width: 300, height: 40))
-                        let width = measured.width + 8
-                        let height = max(12, measured.height + 2)
-                        let x = min(max(0, r.minX + 3), max(0, sz.width - width))
-                        let y = r.midY - height / 2
-                        let pill = CGRect(x: x, y: y, width: width, height: height)
-                        labels.fill(Path(roundedRect: pill, cornerRadius: 3), with: .color(.black.opacity(0.83)))
-                        labels.draw(label, at: CGPoint(x: pill.midX, y: pill.midY))
+                        let inside = r.insetBy(dx: 2, dy: 1.5).intersection(gridBounds)
+                        guard !inside.isNull, inside.width >= 5, inside.height >= 5 else { continue }
+                        let ink: Color = mutedIDs.contains(mark.noteID) ? Hardware.textPrimary : .black.opacity(0.86)
+                        let nominal = min(8.0, inside.height * 0.82)
+                        var label = ctx.resolve(Text(mark.text).font(.system(size: nominal, weight: .semibold, design: .monospaced)).foregroundColor(ink))
+                        let unconstrained = CGSize(width: 1000, height: 1000)
+                        let measured = label.measure(in: unconstrained)
+                        guard measured.width > 0, measured.height > 0 else { continue }
+                        let scale = min(1, min(inside.width / measured.width, inside.height / measured.height))
+                        let fitted = nominal * scale
+                        // At extreme zoom-out, hide rather than spill or display illegible text.
+                        guard fitted >= 5 else { continue }
+                        if scale < 1 {
+                            label = ctx.resolve(Text(mark.text).font(.system(size: fitted, weight: .semibold, design: .monospaced)).foregroundColor(ink))
+                        }
+                        let finalSize = label.measure(in: unconstrained)
+                        guard finalSize.width <= inside.width, finalSize.height <= inside.height else { continue }
+                        var clipped = ctx
+                        clipped.clip(to: Path(inside))
+                        clipped.draw(label, at: CGPoint(x: inside.minX, y: inside.midY), anchor: .leading)
                     }
                 }
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
