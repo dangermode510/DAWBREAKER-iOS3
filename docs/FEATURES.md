@@ -584,3 +584,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Mixer cleanup — 26 November 2026
 
 - Removed the built-in Console E UI, fold and power buttons, gain-reduction views, and per-channel processor allocation and render path. Console E remains available as an optional stock Audio FX insert. Older mixer Console E values are retained but no longer processed; legacy DESK, input trim, slots, meters, sends, faders and routing remain unchanged. Earlier Console E mixer features listed above are superseded.
+
+## Editor cursor rendering — 26 November 2026
+
+- The Command readout resolved the correct secondary shape but showed no native style acknowledgments. A single reusable CAShapeLayer now draws the resolved editor glyph on hover and immediately on modifier transitions. A native pointer interaction on the hit view requests hiding of the system pointer while the glyph is present. No timer, display link, touch overlay or audio work. Device verification pending.

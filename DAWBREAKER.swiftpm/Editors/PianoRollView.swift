@@ -106,7 +106,7 @@ struct PianoRollView: View {
                             .dawContextMenu { rollMenu(track: track, region: region) }
                             .popover(isPresented: $showVelocity) { velocityPopover(track: track, region: region).paletteScene() }
                             .onContinuousHover(coordinateSpace: .global) { phase in
-                                if case .active(let p) = phase { session.pointerWindow = .pianoRoll; session.pointerPoint = p }
+                                if case .active(let p) = phase { session.pointerPoint = p; session.pointerWindow = .pianoRoll; ToolCursor.shared.editorHover(at: p) }
                                 else { session.pointerLeft(.pianoRoll) }
                             }
                     }

@@ -419,7 +419,7 @@ struct AudioEditorView: View {
             .onContinuousHover { pointer.follow($0) }
             // Where the pointer is (global): it takes the tool's shape here, and ⌥ opens the pie on it.
             .onContinuousHover(coordinateSpace: .global) { phase in
-                if case .active(let p) = phase { session.pointerWindow = .audioEditor; session.pointerPoint = p }
+                if case .active(let p) = phase { session.pointerPoint = p; session.pointerWindow = .audioEditor; ToolCursor.shared.editorHover(at: p) }
                 else { session.pointerLeft(.audioEditor) }
             }
             .background(AEFollower(model: model, width: Double(w)))

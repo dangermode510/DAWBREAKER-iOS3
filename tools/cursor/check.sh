@@ -5,7 +5,7 @@
 # the action taken, a press holds its shape, zones don't flicker at a border, the top view wins,
 # Contextual Tool Switching off (or a finger) leaves the old actions exactly. Then the shapes
 # (wound one way, small, hot spot inside), the cost, and source rules: the editors' drags switch
-# on the rules, nothing is drawn in place of the system pointer, nothing runs on the audio thread.
+# on the rules, one touch-free layer draws editor shapes, nothing runs on the audio thread.
 # Usage: tools/cursor/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -38,7 +38,7 @@ rule '! grep -q "RegionEdge.hit(" "$region"' "the clip drag must not decide its 
 rule '[ $(grep -c "RollPointerRule.action(" "$grid") -ge 2 ]' "the piano roll's press and its pointer must both read RollPointerRule"
 rule 'grep -q "switch pressAction(at: g.startLocation, pts, h)" "$lane"' "the automation press must switch on the rule the pointer shows"
 rule 'grep -q "AudioEditorPointerRule.cursor(" "$ae"' "the audio editor's pointer must read its rule"
-rule '! grep -q "addSubview\|UIImageView" "$tc" "$app/UI/CursorEngine.swift"' "no drawn pointer may stand in for the system pointer"
+rule '! grep -q "addSubview\|UIImageView" "$tc" "$app/UI/CursorEngine.swift"' "cursor replacement may never intercept touches"
 rule '! grep -rq "CursorEngine\|ToolCursor" "$app/Engine"' "nothing on the audio side may touch the cursor"
 rule 'grep -q "if PressDown.kind == .pointer { ToolCursor.shared.pressBegan() }" "$tc"' "a trackpad press must hold its shape"
 rule 'grep -q "ToolCursor.shared.pressEnded()" "$tc"' "letting go must free the shape"
@@ -92,5 +92,9 @@ rule 'grep -q "if t != .pointer { audioEditorCmdTool = t }" "$app/Model/Session+
 rule 'grep -q "cmdReadout = bool(\"cmdReadout\", false)" "$app/Model/Settings.swift"' "the ⌘ Key Readout must be off by default"
 rule 'grep -A1 "command: Bool, resizeHandle: Bool = false) -> CursorKind? {" "$app/Model/CursorRules.swift" | grep -q "if let contextual { return"' "with ⌘ held the Intelligent Cursor's claim (worked out from the ⌘ tool) must win over the plain tool icon"
 rule 'grep -q "static let fadeBand = 20.0" "$app/Model/CursorRules.swift" && grep -q "static let handleDiameter = 12.0" "$app/Model/CursorRules.swift" && grep -A2 "private func fadeKey" "$app/UI/TracksRegionView.swift" | grep -q "Circle()"' "the fade handles must be big round circles with a wide catch band"
+rule 'grep -q "layer.path = path.cgPath" "$tc" && grep -q "return UIPointerStyle.hidden()" "$tc"' "direct glyph rendering and native hiding"
+rule 'grep -A4 "private func refreshNow()" "$tc" | grep -q "updateEditorGlyph()"' "stationary Command transitions repaint"
+rule 'grep -q "window.hitTest(p, with: nil)" "$tc" && grep -q "host.addInteraction(local)" "$tc"' "bind suppression to the actual hit view"
+rule 'grep -q "ToolCursor.shared.editorHover(at: p)" "$app/UI/TracksAreaView.swift" && grep -q "ToolCursor.shared.editorHover(at: p)" "$app/Editors/AudioEditorView.swift" && grep -q "ToolCursor.shared.editorHover(at: p)" "$app/Editors/PianoRollView.swift"' "all editing surfaces feed the renderer"
 echo "cursor source rules: $([ $bad = 0 ] && echo passed || echo FAILED)"
 exit $bad

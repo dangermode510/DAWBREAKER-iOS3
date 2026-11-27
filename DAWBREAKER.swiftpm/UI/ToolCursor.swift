@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import GameController
+import QuartzCore
 import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
@@ -11,19 +12,11 @@ import UIKit.UIGestureRecognizerSubclass
 // the Marquee, a pencil, scissors, a stacked chord for Stamp, a fade ramp, a loop arrow, a stretch arrow, a plus for Copy.
 // The Pointer tool keeps the system pointer.
 //
-// How: one UIPointerInteraction on the app's window (not a view drawn over the screen, so no
-// overlay and nothing that takes a touch). It asks the session which editing window the pointer
-// is over (Session.pointerWindow, set by each window's hover) and that window's active tool
-// (⌘ held flips to the alternate, so the shape follows ⌘ too). Session / AudioEditorModel call
-// ToolCursor.refresh() whenever any of that changes, and the pointer re-reads its shape.
-//
-// Intelligent Cursor (Settings › View, on by default; UI/CursorEngine.swift, Model/CursorRules.swift):
-// views under the pointer claim a shape for what a press there will do (trim, fade, move, turn a
-// knob…), a press holds its shape until it lets go, and the tool's shape is what is left when
-// nothing claims. Off: exactly the tool shapes and resize pointer described above.
-// iPadOS draws every shape in the system pointer's colour and morphs between shapes itself; an
-// app can't colour the pointer, hide it outright or turn the morph off, so nothing is drawn in
-// its place (no second pointer).
+// The existing action resolver remains the single source of truth. A single reusable
+// window CALayer draws the editor glyph independently of native style callbacks.
+// A native interaction on the hovered UIView asks iPadOS to hide its arrow while
+// that glyph is visible. The Mixer keeps the system pointer. No touch overlay,
+// display link, timer, SwiftUI redraw loop or audio-thread work.
 
 final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     static let shared = ToolCursor()
@@ -31,6 +24,12 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     private weak var session: Session?
     private weak var interaction: UIPointerInteraction?
     private weak var window: UIWindow?
+    private var editorGlyph: CAShapeLayer?
+    private var editorInteraction: UIPointerInteraction?
+    private weak var editorHost: UIView?
+    private var renderedID: String?
+    private var renderedPoint: CGPoint?
+    private var lastHostPoint: CGPoint?
     private weak var pressWatcher: PressWatcher?
     private weak var pressDown: PressDownTracker?
     private weak var moveWatcher: PointerMoveWatcher?
@@ -47,6 +46,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
             center.addObserver(forName: UIApplication.willResignActiveNotification,
                                object: nil, queue: .main) { [weak self] _ in
                 self?.pressDown?.clearForInterruption()
+                self?.pointerDeparted()
             },
             center.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                object: nil, queue: .main) { [weak self] _ in
@@ -86,6 +86,9 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
             if pressDown?.view !== window { restorePressTracking() }
             return
         }
+        pointerDeparted()
+        editorGlyph?.removeFromSuperlayer()
+        editorGlyph = nil
         if let old = interaction, let v = old.view { v.removeInteraction(old) }
         if let old = pressWatcher, let v = old.view { v.removeGestureRecognizer(old) }
         let watcher = PressWatcher(target: nil, action: nil)
@@ -124,6 +127,8 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
 
     private func refreshNow() {
         CursorEngine.shared.reresolve()
+        // Stationary Command down/up must repaint immediately.
+        updateEditorGlyph()
         if CmdReadout.shared.on {
             CmdReadout.shared.log("refresh: ⌘ \(session?.cmdHeld == true) → wants \(identifier(shown(at: lastLocation))), pointer \(interaction == nil ? "MISSING" : "ok")")
         }
@@ -133,9 +138,114 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
 
     /// The Intelligent Cursor's claims changed: re-read the shape only when what is shown changes.
     func claimsChanged() {
+        updateEditorGlyph()
         let id = identifier(shown(at: lastLocation))
         guard id != shownID else { return }
         interaction?.invalidate()
+    }
+
+    // Existing editor hover events also feed the renderer, independent of UIKit callbacks.
+    func editorHover(at p: CGPoint) {
+        lastLocation = p
+        updateEditorGlyph()
+    }
+
+    func touchBeganWithoutPointer() { pointerDeparted() }
+
+    private func pointerDeparted() {
+        lastLocation = nil
+        hideEditorGlyph()
+    }
+
+    private func hideEditorGlyph() {
+        if renderedID != nil {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            editorGlyph?.isHidden = true
+            CATransaction.commit()
+            renderedID = nil
+            renderedPoint = nil
+            interaction?.invalidate()
+        }
+        if let old = editorInteraction, let host = old.view { host.removeInteraction(old) }
+        editorHost = nil
+        lastHostPoint = nil
+    }
+
+    private func updateEditorGlyph() {
+        guard let window, let p = lastLocation, session?.pointerWindow != nil,
+              session?.toolBubble == nil, !overMixer(p),
+              let kind = shown(at: p) else {
+            hideEditorGlyph()
+            return
+        }
+        let options = CursorEngine.shared.options
+        let size = options.enabled ? options.style : .standard
+        let id = kind.rawValue + "." + size.rawValue
+        let shapeChanged = renderedID != id
+        let pointChanged = renderedPoint != p
+        if shapeChanged || editorGlyph == nil {
+            guard let path = ToolCursorShape.path(kind, style: size) else {
+                hideEditorGlyph()
+                return
+            }
+            let layer: CAShapeLayer
+            if let existing = editorGlyph {
+                layer = existing
+            } else {
+                layer = CAShapeLayer()
+                layer.name = "DAWBREAKER.EditorCursor"
+                // Glyph coordinates use (0,0) as the edit hotspot.
+                layer.bounds = CGRect(x: -32, y: -32, width: 64, height: 64)
+                layer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+                layer.fillRule = .nonZero
+                layer.fillColor = UIColor.white.cgColor
+                layer.strokeColor = UIColor.black.cgColor
+                layer.lineWidth = 1.25
+                layer.lineJoin = .round
+                layer.zPosition = 10_000
+                layer.contentsScale = window.screen.scale
+                layer.isHidden = true
+                window.layer.addSublayer(layer)
+                editorGlyph = layer
+            }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.path = path.cgPath
+            layer.position = p
+            layer.isHidden = false
+            CATransaction.commit()
+            renderedID = id
+            renderedPoint = p
+            if CmdReadout.shared.on { CmdReadout.shared.log("renderer: glyph " + id) }
+        } else if pointChanged {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            editorGlyph?.position = p
+            CATransaction.commit()
+            renderedPoint = p
+        }
+        // Bind suppression to the actual hit view rather than relying on UIWindow alone.
+        // Reuse the interaction; no repeated hit tests at an unchanged point.
+        if shapeChanged || lastHostPoint != p || editorHost?.window !== window {
+            lastHostPoint = p
+            let hit = window.hitTest(p, with: nil)
+            let host = hit === window ? nil : hit
+            if host !== editorHost {
+                if let old = editorInteraction, let v = old.view { v.removeInteraction(old) }
+                if let host {
+                    let local = editorInteraction ?? UIPointerInteraction(delegate: self)
+                    editorInteraction = local
+                    host.addInteraction(local)
+                    local.invalidate()
+                }
+                editorHost = host
+            }
+        }
+        if shapeChanged {
+            editorInteraction?.invalidate()
+            interaction?.invalidate()
+        }
     }
 
     /// Where the pointer was last seen (window points), for the floating-window test.
@@ -162,7 +272,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         let top = engine.pickClaim(at: lastLocation)
         let shape = shown(at: lastLocation).map { "\($0)" } ?? "system arrow"
         return "cursor \(engine.options.enabled ? "on" : "OFF") · shape \(shape) · under pointer \(top.map { "\($0.kind)" } ?? "nothing")"
-            + " · claims \(engine.claimCount)" + (overMixer(lastLocation) ? " · over mixer" : "")
+            + " · rendered \(renderedID ?? "system") · claims \(engine.claimCount)" + (overMixer(lastLocation) ? " · over mixer" : "")
     }
 
     /// The tool the pointer shows now (nil = the system pointer): only over an editing window,
@@ -218,7 +328,10 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
 
     /// The pointer moved over the window (nothing pressed): stale shapes are let go.
     @objc private func pointerMoved(_ g: UIHoverGestureRecognizer) {
-        guard g.state == .began || g.state == .changed else { return }
+        guard g.state == .began || g.state == .changed else {
+            if g.state == .ended || g.state == .cancelled || g.state == .failed { pointerDeparted() }
+            return
+        }
         let p = g.location(in: nil)
         let mixerBefore = overMixer(lastLocation)
         lastLocation = p
@@ -229,6 +342,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         // This was the existing hover watcher. No mixer hover claims, extra
         // timers, display-link work or SwiftUI view invalidation.
         CursorEngine.shared.pointerMoved(to: p)
+        updateEditorGlyph()
     }
 
     /// The session ⌘ belongs to (CmdKeyWatch).
@@ -260,8 +374,10 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
 
     func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest,
                             defaultRegion: UIPointerRegion) -> UIPointerRegion? {
-        lastLocation = request.location
-        let k = shown(at: request.location)
+        // Descendant requests are in local coordinates. The hover watcher owns
+        // the renderer location; native style exits do not clear it.
+        let point = interaction.view?.convert(request.location, to: window) ?? request.location
+        let k = shown(at: point)
         let id = identifier(k)
         if CmdReadout.shared.on, id != shownID { CmdReadout.shared.log("iPad asks: shape \(id)") }
         shownID = id
@@ -275,6 +391,10 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     private var lastCustomStyle: (kind: CursorKind, size: CursorStyle, pointer: UIPointerStyle)?
 
     func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+        if renderedID != nil, let p = lastLocation, session?.pointerWindow != nil, !overMixer(p) {
+            if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: hidden for editor glyph") }
+            return UIPointerStyle.hidden()
+        }
         guard let k = shown(at: lastLocation) else {
             if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: system arrow (region \(region.identifier))") }
             return nil
@@ -292,7 +412,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     }
 
     func pointerInteraction(_ interaction: UIPointerInteraction, willExit region: UIPointerRegion, animator: UIPointerInteractionAnimating) {
-        lastLocation = nil
+        // Invalidation can trigger willExit without physical pointer movement.
     }
 }
 
@@ -415,6 +535,7 @@ final class PressDownTracker: UIGestureRecognizer {
             firstAt = f.location(in: nil)
             PressDown.begin(PressDown.kind(of: f))
             if PressDown.kind == .pointer { ToolCursor.shared.pressBegan() }
+            else { ToolCursor.shared.touchBeganWithoutPointer() }
         }
         touches.formUnion(t)
         PressDown.set(touches.count)
