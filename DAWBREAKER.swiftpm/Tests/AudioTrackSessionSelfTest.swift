@@ -100,9 +100,9 @@ import Foundation
         // Factory audio patches.
         check(!FactoryChains.audioPatchChains.isEmpty && FactoryChains.audioPatchChains.allSatisfy { !$0.audioPatch.isInstrumentPatch && !$0.audioPatch.rack.loaded.isEmpty },
               "R AUDIO TRACK: every factory audio patch is an Audio FX chain")
-        let vocalPatches = FactoryChains.stockVocals + [FactoryChains.stockVoiceOver]
-        check(vocalPatches.count == 21 && Set(vocalPatches.map(\.id)).count == 21,
-              "R AUDIO TRACK: twenty vocal styles and one voice-over, unique IDs")
+        let vocalPatches = FactoryChains.stockVocals + FactoryChains.stockVocalExpansion + [FactoryChains.stockVoiceOver]
+        check(vocalPatches.count == 96 && Set(vocalPatches.map(\.id)).count == 96,
+              "R AUDIO TRACK: 95 vocal styles and one voice-over, unique IDs")
         for chain in vocalPatches {
             let rack = chain.audioPatch.rack
             check(rack.efxLoaded.isEmpty && rack.quickLoaded.count == chain.modules.count,

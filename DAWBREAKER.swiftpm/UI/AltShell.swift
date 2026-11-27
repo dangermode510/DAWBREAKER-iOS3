@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - The Alternate layout's shell (Spatial and Precision Dark; UI/ShellTheme.swift)
 //
@@ -765,7 +766,65 @@ struct AltKeyMenu: View {
 // Projects page has none. Each circle is the theme's own soft surface (`NeuCircle`): painted
 // glass in Spatial, never a live blur, so the arrangement moving under it costs no frames.
 
+// Only this small view observes navigation visibility. Pointer movement publishes
+// only on a group boundary; keyboard changes publish only on down/up.
+final class FloatingNavVisibility: ObservableObject {
+    static let shared = FloatingNavVisibility()
+    enum Group: CaseIterable { case left, center, right }
+    @Published private(set) var hovered: Set<Group> = []
+    @Published private(set) var held: Set<String> = []
+    private var frames: [Group: CGRect] = [:]
+    private var point: CGPoint?
+    static let keys: Set<String> = ["y", "i", "v", "e", "b", "x", "p"]
+
+    func frame(_ frame: CGRect, group: Group) {
+        frames[group] = frame
+        resolve()
+    }
+    func moved(_ p: CGPoint?) {
+        point = p
+        resolve()
+    }
+    private func resolve() {
+        let next = Set(frames.compactMap { group, frame in
+            point.map { frame.insetBy(dx: -18, dy: -18).contains($0) } == true ? group : nil
+        })
+        if next != hovered { hovered = next }
+    }
+    func keyDown(_ key: String) {
+        guard Self.keys.contains(key), !held.contains(key) else { return }
+        held.insert(key)
+    }
+    func keyUp(_ key: String) {
+        if held.contains(key) { held.remove(key) }
+    }
+    func clearKeys() { if !held.isEmpty { held.removeAll() } }
+    func reset() {
+        clearKeys()
+        frames.removeAll()
+        moved(nil)
+    }
+}
+
+private struct FloatingNavFrame: ViewModifier {
+    let group: FloatingNavVisibility.Group
+    func body(content: Content) -> some View {
+        content.background {
+            GeometryReader { g in
+                Color.clear
+                    .onAppear { FloatingNavVisibility.shared.frame(g.frame(in: .global), group: group) }
+                    .onChange(of: g.frame(in: .global)) { FloatingNavVisibility.shared.frame($0, group: group) }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+}
+
 struct AltViewBar: View {
+    @ObservedObject private var visibility = FloatingNavVisibility.shared
+    @Environment(\.tourSpotShown) private var tourSpotShown
+    @State private var touchGroup: FloatingNavVisibility.Group?
+    @State private var touchExpiry: Task<Void, Never>?
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
 
@@ -815,45 +874,84 @@ struct AltViewBar: View {
         // Deliberately no background, material strip, rectangle, or hit-test surface
         // between the circles: touches there belong to the arrangement underneath.
         .accessibilityElement(children: .contain)
+        .onDisappear { touchExpiry?.cancel(); FloatingNavVisibility.shared.reset() }
     }
 
     private func leftKeys(diameter: CGFloat, gap: CGFloat) -> some View {
         HStack(spacing: gap) {
-            key("folder", lit: session.browserVisible, name: "Library", diameter: diameter, spot: .libraryKey) {
+            key("folder", shortcut: "y", group: .left, lit: session.browserVisible, name: "Library", diameter: diameter, spot: .libraryKey) {
                 session.toggleBrowser()
             }
-            key("info.circle", lit: session.inspectorVisible, name: "Inspector", diameter: diameter, spot: .inspectorKey) {
+            key("info.circle", shortcut: "i", group: .left, lit: session.inspectorVisible, name: "Inspector", diameter: diameter, spot: .inspectorKey) {
                 session.toggleInspector()
             }
-            key("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", diameter: diameter, spot: .faderKey) {
+            key("slider.vertical.3", shortcut: "v", group: .left, lit: session.faderDockOpen, name: "Fader", diameter: diameter, spot: .faderKey) {
                 session.faderDockOpen.toggle()
             }
         }
+        .modifier(FloatingNavFrame(group: .left))
+        .overlay(alignment: .center) { revealHandle(.left) }
     }
 
     private func centerKeys(diameter: CGFloat, gap: CGFloat) -> some View {
         HStack(spacing: gap) {
-            key("square.grid.2x2", lit: session.editorKeyLit, name: "Editors", diameter: diameter, spot: .editorsKey) {
+            key("square.grid.2x2", shortcut: "e", group: .center, lit: session.editorKeyLit, name: "Editors", diameter: diameter, spot: .editorsKey) {
                 session.toggleEditor()
             }
-            key("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins", diameter: diameter, spot: .pluginsKey) {
+            key("powerplug", shortcut: "b", group: .center, lit: session.pluginAreaOpen, name: "Plug-ins", diameter: diameter, spot: .pluginsKey) {
                 session.togglePluginArea()
             }
-            key("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer", diameter: diameter, spot: .mixerKey) {
+            key("slider.vertical.3", shortcut: "x", group: .center, lit: session.mixerPaneOpen, name: "Mixer", diameter: diameter, spot: .mixerKey) {
                 session.toggleMixerPane()
             }
         }
+        .modifier(FloatingNavFrame(group: .center))
+        .overlay(alignment: .center) { revealHandle(.center) }
     }
 
     private func playKey(diameter: CGFloat) -> some View {
-        key("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces", diameter: diameter, spot: .playSurfaceKey) {
+        key("pianokeys", shortcut: "p", group: .right, lit: session.playSurfaceOpen, name: "Play Surfaces", diameter: diameter, spot: .playSurfaceKey) {
             session.togglePlaySurface()
+        }
+        .modifier(FloatingNavFrame(group: .right))
+        .overlay(alignment: .center) { revealHandle(.right) }
+    }
+
+    private func groupVisible(_ group: FloatingNavVisibility.Group) -> Bool {
+        tourSpotShown != nil || touchGroup == group || visibility.hovered.contains(group)
+    }
+
+    // Touch-only access: a small handle, not a transparent full-width hit target.
+    // A tap reveals its group for three seconds; choosing a button hides it again.
+    @ViewBuilder private func revealHandle(_ group: FloatingNavVisibility.Group) -> some View {
+        let keys: Set<String> = group == .left ? ["y", "i", "v"] : (group == .center ? ["e", "b", "x"] : ["p"])
+        if !groupVisible(group) && visibility.held.isDisjoint(with: keys) {
+            Button {
+                touchExpiry?.cancel()
+                touchGroup = group
+                touchExpiry = Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    if !Task.isCancelled { touchGroup = nil }
+                }
+            } label: {
+                Capsule().fill(paletteWatch.textSecondary.opacity(0.5))
+                    .frame(width: 22, height: 3)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Reveal \(group == .left ? "library controls" : group == .center ? "editor controls" : "play surfaces")")
         }
     }
 
-    private func key(_ icon: String, lit: Bool, name: String, diameter: CGFloat,
+    private func key(_ icon: String, shortcut: String, group: FloatingNavVisibility.Group, lit: Bool, name: String, diameter: CGFloat,
                      spot: TourSpot, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        let visible = groupVisible(group) || visibility.held.contains(shortcut)
+        return Button {
+            action()
+            touchExpiry?.cancel()
+            touchGroup = nil
+        } label: {
             Image(systemName: icon)
                 .font(.system(size: diameter <= Self.compactDiameter ? 19 : 21, weight: .regular))
                 .foregroundStyle(lit ? litInk : ink)
@@ -874,6 +972,10 @@ struct AltViewBar: View {
         .accessibilityAddTraits(lit ? .isSelected : [])
         .dawContextMenu { Text(name) }
         .tourSpot(spot)
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+        .accessibilityHidden(!visible)
+        .animation(.easeOut(duration: 0.12), value: visible)
     }
 }
 

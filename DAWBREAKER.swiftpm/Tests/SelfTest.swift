@@ -2901,6 +2901,7 @@ enum SelfTest {
         check(s.tapCount(at: 200.7) == 0, "R TAP TO TEMPO: closing the pop-up must forget the taps")
         check(Session.parseTempo("128") == 128 && Session.parseTempo(" 97,3 ") == 97.3 && Session.parseTempo("90 bpm") == 90,
               "R TAP TO TEMPO: typed tempos must read as numbers (comma decimals, BPM suffix)")
+        check(TapTempoPanel.numericEntry("1a3.1.5b") == "13.15" && TapTempoPanel.numericEntry("97,3") == "97.3", "R TAP TEMPO: LCD accepts digits and one decimal separator")
         check(Session.parseTempo("abc") == nil && Session.parseTempo("") == nil, "R TAP TO TEMPO: a typed non-number must be refused")
         check(Session.parseTempo("5") == 20 && Session.parseTempo("999") == 400, "R TAP TO TEMPO: typed tempos must clamp to 20…400")
         check(TapTempoPanel.arrowEdge == .top, "R TAP TEMPO: the Tap to Tempo pop-up drops down below the BPM display (arrow on its top edge), never off the top of the screen")

@@ -118,7 +118,7 @@ for p in all {
 let chains = FactoryChains.all
 check(Set(chains.map(\.id)).count == chains.count, "chain ids are unique")
 check(chains.allSatisfy { FactoryChains.folders.contains($0.folder) }, "every chain is in a listed folder")
-check(FactoryChains.audioPatchFolders.allSatisfy { FactoryChains.folders.contains($0) }, "audio patch folders are chain folders")
+check(FactoryChains.audioPatchFolders.allSatisfy { folder in FactoryChains.audioPatchChains.contains { $0.folder == folder } }, "each audio patch folder contains patches")
 check(FactoryChains.folders.allSatisfy { !FactoryChains.chains(in: $0).isEmpty }, "no empty chain folder")
 let stockPanels: Set<String> = ["danger.redclip"]
 for c in chains {

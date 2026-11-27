@@ -588,3 +588,9 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Editor cursor rendering — 26 November 2026
 
 - The Command readout resolved the correct secondary shape but showed no native style acknowledgments. A single reusable CAShapeLayer now draws the resolved editor glyph on hover and immediately on modifier transitions. A native pointer interaction on the hit view requests hiding of the system pointer while the glyph is present. No timer, display link, touch overlay or audio work. Device verification pending.
+
+## Tempo, floating navigation and vocal patches — 26 November 2026
+
+- The large Tap to Tempo LCD is the numeric BPM entry (digits and one decimal separator, Return/SET to commit); redundant lower field removed. Horizontal tempo slider has a circular thumb.
+- Floating navigation icons are hidden by default, reveal individually during their existing shortcuts (Y/I/V/E/B/X/P) or as a group while the pointer hovers near them. Small touch reveal handles keep the controls reachable without a mouse. Existing Quick Track/Play Surfaces clearance and Projects-page exclusion are retained.
+- 75 additional stock-only Audio Patches: 30 lead vocal chains, 20 ad-lib/backing chains and 25 creative chains. Existing vocal patches retained. New Track menu uses Audio Patch catalog rather than legacy rack chains. Presets are engineering starting points, not verified on recorded vocals.

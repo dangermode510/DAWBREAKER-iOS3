@@ -47,6 +47,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
                                object: nil, queue: .main) { [weak self] _ in
                 self?.pressDown?.clearForInterruption()
                 self?.pointerDeparted()
+                FloatingNavVisibility.shared.clearKeys()
             },
             center.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                object: nil, queue: .main) { [weak self] _ in
@@ -153,6 +154,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     func touchBeganWithoutPointer() { pointerDeparted() }
 
     private func pointerDeparted() {
+        FloatingNavVisibility.shared.moved(nil)
         lastLocation = nil
         hideEditorGlyph()
     }
@@ -333,6 +335,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
             return
         }
         let p = g.location(in: nil)
+        FloatingNavVisibility.shared.moved(p)
         let mixerBefore = overMixer(lastLocation)
         lastLocation = p
         syncModifiers(g.modifierFlags)
@@ -622,6 +625,10 @@ enum CmdKeyWatch {
         if let presses = event as? UIPressesEvent {
             var cmd: [CmdKeyRule.Phase] = []
             for p in presses.allPresses {
+                if p.phase == .ended || p.phase == .cancelled,
+                   let code = p.key?.keyCode, let input = KeyHost.gcInput[code.rawValue] {
+                    FloatingNavVisibility.shared.keyUp(input)
+                }
                 guard let code = p.key?.keyCode, code == .keyboardLeftGUI || code == .keyboardRightGUI else { continue }
                 switch p.phase {
                 case .began: cmd.append(.began)

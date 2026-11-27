@@ -364,7 +364,7 @@ struct NewTrackPanel: View {
         Section("Factory") {
             ForEach(FactoryChains.audioPatchFolders, id: \.self) { folder in
                 Menu {
-                    ForEach(FactoryChains.chains(in: folder)) { chain in
+                    ForEach(FactoryChains.audioPatchChains.filter { $0.folder == folder }) { chain in
                         let ref = PatchDefaults.factory(chain.id)
                         Button { options.audioPatch = ref } label: { checked(chain.name, options.audioPatch == ref) }
                     }

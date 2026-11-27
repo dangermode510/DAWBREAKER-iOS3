@@ -166,6 +166,8 @@ struct TapTempoPanel: View {
     @State private var pressGate = PressGate()
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
+    @State private var sliderGate = PressGate()
+    @State private var sliderDragging = false
     @State private var entry = ""
     @State private var taps = 0
     @State private var padLit = false
@@ -186,16 +188,31 @@ struct TapTempoPanel: View {
     var body: some View {
         let t = session.project.tempo
         VStack(spacing: 12) {
-            // The tempo, large.
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(t.rounded() == t ? String(format: "%.0f", t) : String(format: "%.1f", t))
-                    .font(.system(size: 40, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.lcdInk)
-                    .lineLimit(1).fixedSize()
+            // Edit the large LCD itself; the BPM label is not part of the input.
+            HStack(alignment: .center, spacing: 6) {
+                TextField("BPM", text: $entry)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .font(.system(size: 40, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Hardware.lcdInk)
+                    .lineLimit(1)
+                    .frame(width: 150)
+                    .focused($entryFocused)
+                    .onSubmit(applyEntry)
+                    .onChange(of: entry) { value in
+                        let clean = Self.numericEntry(value)
+                        if clean != value { entry = clean }
+                        invalidEntry = false
+                    }
+                    .accessibilityLabel("Tempo in BPM")
                 Text("BPM").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                if entryFocused {
+                    HardwareKey(title: "SET", highlighted: true, width: 52, height: 44, tint: Hardware.accent, action: applyEntry)
+                }
             }
             .frame(maxWidth: .infinity, minHeight: 64)
             .background(RoundedRectangle(cornerRadius: 6).fill(Analog.navyGlass))
-            .accessibilityElement(children: .combine)
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(invalidEntry ? Analog.recordRed : Color.clear, lineWidth: 1.5))
 
             // The pad. Fires on touch-down so the tap lands where the finger hits, not on lift.
             VStack(spacing: 4) {
@@ -222,15 +239,42 @@ struct TapTempoPanel: View {
             HStack(spacing: 8) {
                 Text("20").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
                     .frame(width: 26, alignment: .leading)
-                Slider(value: Binding(get: { t },
-                                      set: { session.setTempoLive(TapTempoPanel.sliderTempo($0), commit: false, announce: false) }),
-                       in: Session.tempoRange, step: 1,
-                       onEditingChanged: { editing in
-                           if !editing { session.setTempoLive(session.project.tempo, commit: true, announce: false) }
-                       })
-                    .tint(Hardware.accent)
-                    .accessibilityLabel("Tempo slider")
-                    .accessibilityValue(Session.tempoText(t))
+                GeometryReader { geo in
+                    let thumb: CGFloat = 24
+                    let travel = max(1, geo.size.width - thumb)
+                    let fraction = CGFloat((t - 20) / 380)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Hardware.textSecondary.opacity(0.25))
+                            .frame(height: 5).padding(.horizontal, thumb / 2)
+                        Capsule().fill(Hardware.accent)
+                            .frame(width: max(0, fraction * travel), height: 5)
+                            .offset(x: thumb / 2)
+                        Circle().fill(Color.white)
+                            .frame(width: thumb, height: thumb)
+                            .offset(x: fraction * travel)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { g in
+                            guard sliderGate.admit(g.startLocation) else { return }
+                            if entryFocused { applyEntry() }
+                            sliderDragging = true
+                            let x = min(1, max(0, (g.location.x - thumb / 2) / travel))
+                            session.setTempoLive(Self.sliderTempo(20 + Double(x) * 380), commit: false, announce: false)
+                        }
+                        .onEnded { g in
+                            guard sliderGate.end(g.startLocation), sliderDragging else { return }
+                            sliderDragging = false
+                            session.setTempoLive(session.project.tempo, commit: true, announce: false)
+                        })
+                }
+                .accessibilityElement()
+                .accessibilityLabel("Tempo slider")
+                .accessibilityValue(Session.tempoText(t))
+                .accessibilityAdjustableAction { direction in
+                    set(t + (direction == .increment ? 1 : -1))
+                }
                 Text("400").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
                     .frame(width: 30, alignment: .trailing)
             }
@@ -248,22 +292,6 @@ struct TapTempoPanel: View {
                 step("2×") { set(t * 2) }
             }
 
-            // Type a tempo.
-            HStack(spacing: 6) {
-                TextField("BPM", text: $entry)
-                    .keyboardType(.decimalPad)
-                    .font(.system(size: 15, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
-                    .padding(.horizontal, 10)
-                    .frame(height: 44)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.glass))
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(invalidEntry ? Analog.recordRed : Color.clear, lineWidth: 1.5))
-                    .focused($entryFocused)
-                    .paletteFocusRing(entryFocused, corner: 5)
-                    .onSubmit(applyEntry)
-                    .onChange(of: entry) { _ in invalidEntry = false }
-                    .accessibilityLabel("Type a tempo")
-                HardwareKey(title: "SET", highlighted: true, width: 72, height: 44, tint: Hardware.accent, action: applyEntry)
-            }
         }
         .padding(16)
         .frame(width: TapTempoPanel.width)
@@ -274,7 +302,10 @@ struct TapTempoPanel: View {
             if !entryFocused { entry = Self.entryText(newTempo) }
         }
         .onAppear { entry = Self.entryText(session.project.tempo); session.resetTapTempo() }
-        .onDisappear { session.resetTapTempo() }
+        .onDisappear {
+            if sliderDragging { session.setTempoLive(session.project.tempo, commit: true, announce: false) }
+            session.resetTapTempo()
+        }
     }
 
     /// "TAP IN TIME", "TAP AGAIN…", then "8 TAPS".
@@ -288,11 +319,13 @@ struct TapTempoPanel: View {
 
     private func tap() {
         padLit = true
+        entryFocused = false
         if session.tapTempo(announce: false) != nil { entry = Self.entryText(session.project.tempo) }
         taps = session.tapCount()
     }
 
     private func set(_ bpm: Double) {
+        entryFocused = false
         session.setTempo(bpm, announce: false)
         entry = Self.entryText(session.project.tempo)
     }
@@ -301,6 +334,17 @@ struct TapTempoPanel: View {
         guard let v = Session.parseTempo(entry) else { invalidEntry = true; return }
         set(v)
         entryFocused = false
+    }
+
+    // Accept only ASCII digits and one decimal separator, including pasted input.
+    static func numericEntry(_ text: String) -> String {
+        var result = ""
+        var decimal = false
+        for c in text {
+            if "0123456789".contains(c) { result.append(c) }
+            else if (c == "." || c == ",") && !decimal { result.append("."); decimal = true }
+        }
+        return String(result.prefix(8))
     }
 
     /// The field's text for a tempo: "120" or "97.3".

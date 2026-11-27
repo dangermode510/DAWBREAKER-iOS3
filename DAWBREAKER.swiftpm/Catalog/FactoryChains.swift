@@ -188,6 +188,92 @@ enum FactoryChains {
         vocal("vox.gospel", "Gospel Vocal · Open & Powerful", "Natural dynamic rise, smooth opto and open hall.", [
             vocalEQ(70, -1, 1.5, 2), consoleEQ(0, 0, 1), fet(28, 25, 2, 4), opto(33, 54), ess(7000, -23, 5), space(1, 2.8, 42, 17)])
     ]
+    // Factory Audio Patches only — these never enter the 500-series chain list.
+    private static func crush(_ bits: Double, _ rate: Double, _ wet: Double) -> FactoryChain.Module {
+        m("danger.studiobitcrusher", nil, ["crush.bits": bits, "crush.rate": rate], wet: wet)
+    }
+    private static func formant(_ shift: Double, _ speed: Double) -> FactoryChain.Module {
+        m("danger.pitchline", nil, ["pitchline.songkey": 1, "pitchline.speed": speed, "pitchline.amount": 100,
+                                    "pitchline.humanize": 0, "pitchline.formanton": 1, "pitchline.formant": shift])
+    }
+    static let stockVocalExpansion: [FactoryChain] = [
+        chain("vox.plus.01", "VOCALS · MAIN", "Hip-Hop · Classic Boom Bap", "Hip-Hop lead: fet leveling, slap texture.", [vocalEQ(85, -2, 2, 0), fet(30, 25, 3, 4, 0), ess(6500, -25, 7), tape(105, 12, 7), space(0, 0.6, 18, 5)]),
+        chain("vox.plus.02", "VOCALS · MAIN", "Hip-Hop · West Coast Pocket", "Hip-Hop lead: fet leveling, slap texture.", [vocalEQ(80, -2, 2.5, 1), fet(32, 25, 4, 6, 0), ess(6500, -25, 7), tape(90, 15, 8), space(0, 0.75, 22, 6)]),
+        chain("vox.plus.03", "VOCALS · MAIN", "Hip-Hop · Bay Bounce", "Hip-Hop lead: fet leveling, stereo texture.", [vocalEQ(105, -3, 3, 1), fet(34, 24, 5, 6, 1), ess(6500, -25, 7), stereo(95, 150, 1.5, 0.08), space(2, 0.8, 20, 5)]),
+        chain("vox.plus.04", "VOCALS · MAIN", "Hip-Hop · Intimate Storyteller", "Hip-Hop lead: opto leveling, minimal ambience texture.", [vocalEQ(65, -1, 1, 1), opto(32, 53), ess(6500, -25, 7), space(0, 0.5, 12, 4)]),
+        chain("vox.plus.05", "VOCALS · MAIN", "Hip-Hop · East Coast Grit", "Hip-Hop lead: fet leveling, color texture.", [vocalEQ(90, -2, 3, -0.5), fet(35, 23, 5, 5, 1), ess(6500, -25, 7), color(3, 0.16), space(0, 0.55, 15, 4)]),
+        chain("vox.plus.06", "VOCALS · MAIN", "Hip-Hop · Underground Dust", "Hip-Hop lead: opto leveling, color texture.", [vocalEQ(110, -2, 1, -2), opto(38, 54), ess(6500, -25, 7), color(3.8, 0.25), space(2, 1, 12, 7)]),
+        chain("vox.plus.07", "VOCALS · MAIN", "Hip-Hop · Clean Radio Lead", "Hip-Hop lead: red leveling, slap texture.", [vocalEQ(95, -3, 2, 2), red(-11, 2, 2), ess(6500, -25, 7), tape(80, 10, 6), space(3, 1.1, 28, 6)]),
+        chain("vox.plus.08", "VOCALS · MAIN", "Hip-Hop · Low Register Weight", "Hip-Hop lead: fet leveling, minimal ambience texture.", [vocalEQ(65, -3, 1.5, 0.5), fet(30, 25, 3, 5, 0), ess(6500, -25, 7), space(0, 0.7, 20, 5)]),
+        chain("vox.plus.09", "VOCALS · MAIN", "Hip-Hop · Fast Flow Clarity", "Hip-Hop lead: fet leveling, slap texture.", [vocalEQ(110, -3, 3, 1.5), fet(32, 24, 5, 7, 0), ess(6500, -25, 7), tape(65, 8, 5), space(0, 0.4, 15, 3)]),
+        chain("vox.plus.10", "VOCALS · MAIN", "Hip-Hop · Cinematic Verse", "Hip-Hop lead: opto leveling, stereo texture.", [vocalEQ(80, -1.5, 1, 1), opto(40, 54), ess(6500, -25, 7), stereo(270, 410, 2, 0.07), space(1, 1.8, 42, 10)]),
+        chain("vox.plus.11", "VOCALS · MAIN", "Rap · Dry Punch", "Rap lead: fet leveling, minimal ambience texture.", [vocalEQ(100, -3, 3, 1), fet(33, 24, 5, 6, 1), ess(6500, -25, 7), space(0, 0.4, 12, 3)]),
+        chain("vox.plus.12", "VOCALS · MAIN", "Rap · Detroit Pocket", "Rap lead: fet leveling, slap texture.", [vocalEQ(90, -2, 3, 0.5), fet(35, 23, 6, 7, 1), ess(6500, -25, 7), tape(75, 9, 5), space(0, 0.45, 14, 3)]),
+        chain("vox.plus.13", "VOCALS · MAIN", "Rap · Drill Steel", "Rap lead: red leveling, stereo texture.", [vocalEQ(120, -3, 2.5, -0.5), red(-14, 3, 3), ess(6500, -25, 7), stereo(125, 190, 1.8, 0.07), space(7, 0.9, 20, 6)]),
+        chain("vox.plus.14", "VOCALS · MAIN", "Rap · Melodic Trap Satin", "Rap lead: serial FET and optical leveling, stereo texture.", [tune(12, 100, 16), vocalEQ(85, -2.5, 1.5, 2), fet(31, 25, 4, 6, 0), opto(32, 53), ess(6500, -25, 7), stereo(250, 375, 2.2, 0.09), space(3, 1.7, 35, 10)]),
+        chain("vox.plus.15", "VOCALS · MAIN", "Rap · Rage Edge", "Rap lead: fet leveling, color texture.", [tune(0, 100, 0), vocalEQ(115, -3, 3, 0), fet(36, 23, 7, 7, 1), ess(6500, -25, 7), color(5, 0.2), space(7, 1.25, 20, 7)]),
+        chain("vox.plus.16", "VOCALS · MAIN", "Rap · Dark Trap Lead", "Rap lead: serial FET and optical leveling, slap texture.", [tune(4, 100, 5), vocalEQ(80, -1.5, 1, -1), fet(33, 24, 5, 6, 1), opto(32, 53), ess(6500, -25, 7), tape(380, 25, 11), space(7, 2.3, 32, 12)]),
+        chain("vox.plus.17", "VOCALS · MAIN", "Rap · Atlanta Bounce", "Rap lead: fet leveling, stereo texture.", [tune(9, 100, 10), vocalEQ(100, -3, 2.5, 1), fet(34, 25, 5, 7, 1), ess(6500, -25, 7), stereo(180, 270, 2, 0.1), space(3, 1.3, 28, 8)]),
+        chain("vox.plus.18", "VOCALS · MAIN", "Rap · Wide Hook Center", "Rap lead: red leveling, chorus texture.", [tune(18, 95, 22), vocalEQ(100, -2, 1, 2), red(-12, 2, 2), ess(6500, -25, 7), thick(10), space(1, 2, 38, 12)]),
+        chain("vox.plus.19", "VOCALS · MAIN", "Rap · Whisper Trap", "Rap lead: opto leveling, slap texture.", [tune(25, 90, 30), vocalEQ(110, -2, 0.5, 2.5), opto(44, 56), ess(6500, -25, 7), tape(115, 15, 8), space(3, 1.8, 32, 11)]),
+        chain("vox.plus.20", "VOCALS · MAIN", "Rap · Raw Cypher", "Rap lead: fet leveling, minimal ambience texture.", [vocalEQ(75, -1.5, 2, 0), fet(29, 26, 3, 5, 0), ess(6500, -25, 7), space(0, 0.35, 10, 2)]),
+        chain("vox.plus.21", "VOCALS · MAIN", "R&B · Silk Lead", "R&B lead: serial FET and optical leveling, chorus texture.", [tune(45, 85, 45), vocalEQ(75, -1.5, 1, 2.5), fet(28, 26, 3, 5, 0), opto(32, 53), ess(7400, -24, 5), thick(5), space(3, 1.8, 40, 11)]),
+        chain("vox.plus.22", "VOCALS · MAIN", "R&B · Midnight Neo Soul", "R&B lead: opto leveling, color texture.", [vocalEQ(70, -1, 0.3, 1), opto(38, 54), ess(7400, -24, 5), color(2, 0.12), space(7, 1.8, 35, 13)]),
+        chain("vox.plus.23", "VOCALS · MAIN", "R&B · Breathy Close", "R&B lead: opto leveling, slap texture.", [tune(65, 80, 55), vocalEQ(85, -2, 0, 3), opto(34, 54), ess(7400, -24, 5), tape(115, 10, 5), space(3, 1.2, 45, 9)]),
+        chain("vox.plus.24", "VOCALS · MAIN", "R&B · Velvet Low Tenor", "R&B lead: red leveling, minimal ambience texture.", [vocalEQ(65, -2, 1, 1), red(-9, 1, 2), ess(7400, -24, 5), space(2, 1.4, 35, 8)]),
+        chain("vox.plus.25", "VOCALS · MAIN", "R&B · Open Falsetto", "R&B lead: opto leveling, chorus texture.", [tune(55, 85, 50), vocalEQ(120, -2, -0.5, 2), opto(30, 53), ess(7400, -24, 5), thick(8), space(1, 2.7, 55, 15)]),
+        chain("vox.plus.26", "VOCALS · MAIN", "R&B · Modern Soul Belt", "R&B lead: serial FET and optical leveling, minimal ambience texture.", [vocalEQ(80, -2, 1.5, 1.5), fet(30, 25, 2, 4, 0), opto(32, 53), ess(7400, -24, 5), space(1, 2.2, 42, 12)]),
+        chain("vox.plus.27", "VOCALS · MAIN", "R&B · Bedroom Satin", "R&B lead: red leveling, stereo texture.", [tune(30, 90, 30), vocalEQ(95, -2, 0.5, 2), red(-11, 2, 2), ess(7400, -24, 5), stereo(110, 160, 1.6, 0.08), space(3, 1.6, 30, 10)]),
+        chain("vox.plus.28", "VOCALS · MAIN", "R&B · 90s Slow Jam", "R&B lead: opto leveling, slap texture.", [vocalEQ(80, -1.5, 1, 1.5), opto(40, 55), ess(7400, -24, 5), tape(160, 18, 9), space(1, 3.1, 50, 17)]),
+        chain("vox.plus.29", "VOCALS · MAIN", "R&B · Airy Alternative", "R&B lead: red leveling, chorus texture.", [tune(40, 85, 40), vocalEQ(100, -2, 0.5, 3), red(-10, 1, 1), ess(7400, -24, 5), thick(12), space(5, 3.5, 60, 18)]),
+        chain("vox.plus.30", "VOCALS · MAIN", "R&B · Warm Acoustic Soul", "R&B lead: opto leveling, minimal ambience texture.", [vocalEQ(70, -1, 0.8, 0.7), opto(28, 53), ess(7400, -24, 5), space(2, 1.1, 24, 7)]),
+        chain("vox.plus.31", "VOCALS · AD-LIBS", "Ad-Lib · Trap Wide Reply", "Supporting vocal: fet leveling, stereo texture.", [tune(5, 100, 5), vocalEQ(220, -2, 1, -1), fet(34, 22, 6, 7, 1), ess(6800, -25, 8), stereo(250, 500, 3, 0.17), space(3, 1.8, 25, 14)]),
+        chain("vox.plus.32", "VOCALS · AD-LIBS", "Ad-Lib · Dry Hype", "Supporting vocal: fet leveling, minimal ambience texture.", [vocalEQ(150, -2, 3, 0), fet(36, 22, 6, 7, 1), ess(6800, -25, 8), space(0, 0.35, 12, 3)]),
+        chain("vox.plus.33", "VOCALS · AD-LIBS", "Ad-Lib · Dark Doubles", "Supporting vocal: opto leveling, chorus texture.", [vocalEQ(170, -2, -1, -3), opto(40, 52), ess(6800, -25, 8), thick(20), space(7, 1.6, 18, 12)]),
+        chain("vox.plus.34", "VOCALS · AD-LIBS", "Ad-Lib · High Air Double", "Supporting vocal: red leveling, chorus texture.", [tune(20, 95, 20), vocalEQ(180, -2, 0, 2), red(-12, 2, 1), ess(6800, -25, 8), thick(18), space(3, 1.8, 24, 14)]),
+        chain("vox.plus.35", "VOCALS · AD-LIBS", "Ad-Lib · Gang Chant", "Supporting vocal: fet leveling, chorus texture.", [vocalEQ(130, -2, 1, -1), fet(35, 23, 5, 6, 1), ess(6800, -25, 8), thick(25), space(2, 1.2, 15, 12)]),
+        chain("vox.plus.36", "VOCALS · AD-LIBS", "Ad-Lib · Whisper Halo", "Supporting vocal: opto leveling, chorus texture.", [vocalEQ(230, -2, -1, 2), opto(46, 54), ess(6800, -25, 8), thick(15), space(5, 3.2, 45, 22)]),
+        chain("vox.plus.37", "VOCALS · AD-LIBS", "Ad-Lib · Ping Pong Throws", "Supporting vocal: fet leveling, stereo texture.", [vocalEQ(200, -2, 1, -2), fet(32, 23, 4, 6, 0), ess(6800, -25, 8), stereo(375, 750, 3.5, 0.28), space(1, 2.1, 30, 16)]),
+        chain("vox.plus.38", "VOCALS · AD-LIBS", "Ad-Lib · Short Answer", "Supporting vocal: red leveling, slap texture.", [vocalEQ(180, -2, 1, 0), red(-10, 2, 1), ess(6800, -25, 8), tape(85, 12, 10), space(0, 0.6, 16, 6)]),
+        chain("vox.plus.39", "VOCALS · AD-LIBS", "Ad-Lib · R&B Harmony Stack", "Supporting vocal: opto leveling, chorus texture.", [tune(45, 90, 40), vocalEQ(150, -2, -1, 1), opto(32, 52), ess(6800, -25, 8), thick(22), space(3, 2.2, 35, 19)]),
+        chain("vox.plus.40", "VOCALS · AD-LIBS", "Ad-Lib · Soft Octave Bed", "Supporting vocal: red leveling, chorus texture.", [vocalEQ(200, -2, -2, 0), red(-8, 1, 1), ess(6800, -25, 8), thick(16), space(1, 2.8, 45, 19)]),
+        chain("vox.plus.41", "VOCALS · AD-LIBS", "Ad-Lib · Distant Shout", "Supporting vocal: fet leveling, slap texture.", [vocalEQ(250, -2, 1, -3), fet(34, 21, 6, 6, 1), ess(6800, -25, 8), tape(210, 25, 14), space(7, 2.6, 20, 24)]),
+        chain("vox.plus.42", "VOCALS · AD-LIBS", "Ad-Lib · Stereo Hype Double", "Supporting vocal: fet leveling, stereo texture.", [vocalEQ(165, -2, 2, 0), fet(33, 23, 5, 7, 1), ess(6800, -25, 8), stereo(30, 45, 0, 0.2), space(2, 1, 15, 9)]),
+        chain("vox.plus.43", "VOCALS · AD-LIBS", "Ad-Lib · Melodic Counterline", "Supporting vocal: opto leveling, stereo texture.", [tune(15, 100, 15), vocalEQ(135, -2, 0, 1.5), opto(35, 53), ess(6800, -25, 8), stereo(250, 375, 2, 0.12), space(3, 1.9, 35, 13)]),
+        chain("vox.plus.44", "VOCALS · AD-LIBS", "Ad-Lib · Tucked Unison", "Supporting vocal: red leveling, minimal ambience texture.", [vocalEQ(140, -2, -1, 0), red(-11, 2, 1), ess(6800, -25, 8), space(0, 0.75, 18, 9)]),
+        chain("vox.plus.45", "VOCALS · AD-LIBS", "Ad-Lib · Lo-Fi Callout", "Supporting vocal: fet leveling, color texture.", [vocalEQ(320, -2, 2, -4, lp: 3900), fet(32, 22, 5, 6, 1), ess(6800, -25, 8), color(4, 0.3), space(2, 0.8, 12, 7)]),
+        chain("vox.plus.46", "VOCALS · AD-LIBS", "Ad-Lib · Late Night Answer", "Supporting vocal: opto leveling, slap texture.", [tune(18, 95, 20), vocalEQ(180, -2, 0, -1), opto(38, 53), ess(6800, -25, 8), tape(310, 26, 14), space(7, 2.2, 30, 16)]),
+        chain("vox.plus.47", "VOCALS · AD-LIBS", "Ad-Lib · Float Behind Lead", "Supporting vocal: opto leveling, chorus texture.", [vocalEQ(210, -2, -1, 1), opto(40, 52), ess(6800, -25, 8), thick(28), space(5, 3, 50, 24)]),
+        chain("vox.plus.48", "VOCALS · AD-LIBS", "Ad-Lib · Bright Chopped Phrase", "Supporting vocal: fet leveling, stereo texture.", [tune(2, 100, 0), vocalEQ(200, -3, 2, 1), fet(34, 23, 6, 7, 1), ess(6800, -25, 8), stereo(125, 250, 1.5, 0.14), space(3, 0.9, 18, 9)]),
+        chain("vox.plus.49", "VOCALS · AD-LIBS", "Ad-Lib · Soul Choir Bed", "Supporting vocal: opto leveling, chorus texture.", [vocalEQ(145, -1.5, -1, 1), opto(29, 53), ess(6800, -25, 8), thick(24), space(1, 3.3, 45, 22)]),
+        chain("vox.plus.50", "VOCALS · AD-LIBS", "Ad-Lib · Close Double", "Supporting vocal: red leveling, stereo texture.", [vocalEQ(120, -2, 0, 0.5), red(-9, 1, 1), ess(6800, -25, 8), stereo(24, 36, 0, 0.12), space(0, 0.45, 10, 4)]),
+        chain("vox.creative.01", "VOCALS · CREATIVE", "Creative · AM Radio", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(350, -2, 2, -4, lp: 3500), ess(6500, -25, 7), color(5, 0.45), tape(90, 12, 12)]),
+        chain("vox.creative.02", "VOCALS · CREATIVE", "Creative · Broken Pager", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(450, -2, 3, -5, lp: 2900), ess(6500, -25, 7), crush(5, 4500, 0.7), stereo(90, 180, 1, 0.15)]),
+        chain("vox.creative.03", "VOCALS · CREATIVE", "Creative · Underwater Dream", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(100, -2, -2, -5, lp: 1700), ess(6500, -25, 7), thick(40), space(7, 5, 20, 38, high: 2600)]),
+        chain("vox.creative.04", "VOCALS · CREATIVE", "Creative · Glass Cathedral", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(125, -2, 1, 4, lp: 16000), ess(6500, -25, 7), tube(2.5), space(4, 7, 65, 42)]),
+        chain("vox.creative.05", "VOCALS · CREATIVE", "Creative · Ghost Bloom", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(180, -2, -2, 0, lp: 8500), ess(6500, -25, 7), thick(30), space(5, 8, 60, 45)]),
+        chain("vox.creative.06", "VOCALS · CREATIVE", "Creative · Robot Lock", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(130, -2, 2, 0, lp: 10000), ess(6500, -25, 7), formant(-3, 0), color(3.5, 0.3), stereo(90, 180, 1, 0.12)]),
+        chain("vox.creative.07", "VOCALS · CREATIVE", "Creative · Alien High", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(200, -2, 1, 2, lp: 10000), ess(6500, -25, 7), formant(7, 0), thick(22), space(2, 2, 28, 20)]),
+        chain("vox.creative.08", "VOCALS · CREATIVE", "Creative · Deep Monster", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(90, -2, -1, -2, lp: 5500), ess(6500, -25, 7), formant(-8, 0), color(4, 0.32), space(7, 2.4, 15, 22)]),
+        chain("vox.creative.09", "VOCALS · CREATIVE", "Creative · Cassette Memory", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(160, -2, 0, -2, lp: 6500), ess(6500, -25, 7), crush(12, 16000, 0.3), tape(170, 35, 22), space(2, 1.5, 15, 12)]),
+        chain("vox.creative.10", "VOCALS · CREATIVE", "Creative · 8-Bit Transmission", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(250, -2, 2, -1, lp: 6000), ess(6500, -25, 7), crush(8, 8000, 0.85), stereo(125, 250, 2, 0.2)]),
+        chain("vox.creative.11", "VOCALS · CREATIVE", "Creative · Digital Dust", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(145, -2, 1, 0, lp: 9500), ess(6500, -25, 7), crush(12, 22000, 0.45), thick(10), space(0, 1.2, 20, 13)]),
+        chain("vox.creative.12", "VOCALS · CREATIVE", "Creative · Megaphone", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(500, -2, 4, -4, lp: 4500), ess(6500, -25, 7), color(6, 0.5), fet(35, 22, 6, 7, 1)]),
+        chain("vox.creative.13", "VOCALS · CREATIVE", "Creative · Tape Spiral", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(140, -2, 0, -2, lp: 7200), ess(6500, -25, 7), tape(470, 55, 35), space(7, 3.5, 30, 20)]),
+        chain("vox.creative.14", "VOCALS · CREATIVE", "Creative · Dub Chamber", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(190, -2, 0, -1, lp: 8500), ess(6500, -25, 7), tape(375, 60, 28), space(2, 3, 25, 23)]),
+        chain("vox.creative.15", "VOCALS · CREATIVE", "Creative · Long Distance Echo", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(250, -2, -1, -2, lp: 5200), ess(6500, -25, 7), stereo(500, 750, 5, 0.4), space(7, 4, 35, 25)]),
+        chain("vox.creative.16", "VOCALS · CREATIVE", "Creative · Stereo Mirage", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(145, -2, 0, 2, lp: 13000), ess(6500, -25, 7), stereo(28, 43, 0, 0.28), thick(38), space(3, 1.7, 28, 18)]),
+        chain("vox.creative.17", "VOCALS · CREATIVE", "Creative · Frozen Air", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(170, -2, -1, 3, lp: 15000), ess(6500, -25, 7), thick(35), space(5, 12, 75, 55)]),
+        chain("vox.creative.18", "VOCALS · CREATIVE", "Creative · Industrial Vocal", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(210, -2, 3, -2, lp: 7600), ess(6500, -25, 7), crush(7, 11000, 0.55), color(6, 0.4), space(0, 0.8, 10, 15)]),
+        chain("vox.creative.19", "VOCALS · CREATIVE", "Creative · Satin Hallucination", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(110, -2, 0, 2, lp: 14000), ess(6500, -25, 7), formant(3, 12), thick(28), space(6, 4.5, 48, 30)]),
+        chain("vox.creative.20", "VOCALS · CREATIVE", "Creative · Telephone Slap", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(420, -2, 2, -4, lp: 3300), ess(6500, -25, 7), fet(33, 22, 6, 6, 1), tape(140, 18, 23)]),
+        chain("vox.creative.21", "VOCALS · CREATIVE", "Creative · Double Vision", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(160, -2, 0, 1, lp: 11000), ess(6500, -25, 7), formant(-2, 8), stereo(35, 70, 0, 0.35), thick(32)]),
+        chain("vox.creative.22", "VOCALS · CREATIVE", "Creative · Broken Cassette", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(280, -2, 1, -3, lp: 4900), ess(6500, -25, 7), crush(9, 9000, 0.6), tape(220, 32, 30)]),
+        chain("vox.creative.23", "VOCALS · CREATIVE", "Creative · Dream Choir", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(130, -2, -1, 2, lp: 14000), ess(6500, -25, 7), formant(2, 30), thick(45), space(4, 5.5, 55, 40)]),
+        chain("vox.creative.24", "VOCALS · CREATIVE", "Creative · Neon Tunnel", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(200, -2, 2, 1, lp: 9000), ess(6500, -25, 7), stereo(190, 380, 4, 0.33), space(2, 3.8, 15, 30)]),
+        chain("vox.creative.25", "VOCALS · CREATIVE", "Creative · Hard Tune Vapor", "Deliberately stylized vocal effect; adjust wet balance to taste.", [vocalEQ(130, -2, 1, 2, lp: 12000), ess(6500, -25, 7), formant(0, 0), stereo(250, 500, 3, 0.22), space(5, 5, 40, 35)])
+    ]
+
     static let stockVoiceOver = chain("voice.over", "PODCAST & VOICE", "Voice-Over · Clean & Close", "Dry, articulate broadcast voice with controlled dynamics.", [
         vocalEQ(80, -2.5, 1.5, 0.5), red(-12, 2, 2), opto(30, 53), ess(6300, -24, 6)
     ])
@@ -369,9 +455,9 @@ enum FactoryChains {
 
     /// Library › Audio Patches › Factory: the chains made for a track (the mix bus, master and
     /// send chains stay Efx Rack chains only).
-    static let audioPatchFolders = ["VOCALS", "DRUMS", "BASS", "GUITAR & KEYS", "LO-FI & CREATIVE", "PODCAST & VOICE"]
+    static let audioPatchFolders = ["VOCALS", "VOCALS · MAIN", "VOCALS · AD-LIBS", "VOCALS · CREATIVE", "DRUMS", "BASS", "GUITAR & KEYS", "LO-FI & CREATIVE", "PODCAST & VOICE"]
     static var audioPatchChains: [FactoryChain] {
-        stockVocals + all.filter { audioPatchFolders.contains($0.folder) && $0.folder != "VOCALS" && $0.id != "voice.over" } + [stockVoiceOver]
+        stockVocals + stockVocalExpansion + all.filter { audioPatchFolders.contains($0.folder) && $0.folder != "VOCALS" && $0.id != "voice.over" } + [stockVoiceOver]
     }
     static func chain(id: String) -> FactoryChain? { all.first { $0.id == id } }
 

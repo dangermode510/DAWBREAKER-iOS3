@@ -45,4 +45,9 @@ if command -v swiftc >/dev/null; then
         swiftc -frontend -parse "$file"
     done
 fi
+has "$controls" 'visibility.held.contains(shortcut)' "each key shows its icon while held"
+has "$controls" 'visibility.hovered.contains(group)' "hover reveals the corresponding group"
+has "$controls" '.allowsHitTesting(visible)' "hidden icons must not intercept touches"
+has "$app/UI/KeyHost.swift" 'FloatingNavVisibility.shared.keyUp(input)' "key-up must hide its icon"
+has "$app/UI/ToolCursor.swift" 'FloatingNavVisibility.shared.moved(p)' "existing pointer motion must drive group reveal"
 echo "Floating navigation: source, touch and layout checks passed"

@@ -280,6 +280,10 @@ struct KeyHost: UIViewRepresentable {
             let mappable = KeyHost.input(for: s.key).map { KeyHost.gcInputs.contains($0.lowercased()) } ?? false
             guard gate.allow(s.name, source: source, now: ProcessInfo.processInfo.systemUptime,
                              gameControllerCanSee: mappable, repeats: KeyHost.repeatable(s)) else { return }
+            if s.modifiers.isEmpty, !notesBlocked,
+               let input = KeyHost.input(for: s.key)?.lowercased() {
+                FloatingNavVisibility.shared.keyDown(input)
+            }
             Motion.markKeyPress()       // what this key opens or closes slides quicker (UI/Motion.swift)
             perform?(s)
         }
@@ -324,6 +328,7 @@ struct KeyHost: UIViewRepresentable {
                 }
                 if !pressed {
                     DispatchQueue.main.async {
+                        if let input = KeyHost.gcInput[Int(keyCode.rawValue)] { FloatingNavVisibility.shared.keyUp(input) }
                         if !self.chopKeyUp(Int(keyCode.rawValue)), let usage = UIKeyboardHIDUsage(rawValue: Int(keyCode.rawValue)) {
                             self.typingKeyUp(usage)
                         }
@@ -472,6 +477,9 @@ struct KeyHost: UIViewRepresentable {
 
         private func keysUp(_ presses: Set<UIPress>, with event: UIPressesEvent?, cancelled: Bool) {
             trackModifiers(presses, down: false, cancelled: cancelled)
+            for press in presses {
+                if let code = press.key?.keyCode, let input = KeyHost.gcInput[code.rawValue] { FloatingNavVisibility.shared.keyUp(input) }
+            }
             var handled = false
             for press in presses {
                 guard let key = press.key else { continue }
