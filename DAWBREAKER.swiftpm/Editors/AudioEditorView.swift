@@ -100,15 +100,23 @@ struct AudioEditorView: View {
     // MARK: Toolbar
 
     private var toolbar: some View {
+        ViewThatFits(in: .horizontal) {
+            toolbarRow
+            ScrollView(.horizontal, showsIndicators: false) { toolbarRow.stillWhileKnobsTurn() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 44)
+        .background(BrushedMetal(dark: true))
+    }
+
+    private var toolbarRow: some View {
         HStack(spacing: 8) {
             HStack(spacing: 2) {
                 key("rectangle", lit: !model.showAutomation) { model.showAutomation = false }
                 key("point.topleft.down.to.point.bottomright.curvepath", lit: model.showAutomation) { model.showAutomation.toggle() }
             }
             .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
-            Spacer(minLength: 4)
             if model.selectMode { selectRow } else { toolRow }
-            Spacer(minLength: 4)
             snapMenu
             // Follow Playhead (Catch): the editor pages with the playhead while playing.
             key("arrow.right.to.line", lit: model.follow) { model.follow.toggle() }
@@ -125,8 +133,8 @@ struct AudioEditorView: View {
             .accessibilityLabel("Editor full screen")
         }
         .padding(.horizontal, 10)
+        .fixedSize(horizontal: true, vertical: false)
         .frame(height: 44)
-        .background(BrushedMetal(dark: true))
     }
 
     private var toolRow: some View {
