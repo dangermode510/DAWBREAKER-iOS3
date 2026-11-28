@@ -35,8 +35,6 @@ targets:
       - path: build/app/Sources
       - path: build/app/Resources
         buildPhase: resources
-      - path: AppIcon.icon
-        buildPhase: resources
     dependencies:
       - package: swift-atomics
         product: Atomics
