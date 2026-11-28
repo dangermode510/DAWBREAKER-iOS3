@@ -129,7 +129,6 @@ private struct AltStrip: View, Equatable {
             // then the 500-series Efx Rack key (those bays play after the Audio FX).
             MixerPluginSlots(state: state, rows: slotRows)
                 .disabled(state.trackOff)
-            if state.rackInstalled { fxKey.disabled(state.trackOff) }
             sends
             Rectangle().fill(paletteWatch.divider).frame(height: 1).padding(.horizontal, 2)
             Watching(live) {
@@ -237,21 +236,6 @@ private struct AltStrip: View, Equatable {
         .modifier(AltStripHandle(id: id, prompt: $stripPrompt))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(state.name)
-    }
-
-    /// Only installed racks get a control; the Audio FX + menu installs an empty rack.
-    private var fxKey: some View {
-        Button { session.openRack(id) } label: {
-            AltKeyFace(lit: state.rackOpen, width: 144, height: 36) {
-                Text("500 RACK").font(.system(size: 15, weight: .medium)).lineLimit(1)
-            }
-        }
-        .shellKeyPress()
-        .dawContextMenu {
-            Button { session.openRack(id) } label: { Label("Open 500 RACK", systemImage: "dial.medium") }
-            Button(role: .destructive) { session.removeSeries500Rack(id) } label: { Label("Remove 500 RACK", systemImage: "minus.circle") }
-        }
-        .accessibilityLabel("500 RACK, \(state.rackCount) of 8 modules")
     }
 
     /// The first two send slots, each to any aux (every send is in Quick Track and Plug-ins › Sends).
@@ -401,18 +385,6 @@ private struct AltMasterSection: View, Equatable {
                 .frame(height: 30)
                 .contentShape(Rectangle())
                 .dawContextMenu { MixerStripMenu(channelID: state.id, prompt: $stripPrompt) }
-            if state.rackInstalled {
-                Button { session.openRack(state.id) } label: {
-                    AltKeyFace(lit: state.rackOpen, width: 76, height: 30, corner: 6) {
-                        Text("500 RACK").font(.system(size: 12, weight: .semibold)).minimumScaleFactor(0.7)
-                    }
-                }
-                .shellKeyPress()
-                .dawContextMenu {
-                    Button(role: .destructive) { session.removeSeries500Rack(state.id) } label: { Label("Remove 500 RACK", systemImage: "minus.circle") }
-                }
-                .accessibilityLabel("Master 500 RACK, \(state.rackCount) of 8")
-            }
             // The Stereo Out's Audio FX slots.
             MixerPluginSlots(state: state, rows: slotRows)
                 .padding(.horizontal, 6)

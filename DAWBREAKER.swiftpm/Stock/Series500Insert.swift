@@ -98,8 +98,10 @@ final class Series500InsertProcessor: AudioProcessor, SidechainReceiver, SongKey
         let saved: RackSlot
         let node: SlotNode
         let stock: RedClipInstance?
+        var appliedStockState: Data?
         init(saved: RackSlot, node: SlotNode, stock: RedClipInstance?) {
             self.saved = saved; self.node = node; self.stock = stock
+            appliedStockState = saved.auState
         }
     }
 
@@ -251,7 +253,7 @@ final class Series500InsertInstance: StockInstance, StockProjectState, Observabl
                         c.node.isStale {
                         rebuild = true; break
                     }
-                    if let rc = c.stock, s.auState != nil, rc.stateData() != s.auState {
+                    if c.stock != nil, c.appliedStockState != s.auState {
                         rebuild = true; break
                     }
                 }
@@ -327,6 +329,7 @@ final class Series500InsertInstance: StockInstance, StockProjectState, Observabl
         guard let i = index(for: id), let c = child(id), let rc = c.stock,
               let data = rc.stateData(), state.bays[i]?.auState != data else { return }
         state.bays[i]?.auState = data
+        c.appliedStockState = data
         if let all = state.encoded() { stateEdited?(all, .discrete, "Red Clip", []) }
         if c.node.isStale { graphChanged?() }
     }

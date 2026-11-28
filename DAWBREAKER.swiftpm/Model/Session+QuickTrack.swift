@@ -72,12 +72,12 @@ extension Session {
     /// Rack; added the first time, then opened.
     func openMastering() {
         let masterID = project.master.id
-        if let existing = project.master.rack.efxLoaded.first(where: { $0.source.internalTypeID == "danger.master" }) {
+        if let existing = project.master.rack.quickLoaded.first(where: { slot in
+            slot.source.internalTypeID == Series500Stock.typeID &&
+                Series500InsertState.decoded(slot.auState).bays.contains { $0?.source.internalTypeID == "danger.master" }
+        }) {
             openPluginWindow(existing.instanceID); return
         }
-        if loadEffect(typeID: "danger.master", channelID: masterID, into: nil) == .full { flash("STEREO OUT EFX RACK IS FULL (8/8)"); return }
-        if let added = project.master.rack.efxLoaded.first(where: { $0.source.internalTypeID == "danger.master" }) {
-            openPluginWindow(added.instanceID)
-        }
+        _ = loadEffect(typeID: "danger.master", channelID: masterID, into: nil)
     }
 }

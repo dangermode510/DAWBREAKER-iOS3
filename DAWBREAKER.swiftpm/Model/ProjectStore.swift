@@ -379,6 +379,7 @@ final class ProjectStore {
             // never needs the separate app (Stock/BuiltInApps.swift). A Console E AUv3 insert is
             // removed: Console E is on every channel strip, not a plug-in.
             BuiltInApps.builtIn(&t)
+            t.rack.promoteLegacy500()
             // A built-in instrument this build doesn't have leaves the Instrument slot empty; the
             // track and its MIDI regions stay. AUv3s stay MISSING.
             t.instrument = ProjectStore.available(t.instrument)

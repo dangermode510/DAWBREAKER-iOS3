@@ -19,14 +19,7 @@ extension Session {
     /// in Quick Track (`showMidiFX`).
     /// The Audio FX add menu is the explicit installation path. No module is allocated here.
     func installSeries500Rack(_ channelID: UUID) {
-        guard !refusePlugins(on: channelID), let track = project.track(channelID) else { return }
-        if !track.rack.hasSeries500 {
-            edit("Add 500 RACK") { p in p.update(channelID) { t in
-                t.rack.series500Installed = true
-                t.rack.chainBypassed = true
-            } }
-        }
-        openRack(channelID)
+        _ = loadEffect(typeID: Series500Stock.typeID, channelID: channelID, into: nil)
     }
 
     func removeSeries500Rack(_ channelID: UUID) {
@@ -43,6 +36,9 @@ extension Session {
     func openRack(_ channelID: UUID) {
         select(channelID)
         if refusePlugins(on: channelID) { return }          // a Folder Stack's main has no rack
+        if let native = project.track(channelID)?.rack.quickLoaded.first(where: { $0.source.internalTypeID == Series500Stock.typeID }) {
+            openPluginWindow(native.instanceID); return
+        }
         guard project.track(channelID)?.rack.hasSeries500 == true else { showMidiFX(channelID); return }
         if rackFloating {
             // Its own floating window (UI/FloatingRackWindow.swift): the docks stay as they are.
@@ -173,6 +169,12 @@ extension Session {
     @discardableResult
     func loadEffect(_ source: PluginSource, channelID: UUID, into index: Int?) -> Rack.RackError? {
         if refusePlugins(on: channelID) { return nil }     // a Folder Stack's main
+        // A direct legacy module pick creates a real modular insert.
+        if Rack.zone(for: source) == .efx, index == nil {
+            guard let module = Series500InsertState.newModule(source) else { return .unknownEffect }
+            var state = Series500InsertState(); state.bays[0] = module
+            return addNative500(state, channelID: channelID)
+        }
         var error: Rack.RackError?
         var added: UUID?
         edit("Load \(source.displayName)") { p in
@@ -210,7 +212,21 @@ extension Session {
     /// Stock audio effects drawn in a plug-in window rather than in the rack bay.
     static func opensWindowOnLoad(_ source: PluginSource) -> Bool {
         guard let id = source.internalTypeID, let d = StockCatalog.descriptor(for: id), d.kind == .audioEffect else { return false }
-        return id != RedClipStock.descriptor.typeID
+        return true
+    }
+
+    @discardableResult
+    func addNative500(_ state: Series500InsertState, channelID: UUID) -> Rack.RackError? {
+        if refusePlugins(on: channelID) { return nil }
+        let insert = state.insertSlot()
+        edit("Add 500 RACK") { p in
+            p.update(channelID) { t in
+                t.rack.makeQuickRoom()
+                if let i = t.rack.firstEmptyIndex(in: .quick) { t.rack.slots[i] = insert }
+            }
+        }
+        if project.track(channelID)?.rack.slot(withInstance: insert.instanceID) != nil { openPluginWindow(insert.instanceID) }
+        return nil
     }
 
     @discardableResult
@@ -328,14 +344,12 @@ extension Session {
 
     /// Recall with fresh instance IDs: the other track keeps its own modules.
     func recallChain(_ chain: ChainPreset, channelID: UUID) {
-        edit("Recall chain \(chain.name)") { p in p.update(channelID) { t in
-            var r = chain.makeRack()
-            r.slots = Array(r.slots.prefix(Rack.slotCount)) + t.rack.slots[t.rack.quickRange]   // the Audio FX stay
-            r.series500Installed = true
-            r.chainBypassed = t.rack.chainBypassed                                           // keep this track's rack power
-            r.efxRackFirst = t.rack.efxRackFirst                                             // and its rack order
-            t.rack = r
-        } }
+        var state = Series500InsertState()
+        state.name = chain.name
+        for (i, old) in chain.slots.prefix(8).enumerated() {
+            if var s = old { s.instanceID = UUID(); state.bays[i] = s }
+        }
+        _ = addNative500(state, channelID: channelID)
     }
 
     // MARK: MIDI FX (green slots) and the instrument

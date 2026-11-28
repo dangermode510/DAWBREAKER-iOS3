@@ -486,7 +486,7 @@ struct Rack: Codable, Equatable {
         var slot = RackSlot(source: source, parameters: parameters)
         // A newly loaded 500-series module is individually OFF, even in an enabled rack.
         // Keep ordinary Audio FX on by default; replacing an existing slot preserves its state.
-        slot.bypassed = Rack.efxRange.contains(index) || source.internalTypeID == Series500Stock.typeID
+        slot.bypassed = Rack.efxRange.contains(index) || source.internalTypeID == "danger.series500"
         if Rack.efxRange.contains(index) { series500Installed = true }
         slots[index] = slot
         return slot

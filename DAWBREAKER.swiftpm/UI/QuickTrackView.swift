@@ -172,14 +172,6 @@ private struct QuickTrackHeader: View {
                     .background { NeuSurface(style: .raised, fill: paletteWatch.control, corner: AltShell.corner, depth: 2) }
                 }
                 Menu {
-                    if let t = track, t.rack.hasSeries500 {
-                        Button { session.openEfxRack(t.id) } label: { Label("Open Efx Rack (500 Series)", systemImage: "rectangle.split.3x1") }
-                        // Read from the project so the tick redraws as soon as it changes.
-                        Toggle(isOn: Binding(get: { session.project.track(t.id)?.rack.efxRackFirst ?? false },
-                                             set: { session.setEfxRackFirst(channelID: t.id, $0) })) {
-                            Label("Route Effects Rack before Audio FX", systemImage: "arrow.left.arrow.right")
-                        }
-                    }
                     Button { Motion.run(.dock) { session.pluginAreaOpen = false } } label: {
                         Label("Hide Quick Track", systemImage: "chevron.down")
                     }
@@ -276,10 +268,6 @@ private struct QuickChainRow: View {
                         .modifier(QuickTileLook())
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain)
-                }
-                if channel.rack.hasSeries500 {
-                    QuickDivider()
-                    efxRackTile
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -404,26 +392,6 @@ private struct QuickChainRow: View {
     }
 
     /// Changes whenever a card is added, removed or bypassed, so the row animates.
-    /// The 500-series rack for this channel (opens on top of the Mixer). It stays after the Audio FX
-    /// whatever the order: Route Effects Rack before Audio FX changes only the sound.
-    private var efxRackTile: some View {
-        Button { session.openEfxRack(channel.id) } label: {
-            VStack(spacing: 6) {
-                Image(systemName: "rectangle.split.3x1").font(.system(size: 20, weight: .light)).foregroundStyle(Hardware.textPrimary)
-                Text("500 RACK").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
-                Text("\(channel.rack.loadedCount)/\(Rack.slotCount)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.capBlue)
-            }
-            .frame(width: 90, height: 104)
-            .modifier(QuickTileLook())
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-        .dawContextMenu {
-            Button { session.setChainBypass(channelID: channel.id, !channel.rack.chainBypassed) } label: { Label(channel.rack.chainBypassed ? "Turn On" : "Bypass", systemImage: "power") }
-            Button(role: .destructive) { session.removeSeries500Rack(channel.id) } label: { Label("Remove 500 RACK", systemImage: "minus.circle") }
-        }
-        .accessibilityLabel("Open 500 RACK, \(channel.rack.loadedCount) of 8")
-    }
-
     private var chainSignature: [UUID] {
         channel.midiRack.loaded.map(\.instanceID) + [channel.instrument?.instanceID].compactMap { $0 } + channel.rack.quickLoaded.map(\.instanceID)
     }
@@ -524,7 +492,7 @@ private struct QuickAddTile: View {
             Button { open = true } label: { Label("Add \(title)…", systemImage: "plus") }
         }
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            QuickPluginMenu(kind: kind, onAddRack: kind == .audioEffect ? { session.installSeries500Rack(channelID); open = false } : nil) { source in
+            QuickPluginMenu(kind: kind) { source in
                 session.quickAdd(source, kind: kind, channelID: channelID)
                 open = false
             }
@@ -539,7 +507,6 @@ private struct QuickAddTile: View {
 struct QuickPluginMenu: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: PluginKind
-    var onAddRack: (() -> Void)? = nil
     let onPick: (PluginSource) -> Void
     @EnvironmentObject var session: Session
     @State private var query = ""
@@ -552,7 +519,7 @@ struct QuickPluginMenu: View {
         NavigationStack {
             List {
                 if query.isEmpty {
-                    let recents = (session.recentPlugins[kind] ?? [])
+                    let recents = (session.recentPlugins[kind] ?? []).filter { kind != .audioEffect || Rack.zone(for: $0) == .quick }
                     if !recents.isEmpty {
                         Section("Recent") {
                             ForEach(recents, id: \.self) { s in row(s.displayName, detail: s.companyName) { onPick(s) } }
@@ -572,12 +539,6 @@ struct QuickPluginMenu: View {
                                     folderPage(folder.title, items: folder.items.map(stockItem))
                                 } label: { folderLabel(folder.title, count: folder.items.count) }
                             }
-                            if kind == .audioEffect {
-                                if let onAddRack { subtitleRow("500 RACK", subtitle: "Optional eight-bay modular effects rack", action: onAddRack) }
-                                NavigationLink {
-                                    series500Page
-                                } label: { folderLabel("500-Series Efx Rack", count: Series500Entry.all.count) }
-                            }
                         }
                     }
                     Section("Audio Units") {
@@ -595,9 +556,7 @@ struct QuickPluginMenu: View {
                 } else {
                     Section("Results") {
                         let hits = searchHits
-                        let rackMatch = onAddRack != nil && kind == .audioEffect && "500 rack modular effects".contains(query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
-                        if rackMatch, let onAddRack { subtitleRow("500 RACK", subtitle: "Optional eight-bay modular effects rack", action: onAddRack) }
-                        if hits.isEmpty && !rackMatch { Text("No matches").foregroundStyle(.secondary) }
+                        if hits.isEmpty { Text("No matches").foregroundStyle(.secondary) }
                         ForEach(hits, id: \.id) { h in row(h.name, detail: h.detail) { onPick(h.source) } }
                     }
                 }
@@ -636,25 +595,6 @@ struct QuickPluginMenu: View {
             ForEach(items, id: \.id) { item in subtitleRow(item.name, subtitle: item.detail) { onPick(item.source) } }
         }
         .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    /// The 500-series modules (and Console E, Red Clip) by category; picking one loads it into
-    /// the track's Efx Rack and opens it.
-    private var series500Page: some View {
-        List {
-            if let onAddRack {
-                Section { Button("Add / Open 500 RACK", action: onAddRack) }
-            }
-            ForEach(Series500Entry.folders(Series500Entry.all), id: \.key) { folder in
-                Section(folder.title) {
-                    ForEach(folder.items, id: \.typeID) { e in
-                        subtitleRow(e.displayName, subtitle: e.subtitle) { onPick(.internalModule(typeID: e.typeID)) }
-                    }
-                }
-            }
-        }
-        .navigationTitle("500-Series Efx Rack")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -709,21 +649,12 @@ struct QuickPluginMenu: View {
         }
     }
 
-    /// Audio FX search also finds the 500-series modules (TUNE, PRESS, ECHO …, Console E, Red
-    /// Clip): picking one loads it into this track's Efx Rack and opens it.
-    private var series500Items: [Item] {
-        guard kind == .audioEffect else { return [] }
-        return Series500Entry.folders(Series500Entry.all).flatMap { f in f.items.map {
-            Item(name: $0.displayName, detail: "Efx Rack · " + f.title, source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle, f.title])
-        } }
-    }
-
     /// Danger Audio first (names that start with the search, then any other match), then the
     /// Audio Units.
     private var searchHits: [Item] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return [] }
-        let danger = (dangerItems + series500Items).filter { $0.matches(q) }
+        let danger = dangerItems.filter { $0.matches(q) }
         var out = danger.filter { $0.name.lowercased().hasPrefix(q) } + danger.filter { !$0.name.lowercased().hasPrefix(q) }
         let listed = Set(danger.map(\.source))   // a Danger Audio app's AUv3 is already in its folder
         for c in companies {

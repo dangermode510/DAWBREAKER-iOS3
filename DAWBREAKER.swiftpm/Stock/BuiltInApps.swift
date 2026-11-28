@@ -38,7 +38,7 @@ struct BuiltInApp {
     /// BreaKing, the BreakBoss app's AUv3 ("BreakBoss" before it was renamed).
     static let breaKing = BuiltInApp(name: "BreaKing", codes: "aumu/brbs/Tdgr", names: ["breaking", "breakboss"], typeID: BreaKingStock.typeID,
                                      state: AppStateConvert.breaKing)
-    static let rack500 = BuiltInApp(name: "500 RACK", codes: "aufx/d5rk/Dngr", names: ["500rack"], typeID: nil, state: { _ in nil })
+    static let rack500 = BuiltInApp(name: "500 RACK", codes: "aufx/d5rk/Dngr", names: ["500rack"], typeID: Series500Stock.typeID, state: BuiltInApps.rack500State)
 
     static let all: [BuiltInApp] = [ms26, redClip, consoleE, breaKing, rack500]
 
@@ -103,6 +103,13 @@ enum BuiltInApps {
         for i in rack.quickRange {
             guard let s = rack.slots[i], let c = s.source.auv3Component, let app = owner(of: c) else { continue }
             if app.dropsInserts { dropped.insert(s.instanceID); rack.slots[i] = nil; continue }
+            if app.typeID == Series500Stock.typeID {
+                guard let data = app.state(s.auState) else { continue }
+                var native = builtIn(s); native.auState = data
+                rack.slots[i] = native
+                continue
+            }
+            if app.typeID == RedClipStock.descriptor.typeID { rack.slots[i] = builtIn(s); continue }
             let free = Rack.efxRange.filter { rack.slots[$0] == nil }.count
             let moved: [RackSlot]
             if app.typeID != nil {
@@ -128,6 +135,13 @@ enum BuiltInApps {
         p.source = .internalModule(typeID: typeID)
         p.auState = app.state(preset.auState)
         return p
+    }
+
+    static func rack500State(_ data: Data?) -> Data? {
+        guard let modules = AppStateConvert.rack500(data, freeBays: 8, known: isKnownModule) else { return nil }
+        var state = Series500InsertState()
+        for (i, m) in modules.prefix(8).enumerated() { state.bays[i] = rackSlot(m) }
+        return state.encoded()
     }
 
     private static func isKnownModule(_ typeID: String) -> Bool {

@@ -145,8 +145,9 @@ struct Series500InsertFace: View {
                             let h = ApprovedFaces.layout(for: d.typeID).map { RackDrawerView.fittedHeight(panel: $0.size, in: CGSize(width: width, height: height)) } ?? height
                             ModuleFace500(instanceID: runtimeID, descriptor: d, approvedHeight: h)
                         } else if let rc = instance.child(runtimeID)?.stock {
+                            let h = RackDrawerView.fittedHeight(panel: RedClipPanelFace.size, in: CGSize(width: width, height: height))
                             Series500RedClipFace(instance: instance, id: runtimeID, face: rc.face, params: rc.face.params)
-                                .frame(width: width, height: height)
+                                .frame(width: RedClipPanelFace.size.width * h / RedClipPanelFace.size.height, height: h)
                         }
                     }
             }

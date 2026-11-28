@@ -138,7 +138,7 @@ struct PluginListView: View {
         // Audio FX: regular stock plug-ins (no 500-series face) for the track's Audio FX, then
         // the 500-series modules and panels (Console E, Red Clip) as the Efx Rack's own group.
         // The Efx Rack's browser shows only the 500-series group.
-        let regular = isAudio ? builtIn.filter { !Rack.isSeries500($0.source) } : builtIn
+        let regular = isAudio ? builtIn.filter { Rack.zone(for: $0.source) == .quick } : builtIn
         let regularFolders = PluginFolders.group(regular, order: StockCatalog.folderOrder(kind), folder: \.folderKey, name: \.displayName)
         let series500: [Series500Entry] = isAudio
             ? Series500Entry.all.filter { e in
@@ -168,8 +168,8 @@ struct PluginListView: View {
                 nothingMatches
             }
         }
-        if isAudio {
-            sectionHeader("500 SERIES — EFX RACK", color: Hardware.amberInk)
+        if isAudio && series500Only {
+            sectionHeader("500 SERIES — MODULES", color: Hardware.amberInk)
                 .padding(.top, showsStock ? 10 : 0)
             ForEach(Series500Entry.folders(series500), id: \.key) { folder in
                 pluginFolder(LibraryFolderKey.pluginCategory(kindKey, "500/" + folder.key), title: folder.title, count: folder.items.count) {
