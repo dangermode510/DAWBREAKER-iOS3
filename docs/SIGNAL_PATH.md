@@ -28,8 +28,7 @@ and stacks it feeds, the master) while monitoring is heard. Model/InputMonitorin
 ## Per track (the channel strip; 2026-11-06)
 
 ```
-source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number)
-            -> Efx Rack 1..8 (only while this track's RACK ON switch is enabled)
+source -> INPUT TRIM -> AUDIO FX inserts (including any number of 500 RACK inserts)
             |
             +--> PRE FADER sends   (blue ring with a line: no fader, no pan)
             |
@@ -44,12 +43,9 @@ source -> INPUT TRIM -> AUDIO FX inserts (Audio FX 1..n, any number)
           OUTPUT: Stereo Out, a bus or a Summing Stack main
 ```
 
-- Audio FX always play before the Efx Rack. The old reverse-order setting is ignored on
-  load; existing projects keep every slot and all their plug-in state.
-- RACK ON/OFF is independent per channel. OFF fades the eight rack bays out and then skips
-  their DSP; it never bypasses ordinary Audio FX, sends or the rest of the mixer.
-- Every send taps the signal AFTER Audio FX and the enabled Efx Rack, whatever its mode: what the
-  inserts do to the sound is what the aux gets.
+- 500 RACK is a native Audio FX insert, reorderable among other inserts.
+- Each rack has eight private bays and its own bypass. New racks and modules default off.
+- Every send taps the signal AFTER the Audio FX chain.
 - Each send has its own mode (Model/SendModes.swift); Post Pan is the default and is what
   the old POST switch was; the old PRE is Pre Fader.
 - Post Fader follows the fader sample by sample (the same gains the channel plays), so a
@@ -85,8 +81,7 @@ sends + outputs routed in  ->  RACK (8 slots)  ->  the same strip as a track:
 An aux can send to another aux (a reverb into a delay). It never sends to itself or back into
 an aux that feeds it; the receiving aux always renders after the sending one.
 
-There is no limit on auxes, sends, Audio FX or MIDI FX. Only the Efx Rack (500-series) has
-eight bays. Every send slot can feed any aux. Each channel keeps one send per aux in a
+There is no limit on auxes, sends, Audio FX or MIDI FX. Each 500 RACK insert has eight bays. Every send slot can feed any aux. Each channel keeps one send per aux in a
 `SendBank` the audio thread never resizes: when the project outgrows it the main thread makes
 a bigger one, the next snapshot carries it, and the node keeps every old bank so none is freed
 on the audio thread. The audio thread visits only the sends that are turned up or automated

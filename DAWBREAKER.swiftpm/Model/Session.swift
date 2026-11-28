@@ -709,10 +709,6 @@ final class Session: ObservableObject {
     func commit(_ newProject: Project) {
         // One key for the song: plug-ins that follow it take the project's key (Model/ProjectKeyFollow.swift).
         var newProject = newProject
-        // Normalize factory patches and old racks into ordinary native inserts.
-        for i in newProject.tracks.indices { newProject.tracks[i].rack.promoteLegacy500() }
-        for i in newProject.buses.indices { newProject.buses[i].rack.promoteLegacy500() }
-        newProject.master.rack.promoteLegacy500()
         ProjectKeyFollow.apply(to: &newProject)
         project = newProject
         prunePlayers()

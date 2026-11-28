@@ -152,8 +152,8 @@ import Foundation
         // A 500-series pick goes to the Efx Rack, never into an Audio FX slot.
         let trim = PluginSource.internalModule(typeID: EffectCatalog.all[0].typeID)
         s.replaceAudioFX(channelID: t.id, at: firstIndex, with: trim)
-        check(s.project.track(t.id)?.rack.slots[firstIndex]?.source == down && s.project.track(t.id)?.rack.loadedCount == 1,
-              "R MIXER SLOTS: a 500-series module picked from a slot goes to the Efx Rack")
+        check(s.project.track(t.id)?.rack.slots[firstIndex]?.source == down && s.project.track(t.id)?.rack.quickLoaded.last?.source.internalTypeID == Series500Stock.typeID,
+              "R MIXER SLOTS: a module pick adds an independent native rack")
 
         // MIDI FX.
         let m0 = PluginSource.internalModule(typeID: MidiEffectCatalog.all[0].typeID)
@@ -194,7 +194,7 @@ import Foundation
         let bus = Track(name: "AUX", kind: .bus)
         s.edit("MS more") { p in p.tracks.append(folderMain); p.buses.append(bus) }
         let rows = s.pluginSlotRows(for: [t.id, folderMain.id, bus.id])
-        check(rows == PluginSlotRows(midi: 3, audio: 3), "R MIXER SLOTS: a mixer's rows come from its busiest strip (got \(rows))")
+        check(rows == PluginSlotRows(midi: 3, audio: 4), "R MIXER SLOTS: a mixer's rows come from its busiest strip (got \(rows))")
         check(s.pluginSlotRows(for: [bus.id]).midi == nil, "R MIXER SLOTS: returns alone show no MIDI FX section")
     }
 }

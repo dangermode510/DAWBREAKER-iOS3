@@ -62,6 +62,7 @@ struct ChannelStripSetting: Codable, Equatable {
         var r = rack
         for i in r.slots.indices { r.slots[i]?.instanceID = UUID() }
         r.chainPresetName = rack.chainPresetName
+        r.promoteLegacy500()
         t.rack = r
         t.console = console
         t.inputTrimDecibels = inputTrimDecibels

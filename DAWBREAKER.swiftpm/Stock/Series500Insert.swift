@@ -49,7 +49,8 @@ struct Series500InsertState: Codable, Equatable {
     }
 
     mutating func load(_ source: PluginSource, at i: Int) {
-        guard bays.indices.contains(i), let slot = Self.newModule(source) else { return }
+        guard bays.indices.contains(i), var slot = Self.newModule(source) else { return }
+        if let previous = bays[i] { slot.bypassed = previous.bypassed; slot.dryWet = previous.dryWet }
         bays[i] = slot
     }
 
