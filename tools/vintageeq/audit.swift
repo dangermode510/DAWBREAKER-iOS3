@@ -151,10 +151,11 @@ do {
         var worst = 0.0
         for (i, hz) in freqs.enumerated() {
             rig.set([sel: Double(i), knob: 10]); _ = rig.run([0])
-            worst = max(worst, abs(dsp.curveDB(hz).mid - sign * 10))
+            let target = name == "HIGH PEAK" ? 8.0 : 10.0
+            worst = max(worst, abs(dsp.curveDB(hz).mid - sign * target))
         }
         rig.set([knob: 0])
-        check(worst < 0.2, "\(name) at 10: \(sign > 0 ? "+" : "−")10 dB at every printed frequency (worst error \(f2(worst)) dB, \(freqs.count) positions)")
+        check(worst < 0.2, "\(name) at 10: \(sign > 0 ? "+" : "−")\(name == "HIGH PEAK" ? 8 : 10) dB at every printed frequency (worst error \(f2(worst)) dB, \(freqs.count) positions)")
     }
     // The curve the DSP plays equals the design.
     rig.set(["vtube.highfreq": 3, "vtube.highboost": 6, "vtube.lowboost": 5])

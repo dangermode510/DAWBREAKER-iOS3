@@ -246,6 +246,12 @@ do {
         let tol = expected[b] * 0.3
         line(abs(r - expected[b]) <= tol || (b == 3 && r > 14), "button \(Int(expected[b])): ratio \(f1(r)):1 (\(f1(expected[b])) ± \(f1(tol)))")
     }
+    line(CompFet.effectiveMask(11) == 15 && CompFet.effectiveMask(13) == 15 && CompFet.effectiveMask(7) == 7 && CompFet.effectiveMask(14) == 14, "outer-button triples resolve to the ALL circuit; adjacent triples remain distinct")
+    for mask in [11, 13] {
+        rig.set("fet.ratio", Double(mask - 1)); let equivalent = steady(rig, -10, settle: 2)
+        rig.set("fet.ratio", 14); let all = steady(rig, -10, settle: 2)
+        line(abs(equivalent - all) < 0.01, "outer-button combination \(mask) matches ALL audio")
+    }
     rig.set("fet.ratio", 14)
     let o1 = steady(rig, -20, settle: 1), o2 = steady(rig, -10, settle: 1), o3 = steady(rig, -2, settle: 1)
     line(o3 < o2 && o2 - o1 < 3, "ALL buttons: out \(f1(o1)) → \(f1(o2)) → \(f1(o3)) dB for in −20 → −10 → −2 (falls past the knee)")
@@ -290,7 +296,7 @@ cpu({ let r = Rig(CompFetDSP(), CompFet.params); r.set("fet.input", 40); r.set("
 
 // MARK: VCA
 
-print("VCA (published: true RMS; attack 15 ms for 10 dB over, 5 ms for 20, 3 ms for 30; release 125 dB/s; threshold 10 mV … 3 V)")
+print("VCA (published: true RMS; attack 15 ms for 10 dB over, 5 ms for 20, 3 ms for 30; release 120 dB/s; threshold 10 mV … 3 V)")
 do {
     let rig = Rig(CompVcaDSP(), CompVca.params)
     // Threshold calibration: 100 mV = −17.8 dBu = −39.8 dBFS.
@@ -314,11 +320,11 @@ do {
         let a = timeTo(tr, from: 0, settle: 0.9, share: 0.632)
         line(a.0 * 1000 >= lo && a.0 * 1000 <= hi, "attack \(Int(over)) dB over: \(f1(a.0 * 1000)) ms (published \(f1(published)), \(f1(lo)) … \(f1(hi)))")
     }
-    // Release rate: 125 dB/s, measured between 80 % and 20 % of a 30 dB release.
+    // Release rate: 120 dB/s, measured between 80 % and 20 % of a 30 dB release.
     let rel = trace(rig, low: -70, high: 0, hold: 1, after: 1, block: 16, hz: 2000)
     let a80 = timeTo(rel, from: 1, settle: 1.9, share: 0.2), a20 = timeTo(rel, from: 1, settle: 1.9, share: 0.8)
     let dbs = (a80.1 - a80.2) * 0.6 / max(a20.0 - a80.0, 1e-6)
-    line(abs(dbs - 125) < 12, "release rate \(f1(dbs)) dB/s (125 ± 12)")
+    line(abs(dbs - 120) < 12, "release rate \(f1(dbs)) dB/s (120 ± 12)")
     rig.set("vca.output", 20)
     let up = steady(rig, -60) - -60
     line(abs(up - 20) < 0.1, "OUTPUT GAIN +20: \(f2(up)) dB")
@@ -407,6 +413,8 @@ do {
         line(abs(t - pub) / pub < 0.35, "RELEASE \(pub) s: \(f2(t)) s to 63 % (± 35 %)")
     }
     rig.set("buscomp.release", 4)
+    let longPoleResidual = exp(-CompBus.autoLongRecovery / CompBus.autoSlow)
+    line(abs(longPoleResidual - 0.03) < 0.0001, "AUTO slow stage reaches 97% recovery at 12 s (calibrated time convention)")
     let shortAuto = trace(rig, low: -60, high: -3, hold: 0.03, after: 4, block: 16, hz: 3000)
     let longAuto = trace(rig, low: -60, high: -3, hold: 4, after: 6, block: 16, hz: 3000)
     let ts = timeTo(shortAuto, from: 0.03, settle: 4, share: 0.632).0, tl = timeTo(longAuto, from: 4, settle: 9.9, share: 0.632).0

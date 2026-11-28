@@ -485,8 +485,9 @@ enum VintageTubeEQ {
     static let dipFrequencies: [Double] = [200, 300, 500, 700, 1000, 1500, 2000, 3000, 4000, 5000, 7000]
     static let peakHighFrequencies: [Double] = [1500, 2000, 3000, 4000, 5000]
 
-    /// The midrange section's peaks and dip: 10 dB at 10.
-    static let midMax = 10.0
+    /// Midrange hardware: low peak and dip reach 10 dB; high peak reaches 8 dB.
+    /// The printed knob travel stays 0...10, including existing automation and presets.
+    static let midMax = 10.0, midHighMax = 8.0
 
     static func names(_ hz: [Double]) -> [String] {
         hz.map { $0 >= 1000 ? ($0.truncatingRemainder(dividingBy: 1000) == 0 ? String(Int($0 / 1000)) + "k" : String(format: "%.1fk", $0 / 1000)) : String(Int($0)) }
@@ -611,7 +612,7 @@ enum VintageTubeEQ {
         let hp = min(max(v[P.peakHigh], 0), 10) / 10
         if hp > 0 {
             let f = peakHighFrequencies[min(max(v.int(P.peakHighFreq), 0), 4)]
-            c.sections[2] = VintageAnalog.poleBell(f, q: 1.0, gain: pow(10, midMax * hp / 20), sampleRate: fs)
+            c.sections[2] = VintageAnalog.poleBell(f, q: 1.0, gain: pow(10, midHighMax * hp / 20), sampleRate: fs)
         } else { c.clear(2) }
     }
 }

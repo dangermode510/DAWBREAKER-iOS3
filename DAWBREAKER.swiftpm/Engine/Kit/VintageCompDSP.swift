@@ -215,9 +215,17 @@ enum CompFet {
     /// Knee width per button (dB): 4 soft, 20 nearly hard.
     static let knees: [Float] = [6, 4, 3, 2]
 
+    /// Three or more pressed buttons with both outer buttons held also engage the inner
+    /// buttons on the reference unit; these positions are electrically the same as ALL.
+    static func effectiveMask(_ mask: Int) -> Int {
+        let m = min(max(mask, 1), 15)
+        return m.nonzeroBitCount >= 3 && (m & 9) == 9 ? 15 : m
+    }
+
     /// The loop for a set of pressed buttons: each button's network in parallel adds its loop
     /// gain (ratio − 1), the threshold is their weighted mean, the knee the softest pressed.
     static func loop(mask: Int) -> (gain: Float, threshold: Float, knee: Float) {
+        let mask = effectiveMask(mask)
         var k: Float = 0, t: Float = 0, knee: Float = 0
         for b in 0..<4 where mask & (1 << b) != 0 {
             let kb = ratios[b] - 1
@@ -265,11 +273,12 @@ final class CompFetDSP: KitEffectDSP {
         let off = CompFet.attackOff(v[CompFet.attack])
         let aA = CompLevel.coefficient(CompFet.attackSeconds(v[CompFet.attack]), rate)
         let releaseS = CompFet.releaseSeconds(v[CompFet.release])
-        let mask = min(max(v.int(CompFet.ratio), 0), 14) + 1
+        let mask = CompFet.effectiveMask(min(max(v.int(CompFet.ratio), 0), 14) + 1)
         let loop = CompFet.loop(mask: mask)
         let all = mask == 15
         let k = loop.gain, T = loop.threshold - (all ? CompFet.allButtonsOffset : 0), W = loop.knee
         let pushK: Float = all ? CompFet.allButtonsPush : 0
+        if !all || off { push = 0 }  // no stale ALL-button detector charge on re-entry
         let reference: Float = meterMode == 1 ? -14 : CompLevel.zeroVU
         var blockDeepest: Float = 0, blockPeak: Float = 0
         // The release grows a little with the depth of reduction (the gate's charge).
@@ -366,9 +375,10 @@ enum CompVca {
     static func ratio(_ position: Double) -> Double { let s = slope(position); return s >= 0.9995 ? .infinity : 1 / (1 - s) }
     /// The true-RMS detector's time constant: one pole on the signal's square. Its rise
     /// reproduces the published attack (15 ms for 10 dB over, 5 ms for 20, 3 ms for 30) and its
-    /// fall is the constant release rate (125 dB/s), since an exponential decay of power is a
+    /// fall is the constant release rate (120 dB/s), since an exponential decay of power is a
     /// straight line in dB.
-    static let rmsSeconds = 10 / log(10.0) / 125
+    static let releaseDBPerSecond = 120.0
+    static let rmsSeconds = 10 / log(10.0) / releaseDBPerSecond
 }
 
 /// PULL/SC (THRESHOLD pulled out): the detector listens to the side-chain key instead of the
@@ -502,9 +512,11 @@ enum CompBus {
     static let knees: [Float] = [6, 4, 2]
     /// SC FILTER at its lowest is OFF.
     static func filterOff(_ hz: Double) -> Bool { hz < 20.5 }
-    /// AUTO release: a fast release (0.1 s) for short peaks and a slow one (1.5 s) that builds up
-    /// only under sustained compression (charging over ~0.5 s).
-    static let autoFast = 0.1, autoSlow = 1.5, autoCharge = 0.5
+    /// AUTO has a 100 ms fast stage and a published 12 s long recovery stage.
+    /// Interpret long recovery as 97% settled, not as a 12-second one-pole constant.
+    /// The duration-dependent charge retains quick recovery after isolated transients.
+    static let autoFast = 0.1, autoLongRecovery = 12.0, autoCharge = 0.5
+    static let autoSlow = autoLongRecovery / -log(0.03)
     /// AUTO FADE: from unity down to −80 dB (then silence) over RATE seconds, straight in dB (an
     /// exponential gain curve); pressed again it fades back up at the same rate.
     static let fadeFloorDB: Float = -80
