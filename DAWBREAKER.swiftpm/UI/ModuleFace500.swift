@@ -71,7 +71,7 @@ struct ModuleFace500: View {
                     if typeID == "danger.reel" {
                         ReelFace(meter: meter, ips: Int(session.live(instance: instanceID, parameter: "reel.speed").value.rounded()))
                     }
-                    if typeID == "danger.scope", let scope = session.engine.uiSnapshot?.slot(instanceID)?.processor as? ScopeModule {
+                    if typeID == "danger.scope", let scope = session.engine.moduleNode(instanceID)?.processor as? ScopeModule {
                         ScopeFace(module: scope, mode: Int(session.live(instance: instanceID, parameter: "scope.mode").value.rounded()))
                     }
                     let rows = stride(from: 0, to: knobs.count, by: 3).map { Array(knobs[$0..<min($0 + 3, knobs.count)]) }

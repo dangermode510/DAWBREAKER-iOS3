@@ -499,7 +499,7 @@ struct GearWindowView: View {
         case .pitch:
             PitchReadout(meter: meter).scaleEffect(0.85)
         case .scope:
-            if let scope = session.engine.uiSnapshot?.slot(instanceID)?.processor as? ScopeModule {
+            if let scope = session.engine.moduleNode(instanceID)?.processor as? ScopeModule {
                 ScopeFace(module: scope, mode: Int(v("scope.mode").rounded()))
             } else {
                 ModuleLevelTrace(meter: meter, color: style.accent)

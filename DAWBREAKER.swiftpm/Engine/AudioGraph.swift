@@ -156,7 +156,12 @@ final class SlotNode {
 
     /// Audio thread (or a render worker): as above, with the rendering thread's scratch.
     func process(_ block: StereoBlock, scratch: RenderScratch) {
-        if render(block, dryL: scratch.dryL, dryR: scratch.dryR) {
+        process(block, dryL: scratch.dryL, dryR: scratch.dryR)
+    }
+
+    /// Nested modular insert uses its own preallocated stereo scratch, not the outer dry copy.
+    func process(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>) {
+        if render(block, dryL: dryL, dryR: dryR) {
             processor.observeSlotOutput(block)
             let n = block.frames
             let pl = VectorOps.maxMagnitude(block.left, count: n), pr = VectorOps.maxMagnitude(block.right, count: n)
@@ -167,6 +172,13 @@ final class SlotNode {
             }
         }
         telemetry.sampleCount += 2 * block.frames
+    }
+
+    func resetNested() {
+        processor.reset()
+        dryDelayL.reset(); dryDelayR.reset()
+        quietFrames = 0
+        clearMeter()
     }
 
     /// Clears the output meter after the engine has published it (the Dry/Wet stays).

@@ -12,7 +12,8 @@ import Foundation
 extension Session {
     /// The impulse's name a slot plays (nil = the built-in rooms).
     func impulseName(instance: UUID) -> String? {
-        project.allChannels.lazy.compactMap { $0.rack.slot(withInstance: instance)?.slot.impulseName }.first
+        if let rack = engine.series500Owner(ofChild: instance), let i = rack.index(for: instance) { return rack.state.bays[i]?.impulseName }
+        return project.allChannels.lazy.compactMap { $0.rack.slot(withInstance: instance)?.slot.impulseName }.first
     }
 
     /// Copies `url` into the app and plays it in the slot. A file that isn't audio is refused with a notice.
@@ -34,6 +35,17 @@ extension Session {
     }
 
     private func setImpulse(instance: UUID, file: String?, name: String?, label: String) {
+        if let rack = engine.series500Owner(ofChild: instance), let owner = rack.ownerID,
+           let bay = rack.index(for: instance), !frozenRefuses(instance: owner),
+           let channel = project.allChannels.first(where: { $0.rack.slot(withInstance: owner) != nil }) {
+            edit(label) { p in p.update(channel.id) { t in
+                guard let index = t.rack.slot(withInstance: owner)?.index else { return }
+                var state = rack.state
+                state.bays[bay]?.impulseFile = file; state.bays[bay]?.impulseName = name
+                t.rack.slots[index]?.auState = state.encoded()
+            } }
+            return
+        }
         guard let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
               let index = c.rack.slot(withInstance: instance)?.index else { return }
         edit(label) { p in

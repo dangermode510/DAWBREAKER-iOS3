@@ -205,6 +205,11 @@ extension Session {
 
     /// `keyFollow: false`: the follow rule's own writes (they never count as a hand pick).
     func setParameter(instance: UUID, _ id: ParameterID, value: Double, keyFollow: Bool = true) {
+        if let rack = engine.series500Owner(ofChild: instance), let parent = rack.ownerID {
+            guard !frozenRefuses(instance: parent) else { return }
+            _ = rack.set(instance, id, value)
+            return
+        }
         guard !frozenRefuses(instance: instance) else { return }      // a frozen track's render holds it
         learnTouched(.parameter(instance: instance, id: id), instance: instance)
         var stored = value
@@ -302,6 +307,11 @@ extension Session {
     }
 
     func setDryWet(instance: UUID, _ value: Double) {
+        if let rack = engine.series500Owner(ofChild: instance), let parent = rack.ownerID {
+            guard !frozenRefuses(instance: parent) else { return }
+            _ = rack.set(instance, ParameterLive.dryWetID, value)
+            return
+        }
         guard !frozenRefuses(instance: instance) else { return }
         learnTouched(.dryWet(instance: instance), instance: instance)
         let v = min(max(value, 0), 1)

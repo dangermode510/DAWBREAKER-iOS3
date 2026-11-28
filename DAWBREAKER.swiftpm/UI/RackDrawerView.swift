@@ -496,7 +496,7 @@ struct ModuleFaceView: View {
     }
 }
 
-private struct ModuleFrame<Content: View>: View {
+struct ModuleFrame<Content: View>: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let slot: RackSlot
     let slotIndex: Int
@@ -509,12 +509,13 @@ private struct ModuleFrame<Content: View>: View {
     let onAB: () -> Void
     let onPickModule: (PluginSource) -> Void
     let onSearchModules: (() -> Void)?
+    let showsPresetKey: Bool
     let content: Content
     @EnvironmentObject var session: Session
 
     init(slot: RackSlot, slotIndex: Int, isSelected: Bool, dryWet: ParameterLive, grip: ChainUnitGrip?,
          onBypass: @escaping () -> Void, onRemove: @escaping () -> Void, onReset: @escaping () -> Void,
-         onAB: @escaping () -> Void, onPickModule: @escaping (PluginSource) -> Void, onSearchModules: (() -> Void)?,
+         onAB: @escaping () -> Void, onPickModule: @escaping (PluginSource) -> Void, onSearchModules: (() -> Void)?, showsPresetKey: Bool = true,
          @ViewBuilder content: () -> Content) {
         self.slot = slot
         self.slotIndex = slotIndex
@@ -527,6 +528,7 @@ private struct ModuleFrame<Content: View>: View {
         self.onAB = onAB
         self.onPickModule = onPickModule
         self.onSearchModules = onSearchModules
+        self.showsPresetKey = showsPresetKey
         self.content = content()
     }
 
@@ -542,12 +544,14 @@ private struct ModuleFrame<Content: View>: View {
                 if !slot.source.isExternal {
                     SquareSwitch(title: slot.alternateParameters == nil ? "A" : "A/B", isOn: slot.alternateParameters != nil, onColor: Hardware.capBlue, width: 30, height: 18, action: onAB)
                 }
-                PluginPresetKey(instanceID: slot.instanceID) {
-                    Image(systemName: "slider.horizontal.3").font(.system(size: 10, weight: .bold)).foregroundStyle(paletteWatch.textPrimary)
-                        .frame(width: 22, height: 18)
-                        .neuRaised(paletteWatch.control, corner: 4, depth: 1.5)
+                if showsPresetKey {
+                    PluginPresetKey(instanceID: slot.instanceID) {
+                        Image(systemName: "slider.horizontal.3").font(.system(size: 10, weight: .bold)).foregroundStyle(paletteWatch.textPrimary)
+                            .frame(width: 22, height: 18)
+                            .neuRaised(paletteWatch.control, corner: 4, depth: 1.5)
+                    }
+                    .accessibilityLabel("Presets for \(slot.displayName)")
                 }
-                .accessibilityLabel("Presets for \(slot.displayName)")
                 Menu {
                     if !slot.source.isExternal { Button("Reset to defaults", action: onReset) }
                     // Freeze the track through this plug-in; the ones after it stay live (Model/TrackFreeze.swift).

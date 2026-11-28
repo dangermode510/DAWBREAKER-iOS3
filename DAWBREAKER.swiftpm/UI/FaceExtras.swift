@@ -141,7 +141,7 @@ struct ScopeScreen500: View {
     @State private var scratch = ScopeScratch()
 
     var body: some View {
-        let module = session.engine.uiSnapshot?.slot(instanceID)?.processor as? ScopeModule
+        let module = session.engine.moduleNode(instanceID)?.processor as? ScopeModule
         let green = Color(red: 0.45, green: 1.0, blue: 0.85)
         let view = Int(mode.value.rounded())
         let g = Float(pow(10, gain.value / 20))

@@ -381,7 +381,10 @@ struct Rack: Codable, Equatable {
     func range(_ zone: Zone) -> Range<Int> { zone == .quick ? quickRange : Rack.efxRange }
     /// Where a plug-in lives: 500-series faces in the Efx Rack, every other audio plug-in in
     /// Quick Track Audio FX.
-    static func zone(for source: PluginSource) -> Zone { isSeries500(source) ? .efx : .quick }
+    static func zone(for source: PluginSource) -> Zone {
+        if source.internalTypeID == RedClipStock.descriptor.typeID { return .quick }
+        return isSeries500(source) ? .efx : .quick
+    }
 
     /// Stock plug-ins that are drawn as a 500-series panel in the rack. Console E is not one: it
     /// is an optional stock Audio FX insert, never an Efx Rack bay.
@@ -483,7 +486,7 @@ struct Rack: Codable, Equatable {
         var slot = RackSlot(source: source, parameters: parameters)
         // A newly loaded 500-series module is individually OFF, even in an enabled rack.
         // Keep ordinary Audio FX on by default; replacing an existing slot preserves its state.
-        slot.bypassed = Rack.efxRange.contains(index)
+        slot.bypassed = Rack.efxRange.contains(index) || source.internalTypeID == Series500Stock.typeID
         if Rack.efxRange.contains(index) { series500Installed = true }
         slots[index] = slot
         return slot

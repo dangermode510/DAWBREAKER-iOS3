@@ -259,6 +259,7 @@ extension RackSlot {
 
 enum StockCatalog {
     static let all: [StockDescriptor] = [
+        Series500Stock.descriptor,
         RedClipStock.descriptor,
         PrismEQStock.descriptor,
         DownshiftStock.descriptor,

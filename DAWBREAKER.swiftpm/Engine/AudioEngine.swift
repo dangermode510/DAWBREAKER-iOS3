@@ -552,6 +552,15 @@ final class AudioEngine {
     /// The built-in plug-in behind a slot, for its face and state saving.
     func stockInstance(for instanceID: UUID) -> StockInstance? { stockInstances[instanceID] }
 
+    /// Main-thread face lookup, never a render callback.
+    func series500Owner(ofChild id: UUID) -> Series500InsertInstance? {
+        stockInstances.values.lazy.compactMap { $0 as? Series500InsertInstance }.first { $0.index(for: id) != nil }
+    }
+
+    func moduleNode(_ id: UUID) -> SlotNode? {
+        uiSnapshot?.slot(id) ?? series500Owner(ofChild: id)?.child(id)?.node
+    }
+
     private func stockInstance(for instanceID: UUID, descriptor: StockDescriptor, savedState: Data?) -> StockInstance {
         if let i = stockInstances[instanceID] { return i }
         let i = descriptor.make()
@@ -565,6 +574,11 @@ final class AudioEngine {
         }
         if let h = i as? StockHostControl {
             h.controlTouched = { [weak self] id in self?.pluginControlTouched?(instanceID, id) }
+        }
+        if let rack = i as? Series500InsertInstance {
+            rack.ownerID = instanceID
+            rack.post = { [weak self] message in self?.post(message) }
+            rack.graphChanged = { [weak self] in self?.pluginStateChanged?() }
         }
         if let kit = i as? KitInstance {
             kit.slotInstanceID = instanceID
@@ -1324,9 +1338,16 @@ final class AudioEngine {
                 let effectiveBypass = slot.bypassed || track.rack.bypassesSlot(at: rackIndex)
                 let wantedType = AudioEngine.processorTypeID(for: slot.source)
                 let existing = old?.slot(slot.instanceID)
+                var preparedRack: Series500InsertProcessor?
+                if wantedType == Series500Stock.typeID,
+                   let rack = stockInstance(for: slot.instanceID, descriptor: Series500Stock.descriptor, savedState: slot.auState) as? Series500InsertInstance {
+                    preparedRack = rack.syncGraph(slot.auState, sampleRate: sampleRate, maximumFrames: maxFrames)
+                }
                 let sn: SlotNode
                 var reused = false
-                if let existing, existing.processor.typeID == wantedType, !existing.isStale {
+                if let existing, existing.processor.typeID == wantedType,
+                   preparedRack == nil || existing.processor === preparedRack,
+                   !existing.isStale {
                     sn = existing
                     reused = true
                     // Only what changed goes through the mailbox (undo, preset recall, A/B,
@@ -1335,7 +1356,8 @@ final class AudioEngine {
                         post(.parameter(slot: sn, id: id, value: v))
                     }
                     if sn.appliedDryWet != slot.dryWet { post(.dryWet(slot: sn, value: slot.dryWet)) }
-                } else if let existing, existing.processor.typeID == wantedType {
+                } else if let existing, existing.processor.typeID == wantedType,
+                          preparedRack == nil || existing.processor === preparedRack {
                     // Same processor, new latency or tail (an AUv3 just finished loading): a
                     // fresh node around the same DSP, so the dry delay and the sleep wait match
                     // without touching anything the audio thread holds.
@@ -1348,7 +1370,10 @@ final class AudioEngine {
                     let correlated: Bool
                     switch slot.source {
                     case .internalModule(let typeID):
-                        if let d = EffectCatalog.descriptor(for: typeID) {
+                        if let preparedRack {
+                            processor = preparedRack
+                            correlated = true
+                        } else if let d = EffectCatalog.descriptor(for: typeID) {
                             processor = d.make()
                             correlated = d.dryWetIsCorrelated
                         } else if let stock = StockCatalog.descriptor(for: typeID) {
@@ -1362,7 +1387,7 @@ final class AudioEngine {
                         processor = AUv3EffectProcessor(unit: u)
                         correlated = false   // unknown wet/dry relationship: equal-power is the safe law
                     }
-                    processor.prepare(sampleRate: sampleRate, maximumFrames: maxFrames)
+                    if preparedRack == nil { processor.prepare(sampleRate: sampleRate, maximumFrames: maxFrames) }
                     sn = SlotNode(instanceID: slot.instanceID, processor: processor, correlated: correlated, maximumFrames: maxFrames)
                     sn.configureSmoothing(sampleRate: sampleRate)
                     for (id, v) in slot.parameters { processor.setParameter(id, value: v) }   // not visible to audio yet
@@ -1405,6 +1430,9 @@ final class AudioEngine {
                 sn.appliedDryWet = slot.dryWet
                 sn.appliedBypass = finalBypass
                 sn.channel = n
+                if let rack = sn.processor as? Series500InsertProcessor {
+                    for child in rack.children { child.node.channel = n }
+                }
                 newSlots[i] = sn
                 // Sidechain: the slot listens to another channel's key.
                 if let receiver = sn.processor as? SidechainReceiver {
@@ -1784,7 +1812,13 @@ final class AudioEngine {
         for e in snap.allEntries {
             channelIDs.append(e.node.id)
             if e.instrument != nil { moduleIDs.append(instrumentIDs[e.node.id] ?? UUID()) }
-            for s in e.slots { if let s { moduleIDs.append(s.instanceID) } }
+            for s in e.slots {
+                guard let s else { continue }
+                moduleIDs.append(s.instanceID)
+                if let rack = s.processor as? Series500InsertProcessor {
+                    for child in rack.children { moduleIDs.append(child.node.instanceID) }
+                }
+            }
         }
 
         post(.transportSettings(tempo: project.tempo, beatsPerBar: project.timeSignature.beatsPerBar,
@@ -2823,8 +2857,7 @@ final class AudioEngine {
                 c.instrumentPeak = 0
                 mi += 1
             }
-            for s in e.slots {
-                guard let s else { continue }
+            func publishModule(_ s: SlotNode) {
                 if mi < stagingModules.count {
                     // Merge like the channels: the UI may not have read since the last publish,
                     // and a small buffer publishes many times per screen frame, so peaks and gain
@@ -2849,6 +2882,13 @@ final class AudioEngine {
                 }
                 s.clearMeter()
                 mi += 1
+            }
+            for s in e.slots {
+                guard let s else { continue }
+                publishModule(s)
+                if let rack = s.processor as? Series500InsertProcessor {
+                    for child in rack.children { publishModule(child.node) }
+                }
             }
         }
         stagingTransport.playing = playing
