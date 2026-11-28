@@ -362,8 +362,8 @@ struct PianoRollView: View {
     /// it uses compact controls, then scrolls sideways.
     private func altHeader(track: Track?, region: Region?) -> some View {
         ViewThatFits(in: .horizontal) {
-            altHeaderRow(track: track, region: region, compact: false)
-            altHeaderRow(track: track, region: region, compact: true)
+            altHeaderRow(track: track, region: region, compact: false).frame(maxWidth: .infinity, alignment: .leading)
+            altHeaderRow(track: track, region: region, compact: true).frame(maxWidth: .infinity, alignment: .leading)
             // Scrolling: holding a section's header to move it stops the scroll taking the finger.
             ScrollView(.horizontal, showsIndicators: false) { altHeaderRow(track: track, region: region, compact: true).stillWhileKnobsTurn() }
         }
@@ -385,12 +385,16 @@ struct PianoRollView: View {
             .foregroundStyle(Hardware.textPrimary)
             .padding(.horizontal, 10).frame(height: 32)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill((track?.color.color ?? Hardware.accent).opacity(0.35)))
+            .fixedSize(horizontal: true, vertical: false)
             .frame(maxWidth: 150, alignment: .leading)
+            .clipped()
             ToolbarSectionStrip(.pianoRoll, spacing: compact ? 6 : 8) { id in
                 altHeaderSection(id, region: region, compact: compact)
             }
         }
-        .padding(.horizontal, 10).frame(height: 46)
+        .padding(.horizontal, 10)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(height: 46)
     }
 
     /// The header's sections in their kept order: hold a header and drag it sideways to move its
