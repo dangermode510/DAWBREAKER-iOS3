@@ -111,8 +111,8 @@ struct RackDrawerView: View {
                 .font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary).kerning(1)
             Spacer()
             Group {
-                SquareSwitch(title: "RACK ON", isOn: !(track?.rack.chainBypassed ?? false), onColor: Hardware.capAmber, width: 100) {
-                    session.setChainBypass(channelID: channelID, !(track?.rack.chainBypassed ?? false))
+                SquareSwitch(title: "RACK ON", isOn: !(track?.rack.chainBypassed ?? true), onColor: Hardware.capAmber, width: 100) {
+                    session.setChainBypass(channelID: channelID, !(track?.rack.chainBypassed ?? true))
                 }
                 EngravedLabel(text: "CHAIN PRESET", size: 9)
                 Menu {

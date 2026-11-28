@@ -21,9 +21,13 @@ import Foundation
         _ = try? rack.load(a, into: 0)
         _ = try? rack.load(a, into: 3)
         _ = try? rack.add(clip)
+        check(rack.efxLoaded.count == 3 && rack.efxLoaded.allSatisfy { $0.bypassed },
+              "R RACK POWER: direct load, add and Red Clip all default OFF")
+        rack.chainBypassed = false
         let held = (0..<Rack.slotCount).map { rack.slots[$0]?.instanceID }
         check(rack.slots[Rack.slotCount - 1]?.source == clip, "R RACK BAYS: Red Clip added from elsewhere fills the last empty bay")
         _ = try? rack.add(b)
+        check(rack.slots[1]?.bypassed == true, "R RACK POWER: new module in an enabled rack still defaults OFF")
         check(rack.slots[1]?.source == b, "R RACK BAYS: a module added from elsewhere fills the first empty bay")
         let kept = (0..<Rack.slotCount).allSatisfy { i in held[i] == nil || rack.slots[i]?.instanceID == held[i] }
         check(kept, "R RACK BAYS: adding a module never moves the modules already in the rack")

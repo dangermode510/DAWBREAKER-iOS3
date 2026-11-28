@@ -399,7 +399,7 @@ struct Rack: Codable, Equatable {
 
     /// Eight bays, then the Audio FX (at least eight positions, nil = empty; grows as they fill).
     var slots: [RackSlot?] = Array(repeating: nil, count: Rack.totalSlots)
-    var chainBypassed = false              // true = this channel's Efx Rack is OFF, not Audio FX
+    var chainBypassed = true               // new Efx Racks start OFF; ordinary Audio FX are unaffected
     func bypassesSlot(at index: Int) -> Bool { chainBypassed && Rack.efxRange.contains(index) }
     var chainPresetName: String = "DEFAULT"
     /// Route Effects Rack before Audio FX: the eight bays play before the Audio FX (off = after).
@@ -477,7 +477,10 @@ struct Rack: Codable, Equatable {
         } else if let c = source.auv3Component, c.kind != .audioEffect {
             throw RackError.unknownEffect   // an instrument or MIDI processor is not an audio insert
         }
-        let slot = RackSlot(source: source, parameters: parameters)
+        var slot = RackSlot(source: source, parameters: parameters)
+        // A newly loaded 500-series module is individually OFF, even in an enabled rack.
+        // Keep ordinary Audio FX on by default; replacing an existing slot preserves its state.
+        slot.bypassed = Rack.efxRange.contains(index)
         slots[index] = slot
         return slot
     }
@@ -625,7 +628,10 @@ extension Rack {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         slots = try c.decodeIfPresent([RackSlot?].self, forKey: .slots) ?? Array(repeating: nil, count: Rack.totalSlots)
-        chainBypassed = try c.decodeIfPresent(Bool.self, forKey: .chainBypassed) ?? false
+        // Old songs without a power field played their populated racks. Keep that sound;
+        // empty legacy racks adopt the new OFF default. Explicit saved power always wins.
+        chainBypassed = try c.decodeIfPresent(Bool.self, forKey: .chainBypassed)
+            ?? !slots.prefix(Rack.slotCount).contains(where: { $0 != nil })
         chainPresetName = try c.decodeIfPresent(String.self, forKey: .chainPresetName) ?? "DEFAULT"
         efxRackFirst = try c.decodeIfPresent(Bool.self, forKey: .efxRackFirst) ?? false
     }

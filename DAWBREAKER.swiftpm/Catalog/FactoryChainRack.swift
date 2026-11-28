@@ -21,6 +21,8 @@ extension FactoryChain {
             } else {
                 continue
             }
+            // Factory rack chains are ready to audition, but each module starts OFF.
+            slot.bypassed = true
             rack.slots[i] = slot
         }
         return ChainPreset(name: name, rack: rack)

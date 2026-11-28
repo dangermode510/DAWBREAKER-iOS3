@@ -6,6 +6,17 @@ import Foundation
 @MainActor extension SelfTest {
     static func efxRackOrderRegressions(_ check: (Bool, String) -> Void) {
         var rack = Rack()
+        check(rack.chainBypassed, "R RACK POWER: new racks default OFF")
+        for kind in [TrackKind.audio, .midi, .bus, .master] {
+            check(Track(name: "NEW", kind: kind).rack.chainBypassed, "R RACK POWER: every new channel starts OFF")
+        }
+        if let legacyEmpty = try? JSONDecoder().decode(Rack.self, from: Data("{}".utf8)) {
+            check(legacyEmpty.chainBypassed, "R RACK POWER: empty legacy racks default OFF")
+        } else { check(false, "R RACK POWER: legacy empty rack decodes") }
+        var enabled = Rack(); enabled.chainBypassed = false
+        if let data = try? JSONEncoder().encode(enabled), let back = try? JSONDecoder().decode(Rack.self, from: data) {
+            check(!back.chainBypassed, "R RACK POWER: explicitly saved ON survives reopening")
+        } else { check(false, "R RACK POWER: enabled rack round trip") }
         let expected = Array(Rack.slotCount..<Rack.totalSlots) + Array(Rack.efxRange)
         check(rack.processingOrder == expected, "R RACK ROUTING: Audio FX precede the rack by default")
         rack.efxRackFirst = true
@@ -33,6 +44,18 @@ import Foundation
             check(false, "R RACK ROUTING: both effect zones load"); return
         }
         let loaded = session.project.track(track.id)!.rack
+        check(loaded.chainBypassed && loaded.efxLoaded.first?.bypassed == true,
+              "R RACK POWER: a newly loaded 500-series module and rack both start OFF")
+        check(loaded.quickLoaded.first?.bypassed == false,
+              "R RACK POWER: newly loaded ordinary Audio FX remain ON")
+        if let encoded = try? JSONEncoder().encode(loaded),
+           var legacy = (try? JSONSerialization.jsonObject(with: encoded)) as? [String: Any] {
+            legacy.removeValue(forKey: "chainBypassed")
+            if let data = try? JSONSerialization.data(withJSONObject: legacy),
+               let back = try? JSONDecoder().decode(Rack.self, from: data) {
+                check(!back.chainBypassed, "R RACK POWER: populated legacy rack without power retains original ON behavior")
+            } else { check(false, "R RACK POWER: populated legacy rack decodes") }
+        } else { check(false, "R RACK POWER: loaded rack encodes") }
         let quick = loaded.quickLoaded.first?.instanceID, bay = loaded.efxLoaded.first?.instanceID
         let order = loaded.processingOrder.compactMap { loaded.slots[$0]?.instanceID }
         check(quick != nil && bay != nil && order == [quick, bay].compactMap { $0 },
@@ -44,6 +67,9 @@ import Foundation
         }
         session.undo()
         check(session.project.track(track.id)?.rack.efxRackFirst == false, "R RACK ROUTING: the switch is one undo")
+        session.setChainBypass(channelID: track.id, false)
+        check(session.project.track(track.id)?.rack.efxLoaded.first?.bypassed == true,
+              "R RACK POWER: turning the rack ON does not activate individual modules")
         session.setChainBypass(channelID: track.id, true)
         if let off = session.project.track(track.id)?.rack {
             check(off.chainBypassed && off.bypassesSlot(at: 0) && !off.bypassesSlot(at: Rack.slotCount),
