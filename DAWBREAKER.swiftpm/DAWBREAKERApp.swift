@@ -51,7 +51,22 @@ final class LandscapeOnly: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         CommandQGuard.install()
         MainMenuQuit.remove()
+        // UIKit owns App Switcher thumbnails. Ask it to refresh the actual scene that just
+        // went to the background, rather than using a global window or rendering a bitmap.
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshSceneSnapshot(_:)),
+                                               name: UIScene.didEnterBackgroundNotification, object: nil)
         return true
+    }
+
+    @objc private func refreshSceneSnapshot(_ notification: Notification) {
+        guard let scene = notification.object as? UIWindowScene,
+              scene.session.role == .windowApplication else { return }
+        // One layout pass at the lifecycle boundary only. Never touch the audio engine,
+        // schedule a display link, allocate a screenshot or destroy another scene.
+        for window in scene.windows where !window.isHidden && window.alpha > 0 {
+            window.layoutIfNeeded()
+        }
+        UIApplication.shared.requestSceneSessionRefresh(scene.session)
     }
 
     /// The menu bar before iPadOS 26: Quit and every ⌘Q command come out (MainMenuQuit).
