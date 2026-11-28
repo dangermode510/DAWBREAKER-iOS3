@@ -129,7 +129,7 @@ private struct AltStrip: View, Equatable {
             // then the 500-series Efx Rack key (those bays play after the Audio FX).
             MixerPluginSlots(state: state, rows: slotRows)
                 .disabled(state.trackOff)
-            fxKey.disabled(state.trackOff)
+            if state.rackInstalled { fxKey.disabled(state.trackOff) }
             sends
             Rectangle().fill(paletteWatch.divider).frame(height: 1).padding(.horizontal, 2)
             Watching(live) {
@@ -239,25 +239,19 @@ private struct AltStrip: View, Equatable {
         .accessibilityLabel(state.name)
     }
 
-    /// Efx Rack: tap opens the 500-series bays; hold picks the Efx Rack or MIDI FX in Quick Track
-    /// (tracks that take an instrument; MIDI FX never go in the FX rack). The regular Audio FX
-    /// and MIDI FX are the slots above it.
-    @ViewBuilder private var fxKey: some View {
-        if !state.canHostPlugins {
-            Text("No Plug-ins").font(.system(size: 13)).foregroundStyle(paletteWatch.textSecondary).frame(height: 36)
-        } else {
-            Menu {
-                Button { session.openRack(id) } label: { Label("Efx Rack (\(state.rackCount)/\(Rack.slotCount))", systemImage: "dial.medium") }
-                if state.supportsInstrument {
-                    Button { session.showMidiFX(id) } label: { Label("MIDI FX (\(state.midiCount))", systemImage: "arrow.triangle.branch") }
-                }
-            } label: {
-                AltKeyFace(lit: state.rackOpen, width: 144, height: 36) {
-                    Text("Efx Rack \(state.rackCount)/\(Rack.slotCount)").font(.system(size: 15, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
-                }
-            } primaryAction: { session.toggleRack(id) }
-            .accessibilityLabel("Efx Rack, \(state.rackCount) of 8 modules")
+    /// Only installed racks get a control; the Audio FX + menu installs an empty rack.
+    private var fxKey: some View {
+        Button { session.openRack(id) } label: {
+            AltKeyFace(lit: state.rackOpen, width: 144, height: 36) {
+                Text("500 RACK").font(.system(size: 15, weight: .medium)).lineLimit(1)
+            }
         }
+        .shellKeyPress()
+        .dawContextMenu {
+            Button { session.openRack(id) } label: { Label("Open 500 RACK", systemImage: "dial.medium") }
+            Button(role: .destructive) { session.removeSeries500Rack(id) } label: { Label("Remove 500 RACK", systemImage: "minus.circle") }
+        }
+        .accessibilityLabel("500 RACK, \(state.rackCount) of 8 modules")
     }
 
     /// The first two send slots, each to any aux (every send is in Quick Track and Plug-ins › Sends).
@@ -407,13 +401,18 @@ private struct AltMasterSection: View, Equatable {
                 .frame(height: 30)
                 .contentShape(Rectangle())
                 .dawContextMenu { MixerStripMenu(channelID: state.id, prompt: $stripPrompt) }
-            Button { session.toggleRack(state.id) } label: {
-                AltKeyFace(lit: state.rackOpen, width: 76, height: 30, corner: 6) {
-                    Text("FX \(state.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold))
+            if state.rackInstalled {
+                Button { session.openRack(state.id) } label: {
+                    AltKeyFace(lit: state.rackOpen, width: 76, height: 30, corner: 6) {
+                        Text("500 RACK").font(.system(size: 12, weight: .semibold)).minimumScaleFactor(0.7)
+                    }
                 }
+                .shellKeyPress()
+                .dawContextMenu {
+                    Button(role: .destructive) { session.removeSeries500Rack(state.id) } label: { Label("Remove 500 RACK", systemImage: "minus.circle") }
+                }
+                .accessibilityLabel("Master 500 RACK, \(state.rackCount) of 8")
             }
-            .shellKeyPress()
-            .accessibilityLabel("Master FX, \(state.rackCount) of 8")
             // The Stereo Out's Audio FX slots.
             MixerPluginSlots(state: state, rows: slotRows)
                 .padding(.horizontal, 6)

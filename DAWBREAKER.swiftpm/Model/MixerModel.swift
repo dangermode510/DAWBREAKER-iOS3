@@ -76,6 +76,7 @@ struct MixerStripState: Equatable {
     var monitorHold: MonitorHold?
     /// Efx Rack (500-series) and MIDI FX counts for the RACK keys.
     var rackCount: Int
+    var rackInstalled: Bool = false
     var midiCount: Int
     var midiFX: [PluginSlotItem]
     var instrument: PluginSlotItem?

@@ -89,13 +89,13 @@ struct TrackHeaderRow: View {
                               onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
                     .opacity(dim)
                 if track.canHostPlugins {
-                    Button { session.openRack(track.id) } label: {
-                        AltKeyFace(lit: session.openRackChannelID == track.id, width: 40, height: 30, corner: 6) {
+                    Button { session.showMidiFX(track.id) } label: {
+                        AltKeyFace(lit: session.midiFXShowing(track.id), width: 40, height: 30, corner: 6) {
                             Text("FX").font(.system(size: 13, weight: .semibold))
                         }
                     }
                     .shellKeyPress()
-                    .accessibilityLabel("FX rack, \(live.rackCount) of 8")
+                    .accessibilityLabel("Open track plug-ins")
                     .opacity(dim)
                 }
             }

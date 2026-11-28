@@ -172,7 +172,7 @@ private struct QuickTrackHeader: View {
                     .background { NeuSurface(style: .raised, fill: paletteWatch.control, corner: AltShell.corner, depth: 2) }
                 }
                 Menu {
-                    if let t = track {
+                    if let t = track, t.rack.hasSeries500 {
                         Button { session.openEfxRack(t.id) } label: { Label("Open Efx Rack (500 Series)", systemImage: "rectangle.split.3x1") }
                         // Read from the project so the tick redraws as soon as it changes.
                         Toggle(isOn: Binding(get: { session.project.track(t.id)?.rack.efxRackFirst ?? false },
@@ -277,8 +277,10 @@ private struct QuickChainRow: View {
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
-                QuickDivider()
-                efxRackTile
+                if channel.rack.hasSeries500 {
+                    QuickDivider()
+                    efxRackTile
+                }
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .motion(.folder, value: chainSignature)
@@ -408,14 +410,18 @@ private struct QuickChainRow: View {
         Button { session.openEfxRack(channel.id) } label: {
             VStack(spacing: 6) {
                 Image(systemName: "rectangle.split.3x1").font(.system(size: 20, weight: .light)).foregroundStyle(Hardware.textPrimary)
-                Text("Efx Rack").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                Text("500 RACK").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                 Text("\(channel.rack.loadedCount)/\(Rack.slotCount)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.capBlue)
             }
             .frame(width: 90, height: 104)
             .modifier(QuickTileLook())
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
-        .accessibilityLabel("Open Efx Rack, \(channel.rack.loadedCount) of 8")
+        .dawContextMenu {
+            Button { session.setChainBypass(channelID: channel.id, !channel.rack.chainBypassed) } label: { Label(channel.rack.chainBypassed ? "Turn On" : "Bypass", systemImage: "power") }
+            Button(role: .destructive) { session.removeSeries500Rack(channel.id) } label: { Label("Remove 500 RACK", systemImage: "minus.circle") }
+        }
+        .accessibilityLabel("Open 500 RACK, \(channel.rack.loadedCount) of 8")
     }
 
     private var chainSignature: [UUID] {
@@ -518,7 +524,7 @@ private struct QuickAddTile: View {
             Button { open = true } label: { Label("Add \(title)…", systemImage: "plus") }
         }
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            QuickPluginMenu(kind: kind) { source in
+            QuickPluginMenu(kind: kind, onAddRack: kind == .audioEffect ? { session.installSeries500Rack(channelID); open = false } : nil) { source in
                 session.quickAdd(source, kind: kind, channelID: channelID)
                 open = false
             }
@@ -533,6 +539,7 @@ private struct QuickAddTile: View {
 struct QuickPluginMenu: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: PluginKind
+    var onAddRack: (() -> Void)? = nil
     let onPick: (PluginSource) -> Void
     @EnvironmentObject var session: Session
     @State private var query = ""
@@ -566,6 +573,7 @@ struct QuickPluginMenu: View {
                                 } label: { folderLabel(folder.title, count: folder.items.count) }
                             }
                             if kind == .audioEffect {
+                                if let onAddRack { subtitleRow("500 RACK", subtitle: "Optional eight-bay modular effects rack", action: onAddRack) }
                                 NavigationLink {
                                     series500Page
                                 } label: { folderLabel("500-Series Efx Rack", count: Series500Entry.all.count) }
@@ -587,7 +595,9 @@ struct QuickPluginMenu: View {
                 } else {
                     Section("Results") {
                         let hits = searchHits
-                        if hits.isEmpty { Text("No matches").foregroundStyle(.secondary) }
+                        let rackMatch = onAddRack != nil && kind == .audioEffect && "500 rack modular effects".contains(query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+                        if rackMatch, let onAddRack { subtitleRow("500 RACK", subtitle: "Optional eight-bay modular effects rack", action: onAddRack) }
+                        if hits.isEmpty && !rackMatch { Text("No matches").foregroundStyle(.secondary) }
                         ForEach(hits, id: \.id) { h in row(h.name, detail: h.detail) { onPick(h.source) } }
                     }
                 }
@@ -633,12 +643,8 @@ struct QuickPluginMenu: View {
     /// the track's Efx Rack and opens it.
     private var series500Page: some View {
         List {
-            Section {
-                Button {
-                    if let id = session.selectedChannelID { session.openEfxRack(id) }
-                } label: {
-                    HStack { Text("Open Efx Rack"); Spacer(); Image(systemName: "rectangle.stack").font(.system(size: 13)).foregroundStyle(.secondary) }
-                }
+            if let onAddRack {
+                Section { Button("Add / Open 500 RACK", action: onAddRack) }
             }
             ForEach(Series500Entry.folders(Series500Entry.all), id: \.key) { folder in
                 Section(folder.title) {

@@ -135,6 +135,7 @@ struct RackDrawerView: View {
                     }
                     Divider()
                     Button("Clear rack", role: .destructive) { session.clearRack(channelID: channelID) }
+                    Button("Remove 500 RACK", role: .destructive) { session.removeSeries500Rack(channelID) }
                 } label: {
                     HStack {
                         Text(track?.rack.chainPresetName ?? "DEFAULT").font(Hardware.label(10)).foregroundStyle(Hardware.textPrimary)

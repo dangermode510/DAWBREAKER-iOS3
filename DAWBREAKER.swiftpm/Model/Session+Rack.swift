@@ -17,9 +17,33 @@ extension Session {
     /// a plug-in window opened from it floats over the workspace (Session+PluginWindows).
     /// The FX rack is for Audio FX only (2026-11-06): MIDI FX and the instrument are
     /// in Quick Track (`showMidiFX`).
+    /// The Audio FX add menu is the explicit installation path. No module is allocated here.
+    func installSeries500Rack(_ channelID: UUID) {
+        guard !refusePlugins(on: channelID), let track = project.track(channelID) else { return }
+        if !track.rack.hasSeries500 {
+            edit("Add 500 RACK") { p in p.update(channelID) { t in
+                t.rack.series500Installed = true
+                t.rack.chainBypassed = true
+            } }
+        }
+        openRack(channelID)
+    }
+
+    func removeSeries500Rack(_ channelID: UUID) {
+        guard project.track(channelID)?.rack.hasSeries500 == true else { return }
+        edit("Remove 500 RACK") { p in p.update(channelID) { t in
+            for i in Rack.efxRange { t.rack.slots[i] = nil }
+            t.rack.series500Installed = false
+            t.rack.chainBypassed = true
+            t.rack.chainPresetName = "DEFAULT"
+        } }
+        if project.track(channelID)?.rack.hasSeries500 == false && openRackChannelID == channelID { closeRack() }
+    }
+
     func openRack(_ channelID: UUID) {
         select(channelID)
         if refusePlugins(on: channelID) { return }          // a Folder Stack's main has no rack
+        guard project.track(channelID)?.rack.hasSeries500 == true else { showMidiFX(channelID); return }
         if rackFloating {
             // Its own floating window (UI/FloatingRackWindow.swift): the docks stay as they are.
             popUpsHidden = false
@@ -285,7 +309,10 @@ extension Session {
     }
 
     func clearRack(channelID: UUID) {
-        edit("Clear rack") { p in p.update(channelID) { t in for i in Rack.efxRange { t.rack.slots[i] = nil } } }   // the Efx Rack only
+        edit("Clear rack") { p in p.update(channelID) { t in
+            t.rack.series500Installed = t.rack.hasSeries500
+            for i in Rack.efxRange { t.rack.slots[i] = nil }
+        } }   // the Efx Rack only
     }
 
     func saveChain(channelID: UUID, name: String) {
@@ -304,6 +331,7 @@ extension Session {
         edit("Recall chain \(chain.name)") { p in p.update(channelID) { t in
             var r = chain.makeRack()
             r.slots = Array(r.slots.prefix(Rack.slotCount)) + t.rack.slots[t.rack.quickRange]   // the Audio FX stay
+            r.series500Installed = true
             r.chainBypassed = t.rack.chainBypassed                                           // keep this track's rack power
             r.efxRackFirst = t.rack.efxRackFirst                                             // and its rack order
             t.rack = r

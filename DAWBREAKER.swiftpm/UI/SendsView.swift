@@ -101,11 +101,9 @@ struct SendsView: View {
                 .tint(Hardware.accent).frame(width: 130)
             HStack(spacing: 4) {
                 SquareSwitch(title: "M", isOn: busLive.mute, onColor: Hardware.capAmber, width: 30, height: 22) { session.setMute(bus.id, !busLive.mute) }
-                HardwareKey(title: "AUDIO FX \(bus.rack.loadedCount)/\(Rack.slotCount)", width: 104, height: 26, tint: Hardware.capBlue) {
-                    // Open this aux's rack inside the Mixer, like every other channel.
-                    session.select(bus.id)
-                    session.mixerPaneOpen = true
-                    session.openRack(bus.id)
+                HardwareKey(title: "AUDIO FX", width: 104, height: 26, tint: Hardware.capBlue) {
+                    // The general Audio FX area, not a permanent modular rack control.
+                    session.showMidiFX(bus.id)
                 }
             }
             // What is loaded on the aux, in order.

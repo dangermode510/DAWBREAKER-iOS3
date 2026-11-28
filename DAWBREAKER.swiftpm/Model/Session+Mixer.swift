@@ -41,7 +41,7 @@ extension Session {
             automationMode: t.automationMode, mute: t.mute, solo: t.solo, armed: t.recordArmed,
             testSignalOn: t.testSignal != nil,
             monitorKey: monitorKeyState(t), monitorHold: monitorHold,
-            rackCount: t.rack.loadedCount, midiCount: t.midiRack.loadedCount,
+            rackCount: t.rack.loadedCount, rackInstalled: t.rack.hasSeries500, midiCount: t.midiRack.loadedCount,
             midiFX: t.supportsInstrument ? t.midiRack.loaded.map {
                 PluginSlotItem(id: $0.instanceID, name: $0.displayName, bypassed: $0.bypassed, recordsHere: $0.instanceID == t.midiRack.recordPoint)
             } : [],

@@ -7,6 +7,11 @@ import Foundation
     static func efxRackOrderRegressions(_ check: (Bool, String) -> Void) {
         var rack = Rack()
         check(rack.chainBypassed, "R RACK POWER: new racks default OFF")
+        check(!rack.hasSeries500, "R OPTIONAL RACK: new tracks do not have an installed rack")
+        var emptyInstalled = Rack(); emptyInstalled.series500Installed = true
+        if let data = try? JSONEncoder().encode(emptyInstalled), let decoded = try? JSONDecoder().decode(Rack.self, from: data) {
+            check(decoded.hasSeries500 && decoded.chainBypassed && decoded.efxLoaded.isEmpty, "R OPTIONAL RACK: empty explicitly installed rack survives save without a processor")
+        } else { check(false, "R OPTIONAL RACK: empty installed rack round trip") }
         for kind in [TrackKind.audio, .midi, .bus, .master] {
             check(Track(name: "NEW", kind: kind).rack.chainBypassed, "R RACK POWER: every new channel starts OFF")
         }
@@ -44,6 +49,7 @@ import Foundation
             check(false, "R RACK ROUTING: both effect zones load"); return
         }
         let loaded = session.project.track(track.id)!.rack
+        check(loaded.hasSeries500, "R OPTIONAL RACK: loaded modules automatically expose their rack")
         check(loaded.chainBypassed && loaded.efxLoaded.first?.bypassed == true,
               "R RACK POWER: a newly loaded 500-series module and rack both start OFF")
         check(loaded.quickLoaded.first?.bypassed == false,

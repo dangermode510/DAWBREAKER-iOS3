@@ -165,7 +165,7 @@ extension Session {
             if !mixerPaneOpen { mixerPaneOpen = true }
             flash("NEW AUX · BUS \(bus + 1)")
         case .openEfxRack:
-            openRack(selectedChannelID ?? project.tracks.first?.id ?? project.master.id)
+            installSeries500Rack(selectedChannelID ?? project.tracks.first?.id ?? project.master.id)
         }
     }
 

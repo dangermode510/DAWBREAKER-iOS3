@@ -343,7 +343,7 @@ private struct PluginAddRow: View {
             Button { session.select(channelID); open = true } label: { Label("Add \(kind.addTitle)…", systemImage: "plus") }
         }
         .popover(isPresented: $open) {
-            QuickPluginMenu(kind: kind.pluginKind) { source in
+            QuickPluginMenu(kind: kind.pluginKind, onAddRack: kind == .audioFX ? { session.installSeries500Rack(channelID); open = false } : nil) { source in
                 session.quickAdd(source, kind: kind.pluginKind, channelID: channelID)
                 open = false
             }

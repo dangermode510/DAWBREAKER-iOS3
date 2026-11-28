@@ -399,6 +399,9 @@ struct Rack: Codable, Equatable {
 
     /// Eight bays, then the Audio FX (at least eight positions, nil = empty; grows as they fill).
     var slots: [RackSlot?] = Array(repeating: nil, count: Rack.totalSlots)
+    // An explicitly added empty rack is saved; populated legacy racks count as installed.
+    var series500Installed = false
+    var hasSeries500: Bool { series500Installed || loadedCount > 0 }
     var chainBypassed = true               // new Efx Racks start OFF; ordinary Audio FX are unaffected
     func bypassesSlot(at index: Int) -> Bool { chainBypassed && Rack.efxRange.contains(index) }
     var chainPresetName: String = "DEFAULT"
@@ -481,6 +484,7 @@ struct Rack: Codable, Equatable {
         // A newly loaded 500-series module is individually OFF, even in an enabled rack.
         // Keep ordinary Audio FX on by default; replacing an existing slot preserves its state.
         slot.bypassed = Rack.efxRange.contains(index)
+        if Rack.efxRange.contains(index) { series500Installed = true }
         slots[index] = slot
         return slot
     }
@@ -632,6 +636,8 @@ extension Rack {
         // empty legacy racks adopt the new OFF default. Explicit saved power always wins.
         chainBypassed = try c.decodeIfPresent(Bool.self, forKey: .chainBypassed)
             ?? !slots.prefix(Rack.slotCount).contains(where: { $0 != nil })
+        series500Installed = try c.decodeIfPresent(Bool.self, forKey: .series500Installed)
+            ?? slots.prefix(Rack.slotCount).contains(where: { $0 != nil })
         chainPresetName = try c.decodeIfPresent(String.self, forKey: .chainPresetName) ?? "DEFAULT"
         efxRackFirst = try c.decodeIfPresent(Bool.self, forKey: .efxRackFirst) ?? false
     }
