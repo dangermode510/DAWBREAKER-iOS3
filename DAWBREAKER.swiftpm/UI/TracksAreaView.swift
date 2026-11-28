@@ -157,11 +157,12 @@ struct TracksAreaView: View {
     /// Snap · Follow · zoom · Snap to Scale and key/scale menu. No duplicate Files, White or Reject keys. When the window is too narrow the row scrolls sideways.
     private var altToolbar: some View {
         ViewThatFits(in: .horizontal) {
-            altToolbarRow(compact: false)
-            altToolbarRow(compact: true)
+            altToolbarRow(compact: false).frame(maxWidth: .infinity, alignment: .leading)
+            altToolbarRow(compact: true).frame(maxWidth: .infinity, alignment: .leading)
             // Scrolling: holding a section's header to move it stops the scroll taking the finger.
             ScrollView(.horizontal, showsIndicators: false) { altToolbarRow(compact: true).stillWhileKnobsTurn() }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: Self.altToolbarHeight)
         .background(Hardware.workspace)
     }
@@ -173,6 +174,7 @@ struct TracksAreaView: View {
             altToolbarSection(id, compact: compact)
         }
         .padding(.horizontal, compact ? 10 : 14)
+        .fixedSize(horizontal: true, vertical: false)
         .frame(height: Self.altToolbarHeight)
     }
 
