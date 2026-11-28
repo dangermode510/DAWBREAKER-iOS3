@@ -380,6 +380,7 @@ struct GridView: View {
 struct PlayheadView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let map: BeatMap
+    let width: CGFloat
     let height: CGFloat
     @EnvironmentObject var clock: DisplayClock
     @EnvironmentObject var session: Session
@@ -393,27 +394,27 @@ struct PlayheadView: View {
     /// own moving space made every step measure against the last one (the drag skipped about).
     static let space = "tracksTimeline"
 
-    // Watches the display clock's small box and the scrub box only, so only this view redraws.
+    // The amber line, pentagon and its one-point shadow are persistent layers.
+    // Keep just the invisible 28 pt SwiftUI grab target for the established
+    // gesture arbitration, at 60 Hz maximum during normal playback.
     var body: some View {
-        Watching(session.playheadScrub) { TransportReader(clock.position) { t in clockedBody(engine: t.positionBeats) } }
+        LayerPlayhead(position: clock.position, scrollBeats: map.startBeat, pointsPerBeat: map.pointsPerBeat,
+                      lineWidth: 2, xShift: -1, color: Hardware.amber,
+                      head: (color: Hardware.amber, top: 0), arrangeScrub: session.playheadScrub)
+            .frame(width: width, height: height)
+            .allowsHitTesting(false)
+            .overlay(alignment: .topLeading) {
+                Watching(session.playheadScrub) {
+                    TransportReader(clock.playheadPosition) { t in grabBody(engine: t.positionBeats) }
+                }
+            }
     }
 
-    @ViewBuilder private func clockedBody(engine: Double) -> some View {
+    @ViewBuilder private func grabBody(engine: Double) -> some View {
         let _ = LagFinder.hit(.playhead)
         let beat = session.playheadScrub.shown(engine: engine)
         let x = map.x(beat)
-        ZStack(alignment: .top) {
-            Rectangle().fill(Hardware.amber).frame(width: 2, height: height)
-            // Head: a grab handle sitting in the ruler.
-            // The head's shadow is a darker copy drawn 1 pt lower in the same shape (a blurred
-            // shadow on a view that moves every frame cost an extra render pass per frame).
-            ZStack(alignment: .topLeading) {
-                PlayheadHead().fill(Color.black.opacity(0.35)).offset(y: 1)
-                PlayheadHead().fill(Hardware.amber)
-            }
-            .frame(width: 18, height: 21, alignment: .top)
-        }
-        .frame(width: 28, height: height)
+        Color.clear.frame(width: 28, height: height)
         // Takes presses everywhere but the cycle row: a loop point sitting under the playhead (the
         // cycle start after Return, say) is still grabbed by its own drag, never the playhead's.
         .contentShape(PlayheadGrabArea(skipPunchRow: session.project.transport.punchEnabled))

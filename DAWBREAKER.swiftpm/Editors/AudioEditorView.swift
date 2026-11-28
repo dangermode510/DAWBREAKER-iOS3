@@ -1181,7 +1181,7 @@ private struct AEFollower: View {
     var body: some View {
         Color.clear
             .allowsHitTesting(false)
-            .onReceive(clock.position.$value) { t in
+            .onReceive(clock.playheadPosition.$value) { t in
                 if let to = catcher.scroll(for: t, on: model.follow, paused: !model.followPause.following(),
                                            scroll: model.scrollBeats, visible: visibleBeats) {
                     model.scrollBeats = to

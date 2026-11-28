@@ -681,7 +681,7 @@ private struct RollFollower: View {
     @ViewBuilder private var gestureBody: some View {
         Color.clear
             .allowsHitTesting(false)
-            .onReceive(clock.position.$value) { t in
+            .onReceive(clock.playheadPosition.$value) { t in
                 if let to = catcher.scroll(for: t, on: session.followRoll, paused: !session.rollFollowPause.following(),
                                            scroll: scrollBeats, visible: visibleBeats) {
                     scrollBeats = to

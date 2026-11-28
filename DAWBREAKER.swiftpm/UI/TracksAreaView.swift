@@ -627,7 +627,7 @@ struct TracksAreaView: View {
             ArrangeLive(scroll: scroll) { live in
                 SongEndShade(drag: session.loopDrag, map: live, bars: songBars, beatsPerBar: metre, width: size.width, height: size.height)
             }
-            ArrangeLive(scroll: scroll) { live in PlayheadView(map: live, height: size.height) }
+            ArrangeLive(scroll: scroll) { live in PlayheadView(map: live, width: size.width, height: size.height) }
             // The Song End flag in the bar-number row, over the playhead so it can always be grabbed.
             ArrangeLive(scroll: scroll) { live in
                 SongEndFlag(drag: session.loopDrag, map: live, bars: songBars, beatsPerBar: metre,
@@ -698,7 +698,7 @@ private struct ArrangeFollower: View {
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             .allowsHitTesting(false)
-            .onReceive(clock.position.$value) { t in
+            .onReceive(clock.playheadPosition.$value) { t in
                 if let to = catcher.scroll(for: t, on: session.followArrange, paused: !session.arrangeFollowPause.following(),
                                            scroll: session.scrollBeats, visible: visibleBeats) {
                     session.scrollBeats = to

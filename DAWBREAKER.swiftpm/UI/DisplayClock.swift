@@ -27,6 +27,9 @@ final class DisplayClock: ObservableObject {
     // Read them in a view with `TransportReader`, `PlayStateReader` or `HealthReader`.
     // `transport`, `health`, `renderDrops` and `reducedRate` stay as plain reads for actions.
     let position = TransportPositionBox()
+    /// The interactive Arrange hit target and Follow checks need at most 60 Hz.
+    /// Layer rendering itself is batched separately (60 Hz main, 30 Hz previews).
+    let playheadPosition = TransportPositionBox()
     /// The song position for readouts people read (the LCD's bar/beat and time), at most
     /// `ReadoutPace.hz` a second (Model/Timeline.swift): digits changing 120 times a second
     /// can't be read and cost a text layout per field per frame. The playhead keeps `position`.
@@ -220,6 +223,9 @@ final class DisplayClock: ObservableObject {
         // Lag Finder's Playhead switch holds the playhead, the LCD and Follow still while playing.
         if !(LagFinder.playheadOff && newTransport.playing) {
             position.update(newTransport)
+            if position.playheads.tick(newTransport, now: now) {
+                playheadPosition.update(newTransport)
+            }
             // The readouts: on the readout pace, and at once on play / stop or a locate while stopped.
             if ReadoutPace.due(frame: frame, clockHz: clockHz, playing: newTransport.playing)
                 || newTransport.playing != readoutPosition.value.playing {
@@ -262,6 +268,7 @@ final class DisplayClock: ObservableObject {
 
 /// The song position. Changes every tick while the transport moves (or a locate lands).
 final class TransportPositionBox: ObservableObject {
+    lazy var playheads = PlayheadRenderCoordinator()
     @Published private(set) var value = TransportTelemetry()
     func update(_ t: TransportTelemetry) {
         if t.playing != value.playing || t.positionFrames != value.positionFrames || t.tempo != value.tempo
