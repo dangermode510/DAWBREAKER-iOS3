@@ -385,9 +385,8 @@ struct PianoRollView: View {
             .foregroundStyle(Hardware.textPrimary)
             .padding(.horizontal, 10).frame(height: 32)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill((track?.color.color ?? Hardware.accent).opacity(0.35)))
-            .fixedSize(horizontal: true, vertical: false)
             .frame(maxWidth: 150, alignment: .leading)
-            .clipped()
+            .fixedSize(horizontal: true, vertical: false)
             ToolbarSectionStrip(.pianoRoll, spacing: compact ? 6 : 8) { id in
                 altHeaderSection(id, region: region, compact: compact)
             }
