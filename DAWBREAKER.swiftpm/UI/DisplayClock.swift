@@ -12,8 +12,8 @@ import UIKit
 // `ChannelMeter` per channel and one `ModuleMeter` per module. A strip's meter view watches
 // only its own `ChannelMeter`, so a tick redraws meters and nothing else.
 //
-// The screen's own rate when the UI keeps up (120 Hz on a ProMotion iPad, so the playhead and
-// meters move in step with scrolling instead of every other frame), half of it when it does not
+// The screen's own rate when the UI keeps up (120 Hz on a ProMotion iPad for scrolling and
+// frame diagnostics), half of it when it does not. Playhead layers use their own 60/30 Hz cadence
 // (measured by late ticks, counted as render drops, separately from audio underruns). It stops ticking when nothing is audible
 // and no window wants it, and the engine keeps running regardless.
 
@@ -139,7 +139,7 @@ final class DisplayClock: ObservableObject {
 
     private var lastFeedbackTrips: UInt32 = 0
 
-    @objc private func tick(_ link: CADisplayLink) {
+    @MainActor @objc private func tick(_ link: CADisplayLink) {
         let started = LagFinder.on ? CACurrentMediaTime() : 0
         var meterSeconds = 0.0
         defer {
@@ -268,7 +268,7 @@ final class DisplayClock: ObservableObject {
 
 /// The song position. Changes every tick while the transport moves (or a locate lands).
 final class TransportPositionBox: ObservableObject {
-    lazy var playheads = PlayheadRenderCoordinator()
+    @MainActor lazy var playheads = PlayheadRenderCoordinator()
     @Published private(set) var value = TransportTelemetry()
     func update(_ t: TransportTelemetry) {
         if t.playing != value.playing || t.positionFrames != value.positionFrames || t.tempo != value.tempo

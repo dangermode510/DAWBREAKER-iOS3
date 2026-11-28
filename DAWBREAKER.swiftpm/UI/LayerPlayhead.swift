@@ -50,6 +50,7 @@ struct PlayheadVisualPace {
 // The transport owns one renderer. No Combine position subscription per layer,
 // extra timer, per-frame arrays, or SwiftUI redraw of notes/waves. All visible
 // layers share a single Core Animation transaction per due display tick.
+@MainActor
 final class PlayheadRenderCoordinator {
     private final class Target {
         weak var view: PlayheadLineView?
@@ -61,6 +62,10 @@ final class PlayheadRenderCoordinator {
 
     func register(_ view: PlayheadLineView, preview: Bool) {
         let id = ObjectIdentifier(view)
+        // Safety net for hosts that destroy a representable without calling dismantle.
+        // Prune only on registration, never on a display tick.
+        if main.count > 32 { main = main.filter { $0.value.view != nil } }
+        if mixer.count > 32 { mixer = mixer.filter { $0.value.view != nil } }
         if preview {
             if mixer[id]?.view !== view { mixer[id] = Target(view) }
         } else {
@@ -301,13 +306,13 @@ final class PlayheadLineView: UIView {
         guard registered, viewportOn, !bounds.isEmpty else { hide(); return }
         // A stopped locate is placed even in the warm margin so a subsequent
         // scroll immediately reveals the right position without another tick.
-        if visibleOnly && t.playing && !visibleInWindow() { return }
         let actual = overrideBeat ?? scrub?.shown(engine: t.positionBeats) ?? t.positionBeats
         let beat = look.clampAtZero ? max(0, actual) : actual
         let scale = look.clipLengthBeats.flatMap { $0 > 0 ? Double(bounds.width) / $0 : nil } ?? look.pointsPerBeat
         let x = CGFloat((beat - look.scrollBeats) * scale)
         let tolerance: CGFloat = look.arrange ? 1 : (look.headColor == nil || look.clipLengthBeats != nil ? 0 : 6)
         guard x.isFinite, x >= -tolerance, x <= bounds.width + (look.arrange ? 14 : tolerance) else { hide(); return }
+        if visibleOnly && t.playing && !visibleInWindow() { return }
         let frame = CGRect(x: x + look.xShift, y: 0, width: look.lineWidth, height: bounds.height)
         if line.frame != frame { line.frame = frame }
         if line.isHidden { line.isHidden = false }
