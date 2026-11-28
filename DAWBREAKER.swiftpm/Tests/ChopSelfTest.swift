@@ -134,7 +134,42 @@ enum ChopSelfTest {
 
     // MARK: The map
 
+    private final class HeldSource {
+        let id: Int
+        let released: (Int) -> Void
+        init(_ id: Int, released: @escaping (Int) -> Void) { self.id = id; self.released = released }
+        deinit { released(id) }
+    }
+
     static func mapping(_ check: (Bool, String) -> Void) {
+        let handoffs = KitMailbox(values: [])
+        var currentSource: AnyObject?
+        var inPull = false
+        var released: [Int] = [], releasedInPull: [Int] = []
+        let release: (Int) -> Void = { id in
+            released.append(id)
+            if inPull { releasedInPull.append(id) }
+        }
+        handoffs.hand(HeldSource(1, released: release))
+        _ = handoffs.pull { currentSource = $0 }
+        for id in 2...20 { handoffs.hand(HeldSource(id, released: release)) }
+        check(released.count == 18 && !released.contains(1), "R CHOP: unseen handoffs retire without losing the playing source")
+        inPull = true
+        _ = handoffs.pull { currentSource = $0 }
+        _ = handoffs.pull { currentSource = $0 }
+        inPull = false
+        handoffs.hand(HeldSource(21, released: release))
+        check(releasedInPull.isEmpty && released.contains(1) && (currentSource as? HeldSource)?.id == 20,
+              "R CHOP: burst source swaps release old buffers on the publisher, never inside an audio pull")
+        let mailbox = KitMailbox(values: [0, 0])
+        mailbox.setAutomated([true, false])
+        mailbox.setAutomated(index: 0, 0.75)
+        _ = mailbox.pull { _ in }
+        _ = mailbox.pull { _ in }
+        check(mailbox.automatedNow()[0] == 0.75, "R CHOP: unchanged automation stays visible across idle blocks")
+        mailbox.setAutomated([false, false])
+        _ = mailbox.pull { _ in }
+        check(mailbox.automatedNow()[0].isNaN, "R CHOP: removing an automation lane clears its readout")
         let ids = Chop.params.map(\.spec.id.rawValue)
         check(Set(ids).count == ids.count && Chop.params.count == 30 + Chop.padCount * Chop.fieldCount && Chop.padCount == 64,
               "R CHOP: one parameter map, every id once (\(Chop.params.count) parameters)")
@@ -263,6 +298,19 @@ enum ChopSelfTest {
         let loop = Rig(values(["chop.play": 2, "chop.stems": 0])).run(2.2, [(0, 0x90, 48), (Int(1.8 * rate), 0x80, 48)])
         check(rms(loop.0[Int(1.2 * rate)..<Int(1.7 * rate)]) > 0.05 && lastSound(loop.0) < Int(2.1 * rate),
               "R CHOP: LOOP repeats the chop while held and stops on release")
+        // A ramp with opposite-valued ends exposes both discontinuities and a one-frame-short loop.
+        let ramp = (0..<256).map { Float($0) / 255 - 0.5 }
+        let seam = KitSampleData(left: ramp, right: ramp.map { -$0 }, name: "seam")
+        for reverse in [0.0, 1.0] {
+            let test = Rig(values(["chop.play": 2, "chop.p1.reverse": reverse], pads: [ChopCut(start: 0, end: 1)]), source: false)
+            test.dsp.take(ChopSource(mix: seam, stems: []) ?? ChopEmpty())
+            let result = test.run(0.04, [(0, 0x90, 48)])
+            let index = 256 * 5 + 96
+            let expected = ramp[reverse == 0 ? 96 : 159]
+            check(jump(result.0[240..<320]) < 0.04 && jump(result.1[240..<320]) < 0.04
+                  && abs(result.0[index] - expected) < 1e-5 && abs(result.1[index] + expected) < 1e-5,
+                  "R CHOP: loop seams stay smooth and on pitch in both directions")
+        }
         // CHOKE: pad 2 cuts pad 1.
         let choke = Rig(values(["chop.choke": 1, "chop.stems": 0])).run(0.6, [(0, 0x90, 48), (9600, 0x90, 49)])
         let free = Rig(values(["chop.stems": 0])).run(0.6, [(0, 0x90, 48), (9600, 0x90, 49)])
@@ -314,6 +362,16 @@ enum ChopSelfTest {
         let near = hits.filter { h in on.contains { abs($0.frame - h) <= ChopSlicer.hop * 2 } }.count
         check(near == hits.count && on.count <= hits.count + 2, "R CHOP: onsets land on the hits (\(near) of \(hits.count), \(on.count) found)")
 
+        let mono: [Float] = stride(from: 0, to: n - 1, by: 2).map { i in
+            let first = x[i] + x[i], second = x[i + 1] + x[i + 1]
+            return (first + second) * 0.25
+        }
+        let reference = ChopSlicer.onsets(mono, sampleRate: rate / 2).map { $0.frame * 2 }
+        let streamed = x.withUnsafeBufferPointer { p in
+            ChopSlicer.stereoOnsets(left: p.baseAddress!, right: p.baseAddress!, frames: n, sampleRate: rate,
+                                    factor: 2, prefix: Array(mono.prefix(12345)))
+        }
+        check(streamed.map(\.frame) == reference, "R CHOP: streamed stereo analysis preserves detected transient frames")
         let found = ChopSlicer.find(on, frames: n, sampleRate: rate, bpm: 120, count: 8)
         let sorted = zip(found, found.dropFirst()).allSatisfy { $0.start < $1.start && $0.end <= $1.start + 1e-9 }
         let phrase = Double(ChopSlicer.phraseFrames(bpm: 120, sampleRate: rate)) / Double(n)
@@ -322,6 +380,14 @@ enum ChopSelfTest {
               "R CHOP: FIND gives up to FIND chops in time order, a phrase apart, each to the next")
         let onHits = found.filter { c in hits.contains { abs(Double($0) / Double(n) - c.start) < 0.003 } }.count
         check(onHits >= 6, "R CHOP: FIND starts its chops on the hits (\(onHits) of \(found.count))")
+
+        let awkward = (0..<8).map { ChopOnset(frame: 300 + $0 * 960, strength: 1) }
+        for length in [64, 1001, 8192] {
+            let cuts = ChopSlicer.importBank(awkward.filter { $0.frame < length }, frames: length, sampleRate: rate, bpm: 0)
+            check(cuts.count == 16 && cuts.allSatisfy { $0.start >= 0 && $0.end <= 1 && ($0.end - $0.start) * Double(length) >= 3.5 }
+                  && zip(cuts, cuts.dropFirst()).allSatisfy { $0.end <= $1.start },
+                  "R CHOP: a new import fills all sixteen pads with playable regions")
+        }
 
         let r1 = ChopSlicer.random(on, frames: n, sampleRate: rate, bpm: 120, count: 12, seed: 7)
         let r2 = ChopSlicer.random(on, frames: n, sampleRate: rate, bpm: 120, count: 12, seed: 7)
@@ -501,9 +567,16 @@ enum ChopSelfTest {
               && ChopLink.kind(mime: "application/octet-stream", pathExtension: "AIFF") == .audio("aiff")
               && ChopLink.kind(mime: nil, pathExtension: "m4a") == .audio("m4a"),
               "R CHOP: an audio file is taken, by its type or its name")
-        check(ChopLink.kind(mime: "text/html; charset=utf-8", pathExtension: "wav") == .page && ChopLink.kind(mime: "video/mp4", pathExtension: "") == .other
+        check(ChopLink.kind(mime: "text/html; charset=utf-8", pathExtension: "wav") == .page && ChopLink.kind(mime: "video/mp4", pathExtension: "") == .movie("mp4")
               && ChopLink.kind(mime: "application/zip", pathExtension: "zip") == .other,
-              "R CHOP: a web page or a video is refused")
+              "R CHOP: a movie is converted and pages and archives are refused")
+        let id = "Ab8_dEf-012"
+        for link in ["youtu.be/\(id)?t=41", "www.youtube.com/watch?v=\(id)&list=abc", "m.youtube.com/shorts/\(id)", "youtube.com/live/\(id)"] {
+            check(ChopLink.url(link).flatMap(ChopLink.videoID) == id, "R CHOP: video links identify the same original")
+        }
+        for link in ["youtube.com/watch?v=abc", "youtube.com.fake.org/watch?v=\(id)", "youtube.com/playlist?list=\(id)", "youtu.be/\(id)/extra"] {
+            check(ChopLink.url(link).flatMap(ChopLink.videoID) == nil, "R CHOP: unrelated URLs cannot select a saved original")
+        }
         check(ChopLink.name(URL(string: "https://example.com/a/My%20Loop%2090bpm.wav")!) == "My Loop 90bpm", "R CHOP: the sound is named after the link's file")
     }
 

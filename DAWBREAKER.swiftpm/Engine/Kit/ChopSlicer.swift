@@ -33,7 +33,27 @@ enum ChopSlicer {
 
     /// Onsets in a mono signal, sorted by frame.
     static func onsets(_ x: [Float], sampleRate: Double) -> [ChopOnset] {
-        let n = x.count / hop
+        onsets(count: x.count, sampleRate: sampleRate) { x[$0] }
+    }
+
+    /// Compute the same decimated signal one sample at a time. The prefix, when supplied, is
+    /// the mono audio already prepared for key and tempo detection.
+    static func stereoOnsets(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames: Int,
+                             sampleRate: Double, factor: Int, prefix: [Float] = []) -> [ChopOnset] {
+        let count = min(frames, Int(sampleRate * 600)) / factor
+        let scale = 0.5 / Float(factor)
+        let detected = onsets(count: count, sampleRate: sampleRate / Double(factor)) { i in
+            if i < prefix.count { return prefix[i] }
+            var sum: Float = 0
+            let base = i * factor
+            for k in 0..<factor { sum += left[base + k] + right[base + k] }
+            return sum * scale
+        }
+        return detected.map { ChopOnset(frame: $0.frame * factor, strength: $0.strength) }
+    }
+
+    private static func onsets(count: Int, sampleRate: Double, sample: (Int) -> Float) -> [ChopOnset] {
+        let n = count / hop
         guard n > 4 else { return [] }
         var e = [Float](repeating: 0, count: n)
         var prev: Float = 0
@@ -41,9 +61,10 @@ enum ChopSlicer {
             var sum: Float = 0
             let base = t * hop
             for i in base..<(base + hop) {
-                let d = x[i] - prev
-                prev = x[i]
-                sum += d * d + 0.1 * x[i] * x[i]
+                let value = sample(i)
+                let d = value - prev
+                prev = value
+                sum += d * d + 0.1 * value * value
             }
             e[t] = logf(sum / Float(hop) + 1e-9)
         }
@@ -104,6 +125,33 @@ enum ChopSlicer {
             let e = min(next, s + longest, frames)
             return ChopCut(start: Double(s) / Double(frames), end: Double(max(e, s + 1)) / Double(frames))
         }
+    }
+
+    /// Keep the onsets found by FIND. If spacing left holes, subdivide the largest remaining
+    /// regions until every playable pad has a distinct start. Manual FIND retains its spacing.
+    static func importBank(_ onsets: [ChopOnset], frames: Int, sampleRate: Double, bpm: Double) -> [ChopCut] {
+        let count = min(Chop.bankSize, frames / 4)
+        guard count > 0 else { return [] }
+        let found = find(onsets, frames: frames, sampleRate: sampleRate, bpm: bpm, count: count)
+        if found.count == count && found.allSatisfy({ ($0.end - $0.start) * Double(frames) >= 3.5 }) { return found }
+        var starts = [0]
+        for cut in found {
+            let start = Int((cut.start * Double(frames)).rounded())
+            if start - starts[starts.count - 1] >= 4, frames - start >= 4, starts.count < count { starts.append(start) }
+        }
+        starts.append(frames)
+        while starts.count - 1 < count {
+            var largest = 0
+            for i in 1..<(starts.count - 1) where starts[i + 1] - starts[i] > starts[largest + 1] - starts[largest] { largest = i }
+            let length = starts[largest + 1] - starts[largest]
+            if length < 8 {
+                // Very short source: evenly spaced frame boundaries guarantee four frames per pad.
+                starts = (0...count).map { $0 * frames / count }
+                break
+            }
+            starts.insert(starts[largest] + length / 2, at: largest + 1)
+        }
+        return zip(starts, starts.dropFirst()).map { ChopCut(start: Double($0.0) / Double(frames), end: Double($0.1) / Double(frames)) }
     }
 
     /// RANDOM: `count` chops at random starts, deterministic for a seed.

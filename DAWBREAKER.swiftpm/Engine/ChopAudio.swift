@@ -65,8 +65,8 @@ enum ChopAudio {
     static func analyseStem(_ b: ClipBuffer, sampleRate: Double) -> Analysis {
         var a = Analysis()
         a.overview = ChopSlicer.overview(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, columns: ChopZoom.overviewColumns)
-        let (x, r) = AudioAnalysis.monoDecimated(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, maxSeconds: 600)
-        a.onsets = ChopSlicer.onsets(x, sampleRate: r).map { ChopOnset(frame: Int(Double($0.frame) * sampleRate / r), strength: $0.strength) }
+        a.onsets = ChopSlicer.stereoOnsets(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate,
+                                           factor: AudioAnalysis.decimation(for: sampleRate))
         return a
     }
 
@@ -75,12 +75,15 @@ enum ChopAudio {
         var a = Analysis()
         let seconds = Double(b.frames) / sampleRate
         a.overview = ChopSlicer.overview(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, columns: ChopZoom.overviewColumns)
-        let (x, r) = AudioAnalysis.monoDecimated(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, maxSeconds: 600)
-        a.onsets = ChopSlicer.onsets(x, sampleRate: r).map { ChopOnset(frame: Int(Double($0.frame) * sampleRate / r), strength: $0.strength) }
-        if seconds > 1.5, let t = AudioAnalysis.tempo(Array(x.prefix(Int(r * 90))), sampleRate: r), t.confidence > 0.15 {
+        let (x, r) = AudioAnalysis.monoDecimated(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, maxSeconds: 180)
+        a.onsets = ChopSlicer.stereoOnsets(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate,
+                                           factor: AudioAnalysis.decimation(for: sampleRate), prefix: x)
+        let tempoFrames = Int(r * 90)
+        let tempoSamples = x.count <= tempoFrames ? x : Array(x.prefix(tempoFrames))
+        if seconds > 1.5, let t = AudioAnalysis.tempo(tempoSamples, sampleRate: r), t.confidence > 0.15 {
             a.bpm = AudioAnalysis.loopCorrected(t.bpm, seconds: seconds, beatsPerBar: 4)
         }
-        a.key = AudioAnalysis.key(Array(x.prefix(Int(r * 180))), sampleRate: r)
+        a.key = AudioAnalysis.key(x, sampleRate: r)
         return a
     }
 

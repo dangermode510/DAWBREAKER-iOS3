@@ -130,12 +130,16 @@ final class ChopWork: ObservableObject, KitSampleReloading {
 
     /// A sound was imported: it replaces the last one, every bank empties and plays the whole
     /// sound again, bank 1 shows, and KEY SHIFT / ORIGINAL BPM reset.
-    func take(_ inst: KitInstance, file: String, name: String) {
+    func take(_ inst: KitInstance, file: String, name: String, asChopBank: Bool = false) {
+        // Explicit re-import also rebuilds a bank if an intervening source never finished loading.
+        autoChopped = ""
+        loaded = ""
         inst.model.setMany("load sample") { v, x in
             x.strings["file"] = file
             x.strings["name"] = name
             x.strings.removeValue(forKey: ChopWork.stemChopsKey)
-            v[Chop.bpm] = QuickSamplerHost.tempo(fromName: name) ?? 0
+            v[Chop.bpm] = asChopBank ? 0 : (QuickSamplerHost.tempo(fromName: name) ?? 0)
+            if asChopBank { v[Chop.mode] = 0 }
             v[Chop.key] = 0
             v[Chop.selected] = 1
             v[Chop.bankIndex] = 1
@@ -162,6 +166,7 @@ final class ChopWork: ObservableObject, KitSampleReloading {
     }
 
     private func load(_ inst: KitInstance, file: String, name: String, rate r: Double) {
+        shiftGeneration += 1
         generation += 1
         let gen = generation
         rate = r
@@ -174,7 +179,9 @@ final class ChopWork: ObservableObject, KitSampleReloading {
         }
         busy = "LOADING \(name.uppercased())…"
         loadQueue.async { [weak self, weak inst] in
+            guard let work = self, work.generationLock.withLock({ work.latestGeneration == gen }) else { return }
             let buffer = AudioClipStore.decode(QuickSamplerHost.fileURL(file), to: r, toFile: true)
+            guard work.generationLock.withLock({ work.latestGeneration == gen }) else { return }
             let analysis = buffer.map { ChopAudio.analyse($0, sampleRate: r) }
             DispatchQueue.main.async {
                 guard let self, let inst, self.generation == gen else { return }
@@ -192,8 +199,7 @@ final class ChopWork: ObservableObject, KitSampleReloading {
                 // A new sound with empty pads: FIND chops it onto bank 1 once.
                 let values = inst.model.values
                 if self.autoChopped != file, !(0..<Chop.padCount).contains(where: { Chop.isSet(values, pad: $0) }) {
-                    self.place(inst, "Find Samples", ChopSlicer.find(analysis.onsets, frames: buffer.frames, sampleRate: r,
-                                                                     bpm: self.bpm(inst), count: Chop.bankSize), bank: 0)
+                    self.place(inst, "Find Samples", ChopSlicer.importBank(analysis.onsets, frames: buffer.frames, sampleRate: r, bpm: self.bpm(inst)), bank: 0)
                 }
                 self.autoChopped = file
                 self.refresh(inst)
@@ -474,57 +480,6 @@ final class ChopWork: ObservableObject, KitSampleReloading {
             v[Chop.padIndex(pad, .start)] = f
             v[Chop.padIndex(pad, .end)] = max(end, min(1, f + 0.001))
             v[Chop.selected] = Double(pad + 1)
-        }
-    }
-
-    // MARK: IMPORT LINK
-
-    /// Downloads a link to an audio file into the Audio folder and loads it like an imported file
-    /// (Engine/Kit/ChopLink.swift says what counts). A web page, or anything not audio, is refused
-    /// with a line on the face; nothing is ever pulled out of a page.
-    func importLink(_ inst: KitInstance, _ text: String) {
-        guard let url = ChopLink.url(text) else { note("THAT ISN'T A WEB LINK"); return }
-        busy = "DOWNLOADING \(ChopLink.name(url).uppercased())…"
-        let folder = ChopAudio.audioFolder
-        let task = URLSession.shared.downloadTask(with: url) { [weak self, weak inst] temp, response, error in
-            // The download's file goes when this returns: move it into the Audio folder first.
-            var saved: String? = nil
-            var refusal: String? = nil
-            if let temp, error == nil, (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true {
-                let ext = url.pathExtension.isEmpty ? (response?.suggestedFilename.map { ($0 as NSString).pathExtension } ?? "") : url.pathExtension
-                switch ChopLink.kind(mime: response?.mimeType, pathExtension: ext) {
-                case .audio(let e):
-                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    let name = "QuickSampler-\(UUID().uuidString).\(e)"
-                    let target = folder.appendingPathComponent(name)
-                    if (try? FileManager.default.moveItem(at: temp, to: target)) != nil {
-                        if (try? AVAudioFile(forReading: target)) != nil { saved = name } else {
-                            try? FileManager.default.removeItem(at: target)
-                            refusal = ChopLink.refusal(.other)
-                        }
-                    }
-                case let kind:
-                    refusal = ChopLink.refusal(kind)
-                }
-            }
-            DispatchQueue.main.async {
-                guard let self, let inst else { return }
-                self.busy = nil
-                if let saved {
-                    inst.definition.onImport?(inst, saved, ChopLink.name(url))
-                } else {
-                    self.note(refusal ?? "COULDN'T DOWNLOAD THAT LINK")
-                }
-            }
-        }
-        task.resume()
-    }
-
-    /// A line on the face for a few seconds.
-    private func note(_ text: String) {
-        busy = text
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
-            if self?.busy == text { self?.busy = nil }
         }
     }
 

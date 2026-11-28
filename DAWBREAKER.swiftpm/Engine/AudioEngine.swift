@@ -2146,8 +2146,13 @@ final class AudioEngine {
         let takeLive = inputEnabled && recording && playing && anyArmedAudio
         // Monitoring stays one block behind the input at most: a backlog (clock drift, a stall)
         // is dropped, except while a take writes (a dropped stretch would be a hole in it).
-        if inputEnabled && snap.anyInputMonitor && !takeLive { inputRing.trimBacklog(keeping: inFrames * 2) }
-        if inputEnabled { inputRing.pop(into: inputL, inputR, count: inFrames) } else { for i in 0..<inFrames { inputL[i] = 0; inputR[i] = 0 } }
+        if inputEnabled {
+            let backlog = snap.anyInputMonitor && !takeLive ? inFrames * 2 : nil
+            inputRing.pop(into: inputL, inputR, count: inFrames, keeping: backlog)
+        } else if snap.inputKey != nil {
+            inputL.update(repeating: 0, count: inFrames)
+            inputR.update(repeating: 0, count: inFrames)
+        }
         // Input Gain (Settings › App › Audio): a change glides across this block.
         let gain = softwareInputGain, from = appliedInputGain
         if inputEnabled && inFrames > 0 && (gain != 1 || from != 1) {
@@ -2195,7 +2200,9 @@ final class AudioEngine {
             bus.deviceOffset = offset
             outboard.deviceOffset = offset
             // Split at the cycle end so the wrap lands on an exact frame (see `framesToCycleEnd`).
-            let n = framesToSongEnd(framesToCycleEnd(min(frameCount - offset, snap.maximumFrames)))
+            let hasInputFrames = offset < inFrames
+            let available = (hasInputFrames ? inFrames : frameCount) - offset
+            let n = framesToSongEnd(framesToCycleEnd(min(available, snap.maximumFrames)))
             if punchEnabled && takeLive { recordPunch(frames: n, offset: offset, inFrames: inFrames) }
             // The device input as a sidechain key, for the slots that listen to it (silence past the input).
             if let key = snap.inputKey { key.capture(inputL + min(offset, inFrames), inputR + min(offset, inFrames), frames: max(0, min(n, inFrames - offset))) }
@@ -2213,8 +2220,8 @@ final class AudioEngine {
             if aheadOn { publishAheadTransport() }
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
-                        inputL: UnsafePointer(monitored.left + min(offset, inFrames - 1)), inputR: UnsafePointer(monitored.right + min(offset, inFrames - 1)),
-                        outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor, monitorInput: monitored.on,
+                        inputL: UnsafePointer(monitored.left + (hasInputFrames ? offset : 0)), inputR: UnsafePointer(monitored.right + (hasInputFrames ? offset : 0)),
+                        outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor, monitorInput: hasInputFrames && monitored.on,
                         workers: workers, aheadOn: aheadOn)
             if let workers { blockWaitTicks &+= workers.lastWaitTicks }
             renderMetronome(frames: n, buffers: buffers, offset: offset)

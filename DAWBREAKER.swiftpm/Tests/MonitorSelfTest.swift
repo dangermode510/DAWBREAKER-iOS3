@@ -124,6 +124,23 @@ enum MonitorSelfTest {
         check(dropped == 1000 && got == 256 && l.allSatisfy { $0 == 2 } && ring.available == 0,
               "R MONITOR: a backlog must be trimmed to the newest frames (dropped \(dropped), first \(l.first ?? -1))")
         check(ring.trimBacklog(keeping: 256) == 0, "R MONITOR: an input ring within the backlog must be left alone")
+        // Both channels wrap at a different point from the destination block. The tail after
+        // an underrun must be silent, even when that output buffer held a previous block.
+        let wrap = InputRing(capacity: 8)
+        let sequence: [Float] = [1, 2, 3, 4, 5, 6, 7]
+        let other = sequence.map { -$0 }
+        sequence.withUnsafeBufferPointer { a in other.withUnsafeBufferPointer { b in
+            wrap.push(a.baseAddress!, b.baseAddress!, count: 7)
+            _ = l.withUnsafeMutableBufferPointer { x in r.withUnsafeMutableBufferPointer { y in
+                wrap.pop(into: x.baseAddress!, y.baseAddress!, count: 5)
+            } }
+            wrap.push(a.baseAddress!, b.baseAddress!, count: 7)
+        } }
+        let kept = l.withUnsafeMutableBufferPointer { x in r.withUnsafeMutableBufferPointer { y in
+            wrap.pop(into: x.baseAddress!, y.baseAddress!, count: 6, keeping: 4)
+        } }
+        check(kept == 4 && Array(l.prefix(6)) == [2, 3, 4, 5, 0, 0] && Array(r.prefix(6)) == [-2, -3, -4, -5, 0, 0]
+              && wrap.available == 0 && wrap.pushedTotal == 12, "R MONITOR: wrapped stereo copy, trim, overflow and underrun")
         ones.removeAll(); twos.removeAll()
     }
 }

@@ -82,7 +82,12 @@ struct ChopVoice {
     var dir = 1.0
     var lo = 0
     var hi = 0
-    var semis = 0.0
+    var pitchRatio = 1.0
+    // Hold the last sample across a discontinuous loop seam and blend into the new edge.
+    var seamL: Float = 0
+    var seamR: Float = 0
+    var seamRemaining = 0
+    var seamLength = 1
     /// The stem this voice reads (0 … 3), −1 = the whole sound (or the stems' mix).
     var stem = -1
     /// PLAY's voice: no pad, the sound's own pitch (no bend), the shown bank's source.
@@ -312,7 +317,8 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
         let reverse = v.on(Chop.padIndex(pad, .reverse))
         x.dir = reverse ? -1 : 1
         x.pos = reverse ? Double(hi - 1) : Double(lo)
-        x.semis = v[Chop.padIndex(pad, .pitch)].rounded() + (keys ? Double(note - Chop.rootNote) : 0)
+        let semis = v[Chop.padIndex(pad, .pitch)].rounded() + (keys ? Double(note - Chop.rootNote) : 0)
+        x.pitchRatio = semis == 0 ? 1 : pow(2, semis / 12)
         let source = v.int(bankSource[Chop.bank(ofPad: pad)])
         x.stem = source >= 1 && source <= 4 ? source - 1 : -1
         x.stage = 1
@@ -374,6 +380,7 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
         }
         let volumeTarget = Float(pow(10, v[Chop.volume] / 20))
         let bendSemis = bend * v[Chop.bend]
+        let bendRatio = bendSemis == 0 ? 1 : pow(2, bendSemis / 12)
         let frames = s.frames
         let edge = ChopSynth.edge
         // The stems' samples, read straight (no array access per sample).
@@ -406,12 +413,11 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
 
             for vi in 0..<slots where voices[vi].active {
                 var x = voices[vi]
-                let semis = x.preview ? 0 : x.semis + bendSemis
-                let inc = semis == 0 ? 1.0 : pow(2, semis / 12)
+                let inc = x.preview ? 1.0 : x.pitchRatio * bendRatio
                 let whole = inc == 1 && x.pos == x.pos.rounded()
                 let outL = x.out == 0 ? l : auxLeft(x.out - 1)
                 let outR = x.out == 0 ? r : auxRight(x.out - 1)
-                let lo = Double(x.lo), hiLast = Double(x.hi - 1), span = max(hiLast - lo, 1)
+                let lo = Double(x.lo), hiLast = Double(x.hi - 1), span = Double(x.hi - x.lo)
                 // A stem bank's pad: that stem alone, at its switch and level while STEMS is on.
                 let solo = s.hasStems && x.stem >= 0
                 let soloL = solo ? s.stemL[x.stem] : mL, soloR = solo ? s.stemR[x.stem] : mR
@@ -447,7 +453,7 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
                     var sl: Float, sr: Float
                     let ip = min(max(Int(x.pos), 0), frames - 1)
                     if solo {
-                        let j = min(ip + 1, frames - 1)
+                        let j = min(ip + 1, x.hi - 1)
                         let fr = whole ? 0 : Float(x.pos - Double(ip))
                         sl = (soloL[ip] + (soloL[j] - soloL[ip]) * fr) * soloGain
                         sr = (soloR[ip] + (soloR[j] - soloR[ip]) * fr) * soloGain
@@ -459,7 +465,7 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
                             sr = g.0 * r0[ip] + g.1 * r1[ip] + g.2 * r2[ip] + g.3 * r3[ip]
                         }
                     } else {
-                        let j = min(ip + 1, frames - 1)
+                        let j = min(ip + 1, x.hi - 1)
                         let fr = Float(x.pos - Double(ip))
                         if readMix {
                             sl = mL[ip] + (mL[j] - mL[ip]) * fr
@@ -473,6 +479,13 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
                             sr = c + (d - c) * fr
                         }
                     }
+                    if x.seamRemaining > 0 {
+                        let held = Float(x.seamRemaining) / Float(x.seamLength)
+                        sl += (x.seamL - sl) * held
+                        sr += (x.seamR - sr) * held
+                        x.seamRemaining -= 1
+                    }
+                    let seamL = sl, seamR = sr
                     if filtering {
                         sl = x.filterL.processFast(sl, fmode)
                         sr = x.filterR.processFast(sr, fmode)
@@ -483,12 +496,18 @@ final class ChopSynth: KitSynthDSP, KitAuxOutputs {
                     x.pos += inc * x.dir
                     // LOOP wraps by the loop's length however far one step went (a short chop
                     // played high), so the next read is always inside the chop.
-                    if x.dir > 0 {
-                        if x.pos > hiLast {
-                            if x.loop { x.pos = lo + (x.pos - lo).truncatingRemainder(dividingBy: span) } else { x.active = false }
+                    if x.pos >= Double(x.hi) || x.pos < lo {
+                        if x.loop {
+                            let phase = (x.pos - lo).truncatingRemainder(dividingBy: span)
+                            x.pos = lo + (phase < 0 ? phase + span : phase)
+                            x.seamL = seamL
+                            x.seamR = seamR
+                            x.seamLength = max(1, Int(min(edge, span / inc / 4)))
+                            // A sub-four-sample oscillator has no room for a seam blend.
+                            x.seamRemaining = span >= 4 * inc ? x.seamLength : 0
+                        } else {
+                            x.active = false
                         }
-                    } else if x.pos < lo {
-                        if x.loop { x.pos = hiLast - (hiLast - x.pos).truncatingRemainder(dividingBy: span) } else { x.active = false }
                     }
                     i += 1
                 }

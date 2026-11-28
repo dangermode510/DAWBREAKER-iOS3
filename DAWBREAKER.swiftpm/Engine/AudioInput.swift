@@ -13,8 +13,8 @@ import AVFoundation
 
 /// Fixed-capacity stereo float ring. Single writer (I/O thread), single reader.
 final class InputRing {
-    private var left: [Float]
-    private var right: [Float]
+    private let left: UnsafeMutablePointer<Float>
+    private let right: UnsafeMutablePointer<Float>
     private var head = 0, tail = 0
     private let capacity: Int
     private let lock = RealtimeLock()
@@ -26,56 +26,72 @@ final class InputRing {
 
     init(capacity: Int) {
         self.capacity = capacity
-        left = [Float](repeating: 0, count: capacity)
-        right = [Float](repeating: 0, count: capacity)
+        left = .allocate(capacity: capacity)
+        right = .allocate(capacity: capacity)
+        left.initialize(repeating: 0, count: capacity)
+        right.initialize(repeating: 0, count: capacity)
     }
 
-    var available: Int { lock.withLock { (tail - head + capacity) % capacity } }
+    deinit { left.deallocate(); right.deallocate() }
 
-    /// Audio thread. Drops when full.
+    private var waiting: Int { (tail - head + capacity) % capacity }
+    var available: Int { lock.withLock { waiting } }
+
+    /// Leave one frame free to distinguish full from empty. Copy at most two spans per channel.
     @inline(__always) func push(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, count: Int) {
         guard lock.tryLock() else { return }
-        var written = 0
-        for i in 0..<count {
-            let next = (tail + 1) % capacity
-            if next == head { break }
-            left[tail] = l[i]; right[tail] = r[i]
-            tail = next
-            written += 1
+        let n = min(count, capacity - 1 - waiting)
+        let first = min(n, capacity - tail)
+        (left + tail).update(from: l, count: first)
+        (right + tail).update(from: r, count: first)
+        if n > first {
+            left.update(from: l + first, count: n - first)
+            right.update(from: r + first, count: n - first)
         }
-        pushedTotal += Int64(written)
+        tail = (tail + n) % capacity
+        pushedTotal += Int64(n)
         lock.unlock()
     }
 
-    /// Audio thread. Reads up to `count` frames (zero-fills the rest). Returns frames read.
-    @inline(__always) @discardableResult
-    func pop(into l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, count: Int) -> Int {
-        guard lock.tryLock() else { for i in 0..<count { l[i] = 0; r[i] = 0 }; return 0 }
-        var n = 0
-        while n < count && head != tail {
-            l[n] = left[head]; r[n] = right[head]
-            head = (head + 1) % capacity
-            n += 1
+    @inline(__always) private func readLocked(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, count: Int) -> Int {
+        let n = min(count, waiting)
+        let first = min(n, capacity - head)
+        l.update(from: left + head, count: first)
+        r.update(from: right + head, count: first)
+        if n > first {
+            (l + first).update(from: left, count: n - first)
+            (r + first).update(from: right, count: n - first)
         }
-        lock.unlock()
-        for i in n..<count { l[i] = 0; r[i] = 0 }
+        head = (head + n) % capacity
         return n
     }
 
-    /// Audio thread. Low-latency monitoring: if more than `keep` frames are waiting (the input
-    /// and output clocks drifted, or a stall left a backlog), the oldest are dropped so what you
-    /// hear never lags further behind than `keep` frames. Returns the frames dropped.
+    /// Monitoring optionally trims and reads with one try-lock. Recording keeps every queued frame.
     @inline(__always) @discardableResult
-    func trimBacklog(keeping keep: Int) -> Int {
-        guard lock.tryLock() else { return 0 }
-        let waiting = (tail - head + capacity) % capacity
-        var dropped = 0
-        if waiting > keep {
-            dropped = waiting - keep
-            head = (head + dropped) % capacity
+    func pop(into l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, count: Int, keeping: Int? = nil) -> Int {
+        var n = 0
+        if lock.tryLock() {
+            if let keeping { _ = trimLocked(keeping: keeping) }
+            n = readLocked(l, r, count: count)
+            lock.unlock()
         }
-        lock.unlock()
+        if n < count {
+            (l + n).update(repeating: 0, count: count - n)
+            (r + n).update(repeating: 0, count: count - n)
+        }
+        return n
+    }
+
+    @inline(__always) private func trimLocked(keeping keep: Int) -> Int {
+        let dropped = max(0, waiting - max(0, keep))
+        head = (head + dropped) % capacity
         return dropped
+    }
+
+    @discardableResult func trimBacklog(keeping keep: Int) -> Int {
+        guard lock.tryLock() else { return 0 }
+        defer { lock.unlock() }
+        return trimLocked(keeping: keep)
     }
 
     /// Main thread. Drains everything (or at most `limit` frames) into the closure in chunks.
@@ -84,15 +100,13 @@ final class InputRing {
         var left64 = max(0, limit)
         while left64 > 0 {
             let want = Int(min(Int64(chunk), left64))
-            lock.lock()
-            var n = 0
-            while n < want && head != tail {
-                l[n] = left[head]; r[n] = right[head]
-                head = (head + 1) % capacity
-                n += 1
-            }
-            drainedTotal += Int64(n)
-            lock.unlock()
+            let n = l.withUnsafeMutableBufferPointer { lp in r.withUnsafeMutableBufferPointer { rp in
+                lock.withLock {
+                    let n = readLocked(lp.baseAddress!, rp.baseAddress!, count: want)
+                    drainedTotal += Int64(n)
+                    return n
+                }
+            } }
             if n == 0 { break }
             left64 -= Int64(n)
             l.withUnsafeBufferPointer { lp in r.withUnsafeBufferPointer { rp in body(lp.baseAddress!, rp.baseAddress!, n) } }
@@ -103,10 +117,10 @@ final class InputRing {
     /// to an earlier pass than the one about to be written).
     func discard(upTo total: Int64) {
         lock.withLock {
-            while drainedTotal < total && head != tail {
-                head = (head + 1) % capacity
-                drainedTotal += 1
-            }
+            guard total > drainedTotal else { return }
+            let n = Int(min(total - drainedTotal, Int64(waiting)))
+            head = (head + n) % capacity
+            drainedTotal += Int64(n)
         }
     }
 

@@ -102,8 +102,8 @@ private struct ChopFace: View {
     private var file: String { face.model.extras.strings["file"] ?? "" }
 
     private var status: String {
-        if file.isEmpty { return "NO SOUND LOADED" }
         if let busy = work.busy { return busy }
+        if file.isEmpty { return "NO SOUND LOADED" }
         return (face.model.extras.strings["name"] ?? "").uppercased()
     }
 
@@ -145,7 +145,7 @@ private struct ChopFace: View {
             FacePiano(instance: instance, lowest: 36, whites: 36, tinted: shownKeys)
         }
         .modifier(SampleImport(instance: instance, importing: $importing))
-        .modifier(ChopLinkImport(instance: instance, asking: $linking))
+        .sheet(isPresented: $linking) { ChopLinkImport(instance: instance).paletteScene() }
         .onChange(of: file) { _ in zoom = ChopZoom(); stop() }
         .onChange(of: meters.preview) { head in if let head { zoom.follow(head) } }
         .onDisappear { stop() }
@@ -950,32 +950,6 @@ private struct ChopOutputsRow: View {
     private func route(_ k: Int, _ id: String) {
         instance.model.setMany("Output \(k + 2)") { _, x in
             if id.isEmpty { x.strings.removeValue(forKey: "out\(k + 2)") } else { x.strings["out\(k + 2)"] = id }
-        }
-    }
-}
-
-// MARK: IMPORT LINK
-
-/// IMPORT LINK: a box for a link to an audio file (Engine/Kit/ChopLink.swift).
-private struct ChopLinkImport: ViewModifier {
-    let instance: KitInstance
-    @Binding var asking: Bool
-    @State private var text = ""
-
-    func body(content: Content) -> some View {
-        content.alert("Import from a link", isPresented: $asking) {
-            TextField("https://…/sound.wav", text: $text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.URL)
-            Button("Import") {
-                let link = text
-                text = ""
-                ChopWork.of(instance).importLink(instance, link)
-            }
-            Button("Cancel", role: .cancel) { text = "" }
-        } message: {
-            Text("Paste a link to an audio file (WAV, AIFF, MP3, M4A, FLAC) you have the rights to use. Web pages and streaming sites can't be imported.")
         }
     }
 }

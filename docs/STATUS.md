@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-28): KARATE link import and audio-path fixes
+
+- **IMPORT LINK accepts a video link and saves its audio as WAV.** Paste a supported YouTube watch, short or live-video link, then choose Import and chop. The importer prefers an audio-only stream, converts it to 24-bit stereo WAV at 48 kHz, detects tempo and key with the existing analyzer, and fills bank 1's sixteen pads. SHARE CURRENT WAV exports the converted file. If a link cannot be read, the sheet offers an original audio or video file from Files or Photos. Detection can remain unknown for ambiguous audio.
+- **Import stays outside playback.** Downloads go to disk; conversion writes bounded PCM blocks and publishes only a completed WAV. Cancellation keeps the previous sample. The extractor loads only for an import; the playback renderer has no network or conversion work.
+- **Sampler loops keep their full sample length.** Forward and reverse wrapping no longer lose a sample per lap. A short seam blend reduces discontinuities, and interpolation stays within each chop. Pitch ratios are cached per voice.
+- **Less work in the audio callback.** Input rings copy contiguous spans; monitoring trims and reads with one try-lock. Oversized callbacks stop reading input at the allocated boundary. Unchanged automation readouts skip repeated copies, and rapid source changes retain buffers until their audio handoff has completed.
+- **Verification pending:** source review, diff checks and independent numerical models passed. The Swift audio self-tests and WAV conversion test are included, but have not run here; no Swift/Xcode compiler is available and the candidate build has not started. Direct-link conversion, device CPU, round-trip latency and listening checks are not yet verified. Open findings and acceptance checks: `docs/AUDIO_AUDIT_2026-11-28.md`.
+
 ## What changed (2026-11-26): Open pop-up windows cost next to nothing
 
 - **Window shadows are drawn once.** Every pop-up window's soft shadow (plug-ins, Efx Rack, Step Sequencer, LOCKSMITH, Strum & Expression, Quick Quantize, Strip Silence, Bounce In Place) is now one GPU layer with a fixed outline. It was blurred again every time anything inside the window changed (a meter, a step light, a plug-in's own view), many times a second while music played. Now it is never redrawn while the window sits still or moves, only when its size changes. Same look.
