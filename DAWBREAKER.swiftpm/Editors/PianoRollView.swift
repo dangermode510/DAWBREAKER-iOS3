@@ -361,11 +361,8 @@ struct PianoRollView: View {
     /// Follow, zoom − / +, delete selected notes and the new-note velocity slider are their own keys. Too narrow for the row,
     /// it uses compact controls, then scrolls sideways.
     private func altHeader(track: Track?, region: Region?) -> some View {
-        ViewThatFits(in: .horizontal) {
-            altHeaderRow(track: track, region: region, compact: false).frame(maxWidth: .infinity, alignment: .leading)
-            altHeaderRow(track: track, region: region, compact: true).frame(maxWidth: .infinity, alignment: .leading)
-            // Scrolling: holding a section's header to move it stops the scroll taking the finger.
-            ScrollView(.horizontal, showsIndicators: false) { altHeaderRow(track: track, region: region, compact: true).stillWhileKnobsTurn() }
+        ScrollView(.horizontal, showsIndicators: false) {
+            altHeaderRow(track: track, region: region, compact: true).stillWhileKnobsTurn()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 46)
