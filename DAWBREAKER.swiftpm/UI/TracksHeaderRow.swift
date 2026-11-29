@@ -33,7 +33,7 @@ struct TrackHeaderRow: View {
         .dawContextMenu { TrackMenu(track: track) }
     }
 
-    // MARK: The header (UI/ShellTheme.swift): icon, name, M S R, Volume and Pan knobs, FX
+    // MARK: The header (UI/ShellTheme.swift): icon, name, M S R, Volume and Pan knobs
 
     private func altBody(selected: Bool, focused: Bool) -> some View {
         let wide = session.headerWidth >= 300
@@ -88,16 +88,6 @@ struct TrackHeaderRow: View {
                               onChange: { session.setPan(track.id, min(1, max(0, $0)) * 2 - 1) },
                               onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
                     .opacity(dim)
-                if track.canHostPlugins {
-                    Button { session.showMidiFX(track.id) } label: {
-                        AltKeyFace(lit: session.midiFXShowing(track.id), width: 40, height: 30, corner: 6) {
-                            Text("FX").font(.system(size: 13, weight: .semibold))
-                        }
-                    }
-                    .shellKeyPress()
-                    .accessibilityLabel("Open track plug-ins")
-                    .opacity(dim)
-                }
             }
             if track.isStackMain { stackChevron }
             Spacer(minLength: 0)
