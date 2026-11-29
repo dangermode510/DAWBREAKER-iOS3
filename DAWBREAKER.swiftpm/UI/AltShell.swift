@@ -823,6 +823,7 @@ private struct FloatingNavFrame: ViewModifier {
 struct AltViewBar: View {
     @ObservedObject private var visibility = FloatingNavVisibility.shared
     @Environment(\.tourSpotShown) private var tourSpotShown
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var touchGroup: FloatingNavVisibility.Group?
     @State private var touchExpiry: Task<Void, Never>?
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -833,6 +834,9 @@ struct AltViewBar: View {
     static let height: CGFloat = 60
     static let buttonDiameter: CGFloat = 54
     static let compactDiameter: CGFloat = 48
+    private static let touchRevealNanoseconds: UInt64 = 900_000_000
+    private static let revealDuration: Double = 0.10
+    private static let hideDuration: Double = 0.08
     static let edgeGap: CGFloat = FloatingControlClearance.edgeGap
 
     private var ink: Color { paletteWatch.textPrimary }
@@ -922,7 +926,8 @@ struct AltViewBar: View {
     }
 
     // Touch-only access: a small handle, not a transparent full-width hit target.
-    // A tap reveals its group for three seconds; choosing a button hides it again.
+    // A tap reveals its group briefly (900 ms); choosing a button hides it immediately.
+    // Hover and keyboard release have no idle timeout.
     @ViewBuilder private func revealHandle(_ group: FloatingNavVisibility.Group) -> some View {
         let keys: Set<String> = group == .left ? ["y", "i", "v"] : (group == .center ? ["e", "b", "x"] : ["p"])
         if !groupVisible(group) && visibility.held.isDisjoint(with: keys) {
@@ -930,7 +935,7 @@ struct AltViewBar: View {
                 touchExpiry?.cancel()
                 touchGroup = group
                 touchExpiry = Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    try? await Task.sleep(nanoseconds: Self.touchRevealNanoseconds)
                     if !Task.isCancelled { touchGroup = nil }
                 }
             } label: {
@@ -975,7 +980,7 @@ struct AltViewBar: View {
         .opacity(visible ? 1 : 0)
         .allowsHitTesting(visible)
         .accessibilityHidden(!visible)
-        .animation(.easeOut(duration: 0.12), value: visible)
+        .animation(reduceMotion ? nil : .easeOut(duration: visible ? Self.revealDuration : Self.hideDuration), value: visible)
     }
 }
 
