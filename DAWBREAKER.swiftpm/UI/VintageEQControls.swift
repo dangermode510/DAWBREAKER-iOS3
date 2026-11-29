@@ -435,8 +435,9 @@ enum VintagePanels {
                            hit: .disc(a["eq_gain"].center, a["eq_gain"].radius), action: .selector(lineTravel, values: nil),
                            altAction: .selector(micTravel, values: nil)),
             VintageControl(id: "vconsole.hf", hit: .disc(a["hf"].center, a["hf"].radius), action: .knob(hfTravel)),
-            collar("hmf", "vconsole.midfreq", midTravel),
-            VintageControl(id: "vconsole.mid", hit: .disc(a["hmf"].center, a["hmf"].radius - 4), action: .knob(.sweep(135))),
+            // The outer frequency selector includes its printed scale and has a generous hit area.
+            VintageControl(id: "vconsole.midfreq", hit: .ring(a["hmf"].center, inner: a["hmf"].radius * 0.66, outer: a["hmf"].radius + collarWidth + 35), action: .selector(midTravel, values: nil)),
+            VintageControl(id: "vconsole.mid", hit: .disc(a["hmf"].center, a["hmf"].radius * 0.66), action: .knob(.sweep(135))),
             collar("lmf", "vconsole.lowfreq", lowTravel),
             VintageControl(id: "vconsole.low", hit: .disc(a["lmf"].center, a["lmf"].radius - 4), action: .knob(.sweep(135))),
             VintageControl(id: "vconsole.hpf", hit: .disc(a["lf"].center, a["lf"].radius), action: .selector(hpfTravel, values: nil)),
