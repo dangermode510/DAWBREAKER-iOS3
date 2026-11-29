@@ -35,23 +35,23 @@ struct RootView: View {
     /// Place the circles over the arrangement, or immediately ABOVE the playable
     /// keyboard when Play Surfaces is open. No window loses height to navigation.
     private var floatingControlsClearance: CGFloat {
-        // Follow the same measured dock layout the workspace renders. The button
-        // row must clear Quick Track's full height (plus Mixer if below it), even
-        // in a resized Stage Manager window, without reserving layout space.
-        let quickTrackBelow: CGFloat
-        if session.quickTrackShowing {
+        // Clear every visible bottom dock, including its actual drag bar.
+        // A maximized dock has no arrangement above it; keep navigation at
+        // its ordinary edge instead of pushing it outside the window.
+        let dockHeight: CGFloat
+        if session.fullScreenDock == nil {
             let layout = session.dockLayout(column: centerColumnHeight)
-            let mixer = layout[.mixer] ?? 0
-            quickTrackBelow = (layout[.plugins] ?? 0) + mixer
-                + (layout[.mixer] == nil ? 0 : Session.dockBarHeight)
+            dockHeight = session.openDocks.reduce(CGFloat.zero) { total, dock in
+                total + (layout[dock] ?? 0) + (session.hasDragBar(dock) ? Session.dockBarHeight : 0)
+            }
         } else {
-            quickTrackBelow = 0
+            dockHeight = 0
         }
         return FloatingControlClearance.bottom(
             homeInset: homeInset,
             playSurfaceHeight: session.playSurfaceOpen ? session.playSurfaceHeight(screen: windowHeight) : 0,
             dockBarHeight: session.playSurfaceOpen ? Session.dockBarHeight : 0,
-            quickTrackHeight: quickTrackBelow)
+            quickTrackHeight: dockHeight)
     }
 
     // The body is split in two (workspace + the dialogs and covers) so the compiler checks it in time.
@@ -235,13 +235,20 @@ struct RootView: View {
         .readWindowHeight($windowHeight)
         .background(ShellBackdrop().ignoresSafeArea())
         .overlay(alignment: .bottom) {
-            AltViewBar()
+            GeometryReader { geometry in
+                AltViewBar()
+                    .padding(.leading, session.sidePanelsRight(total: geometry.size.width) ?? 0)
+            }
+                .frame(height: AltViewBar.height)
                 .padding(.bottom, floatingControlsClearance)
                 // The clearance counts from the screen's bottom edge: without this the overlay
                 // also stood off the home-indicator strip, so the circles sat ~20 pt too high.
                 .ignoresSafeArea(.container, edges: .bottom)
                 .motion(.dock, value: session.playSurfaceOpen)
                 .motion(.dock, value: session.openDocks)
+                .motion(.panel, open: session.browserOpen)
+                .motion(.panel, open: session.inspectorOpen)
+                .motion(.panel, open: session.faderDockOpen)
         }
         // Settings › View › ⌘ Key Readout (off by default): where ⌘ goes, for a screenshot.
         .overlay(alignment: .topLeading) { CmdReadoutLayer() }
