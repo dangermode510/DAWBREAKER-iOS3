@@ -10,7 +10,10 @@ extension Session {
     /// The Tracks area's rows as they are drawn now (Model/TrackFocus.swift › TrackRows).
     var trackRows: TrackRows {
         let extra = automationView ? automationLaneHeight + 2 : 0
-        return TrackRows(heights: drawnArrangeTracks().map { $0.laneHeight + 2 + extra }, view: arrangeScroll.rowsViewHeight)
+        let fit = tracksFit
+        var heights = drawnArrangeTracks(fit).map { $0.laneHeight + 2 + extra }
+        if let master = drawnMasterTrack(fit) { heights.append(master.laneHeight + 2 + extra) }
+        return TrackRows(heights: heights, view: arrangeScroll.rowsViewHeight)
     }
 
     /// How the Tracks area fits `area` points with the focused track in view (Model/TrackFocus.swift
@@ -18,7 +21,10 @@ extension Session {
     func tracksFit(area: Double) -> TracksAreaFit { tracksFit(area: area, rows: project.arrangeTracks) }
 
     private func tracksFit(area: Double, rows: [Track]) -> TracksAreaFit {
-        let lane = selectedChannelID.flatMap { id in rows.first { $0.id == id }?.laneHeight }
+        let lane = selectedChannelID.flatMap { id in
+            if showMasterTrack && id == project.master.id { return project.master.laneHeight }
+            return rows.first { $0.id == id }?.laneHeight
+        }
         let bars = Double(TracksAreaView.barsHeight(punch: project.transport.punchEnabled))
         return TracksAreaFit.fit(area: area, bars: bars, lane: lane, extra: automationView ? automationLaneHeight + 4 : 2)
     }
@@ -36,11 +42,29 @@ extension Session {
         return tracks
     }
 
+    /// The visible Stereo Out row uses the same fitted height as the scroll geometry.
+    func drawnMasterTrack(_ fit: TracksAreaFit? = nil) -> Track? {
+        guard showMasterTrack else { return nil }
+        var master = project.master
+        if selectedChannelID == master.id, let h = (fit ?? tracksFit).focusLane {
+            master.laneHeight = h
+        }
+        return master
+    }
+
+    /// Arrangement focus order includes Stereo Out only when it is shown. Keep it
+    /// out of the editable regular-track array (reordering and region operations).
+    var arrangeFocusIDs: [UUID] {
+        var ids = project.arrangeTracks.map(\.id)
+        if showMasterTrack { ids.append(project.master.id) }
+        return ids
+    }
+
     /// Windows opened, closed or resized, or the focus moved: the scroll that keeps the focused
     /// track in view, moving as little as it can (to its top in a one-track view); nil when it is
     /// in view or not among the rows. Never opens a stack (that is `revealTrack`'s job, an edit).
     func focusedTrackScroll() -> Double? {
-        guard let id = selectedChannelID, let i = project.arrangeTracks.firstIndex(where: { $0.id == id }) else { return nil }
+        guard let id = selectedChannelID, let i = arrangeFocusIDs.firstIndex(of: id) else { return nil }
         return trackRows.reveal(i, from: scrollY)
     }
 
@@ -87,7 +111,7 @@ extension Session {
         if !closed.isEmpty {
             edit("Expand stack") { p in for m in closed { p.update(m) { $0.stackCollapsed = false } } }
         }
-        if let i = project.arrangeTracks.firstIndex(where: { $0.id == id }), let y = trackRows.reveal(i, from: scrollY) {
+        if let i = arrangeFocusIDs.firstIndex(of: id), let y = trackRows.reveal(i, from: scrollY) {
             arrangeScroll.handMoved()          // a clip drag can't start under a moving view
             scrollY = y
         }
