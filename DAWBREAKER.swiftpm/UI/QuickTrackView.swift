@@ -516,6 +516,16 @@ struct QuickPluginMenu: View {
     }
 
     var body: some View {
+        Group {
+            if kind == .audioEffect {
+                AudioFXCarouselPicker(registry: session.plugins, recents: session.recentPlugins[kind] ?? [], pick: onPick)
+            } else {
+                legacyMenu
+            }
+        }
+    }
+
+    private var legacyMenu: some View {
         NavigationStack {
             List {
                 if query.isEmpty {
@@ -675,6 +685,104 @@ struct QuickPluginMenu: View {
             }
             .contentShape(Rectangle())
         }
+    }
+}
+
+// MARK: Audio FX — shared app-owned developer browser
+// Used for Add, Replace and Insert Before from both mixer and Quick Track.
+// The original onPick callback still performs the exact edit at the original slot.
+private struct AudioFXCarouselPicker: View {
+    @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject var registry: PluginRegistry
+    let recents: [PluginSource]
+    let pick: (PluginSource) -> Void
+    @State private var category: EffectCategory? = nil
+
+    private var stock: [StockEntry] {
+        StockCatalog.entries(.audioEffect, registry: registry).filter { Rack.zone(for: $0.source) == .quick }
+    }
+
+    private var developers: [NewTrackCarousel.Developer<CarouselApp>] {
+        let entries = stock
+        let owned = Set(entries.map(\.source))
+        let own = entries.filter { category == nil || $0.category == category }.map(CarouselApp.init(entry:))
+        let others: [NewTrackCarousel.Developer<CarouselApp>] = category == nil
+            ? registry.audioEffects.map { company in
+                NewTrackCarousel.Developer(name: company.name, apps: company.plugins.filter { !owned.contains(.auv3($0.component)) }.map(CarouselApp.init(plugin:)))
+            } : []
+        return NewTrackCarousel.developers(own: own, others: others)
+    }
+
+    private var availableCategories: [EffectCategory] {
+        let present = Set(stock.compactMap(\.category))
+        return EffectCategory.allCases.filter { present.contains($0) }
+    }
+
+    private var recentEffects: [PluginSource] {
+        let available = Set(stock.map(\.source) + registry.audioEffects.flatMap { $0.plugins.map { PluginSource.auv3($0.component) } })
+        return Array(recents.filter { Rack.zone(for: $0) == .quick && available.contains($0) }.prefix(8))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Audio FX").font(.system(size: 19, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                    Text("Stock & installed Audio Units").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                }
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Hardware.textPrimary).frame(width: 36, height: 36)
+                        .background(NewTrackCarouselStyle.key())
+                }.buttonStyle(.plain).accessibilityLabel("Close Audio FX")
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    categoryKey("All", value: nil)
+                    ForEach(availableCategories, id: \.self) { c in
+                        categoryKey(c.rawValue.capitalized, value: c)
+                    }
+                }
+            }
+            NewTrackInstrumentCarousel(registry: registry, developers: developers, selected: nil, kind: .audioEffect) { source in
+                pick(source)
+            }
+            .id(category)
+            if category == nil && !recentEffects.isEmpty {
+                Text("RECENT").font(Hardware.label(11)).foregroundStyle(Hardware.textSecondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(recentEffects, id: \.self) { source in
+                            Button { pick(source) } label: {
+                                Text(source.displayName).font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(Hardware.textPrimary)
+                                    .padding(.horizontal, 12).frame(height: 36)
+                                    .background(NewTrackCarouselStyle.key())
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            Text(category == nil ? "Choose a developer or search for an effect." : "Stock effects · choose All to browse Audio Units.")
+                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+        }
+        .padding(16)
+        .frame(width: sizeClass == .compact ? 340 : 660)
+        .background(Hardware.popover)
+    }
+
+    private func categoryKey(_ title: String, value: EffectCategory?) -> some View {
+        Button { category = value } label: {
+            Text(title).font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(category == value ? Hardware.accent : Hardware.textPrimary)
+                .padding(.horizontal, 12).frame(height: 34)
+                .background(NewTrackCarouselStyle.card(selected: category == value))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(category == value ? .isSelected : [])
     }
 }
 
