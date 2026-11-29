@@ -67,18 +67,10 @@ private struct ConsoleECompressorPlate: View {
             patch(CGRect(x: 40, y: 483, width: 123, height: 241))
             patch(CGRect(x: 188, y: 611, width: 116, height: 113))
             let r = ConsoleEFaceArt.fastAttack
-            let active = face.on("cee.fastattack") && face.on("cee.power")
-            ZStack {
-                RoundedRectangle(cornerRadius: 3 * s)
-                    .fill(LinearGradient(colors: [Color(white: active ? 0.76 : 0.57), Color(white: 0.29)], startPoint: .top, endPoint: .bottom))
-                RoundedRectangle(cornerRadius: 3 * s).strokeBorder(Color.black.opacity(0.8), lineWidth: 1.5 * s)
-                Text("F. ATK").font(.system(size: 15 * s, weight: .bold)).foregroundStyle(Color(white: 0.08))
-            }
-            .frame(width: r.width * s, height: r.height * s)
-            .position(x: r.midX * s, y: r.midY * s)
-            Circle().fill(active ? ConsoleELampColour.amber : Color(white: 0.14))
-                .frame(width: 9 * s, height: 9 * s)
-                .position(x: r.midX * s, y: (r.minY - 10) * s)
+            let pressed = face.on("cee.fastattack")
+            ConsoleEHardwareKey(label: "F. ATK", rect: r, pressed: pressed, s: s)
+            ConsoleELampView(lamp: ConsoleEFaceArt.fastAttackLamp,
+                             lit: pressed && face.on("cee.power"), s: s)
         }
     }
     private func patch(_ r: CGRect) -> some View {
@@ -91,6 +83,86 @@ private struct ConsoleECompressorPlate: View {
         }
         .frame(width: r.width * s, height: r.height * s)
         .position(x: r.midX * s, y: r.midY * s)
+    }
+}
+
+/// A real cap is a single cached, high-resolution image: recessed socket, raised
+/// bevel, brushed grain and the printed legend on the cap. Only the two mechanical
+/// states are drawn; no animation timer or per-frame texture generation.
+private struct ConsoleEHardwareKey: View {
+    let label: String
+    let rect: CGRect
+    let pressed: Bool
+    let s: CGFloat
+
+    @MainActor private static var cache: [String: UIImage] = [:]
+
+    @MainActor private static func cap(_ label: String, size: CGSize, pressed: Bool) -> UIImage {
+        let key = "\(label)|\(size.width)|\(size.height)|\(pressed)"
+        if let image = cache[key] { return image }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let g = context.cgContext
+            let outer = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
+            func fill(_ rect: CGRect, _ radius: CGFloat, _ gray: CGFloat) {
+                UIColor(white: gray, alpha: 1).setFill()
+                UIBezierPath(roundedRect: rect, cornerRadius: radius).fill()
+            }
+            func gradient(_ rect: CGRect, _ radius: CGFloat, _ top: CGFloat, _ bottom: CGFloat) {
+                g.saveGState()
+                UIBezierPath(roundedRect: rect, cornerRadius: radius).addClip()
+                let colors = [UIColor(white: top, alpha: 1).cgColor,
+                              UIColor(white: bottom, alpha: 1).cgColor] as CFArray
+                if let ramp = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil) {
+                    g.drawLinearGradient(ramp, start: CGPoint(x: rect.midX, y: rect.minY),
+                                         end: CGPoint(x: rect.midX, y: rect.maxY), options: [])
+                }
+                g.restoreGState()
+            }
+            fill(outer, 3, 0.075)
+            gradient(outer.insetBy(dx: 1.5, dy: 1.5), 2.5, 0.26, 0.48)
+            let rim = outer.insetBy(dx: 4, dy: 4)
+            let cap = CGRect(x: rim.minX, y: rim.minY + (pressed ? 2 : 0),
+                             width: rim.width, height: rim.height - 2)
+            gradient(cap, 2, pressed ? 0.60 : 0.91, pressed ? 0.36 : 0.44)
+            let top = cap.insetBy(dx: 2.2, dy: 2.2)
+            gradient(top, 1.5, pressed ? 0.67 : 0.88, pressed ? 0.51 : 0.67)
+            // Fine, deterministic brushing, clipped to the metal top and baked once.
+            g.saveGState()
+            UIBezierPath(roundedRect: top, cornerRadius: 1.5).addClip()
+            g.setLineWidth(0.5)
+            for row in 0..<Int(top.height * 2) {
+                let y = top.minY + CGFloat(row) * 0.5
+                let alpha = CGFloat((row * 17 + 3) % 7 + 1) / 140
+                g.setStrokeColor(UIColor(white: row % 2 == 0 ? 1 : 0, alpha: alpha).cgColor)
+                g.move(to: CGPoint(x: top.minX, y: y))
+                g.addLine(to: CGPoint(x: top.maxX, y: y))
+                g.strokePath()
+            }
+            g.restoreGState()
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            let fontSize: CGFloat = label.contains("\n") ? 15 : min(18, top.width / CGFloat(max(label.count, 3)) * 1.8)
+            let font = UIFont.systemFont(ofSize: fontSize, weight: .bold)
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor(white: 0.09, alpha: 1),
+                                                       .paragraphStyle: paragraph]
+            let legend = label as NSString
+            let h = ceil(legend.boundingRect(with: CGSize(width: top.width, height: top.height),
+                                          options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: attrs, context: nil).height)
+            legend.draw(in: CGRect(x: top.minX, y: top.midY - h / 2, width: top.width, height: h), withAttributes: attrs)
+        }
+        cache[key] = image
+        return image
+    }
+
+    var body: some View {
+        Image(uiImage: Self.cap(label, size: rect.size, pressed: pressed))
+            .resizable()
+            .interpolation(.high)
+            .frame(width: rect.width * s, height: rect.height * s)
+            .position(x: rect.midX * s, y: rect.midY * s)
     }
 }
 
@@ -114,10 +186,20 @@ private struct ConsoleEKnobView: View {
     var body: some View {
         let t = face.position(part.param, of: face.value(part.param))
         let angle = ConsoleEFaceArt.travel.from + (ConsoleEFaceArt.travel.to - ConsoleEFaceArt.travel.from) * t
-        VintagePicture(name: part.image)
-            .frame(width: part.radius * 2 * s, height: part.radius * 2 * s)
-            .rotationEffect(.degrees(angle))
-            .position(x: part.center.x * s, y: part.center.y * s)
+        ZStack {
+            // The socket stays fixed as the real photographed cap rotates.
+            Circle().fill(Color.black.opacity(0.85))
+                .frame(width: (part.radius * 2 + 4) * s, height: (part.radius * 2 + 4) * s)
+                .offset(y: 2 * s)
+            Circle().strokeBorder(LinearGradient(colors: [Color(white: 0.48), Color(white: 0.06)],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing),
+                                  lineWidth: 1.6 * s)
+                .frame(width: (part.radius * 2 + 3) * s, height: (part.radius * 2 + 3) * s)
+            VintagePicture(name: part.image)
+                .frame(width: part.radius * 2 * s, height: part.radius * 2 * s)
+                .rotationEffect(.degrees(angle))
+        }
+        .position(x: part.center.x * s, y: part.center.y * s)
     }
 }
 
@@ -131,7 +213,7 @@ private struct ConsoleEScales: View {
     static let marks: [String: [(Double, String)]] = [
         "cee.line": [(-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10"), (20, "+20")],
         "cee.mic": [(20, "20"), (30, "30"), (40, "40"), (50, "50"), (60, "60"), (70, "70")],
-        "cee.ratio": [(1, "1"), (1.5, "1.5"), (2, "2"), (4, "4"), (10, "10"), (20, "∞")],
+        "cee.ratio": [(1, "1"), (1.5, "1.5"), (2, "2"), (4, "4"), (10, "10"), (20, "20")],
         "cee.threshold": [(-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10")],
         "cee.release": [(100, ".1"), (300, ".3"), (1000, "1"), (4000, "4")],
         "cee.gaterange": [(0, "0"), (10, "10"), (20, "20"), (30, "30"), (40, "40")],
@@ -157,12 +239,12 @@ private struct ConsoleEScales: View {
                 scale(k)
             }
             // The HMF Q knob's unit and the meter switch's two positions.
-            ink("Q", at: CGPoint(x: 401, y: 534), size: 14)
-            ink("OUT", at: CGPoint(x: 652, y: 942), size: 15, colour: VintageInk.dark)
-            ink("IN", at: CGPoint(x: 652, y: 1082), size: 15, colour: VintageInk.dark)
-            ink("COMPRESS", at: CGPoint(x: 98, y: 477), size: 14)
-            ink("RELEASE", at: CGPoint(x: 98, y: 683), size: 16)
-            ink("s", at: CGPoint(x: 98, y: 702), size: 14)
+            ink("Q", at: CGPoint(x: 401, y: 534), size: 17)
+            ink("OUT", at: CGPoint(x: 652, y: 942), size: 19, colour: VintageInk.dark)
+            ink("IN", at: CGPoint(x: 652, y: 1082), size: 19, colour: VintageInk.dark)
+            ink("COMPRESS", at: CGPoint(x: 98, y: 477), size: 17)
+            ink("RELEASE", at: CGPoint(x: 98, y: 683), size: 19)
+            ink("s", at: CGPoint(x: 98, y: 702), size: 17)
         }
     }
 
@@ -172,12 +254,12 @@ private struct ConsoleEScales: View {
             ForEach(Array(marks.enumerated()), id: \.offset) { _, m in
                 let t = face.position(k.param, of: m.0)
                 let a = (ConsoleEFaceArt.travel.from + (ConsoleEFaceArt.travel.to - ConsoleEFaceArt.travel.from) * t) * .pi / 180
-                let dot = k.radius + 4, text = k.radius + 14
+                let dot = k.radius + 5, text = k.radius + 17
                 Circle().fill(VintageInk.cream)
-                    .frame(width: 3.6 * s, height: 3.6 * s)
+                    .frame(width: 5.0 * s, height: 5.0 * s)
                     .position(x: (k.center.x + dot * CGFloat(sin(a))) * s, y: (k.center.y - dot * CGFloat(cos(a))) * s)
                 Text(m.1)
-                    .font(.system(size: 12 * s, weight: .bold))
+                    .font(.system(size: 16 * s, weight: .bold))
                     .fontWidth(.condensed)
                     .foregroundStyle(VintageInk.cream)
                     .fixedSize()
@@ -215,7 +297,7 @@ private struct ConsoleELampView: View {
         ZStack(alignment: .topLeading) {
             if lit {
                 Circle()
-                    .fill(RadialGradient(colors: [ConsoleELampColour.named(lamp.colour).opacity(0.55), .clear],
+                    .fill(RadialGradient(colors: [ConsoleELampColour.named(lamp.colour).opacity(0.66), .clear],
                                          center: .center, startRadius: 0, endRadius: lamp.diameter * 1.3 * s))
                     .frame(width: lamp.diameter * 2.6 * s, height: lamp.diameter * 2.6 * s)
                     .position(x: lamp.center.x * s, y: lamp.center.y * s)
@@ -239,7 +321,29 @@ private struct ConsoleEKeys: View {
                 if let k = ConsoleEFaceArt.keys[name] {
                     // POWER lights by itself; every other lit key needs the power on.
                     let on = face.on(k.param) && (power || name == "power")
-                    ConsoleEPicture(name: on ? k.on : k.off, rect: k.frame, s: s)
+                    ConsoleEPicture(name: on ? k.on : k.off, rect: k.displayFrame, s: s)
+                }
+            }
+            // These switches were previously only printed into the plate. Give
+            // them full-size caps and independent mechanical states too.
+            let post = face.index("cee.posteq") == 1
+            let gate = face.index("cee.gatemode") == 1
+            let caps: [(String, String, Bool)] = [
+                ("link", "LINK", face.on("cee.link")),
+                ("sel", "SEL", face.on("cee.black")),
+                ("eqin", "EQ\nIN", face.on("cee.eqin")),
+                ("dynsc", "DYN\nSC", face.on("cee.dynsc")),
+                ("preeq", "PRE\nEQ", !post),
+                ("posteq", "POST\nEQ", post),
+                ("cmpin", "CMP\nIN", face.on("cee.cmpin")),
+                ("expin", "EXP\nIN", !gate),
+                ("gatein", "GATE\nIN", gate),
+                ("predyn", "PRE\nDYN", face.on("cee.predyn"))
+            ]
+            ForEach(caps.indices, id: \.self) { index in
+                let cap = caps[index]
+                if let r = ConsoleEFaceArt.plateKeys[cap.0] {
+                    ConsoleEHardwareKey(label: cap.1, rect: r, pressed: cap.2, s: s)
                 }
             }
         }

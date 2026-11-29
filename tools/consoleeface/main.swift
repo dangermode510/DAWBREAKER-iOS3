@@ -25,7 +25,7 @@ final class Store: VintageParameters {
 }
 
 let panel = ConsoleEFaceArt.panel
-let scale: CGFloat = 360 / ConsoleEFaceArt.size.width   // screen points per plate pixel (the window's opening size)
+let scale: CGFloat = ConsoleEFaceArt.openWidth / ConsoleEFaceArt.size.width   // screen points per plate pixel (the window's opening size)
 
 /// Presses a control where a finger would and moves it: knobs / fader dragged `dy` screen points,
 /// keys tapped. Returns the store after.
