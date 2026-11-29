@@ -77,7 +77,7 @@ extension Session {
     /// skipped and stopping at the first and last, is selected alone, focused and brought into
     /// view; its windows come up in place of the last track's (Model/TrackWindows.swift).
     func stepTrack(by steps: Int) {
-        guard let next = ArrowStep.neighbour(of: selectedChannelID, in: project.arrangeTracks.map(\.id), by: steps) else { return }
+        guard let next = ArrowStep.neighbour(of: selectedChannelID, in: arrangeFocusIDs, by: steps) else { return }
         focusTrack(next)
     }
 
