@@ -26,7 +26,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         let hz = min(Float(60), DisplayClock.screenHz)
         return CAFrameRateRange(minimum: hz / 2, maximum: hz, preferred: hz)
     }
-    /// Ray trails: the newest frame and the two before it.
+    /// Eight frames of scope persistence, progressively fading.
     private static let ages: Int = 8
     private static let ageOpacity: [Float] = [1, 0.76, 0.56, 0.40, 0.27, 0.17, 0.10, 0.05]
     /// After this long with no new pairs (the slot fell asleep) the rays fade out.
@@ -37,8 +37,8 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     private enum Mode: Int { case sample, level, lissajous }
     private var mode: Mode = .level
     private let modeControl = UISegmentedControl(items: ["Polar Sample", "Polar Level", "Lissajous"])
-    private static let bins = 73
-    private static let clipBins = 144
+    private static let bins = StereoFieldScopeMath.levelBins
+    private static let clipBins = StereoFieldScopeMath.clipBins
     private static let maxPoints = 1600
     private var sumSquares = [Float](repeating: 0, count: bins)
     private var sampleCounts = [Int](repeating: 0, count: bins)
@@ -315,27 +315,28 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         let fieldRect = CGRect(x: 0, y: 0, width: w - metersWidth - 12, height: h)
         modeControl.frame = CGRect(x: fieldRect.minX + 8, y: 0, width: max(1, fieldRect.width - 16), height: 30)
 
-        let trackX = fieldRect.minX + 24
-        let trackWidth = max(1, fieldRect.width - 90)
-        correlationRect = CGRect(x: trackX, y: fieldRect.maxY - 38, width: trackWidth, height: 6)
+        // Companion meters share the right column, leaving the whole glass height for the scope.
+        let trackX = metersRect.minX + 20
+        let trackWidth = max(1, metersRect.width - 40)
+        correlationRect = CGRect(x: trackX, y: metersRect.maxY - 56, width: trackWidth, height: 6)
         correlationTrack.frame = correlationRect
         correlationCentre.frame = CGRect(x: correlationRect.midX - 0.5, y: correlationRect.minY - 3, width: 1, height: 12)
         place(correlationLabels[0], centre: CGPoint(x: correlationRect.minX - 12, y: correlationRect.midY), width: 24)
-        place(correlationLabels[1], centre: CGPoint(x: correlationRect.midX, y: correlationRect.minY - 10), width: 20)
-        place(correlationLabels[2], centre: CGPoint(x: correlationRect.maxX + 13, y: correlationRect.midY), width: 25)
-        place(correlationLabels[3], centre: CGPoint(x: correlationRect.minX + 47, y: correlationRect.minY - 10), width: 94)
-        correlationText.frame = CGRect(x: fieldRect.maxX - 48, y: correlationRect.midY - 8, width: 48, height: 16)
+        place(correlationLabels[1], centre: CGPoint(x: correlationRect.midX, y: correlationRect.maxY + 7), width: 20)
+        place(correlationLabels[2], centre: CGPoint(x: correlationRect.maxX + 12, y: correlationRect.midY), width: 24)
+        place(correlationLabels[3], centre: CGPoint(x: correlationRect.minX + 41, y: correlationRect.minY - 13), width: 90)
+        correlationText.frame = CGRect(x: correlationRect.maxX - 48, y: correlationRect.minY - 21, width: 48, height: 16)
 
-        balanceRect = CGRect(x: trackX, y: fieldRect.maxY - 8, width: trackWidth, height: 6)
+        balanceRect = CGRect(x: trackX, y: metersRect.maxY - 10, width: trackWidth, height: 6)
         balanceTrack.frame = balanceRect
         balanceCentre.frame = CGRect(x: balanceRect.midX - 0.5, y: balanceRect.minY - 3, width: 1, height: 12)
         place(balanceLabels[0], centre: CGPoint(x: balanceRect.minX - 12, y: balanceRect.midY), width: 20)
         place(balanceLabels[1], centre: CGPoint(x: balanceRect.maxX + 13, y: balanceRect.midY), width: 20)
-        place(balanceLabels[2], centre: CGPoint(x: balanceRect.minX + 60, y: balanceRect.minY - 11), width: 120)
-        balanceText.frame = CGRect(x: fieldRect.maxX - 48, y: balanceRect.midY - 8, width: 48, height: 16)
+        place(balanceLabels[2], centre: CGPoint(x: balanceRect.minX + 55, y: balanceRect.minY - 13), width: 110)
+        balanceText.frame = CGRect(x: balanceRect.maxX - 48, y: balanceRect.minY - 21, width: 48, height: 16)
 
         let top: CGFloat = 38
-        let bottom = max(top + 1, fieldRect.maxY - 62)
+        let bottom = max(top + 1, fieldRect.maxY - 20)
         if mode == .lissajous {
             radius = max(1, min(fieldRect.width / 2 - 16, (bottom - top) / 2 - 7))
             centre = CGPoint(x: fieldRect.midX, y: (top + bottom) / 2)
@@ -350,7 +351,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         let scaleWidth: CGFloat = 28, gap: CGFloat = 10, split: CGFloat = 14
         let titleHeight: CGFloat = 16, readoutHeight: CGFloat = 18
         let barTop = metersRect.minY + titleHeight + 4
-        let barBottom = metersRect.maxY - readoutHeight - 4
+        let barBottom = max(barTop + 1, metersRect.maxY - 101 - readoutHeight)
         let barWidth = max(1, (metersRect.width - scaleWidth - 3 * gap - split) / 4)
         barRects = (0..<StereoFieldMeters.bars).map { i in
             let x = metersRect.minX + scaleWidth + CGFloat(i) * (barWidth + gap) + (i >= 2 ? split : 0)
@@ -361,7 +362,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
             meterTracks[i].frame = r
             meterFills[i].frame = r
             place(meterTitles[i], centre: CGPoint(x: r.midX, y: metersRect.minY + titleHeight / 2), width: r.width + gap)
-            place(maximumTexts[i], centre: CGPoint(x: r.midX, y: metersRect.maxY - readoutHeight / 2), width: r.width + gap)
+            place(maximumTexts[i], centre: CGPoint(x: r.midX, y: barBottom + readoutHeight / 2 + 2), width: r.width + gap)
         }
         for (k, db) in Self.scaleMarks.enumerated() {
             let y = barBottom - CGFloat(StereoFieldMeters.fraction(db)) * (barBottom - barTop)
@@ -397,7 +398,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     private func layoutField() {
         let g = CGMutablePath()
         let c = centre, r = radius
-        let quarter = Float.pi / 4, half = Float.pi / 2
+        let quarter = Float.pi / 4
         for label in fieldLabels { label.isHidden = true }
         for speaker in speakers { speaker.isHidden = true }
         speakerZones.path = nil
@@ -490,37 +491,27 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
             guard l.isFinite && r.isFinite else { continue }
             leftEnergy += l * l; rightEnergy += r * r
             let peak = max(abs(l), abs(r))
-            if peak >= 1 {
-                let a = atan2f(r - l, l + r)
-                let raw = Int(((a + Float.pi) * Float(Self.clipBins) / (2 * Float.pi)).rounded()) % Self.clipBins
-                let bin = max(0, raw)
-                if !clipHits[bin] { clipHits[bin] = true; clipDirty = true }
+            if let bin = StereoFieldScopeMath.clipBin(l, r), !clipHits[bin] {
+                clipHits[bin] = true; clipDirty = true
             }
             guard peak > StereoFieldMath.floor else { continue }
             let phaseRisk = l * r < 0
             let path = phaseRisk ? outside : inside
             if mode == .level {
-                let a = StereoFieldMath.angle(l: l, r: r)
-                let index = min(Self.bins - 1, max(0, Int(((a + Float.pi / 2) * Float(Self.bins - 1) / Float.pi).rounded())))
+                let index = StereoFieldScopeMath.levelBin(l, r)
                 sumSquares[index] += peak * peak
                 sampleCounts[index] += 1
             } else if isDot {
-                let tip: CGPoint
-                if mode == .sample {
-                    tip = polarPoint(StereoFieldMath.angle(l: l, r: r), min(1, peak))
-                } else {
-                    // Linear rotated X/Y: mono is vertical; polarity inversion horizontal.
-                    let scale = max(1, peak)
-                    tip = xyPoint((r - l) * 0.5 / scale, (l + r) * 0.5 / scale)
-                }
+                let projected = mode == .sample ? StereoFieldScopeMath.polar(l, r) : StereoFieldScopeMath.lissajous(l, r)
+                let tip = xyPoint(projected.x, projected.y)
                 path.move(to: tip)
                 path.addLine(to: CGPoint(x: tip.x + 0.01, y: tip.y))
             }
         }
         if mode == .level {
             for i in 0..<Self.bins where sampleCounts[i] > 0 {
-                let a = Float(i) * Float.pi / Float(Self.bins - 1) - Float.pi / 2
-                let rms = min(1, sqrtf(sumSquares[i] / Float(sampleCounts[i])))
+                let a = StereoFieldScopeMath.levelAngle(i)
+                let rms = StereoFieldScopeMath.rms(sumSquares[i], count: sampleCounts[i])
                 let path = abs(a) > Float.pi / 4 + 1e-4 ? outside : inside
                 path.move(to: centre); path.addLine(to: polarPoint(a, rms))
             }
@@ -528,9 +519,9 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         rayPaths[0] = inside.isEmpty ? nil : inside
         rayPaths[1] = outside.isEmpty ? nil : outside
         for (k, l) in rayLayers.enumerated() { l.path = rayPaths[k] }
-        let energy = leftEnergy + rightEnergy
-        balanceValid = energy.isFinite && energy > 1e-12
-        balance = balanceValid ? (rightEnergy - leftEnergy) / energy : 0
+        let measuredBalance = StereoFieldScopeMath.balance(leftEnergy: leftEnergy, rightEnergy: rightEnergy)
+        balanceValid = measuredBalance != nil
+        balance = measuredBalance ?? 0
         if clipDirty { rebuildClips() }
     }
 
@@ -558,6 +549,10 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     fileprivate func step(_ link: CADisplayLink) {
         let now = link.timestamp
         let n = ring.copyNew(since: &mark, into: pairs, maxPairs: StereoFieldRing.capacity)
+        if n == 0 && !running && meters.settled && rayPaths.allSatisfy({ $0 == nil }) {
+            lastTime = now
+            return
+        }
         if n > 0 { lastNew = now }
         let fresh = n > 0 || now - lastNew > Self.staleSeconds
         update(now: now, count: n, drawRays: fresh)
