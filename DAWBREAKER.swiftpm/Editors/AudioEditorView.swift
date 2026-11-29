@@ -1047,7 +1047,9 @@ private struct AERegionView: View {
                 if region.muted { Image(systemName: "speaker.slash.fill").font(.system(size: 9)).foregroundStyle(Color.black.opacity(0.7)) }
             }
             .padding(.horizontal, 6).frame(height: band)
-            Canvas { ctx, size in draw(&ctx, size: size) }
+            SpectralWaveHost(buffer: buffer, sampleRate: sampleRate) { mode, spectrum in
+                Canvas { ctx, size in draw(&ctx, size: size, mode: mode, spectrum: spectrum) }
+            }
                 .padding(.top, band)
             if let progress {
                 GeometryReader { g in
@@ -1061,7 +1063,7 @@ private struct AERegionView: View {
         .allowsHitTesting(false)
     }
 
-    private func draw(_ ctx: inout GraphicsContext, size: CGSize) {
+    private func draw(_ ctx: inout GraphicsContext, size: CGSize, mode: ClipSpectralMode, spectrum: ClipSpectralData?) {
         guard let buffer, buffer.frames > 0, size.width > 0 else { return }
         let fpb = sampleRate * 60 / max(tempo, 1)
         let channels = stereo ? 2 : 1
@@ -1089,7 +1091,7 @@ private struct AERegionView: View {
             WaveLane(channel: stereo ? c : -1, mid: chH * (CGFloat(c) + 0.5), half: chH / 2 - 4)
         }
         // Region gain, fades and the waveform zoom scale the height, like the engine plays it.
-        WaveformPainter.draw(&ctx, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color, level: Float(gain)) { x in
+        WaveformPainter.draw(&ctx, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color, level: Float(gain), mode: mode, spectrum: spectrum) { x in
             let inRegion = visibleStart + Double(x) / pointsPerBeat - region.startBeats
             return CGFloat(waveZoom * gain * fade(inRegion))
         }
