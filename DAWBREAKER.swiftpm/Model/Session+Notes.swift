@@ -39,7 +39,7 @@ extension Session {
     /// sound's own pitch, and a key change never re-pitches a lane (`snapRegionsToKey`). A
     /// BreaKing or Karate Sampler track never snaps: MIDI pad addresses must remain exact.
     func scaleLockMask(for trackID: UUID) -> UInt16 {
-        (project.playsBreaKing(trackID) || project.playsKarateSampler(trackID)) ? 0 : project.key.highlightMask
+        (project.playsBreaKing(trackID) || project.playsKarateSampler(trackID) || project.playsQuickSamplerSlices(trackID)) ? 0 : project.key.highlightMask
     }
 
     /// Where a note drawn at `pitch` lands under Scale Lock: Fit to Scale's rule against the notes

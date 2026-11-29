@@ -29,7 +29,7 @@ struct StockFactoryPreset: Hashable, Identifiable {
 }
 
 enum StockFactoryPresets {
-    static let all: [StockFactoryPreset] = prism + downshift + quickSampler + kitEffects + kitInstruments + chop
+    static let all: [StockFactoryPreset] = prism + downshift + quickSampler + kitEffects + kitInstruments
 
     static func presets(for typeID: String) -> [StockFactoryPreset] { all.filter { $0.typeID == typeID } }
 

@@ -1331,7 +1331,12 @@ private struct QSLinkImport: View {
             .navigationTitle("Import Link")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .task(id: request) {
-                guard let request, authorized, let url = ChopLink.url(link) else { return }
+                guard let request, authorized else { return }
+                guard let url = ChopLink.url(link) else {
+                    self.error = "Enter a valid web link."
+                    self.request = nil
+                    return
+                }
                 let previous = sampler.patch.sampleFile
                 var created: ChopMediaImport.Sound?
                 defer { if let created { try? FileManager.default.removeItem(at: created.url) } }

@@ -148,7 +148,15 @@ extension Project {
 
     /// Pad addresses must survive Scale Lock and Song Transpose unchanged, so the
     /// recorded pad is the one played back. Karate Sampler also has its own pitch/KEYS mode.
-    func isPadTrack(_ id: UUID) -> Bool { isSequencerRow(id) || playsBreaKing(id) || playsKarateSampler(id) }
+    func isPadTrack(_ id: UUID) -> Bool { isSequencerRow(id) || playsBreaKing(id) || playsKarateSampler(id) || playsQuickSamplerSlices(id) }
+
+    /// Only slice mode uses MIDI addresses as chop indices; pitched sampler modes
+    /// retain normal scale lock and song transpose.
+    func playsQuickSamplerSlices(_ id: UUID) -> Bool {
+        guard let slot = track(id)?.instrument, slot.source.internalTypeID == QuickSamplerStock.typeID,
+              let data = slot.auState else { return false }
+        return QSSliceAddressCache.isSlice(data)
+    }
 
     /// Karate Sampler's MIDI notes address its four banks of sixteen chops.
     func playsKarateSampler(_ id: UUID) -> Bool {
@@ -1050,5 +1058,22 @@ extension Session {
         select(trackID)
         selectedRegionID = regionID
         showEditor()
+    }
+}
+
+
+/// Bounded cache of immutable saved state; avoids repeated JSON parsing on clip redraws.
+/// No timers, no audio render access.
+private enum QSSliceAddressCache {
+    private struct Mode: Decodable { let mode: QSMode? }
+    private static let cache: NSCache<NSData, NSNumber> = {
+        let c = NSCache<NSData, NSNumber>(); c.countLimit = 64; return c
+    }()
+    static func isSlice(_ data: Data) -> Bool {
+        let key = data as NSData
+        if let v = cache.object(forKey: key) { return v.boolValue }
+        let slice = (try? JSONDecoder().decode(Mode.self, from: data))?.mode == .slice
+        cache.setObject(NSNumber(value: slice), forKey: key)
+        return slice
     }
 }

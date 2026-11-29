@@ -266,7 +266,7 @@ enum StockCatalog {
         MS26Stock.descriptor,
         BreaKingStock.descriptor,
         QuickSamplerStock.descriptor
-    ] + KitEffects.all.map(\.descriptor) + KitInstruments.all.map(\.descriptor)
+    ] + KitEffects.all.map(\.descriptor) + KitInstruments.all.filter { $0.typeID != Chop.typeID }.map(\.descriptor)
 
     static func descriptor(for typeID: String) -> StockDescriptor? { all.first { $0.typeID == typeID } }
     static func stock(of kind: PluginKind) -> [StockDescriptor] { all.filter { $0.kind == kind } }
