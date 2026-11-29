@@ -7,9 +7,13 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 grep -q 'case auto24 = "Auto Assign 24"' "$app/Model/Settings.swift"
 grep -q 'case auto96 = "Auto Assign 96"' "$app/Model/Settings.swift"
-! grep -q 'clipSpectralMode' "$app/Model/Settings.swift"
-! grep -q 'SettingsRow(title: "Clip Content Color"' "$app/UI/SettingsAppPanes.swift"
-! grep -q 'SpectralWaveHost\|ClipSpectralPalette\|MIDIPreviewBands' "$app/UI/TracksRegionView.swift"
+if grep -q 'clipSpectralMode' "$app/Model/Settings.swift" ||
+   grep -q 'SettingsRow(title: "Clip Content Color"' "$app/UI/SettingsAppPanes.swift" ||
+   grep -Eq 'SpectralWaveHost|ClipSpectralPalette|MIDIPreviewBands' "$app/UI/TracksRegionView.swift"; then
+    echo "FAIL spectral colors leaked into global settings or arrangement"; exit 1
+fi
+grep -Fq 'static let vuHeight: CGFloat = 96 * 1.2' "$app/UI/AltMixer.swift"
+test "$(grep -c 'AltArcVU.*frame(height: Self.vuHeight)' "$app/UI/AltMixer.swift")" -eq 2
 grep -q 'MIDIPreviewBands.band(n.pitch)' "$app/UI/MixerStripParts.swift"
 grep -q 'MIDIPreviewBands.band(n.pitch)' "$app/UI/FaderDockScope.swift"
 grep -q 'MIDIPreviewColors.mixerKey' "$app/UI/AltMixer.swift"
