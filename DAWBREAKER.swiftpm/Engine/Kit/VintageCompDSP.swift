@@ -646,7 +646,7 @@ enum CompRed {
         .toggle("redcomp.auto", "AUTO RELEASE"),
         .knob("redcomp.makeup", "MAKE-UP GAIN", 0, 20, 0, .decibels),
         .knob("redcomp.mix", "DRY/WET", 0, 100, 100, .percent),
-        .steps("redcomp.meter", "METER", ["+4 dB", "+14 dB"], 0, auto: false),
+        .steps("redcomp.meter", "METER SOURCE", ["INPUT", "OUTPUT"], 0, auto: false),
         .toggle("redcomp.comp", "COMPRESSOR", on: true),
         .toggle("redcomp.limit", "LIMITER"),
         .steps("redcomp.limthresh", "LIMIT THRESHOLD", limitNames, 12)
@@ -658,8 +658,8 @@ enum CompRed {
     static let limit = ix["redcomp.limit"], limitThreshold = ix["redcomp.limthresh"], compress = ix["redcomp.comp"]
     /// THRESHOLD: −24 … +12 dBu (0 VU = +4 dBu = −18 dBFS RMS), continuously variable.
     static func thresholdDBFS(_ dbu: Double) -> Float { Float(dbu) + CompLevel.dbuToDBFS }
-    /// The meter: input level after INPUT, 0 VU at +4 dBu, or at +14 dBu with +14 dB lit.
-    static func meterReferenceDBFS(_ mode: Int) -> Float { CompLevel.zeroVU + (mode == 1 ? 10 : 0) }
+    /// Both meter sources use the same +4 dBu / −18 dBFS RMS reference.
+    static let meterReferenceDBFS = CompLevel.zeroVU
     /// The limiter: its own VCA after the compressor and make-up gain ("true compression
     /// followed by limiting"), an absolute ceiling in dBu (0 dBFS = +22 dBu), not relative to
     /// the compressor's threshold. Peak sensing, ∞:1, fast attack, short release; LIMIT lights
@@ -724,7 +724,8 @@ final class CompRedDSP: KitEffectDSP {
         makeupRamp.set(CompLevel.lin(v.f(CompRed.makeup)))
         mixRamp.set(MixLaw.wet(v.f(CompRed.mix) / 100))
         inRamp.begin(frames: n); makeupRamp.begin(frames: n); mixRamp.begin(frames: n)
-        let reference = CompRed.meterReferenceDBFS(v.int(CompRed.meter))
+        let reference = CompRed.meterReferenceDBFS
+        let meterOutput = v.int(CompRed.meter) == 1
         let limiting = v.on(CompRed.limit)
         let LT = CompRed.limitDBFS(step: v.int(CompRed.limitThreshold))
         var blockDeepest: Float = 0, blockPeak: Float = 0, blockLimit: Float = 0
@@ -732,7 +733,8 @@ final class CompRedDSP: KitEffectDSP {
         let L = block.left, R = block.right
         for i in 0..<n {
             let gi = inRamp.next()
-            let xl = L[i] * gi, xr = R[i] * gi
+            let rawL = L[i], rawR = R[i]
+            let xl = rawL * gi, xr = rawR * gi
             ms += aRMS * (0.5 * (xl * xl + xr * xr) - ms)
             let level = 10 * log10f(max(ms, 1e-12))
             let target = compressing ? compKnee(level - T, slope: slope, width: CompRed.knee) : 0
@@ -754,8 +756,10 @@ final class CompRedDSP: KitEffectDSP {
             let ol = xl + (cl - xl) * wet, or = xr + (cr - xr) * wet
             L[i] = ol; R[i] = or
             blockPeak = max(blockPeak, max(abs(ol), abs(or)))
-            // The VU reads the input after INPUT (its rectified average, as a VU movement does).
-            levelNeedle.add(CompVU.drive(0.5 * (abs(xl) + abs(xr)), referenceDBFS: reference))
+            // INPUT reads the plug-in inlet before trim; OUTPUT reads the final wet/dry output.
+            // The switch is metering-only and never changes the audio or gain reduction.
+            let levelSample = meterOutput ? 0.5 * (abs(ol) + abs(or)) : 0.5 * (abs(rawL) + abs(rawR))
+            levelNeedle.add(CompVU.drive(levelSample, referenceDBFS: reference))
             grNeedle.add(CompDials.redGR.angle(for: -gr))
         }
         deepest = blockDeepest
