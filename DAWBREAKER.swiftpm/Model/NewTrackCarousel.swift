@@ -118,7 +118,8 @@ enum NewTrackCarousel {
         var order = 0
         for (d, maker) in names.developers.enumerated() {
             for (a, name) in names.apps[d].enumerated() {
-                if let s = score(title: name, keywords: maker, terms: terms, whole: whole) {
+                let keywords = names.keywords[d][a].isEmpty ? maker : names.keywords[d][a]
+                if let s = score(title: name, keywords: keywords, terms: terms, whole: whole) {
                     hits.append((.app(d, a), s, order))
                 }
                 order += 1
@@ -170,20 +171,28 @@ enum NewTrackCarousel {
     struct SearchNames {
         let developers: [[UInt8]]
         let apps: [[[UInt8]]]
-        init(developers: [String] = [], apps: [[String]] = []) {
+        let keywords: [[[UInt8]]]
+        init(developers: [String] = [], apps: [[String]] = [], keywords: [[String]] = []) {
             self.developers = developers.map { Array(LibrarySearchRank.fold($0).utf8) }
             self.apps = developers.indices.map { $0 < apps.count ? apps[$0].map { Array(LibrarySearchRank.fold($0).utf8) } : [] }
+            self.keywords = developers.indices.map { d in
+                let count = d < apps.count ? apps[d].count : 0
+                return (0..<count).map { a in
+                    guard d < keywords.count, a < keywords[d].count, !keywords[d][a].isEmpty else { return [] }
+                    return Array(LibrarySearchRank.fold(developers[d] + " " + keywords[d][a]).utf8)
+                }
+            }
         }
     }
 
     /// Keeps the folded names of the last list it saw; folds again only when the list changes.
     final class SearchCache {
-        private var key: (developers: [String], apps: [[String]]) = ([], [])
+        private var key: (developers: [String], apps: [[String]], keywords: [[String]]) = ([], [], [])
         private var names = SearchNames()
-        func names(developers: [String], apps: [[String]]) -> SearchNames {
-            if developers != key.developers || apps != key.apps {
-                key = (developers, apps)
-                names = SearchNames(developers: developers, apps: apps)
+        func names(developers: [String], apps: [[String]], keywords: [[String]] = []) -> SearchNames {
+            if developers != key.developers || apps != key.apps || keywords != key.keywords {
+                key = (developers, apps, keywords)
+                names = SearchNames(developers: developers, apps: apps, keywords: keywords)
             }
             return names
         }
