@@ -274,6 +274,7 @@ struct MixerMasterScroll<Master: View>: View {
 /// it onto another strip's tile to copy the clip to that track (UI/MixerClipDrag.swift).
 struct ClipTile: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @AppStorage(MIDIPreviewColors.mixerKey) private var multibandMIDI = true
     let trackID: UUID
     let kind: TrackKind
     let color: TrackColor
@@ -350,13 +351,16 @@ struct ClipTile: View {
             if c.isMIDI {
                 let lo = c.notes.map(\.pitch).min() ?? 48, hi = max((c.notes.map(\.pitch).max() ?? 72) + 1, lo + 8)
                 let len = max(c.lengthBeats, 0.25)
-                var path = Path()
+                var paths = [Path](repeating: Path(), count: multibandMIDI ? MIDIPreviewBands.count : 1)
                 for n in c.notes {
                     let x = CGFloat(n.start / len) * size.width
                     let y = size.height - CGFloat(n.pitch - lo + 1) / CGFloat(hi - lo + 1) * size.height
-                    path.addRect(CGRect(x: x, y: y, width: max(3, CGFloat(n.length / len) * size.width), height: 2))
+                    let band = multibandMIDI ? MIDIPreviewBands.band(n.pitch) : 0
+                    paths[band].addRect(CGRect(x: x, y: y, width: max(3, CGFloat(n.length / len) * size.width), height: 2))
                 }
-                ctx.fill(path, with: .color(tint))
+                for i in paths.indices where !paths[i].isEmpty {
+                    ctx.fill(paths[i], with: .color(multibandMIDI ? MIDIPreviewColors.palette[i] : tint))
+                }
             } else if let buf = buffer, buf.frames > 0 {
                 let cols = max(1, Int(size.width))
                 let step = max(1, buf.frames / cols)
