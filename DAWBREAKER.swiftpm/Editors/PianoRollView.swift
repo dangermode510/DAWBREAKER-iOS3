@@ -30,6 +30,7 @@ import UIKit.UIGestureRecognizerSubclass
 
 struct PianoRollView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @AppStorage(MIDIPreviewColors.pianoRollKey) private var pitchColors = true
     let trackID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -437,6 +438,8 @@ struct PianoRollView: View {
             }
         case "View":
             EditorToolbarSection("View") {
+                altToggle("Pitch Color", icon: "paintpalette", on: pitchColors) { pitchColors.toggle() }
+                    .accessibilityLabel("Fundamental pitch note colors")
                 altToggle("Ghost", icon: "square.on.square.dashed", on: session.ghostNotesOn) { session.ghostNotesOn.toggle() }
                     .accessibilityLabel("Ghost notes")
                     .accessibilityHint("Two-finger tap or right-click to tick which tracks show")
