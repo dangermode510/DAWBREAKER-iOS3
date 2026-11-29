@@ -117,10 +117,10 @@ struct RegionView: View {
             let lo = sl.lo, sw = max(1, sl.hi - sl.lo)
             let shape = ClipSliceShape(radius: corner, roundLeft: lo <= 0.5, roundRight: sl.hi >= w - 0.5)
             ZStack(alignment: .topLeading) {
-                // Solid pigment for active clips; keep the quiet-state dimming and selection
-                // outline. No white sheen or normal-state transparency over the arrangement grid.
+                // Rich pigment with the original subtle translucency for active clips.
+                // Keep quiet-state dimming and selection outlines; no white sheen.
                 shape
-                    .fill(tint.darker(0.12).opacity(region.muted || heldQuiet ? 0.3 : 1))
+                    .fill(tint.darker(0.12).opacity(region.muted || heldQuiet ? 0.3 : 0.92))
                     .overlay(shape.strokeBorder(isSelected ? Hardware.textPrimary : tint.darker(0.35), lineWidth: isSelected ? 2 : 1))
                 content(height: h, lo: lo, width: sw)
                 VStack(alignment: .leading, spacing: 0) {
