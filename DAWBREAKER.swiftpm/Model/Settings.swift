@@ -494,7 +494,6 @@ final class AppSettings: ObservableObject {
     @Published var moveAutomationWithRegions: AutomationFollow { didSet { save("moveAutomationWithRegions", moveAutomationWithRegions.rawValue) } }
     // View
     @Published var trackColorMode: TrackColorMode { didSet { save("trackColorMode", trackColorMode.rawValue) } }
-    @Published var clipSpectralMode: ClipSpectralMode { didSet { save("clipSpectralMode", clipSpectralMode.rawValue) } }
     @Published var regionColor: RegionColorMode { didSet { save("regionColor", regionColor.rawValue) } }
     @Published var gridPlacement: GridPlacement { didSet { save("gridPlacement", gridPlacement.rawValue) } }
     @Published var midiValueDisplay: MIDIValueDisplay { didSet { save("midiValueDisplay", midiValueDisplay.rawValue) } }
@@ -566,7 +565,6 @@ final class AppSettings: ObservableObject {
         articulationOctaveScope = ArticulationScope(rawValue: string("articulationOctaveScope", "")) ?? .perTrack
         moveAutomationWithRegions = AutomationFollow(rawValue: string("moveAutomationWithRegions", "")) ?? .always
         trackColorMode = TrackColorMode(rawValue: string("trackColorMode", "")) ?? .fixed
-        clipSpectralMode = ClipSpectralMode(rawValue: string("clipSpectralMode", "")) ?? .classic
         regionColor = RegionColorMode(rawValue: string("regionColor", "")) ?? .asTrackColor
         gridPlacement = GridPlacement(rawValue: string("gridPlacement", "")) ?? .background
         midiValueDisplay = MIDIValueDisplay(rawValue: string("midiValueDisplay", "")) ?? .midi1
