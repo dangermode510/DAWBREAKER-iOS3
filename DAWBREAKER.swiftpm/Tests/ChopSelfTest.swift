@@ -535,6 +535,15 @@ enum ChopSelfTest {
         check(order.enumerated().allSatisfy { ChopKeys.role(hid: $1, modified: false, typing: false) == .pad($0) },
               "R CHOP KEYS: Z X C V / A S D F / Q W E R / 1 2 3 4 play pads 1 … 16")
         check(ChopKeys.padLetters.joined() == "ZXCVASDFQWER1234", "R CHOP KEYS: the pads are labelled with their keys")
+        for bank in 0..<Chop.bankCount {
+            let pads = Chop.pads(ofBank: bank)
+            let notes = order.compactMap { hid -> Int? in
+                guard case .pad(let local) = ChopKeys.role(hid: hid, modified: false, typing: true) else { return nil }
+                return Chop.rootNote + pads.lowerBound + local
+            }
+            check(notes == pads.map { Chop.rootNote + $0 } && Set(notes).count == 16,
+                  "R CHOP KEYS: bank \(bank + 1) maps all sixteen physical keys to distinct consecutive pad notes")
+        }
         check(ChopKeys.role(hid: 47, modified: false, typing: false) == .bankDown && ChopKeys.role(hid: 48, modified: false, typing: true) == .bankUp,
               "R CHOP KEYS: [ and ] change bank")
         check(ChopKeys.role(hid: 80, modified: false, typing: false) == .cutLeft && ChopKeys.role(hid: 79, modified: false, typing: false) == .cutRight,

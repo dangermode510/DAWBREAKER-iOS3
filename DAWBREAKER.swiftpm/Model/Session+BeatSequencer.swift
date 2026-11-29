@@ -146,10 +146,15 @@ extension Project {
         tracks.filter { $0.stackParentID == mainID && $0.kind == .midi }
     }
 
-    /// A track whose notes are pads, never melody: a Step Sequencer lane, or a track playing
-    /// BreaKing (pad 1 = C3 … pad 12 = B3). Scale Lock, Song Transpose, key detection and Chord
-    /// Assist never move or read its notes, so a pad recorded is the pad played back.
-    func isPadTrack(_ id: UUID) -> Bool { isSequencerRow(id) || playsBreaKing(id) }
+    /// Pad addresses must survive Scale Lock and Song Transpose unchanged, so the
+    /// recorded pad is the one played back. Karate Sampler also has its own pitch/KEYS mode.
+    func isPadTrack(_ id: UUID) -> Bool { isSequencerRow(id) || playsBreaKing(id) || playsKarateSampler(id) }
+
+    /// Karate Sampler's MIDI notes address its four banks of sixteen chops.
+    func playsKarateSampler(_ id: UUID) -> Bool {
+        guard let slot = track(id)?.instrument, case .internalModule(let typeID) = slot.source else { return false }
+        return typeID == Chop.typeID
+    }
 
     /// A track with BreaKing as its instrument: every note is a pad, so even notes the piano roll
     /// puts down never snap to the scale (a lane's clip does, Session.scaleLockMask).

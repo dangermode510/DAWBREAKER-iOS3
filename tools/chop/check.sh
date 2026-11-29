@@ -36,3 +36,11 @@ awk '/^extension MusicalKey \{/{skip=1} !skip{print} skip&&/^}$/{skip=0}' "$app/
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/PitchCorrection.swift" "$work/Scales.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Model/ChopKeys.swift" "$app/Engine/NoteName.swift" "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Tests/ChopSelfTest.swift"
 "$work/check" $cpu
+
+# Protect pad addresses through the actual live MIDI and piano roll routing, not just the HID table.
+grep -qF 'isSequencerRow(id) || playsBreaKing(id) || playsKarateSampler(id)' "$app/Model/Session+BeatSequencer.swift"
+grep -qF 'return typeID == Chop.typeID' "$app/Model/Session+BeatSequencer.swift"
+grep -qF 'project.key.scaleLock && !project.isPadTrack(track.id)' "$app/Engine/AudioEngine.swift"
+grep -qF 'ignoresSong: project.isPadTrack(track.id)' "$app/Engine/AudioEngine.swift"
+grep -qF '(project.playsBreaKing(trackID) || project.playsKarateSampler(trackID)) ? 0' "$app/Model/Session+Notes.swift"
+echo "Karate pad routing source checks passed"
