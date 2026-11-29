@@ -330,7 +330,8 @@ extension Session {
 
     func clampArrangeScroll() {
         guard loopDrag.songEnd == nil else { return }
-        scrollBeats = scrollBeats
+        let current = arrangeScroll.beats
+        scrollBeats = current
     }
 
     var scrollBeats: Double {
