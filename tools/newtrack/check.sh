@@ -54,6 +54,11 @@ need UI/NewTrackCarouselView.swift "NewTrackCarousel.search(query" "the carousel
 need UI/NewTrackCarouselView.swift "searchField(first: found?.first)" "the search field must sit on the A to Z row"
 need UI/NewTrackCarouselView.swift "pick(developers\[d\].apps\[a\].source)" "Return in the search field must pick the first result"
 need Engine/PluginRegistry.swift "c.icon" "the registry must read each AUv3's icon"
+need UI/QuickTrackView.swift "AudioFXCarouselPicker(registry: session.plugins" "Audio FX uses the app-owned picker"
+need UI/QuickTrackView.swift "kind: .audioEffect)" "Audio FX uses the shared developer carousel"
+need UI/QuickTrackView.swift "registry.audioEffects.map" "the effect picker lists installed Audio Units by developer"
+need UI/QuickTrackView.swift "Rack.zone(for:" "the effect picker preserves slot compatibility"
+grep -q "NeuSurface(" "$app/UI/NewTrackCarouselView.swift" && { echo "  FAIL carousel uses old raised neumorphic surfaces"; fail=1; }
 # Every surface goes through NewTrackCarouselStyle (the one theme switch): no theme case names
 # and no Neu kit calls outside it.
 awk '/^enum NewTrackCarouselStyle/{s=1} !s' "$app/UI/NewTrackCarouselView.swift" | grep -n "NeuSurface\|neuRaised\|neuInset\|neuKey\|ShellTheme\." \
