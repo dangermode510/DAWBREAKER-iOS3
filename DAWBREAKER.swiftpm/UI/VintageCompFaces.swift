@@ -193,8 +193,15 @@ enum CompFaces {
                         still: still && !fixedCap, pivot: pivot)
     }
 
+    // Values remain in the original absolute parameter domain. Printed
+    // attenuation and pointer share the same positions on the hardware arc.
+    static let fetAttenuationMarks: [(Double, Double, String)] = [
+        (-12, -160, "∞"), (0, -120, "48"), (12, -80, "36"),
+        (18, -40, "30"), (24, 0, "24"), (30, 40, "18"),
+        (36, 80, "12"), (42, 120, "6"), (48, 160, "0")
+    ]
     static let fet: CompFaceLayout = {
-        let dial: [(Double, Double)] = [(0, -138), (6, -105), (12, -71), (18, -36), (24, 0), (30, 35), (36, 70), (42, 104), (48, 132)]
+        let dial = fetAttenuationMarks.map { ($0.0, $0.1) }
         let ratioRects = [R(1140, 279, 51, 63), R(1140, 220, 51, 63), R(1140, 158, 51, 63), R(1140, 96, 51, 63)]   // 4, 8, 12, 20
         let meterRects = [R(1696, 93, 49, 63), R(1696, 153, 49, 63), R(1696, 215, 49, 63), R(1696, 275, 49, 63)]  // GR, +8, +4, OFF
         let ratioArt = ["4", "8", "12", "20"]
@@ -365,9 +372,15 @@ private struct CompFaceRoot: View {
         GeometryReader { g in
             let s = min(g.size.width / layout.size.width, g.size.height / layout.size.height)
             ZStack(alignment: .topLeading) {
-                CompImage(name: layout.plate)
-                    .frame(width: layout.size.width, height: layout.size.height)
-                    .allowsHitTesting(false)
+                Group {
+                    if layout.plate == "vcomp_fet_plate" {
+                        FetAttenuationPlate()
+                    } else {
+                        CompImage(name: layout.plate)
+                    }
+                }
+                .frame(width: layout.size.width, height: layout.size.height)
+                .allowsHitTesting(false)
                 if layout.plate == "vcomp_opto_plate" {
                     Text("+10").font(.system(size: 18, weight: .bold)).foregroundStyle(Color(white: 0.12)).position(x: 1310, y: 99)
                     Text("+4").font(.system(size: 18, weight: .bold)).foregroundStyle(Color(white: 0.12)).position(x: 1475, y: 119)
@@ -418,6 +431,72 @@ private struct CompImage: View {
             Image(uiImage: ui).resizable().interpolation(.high)
         } else {
             Color.clear
+        }
+    }
+}
+
+/// Reprint the two FET attenuator legends on the existing brushed-metal plate.
+/// Bake the correction once, not on every knob move or meter refresh. All other
+/// artwork, including branding, remains the original image.
+private struct FetAttenuationPlate: View {
+    @MainActor private static let corrected: UIImage? = {
+        guard let original = ApprovedFaces.image("vcomp_fet_plate"),
+              let cg = original.cgImage else { return nil }
+        let size = CGSize(width: 1896, height: 447)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        // A blank strip of the original black brushed metal, outside the
+        // screws, legends and moving parts. Crop in the asset's pixel space.
+        let sx = CGFloat(cg.width) / size.width
+        let sy = CGFloat(cg.height) / size.height
+        let stripRect = CGRect(x: 78 * sx, y: 48 * sy, width: 45 * sx, height: 342 * sy).integral
+        guard let strip = cg.cropping(to: stripRect) else { return nil }
+        let texture = UIImage(cgImage: strip)
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let g = context.cgContext
+            original.draw(in: CGRect(origin: .zero, size: size))
+            let ink = UIColor(red: 0.89, green: 0.87, blue: 0.81, alpha: 1)
+            func legend(_ label: String, at point: CGPoint, size: CGFloat) {
+                let attrs: [NSAttributedString.Key: Any] = [
+                    .font: UIFont.systemFont(ofSize: size, weight: .medium),
+                    .foregroundColor: ink
+                ]
+                let string = label as NSString
+                let bounds = string.size(withAttributes: attrs)
+                string.draw(at: CGPoint(x: point.x - bounds.width / 2, y: point.y - bounds.height / 2),
+                            withAttributes: attrs)
+            }
+            for (x, title) in [(CGFloat(278.5), "INPUT"), (CGFloat(640.5), "OUTPUT")] {
+                let center = CGPoint(x: x, y: 216.5)
+                // Cover the obsolete ascending labels, ticks and static knob
+                // shadow. The real knob and its shadow are independent layers.
+                let patch = CGRect(x: x - 156, y: 48, width: 312, height: 342)
+                g.saveGState()
+                g.clip(to: patch)
+                for left in stride(from: patch.minX, to: patch.maxX, by: 45) {
+                    texture.draw(in: CGRect(x: left, y: patch.minY, width: 45, height: patch.height))
+                }
+                g.restoreGState()
+                for degrees in stride(from: -160, through: 160, by: 20) {
+                    let a = CGFloat(degrees) * .pi / 180
+                    let point = CGPoint(x: x + 115 * sin(a), y: center.y - 115 * cos(a))
+                    g.setFillColor(ink.cgColor)
+                    g.fillEllipse(in: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5))
+                }
+                for (_, angle, label) in CompFaces.fetAttenuationMarks {
+                    let a = CGFloat(angle) * .pi / 180
+                    legend(label, at: CGPoint(x: x + 137 * sin(a), y: center.y - 137 * cos(a)), size: 21)
+                }
+                legend(title, at: CGPoint(x: x, y: 378), size: 22)
+            }
+        }
+    }()
+    var body: some View {
+        if let image = Self.corrected {
+            Image(uiImage: image).resizable().interpolation(.high)
+        } else {
+            CompImage(name: "vcomp_fet_plate")
         }
     }
 }
