@@ -7,6 +7,7 @@ import UIKit.UIGestureRecognizerSubclass
 
 struct NoteGrid: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @AppStorage(MIDIPreviewColors.pianoRollKey) private var pitchColors = true
     let track: Track
     let region: Region
     let scrollBeats: Double
@@ -350,7 +351,11 @@ struct NoteGrid: View {
                     // A muted note (Ctrl-M) is the same colour, faint, with a dashed edge: it stays
                     // where it is, and is plainly not playing.
                     if sel { selectedRects[n.id] = r }
-                    let fill = sel ? VelocityPaint.selected(n.velocity) : VelocityPaint.note(n.velocity)
+                    // Hue encodes fundamental pitch, brightness retains velocity; selection
+                    // still uses its existing high-contrast outline and note labels.
+                    let fill = pitchColors
+                        ? MIDIPreviewColors.palette[MIDIPreviewBands.band(n.pitch)].opacity(sel ? 1 : 0.45 + 0.55 * Double(n.velocity) / 127)
+                        : (sel ? VelocityPaint.selected(n.velocity) : VelocityPaint.note(n.velocity))
                     let shape = Path(roundedRect: r, cornerRadius: 2)
                     ctx.fill(shape, with: .color(n.isMuted ? fill.opacity(sel ? 0.42 : 0.24) : fill))
                     if n.isMuted && !sel {
