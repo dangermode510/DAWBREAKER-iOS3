@@ -57,6 +57,7 @@ enum KitSelfTest {
 
     static func run(_ check: (Bool, String) -> Void) {
         effects(check)
+        vocalFormant(check)
         instruments(check)
         keyswitches(check)
         sleeping(check)
@@ -641,6 +642,7 @@ enum KitSelfTest {
          ("TAPGRID", { TapGridDSP() }, TapGrid.ix), ("OFFSET", { OffsetDSP() }, Offset.ix),
          ("MANGLE", { MangleDSP() }, Mangle.ix), ("FINISHER", { FinisherDSP() }, Finisher.ix),
          ("PITCHLINE", { PitchLineDSP() }, PitchLine.ix),
+         ("FORMANT", { VocalFormantDSP() }, VocalFormant.ix),
          ("PITCHLINE LOW", { PitchLineDSP.inMode(1) }, PitchLine.ix), ("PITCHLINE HQ", { PitchLineDSP.inMode(2) }, PitchLine.ix),
          ("PITCHLINE CLASSIC", { PitchLineDSP.inMode(0, classic: true) }, PitchLine.ix),
          ("DEFUSE", { DefuseDSP() }, Defuse.ix), ("TIMEBOMB", { TimebombDSP.playing("Beat One Four Times") }, Timebomb.ix),
@@ -658,6 +660,49 @@ enum KitSelfTest {
          ("OPTO", { CompOptoDSP() }, CompOpto.ix), ("FET", { CompFetDSP() }, CompFet.ix),
          ("VCA", { CompVcaDSP() }, CompVca.ix), ("RED COMP", { CompRedDSP() }, CompRed.ix),
          ("BUS COMP", { CompBusDSP() }, CompBus.ix)]
+    }
+
+    /// FORMANT: no look-ahead, neutral transparency, active output and pitch preservation.
+    static func vocalFormant(_ check: (Bool, String) -> Void) {
+        let d = VocalFormantDSP()
+        d.prepare(sampleRate: rate, maximumFrames: block)
+        check(d.latencySamples == 0, "R FORMANT: zero added samples of latency")
+        let source: (Int) -> (Float, Float) = { i in
+            let phase = 2 * Double.pi * 200 * Double(i) / rate
+            var x: Double = 0
+            for h in 1...24 {
+                let f = Double(h * 200)
+                let envelope = 0.10 + exp(-pow((f - 800) / 350, 2)) + 0.7 * exp(-pow((f - 1800) / 500, 2))
+                x += sin(phase * Double(h)) * envelope / Double(h)
+            }
+            let y = Float(x * 0.25)
+            return (y, y)
+        }
+        let neutral = runEffect(VocalFormantDSP(), VocalFormant.ix, seconds: 0.15, signal: source).0
+        check(neutral.enumerated().allSatisfy { $0.element == source($0.offset).0 }, "R FORMANT: neutral is a bit-exact wire")
+        let dry = runEffect(VocalFormantDSP(), VocalFormant.ix, ["vform.shift": 8, "vform.mix": 0], seconds: 0.15, signal: source).0
+        check(dry.enumerated().allSatisfy { $0.element == source($0.offset).0 }, "R FORMANT: MIX 0 is a bit-exact wire")
+        for shift in [-12.0, -6, 6, 12] {
+            let wet = runEffect(VocalFormantDSP(), VocalFormant.ix, ["vform.shift": shift, "vform.protect": 0], seconds: 0.6, signal: source).0
+            let tail = wet.suffix(9_600)
+            let diff = wet.enumerated().dropFirst(4_800).reduce(Float(0)) { $0 + abs($1.element - source($1.offset).0) }
+            check(sane(wet) && rms(tail) > 0.001 && diff > 0.1, "R FORMANT: active shift changes timbre and stays bounded (\(shift))")
+            // Periodicity at the original 200 Hz, independently of the changed spectral envelope.
+            let period = Int(rate / 200)
+            var cross: Double = 0, a: Double = 0, b: Double = 0
+            for i in 9_600..<(wet.count - period) {
+                let x = Double(wet[i]), y = Double(wet[i + period])
+                cross += x * y; a += x * x; b += y * y
+            }
+            check(cross / max(1e-12, sqrt(a * b)) > 0.8, "R FORMANT: original pitch periodicity remains (\(shift))")
+        }
+        for sr in [44_100.0, 96_000.0, 192_000.0] {
+            let active = runEffect(VocalFormantDSP(), VocalFormant.ix, ["vform.shift": 12], seconds: 0.15, sampleRate: sr) { i in
+                let x = Float(sin(2 * Double.pi * 220 * Double(i) / sr)) * 0.2
+                return (x, x)
+            }.0
+            check(sane(active), "R FORMANT: finite output at \(sr) Hz")
+        }
     }
 
     /// DEFUSE: DEPTH 0 is a wire delayed by its latency; a ring in noise is cut by DEPTH while the
