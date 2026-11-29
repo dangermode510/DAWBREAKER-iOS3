@@ -72,6 +72,11 @@ struct TracksAreaView: View {
             .onChange(of: area) { layOut(area: $0, fit: session.tracksFit(area: $0)) }
             .onChange(of: fit) { layOut(area: area, fit: $0) }
             .onChange(of: session.selectedChannelID) { _ in keepFocusInView() }
+            .onChange(of: session.showMasterTrack) { _ in
+                // Hiding Stereo Out must not leave the scroll beyond the remaining rows.
+                session.scrollY = session.trackRows.clamped(session.scrollY)
+                if session.selectedChannelID == session.project.master.id { keepFocusInView() }
+            }
         }
         .background(Hardware.workspace)
         .alert("Track name", isPresented: Binding(get: { session.renameTrackRequest != nil }, set: { if !$0 { session.renameTrackRequest = nil } })) {
@@ -335,8 +340,7 @@ struct TracksAreaView: View {
                     }
                     // Stereo Out: the master channel as a track (added from +), for its fader,
                     // mute and master automation, like the master track.
-                    if session.showMasterTrack {
-                        let master = session.project.master
+                    if let master = session.drawnMasterTrack(fit) {
                         TrackHeaderRow(track: master, index: session.project.tracks.count, live: session.live(master.id))
                             .frame(height: master.laneHeight)
                         if session.automationView {
@@ -547,8 +551,7 @@ struct TracksAreaView: View {
                                     .transition(.folderDrop)
                             }
                         }
-                        if session.showMasterTrack {
-                            let master = session.project.master
+                        if let master = session.drawnMasterTrack(fit) {
                             // The master holds no regions; its lane is the output's timeline.
                             ZStack(alignment: .leading) {
                                 Rectangle().fill(Analog.graphite.opacity(0.6))
