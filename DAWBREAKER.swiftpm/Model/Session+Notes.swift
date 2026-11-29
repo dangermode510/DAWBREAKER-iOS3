@@ -413,6 +413,20 @@ extension Session {
         flash("TRIMMED \(result.count) NOTE END\(result.count == 1 ? "" : "S") · NO OVERLAPS")
     }
 
+    /// Align one selected edge and extend it to the next outward snap line.
+    func alignSelectedNoteEdge(regionID: UUID, trackID: UUID, edge: RollNoteEdge.Edge) {
+        guard !frozenRefuses(channel: trackID, .regions) else { return }
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty, let r = rollRegion(regionID, trackID: trackID) else { flash("SELECT NOTES TO ALIGN"); return }
+        let result = RollNoteEdge.aligned(r.notes, selected: ids, edge: edge, step: rollCommandStep,
+                                          songOffset: r.startBeats - r.offsetBeats,
+                                          lower: max(0, r.offsetBeats), upper: r.offsetBeats + r.lengthBeats)
+        guard result != r.notes else { flash("NOTE EDGE AT LIMIT OR SELECTION CANNOT ALIGN"); return }
+        edit(edge == .start ? "Align and Extend Note Starts" : "Align and Extend Note Ends") { p in
+            updateRollRegion(&p, regionID: regionID, trackID: trackID) { $0.notes = result }
+        }
+    }
+
     /// Shift-I in the piano roll (Model/NoteOverlaps.swift › NoteFlip): the selected notes turn
     /// upside down across their own span, in scale steps when they are all in key; every other
     /// note stays. One undo step; the moved notes sound like a transpose.
