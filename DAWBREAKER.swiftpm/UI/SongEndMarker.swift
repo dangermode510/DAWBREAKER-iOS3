@@ -26,10 +26,10 @@ struct SongEndShade: View {
 
     var body: some View {
         let x = map.x(SongEnd.beats(bars: drag.shownSongEnd(bars), beatsPerBar: beatsPerBar))
-        let shade = Hardware.shade(0.32), line = Hardware.accent
+        let shade = Hardware.workspace, line = Hardware.accent
         Canvas { context, size in
             guard x <= size.width + 1 else { return }
-            let from = max(0, x)
+            let from = min(size.width, max(0, x))
             context.fill(Path(CGRect(x: from, y: 0, width: size.width - from, height: size.height)), with: .color(shade))
             if x >= -1 {
                 context.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(line.opacity(0.9)))
@@ -104,7 +104,15 @@ struct SongEndFlag: View {
                                            heading: CGSize(width: g.translation.width, height: 0),
                                            view: CGRect(x: 0, y: 0, width: box.lanesViewWidth, height: Double(rowTop + rowHeight))) { dx, _ in
                     guard hold.grab != nil else { EdgeScroller.shared.stop(); return }
-                    if dx != 0 { session.edgeScrollLanes(dx: dx) }
+                    if dx != 0 {
+                         // Only the end-marker drag may move the viewport into newly
+                         // created bars. Ordinary scrolling stays inside the song.
+                         session.arrangeFollowPause.scrolled()
+                         let limit = SongEnd.beats(bars: SongEnd.maximumBars, beatsPerBar: beatsPerBar)
+                         let start = min(max(0, box.beats + dx / box.pointsPerBeat),
+                                         max(0, limit - box.lanesViewWidth / box.pointsPerBeat))
+                         if start != box.beats { box.beats = start }
+                     }
                     step()
                 }
             }
@@ -114,6 +122,7 @@ struct SongEndFlag: View {
                 hold.grab = nil
                 ToolCursor.setResizePointer(hover)
                 session.commitSongEnd()
+                session.clampArrangeScroll()
             })
         .onContinuousHover { phase in
             if case .active = phase { hover = true } else { hover = false }
@@ -133,6 +142,7 @@ struct SongEndFlag: View {
             let next = SongEnd.clamped(session.project.lengthBars + step)
             session.dragSongEnd(toBeat: SongEnd.beats(bars: next, beatsPerBar: beatsPerBar))
             session.commitSongEnd()
+            session.clampArrangeScroll()
         }
     }
 
@@ -148,6 +158,7 @@ struct SongEndFlag: View {
         hold.grab = nil
         ToolCursor.setResizePointer(false)
         session.cancelSongEnd()
+        session.clampArrangeScroll()
     }
 }
 
