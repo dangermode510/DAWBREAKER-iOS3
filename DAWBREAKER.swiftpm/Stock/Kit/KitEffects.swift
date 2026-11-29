@@ -18,7 +18,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, defuse, timebomb,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -270,6 +270,21 @@ enum KitEffects {
         d.accent = Color(red: 0.95, green: 0.20, blue: 0.27)
         d.migrate = PitchLine.migrate
         d.face = { InstrumentFaces.pitchLine($0) }
+        return d
+    }()
+
+    // MARK: FORMANT
+
+    static let vocalFormant: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.vocalformant", name: "FORMANT",
+                              subtitle: "Monophonic vocal formant shift · zero look-ahead", kind: .audioEffect, category: .pitch,
+                              tags: ["formant", "vocal", "voice", "timbre", "character", "monophonic", "live", "low latency"],
+                              params: VocalFormant.params,
+                              sections: [KitSection("VOICE", [.big("vform.shift"), .knob("vform.protect")]),
+                                         KitSection("OUTPUT", [.knob("vform.mix"), .knob("vform.output")])],
+                              effect: { VocalFormantDSP() })
+        d.accent = Color(red: 0.75, green: 0.57, blue: 1)
+        d.face = { InstrumentFaces.vocalFormant($0) }
         return d
     }()
 
