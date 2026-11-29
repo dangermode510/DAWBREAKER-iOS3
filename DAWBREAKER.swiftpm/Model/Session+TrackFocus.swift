@@ -21,7 +21,7 @@ extension Session {
     func tracksFit(area: Double) -> TracksAreaFit { tracksFit(area: area, rows: project.arrangeTracks) }
 
     private func tracksFit(area: Double, rows: [Track]) -> TracksAreaFit {
-        let lane = selectedChannelID.flatMap { id in
+        let lane: Double? = selectedChannelID.flatMap { id in
             if showMasterTrack && id == project.master.id { return project.master.laneHeight }
             return rows.first { $0.id == id }?.laneHeight
         }
