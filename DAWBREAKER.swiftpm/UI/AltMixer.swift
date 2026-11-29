@@ -356,7 +356,8 @@ private struct AltMasterSection: View, Equatable {
     @State private var stripPrompt: MixerStripPrompt? = nil
 
     static let width: CGFloat = 380
-    static let minimumHeight: CGFloat = 620
+    static let vuHeight: CGFloat = 96 * 1.2
+    static let minimumHeight: CGFloat = 620 + 2 * (vuHeight - 96)
 
     static func == (a: AltMasterSection, b: AltMasterSection) -> Bool {
         a.state == b.state && a.slotRows == b.slotRows && a.monoCheck == b.monoCheck && a.meterPoint == b.meterPoint
@@ -367,8 +368,8 @@ private struct AltMasterSection: View, Equatable {
         VStack(spacing: 12) {
             // L / R arc VUs and the meter point.
             VStack(spacing: 6) {
-                AltArcVU(meter: meter, caption: "L").frame(height: 96)
-                AltArcVU(meter: meter, caption: "R").frame(height: 96)
+                AltArcVU(meter: meter, caption: "L").frame(height: Self.vuHeight)
+                AltArcVU(meter: meter, caption: "R").frame(height: Self.vuHeight)
                 HStack(spacing: 4) {
                     pointKey("PRE", on: meterPoint == .pre) { session.meterPoint = .pre }
                     pointKey("POST", on: meterPoint == .post) { session.meterPoint = .post }
