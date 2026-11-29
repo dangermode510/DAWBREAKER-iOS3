@@ -1,0 +1,154 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved.
+import SwiftUI
+import Accelerate
+
+// Display-only frequency data. Never used by the render callback.
+struct ClipSpectralData {
+    static let hop = 2048
+    static let fftSize = 4096
+    let bands: [UInt8] // three normalized powers per time block
+
+    struct Mix {
+        var low: Float
+        var mid: Float
+        var high: Float
+        var hue: Float { (mid * 0.5 + high) / max(low + mid + high, 0.000001) }
+    }
+
+    func mix(from a: Int, to b: Int) -> Mix? {
+        let count = bands.count / 3
+        guard count > 0 else { return nil }
+        let first = min(count - 1, max(0, a / Self.hop))
+        let last = min(count - 1, max(first, max(a, b - 1) / Self.hop))
+        // Bound overview work even when the whole song fits in one pixel.
+        let samples = min(8, last - first + 1)
+        var l: Float = 0, m: Float = 0, h: Float = 0
+        for j in 0..<samples {
+            let i = 3 * (first + (last - first) * j / max(1, samples - 1))
+            l += Float(bands[i]); m += Float(bands[i + 1]); h += Float(bands[i + 2])
+        }
+        let sum = l + m + h
+        guard sum > 0 else { return nil }
+        return Mix(low: l / sum, mid: m / sum, high: h / sum)
+    }
+
+    static func analyze(_ buffer: ClipBuffer, rate: Double) -> ClipSpectralData? {
+        guard buffer.frames > 0, rate.isFinite, rate > 0,
+              let setup = vDSP_create_fftsetup(12, FFTRadix(kFFTRadix2)) else { return nil }
+        defer { vDSP_destroy_fftsetup(setup) }
+        let n = fftSize
+        let window = (0..<n).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0) / Double(n - 1))) }
+        var real = [Float](repeating: 0, count: n), imag = real
+        var result: [UInt8] = []
+        result.reserveCapacity(((buffer.frames + hop - 1) / hop) * 3)
+        for start in stride(from: 0, to: buffer.frames, by: hop) {
+            // Centre the window on its cached block; zero pad both edges.
+            let base = start - (n - hop) / 2
+            for i in 0..<n {
+                let f = base + i
+                if f >= 0 && f < buffer.frames {
+                    real[i] = buffer.left[f] * window[i]
+                    imag[i] = buffer.right[f] * window[i]
+                } else { real[i] = 0; imag[i] = 0 }
+            }
+            real.withUnsafeMutableBufferPointer { re in
+                imag.withUnsafeMutableBufferPointer { im in
+                    var split = DSPSplitComplex(realp: re.baseAddress!, imagp: im.baseAddress!)
+                    vDSP_fft_zip(setup, &split, 1, 12, FFTDirection(FFT_FORWARD))
+                }
+            }
+            var energy = [Double](repeating: 0, count: 3)
+            // Packing L + iR: the two conjugate bins together give stereo power
+            // without cancelling out-of-phase channels or requiring two FFTs.
+            for k in 1..<(n / 2) {
+                let hz = Double(k) * rate / Double(n)
+                guard hz >= 20, hz <= 20_000 else { continue }
+                let j = n - k
+                let power = Double(real[k]) * Double(real[k]) + Double(imag[k]) * Double(imag[k])
+                    + Double(real[j]) * Double(real[j]) + Double(imag[j]) * Double(imag[j])
+                energy[hz < 250 ? 0 : hz < 3000 ? 1 : 2] += power
+            }
+            // Keep quieter high-frequency detail visible; this is a visual weighting.
+            energy[1] *= 1.5; energy[2] *= 2
+            let total = energy[0] + energy[1] + energy[2]
+            for e in energy {
+                result.append(total.isFinite && total > 1e-12 ? UInt8(min(255, max(0, (255 * e / total).rounded()))) : 0)
+            }
+        }
+        return ClipSpectralData(bands: result)
+    }
+}
+
+enum ClipSpectralPalette {
+    static let buckets = 16
+    static func index(_ hue: Float) -> Int { min(buckets - 1, max(0, Int(hue * Float(buckets - 1)))) }
+    static func color(_ index: Int) -> Color {
+        let rgb = ChopSlicer.rgb(Float(index) / Float(buckets - 1))
+        return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
+    }
+    static func midi(_ pitch: Int, mode: ClipSpectralMode) -> Int {
+        if mode == .multiband { return pitch < 60 ? 0 : pitch < 84 ? 7 : 15 }
+        return index(min(1, max(0, Float(pitch - 24) / 84)))
+    }
+}
+
+private final class ClipSpectralCache {
+    static let shared = ClipSpectralCache()
+    private let queue = DispatchQueue(label: "dawbreaker.clip-spectral", qos: .utility)
+    private let cache = NSCache<NSString, Entry>()
+    final class Entry {
+        weak var buffer: ClipBuffer?
+        let rate: Double
+        let data: ClipSpectralData
+        init(_ buffer: ClipBuffer, _ rate: Double, _ data: ClipSpectralData) {
+            self.buffer = buffer; self.rate = rate; self.data = data
+        }
+    }
+    private init() { cache.totalCostLimit = 8 * 1024 * 1024; cache.countLimit = 256 }
+    func load(_ buffer: ClipBuffer, rate: Double) async -> Entry? {
+        let key = "\(ObjectIdentifier(buffer))-\(rate)" as NSString
+        return await withCheckedContinuation { continuation in
+            queue.async { [weak buffer] in
+                guard let buffer else { continuation.resume(returning: nil); return }
+                if let hit = self.cache.object(forKey: key), hit.buffer === buffer {
+                    continuation.resume(returning: hit); return
+                }
+                guard let data = ClipSpectralData.analyze(buffer, rate: rate) else {
+                    continuation.resume(returning: nil); return
+                }
+                let entry = Entry(buffer, rate, data)
+                self.cache.setObject(entry, forKey: key, cost: data.bands.count)
+                continuation.resume(returning: entry)
+            }
+        }
+    }
+}
+
+// Requests only mounted waveform views, independently of playhead, track color and transport.
+// Old data stays out of the drawing when a clip/rate changes; classic mode never requests work.
+struct SpectralWaveHost<Content: View>: View {
+    @ObservedObject private var settings = AppSettings.shared
+    @State private var entry: ClipSpectralCache.Entry?
+    let buffer: ClipBuffer?
+    let sampleRate: Double
+    @ViewBuilder let content: (ClipSpectralMode, ClipSpectralData?) -> Content
+
+    private struct Request: Equatable {
+        let id: ObjectIdentifier
+        let rate: Double
+    }
+    private var request: Request? {
+        guard settings.clipSpectralMode != .classic, let buffer else { return nil }
+        return Request(id: ObjectIdentifier(buffer), rate: sampleRate)
+    }
+    var body: some View {
+        let valid = entry?.buffer === buffer && entry?.rate == sampleRate
+        return content(settings.clipSpectralMode, valid && request != nil ? entry?.data : nil)
+            .task(id: request) {
+                guard request != nil, let buffer else { entry = nil; return }
+                if entry?.buffer === buffer && entry?.rate == sampleRate { return }
+                let loaded = await ClipSpectralCache.shared.load(buffer, rate: sampleRate)
+                if !Task.isCancelled { entry = loaded }
+            }
+    }
+}
