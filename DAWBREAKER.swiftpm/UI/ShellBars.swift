@@ -170,6 +170,7 @@ struct TapTempoPanel: View {
     @State private var wheelStart: Double?
     @State private var wheelLastAngle: Double?
     @State private var wheelDegrees = 0.0
+    @State private var wheelDidEdit = false
     @State private var entry = ""
     @State private var taps = 0
     @State private var padLit = false
@@ -282,6 +283,7 @@ struct TapTempoPanel: View {
                             guard !entryFocused else { return }
                             wheelStart = session.project.tempo
                             wheelDegrees = 0
+                            wheelDidEdit = false
                             wheelLastAngle = angle
                             return
                         }
@@ -303,6 +305,7 @@ struct TapTempoPanel: View {
                             ? Self.sliderTempo(target)
                             : min(max(target, Session.tempoRange.lowerBound), Session.tempoRange.upperBound)
                         if next != session.project.tempo {
+                            wheelDidEdit = true
                             session.setTempoLive(next, commit: false, announce: false)
                         }
                     }
@@ -354,13 +357,14 @@ struct TapTempoPanel: View {
     }
 
     private func finishWheel() {
-        guard let start = wheelStart else { return }
+        guard wheelStart != nil else { return }
         wheelStart = nil
         wheelLastAngle = nil
         wheelDegrees = 0
-        if session.project.tempo != start {
+        if wheelDidEdit {
             session.setTempoLive(session.project.tempo, commit: true, announce: false)
         }
+        wheelDidEdit = false
     }
 
     /// "TAP IN TIME", "TAP AGAIN…", then "8 TAPS".
