@@ -854,7 +854,6 @@ struct RegionWaveformView: View {
     static let splitHeight: CGFloat = 56
 
     var body: some View {
-        SpectralWaveHost(buffer: buffer, sampleRate: sampleRate) { mode, spectrum in
         Canvas { context, size in
             let full = fullWidth ?? size.width
             // Slice markers under the waveform: thin lines, amber where Quantize pinned a hit to the grid.
@@ -886,8 +885,7 @@ struct RegionWaveformView: View {
             // the red marks show where it now reaches full scale.
             let gain = ClipGain.linear(region.gainDecibels)
             WaveformPainter.draw(&context, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color,
-                                 level: Float(gain), mode: mode, spectrum: spectrum) { _ in CGFloat(gain) }
-        }
+                                 level: Float(gain)) { _ in CGFloat(gain) }
         }
         .padding(.top, 12)
     }
@@ -895,7 +893,6 @@ struct RegionWaveformView: View {
 
 /// A MIDI region's notes, as thin bars (looped repeats drawn the way the player plays them).
 struct MiniNotesView: View {
-    @ObservedObject private var settings = AppSettings.shared
     @PaletteWatch() private var paletteWatch: ColorPalette
     let region: Region
     let beatsPerBar: Double
@@ -920,9 +917,6 @@ struct MiniNotesView: View {
             let ppb = full / CGFloat(max(region.lengthBeats, 0.001))
             let period = region.looped ? max(region.loopLengthBeats > 0 ? region.loopLengthBeats : region.lengthBeats, Region.minimumLengthBeats) : .infinity
             // Every note on screen in one path, filled once (one draw for the clip, not one per note).
-            let mode = settings.clipSpectralMode
-            var colored = [Path](repeating: Path(), count: mode == .classic ? 0 : ClipSpectralPalette.buckets)
-            var coloredMuted = colored
             var shapes = Path(), muted = Path()      // muted notes (Ctrl-M in the roll) drawn faint
             var pass = 0.0
             repeat {
@@ -934,23 +928,13 @@ struct MiniNotesView: View {
                     let rect = CGRect(x: CGFloat(start + pass) * ppb - from, y: 12 + CGFloat(hi - 1 - n.pitch) * rowH,
                                       width: max(1, CGFloat(len) * ppb), height: max(1, rowH - 1))
                     guard rect.maxX >= 0, rect.minX <= size.width else { continue }
-                    if mode == .classic {
-                        if n.isMuted { muted.addRect(rect) } else { shapes.addRect(rect) }
-                    } else {
-                        let i = ClipSpectralPalette.midi(n.pitch, mode: mode)
-                        if n.isMuted { coloredMuted[i].addRect(rect) } else { colored[i].addRect(rect) }
-                    }
+                    if n.isMuted { muted.addRect(rect) } else { shapes.addRect(rect) }
                 }
                 if period == .infinity { break }
                 pass += period
             } while pass < region.lengthBeats && pass < 10_000
             context.fill(shapes, with: .color(color))
             if !muted.isEmpty { context.fill(muted, with: .color(color.opacity(0.3))) }
-            for i in colored.indices {
-                let tint = ClipSpectralPalette.color(i)
-                if !colored[i].isEmpty { context.fill(colored[i], with: .color(tint)) }
-                if !coloredMuted[i].isEmpty { context.fill(coloredMuted[i], with: .color(tint.opacity(0.3))) }
-            }
         }
     }
 }
