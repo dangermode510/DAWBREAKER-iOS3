@@ -24,6 +24,7 @@ struct TrackRoutingMenu: View {
     let done: () -> Void
     @EnvironmentObject var session: Session
     @State private var query = ""
+    @AppStorage(MIDIPreviewColors.faderKey) private var multibandMIDI = true
 
     var body: some View {
         // Read so every edit (structureVersion) redraws the checkmarks.
@@ -33,6 +34,9 @@ struct TrackRoutingMenu: View {
                 if let track = session.project.track(channelID) {
                     List {
                         if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                            Section("Fader Display") {
+                                Toggle("Multiband MIDI Previews", isOn: $multibandMIDI)
+                            }
                             mainPage(track)
                         } else {
                             searchResults(track)
