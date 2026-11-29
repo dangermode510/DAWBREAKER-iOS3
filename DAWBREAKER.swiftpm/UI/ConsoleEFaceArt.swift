@@ -54,55 +54,54 @@ enum ConsoleEFaceArt {
     static let openWidth: CGFloat = 400
 
     static let knobs: [ConsoleEKnobPart] = [
-        ConsoleEKnobPart(id: "line", param: "cee.line", center: CGPoint(x: 102, y: 126), radius: 41.0, image: "cef_knob_silver"),
-        ConsoleEKnobPart(id: "mic", param: "cee.mic", center: CGPoint(x: 100, y: 256), radius: 40.0, image: "cef_knob_red"),
-        ConsoleEKnobPart(id: "ratio", param: "cee.ratio", center: CGPoint(x: 96, y: 416), radius: 40.0, image: "cef_knob_silver"),
-        ConsoleEKnobPart(id: "threshold", param: "cee.threshold", center: CGPoint(x: 234, y: 530), radius: 40.0, image: "cef_knob_silver"),
-        ConsoleEKnobPart(id: "release", param: "cee.release", center: CGPoint(x: 98, y: 625), radius: 37.0, image: "cef_knob_small"),
-        ConsoleEKnobPart(id: "gaterange", param: "cee.gaterange", center: CGPoint(x: 106, y: 800), radius: 35.0, image: "cef_knob_gate"),
-        ConsoleEKnobPart(id: "gatethresh", param: "cee.gatethresh", center: CGPoint(x: 108, y: 888), radius: 35.0, image: "cef_knob_gate"),
-        ConsoleEKnobPart(id: "gateattack", param: "cee.gateattack", center: CGPoint(x: 80, y: 1008), radius: 34.0, image: "cef_knob_gate"),
-        ConsoleEKnobPart(id: "gaterelease", param: "cee.gaterelease", center: CGPoint(x: 230, y: 1008), radius: 34.0, image: "cef_knob_gate"),
-        ConsoleEKnobPart(id: "hpf", param: "cee.hpf", center: CGPoint(x: 225, y: 1254), radius: 40.0, image: "cef_knob_silver"),
-        ConsoleEKnobPart(id: "lpf", param: "cee.lpf", center: CGPoint(x: 98, y: 1345), radius: 40.0, image: "cef_knob_silver"),
-        ConsoleEKnobPart(id: "hf", param: "cee.hf", center: CGPoint(x: 401, y: 122), radius: 41.0, image: "cef_knob_red"),
-        ConsoleEKnobPart(id: "hffreq", param: "cee.hffreq", center: CGPoint(x: 521, y: 212), radius: 40.0, image: "cef_knob_red"),
-        ConsoleEKnobPart(id: "hmf", param: "cee.hmf", center: CGPoint(x: 401, y: 305), radius: 41.0, image: "cef_knob_green"),
-        ConsoleEKnobPart(id: "hmffreq", param: "cee.hmffreq", center: CGPoint(x: 521, y: 399), radius: 40.0, image: "cef_knob_green"),
-        ConsoleEKnobPart(id: "hmfq", param: "cee.hmfq", center: CGPoint(x: 401, y: 475), radius: 40.0, image: "cef_knob_green"),
-        ConsoleEKnobPart(id: "lmf", param: "cee.lmf", center: CGPoint(x: 402, y: 648), radius: 41.0, image: "cef_knob_blue"),
-        ConsoleEKnobPart(id: "lmffreq", param: "cee.lmffreq", center: CGPoint(x: 524, y: 704), radius: 40.0, image: "cef_knob_blue"),
-        ConsoleEKnobPart(id: "lf", param: "cee.lf", center: CGPoint(x: 401, y: 823), radius: 41.0, image: "cef_knob_brown"),
-        ConsoleEKnobPart(id: "lffreq", param: "cee.lffreq", center: CGPoint(x: 524, y: 851), radius: 40.0, image: "cef_knob_brown"),
+        ConsoleEKnobPart(id: "line", param: "cee.line", center: CGPoint(x: 80, y: 93), radius: 33.0, image: "cef_knob_silver"),
+        ConsoleEKnobPart(id: "mic", param: "cee.mic", center: CGPoint(x: 80, y: 235), radius: 33.0, image: "cef_knob_red"),
+        ConsoleEKnobPart(id: "ratio", param: "cee.ratio", center: CGPoint(x: 80, y: 425), radius: 33.0, image: "cef_knob_silver"),
+        ConsoleEKnobPart(id: "threshold", param: "cee.threshold", center: CGPoint(x: 218, y: 514), radius: 33.0, image: "cef_knob_silver"),
+        ConsoleEKnobPart(id: "release", param: "cee.release", center: CGPoint(x: 80, y: 594), radius: 33.0, image: "cef_knob_small"),
+        ConsoleEKnobPart(id: "gaterange", param: "cee.gaterange", center: CGPoint(x: 80, y: 767), radius: 33.0, image: "cef_knob_gate"),
+        ConsoleEKnobPart(id: "gatethresh", param: "cee.gatethresh", center: CGPoint(x: 218, y: 677), radius: 33.0, image: "cef_knob_gate"),
+        ConsoleEKnobPart(id: "gaterelease", param: "cee.gaterelease", center: CGPoint(x: 80, y: 934), radius: 33.0, image: "cef_knob_gate"),
+        ConsoleEKnobPart(id: "hpf", param: "cee.hpf", center: CGPoint(x: 80, y: 1340), radius: 33.0, image: "cef_knob_silver"),
+        ConsoleEKnobPart(id: "lpf", param: "cee.lpf", center: CGPoint(x: 218, y: 1250), radius: 33.0, image: "cef_knob_silver"),
+        ConsoleEKnobPart(id: "hf", param: "cee.hf", center: CGPoint(x: 374, y: 92), radius: 33.0, image: "cef_knob_red"),
+        ConsoleEKnobPart(id: "hffreq", param: "cee.hffreq", center: CGPoint(x: 514, y: 177), radius: 33.0, image: "cef_knob_red"),
+        ConsoleEKnobPart(id: "hmf", param: "cee.hmf", center: CGPoint(x: 374, y: 270), radius: 33.0, image: "cef_knob_green"),
+        ConsoleEKnobPart(id: "hmffreq", param: "cee.hmffreq", center: CGPoint(x: 514, y: 359), radius: 33.0, image: "cef_knob_green"),
+        ConsoleEKnobPart(id: "hmfq", param: "cee.hmfq", center: CGPoint(x: 374, y: 438), radius: 33.0, image: "cef_knob_green"),
+        ConsoleEKnobPart(id: "lmf", param: "cee.lmf", center: CGPoint(x: 374, y: 589), radius: 33.0, image: "cef_knob_blue"),
+        ConsoleEKnobPart(id: "lmffreq", param: "cee.lmffreq", center: CGPoint(x: 514, y: 678), radius: 33.0, image: "cef_knob_blue"),
+        ConsoleEKnobPart(id: "lmfq", param: "cee.lmfq", center: CGPoint(x: 374, y: 758), radius: 33.0, image: "cef_knob_blue"),
+        ConsoleEKnobPart(id: "lf", param: "cee.lf", center: CGPoint(x: 374, y: 936), radius: 33.0, image: "cef_knob_brown"),
+        ConsoleEKnobPart(id: "lffreq", param: "cee.lffreq", center: CGPoint(x: 514, y: 852), radius: 33.0, image: "cef_knob_brown"),
         ConsoleEKnobPart(id: "output", param: "cee.output", center: CGPoint(x: 741, y: 1302), radius: 54.1, image: "cef_knob_silver")
     ]
 
     static let lamps: [String: ConsoleELampPart] = [
-        "line": ConsoleELampPart(center: CGPoint(x: 154, y: 75), diameter: 26, colour: "green"),
-        "mic": ConsoleELampPart(center: CGPoint(x: 155, y: 208), diameter: 26, colour: "red"),
-        "ovld": ConsoleELampPart(center: CGPoint(x: 275, y: 340), diameter: 24, colour: "red"),
-        "link": ConsoleELampPart(center: CGPoint(x: 239, y: 379), diameter: 22, colour: "amber"),
-        "cmp": ConsoleELampPart(center: CGPoint(x: 90, y: 1152), diameter: 22, colour: "green"),
-        "exp": ConsoleELampPart(center: CGPoint(x: 166, y: 1152), diameter: 22, colour: "amber"),
-        "gate": ConsoleELampPart(center: CGPoint(x: 242, y: 1152), diameter: 22, colour: "red"),
-        "predyn": ConsoleELampPart(center: CGPoint(x: 258, y: 1323), diameter: 23, colour: "amber"),
-        "blk": ConsoleELampPart(center: CGPoint(x: 508, y: 576), diameter: 21, colour: "amber"),
-        "brn": ConsoleELampPart(center: CGPoint(x: 555, y: 577), diameter: 21, colour: "amber"),
-        "eqin": ConsoleELampPart(center: CGPoint(x: 360, y: 1083), diameter: 21, colour: "green"),
-        "dynsc": ConsoleELampPart(center: CGPoint(x: 426, y: 1083), diameter: 21, colour: "amber"),
-        "preeq": ConsoleELampPart(center: CGPoint(x: 490, y: 1083), diameter: 21, colour: "amber"),
-        "posteq": ConsoleELampPart(center: CGPoint(x: 554, y: 1084), diameter: 21, colour: "amber"),
-        "overload": ConsoleELampPart(center: CGPoint(x: 565, y: 1146), diameter: 21, colour: "red")
+        "line": ConsoleELampPart(center: CGPoint(x: 135, y: 46), diameter: 26, colour: "green"),
+        "mic": ConsoleELampPart(center: CGPoint(x: 135, y: 188), diameter: 26, colour: "red"),
+        "ovld": ConsoleELampPart(center: CGPoint(x: 267, y: 320), diameter: 24, colour: "red"),
+        "link": ConsoleELampPart(center: CGPoint(x: 218, y: 366), diameter: 22, colour: "amber"),
+        "cmp": ConsoleELampPart(center: CGPoint(x: 235, y: 1132), diameter: 22, colour: "green"),
+        "exp": ConsoleELampPart(center: CGPoint(x: 152, y: 1132), diameter: 22, colour: "amber"),
+        "gate": ConsoleELampPart(center: CGPoint(x: 218, y: 813), diameter: 22, colour: "red"),
+        "predyn": ConsoleELampPart(center: CGPoint(x: 218, y: 1308), diameter: 23, colour: "amber"),
+        "blk": ConsoleELampPart(center: CGPoint(x: 482, y: 505), diameter: 21, colour: "amber"),
+        "brn": ConsoleELampPart(center: CGPoint(x: 535, y: 505), diameter: 21, colour: "amber"),
+        "eqin": ConsoleELampPart(center: CGPoint(x: 374, y: 1132), diameter: 21, colour: "green"),
+        "dynsc": ConsoleELampPart(center: CGPoint(x: 446, y: 1132), diameter: 21, colour: "amber"),
+        "preeq": ConsoleELampPart(center: CGPoint(x: 518, y: 1132), diameter: 21, colour: "amber"),
+        "overload": ConsoleELampPart(center: CGPoint(x: 565, y: 1212), diameter: 21, colour: "red")
     ]
 
     /// The gate's GR column, top (1 dB) to bottom (20 dB).
     static let reductionLEDs: [(db: Double, lamp: ConsoleELampPart)] = [
-        (1, ConsoleELampPart(center: CGPoint(x: 251, y: 862), diameter: 18, colour: "green")),
-        (3, ConsoleELampPart(center: CGPoint(x: 251, y: 881.5), diameter: 18, colour: "green")),
-        (6, ConsoleELampPart(center: CGPoint(x: 251, y: 901), diameter: 18, colour: "green")),
-        (10, ConsoleELampPart(center: CGPoint(x: 251, y: 920.5), diameter: 18, colour: "green")),
-        (15, ConsoleELampPart(center: CGPoint(x: 251, y: 940), diameter: 18, colour: "amber")),
-        (20, ConsoleELampPart(center: CGPoint(x: 251, y: 959.5), diameter: 18, colour: "red"))
+        (1, ConsoleELampPart(center: CGPoint(x: 240, y: 835), diameter: 18, colour: "green")),
+        (3, ConsoleELampPart(center: CGPoint(x: 240, y: 865.225), diameter: 18, colour: "green")),
+        (6, ConsoleELampPart(center: CGPoint(x: 240, y: 895.45), diameter: 18, colour: "green")),
+        (10, ConsoleELampPart(center: CGPoint(x: 240, y: 925.675), diameter: 18, colour: "green")),
+        (15, ConsoleELampPart(center: CGPoint(x: 240, y: 955.9), diameter: 18, colour: "amber")),
+        (20, ConsoleELampPart(center: CGPoint(x: 240, y: 986.125), diameter: 18, colour: "red"))
     ]
 
     /// The output meter, top (CLIP: over 0 dBFS) to bottom (−36 dBFS).
@@ -122,31 +121,31 @@ enum ConsoleEFaceArt {
     ]
 
     static let keys: [String: ConsoleEKeyPart] = [
-        "flip": ConsoleEKeyPart(param: "cee.flip", rect: CGRect(x: 208, y: 58, width: 69, height: 33), frame: CGRect(x: 212.3, y: 58, width: 60.3, height: 33.0), on: "cef_flip_on", off: "cef_flip_off"),
-        "xfmr": ConsoleEKeyPart(param: "cee.xfmr", rect: CGRect(x: 208, y: 117, width: 69, height: 34), frame: CGRect(x: 210.7, y: 117, width: 63.7, height: 34.0), on: "cef_xfmr_on", off: "cef_xfmr_off"),
-        "phase": ConsoleEKeyPart(param: "cee.phase", rect: CGRect(x: 208, y: 177, width: 69, height: 33), frame: CGRect(x: 211.6, y: 177, width: 61.9, height: 33.0), on: "cef_phase_on", off: "cef_phase_off"),
-        "pad": ConsoleEKeyPart(param: "cee.pad", rect: CGRect(x: 208, y: 244, width: 69, height: 33), frame: CGRect(x: 210.8, y: 244, width: 63.3, height: 33.0), on: "cef_pad_on", off: "cef_pad_off"),
-        "hfbell": ConsoleEKeyPart(param: "cee.hfbell", rect: CGRect(x: 495, y: 93, width: 66, height: 33), frame: CGRect(x: 497.9, y: 93, width: 60.2, height: 33.0), on: "cef_bell_on", off: "cef_bell_off"),
-        "lfbell": ConsoleEKeyPart(param: "cee.lfbell", rect: CGRect(x: 493, y: 910, width: 70, height: 33), frame: CGRect(x: 497.9, y: 910, width: 60.2, height: 33.0), on: "cef_bell_on", off: "cef_bell_off"),
-        "gate": ConsoleEKeyPart(param: "cee.gate", rect: CGRect(x: 216, y: 774, width: 65, height: 36), frame: CGRect(x: 216, y: 774, width: 65.0, height: 36.0), on: "cef_gate_on", off: "cef_gate_off"),
-        "hpfin": ConsoleEKeyPart(param: "cee.hpfin", rect: CGRect(x: 61, y: 1221, width: 61, height: 36), frame: CGRect(x: 61, y: 1221, width: 61.0, height: 36.0), on: "cef_hpf_on", off: "cef_hpf_off"),
+        "flip": ConsoleEKeyPart(param: "cee.flip", rect: CGRect(x: 185, y: 25, width: 66, height: 34), frame: CGRect(x: 185, y: 25, width: 66, height: 34), on: "cef_flip_on", off: "cef_flip_off"),
+        "xfmr": ConsoleEKeyPart(param: "cee.xfmr", rect: CGRect(x: 185, y: 89, width: 66, height: 34), frame: CGRect(x: 185, y: 89, width: 66, height: 34), on: "cef_xfmr_on", off: "cef_xfmr_off"),
+        "phase": ConsoleEKeyPart(param: "cee.phase", rect: CGRect(x: 185, y: 153, width: 66, height: 34), frame: CGRect(x: 185, y: 153, width: 66, height: 34), on: "cef_phase_on", off: "cef_phase_off"),
+        "pad": ConsoleEKeyPart(param: "cee.pad", rect: CGRect(x: 185, y: 217, width: 66, height: 34), frame: CGRect(x: 185, y: 217, width: 66, height: 34), on: "cef_pad_on", off: "cef_pad_off"),
+        "hfbell": ConsoleEKeyPart(param: "cee.hfbell", rect: CGRect(x: 480, y: 55, width: 66, height: 34), frame: CGRect(x: 480, y: 55, width: 66, height: 34), on: "cef_bell_on", off: "cef_bell_off"),
+        "lfbell": ConsoleEKeyPart(param: "cee.lfbell", rect: CGRect(x: 480, y: 945, width: 66, height: 34), frame: CGRect(x: 480, y: 945, width: 66, height: 34), on: "cef_bell_on", off: "cef_bell_off"),
         "hold": ConsoleEKeyPart(param: "cee.hold", rect: CGRect(x: 634, y: 362, width: 48, height: 46), frame: CGRect(x: 636.1, y: 359, width: 43.7, height: 52.0), on: "cef_hold_on", off: "cef_hold_off"),
         "power": ConsoleEKeyPart(param: "cee.power", rect: CGRect(x: 383, y: 1222, width: 146, height: 145), frame: CGRect(x: 382.7, y: 1222, width: 146.6, height: 145.0), on: "cef_power_on", off: "cef_power_off")
     ]
 
     /// The plate's own keys whose state a lamp shows (touch areas).
     static let plateKeys: [String: CGRect] = [
-        "link": CGRect(x: 213, y: 396, width: 58, height: 31),
-        "sel": CGRect(x: 497, y: 515, width: 67, height: 32),
-        "eqin": CGRect(x: 334, y: 1005, width: 50, height: 59),
-        "dynsc": CGRect(x: 399, y: 1005, width: 50, height: 59),
-        "preeq": CGRect(x: 464, y: 1005, width: 50, height: 58),
-        "posteq": CGRect(x: 527, y: 1005, width: 50, height: 58),
-        "cmpin": CGRect(x: 66, y: 1088, width: 45, height: 46),
-        "expin": CGRect(x: 144, y: 1088, width: 44, height: 46),
-        "gatein": CGRect(x: 219, y: 1088, width: 47, height: 46),
-        "predyn": CGRect(x: 225, y: 1341, width: 64, height: 45)
-    ].mapValues { $0.insetBy(dx: -3, dy: -2) }
+        "link": CGRect(x: 185, y: 385, width: 66, height: 34),
+        "sel": CGRect(x: 480, y: 455, width: 68, height: 34),
+        "eqin": CGRect(x: 351, y: 1048, width: 46, height: 65),
+        "dynsc": CGRect(x: 423, y: 1048, width: 46, height: 65),
+        "preeq": CGRect(x: 495, y: 1048, width: 46, height: 65),
+        "dynin": CGRect(x: 57, y: 1048, width: 46, height: 65),
+        "expin": CGRect(x: 129, y: 1048, width: 46, height: 65),
+        "cmpin": CGRect(x: 212, y: 1048, width: 46, height: 65),
+        "gatemode": CGRect(x: 185, y: 750, width: 66, height: 34),
+        "gatefast": CGRect(x: 21, y: 990, width: 53, height: 30),
+        "hpfin": CGRect(x: 47, y: 1210, width: 66, height: 34),
+        "predyn": CGRect(x: 185, y: 1325, width: 66, height: 45)
+    ]
 
     /// The meter's IN / OUT switch (up = OUT).
     static let meterSwitch = CGRect(x: 625, y: 960, width: 54, height: 103)
@@ -157,8 +156,8 @@ enum ConsoleEFaceArt {
     static let faderImage = "cef_fader_cap"
     static let faderMarks: [(db: Double, y: CGFloat)] = [(10, 383), (5, 473), (0, 551), (-5, 629.5), (-10, 711.5), (-20, 778.5), (-30, 848), (-40, 915), (-50, 984.5), (ConsoleEChannel.faderFloor, 1053)]
     /// Compressor fast-attack switch, separate from the three rotary controls.
-    static let fastAttack = CGRect(x: 200, y: 638, width: 82, height: 39)
-    static let fastAttackLamp = ConsoleELampPart(center: CGPoint(x: 241, y: 623), diameter: 21, colour: "red")
+    static let fastAttack = CGRect(x: 21, y: 652, width: 53, height: 30)
+    static let fastAttackLamp = ConsoleELampPart(center: CGPoint(x: 21, y: 630), diameter: 21, colour: "red")
 
     static func faderY(_ db: Double) -> CGFloat {
         let d = min(max(db, ConsoleEChannel.faderFloor), 10)
@@ -197,11 +196,13 @@ enum ConsoleEFaceArt {
         key("sel", "cee.black")
         key("eqin", "cee.eqin")
         key("dynsc", "cee.dynsc")
-        key("preeq", "cee.posteq", .choose(0))
-        key("posteq", "cee.posteq", .choose(1))
+        key("preeq", "cee.posteq")
         key("cmpin", "cee.cmpin")
-        key("expin", "cee.gatemode", .choose(0))
-        key("gatein", "cee.gatemode", .choose(1))
+        key("dynin", "cee.dynin")
+        key("expin", "cee.gate")
+        key("gatemode", "cee.gatemode")
+        key("gatefast", "cee.gatefast")
+        key("hpfin", "cee.hpfin")
         key("predyn", "cee.predyn")
         c.append(VintageControl(id: "cee.meterin", hit: .box(meterSwitch.insetBy(dx: -6, dy: -6)), action: .toggle))
         c.append(VintageControl(id: "cee.fastattack", hit: .box(fastAttack.insetBy(dx: -4, dy: -4)), action: .toggle))
