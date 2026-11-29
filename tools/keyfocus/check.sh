@@ -38,6 +38,9 @@ fail=0
 rule() { if ! grep -q "$2" "$app/$1"; then echo "  FAIL $3"; fail=1; fi; }
 rule UI/Shortcuts.swift 'session.arrowKey(key' "every arrow shortcut must go through the key focus"
 rule UI/Shortcuts.swift 'session.cycleKeyFocus()' "Tab must move the key focus"
+rule UI/Shortcuts.swift 'session.selectAllInKeyFocus(atBeat:' "Command-A must use the focused window"
+rule Model/Session+KeyFocus.swift 'selectAllRegions(insideCycle: false)' "Arrangement Command-A must include regions outside the cycle"
+rule Model/Session+KeyFocus.swift 'selectAllNotes(regionID: rid, trackID: tid)' "Piano roll Command-A must select notes"
 rule UI/RootView.swift '.keyFocusArea(.tracks)' "the Tracks area must be a key focus window"
 rule UI/RootView.swift '.keyFocusArea(.editor)' "the editor must be a key focus window"
 rule UI/RootView.swift '.keyFocusArea(.mixer)' "the mixer (both themes) must be a key focus window"

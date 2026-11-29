@@ -117,7 +117,7 @@ enum ShortcutTable {
         Shortcut(.editing, "Select lowest notes", .downArrow, .option, label: "Opt-↓"),
         Shortcut(.editing, "Longer Stamp, or longer selected notes (piano roll)", .upArrow, .command, label: "Cmd-↑"),
         Shortcut(.editing, "Shorter Stamp, or shorter selected notes (piano roll)", .downArrow, .command, label: "Cmd-↓"),
-        Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
+        Shortcut(.editing, "Select All (clips or editor notes)", "a", .command, label: "Cmd-A"),
         Shortcut(.editing, "Align and Extend Note Starts (piano roll)", "[", .shift, label: "Shift-["),
         Shortcut(.editing, "Align and Extend Note Ends (piano roll)", "]", .shift, label: "Shift-]"),
         Shortcut(.editing, "Invert selected notes (piano roll)", "i", .shift, label: "Shift-I"),
@@ -347,8 +347,9 @@ struct ShortcutLayer: View {
         // step longer / shorter while it is picked, else the selected notes.
         case "Longer Stamp, or longer selected notes (piano roll)": stepLength(1)
         case "Shorter Stamp, or shorter selected notes (piano roll)": stepLength(-1)
-        case "Select all notes" where audioEditorTrack != nil: session.audioSelectAll(audioEditorTrack!)
-        case "Select all notes": if let (rid, tid) = editingRegion { session.selectAllNotes(regionID: rid, trackID: tid) }
+        case "Select All (clips or editor notes)":
+            guard !showOpen, !showSettings, !session.projectsPageShowing else { return }
+            session.selectAllInKeyFocus(atBeat: clock.transport.positionBeats)
         case "Invert selected notes (piano roll)":
             if let (rid, tid) = editingRegion { session.invertSelectedNotes(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO INVERT NOTES") }

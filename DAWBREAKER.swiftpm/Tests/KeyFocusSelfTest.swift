@@ -106,6 +106,19 @@ enum KeyFocusSelfTest {
                        MidiNote(pitch: 62, startBeats: 1, lengthBeats: 1)]
         } } }
         let notes = s.project.track(two)?.region(rid)?.notes ?? []
+        // Command-A with the roll open must still follow the active window.
+        s.setKeyFocus(.tracks)
+        s.selectedNoteIDs = []
+        s.selectAllInKeyFocus(atBeat: 0)
+        check(s.selectedRegionIDs == Set(s.project.tracks.flatMap { $0.regions.map(\.id) })
+              && s.selectedNoteIDs.isEmpty,
+              "R KEY FOCUS: Command-A in arrangement selects all clips, not notes, even with the roll open")
+        // Restore a single edited clip to check the note-only selection.
+        s.selectedRegionIDs = []; s.selectedRegionID = rid
+        s.setKeyFocus(.editor)
+        s.selectAllInKeyFocus(atBeat: 0)
+        check(s.selectedNoteIDs == Set(notes.map(\.id)) && s.selectedRegionIDs.isEmpty && s.selectedRegionID == rid,
+              "R KEY FOCUS: Command-A in piano roll selects notes without expanding clip selection")
         s.selectedNoteIDs = []
         s.arrowKey(.right, atBeat: 0)
         check(s.selectedNoteIDs == [notes[0].id], "R KEY FOCUS: → in the piano roll selects the first note")

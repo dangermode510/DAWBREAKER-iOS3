@@ -40,6 +40,26 @@ extension Session {
         flash("KEY FOCUS: \(keyFocus.label)")
     }
 
+    // MARK: Select All
+
+    /// Command-A is a one-shot UI selection operation, scoped to the focused window.
+    /// No project edits, render work, timers or per-frame scans.
+    func selectAllInKeyFocus(atBeat: Double) {
+        switch keyFocus {
+        case .tracks:
+            selectAllRegions(insideCycle: false)
+        case .editor:
+            if let (rid, tid) = rollRegion(atBeat: atBeat) {
+                selectAllNotes(regionID: rid, trackID: tid)
+            } else if let tid = selectedChannelID, project.track(tid)?.kind == .audio {
+                audioSelectAll(tid)
+            }
+        case .mixer:
+            // Never select arrangement clips or piano-roll notes behind the mixer.
+            break
+        }
+    }
+
     // MARK: The arrow keys
 
     /// An arrow key (with ⇧ / ⌥) in the window that has the key focus. `atBeat`: the playhead.
