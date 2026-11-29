@@ -112,6 +112,9 @@ enum MIDIPreviewBands {
 enum MIDIPreviewColors {
     static let mixerKey = "DAWBREAKER.MixerMultibandMIDI.v1"
     static let faderKey = "DAWBREAKER.FaderMultibandMIDI.v1"
+    static let mixerAudioKey = "DAWBREAKER.MixerMultibandAudio.v1"
+    static let faderAudioKey = "DAWBREAKER.FaderMultibandAudio.v1"
+    static let pianoRollKey = "DAWBREAKER.PianoRollPitchColors.v1"
     static let palette: [Color] = [
         Color(red: 1, green: 0.27, blue: 0.27),
         Color(red: 1, green: 0.48, blue: 0.18),
@@ -123,7 +126,27 @@ enum MIDIPreviewColors {
     ]
 }
 
-private final class ClipSpectralCache {
+// Audio waveform height shows amplitude; the stacked colours show the
+// relative spectral energy for the same source-frame interval.
+enum PreviewAudioBands {
+    static let palette = [MIDIPreviewColors.palette[0], MIDIPreviewColors.palette[3], MIDIPreviewColors.palette[5]]
+    static func add(_ rect: CGRect, mix: ClipSpectralData.Mix?, to paths: inout [Path]) {
+        guard let mix else { paths[0].addRect(rect); return }
+        let low = rect.height * CGFloat(mix.low)
+        let middle = rect.height * CGFloat(mix.mid)
+        let high = max(0, rect.height - low - middle)
+        if low > 0 { paths[1].addRect(CGRect(x: rect.minX, y: rect.maxY - low, width: rect.width, height: low)) }
+        if middle > 0 { paths[2].addRect(CGRect(x: rect.minX, y: rect.maxY - low - middle, width: rect.width, height: middle)) }
+        if high > 0 { paths[3].addRect(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: high)) }
+    }
+    static func fill(_ context: GraphicsContext, paths: [Path], fallback: Color, opacity: Double = 1) {
+        for i in paths.indices where !paths[i].isEmpty {
+            context.fill(paths[i], with: .color(i == 0 ? fallback : palette[i - 1].opacity(opacity)))
+        }
+    }
+}
+
+final class ClipSpectralCache {
     static let shared = ClipSpectralCache()
     private let queue = DispatchQueue(label: "dawbreaker.clip-spectral", qos: .utility)
     private let cache = NSCache<NSString, Entry>()
