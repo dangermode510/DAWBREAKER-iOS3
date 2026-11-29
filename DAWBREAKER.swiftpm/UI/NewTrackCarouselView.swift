@@ -41,14 +41,20 @@ struct CarouselApp: Identifiable {
     let name: String
     let source: PluginSource
     let art: Art
+    let searchName: String
 
     init(entry: StockEntry) {
         id = entry.id
         name = entry.displayName
         source = entry.source
+        searchName = entry.displayName + " " + ([entry.subtitle, entry.folderTitle] + entry.searchTags).joined(separator: " ")
         switch entry {
         case .builtIn(let d):
-            art = .stock(symbol: LibraryInternalFolders.icon(d.instrumentCategory ?? .synthesizer), accent: Self.accent(d.typeID))
+            if let category = d.category {
+                art = .stock(symbol: Self.effectIcon(category), accent: Self.accent(d.typeID))
+            } else {
+                art = .stock(symbol: LibraryInternalFolders.icon(d.instrumentCategory ?? .synthesizer), accent: Self.accent(d.typeID))
+            }
         case .app(let c, _):
             art = .auv3(id: c.fourCharCodes)
         }
@@ -57,6 +63,7 @@ struct CarouselApp: Identifiable {
     init(plugin: InstalledPlugin) {
         id = plugin.id
         name = plugin.component.name
+        searchName = plugin.component.name
         source = .auv3(plugin.component)
         art = .auv3(id: plugin.id)
     }
@@ -64,9 +71,24 @@ struct CarouselApp: Identifiable {
     /// A built-in instrument's tile colour: its face's accent.
     static func accent(_ typeID: String) -> Color {
         if let k = KitInstruments.all.first(where: { $0.typeID == typeID }) { return k.accent }
+        if let k = KitEffects.all.first(where: { $0.typeID == typeID }) { return k.accent }
         if typeID == MS26Stock.descriptor.typeID { return Color(red: 0.91, green: 0.45, blue: 0.16) }
         if typeID == QuickSamplerStock.typeID { return Color(red: 0.18, green: 0.38, blue: 0.84) }
         return Hardware.amber
+    }
+
+    static func effectIcon(_ category: EffectCategory) -> String {
+        switch category {
+        case .eq, .filter: return "waveform.path"
+        case .dynamics: return "waveform.path.ecg"
+        case .delay, .reverb: return "waveform.circle"
+        case .pitch: return "music.note"
+        case .imaging: return "circle.lefthalf.filled"
+        case .metering: return "gauge"
+        case .modulation: return "waveform"
+        case .distortion, .saturation, .amps, .ampsAndPedals: return "bolt.fill"
+        case .channelStrip, .utility: return "slider.vertical.3"
+        }
     }
 }
 
@@ -76,7 +98,11 @@ struct NewTrackInstrumentCarousel: View {
     let developers: [NewTrackCarousel.Developer<CarouselApp>]
     /// The instrument new MIDI tracks get (nil = a patch decides).
     let selected: PluginSource?
+    var kind: PluginKind = .instrument
     let pick: (PluginSource) -> Void
+
+    private var itemName: String { kind == .audioEffect ? "effect" : "instrument" }
+    private var itemPlural: String { kind == .audioEffect ? "audio effects" : "instruments" }
 
     /// The developer split into its apps (one at a time).
     @State private var open: Int? = nil
@@ -94,7 +120,7 @@ struct NewTrackInstrumentCarousel: View {
     var body: some View {
         let counts = developers.map(\.apps.count)
         let found = query.isEmpty ? nil
-            : NewTrackCarousel.search(query, in: searchCache.names(developers: developers.map(\.name), apps: developers.map { $0.apps.map(\.name) }))
+            : NewTrackCarousel.search(query, in: searchCache.names(developers: developers.map(\.name), apps: developers.map { $0.apps.map { kind == .audioEffect ? $0.searchName : $0.name } }))
         let cards = found ?? NewTrackCarousel.cards(appCounts: counts, open: open)
         let picked = pickedApp
         ScrollViewReader { proxy in
@@ -153,12 +179,12 @@ struct NewTrackInstrumentCarousel: View {
             let dev = developers[d]
             plate(selected: picked?.d == d, header: AnyView(Color.clear)) {
                 FolderIconTile(apps: Array(dev.apps.prefix(4)), registry: registry, size: Self.iconSize)
-                caption(dev.name, sub: "\(dev.apps.count) APPS", subIsTag: true)
+                caption(dev.name, sub: "\(dev.apps.count) \(kind == .audioEffect ? "FX" : "APPS")", subIsTag: true)
             } tap: {
                 Motion.run(.folder) { open = NewTrackCarousel.toggled(open: open, tapped: d) }
             }
-            .accessibilityLabel("\(dev.name), \(dev.apps.count) instruments")
-            .accessibilityHint("Shows each of its instruments")
+            .accessibilityLabel("\(dev.name), \(dev.apps.count) \(itemPlural)")
+            .accessibilityHint("Shows each of its \(itemPlural)")
         case .app(let d, let a):
             let dev = developers[d], app = dev.apps[a]
             let on = picked.map { $0.d == d && $0.a == a } ?? false
@@ -258,7 +284,7 @@ struct NewTrackInstrumentCarousel: View {
     private func searchField(first: NewTrackCarousel.Card?) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-            TextField("Search", text: $query)
+            TextField(kind == .audioEffect ? "Search effects or developers" : "Search", text: $query)
                 .textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
                 .autocorrectionDisabled().textInputAutocapitalization(.never)
                 .submitLabel(.done)
@@ -279,7 +305,7 @@ struct NewTrackInstrumentCarousel: View {
         .background(NewTrackCarouselStyle.field())
         .padding(.vertical, 4)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Search instruments")
+        .accessibilityLabel("Search \(itemPlural)")
     }
 
     /// Empties the field and shows the row again, the pick's developer open so its ring shows.
@@ -290,7 +316,7 @@ struct NewTrackInstrumentCarousel: View {
     }
 
     private var noMatch: some View {
-        Text("No instrument matches \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}")
+        Text("No \(itemName) matches \u{201C}\(query.trimmingCharacters(in: .whitespaces))\u{201D}")
             .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
             .lineLimit(1).truncationMode(.middle)
             .padding(.horizontal, 16)
@@ -417,58 +443,39 @@ struct FolderIconTile: View {
 
 // MARK: - The look per theme
 
-/// The carousel's one theme switch. Spatial and Precision Dark draw through the Neu kit, which gives
-/// Spatial its layered glass and Precision Dark its vector hardware, so a change to
-/// that kit restyles the carousel with the rest of the shell.
+/// Shared Spatial glass for both carousels. Static gradients and a thin optical rim,
+/// never the old raised/inset NeuSurface recipe, no live blur or per-frame work.
 enum NewTrackCarouselStyle {
-    static var cardCorner: CGFloat { ShellTheme.isPrecision ? 8 : 16 }
-    static var wellCorner: CGFloat { ShellTheme.isPrecision ? 8 : 14 }
+    static var cardCorner: CGFloat { 14 }
+    static var wellCorner: CGFloat { 14 }
 
-    /// An app or folder card; `selected` adds the accent ring (Precision Dark: a glowing line).
-    @ViewBuilder static func card(selected: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cardCorner, style: .continuous)
-        ZStack {
-            NeuSurface(style: .raised, fill: Hardware.popover, corner: cardCorner, depth: Neu.depth)
-            if selected {
-                if ShellTheme.isPrecision {
-                    shape.strokeBorder(Hardware.accent.shadow(.drop(color: Hardware.accent.opacity(0.7), radius: 4)), lineWidth: 1.5)
-                } else {
-                    shape.strokeBorder(Hardware.accent, lineWidth: 2.5)
-                }
+    private static func glass(_ fill: Color, corner: CGFloat, inset: Bool = false, selected: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        return shape.fill(fill.opacity(inset ? 0.56 : 0.76))
+            .overlay {
+                shape.fill(LinearGradient(colors: [Color.white.opacity(inset ? 0.025 : 0.12), .clear, Color.black.opacity(0.08)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
             }
-        }
+            .overlay {
+                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(inset ? 0.14 : 0.42),
+                                                           Color.white.opacity(0.05), Color.white.opacity(0.18)],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+            }
+            .overlay {
+                if selected { shape.strokeBorder(Hardware.accent, lineWidth: 1.8) }
+            }
     }
 
-    /// The carousel's well (and a folder's icon well).
-    @ViewBuilder static func well(corner: CGFloat? = nil) -> some View {
-        let c = corner ?? wellCorner
-        NeuSurface(style: .inset, fill: Hardware.panel, corner: c, depth: Neu.panelDepth)
+    static func card(selected: Bool) -> some View {
+        glass(Hardware.popover, corner: cardCorner, selected: selected)
     }
 
-    /// A small key (A to Z, ✕).
-    @ViewBuilder static func key() -> some View {
-        let c: CGFloat = ShellTheme.isPrecision ? 4 : 7
-        NeuSurface(style: .raised, fill: Hardware.popover, corner: c, depth: 1.5)
+    static func well(corner: CGFloat? = nil) -> some View {
+        glass(Hardware.panel, corner: corner ?? wellCorner, inset: true)
     }
 
-    /// The search field at the end of the A to Z row: sunk, where the keys stand up.
-    @ViewBuilder static func field() -> some View {
-        let c: CGFloat = ShellTheme.isPrecision ? 4 : 7
-        NeuSurface(style: .inset, fill: Hardware.panel, corner: c, depth: 1.5)
-    }
-
-    /// The "N APPS" tag.
-    @ViewBuilder static func tag() -> some View {
-        NeuSurface(style: .inset, fill: Hardware.panel, corner: 8, depth: 1.2)
-    }
-
-    /// The Create key under the carousel.
-    @ViewBuilder static func createKey() -> some View {
-        let shape = RoundedRectangle(cornerRadius: ShellTheme.isPrecision ? 6 : 12, style: .continuous)
-        if ShellTheme.isPrecision {
-            shape.fill(Hardware.accent.shadow(.drop(color: Hardware.accent.opacity(0.55), radius: 6)))
-        } else {
-            NeuSurface(style: .raised, fill: Hardware.accent, corner: 12, depth: Neu.depth)
-        }
-    }
+    static func key() -> some View { glass(Hardware.popover, corner: 7) }
+    static func field() -> some View { glass(Hardware.panel, corner: 8, inset: true) }
+    static func tag() -> some View { glass(Hardware.panel, corner: 8, inset: true) }
+    static func createKey() -> some View { glass(Hardware.accent, corner: 12, selected: true) }
 }
