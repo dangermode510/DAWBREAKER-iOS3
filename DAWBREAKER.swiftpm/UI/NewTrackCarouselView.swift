@@ -24,9 +24,7 @@ import UIKit
 // tile. Danger Audio's built-in instruments get a tile in their own colour with their
 // category's picture.
 //
-// Themes: every card, well and key here is drawn by `NewTrackCarouselStyle`, the one place
-// the carousel picks its look per theme (Spatial's glass surfaces through
-// the Neu kit, Precision Dark's vector recipe through the same kit).
+// Both instrument and Audio FX carousels use the same lightweight Spatial glass surfaces.
 
 /// One instrument the carousel offers.
 struct CarouselApp: Identifiable {
@@ -41,13 +39,13 @@ struct CarouselApp: Identifiable {
     let name: String
     let source: PluginSource
     let art: Art
-    let searchName: String
+    let searchKeywords: String
 
     init(entry: StockEntry) {
         id = entry.id
         name = entry.displayName
         source = entry.source
-        searchName = entry.displayName + " " + ([entry.subtitle, entry.folderTitle] + entry.searchTags).joined(separator: " ")
+        searchKeywords = ([entry.subtitle, entry.folderTitle] + entry.searchTags).joined(separator: " ")
         switch entry {
         case .builtIn(let d):
             if let category = d.category {
@@ -63,7 +61,7 @@ struct CarouselApp: Identifiable {
     init(plugin: InstalledPlugin) {
         id = plugin.id
         name = plugin.component.name
-        searchName = plugin.component.name
+        searchKeywords = ""
         source = .auv3(plugin.component)
         art = .auv3(id: plugin.id)
     }
@@ -120,7 +118,7 @@ struct NewTrackInstrumentCarousel: View {
     var body: some View {
         let counts = developers.map(\.apps.count)
         let found = query.isEmpty ? nil
-            : NewTrackCarousel.search(query, in: searchCache.names(developers: developers.map(\.name), apps: developers.map { $0.apps.map { kind == .audioEffect ? $0.searchName : $0.name } }))
+            : NewTrackCarousel.search(query, in: searchCache.names(developers: developers.map(\.name), apps: developers.map { $0.apps.map(\.name) }, keywords: kind == .audioEffect ? developers.map { $0.apps.map(\.searchKeywords) } : []))
         let cards = found ?? NewTrackCarousel.cards(appCounts: counts, open: open)
         let picked = pickedApp
         ScrollViewReader { proxy in
@@ -444,7 +442,7 @@ struct FolderIconTile: View {
 // MARK: - The look per theme
 
 /// Shared Spatial glass for both carousels. Static gradients and a thin optical rim,
-/// never the old raised/inset NeuSurface recipe, no live blur or per-frame work.
+/// no raised pillows, live blur or per-frame work.
 enum NewTrackCarouselStyle {
     static var cardCorner: CGFloat { 14 }
     static var wellCorner: CGFloat { 14 }
