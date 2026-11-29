@@ -352,6 +352,12 @@ final class ChopWork: ObservableObject, KitSampleReloading {
         return stemOnsets[stem]
     }
 
+    /// The immutable source used for visual frequency analysis, never the live DSP output.
+    func bankSpectralBuffer(_ bank: Int, _ values: [Double]) -> ClipBuffer? {
+        guard let stem = Chop.stem(ofBank: bank, values), stem < stemBuffers.count else { return mix }
+        return stemBuffers[stem]
+    }
+
     /// The colours drawn for bank `bank`: its stem's once split, else the whole sound's.
     func bankOverview(_ bank: Int, _ values: [Double]) -> ChopSlicer.Overview {
         guard let stem = Chop.stem(ofBank: bank, values), stem < stemOverviews.count else { return overview }
