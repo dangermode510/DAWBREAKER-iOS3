@@ -14,10 +14,10 @@ extension ConsoleEChannel {
                               sections: [
                                 KitSection("INPUT", [.knob("cee.line"), .toggle("cee.flip"), .knob("cee.mic"), .toggle("cee.xfmr"),
                                                      .toggle("cee.phase"), .toggle("cee.pad")]),
-                                KitSection("DYNAMICS", [.toggle("cee.cmpin"), .knob("cee.ratio"), .knob("cee.threshold"),
+                                KitSection("DYNAMICS", [.toggle("cee.dynin"), .toggle("cee.cmpin"), .knob("cee.ratio"), .knob("cee.threshold"),
                                                         .knob("cee.release"), .toggle("cee.fastattack"), .toggle("cee.link")]),
                                 KitSection("GATE / EXPAND", [.toggle("cee.gate"), .keys("cee.gatemode"), .knob("cee.gaterange"), .knob("cee.gatethresh"),
-                                                             .knob("cee.gateattack"), .knob("cee.gaterelease"), .toggle("cee.extsc")]),
+                                                             .toggle("cee.gatefast"), .knob("cee.gateattack"), .knob("cee.gaterelease"), .toggle("cee.extsc")]),
                                 KitSection("FILTERS", [.toggle("cee.hpfin"), .knob("cee.hpf"), .keys("cee.hpfslope"), .knob("cee.lpf"),
                                                        .keys("cee.lpfslope"), .toggle("cee.predyn")]),
                                 KitSection("EQ", [.toggle("cee.eqin"), .toggle("cee.black"), .knob("cee.hf"), .knob("cee.hffreq"), .toggle("cee.hfbell"),
