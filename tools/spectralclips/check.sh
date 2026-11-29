@@ -14,6 +14,10 @@ grep -q 'MIDIPreviewBands.band(n.pitch)' "$app/UI/MixerStripParts.swift"
 grep -q 'MIDIPreviewBands.band(n.pitch)' "$app/UI/FaderDockScope.swift"
 grep -q 'MIDIPreviewColors.mixerKey' "$app/UI/AltMixer.swift"
 grep -q 'MIDIPreviewColors.faderKey' "$app/UI/TrackRoutingMenu.swift"
+grep -q 'PreviewAudioBands.add' "$app/UI/MixerStripParts.swift"
+grep -q 'PreviewAudioBands.add' "$app/UI/FaderDockScope.swift"
+grep -q 'MIDIPreviewColors.pianoRollKey' "$app/Editors/PianoRollView.swift"
+grep -q 'MIDIPreviewBands.band(n.pitch)' "$app/Editors/RollNoteGrid.swift"
 # Test the actual absolute pitch mapping independently of SwiftUI.
 sed -n '/^enum MIDIPreviewBands {/,/^}/p' "$app/UI/ClipSpectralColors.swift" > "$work/Bands.swift"
 cat > "$work/main.swift" <<'SWIFT'
