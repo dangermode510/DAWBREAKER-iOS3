@@ -56,7 +56,10 @@ struct AppGeneralPane: View {
                 }
                 if let r = selfTest {
                     VStack(alignment: .leading, spacing: 4) {
-                        ForEach(r.failures, id: \.self) { f in
+                        HardwareKey(title: "COPY REPORT", icon: "doc.on.doc", height: 30) {
+                            UIPasteboard.general.string = ([BuildInfo.label, r.summary] + r.failures).joined(separator: "\n")
+                        }
+                        ForEach(Array(r.failures.enumerated()), id: \.offset) { _, f in
                             Text("✕ " + f).font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.ledRed)
                         }
                         Text("CHECK BY HAND ON THE iPAD:").font(Hardware.label(9)).foregroundStyle(Hardware.textSecondary).padding(.top, 4)

@@ -202,8 +202,11 @@ enum SelfTest {
         dupeRack.slots[0]?.parameters[TrimProcessor.P.input] = -6
         check(dupeRack.slots[1]?.parameters[TrimProcessor.P.input] == 0, "duplicate instances must not share parameters")
         var unknownRefused = false
-        do { try dupeRack.load(typeID: "danger.does-not-exist", into: 2) } catch Rack.RackError.unknownEffect { unknownRefused = true } catch {}
-        check(unknownRefused, "an unknown effect must not load as a pass-through")
+        // Unknown effects classify as ordinary Audio FX, so exercise the actual
+        // unknown-effect validation rather than the unrelated legacy bay-zone guard.
+        let beforeUnknown = dupeRack
+        do { try dupeRack.load(typeID: "danger.does-not-exist", into: Rack.slotCount) } catch Rack.RackError.unknownEffect { unknownRefused = true } catch {}
+        check(unknownRefused && dupeRack == beforeUnknown, "an unknown effect must not load as a pass-through or modify the chain")
 
         // Two zones: AUv3 effects → Quick Track Audio FX, 500-series → Efx Rack; Quick FX play first.
         do {
@@ -263,10 +266,14 @@ enum SelfTest {
             check(!Rack.isSeries500(.internalModule(typeID: ConsoleEStock.typeID)) && StockCatalog.descriptor(for: ConsoleEStock.typeID) == nil
                   && !Series500Entry.all.contains { $0.typeID == ConsoleEStock.typeID },
                   "R 500 SERIES: Console E is gone from the 500 RACK and is no plug-in")
+            // The independent 500 RACK and its child faces are separate concepts.
+            // Ordinary stock Audio FX, including the container, open their own window.
+            let nativeRack = PluginSource.internalModule(typeID: Series500Stock.typeID)
+            check(!Rack.isSeries500(nativeRack) && Rack.zone(for: nativeRack) == .quick
+                  && Session.opensWindowOnLoad(nativeRack), "R 500 SERIES: the optional 500 RACK is an ordinary Audio FX insert")
             check(StockCatalog.stock(of: .audioEffect).allSatisfy { d in
-                      let src = PluginSource.internalModule(typeID: d.typeID)
-                      return Rack.isSeries500(src) == !Session.opensWindowOnLoad(src) },
-                  "R 500 SERIES: a stock audio plug-in is 500-series exactly when its face sits in the rack bay")
+                      Session.opensWindowOnLoad(.internalModule(typeID: d.typeID)) },
+                  "R 500 SERIES: stock audio effects open their own window")
             // A project saved with a non-500-series plug-in in a bay: it moves to Quick Track
             // with its state; the 500-series module keeps its bay.
             var saved: [RackSlot?] = Array(repeating: nil, count: Rack.totalSlots)
@@ -313,15 +320,19 @@ enum SelfTest {
         var project = Project.new(name: "SelfTest")
         project.tracks = [Track(name: "AUDIO 1", kind: .audio), Track(name: "MIDI 1", kind: .midi)]
         project.tracks[0].rack = dupeRack
+        project.tracks[0].rack.promoteLegacy500()
         project.tracks[0].faderDecibels = -3.5
         project.tracks[1].testSignal = TestSignal(frequencyHz: 440, levelDecibels: -12)
         do {
             let data = try JSONEncoder().encode(project)
             let back = try ProjectStore.migrate(try JSONDecoder().decode(Project.self, from: data))
             check(back == project, "project must survive a JSON round-trip unchanged")
-            if let json = String(data: data, encoding: .utf8) {
-                check(json.contains("\"trim.input\""), "parameter values must save as named JSON keys")
-            }
+            let native = back.tracks[0].rack.quickLoaded.first { $0.source.internalTypeID == Series500Stock.typeID }
+            let nested = Series500InsertState.decoded(native?.auState)
+            check(native != nil && nested.bays[0]?.parameters[TrimProcessor.P.input] == -6
+                  && nested.bays[1]?.parameters[TrimProcessor.P.input] == 0,
+                  "R 500 SERIES: nested parameter values and independent bays survive save and restore")
+            check(back.tracks[0].rack.efxLoaded.isEmpty, "R 500 SERIES: restored projects contain no permanent rack bays")
         } catch {
             report.failures.append("project encode/decode threw: \(error)")
         }
@@ -375,23 +386,38 @@ enum SelfTest {
         var p = Project.new(name: "Render")
         p.tracks = [Track(name: "T", kind: .audio)]
         p.tracks[0].testSignal = TestSignal(frequencyHz: 1000, levelDecibels: 0)
-        _ = try? p.tracks[0].rack.add(typeID: trim)
-        p.tracks[0].rack.slots[0]?.parameters[TrimProcessor.P.output] = -6
+        // Test the real optional insert, not the retired permanent rack route.
+        var trimState = Series500InsertState()
+        trimState.load(.internalModule(typeID: trim), at: 0)
+        trimState.bays[0]?.parameters[TrimProcessor.P.output] = -6
+        let insert = trimState.insertSlot()
+        let trimIndex = Rack.slotCount
+        p.tracks[0].rack.slots[trimIndex] = insert
         p.monitorLevel = 1
+        check(insert.bypassed && trimState.bays[0]?.bypassed == true,
+              "R 500 SERIES: a new rack and its module must both default OFF")
+        engine.apply(p)
+        let defaultPeak = engine.offlinePeak(frames: 48000)
+        check(abs(Double(defaultPeak) - 1) < 0.02, "R 500 SERIES: default OFF passes unity")
+        p.tracks[0].rack.slots[trimIndex]?.bypassed = false
+        trimState.bays[0]?.bypassed = false
+        p.tracks[0].rack.slots[trimIndex]?.auState = trimState.encoded()
         engine.apply(p)
         let peak = engine.offlinePeak(frames: 48000)
         let expected = Gain.linear(fromDecibels: -6.0)
         check(abs(Double(peak) - expected) < 0.02, String(format: "TRIM at -6 dB must give a %.3f peak (got %.3f)", expected, peak))
 
         // Bypass must pass the dry signal at unity.
-        p.tracks[0].rack.slots[0]?.bypassed = true
+        trimState.bays[0]?.bypassed = true
+        p.tracks[0].rack.slots[trimIndex]?.auState = trimState.encoded()
         engine.apply(p)
         let bypassPeak = engine.offlinePeak(frames: 48000)
         check(abs(Double(bypassPeak) - 1.0) < 0.02, String(format: "bypassed TRIM must pass unity (got %.3f)", bypassPeak))
 
         // Dry/Wet 50 % of a correlated -6 dB wet must be the linear average: (1 + 0.501)/2.
-        p.tracks[0].rack.slots[0]?.bypassed = false
-        p.tracks[0].rack.slots[0]?.dryWet = 0.5
+        trimState.bays[0]?.bypassed = false
+        trimState.bays[0]?.dryWet = 0.5
+        p.tracks[0].rack.slots[trimIndex]?.auState = trimState.encoded()
         engine.apply(p)
         let halfPeak = engine.offlinePeak(frames: 48000)
         check(abs(Double(halfPeak) - (1 + expected) / 2) < 0.02, String(format: "50 %% dry/wet must be the linear mix (got %.3f)", halfPeak))
