@@ -65,6 +65,7 @@ struct DockScopeView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
+    @AppStorage(MIDIPreviewColors.faderKey) private var multibandMIDI = true
     let channelID: UUID
     var width: CGFloat = 56
     var height: CGFloat = 44
@@ -84,8 +85,8 @@ struct DockScopeView: View {
             self.color = color
             guard region.kind == .midi else { return }
             notes = region.playedNotes()
-            lowPitch = region.notes.lazy.map(\.pitch).min() ?? 48
-            highPitch = max((region.notes.lazy.map(\.pitch).max() ?? 72) + 1, lowPitch + 12)
+            lowPitch = notes.lazy.map(\.pitch).min() ?? 48
+            highPitch = max((notes.lazy.map(\.pitch).max() ?? 72) + 1, lowPitch + 12)
         }
     }
 
@@ -103,7 +104,7 @@ struct DockScopeView: View {
         DockScopeMotion(position: position, items: items, lookup: { engine.playBuffer(for: $0) },
                         selected: session.selectedRegionID != nil,
                         tempo: session.project.tempo, sampleRate: session.engine.sampleRate,
-                        width: width, height: height)
+                        width: width, height: height, multibandMIDI: multibandMIDI)
             // Tap: the clip opens in its editor (MIDI: the piano roll), as a Mixer clip tile does.
             // The playhead is read at the tap, so the box never redraws for it.
             .contentShape(Rectangle())
@@ -130,6 +131,7 @@ private struct DockScopeMotion: View {
     let sampleRate: Double
     let width: CGFloat
     let height: CGFloat
+    let multibandMIDI: Bool
 
     var body: some View {
         let beat = max(0, position.value.positionBeats)
@@ -176,11 +178,16 @@ private struct DockScopeMotion: View {
                     } else if r.kind == .midi {
                         let lo = item.lowPitch, hi = item.highPitch
                         let rowH = (size.height - 4) / CGFloat(hi - lo)
+                        var paths = [Path](repeating: Path(), count: multibandMIDI ? MIDIPreviewBands.count : 1)
                         for n in item.notes where n.endBeats > left && n.startBeats < left + span {
                             let x = CGFloat((n.startBeats - left) / beatsPerPoint)
                             let w = max(1, CGFloat(n.lengthBeats / beatsPerPoint))
                             let rect = CGRect(x: x, y: 2 + CGFloat(hi - 1 - n.pitch) * rowH, width: w, height: max(1, rowH - 0.5))
-                            context.fill(Path(rect), with: .color(color))
+                            paths[multibandMIDI ? MIDIPreviewBands.band(n.pitch) : 0].addRect(rect)
+                        }
+                        for i in paths.indices where !paths[i].isEmpty {
+                            let tint = multibandMIDI ? MIDIPreviewColors.palette[i].opacity(r.muted ? 0.35 : 1) : color
+                            context.fill(paths[i], with: .color(tint))
                         }
                     }
                 }
