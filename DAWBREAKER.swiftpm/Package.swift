@@ -38,7 +38,7 @@ let package = Package(
     dependencies: [
         // Lock-free shared memory for the stock plug-ins (Red Clip's SharedMemory).
         .package(url: "https://github.com/apple/swift-atomics.git", "1.3.1"..<"2.0.0"),
-        .package(url: "https://github.com/alexeichhorn/YouTubeKit.git", exact: "0.4.10")
+        .package(path: "Vendor/YouTubeKit")
     ],
     targets: [
         .executableTarget(
@@ -50,6 +50,7 @@ let package = Package(
             path: ".",
             exclude: [
                 "CODE_GUIDE.md",
+                "Vendor",
                 "Info.plist",
                 "Stock/RedClip/PORT_NOTES.md",
                 "Stock/ConsoleE/PORT_NOTES.md",

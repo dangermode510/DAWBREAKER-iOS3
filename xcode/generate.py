@@ -54,8 +54,10 @@ def main():
     resources = os.path.join(OUT, "app", "Resources")
     shutil.rmtree(sources, ignore_errors=True)
     shutil.rmtree(resources, ignore_errors=True)
-    for folder, _, files in os.walk(PACKAGE_DIR):
+    for folder, dirs, files in os.walk(PACKAGE_DIR):
         rel = os.path.relpath(folder, PACKAGE_DIR)
+        if rel == ".":
+            dirs[:] = [d for d in dirs if d != "Vendor"]  # compiled as a separate Swift package
         if rel == "Resources" or rel.startswith("Resources" + os.sep):
             continue
         if rel != "." and any(part.startswith(".") for part in rel.split(os.sep)):

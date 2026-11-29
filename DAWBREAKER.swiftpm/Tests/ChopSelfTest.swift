@@ -570,6 +570,8 @@ enum ChopSelfTest {
         check(ChopLink.kind(mime: "text/html; charset=utf-8", pathExtension: "wav") == .page && ChopLink.kind(mime: "video/mp4", pathExtension: "") == .movie("mp4")
               && ChopLink.kind(mime: "application/zip", pathExtension: "zip") == .other,
               "R CHOP: a movie is converted and pages and archives are refused")
+        let reportedLink = "https://m.youtube.com/watch?v=4jOtXYw4M64&list=RDATgyle&index=3&pp=8AUB0gcJCTcIAYcqIYzv"
+        check(ChopLink.url(reportedLink).flatMap(ChopLink.videoID) == "4jOtXYw4M64", "R CHOP: reported mobile watch link ignores playlist and tracking parameters")
         let id = "Ab8_dEf-012"
         for link in ["youtu.be/\(id)?t=41", "www.youtube.com/watch?v=\(id)&list=abc", "m.youtube.com/shorts/\(id)", "youtube.com/live/\(id)"] {
             check(ChopLink.url(link).flatMap(ChopLink.videoID) == id, "R CHOP: video links identify the same original")

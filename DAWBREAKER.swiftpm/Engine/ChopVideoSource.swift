@@ -32,7 +32,21 @@ actor ChopVideoSource {
 
     private static func convert(_ id: String) async throws -> ChopMediaImport.Sound {
         let video = YouTube(videoID: id, methods: [.local])
-        let streams = try await video.streams
+        let streams: [YouTubeKit.Stream]
+        do {
+            streams = try await video.streams
+        } catch is SignatureSolverError {
+            try Task.checkCancellation()
+            throw ChopMediaImport.Failure("YouTube's player response could not be resolved. Try again later, or import your original file from Files or Photos.")
+        } catch let error as YouTubeKitError {
+            try Task.checkCancellation()
+            switch error {
+            case .videoPrivate, .videoUnavailable, .videoAgeRestricted, .membersOnly, .videoRegionBlocked, .liveStreamError, .recordingUnavailable:
+                throw ChopMediaImport.Failure("This video is unavailable or restricted. Import your authorized original file instead.")
+            default:
+                throw ChopMediaImport.Failure("YouTube did not return a usable stream. Try again or import your original file.")
+            }
+        }
         try Task.checkCancellation()
         let audio = streams.filterAudioOnly().filter { $0.fileExtension == .m4a }
         let progressive = streams.filterVideoAndAudio().filter { $0.fileExtension == .mp4 && $0.isNativelyPlayable }
