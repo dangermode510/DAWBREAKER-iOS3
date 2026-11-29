@@ -17,6 +17,7 @@ struct AltMixerView: View {
     /// Tracks or Returns (the aux buses), kept on this iPad.
     @AppStorage("DAWBREAKER.AltMixerTab.v1") private var tab = "Tracks"
     @AppStorage(MIDIPreviewColors.mixerKey) private var multibandMIDI = true
+    @AppStorage(MIDIPreviewColors.mixerAudioKey) private var multibandAudio = true
     static let stripWidth: CGFloat = 164
     /// The folder bands over the strips (UI/MixerFolderRail.swift).
     static let rail = MixerRailStyle(level: 8, gap: 4, bridge: 0, inset: 8)
@@ -77,11 +78,12 @@ struct AltMixerView: View {
             Spacer()
             Menu {
                 Toggle("Multiband MIDI Previews", isOn: $multibandMIDI)
+                Toggle("Multiband Audio Previews", isOn: $multibandAudio)
             } label: {
                 AltKeyFace(height: 40) {
                     Image(systemName: "paintpalette")
                         .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(multibandMIDI ? Hardware.accent : Hardware.textSecondary)
+                        .foregroundStyle((multibandMIDI || multibandAudio) ? Hardware.accent : Hardware.textSecondary)
                 }
             }
             .accessibilityLabel("Mixer clip preview options")
