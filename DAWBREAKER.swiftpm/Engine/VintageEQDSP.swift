@@ -995,7 +995,7 @@ enum VintageConsoleEQ {
         .steps("vconsole.linegain", "LINE GAIN", lineSteps.map { ($0 > 0 ? "+" : "") + String(Int($0)) + " dB" }, 2),
         .steps("vconsole.micgain", "MIC GAIN", micSteps.map { String(Int($0)) + " dB" }, 6),
         .knob("vconsole.hf", "HF 12k", -highRange, highRange, 0, .decibels),
-        .steps("vconsole.midfreq", "MID FREQ", names(midFrequencies).map { $0 == "OFF" ? $0 : $0 + "Hz" }, 0),
+        .steps("vconsole.midfreq", "MID FREQ", ["OFF", "360 Hz", "700 Hz", "1.6 kHz", "3.2 kHz", "4.8 kHz", "7.2 kHz"], 0),
         .knob("vconsole.mid", "MID GAIN", -midRange, midRange, 0, .decibels),
         .steps("vconsole.lowfreq", "LOW FREQ", names(lowFrequencies).map { $0 == "OFF" ? $0 : $0 + " Hz" }, 0),
         .knob("vconsole.low", "LOW GAIN", -lowRange, lowRange, 0, .decibels),
