@@ -484,8 +484,15 @@ enum ParameterDisplay {
         l["opto.gain"] = { _, v, _ in                                      // CompOpto.gainDB: audio-taper pot, unity at 50
             v <= 0 ? "-inf dB" : db(20 * log10((pow(10, 2 * min(v, 100) / 100) - 1) / (pow(10, 1.0) - 1)))
         }
-        l["fet.input"] = { _, v, _ in db(v - 24) }                         // CompFet.inputDB
-        l["fet.output"] = { _, v, _ in db(v - 24) }
+        // Hardware attenuation, relative to full clockwise (CompFet.attenuationDB).
+        // Keep this formatter independent of the DSP for standalone parameter tools.
+        let fetAttenuation: (Double) -> String = { v in
+            if v <= -12 { return "−∞ dB" }
+            let d = v < 0 ? -48 + 20 * log10((v + 12) / 12) : min(v, 48) - 48
+            return String(format: "%.1f dB", d == 0 ? 0 : d)
+        }
+        l["fet.input"] = { _, v, _ in fetAttenuation(v) }
+        l["fet.output"] = { _, v, _ in fetAttenuation(v) }
         l["fet.attack"] = { _, v, _ in                                     // CompFet.attackSeconds: 800 µs … 20 µs
             v < 0.5 ? "OFF" : ms(1000 * 0.000_8 * pow(0.020 / 0.8, (min(max(v, 1), 7) - 1) / 6))
         }
