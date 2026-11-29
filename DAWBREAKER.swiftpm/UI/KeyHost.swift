@@ -55,7 +55,7 @@ struct KeyHost: UIViewRepresentable {
         v.quietTypingChange = false
         let breaKing = session.breaKingPadsOwnKeys && !blocked
         v.breaKingActive = breaKing
-        v.chopActive = !breaKing && !blocked && session.chopWithKeys != nil
+        v.chopActive = !breaKing && !blocked && (session.quickSamplerWithKeys != nil || session.chopWithKeys != nil)
         v.reclaimIfNeeded()
     }
 
@@ -268,6 +268,9 @@ struct KeyHost: UIViewRepresentable {
         private func chopTakes(_ s: Shortcut) -> Bool {
             if breaKingActive { return s.isPadKey }
             guard chopActive, let input = KeyHost.input(for: s.key) else { return false }
+            if session?.quickSamplerWithKeys != nil {
+                return s.modifiers.isEmpty && ChopKeys.padLetters.contains(input.uppercased())
+            }
             return ChopKeys.standsAside(input: input, modified: !s.modifiers.isEmpty,
                                         arrow: (input == UIKeyCommand.inputLeftArrow, input == UIKeyCommand.inputRightArrow))
         }
@@ -539,6 +542,18 @@ struct KeyHost: UIViewRepresentable {
                     return !modified && typingActive && ChopKeys.typingHID.contains(hid)
                 }
                 if chopHeld[hid] == nil {
+                    session.liveNoteOn(note, velocity: session.noteVelocity)
+                    chopHeld[hid] = ChopPress(note: note, instance: nil)
+                }
+                return true
+            }
+            if let sampler = session.quickSamplerWithKeys {
+                guard !modified else { return false }
+                guard let local = ChopKeys.padHID[hid] else {
+                    return typingActive && ChopKeys.typingHID.contains(hid)
+                }
+                let note = sampler.patch.sliceStartKey + local
+                if chopHeld[hid] == nil && note <= 127 && local < sampler.patch.sliceStarts.count {
                     session.liveNoteOn(note, velocity: session.noteVelocity)
                     chopHeld[hid] = ChopPress(note: note, instance: nil)
                 }

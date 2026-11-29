@@ -16,6 +16,16 @@ struct ChopPress {
 }
 
 extension Session {
+    /// Only the front Q-Sampler with an explicitly enabled keyboard map takes plain keys.
+    var quickSamplerWithKeys: QuickSamplerInstance? {
+        guard pluginWindowsInFront, let front = shownPluginWindows.last, let track = windowTrackID,
+              chopKeysRecord(track),
+              stockDescriptor(for: front)?.typeID == QuickSamplerStock.typeID,
+              let sampler = engine.stockInstance(for: front) as? QuickSamplerInstance,
+              sampler.patch.mode == .slice, sampler.patch.mapToKeys else { return nil }
+        return sampler
+    }
+
     /// The KARATE SAMPLER whose window shows (the front one if several), with its track.
     var chopWithKeys: (instance: KitInstance, trackID: UUID)? {
         guard !pluginWindowsTucked, !popUpsHidden, let track = windowTrackID else { return nil }

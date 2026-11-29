@@ -63,8 +63,13 @@ enum QSVia: Int, Codable, CaseIterable {
 }
 
 enum QSSliceMode: Int, Codable, CaseIterable {
-    case transient, beat, equal
-    var title: String { ["Transient", "Beat", "Equal"][rawValue] }
+    case transient, beat, equal, manual
+    var title: String { ["Transient", "Beat Divisions", "Equal Divisions", "Manual"][rawValue] }
+}
+
+enum QSDisplayUnits: String, Codable, CaseIterable {
+    case samples, seconds, beats
+    var title: String { rawValue.capitalized }
 }
 
 /// Note values for synced LFOs and Beat slicing, in quarter notes.
@@ -154,7 +159,11 @@ struct QSPatch: Codable, Equatable {
     var sliceDivision = 12                  // QSDivision index (1/16)
     var sliceCount = 16
     var slices: [Double] = []               // slice starts (fractions), first = 0
-    var sliceStartKey: Int = NoteName.sampleRoot
+    var sliceStartKey: Int = 24 // C1; saved mappings retain their key
+    var mapToKeys = false
+    var displayUnits = QSDisplayUnits.seconds
+    var displayStereo = true
+    var equalPowerCrossfade = false
     var sliceGate = false                   // off: each slice plays through (one shot)
 
     // Pitch
@@ -262,6 +271,8 @@ extension QSPatch {
         d(.followTempo, &followTempo); d(.originalTempo, &originalTempo); d(.speed, &speed)
         d(.sliceMode, &sliceMode); d(.sliceSensitivity, &sliceSensitivity); d(.sliceDivision, &sliceDivision)
         d(.sliceCount, &sliceCount); d(.slices, &slices); d(.sliceStartKey, &sliceStartKey); d(.sliceGate, &sliceGate)
+        d(.mapToKeys, &mapToKeys); d(.displayUnits, &displayUnits); d(.displayStereo, &displayStereo)
+        d(.equalPowerCrossfade, &equalPowerCrossfade)
         d(.coarse, &coarse); d(.fine, &fine); d(.glide, &glide); d(.pitchEnvDepth, &pitchEnvDepth)
         d(.pitchEnvTime, &pitchEnvTime); d(.bendRange, &bendRange); d(.keyTracking, &keyTracking)
         d(.filterOn, &filterOn); d(.filterType, &filterType); d(.cutoff, &cutoff); d(.resonance, &resonance)
@@ -424,6 +435,7 @@ struct QSParams {
     var reverse = false
     var loop: QSLoopMode = .off
     var loopStartFrame = 0, loopEndFrame = 0, loopCrossfadeFrames = 0
+    var equalPowerCrossfade = false
     var sliceStartKey = 24
     var sliceGate = false
     var sliceFadeFrames = 0
@@ -513,6 +525,7 @@ struct QSParams {
         loopEndFrame = min(max(f(p.loopEnd), loopStartFrame + 1), endFrame)
         if loopEndFrame - loopStartFrame < 2 { loop = .off }
         loopCrossfadeFrames = QSParams.crossfadeFrames(share: p.loopCrossfade, loopStart: loopStartFrame, loopEnd: loopEndFrame)
+        equalPowerCrossfade = p.equalPowerCrossfade
         sliceStartKey = p.sliceStartKey; sliceGate = p.sliceGate
         sliceFadeFrames = 64
         coarse = p.coarse; fine = p.fine; glide = p.glide
@@ -1329,8 +1342,10 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                             let j0 = clampIndex(j - 1, last), j1 = clampIndex(j, last), j2 = clampIndex(j + 1, last), j3 = clampIndex(j + 2, last)
                             let bl = hermite(L[j0], L[j1], L[j2], L[j3], jf)
                             let br = hermite(R[j0], R[j1], R[j2], R[j3], jf)
-                            sl = sl * (1 - t) + bl * t
-                            sr = sr * (1 - t) + br * t
+                            let a = p.equalPowerCrossfade ? sqrtf(max(0, 1 - t)) : 1 - t
+                            let b = p.equalPowerCrossfade ? sqrtf(max(0, t)) : t
+                            sl = sl * a + bl * b
+                            sr = sr * a + br * b
                         }
                     }
 
@@ -1470,6 +1485,8 @@ enum QSSlicer {
         let s = Int(p.start * Double(frames)), e = max(s + 1, Int(p.end * Double(frames)))
         var out: [Double] = []
         switch p.sliceMode {
+        case .manual:
+            return p.sliceStarts
         case .equal:
             let n = max(p.sliceCount, 2)
             for i in 0..<n { out.append(p.start + (p.end - p.start) * Double(i) / Double(n)) }

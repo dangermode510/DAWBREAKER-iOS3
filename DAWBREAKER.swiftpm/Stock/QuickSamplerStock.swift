@@ -247,7 +247,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         guard p != patch else { return }
         let old = patch
         patch = p
-        if p.mode == .slice && (old.mode != .slice || Self.slicingChanged(old, p) || p.slices.isEmpty) && !Self.slicesEdited(old, p) {
+        if p.mode == .slice && p.sliceMode != .manual && (old.mode != .slice || Self.slicingChanged(old, p) || p.slices.isEmpty) && !Self.slicesEdited(old, p) {
             reslice()
         }
         if old.followTempo != p.followTempo || old.originalTempo != p.originalTempo || old.speed != p.speed {
@@ -350,6 +350,56 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         sampleRate = rate
         stretchedFor = nil
         loadSample()
+    }
+
+    /// A completed WAV lives in the shared audio folder and needs no second copy.
+    func loadLinkedSample(fileName: String, name: String) {
+        var p = patch
+        p.choose(.slice)
+        p.sliceMode = .transient
+        p.takeSample(fileName: fileName, name: name)
+        p.mapToKeys = false
+        let old = patch
+        patch = p
+        loadSample()
+        updateTempoWatch()
+        reportEdit(from: old, label: "Q-Sampler Import Link")
+    }
+
+    func resetSynthesis() {
+        update("Initialize Synth Parameters") { p in
+            let old = p
+            p = QSPatch()
+            p.mode = old.mode; p.sampleFile = old.sampleFile; p.sampleName = old.sampleName
+            p.rootKey = old.rootKey; p.rootCents = old.rootCents
+            p.start = old.start; p.end = old.end; p.fadeIn = old.fadeIn; p.fadeOut = old.fadeOut
+            p.loop = old.loop; p.loopStart = old.loopStart; p.loopEnd = old.loopEnd
+            p.loopCrossfade = old.loopCrossfade; p.equalPowerCrossfade = old.equalPowerCrossfade
+            p.reverse = old.reverse; p.snapZeroCrossing = old.snapZeroCrossing
+            p.originalTempo = old.originalTempo; p.followTempo = old.followTempo; p.speed = old.speed
+            p.sliceMode = old.sliceMode; p.slices = old.slices; p.sliceStartKey = old.sliceStartKey
+            p.sliceCount = old.sliceCount; p.sliceDivision = old.sliceDivision; p.sliceSensitivity = old.sliceSensitivity
+            p.sliceGate = old.sliceGate; p.mapToKeys = old.mapToKeys
+            p.displayUnits = old.displayUnits; p.displayStereo = old.displayStereo
+        }
+    }
+
+    /// Non-destructive peak normalization using the existing amp gain, with a -1 dBFS target.
+    func optimizeSampleGain() {
+        guard let b = sample else { return }
+        let lo = max(0, min(b.frames, Int(patch.start * Double(b.frames))))
+        let hi = max(lo, min(b.frames, Int(patch.end * Double(b.frames))))
+        guard hi > lo else { return }
+        let generation = loadGeneration
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var peak: Float = 0
+            for i in lo..<hi { peak = max(peak, max(abs(b.left[i]), abs(b.right[i]))) }
+            let db = peak > 1e-8 ? max(-60, min(12, -1 - 20 * log10(Double(peak)))) : 0
+            DispatchQueue.main.async {
+                guard let self, self.loadGeneration == generation else { return }
+                self.update("Optimize Sample Gain", { String(format: "%+.1f dB", $0.volume) }) { $0.volume = db }
+            }
+        }
     }
 
     // MARK: Analysis
@@ -607,7 +657,7 @@ extension QSPatch {
         start = 0; end = 1; fadeIn = 0; fadeOut = 0; reverse = false; followTempo = false
         loop = .off; loopStart = 0; loopEnd = 1; loopCrossfade = 0
         slices = []
-        rootKey = NoteName.sampleRoot; rootCents = 0; sliceStartKey = NoteName.sampleRoot
+        rootKey = NoteName.sampleRoot; rootCents = 0; sliceStartKey = 24
         originalTempo = QuickSamplerHost.tempo(fromName: name) ?? 0
     }
 

@@ -35,6 +35,7 @@ struct QuickSamplerFace: View {
     @ObservedObject var sampler: QuickSamplerInstance
     @State private var lowerTab = 0
     @State private var showImporter = false
+    @State private var showLinkImporter = false
     /// The part of the sample the waveform shows (zoom), shared with the zoom bar.
     @State private var window = QSWaveWindow()
     @State private var waveGain: CGFloat = 1
@@ -42,7 +43,7 @@ struct QuickSamplerFace: View {
     var body: some View {
         ScrollView(.vertical) {
             VStack(spacing: 10) {
-                QSHeader(sampler: sampler, showImporter: $showImporter)
+                QSHeader(sampler: sampler, showImporter: $showImporter, showLinkImporter: $showLinkImporter)
                 VStack(spacing: 4) {
                     QSWaveform(sampler: sampler, window: $window, waveGain: $waveGain)
                         .frame(height: 190)
@@ -66,6 +67,7 @@ struct QuickSamplerFace: View {
         .background(Hardware.Face.panel)
         .pluginFace()                        // dark in every Alternate tone
         .environmentObject(sampler)          // every knob turn is one undo step (QSKnob)
+        .sheet(isPresented: $showLinkImporter) { QSLinkImport(sampler: sampler) }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
             // Brought down from iCloud off the main thread first (Model/FileLoading.swift).
             if case .success(let urls) = result, let url = urls.first {
@@ -288,6 +290,7 @@ private struct QSHeader: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var sampler: QuickSamplerInstance
     @Binding var showImporter: Bool
+    @Binding var showLinkImporter: Bool
 
     var body: some View {
         let p = sampler.patch
@@ -309,9 +312,10 @@ private struct QSHeader: View {
             Spacer(minLength: 8)
             Menu {
                 Button("Load Sample…") { showImporter = true }
+                Button("Import YouTube / Media Link…") { showLinkImporter = true }
                 Button("Detect Root Key") { sampler.detectRootKey() }
                 Button("Detect Tempo") { sampler.detectTempoNow() }
-                Button("Map to \(NoteName.of(NoteName.sampleRoot))") { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey = NoteName.sampleRoot; $0.rootCents = 0; $0.sliceStartKey = NoteName.sampleRoot } }
+                Button("Map to \(NoteName.of(NoteName.sampleRoot))") { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey = NoteName.sampleRoot; $0.rootCents = 0; $0.sliceStartKey = 24 } }
                 Divider()
                 Button("Remove Sample", role: .destructive) { sampler.removeSample() }
             } label: {
@@ -332,6 +336,54 @@ private struct QSHeader: View {
                     if !p.snapZeroCrossing { MenuCheckedLabel("Off") } else { Text("Off") }
                 }
             }
+            Menu {
+                Menu("Functions") {
+                    Button("Retune") { sampler.detectRootKey() }
+                    Button("Initialize Synth Parameters") { sampler.resetSynthesis() }
+                    Button("Re-Analyze Transients and Tempo") {
+                        sampler.detectTempoNow()
+                        if p.sliceMode != .manual { sampler.resliceNow() }
+                    }
+                    Button("Clear Slice Markers") { sampler.update("Clear Slices") { $0.sliceMode = .manual; $0.slices = [] } }
+                    Button("Import YouTube / Media Link…") { showLinkImporter = true }
+                }
+                Menu("Optimize") {
+                    Button("Optimize Sample Gain") { sampler.optimizeSampleGain() }.disabled(sampler.sample == nil)
+                }
+                Menu("Loop Crossfade") {
+                    Button { sampler.update { $0.equalPowerCrossfade = false } } label: {
+                        if !p.equalPowerCrossfade { MenuCheckedLabel("Linear Crossfade") } else { Text("Linear Crossfade") }
+                    }
+                    Button { sampler.update { $0.equalPowerCrossfade = true } } label: {
+                        if p.equalPowerCrossfade { MenuCheckedLabel("Equal Power Crossfade") } else { Text("Equal Power Crossfade") }
+                    }
+                }
+                Menu("Display") {
+                    ForEach(QSDisplayUnits.allCases, id: \.rawValue) { units in
+                        Button { sampler.update { $0.displayUnits = units } } label: {
+                            if p.displayUnits == units { MenuCheckedLabel(units.title) } else { Text(units.title) }
+                        }
+                    }
+                    Divider()
+                    Button { sampler.update { $0.displayStereo = false } } label: {
+                        if !p.displayStereo { MenuCheckedLabel("Mono Sum") } else { Text("Mono Sum") }
+                    }
+                    Button { sampler.update { $0.displayStereo = true } } label: {
+                        if p.displayStereo { MenuCheckedLabel("Stereo Channels") } else { Text("Stereo Channels") }
+                    }
+                }
+                Menu("MIDI") {
+                    Button { sampler.update("Map to Keys") { $0.mapToKeys.toggle() } } label: {
+                        if p.mapToKeys { MenuCheckedLabel("Map to Keys") } else { Text("Map to Keys") }
+                    }.disabled(p.mode != .slice)
+                    Button("Map from C1") { sampler.update("Start Key") { $0.sliceStartKey = 24 } }
+                }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Hardware.Face.textPrimary)
+                    .frame(width: 34, height: 30).background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Face.control))
+            }
+            .accessibilityLabel("Q-Sampler options")
         }
     }
 }
@@ -369,7 +421,7 @@ private struct QSWaveform: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.glass)
                 if let sample = sampler.sample {
-                    QSWaveDrawing(sample: sample, window: window, gain: waveGain, sampleRate: sampler.currentSampleRate).allowsHitTesting(false)
+                    QSWaveDrawing(sample: sample, window: window, gain: waveGain, sampleRate: sampler.currentSampleRate, stereo: sampler.patch.displayStereo, units: sampler.patch.displayUnits, tempo: sampler.patch.originalTempo).allowsHitTesting(false)
                     QSMarkersLayer(patch: sampler.patch, dragging: dragging, window: window).allowsHitTesting(false)
                     QSPlayheadLayer(heads: sampler.playheads, window: window, color: Hardware.Face.textPrimary).allowsHitTesting(false)
                 } else {
@@ -573,18 +625,36 @@ private struct QSWaveDrawing: View {
     let window: QSWaveWindow
     var gain: CGFloat = 1
     let sampleRate: Double
+    var stereo = true
+    var units = QSDisplayUnits.seconds
+    var tempo = 0.0
 
     var body: some View {
         SpectralWaveHost(buffer: sample, sampleRate: sampleRate) { mode, spectrum in
         Canvas { ctx, size in
             guard sample.frames > 0, size.width > 0, size.height > 0 else { return }
-            let lanes = QSWaveDrawing.lanes(stereo: sample.wave.stereo, height: size.height)
+            let lanes = QSWaveDrawing.lanes(stereo: stereo && sample.wave.stereo, height: size.height)
             let px = 1 / max(displayScale, 1)
             for lane in lanes {
                 ctx.fill(Path(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px)), with: .color(Hardware.Face.textSecondary.opacity(0.4)))
             }
             WaveformPainter.draw(&ctx, buffer: sample, segments: window.segments(width: Double(size.width), frames: sample.frames),
                                  lanes: lanes, scale: displayScale, color: Hardware.Face.accent, mode: mode, spectrum: spectrum, amp: { _ in gain })
+            // Bounded ruler labels, drawn only with the existing waveform Canvas.
+            let count = max(1, min(8, Int(size.width / 100)))
+            for i in 0...count {
+                let x = CGFloat(i) * size.width / CGFloat(count)
+                let f = max(0, min(1, window.fraction(x, width: size.width)))
+                let seconds = f * Double(sample.frames) / max(sampleRate, 1)
+                let label: String
+                switch units {
+                case .samples: label = "\(Int(f * Double(sample.frames)))"
+                case .seconds: label = String(format: "%.2fs", seconds)
+                case .beats: label = tempo > 0 ? String(format: "%.2f b", 1 + seconds * tempo / 60) : "–"
+                }
+                ctx.draw(Text(label).font(.system(size: 9, design: .monospaced)).foregroundColor(Hardware.Face.textSecondary),
+                         at: CGPoint(x: min(size.width - 28, max(28, x)), y: 8))
+            }
         }
         }
     }
@@ -644,7 +714,7 @@ private struct QSMarkersLayer: View {
                 for (i, s) in starts.enumerated() {
                     let x = window.x(s, width: w)
                     ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: h)), with: .color(Hardware.Face.textPrimary.opacity(0.85)))
-                    ctx.draw(Text("\(i + 1)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Hardware.Face.textPrimary),
+                    ctx.draw(Text(p.mapToKeys && i < ChopKeys.padLetters.count ? ChopKeys.padLetters[i] : NoteName.of(p.sliceStartKey + i)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Hardware.Face.textPrimary),
                              at: CGPoint(x: x + 8, y: 22))
                 }
             }
@@ -847,7 +917,10 @@ private struct QSRegionRow: View {
     @ViewBuilder private func sliceControls(_ p: QSPatch) -> some View {
         QSMenuKey(caption: "Slice Mode", value: p.sliceMode.title) {
             ForEach(QSSliceMode.allCases, id: \.rawValue) { m in
-                Button { sampler.update("Slice Mode", { $0.sliceMode.title }) { $0.sliceMode = m } } label: {
+                Button { sampler.update("Slice Mode", { $0.sliceMode.title }) { p in
+                    if m == .manual && p.sliceMode != .manual { p.slices = [] }
+                    p.sliceMode = m
+                } } label: {
                     if p.sliceMode == m { MenuCheckedLabel(m.title) } else { Text(m.title) }
                 }
             }
@@ -864,6 +937,8 @@ private struct QSRegionRow: View {
                     }
                 }
             }
+        case .manual:
+            Text("Double-tap to add · hold to remove").font(.system(size: 10)).foregroundStyle(Hardware.Face.textSecondary)
         case .equal:
             QSStepper(caption: "Slices", value: "\(p.sliceCount)",
                       minus: { sampler.update("Slices", { "\($0.sliceCount)" }) { $0.sliceCount -= 1 } },
@@ -1228,6 +1303,52 @@ private struct QSKeyMap: View {
             return p.keyTracking
                 ? "\(NoteName.of(p.rootKey)) plays the sample at its own pitch; other keys transpose it"
                 : "Every key plays the sample at its own pitch (Key Tracking off)"
+        }
+    }
+}
+
+
+/// Reuses the existing authorized WAV import service; no network work until submitted.
+private struct QSLinkImport: View {
+    @ObservedObject var sampler: QuickSamplerInstance
+    @Environment(\.dismiss) private var dismiss
+    @State private var link = ""
+    @State private var authorized = false
+    @State private var request: UUID? = nil
+    @State private var error: String? = nil
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("YouTube or direct media link", text: $link)
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                Toggle("I own or have permission to download and sample this audio", isOn: $authorized)
+                Button("Import WAV and Slice") { request = UUID(); error = nil }
+                    .disabled(!authorized || link.isEmpty || request != nil)
+                if request != nil { ProgressView("Importing…") }
+                if let error { Text(error).foregroundStyle(.secondary) }
+            }
+            .navigationTitle("Import Link")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .task(id: request) {
+                guard let request, authorized, let url = ChopLink.url(link) else { return }
+                let previous = sampler.patch.sampleFile
+                var created: ChopMediaImport.Sound?
+                defer { if let created { try? FileManager.default.removeItem(at: created.url) } }
+                do {
+                    let sound: ChopMediaImport.Sound
+                    if let id = ChopLink.videoID(url) { sound = try await ChopVideoSource.shared.download(id) }
+                    else { sound = try await ChopMediaImport.download(url, forceWAV: true) }
+                    created = sound
+                    try Task.checkCancellation()
+                    guard self.request == request, sampler.patch.sampleFile == previous else { self.request = nil; return }
+                    sampler.loadLinkedSample(fileName: sound.file, name: sound.name)
+                    created = nil
+                    dismiss()
+                } catch {
+                    if !Task.isCancelled { self.error = error.localizedDescription; self.request = nil }
+                }
+            }
         }
     }
 }

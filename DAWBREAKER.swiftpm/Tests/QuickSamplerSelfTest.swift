@@ -161,6 +161,13 @@ extension SelfTest {
 
         // Slices: four hits a quarter-second apart → four slices, one key each from C3.
         let hits = qsBuffer(48_000) { i in i % 12_000 < 2000 ? Float(sin(Double(i) * 0.3)) : 0 }
+        var manual = QSPatch()
+        manual.mode = .slice; manual.sliceMode = .manual; manual.slices = [0.25, 0.75]
+        manual.mapToKeys = true; manual.equalPowerCrossfade = true; manual.displayUnits = .beats
+        check(manual.sliceStartKey == 24 && manual.sliceStarts == [0, 0.25, 0.75],
+              "R Q-SAMPLER: manual slicing begins at C1 and preserves user cuts")
+        check(QSPatch.decoded(manual.encodedSorted()) == manual,
+              "R Q-SAMPLER: manual cuts, key mapping, crossfade and display settings round-trip")
         var sp = QSPatch(); sp.mode = .slice; sp.sliceMode = .transient
         let slices = QSSlicer.slices(sp, buffer: hits, sampleRate: 48_000)
         check(slices.count == 4, "R Q-SAMPLER: transient slicing must find the four hits (found \(slices.count))")
