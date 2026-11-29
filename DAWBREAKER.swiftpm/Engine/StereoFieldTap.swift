@@ -155,3 +155,45 @@ struct StereoFieldMeters {
         min(1, max(0, (db - bottomDB) / (topDB - bottomDB)))
     }
 }
+
+// MARK: - Linear projections used by the three live vectorscope modes
+enum StereoFieldScopeMath {
+    static let levelBins = 73
+    static let clipBins = 144
+
+    static func polar(_ l: Float, _ r: Float) -> SIMD2<Float> {
+        let a = StereoFieldMath.angle(l: l, r: r)
+        let peak = min(1, max(abs(l), abs(r)))
+        return SIMD2(sinf(a) * peak, cosf(a) * peak)
+    }
+
+    static func lissajous(_ l: Float, _ r: Float) -> SIMD2<Float> {
+        let scale = max(1, max(abs(l), abs(r)))
+        return SIMD2((r - l) * 0.5 / scale, (l + r) * 0.5 / scale)
+    }
+
+    static func levelBin(_ l: Float, _ r: Float) -> Int {
+        let a = StereoFieldMath.angle(l: l, r: r)
+        return min(levelBins - 1, max(0, Int(((a + Float.pi / 2) * Float(levelBins - 1) / Float.pi).rounded())))
+    }
+
+    static func levelAngle(_ bin: Int) -> Float {
+        Float(bin) * Float.pi / Float(levelBins - 1) - Float.pi / 2
+    }
+
+    static func rms(_ sumSquares: Float, count: Int) -> Float {
+        count > 0 ? min(1, sqrtf(max(0, sumSquares) / Float(count))) : 0
+    }
+
+    static func clipBin(_ l: Float, _ r: Float) -> Int? {
+        guard l.isFinite, r.isFinite, max(abs(l), abs(r)) >= 1 else { return nil }
+        let a = atan2f(r - l, l + r)
+        return max(0, Int(((a + Float.pi) * Float(clipBins) / (2 * Float.pi)).rounded()) % clipBins)
+    }
+
+    static func balance(leftEnergy: Float, rightEnergy: Float) -> Float? {
+        let energy = leftEnergy + rightEnergy
+        guard energy.isFinite, energy > 1e-12 else { return nil }
+        return min(1, max(-1, (rightEnergy - leftEnergy) / energy))
+    }
+}
