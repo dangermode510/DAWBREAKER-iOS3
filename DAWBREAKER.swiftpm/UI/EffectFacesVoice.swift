@@ -501,3 +501,105 @@ private struct OutpostScreen: View {
         .accessibilityValue("Round trip \(Int(latency.rounded())) samples")
     }
 }
+
+// MARK: FORMANT
+extension FaceAccent {
+    static let vocalFormant = FaceAccent(light: Color(red: 0.45, green: 0.20, blue: 0.72),
+                                         dark: Color(red: 0.75, green: 0.57, blue: 1))
+}
+
+extension InstrumentFaces {
+    @MainActor static func vocalFormant(_ i: KitInstance) -> AnyView {
+        AnyView(InstrumentFaceRoot(instance: i, accent: .vocalFormant) { VocalFormantFace(instance: i) })
+    }
+}
+
+private struct VocalFormantFace: View {
+    @EnvironmentObject private var face: FaceState
+    @Environment(\.faceAccent) private var accent
+    let instance: KitInstance
+    @StateObject private var meters: FaceMeterRow
+
+    init(instance: KitInstance) {
+        self.instance = instance
+        _meters = StateObject(wrappedValue: FaceMeterRow(instance, 0..<4, step: 0.025))
+    }
+
+    private func meter(_ i: Int) -> Float {
+        meters.values.count > i ? meters.values[i] : 0
+    }
+
+    var body: some View {
+        let shift = face.value("vform.shift")
+        let active = meter(0) > 0.001
+        VStack(spacing: KitFaceLayout.gap) {
+            FaceHeader("FORMANT", "Monophonic vocal character", status: "LIVE · ZERO LOOK-AHEAD", lamp: active) {
+                Text("PITCH PRESERVED")
+                    .font(.system(size: 13, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(accent)
+            }
+            FaceScreen(glow: active ? 0.25 : 0) {
+                VStack(spacing: 16) {
+                    HStack {
+                        Text("VOCAL CHARACTER").font(.system(size: 14, weight: .heavy))
+                        Spacer()
+                        Text("DANGER AUDIO · STOCK FX").font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(FaceGlass.ink.opacity(0.75))
+                    Spacer(minLength: 0)
+                    Text(String(format: "%+.1f", shift))
+                        .font(.system(size: 82, weight: .light, design: .monospaced))
+                        .foregroundStyle(accent)
+                    Text("FORMANT SEMITONES").font(.system(size: 14, weight: .heavy))
+                        .foregroundStyle(FaceGlass.ink)
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(FaceGlass.ink.opacity(0.12)).frame(height: 8)
+                            Capsule().fill(accent).frame(width: max(0, abs(CGFloat(shift)) / 24 * g.size.width), height: 8)
+                                .offset(x: shift < 0 ? g.size.width * (0.5 + CGFloat(shift) / 24) : g.size.width * 0.5)
+                            Rectangle().fill(FaceGlass.ink).frame(width: 2, height: 18)
+                                .offset(x: g.size.width * 0.5)
+                        }
+                        .frame(maxHeight: .infinity)
+                    }.frame(height: 22)
+                    HStack {
+                        Text("DARKER / LARGER")
+                        Spacer()
+                        Text("NATURAL")
+                        Spacer()
+                        Text("BRIGHTER / SMALLER")
+                    }
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(FaceGlass.ink.opacity(0.8))
+                    Spacer(minLength: 0)
+                    HStack(spacing: 24) {
+                        level("INPUT", meter(0))
+                        level("OUTPUT", meter(1))
+                        level("CONSONANT DETECT", meter(2))
+                    }
+                }
+                .padding(24)
+            }
+            .frame(maxHeight: .infinity)
+            FacePlate("VOICE", titleSize: 17, padding: 12) {
+                HStack(spacing: 20) {
+                    KitFaceKnob("vform.shift", size: 100, top: true, format: .semitones, labelSize: 13).frame(maxWidth: .infinity)
+                    KitFaceKnob("vform.protect", size: 84, top: true, labelSize: 12).frame(maxWidth: .infinity)
+                    KitFaceKnob("vform.mix", size: 84, top: true, labelSize: 12).frame(maxWidth: .infinity)
+                    KitFaceKnob("vform.output", size: 84, top: true, labelSize: 12).frame(maxWidth: .infinity)
+                }
+            }.frame(height: 176)
+        }
+    }
+
+    private func level(_ label: String, _ value: Float) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(label).font(.system(size: 11, weight: .heavy)).foregroundStyle(FaceGlass.ink)
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(FaceGlass.ink.opacity(0.12))
+                    Capsule().fill(accent).frame(width: g.size.width * CGFloat(min(1, max(0, value))))
+                }
+            }.frame(height: 8)
+        }.frame(maxWidth: .infinity)
+    }
+}
