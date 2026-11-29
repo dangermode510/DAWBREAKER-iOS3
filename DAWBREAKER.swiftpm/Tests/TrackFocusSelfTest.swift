@@ -214,6 +214,33 @@ enum TrackFocusSelfTest {
         check(s.tracksFit == .full && s.drawnArrangeTracks().first { $0.id == fourth }?.laneHeight == own, "R TRACK FOCUS: with the windows closed the row is its own height again")
         s.arrangeScroll.areaHeight = 0
 
+        // Stereo Out is drawn below the ordinary tracks, and must count towards
+        // the shared scroll limit (including its own automation lane).
+        s.arrangeScroll.areaHeight = 1200
+        s.arrangeScroll.rowsViewHeight = 250
+        s.showMasterTrack = false
+        let hiddenRows = s.trackRows
+        s.showMasterTrack = true
+        let visibleRows = s.trackRows
+        let masterIndex = visibleRows.heights.count - 1
+        check(visibleRows.heights.count == hiddenRows.heights.count + 1 &&
+              visibleRows.heights.last == s.project.master.laneHeight + 2,
+              "R MASTER SCROLL: visible master contributes its full row height")
+        check(visibleRows.top(masterIndex) + visibleRows.heights[masterIndex] <= visibleRows.maxScroll + visibleRows.view,
+              "R MASTER SCROLL: the entire master row fits at the bottom scroll limit")
+        check(s.arrangeFocusIDs.last == s.project.master.id, "R MASTER SCROLL: master is the final focusable row")
+        s.automationView = true
+        let automationRows = s.trackRows
+        check(automationRows.heights.last == s.project.master.laneHeight + s.automationLaneHeight + 4,
+              "R MASTER SCROLL: master automation contributes to the scroll limit")
+        check(automationRows.total <= automationRows.maxScroll + automationRows.view,
+              "R MASTER SCROLL: master and automation fit at the bottom")
+        s.automationView = false
+        s.showMasterTrack = false
+        check(s.trackRows == hiddenRows && !s.arrangeFocusIDs.contains(s.project.master.id),
+              "R MASTER SCROLL: hiding master restores normal bounds and focus order")
+        s.arrangeScroll.areaHeight = 0
+
         // The piano roll opens with its velocity lane closed.
         s.editorOpen = false
         s.velocityLaneFolded = false
