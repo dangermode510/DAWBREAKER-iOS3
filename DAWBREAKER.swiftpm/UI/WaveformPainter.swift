@@ -33,7 +33,7 @@ enum WaveformPainter {
     /// (clip gain, fades, waveform zoom); `level` is the clip gain alone, so the red clip marks
     /// show where the clip as it plays reaches full scale; `color` is the waveform's colour.
     static func draw(_ ctx: inout GraphicsContext, buffer: ClipBuffer, segments: [WaveSegment], lanes: [WaveLane],
-                     scale: CGFloat, color: Color, level: Float = 1, amp: (CGFloat) -> CGFloat = { _ in 1 }) {
+                     scale: CGFloat, color: Color, level: Float = 1, mode: ClipSpectralMode = .classic, spectrum: ClipSpectralData? = nil, amp: (CGFloat) -> CGFloat = { _ in 1 }) {
         guard buffer.frames > 0, !segments.isEmpty, !lanes.isEmpty else { return }
         let lagStart = LagFinder.on ? CACurrentMediaTime() : 0
         defer { if LagFinder.on { LagFinder.add(.waveforms, seconds: CACurrentMediaTime() - lagStart) } }
@@ -51,6 +51,8 @@ enum WaveformPainter {
                 return lane.mid - min(lane.half, max(-lane.half, d))
             }
             var envelope = Path(), core = Path(), outline = Path(), dots = Path(), clips = Path()
+            let spectral = mode != .classic ? spectrum : nil
+            var spectralPaths = [Path](repeating: Path(), count: spectral == nil ? 0 : ClipSpectralPalette.buckets)
             let mark = max(px * 2, 1.5)
             for seg in segments {
                 switch WaveLayout.mode(framesPerPoint: seg.framesPerPoint, scale: Double(scale)) {
@@ -76,6 +78,20 @@ enum WaveformPainter {
                         guard !s.isEmpty else { flush(); continue }
                         let g = amp(CGFloat(x))
                         let r = min(s.rms, max(abs(s.lo), abs(s.hi)))
+                        if let mix = spectral?.mix(from: a, to: b) {
+                            let upper = y(s.hi, g), lower = y(s.lo, g)
+                            let h = max(px, lower - upper)
+                            let rect = CGRect(x: CGFloat(x), y: upper, width: CGFloat(w), height: h)
+                            if mode == .colorMap {
+                                spectralPaths[ClipSpectralPalette.index(mix.hue)].addRect(rect)
+                            } else {
+                                // Stack true relative band energies inside the original peak height.
+                                let low = h * CGFloat(mix.low), mid = h * CGFloat(mix.mid)
+                                if mix.low > 0 { spectralPaths[0].addRect(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: low)) }
+                                if mix.mid > 0 { spectralPaths[7].addRect(CGRect(x: rect.minX, y: rect.minY + low, width: rect.width, height: mid)) }
+                                if mix.high > 0 { spectralPaths[15].addRect(CGRect(x: rect.minX, y: rect.minY + low + mid, width: rect.width, height: h * CGFloat(mix.high))) }
+                            }
+                        }
                         xs.append(CGFloat(x))
                         top.append(y(s.hi, g)); bot.append(y(s.lo, g))
                         if max(s.hi, -s.lo) * level >= WaveLayout.clipLevel {
@@ -112,6 +128,9 @@ enum WaveformPainter {
             ctx.fill(envelope, with: .color(body))
             ctx.fill(core, with: .color(color))
             ctx.stroke(outline, with: .color(color), lineWidth: px)
+            for (i, path) in spectralPaths.enumerated() where !path.isEmpty {
+                ctx.fill(path, with: .color(ClipSpectralPalette.color(i)))
+            }
             ctx.fill(dots, with: .color(color))
             ctx.fill(clips, with: .color(WaveformPainter.clipRed))
         }
