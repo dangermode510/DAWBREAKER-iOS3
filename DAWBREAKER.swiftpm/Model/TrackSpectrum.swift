@@ -8,15 +8,15 @@ import Foundation
 // at one perceived lightness (OKLCH), so neighbouring tracks differ only in hue and the run
 // reads as one smooth gradient. The lightness sits in the middle of the eight named colours, so
 // clip names, waveforms and notes drawn over a shade read the same as over the named colours,
-// on every palette and theme. Chroma is as rich as sRGB allows at that lightness, up to a cap
-// that keeps the shades from glaring next to the named colours.
+// on every palette and theme. Chroma is as rich as sRGB allows at that lightness, with
+// a higher cap for saturated, non-pastel shades.
 // Checked by tools/trackcolors/check.sh.
 
 enum TrackSpectrum {
     /// OKLCH lightness of every shade (the eight named colours run 0.55 … 0.75).
     static let lightness = 0.66
-    /// The most chroma a shade gets (the named colours run 0.09 … 0.22).
-    static let maxChroma = 0.16
+    /// Richer chroma, still reduced per hue to stay inside the sRGB gamut.
+    static let maxChroma = 0.28
     /// Hue of shade 0, degrees: the named red's hue.
     static let startHue = 27.0
 
