@@ -361,7 +361,7 @@ do {
     let rig = Rig(CompVcaDSP(), CompVca.params)
     rig.set("vca.threshold", 100); rig.set("vca.ratio", 8)
     let quiet = sine(-50, seconds: 1.5), loudKey = sine(-6, seconds: 1.5, hz: 200)
-    func keyed(_ key: [Float]?) -> Double {
+    func keyed(_ key: [Float]?, monoRight: Bool = false) -> Double {
         rig.dsp.reset()
         var l = quiet, r = quiet
         let n = l.count
@@ -372,7 +372,7 @@ do {
                 let m = min(256, n - i)
                 l.withUnsafeMutableBufferPointer { lp in r.withUnsafeMutableBufferPointer { rp in
                     if let key { key.withUnsafeBufferPointer { kp in
-                        (rig.dsp as? KitSidechainDSP)?.setSidechain(left: kp.baseAddress! + i, right: kp.baseAddress! + i, frames: m)
+                        (rig.dsp as? KitSidechainDSP)?.setSidechain(left: monoRight ? nil : kp.baseAddress! + i, right: kp.baseAddress! + i, frames: m)
                         rig.dsp.process(StereoBlock(left: lp.baseAddress! + i, right: rp.baseAddress! + i, frames: m), v)
                     } } else {
                         (rig.dsp as? KitSidechainDSP)?.setSidechain(left: nil, right: nil, frames: 0)
@@ -391,6 +391,8 @@ do {
     rig.set("vca.sc", 1)
     let ducked = keyed(loudKey)
     line(ducked < -30 && rig.meters[CompMeterSlot.key] == 1, "PULL/SC out, loud key: the quiet input is pushed down \(f1(ducked)) dB (∞:1 on the key's 34 dB over)")
+    let mono = keyed(loudKey, monoRight: true)
+    line(abs(mono - ducked) < 0.05 && rig.meters[CompMeterSlot.key] == 1, "PULL/SC right-only mono key matches dual-mono key")
     let none = keyed(nil)
     line(abs(none) < 0.1 && rig.meters[CompMeterSlot.key] == 0, "PULL/SC out, nothing patched, quiet input: \(f2(none)) dB, KEY lamp dark")
     rig.set("vca.sc", 0)
@@ -621,5 +623,27 @@ sweepAudit([
                         ("redcomp.limit", 0, ["redcomp.limthresh"], "LIMIT THRESHOLD is the limiter's own knob: it works while LIMITER is on")])
 ])
 
+// Every vintage compressor must produce finite stereo output across common session formats.
+for (name, params, make) in [
+    ("OPTO", CompOpto.params, { CompOptoDSP() as KitEffectDSP }),
+    ("FET", CompFet.params, { CompFetDSP() as KitEffectDSP }),
+    ("VCA", CompVca.params, { CompVcaDSP() as KitEffectDSP }),
+    ("BUS", CompBus.params, { CompBusDSP() as KitEffectDSP }),
+    ("RED", CompRed.params, { CompRedDSP() as KitEffectDSP })
+] {
+    var ok = true
+    for fs in [44_100.0, 48_000.0, 96_000.0] {
+        let rig = Rig(make(), params, rate: fs)
+        for size in [64, 128, 256] {
+            var l = sine(-12, seconds: 0.12, r: fs), r = l.map { -$0 }
+            rig.run(&l, &r, block: size)
+            ok = ok && l.allSatisfy { $0.isFinite } && r.allSatisfy { $0.isFinite } && rig.dsp.latencySamples == 0
+            rig.dsp.reset()
+            rig.dsp.meter(rig.meters)
+            ok = ok && rig.meters[CompMeterSlot.reduction] == 0 && rig.meters[CompMeterSlot.needle].isFinite
+        }
+    }
+    line(ok, "\(name): finite stereo, zero latency and cleared GR after reset at 44.1/48/96 kHz, 64/128/256 frames")
+}
 print(failures == 0 ? "VINTAGE COMPRESSORS: all checks pass" : "VINTAGE COMPRESSORS: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

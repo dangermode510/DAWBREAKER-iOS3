@@ -77,6 +77,8 @@ struct CompMeter {
             count = 0
         }
     }
+    /// Clear both the physical movement and any partially accumulated audio slice.
+    mutating func reset(to rest: Float) { needle.rest(at: rest); sum = 0; count = 0 }
     var reading: Float { needle.position }
 }
 

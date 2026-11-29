@@ -96,7 +96,7 @@ final class CompOptoDSP: KitEffectDSP {
     func reset() {
         emphL.reset(); emphR.reset(); panel = 0; fast = 0; slow = 0; memory = 0; gain = 1
         color.reset(); deepest = 0; peak = -120
-        meterGR.needle.rest(at: 1); meterGR.prepare(sampleRate: rate)
+        meterGR.reset(to: 1)
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
@@ -263,7 +263,7 @@ final class CompFetDSP: KitEffectDSP {
         needle.prepare(sampleRate: rate)
         reset()
     }
-    func reset() { env = 0; push = 0; gain = 1; color.reset(); deepest = 0; peak = -120 }
+    func reset() { env = 0; push = 0; gain = 1; color.reset(); deepest = 0; peak = -120; needle.reset(to: 0) }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         let n = block.frames
@@ -415,7 +415,11 @@ final class CompVcaDSP: KitEffectDSP, KitSidechainDSP {
         needle.prepare(sampleRate: rate)
         reset()
     }
-    func reset() { ms = 0; meterMS = 0; color.reset(); deepest = 0; peak = -120; keyL = nil; keyR = nil; keyFrames = 0 }
+    func reset() {
+        ms = 0; meterMS = 0; color.reset(); deepest = 0; peak = -120
+        keyL = nil; keyR = nil; keyFrames = 0; keyLive = 0; below = 0; above = 0
+        needle.reset(to: CompDials.vca.restAngle)
+    }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         let n = block.frames
@@ -549,7 +553,10 @@ final class CompBusDSP: KitEffectDSP {
         hpSetting = -1
         reset()
     }
-    func reset() { hpL.reset(); hpR.reset(); grFast = 0; grSlow = 0; color.reset(); deepest = 0; peak = -120 }
+    func reset() {
+        hpL.reset(); hpR.reset(); grFast = 0; grSlow = 0; color.reset(); deepest = 0; peak = -120
+        needle.reset(to: CompDials.busGR.restAngle)
+    }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         let n = block.frames
@@ -691,7 +698,10 @@ final class CompRedDSP: KitEffectDSP {
         grNeedle.prepare(sampleRate: rate)
         reset()
     }
-    func reset() { ms = 0; gr = 0; color.reset(); deepest = 0; peak = -120; limGR = 0; limitLamp = 0 }
+    func reset() {
+        ms = 0; gr = 0; color.reset(); deepest = 0; peak = -120; limGR = 0; limitLamp = 0; autoLamp = 0
+        levelNeedle.reset(to: 0); grNeedle.reset(to: CompDials.redGR.restAngle)
+    }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
         let n = block.frames

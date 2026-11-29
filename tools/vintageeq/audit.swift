@@ -24,7 +24,7 @@ final class Rig {
     }
     func set(_ s: [String: Double]) { for (k, v) in s { values[index[k]] = v } }
     /// Runs `input` (mono to both sides) through, returns the left output.
-    func run(_ input: [Float], block: Int = 256) -> [Float] {
+    func run(_ input: [Float], block: Int = 256, rightPolarity: Float = 1) -> [Float] {
         var out = [Float](repeating: 0, count: input.count)
         let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
         defer { l.deallocate(); r.deallocate() }
@@ -33,7 +33,7 @@ final class Rig {
             var i = 0
             while i < input.count {
                 let n = min(block, input.count - i)
-                for k in 0..<n { l[k] = input[i + k]; r[k] = input[i + k] }
+                for k in 0..<n { l[k] = input[i + k]; r[k] = input[i + k] * rightPolarity }
                 dsp.process(StereoBlock(left: l, right: r, frames: n), v)
                 for k in 0..<n { out[i + k] = l[k] }
                 i += n
@@ -326,6 +326,24 @@ do {
           "0 VU step: 99 % at \(Int(t99 * 1000)) ms (300 ms standard), overshoot \(f2(Double(top - 1) * 100)) % (1–1.5 %)")
 }
 
+// The stock tube EQ is stereo. Equal-amplitude antiphase inputs must still meter normally.
+do {
+    let rig = Rig(VintageTubeEQDSP(), VintageTubeEQ.ix)
+    let meters = UnsafeMutablePointer<Float>.allocate(capacity: 64)
+    meters.initialize(repeating: 0, count: 64)
+    defer { meters.deallocate() }
+    let x = (0..<48_000).map { Float(sin(2 * Double.pi * 1000 * Double($0) / 48_000)) * 0.14 }
+    _ = rig.run(x)
+    rig.dsp.meter(meters)
+    let normal = [meters[VintageTubeEQ.Meter.programNeedle], meters[VintageTubeEQ.Meter.midNeedle]]
+    rig.dsp.reset()
+    _ = rig.run(x, rightPolarity: -1)
+    rig.dsp.meter(meters)
+    let opposite = [meters[VintageTubeEQ.Meter.programNeedle], meters[VintageTubeEQ.Meter.midNeedle]]
+    check(zip(normal, opposite).allSatisfy { pair in pair.0 > 0.1 && abs(pair.0 - pair.1) < 0.05 },
+          "tube EQ program and mid meters do not cancel on antiphase stereo")
+}
+
 // MARK: Faces: every control pressed, turned and dragged through the face's own touch code
 
 /// What a face's touches read and write, over a rig's values (FaceState on the iPad).
@@ -527,6 +545,26 @@ let consoleB: [String: Double] = ["vconsole.hf": -4, "vconsole.midfreq": 5, "vco
 // their defaults the two inputs are level-matched, so LINE / MIC is swept with LINE at +10.)
 sweepAudit("VINTAGE CONSOLE EQ", { VintageConsoleEQDSP() }, VintageConsoleEQ.ix, bases: [consoleA, consoleB],
            needs: ["vconsole.micgain": ["vconsole.mic": 1], "vconsole.linegain": ["vconsole.mic": 0]])
+
+// All three stock EQs: process common sample rates / buffer sizes, including stereo antiphase.
+for (name, index, make) in [
+    ("TUBE", VintageTubeEQ.ix, { VintageTubeEQDSP() as KitEffectDSP }),
+    ("GRAPHIC", VintageGraphicEQ.ix, { VintageGraphicEQDSP() as KitEffectDSP }),
+    ("CONSOLE", VintageConsoleEQ.ix, { VintageConsoleEQDSP() as KitEffectDSP })
+] {
+    var ok = true
+    for fs in [44_100.0, 48_000.0, 96_000.0] {
+        let rig = Rig(make(), index, rate: fs)
+        for block in [64, 128, 256] {
+            rig.dsp.reset()
+            let x = (0..<Int(fs * 0.1)).map { Float(sin(2 * Double.pi * 1000 * Double($0) / fs)) * 0.1 }
+            let y = rig.run(x, block: block, rightPolarity: -1)
+            ok = ok && y.allSatisfy { $0.isFinite }
+            ok = ok && rig.dsp.latencySamples == (name == "GRAPHIC" ? Oversampler2x.latency : 0)
+        }
+    }
+    check(ok, "\(name): finite audio and correct declared latency at 44.1/48/96 kHz, 64/128/256 frames")
+}
 
 // MARK: CPU
 

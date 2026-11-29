@@ -22,3 +22,7 @@ https://support.solidstatelogic.com/hc/en-gb/articles/14959276554525-SSL-4K-E-Ch
 ## Regression gates (not yet executed on this commit)
 
 Run tools/consoleeface/check.sh, tools/vintagecomp/check.sh, tools/vintageeq/check.sh, tools/emulation/check.sh on supported Swift build host. Compare existing results against the published references and document deviations. Test all at 44.1/48/96 kHz, 64/128/256 frames, automation and bypass, silence and overload, CPU and allocations. Use device listening and hardware or authorized reference-plugin A/B before making sonic-equivalence claims. No new algorithms, buffering, or routing outside the named fixes. Faceplate patches and meter artwork require iPad visual QA.
+
+## Follow-up corrections
+
+All five standalone vintage compressors now reset their meter motion and partial sample accumulators consistently. VCA also clears stale lamps/key status and has a right-only mono key regression. Vintage Tube EQ meters rectify each stereo channel before summing, avoiding false silence with opposite-polarity signals. Added a common-format finite-output/latency test matrix for all five compressors and all three vintage EQs. Graphic EQ retains its existing compensated oversampling latency; no unverified transfer-function changes were made. Test execution and faceplate/device QA remain open.

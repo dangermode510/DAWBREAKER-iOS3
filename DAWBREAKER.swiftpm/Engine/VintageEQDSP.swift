@@ -708,7 +708,8 @@ final class VintageTubeEQDSP: KitEffectDSP {
                 b = progAmp.xfR.tick(progAmp.stageR.tick(b))
                 let g = progGain.next()
                 a *= g; b *= g
-                _ = progNeedle.tick(0.5 * (a + b))
+                // Rectify before combining stereo channels: opposite polarity must not hide signal.
+                _ = progNeedle.tick(0.5 * (abs(a) + abs(b)))
                 pl[i] = a * VintageLevel.fromVU; pr[i] = b * VintageLevel.fromVU
             }
             // Midrange, after the program unit (the usual pairing).
@@ -723,7 +724,7 @@ final class VintageTubeEQDSP: KitEffectDSP {
                 b = midAmp.xfR.tick(midAmp.stageR.tick(b))
                 let g = midGain.next()
                 a *= g; b *= g
-                _ = midNeedle.tick(0.5 * (a + b))
+                _ = midNeedle.tick(0.5 * (abs(a) + abs(b)))
                 pl[i] = a * VintageLevel.fromVU; pr[i] = b * VintageLevel.fromVU
             }
             start += m
