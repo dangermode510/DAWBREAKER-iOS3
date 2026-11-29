@@ -7,8 +7,26 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 grep -q 'case auto24 = "Auto Assign 24"' "$app/Model/Settings.swift"
 grep -q 'case auto96 = "Auto Assign 96"' "$app/Model/Settings.swift"
-grep -q 'clipSpectralMode = ClipSpectralMode(rawValue: string("clipSpectralMode", "")) ?? .classic' "$app/Model/Settings.swift"
-grep -q 'SettingsRow(title: "Clip Content Color"' "$app/UI/SettingsAppPanes.swift"
+! grep -q 'clipSpectralMode' "$app/Model/Settings.swift"
+! grep -q 'SettingsRow(title: "Clip Content Color"' "$app/UI/SettingsAppPanes.swift"
+! grep -q 'SpectralWaveHost\|ClipSpectralPalette\|MIDIPreviewBands' "$app/UI/TracksRegionView.swift"
+grep -q 'MIDIPreviewBands.band(n.pitch)' "$app/UI/MixerStripParts.swift"
+grep -q 'MIDIPreviewBands.band(n.pitch)' "$app/UI/FaderDockScope.swift"
+grep -q 'MIDIPreviewColors.mixerKey' "$app/UI/AltMixer.swift"
+grep -q 'MIDIPreviewColors.faderKey' "$app/UI/TrackRoutingMenu.swift"
+# Test the actual absolute pitch mapping independently of SwiftUI.
+sed -n '/^enum MIDIPreviewBands {/,/^}/p' "$app/UI/ClipSpectralColors.swift" > "$work/Bands.swift"
+cat > "$work/main.swift" <<'SWIFT'
+precondition(MIDIPreviewBands.count == 7)
+let pitches = [24, 36, 48, 60, 67, 76, 84, 96, 127]
+precondition(pitches.map(MIDIPreviewBands.band) == [0, 0, 1, 2, 3, 4, 5, 6, 6])
+for pitch in 0..<127 {
+    precondition(MIDIPreviewBands.band(pitch) <= MIDIPreviewBands.band(pitch + 1))
+}
+print("R MIDI PREVIEW BANDS: pass")
+SWIFT
+xcrun swiftc "$work/Bands.swift" "$work/main.swift" -o "$work/midibands"
+"$work/midibands"
 # Lift the actual analyzer, not a reimplementation. Accelerate requires Apple SDKs.
 {
   printf '%s\n' 'import Foundation' 'import Accelerate'
