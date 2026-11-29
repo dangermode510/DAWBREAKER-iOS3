@@ -117,7 +117,8 @@ check(hueSteps.allSatisfy { abs($0 - 3.75) < 0.6 }, "hue climbs evenly round the
 check(abs(hues[0] - 27) < 1, "shade 0 is red (hue \(hues[0]))")
 let dE = (0..<96).map { i -> Double in let x = labs[i], y = labs[(i + 1) % 96]; return sqrt(pow(x.L - y.L, 2) + pow(x.a - y.a, 2) + pow(x.b - y.b, 2)) }
 check(dE.allSatisfy { $0 > 0.003 }, "neighbouring shades distinct (smallest step \(dE.min()!))")
-check(dE.max()! < 0.02, "no jump in the gradient (largest step \(dE.max()!))")
+check(dE.max()! < 0.03, "no jump in the richer gamut-limited gradient (largest step \(dE.max()!))")
+check(TrackSpectrum.maxChroma == 0.28 && chromas.max()! > 0.25, "rich chroma is retained where sRGB allows it")
 let dE24 = (0..<24).map { i -> Double in let x = labs[i * 4], y = labs[((i + 1) * 4) % 96]; return sqrt(pow(x.L - y.L, 2) + pow(x.a - y.a, 2) + pow(x.b - y.b, 2)) }
 check(dE24.min()! > 0.02, "Auto Assign 24 neighbours tell apart (smallest step \(dE24.min()!))")
 // White clip names / black notes over the clip fill (darkened 12 %): contrast for both inks.
@@ -151,7 +152,8 @@ grep -q 'case .spectrum(let n):' "$app/UI/AnalogKit.swift" || fail "UI/AnalogKit
 for f in UI/TracksRegionView.swift UI/LiveTakeViews.swift UI/FaderDockScope.swift; do
   grep -q 'regionColor == .asTrackColor' "$app/$f" || fail "$f must follow Clip Color as Track Color"
 done
-[ $src_fail = 0 ] && echo "trackcolors source rules: edit funnel, settings rows, clip views: pass"
+grep -Fq '.fill(tint.darker(0.12).opacity(region.muted || heldQuiet ? 0.3 : 1))' "$app/UI/TracksRegionView.swift" || fail "active clip fills must be fully opaque"
+[ $src_fail = 0 ] && echo "trackcolors source rules: edit funnel, settings rows, clip views, opacity: pass"
 "$swiftc" -O "$work/model.swift" "$work/main.swift" -o "$work/trackcolors" 2>&1 | grep -v warning || true
 "$work/trackcolors"
 exit $src_fail
