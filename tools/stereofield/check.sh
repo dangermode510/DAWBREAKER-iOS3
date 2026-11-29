@@ -75,6 +75,36 @@ check(made == 1 && !rays[0].outside && near(rays[0].x, -rays[0].y), "hard left i
 p[0] = 0; p[1] = 0
 check(StereoFieldMath.rays(p, count: 1, into: rays) == 0, "silence draws no ray")
 
+// MARK: All three display projections, clips and balance
+let polarMono = StereoFieldScopeMath.polar(0.5, 0.5)
+let polarLeft = StereoFieldScopeMath.polar(0.5, 0)
+let polarRight = StereoFieldScopeMath.polar(0, 0.5)
+let polarOpposed = StereoFieldScopeMath.polar(0.5, -0.5)
+check(near(polarMono.x, 0) && near(polarMono.y, 0.5), "polar mono amplitude is linear and vertical")
+check(near(polarLeft.x, -polarLeft.y) && near(polarRight.x, polarRight.y), "polar panned samples lie on the 45 degree lines")
+check(near(abs(polarOpposed.x), 0.5) && near(polarOpposed.y, 0), "polar opposite polarity is horizontal")
+let xyMono = StereoFieldScopeMath.lissajous(0.5, 0.5)
+let xyOpposed = StereoFieldScopeMath.lissajous(0.5, -0.5)
+let xyLeft = StereoFieldScopeMath.lissajous(0.5, 0)
+let xyRight = StereoFieldScopeMath.lissajous(0, 0.5)
+check(near(xyMono.x, 0) && near(xyMono.y, 0.5), "Lissajous mono is vertical")
+check(near(xyOpposed.x, -0.5) && near(xyOpposed.y, 0), "Lissajous opposite polarity is horizontal")
+check(near(xyLeft.x, -0.25) && near(xyLeft.y, 0.25) && near(xyRight.x, 0.25) && near(xyRight.y, 0.25), "Lissajous hard panned axes")
+let xyClip = StereoFieldScopeMath.lissajous(2, -0.4)
+check(near(abs(xyClip.x) + abs(xyClip.y), 1), "over-range samples are projected to the diamond edge")
+let centerBin = StereoFieldScopeMath.levelBin(0.5, 0.5)
+let leftBin = StereoFieldScopeMath.levelBin(0.5, 0)
+let rightBin = StereoFieldScopeMath.levelBin(0, 0.5)
+check(near(StereoFieldScopeMath.levelAngle(centerBin), 0), "level mono bin centered")
+check(near(StereoFieldScopeMath.levelAngle(leftBin), -pi / 4) && near(StereoFieldScopeMath.levelAngle(rightBin), pi / 4), "level bins align to speaker axes")
+check(near(StereoFieldScopeMath.rms(0.25 + 1, count: 2), sqrtf(0.625)), "polar level uses RMS, not maximum or signed mean")
+check(StereoFieldScopeMath.clipBin(0.999, -0.999) == nil, "below full scale does not latch a clip")
+check(StereoFieldScopeMath.clipBin(1, 0) != nil && StereoFieldScopeMath.clipBin(0, -1.1) != nil, "either channel at full scale latches")
+check(StereoFieldScopeMath.balance(leftEnergy: 1, rightEnergy: 1) == 0, "equal channel energy is balanced")
+check(StereoFieldScopeMath.balance(leftEnergy: 1, rightEnergy: 0) == -1 && StereoFieldScopeMath.balance(leftEnergy: 0, rightEnergy: 1) == 1, "hard pan reaches balance extremes")
+check(near(StereoFieldScopeMath.balance(leftEnergy: 3, rightEnergy: 1) ?? 0, -0.5), "balance measures energy tilt")
+check(StereoFieldScopeMath.balance(leftEnergy: 0, rightEnergy: 0) == nil, "silence has no valid balance")
+
 // MARK: Bars and correlation
 func sine(_ count: Int, _ f: (Float) -> (Float, Float)) {
     for k in 0..<count {
@@ -172,9 +202,12 @@ rule 'awk "/final class StereoFieldRing/,/^}/" "$app/Engine/KitDSP.swift" | grep
 rule '! grep -qE "Canvas|TimelineView|@Published|ObservableObject|Timer" "$scope"' "the field draws on layers, with no SwiftUI redraw or timer"
 rule '[ $(grep -c "CATransaction.setDisableActions(true)" "$scope") -ge 3 ]' "layer changes run with implicit animation off"
 rule 'grep -q "ring.watched = false" "$scope" && grep -q "ring.watched = true" "$scope"' "the copy runs only while the field is on screen"
-rule 'grep -q "restRange" "$scope" && grep -q "DisplayClock.screenHz" "$scope"' "the field runs at the screen rate with sound and rests without"
+rule 'grep -q "restRange" "$scope" && grep -q "DisplayClock.screenHz" "$scope"' "the field uses a capped active display rate and rests without sound"
 rule 'grep -q "now - lastText >= 0.1" "$scope"' "readout text changes at most ten times a second"
 rule 'grep -q "field ? 0..<0 : 0..<7" "$faces"' "STEREO SPREAD's face reads no per-frame meter row"
 rule 'grep -q "StereoFieldScope(ring: stereoField, accent: accent)" "$faces"' "the face shows the field"
+rule 'grep -q "Polar Sample" "$scope" && grep -q "Polar Level" "$scope" && grep -q "Lissajous" "$scope"' "all three scope modes are exposed"
+rule 'grep -q "StereoFieldScopeMath.clipBin" "$scope" && grep -q "clipLayer.path = nil" "$scope"' "raw sample clipping is latched and resettable"
+rule 'grep -q "StereoFieldScopeMath.balance" "$scope" && grep -q "balanceFill" "$scope"' "stereo balance comes from measured channel energy"
 [ $fail -eq 0 ] || exit 1
 echo "stereofield: source rules passed"
