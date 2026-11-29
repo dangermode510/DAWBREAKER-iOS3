@@ -57,7 +57,7 @@ struct ClipSpectralData {
                     vDSP_fft_zip(setup, &split, 1, 12, FFTDirection(FFT_FORWARD))
                 }
             }
-            var energy = [Double](repeating: 0, count: 3)
+            var low = 0.0, mid = 0.0, high = 0.0
             // Packing L + iR: the two conjugate bins together give stereo power
             // without cancelling out-of-phase channels or requiring two FFTs.
             for k in 1..<(n / 2) {
@@ -66,14 +66,15 @@ struct ClipSpectralData {
                 let j = n - k
                 let power = Double(real[k]) * Double(real[k]) + Double(imag[k]) * Double(imag[k])
                     + Double(real[j]) * Double(real[j]) + Double(imag[j]) * Double(imag[j])
-                energy[hz < 250 ? 0 : hz < 3000 ? 1 : 2] += power
+                if hz < 250 { low += power } else if hz < 3000 { mid += power } else { high += power }
             }
             // Keep quieter high-frequency detail visible; this is a visual weighting.
-            energy[1] *= 1.5; energy[2] *= 2
-            let total = energy[0] + energy[1] + energy[2]
-            for e in energy {
-                result.append(total.isFinite && total > 1e-12 ? UInt8(min(255, max(0, (255 * e / total).rounded()))) : 0)
+            mid *= 1.5; high *= 2
+            let total = low + mid + high
+            func quantize(_ e: Double) -> UInt8 {
+                total.isFinite && total > 1e-12 ? UInt8(min(255, max(0, (255 * e / total).rounded()))) : 0
             }
+            result.append(quantize(low)); result.append(quantize(mid)); result.append(quantize(high))
         }
         return ClipSpectralData(bands: result)
     }
