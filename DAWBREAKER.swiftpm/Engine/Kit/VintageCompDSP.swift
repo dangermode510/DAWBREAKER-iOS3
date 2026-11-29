@@ -185,8 +185,8 @@ enum CompFet {
         mask == 15 ? "ALL" : (0..<4).filter { mask & (1 << $0) != 0 }.map { String(Int(ratios[$0])) }.joined(separator: "+")
     }
     static let params: [KitParam] = [
-        .knob("fet.input", "INPUT", 0, 48, 24),
-        .knob("fet.output", "OUTPUT", 0, 48, 24),
+        .knob("fet.input", "INPUT", -12, 48, 24),
+        .knob("fet.output", "OUTPUT", -12, 48, 24),
         .knob("fet.attack", "ATTACK", 0, 7, 3),
         .knob("fet.release", "RELEASE", 1, 7, 4),
         .steps("fet.ratio", "RATIO", ratioNames, 0),
@@ -196,10 +196,16 @@ enum CompFet {
     static let input = ix["fet.input"], output = ix["fet.output"], attack = ix["fet.attack"], release = ix["fet.release"]
     static let ratio = ix["fet.ratio"], meter = ix["fet.meter"]
 
-    /// INPUT and OUTPUT are the unit's attenuators, printed 0 … 48 (dB of travel): 24 on both
-    /// is unity gain below threshold; each step of the scale is 1 dB.
-    static func inputDB(_ v: Double) -> Double { v - 24 }
-    static func outputDB(_ v: Double) -> Double { v - 24 }
+    /// The hardware legends show attenuation relative to full clockwise, not
+    /// calibrated stage gain. Keep the existing 0...48 stored values and the
+    /// unity point at 24; extend below the printed 48 dB mark to true silence.
+    static func attenuationDB(_ v: Double) -> Double {
+        if v <= -12 { return -.infinity }
+        if v < 0 { return -48 + 20 * log10((v + 12) / 12) }
+        return min(v, 48) - 48
+    }
+    static func inputDB(_ v: Double) -> Double { attenuationDB(v) + 24 }
+    static func outputDB(_ v: Double) -> Double { attenuationDB(v) + 24 }
     /// ATTACK below 1 on the scale clicks OFF (no gain reduction, the amplifier still colours).
     /// OFF is a detent at the end of the travel: the face snaps between OFF and 1, there are no
     /// values in between (`attackDetent`).
