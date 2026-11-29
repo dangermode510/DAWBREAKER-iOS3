@@ -76,7 +76,9 @@ enum ConsoleEChannel {
         .steps("cee.lpfslope", "LPF SLOPE", ["12 dB/oct", "24 dB/oct"], 0),
         .toggle("cee.solo", "AUDITION"),
         .steps("cee.soloband", "AUDITION BAND", ["HF", "HMF", "LMF", "LF"], 0),
-        .toggle("cee.extsc", "EXTERNAL KEY")
+        .toggle("cee.extsc", "EXTERNAL KEY"),
+        .toggle("cee.dynin", "DYN IN", on: true),
+        .toggle("cee.gatefast", "GATE F. ATK")
     ]
     static let ix = KitIndex(params)
 
@@ -98,6 +100,7 @@ enum ConsoleEChannel {
         static let width = ix["cee.width"], extraWide = ix["cee.extrawide"], widthFilter = ix["cee.widthfilter"]
         static let hpfSlope = ix["cee.hpfslope"], lpfSlope = ix["cee.lpfslope"], solo = ix["cee.solo"], soloBand = ix["cee.soloband"]
         static let extSC = ix["cee.extsc"]
+        static let dynIn = ix["cee.dynin"], gateFast = ix["cee.gatefast"]
     }
 
     /// Meter slots the face reads (KitMailbox.meters).
@@ -134,10 +137,10 @@ enum ConsoleEChannel {
         case .filterSplit: value = on(P.preDyn) ? 1 : 0
         case .dynPostEQ: value = on(P.postEQ) ? 1 : 0
         case .compThreshold: value = v(P.threshold)
-        case .compRatio: value = on(P.cmpIn) ? v(P.ratio) : 1
+        case .compRatio: value = on(P.dynIn) && on(P.cmpIn) ? v(P.ratio) : 1
         case .compRelease: value = v(P.release) / 1000
         case .gateThreshold: value = v(P.gateThresh)
-        case .gateRange: value = on(P.gate) ? v(P.gateRange) : 0
+        case .gateRange: value = on(P.dynIn) && on(P.gate) ? v(P.gateRange) : 0
         case .gateRelease: value = v(P.gateRelease) / 1000
         case .gateMode: value = on(P.gateMode) ? 1 : 0
         case .eqType: value = on(P.black) ? 1 : 0
@@ -167,7 +170,7 @@ enum ConsoleEChannel {
         // The E compressor has program-dependent attack, automatic make-up and manual release.
         case .compAttack, .compMakeup, .compAutoRelease: value = 0
         case .dynUnlink: value = on(P.link) ? 0 : 1
-        case .gateAttack: value = v(P.gateAttack)
+        case .gateAttack: value = on(P.gateFast) ? 0.1 : v(P.gateAttack)
         }
         return Float(value)
     }
