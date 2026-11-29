@@ -579,6 +579,11 @@ private struct VintageConsoleFace: View {
         return VintageScale(center: p.center, radius: p.radius + 24, marks: marks, s: s, size: 17, dots: p.radius + 7)
     }
 
+    private var midFrequencyLabel: String {
+        let names = ["OFF", "360 Hz", "700 Hz", "1.6 kHz", "3.2 kHz", "4.8 kHz", "7.2 kHz"]
+        return names[min(max(face.index("vconsole.midfreq"), 0), names.count - 1)]
+    }
+
     /// The band names down the left of the knobs.
     private var bandTitles: some View {
         let x: CGFloat = 255 - 120
@@ -588,7 +593,7 @@ private struct VintageConsoleFace: View {
                 let c = art[row.0].center
                 VStack(spacing: 3 * s) {
                     Text(row.1).font(.system(size: 21 * s, weight: .bold)).fontWidth(.condensed)
-                    Text(row.2).font(.system(size: 14 * s, weight: .semibold)).fontWidth(.condensed).opacity(0.8)
+                    Text(row.0 == "hmf" ? midFrequencyLabel : row.2).font(.system(size: 14 * s, weight: .semibold)).fontWidth(.condensed).opacity(0.8)
                 }
                 .foregroundStyle(VintageInk.cream)
                 .fixedSize()
