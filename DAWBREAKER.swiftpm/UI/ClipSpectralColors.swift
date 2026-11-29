@@ -132,7 +132,11 @@ struct SpectralWaveHost<Content: View>: View {
     @State private var entry: ClipSpectralCache.Entry?
     let buffer: ClipBuffer?
     let sampleRate: Double
-    @ViewBuilder let content: (ClipSpectralMode, ClipSpectralData?) -> Content
+    let content: (ClipSpectralMode, ClipSpectralData?) -> Content
+
+    init(buffer: ClipBuffer?, sampleRate: Double, @ViewBuilder content: @escaping (ClipSpectralMode, ClipSpectralData?) -> Content) {
+        self.buffer = buffer; self.sampleRate = sampleRate; self.content = content
+    }
 
     private struct Request: Equatable {
         let id: ObjectIdentifier
