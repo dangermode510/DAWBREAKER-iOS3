@@ -321,16 +321,33 @@ extension Session {
 
     // MARK: Tracks area: scrolling, header width, lane height
 
+    /// The rightmost viewport start follows the saved project end, not an unlimited grid.
+    func boundedArrangeStart(_ proposed: Double) -> Double {
+        let end = SongEnd.beats(bars: project.lengthBars, beatsPerBar: project.timeSignature.beatsPerBar)
+        let visible = arrangeScroll.lanesViewWidth / max(1, arrangeScroll.pointsPerBeat)
+        return min(max(0, proposed), max(0, end - visible))
+    }
+
+    func clampArrangeScroll() {
+        guard loopDrag.songEnd == nil else { return }
+        scrollBeats = scrollBeats
+    }
+
     var scrollBeats: Double {
         get { arrangeScroll.beats }
-        set { let v = max(0, newValue); if v != arrangeScroll.beats { arrangeScroll.beats = v } }
+        set {
+            // The marker itself has a dedicated unbounded edge drag; ordinary
+            // panning, follow and editing cannot scroll beyond the song.
+            let v = boundedArrangeStart(newValue)
+            if v != arrangeScroll.beats { arrangeScroll.beats = v }
+        }
     }
 
     /// Tracks area horizontal zoom (points per beat). Kept in `arrangeScroll`, so a zoom
     /// redraws only the Tracks area.
     var pointsPerBeat: Double {
         get { arrangeScroll.pointsPerBeat }
-        set { if newValue != arrangeScroll.pointsPerBeat { arrangeScroll.pointsPerBeat = newValue } }
+        set { if newValue != arrangeScroll.pointsPerBeat { arrangeScroll.pointsPerBeat = newValue; clampArrangeScroll() } }
     }
 
     /// Where a following view should scroll to (nil = leave it): when the playhead runs past
