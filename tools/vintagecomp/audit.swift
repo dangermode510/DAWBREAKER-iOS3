@@ -516,14 +516,26 @@ do {
     let out = steady(rig, -10) - -10
     line(abs(out) < 0.1 && rig.meters[CompMeterSlot.reduction] == 0, "COMPRESSOR OFF: \(f2(out)) dB, no reduction 14 dB over")
     rig.set("redcomp.comp", 1)
-    // The VU: 0 VU = +4 dBu (−18 dBFS RMS), or +14 dBu with +14 dB lit.
-    rig.set("redcomp.threshold", 12)
-    for (mode, level, name) in [(0, -18.0, "+4 dB: −18 dBFS"), (1, -8.0, "+14 dB: −8 dBFS")] {
-        rig.set("redcomp.meter", Double(mode))
-        _ = steady(rig, level, settle: 1.5)
-        let a = rig.meters[CompMeterSlot.needle]
-        line(abs(a - CompDials.redLevel.angle(for: 1)) < 1.5, "VU \(name) reads 0 VU (\(f1(Double(a)))° vs the 0 mark's \(f1(Double(CompDials.redLevel.angle(for: 1))))°)")
-    }
+    // Both meter sources use a single +4 dBu reference; INPUT is pre-trim,
+    // OUTPUT is the actual final signal. Changing meter source is audio-neutral.
+    rig.set("redcomp.comp", 0); rig.set("redcomp.threshold", 12)
+    rig.set("redcomp.input", 0); rig.set("redcomp.makeup", 6)
+    rig.set("redcomp.meter", 0)
+    let inLevel = steady(rig, -24, settle: 1.5)
+    let inAngle = rig.meters[CompMeterSlot.needle]
+    let grIn = rig.meters[CompMeterSlot.needle2]
+    rig.set("redcomp.meter", 1)
+    let outLevel = steady(rig, -24, settle: 1.5)
+    let outAngle = rig.meters[CompMeterSlot.needle]
+    let grOut = rig.meters[CompMeterSlot.needle2]
+    line(abs(outAngle - CompDials.redLevel.angle(for: 1)) < 1.5 && outAngle > inAngle,
+         "RED COMP OUTPUT reads the +6 dB makeup gain, INPUT reads the incoming tone")
+    line(abs(inLevel - outLevel) < 0.05 && abs(grIn - grOut) < 0.05,
+         "RED COMP meter source does not affect output audio or GR meter")
+    rig.set("redcomp.meter", 0); rig.set("redcomp.input", 6)
+    _ = steady(rig, -24, settle: 1.5)
+    line(abs(rig.meters[CompMeterSlot.needle] - inAngle) < 1.5,
+         "RED COMP INPUT reads the inlet before input trim")
 }
 do {
     // The limiter: after compression, an absolute ceiling in dBu, ∞:1, LIMIT lit while it works.
