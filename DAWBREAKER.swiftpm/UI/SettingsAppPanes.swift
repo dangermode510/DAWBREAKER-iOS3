@@ -803,18 +803,13 @@ struct AppViewPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            SettingsSection(header: "Tracks", footer: "Static: each new track gets the colour it always has. Auto Assign 24: every new track takes the next of 24 colours, stepping through a smooth rainbow from red back to red. Auto Assign 96: the same rainbow in 96 close shades. Tracks already in the song keep their colours. Clip Content Color independently shades audio by frequency and MIDI by pitch; Classic keeps the original display. Clip Color as Track Color: every MIDI and audio clip shows its track's colour, and colouring a clip colours its track; off, a clip shows its own colour once you give it one.") {
+            SettingsSection(header: "Tracks", footer: "Static: each new track gets the colour it always has. Auto Assign 24: every new track takes the next of 24 colours, stepping through a smooth rainbow from red back to red. Auto Assign 96: the same rainbow in 96 close shades. Tracks already in the song keep their colours. Clip Color as Track Color: every MIDI and audio clip shows its track's colour, and colouring a clip colours its track; off, a clip shows its own colour once you give it one.") {
                 SettingsRow(title: "Track Color") {
                     SettingsChoice(options: TrackColorMode.allCases, selected: app.trackColorMode, label: \.rawValue) { app.trackColorMode = $0 }
                 }
-                SettingsRow(title: "Clip Color as Track Color") {
+                SettingsRow(title: "Clip Color as Track Color", last: true) {
                     SettingsChoice(options: [true, false], selected: app.regionColor == .asTrackColor, label: { $0 ? "On" : "Off" }) {
                         app.regionColor = $0 ? .asTrackColor : .individual; session.appSettingsChanged()
-                    }
-                }
-                SettingsRow(title: "Clip Content Color", last: true) {
-                    SettingsChoice(options: ClipSpectralMode.allCases, selected: app.clipSpectralMode, label: \.rawValue) {
-                        app.clipSpectralMode = $0; session.appSettingsChanged()
                     }
                 }
             }
