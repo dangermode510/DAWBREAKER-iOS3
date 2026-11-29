@@ -36,7 +36,7 @@ private struct ConsoleEChannelFace: View {
     var body: some View {
         let power = face.on("cee.power")
         ZStack(alignment: .topLeading) {
-            ConsoleECompressorPlate(s: s)
+            ConsoleEReferencePlate(s: s)
             ForEach(A.knobs, id: \.id) { k in
                 ConsoleEKnobView(part: k, s: s)
             }
@@ -52,37 +52,59 @@ private struct ConsoleEChannelFace: View {
     }
 }
 
-/// Cover the obsolete baked-in rotary caps and labels with a cached crop of the
-/// original panel metal; the new release knob and switch are separate live parts.
-private struct ConsoleECompressorPlate: View {
-    @EnvironmentObject private var face: FaceState
+/// Replace the old printed face in one cached layer. No baked-in controls or
+/// old divider lines remain underneath the live controls.
+private struct ConsoleEReferencePlate: View {
     let s: CGFloat
-    @MainActor private static let texture: UIImage? = {
-        guard let plate = VintageImages.image(ConsoleEFaceArt.plate)?.cgImage,
-              let crop = plate.cropping(to: CGRect(x: 145, y: 475, width: 43, height: 125)) else { return nil }
-        return UIImage(cgImage: crop)
-    }()
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            patch(CGRect(x: 40, y: 483, width: 123, height: 241))
-            patch(CGRect(x: 188, y: 611, width: 116, height: 113))
-            let r = ConsoleEFaceArt.fastAttack
-            let pressed = face.on("cee.fastattack")
-            ConsoleEHardwareKey(label: "F. ATK", rect: r, pressed: pressed, s: s)
-            ConsoleELampView(lamp: ConsoleEFaceArt.fastAttackLamp,
-                             lit: pressed && face.on("cee.power"), s: s)
-        }
-    }
-    private func patch(_ r: CGRect) -> some View {
-        Group {
-            if let texture = Self.texture {
-                Image(uiImage: texture).resizable().interpolation(.high)
-            } else {
-                Color(white: 0.12)
+    @MainActor private static let texture: UIImage = {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let size = ConsoleEFaceArt.size
+        let plate = VintageImages.image(ConsoleEFaceArt.plate)?.cgImage
+        let crop = plate?.cropping(to: CGRect(x: 150, y: 480, width: 35, height: 115))
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let g = context.cgContext
+            let panels = [CGRect(x: 8, y: 8, width: 299, height: 1406),
+                          CGRect(x: 322, y: 8, width: 265, height: 1406)]
+            for panel in panels {
+                g.saveGState()
+                g.clip(to: panel)
+                UIColor(white: 0.13, alpha: 1).setFill()
+                g.fill(panel)
+                if let crop {
+                    let tile = UIImage(cgImage: crop)
+                    for y in stride(from: panel.minY, to: panel.maxY, by: 115) {
+                        for x in stride(from: panel.minX, to: panel.maxX, by: 35) {
+                            tile.draw(in: CGRect(x: x, y: y, width: 35, height: 115))
+                        }
+                    }
+                }
+                g.restoreGState()
             }
         }
-        .frame(width: r.width * s, height: r.height * s)
-        .position(x: r.midX * s, y: r.midY * s)
+    }()
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Image(uiImage: Self.texture).resizable().interpolation(.high)
+                .frame(width: ConsoleEFaceArt.size.width * s, height: ConsoleEFaceArt.size.height * s)
+                .position(x: ConsoleEFaceArt.size.width * s / 2, y: ConsoleEFaceArt.size.height * s / 2)
+            // Fine stepped rules follow the supplied reference's sectional grouping.
+            Path { p in
+                func rule(_ points: [CGPoint]) {
+                    guard let first = points.first else { return }
+                    p.move(to: CGPoint(x: first.x * s, y: first.y * s))
+                    for pt in points.dropFirst() { p.addLine(to: CGPoint(x: pt.x * s, y: pt.y * s)) }
+                }
+                rule([CGPoint(x: 12, y: 300), CGPoint(x: 115, y: 300), CGPoint(x: 160, y: 345), CGPoint(x: 298, y: 345)])
+                rule([CGPoint(x: 12, y: 666), CGPoint(x: 112, y: 666), CGPoint(x: 158, y: 583), CGPoint(x: 298, y: 583)])
+                rule([CGPoint(x: 329, y: 160), CGPoint(x: 401, y: 160), CGPoint(x: 467, y: 285), CGPoint(x: 581, y: 285)])
+                rule([CGPoint(x: 329, y: 828), CGPoint(x: 405, y: 850), CGPoint(x: 467, y: 752), CGPoint(x: 581, y: 752)])
+                rule([CGPoint(x: 12, y: 1159), CGPoint(x: 307, y: 1159)])
+                rule([CGPoint(x: 329, y: 1159), CGPoint(x: 426, y: 1159), CGPoint(x: 470, y: 1201), CGPoint(x: 581, y: 1201)])
+            }.stroke(VintageInk.cream.opacity(0.85), lineWidth: 1.6 * s)
+        }.allowsHitTesting(false)
     }
 }
 
@@ -218,7 +240,6 @@ private struct ConsoleEScales: View {
         "cee.release": [(100, ".1"), (300, ".3"), (1000, "1"), (4000, "4")],
         "cee.gaterange": [(0, "0"), (10, "10"), (20, "20"), (30, "30"), (40, "40")],
         "cee.gatethresh": [(-30, "−30"), (-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10")],
-        "cee.gateattack": [(0.1, ".1"), (0.5, ".5"), (2, "2"), (20, "20")],
         "cee.gaterelease": [(100, ".1"), (300, ".3"), (1000, "1"), (4000, "4")],
         "cee.hpf": [(16, "16"), (30, "30"), (60, "60"), (120, "120"), (350, "350")],
         "cee.lpf": [(3000, "3"), (6000, "6"), (12000, "12"), (22000, "OUT")],
@@ -230,6 +251,7 @@ private struct ConsoleEScales: View {
         "cee.lmf": [(-18, "−18"), (-9, "−9"), (0, "0"), (9, "+9"), (18, "+18")],
         "cee.lmffreq": [(200, ".2"), (400, ".4"), (700, ".7"), (1500, "1.5"), (2500, "2.5")],
         "cee.lf": [(-18, "−18"), (-9, "−9"), (0, "0"), (9, "+9"), (18, "+18")],
+        "cee.lmfq": [(0.1, ".1"), (0.3, ".3"), (1, "1"), (3.5, "3.5")],
         "cee.lffreq": [(30, "30"), (50, "50"), (100, "100"), (200, "200"), (450, "450")]
     ]
 
@@ -238,13 +260,55 @@ private struct ConsoleEScales: View {
             ForEach(ConsoleEFaceArt.knobs.filter { Self.marks[$0.param] != nil }, id: \.id) { k in
                 scale(k)
             }
-            // The HMF Q knob's unit and the meter switch's two positions.
-            ink("Q", at: CGPoint(x: 401, y: 534), size: 17)
+            // All legends share the same plate coordinate space as their controls.
+            ink("LINE", at: CGPoint(x: 60, y: 25), size: 20)
+            ink("MIC", at: CGPoint(x: 60, y: 167), size: 20)
+            ink("dB", at: CGPoint(x: 80, y: 145), size: 16)
+            ink("dB", at: CGPoint(x: 80, y: 287), size: 16)
+            ink("DYNAMICS", at: CGPoint(x: 83, y: 334), size: 21)
+            ink("OVERLOAD", at: CGPoint(x: 223, y: 301), size: 15)
+            ink("RATIO", at: CGPoint(x: 80, y: 475), size: 17)
+            ink("COMPRESS", at: CGPoint(x: 80, y: 493), size: 15)
+            ink("THRESHOLD", at: CGPoint(x: 218, y: 563), size: 17)
+            ink("RELEASE", at: CGPoint(x: 80, y: 646), size: 17)
+            ink("THRESHOLD", at: CGPoint(x: 218, y: 726), size: 17)
+            ink("RANGE", at: CGPoint(x: 80, y: 817), size: 17)
+            ink("EXPAND", at: CGPoint(x: 80, y: 835), size: 15)
+            ink("RELEASE", at: CGPoint(x: 80, y: 984), size: 17)
+            ink("EX", at: CGPoint(x: 179, y: 813), size: 15)
+            ink("G", at: CGPoint(x: 270, y: 813), size: 15)
+            ink("GR", at: CGPoint(x: 196, y: 844), size: 16)
+            ForEach(Array(ConsoleEFaceArt.reductionLEDs.enumerated()), id: \.offset) { _, m in
+                ink(String(Int(m.db)), at: CGPoint(x: 267, y: m.lamp.center.y), size: 16)
+            }
+            ink("DYNAMICS", at: CGPoint(x: 153, y: 1030), size: 18)
+            ink("FILTERS", at: CGPoint(x: 62, y: 1182), size: 20)
+            ink("Hz", at: CGPoint(x: 80, y: 1390), size: 17)
+            ink("kHz", at: CGPoint(x: 218, y: 1300), size: 17)
+            ink("HF", at: CGPoint(x: 344, y: 25), size: 20)
+            ink("HMF", at: CGPoint(x: 345, y: 338), size: 20)
+            ink("LMF", at: CGPoint(x: 345, y: 521), size: 20)
+            ink("LF", at: CGPoint(x: 345, y: 865), size: 20)
+            ink("EQUALISER", at: CGPoint(x: 513, y: 437), size: 17)
+            ink("BLK", at: CGPoint(x: 475, y: 523), size: 15)
+            ink("BRN", at: CGPoint(x: 544, y: 523), size: 15)
+            ForEach(["hf", "hmf", "lmf", "lf"], id: \.self) { id in
+                if let k = ConsoleEFaceArt.knobs.first(where: { $0.id == id }) {
+                    ink("dB", at: CGPoint(x: k.center.x, y: k.center.y + 50), size: 16)
+                }
+            }
+            ForEach(["hffreq", "hmffreq", "lmffreq", "lffreq"], id: \.self) { id in
+                if let k = ConsoleEFaceArt.knobs.first(where: { $0.id == id }) {
+                    ink(id == "lffreq" ? "Hz" : "kHz", at: CGPoint(x: k.center.x, y: k.center.y + 50), size: 16)
+                }
+            }
+            ink("Q", at: CGPoint(x: 374, y: 488), size: 16)
+            ink("Q", at: CGPoint(x: 374, y: 808), size: 16)
+            ink("EQUALISER", at: CGPoint(x: 446, y: 1030), size: 18)
+            ink("OVERLOAD", at: CGPoint(x: 492, y: 1212), size: 18)
             ink("OUT", at: CGPoint(x: 652, y: 942), size: 19, colour: VintageInk.dark)
             ink("IN", at: CGPoint(x: 652, y: 1082), size: 19, colour: VintageInk.dark)
-            ink("COMPRESS", at: CGPoint(x: 98, y: 477), size: 17)
-            ink("RELEASE", at: CGPoint(x: 98, y: 683), size: 19)
-            ink("s", at: CGPoint(x: 98, y: 702), size: 17)
+
         }
     }
 
@@ -254,12 +318,12 @@ private struct ConsoleEScales: View {
             ForEach(Array(marks.enumerated()), id: \.offset) { _, m in
                 let t = face.position(k.param, of: m.0)
                 let a = (ConsoleEFaceArt.travel.from + (ConsoleEFaceArt.travel.to - ConsoleEFaceArt.travel.from) * t) * .pi / 180
-                let dot = k.radius + 5, text = k.radius + 17
+                let dot = k.radius + 4, text = k.radius + 14
                 Circle().fill(VintageInk.cream)
                     .frame(width: 5.0 * s, height: 5.0 * s)
                     .position(x: (k.center.x + dot * CGFloat(sin(a))) * s, y: (k.center.y - dot * CGFloat(cos(a))) * s)
                 Text(m.1)
-                    .font(.system(size: 16 * s, weight: .bold))
+                    .font(.system(size: 14 * s, weight: .bold))
                     .fontWidth(.condensed)
                     .foregroundStyle(VintageInk.cream)
                     .fixedSize()
@@ -330,16 +394,22 @@ private struct ConsoleEKeys: View {
             let gate = face.index("cee.gatemode") == 1
             let caps: [(String, String, Bool)] = [
                 ("link", "LINK", face.on("cee.link")),
-                ("sel", "SEL", face.on("cee.black")),
+                ("sel", "SELECT", face.on("cee.black")),
                 ("eqin", "EQ\nIN", face.on("cee.eqin")),
                 ("dynsc", "DYN\nSC", face.on("cee.dynsc")),
-                ("preeq", "PRE\nEQ", !post),
-                ("posteq", "POST\nEQ", post),
+                ("preeq", "PRE\nDYN", post),
+                ("dynin", "DYN\nIN", face.on("cee.dynin")),
                 ("cmpin", "CMP\nIN", face.on("cee.cmpin")),
-                ("expin", "EXP\nIN", !gate),
-                ("gatein", "GATE\nIN", gate),
+                ("expin", "EXP\nIN", face.on("cee.gate")),
+                ("gatemode", "SELECT", gate),
+                ("gatefast", "F. ATK", face.on("cee.gatefast")),
+                ("hpfin", "HPF", face.on("cee.hpfin")),
                 ("predyn", "PRE\nDYN", face.on("cee.predyn"))
             ]
+            ConsoleEHardwareKey(label: "F. ATK", rect: ConsoleEFaceArt.fastAttack,
+                                pressed: face.on("cee.fastattack"), s: s)
+            ConsoleELampView(lamp: ConsoleEFaceArt.fastAttackLamp,
+                             lit: power && face.on("cee.fastattack"), s: s)
             ForEach(caps.indices, id: \.self) { index in
                 let cap = caps[index]
                 if let r = ConsoleEFaceArt.plateKeys[cap.0] {
@@ -360,8 +430,8 @@ private struct ConsoleELamps: View {
         let black = face.on("cee.black"), post = face.index("cee.posteq") == 1
         let states: [(String, Bool)] = [
             ("line", !flip), ("mic", flip), ("link", face.on("cee.link")), ("cmp", face.on("cee.cmpin")),
-            ("exp", !gate), ("gate", gate), ("predyn", face.on("cee.predyn")), ("blk", black), ("brn", !black),
-            ("eqin", face.on("cee.eqin")), ("dynsc", face.on("cee.dynsc")), ("preeq", !post), ("posteq", post)
+            ("dynin", face.on("cee.dynin")), ("exp", face.on("cee.gate")), ("exmode", !gate), ("gate", gate), ("predyn", face.on("cee.predyn")), ("blk", black), ("brn", !black),
+            ("eqin", face.on("cee.eqin")), ("dynsc", face.on("cee.dynsc")), ("preeq", post)
         ]
         ZStack(alignment: .topLeading) {
             ForEach(states.indices, id: \.self) { i in
