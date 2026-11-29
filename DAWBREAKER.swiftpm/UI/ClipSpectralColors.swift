@@ -68,8 +68,7 @@ struct ClipSpectralData {
                     + Double(real[j]) * Double(real[j]) + Double(imag[j]) * Double(imag[j])
                 if hz < 250 { low += power } else if hz < 3000 { mid += power } else { high += power }
             }
-            // Keep quieter high-frequency detail visible; this is a visual weighting.
-            mid *= 1.5; high *= 2
+            // Use measured relative band power without a visual weighting bias.
             let total = low + mid + high
             func quantize(_ e: Double) -> UInt8 {
                 total.isFinite && total > 1e-12 ? UInt8(min(255, max(0, (255 * e / total).rounded()))) : 0
