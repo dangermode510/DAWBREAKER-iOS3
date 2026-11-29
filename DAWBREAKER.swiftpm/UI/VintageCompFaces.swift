@@ -837,32 +837,48 @@ private struct OptoVUDial: View {
                 ? [Color(red: 0.68, green: 0.40, blue: 0.16), Color(red: 0.99, green: 0.83, blue: 0.52), Color(red: 0.86, green: 0.59, blue: 0.28)]
                 : [Color(white: 0.23), Color(white: 0.43), Color(white: 0.28)]),
                 startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
-            let ink = Color(red: 0.16, green: 0.12, blue: 0.08)
-            let red = Color(red: 0.62, green: 0.12, blue: 0.11)
+            let ink = lit ? Color(red: 0.11, green: 0.08, blue: 0.05) : Color(white: 0.85)
+            let red = lit ? Color(red: 0.52, green: 0.07, blue: 0.06) : Color(red: 0.95, green: 0.52, blue: 0.46)
             func point(_ angle: Float, _ radius: CGFloat) -> CGPoint {
                 let a = Double(angle) * .pi / 180
                 return CGPoint(x: pivot.x + radius * CGFloat(sin(a)), y: pivot.y - radius * CGFloat(cos(a)))
             }
+            // Preserve every calibrated tick, but print only major numerals so the
+            // double-size type remains readable in the original meter aperture.
+            let major: Set<Int> = [-20, -10, -5, 0, 3]
             for (db, angle) in CompDials.optoMarks {
-                let color = db > 0 ? red : ink
+                let value = Int(db), color = db > 0 ? red : ink
+                let labelled = major.contains(value)
                 var tick = Path()
-                tick.move(to: point(angle, 88)); tick.addLine(to: point(angle, 98))
-                ctx.stroke(tick, with: .color(color), lineWidth: 1.6)
-                let number = db > 0 ? "+\(Int(db))" : "\(Int(db))"
-                ctx.draw(Text(number).font(.system(size: 12, weight: .semibold)).foregroundColor(color), at: point(angle, 108))
+                tick.move(to: point(angle, 88))
+                tick.addLine(to: point(angle, labelled ? 100 : 95))
+                ctx.stroke(tick, with: .color(color), lineWidth: labelled ? 2.4 : 1.6)
+                if labelled {
+                    let number = db > 0 ? "+\(value)" : value < 0 ? "−\(-value)" : "0"
+                    let radius: CGFloat = value == -20 || value == -10 ? 123 : 113
+                    ctx.draw(Text(number).font(.system(size: 24, weight: .bold).width(.condensed))
+                        .foregroundColor(color), at: point(angle, radius))
+                }
             }
             for (lo, hi, color) in [(Float(-52), Float(31), ink), (Float(31), Float(61), red)] {
                 var arc = Path(); arc.move(to: point(lo, 88))
                 for i in 1...32 { arc.addLine(to: point(lo + (hi - lo) * Float(i) / 32, 88)) }
-                ctx.stroke(arc, with: .color(color), lineWidth: 2)
+                ctx.stroke(arc, with: .color(color), lineWidth: 2.5)
             }
+            // The inner percentage scale uses the same coil-voltage calibration.
             for percent in [20, 40, 60, 80, 100] {
                 let a = CompDials.optoOutput.angle(for: Float(percent) / 100)
-                ctx.draw(Text("\(percent)").font(.system(size: 9, weight: .medium)).foregroundColor(ink), at: point(a, 73))
+                var tick = Path()
+                tick.move(to: point(a, 78)); tick.addLine(to: point(a, 83))
+                ctx.stroke(tick, with: .color(ink), lineWidth: 1.4)
+                if percent == 20 || percent == 60 || percent == 100 {
+                    ctx.draw(Text("\(percent)").font(.system(size: 18, weight: .semibold).width(.condensed))
+                        .foregroundColor(ink), at: point(a, 65))
+                }
             }
-            ctx.draw(Text("VU LEVEL INDICATOR").font(.system(size: 10, weight: .bold)).foregroundColor(ink),
-                     at: CGPoint(x: size.width / 2, y: 12))
-            ctx.draw(Text("DANGER AUDIO").font(.system(size: 14, weight: .heavy)).foregroundColor(ink),
+            ctx.draw(Text("VU").font(.system(size: 20, weight: .bold)).foregroundColor(ink),
+                     at: CGPoint(x: size.width - 30, y: 18))
+            ctx.draw(Text("DANGER AUDIO").font(.system(size: 28, weight: .heavy).width(.condensed)).foregroundColor(ink),
                      at: CGPoint(x: size.width / 2, y: size.height - 17))
         }
     }
