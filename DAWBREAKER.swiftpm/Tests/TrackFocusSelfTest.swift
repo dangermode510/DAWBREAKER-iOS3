@@ -231,7 +231,7 @@ enum TrackFocusSelfTest {
         check(s.arrangeFocusIDs.last == s.project.master.id, "R MASTER SCROLL: master is the final focusable row")
         s.automationView = true
         let automationRows = s.trackRows
-        check(automationRows.heights.last == s.project.master.laneHeight + s.automationLaneHeight + 4,
+        check(automationRows.heights.last == s.project.master.laneHeight + automationLaneHeight + 4,
               "R MASTER SCROLL: master automation contributes to the scroll limit")
         check(automationRows.total <= automationRows.maxScroll + automationRows.view,
               "R MASTER SCROLL: master and automation fit at the bottom")
