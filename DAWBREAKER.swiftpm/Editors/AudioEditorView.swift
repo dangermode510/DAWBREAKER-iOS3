@@ -100,9 +100,8 @@ struct AudioEditorView: View {
     // MARK: Toolbar
 
     private var toolbar: some View {
-        ViewThatFits(in: .horizontal) {
-            toolbarRow.frame(maxWidth: .infinity, alignment: .leading)
-            ScrollView(.horizontal, showsIndicators: false) { toolbarRow.stillWhileKnobsTurn() }
+        ScrollView(.horizontal, showsIndicators: false) {
+            toolbarRow.stillWhileKnobsTurn()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 44)
