@@ -93,6 +93,36 @@ enum ClipSpectralPalette {
     }
 }
 
+// Absolute MIDI pitch bands, independent of clip/track colour and octave range.
+enum MIDIPreviewBands {
+    static let count = 7
+    static func band(_ pitch: Int) -> Int {
+        switch pitch {
+        case ..<48: return 0
+        case ..<60: return 1
+        case ..<67: return 2
+        case ..<76: return 3
+        case ..<84: return 4
+        case ..<96: return 5
+        default: return 6
+        }
+    }
+}
+
+enum MIDIPreviewColors {
+    static let mixerKey = "DAWBREAKER.MixerMultibandMIDI.v1"
+    static let faderKey = "DAWBREAKER.FaderMultibandMIDI.v1"
+    static let palette: [Color] = [
+        Color(red: 1, green: 0.27, blue: 0.27),
+        Color(red: 1, green: 0.48, blue: 0.18),
+        Color(red: 1, green: 0.79, blue: 0.24),
+        Color(red: 0.42, green: 0.85, blue: 0.39),
+        Color(red: 0.20, green: 0.84, blue: 0.87),
+        Color(red: 0.33, green: 0.61, blue: 1),
+        Color(red: 0.72, green: 0.47, blue: 1)
+    ]
+}
+
 private final class ClipSpectralCache {
     static let shared = ClipSpectralCache()
     private let queue = DispatchQueue(label: "dawbreaker.clip-spectral", qos: .utility)
@@ -128,14 +158,14 @@ private final class ClipSpectralCache {
 // Requests only mounted waveform views, independently of playhead, track color and transport.
 // Old data stays out of the drawing when a clip/rate changes; classic mode never requests work.
 struct SpectralWaveHost<Content: View>: View {
-    @ObservedObject private var settings = AppSettings.shared
     @State private var entry: ClipSpectralCache.Entry?
     let buffer: ClipBuffer?
     let sampleRate: Double
+    let mode: ClipSpectralMode
     let content: (ClipSpectralMode, ClipSpectralData?) -> Content
 
-    init(buffer: ClipBuffer?, sampleRate: Double, @ViewBuilder content: @escaping (ClipSpectralMode, ClipSpectralData?) -> Content) {
-        self.buffer = buffer; self.sampleRate = sampleRate; self.content = content
+    init(buffer: ClipBuffer?, sampleRate: Double, mode: ClipSpectralMode = .classic, @ViewBuilder content: @escaping (ClipSpectralMode, ClipSpectralData?) -> Content) {
+        self.buffer = buffer; self.sampleRate = sampleRate; self.mode = mode; self.content = content
     }
 
     private struct Request: Equatable {
@@ -143,12 +173,12 @@ struct SpectralWaveHost<Content: View>: View {
         let rate: Double
     }
     private var request: Request? {
-        guard settings.clipSpectralMode != .classic, let buffer else { return nil }
+        guard mode != .classic, let buffer else { return nil }
         return Request(id: ObjectIdentifier(buffer), rate: sampleRate)
     }
     var body: some View {
         let valid = entry?.buffer === buffer && entry?.rate == sampleRate
-        return content(settings.clipSpectralMode, valid && request != nil ? entry?.data : nil)
+        return content(mode, valid && request != nil ? entry?.data : nil)
             .task(id: request) {
                 guard request != nil, let buffer else { entry = nil; return }
                 if entry?.buffer === buffer && entry?.rate == sampleRate { return }
