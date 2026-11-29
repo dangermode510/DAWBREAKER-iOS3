@@ -589,8 +589,21 @@ do {
         }
     }
     hold(CompOpto.params, "opto.gain") { v in v <= 0 ? "-inf dB" : ParameterDisplay.db(CompOpto.gainDB(v)) }
-    hold(CompFet.params, "fet.input") { ParameterDisplay.db(CompFet.inputDB($0)) }
-    hold(CompFet.params, "fet.output") { ParameterDisplay.db(CompFet.outputDB($0)) }
+    for id in ["fet.input", "fet.output"] {
+        hold(CompFet.params, id) { v in
+            let d = CompFet.attenuationDB(v)
+            return d.isInfinite ? "−∞ dB" : String(format: "%.1f dB", d == 0 ? 0 : d)
+        }
+        let p = spec(CompFet.params, id)
+        line(text(p, -12) == "−∞ dB" && text(p, 0) == "-48.0 dB" && text(p, 48) == "0.0 dB",
+             "\(id): reference end marks and 48 dB attenuation")
+    }
+    line(CompLevel.lin(Float(CompFet.inputDB(-12))) == 0 && CompLevel.lin(Float(CompFet.outputDB(-12))) == 0,
+         "FET both attenuators reach true zero gain")
+    line(CompFet.attenuationDB(-6) < -48 && CompFet.inputDB(24) == 0 && CompFet.outputDB(24) == 0,
+         "FET extends below 48 dB attenuation, preserves calibrated unity at 24")
+    line((0...48).allSatisfy { CompFet.inputDB(Double($0)) == Double($0) - 24 && CompFet.outputDB(Double($0)) == Double($0) - 24 },
+         "FET legacy absolute input/output settings retain gain")
     hold(CompFet.params, "fet.attack") { CompFet.attackOff($0) ? "OFF" : ParameterDisplay.ms(1000 * CompFet.attackSeconds($0)) }
     hold(CompFet.params, "fet.release") { ParameterDisplay.ms(1000 * CompFet.releaseSeconds($0)) }
     hold(CompVca.params, "vca.ratio") { v in let r = CompVca.ratio(v); return r.isInfinite ? "∞:1" : ParameterDisplay.ratio(r) }
@@ -608,8 +621,7 @@ sweepAudit([
               outOfCircuit: ["opto.power": 0, "opto.in": 0],
               allowed: [("opto.peak", 0, ["opto.emphasis", "opto.mode"], "PEAK REDUCTION at 0 asks for no reduction, so EMPHASIS and COMPRESS / LIMIT have none to shape")]),
     SweepUnit(name: "FET", params: CompFet.params, make: { CompFetDSP() }, working: ["fet.input": 36],
-              outOfCircuit: ["fet.attack": 0],
-              allowed: [("fet.input", 0, ["fet.attack", "fet.release", "fet.ratio"], "INPUT at 0 sends nothing past the threshold, so attack, release and ratio have nothing to act on")]),
+              outOfCircuit: ["fet.attack": 0, "fet.input": -12, "fet.output": -12]),
     SweepUnit(name: "VCA", params: CompVca.params, make: { CompVcaDSP() }, working: [:],
               outOfCircuit: ["vca.power": 0], keyed: true),
     SweepUnit(name: "BUS COMP", params: CompBus.params, make: { CompBusDSP() }, working: ["buscomp.threshold": -10],
