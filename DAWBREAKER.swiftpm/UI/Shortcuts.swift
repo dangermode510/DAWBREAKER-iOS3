@@ -118,6 +118,8 @@ enum ShortcutTable {
         Shortcut(.editing, "Longer Stamp, or longer selected notes (piano roll)", .upArrow, .command, label: "Cmd-↑"),
         Shortcut(.editing, "Shorter Stamp, or shorter selected notes (piano roll)", .downArrow, .command, label: "Cmd-↓"),
         Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
+        Shortcut(.editing, "Align and Extend Note Starts (piano roll)", "[", .shift, label: "Shift-["),
+        Shortcut(.editing, "Align and Extend Note Ends (piano roll)", "]", .shift, label: "Shift-]"),
         Shortcut(.editing, "Invert selected notes (piano roll)", "i", .shift, label: "Shift-I"),
         Shortcut(.editing, "Trim Note End to Remove Overlaps (piano roll)", "\\", label: "\\"),
         Shortcut(.editing, "Extend Ends to Next Chord (piano roll)", "\\", .shift, label: "Shift-\\"),
@@ -332,6 +334,9 @@ struct ShortcutLayer: View {
         case "Trim Note End to Remove Overlaps (piano roll)":
             if let (rid, tid) = editingRegion { session.trimNoteEndsToRemoveOverlaps(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }
+        case "Align and Extend Note Starts (piano roll)", "Align and Extend Note Ends (piano roll)":
+            guard !showOpen, session.keyFocus == .editor, let (rid, tid) = editingRegion else { return }
+            session.alignSelectedNoteEdge(regionID: rid, trackID: tid, edge: s.name == "Align and Extend Note Starts (piano roll)" ? .start : .end)
         case "Extend Ends to Next Chord (piano roll)":
             if let (rid, tid) = editingRegion { session.extendNoteEndsToNextChord(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO TRIM NOTE ENDS") }
