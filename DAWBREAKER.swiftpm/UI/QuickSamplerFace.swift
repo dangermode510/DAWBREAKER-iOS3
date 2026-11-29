@@ -369,7 +369,7 @@ private struct QSWaveform: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.glass)
                 if let sample = sampler.sample {
-                    QSWaveDrawing(sample: sample, window: window, gain: waveGain).allowsHitTesting(false)
+                    QSWaveDrawing(sample: sample, window: window, gain: waveGain, sampleRate: sampler.currentSampleRate).allowsHitTesting(false)
                     QSMarkersLayer(patch: sampler.patch, dragging: dragging, window: window).allowsHitTesting(false)
                     QSPlayheadLayer(heads: sampler.playheads, window: window, color: Hardware.Face.textPrimary).allowsHitTesting(false)
                 } else {
@@ -572,8 +572,10 @@ private struct QSWaveDrawing: View {
     let sample: ClipBuffer
     let window: QSWaveWindow
     var gain: CGFloat = 1
+    let sampleRate: Double
 
     var body: some View {
+        SpectralWaveHost(buffer: sample, sampleRate: sampleRate) { mode, spectrum in
         Canvas { ctx, size in
             guard sample.frames > 0, size.width > 0, size.height > 0 else { return }
             let lanes = QSWaveDrawing.lanes(stereo: sample.wave.stereo, height: size.height)
@@ -582,7 +584,8 @@ private struct QSWaveDrawing: View {
                 ctx.fill(Path(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px)), with: .color(Hardware.Face.textSecondary.opacity(0.4)))
             }
             WaveformPainter.draw(&ctx, buffer: sample, segments: window.segments(width: Double(size.width), frames: sample.frames),
-                                 lanes: lanes, scale: displayScale, color: Hardware.Face.accent, amp: { _ in gain })
+                                 lanes: lanes, scale: displayScale, color: Hardware.Face.accent, mode: mode, spectrum: spectrum, amp: { _ in gain })
+        }
         }
     }
 
