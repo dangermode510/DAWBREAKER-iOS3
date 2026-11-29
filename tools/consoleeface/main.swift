@@ -95,6 +95,16 @@ for (i, c) in panel.controls.enumerated() {
 let panelIDs = Set(panel.controls.map(\.id))
 for k in ConsoleEFaceArt.knobs { check(panelIDs.contains(k.param), "knob \(k.id) has a touch area") }
 for (_, k) in ConsoleEFaceArt.keys { check(panelIDs.contains(k.param), "key \(k.param) has a touch area") }
+// Reference panel has three rotary controls in each dynamics subsection and
+// restores the missing low-mid bandwidth control. The attack parameter remains
+// available in the parameter list; the face now uses a fast-attack switch.
+let compressorKnobs = Set(ConsoleEFaceArt.knobs.filter { ["ratio", "threshold", "release"].contains($0.id) }.map(\.id))
+let gateKnobs = Set(ConsoleEFaceArt.knobs.filter { $0.id.hasPrefix("gate") }.map(\.id))
+check(compressorKnobs == Set(["ratio", "threshold", "release"]), "reference compressor has three rotaries")
+check(gateKnobs == Set(["gaterange", "gatethresh", "gaterelease"]), "reference gate has three rotaries")
+check(panelIDs.contains("cee.lmfq"), "LMF Q has a dedicated live rotary")
+check(panelIDs.contains("cee.gatefast") && panelIDs.contains("cee.dynin"), "reference dynamics switches are wired")
+check(!panelIDs.contains("cee.gateattack"), "no extra gate attack rotary on face")
 // A frequency knob turns evenly by octaves: half its travel is the geometric middle.
 do {
     let s = Store(); let spec = s.spec("cee.hmffreq")
@@ -194,8 +204,8 @@ func defaults() -> Store { Store() }
 
 /// The settings that make each control audible (a compressor's knobs need CMP IN, and so on).
 func context(_ id: String, _ s: Store) {
-    let comp = ["cee.ratio", "cee.fastattack", "cee.threshold", "cee.release", "cee.link", "cee.dynsc", "cee.posteq"]
-    let gate = ["cee.gatemode", "cee.gaterange", "cee.gatethresh", "cee.gateattack", "cee.gaterelease", "cee.extsc"]
+    let comp = ["cee.dynin", "cee.ratio", "cee.fastattack", "cee.threshold", "cee.release", "cee.link", "cee.dynsc", "cee.posteq"]
+    let gate = ["cee.gatefast", "cee.gatemode", "cee.gaterange", "cee.gatethresh", "cee.gateattack", "cee.gaterelease", "cee.extsc"]
     if comp.contains(id) || id == "cee.cmpin" || id == "cee.predyn" {
         if id != "cee.cmpin" { s.set("cee.cmpin", 1) }
         s.set("cee.threshold", -20); s.set("cee.ratio", 10)
@@ -219,6 +229,7 @@ func context(_ id: String, _ s: Store) {
     if id == "cee.widthfilter" { s.set("cee.extrawide", 1) }
     if id == "cee.hpfslope" { s.set("cee.hpfin", 1); s.set("cee.hpf", 200) }
     if id == "cee.lpfslope" { s.set("cee.lpf", 4000) }
+    if id == "cee.gatefast" { s.set("cee.gateattack", 20) }
     if id == "cee.release" { s.set("cee.release", 100) }
 }
 /// Display-only settings (the meter's HOLD and IN / OUT) are checked on the meters, not the sound.
