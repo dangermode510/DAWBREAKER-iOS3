@@ -275,6 +275,7 @@ struct MixerMasterScroll<Master: View>: View {
 struct ClipTile: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @AppStorage(MIDIPreviewColors.mixerKey) private var multibandMIDI = true
+    @AppStorage(MIDIPreviewColors.mixerAudioKey) private var multibandAudio = true
     let trackID: UUID
     let kind: TrackKind
     let color: TrackColor
@@ -347,7 +348,9 @@ struct ClipTile: View {
     private func picture(_ c: MixerClipPreview) -> some View {
         let tint = color.color
         let buffer: ClipBuffer? = c.isMIDI ? nil : session.project.track(trackID)?.region(c.regionID).flatMap { session.engine.playBuffer(for: $0) }
-        return Canvas { ctx, size in
+        return SpectralWaveHost(buffer: buffer, sampleRate: session.engine.sampleRate,
+                                mode: multibandAudio ? .multiband : .classic) { _, spectrum in
+        Canvas { ctx, size in
             if c.isMIDI {
                 let lo = c.notes.map(\.pitch).min() ?? 48, hi = max((c.notes.map(\.pitch).max() ?? 72) + 1, lo + 8)
                 let len = max(c.lengthBeats, 0.25)
@@ -363,17 +366,20 @@ struct ClipTile: View {
                 }
             } else if let buf = buffer, buf.frames > 0 {
                 let cols = max(1, Int(size.width))
-                let step = max(1, buf.frames / cols)
-                var path = Path()
+                var paths = [Path](repeating: Path(), count: 4)
                 for x in 0..<cols {
-                    let span = buf.span(channel: 0, from: x * step, to: min(buf.frames, (x + 1) * step))
+                    let a = min(buf.frames - 1, x * buf.frames / cols)
+                    let b = min(buf.frames, max(a + 1, (x + 1) * buf.frames / cols))
+                    let span = buf.span(channel: 0, from: a, to: b)
                     guard !span.isEmpty else { continue }
                     let pk = CGFloat(min(1, max(abs(span.lo), abs(span.hi))))
                     let h = pk * size.height * 0.48
-                    path.addRect(CGRect(x: CGFloat(x), y: size.height / 2 - h, width: 1, height: h * 2))
+                    let rect = CGRect(x: CGFloat(x), y: size.height / 2 - h, width: 1, height: h * 2)
+                    PreviewAudioBands.add(rect, mix: spectrum?.mix(from: a, to: b), to: &paths)
                 }
-                ctx.fill(path, with: .color(tint))
+                PreviewAudioBands.fill(ctx, paths: paths, fallback: tint)
             }
+        }
         }
     }
 }
