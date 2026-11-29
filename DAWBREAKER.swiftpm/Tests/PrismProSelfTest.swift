@@ -235,6 +235,34 @@ extension SelfTest {
         let unkeyed = prismSineGain(patch([keyed]), hz: 1000, amplitude: 0.5, seconds: 1.2)
         check(keyedOut.left < -6 && abs(unkeyed.left) < 0.5,
               "R PRISM SPECTRAL: a KEY EXT band must move with the key, not its input (keyed \(keyedOut.left), own loud input \(unkeyed.left))")
+        // RESONANCE: no extra latency, no whole-spectrum auto band creation, and no boost.
+        var res = spec
+        res.resonance = true; res.spectralDensity = 50; res.frequency = 3000; res.q = 3; res.threshold = -40
+        let resonancePatch = patch([res])
+        check(resonancePatch.latency(sampleRate: rate) == latency, "R PRISM RESONANCE: shares the existing spectral stage")
+        let flatPower: Float = 0.01
+        check(PrismSpectral.resonanceTarget(levelPower: flatPower, referencePower: flatPower, threshold: -60, span: 12, density: 50) == 0,
+              "R PRISM RESONANCE: flat local spectrum is not suppressed")
+        check(PrismSpectral.resonanceTarget(levelPower: 0.1, referencePower: 0.0001, threshold: -40, span: 6, density: 50) == 6,
+              "R PRISM RESONANCE: prominent peak is capped at range")
+        check(PrismSpectral.resonanceTarget(levelPower: 0.0001, referencePower: 1e-10, threshold: -30, span: 12, density: 50) == 0,
+              "R PRISM RESONANCE: threshold protects quiet peaks")
+        let resonanceSignal: (Int) -> (Float, Float) = { n in
+            let x = Float(0.35 * sin(2 * Double.pi * 3000 * Double(n) / rate)
+                          + 0.35 * sin(2 * Double.pi * 12000 * Double(n) / rate))
+            return (x, x)
+        }
+        let resOut = prismRun(resonancePatch, seconds: 1.5, input: resonanceSignal)
+        let target = prismTone(resOut.left, hz: 3000, from: 48_000, to: 72_000)
+        let outside = prismTone(resOut.left, hz: 12000, from: 48_000, to: 72_000)
+        let inputDB = 20 * log10(0.35)
+        check(target < inputDB - 3 && abs(outside - inputDB) < 1,
+              "R PRISM RESONANCE: manually placed band cuts its ring but not the outside tone")
+        if let data = try? JSONEncoder().encode(resonancePatch),
+           let restored = try? JSONDecoder().decode(PrismPatch.self, from: data) {
+            check(restored.bands[0].resonance && restored.bands[0].spectralDensity == 50,
+                  "R PRISM RESONANCE: per-band settings survive save and restore")
+        } else { check(false, "R PRISM RESONANCE: patch must round-trip") }
         // With LINEAR PHASE both latencies add up.
         var both = specPatch; both.linearPhase = true
         check(both.latency(sampleRate: rate) == 1024 + PrismLinear.latency(resolution: 1, sampleRate: rate),

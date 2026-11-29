@@ -1279,7 +1279,7 @@ private struct PrismBandChips: View {
                     .background(Circle().fill(b.enabled ? PrismPalette.color(i) : Color.gray.opacity(0.4)))
                 PrismShapeIcon(shape: b.shape).stroke(Hardware.cream, lineWidth: 1.4).frame(width: 22, height: 12)
                 Text(PrismEQModel.hz(b.frequency)).font(Hardware.readout(10)).foregroundStyle(Hardware.cream)
-                if b.dynamic && b.shape.hasGain { Text(b.spectral ? "SPEC" : "DYN").font(Hardware.label(8)).foregroundStyle(Hardware.amber) }
+                if b.dynamic && b.shape.hasGain { Text(b.spectral ? (b.resonance ? "RES" : "SPEC") : "DYN").font(Hardware.label(8)).foregroundStyle(Hardware.amber) }
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background(RoundedRectangle(cornerRadius: 5).fill(sel ? Hardware.Art.panelLight : Hardware.Art.panel))
@@ -1524,11 +1524,20 @@ private struct PrismDynamicsControls: View {
         HStack(spacing: 14) {
             VStack(spacing: 6) {
                 PrismToggle(title: "DYNAMIC", on: b.dynamic, color: Hardware.amber) { model.setBand(i, "DYN") { $0.dynamic.toggle() } }
-                PrismToggle(title: "SPECTRAL", on: b.spectral, color: Hardware.amber) { model.setBand(i, "SPECTRAL") { $0.spectral.toggle() } }
-                    .opacity(dim)
-                    .disabled(!b.dynamic)
-                EngravedLabel(text: b.spectral ? "EACH FREQUENCY ON ITS OWN" : (b.dynamicRange < 0 ? "CUTS WHEN LOUD" : "LIFTS WHEN LOUD"),
-                              size: 6, color: Hardware.dim)
+                PrismToggle(title: "SPECTRAL", on: b.dynamic && b.spectral, color: Hardware.amber) {
+                    model.setBand(i, "SPECTRAL") {
+                        if $0.dynamic && $0.spectral { $0.spectral = false; $0.resonance = false }
+                        else { $0.dynamic = true; $0.spectral = true }
+                    }
+                }
+                PrismToggle(title: "RESONANCE", on: b.spectralDynamic && b.resonance, color: Hardware.amber) {
+                    model.setBand(i, "RESONANCE") {
+                        let enable = !($0.dynamic && $0.spectral && $0.resonance)
+                        $0.resonance = enable
+                        if enable { $0.dynamic = true; $0.spectral = true; $0.dynamicRange = -abs($0.dynamicRange) }
+                    }
+                }
+                .accessibilityHint("Suppresses individual resonant peaks inside this band")
             }
             VStack(alignment: .leading, spacing: 4) {
                 // What the detector hears: the band's own input or the sidechain.
@@ -1544,11 +1553,18 @@ private struct PrismDynamicsControls: View {
                 model.setBand(i, "THRESH") { $0.threshold = v }
             }
             .opacity(dim)
-            PrismDial(label: "RANGE", value: b.dynamicRange, range: -24...24, logarithmic: false, defaultValue: -6,
+            PrismDial(label: "RANGE", value: b.dynamicRange, range: b.resonance ? (-24...0) : (-24...24), logarithmic: false, defaultValue: -6,
                       format: PrismEQModel.db, color: b.dynamic ? Hardware.amber : Hardware.dim) { v in
                 model.setBand(i, "RANGE") { $0.dynamicRange = v }
             }
             .opacity(dim)
+            if b.resonance && b.spectral {
+                PrismDial(label: "DENSITY", value: b.spectralDensity, range: 0...100, logarithmic: false, defaultValue: 50,
+                          format: { String(format: "%.0f%%", $0) }, color: Hardware.amber) { v in
+                    model.setBand(i, "DENSITY") { $0.spectralDensity = v }
+                }
+                .opacity(dim)
+            }
         }
     }
 }

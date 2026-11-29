@@ -16,6 +16,9 @@ import Foundation
 //   3. Over the threshold, the bin moves at 2:1 up to the band's RANGE, weighted by where the bin
 //      sits in the band: weight = the band's own shape at RANGE dB, divided by RANGE (1 at the
 //      centre, falling to 0 outside), so the movement has the band's shape.
+// Optional RESONANCE mode: compare each bin with surrounding power, excluding its Hann main
+// lobe, then suppress only prominent peaks above the user's threshold. The selected band's
+// shape and range bound the cut; density controls the reference width and selectivity.
 // Then one inverse FFT and overlap-add. Latency = N (it adds to LINEAR PHASE's when both run).
 //
 // Allocation happens in `init` (main thread, made by the mailbox the first time a band turns
@@ -27,6 +30,23 @@ enum PrismSpectral {
     /// The most bins any rate needs (readback buffer size).
     static let maxBins = 4096 / 2 + 1
     static let overlap = 4
+
+    /// Density narrows the local reference window and increases the required prominence.
+    static func resonanceRatio(_ density: Double) -> Double {
+        pow(2, 0.75 - 0.625 * min(max(density, 0), 100) / 100)
+    }
+    @inline(__always) static func resonanceTarget(levelPower: Float, referencePower: Float, threshold: Float,
+                                                  span: Float, density: Float) -> Float {
+        guard levelPower > 1e-8, span > 0 else { return 0 }
+        let level = 10 * log10f(max(levelPower, 1e-14))
+        guard level > threshold else { return 0 }
+        let prominence = 10 * log10f(max(levelPower, 1e-14) / max(referencePower, 1e-14))
+        let excess = min(level - threshold, prominence - (3 + 0.05 * density))
+        // 2 dB soft knee; no reduction of flat or subthreshold content.
+        guard excess > 0 else { return 0 }
+        let knee = min(excess / 2, 1)
+        return min(span, excess * knee * 0.5)
+    }
 }
 
 final class PrismSpectralStage {
@@ -55,6 +75,11 @@ final class PrismSpectralStage {
     private let weighed: UnsafeMutablePointer<PrismBand>
     private var weighedOptions = PrismDesignOptions.plain
     private let moved: UnsafeMutablePointer<Float>           // bands: the largest movement this hop (dB, signed)
+    // One reusable scratch set, not one FFT or spectrum per band. No render allocations.
+    private let resonancePower: UnsafeMutablePointer<Float>
+    private let resonanceWant: UnsafeMutablePointer<Float>
+    private let resonanceSums: UnsafeMutablePointer<Double>
+    private let resonanceReference: UnsafeMutablePointer<Float>
     /// The total movement per bin (dB), for the face.
     let curvePointer: UnsafeMutablePointer<Float>
     private let scratch: UnsafeMutablePointer<PrismSection>
@@ -81,6 +106,9 @@ final class PrismSpectralStage {
         hi = .allocate(capacity: b); hi.initialize(repeating: -1, count: b)
         weighed = .allocate(capacity: b); weighed.initialize(repeating: PrismBand(), count: b)
         moved = buf(b)
+        resonancePower = buf(bins); resonanceWant = buf(bins); resonanceReference = buf(bins)
+        resonanceSums = .allocate(capacity: bins + 1)
+        resonanceSums.initialize(repeating: 0, count: bins + 1)
         curvePointer = buf(bins)
         scratch = .allocate(capacity: PrismEQMath.maxSections); scratch.initialize(repeating: .identity, count: PrismEQMath.maxSections)
     }
@@ -88,13 +116,14 @@ final class PrismSpectralStage {
     deinit {
         for p in [window, frameL, frameR, frameKL, frameKR, inL, inR, inKL, inKR, outL, outR, accL, accR, zRe, zIm,
                   xl, xlI, xr, xrI, kl, klI, kr, krI, weight, env, moved, curvePointer] { p.deallocate() }
+        resonancePower.deallocate(); resonanceWant.deallocate(); resonanceReference.deallocate(); resonanceSums.deallocate()
         lo.deallocate(); hi.deallocate()
         weighed.deinitialize(count: PrismPatch.bandCount); weighed.deallocate()
         scratch.deallocate()
     }
 
     /// Bytes this stage holds (the memory check).
-    var memoryBytes: Int { (n * 9 + hop * 6 + bins * 9 + PrismPatch.bandCount * (bins * 2 + 1)) * 4 }
+    var memoryBytes: Int { (n * 9 + hop * 6 + bins * 12 + PrismPatch.bandCount * (bins * 2 + 1)) * 4 + (bins + 1) * 8 }
 
     func reset() {
         for p in [frameL, frameR, frameKL, frameKR, accL, accR] { p.update(repeating: 0, count: n) }
@@ -140,7 +169,7 @@ final class PrismSpectralStage {
     /// The bins a band covers and how much each moves (its shape at RANGE dB over RANGE).
     private func weigh(_ b: Int, _ band: PrismBand, options: PrismDesignOptions) {
         let base = b * bins
-        let range = band.dynamicRange
+        let range = band.resonance ? -abs(band.dynamicRange) : band.dynamicRange
         lo[b] = 0; hi[b] = -1
         guard abs(range) > 0.01 else { return }
         let count = PrismEQMath.design(shape: band.shape, frequency: band.frequency, gainDB: range, q: band.q, slope: band.slope,
@@ -165,6 +194,66 @@ final class PrismSpectralStage {
             let ar = re[k], ai = im[k], br = re[j], bi = -im[j]
             aR[k] = 0.5 * (ar + br); aI[k] = 0.5 * (ai + bi)
             bR[k] = 0.5 * (ai - bi); bI[k] = -0.5 * (ar - br)
+        }
+    }
+
+    /// Detector amplitude power in the selected stereo placement. Linked stereo uses the
+    /// louder side, matching ordinary spectral dynamics.
+    @inline(__always) private func power(_ k: Int, _ placement: PrismPlacement,
+                                         _ sR: UnsafeMutablePointer<Float>, _ sI: UnsafeMutablePointer<Float>,
+                                         _ tR: UnsafeMutablePointer<Float>, _ tI: UnsafeMutablePointer<Float>) -> Float {
+        switch placement {
+        case .stereo: return max(sR[k] * sR[k] + sI[k] * sI[k], tR[k] * tR[k] + tI[k] * tI[k])
+        case .left: return sR[k] * sR[k] + sI[k] * sI[k]
+        case .right: return tR[k] * tR[k] + tI[k] * tI[k]
+        case .mid, .side:
+            let sign: Float = placement == .mid ? 1 : -1
+            let re = 0.5 * (sR[k] + sign * tR[k]), im = 0.5 * (sI[k] + sign * tI[k])
+            return re * re + im * im
+        }
+    }
+
+    private func prepareResonance(_ b: Int, _ band: PrismBand, silent: Bool, scale: Float,
+                                  _ sR: UnsafeMutablePointer<Float>, _ sI: UnsafeMutablePointer<Float>,
+                                  _ tR: UnsafeMutablePointer<Float>, _ tI: UnsafeMutablePointer<Float>) {
+        let low = lo[b], high = hi[b], ratio = PrismSpectral.resonanceRatio(band.spectralDensity)
+        resonanceWant.update(repeating: 0, count: bins)
+        guard !silent else { return }
+        // Read the unchanged detector spectrum for this band before applying any of its gains.
+        // Only the target plus its surrounding context is needed.
+        let start = max(0, min(Int(Double(low) / ratio), low - 6))
+        let end = min(bins - 1, max(Int(ceil(Double(high) * ratio)), high + 6))
+        let scale2 = scale * scale
+        for k in start...end {
+            resonancePower[k] = power(k, band.placement, sR, sI, tR, tI) * scale2
+        }
+        // Two bounded prefix-sum passes: exclude the main lobe, then limit extreme
+        // neighbours so a strong ring cannot hide the next ring.
+        for pass in 0..<2 {
+            resonanceSums[start] = 0
+            for k in start...end {
+                let p = pass == 0 ? resonancePower[k] : min(resonancePower[k], resonanceReference[k] * 1.584893)
+                resonanceSums[k + 1] = resonanceSums[k] + Double(p)
+            }
+            // The clipped second pass only needs the target. The first pass also
+            // estimates references for the context used to clip neighbouring peaks.
+            let from = pass == 0 ? start : low, through = pass == 0 ? end : high
+            for k in from...through {
+                let l = max(start, min(Int(Double(k) / ratio), k - 6))
+                let h = min(end, max(Int(ceil(Double(k) * ratio)), k + 6))
+                let a = max(l, k - 2), z = min(h, k + 2)
+                let count = h - l + 1 - max(0, z - a + 1)
+                let total = resonanceSums[h + 1] - resonanceSums[l] - (resonanceSums[z + 1] - resonanceSums[a])
+                resonanceReference[k] = count > 0 ? Float(max(total, 0) / Double(count)) + 1e-14 : resonancePower[k]
+            }
+        }
+        let span = Float(abs(band.dynamicRange)), threshold = Float(band.threshold)
+        let density = Float(band.spectralDensity), base = b * bins
+        for k in low...high {
+            // Fade the extreme tails of the band instead of suppressing the whole spectrum.
+            let w = max(0, (weight[base + k] - 0.05) / 0.95)
+            resonanceWant[k] = PrismSpectral.resonanceTarget(levelPower: resonancePower[k],
+                referencePower: resonanceReference[k], threshold: threshold, span: span, density: density) * w
         }
     }
 
@@ -200,15 +289,22 @@ final class PrismSpectralStage {
         for b in 0..<PrismPatch.bandCount {
             let band = bands[b]
             guard band.spectralDynamic else {
-                if moved[b] != 0 { moved[b] = 0; (env + b * bins).update(repeating: 0, count: bins) }
+                if weighed[b].used || moved[b] != 0 {
+                    moved[b] = 0
+                    (env + b * bins).update(repeating: 0, count: bins)
+                    weighed[b] = PrismBand()
+                }
                 continue
             }
             let w = weighed[b]
-            if w.frequency != band.frequency || w.q != band.q || w.shape != band.shape || w.slope != band.slope
-                || w.dynamicRange != band.dynamicRange || !w.used {
-                weigh(b, band, options: options)
-                weighed[b] = band
+            if w.resonance != band.resonance || w.placement != band.placement || w.externalKey != band.externalKey {
+                (env + b * bins).update(repeating: 0, count: bins)
             }
+            if w.frequency != band.frequency || w.q != band.q || w.shape != band.shape || w.slope != band.slope
+                || w.dynamicRange != band.dynamicRange || w.resonance != band.resonance || !w.used {
+                weigh(b, band, options: options)
+            }
+            weighed[b] = band
             guard hi[b] >= lo[b] else { moved[b] = 0; continue }
             let ext = band.externalKey
             let silentKey = ext && !keyed
@@ -219,7 +315,20 @@ final class PrismSpectralStage {
             let sign: Float = band.dynamicRange < 0 ? -1 : 1
             let base = b * bins
             var most: Float = 0
+            if band.resonance { prepareResonance(b, band, silent: silentKey, scale: toAmp, sR, sI, tR, tI) }
             for k in lo[b]...hi[b] {
+                let move: Float
+                if band.resonance {
+                    // Smooth the wanted cut in time; a little neighbouring-bin averaging
+                    // holds the Hann lobe together without broad whole-band compression.
+                    let a = resonanceWant[max(k - 1, 0)], c = resonanceWant[min(k + 1, bins - 1)]
+                    let wanted = min(span, max(resonanceWant[k], 0.25 * a + 0.5 * resonanceWant[k] + 0.25 * c))
+                    let previous = env[base + k]
+                    let coefficient = wanted > previous ? att : rel
+                    let cut = wanted + coefficient * (previous - wanted)
+                    env[base + k] = cut
+                    move = -min(span, cut)
+                } else {
                 let level: Float
                 if silentKey {
                     level = 0
@@ -240,7 +349,8 @@ final class PrismSpectralStage {
                 e = level > e ? level + att * (e - level) : level + rel * (e - level)
                 env[base + k] = e
                 guard e > thrAmp else { continue }
-                let move = min((20 * log10f(e) - thr) * 0.5, span) * sign * weight[base + k]
+                move = min((20 * log10f(e) - thr) * 0.5, span) * sign * weight[base + k]
+                }
                 if abs(move) < 0.001 { continue }
                 if abs(move) > abs(most) { most = move }
                 curvePointer[k] += move

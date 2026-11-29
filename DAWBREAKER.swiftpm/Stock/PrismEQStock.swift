@@ -267,6 +267,8 @@ final class PrismEQModel: ObservableObject {
         case "DYN": return b.dynamic ? "ON" : "OFF"
         case "KEY": return b.externalKey ? "EXT (SIDECHAIN)" : "IN"
         case "SPECTRAL": return b.spectral ? "ON" : "OFF"
+        case "RESONANCE": return b.resonance ? "ON" : "OFF"
+        case "DENSITY": return String(format: "%.0f%%", b.spectralDensity)
         case "ON": return b.enabled ? "ON" : "OFF"
         default: return ""
         }
@@ -370,12 +372,12 @@ enum PrismEQStock {
     static let descriptor = StockDescriptor(
         typeID: PrismEQProcessor.stockTypeID,
         displayName: "PRISM EQ",
-        subtitle: "Parametric EQ · 24 bands, dynamic + spectral, natural / linear phase, EQ match, sketch, analyzer",
+        subtitle: "Parametric EQ · 24 bands, dynamic + spectral resonance, natural / linear phase, EQ match, sketch, analyzer",
         kind: .audioEffect,
         category: .eq,
         searchTags: ["eq", "equalizer", "parametric", "parametric eq", "dynamic eq", "mid side", "analyzer",
                      "shelf", "low cut", "high cut", "filter", "notch", "tilt", "linear phase", "sidechain", "side chain", "ducking eq",
-                     "natural phase", "spectral", "spectral dynamics", "eq match", "match eq", "sketch", "brickwall",
+                     "natural phase", "spectral", "spectral dynamics", "resonance suppression", "de-harsh", "eq match", "match eq", "sketch", "brickwall",
                      "all pass", "flat tilt", "auto gain", "character", "saturation", "piano", "collision"],
         make: { PrismEQInstance() },
         automation: StockAutomation(

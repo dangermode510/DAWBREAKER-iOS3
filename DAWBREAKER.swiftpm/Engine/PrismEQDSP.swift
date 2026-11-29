@@ -86,6 +86,10 @@ struct PrismBand: Codable, Equatable {
     /// SPECTRAL dynamics: instead of moving the whole band, every frequency inside the band moves
     /// on its own level (Engine/PrismSpectral.swift). Adds the spectral stage's latency.
     var spectral = false
+    /// Optional manually targeted resonance mode within the existing spectral stage.
+    /// Old patches keep their ordinary spectral response.
+    var resonance = false
+    var spectralDensity = 50.0
 
     init() {}
 
@@ -110,6 +114,8 @@ struct PrismBand: Codable, Equatable {
         threshold = try c.decodeIfPresent(Double.self, forKey: .threshold) ?? d.threshold
         externalKey = try c.decodeIfPresent(Bool.self, forKey: .externalKey) ?? d.externalKey
         spectral = try c.decodeIfPresent(Bool.self, forKey: .spectral) ?? d.spectral
+        resonance = try c.decodeIfPresent(Bool.self, forKey: .resonance) ?? d.resonance
+        spectralDensity = try c.decodeIfPresent(Double.self, forKey: .spectralDensity) ?? d.spectralDensity
         sanitize()
     }
 
@@ -122,6 +128,8 @@ struct PrismBand: Codable, Equatable {
         if !Self.slopes.contains(slope) { slope = Self.slopes.min { abs($0 - slope) < abs($1 - slope) } ?? 24 }
         dynamicRange = min(max(fin(dynamicRange, -6), -24), 24)
         threshold = min(max(fin(threshold, -30), -80), 0)
+        spectralDensity = min(max(fin(spectralDensity, 50), 0), 100)
+        if resonance { dynamicRange = -abs(dynamicRange) }
     }
 
     /// Whether this band changes the sound at all.
