@@ -152,7 +152,7 @@ grep -q 'case .spectrum(let n):' "$app/UI/AnalogKit.swift" || fail "UI/AnalogKit
 for f in UI/TracksRegionView.swift UI/LiveTakeViews.swift UI/FaderDockScope.swift; do
   grep -q 'regionColor == .asTrackColor' "$app/$f" || fail "$f must follow Clip Color as Track Color"
 done
-grep -Fq '.fill(tint.darker(0.12).opacity(region.muted || heldQuiet ? 0.3 : 1))' "$app/UI/TracksRegionView.swift" || fail "active clip fills must be fully opaque"
+grep -Fq '.fill(tint.darker(0.12).opacity(region.muted || heldQuiet ? 0.3 : 0.92))' "$app/UI/TracksRegionView.swift" || fail "active clip fills must retain 92 percent opacity"
 [ $src_fail = 0 ] && echo "trackcolors source rules: edit funnel, settings rows, clip views, opacity: pass"
 "$swiftc" -O "$work/model.swift" "$work/main.swift" -o "$work/trackcolors" 2>&1 | grep -v warning || true
 "$work/trackcolors"
