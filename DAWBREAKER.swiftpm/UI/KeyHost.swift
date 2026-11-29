@@ -586,6 +586,7 @@ struct KeyHost: UIViewRepresentable {
         guard let i = input(for: s.key) else { return false }
         return [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow].contains(i)
             || s.name == "Undo" || s.name == "Redo"
+            || (s.modifiers == .shift && (i == "[" || i == "]"))
     }
 
     static func input(for key: KeyEquivalent) -> String? {
