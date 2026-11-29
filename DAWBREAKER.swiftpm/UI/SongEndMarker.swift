@@ -26,7 +26,7 @@ struct SongEndShade: View {
 
     var body: some View {
         let x = map.x(SongEnd.beats(bars: drag.shownSongEnd(bars), beatsPerBar: beatsPerBar))
-        let shade = Hardware.workspace, line = Hardware.accent
+        let shade = Hardware.graphiteDeep, line = Hardware.accent
         Canvas { context, size in
             guard x <= size.width + 1 else { return }
             let from = min(size.width, max(0, x))
