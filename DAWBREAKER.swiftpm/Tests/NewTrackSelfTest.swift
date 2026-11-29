@@ -10,6 +10,23 @@ import Foundation
 
 enum NewTrackSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
+        // Both developer carousels share the same indexed search and folder rules.
+        let fxCache = NewTrackCarousel.SearchCache()
+        let fxNames = fxCache.names(developers: ["Danger Audio", "Other Maker"],
+                                    apps: [["FORMANT", "PITCHLINE"], ["Formant Doubler"]],
+                                    keywords: [["vocal timbre character", "formant vocal correction"], [""]])
+        check(NewTrackCarousel.search("formant", in: fxNames)?.first == .app(0, 0),
+              "R FX CAROUSEL: exact effect name beats matching search tags")
+        check(NewTrackCarousel.search("danger timbre", in: fxNames) == [.app(0, 0)],
+              "R FX CAROUSEL: developer and effect tags can be combined")
+        check(NewTrackCarousel.search("other maker", in: fxNames) == [.app(1, 0)],
+              "R FX CAROUSEL: developer search includes AUv3 effects")
+        let refreshed = fxCache.names(developers: ["Danger Audio"], apps: [["FORMANT"]],
+                                      keywords: [["voice character"]])
+        check(NewTrackCarousel.search("timbre", in: refreshed) == [] &&
+              NewTrackCarousel.search("character", in: refreshed) == [.app(0, 0)],
+              "R FX CAROUSEL: cached tags update when the list changes")
+
         // Number of Tracks.
         check(NewTrackCount.value("1") == 1 && NewTrackCount.value("4") == 4 && NewTrackCount.value("100") == 100,
               "R NEW TRACK: the field makes as many tracks as typed (1, 4, 100)")
