@@ -66,6 +66,12 @@ extension Session {
                 project.update(t.id) { $0.instrument?.auState = data }
                 // Extra outputs routed to other auxes (KARATE SAMPLER): the engine re-reads the routing.
                 if let routes = t.instrument?.stockDescriptor?.auxOutputs, routes(old) != routes(data) { engine.apply(project) }
+                // A sampler switching between pitched and slice modes changes MIDI address rules.
+                // Rebuild only on this transition, never on every knob turn or analysis update.
+                if t.instrument?.source.internalTypeID == QuickSamplerStock.typeID,
+                   (old.map(QSSliceAddressCache.isSlice) ?? false) != QSSliceAddressCache.isSlice(data) {
+                    engine.apply(project)
+                }
             }
             for (id, v) in changes { latch(t.id, .parameter(instance: instance, id: id), v) }
         } else { return }

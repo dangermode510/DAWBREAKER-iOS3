@@ -469,8 +469,8 @@ struct Rack: Codable, Equatable {
     @discardableResult
     mutating func load(_ source: PluginSource, into index: Int) throws -> RackSlot {
         guard slots.indices.contains(index) else { throw RackError.badIndex }
-        // 500-series faces only in the Efx Rack; everything else only in Quick Track.
-        guard Rack.zone(ofIndex: index) == Rack.zone(for: source) else { throw RackError.wrongZone }
+        // Validate the source before its zone. An unknown effect must never look like a
+        // usable effect that simply belongs in another bay.
         var parameters = ParameterValues()
         if case .internalModule(let typeID) = source {
             if let d = EffectCatalog.descriptor(for: typeID) {
@@ -483,6 +483,8 @@ struct Rack: Codable, Equatable {
         } else if let c = source.auv3Component, c.kind != .audioEffect {
             throw RackError.unknownEffect   // an instrument or MIDI processor is not an audio insert
         }
+        // 500-series faces only in the Efx Rack; everything else only in Quick Track.
+        guard Rack.zone(ofIndex: index) == Rack.zone(for: source) else { throw RackError.wrongZone }
         var slot = RackSlot(source: source, parameters: parameters)
         // A newly loaded 500-series module is individually OFF, even in an enabled rack.
         // Keep ordinary Audio FX on by default; replacing an existing slot preserves its state.

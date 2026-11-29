@@ -1064,7 +1064,7 @@ extension Session {
 
 /// Bounded cache of immutable saved state; avoids repeated JSON parsing on clip redraws.
 /// No timers, no audio render access.
-private enum QSSliceAddressCache {
+enum QSSliceAddressCache {
     private struct Mode: Decodable { let mode: QSMode? }
     private static let cache: NSCache<NSData, NSNumber> = {
         let c = NSCache<NSData, NSNumber>(); c.countLimit = 64; return c

@@ -133,6 +133,8 @@ struct QSPatch: Codable, Equatable {
     /// File name in the project's Audio folder (nil = no sample yet).
     var sampleFile: String? = nil
     var sampleName: String = ""
+    /// Analysis metadata only; never changes the sample's pitch or the song's key.
+    var detectedKeyLabel: String? = nil
 
     // Sample region (fractions of the file)
     var rootKey: Int = NoteName.sampleRoot
@@ -265,6 +267,7 @@ extension QSPatch {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func d<T: Decodable>(_ key: CodingKeys, _ value: inout T) { if let v = try? c.decode(T.self, forKey: key) { value = v } }
         d(.mode, &mode); sampleFile = try? c.decode(String.self, forKey: .sampleFile); d(.sampleName, &sampleName)
+        detectedKeyLabel = try? c.decode(String.self, forKey: .detectedKeyLabel)
         d(.rootKey, &rootKey); d(.rootCents, &rootCents); d(.start, &start); d(.end, &end)
         d(.fadeIn, &fadeIn); d(.fadeOut, &fadeOut); d(.reverse, &reverse); d(.loop, &loop)
         d(.loopStart, &loopStart); d(.loopEnd, &loopEnd); d(.loopCrossfade, &loopCrossfade); d(.snapZeroCrossing, &snapZeroCrossing)

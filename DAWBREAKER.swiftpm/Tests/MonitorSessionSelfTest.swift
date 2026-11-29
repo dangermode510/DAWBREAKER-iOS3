@@ -53,10 +53,20 @@ import Foundation
         }
 
         // Low Latency Mode: TUNE (1024 samples, 21 ms at 48 kHz) on the monitored track and the master.
-        _ = s.loadEffect(typeID: "danger.tune", channelID: audio, into: 0)
-        _ = s.loadEffect(typeID: "danger.tune", channelID: s.project.master.id, into: 0)
-        _ = s.loadEffect(typeID: "danger.tune", channelID: midi, into: 0)
-        let tuneOn = { (id: UUID) in s.project.track(id)?.rack.slots[0]?.instanceID }
+        // The independent rack defaults off. Explicitly enable its TUNE child and the
+        // outer insert so these checks exercise real latency rather than an already bypassed bay.
+        var tuneState = Series500InsertState()
+        tuneState.load(.internalModule(typeID: "danger.tune"), at: 0)
+        tuneState.bays[0]?.bypassed = false
+        for id in [audio, s.project.master.id, midi] {
+            _ = s.addNative500(tuneState, channelID: id)
+            if let index = s.project.track(id)?.rack.quickRange.first(where: {
+                s.project.track(id)?.rack.slots[$0]?.source.internalTypeID == Series500Stock.typeID
+            }) { s.setBypass(channelID: id, at: index, false) }
+        }
+        let tuneOn = { (id: UUID) in s.project.track(id)?.rack.quickLoaded.first {
+            $0.source.internalTypeID == Series500Stock.typeID
+        }?.instanceID }
         s.engine.monitorHeld = false
         s.engine.lowLatencyMode = true
         s.engine.lowLatencyLimitMilliseconds = LowLatency.defaultLimitMilliseconds
@@ -68,7 +78,7 @@ import Foundation
         if let id = tuneOn(audio) {
             check(s.engine.uiSnapshot?.slot(id)?.appliedBypass == true, "R MONITOR: the bypass must reach the engine's slot")
         }
-        check(s.project.track(audio)?.rack.slots[0]?.bypassed == false, "R MONITOR: Low Latency Mode must never change the project's own bypass")
+        check(s.project.track(audio)?.rack.quickLoaded.first { $0.source.internalTypeID == Series500Stock.typeID }?.bypassed == false, "R MONITOR: Low Latency Mode must never change the project's own bypass")
         s.engine.monitorHeld = true
         s.engine.apply(s.project)
         check(s.engine.lowLatencyBypassed.isEmpty, "R MONITOR: while monitoring is held nothing is heard, so nothing is bypassed")

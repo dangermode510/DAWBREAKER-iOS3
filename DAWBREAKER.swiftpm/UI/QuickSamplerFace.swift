@@ -52,6 +52,16 @@ struct QuickSamplerFace: View {
                 }
                 .onChange(of: sampler.sample.map { ObjectIdentifier($0) }) { _ in window = QSWaveWindow(); waveGain = 1 }
                 QSRegionRow(sampler: sampler)
+                if sampler.patch.originalTempo > 0 || sampler.patch.detectedKeyLabel != nil {
+                    HStack(spacing: 12) {
+                        if sampler.patch.originalTempo > 0 { Text(QSFormat.bpm(sampler.patch.originalTempo)) }
+                        if let key = sampler.patch.detectedKeyLabel { Text(key) }
+                        Spacer(minLength: 0)
+                    }
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Hardware.Face.textSecondary)
+                    .accessibilityLabel("Detected sample tempo and key")
+                }
                 HStack(alignment: .top, spacing: 10) {
                     QSModulationPanel(sampler: sampler, tab: $lowerTab)
                     QSPitchPanel(sampler: sampler)
@@ -341,8 +351,7 @@ private struct QSHeader: View {
                     Button("Retune") { sampler.detectRootKey() }
                     Button("Initialize Synth Parameters") { sampler.resetSynthesis() }
                     Button("Re-Analyze Transients and Tempo") {
-                        sampler.detectTempoNow()
-                        if p.sliceMode != .manual { sampler.resliceNow() }
+                        sampler.reanalyze()
                     }
                     Button("Clear Slice Markers") { sampler.update("Clear Slices") { $0.sliceMode = .manual; $0.slices = [] } }
                     Button("Import YouTube / Media Link…") { showLinkImporter = true }

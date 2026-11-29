@@ -132,6 +132,21 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// Runtimes the audio thread may still hold for a moment; released here, not there.
     private var retired: [QSRuntime] = []
     private var loadGeneration = 0
+    // One shared serial worker, one running and at most one pending slice request per sampler.
+    // Never scan a complete sample while a knob or marker is moving.
+    private static let analysisQueue = DispatchQueue(label: "DAWBREAKER.QSamplerAnalysis", qos: .utility)
+    private struct SliceJob {
+        let patch: QSPatch
+        let sample: ClipBuffer
+        let rate: Double
+        let generation: Int
+        let revision: Int
+        let explicit: Bool
+    }
+    private var sliceRevision = 0
+    private var sliceRunning = false
+    private var pendingSlice: SliceJob?
+    private var sliceAfterGesture = false
     private var stretchGeneration = 0
     private var stretchedFor: (file: String, rate: Double)? = nil
     private var tempoTimer: Timer? = nil
@@ -218,6 +233,10 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         guard inGesture else { return }
         inGesture = false
         if let data = QuickSamplerStock.encode(patch) { stateEdited?(data, .ended, gestureLabel, []) }
+        if sliceAfterGesture {
+            sliceAfterGesture = false
+            reslice()
+        }
     }
 
     /// Hands an edit to the project (undo step, autosave) with the automatable values that moved.
@@ -247,7 +266,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         guard p != patch else { return }
         let old = patch
         patch = p
-        if p.mode == .slice && p.sliceMode != .manual && (old.mode != .slice || Self.slicingChanged(old, p) || p.slices.isEmpty) && !Self.slicesEdited(old, p) {
+        if p.mode == .slice && p.sliceMode != .manual && (old.mode != .slice || Self.slicingChanged(old, p)) && !Self.slicesEdited(old, p) {
             reslice()
         }
         if old.followTempo != p.followTempo || old.originalTempo != p.originalTempo || old.speed != p.speed {
@@ -269,16 +288,56 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     private static func slicesEdited(_ a: QSPatch, _ b: QSPatch) -> Bool { a.slices != b.slices }
 
     /// Slice mode: cut the sample again from the slice settings (Re-slice key).
-    func resliceNow() {
-        let old = patch
-        reslice()
-        if patch != old { reportEdit(from: old, label: "Q-Sampler Re-slice") }
+    func resliceNow() { reslice(explicit: true) }
+
+    private func reslice(explicit: Bool = false) {
+        guard let sample, patch.mode == .slice, patch.sliceMode != .manual else { return }
+        if patch.sliceMode != .transient {
+            let old = patch
+            patch.slices = QSSlicer.slices(patch, buffer: sample, sampleRate: sampleRate)
+            publish()
+            if explicit && patch != old { reportEdit(from: old, label: "Q-Sampler Re-slice") }
+            return
+        }
+        sliceRevision += 1
+        if inGesture && !explicit {
+            pendingSlice = nil
+            sliceAfterGesture = true
+            return
+        }
+        pendingSlice = SliceJob(patch: patch, sample: sample, rate: sampleRate,
+                                generation: loadGeneration, revision: sliceRevision, explicit: explicit)
+        startSliceWork()
     }
 
-    private func reslice() {
-        guard let sample else { return }
-        patch.slices = QSSlicer.slices(patch, buffer: sample, sampleRate: sampleRate)
-        publish()
+    private func startSliceWork() {
+        guard !sliceRunning, let job = pendingSlice else { return }
+        pendingSlice = nil; sliceRunning = true
+        Self.analysisQueue.async { [weak self] in
+            let slices = QSSlicer.slices(job.patch, buffer: job.sample, sampleRate: job.rate)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.sliceRunning = false
+                defer { self.startSliceWork() }
+                guard self.loadGeneration == job.generation, self.sliceRevision == job.revision,
+                      self.sample === job.sample, self.patch.mode == .slice, !Self.slicingChanged(job.patch, self.patch),
+                      self.patch.slices == job.patch.slices else { return }
+                let old = self.patch
+                self.patch.slices = slices
+                self.publish()
+                if self.patch != old {
+                    if job.explicit { self.reportEdit(from: old, label: "Q-Sampler Re-slice") }
+                    else { self.storeAnalysisState() }
+                }
+            }
+        }
+    }
+
+    /// Derived analysis is part of the edit that requested it, not a second undo step.
+    private func storeAnalysisState() {
+        guard let data = QuickSamplerStock.encode(patch) else { return }
+        synced = data
+        stateEdited?(data, .changed, "Q-Sampler Analysis", [])
     }
 
     // MARK: Loading
@@ -299,6 +358,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         let old = patch
         patch.sampleFile = nil
         patch.sampleName = ""
+        patch.detectedKeyLabel = nil
         patch.slices = []
         loadSample()
         reportEdit(from: old, label: "Q-Sampler Remove Sample")
@@ -318,29 +378,51 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
 
     private func loadSample() {
         loadGeneration += 1
+        sliceRevision += 1
+        pendingSlice = nil
+        sliceAfterGesture = false
         let generation = loadGeneration
         guard let file = patch.sampleFile else {
             sample = nil; playing = nil; status = nil; publish(); return
         }
         let rate = sampleRate
+        let initial = patch
         status = "Loading…"
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            // Off the main thread: a referenced sound is opened here (QuickSamplerHost.fileURL).
+        Self.analysisQueue.async { [weak self] in
+            // File decode, tempo/key FFTs and the initial slice scan all stay off the UI thread.
             let buffer = AudioClipStore.decode(QuickSamplerHost.fileURL(file), to: rate)
+            var analyzed = initial
+            if let buffer {
+                if initial.originalTempo <= 0 || (initial.mode == .slice && initial.detectedKeyLabel == nil) {
+                    let result = Self.analyze(buffer, rate: rate, findKey: initial.mode == .slice && initial.detectedKeyLabel == nil)
+                    if initial.originalTempo <= 0, let tempo = result.tempo { analyzed.originalTempo = tempo }
+                    if let key = result.key { analyzed.detectedKeyLabel = key }
+                }
+                if initial.mode == .slice && initial.slices.isEmpty && initial.sliceMode != .manual {
+                    analyzed.slices = QSSlicer.slices(analyzed, buffer: buffer, sampleRate: rate)
+                }
+            }
+            let result = analyzed
             DispatchQueue.main.async {
                 guard let self, self.loadGeneration == generation else { return }
                 self.sample = buffer
                 self.status = buffer == nil
                     ? SampleReferences.shared.missingNote(fileName: file, name: self.patch.sampleName, missing: "Sample missing: \(self.patch.sampleName)")
                     : nil
-                if let buffer {
-                    if self.patch.originalTempo <= 0 { self.detectTempo(buffer) }
-                    if self.patch.mode == .slice && self.patch.slices.isEmpty {
-                        self.patch.slices = QSSlicer.slices(self.patch, buffer: buffer, sampleRate: rate)
+                if buffer != nil {
+                    let old = self.patch
+                    let sameSettings = !Self.slicingChanged(initial, self.patch)
+                    if self.patch.originalTempo <= 0 { self.patch.originalTempo = result.originalTempo }
+                    if self.patch.detectedKeyLabel == nil { self.patch.detectedKeyLabel = result.detectedKeyLabel }
+                    if self.patch.mode == .slice && self.patch.slices.isEmpty && self.patch.sliceMode != .manual {
+                        if initial.mode == .slice && sameSettings { self.patch.slices = result.slices }
+                        else { self.reslice() }
                     }
+                    if self.patch != old { self.storeAnalysisState() }
                 }
                 self.stretchedFor = nil
                 self.refreshPlaying()
+                self.updateTempoWatch()
             }
         }
     }
@@ -371,6 +453,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
             let old = p
             p = QSPatch()
             p.mode = old.mode; p.sampleFile = old.sampleFile; p.sampleName = old.sampleName
+            p.detectedKeyLabel = old.detectedKeyLabel
             p.rootKey = old.rootKey; p.rootCents = old.rootCents
             p.start = old.start; p.end = old.end; p.fadeIn = old.fadeIn; p.fadeOut = old.fadeOut
             p.loop = old.loop; p.loopStart = old.loopStart; p.loopEnd = old.loopEnd
@@ -404,24 +487,27 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
 
     // MARK: Analysis
 
-    private func detectTempo(_ b: ClipBuffer) {
-        let seconds = Double(b.frames) / sampleRate
-        guard seconds > 1.5 else { return }          // a one-shot hit has no tempo
-        let (x, r) = AudioAnalysis.monoDecimated(left: b.left, right: b.right, frames: b.frames, sampleRate: sampleRate, maxSeconds: 60)
-        guard let t = AudioAnalysis.tempo(x, sampleRate: r), t.confidence > 0.2 else { return }
-        patch.originalTempo = AudioAnalysis.loopCorrected(t.bpm, seconds: seconds, beatsPerBar: 4)
+    private static func analyze(_ b: ClipBuffer, rate: Double, findKey: Bool) -> (tempo: Double?, key: String?) {
+        let seconds = Double(b.frames) / max(rate, 1)
+        guard seconds > 1.5 else { return (nil, nil) }
+        let (x, r) = AudioAnalysis.monoDecimated(left: b.left, right: b.right, frames: b.frames, sampleRate: rate, maxSeconds: 60)
+        let tempo = AudioAnalysis.tempo(x, sampleRate: r).flatMap { t in
+            t.confidence > 0.2 ? AudioAnalysis.loopCorrected(t.bpm, seconds: seconds, beatsPerBar: 4) : nil
+        }
+        let key = findKey ? AudioAnalysis.key(x, sampleRate: r)?.label : nil
+        return (tempo, key)
     }
 
     /// Root Key from the sample's main note (Pitch Detection); the cents go in its tuning.
     func detectRootKey() {
         guard let b = sample else { return }
         status = "Detecting root key…"
-        let rate = sampleRate
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        let rate = sampleRate, generation = loadGeneration
+        Self.analysisQueue.async { [weak self] in
             let (x, r) = AudioAnalysis.monoDecimated(left: b.left, right: b.right, frames: b.frames, sampleRate: rate, maxSeconds: 20)
             let p = AudioAnalysis.dominantPitch(x, sampleRate: r)
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.loadGeneration == generation, self.sample === b else { return }
                 self.status = nil
                 guard let p else { self.flashStatus("No clear pitch: root stays \(NoteName.of(self.patch.rootKey))"); return }
                 self.update("Root Key", { NoteName.of($0.rootKey) + String(format: " %+.0f c", $0.rootCents) }) {
@@ -431,14 +517,34 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
         }
     }
 
-    func detectTempoNow() {
+    func detectTempoNow() { reanalyze(slices: false) }
+
+    func reanalyze(slices: Bool = true) {
         guard let b = sample else { return }
-        let old = patch
-        patch.originalTempo = 0
-        detectTempo(b)
-        if patch.originalTempo <= 0 { patch.originalTempo = old.originalTempo; flashStatus("No steady tempo found") }
-        refreshPlaying()
-        if patch != old { reportEdit(from: old, label: "Q-Sampler Detect Tempo") }
+        let rate = sampleRate, generation = loadGeneration, initial = patch
+        status = "Analyzing tempo and key…"
+        Self.analysisQueue.async { [weak self] in
+            let result = Self.analyze(b, rate: rate, findKey: true)
+            var analyzed = initial
+            if let tempo = result.tempo { analyzed.originalTempo = tempo }
+            if let key = result.key { analyzed.detectedKeyLabel = key }
+            if slices && analyzed.mode == .slice && analyzed.sliceMode != .manual {
+                analyzed.slices = QSSlicer.slices(analyzed, buffer: b, sampleRate: rate)
+            }
+            let finished = analyzed
+            DispatchQueue.main.async {
+                guard let self, self.loadGeneration == generation, self.sample === b else { return }
+                self.status = nil
+                self.update("Analyze Sample") { p in
+                    if p.originalTempo == initial.originalTempo { p.originalTempo = finished.originalTempo }
+                    p.detectedKeyLabel = finished.detectedKeyLabel
+                    if slices && p.mode == .slice && !Self.slicingChanged(initial, p) && p.slices == initial.slices {
+                        p.slices = finished.slices
+                    }
+                }
+                if result.tempo == nil && result.key == nil { self.flashStatus("No steady tempo or key found") }
+            }
+        }
     }
 
     private func flashStatus(_ s: String) {
@@ -653,6 +759,7 @@ extension QSPatch {
     mutating func takeSample(fileName: String, name: String) {
         sampleFile = fileName
         sampleName = name
+        detectedKeyLabel = nil
         if mode != .slice { choose(.oneShot) }
         start = 0; end = 1; fadeIn = 0; fadeOut = 0; reverse = false; followTempo = false
         loop = .off; loopStart = 0; loopEnd = 1; loopCrossfade = 0
