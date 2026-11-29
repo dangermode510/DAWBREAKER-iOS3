@@ -82,6 +82,8 @@ enum ConsoleEFaceArt {
         "mic": ConsoleELampPart(center: CGPoint(x: 135, y: 188), diameter: 26, colour: "red"),
         "ovld": ConsoleELampPart(center: CGPoint(x: 267, y: 320), diameter: 24, colour: "red"),
         "link": ConsoleELampPart(center: CGPoint(x: 218, y: 366), diameter: 22, colour: "amber"),
+        "dynin": ConsoleELampPart(center: CGPoint(x: 80, y: 1132), diameter: 22, colour: "green"),
+        "exmode": ConsoleELampPart(center: CGPoint(x: 190, y: 813), diameter: 18, colour: "amber"),
         "cmp": ConsoleELampPart(center: CGPoint(x: 235, y: 1132), diameter: 22, colour: "green"),
         "exp": ConsoleELampPart(center: CGPoint(x: 152, y: 1132), diameter: 22, colour: "amber"),
         "gate": ConsoleELampPart(center: CGPoint(x: 218, y: 813), diameter: 22, colour: "red"),
@@ -142,7 +144,7 @@ enum ConsoleEFaceArt {
         "expin": CGRect(x: 129, y: 1048, width: 46, height: 65),
         "cmpin": CGRect(x: 212, y: 1048, width: 46, height: 65),
         "gatemode": CGRect(x: 185, y: 750, width: 66, height: 34),
-        "gatefast": CGRect(x: 21, y: 990, width: 53, height: 30),
+        "gatefast": CGRect(x: 151, y: 971, width: 66, height: 30),
         "hpfin": CGRect(x: 47, y: 1210, width: 66, height: 34),
         "predyn": CGRect(x: 185, y: 1325, width: 66, height: 45)
     ]
@@ -156,8 +158,8 @@ enum ConsoleEFaceArt {
     static let faderImage = "cef_fader_cap"
     static let faderMarks: [(db: Double, y: CGFloat)] = [(10, 383), (5, 473), (0, 551), (-5, 629.5), (-10, 711.5), (-20, 778.5), (-30, 848), (-40, 915), (-50, 984.5), (ConsoleEChannel.faderFloor, 1053)]
     /// Compressor fast-attack switch, separate from the three rotary controls.
-    static let fastAttack = CGRect(x: 21, y: 652, width: 53, height: 30)
-    static let fastAttackLamp = ConsoleELampPart(center: CGPoint(x: 21, y: 630), diameter: 21, colour: "red")
+    static let fastAttack = CGRect(x: 152, y: 620, width: 68, height: 30)
+    static let fastAttackLamp = ConsoleELampPart(center: CGPoint(x: 142, y: 635), diameter: 21, colour: "red")
 
     static func faderY(_ db: Double) -> CGFloat {
         let d = min(max(db, ConsoleEChannel.faderFloor), 10)
