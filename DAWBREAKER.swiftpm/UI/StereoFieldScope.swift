@@ -2,23 +2,10 @@
 import SwiftUI
 import UIKit
 
-// MARK: - STEREO SPREAD's stereo field, on Core Animation layers
-//
-// Left: a half-circle field. Its middle ray is mono, the two speaker rays at 45° are hard left
-// and hard right, and the floor at either side is fully out of phase. Every display frame the
-// newest output pairs become rays from the centre (direction = where the sample sits, length
-// = its level on a 48 dB scale), the newest bright and the two frames before fading behind,
-// so the picture follows the sound sample by sample. Rays past the speakers (more side than
-// mid) draw in the warning colour. Under the field, the correlation bar (−1 … +1).
-// Right: L, R, MID and SIDE bars (−60 … +6 dB) with peak marks, and each bar's loudest peak
-// under it (tap the display to clear them).
-//
-// Drawing: the grid, zones, labels and scale are drawn once per size. A frame changes only
-// six ray paths, the bar and mark frames and the correlation fill, inside a CATransaction
-// with actions off; the readout text changes at most ten times a second. No SwiftUI body
-// runs per frame. The view's own display link runs at the screen's rate while there is sound
-// and rests at 15 Hz (one look at the ring, nothing drawn) once everything has fallen; off
-// screen it stops and the audio thread stops copying.
+// MARK: - STEREO SPREAD's post-slot vectorscope
+// Three projections of the same real L/R pairs. All analysis and drawing run on the
+// display thread; the existing watched ring remains the only audio-thread work.
+// Fixed-size angular bins and bounded point paths, with a 60 Hz active ceiling.
 
 struct StereoFieldScope: UIViewRepresentable {
     let ring: StereoFieldRing
@@ -31,21 +18,41 @@ struct StereoFieldScope: UIViewRepresentable {
     }
 }
 
-final class StereoFieldScopeView: UIView {
+final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     /// The face is drawn at its design size and scaled up to 1.3×: layers render for that.
     private static let sharpness: CGFloat = KitFaceLayout.maxScale
     private static let restRange = CAFrameRateRange(minimum: 10, maximum: 15, preferred: 15)
     private static var runRange: CAFrameRateRange {
-        CAFrameRateRange(minimum: DisplayClock.screenHz / 2, maximum: DisplayClock.screenHz, preferred: DisplayClock.screenHz)
+        let hz = min(Float(60), DisplayClock.screenHz)
+        return CAFrameRateRange(minimum: hz / 2, maximum: hz, preferred: hz)
     }
     /// Ray trails: the newest frame and the two before it.
-    private static let ages: Int = 3
-    private static let ageOpacity: [Float] = [1.0, 0.5, 0.22]
+    private static let ages: Int = 8
+    private static let ageOpacity: [Float] = [1, 0.76, 0.56, 0.40, 0.27, 0.17, 0.10, 0.05]
     /// After this long with no new pairs (the slot fell asleep) the rays fade out.
     private static let staleSeconds: Double = 0.05
     private static let meterLabels: [String] = ["L", "R", "MID", "SIDE"]
     private static let scaleMarks: [Float] = [6, 0, -12, -24, -36, -48, -60]
-    private static let fieldMarksDB: [Float] = [-32, -16, 0]
+    private static let fieldMarksDB: [Float] = [-12, -6, 0]
+    private enum Mode: Int { case sample, level, lissajous }
+    private var mode: Mode = .level
+    private let modeControl = UISegmentedControl(items: ["Polar Sample", "Polar Level", "Lissajous"])
+    private static let bins = 73
+    private static let clipBins = 144
+    private static let maxPoints = 1600
+    private var sumSquares = [Float](repeating: 0, count: bins)
+    private var sampleCounts = [Int](repeating: 0, count: bins)
+    private var clipHits = [Bool](repeating: false, count: clipBins)
+    private var clipDirty = false
+    private let clipLayer = CAShapeLayer()
+    private let balanceTrack = CALayer()
+    private let balanceCentre = CALayer()
+    private let balanceFill = CALayer()
+    private var balanceLabels: [CATextLayer] = []
+    private let balanceText = CATextLayer()
+    private var balanceRect: CGRect = .zero
+    private var balance: Float = 0
+    private var balanceValid = false
 
     /// Calls the view without the display link keeping it alive.
     private final class Proxy {
@@ -57,7 +64,6 @@ final class StereoFieldScopeView: UIView {
     private let ring: StereoFieldRing
     private var mark: Int = -1
     private let pairs: UnsafeMutablePointer<Float>
-    private let rays: UnsafeMutablePointer<StereoFieldRay>
     private var meters = StereoFieldMeters()
     private var link: CADisplayLink?
     private var running = false
@@ -104,17 +110,26 @@ final class StereoFieldScopeView: UIView {
         self.ring = ring
         pairs = .allocate(capacity: 2 * StereoFieldRing.capacity)
         pairs.initialize(repeating: 0, count: 2 * StereoFieldRing.capacity)
-        rays = .allocate(capacity: StereoFieldMath.maxRays)
-        rays.initialize(repeating: StereoFieldRay(x: 0, y: 0, outside: false), count: StereoFieldMath.maxRays)
         super.init(frame: .zero)
         backgroundColor = .clear
         isOpaque = false
         clipsToBounds = true
         build()
-        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(clearMaximum)))
-        isAccessibilityElement = true
-        accessibilityLabel = "Stereo field"
-        accessibilityHint = "Tap to clear the peak readouts"
+        let tap = UITapGestureRecognizer(target: self, action: #selector(clearMaximum))
+        tap.delegate = self
+        tap.cancelsTouchesInView = false
+        addGestureRecognizer(tap)
+        isAccessibilityElement = false
+        modeControl.selectedSegmentIndex = mode.rawValue
+        modeControl.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 13, weight: .semibold),
+                                            .foregroundColor: ink], for: .normal)
+        modeControl.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 13, weight: .bold),
+                                            .foregroundColor: UIColor.white], for: .selected)
+        modeControl.selectedSegmentTintColor = accent.withAlphaComponent(0.50)
+        modeControl.accessibilityLabel = "Vectorscope mode"
+        modeControl.addTarget(self, action: #selector(changeMode), for: .valueChanged)
+        addSubview(modeControl)
+        accessibilityHint = "Tap the graph to clear clip indicators and peak readouts"
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -123,7 +138,6 @@ final class StereoFieldScopeView: UIView {
         link?.invalidate()
         ring.watched = false
         pairs.deallocate()
-        rays.deallocate()
     }
 
     // MARK: Building
@@ -183,6 +197,12 @@ final class StereoFieldScopeView: UIView {
                 rayPaths.append(nil)
             }
         }
+        _ = still(clipLayer)
+        clipLayer.fillColor = nil
+        clipLayer.strokeColor = warn.cgColor
+        clipLayer.lineWidth = 3
+        clipLayer.lineCap = .round
+        layer.addSublayer(clipLayer)
         for db in Self.scaleMarks {
             scaleLabels.append(text(db > 0 ? "+" + String(format: "%.0f", db) : String(format: "%.0f", db).replacingOccurrences(of: "-", with: "−"),
                                     size: 8.5, weight: .semibold, mono: true))
@@ -222,12 +242,27 @@ final class StereoFieldScopeView: UIView {
         correlationText.fontSize = 11
         correlationText.alignmentMode = .right
         layer.addSublayer(correlationText)
+        for l in [balanceTrack, balanceCentre, balanceFill] {
+            _ = still(l)
+            layer.addSublayer(l)
+        }
+        balanceTrack.cornerRadius = 3
+        balanceFill.cornerRadius = 3
+        for name in ["L", "R", "STEREO BALANCE"] {
+            balanceLabels.append(text(name, size: 11, weight: .semibold))
+        }
+        _ = still(balanceText)
+        balanceText.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .bold)
+        balanceText.fontSize = 11
+        balanceText.alignmentMode = .right
+        layer.addSublayer(balanceText)
         paintColours()
     }
 
     func setAccent(_ colour: UIColor) {
         guard colour != accent else { return }
         accent = colour
+        modeControl.selectedSegmentTintColor = accent.withAlphaComponent(0.50)
         paintColours()
     }
 
@@ -240,7 +275,7 @@ final class StereoFieldScopeView: UIView {
         meterRule.strokeColor = ink.withAlphaComponent(0.2).cgColor
         // Even layers draw rays inside the speakers, odd ones those outside.
         for (k, r) in rayLayers.enumerated() {
-            r.strokeColor = (k % 2 == 0 ? accent : warn).cgColor
+            r.strokeColor = (k % 2 == 0 ? accent : hot).cgColor
         }
         for t in meterTracks { t.backgroundColor = ink.withAlphaComponent(0.07).cgColor }
         for f in meterFills {
@@ -252,6 +287,10 @@ final class StereoFieldScopeView: UIView {
         correlationTrack.backgroundColor = ink.withAlphaComponent(0.08).cgColor
         correlationCentre.backgroundColor = ink.withAlphaComponent(0.55).cgColor
         correlationText.foregroundColor = ink.cgColor
+        balanceTrack.backgroundColor = ink.withAlphaComponent(0.12).cgColor
+        balanceCentre.backgroundColor = ink.withAlphaComponent(0.55).cgColor
+        balanceFill.backgroundColor = accent.cgColor
+        balanceText.foregroundColor = ink.cgColor
         for (i, t) in fieldLabels.enumerated() { t.foregroundColor = ink.withAlphaComponent(i < 3 ? 0.78 : 0.38).cgColor }
         for t in meterTitles { t.foregroundColor = ink.withAlphaComponent(0.78).cgColor }
         for t in scaleLabels { t.foregroundColor = ink.withAlphaComponent(0.42).cgColor }
@@ -269,35 +308,50 @@ final class StereoFieldScopeView: UIView {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
 
-        // Meters on the right, the field on the left.
-        let metersWidth: CGFloat = min(260, w * 0.27)
+        // Keep equal X/Y scales. The polar fan uses the full available width/height;
+        // the Lissajous diamond is the largest undistorted diamond in the same space.
+        let metersWidth: CGFloat = min(230, w * 0.24)
         let metersRect = CGRect(x: w - metersWidth, y: 0, width: metersWidth, height: h)
         let fieldRect = CGRect(x: 0, y: 0, width: w - metersWidth - 12, height: h)
+        modeControl.frame = CGRect(x: fieldRect.minX + 8, y: 0, width: max(1, fieldRect.width - 16), height: 30)
 
-        // Correlation bar under the field.
-        let corrHeight: CGFloat = 34
-        correlationRect = CGRect(x: fieldRect.minX + 34, y: fieldRect.maxY - 14, width: fieldRect.width - 110, height: 6)
+        let trackX = fieldRect.minX + 24
+        let trackWidth = max(1, fieldRect.width - 90)
+        correlationRect = CGRect(x: trackX, y: fieldRect.maxY - 38, width: trackWidth, height: 6)
         correlationTrack.frame = correlationRect
-        correlationCentre.frame = CGRect(x: correlationRect.midX - 0.5, y: correlationRect.minY - 4, width: 1, height: correlationRect.height + 8)
-        place(correlationLabels[0], centre: CGPoint(x: correlationRect.minX - 14, y: correlationRect.midY), width: 24)
-        place(correlationLabels[1], centre: CGPoint(x: correlationRect.midX, y: correlationRect.minY - 11), width: 20)
-        place(correlationLabels[2], centre: CGPoint(x: correlationRect.maxX + 14, y: correlationRect.midY), width: 24)
-        place(correlationLabels[3], centre: CGPoint(x: correlationRect.minX + 36, y: correlationRect.minY - 11), width: 80)
-        correlationText.frame = CGRect(x: fieldRect.maxX - 50, y: correlationRect.midY - 8, width: 50, height: 16)
+        correlationCentre.frame = CGRect(x: correlationRect.midX - 0.5, y: correlationRect.minY - 3, width: 1, height: 12)
+        place(correlationLabels[0], centre: CGPoint(x: correlationRect.minX - 12, y: correlationRect.midY), width: 24)
+        place(correlationLabels[1], centre: CGPoint(x: correlationRect.midX, y: correlationRect.minY - 10), width: 20)
+        place(correlationLabels[2], centre: CGPoint(x: correlationRect.maxX + 13, y: correlationRect.midY), width: 25)
+        place(correlationLabels[3], centre: CGPoint(x: correlationRect.minX + 47, y: correlationRect.minY - 10), width: 94)
+        correlationText.frame = CGRect(x: fieldRect.maxX - 48, y: correlationRect.midY - 8, width: 48, height: 16)
 
-        // The half-circle: its centre on the floor, as large as the room allows.
-        let top: CGFloat = 18
-        let floorY = fieldRect.maxY - corrHeight
-        radius = max(10, min(fieldRect.width / 2 - 18, floorY - top))
-        centre = CGPoint(x: fieldRect.midX, y: floorY)
+        balanceRect = CGRect(x: trackX, y: fieldRect.maxY - 8, width: trackWidth, height: 6)
+        balanceTrack.frame = balanceRect
+        balanceCentre.frame = CGRect(x: balanceRect.midX - 0.5, y: balanceRect.minY - 3, width: 1, height: 12)
+        place(balanceLabels[0], centre: CGPoint(x: balanceRect.minX - 12, y: balanceRect.midY), width: 20)
+        place(balanceLabels[1], centre: CGPoint(x: balanceRect.maxX + 13, y: balanceRect.midY), width: 20)
+        place(balanceLabels[2], centre: CGPoint(x: balanceRect.minX + 60, y: balanceRect.minY - 11), width: 120)
+        balanceText.frame = CGRect(x: fieldRect.maxX - 48, y: balanceRect.midY - 8, width: 48, height: 16)
+
+        let top: CGFloat = 38
+        let bottom = max(top + 1, fieldRect.maxY - 62)
+        if mode == .lissajous {
+            radius = max(1, min(fieldRect.width / 2 - 16, (bottom - top) / 2 - 7))
+            centre = CGPoint(x: fieldRect.midX, y: (top + bottom) / 2)
+        } else {
+            radius = max(1, min(fieldRect.width / 2 - 16, bottom - top - 10))
+            centre = CGPoint(x: fieldRect.midX, y: bottom)
+        }
         layoutField()
+        rebuildClips()
 
         // Bars: a scale column, then L R | MID SIDE.
         let scaleWidth: CGFloat = 28, gap: CGFloat = 10, split: CGFloat = 14
         let titleHeight: CGFloat = 16, readoutHeight: CGFloat = 18
         let barTop = metersRect.minY + titleHeight + 4
         let barBottom = metersRect.maxY - readoutHeight - 4
-        let barWidth = (metersRect.width - scaleWidth - 3 * gap - split) / 4
+        let barWidth = max(1, (metersRect.width - scaleWidth - 3 * gap - split) / 4)
         barRects = (0..<StereoFieldMeters.bars).map { i in
             let x = metersRect.minX + scaleWidth + CGFloat(i) * (barWidth + gap) + (i >= 2 ? split : 0)
             return CGRect(x: x, y: barTop, width: barWidth, height: barBottom - barTop)
@@ -331,61 +385,153 @@ final class StereoFieldScopeView: UIView {
         t.frame = CGRect(x: c.x - width / 2, y: c.y - height / 2, width: width, height: height)
     }
 
-    /// The field's grid, its two kinds of zone, labels and speakers.
+    private func polarPoint(_ angle: Float, _ amplitude: Float = 1) -> CGPoint {
+        CGPoint(x: centre.x + CGFloat(sinf(angle) * amplitude) * radius,
+                y: centre.y - CGFloat(cosf(angle) * amplitude) * radius)
+    }
+
+    private func xyPoint(_ x: Float, _ y: Float) -> CGPoint {
+        CGPoint(x: centre.x + CGFloat(x) * radius, y: centre.y - CGFloat(y) * radius)
+    }
+
     private func layoutField() {
-        let c = centre, r = radius
-        func point(_ angle: CGFloat, _ length: CGFloat) -> CGPoint {
-            CGPoint(x: c.x + sin(angle) * length, y: c.y - cos(angle) * length)
-        }
-        let quarter = CGFloat.pi / 4, half = CGFloat.pi / 2
         let g = CGMutablePath()
-        // Level arcs (−32, −16, 0 dB) and the floor.
-        for db in Self.fieldMarksDB {
-            let a = r * CGFloat(StereoFieldMath.radius(peak: powf(10, db / 20)))
-            g.move(to: CGPoint(x: c.x - a, y: c.y))
-            g.addArc(center: c, radius: a, startAngle: .pi, endAngle: 0, clockwise: false)
+        let c = centre, r = radius
+        let quarter = Float.pi / 4, half = Float.pi / 2
+        for label in fieldLabels { label.isHidden = true }
+        for speaker in speakers { speaker.isHidden = true }
+        speakerZones.path = nil
+        phaseZones.path = nil
+        if mode == .lissajous {
+            g.move(to: xyPoint(0, 1)); g.addLine(to: xyPoint(1, 0))
+            g.addLine(to: xyPoint(0, -1)); g.addLine(to: xyPoint(-1, 0)); g.closeSubpath()
+            g.move(to: xyPoint(0, 1)); g.addLine(to: xyPoint(0, -1))
+            g.move(to: xyPoint(-1, 0)); g.addLine(to: xyPoint(1, 0))
+            // The diagonals are the hard-panned channel axes.
+            g.move(to: xyPoint(-0.5, 0.5)); g.addLine(to: xyPoint(0.5, -0.5))
+            g.move(to: xyPoint(0.5, 0.5)); g.addLine(to: xyPoint(-0.5, -0.5))
+        } else {
+            g.move(to: CGPoint(x: c.x - r, y: c.y))
+            g.addArc(center: c, radius: r, startAngle: .pi, endAngle: 0, clockwise: false)
+            g.addLine(to: CGPoint(x: c.x - r, y: c.y))
+            for a in [-quarter, 0, quarter] {
+                g.move(to: c); g.addLine(to: polarPoint(a))
+            }
+            for db in Self.fieldMarksDB.dropLast() {
+                let a = r * CGFloat(powf(10, db / 20))
+                g.move(to: CGPoint(x: c.x - a, y: c.y))
+                g.addArc(center: c, radius: a, startAngle: .pi, endAngle: 0, clockwise: false)
+            }
         }
-        g.move(to: CGPoint(x: c.x - r, y: c.y))
-        g.addLine(to: CGPoint(x: c.x + r, y: c.y))
-        // The mono ray, the speaker rays, and two between each.
-        for k in -3...3 {
-            g.move(to: c)
-            g.addLine(to: point(CGFloat(k) * half / 3, r))
-        }
-        g.move(to: c); g.addLine(to: point(-quarter, r))
-        g.move(to: c); g.addLine(to: point(quarter, r))
         grid.path = g
+        fieldLabels[0].isHidden = false
+        fieldLabels[2].isHidden = false
+        place(fieldLabels[0], centre: CGPoint(x: c.x - r, y: c.y + 10), width: 24)
+        place(fieldLabels[2], centre: CGPoint(x: c.x + r, y: c.y + 10), width: 24)
+        clearTrails()
+        for l in rayLayers { l.lineWidth = mode == .level ? 2.5 : 1.2 }
+    }
 
-        // Speaker zones: a narrow wedge round each speaker ray.
-        let spread = CGFloat.pi / 24
-        let s = CGMutablePath()
-        for side in [-1.0, 1.0] as [CGFloat] {
-            s.move(to: c)
-            s.addArc(center: c, radius: r, startAngle: -half + side * quarter - spread, endAngle: -half + side * quarter + spread, clockwise: false)
-            s.closeSubpath()
-        }
-        speakerZones.path = s
-        // Out-of-phase zones: the last 22.5° above the floor on each side.
+    private func clearTrails() {
+        for i in rayPaths.indices { rayPaths[i] = nil; rayLayers[i].path = nil }
+    }
+
+    @objc private func changeMode() {
+        guard let selected = Mode(rawValue: modeControl.selectedSegmentIndex), selected != mode else { return }
+        mode = selected
+        setNeedsLayout()
+        layoutIfNeeded()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let view = touch.view else { return true }
+        return view !== modeControl && !view.isDescendant(of: modeControl)
+    }
+
+    // Clip hits are latched by raw sample direction, not by the thinned dot stream.
+    // Full-scale sample peaks are indicated; this is not an inter-sample true-peak detector.
+    private func rebuildClips() {
         let p = CGMutablePath()
-        for (from, to) in [(CGFloat.pi, CGFloat.pi + quarter / 2), (-quarter / 2, 0)] as [(CGFloat, CGFloat)] {
-            p.move(to: c)
-            p.addArc(center: c, radius: r, startAngle: from, endAngle: to, clockwise: false)
-            p.closeSubpath()
+        let step = 2 * Float.pi / Float(Self.clipBins)
+        for i in clipHits.indices where clipHits[i] {
+            let raw = Float(i) * step - Float.pi
+            if mode == .lissajous {
+                func edge(_ a: Float) -> CGPoint {
+                    let x = sinf(a), y = cosf(a), d = abs(x) + abs(y)
+                    return xyPoint(x / d, y / d)
+                }
+                p.move(to: edge(raw - step * 0.55)); p.addLine(to: edge(raw + step * 0.55))
+            } else {
+                var a = raw
+                if a > Float.pi / 2 { a -= Float.pi }
+                if a < -Float.pi / 2 { a += Float.pi }
+                p.move(to: polarPoint(max(-Float.pi / 2, a - step * 0.55)))
+                p.addLine(to: polarPoint(min(Float.pi / 2, a + step * 0.55)))
+            }
         }
-        phaseZones.path = p
+        clipLayer.path = p.isEmpty ? nil : p
+        clipDirty = false
+    }
 
-        place(fieldLabels[0], centre: point(-quarter, r + 12), width: 20)
-        place(fieldLabels[1], centre: point(0, r + 9), width: 20)
-        place(fieldLabels[2], centre: point(quarter, r + 12), width: 20)
-        for (k, db) in Self.fieldMarksDB.enumerated() {
-            let a = r * CGFloat(StereoFieldMath.radius(peak: powf(10, db / 20)))
-            place(fieldLabels[3 + k], centre: CGPoint(x: c.x + a - 2, y: c.y + 8), width: 34)
+    private func makeScopePaths(count: Int) {
+        for k in stride(from: rayPaths.count - 1, through: 2, by: -1) { rayPaths[k] = rayPaths[k - 2] }
+        let inside = CGMutablePath(), outside = CGMutablePath()
+        if mode == .level {
+            for i in 0..<Self.bins { sumSquares[i] = 0; sampleCounts[i] = 0 }
         }
-        let speakerSize: CGFloat = 18
-        for (i, side) in ([-1.0, 1.0] as [CGFloat]).enumerated() {
-            let at = point(side * quarter, r * 0.86)
-            speakers[i].frame = CGRect(x: at.x + side * 22 - speakerSize / 2, y: at.y - speakerSize / 2, width: speakerSize, height: speakerSize)
+        // Evenly thin the dots only. Level, clipping, balance and correlation use every pair.
+        let points = min(count, Self.maxPoints)
+        var dotIndex = 0
+        var leftEnergy: Float = 0, rightEnergy: Float = 0
+        for k in 0..<count {
+            let l = pairs[2 * k], r = pairs[2 * k + 1]
+            let isDot = dotIndex < points && k == dotIndex * count / points
+            if isDot { dotIndex += 1 }
+            guard l.isFinite && r.isFinite else { continue }
+            leftEnergy += l * l; rightEnergy += r * r
+            let peak = max(abs(l), abs(r))
+            if peak >= 1 {
+                let a = atan2f(r - l, l + r)
+                let raw = Int(((a + Float.pi) * Float(Self.clipBins) / (2 * Float.pi)).rounded()) % Self.clipBins
+                let bin = max(0, raw)
+                if !clipHits[bin] { clipHits[bin] = true; clipDirty = true }
+            }
+            guard peak > StereoFieldMath.floor else { continue }
+            let phaseRisk = l * r < 0
+            let path = phaseRisk ? outside : inside
+            if mode == .level {
+                let a = StereoFieldMath.angle(l: l, r: r)
+                let index = min(Self.bins - 1, max(0, Int(((a + Float.pi / 2) * Float(Self.bins - 1) / Float.pi).rounded())))
+                sumSquares[index] += peak * peak
+                sampleCounts[index] += 1
+            } else if isDot {
+                let tip: CGPoint
+                if mode == .sample {
+                    tip = polarPoint(StereoFieldMath.angle(l: l, r: r), min(1, peak))
+                } else {
+                    // Linear rotated X/Y: mono is vertical; polarity inversion horizontal.
+                    let scale = max(1, peak)
+                    tip = xyPoint((r - l) * 0.5 / scale, (l + r) * 0.5 / scale)
+                }
+                path.move(to: tip)
+                path.addLine(to: CGPoint(x: tip.x + 0.01, y: tip.y))
+            }
         }
+        if mode == .level {
+            for i in 0..<Self.bins where sampleCounts[i] > 0 {
+                let a = Float(i) * Float.pi / Float(Self.bins - 1) - Float.pi / 2
+                let rms = min(1, sqrtf(sumSquares[i] / Float(sampleCounts[i])))
+                let path = abs(a) > Float.pi / 4 + 1e-4 ? outside : inside
+                path.move(to: centre); path.addLine(to: polarPoint(a, rms))
+            }
+        }
+        rayPaths[0] = inside.isEmpty ? nil : inside
+        rayPaths[1] = outside.isEmpty ? nil : outside
+        for (k, l) in rayLayers.enumerated() { l.path = rayPaths[k] }
+        let energy = leftEnergy + rightEnergy
+        balanceValid = energy.isFinite && energy > 1e-12
+        balance = balanceValid ? (rightEnergy - leftEnergy) / energy : 0
+        if clipDirty { rebuildClips() }
     }
 
     // MARK: Running
@@ -432,23 +578,7 @@ final class StereoFieldScopeView: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if drawRays && radius > 0 {
-            // Age the trails, then draw the newest frame: inside the speakers and outside them.
-            for k in stride(from: rayPaths.count - 1, through: 2, by: -1) { rayPaths[k] = rayPaths[k - 2] }
-            let made = StereoFieldMath.rays(pairs, count: count, into: rays)
-            let inside = CGMutablePath(), outside = CGMutablePath()
-            var hasInside = false, hasOutside = false
-            for k in 0..<made {
-                let ray = rays[k]
-                let tip = CGPoint(x: centre.x + CGFloat(ray.x) * radius, y: centre.y - CGFloat(ray.y) * radius)
-                if ray.outside {
-                    outside.move(to: centre); outside.addLine(to: tip); hasOutside = true
-                } else {
-                    inside.move(to: centre); inside.addLine(to: tip); hasInside = true
-                }
-            }
-            rayPaths[0] = hasInside ? inside : nil
-            rayPaths[1] = hasOutside ? outside : nil
-            for (k, l) in rayLayers.enumerated() { l.path = rayPaths[k] }
+            makeScopePaths(count: count)
         }
 
         // Bars and peak marks.
@@ -467,6 +597,10 @@ final class StereoFieldScopeView: UIView {
         let x = rect.midX + c * rect.width / 2
         correlationFill.frame = CGRect(x: min(rect.midX, x), y: rect.minY, width: abs(x - rect.midX), height: rect.height)
         correlationFill.backgroundColor = (c < 0 ? warn : accent).cgColor
+        let b = balanceRect
+        let bx = b.midX + CGFloat(balance) * b.width / 2
+        balanceFill.isHidden = !balanceValid
+        balanceFill.frame = CGRect(x: min(b.midX, bx), y: b.minY, width: abs(bx - b.midX), height: b.height)
         CATransaction.commit()
 
         // Readouts: at most ten times a second, and only the ones that changed.
@@ -486,6 +620,8 @@ final class StereoFieldScopeView: UIView {
             maximumTexts[i].string = Self.dbText(v)
             maximumTexts[i].foregroundColor = (v > 0 ? warn : ink.withAlphaComponent(0.8)).cgColor
         }
+        balanceText.string = balanceValid ? (abs(balance) < 0.005 ? "C" :
+            String(format: "%.0f%% %@", abs(balance) * 100, balance < 0 ? "L" : "R")) : "—"
         correlationText.string = meters.correlationValid ? String(format: "%+.2f", meters.correlation).replacingOccurrences(of: "-", with: "−") : "—"
         CATransaction.commit()
     }
@@ -495,6 +631,13 @@ final class StereoFieldScopeView: UIView {
     }
 
     @objc private func clearMaximum() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for i in clipHits.indices { clipHits[i] = false }
+        clipLayer.path = nil
+        clipDirty = false
+        clearTrails()
+        CATransaction.commit()
         meters.resetMaximum()
         shownMaximum = SIMD4<Float>(repeating: .nan)
         setReadouts()
