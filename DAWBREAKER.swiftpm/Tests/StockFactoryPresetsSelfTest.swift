@@ -31,7 +31,8 @@ extension SelfTest {
         }
         check(bad.isEmpty, "R FACTORY PRESETS: every value is a real parameter in range" + (bad.isEmpty ? "" : " — " + bad.prefix(6).joined(separator: "; ")))
         let types = Set(all.map(\.typeID))
-        let expected = Set(KitParamCatalog.byType.keys).union(["danger.prismeq", "danger.downshift", "danger.quicksampler"])
+        let expected = Set(KitParamCatalog.byType.keys).subtracting([Chop.typeID]).union(["danger.prismeq", "danger.downshift", "danger.quicksampler"])
+        check(!types.contains(Chop.typeID), "R FACTORY PRESETS: retired Karate is not offered")
         check(types == expected, "R FACTORY PRESETS: every stock plug-in without presets of its own has some (missing \(expected.subtracting(types).sorted()))")
         check(Set(all.map(\.id)).count == all.count, "R FACTORY PRESETS: names are unique per plug-in")
         // TIMEBOMB presets fill slots with factory patterns (a misspelt name is −1: out of range above).
