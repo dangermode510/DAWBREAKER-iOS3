@@ -66,6 +66,13 @@ struct DockScopeView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @AppStorage(MIDIPreviewColors.faderKey) private var multibandMIDI = true
+    @AppStorage(MIDIPreviewColors.faderAudioKey) private var multibandAudio = true
+    @State private var spectra: [ObjectIdentifier: ClipSpectralCache.Entry] = [:]
+
+    private struct SpectralRequest: Equatable {
+        let buffers: [ObjectIdentifier]
+        let rate: Double
+    }
     let channelID: UUID
     var width: CGFloat = 56
     var height: CGFloat = 44
@@ -101,10 +108,34 @@ struct DockScopeView: View {
         }
         let engine = session.engine
         let position = clock.position
+        let rate = engine.sampleRate
+        let buffers = multibandAudio ? items.compactMap(\.buffer) : []
+        let request = SpectralRequest(buffers: buffers.map { ObjectIdentifier($0) }, rate: rate)
         DockScopeMotion(position: position, items: items, lookup: { engine.playBuffer(for: $0) },
                         selected: session.selectedRegionID != nil,
                         tempo: session.project.tempo, sampleRate: session.engine.sampleRate,
-                        width: width, height: height, multibandMIDI: multibandMIDI)
+                        width: width, height: height, multibandMIDI: multibandMIDI,
+                        spectra: multibandAudio ? spectra : [:])
+            .task(id: request) {
+                // Keep analysis off the display clock and audio thread. Deduplicate source buffers
+                // and bound retained metadata even on long projects.
+                var loaded: [ObjectIdentifier: ClipSpectralCache.Entry] = [:]
+                var bytes = 0
+                spectra = [:]
+                for buffer in buffers {
+                    if Task.isCancelled { return }
+                    let id = ObjectIdentifier(buffer)
+                    guard loaded[id] == nil else { continue }
+                    if let entry = await ClipSpectralCache.shared.load(buffer, rate: rate) {
+                        if Task.isCancelled { return }
+                        if bytes + entry.data.bands.count <= 8 * 1024 * 1024 {
+                            loaded[id] = entry
+                            bytes += entry.data.bands.count
+                            spectra = loaded
+                        }
+                    }
+                }
+            }
             // Tap: the clip opens in its editor (MIDI: the piano roll), as a Mixer clip tile does.
             // The playhead is read at the tap, so the box never redraws for it.
             .contentShape(Rectangle())
@@ -132,6 +163,7 @@ private struct DockScopeMotion: View {
     let width: CGFloat
     let height: CGFloat
     let multibandMIDI: Bool
+    let spectra: [ObjectIdentifier: ClipSpectralCache.Entry]
 
     var body: some View {
         let beat = max(0, position.value.positionBeats)
@@ -158,7 +190,9 @@ private struct DockScopeMotion: View {
                         let peaks = buffer.peaks
                         let contentBeats = max(0.001, Double(buffer.frames) / max(sampleRate, 1) * tempo / 60)
                         let gain = Gain.linear(fromDecibels: r.gainDecibels)
-                        var path = Path()
+                        let entry = spectra[ObjectIdentifier(buffer)]
+                        let spectrum = entry?.buffer === buffer && entry?.rate == sampleRate ? entry?.data : nil
+                        var paths = [Path](repeating: Path(), count: 4)
                         for col in 0..<Int(size.width) {
                             let b0 = left + Double(col) * beatsPerPoint
                             let b1 = b0 + beatsPerPoint
@@ -171,10 +205,12 @@ private struct DockScopeMotion: View {
                             for i in i0...i1 { p = max(p, peaks[i]) }
                             let level = CGFloat(min(1, Double(p) * gain))
                             let hh = max(0.5, level * (size.height / 2 - 2))
-                            path.move(to: CGPoint(x: CGFloat(col) + 0.5, y: mid - hh))
-                            path.addLine(to: CGPoint(x: CGFloat(col) + 0.5, y: mid + hh))
+                            let a = min(buffer.frames - 1, Int(t0 * Double(buffer.frames)))
+                            let b = min(buffer.frames, max(a + 1, Int(t1 * Double(buffer.frames))))
+                            let rect = CGRect(x: CGFloat(col), y: mid - hh, width: 1, height: hh * 2)
+                            PreviewAudioBands.add(rect, mix: spectrum?.mix(from: a, to: b), to: &paths)
                         }
-                        context.stroke(path, with: .color(color), lineWidth: 1)
+                        PreviewAudioBands.fill(context, paths: paths, fallback: color, opacity: r.muted ? 0.35 : 1)
                     } else if r.kind == .midi {
                         let lo = item.lowPitch, hi = item.highPitch
                         let rowH = (size.height - 4) / CGFloat(hi - lo)
