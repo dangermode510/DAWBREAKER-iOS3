@@ -356,7 +356,10 @@ private struct ChopWave: View {
                                           detail: work.bankDetail(bank, values, zoom: zoom, columns: max(1, Int(r.width))),
                                           zoom: zoom, cues: cues, selected: pad - first, heads: heads, preview: preview,
                                           accent: accent, ink: palette.textPrimary)
-            Canvas { ctx, size in picture.draw(ctx, size) }
+            let buffer = work.bankSpectralBuffer(bank, values)
+            SpectralWaveHost(buffer: buffer, sampleRate: instance.sampleRate) { mode, spectrum in
+                Canvas { ctx, size in picture.draw(ctx, size, mode: mode, spectrum: spectrum, frames: buffer?.frames ?? 0) }
+            }
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { gs in guard pressGate.admit(gs.startLocation) else { return }; drag(gs, size: g.size) }
@@ -493,7 +496,7 @@ private struct ChopWavePicture {
 
     private func x(_ f: Double, _ r: CGRect) -> CGFloat { CGFloat(zoom.x(f, minX: Double(r.minX), width: Double(r.width))) }
 
-    func draw(_ ctx: GraphicsContext, _ size: CGSize) {
+    func draw(_ ctx: GraphicsContext, _ size: CGSize, mode: ClipSpectralMode, spectrum: ClipSpectralData?, frames: Int) {
         let r = ChopWave.area(size)
         var mid = Path()
         mid.move(to: CGPoint(x: r.minX, y: r.midY)); mid.addLine(to: CGPoint(x: r.maxX, y: r.midY))
@@ -502,7 +505,7 @@ private struct ChopWavePicture {
             let note = Text("IMPORT A SONG OR A LOOP, OR DROP ONE FROM THE LIBRARY").font(.system(size: 12, weight: .bold)).kerning(1.6)
             ctx.draw(note.foregroundColor(ink.opacity(0.6)), at: CGPoint(x: r.midX, y: r.midY + 20))
         } else {
-            drawWave(ctx, r)
+            drawWave(ctx, r, mode: mode, spectrum: spectrum, frames: frames)
         }
         // Cues, tags and heads stay inside the well (a cue scrolled out of view isn't drawn).
         var inside = ctx
@@ -530,7 +533,7 @@ private struct ChopWavePicture {
     }
 
     /// One bar per point across, coloured by its hue; bars of one colour are filled together.
-    private func drawWave(_ ctx: GraphicsContext, _ r: CGRect) {
+    private func drawWave(_ ctx: GraphicsContext, _ r: CGRect, mode: ClipSpectralMode, spectrum: ClipSpectralData?, frames: Int) {
         let columns = max(1, Int(r.width))
         let fine = detail.flatMap { $0.peaks.count == columns ? $0 : nil }
         let own = fine != nil
@@ -549,8 +552,20 @@ private struct ChopWavePicture {
             }
             let h = CGFloat(min(pk / peak, 1)) * (r.height / 2 - 2)
             let hv = w > 0 ? hue / w : (range.isEmpty ? 0 : src.hues[range.lowerBound])
-            let bucket = min(max(Int(hv * Float(ChopWavePicture.buckets)), 0), ChopWavePicture.buckets - 1)
-            paths[bucket].addRect(CGRect(x: r.minX + CGFloat(c), y: r.midY - h, width: 1, height: max(1, h * 2)))
+            let f0 = Int((zoom.lo + zoom.span * Double(c) / Double(columns)) * Double(frames))
+            let f1 = Int((zoom.lo + zoom.span * Double(c + 1) / Double(columns)) * Double(frames))
+            let mix = mode == .classic ? nil : spectrum?.mix(from: f0, to: f1)
+            let x = r.minX + CGFloat(c), y = r.midY - h, height = max(1, h * 2)
+            if mode == .multiband, let mix {
+                let l = height * CGFloat(mix.low), m = height * CGFloat(mix.mid)
+                if l > 0 { paths[0].addRect(CGRect(x: x, y: y, width: 1, height: l)) }
+                if m > 0 { paths[11].addRect(CGRect(x: x, y: y + l, width: 1, height: m)) }
+                if mix.high > 0 { paths[23].addRect(CGRect(x: x, y: y + l + m, width: 1, height: height * CGFloat(mix.high))) }
+            } else {
+                let hue = mix?.hue ?? hv
+                let bucket = min(max(Int(hue * Float(ChopWavePicture.buckets)), 0), ChopWavePicture.buckets - 1)
+                paths[bucket].addRect(CGRect(x: x, y: y, width: 1, height: height))
+            }
         }
         for (k, p) in paths.enumerated() where !p.isEmpty {
             let rgb = ChopSlicer.rgb((Float(k) + 0.5) / Float(ChopWavePicture.buckets))
