@@ -103,6 +103,15 @@ enum MainMenuQuit {
         for id in top where builder.menu(for: id) != nil {
             builder.replaceChildren(ofMenu: id) { cleaned($0) }
         }
+        // Explicitly reserve the main-menu accelerator for our action, not Quit.
+        // The recursive cleanup above also removes an older copy on rebuild.
+        let command = UIKeyCommand(input: "q", modifierFlags: .command,
+                                   action: #selector(UIResponder.dawbreakerWindowQuantize(_:)))
+        command.title = "Quick Quantize"
+        command.wantsPriorityOverSystemBehavior = true
+        if builder.menu(for: .edit) != nil {
+            builder.insertChild(UIMenu(title: "", options: .displayInline, children: [command]), atEndOfMenu: .edit)
+        }
     }
 
     private static func cleaned(_ elements: [UIMenuElement]) -> [UIMenuElement] {
@@ -135,14 +144,18 @@ enum CommandQGuard {
         method_exchangeImplementations(original, ours)
     }
 
+    static func isReserved(_ key: UIKey) -> Bool {
+        key.modifierFlags.contains(.command) &&
+        (key.keyCode == .keyboardQ || key.charactersIgnoringModifiers.lowercased() == "q")
+    }
+
     /// True when `event` is a ⌘Q press (⌘ with or without other keys: none of them may quit);
     /// key-down opens or closes Quick Quantize. Its key-up and repeats are swallowed with it.
     static func take(_ event: UIEvent) -> Bool {
         guard let presses = event as? UIPressesEvent else { return false }
         var isCommandQ = false, down = false
         for p in presses.allPresses {
-            guard let key = p.key, key.charactersIgnoringModifiers.lowercased() == "q",
-                  key.modifierFlags.contains(.command) else { continue }
+            guard let key = p.key, isReserved(key) else { continue }
             isCommandQ = true
             if p.phase == .began { down = true }
         }

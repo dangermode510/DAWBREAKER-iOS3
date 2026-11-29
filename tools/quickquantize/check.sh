@@ -46,7 +46,12 @@ fail() { echo "FAIL $1"; exit 1; }
 rule() { grep -qF "$2" "$app/$1" || fail "$3"; }
 rule UI/Shortcuts.swift '"Quick Quantize (piano roll)", "q", .command' "⌘Q must be Quick Quantize"
 rule UI/Shortcuts.swift 'session.openQuickQuantize(regionID: rid, trackID: tid)' "⌘Q must quantize and open the window in the open piano roll"
-rule UI/Shortcuts.swift 'case "Quick Quantize (piano roll)": session.acceptQuickQuantize(); return' "⌘Q again must keep the quantized notes"
+rule UI/Shortcuts.swift 'else { session.acceptQuickQuantize() }' "⌘Q again must keep the quantized notes"
+rule UI/Shortcuts.swift 'if s.name == WindowSpace.quantizeShortcut {' "⌘Q must route before focus and preview gates"
+rule UI/KeyHost.swift 'now - lastQuantizeTime >= 0.15' "⌘Q must have its own duplicate-delivery gate"
+rule UI/KeyHost.swift 'windowShortcut(WindowSpace.quantizeShortcut)' "raw hardware press must route to Quick Quantize"
+rule DAWBREAKERApp.swift 'command.title = "Quick Quantize"' "main menu must reserve ⌘Q for Quick Quantize"
+rule DAWBREAKERApp.swift 'builder.remove(menu: .quit)' "main menu must remove Quit"
 rule UI/Shortcuts.swift 'case "Close Window": session.cancelQuickQuantize(); return' "⌘W must put the notes back"
 rule Model/WindowStack.swift 'case sequencer, rack, expression, quantize, locksmith, stripSilence, plugins' "Quick Quantize must have its place in the window stack"
 rule UI/FloatingWindowStack.swift 'QuickQuantizeLayer().zIndex(stack.z(.quantize))' "the window must draw in the window stack"

@@ -192,6 +192,28 @@ struct ShortcutLayer: View {
     private func perform(_ pressed: Shortcut) {
         // A key the roll shares with an app-wide shortcut (⌘T) is the roll's while it has the key focus.
         let s = ShortcutTable.resolve(pressed, rollFocused: session.keyFocus == .editor && editingRegion != nil)
+        // Reserve Quick Quantize before the focus-dependent and preview-specific shortcuts.
+        // Never edit a background song or another active preview without a valid target.
+        if s.name == WindowSpace.quantizeShortcut {
+            guard !showOpen, !showSettings, session.renderJob == nil else { return }
+            if session.quickQuantizeOpen {
+                if session.popUpsHidden { session.popUpsHidden = false; session.raiseFloatingWindow(.quantize) }
+                else { session.acceptQuickQuantize() }
+                return
+            }
+            guard !session.stripSilenceOpen, !session.bounceInPlaceOpen else {
+                session.flash("FINISH THE CURRENT EDIT BEFORE QUICK QUANTIZE"); return
+            }
+            if !session.editorOpen, let (rid, tid) = pickedClip,
+               session.project.track(tid)?.kind == .midi {
+                if session.selectedChannelID != tid { session.focusTrack(tid) }
+                session.selectedRegionID = rid
+                session.toggleEditor()
+            }
+            if let (rid, tid) = editingRegion { session.openQuickQuantize(regionID: rid, trackID: tid) }
+            else { session.flash("SELECT A MIDI CLIP TO QUICK QUANTIZE") }
+            return
+        }
         // PROJECTS page: nothing plays there, so Space and Return do nothing (the song behind it stays still).
         if showOpen {
             switch s.name {
@@ -214,8 +236,7 @@ struct ShortcutLayer: View {
         // The ⌘Q window is open: ⌘Q keeps the quantized notes, ⌘W puts them back.
         if session.quickQuantizeOpen {
             switch s.name {
-            case "Quick Quantize (piano roll)": session.acceptQuickQuantize(); return
-            case "Close Window": session.cancelQuickQuantize(); return
+             case "Close Window": session.cancelQuickQuantize(); return
             default: if s.group != .transport { return }
             }
         }
@@ -354,10 +375,7 @@ struct ShortcutLayer: View {
         case "Repeat Notes (piano roll)":
             if let (rid, tid) = editingRegion { session.repeatSelectedNotes(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO REPEAT NOTES") }
-        case "Quick Quantize (piano roll)":
-            if let (rid, tid) = editingRegion { session.openQuickQuantize(regionID: rid, trackID: tid) }
-            else { session.flash("OPEN THE PIANO ROLL (E) TO QUANTIZE") }
-        case "Strum & Expression (piano roll)":
+         case "Strum & Expression (piano roll)":
             // ⌘S is only Strum & Expression (no ⌘S save, so nothing is confused).
             // Save Project is Shift-⌘S.
             if let (rid, tid) = editingRegion { session.openExpression(regionID: rid, trackID: tid) }

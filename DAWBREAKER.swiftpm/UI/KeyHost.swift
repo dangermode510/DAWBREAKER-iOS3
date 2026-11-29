@@ -276,7 +276,19 @@ struct KeyHost: UIViewRepresentable {
         /// GameController keyboard); `KeyPressGate` lets exactly one of them through.
         enum Source { case keyCommand, press, gameController }
         private var gate = KeyPressGate()
+        // Command-Q cannot depend on the generic GC ownership heuristic: UIKit
+        // may be the only path to receive it (text entry, AU focus or system menu).
+        // Suppress duplicate delivery, not the first press from a different route.
+        private var lastQuantizeTime: TimeInterval = -.infinity
         private func fireOnce(_ s: Shortcut, source: Source) {
+            if s.name == WindowSpace.quantizeShortcut {
+                let now = ProcessInfo.processInfo.systemUptime
+                guard now - lastQuantizeTime >= 0.15 else { return }
+                lastQuantizeTime = now
+                Motion.markKeyPress()
+                perform?(s)
+                return
+            }
             let mappable = KeyHost.input(for: s.key).map { KeyHost.gcInputs.contains($0.lowercased()) } ?? false
             guard gate.allow(s.name, source: source, now: ProcessInfo.processInfo.systemUptime,
                              gameControllerCanSee: mappable, repeats: KeyHost.repeatable(s)) else { return }
@@ -345,9 +357,15 @@ struct KeyHost: UIViewRepresentable {
         }
 
         private func handleGameControllerKey(_ keyboard: GCKeyboardInput, _ keyCode: GCKeyCode) {
+            func down(_ codes: [GCKeyCode]) -> Bool { codes.contains { keyboard.button(forKeyCode: $0)?.isPressed == true } }
+            if down([.leftGUI, .rightGUI]), KeyHost.gcInput[Int(keyCode.rawValue)] == "q" {
+                if let s = ShortcutTable.all.first(where: { $0.name == WindowSpace.quantizeShortcut }) {
+                    fireOnce(s, source: .gameController)
+                }
+                return
+            }
             if let first = window?.firstResponderView,
                first is UITextField || first is UITextView { return }
-            func down(_ codes: [GCKeyCode]) -> Bool { codes.contains { keyboard.button(forKeyCode: $0)?.isPressed == true } }
             var mods: EventModifiers = []
             if down([.leftGUI, .rightGUI]) { mods.insert(.command) }
             if down([.leftShift, .rightShift]) { mods.insert(.shift) }
@@ -397,6 +415,11 @@ struct KeyHost: UIViewRepresentable {
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             lastKeyTime = ProcessInfo.processInfo.systemUptime
             trackModifiers(presses, down: true)
+            // Consume even if the normal app-event or key-command path missed it.
+            if presses.contains(where: { $0.key.map { CommandQGuard.isReserved($0) } ?? false }) {
+                windowShortcut(WindowSpace.quantizeShortcut)
+                return
+            }
             // A background render (Freeze / Bounce / Join) owns the transport and the graph.
             if let session, session.renderJob != nil {
                 // Esc: the progress card's Cancel (a Freeze stops and leaves the track as it was).
