@@ -282,7 +282,7 @@ enum CompFaces {
                               dark: "vcomp_redcomp_auto_release_off", action: .toggle,
                               glow: ("vcomp_redcomp_auto_release_glow", R(367, 177, 147, 147)), label: "Auto release"),
             CompButtonSpec(id: "redcomp.meter", rect: R(768, 357, 93, 49), lit: "vcomp_redcomp_input_output_alternate",
-                              dark: "vcomp_redcomp_input_output_default", action: .select(1), label: "Meter plus 14 dB")],
+                              dark: "vcomp_redcomp_input_output_default", action: .select(1), label: "Meter input/output")],
         lamps: [],
         meters: [CompMeterSpec(slot: CompMeterSlot.needle, dial: "vcomp_redcomp_input_output_vu", rect: R(691, 77, 255, 147),
                                   needle: .red, needleRect: R(723, 124, 198, 198), arch: true),
@@ -375,6 +375,8 @@ private struct CompFaceRoot: View {
                 Group {
                     if layout.plate == "vcomp_fet_plate" {
                         FetAttenuationPlate()
+                    } else if layout.plate == "vcomp_redcomp_plate" {
+                        RedMeterSourcePlate()
                     } else {
                         CompImage(name: layout.plate)
                     }
@@ -431,6 +433,48 @@ private struct CompImage: View {
             Image(uiImage: ui).resizable().interpolation(.high)
         } else {
             Color.clear
+        }
+    }
+}
+
+/// Replace only the obsolete RED COMP meter legends. Cache the original
+/// brushed red metal with the corrected lettering, leaving the toggle art intact.
+private struct RedMeterSourcePlate: View {
+    @MainActor private static let corrected: UIImage? = {
+        guard let original = ApprovedFaces.image("vcomp_redcomp_plate"),
+              let cg = original.cgImage else { return nil }
+        let size = CGSize(width: 1633, height: 569)
+        let sx = CGFloat(cg.width) / size.width, sy = CGFloat(cg.height) / size.height
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let source = CGRect(x: 704 * sx, y: 401 * sy, width: 70 * sx, height: 32 * sy).integral
+        guard let crop = cg.cropping(to: source) else { return nil }
+        let texture = UIImage(cgImage: crop)
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            original.draw(in: CGRect(origin: .zero, size: size))
+            let labels: [(CGRect, String)] = [
+                (CGRect(x: 700, y: 362, width: 70, height: 32), "INPUT"),
+                (CGRect(x: 858, y: 362, width: 78, height: 32), "OUTPUT")
+            ]
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 17, weight: .medium),
+                .foregroundColor: UIColor(red: 0.97, green: 0.90, blue: 0.82, alpha: 1)
+            ]
+            for (rect, label) in labels {
+                texture.draw(in: rect)
+                let str = label as NSString
+                let bounds = str.size(withAttributes: attrs)
+                str.draw(at: CGPoint(x: rect.midX - bounds.width / 2, y: rect.midY - bounds.height / 2),
+                         withAttributes: attrs)
+            }
+        }
+    }()
+    var body: some View {
+        if let image = Self.corrected {
+            Image(uiImage: image).resizable().interpolation(.high)
+        } else {
+            CompImage(name: "vcomp_redcomp_plate")
         }
     }
 }
