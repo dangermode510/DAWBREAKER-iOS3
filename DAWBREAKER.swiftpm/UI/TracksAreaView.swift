@@ -156,11 +156,10 @@ struct TracksAreaView: View {
     /// No window title (the keys take that room): header size, regions, automation · Select · Pointer, Pencil, Paint, Trim, Loop, Scissors, Stretch,
     /// Snap · Follow · zoom · Snap to Scale and key/scale menu. No duplicate Files, White or Reject keys. When the window is too narrow the row scrolls sideways.
     private var altToolbar: some View {
-        ViewThatFits(in: .horizontal) {
-            altToolbarRow(compact: false).frame(maxWidth: .infinity, alignment: .leading)
-            altToolbarRow(compact: true).frame(maxWidth: .infinity, alignment: .leading)
-            // Scrolling: holding a section's header to move it stops the scroll taking the finger.
-            ScrollView(.horizontal, showsIndicators: false) { altToolbarRow(compact: true).stillWhileKnobsTurn() }
+        // Keep one stable, leading-anchored scroll container as groups fold.
+        // The row retains its intrinsic width; no centred ViewThatFits candidate.
+        ScrollView(.horizontal, showsIndicators: false) {
+            altToolbarRow(compact: true).stillWhileKnobsTurn()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: Self.altToolbarHeight)
@@ -271,6 +270,7 @@ struct TracksAreaView: View {
         let w = max(box.lanesViewWidth, 1)
         let at = ZoomKeyAnchor.x(scroll: box.beats, pointsPerBeat: box.pointsPerBeat, width: w, playhead: clock.transport.positionBeats)
         box.set(ZoomLock.once(box.map, scale: factor, at: at, width: w))
+        session.clampArrangeScroll()
     }
 
     // MARK: Track headers
@@ -487,6 +487,7 @@ struct TracksAreaView: View {
                 box.handMoved()
                 let next = box.zoomLock.step(box.map, scale: Double(scale), at: Double(anchorX), width: Double(size.width))
                 box.set(next)
+                session.clampArrangeScroll()
             } else if scale != 1 {
                 session.scaleLaneHeights(by: Double(scale))   // every track evenly
             }
@@ -657,8 +658,17 @@ struct TracksAreaView: View {
         .contentShape(Rectangle())
         // The playhead's drag reads this space (x from the lanes' left edge).
         .coordinateSpace(name: PlayheadView.space)
-        .onAppear { session.arrangeScroll.lanesViewWidth = Double(size.width) }
-        .onChange(of: size.width) { w in session.arrangeScroll.lanesViewWidth = Double(w) }
+        .onAppear {
+            session.arrangeScroll.lanesViewWidth = Double(size.width)
+            session.clampArrangeScroll()
+        }
+        .onChange(of: size.width) { w in
+            session.arrangeScroll.lanesViewWidth = Double(w)
+            session.clampArrangeScroll()
+        }
+        .onChange(of: session.project.lengthBars) { _ in session.clampArrangeScroll() }
+        .onChange(of: session.project.timeSignature.beatsPerBar) { _ in session.clampArrangeScroll() }
+        .onChange(of: page.map.pointsPerBeat) { _ in session.clampArrangeScroll() }
         // Trackpad / touchpad pinch: spread to zoom in, pinch to zoom out, around the pointer
         // (Shift: track height too). Touch-screen pinches stay with TracksGestures, which reads the
         // finger angle; this one skips while a touch pinch is running so they never double up.
