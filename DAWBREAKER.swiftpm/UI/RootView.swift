@@ -105,8 +105,10 @@ struct RootView: View {
                 }
                 if session.faderDockOpen && full == nil {
                     FaderDock().frame(width: side.fader)
-                        // A rounded glass card like the Library slot, backdrop on every side.
+                        // Retain the hardware card rim and spacing, but fill its surrounding
+                        // gutter with the same surface as the arrangement toolbar.
                         .sidePanelCard(gutter: [.leading, .trailing, .vertical])
+                        .background(Hardware.arrangementChrome)
                         .tourSpot(.faderPanel).transition(.panel(from: .leading))
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.

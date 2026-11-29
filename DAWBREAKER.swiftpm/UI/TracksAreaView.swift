@@ -163,7 +163,7 @@ struct TracksAreaView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: Self.altToolbarHeight)
-        .background(Hardware.workspace)
+        .background(Hardware.arrangementChrome)
     }
 
     /// The sections in their kept order: hold a header and drag it sideways to move its section

@@ -42,8 +42,8 @@ struct FaderDock: View {
             }
         }
         .frame(maxHeight: .infinity)
-        // Glass like the Library and Inspector; its rounded card and rim come from RootView.
-        .background(Hardware.sidePanel)
+        // Match the arrangement toolbar, including the outer gutter in RootView.
+        .background(Hardware.arrangementChrome)
     }
 
     private struct DockBody: View {
