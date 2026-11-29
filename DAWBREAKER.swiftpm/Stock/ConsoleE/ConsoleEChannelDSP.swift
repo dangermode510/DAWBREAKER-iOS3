@@ -10,8 +10,8 @@ import Foundation
 // the dynamics), the compressor, the gate / expander, BLACK / BROWN EQ with bell / shelf HF and
 // LF, EQ into the dynamics sidechain (DYN SC), dynamics before or after the EQ, the band
 // audition, stereo width, external sidechain key, bypass (POWER). The face adds what the strip
-// had no control for: a MIC input (FLIP) with its own gain, compressor ATTACK, COMPRESS make-up,
-// AUTO release, LINK (stereo-linked or separate detectors), a gate ATTACK, the section keys
+// had no control for: a MIC input (FLIP) with its own gain, compressor FAST ATTACK, automatic make-up,
+// LINK (stereo-linked or separate detectors), a gate ATTACK, the section keys
 // CMP IN / GATE with EXP IN · GATE IN, a peak meter with HOLD and an IN / OUT switch, a channel
 // fader and an OUTPUT trim. The settings the face has no control for (LMF Q, width, slopes,
 // audition, external key) are in the plug-in's control list (Quick Track, automation).
@@ -36,11 +36,9 @@ enum ConsoleEChannel {
         .toggle("cee.link", "LINK", on: true),
         .toggle("cee.cmpin", "CMP IN"),
         .knob("cee.ratio", "RATIO", 1, 20, 4, log: true),
-        .knob("cee.compress", "COMPRESS", -10, 10, 0, .decibels),
+        .toggle("cee.fastattack", "F. ATK"),
         .knob("cee.threshold", "THRESHOLD", -20, 10, 0, .decibels),
-        .knob("cee.attack", "ATTACK", 0.1, 30, 10, .milliseconds, log: true),
         .knob("cee.release", "RELEASE", 100, 4000, 400, .milliseconds, log: true),
-        .toggle("cee.autorelease", "AUTO RELEASE"),
         .toggle("cee.gate", "GATE / EXPAND"),
         .steps("cee.gatemode", "DYN MODE", ["EXP IN", "GATE IN"], 0),
         .knob("cee.gaterange", "RANGE", 0, 40, 20, .decibels),
@@ -86,8 +84,8 @@ enum ConsoleEChannel {
     enum P {
         static let power = ix["cee.power"], flip = ix["cee.flip"], line = ix["cee.line"], mic = ix["cee.mic"]
         static let xfmr = ix["cee.xfmr"], phase = ix["cee.phase"], pad = ix["cee.pad"], link = ix["cee.link"]
-        static let cmpIn = ix["cee.cmpin"], ratio = ix["cee.ratio"], compress = ix["cee.compress"], threshold = ix["cee.threshold"]
-        static let attack = ix["cee.attack"], release = ix["cee.release"], autoRelease = ix["cee.autorelease"]
+        static let cmpIn = ix["cee.cmpin"], ratio = ix["cee.ratio"], fastAttack = ix["cee.fastattack"], threshold = ix["cee.threshold"]
+        static let release = ix["cee.release"]
         static let gate = ix["cee.gate"], gateMode = ix["cee.gatemode"], gateRange = ix["cee.gaterange"], gateThresh = ix["cee.gatethresh"]
         static let gateAttack = ix["cee.gateattack"], gateRelease = ix["cee.gaterelease"]
         static let hpfIn = ix["cee.hpfin"], hpf = ix["cee.hpf"], lpf = ix["cee.lpf"], preDyn = ix["cee.predyn"]
@@ -126,7 +124,8 @@ enum ConsoleEChannel {
         func on(_ i: Int) -> Bool { values[i] >= 0.5 }
         let value: Double
         switch p {
-        case .inputTrim, .micGain, .outputGain, .meterInput, .compFast, .gateFast, .dynBypass: value = 0
+        case .inputTrim, .micGain, .outputGain, .meterInput, .gateFast, .dynBypass: value = 0
+        case .compFast: value = on(P.fastAttack) ? 1 : 0
         case .analog: value = on(P.xfmr) ? 1 : 0
         case .pad: value = on(P.pad) ? 1 : 0
         case .polarity: value = on(P.phase) ? 1 : 0
@@ -165,9 +164,8 @@ enum ConsoleEChannel {
         case .externalSidechain: value = on(P.extSC) ? 1 : 0
         case .lpfSlope: value = v(P.lpfSlope).rounded()
         case .hpfSlope: value = v(P.hpfSlope).rounded()
-        case .compAttack: value = v(P.attack)
-        case .compMakeup: value = on(P.cmpIn) ? v(P.compress) : 0
-        case .compAutoRelease: value = on(P.autoRelease) ? 1 : 0
+        // The E compressor has program-dependent attack, automatic make-up and manual release.
+        case .compAttack, .compMakeup, .compAutoRelease: value = 0
         case .dynUnlink: value = on(P.link) ? 0 : 1
         case .gateAttack: value = v(P.gateAttack)
         }

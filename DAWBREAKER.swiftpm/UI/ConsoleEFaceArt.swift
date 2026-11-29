@@ -49,10 +49,8 @@ enum ConsoleEFaceArt {
         ConsoleEKnobPart(id: "line", param: "cee.line", center: CGPoint(x: 102, y: 126), radius: 38.2, image: "cef_knob_silver"),
         ConsoleEKnobPart(id: "mic", param: "cee.mic", center: CGPoint(x: 100, y: 256), radius: 37.2, image: "cef_knob_red"),
         ConsoleEKnobPart(id: "ratio", param: "cee.ratio", center: CGPoint(x: 96, y: 416), radius: 33.9, image: "cef_knob_silver"),
-        ConsoleEKnobPart(id: "compress", param: "cee.compress", center: CGPoint(x: 98, y: 528), radius: 36.0, image: "cef_knob_silver"),
-        ConsoleEKnobPart(id: "attack", param: "cee.attack", center: CGPoint(x: 97, y: 658), radius: 31.3, image: "cef_knob_small"),
         ConsoleEKnobPart(id: "threshold", param: "cee.threshold", center: CGPoint(x: 234, y: 530), radius: 36.0, image: "cef_knob_silver"),
-        ConsoleEKnobPart(id: "release", param: "cee.release", center: CGPoint(x: 240, y: 657), radius: 29.2, image: "cef_knob_small"),
+        ConsoleEKnobPart(id: "release", param: "cee.release", center: CGPoint(x: 98, y: 625), radius: 31.3, image: "cef_knob_small"),
         ConsoleEKnobPart(id: "gaterange", param: "cee.gaterange", center: CGPoint(x: 106, y: 800), radius: 31.2, image: "cef_knob_gate"),
         ConsoleEKnobPart(id: "gatethresh", param: "cee.gatethresh", center: CGPoint(x: 108, y: 888), radius: 32.4, image: "cef_knob_gate"),
         ConsoleEKnobPart(id: "gateattack", param: "cee.gateattack", center: CGPoint(x: 80, y: 1008), radius: 30.0, image: "cef_knob_gate"),
@@ -150,8 +148,8 @@ enum ConsoleEFaceArt {
     static let faderCap = CGSize(width: 70, height: 171.3)
     static let faderImage = "cef_fader_cap"
     static let faderMarks: [(db: Double, y: CGFloat)] = [(10, 383), (5, 473), (0, 551), (-5, 629.5), (-10, 711.5), (-20, 778.5), (-30, 848), (-40, 915), (-50, 984.5), (ConsoleEChannel.faderFloor, 1053)]
-    /// The RELEASE knob's AUTO key: the word to its right.
-    static let autoRelease = CGRect(x: 264, y: 632, width: 46, height: 22)
+    /// Compressor fast-attack switch, separate from the three rotary controls.
+    static let fastAttack = CGRect(x: 203, y: 640, width: 76, height: 35)
 
     static func faderY(_ db: Double) -> CGFloat {
         let d = min(max(db, ConsoleEChannel.faderFloor), 10)
@@ -197,7 +195,7 @@ enum ConsoleEFaceArt {
         key("gatein", "cee.gatemode", .choose(1))
         key("predyn", "cee.predyn")
         c.append(VintageControl(id: "cee.meterin", hit: .box(meterSwitch.insetBy(dx: -6, dy: -6)), action: .toggle))
-        c.append(VintageControl(id: "cee.autorelease", hit: .box(autoRelease), action: .toggle))
+        c.append(VintageControl(id: "cee.fastattack", hit: .box(fastAttack), action: .toggle))
         let top = faderMarks[0].y, bottom = faderMarks[faderMarks.count - 1].y
         c.append(VintageControl(id: "cee.fader",
                                 hit: .box(CGRect(x: faderX - faderCap.width / 2 - 6, y: top - faderCap.height / 2,

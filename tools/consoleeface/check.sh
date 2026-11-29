@@ -5,7 +5,7 @@
 # place on the plate, and must move its parameter; every audio control is then heard through the
 # DSP (its change must change the sound). Also: the core strip DSP is sample-identical to
 # the strip before the new controls (the old file from git, renamed), POWER out is bit-exact,
-# the new controls (ATTACK, COMPRESS, AUTO, LINK, gate ATTACK, MIC, fader, OUTPUT) measured,
+# the controls (F. ATK, LINK, gate ATTACK, MIC, fader, OUTPUT) measured,
 # every picture the face names exists, and CPU stays under 2 % of one core with everything on.
 # Usage: tools/consoleeface/check.sh [path/to/swiftc]
 set -e

@@ -14,8 +14,8 @@ extension ConsoleEChannel {
                               sections: [
                                 KitSection("INPUT", [.knob("cee.line"), .toggle("cee.flip"), .knob("cee.mic"), .toggle("cee.xfmr"),
                                                      .toggle("cee.phase"), .toggle("cee.pad")]),
-                                KitSection("DYNAMICS", [.toggle("cee.cmpin"), .knob("cee.ratio"), .knob("cee.compress"), .knob("cee.threshold"),
-                                                        .knob("cee.attack"), .knob("cee.release"), .toggle("cee.autorelease"), .toggle("cee.link")]),
+                                KitSection("DYNAMICS", [.toggle("cee.cmpin"), .knob("cee.ratio"), .knob("cee.threshold"),
+                                                        .knob("cee.release"), .toggle("cee.fastattack"), .toggle("cee.link")]),
                                 KitSection("GATE / EXPAND", [.toggle("cee.gate"), .keys("cee.gatemode"), .knob("cee.gaterange"), .knob("cee.gatethresh"),
                                                              .knob("cee.gateattack"), .knob("cee.gaterelease"), .toggle("cee.extsc")]),
                                 KitSection("FILTERS", [.toggle("cee.hpfin"), .knob("cee.hpf"), .keys("cee.hpfslope"), .knob("cee.lpf"),

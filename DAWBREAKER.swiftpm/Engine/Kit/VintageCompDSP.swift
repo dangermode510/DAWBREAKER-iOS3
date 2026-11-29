@@ -26,7 +26,7 @@ enum CompOpto {
         .knob("opto.peak", "PEAK REDUCTION", 0, 100, 40),
         .knob("opto.emphasis", "EMPHASIS", 0, 100, 0, .percent),
         .steps("opto.mode", "MODE", ["COMPRESS", "LIMIT"], 0),
-        .steps("opto.meter", "METER", ["GAIN REDUCTION", "OUTPUT"], 0, auto: false),
+        .steps("opto.meter", "METER", ["OUTPUT +10", "GAIN REDUCTION", "OUTPUT +4"], 1, auto: false),
         .toggle("opto.power", "POWER", on: true, auto: false),
         .toggle("opto.in", "IN", on: true)
     ]
@@ -72,7 +72,7 @@ final class CompOptoDSP: KitEffectDSP {
     private var gain: Float = 1
     private var outRamp = GainRamp(1)
     private var color = CompColor(even: 0.035, odd: 0.012, core: 0.03)
-    private var meterGR = CompMeter(rest: CompDials.optoGR.restAngle, low: CompDials.optoGR.lowAngle, high: CompDials.optoGR.pinAngle)
+    private var meterGR = CompMeter(rest: 1, low: 0, high: CompVU.pin)
     private var deepest: Float = 0, peak: Float = 0, lit: Float = 1
     private var aAtt: Float = 0, aFast: Float = 0, aPanelUp: Float = 0, aPanelDown: Float = 0, aCharge: Float = 0, aDrain: Float = 0
     private var aSlowShort = 0.0, aSlowLong = 0.0
@@ -96,6 +96,7 @@ final class CompOptoDSP: KitEffectDSP {
     func reset() {
         emphL.reset(); emphR.reset(); panel = 0; fast = 0; slow = 0; memory = 0; gain = 1
         color.reset(); deepest = 0; peak = -120
+        meterGR.needle.rest(at: 1); meterGR.prepare(sampleRate: rate)
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
@@ -104,7 +105,7 @@ final class CompOptoDSP: KitEffectDSP {
         lit = on ? 1 : 0
         let limit = v.int(CompOpto.mode) == 1
         let p = CompOpto.exponent(limit: limit)
-        let sc = CompLevel.lin(Float(CompOpto.sideChainDB(v[CompOpto.peak])) + (limit ? CompOpto.limitBoostDB : 0))
+        let sc: Float = v[CompOpto.peak] <= 0 ? 0 : CompLevel.lin(Float(CompOpto.sideChainDB(v[CompOpto.peak])) + (limit ? CompOpto.limitBoostDB : 0))
             / CompOpto.cellReference
         if v[CompOpto.emphasis] != emphSetting {
             emphSetting = v[CompOpto.emphasis]
@@ -117,8 +118,11 @@ final class CompOptoDSP: KitEffectDSP {
         }
         outRamp.set(CompLevel.lin(Float(CompOpto.gainDB(v[CompOpto.gain]))))
         outRamp.begin(frames: n)
-        let readOutput = v.int(CompOpto.meter) == 1
-        let outDial = CompDials.optoOutput, grDial = CompDials.optoGR
+        let meterMode = v.int(CompOpto.meter)
+        let readOutput = meterMode != 1
+        let outputReference = meterMode == 0 ? CompLevel.zeroVU + 6 : CompLevel.zeroVU
+        // Rectified voltage is averaged before the nonlinear printed-scale mapping.
+        let vuDenominator = 0.900_316 * CompLevel.lin(outputReference)
         // The slow part's release this block: shortest after a short burst, longest after long,
         // deep compression.
         let slowSeconds = CompOpto.slowReleaseShortest + (CompOpto.slowReleaseLongest - CompOpto.slowReleaseShortest) * Double(memory)
@@ -131,9 +135,9 @@ final class CompOptoDSP: KitEffectDSP {
             guard on && active else {
                 // Power off or switched OUT: the signal passes untouched (the hard-wire relay).
                 if on {
-                    let d = CompVU.drive(0.5 * (abs(xl) + abs(xr)), referenceDBFS: CompLevel.zeroVU)
-                    meterGR.add(readOutput ? outDial.angle(for: d) : grDial.angle(for: 0))
-                } else { meterGR.add(grDial.restAngle) }
+                    let d = 0.5 * (abs(xl) + abs(xr)) / vuDenominator
+                    meterGR.add(readOutput ? d : 1)
+                } else { meterGR.add(0) }
                 blockPeak = max(blockPeak, max(abs(xl), abs(xr)))
                 continue
             }
@@ -154,9 +158,9 @@ final class CompOptoDSP: KitEffectDSP {
             L[i] = ol; R[i] = or
             blockPeak = max(blockPeak, max(abs(ol), abs(or)))
             if readOutput {
-                meterGR.add(outDial.angle(for: CompVU.drive(0.5 * (abs(ol) + abs(or)), referenceDBFS: CompLevel.zeroVU)))
+                meterGR.add(0.5 * (abs(ol) + abs(or)) / vuDenominator)
             } else {
-                meterGR.add(grDial.angle(for: gr))
+                meterGR.add(gain)
             }
         }
         deepest = blockDeepest
@@ -164,7 +168,7 @@ final class CompOptoDSP: KitEffectDSP {
     }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {
-        out[CompMeterSlot.needle] = meterGR.reading
+        out[CompMeterSlot.needle] = CompDials.optoOutput.angle(for: meterGR.reading)
         out[CompMeterSlot.reduction] = deepest
         out[CompMeterSlot.peak] = peak
         out[CompMeterSlot.power] = lit
@@ -383,7 +387,7 @@ enum CompVca {
 
 /// PULL/SC (THRESHOLD pulled out): the detector listens to the side-chain key instead of the
 /// unit's own input, as when the rear SIDE CHAIN jack is patched; with nothing patched it hears
-/// silence and the unit does not compress. The key arrives through `setSidechain` (the rack
+/// its own input as a host convenience. The key arrives through `setSidechain` (the rack
 /// slot's key source, set from the face).
 final class CompVcaDSP: KitEffectDSP, KitSidechainDSP {
     private var rate = 48_000.0
@@ -392,7 +396,7 @@ final class CompVcaDSP: KitEffectDSP, KitSidechainDSP {
     private var keyLive: Float = 0
 
     func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
-        keyL = left; keyR = right; keyFrames = left == nil ? 0 : frames
+        keyL = left; keyR = right; keyFrames = (left == nil && right == nil) ? 0 : max(0, frames)
     }
     private var ms: Float = 0, meterMS: Float = 0
     private var outRamp = GainRamp(1)
@@ -426,7 +430,8 @@ final class CompVcaDSP: KitEffectDSP, KitSidechainDSP {
         let external = v.on(CompVca.sidechain)
         let kl = external ? keyL : nil, kr = external ? keyR : nil
         let keyN = external ? keyFrames : 0
-        keyLive = external && kl != nil && keyN > 0 ? 1 : 0
+        keyLive = external && (kl != nil || kr != nil) && keyN > 0 ? 1 : 0
+        defer { keyL = nil; keyR = nil; keyFrames = 0 }
         var blockDeepest: Float = 0, blockPeak: Float = 0, level: Float = -120
         let L = block.left, R = block.right
         for i in 0..<n {
@@ -440,7 +445,9 @@ final class CompVcaDSP: KitEffectDSP, KitSidechainDSP {
             // The detector's feed: the input, or with PULL/SC the key. Pulled with nothing patched it
             // keeps listening to its own input, so pulling the knob never leaves the unit dead.
             var dl = xl, dr = xr
-            if external, let kl, let kr, i < keyN { dl = kl[i]; dr = kr[i] }
+            if external, i < keyN, let mono = kl ?? kr {
+                dl = (kl ?? mono)[i]; dr = (kr ?? mono)[i]
+            }
             ms += aRMS * (0.5 * (dl * dl + dr * dr) - ms)
             level = 10 * log10f(max(ms, 1e-12))
             let gr = level > T ? (level - T) * s : 0

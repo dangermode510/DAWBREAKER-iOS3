@@ -59,15 +59,11 @@ enum CompDials {
     /// FET: VU −20 … +3 (black to 0, red +1 … +3).
     static let fetVU = CompDial.vu([(-20, -50), (-10, -35.5), (-7, -22), (-5, -2), (-3, 16.5), (-2, 27.5), (-1, 36),
                                        (0, 44.5), (1, 54), (2, 60), (3, 67)], rest: -58, pin: 70)
-    /// OPTO: GAIN REDUCTION 0 … 20 dB, rest at 0 on the left.
-    static let optoGR = CompDial([(0, -58.5), (1, -44), (3, -23), (5, -3.5), (7, 15), (10, 33), (15, 50), (20, 63.5)],
-                                    rest: -58.5, pin: 66, low: -60)
-    /// OPTO in OUTPUT: the same dial driven by the output's voltage, 0 VU at the "10" mark.
-    static let optoOutput: CompDial = {
-        var d = CompDial([(1, 33), (1.5, 33 + 0.5 * 91.5)], rest: -58.5, pin: 66, low: -60)
-        d.voltage = true
-        return d
-    }()
+    /// OPTO shares one physical VU scale. Both GR and output are coil-voltage
+    /// ratios; 1 = 0 VU, and attenuation swings toward the left.
+    static let optoMarks: [(Float, Float)] = [(-20, -52), (-10, -38), (-7, -25), (-5, -14), (-3, 0), (-2, 10), (-1, 20), (0, 31), (1, 42), (2, 52), (3, 61)]
+    static let optoOutput = CompDial.vu(optoMarks, rest: -60, pin: 66)
+    static let optoGR = optoOutput
     /// VCA: DECIBELS −40 … +20 (a log dial: equal dB, equal-ish steps as printed).
     static let vca = CompDial([(-40, -60.5), (-30, -46.5), (-20, -23), (-10, 4), (0, 28.5), (10, 45), (20, 64)],
                                  rest: -62, pin: 67, low: -62)

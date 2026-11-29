@@ -194,7 +194,7 @@ func defaults() -> Store { Store() }
 
 /// The settings that make each control audible (a compressor's knobs need CMP IN, and so on).
 func context(_ id: String, _ s: Store) {
-    let comp = ["cee.ratio", "cee.compress", "cee.threshold", "cee.attack", "cee.release", "cee.autorelease", "cee.link", "cee.dynsc", "cee.posteq"]
+    let comp = ["cee.ratio", "cee.fastattack", "cee.threshold", "cee.release", "cee.link", "cee.dynsc", "cee.posteq"]
     let gate = ["cee.gatemode", "cee.gaterange", "cee.gatethresh", "cee.gateattack", "cee.gaterelease", "cee.extsc"]
     if comp.contains(id) || id == "cee.cmpin" || id == "cee.predyn" {
         if id != "cee.cmpin" { s.set("cee.cmpin", 1) }
@@ -299,17 +299,14 @@ do {
     check(rmsDB(render(z.values)) < -200, "fader fully down: off")
 }
 do {
-    // COMPRESS adds make-up; ATTACK fast vs slow; AUTO recovers faster after short bursts.
+    // Only the three original rotary controls; no hidden manual makeup or auto release.
     let base = defaults(); context("cee.ratio", base)
-    let up = Store(); up.values = base.values; up.set("cee.compress", 6)
-    let delta = rmsDB(render(up.values)) - rmsDB(render(base.values))
-    check(abs(delta - 6) < 0.3, "COMPRESS +6: +\(String(format: "%.2f", delta)) dB make-up")
-    let fast = Store(); fast.values = base.values; fast.set("cee.attack", 0.1)
-    let slow = Store(); slow.values = base.values; slow.set("cee.attack", 30)
-    // First 5 ms of a burst: the slow attack lets more through.
+    check(!ids.contains("cee.compress") && !ids.contains("cee.attack") && !ids.contains("cee.autorelease"), "non-hardware compressor parameters removed")
+    check(panelIDs.contains("cee.fastattack"), "F. ATK is a real touch control")
+    let fast = Store(); fast.values = base.values; fast.set("cee.fastattack", 1)
     let start = Int(rate * 0.30) * 2, end = start + Int(rate * 0.005) * 2
-    let a = rmsDB(render(fast.values), from: start, to: end), b = rmsDB(render(slow.values), from: start, to: end)
-    check(b > a + 1, "ATTACK 30 ms lets the burst's front through more than 0.1 ms (\(String(format: "%.1f", b - a)) dB)")
+    let a = rmsDB(render(fast.values), from: start, to: end), b = rmsDB(render(base.values), from: start, to: end)
+    check(b > a, "F. ATK catches the burst sooner than program-dependent normal attack")
     let link = Store(); link.values = base.values
     let unlinked = Store(); unlinked.values = base.values; unlinked.set("cee.link", 0)
     check(difference(render(unlinked.values), render(link.values)) > -40, "LINK out: each side compresses on its own")
@@ -391,7 +388,7 @@ do {
 do {
     let s = defaults()
     for id in ["cee.cmpin", "cee.gate", "cee.hpfin", "cee.xfmr", "cee.predyn", "cee.dynsc", "cee.black"] { s.set(id, 1) }
-    s.set("cee.link", 0); s.set("cee.autorelease", 1); s.set("cee.hf", 4); s.set("cee.hmf", -3); s.set("cee.lmf", 2); s.set("cee.lf", 3)
+    s.set("cee.link", 0); s.set("cee.fastattack", 1); s.set("cee.hf", 4); s.set("cee.hmf", -3); s.set("cee.lmf", 2); s.set("cee.lf", 3)
     s.set("cee.lpf", 12000); s.set("cee.width", 0.8); s.set("cee.threshold", -15); s.set("cee.gatethresh", -20)
     let seconds = Double(length) / rate
     var best = Double.infinity

@@ -330,7 +330,7 @@ enum CompFaces {
                 knob("opto", "opto.gain", "gain", R(421, 197, 141, 141), R(412, 190, 165, 165), dial, pictured: 12.5, still: false),
                 knob("opto", "opto.peak", "peak_reduction", R(1091, 197, 141, 141), R(1082, 190, 165, 165), dial, pictured: 20, still: false),
                 knob("opto", "opto.meter", "meter_selector", R(1340, 102, 101, 109), R(1331, 95, 125, 133),
-                     [(0, -6), (1, 38)], pictured: -9, stepped: true, still: false, pivot: CGPoint(x: 50, y: 58))],
+                     [(0, -48), (1, -6), (2, 38)], pictured: -9, stepped: true, still: false, pivot: CGPoint(x: 50, y: 58))],
             buttons: [
                 CompButtonSpec(id: "opto.power", rect: R(137, 265, 65, 84), lit: "vcomp_opto_power_default",
                                   dark: "vcomp_opto_power_alternate", action: .toggle, label: "Power"),
@@ -368,6 +368,11 @@ private struct CompFaceRoot: View {
                 CompImage(name: layout.plate)
                     .frame(width: layout.size.width, height: layout.size.height)
                     .allowsHitTesting(false)
+                if layout.plate == "vcomp_opto_plate" {
+                    Text("+10").font(.system(size: 18, weight: .bold)).foregroundStyle(Color(white: 0.12)).position(x: 1310, y: 99)
+                    Text("+4").font(.system(size: 18, weight: .bold)).foregroundStyle(Color(white: 0.12)).position(x: 1475, y: 119)
+                    Circle().fill(Color(white: 0.12)).frame(width: 7, height: 7).position(x: 1335, y: 105)
+                }
                 ForEach(layout.meters.indices, id: \.self) { m in
                     CompNeedleView(instance: face.instance, spec: layout.meters[m])
                 }
@@ -797,8 +802,13 @@ private struct CompNeedleView: View {
         let lit = (v.indices.contains(CompMeterSlot.power) ? v[CompMeterSlot.power] : 1) >= 0.5
         let r = spec.rect, n = spec.needleRect
         ZStack(alignment: .topLeading) {
-            CompImage(name: spec.dial + (lit ? "_dial" : "_dim"))
-                .frame(width: r.width, height: r.height)
+            if spec.dial == "vcomp_opto_gain_reduction" {
+                OptoVUDial(lit: lit, pivot: CGPoint(x: n.midX - r.minX, y: n.midY - r.minY))
+                    .frame(width: r.width, height: r.height)
+            } else {
+                CompImage(name: spec.dial + (lit ? "_dial" : "_dim"))
+                    .frame(width: r.width, height: r.height)
+            }
             CompNeedleShape()
                 .fill(spec.needle.gradient)
                 .frame(width: n.width, height: n.height)
@@ -813,6 +823,48 @@ private struct CompNeedleView: View {
         .position(x: r.midX, y: r.midY)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Original Danger Audio VU dial, shared by all three OPTO meter modes.
+private struct OptoVUDial: View {
+    let lit: Bool
+    let pivot: CGPoint
+    var body: some View {
+        Canvas { ctx, size in
+            let bg = Path(CGRect(origin: .zero, size: size))
+            ctx.fill(bg, with: .linearGradient(Gradient(colors: lit
+                ? [Color(red: 0.68, green: 0.40, blue: 0.16), Color(red: 0.99, green: 0.83, blue: 0.52), Color(red: 0.86, green: 0.59, blue: 0.28)]
+                : [Color(white: 0.23), Color(white: 0.43), Color(white: 0.28)]),
+                startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
+            let ink = Color(red: 0.16, green: 0.12, blue: 0.08)
+            let red = Color(red: 0.62, green: 0.12, blue: 0.11)
+            func point(_ angle: Float, _ radius: CGFloat) -> CGPoint {
+                let a = Double(angle) * .pi / 180
+                return CGPoint(x: pivot.x + radius * CGFloat(sin(a)), y: pivot.y - radius * CGFloat(cos(a)))
+            }
+            for (db, angle) in CompDials.optoMarks {
+                let color = db > 0 ? red : ink
+                var tick = Path()
+                tick.move(to: point(angle, 88)); tick.addLine(to: point(angle, 98))
+                ctx.stroke(tick, with: .color(color), lineWidth: 1.6)
+                let number = db > 0 ? "+\(Int(db))" : "\(Int(db))"
+                ctx.draw(Text(number).font(.system(size: 12, weight: .semibold)).foregroundColor(color), at: point(angle, 108))
+            }
+            for (lo, hi, color) in [(Float(-52), Float(31), ink), (Float(31), Float(61), red)] {
+                var arc = Path(); arc.move(to: point(lo, 88))
+                for i in 1...32 { arc.addLine(to: point(lo + (hi - lo) * Float(i) / 32, 88)) }
+                ctx.stroke(arc, with: .color(color), lineWidth: 2)
+            }
+            for percent in [20, 40, 60, 80, 100] {
+                let a = CompDials.optoOutput.angle(for: Float(percent) / 100)
+                ctx.draw(Text("\(percent)").font(.system(size: 9, weight: .medium)).foregroundColor(ink), at: point(a, 73))
+            }
+            ctx.draw(Text("VU LEVEL INDICATOR").font(.system(size: 10, weight: .bold)).foregroundColor(ink),
+                     at: CGPoint(x: size.width / 2, y: 12))
+            ctx.draw(Text("DANGER AUDIO").font(.system(size: 14, weight: .heavy)).foregroundColor(ink),
+                     at: CGPoint(x: size.width / 2, y: size.height - 17))
+        }
     }
 }
 

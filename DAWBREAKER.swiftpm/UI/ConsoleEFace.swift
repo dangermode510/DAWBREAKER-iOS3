@@ -36,6 +36,7 @@ private struct ConsoleEChannelFace: View {
     var body: some View {
         let power = face.on("cee.power")
         ZStack(alignment: .topLeading) {
+            ConsoleECompressorPlate(s: s)
             ForEach(A.knobs, id: \.id) { k in
                 ConsoleEKnobView(part: k, s: s)
             }
@@ -48,6 +49,48 @@ private struct ConsoleEChannelFace: View {
                             rect: CGRect(x: A.faderX - A.faderCap.width / 2, y: A.faderY(face.value("cee.fader")) - A.faderCap.height / 2,
                                          width: A.faderCap.width, height: A.faderCap.height), s: s)
         }
+    }
+}
+
+/// Cover the obsolete baked-in rotary caps and labels with a cached crop of the
+/// original panel metal; the new release knob and switch are separate live parts.
+private struct ConsoleECompressorPlate: View {
+    @EnvironmentObject private var face: FaceState
+    let s: CGFloat
+    @MainActor private static let texture: UIImage? = {
+        guard let plate = VintageImages.image(ConsoleEFaceArt.plate)?.cgImage,
+              let crop = plate.cropping(to: CGRect(x: 145, y: 475, width: 43, height: 125)) else { return nil }
+        return UIImage(cgImage: crop)
+    }()
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            patch(CGRect(x: 40, y: 483, width: 123, height: 241))
+            patch(CGRect(x: 188, y: 611, width: 116, height: 113))
+            let r = ConsoleEFaceArt.fastAttack
+            let active = face.on("cee.fastattack") && face.on("cee.power")
+            ZStack {
+                RoundedRectangle(cornerRadius: 3 * s)
+                    .fill(LinearGradient(colors: [Color(white: active ? 0.76 : 0.57), Color(white: 0.29)], startPoint: .top, endPoint: .bottom))
+                RoundedRectangle(cornerRadius: 3 * s).strokeBorder(Color.black.opacity(0.8), lineWidth: 1.5 * s)
+                Text("F. ATK").font(.system(size: 15 * s, weight: .bold)).foregroundStyle(Color(white: 0.08))
+            }
+            .frame(width: r.width * s, height: r.height * s)
+            .position(x: r.midX * s, y: r.midY * s)
+            Circle().fill(active ? ConsoleELampColour.amber : Color(white: 0.14))
+                .frame(width: 9 * s, height: 9 * s)
+                .position(x: r.midX * s, y: (r.minY - 10) * s)
+        }
+    }
+    private func patch(_ r: CGRect) -> some View {
+        Group {
+            if let texture = Self.texture {
+                Image(uiImage: texture).resizable().interpolation(.high)
+            } else {
+                Color(white: 0.12)
+            }
+        }
+        .frame(width: r.width * s, height: r.height * s)
+        .position(x: r.midX * s, y: r.midY * s)
     }
 }
 
@@ -89,9 +132,7 @@ private struct ConsoleEScales: View {
         "cee.line": [(-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10"), (20, "+20")],
         "cee.mic": [(20, "20"), (30, "30"), (40, "40"), (50, "50"), (60, "60"), (70, "70")],
         "cee.ratio": [(1, "1"), (1.5, "1.5"), (2, "2"), (4, "4"), (10, "10"), (20, "∞")],
-        "cee.compress": [(-10, "−10"), (-5, "−5"), (0, "0"), (5, "+5"), (10, "+10")],
         "cee.threshold": [(-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10")],
-        "cee.attack": [(0.1, ".1"), (0.3, ".3"), (1, "1"), (3, "3"), (10, "10"), (30, "30")],
         "cee.release": [(100, ".1"), (300, ".3"), (1000, "1"), (4000, "4")],
         "cee.gaterange": [(0, "0"), (10, "10"), (20, "20"), (30, "30"), (40, "40")],
         "cee.gatethresh": [(-30, "−30"), (-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10")],
@@ -115,12 +156,13 @@ private struct ConsoleEScales: View {
             ForEach(ConsoleEFaceArt.knobs.filter { Self.marks[$0.param] != nil }, id: \.id) { k in
                 scale(k)
             }
-            // The HMF Q knob's unit, the meter switch's two positions, the RELEASE knob's AUTO key.
+            // The HMF Q knob's unit and the meter switch's two positions.
             ink("Q", at: CGPoint(x: 401, y: 534), size: 14)
             ink("OUT", at: CGPoint(x: 652, y: 942), size: 15, colour: VintageInk.dark)
             ink("IN", at: CGPoint(x: 652, y: 1082), size: 15, colour: VintageInk.dark)
-            ink("AUTO", at: CGPoint(x: ConsoleEFaceArt.autoRelease.midX, y: ConsoleEFaceArt.autoRelease.midY), size: 12,
-                colour: face.on("cee.autorelease") && face.on("cee.power") ? ConsoleELampColour.amber : VintageInk.cream)
+            ink("COMPRESS", at: CGPoint(x: 98, y: 477), size: 14)
+            ink("RELEASE", at: CGPoint(x: 98, y: 683), size: 16)
+            ink("s", at: CGPoint(x: 98, y: 702), size: 14)
         }
     }
 

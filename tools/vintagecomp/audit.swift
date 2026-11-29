@@ -227,6 +227,25 @@ do {
     let off = steady(rig, -12) - -12
     line(abs(off) < 0.01 && rig.meters[CompMeterSlot.power] == 0, "POWER off: \(f2(off)) dB, dark")
 }
+do {
+    let rig = Rig(CompOptoDSP(), CompOpto.params)
+    rig.set("opto.gain", 50); rig.set("opto.peak", 0); rig.set("opto.meter", 1)
+    _ = steady(rig, -18)
+    line(abs(rig.meters[CompMeterSlot.needle] - CompDials.optoOutput.angle(for: 1)) < 1, "OPTO GR rests at 0 VU with no reduction")
+    rig.set("opto.peak", 80)
+    let compressed = steady(rig, -12, settle: 3)
+    let reduction = rig.meters[CompMeterSlot.reduction]
+    line(reduction > 1 && rig.meters[CompMeterSlot.needle] < CompDials.optoOutput.angle(for: 1), "OPTO GR moves left with real compression")
+    rig.set("opto.meter", 2)
+    let output = steady(rig, -12, settle: 3)
+    line(abs(output - compressed) < 0.01, "OPTO meter selection does not alter sound")
+    rig.set("opto.peak", 0)
+    _ = steady(rig, -18)
+    line(abs(rig.meters[CompMeterSlot.needle] - CompDials.optoOutput.angle(for: 1)) < 2, "OPTO +4: -18 dBFS RMS reads 0 VU")
+    rig.set("opto.meter", 0)
+    _ = steady(rig, -12)
+    line(abs(rig.meters[CompMeterSlot.needle] - CompDials.optoOutput.angle(for: 1)) < 2, "OPTO +10: -12 dBFS RMS reads 0 VU")
+}
 cpu({ let r = Rig(CompOptoDSP(), CompOpto.params); r.set("opto.peak", 60); r.set("opto.emphasis", 50); return r }, label: "OPTO")
 
 // MARK: FET
