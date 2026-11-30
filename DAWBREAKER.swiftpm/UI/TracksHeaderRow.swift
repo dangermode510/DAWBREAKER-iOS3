@@ -94,9 +94,22 @@ struct TrackHeaderRow: View {
         }
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(selected ? Hardware.control.opacity(focused ? 0.55 : 0.3) : Hardware.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
-        .clipped().contentShape(Rectangle())
+        .background {
+            if paletteWatch.spatial {
+                let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                let fill = selected ? Hardware.control : Hardware.panel
+                shape.fill(SpatialLook.frost(fill, opacity: SpatialLook.paneOpacity(paletteWatch)))
+                    .overlay { shape.fill(SpatialLook.glow(paletteWatch)) }
+                    .overlay { shape.strokeBorder(SpatialLook.rim(paletteWatch), lineWidth: 1) }
+                    .padding(.vertical, 1)
+                    .allowsHitTesting(false)
+            } else {
+                (selected ? Hardware.control.opacity(focused ? 0.55 : 0.3) : Hardware.panel)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: paletteWatch.spatial ? 10 : 0, style: .continuous))
+        .contentShape(Rectangle())
     }
 
     /// The track icon, with the power light. Wide headers: the light beside the icon.
