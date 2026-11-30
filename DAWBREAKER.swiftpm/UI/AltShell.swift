@@ -791,16 +791,40 @@ final class FloatingNavVisibility: ObservableObject {
         })
         if next != hovered { hovered = next }
     }
+    /// A key shown by its letter stays this long after the letter comes up.
+    static let keyLinger: Double = 1.5
+    /// Letters down now (`held` also keeps each one for `keyLinger` after it comes up).
+    private var down: Set<String> = []
+    private var lingerWork: [String: DispatchWorkItem] = [:]
+
     func keyDown(_ key: String) {
-        guard Self.keys.contains(key), !held.contains(key) else { return }
-        held.insert(key)
+        guard Self.keys.contains(key) else { return }
+        lingerWork.removeValue(forKey: key)?.cancel()
+        down.insert(key)
+        if !held.contains(key) { held.insert(key) }
     }
+    /// The letter came up: its key hides `keyLinger` later (pressing it again keeps it shown).
     func keyUp(_ key: String) {
-        if held.contains(key) { held.remove(key) }
+        guard down.remove(key) != nil else { return }
+        lingerWork[key]?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.lingerWork[key] = nil
+            if !self.down.contains(key), self.held.contains(key) { self.held.remove(key) }
+        }
+        lingerWork[key] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.keyLinger, execute: work)
     }
-    func clearKeys() { if !held.isEmpty { held.removeAll() } }
+    /// The keyboard went away (focus lost, the app left the front): every letter counts as up.
+    func clearKeys() {
+        for key in down { keyUp(key) }
+    }
+    /// The keys left the screen: nothing stays shown.
     func reset() {
-        clearKeys()
+        lingerWork.values.forEach { $0.cancel() }
+        lingerWork.removeAll()
+        down.removeAll()
+        if !held.isEmpty { held.removeAll() }
         frames.removeAll()
         moved(nil)
     }
@@ -829,8 +853,8 @@ struct AltViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
 
-    // A tighter invisible placement lane lets the existing 54/48 pt circles
-    // sit about 10 pt lower without shrinking hit targets or drawing a bar.
+    // An invisible 60 pt placement lane: the 54/48 pt circles sit on its floor, so their lower
+    // edge is the clearance line (RootView), with no bar drawn and no hit target shrunk.
     static let height: CGFloat = 60
     static let buttonDiameter: CGFloat = 54
     static let compactDiameter: CGFloat = 48
@@ -838,6 +862,14 @@ struct AltViewBar: View {
     private static let revealDuration: Double = 0.10
     private static let hideDuration: Double = 0.08
     static let edgeGap: CGFloat = FloatingControlClearance.edgeGap
+
+    /// The right edge of the side panels open on the left (Library or Inspector, then the Fader
+    /// window; `Session.sidePanelsRight`), 0 when none is: the left keys sit just right of it.
+    let leftPanels: CGFloat
+
+    init(leftPanels: CGFloat = 0) {
+        self.leftPanels = leftPanels
+    }
 
     private var ink: Color { paletteWatch.textPrimary }
     private var litInk: Color { paletteWatch.accent }
@@ -859,18 +891,23 @@ struct AltViewBar: View {
                             playKey(diameter: diameter)
                         }
                         .padding(.horizontal, 12)
-                        .frame(height: Self.height)
+                        .frame(height: Self.height, alignment: .bottom)
                     }
                 } else {
-                    HStack(spacing: 0) {
-                        leftKeys(diameter: diameter, gap: keyGap)
-                        Spacer(minLength: 8)
-                        centerKeys(diameter: diameter, gap: keyGap)
-                        Spacer(minLength: 8)
-                        playKey(diameter: diameter)
+                    // Each group placed by offset, so the left group sliding aside never resizes
+                    // the row or moves the others, and the move animates on the GPU alone.
+                    let place = FloatingKeyLayout.place(width: geometry.size.width,
+                                                        groupWidth: 3 * diameter + 2 * keyGap,
+                                                        keyWidth: diameter,
+                                                        inset: compact ? 12 : 18,
+                                                        leftPanels: leftPanels)
+                    ZStack(alignment: .bottomLeading) {
+                        leftKeys(diameter: diameter, gap: keyGap).offset(x: place.left)
+                        centerKeys(diameter: diameter, gap: keyGap).offset(x: place.center)
+                        playKey(diameter: diameter).offset(x: place.right)
                     }
-                    .padding(.horizontal, compact ? 12 : 18)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // Circles sit on the lane's floor: their lower edge is the clearance line.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 }
             }
         }

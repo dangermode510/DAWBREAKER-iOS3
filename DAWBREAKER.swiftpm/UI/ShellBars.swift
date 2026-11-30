@@ -50,6 +50,34 @@ enum FloatingControlClearance {
     }
 }
 
+/// Where each group of floating window keys starts (x of its leading edge) in a row `width`
+/// wide. Pure geometry (self-test R FLOATING NAV, tools/floatingnav). The groups rest where the
+/// row's two flexible gaps put them; the left group slides right of the side panels
+/// (`leftPanels`, 0 when none is open) and pushes the centre group only if it would reach it.
+enum FloatingKeyLayout {
+    struct Placement: Equatable {
+        var left: CGFloat
+        var center: CGFloat
+        var right: CGFloat
+    }
+
+    static let minGap: CGFloat = 8
+
+    /// `groupWidth`: the left and centre groups (three keys each); `keyWidth`: the right key;
+    /// `inset`: the row's side margin.
+    static func place(width: CGFloat, groupWidth: CGFloat, keyWidth: CGFloat,
+                      inset: CGFloat, leftPanels: CGFloat) -> Placement {
+        let free: CGFloat = width - 2 * inset - 2 * groupWidth - keyWidth
+        let gap: CGFloat = max(minGap, free / 2)
+        let right: CGFloat = width - inset - keyWidth
+        let left: CGFloat = inset + max(0, leftPanels)
+        let resting: CGFloat = inset + groupWidth + gap
+        let pushed: CGFloat = max(resting, left + groupWidth + 2 * minGap)
+        let center: CGFloat = min(pushed, max(resting, right - 2 * minGap - groupWidth))
+        return Placement(left: left, center: center, right: right)
+    }
+}
+
 /// Measures the bottom safe-area inset (the home-indicator strip) under the view it is on and
 /// writes it to `inset`. The view should reach the screen's bottom edge (it ignores the bottom
 /// container safe area); while the on-screen keyboard is up the view ends at the keyboard and

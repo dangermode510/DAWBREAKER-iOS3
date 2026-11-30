@@ -237,20 +237,25 @@ struct RootView: View {
         .readWindowHeight($windowHeight)
         .background(ShellBackdrop().ignoresSafeArea())
         .overlay(alignment: .bottom) {
+            // The reader fills the window down to the screen's bottom edge (it ignores the
+            // home-indicator strip itself), so the clearance is counted from that edge whatever
+            // the safe area reports; the circles' lower edge sits `floatingControlsClearance` up.
             GeometryReader { geometry in
-                AltViewBar()
-                    .padding(.leading, session.sidePanelsRight(total: geometry.size.width) ?? 0)
+                // The left keys slide right of the Library / Inspector and Fader window, in the
+                // panels' own motion; a border drag moves them with it, frame for frame.
+                AltViewBar(leftPanels: session.sidePanelsRight(total: geometry.size.width) ?? 0)
+                    .frame(height: AltViewBar.height)
+                    .padding(.bottom, floatingControlsClearance)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
-                .frame(height: AltViewBar.height)
-                .padding(.bottom, floatingControlsClearance)
-                // The clearance counts from the screen's bottom edge: without this the overlay
-                // also stood off the home-indicator strip, so the circles sat ~20 pt too high.
                 .ignoresSafeArea(.container, edges: .bottom)
                 .motion(.dock, value: session.playSurfaceOpen)
                 .motion(.dock, value: session.openDocks)
                 .motion(.panel, open: session.browserOpen)
                 .motion(.panel, open: session.inspectorOpen)
                 .motion(.panel, open: session.faderDockOpen)
+                .motion(.panel, value: session.faderDockAuxID != nil)
+                .motion(.panel, value: session.fullScreenDock)
         }
         // Settings › View › ⌘ Key Readout (off by default): where ⌘ goes, for a screenshot.
         .overlay(alignment: .topLeading) { CmdReadoutLayer() }

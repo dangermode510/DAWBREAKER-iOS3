@@ -1271,6 +1271,15 @@ enum SelfTest {
               && FloatingControlClearance.bottom(homeInset: 20, quickTrackHeight: 216) == 220
               && FloatingControlClearance.bottom(homeInset: 20, playSurfaceHeight: 364, dockBarHeight: 24, quickTrackHeight: 216) == 608,
               "R FLOATING CONTROLS: lower circles stay clear of home gestures, Quick Track and Play Surfaces")
+        // The left keys slide right of the side panels; the centre keys keep their place until
+        // the left keys would reach them, and never pass the right key.
+        let rest = FloatingKeyLayout.place(width: 1376, groupWidth: 180, keyWidth: 54, inset: 18, leftPanels: 0)
+        let aside = FloatingKeyLayout.place(width: 1376, groupWidth: 180, keyWidth: 54, inset: 18, leftPanels: 320)
+        let wide = FloatingKeyLayout.place(width: 1376, groupWidth: 180, keyWidth: 54, inset: 18, leftPanels: 900)
+        check(rest.left == 18 && aside.left == 338 && aside.center == rest.center && rest.right == 1304
+              && wide.center > rest.center && wide.center + 180 <= wide.right - 2 * FloatingKeyLayout.minGap,
+              "R FLOATING CONTROLS: the left keys slide aside alone; the centre keys move only when reached")
+        check(FloatingNavVisibility.keyLinger == 1.5, "R FLOATING CONTROLS: a key shown by its letter stays 1.5 s after the letter comes up")
 
         // Tools (2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
         // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is

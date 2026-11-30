@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-30): Window keys sit lower, linger after their key, step aside for side panels
+
+- **Window keys sit lower.** The round window keys at the bottom (Library, Inspector, Fader · Editors, Plug-ins, Mixer · Play Surfaces) sit with their lower edge just above the home-indicator strip, counted from the screen's own bottom edge, so they no longer float about 20 pt up. Above an open dock (Quick Track, an editor, the Mixer) or Play Surfaces they sit where they did.
+- **A key shown by its letter stays a moment.** Pressing Y, I, V, E, B, X or P shows only that key while the letter is held, and it fades out 1.5 s after the letter comes up (pressing it again keeps it up). Hovering over a group's place still shows that group alone, and it hides as the pointer leaves.
+- **The left keys step aside.** Opening the Library (Y), the Inspector (I) or the Fader window (V) slides the Library, Inspector and Fader keys to just right of the open panels, in the panels' own motion, and closing them slides the keys back; a quick open and close turns round mid-move. Dragging a panel's border moves them with it. The other keys stay put unless the left keys would reach them. The keys keep their size whatever opens.
+- Manual check (iPad, trackpad): with nothing open, the keys' lower edge sits just above the home indicator. Press and hold E: only the Editors key shows; let go and it fades 1.5 s later. Press Y, then V, then I, and watch the left keys slide right with each panel and back as each closes. Untested on iPad.
+
 ## What changed (2026-11-30): Fixed cursor shapes
 
 - **One pointer shape per job, on by default.** With a trackpad or mouse, each tool has its own pointer: Pencil, Paint, Scissors, Stamp, Clip Gain, Fade, Loop, Stretch, Copy and Eraser each show their own shape over their window, and the Pointer tool keeps the arrow. Holding ⌘ shows the ⌘ tool's shape.

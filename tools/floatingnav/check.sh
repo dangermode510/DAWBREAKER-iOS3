@@ -12,10 +12,10 @@ has() { grep -Fq "$2" "$1" || { echo "FAIL $3"; exit 1; }; }
 absent() { if grep -Fq "$2" "$1"; then echo "FAIL $3"; exit 1; fi; }
 
 has "$root" '.overlay(alignment: .bottom) {' "window navigation must overlay the full-height workspace"
-has "$root" 'AltViewBar()' "floating window controls missing from workstation"
+has "$root" 'AltViewBar(leftPanels:' "floating window controls missing from workstation"
 has "$root" '.ignoresSafeArea(.container, edges: .bottom)' "workspace must reach the bottom"
 has "$root" 'floatingControlsClearance' "navigation must clear the home indicator and keyboard"
-has "$root" 'session.quickTrackShowing' "Quick Track should lift floating controls above plug-in cards"
+has "$root" 'session.openDocks.reduce' "open docks (Quick Track, editors, Mixer) should lift floating controls above them"
 has "$root" 'session.dockLayout(column: centerColumnHeight)' "Quick Track clearance must follow actual dock height"
 has "$root" 'value: session.openDocks' "floating buttons should animate when Quick Track opens or closes"
 has "$metrics" 'quickTrackHeight: CGFloat = 0' "safe-area clearance must include Quick Track height"

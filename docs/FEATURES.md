@@ -595,6 +595,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 
 - The large Tap to Tempo LCD is the numeric BPM entry (digits and one decimal separator, Return/SET to commit); redundant lower field removed. Horizontal tempo slider has a circular thumb.
 - Floating navigation icons are hidden by default, reveal individually during their existing shortcuts (Y/I/V/E/B/X/P) or as a group while the pointer hovers near them. Small touch reveal handles keep the controls reachable without a mouse. Existing Quick Track/Play Surfaces clearance and Projects-page exclusion are retained.
+- Window keys: lower edge just above the home indicator (counted from the screen edge); a key shown by its letter fades 1.5 s after the letter comes up; the left keys slide right of the open Library / Inspector / Fader window in the panels' motion, without resizing the row. Next build (untested on iPad)
 - 75 additional stock-only Audio Patches: 30 lead vocal chains, 20 ad-lib/backing chains and 25 creative chains. Existing vocal patches retained. New Track menu uses Audio Patch catalog rather than legacy rack chains. Presets are engineering starting points, not verified on recorded vocals.
 
 - Vocal expansion rebalance: exactly 100 additional stock-only patches (20 hip-hop leads, 20 rap/trap leads, 20 R&B leads, 15 ad-lib/double/backing and 25 creative). The original 20 vocal patches and separate voice-over remain. Five overlapping supporting presets were retired without reusing their IDs.
