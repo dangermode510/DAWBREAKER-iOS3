@@ -340,7 +340,7 @@ struct SamplerPlayhead: UIViewRepresentable {
             let size = bounds.size, sample = cursor.sample, zoom = Double(cursor.zoom), scroll = Double(cursor.scroll)
             // the lit wave: the same phosphor band and traces as the page's, in the face's light, burning bright
             let light = FaceLight.of(cursor.face)
-            DispatchQueue.global(qos: .userInitiated).async {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let wave = SamplerPhosphor(sample, peaks: peaks, size: size, zoom: zoom, scroll: scroll)
                 let format = UIGraphicsImageRendererFormat()
                 format.scale = scale
