@@ -65,7 +65,7 @@ extension SequencerView {
             let cw = cellWidth(size.width)
             // one more cell than fits: while sliding, the first and last are partly on screen
             let cells = Int(pageTicks / cellTicks) + 1
-            for (i, l) in L.enumerated() {
+            for l in L {
                 if let range = l.pitch {
                     // the band: the track's steps, lit where it has notes (any pitch)
                     ctx.fill(Path(CGRect(x: 0, y: l.y, width: size.width, height: l.pitchTop - l.y)), with: .color(litDark.opacity(0.5)))
