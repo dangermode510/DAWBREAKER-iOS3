@@ -605,7 +605,10 @@ struct TracksAreaView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     // Moved by the scroll as one piece (only this offset follows each step).
-                    .modifier(ArrangeShift(scroll: scroll, anchorBeat: anchor))
+                    .modifier(ArrangeShift(scroll: scroll, anchorBeat: anchor, pageScale: ppb))
+                    .transaction { transaction in
+                        if scroll.zoomLock.active { transaction.animation = nil; transaction.disablesAnimations = true }
+                    }
                     // Grid Lines in the Foreground: drawn over the regions, taking no touches
                     // (a decoration on purpose, listed in docs/STATUS.md).
                     if AppSettings.shared.gridPlacement == .foreground {
@@ -645,7 +648,7 @@ struct TracksAreaView: View {
                 pan: { dx, dy in
                     if abs(dx) > 2, clock.transport.playing { session.arrangeFollowPause.scrolled() }   // scrolling pauses Catch for a moment
                     if dx != 0 || dy != 0 { session.arrangeScroll.handMoved() }   // clip drags under it are scrolls
-                    session.scrollBeats = BeatMap.scrollAfterPan(start: session.scrollBeats, by: Double(dx) / ppb)
+                    session.scrollBeats = BeatMap.scrollAfterPan(start: session.scrollBeats, by: Double(dx) / max(session.arrangeScroll.pointsPerBeat, 1e-9))
                     scrollTracks(dy: dy, areaHeight: size.height, fit: fit)
                 },
                 pinch: zoom,
@@ -793,9 +796,11 @@ struct ArrangeShift: ViewModifier {
     @ObservedObject var scroll: ArrangeScroll
     /// The beat the lanes are drawn from (the page's start); nil = no sideways move.
     let anchorBeat: Double?
+    var pageScale: Double? = nil
 
     func body(content: Content) -> some View {
-        let x: CGFloat = anchorBeat.map { a in -CGFloat(max(0, (max(0, scroll.beats) - a) * scroll.pointsPerBeat)) } ?? 0
+        // Use the scale of the content being translated, not a newer live zoom value.
+        let x: CGFloat = anchorBeat.map { a in -CGFloat((max(0, scroll.beats) - a) * (pageScale ?? scroll.pointsPerBeat)) } ?? 0
         content.offset(x: x, y: -CGFloat(scroll.y))
     }
 }
