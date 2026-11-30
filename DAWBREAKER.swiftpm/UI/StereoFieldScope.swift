@@ -14,6 +14,7 @@ struct StereoFieldScope: UIViewRepresentable {
     func makeUIView(context: Context) -> StereoFieldScopeView { StereoFieldScopeView(ring: ring) }
 
     func updateUIView(_ view: StereoFieldScopeView, context: Context) {
+        view.setRing(ring)
         view.setAccent(UIColor(accent))
     }
 }
@@ -40,6 +41,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     private static let bins = StereoFieldScopeMath.levelBins
     private static let clipBins = StereoFieldScopeMath.clipBins
     private var sumSquares = [Float](repeating: 0, count: bins)
+    private var peakBins = [Float](repeating: 0, count: bins)
     private var sampleCounts = [Int](repeating: 0, count: bins)
     private var clipHits = [Bool](repeating: false, count: clipBins)
     private var clipDirty = false
@@ -60,7 +62,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         @objc func tick(_ link: CADisplayLink) { view?.step(link) }
     }
 
-    private let ring: StereoFieldRing
+    private var ring: StereoFieldRing
     private var mark: Int = -1
     private let pairs: UnsafeMutablePointer<Float>
     private var meters = StereoFieldMeters()
@@ -258,6 +260,18 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         paintColours()
     }
 
+    func setRing(_ newRing: StereoFieldRing) {
+        guard ring !== newRing else { return }
+        ring.watched = false
+        ring = newRing
+        mark = -1
+        _ = ring.copyNew(since: &mark, into: pairs, maxPairs: StereoFieldRing.capacity)
+        ring.watched = window != nil
+        clearTrails()
+        meters = StereoFieldMeters()
+        lastNew = 0
+    }
+
     func setAccent(_ colour: UIColor) {
         guard colour != accent else { return }
         accent = colour
@@ -274,7 +288,8 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         meterRule.strokeColor = ink.withAlphaComponent(0.2).cgColor
         // Even layers draw rays inside the speakers, odd ones those outside.
         for (k, r) in rayLayers.enumerated() {
-            r.strokeColor = (k % 2 == 0 ? accent : hot).cgColor
+            r.strokeColor = (mode == .level || k % 2 == 0 ? accent : hot).cgColor
+            r.fillColor = mode == .level && k % 2 == 0 ? accent.withAlphaComponent(0.45).cgColor : nil
         }
         for t in meterTracks { t.backgroundColor = ink.withAlphaComponent(0.07).cgColor }
         for f in meterFills {
@@ -441,7 +456,12 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         place(fieldLabels[0], centre: CGPoint(x: c.x - r, y: c.y + 10), width: 24)
         place(fieldLabels[2], centre: CGPoint(x: c.x + r, y: c.y + 10), width: 24)
         clearTrails()
-        for l in rayLayers { l.lineWidth = mode == .level ? 2.5 : (mode == .sample ? 2.0 : 1.0) }
+        for (i, l) in rayLayers.enumerated() {
+            l.frame = bounds
+            l.lineWidth = mode == .level ? 1.2 : (mode == .sample ? 0.8 : 0.65)
+            l.fillColor = mode == .level && i % 2 == 0 ? accent.withAlphaComponent(0.45).cgColor : nil
+            l.strokeColor = (mode == .level || i % 2 == 0 ? accent : hot).cgColor
+        }
     }
 
     private func clearTrails() {
@@ -489,7 +509,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         for k in stride(from: rayPaths.count - 1, through: 2, by: -1) { rayPaths[k] = rayPaths[k - 2] }
         let inside = CGMutablePath(), outside = CGMutablePath()
         if mode == .level {
-            for i in 0..<Self.bins { sumSquares[i] = 0; sampleCounts[i] = 0 }
+            for i in 0..<Self.bins { sumSquares[i] = 0; sampleCounts[i] = 0; peakBins[i] = 0 }
         }
         // Plot every captured pair, in chronological order.
         var previous: CGPoint? = nil
@@ -509,6 +529,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
                 let index = StereoFieldScopeMath.levelBin(l, r)
                 sumSquares[index] += (l * l + r * r) * 0.5
                 sampleCounts[index] += 1
+                peakBins[index] = max(peakBins[index], sqrtf((l * l + r * r) * 0.5))
             } else {
                 let projected = mode == .sample ? StereoFieldScopeMath.polar(l, r) : StereoFieldScopeMath.lissajous(l, r)
                 let tip = xyPoint(projected.x, projected.y)
@@ -523,11 +544,17 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
             }
         }
         if mode == .level {
-            for i in 0..<Self.bins where sampleCounts[i] > 0 {
-                let a = StereoFieldScopeMath.levelAngle(i)
-                let rms = StereoFieldScopeMath.rms(sumSquares[i], count: sampleCounts[i])
-                let path = abs(a) > Float.pi / 4 + 1e-4 ? outside : inside
-                path.move(to: centre); path.addLine(to: polarPoint(a, rms))
+            if count > 0 && sampleCounts.contains(where: { $0 > 0 }) {
+                inside.move(to: centre)
+                outside.move(to: centre)
+                for i in 0..<Self.bins {
+                    let a = StereoFieldScopeMath.levelAngle(i)
+                    let rms = StereoFieldScopeMath.rms(sumSquares[i], count: sampleCounts[i])
+                    inside.addLine(to: polarPoint(a, rms))
+                    outside.addLine(to: polarPoint(a, min(1, peakBins[i])))
+                }
+                inside.closeSubpath()
+                outside.addLine(to: centre)
             }
         }
         rayPaths[0] = inside.isEmpty ? nil : inside
