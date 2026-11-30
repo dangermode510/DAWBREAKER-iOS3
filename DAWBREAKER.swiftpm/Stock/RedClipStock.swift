@@ -1,6 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 import SwiftUI
+import Combine
 
 // The imported Red Clip face uses packed sRGB colors from its standalone theme.
 extension Color {
