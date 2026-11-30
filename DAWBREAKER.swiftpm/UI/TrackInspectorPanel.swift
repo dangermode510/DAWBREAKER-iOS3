@@ -46,7 +46,7 @@ struct TrackInspectorPanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background { Hardware.sidePanel }
+        .background { Hardware.arrangementChrome }
     }
 
     private var header: some View {
