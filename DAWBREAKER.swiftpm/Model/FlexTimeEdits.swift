@@ -137,7 +137,6 @@ extension Session {
 
     /// Fit to Tempo: detect the clip's tempo, then follow the project from it.
     func fitToTempo(regionID: UUID, trackID: UUID) {
-        guard flexAllowed() else { return }
         guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else {
             flash("FIT TO TEMPO: PICK AN AUDIO REGION"); return
         }
@@ -151,9 +150,11 @@ extension Session {
 
     /// Main thread: Follow Tempo from `detected` (taken half / double time toward the project).
     func fit(regionID: UUID, trackID: UUID, clipID: UUID, detected: Double) {
+        guard detected.isFinite, detected > 0, project.track(trackID)?.region(regionID)?.audioClipID == clipID else { return }
         let source = (Session.stretchSource(tempo: detected, project: project.tempo) * 100).rounded() / 100
         let tempo = project.tempo
         edit("Tempo Sync from Project") { p in
+            if !p.settings.flexMode.flexOn { p.settings.flexMode = .flexOnSmartTempoOff }
             if let i = p.audioClips.firstIndex(where: { $0.id == clipID }) { p.audioClips[i].detectedTempo = (detected * 10).rounded() / 10 }
             p.update(trackID) { track in
                 track.update(region: regionID) { r in
