@@ -154,32 +154,16 @@ struct SpatialBar: View {
     }
 }
 
-/// What the workspace sits on. Spatial: the canvas lit softly from the upper left in the
-/// palette's accent and from the lower right in white, so the glass above has something to
-/// show. Static (no clock, no meters): it redraws only when the palette or theme changes.
-/// Precision Dark: the plain canvas.
+/// A single solid workspace fill: no full-screen gradient layers or geometry reader.
 struct ShellBackdrop: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
 
     var body: some View {
         let p = paletteWatch
-        if p.spatial {
-            GeometryReader { geo in
-                let reach = max(geo.size.width, geo.size.height)
-                ZStack {
-                    p.canvas
-                    RadialGradient(colors: [p.accent.opacity(p.isLight ? 0.20 : 0.30), p.accent.opacity(0)],
-                                   center: UnitPoint(x: 0.12, y: 0.0), startRadius: 0, endRadius: reach * 0.75)
-                    RadialGradient(colors: [p.accent.opacity(p.isLight ? 0.10 : 0.14), p.accent.opacity(0)],
-                                   center: UnitPoint(x: 0.85, y: 0.55), startRadius: 0, endRadius: reach * 0.5)
-                    RadialGradient(colors: [Color.white.opacity(p.isLight ? 0.55 : 0.07), Color.white.opacity(0)],
-                                   center: UnitPoint(x: 0.92, y: 1.0), startRadius: 0, endRadius: reach * 0.6)
-                }
-            }
+        (p.spatial
+            ? (p.isLight ? Color(white: 0.76) : Color(white: 0.16))
+            : Hardware.surround)
             .allowsHitTesting(false)
-        } else {
-            Hardware.surround
-        }
     }
 }
 
