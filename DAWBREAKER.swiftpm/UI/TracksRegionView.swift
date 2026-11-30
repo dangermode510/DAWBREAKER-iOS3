@@ -70,7 +70,7 @@ struct RegionView: View {
     /// the playhead put the same beat at the same x.
     private var map: BeatMap { BeatMap(startBeat: startBeat, pointsPerBeat: pointsPerBeat) }
     private var x: CGFloat { map.x(region.startBeats) }
-    private var w: CGFloat { max(6, map.width(region.lengthBeats)) }
+    private var w: CGFloat { max(0.001, map.width(region.lengthBeats)) }
     /// Where the clip's left edge is drawn in the lane (the clip itself, its drag, its group).
     private var drawnX: CGFloat { x + (dragMode == .copy ? 0 : dragDX) + follow.width }
     /// The part of a clip whose left edge is at lane x `left` that is drawn (points from the
@@ -222,7 +222,8 @@ struct RegionView: View {
                     }
                 }
             }
-            .offset(x: drawnX + lo, y: (dragMode == .copy ? 0 : dragDY) + follow.height)
+            // Explicit leading placement: a GeometryReader otherwise centers its child
+            // when the slice width changes, shifting the waveform and clip together.
             .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero && copyGhost == nil ? 0 : 10)
             .gesture(regionDrag(height: h))
             // A viewport gesture can begin without delivering another clip drag event.
@@ -279,6 +280,7 @@ struct RegionView: View {
                     session.splitRegion(trackID: track.id, atBeat: map.beat(at: e.location.x))
                 }
             })
+            .position(x: drawnX + lo + sw / 2, y: h / 2 + (dragMode == .copy ? 0 : dragDY) + follow.height)
         }
     }
 
