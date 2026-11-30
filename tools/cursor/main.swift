@@ -284,7 +284,48 @@ do {
     }
     check(shown == nil, "R CURSOR FRESH: moving away over empty lanes shows the tool / system pointer, never a stuck trim")
 }
-check(CursorOptions(enabled: false, contextual: true).contextualActive == false, "R CURSOR OPTIONS: no contextual zones while the cursor is off")
+check(CursorOptions(contextual: false).contextualActive == false && CursorOptions().contextualActive, "R CURSOR OPTIONS: fade corners follow Contextual Tool Switching")
+check(CursorOptions().mode == .fixed, "R CURSOR FIXED: fixed shapes are the default")
+
+// MARK: Fixed shapes (R CURSOR FIXED): one shape per job, nothing morphs over clips or notes
+
+do {
+    let clipEdge = CursorClaim(kind: .trimLeft, level: CursorLevel.object)
+    let fadeDot = CursorClaim(kind: .fadeIn, level: CursorLevel.object)
+    let note = CursorClaim(kind: .moveNote, level: CursorLevel.surface)
+    let empty = CursorClaim(kind: .select, level: CursorLevel.surface)
+    let knob = CursorClaim(kind: .rotary, level: CursorLevel.control)
+    let fader = CursorClaim(kind: .fader, level: CursorLevel.control)
+    let border = CursorClaim(kind: .resizeH, level: CursorLevel.border)
+    let corner = CursorClaim(kind: .windowResize, level: CursorLevel.window)
+    for t in EditTool.allCases {
+        let toolShape = CursorKind(tool: t)
+        for c in [clipEdge, fadeDot, note, empty] {
+            check(FixedCursorRule.shown(claim: c, tool: t, resizeHandle: false) == toolShape,
+                  "R CURSOR FIXED: hovering \(c.kind) with \(t) must show the tool's own shape")
+        }
+        check(FixedCursorRule.shown(claim: nil, tool: t, resizeHandle: false) == toolShape, "R CURSOR FIXED: \(t) over empty space")
+        for c in [knob, fader, border, corner] {
+            check(FixedCursorRule.shown(claim: c, tool: t, resizeHandle: false) == c.kind, "R CURSOR FIXED: \(c.kind) keeps its shape with \(t)")
+        }
+        check(FixedCursorRule.shown(claim: note, tool: t, resizeHandle: true) == .resizeH, "R CURSOR FIXED: a loop point shows |↔| with \(t)")
+        check(FixedCursorRule.pressed(claim: clipEdge, tool: t, resizeHandle: false) == .trimLeft, "R CURSOR FIXED: a trim press shows trim with \(t)")
+        check(FixedCursorRule.pressed(claim: fadeDot, tool: t, resizeHandle: false) == .fadeIn, "R CURSOR FIXED: a fade dot press shows the fade with \(t)")
+        check(FixedCursorRule.pressed(claim: note, tool: t, resizeHandle: false) == .grabbing, "R CURSOR FIXED: moving a note shows the closed hand")
+        check(FixedCursorRule.pressed(claim: empty, tool: t, resizeHandle: false) == toolShape ?? .select, "R CURSOR FIXED: a press on empty space shows \(t)")
+        check(FixedCursorRule.pressed(claim: knob, tool: t, resizeHandle: false) == .rotary, "R CURSOR FIXED: turning a knob shows the knob")
+    }
+    check(FixedCursorRule.shown(claim: nil, tool: nil, resizeHandle: false) == nil, "R CURSOR FIXED: outside an editor the system arrow")
+    for k in CursorKind.allCases {
+        check(FixedCursorRule.isControl(k) == [.rotary, .fader, .pan, .parameter].contains(k), "R CURSOR FIXED: \(k) control set")
+    }
+    var latch = CursorLatch()
+    latch.press(showing: .select)
+    latch.grab(.fader)
+    check(latch.held == .fader, "R CURSOR FIXED: a fader drag in the mixer shows the fader until let go")
+    latch.release()
+    check(latch.held == nil, "R CURSOR FIXED: letting go of the fader shows the arrow again")
+}
 check(ControlCursor.knob(named: "Pan") == .pan && ControlCursor.knob(named: "Volume") == .rotary && ControlCursor.knob(named: nil) == .rotary,
       "R CURSOR CONTROLS: pan knobs show the pan pointer")
 for t in EditTool.allCases {

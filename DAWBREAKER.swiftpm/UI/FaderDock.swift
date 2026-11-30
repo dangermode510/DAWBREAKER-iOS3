@@ -173,7 +173,7 @@ struct DockFader: View {
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     guard PressDown.grabMayStart(started: start != nil) else { return }
-                    if start == nil { start = LongFader.position(forDecibels: decibels); onBegin() }
+                    if start == nil { start = LongFader.position(forDecibels: decibels); ToolCursor.shared.controlGrabbed(.fader); onBegin() }
                     let fine: Double = abs(g.translation.width) > 40 ? 0.25 : 1     // drag sideways for fine control
                     let p = min(1, max(0, (start ?? 0) - Double(g.translation.height / max(travel, 1)) * fine))
                     decibels = LongFader.decibels(forPosition: p)

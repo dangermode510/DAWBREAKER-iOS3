@@ -20,10 +20,10 @@ extension Session {
     var copyHeld: Bool { shiftHeld || optionHeld }
 
     /// Also re-reads the pointer's shape: Shift / ⌥ turn a move into a copy and an edge trim
-    /// into a stretch (Intelligent Cursor).
+    /// into a stretch (Intelligent Cursor), and the copy shape while a drag holds it.
     func syncCopyKey() {
         copyKey.set(copyHeld); copyKey.setShift(shiftHeld)
-        if CursorEngine.shared.options.enabled { ToolCursor.refresh() }
+        ToolCursor.refresh()
     }
 
     // MARK: Automation onto another parameter

@@ -868,21 +868,18 @@ struct AppViewPane: View {
                     SettingsChoice(options: [true, false], selected: knobValuesAlways, label: { $0 ? "Always" : "While Turning" }) { knobValuesAlways = $0 }
                 }
             }
-            SettingsSection(header: "Intelligent Cursor", footer: "With a trackpad or mouse, the pointer shows what a click or drag will do where it rests: trim or fade a clip, move or resize a note, draw, turn a knob, move a fader. Precision draws smaller, finer shapes. Transitions ease the clip fade handles in and out. Contextual Tool Switching lets the top corners of an audio clip pull its fades with the Pointer tool; off, the tools work as before. Touch and Apple Pencil are unchanged.") {
-                SettingsRow(title: "Intelligent Cursor") {
-                    SettingsChoice(options: [true, false], selected: app.intelligentCursor, label: { $0 ? "On" : "Off" }) { app.intelligentCursor = $0; CursorEngine.shared.reload() }
+            SettingsSection(header: "Cursor", footer: "With a trackpad or mouse. Fixed: each tool has its own pointer (Pencil, Paint, Scissors, Stamp, Clip Gain and the rest; the Pointer tool keeps the arrow), knobs, faders, sliders, panel borders and window edges have theirs, and a click-drag shows the job it is doing (trim, fade, move, turn, slide) until you let go. Clips and notes don't change the pointer as it passes over them. Intelligent: the pointer changes as it rests on a clip edge, fade handle or note to show what a click there will do. Precision draws smaller, finer shapes. Transitions ease the clip fade handles in and out. Contextual Tool Switching lets the corners of an audio clip pull its fades with the Pointer tool; off, the tools work as before. Touch and Apple Pencil are unchanged.") {
+                SettingsRow(title: "Cursor Shapes") {
+                    SettingsChoice(options: CursorMode.allCases, selected: app.cursorMode, label: \.rawValue) { app.cursorMode = $0; CursorEngine.shared.reload() }
                 }
                 SettingsRow(title: "Cursor Style") {
-                    SettingsChoice(options: CursorStyle.allCases, selected: app.cursorStyle, label: \.rawValue,
-                                   disabled: app.intelligentCursor ? [] : CursorStyle.allCases) { app.cursorStyle = $0; CursorEngine.shared.reload() }
+                    SettingsChoice(options: CursorStyle.allCases, selected: app.cursorStyle, label: \.rawValue) { app.cursorStyle = $0; CursorEngine.shared.reload() }
                 }
                 SettingsRow(title: "Cursor Transitions") {
-                    SettingsChoice(options: [true, false], selected: app.cursorTransitions, label: { $0 ? "On" : "Off" },
-                                   disabled: app.intelligentCursor ? [] : [true, false]) { app.cursorTransitions = $0; CursorEngine.shared.reload() }
+                    SettingsChoice(options: [true, false], selected: app.cursorTransitions, label: { $0 ? "On" : "Off" }) { app.cursorTransitions = $0; CursorEngine.shared.reload() }
                 }
                 SettingsRow(title: "Contextual Tool Switching") {
-                    SettingsChoice(options: [true, false], selected: app.contextualToolSwitching, label: { $0 ? "On" : "Off" },
-                                   disabled: app.intelligentCursor ? [] : [true, false]) { app.contextualToolSwitching = $0; CursorEngine.shared.reload() }
+                    SettingsChoice(options: [true, false], selected: app.contextualToolSwitching, label: { $0 ? "On" : "Off" }) { app.contextualToolSwitching = $0; CursorEngine.shared.reload() }
                 }
                 SettingsRow(title: "⌘ Key Readout", subtitle: "Shows where ⌘ goes, top left, for a screenshot", last: true) {
                     SettingsChoice(options: [true, false], selected: app.cmdReadout, label: { $0 ? "On" : "Off" }) { app.cmdReadout = $0 }

@@ -3,7 +3,7 @@ import GameController
 import SwiftUI
 import UIKit
 
-// MARK: - ⌘ Key Readout (Settings › View › Intelligent Cursor, off by default)
+// MARK: - ⌘ Key Readout (Settings › View › Cursor, off by default)
 //
 // Where ⌘ goes on this iPad, for a screenshot: every path that can see ⌘ (the key host's own
 // presses, the app's whole event stream, the game keyboard, each click's flags) logs a line, and

@@ -243,6 +243,8 @@ struct KnobTurnModifier: ViewModifier {
     var onEnd: () -> Void = {}
     /// Double-tap (usually: back to the default). Nil: double-tap does nothing.
     var onDoubleTap: (() -> Void)? = nil
+    /// The pointer shape a trackpad / mouse turn holds (rotary, or pan for pan knobs).
+    var cursor: CursorKind = .rotary
 
     @State private var turn: KnobTurn?
     /// Where this touch landed on screen, and the screen map taken when it landed.
@@ -306,6 +308,7 @@ struct KnobTurnModifier: ViewModifier {
                     // keep still from touch-down (a trackpad click-drag could otherwise start the
                     // scroll before the knob's 3 pt dead zone was crossed).
                     if !holding { holding = true; KnobTurnActivity.begin() }
+                    ToolCursor.shared.controlGrabbed(cursor)
                     turn = KnobTurn(value: value, at: map.local(g.startLocation), center: localCenter,
                                     travel: turnTravel, sweep: sweep, time: g.time)
                 }
@@ -390,7 +393,7 @@ extension View {
                   onDoubleTap: (() -> Void)? = nil, cursor: CursorKind = .rotary) -> some View {
         modifier(KnobTurnModifier(value: value, travel: travel, sweep: sweep, center: center, screenTravel: screenTravel, highPriority: highPriority,
                                   minimumDistance: minimumDistance,
-                                  onBegin: onBegin, onChange: onChange, onEnd: onEnd, onDoubleTap: onDoubleTap))
+                                  onBegin: onBegin, onChange: onChange, onEnd: onEnd, onDoubleTap: onDoubleTap, cursor: cursor))
             // Trackpad / mouse over the knob: the rotary (or pan) pointer (Intelligent Cursor).
             .cursorZone(cursor)
     }
@@ -418,7 +421,7 @@ struct SliderDrag: ViewModifier {
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     guard PressDown.grabMayStart(started: start != nil) else { return }
-                    if start == nil { start = position; onBegin() }
+                    if start == nil { start = position; ToolCursor.shared.controlGrabbed(.parameter); onBegin() }
                     onChange(min(1, max(0, (start ?? 0) + Double(g.translation.width / max(run, 1)))))
                 }
                 .onEnded { _ in if start != nil { start = nil; onEnd() } })

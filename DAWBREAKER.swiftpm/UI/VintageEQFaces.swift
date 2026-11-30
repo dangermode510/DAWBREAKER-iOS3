@@ -137,7 +137,7 @@ private struct VintageTouchLayer: View {
                         started = true
                         let plate = CGPoint(x: g.startLocation.x / scale, y: g.startLocation.y / scale)
                         touch = VintageTouch(panel: panel, plate: plate, screen: g.startLocation, scale: scale, params: face)
-                        if touch != nil { KnobTurnActivity.begin() }
+                        if touch != nil { KnobTurnActivity.begin(); ToolCursor.shared.controlGrabbed(.parameter) }
                     }
                     guard var t = touch else { return }
                     let before = face.value(t.parameter)

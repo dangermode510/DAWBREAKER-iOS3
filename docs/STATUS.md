@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-30): Fixed cursor shapes
+
+- **One pointer shape per job, on by default.** With a trackpad or mouse, each tool has its own pointer: Pencil, Paint, Scissors, Stamp, Clip Gain, Fade, Loop, Stretch, Copy and Eraser each show their own shape over their window, and the Pointer tool keeps the arrow. Holding ⌘ shows the ⌘ tool's shape.
+- **Knobs and faders show theirs.** Resting on a knob, fader, slider, panel border or window edge shows its pointer. Turning a knob or moving a fader with a click-drag keeps that shape until you let go, now in the mixer too (the mixer still shows the plain arrow while you only move over it or scroll).
+- **A drag shows its job.** Pressing a clip edge, a fade dot, a note or a knob shows trim, fade, the closed hand or the knob until you let go. Moving over clips and notes no longer changes the pointer on its own.
+- **Settings › View › Cursor › Cursor Shapes** picks Fixed (the default) or Intelligent (the pointer changes as it rests on clip edges, fade handles and notes, as before). Cursor Style, Transitions and Contextual Tool Switching work with both.
+- Not yet tried on an iPad.
+
 ## What changed (2026-11-30): Fade handles drag across the whole clip and back
 
 - **A clip's fade dot follows its fade all the way.** The round fade handle on an audio clip used to stop at the clip's middle while the fade itself kept growing, so once a fade passed halfway the dot no longer sat where a press could catch it and the fade could not be moved again. Each dot now sits at its fade's real end anywhere across the clip, and grabbing it moves that fade again in either direction.

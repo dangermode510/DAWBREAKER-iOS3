@@ -39,23 +39,23 @@ final class CursorEngine {
 
     private static func read() -> CursorOptions {
         let a = AppSettings.shared
-        return CursorOptions(enabled: a.intelligentCursor, style: a.cursorStyle,
+        return CursorOptions(mode: a.cursorMode, style: a.cursorStyle,
                              transitions: a.cursorTransitions, contextual: a.contextualToolSwitching)
     }
 
-    /// A setting changed (Settings › View › Intelligent Cursor).
+    /// A setting changed (Settings › View › Cursor).
     func reload() {
         options = CursorEngine.read()
-        if !options.enabled { claims.removeAll(); again.removeAll(); stamps.removeAll(); clipHover = nil; latch.release() }
+        latch.release()
         ToolCursor.refresh()
     }
 
-    /// Nothing to work out now: the cursor is off, or the mixer is scrolling (a trackpad scroll
+    /// Nothing to work out now: the mixer is scrolling (a trackpad scroll
     /// slides the strips under a resting pointer; their hovers are let pass untouched so the
     /// scroll costs what it did before; the next pointer move after it settles shows the shape).
     /// Other scrolls (Follow during playback included) keep the shapes live.
     var quiet: Bool {
-        !options.enabled || ScrollMotion.movingArea(now: ProcessInfo.processInfo.systemUptime) == .mixer
+        ScrollMotion.movingArea(now: ProcessInfo.processInfo.systemUptime) == .mixer
     }
 
     /// The view `source` is under the pointer and asks for `claim`. `live`: the view reports on
@@ -110,7 +110,6 @@ final class CursorEngine {
     /// press whose lift went unseen lets its shape go, and a live view that has stopped reporting
     /// while the pointer moved on loses its claim (CursorFreshness). A handful of entries at most.
     func pointerMoved(to p: CGPoint) {
-        guard options.enabled else { return }
         moveSerial &+= 1
         pointerAt = p
         var gone = latch.hovered(pressed: PressDown.isDown)

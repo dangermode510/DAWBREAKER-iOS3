@@ -1027,7 +1027,7 @@ struct AltFader: View {
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     guard PressDown.grabMayStart(started: dragStart != nil) else { return }
-                    if dragStart == nil { dragStart = LongFader.position(forDecibels: decibels); onBegin() }
+                    if dragStart == nil { dragStart = LongFader.position(forDecibels: decibels); ToolCursor.shared.controlGrabbed(.fader); onBegin() }
                     decibels = LongFader.decibels(forPosition: (dragStart ?? 0) - Double(g.translation.height / travel))
                 }
                 .onEnded { _ in if dragStart != nil { dragStart = nil; onEnd() } })

@@ -182,7 +182,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
             return
         }
         let options = CursorEngine.shared.options
-        let size = options.enabled ? options.style : .standard
+        let size = options.style
         let id = kind.rawValue + "." + size.rawValue
         let shapeChanged = renderedID != id
         let pointChanged = renderedPoint != p
@@ -273,7 +273,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         let engine = CursorEngine.shared
         let top = engine.pickClaim(at: lastLocation)
         let shape = shown(at: lastLocation).map { "\($0)" } ?? "system arrow"
-        return "cursor \(engine.options.enabled ? "on" : "OFF") · shape \(shape) · under pointer \(top.map { "\($0.kind)" } ?? "nothing")"
+        return "cursor \(engine.options.mode.rawValue) · shape \(shape) · under pointer \(top.map { "\($0.kind)" } ?? "nothing")"
             + " · rendered \(renderedID ?? "system") · claims \(engine.claimCount)" + (overMixer(lastLocation) ? " · over mixer" : "")
     }
 
@@ -287,24 +287,26 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     }
 
     /// The actual iPad pointer's visible outline, not merely the editing action.
-    /// Without Command, the Intelligent Cursor follows the hovered clip/note/handle.
-    /// Holding Command temporarily shows the Option-pie's selected secondary tool
-    /// over an editor surface; releasing Command immediately restores contextual
-    /// hover. Real controls/window handles keep their own cursors.
+    /// Fixed (default): the tool in use, or the control / border under the pointer
+    /// (FixedCursorRule). Intelligent: the hovered clip/note/handle's action.
+    /// Holding Command shows the Option-pie's secondary tool over an editor surface.
+    /// A press holds the shape of the job it started until it lets go.
     func shown(at p: CGPoint?) -> CursorKind? {
-        // A mixer pointer is always the system arrow. Never let a previous
-        // Tracks/Editor hover claim or held Command tool bleed into the mixer.
-        if overMixer(p) { return nil }
         let engine = CursorEngine.shared
-        if session?.toolBubble != nil { return nil }
-        guard engine.options.enabled else {
-            if ToolCursor.resizePointer { return .resizeH }
-            return shownTool.flatMap(CursorKind.init(tool:))
+        // A mixer pointer is the system arrow, except while a click turns a knob or moves a
+        // fader there (CursorLatch.grab). No Tracks/Editor hover claim or ⌘ tool bleeds in.
+        if overMixer(p) {
+            guard let held = engine.latch.held, FixedCursorRule.isControl(held) else { return nil }
+            return held
         }
+        if session?.toolBubble != nil { return nil }
         // An in-progress edit holds its initiating cursor; a subsequent new press
         // takes the Command tool. Releasing Command clears that latch in setCmdHeld.
         if let held = engine.latch.held { return held == .select ? nil : held }
         let hovered = engine.pickClaim(at: p)
+        if engine.options.mode == .fixed {
+            return FixedCursorRule.shown(claim: hovered, tool: shownTool, resizeHandle: ToolCursor.resizePointer)
+        }
         // The tool a click uses now (⌘-aware); the claim under the pointer was worked out from it.
         let secondary = session?.pointerWindow.flatMap { session?.activeTool($0) }
         return MomentaryCursorRule.shown(
@@ -323,8 +325,26 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
 
     /// A trackpad / mouse press went down: the shape under it holds until it lets go.
     func pressBegan() {
-        guard CursorEngine.shared.options.enabled, session?.toolBubble == nil else { return }
-        CursorEngine.shared.latch.press(showing: shown(at: lastLocation) ?? .select)
+        guard session?.toolBubble == nil else { return }
+        let engine = CursorEngine.shared
+        let showing: CursorKind
+        if engine.options.mode == .fixed, !overMixer(lastLocation) {
+            // The job the press starts (trim, fade, move, turn…), else the tool.
+            showing = FixedCursorRule.pressed(claim: engine.pickClaim(at: lastLocation), tool: shownTool,
+                                              resizeHandle: ToolCursor.resizePointer)
+        } else {
+            showing = shown(at: lastLocation) ?? .select
+        }
+        engine.latch.press(showing: showing)
+        claimsChanged()
+    }
+
+    /// A knob, fader or slider drag took its first step under a trackpad / mouse press: the
+    /// pointer shows that control's shape until the press lets go (the mixer included, where
+    /// nothing claims on hover). One call per drag, nothing per step.
+    func controlGrabbed(_ control: CursorKind) {
+        guard PressDown.kind == .pointer, CursorEngine.shared.latch.held != control.pressed else { return }
+        CursorEngine.shared.latch.grab(control)
         claimsChanged()
     }
 
@@ -404,7 +424,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         }
         if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: drawn \(k)") }
         let options = CursorEngine.shared.options
-        let size = options.enabled ? options.style : .standard
+        let size = options.style
         if let cached = lastCustomStyle, cached.kind == k, cached.size == size {
             return cached.pointer
         }

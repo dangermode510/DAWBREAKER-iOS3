@@ -65,7 +65,7 @@ enum CursorKind: String, CaseIterable {
     }
 }
 
-/// Settings › App › View › Intelligent Cursor › Cursor Style.
+/// Settings › App › View › Cursor › Cursor Style.
 enum CursorStyle: String, CaseIterable, Identifiable {
     /// Bold shapes, easy to see at a glance.
     case standard = "Standard"
@@ -128,6 +128,9 @@ struct CursorLatch: Equatable {
     var isHeld: Bool { held != nil }
     /// A trackpad / mouse press went down while `showing` was shown.
     mutating func press(showing: CursorKind) { if held == nil { held = showing.pressed } }
+    /// A knob, fader or slider drag started under a trackpad / mouse press: it shows that
+    /// control's shape until the press lets go, whatever the press began with.
+    mutating func grab(_ control: CursorKind) { held = control.pressed }
     mutating func release() { held = nil }
 }
 
@@ -173,14 +176,53 @@ enum CursorGrace {
     static let seconds = 0.06
 }
 
+/// Settings › App › View › Cursor › Cursor Shapes.
+enum CursorMode: String, CaseIterable, Identifiable {
+    /// One shape per job: the tool in use, a knob, a fader, a border. Nothing morphs on hover
+    /// inside an editor; a press shows the job it started until it lets go (FixedCursorRule).
+    case fixed = "Fixed"
+    /// The pointer shows what a click will do where it rests (MomentaryCursorRule).
+    case intelligent = "Intelligent"
+    var id: String { rawValue }
+}
+
 /// The settings, read once when they change (AppSettings).
 struct CursorOptions: Equatable {
-    var enabled = true
+    var mode: CursorMode = .fixed
     var style: CursorStyle = .standard
     var transitions = true
     var contextual = true
-    /// Contextual zones exist only while the pointer can show them.
-    var contextualActive: Bool { enabled && contextual }
+    /// Fade and crossfade corners on audio clips (a press job in both modes).
+    var contextualActive: Bool { contextual }
+}
+
+/// Fixed cursor shapes (R CURSOR FIXED). Each job has one shape, assigned, not guessed:
+///  - a tool shows its own shape over its window (Pencil, Paint, Scissors, Stamp, Clip Gain,
+///    Fade, Loop, Stretch, Copy, Eraser…), the Pointer the system arrow;
+///  - a knob, fader, slider, panel border or window edge shows its own shape under the pointer;
+///  - a loop point or punch locator shows |↔|;
+///  - a press shows the job it starts (trim, fade, move, turn, slide) until every touch is up.
+/// Clips, notes and lanes never change the shape on hover.
+enum FixedCursorRule {
+    /// The shape while nothing is pressed. `claim`: the top view under the pointer; `tool`: the
+    /// tool a click uses now in the window under the pointer (⌘-aware, nil outside an editor).
+    static func shown(claim: CursorClaim?, tool: EditTool?, resizeHandle: Bool) -> CursorKind? {
+        if let claim, claim.level >= CursorLevel.border, claim.kind != .select { return claim.kind }
+        if resizeHandle { return .resizeH }
+        return tool.flatMap(CursorKind.init(tool:))
+    }
+
+    /// The shape a press holds: the job under it, else the tool. `.select` = the system arrow.
+    static func pressed(claim: CursorClaim?, tool: EditTool?, resizeHandle: Bool) -> CursorKind {
+        if let claim, claim.kind != .select { return claim.kind.pressed }
+        if resizeHandle { return .resizeH }
+        return tool.flatMap(CursorKind.init(tool:)) ?? .select
+    }
+
+    /// The shapes a knob, fader or slider drag holds (also in the mixer, where nothing is hovered).
+    static func isControl(_ k: CursorKind) -> Bool {
+        k == .rotary || k == .fader || k == .pan || k == .parameter
+    }
 }
 
 // MARK: - Tracks area clips
