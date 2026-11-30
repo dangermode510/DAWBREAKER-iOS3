@@ -516,12 +516,37 @@ private struct FetAttenuationPlate: View {
                 // Cover the obsolete ascending labels, ticks and static knob
                 // shadow. The real knob and its shadow are independent layers.
                 let patch = CGRect(x: x - 156, y: 48, width: 312, height: 342)
-                g.saveGState()
-                g.clip(to: patch)
-                for left in stride(from: patch.minX, to: patch.maxX, by: 45) {
-                    texture.draw(in: CGRect(x: left, y: patch.minY, width: 45, height: patch.height))
+                // Feather the replacement into the surrounding original metal.
+                // This is baked into the cached plate, never drawn per frame.
+                let patchFormat = UIGraphicsImageRendererFormat()
+                patchFormat.scale = 1
+                patchFormat.opaque = false
+                let blended = UIGraphicsImageRenderer(size: patch.size, format: patchFormat).image { ctx in
+                    let bounds = CGRect(origin: .zero, size: patch.size)
+                    texture.draw(in: bounds)
+                    let c = ctx.cgContext
+                    let feather: CGFloat = 16
+                    let colors = [UIColor.clear.cgColor, UIColor.black.cgColor] as CFArray
+                    if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                        func fade(_ rect: CGRect, _ start: CGPoint, _ end: CGPoint) {
+                            c.saveGState()
+                            c.clip(to: rect)
+                            c.setBlendMode(.destinationIn)
+                            c.drawLinearGradient(gradient, start: start, end: end, options: [])
+                            c.restoreGState()
+                        }
+                        let w = bounds.width, h = bounds.height
+                        fade(CGRect(x: 0, y: 0, width: feather, height: h),
+                             .zero, CGPoint(x: feather, y: 0))
+                        fade(CGRect(x: w - feather, y: 0, width: feather, height: h),
+                             CGPoint(x: w, y: 0), CGPoint(x: w - feather, y: 0))
+                        fade(CGRect(x: 0, y: 0, width: w, height: feather),
+                             .zero, CGPoint(x: 0, y: feather))
+                        fade(CGRect(x: 0, y: h - feather, width: w, height: feather),
+                             CGPoint(x: 0, y: h), CGPoint(x: 0, y: h - feather))
+                    }
                 }
-                g.restoreGState()
+                blended.draw(in: patch)
                 for degrees in stride(from: -160, through: 160, by: 20) {
                     let a = CGFloat(degrees) * .pi / 180
                     let point = CGPoint(x: x + 115 * sin(a), y: center.y - 115 * cos(a))
