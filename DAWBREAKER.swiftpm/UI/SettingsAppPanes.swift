@@ -12,6 +12,7 @@ struct AppGeneralPane: View {
     @ObservedObject private var app = AppSettings.shared
     @State private var selfTest: SelfTest.Report? = nil
     @State private var selfTestRunning = false
+    @State private var diagnosticJSON: String? = nil
     @State private var showShortcuts = false
     @State private var showWhatsNew = false
 
@@ -44,12 +45,39 @@ struct AppGeneralPane: View {
                 SettingsRow(title: "Select Regions on Track Selection") { SettingsSwitch(isOn: session.appBinding(\.selectRegionsOnTrackSelection)) }
                 SettingsRow(title: "Select Track on Region Selection", last: true) { SettingsSwitch(isOn: session.appBinding(\.selectTrackOnRegionSelection)) }
             }
-            SettingsSection(header: "Self-Test", footer: "Every automatic check (rack rules, save and restore, engine levels, settings, one regression check per bug fixed), plus the list of things to check by hand on the iPad.") {
+            SettingsSection(header: "Engineering Diagnostics", footer: "Every automatic check (rack rules, save and restore, engine levels, settings, one regression check per bug fixed), plus the list of things to check by hand on the iPad.") {
                 SettingsRow(title: selfTestRunning ? "Running…" : (selfTest?.summary ?? "Not run yet"), last: selfTest == nil) {
-                    HardwareKey(title: "RUN SELF-TEST", icon: "checkmark.seal", height: 30) {
+                    HardwareKey(title: "RUN FULL DIAGNOSTICS", icon: "checkmark.seal", height: 30) {
+                        guard !selfTestRunning else { return }
                         selfTestRunning = true
+                        diagnosticJSON = nil
                         DispatchQueue.main.async {
-                            selfTest = MainActor.assumeIsolated { SelfTest.runReport() }
+                            let start = ProcessInfo.processInfo.systemUptime
+                            let report = MainActor.assumeIsolated { SelfTest.runReport() }
+                            selfTest = report
+                            let audio = AVAudioSession.sharedInstance()
+                            let payload: [String: Any] = [
+                                "schemaVersion": 1,
+                                "build": BuildInfo.label,
+                                "timestamp": ISO8601DateFormatter().string(from: Date()),
+                                "deviceModel": UIDevice.current.model,
+                                "osVersion": UIDevice.current.systemVersion,
+                                "physicalMemoryBytes": ProcessInfo.processInfo.physicalMemory,
+                                "processorCount": ProcessInfo.processInfo.processorCount,
+                                "sampleRateHz": audio.sampleRate,
+                                "ioBufferDurationSeconds": audio.ioBufferDuration,
+                                "inputLatencySeconds": audio.inputLatency,
+                                "outputLatencySeconds": audio.outputLatency,
+                                "testDurationSeconds": ProcessInfo.processInfo.systemUptime - start,
+                                "passed": report.passed,
+                                "total": report.total,
+                                "failures": report.failures,
+                                "manualChecks": SelfTest.manualChecks,
+                                "liveMonitoring": "not measured"
+                            ]
+                            if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
+                                diagnosticJSON = String(data: data, encoding: .utf8)
+                            }
                             selfTestRunning = false
                         }
                     }
@@ -58,6 +86,15 @@ struct AppGeneralPane: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HardwareKey(title: "COPY REPORT", icon: "doc.on.doc", height: 30) {
                             UIPasteboard.general.string = ([BuildInfo.label, r.summary] + r.failures).joined(separator: "\n")
+                        }
+                        if let json = diagnosticJSON {
+                            ShareLink(item: json) {
+                                Label("SHARE DIAGNOSTIC JSON", systemImage: "square.and.arrow.up")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            HardwareKey(title: "COPY DIAGNOSTIC JSON", icon: "doc.on.doc", height: 30) {
+                                UIPasteboard.general.string = json
+                            }
                         }
                         ForEach(Array(r.failures.enumerated()), id: \.offset) { _, f in
                             Text("✕ " + f).font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.ledRed)
