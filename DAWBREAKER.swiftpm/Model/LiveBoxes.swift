@@ -115,9 +115,17 @@ final class RollZoom: ObservableObject {
 /// The Tracks area's scroll position and horizontal zoom (see `Session.arrangeScroll`). The zoom
 /// lives here, not on the session, so a pinch redraws only the Tracks area, never the whole app.
 final class ArrangeScroll: ObservableObject {
-    @Published var beats: Double = 0 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat); if beats != oldValue { ScrollMotion.moved(.tracks) } } }
-    @Published var y: Double = 0 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat); if y != oldValue { ScrollMotion.moved(.tracks) } } }
-    @Published var pointsPerBeat: Double = 24 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat); if pointsPerBeat != oldValue { ScrollMotion.moved(.tracks) } } }
+    // Publish a single coherent viewport for each zoom step, never an intermediate
+    // page calculated with the new scale and the old origin.
+    private var batchingViewport = false
+    @Published var beats: Double = 0 { didSet { if beats != oldValue { viewportChanged() } } }
+    @Published var y: Double = 0 { didSet { if y != oldValue { viewportChanged() } } }
+    @Published var pointsPerBeat: Double = 24 { didSet { if pointsPerBeat != oldValue { viewportChanged() } } }
+    private func viewportChanged() {
+        guard !batchingViewport else { return }
+        page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat)
+        ScrollMotion.moved(.tracks)
+    }
     /// The scroll in whole pages (ArrangePage): the lanes and headers are rebuilt only when it
     /// changes; every step between moves them as a whole (TracksAreaView).
     let page = ArrangePageBox()
@@ -125,9 +133,13 @@ final class ArrangeScroll: ObservableObject {
     var map: BeatMap { BeatMap(startBeat: max(0, beats), pointsPerBeat: pointsPerBeat) }
     /// Zoom and scroll together (one zoom step).
     func set(_ m: BeatMap) {
+        let start = max(0, m.startBeat)
+        guard m.pointsPerBeat != pointsPerBeat || start != beats else { return }
+        batchingViewport = true
         if m.pointsPerBeat != pointsPerBeat { pointsPerBeat = m.pointsPerBeat }
-        let start = max(0, m.startBeat)   // never any space before bar 1
         if start != beats { beats = start }
+        batchingViewport = false
+        viewportChanged()
     }
     /// The pinch that is running (Model/Timeline.swift › ZoomLock). Not published.
     var zoomLock = ZoomLock()
