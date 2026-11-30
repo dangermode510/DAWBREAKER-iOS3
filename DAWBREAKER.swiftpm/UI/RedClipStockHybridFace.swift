@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import Combine
 
 // DAWBREAKER's standalone STOCK Red Clip window. This is deliberately NOT
 // Stock/RedClipPanelFace.swift, which remains the approved 500-series panel,
