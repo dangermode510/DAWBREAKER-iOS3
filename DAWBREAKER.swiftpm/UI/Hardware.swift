@@ -21,9 +21,9 @@ enum Hardware {
     /// Precision Dark: the canvas. Spatial: the canvas mostly see-through, so the softly lit
     /// backdrop (`ShellBackdrop`) glows behind them; still hit-testable.
     static var workspace: Color { ColorPalette.current.spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canvas.opacity(SpatialLook.workspaceOpacity) : ColorPalette.current.canvas }
-    /// One opaque palette surface for the arrangement toolbar and adjacent fader card/gutter.
-    /// The solid fill prevents the Spatial backdrop from tinting them differently.
-    static var arrangementChrome: Color { ColorPalette.current.canvas }
+    /// Shared chrome for the toolbar and adjacent panel gutters; Spatial uses the same
+    /// translucent neutral workspace surface throughout.
+    static var arrangementChrome: Color { workspace }
     static var panel: Color { ColorPalette.current.panel }          // strips, docks, side panels
     static var panelLight: Color { ColorPalette.current.control }   // raised keys, rows, caps
     static var strip: Color { ColorPalette.current.panelRaised }    // a strip a step above the panel
