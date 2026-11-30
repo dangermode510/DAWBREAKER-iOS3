@@ -225,6 +225,17 @@ struct RegionView: View {
             .offset(x: drawnX + lo, y: (dragMode == .copy ? 0 : dragDY) + follow.height)
             .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero && copyGhost == nil ? 0 : 10)
             .gesture(regionDrag(height: h))
+            // A viewport gesture can begin without delivering another clip drag event.
+            // Cancel the edit immediately, rather than waiting for the drag to end.
+            .onChange(of: pointsPerBeat) { _ in
+                if dragMode != .none { takeBackDrag(from: .zero) }
+            }
+            .onChange(of: session.touchPinchActive) { active in
+                if active && dragMode != .none { takeBackDrag(from: .zero) }
+            }
+            .onChange(of: session.touchScrollActive) { active in
+                if active && dragMode != .none { takeBackDrag(from: .zero) }
+            }
             // The drag is over (ended or cancelled): anything it left half done is put back, and
             // the next drag starts fresh.
             .onChange(of: dragLive) { live in
@@ -470,6 +481,11 @@ struct RegionView: View {
     /// One step of a middle drag: the copy's outline goes where it will land (on the snap), or
     /// the region (and the selection with it) moves there.
     private func applyMiddleDrag(_ g: DragGesture.Value? = nil) {
+        guard !session.touchPinchActive, !session.touchScrollActive,
+              ScrollEditRule.editStands(handMovesAtStart: handMovesAtStart, now: session.arrangeScroll.handMoves) else {
+            if dragMode != .none { takeBackDrag(from: .zero) }
+            return
+        }
         let now = middleDrag(g)
         let target = now.beat
         if dragMode == .copy {
@@ -758,7 +774,7 @@ struct RegionView: View {
             .onEnded { g in
                 let viewMoved = dragMode != .none
                     && !ScrollEditRule.editStands(handMovesAtStart: handMovesAtStart, now: session.arrangeScroll.handMoves)
-                if takenBack || viewMoved || session.touchScrollActive || session.touchPinchActive {
+                if takenBack || viewMoved || session.touchScrollActive || session.touchPinchActive || PressDown.multiTouched {
                     if dragMode != .none { takeBackDrag(from: g.startLocation) }
                     takenBack = false
                     return
