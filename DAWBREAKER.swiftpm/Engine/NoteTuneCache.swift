@@ -108,7 +108,7 @@ final class NoteTuneCache {
         onProgress?(key.clipID, 0)
         queue.async { [weak self] in
             guard let self, !job.cancelled else { return }
-            let report: (Double) -> Void = { f in
+            let report: (Double) -> Void = { [weak self] f in
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.jobs[key] === job else { return }
                     self.onProgress?(key.clipID, f)
