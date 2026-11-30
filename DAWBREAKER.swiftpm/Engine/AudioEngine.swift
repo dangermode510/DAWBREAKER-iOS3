@@ -686,7 +686,11 @@ final class AudioEngine {
                 // .allowBluetooth lists Bluetooth headset mics as inputs; Autoselect takes one only
                 // when nothing else is there (Model/AudioTrackInput.swift › InputAutoPick), so
                 // playback to earbuds stays A2DP.
-                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+                if #available(iOS 26.0, *) {
+                    try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP])
+                } else {
+                    try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+                }
             } else {
                 try session.setCategory(.playback, mode: .default, options: [])
             }
