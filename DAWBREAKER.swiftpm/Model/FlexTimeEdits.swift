@@ -141,8 +141,8 @@ extension Session {
         guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else {
             flash("FIT TO TEMPO: PICK AN AUDIO REGION"); return
         }
-        flash("FIT TO TEMPO…")
-        detect(clip, title: "FIT TO TEMPO", tempo: true, key: false) { [weak self] tempo, _, _ in
+        flash("TEMPO SYNC FROM PROJECT…")
+        detect(clip, title: "TEMPO SYNC FROM PROJECT", tempo: true, key: false) { [weak self] tempo, _, _ in
             guard let self else { return }
             guard let tempo else { self.flash("NO CLEAR TEMPO IN \(clip.name.uppercased())"); return }
             self.fit(regionID: regionID, trackID: trackID, clipID: clip.id, detected: tempo)
@@ -153,7 +153,7 @@ extension Session {
     func fit(regionID: UUID, trackID: UUID, clipID: UUID, detected: Double) {
         let source = (Session.stretchSource(tempo: detected, project: project.tempo) * 100).rounded() / 100
         let tempo = project.tempo
-        edit("Fit to Tempo") { p in
+        edit("Tempo Sync from Project") { p in
             if let i = p.audioClips.firstIndex(where: { $0.id == clipID }) { p.audioClips[i].detectedTempo = (detected * 10).rounded() / 10 }
             p.update(trackID) { track in
                 track.update(region: regionID) { r in
@@ -166,6 +166,44 @@ extension Session {
         }
         if let r = project.track(trackID)?.region(regionID) { growSong(to: r.endBeats) }
         flash("FIT \(Session.tempoText(source)) → \(Session.tempoText(tempo)) · FOLLOWS TEMPO")
+    }
+
+    /// Use the selected file's detected BPM as the global tempo, in one undoable edit.
+    func tempoSyncFromAudio(regionID: UUID, trackID: UUID) {
+        guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else { return }
+        detect(clip, title: "TEMPO SYNC FROM AUDIO", tempo: true, key: false) { [weak self] detected, _, _ in
+            guard let self, let detected, detected.isFinite, detected > 0 else { return }
+            guard self.project.track(trackID)?.region(regionID)?.audioClipID == clip.id else { return }
+            let target = (min(max(detected, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
+            let old = self.project.tempo
+            self.edit("Tempo Sync from Audio") { p in
+                if !p.settings.flexMode.flexOn { p.settings.flexMode = .flexOnSmartTempoOff }
+                if let i = p.audioClips.firstIndex(where: { $0.id == clip.id }) { p.audioClips[i].detectedTempo = detected }
+                let tempos = Dictionary(uniqueKeysWithValues: p.audioClips.compactMap { c in
+                    c.detectedTempo.flatMap { $0.isFinite && $0 > 0 ? (c.id, $0) : nil }
+                })
+                let targets = p.tracks.flatMap { t in t.regions.filter { $0.kind == .audio }.map { (t.id, $0.id) } }
+                for (tid, rid) in targets {
+                    p.update(tid) { track in
+                        track.update(region: rid) { r in
+                            guard let id = r.audioClipID else { return }
+                            if r.followsTempo && rid != regionID { return }
+                            let current = r.followsTempo ? r.sourceTempo : old
+                            if let source = tempos[id] {
+                                r.rescaleContent(by: source / max(current, 1))
+                                r.sourceTempo = source
+                                r.followTempo = true
+                            } else {
+                                // Unknown tempo: retain native playback duration, do not guess.
+                                r.rescaleContent(by: target / max(old, 1))
+                            }
+                        }
+                    }
+                }
+                p.tempo = target
+            }
+            self.showReadout(nil, "Tempo", Self.tempoText(target))
+        }
     }
 
     // MARK: Stretch Mode
