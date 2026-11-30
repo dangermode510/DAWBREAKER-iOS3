@@ -485,7 +485,7 @@ struct BrowserPanel: View {
                 searchResults
             }
         }
-        .background(Hardware.sidePanel)
+        .background(Hardware.arrangementChrome)
     }
 
     /// The Library title bar: ‹ back (on a page), the title, rescan, ✕.
@@ -533,7 +533,7 @@ struct BrowserPanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Hardware.sidePanel)
+        .background(Hardware.arrangementChrome)
     }
 
     /// A page of the Library: a rounded folder header that opens it (one step in, and a little
