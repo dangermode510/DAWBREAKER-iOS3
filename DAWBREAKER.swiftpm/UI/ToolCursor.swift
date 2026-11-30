@@ -399,7 +399,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
             return UIPointerStyle.hidden()
         }
         guard let k = shown(at: lastLocation) else {
-            if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: system arrow (region \(region.identifier))") }
+            if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: system arrow (region \(String(describing: region.identifier)))") }
             return nil
         }
         if CmdReadout.shared.on { CmdReadout.shared.log("iPad style: drawn \(k)") }
