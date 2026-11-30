@@ -159,7 +159,7 @@ enum SelfTest {
     /// Debug builds run it once at launch (console output); every build can run it from
     /// Settings › SELF-TEST. Main thread: the session checks build a real Session.
     static func runInBackground() {
-        guard _isDebugAssertConfiguration() else { return }
+        #if DEBUG
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
             let report = MainActor.assumeIsolated { runReport() }
             if report.failures.isEmpty {
@@ -168,6 +168,7 @@ enum SelfTest {
                 print("DAWBREAKER self-test FAILED:\n" + report.failures.map { "  • " + $0 }.joined(separator: "\n"))
             }
         }
+        #endif
     }
 
     @MainActor static func run() -> [String] { runReport().failures }
@@ -1006,17 +1007,24 @@ enum SelfTest {
 
     /// The Play Surface lights keys held on the typing keyboard and MIDI keyboards
     /// (2026-11-05): every live note passes `MIDIInput.push`, which keeps `HeldKeys`.
+    private final class NotificationCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func increment() { lock.lock(); defer { lock.unlock() }; count += 1 }
+        var value: Int { lock.lock(); defer { lock.unlock() }; return count }
+    }
+
     static func heldKeysRegressions(_ check: (Bool, String) -> Void) {
         let keys = HeldKeys()
-        var posts = 0
+        let posts = NotificationCounter()
         keys.deliver = { $0() }
         let token = NotificationCenter.default.addObserver(forName: HeldKeys.changed, object: nil, queue: nil) { note in
-            if (note.object as AnyObject?) === keys { posts += 1 }
+            if (note.object as AnyObject?) === keys { posts.increment() }
         }
         defer { NotificationCenter.default.removeObserver(token) }
         keys.note(status: 0x90, data1: 60, data2: 100)
         keys.note(status: 0x91, data1: 64, data2: 90)          // another channel counts too
-        check(keys.held() == [60, 64] && posts == 2, "R HELD KEYS: keys pressed must show as held (got \(keys.held()), \(posts) posts)")
+        check(keys.held() == [60, 64] && posts.value == 2, "R HELD KEYS: keys pressed must show as held (got \(keys.held()), \(posts.value) posts)")
         keys.note(status: 0x90, data1: 60, data2: 100)          // the same key from a second source
         keys.note(status: 0x80, data1: 60, data2: 0)
         check(keys.isHeld(60), "R HELD KEYS: a key held from two sources must stay lit until both let go")
@@ -1027,9 +1035,9 @@ enum SelfTest {
         check(keys.isHeld(70), "R HELD KEYS: a stray note-off must not stop the next press from lighting")
         keys.note(status: 0xB0, data1: 123, data2: 0)
         check(keys.held().isEmpty, "R HELD KEYS: All Notes Off must clear every key")
-        let before = posts
+        let before = posts.value
         keys.note(status: 0xB0, data1: 7, data2: 100)           // volume CC: nothing to redraw
-        check(posts == before, "R HELD KEYS: a CC that is not All Notes Off must not redraw the keys")
+        check(posts.value == before, "R HELD KEYS: a CC that is not All Notes Off must not redraw the keys")
     }
 
     /// Tall stock panels: 2.2× the fitted size in a 600-tall bay, never wider than the space.
