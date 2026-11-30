@@ -100,7 +100,7 @@ extension Session {
             guard ok else { self.endRender(); self.flash("EXPORT FAILED — THE MIX DID NOT RENDER"); completion(nil); return }
             // Keep the card up while the file is written (MP3 encoding takes a few seconds).
             self.renderJob = RenderJob(title: "EXPORTING \(format.label) — WRITING", progress: 0)
-            DispatchQueue.global(qos: .userInitiated).async {
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 var lastPercent = -1
                 let result: Result<URL, Error> = Result {
                     try DubEncoder.encode(wav: wav, to: out, format: format, options: options, title: title) { p in
@@ -112,7 +112,10 @@ extension Session {
                 }
                 try? FileManager.default.removeItem(at: wav)
                 if case .failure = result { try? FileManager.default.removeItem(at: out) }
-                DispatchQueue.main.async { self.exportFinished(result, completion: completion) }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { completion(nil); return }
+                    self.exportFinished(result, completion: completion)
+                }
             }
         }
     }
