@@ -38,6 +38,12 @@ enum EngineStressTest {
         /// Frozen tracks in the 1,000-track session (Pre Fader, Model/TrackFreeze.swift): each
         /// plays its render with no plug-in, as the engine builds a frozen track.
         var frozen = 0
+        var peakBlockSeconds: Double = 0
+        var p99BlockSeconds: Double = 0
+        var deadlineMisses: Int = 0
+        var deadlineSummary: String {
+            String(format: " | p99 %.3f ms, peak %.3f ms, %d deadline misses", p99BlockSeconds * 1000, peakBlockSeconds * 1000, deadlineMisses)
+        }
         /// One core: CPU seconds per second of audio (0.05 = 5 % of one core). All cores: wall
         /// seconds per second of audio (the share of each block's time the mix needs).
         var load: Double { audioSeconds > 0 ? cpuSeconds / audioSeconds : 0 }
@@ -46,7 +52,8 @@ enum EngineStressTest {
             let blocks = audioSeconds * sampleRate / Double(max(blockFrames, 1))
             return blocks > 0 && tracks > 0 ? cpuSeconds * 1e6 / blocks / Double(tracks) : 0
         }
-        var summary: String {
+        var summary: String { loadSummary + deadlineSummary }
+        private var loadSummary: String {
             if thousand {
                 let what = frozen > 0
                     ? String(format: "%d tracks (%d frozen) + %d plug-ins (%d playing, %d asleep)", tracks, frozen, tracks - frozen, tracks / 10, asleep)
@@ -226,17 +233,30 @@ enum EngineStressTest {
         // asleep as they would be a few seconds into playback.
         for _ in 0..<Int(sampleRate * (thousand ? 5 : 1)) / blockFrames { renderBlock() }
         position = 0
-        let start = timer()
-        for _ in 0..<totalBlocks {
+        // Measure each render's wall time independently of the optional output observer.
+        // This is an offline benchmark, not instrumentation on the live audio callback.
+        var durations = [Double](repeating: 0, count: totalBlocks)
+        let deadline = Double(blockFrames) / sampleRate
+        var misses = 0
+        var cpu = 0.0
+        for i in 0..<totalBlocks {
+            let start = timer()
+            let wallStart = wallSeconds()
             renderBlock()
+            let elapsed = wallSeconds() - wallStart
+            cpu += timer() - start
+            durations[i] = elapsed
+            if elapsed > deadline { misses += 1 }
             onBlock?(UnsafePointer(outL), UnsafePointer(outR), blockFrames)
         }
-        let cpu = timer() - start
+        durations.sort()
+        let p99 = durations.isEmpty ? 0 : durations[max(0, Int(ceil(Double(durations.count) * 0.99)) - 1)]
         var asleep = 0
         for t in tracks { for case let s? in t.slots where s.isAsleep { asleep += 1 } }
         return Result(tracks: trackCount, withPlugins: withPlugins, audioSeconds: Double(totalBlocks * blockFrames) / sampleRate,
                       cpuSeconds: cpu, sampleRate: sampleRate, blockFrames: blockFrames, cores: 1 + (workers?.workerCount ?? 0), mixed: mixed,
-                      thousand: thousand, asleep: asleep, frozen: frozenCount)
+                      thousand: thousand, asleep: asleep, frozen: frozenCount, peakBlockSeconds: durations.last ?? 0,
+                      p99BlockSeconds: p99, deadlineMisses: misses)
     }
 
     /// Wall-clock seconds (monotonic).
