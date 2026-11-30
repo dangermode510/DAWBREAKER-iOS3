@@ -109,6 +109,23 @@ check(act(4, 4, optCtx) == .stretchLeft && act(236, 40, optCtx) == .stretchRight
 var faded = audio; faded.fadeInWidth = 60; faded.fadeOutWidth = 50
 check(act(64, 74, faded) == .fadeIn && act(186, 74, faded) == .fadeOut, "R CURSOR CLIP: a drawn fade's end catches its handle")
 check(act(64, 40, faded) == .move && act(64, 6, faded) == .move, "R CURSOR CLIP: off the bottom band a fade's end is the clip's body")
+// A fade dragged past the clip's middle, or all the way across: its dot is drawn at the fade's
+// real end and a press on the dot grabs that fade again, every width from edge to edge.
+var longFades = 0
+for step in 0...240 {
+    let fw = Double(step)
+    var fin = audio; fin.fadeInWidth = fw
+    let inDot = ClipPointerRule.handleCentre(fadeWidth: fw, width: 240, atStart: true)
+    check(fw < 7 || abs(inDot - min(fw, 240 - 7)) < 1e-9, "R CURSOR FADE DOT: the fade-in dot must sit at the fade's end (\(fw) pt, drawn at \(inDot))")
+    check(act(inDot, 74, fin) == .fadeIn, "R CURSOR FADE DOT: a press on the fade-in dot at \(fw) pt must grab the fade-in, got \(act(inDot, 74, fin))")
+    var fout = audio; fout.fadeOutWidth = fw
+    let outDot = ClipPointerRule.handleCentre(fadeWidth: fw, width: 240, atStart: false)
+    check(fw < 7 || abs(outDot - max(240 - fw, 7)) < 1e-9, "R CURSOR FADE DOT: the fade-out dot must sit at the fade's end (\(fw) pt, drawn at \(outDot))")
+    check(act(outDot, 74, fout) == .fadeOut, "R CURSOR FADE DOT: a press on the fade-out dot at \(fw) pt must grab the fade-out, got \(act(outDot, 74, fout))")
+    if fw > 120 { longFades += 1 }
+}
+check(longFades > 100, "R CURSOR FADE DOT: fades past the middle not checked")
+print("fade dots: drawn and grabbed at every fade length 0…240 pt on a 240 pt clip")
 var midi = audio; midi.isAudio = false
 check(act(4, 76, midi) == .trimLeft, "R CURSOR CLIP: MIDI clips have no fade handles")
 // Priority: handle before boundary before body.

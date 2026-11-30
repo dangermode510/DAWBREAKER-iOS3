@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-30): Fade handles drag across the whole clip and back
+
+- **A clip's fade dot follows its fade all the way.** The round fade handle on an audio clip used to stop at the clip's middle while the fade itself kept growing, so once a fade passed halfway the dot no longer sat where a press could catch it and the fade could not be moved again. Each dot now sits at its fade's real end anywhere across the clip, and grabbing it moves that fade again in either direction.
+- **A fade pulled right across the clip is grabbed again.** When a fade-out runs the full clip, its dot lands in the start corner; a press there now picks that fade instead of the empty fade-in on that side.
+- **Checks:** the cursor check draws and grabs both dots at every fade length on a clip; cursor, crossfade, clip gain, clip menu and the other checks covering the changed files pass. Untested on iPad.
+
 ## What changed (2026-11-28): KARATE link import and audio-path fixes
 
 - **IMPORT LINK accepts a video link and saves its audio as WAV.** Paste a supported YouTube watch, short or live-video link, then choose Import and chop. The importer prefers an audio-only stream, converts it to 24-bit stereo WAV at 48 kHz, detects tempo and key with the existing analyzer, and fills bank 1's sixteen pads. SHARE CURRENT WAV exports the converted file. If a link cannot be read, the sheet offers an original audio or video file from Files or Photos. Detection can remain unknown for ambiguous audio.

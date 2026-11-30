@@ -594,9 +594,11 @@ struct RegionView: View {
     /// Drawn only while the pointer is over the clip; takes no touches.
     @ViewBuilder private func fadeHandles(lo: CGFloat, height h: CGFloat) -> some View {
         if let a = hoverAction, region.kind == .audio, w >= 24 {
-            let fi = CGFloat(region.fadeInBeats * pointsPerBeat), fo = CGFloat(region.fadeOutBeats * pointsPerBeat)
+            let width = Double(w)
             let d = CGFloat(ClipPointerRule.handleDiameter), r = d / 2
-            let inX = min(max(fi, r + 1), w / 2), outX = max(min(w - fo, w - r - 1), w / 2)
+            // Each dot sits at its fade's real end, anywhere across the clip (where a press catches it).
+            let inX = CGFloat(ClipPointerRule.handleCentre(fadeWidth: region.fadeInBeats * pointsPerBeat, width: width, atStart: true))
+            let outX = CGFloat(ClipPointerRule.handleCentre(fadeWidth: region.fadeOutBeats * pointsPerBeat, width: width, atStart: false))
             let sides = crossfadeSides
             ZStack(alignment: .topLeading) {
                 fadeKey(lit: a == .fadeIn).offset(x: inX - r - lo, y: h - d - 1.5)

@@ -259,6 +259,17 @@ enum ClipPointerRule {
 
     static func fadeBandHeight(_ h: Double) -> Double { min(fadeBand, h / 3) }
 
+    /// Where a fade's round handle is drawn (points from the clip's left edge): at the end of the
+    /// fade, wherever across the clip that is, kept just inside the clip's edges. `fadeWidth` is
+    /// the fade's length on screen; `atStart`: the fade-in (else the fade-out). The press catches
+    /// the fade's real end (fadeHandle), so the dot must sit there too: a dot held back at the
+    /// clip's middle while the fade ran on past it could no longer be grabbed.
+    static func handleCentre(fadeWidth: Double, width w: Double, atStart: Bool) -> Double {
+        let r = handleDiameter / 2
+        let end = atStart ? fadeWidth : w - fadeWidth
+        return min(max(end, r + 1), max(r + 1, w - r - 1))
+    }
+
     /// The action at (x, y) on a clip `w` × `h` points (x from its left edge, y from its top).
     /// `pointer`: the press is a trackpad / mouse (the fade handles are a pointer feature; a finger
     /// keeps the touch rules). `sticky`: the action shown last on this clip.
@@ -343,15 +354,19 @@ enum ClipPointerRule {
         let z = RegionEdge.zone(width: w)
         func reach(_ a: ClipAction) -> Double { handleReach + (held == a ? stickyMargin : 0) }
         var inDist = Double.infinity, outDist = Double.infinity
+        // A drawn fade's end under the pointer: it beats the other side's bare corner, so a fade
+        // pulled all the way across the clip (its dot now in the far corner) is grabbed again.
+        var inEnd = false, outEnd = false
         if left {
             if x <= z + (held == .fadeIn ? stickyMargin : 0) { inDist = x }
-            if c.fadeInWidth > 0, abs(x - c.fadeInWidth) <= reach(.fadeIn) { inDist = min(inDist, abs(x - c.fadeInWidth)) }
+            if c.fadeInWidth > 0, abs(x - c.fadeInWidth) <= reach(.fadeIn) { inDist = min(inDist, abs(x - c.fadeInWidth)); inEnd = true }
         }
         if right {
             if x >= w - z - (held == .fadeOut ? stickyMargin : 0) { outDist = w - x }
-            if c.fadeOutWidth > 0, abs(x - (w - c.fadeOutWidth)) <= reach(.fadeOut) { outDist = min(outDist, abs(x - (w - c.fadeOutWidth))) }
+            if c.fadeOutWidth > 0, abs(x - (w - c.fadeOutWidth)) <= reach(.fadeOut) { outDist = min(outDist, abs(x - (w - c.fadeOutWidth))); outEnd = true }
         }
         if inDist == .infinity && outDist == .infinity { return nil }
+        if inEnd != outEnd, inDist < .infinity, outDist < .infinity { return inEnd ? .fadeIn : .fadeOut }
         return inDist <= outDist ? .fadeIn : .fadeOut
     }
 }
