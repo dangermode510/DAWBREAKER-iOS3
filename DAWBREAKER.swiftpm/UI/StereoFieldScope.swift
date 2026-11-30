@@ -39,7 +39,6 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     private let modeControl = UISegmentedControl(items: ["Polar Sample", "Polar Level", "Lissajous"])
     private static let bins = StereoFieldScopeMath.levelBins
     private static let clipBins = StereoFieldScopeMath.clipBins
-    private static let maxPoints = 1600
     private var sumSquares = [Float](repeating: 0, count: bins)
     private var sampleCounts = [Int](repeating: 0, count: bins)
     private var clipHits = [Bool](repeating: false, count: clipBins)
@@ -415,6 +414,18 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
             g.move(to: CGPoint(x: c.x - r, y: c.y))
             g.addArc(center: c, radius: r, startAngle: .pi, endAngle: 0, clockwise: false)
             g.addLine(to: CGPoint(x: c.x - r, y: c.y))
+            let safe = CGMutablePath()
+            safe.move(to: c)
+            safe.addArc(center: c, radius: r, startAngle: -.pi * 0.75, endAngle: -.pi * 0.25, clockwise: false)
+            safe.closeSubpath()
+            speakerZones.path = safe
+            let risk = CGMutablePath()
+            for angles in [(CGFloat(-Double.pi), CGFloat(-Double.pi * 0.75)), (CGFloat(-Double.pi * 0.25), CGFloat(0))] {
+                risk.move(to: c)
+                risk.addArc(center: c, radius: r, startAngle: angles.0, endAngle: angles.1, clockwise: false)
+                risk.closeSubpath()
+            }
+            phaseZones.path = risk
             for a in [-quarter, 0, quarter] {
                 g.move(to: c); g.addLine(to: polarPoint(a))
             }
@@ -430,7 +441,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         place(fieldLabels[0], centre: CGPoint(x: c.x - r, y: c.y + 10), width: 24)
         place(fieldLabels[2], centre: CGPoint(x: c.x + r, y: c.y + 10), width: 24)
         clearTrails()
-        for l in rayLayers { l.lineWidth = mode == .level ? 2.5 : 1.2 }
+        for l in rayLayers { l.lineWidth = mode == .level ? 2.5 : (mode == .sample ? 2.0 : 1.0) }
     }
 
     private func clearTrails() {
@@ -480,32 +491,35 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         if mode == .level {
             for i in 0..<Self.bins { sumSquares[i] = 0; sampleCounts[i] = 0 }
         }
-        // Evenly thin the dots only. Level, clipping, balance and correlation use every pair.
-        let points = min(count, Self.maxPoints)
-        var dotIndex = 0
+        // Plot every captured pair, in chronological order.
+        var previous: CGPoint? = nil
         var leftEnergy: Float = 0, rightEnergy: Float = 0
         for k in 0..<count {
             let l = pairs[2 * k], r = pairs[2 * k + 1]
-            let isDot = dotIndex < points && k == dotIndex * count / points
-            if isDot { dotIndex += 1 }
-            guard l.isFinite && r.isFinite else { continue }
+            guard l.isFinite && r.isFinite else { previous = nil; continue }
             leftEnergy += l * l; rightEnergy += r * r
             let peak = max(abs(l), abs(r))
             if let bin = StereoFieldScopeMath.clipBin(l, r), !clipHits[bin] {
                 clipHits[bin] = true; clipDirty = true
             }
-            guard peak > StereoFieldMath.floor else { continue }
+            if peak <= StereoFieldMath.floor && mode != .lissajous { continue }
             let phaseRisk = l * r < 0
             let path = phaseRisk ? outside : inside
             if mode == .level {
                 let index = StereoFieldScopeMath.levelBin(l, r)
-                sumSquares[index] += peak * peak
+                sumSquares[index] += (l * l + r * r) * 0.5
                 sampleCounts[index] += 1
-            } else if isDot {
+            } else {
                 let projected = mode == .sample ? StereoFieldScopeMath.polar(l, r) : StereoFieldScopeMath.lissajous(l, r)
                 let tip = xyPoint(projected.x, projected.y)
-                path.move(to: tip)
-                path.addLine(to: CGPoint(x: tip.x + 0.01, y: tip.y))
+                if mode == .lissajous {
+                    path.move(to: previous ?? tip)
+                    path.addLine(to: tip)
+                    previous = tip
+                } else {
+                    path.move(to: tip)
+                    path.addLine(to: CGPoint(x: tip.x + 0.5, y: tip.y))
+                }
             }
         }
         if mode == .level {
@@ -521,7 +535,11 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         for (k, l) in rayLayers.enumerated() { l.path = rayPaths[k] }
         let measuredBalance = StereoFieldScopeMath.balance(leftEnergy: leftEnergy, rightEnergy: rightEnergy)
         balanceValid = measuredBalance != nil
-        balance = measuredBalance ?? 0
+        if let measuredBalance {
+            balance += (measuredBalance - balance) * 0.2
+        } else {
+            balance = 0
+        }
         if clipDirty { rebuildClips() }
     }
 
