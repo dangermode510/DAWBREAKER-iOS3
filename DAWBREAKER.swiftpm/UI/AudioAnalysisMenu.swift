@@ -114,18 +114,13 @@ struct AudioFlexMenuItems: View {
     var body: some View {
         let region = session.project.track(trackID)?.region(regionID)
         let clip = region.flatMap { session.audioClip(for: $0) }
-        let follows = region?.followsTempo == true
         let mode = region?.stretchMode ?? .auto
         // Never greyed out: with Flex Off in Settings, picking one turns Flex on (Model/FlexTimeEdits.swift).
         Button { session.fitToTempo(regionID: regionID, trackID: trackID) } label: {
-            Label("Fit to Tempo (\(Session.tempoText(session.project.tempo)))", systemImage: "arrow.left.and.right.square.fill")
+            Label("Tempo Sync from Project", systemImage: "arrow.left.and.right.square.fill")
         }
-        Button { session.setFollowTempo(regionID: regionID, trackID: trackID, on: !follows) } label: {
-            if follows {
-                MenuCheckedLabel("Follow Tempo / Tempo Sync (\(Session.tempoText(region?.sourceTempo ?? 0)))")
-            } else {
-                Label("Follow Tempo / Tempo Sync", systemImage: "metronome.fill")
-            }
+        Button { session.tempoSyncFromAudio(regionID: regionID, trackID: trackID) } label: {
+            Label("Tempo Sync from Audio", systemImage: "metronome.fill")
         }
         Menu {
             ForEach(StretchMode.allCases) { m in
