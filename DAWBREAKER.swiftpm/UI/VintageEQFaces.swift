@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import Combine
 import UIKit
 
 // MARK: - The Vintage EQ faces: the hardware's own panels, every part moving like the real one
