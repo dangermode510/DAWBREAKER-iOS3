@@ -188,3 +188,10 @@ struct SmoothedValue {
 
     var isSettled: Bool { settled }
 }
+
+/// A slot's processor that hears the track's note-ons for the coming block (Engine/KitCore.swift:
+/// `KitEffectProcessor` when its DSP is a `KitNoteTriggerDSP`). Audio thread.
+protocol NoteListeningProcessor: AnyObject {
+    var listensToNotes: Bool { get }
+    func noteOn(sampleOffset: Int, note: UInt8, velocity: UInt8)
+}

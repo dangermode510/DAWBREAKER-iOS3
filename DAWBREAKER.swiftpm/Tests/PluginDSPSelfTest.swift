@@ -46,6 +46,7 @@ enum PluginDSPSelfTest {
         "dust.scan": "moves only through a frozen ring or a sound (tools/dust SCAN line)",
         "dust.rate": "GRID is heard only with SYNC on (tools/dust SYNC lines)",
         "ph.fade": "acts only when FREEZE is pressed or let go (tools/phantom FREEZE FADE line)",
+        "pu.threshold": "acts only with TRIGGER on AUDIO or SIDECHAIN, at the level the hits reach; the test's sound sits on one side of it (tools/pulse AUDIO, THRESHOLD and SIDECHAIN lines)",
         "mem.dropRate": "dropouts come at random, about two a second at most: the short test may hear none (tools/memoryfx DROPOUTS and DROP RATE 0 lines)",
         "mem.dropDepth": "acts only inside a dropout, which the short test may not reach (tools/memoryfx DROP DEPTH line)",
         "ph.res": "sets the frame and the delay, chosen before the song plays; the sound at rest is the same at every RESOLUTION (tools/phantom RESOLUTION lines)",
@@ -259,7 +260,7 @@ enum PluginDSPSelfTest {
     static var rigs: [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
-                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID, "DUST": Dust.typeID, "FRACTURE": Fracture.typeID, "MOTION PAD": MotionPad.typeID, "PHANTOM": Phantom.typeID, "MEMORY": Memory.typeID, "AFTERLIFE": Afterlife.typeID, "IMPACT": Impact.typeID,
+                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID, "DUST": Dust.typeID, "FRACTURE": Fracture.typeID, "MOTION PAD": MotionPad.typeID, "PHANTOM": Phantom.typeID, "MEMORY": Memory.typeID, "AFTERLIFE": Afterlife.typeID, "IMPACT": Impact.typeID, "PULSE": Pulse.typeID,
                            "TIMEBOMB": Timebomb.typeID, "SCANNER": "danger.scanner", "BUNKER": "danger.bunker",
                            "BLAST RADIUS": "danger.blastradius", "SHRAPNEL": "danger.shrapnel", "DETONATOR": "danger.detonator",
                            "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift",

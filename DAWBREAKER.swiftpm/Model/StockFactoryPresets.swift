@@ -346,7 +346,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact
+        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -1010,5 +1010,39 @@ enum StockFactoryPresets {
             ("Drum Bus Glue", ["im.lowAtk": 15, "im.midAtk": 20, "im.highAtk": 10, "im.midSus": -10, "im.sat": 20, "im.mix": 70]),
             ("Tame Cymbals", ["im.highSus": -50, "im.highAtk": -20, "im.xhigh": 6000]),
             ("Loop Tighten", ["im.lowSus": -30, "im.midSus": -40, "im.highSus": -40, "im.length": 200]),
+        ])
+
+    /// PULSE (2026-12-01): pumps, gates, sweeps and wobbles. Shapes: 1 DUCK, 2 PUMP, 3 GATE,
+    /// 4 STUTTER, 5 RAMP UP, 6 RAMP DOWN, 7 TRIANGLE, 8 SINE, 9 SWELL, 10 BOUNCE, 11 STAIRS.
+    static let pulse: [StockFactoryPreset] =
+        set(Pulse.typeID, "Pump", [
+            ("Quarter Duck", ["pu.volShape": 1, "pu.rate": 6]),
+            ("Deep Pump", ["pu.volShape": 2, "pu.rate": 6, "pu.volDepth": 100]),
+            ("Gentle Breathing", ["pu.volShape": 2, "pu.rate": 6, "pu.volDepth": 45]),
+            ("Half-Note Swell", ["pu.volShape": 9, "pu.rate": 7, "pu.volDepth": 80]),
+        ]) + set(Pulse.typeID, "Gate", [
+            ("Eighth Gate", ["pu.volShape": 3, "pu.rate": 4, "pu.smooth": 2]),
+            ("Sixteenth Chop", ["pu.volShape": 3, "pu.rate": 2, "pu.smooth": 1]),
+            ("Stutter Bar", ["pu.volShape": 4, "pu.rate": 6, "pu.smooth": 1.5]),
+            ("Triplet Gate", ["pu.volShape": 3, "pu.rate": 3, "pu.smooth": 2]),
+        ]) + set(Pulse.typeID, "Filter", [
+            ("Rising Sweep Bar", ["pu.volOn": 0, "pu.filterOn": 1, "pu.filterShape": 5, "pu.rate": 8, "pu.reso": 35]),
+            ("Wobble Eighths", ["pu.volOn": 0, "pu.filterOn": 1, "pu.filterShape": 8, "pu.rate": 4, "pu.filterLow": 200, "pu.filterHigh": 3000, "pu.reso": 55]),
+            ("Pumping Filter", ["pu.volShape": 1, "pu.filterOn": 1, "pu.filterShape": 1, "pu.filterLow": 400, "pu.filterHigh": 12_000]),
+            ("High-Pass Lift", ["pu.volOn": 0, "pu.filterOn": 1, "pu.filterType": 1, "pu.filterShape": 6, "pu.rate": 9,
+                                "pu.filterLow": 30, "pu.filterHigh": 1500]),
+        ]) + set(Pulse.typeID, "Pan", [
+            ("Auto Pan Quarter", ["pu.volOn": 0, "pu.panOn": 1, "pu.panShape": 8, "pu.rate": 6, "pu.panDepth": 70]),
+            ("Ping Pong Eighths", ["pu.volOn": 0, "pu.panOn": 1, "pu.panShape": 3, "pu.rate": 5, "pu.panDepth": 90, "pu.smooth": 4]),
+        ]) + set(Pulse.typeID, "Pitch", [
+            ("Tape Dip", ["pu.volOn": 0, "pu.pitchOn": 1, "pu.pitchShape": 9, "pu.pitchDepth": 2, "pu.rate": 7]),
+            ("Octave Stairs", ["pu.volOn": 0, "pu.pitchOn": 1, "pu.pitchShape": 11, "pu.pitchDepth": 12, "pu.rate": 8, "pu.mix": 70]),
+            ("Seasick Wobble", ["pu.volOn": 0, "pu.pitchOn": 1, "pu.pitchShape": 8, "pu.pitchDepth": 0.4, "pu.rate": 7]),
+        ]) + set(Pulse.typeID, "Triggered", [
+            ("Kick Ducker (Sidechain)", ["pu.trigger": 3, "pu.mode": 1, "pu.volShape": 1, "pu.rate": 5, "pu.threshold": -24]),
+            ("Hit Follower (Audio)", ["pu.trigger": 1, "pu.mode": 1, "pu.volShape": 10, "pu.rate": 6, "pu.threshold": -18]),
+            ("Note Gate (MIDI)", ["pu.trigger": 2, "pu.mode": 1, "pu.volShape": 6, "pu.rate": 7, "pu.smooth": 2]),
+            ("Note Filter Pluck (MIDI)", ["pu.trigger": 2, "pu.mode": 1, "pu.volOn": 0, "pu.filterOn": 1, "pu.filterShape": 6, "pu.rate": 5,
+                                          "pu.reso": 40]),
         ])
 }

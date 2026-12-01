@@ -18,6 +18,24 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 17 (2026-12-01): PULSE (section 11.10, as corrected)
+- Its own processor, parameters, face, presets and type ID; DETONATOR's engine is not used and
+  DETONATOR is unchanged. Shared utilities only: SVF sections, delay lines, glides, ramps, mix law.
+- Curves: up to 32 points, a quadratic Bézier control per segment (two points at one time = a
+  jump), tidied on every load (order, range, controls inside their segment). The main thread turns
+  each lane's curve into a 513-point table (PulseCurves, through `take`); the audio thread reads
+  tables only. Eleven built-in SHAPEs share the same renderer (SINE within 0.002 of a sine).
+- Cycle: SONG trigger reads the host's beat each block, so ducks land on the beat to the sample;
+  AUDIO and SIDECHAIN triggers use an instant-rise level with 6 dB of hysteresis; MIDI note-ons
+  reach the DSP through a new `KitNoteTriggerDSP` path (ChannelEntry.noteEffects, fed from the
+  track's MIDI out after the instrument; KitEffectProcessor keeps them per block and hands each to
+  the slice it falls in). Note listeners do not sleep in silence.
+- Face: curve editor (drag points 1:1, bend handles, add, double-tap remove, one undo per drag),
+  lane tabs, faint other lanes, cycle playhead; sidechain menu shared with WIRETAP.
+- Coverage: tools/pulse (28 lines: exactness, curves, beat lock, RATE, HZ, the four triggers incl.
+  MIDI through the processor while a control glides, THRESHOLD, ONE SHOT, every lane, SMOOTH, extremes, CPU
+  0.33 %); R KIT; R PLUGIN DSP.
+
 ### Batch 16 (2026-12-01): MEMORY, AFTERLIFE, IMPACT (sections 11.7–11.9)
 - MEMORY: one modulated delay line per side (12 ms centre, the latency) carries WOW, FLUTTER, DRIFT
   and STEREO WEAR's azimuth; TAPE drives SUPER SAMPLER's TAPE curve level-matched, TONE a one-pole;
@@ -365,7 +383,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | MEMORY | Built | Batch 16; TAPE and RADIO use SUPER SAMPLER's shared curves and filters, its own engine otherwise; Device for feel |
 | AFTERLIFE | Built | Batch 16; own eight-line network; SHIMMER on four of the eight lines; Device for feel |
 | IMPACT | Built | Batch 16; own crossover and detectors; Device for feel |
-| PULSE | Missing | Correction (2026-12-01): its own stock plug-in, own DSP, parameters, face, presets and type ID (`danger.pulsecurve`: `danger.pulse` belonged to the retired instrument and `danger.pulsefx` is the PULSE FX tempo gate). Continuous drawable curves with Bézier handles for volume, pan, filter and pitch; tempo sync; one-shot and looping; audio, MIDI and sidechain triggering. Shares only basic utilities (filters, ramps, mix law); DETONATOR's engine is not reused and DETONATOR stays a step sequencer, unchanged, with its project recall |
+| PULSE | Built | Batch 17; own engine and type ID (`danger.pulsecurve`), DETONATOR untouched; Device for feel and for drawing by finger |
 | RESONANCE | Missing | |
 
 Architecture audit (2026-12-01): every new creative plug-in was checked for a borrowed engine. DUST, FRACTURE, MOTION PAD, PHANTOM, MEMORY and AFTERLIFE each run their own processor; what they share is limited to basic utilities (one-pole and state-variable filters, gain ramps, the mix law, SUPER SAMPLER's saturation curves and fast tanh). FRACTURE names DUST only in a comment about reading the song position. No plug-in reskins another.

@@ -344,6 +344,7 @@ enum ParameterDisplay {
         l["shift.detune"] = { _, v, _ in String(format: "±%.0f ct", v) }   // ±detune/100 semitones
         l["ph.pitch"] = { _, v, _ in String(format: "%+.1f st", v) }
         l["al.decay"] = { _, v, _ in seconds(v) }
+        l["pu.pitchDepth"] = { _, v, _ in String(format: "±%.1f st", v) }
         l["voxform.formant"] = { _, v, _ in String(format: "%+.1f st", v) }
         l["tuner.reference"] = { _, v, _ in String(format: "%.1f Hz", v) }
 

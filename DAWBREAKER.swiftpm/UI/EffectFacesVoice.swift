@@ -67,7 +67,7 @@ private struct WiretapFace: View {
             FaceHeader("WIRETAP", "Vocoder", status: status(carrier, keyLive: keyLive), lamp: speaking) {
                 HStack(spacing: 10) {
                     if let slot = instance.slotInstanceID {
-                        WiretapSidechainMenu(instanceID: slot, keyLive: keyLive)
+                        SidechainKeyMenu(instanceID: slot, keyLive: keyLive)
                             .opacity(carrier == 1 ? 1 : 0.45)
                     }
                     FaceKeys("wiretap.carrier", height: 32, fontSize: 12, look: .solid).frame(width: 330)
@@ -124,8 +124,8 @@ private struct WiretapFace: View {
     }
 }
 
-/// The SIDECHAIN menu: None, the device inputs, then every other track and aux (one undo).
-private struct WiretapSidechainMenu: View {
+/// The SIDECHAIN menu (WIRETAP, PULSE): None, the device inputs, then every other track and aux (one undo).
+struct SidechainKeyMenu: View {
     @EnvironmentObject private var session: Session
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent

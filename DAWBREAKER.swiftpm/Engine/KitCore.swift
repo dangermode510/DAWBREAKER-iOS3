@@ -416,8 +416,14 @@ protocol KitSidechainDSP: AnyObject {
     func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int)
 }
 
+/// A kit effect that listens to the track's notes (PULSE's MIDI trigger). The processor hands it
+/// each note-on of the block, at its place in the slice about to be processed, before `process`.
+protocol KitNoteTriggerDSP: AnyObject {
+    func noteOn(sampleOffset: Int, note: UInt8, velocity: UInt8)
+}
+
 /// A kit effect as a rack processor.
-final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
+final class KitEffectProcessor: AudioProcessor, SidechainReceiver, NoteListeningProcessor {
     let typeID: String
     let dsp: KitEffectDSP
     let mailbox: KitMailbox
@@ -427,6 +433,10 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
     private let keyed: KitSidechainDSP?
     private var keyL: UnsafePointer<Float>?, keyR: UnsafePointer<Float>?
     private var keyFrames = 0
+    /// The DSP when it listens to notes, and this block's note-ons (offset, note, velocity).
+    let noteTarget: KitNoteTriggerDSP?
+    private let notes = UnsafeMutablePointer<(Int32, UInt8, UInt8)>.allocate(capacity: 64)
+    private var noteCount = 0
     /// The output's L, R pairs for a face's stereo field (STEREO SPREAD); nil for every other effect.
     let stereoField: StereoFieldRing?
 
@@ -437,6 +447,28 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
         self.mailbox = mailbox
         self.stereoField = stereoField ? StereoFieldRing() : nil
         keyed = dsp as? KitSidechainDSP
+        noteTarget = dsp as? KitNoteTriggerDSP
+        notes.initialize(repeating: (0, 0, 0), count: 64)
+    }
+    deinit { notes.deallocate() }
+
+    var listensToNotes: Bool { noteTarget != nil }
+
+    /// Audio thread, before `process`: a note-on of the coming block (the engine's MIDI out).
+    func noteOn(sampleOffset: Int, note: UInt8, velocity: UInt8) {
+        guard noteTarget != nil, velocity > 0, noteCount < 64 else { return }
+        notes[noteCount] = (Int32(max(0, sampleOffset)), note, velocity); noteCount += 1
+    }
+
+    /// The note-ons inside the slice `offset ..< offset + frames`, moved to the slice's start.
+    @inline(__always) private func feedNotes(_ offset: Int, _ frames: Int, last: Bool) {
+        guard let target = noteTarget, noteCount > 0 else { return }
+        for k in 0..<noteCount {
+            let at = Int(notes[k].0)
+            if at >= offset && (at < offset + frames || last) {
+                target.noteOn(sampleOffset: min(at - offset, frames - 1), note: notes[k].1, velocity: notes[k].2)
+            }
+        }
     }
 
     /// Engine/Sidechain.swift: the key for the coming block (only slots with a sidechain source get one).
@@ -461,7 +493,8 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
     /// because their input was previously silent. All other Kit effects keep
     /// their original sleep policy.
     var sleepsWhenSilent: Bool {
-        typeID != "danger.studiotestoscillator" && typeID != "danger.studioio"
+        // A plug-in following the track's notes keeps its place through silence (PULSE's MIDI trigger).
+        typeID != "danger.studiotestoscillator" && typeID != "danger.studioio" && noteTarget == nil
     }
     var staysAwakeWhilePlaying: Bool {
         typeID == "danger.studiotestoscillator" || typeID == "danger.studioio"
@@ -487,14 +520,16 @@ final class KitEffectProcessor: AudioProcessor, SidechainReceiver {
                 let n = mailbox.moving ? min(KitMailbox.sliceFrames, block.frames - done) : block.frames - done
                 mailbox.advance(frames: n)
                 feedKey(done)
+                feedNotes(done, n, last: done + n >= block.frames)
                 dsp.process(StereoBlock(left: block.left + done, right: block.right + done, frames: n), v)
                 done += n
             }
         } else {
             feedKey(0)
+            feedNotes(0, block.frames, last: true)
             dsp.process(block, v)
         }
-        keyL = nil; keyR = nil; keyFrames = 0
+        keyL = nil; keyR = nil; keyFrames = 0; noteCount = 0
         mailbox.scope.write(block.left, block.right, frames: block.frames)
         var pl: Float = 0, pr: Float = 0
         for i in 0..<block.frames { pl = max(pl, abs(block.left[i])); pr = max(pr, abs(block.right[i])) }

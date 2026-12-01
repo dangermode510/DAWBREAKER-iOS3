@@ -1,3 +1,7 @@
+## PULSE (drawable rhythm)
+
+- **Next build:** stock Audio FX danger.pulsecurve (MODULATION folder), its own engine (not DETONATOR's): four lanes VOLUME, PAN, FILTER (LP/HP/BP, LOW, HIGH, RESONANCE), PITCH (±24 st, two-tap shifter, direct path at no change), curves of up to 32 points joined by quadratic Bézier segments (drawn on the face, saved in the song, one undo per drag) or 11 built-in SHAPEs; SYNC RATE 1/32–4 bars or HZ; LOOP / ONE SHOT; TRIGGER SONG / AUDIO / MIDI (track notes to the sample, through the processor's slices) / SIDECHAIN (shared sidechain menu); THRESHOLD, SMOOTH, MIX, OUTPUT; 21 presets; Engine/Kit/PulseDSP.swift, Stock/Kit/PulseStock.swift, UI/EffectFacesPulse.swift, KitNoteTriggerDSP in Engine/KitCore.swift; tools/pulse, R KIT, R PLUGIN DSP.
+
 ## MEMORY, AFTERLIFE, IMPACT
 
 - **Next build:** MEMORY stock Audio FX danger.memory (MODULATION folder): eight switchable modules TAPE (DRIVE, TONE), WOW, FLUTTER, DRIFT, STEREO WEAR, DROPOUTS, DUST (CRACKLE, HISS), RADIO (TUNE, BAND), MIX, OUTPUT; 12 ms delay compensated; face with tape speed needle, dropout level and module lamps; 16 presets; Engine/Kit/MemoryDSP.swift, UI/EffectFacesMemory.swift; tools/memoryfx, R KIT, R PLUGIN DSP.

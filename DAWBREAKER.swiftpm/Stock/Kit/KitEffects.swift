@@ -19,7 +19,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -460,6 +460,30 @@ enum KitEffects {
                               effect: { ImpactDSP() })
         d.accent = Color(red: 0.92, green: 1.0, blue: 0.30)
         d.face = { InstrumentFaces.impact($0) }
+        return d
+    }()
+
+    // MARK: PULSE
+
+    static let pulse: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.pulsecurve", name: "PULSE",
+                              subtitle: "Drawable rhythmic modulation · volume, pan, filter, pitch", kind: .audioEffect,
+                              category: .modulation,
+                              tags: ["rhythm", "pump", "duck", "sidechain", "gate", "trance", "volume", "pan", "filter", "pitch",
+                                     "curve", "draw", "envelope", "lfo", "tempo", "sync", "trigger", "midi", "one shot", "shaper"],
+                              params: Pulse.params,
+                              sections: [KitSection("CYCLE", [.keys("pu.trigger"), .toggle("pu.sync"), .keys("pu.rate"), .knob("pu.hz"), .keys("pu.mode")]),
+                                         KitSection("VOLUME", [.toggle("pu.volOn"), .keys("pu.volShape"), .big("pu.volDepth")]),
+                                         KitSection("PAN", [.toggle("pu.panOn"), .keys("pu.panShape"), .knob("pu.panDepth")]),
+                                         KitSection("FILTER", [.toggle("pu.filterOn"), .keys("pu.filterShape"), .keys("pu.filterType"),
+                                                               .knob("pu.filterLow"), .knob("pu.filterHigh"), .knob("pu.reso")]),
+                                         KitSection("PITCH", [.toggle("pu.pitchOn"), .keys("pu.pitchShape"), .knob("pu.pitchDepth")]),
+                                         KitSection("TRIGGER", [.knob("pu.threshold"), .knob("pu.smooth")]),
+                                         KitSection("OUTPUT", [.big("pu.mix"), .knob("pu.output")])],
+                              effect: { PulseDSP() })
+        d.accent = Color(red: 1.0, green: 0.48, blue: 0.56)
+        d.face = { InstrumentFaces.pulse($0) }
+        d.onChange = { inst in PulseWork.update(inst) }
         return d
     }()
 

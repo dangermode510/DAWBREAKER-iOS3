@@ -1440,6 +1440,8 @@ struct ChannelEntry {
     /// Hosted AUv3 music effects among `slots` (audio effects that also take MIDI: gates, vocoders,
     /// synced choppers). They get the track's MIDI for the block, as its instrument does.
     var musicEffects: [AUv3Unit] = []
+    /// Stock plug-ins among `slots` that listen to the track's notes (PULSE's MIDI trigger).
+    var noteEffects: [NoteListeningProcessor] = []
     /// Plug-in delay compensation (Model/DelayCompensation.swift): the delay on this channel's
     /// output, and on each send (empty = none delayed).
     var compOutput: CompensationDelay? = nil
@@ -1718,6 +1720,14 @@ final class GraphSnapshot {
                 for i in 0..<n.midiOutCount {
                     let e = n.midiOut[i]
                     u.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                }
+            }
+        }
+        if !t.noteEffects.isEmpty && !t.frozen && n.midiOutCount > 0 {
+            for p in t.noteEffects {
+                for i in 0..<n.midiOutCount {
+                    let e = n.midiOut[i]
+                    if e.b0 & 0xF0 == 0x90 && e.b2 > 0 { p.noteOn(sampleOffset: Int(e.sampleOffset), note: e.b1, velocity: e.b2) }
                 }
             }
         }

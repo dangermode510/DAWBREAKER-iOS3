@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): PULSE drawable rhythm
+
+- **PULSE** is a new stock Audio FX (Library › INTERNAL › Audio FX › MODULATION) that moves a sound's **VOLUME**, **PAN**, a **FILTER** and its **PITCH** with curves drawn over one cycle. It is never on by default.
+- **Drawing:** pick a lane on the screen, drag its points, drag the round handle on a segment to bend it, press anywhere else to add a point, double-tap a point to remove it. A whole drag is one undo step and the curve is saved in the song. Or pick a **SHAPE** per lane: DUCK, PUMP, GATE, STUTTER, RAMP UP, RAMP DOWN, TRIANGLE, SINE, SWELL, BOUNCE or STAIRS; drawing on a shape starts from it.
+- **CYCLE:** SYNC on follows the song's tempo at a RATE from 1/32 to 4 bars (triplets too); off, it runs at HZ. **MODE** LOOP or ONE SHOT (one cycle per trigger, then it holds the curve's end).
+- **TRIGGER:** SONG (the cycle sits on the song's beat), AUDIO (a hit in the track over THRESHOLD starts it), MIDI (each note played on the track starts it, to the sample), SIDECHAIN (another track or input crossing THRESHOLD: pick it from the menu on the face).
+- Per lane: VOLUME DEPTH, PAN DEPTH, FILTER type (low, high or band pass) between LOW and HIGH with RESONANCE, PITCH DEPTH up to ±24 semitones. SMOOTH glides every jump; MIX and OUTPUT. No delay; with every lane off it passes the sound unchanged. 21 presets in six folders. About 0.3 % of one core with all four lanes on.
+- Its own engine: DETONATOR stays the step sequencer it was, unchanged.
+- iPad check: PULSE on a pad with DUCK at 1/4 and the song playing, then draw a new VOLUME curve; on a synth track set TRIGGER to MIDI and ONE SHOT.
+
 ## What changed (2026-12-01): MEMORY, AFTERLIFE and IMPACT
 
 - **MEMORY** is a new stock Audio FX (Library › INTERNAL › Audio FX › MODULATION) that wears the sound like old tape, records and radios. Eight modules, each with its own ON key, in the signal's order: **TAPE** (DRIVE into a tape curve, level matched, and TONE for the lost top), **WOW** and **FLUTTER** (slow and fast speed wobble, DEPTH and RATE), **DRIFT** (a slow wander in pitch), **STEREO** (WEAR: the two sides drift apart in time and tone), **DROPOUTS** (RATE and DEPTH of short level losses), **DUST** (CRACKLE and HISS) and **RADIO** (a narrow band you can TUNE, with its own grit). The screen shows the tape's speed in cents, the dropout level and a lamp per module. 12 ms of delay, compensated by the app; with every module off the sound passes unchanged. 16 presets in six folders. About 1.1 % of one core with every module on.

@@ -1707,6 +1707,10 @@ final class AudioEngine {
                       unit.takesMIDI else { return nil }
                 return unit
             }
+            entry.noteEffects = newSlots.compactMap { slot -> NoteListeningProcessor? in
+                guard let slot, !slot.appliedBypass, let p = slot.processor as? NoteListeningProcessor, p.listensToNotes else { return nil }
+                return p
+            }
             return entry
         }
 
