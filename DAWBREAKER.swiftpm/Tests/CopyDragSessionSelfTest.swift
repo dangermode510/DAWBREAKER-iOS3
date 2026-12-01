@@ -80,7 +80,7 @@ import Foundation
               && track(b.id)?.rack.loaded.first?.parameters[TrimProcessor.P.input] == 4,
               "R COPY DRAG: a channel strip Shift-dragged onto another track must copy its plug-ins and settings")
         check(s.canPasteChannelStrip == clipboardBefore, "R COPY DRAG: a channel strip drag must leave the Copy / Paste clipboard alone")
-        check(s.project.tracks.map(\.id).firstIndex(of: a.id)! < s.project.tracks.map(\.id).firstIndex(of: b.id)!,
+        check((s.project.tracks.map(\.id).firstIndex(of: a.id) ?? .max) < (s.project.tracks.map(\.id).firstIndex(of: b.id) ?? .min),
               "R COPY DRAG: copying a channel strip must not move the track")
 
         // The reorder preview while Shift is down: only the dragged row follows the finger.

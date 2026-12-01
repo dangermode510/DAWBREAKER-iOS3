@@ -12,6 +12,7 @@ struct AppGeneralPane: View {
     @ObservedObject private var app = AppSettings.shared
     @State private var selfTest: SelfTest.Report? = nil
     @State private var selfTestRunning = false
+    @State private var selfTestStage: String? = nil
     @State private var diagnosticJSON: String? = nil
     @State private var showShortcuts = false
     @State private var showWhatsNew = false
@@ -46,18 +47,25 @@ struct AppGeneralPane: View {
                 SettingsRow(title: "Select Track on Region Selection", last: true) { SettingsSwitch(isOn: session.appBinding(\.selectTrackOnRegionSelection)) }
             }
             SettingsSection(header: "Engineering Diagnostics", footer: "Every automatic check (rack rules, save and restore, engine levels, settings, one regression check per bug fixed), plus the list of things to check by hand on the iPad.") {
-                SettingsRow(title: selfTestRunning ? "Running…" : (selfTest?.summary ?? "Not run yet"), last: selfTest == nil) {
+                SettingsRow(title: selfTestRunning ? (selfTestStage ?? "Running…") : (selfTest?.summary ?? "Not run yet"),
+                            last: selfTest == nil && DiagnosticTrail.interruptedRun == nil) {
                     HardwareKey(title: "RUN FULL DIAGNOSTICS", icon: "checkmark.seal", height: 30) {
                         guard !selfTestRunning else { return }
                         selfTestRunning = true
                         diagnosticJSON = nil
-                        DispatchQueue.main.async {
-                            let start = ProcessInfo.processInfo.systemUptime
-                            let report = MainActor.assumeIsolated { SelfTest.runReport() }
+                        let interrupted = DiagnosticTrail.interruptedRun.map(DiagnosticTrail.describe)
+                        let start = ProcessInfo.processInfo.systemUptime
+                        // One stage per main-thread turn: the screen keeps drawing, each stage's
+                        // temporary sessions and engines are released before the next, and a
+                        // saved breadcrumb names the stage if the app stops part-way.
+                        MainActor.assumeIsolated { SelfTest.runStaged(progress: { i, n, name in
+                            selfTestStage = "Running \(i + 1) of \(n): \(name)"
+                        }, completion: { report in
                             selfTest = report
+                            selfTestStage = nil
                             let audio = AVAudioSession.sharedInstance()
-                            let payload: [String: Any] = [
-                                "schemaVersion": 1,
+                            var payload: [String: Any] = [
+                                "schemaVersion": 2,
                                 "build": BuildInfo.label,
                                 "timestamp": ISO8601DateFormatter().string(from: Date()),
                                 "deviceModel": UIDevice.current.model,
@@ -75,12 +83,19 @@ struct AppGeneralPane: View {
                                 "manualChecks": SelfTest.manualChecks,
                                 "liveMonitoring": "not measured"
                             ]
+                            if let interrupted { payload["previousRunInterrupted"] = interrupted }
                             if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) {
                                 diagnosticJSON = String(data: data, encoding: .utf8)
                             }
                             selfTestRunning = false
-                        }
+                        }) }
                     }
+                }
+                if !selfTestRunning, selfTest == nil, let m = DiagnosticTrail.interruptedRun {
+                    Text(DiagnosticTrail.describe(m))
+                        .font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.ledRed)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let r = selfTest {
                     VStack(alignment: .leading, spacing: 4) {

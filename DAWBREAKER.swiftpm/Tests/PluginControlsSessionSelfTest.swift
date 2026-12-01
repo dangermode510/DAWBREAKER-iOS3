@@ -62,7 +62,7 @@ import Foundation
             s.setPluginControl(instance, id, spec?.defaultValue ?? 0)
             check(abs(levelDB(s.engine) - before) < 0.5, "R PLUGIN CONTROLS DSP: \(name) comes back when the control goes back")
             let target = AutomationTarget.parameter(instance: instance, id: id)
-            check(s.automationTargets(s.project.track(tid)!).contains(target), "R PLUGIN CONTROLS DSP: \(name) \(id.rawValue) can have a lane")
+            check(s.project.track(tid).map { s.automationTargets($0).contains(target) } == true, "R PLUGIN CONTROLS DSP: \(name) \(id.rawValue) can have a lane")
             s.addAutomationPoint(trackID: tid, target: target, beat: 0, value: value)
             s.setAutomationMode(tid, .read)
             s.engine.post(.play)

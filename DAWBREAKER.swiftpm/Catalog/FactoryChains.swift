@@ -167,21 +167,21 @@ enum FactoryChains {
             vocalEQ(220, -2, 1, -2, lp: 7200), fet(35, 22, 6, 7, 1), thick(25), stereo(250, 500, 3, 0.16)]),
         vocal("vox.lofi", "Lo-Fi Vocal · Telephone Tape", "Telephone EQ, mild digital grit and worn tape repeats.", [
             vocalEQ(320, -2, 2, -5, lp: 3600), color(4, 0.35), tape(110, 18, 12)]),
-        vocal("vox.gunna", "Gunna Inspired · Velvet Trap", "Smooth tuned melodic rap; warm body and soft wide tails.", [
+        vocal("vox.gunna", "Velvet Trap", "Smooth tuned melodic rap; warm body and soft wide tails.", [
             tune(12, 100, 16), vocalEQ(85, -2.5, 1.4, 2), fet(31, 26, 4, 6), opto(35, 54), ess(6500, -25, 6), stereo(250, 375, 2.2, 0.08), space(3, 2, 40, 12)]),
-        vocal("vox.thug", "Young Thug Inspired · Elastic Melody", "Firm pitch, agile peak control, bright animated doubles.", [
+        vocal("vox.thug", "Elastic Melody", "Firm pitch, agile peak control, bright animated doubles.", [
             tune(5, 100, 8), vocalEQ(105, -2, 2.5, 1.5), fet(34, 26, 5, 7, 1), ess(7000, -26, 8), thick(12), stereo(180, 375, 3, 0.1), space(1, 2.5, 35, 13)]),
-        vocal("vox.future", "Future Inspired · Dark Melodic Trap", "Strong correction, dense midrange, dark tape and hall.", [
+        vocal("vox.future", "Dark Melodic Trap", "Strong correction, dense midrange, dark tape and hall.", [
             tune(2, 100, 5), vocalEQ(80, -1.5, 1, -0.5), fet(34, 25, 5, 6, 1), opto(38, 54), ess(5900, -25, 7), tape(380, 28, 12), space(7, 2.8, 30, 14, high: 4800)]),
-        vocal("vox.don", "Don Toliver Inspired · Floating Space", "Tuned, airy and spacious with a centered dry vocal.", [
+        vocal("vox.don", "Floating Space", "Tuned, airy and spacious with a centered dry vocal.", [
             tune(8, 100, 12), vocalEQ(100, -3, 1, 3), opto(42, 56), ess(7000, -24, 7), thick(15), stereo(250, 500, 3, 0.12), space(1, 3.2, 48, 19)]),
-        vocal("vox.chris", "Chris Brown Inspired · Silky Lead", "Natural melodic correction, polished analog serial leveling.", [
+        vocal("vox.chris", "Silky Lead", "Natural melodic correction, polished analog serial leveling.", [
             tune(35, 90, 35), vocalEQ(80, -2, 1.5, 2.5), fet(29, 26, 3, 5), opto(37, 55), ess(7200, -25, 6), tape(95, 15, 7), space(3, 1.7, 32, 10)]),
-        vocal("vox.laroi", "The Kid LAROI Inspired · Emotional Pop", "Forward, intimate verses and bright, sustained hooks.", [
+        vocal("vox.laroi", "Emotional Pop", "Forward, intimate verses and bright, sustained hooks.", [
             tune(18, 95, 25), vocalEQ(90, -2, 2.5, 2), red(-12, 3, 3), ess(6800, -26, 7), tape(250, 23, 9, sync: 5), space(3, 2.2, 38, 13)]),
-        vocal("vox.yeat", "YEAT Inspired · Rage Vocal", "Instant tune, hard compression and subtle parallel grit.", [
+        vocal("vox.yeat", "Rage Vocal", "Instant tune, hard compression and subtle parallel grit.", [
             tune(0, 100, 0), vocalEQ(115, -3, 2.5, 0.5), fet(36, 24, 7, 7, 1), color(5, 0.18), ess(6300, -28, 9), stereo(125, 250, 2.5, 0.09), space(7, 1.6, 20, 9)]),
-        vocal("vox.sza", "SZA Inspired · Intimate Air", "Breathy texture, gentle tuning and a quiet plate.", [
+        vocal("vox.sza", "Intimate Air", "Breathy texture, gentle tuning and a quiet plate.", [
             tune(65, 80, 55), vocalEQ(75, -1.5, 0.5, 3), opto(35, 54), ess(7800, -25, 6), thick(6), tape(130, 15, 6), space(3, 2.5, 45, 12)]),
         vocal("vox.popradio", "Pop Vocal · Radio Bright", "Firm radio-ready presence and clean short stereo space.", [
             tune(25, 92, 25), vocalEQ(90, -2.5, 2, 3), red(-12, 2, 3), ess(7400, -27, 7), stereo(110, 160, 1.5, 0.06), space(3, 1.4, 30, 9)]),
@@ -252,7 +252,7 @@ enum FactoryChains {
         chain("vox.plus.73", "VOCALS · MAIN", "R&B · Intimate Whisper", "Quiet passages stay present without excessive brightness.", [vocalEQ(100, -2.5, 0.3, 2.5), red(-11, 1, 1.5), opto(32, 53), ess(7900, -25, 7), space(3, 1.4, 48, 9)]),
         chain("vox.plus.74", "VOCALS · MAIN", "R&B · Power Ballad Silk", "Serial peak control with open plate and late reflections.", [vocalEQ(82, -2, 1.4, 2), fet(30, 25, 2, 4), opto(34, 54), ess(7200, -25, 6), space(1, 3.4, 55, 18)]),
         chain("vox.plus.75", "VOCALS · MAIN", "R&B · Alternative R&B Haze", "Relaxed tuning with a thin chorus and spacious bloom.", [tune(45, 85, 42), vocalEQ(95, -2.2, 0.5, 2), opto(35, 53), ess(7600, -24, 6), thick(13), space(5, 3.6, 60, 17)]),
-        chain("vox.plus.76", "VOCALS · MAIN", "R&B · Classic Motown Color", "Midrange warmth, natural dynamics and a short chamber.", [vocalEQ(70, -1, 1.5, 0), consoleEQ(0, 0.8, 0.5), opto(38, 54), color(2.7, 0.16), ess(6500, -24, 5), space(2, 1.3, 24, 10)]),
+        chain("vox.plus.76", "VOCALS · MAIN", "R&B · Classic Soul Color", "Midrange warmth, natural dynamics and a short chamber.", [vocalEQ(70, -1, 1.5, 0), consoleEQ(0, 0.8, 0.5), opto(38, 54), color(2.7, 0.16), ess(6500, -24, 5), space(2, 1.3, 24, 10)]),
         chain("vox.plus.77", "VOCALS · MAIN", "R&B · Modern Gospel Lead", "Natural phrasing, controlled belt peaks and wide hall tail.", [vocalEQ(80, -1.5, 1.5, 1.8), fet(28, 25, 2, 4), opto(31, 53), ess(6900, -23, 5), space(1, 2.8, 45, 15)]),
         chain("vox.plus.78", "VOCALS · MAIN", "R&B · Midnight Falsetto", "Delicate leveling, de-essed air and dark stereo reflections.", [tune(65, 80, 55), vocalEQ(130, -2, -0.5, 2.8), opto(29, 53), ess(8000, -25, 6), stereo(130, 210, 1.8, 0.09), space(7, 2.2, 48, 14)]),
         chain("vox.plus.79", "VOCALS · MAIN", "R&B · Clean Pop-Soul Lead", "Controlled compression and light tube sheen for a polished center.", [tune(35, 90, 35), vocalEQ(90, -2.4, 1.6, 1.6), red(-10, 2, 2), tube(1.2), ess(7400, -26, 6), space(3, 1.5, 35, 9)]),

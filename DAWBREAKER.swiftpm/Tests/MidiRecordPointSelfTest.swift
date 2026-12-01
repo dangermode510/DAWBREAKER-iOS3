@@ -28,7 +28,7 @@ import Foundation
         check(rack().recordChoices.map(\.title) == ["Input (before MIDI FX)", "After ARP", "After KEYMAP"], "R MIDI RECORD POINT: the choices are the input and after each MIDI FX, in chain order")
         s.toggleMidiRecordPoint(channelID: keys.id, at: arpID)
         check(rack().recordPoint == arpID && rack().recordPointTitle == "After ARP", "R MIDI RECORD POINT: Record MIDI to Track Here on ARP")
-        check(s.mixerStrip(s.project.track(keys.id)!).midiFX.map(\.recordsHere) == [true, false], "R MIDI RECORD POINT: the mixer slot carries the mark")
+        check(s.project.track(keys.id).map { s.mixerStrip($0).midiFX.map(\.recordsHere) } == [true, false], "R MIDI RECORD POINT: the mixer slot carries the mark")
         s.undo()
         check(rack().recordPoint == nil, "R MIDI RECORD POINT: one undo step")
         s.toggleMidiRecordPoint(channelID: keys.id, at: arpID)
@@ -43,8 +43,9 @@ import Foundation
         check(rack().loaded[1].source == remap && rack().recordPoint == remapID, "R MIDI RECORD POINT: Replace… keeps the point on the new plug-in")
 
         // Duplicate: the copy's point is on the copy's own plug-in.
-        let copy = Session.duplicated(s.project.track(keys.id)!, withContent: false)
-        check(copy.midiRack.recordPoint == copy.midiRack.loaded[1].instanceID && copy.midiRack.recordPoint != remapID,
+        guard let original = s.project.track(keys.id) else { check(false, "R MIDI RECORD POINT: the track must still be there"); return }
+        let copy = Session.duplicated(original, withContent: false)
+        check(copy.midiRack.loaded.count > 1 && copy.midiRack.recordPoint == copy.midiRack.loaded[1].instanceID && copy.midiRack.recordPoint != remapID,
               "R MIDI RECORD POINT: a duplicated track records after its own copy of the plug-in")
         var renewed = rack()
         renewed.renewInstances()

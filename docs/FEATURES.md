@@ -1,3 +1,7 @@
+## Full Diagnostics stages and breadcrumbs
+
+- **Next build:** Full Diagnostics runs stage by stage with a progress line; a stopped run is named at next launch (Tests/DiagnosticTrail.swift); the live engine's module clock and outboard hook are restored after every stage; fixture unwraps report failures instead of crashing. Vocal chain presets renamed by sound.
+
 ## Arrangement zoom, Stereo Spread, and chord generator removal
 
 - **Next build:** A trackpad pinch before the first hover anchors on the playhead or view centre, not dropped; old chord generator settings are cleared on launch.

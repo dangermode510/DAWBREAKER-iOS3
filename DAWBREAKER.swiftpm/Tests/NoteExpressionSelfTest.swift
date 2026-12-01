@@ -19,7 +19,9 @@ enum NoteExpressionSelfTest {
         func go(_ s: NoteExpressionSettings, _ ns: [MidiNote] = notes, targets: Set<UUID>? = nil, grid: Double = 0.25) -> [MidiNote] {
             NoteExpression.apply(s, to: ns, targets: targets ?? Set(ns.map(\.id)), beatsPerSecond: 2, swingGrid: grid, songOffset: 0)
         }
-        func byID(_ ns: [MidiNote]) -> [UUID: MidiNote] { Dictionary(uniqueKeysWithValues: ns.map { ($0.id, $0) }) }
+        func byID(_ ns: [MidiNote]) -> [UUID: MidiNote] { Dictionary(ns.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) }
+        // A note the edit lost reads as this one, which fails every check instead of stopping the run.
+        let missing = MidiNote(pitch: 0, startBeats: -999, lengthBeats: 0, velocity: 0)
 
         check(go(.neutral) == notes, "R EXPRESSION: neutral settings must leave the notes alone")
         check(NoteExpression.chords(notes).map(\.count) == [4, 4], "R EXPRESSION: notes starting together must make one chord")
@@ -28,59 +30,59 @@ enum NoteExpressionSelfTest {
         var s = NoteExpressionSettings.neutral
         s.startTimeStrength = 0.5
         let strum = byID(go(s))
-        let starts = a.map { strum[$0.id]!.startBeats }
+        let starts = a.map { strum[$0.id, default: missing].startBeats }
         check(starts == starts.sorted() && abs(starts[0]) < 1e-9 && abs(starts[3] - 0.5) < 1e-9,
               "R EXPRESSION: START Time must strum lowest to highest over half a beat (got \(starts))")
-        check(abs(strum[a[3].id]!.lengthBeats - 2) < 1e-9, "R EXPRESSION: without Preserve End the strummed note keeps its length")
+        check(abs(strum[a[3].id, default: missing].lengthBeats - 2) < 1e-9, "R EXPRESSION: without Preserve End the strummed note keeps its length")
         check(go(s).count == notes.count && Set(go(s).map(\.id)) == all, "R EXPRESSION: the window must keep every note and its ID")
 
         // Tension bends the ramp; Preserve End keeps the end.
         s.startTimeTension = 1
         let bent = byID(go(s))
-        check(bent[a[1].id]!.startBeats < strum[a[1].id]!.startBeats, "R EXPRESSION: positive tension must bunch the strum early")
+        check(bent[a[1].id, default: missing].startBeats < strum[a[1].id, default: missing].startBeats, "R EXPRESSION: positive tension must bunch the strum early")
         s.startTimeTension = 0
         s.preserveEnd = true
         let kept = byID(go(s))
-        check(abs(kept[a[3].id]!.endBeats - 2) < 1e-9 && kept[a[3].id]!.lengthBeats < 2, "R EXPRESSION: Preserve End must keep each note's end")
+        check(abs(kept[a[3].id, default: missing].endBeats - 2) < 1e-9 && kept[a[3].id, default: missing].lengthBeats < 2, "R EXPRESSION: Preserve End must keep each note's end")
         s.preserveEnd = false
 
         // Trigger Ahead: the last note lands on the beat (the rest move earlier; never before 0).
         s.triggerAhead = true
         let ahead = byID(go(s))
-        check(abs(ahead[b[3].id]!.startBeats - 4) < 1e-9 && abs(ahead[b[0].id]!.startBeats - 3.5) < 1e-9,
+        check(abs(ahead[b[3].id, default: missing].startBeats - 4) < 1e-9 && abs(ahead[b[0].id, default: missing].startBeats - 3.5) < 1e-9,
               "R EXPRESSION: Trigger Ahead must land the last note on the beat")
-        check(ahead[a[0].id]!.startBeats >= 0, "R EXPRESSION: no note may start before the region")
+        check(ahead[a[0].id, default: missing].startBeats >= 0, "R EXPRESSION: no note may start before the region")
         s.triggerAhead = false
 
         // Alternate Direction: the second chord strums high to low.
         s.alternateDirection = true
         let alt = byID(go(s))
-        check(alt[b[3].id]!.startBeats < alt[b[0].id]!.startBeats && alt[a[0].id]!.startBeats < alt[a[3].id]!.startBeats,
+        check(alt[b[3].id, default: missing].startBeats < alt[b[0].id, default: missing].startBeats && alt[a[0].id, default: missing].startBeats < alt[a[3].id, default: missing].startBeats,
               "R EXPRESSION: Alternate Direction must strum every second chord upwards")
         s.alternateDirection = false
 
         // Velocity ramp: later notes softer, the first untouched.
         s.velocityStrength = 1
         let vel = byID(go(s))
-        check(vel[a[0].id]!.velocity == 100 && vel[a[3].id]!.velocity == 20 && vel[a[1].id]!.velocity < 100,
-              "R EXPRESSION: the velocity ramp must soften later notes (got \(vel[a[3].id]!.velocity))")
+        check(vel[a[0].id, default: missing].velocity == 100 && vel[a[3].id, default: missing].velocity == 20 && vel[a[1].id, default: missing].velocity < 100,
+              "R EXPRESSION: the velocity ramp must soften later notes (got \(vel[a[3].id, default: missing].velocity))")
         s.startOn = false
         let off = byID(go(s))
-        check(off[a[3].id]!.velocity == 100 && abs(off[a[3].id]!.startBeats) < 1e-9, "R EXPRESSION: START off must stop its time and velocity")
+        check(off[a[3].id, default: missing].velocity == 100 && abs(off[a[3].id, default: missing].startBeats) < 1e-9, "R EXPRESSION: START off must stop its time and velocity")
         s = .neutral
 
         // END Time: the first-struck note rings longest.
         s.endOn = true; s.endTimeStrength = 0.5
         let end = byID(go(s))
-        check(abs(end[a[0].id]!.endBeats - 2) < 1e-9 && abs(end[a[3].id]!.endBeats - 1.5) < 1e-9, "R EXPRESSION: END Time must let the notes go in turn")
+        check(abs(end[a[0].id, default: missing].endBeats - 2) < 1e-9 && abs(end[a[3].id, default: missing].endBeats - 1.5) < 1e-9, "R EXPRESSION: END Time must let the notes go in turn")
         s = .neutral
 
         // Strum / Flam in ms: 2 beats a second, so 100 ms = 0.2 beat.
         s.strumMs = 100
-        check(abs(byID(go(s))[a[3].id]!.startBeats - 0.2) < 1e-9, "R EXPRESSION: Strum in ms must follow the tempo")
+        check(abs(byID(go(s))[a[3].id, default: missing].startBeats - 0.2) < 1e-9, "R EXPRESSION: Strum in ms must follow the tempo")
         s = .neutral; s.flamMs = 50
         let flam = byID(go(s))
-        check(abs(flam[a[0].id]!.startBeats) < 1e-9 && abs(flam[a[1].id]!.startBeats - 0.1) < 1e-9 && abs(flam[a[3].id]!.startBeats - 0.1) < 1e-9,
+        check(abs(flam[a[0].id, default: missing].startBeats) < 1e-9 && abs(flam[a[1].id, default: missing].startBeats - 0.1) < 1e-9 && abs(flam[a[3].id, default: missing].startBeats - 0.1) < 1e-9,
               "R EXPRESSION: Flam must land every note after the first a fixed time behind it")
         check(go(s).count == notes.count, "R EXPRESSION: Flam on chords must not add notes")
         // A lone note is left alone by Flam: no grace note, nothing added.
@@ -90,19 +92,19 @@ enum NoteExpressionSelfTest {
         // Flam Velocity: changes the trailed notes' own velocity, never adds a copy.
         s.flamVelocity = 0.5
         let fv = go(s), fvb = byID(fv)
-        check(fv.count == notes.count && Set(fv.map(\.id)) == all && fvb[a[0].id]!.velocity == 100
-              && fvb[a[1].id]!.velocity == 50 && fvb[a[3].id]!.velocity == 50,
+        check(fv.count == notes.count && Set(fv.map(\.id)) == all && fvb[a[0].id, default: missing].velocity == 100
+              && fvb[a[1].id, default: missing].velocity == 50 && fvb[a[3].id, default: missing].velocity == 50,
               "R EXPRESSION: Flam Velocity must soften the flammed notes themselves, first note untouched, no copies")
         check(go(s, hits) == hits, "R EXPRESSION: Flam Velocity must leave a lone note alone and add nothing")
         s.flamMs = 0
         check(go(s) == notes, "R EXPRESSION: Flam Velocity does nothing while Flam is 0")
         s.flamMs = 50; s.flamVelocity = 1
-        check(byID(go(s))[a[2].id]!.velocity == 100, "R EXPRESSION: Flam Velocity 100 % keeps the velocity")
+        check(byID(go(s))[a[2].id, default: missing].velocity == 100, "R EXPRESSION: Flam Velocity 100 % keeps the velocity")
         // Every whole percent 1…100 does something: 127 velocity, each step a different (never lower-clamped) result.
         let loud = chord(at: 0, [60, 64], velocity: 127)
         let steps = (1...100).map { pct -> Int in
             s.flamVelocity = Double(pct) / 100
-            return byID(go(s, loud))[loud[1].id]!.velocity
+            return byID(go(s, loud))[loud[1].id, default: missing].velocity
         }
         check(NoteExpressionSettings.flamVelocityRange.lowerBound == 0.01 && steps.first == 1 && steps.last == 127
               && zip(steps, steps.dropFirst()).allSatisfy { $0 < $1 },

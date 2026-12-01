@@ -96,7 +96,7 @@ import Foundation
         }
 
         // Old projects open with AUTO.
-        if let data = try? JSONEncoder().encode(s.project.track(audio)!),
+        if let saved = s.project.track(audio), let data = try? JSONEncoder().encode(saved),
            var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             json["monitor"] = nil
             if let stripped = try? JSONSerialization.data(withJSONObject: json),

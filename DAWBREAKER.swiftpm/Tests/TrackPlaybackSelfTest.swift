@@ -20,7 +20,7 @@ enum TrackPlaybackSelfTest {
               "R TRACK PLAYBACK: a new track plays its notes as they are")
         pb.transpose = 12; pb.velocity = 20
         let s = pb.shape(songTranspose: -2, ignoresSong: false, tempo: 120)
-        check(s.semitones == 10 && s.note(pitch: 60, velocity: 100)! == (70, 120) && s.note(pitch: 60, velocity: 120)!.velocity == 127,
+        check(s.semitones == 10 && s.note(pitch: 60, velocity: 100).map { $0 == (70, 120) } == true && s.note(pitch: 60, velocity: 120)?.velocity == 127,
               "R TRACK PLAYBACK: Transpose adds to the Song Transpose; Velocity is added and kept in 1 … 127")
         pb.noTranspose = true
         check(pb.shape(songTranspose: -2, ignoresSong: false, tempo: 120).semitones == 12

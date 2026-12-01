@@ -429,6 +429,14 @@ final class Session: ObservableObject {
     var auv3ControlCache: [UUID: (unit: ObjectIdentifier, params: [AUv3Parameter], specs: [ParameterSpec], overview: [ParameterID])] = [:]
     var gestureBefore: Project?
 
+    /// A Session that goes away (the self-test's temporary ones) stops its repeating timers;
+    /// they hold the Session weakly, so left running they would fire for nothing forever.
+    deinit {
+        recordTimer?.invalidate()
+        externalWindowWatch?.invalidate()
+        flashbackTimer?.invalidate()
+    }
+
     init(engine: AudioEngine, store: ProjectStore) {
         self.engine = engine
         self.store = store

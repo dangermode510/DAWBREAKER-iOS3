@@ -66,7 +66,7 @@ import Foundation
         check(side == InputChannels.left.rawValue, "R AUDIO TRACK: the graph hears the track's Input (got \(side.map(String.init) ?? "none"))")
         s.undo()
         check(track(vox)?.audioInput == .stereo, "R AUDIO TRACK: setting the Input is one undo step")
-        check(s.mixerStrip(track(vox)!).input == .stereo && s.mixerStrip(Track(name: "M", kind: .midi)).input == nil,
+        check(track(vox).map { s.mixerStrip($0).input } == .stereo && s.mixerStrip(Track(name: "M", kind: .midi)).input == nil,
               "R AUDIO TRACK: an audio strip has the Input slot, a MIDI strip doesn't")
         check(s.pluginSlotRows(for: [vox]).sourceRow, "R AUDIO TRACK: a mixer with an audio track keeps the Input / Instrument row")
 

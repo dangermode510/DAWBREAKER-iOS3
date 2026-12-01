@@ -88,7 +88,7 @@ enum RollJoinSelfTest {
         let first = clip("F", at: 0, length: 4, notes: [(48, 1)])
         var t2 = Track(name: "Bass", kind: .midi)
         t2.regions = [first, trimmed]
-        let m5 = RollJoin.members(of: t2, picked: [first.id, trimmed.id])!
+        guard let m5 = RollJoin.members(of: t2, picked: [first.id, trimmed.id]) else { check(false, "R ROLL JOIN: two picked clips on one track must join"); return }
         let j5 = RollJoin.join(m5)
         check(j5.region.notes.map { "\($0.pitch)@\($0.startBeats)" } == ["48@1.0", "52@9.0"],
               "R ROLL JOIN: a trimmed clip shows only what it plays, at its song place")
@@ -110,7 +110,7 @@ enum RollJoinSelfTest {
         tw.regions = [whole]
         tw.split(at: 4)
         whole = tw.regions[0]
-        let halves = RollJoin.members(of: tw, picked: Set(tw.regions.map(\.id)))!
+        guard let halves = RollJoin.members(of: tw, picked: Set(tw.regions.map(\.id))) else { check(false, "R ROLL JOIN: the two halves of a split clip must join"); return }
         let jw = RollJoin.join(halves)
         check(jw.region.notes.map { "\($0.pitch)@\($0.startBeats)" } == ["60@1.0", "62@5.0"] && Set(jw.region.notes.map(\.id)).count == 2,
               "R ROLL JOIN: clips cut from one clip show each note once")

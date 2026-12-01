@@ -24,6 +24,39 @@ enum SelfTest {
         var summary: String { failures.isEmpty ? "ALL \(total) CHECKS PASSED" : "\(failures.count) OF \(total) CHECKS FAILED" }
     }
 
+    /// One named group of checks. The name is what the crash breadcrumb shows.
+    struct Stage {
+        let name: String
+        let run: @MainActor ((Bool, String) -> Void) -> Void
+        init(_ name: String, _ run: @escaping @MainActor ((Bool, String) -> Void) -> Void) { self.name = name; self.run = run }
+    }
+
+    /// Collects the results of every stage; each stage runs inside its own autorelease pool.
+    @MainActor final class Checker {
+        var report = Report()
+        func run(_ stage: Stage, index: Int, of count: Int) {
+            DiagnosticTrail.mark(stage: stage.name, index: index, of: count)
+            // Each AudioEngine a stage builds takes the app-wide module clock and the outboard
+            // output hook for itself; the stage's engine then goes away, the clock is weak and
+            // the live engine's tempo-synced modules lost their tempo until relaunch. Give both
+            // back to the live engine after every stage.
+            let liveClock = ModuleClock.host
+            let liveOutboard = OutboardIO.shared.changed
+            defer {
+                ModuleClock.host = liveClock
+                OutboardIO.shared.changed = liveOutboard
+            }
+            autoreleasepool {
+                stage.run { condition, message in
+                    if condition { self.report.passed += 1 } else { self.report.failures.append(message) }
+                }
+            }
+        }
+    }
+
+    /// Every stage in run order: the core checks, then the regression list.
+    @MainActor static var stages: [Stage] { [Stage("core") { check in coreChecks(check) }] + regressionStages }
+
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
@@ -175,9 +208,38 @@ enum SelfTest {
 
     /// Main thread: the Session and the built-in plug-ins' face models live there.
     @MainActor static func runReport() -> Report {
-        var report = Report()
-        func check(_ condition: Bool, _ message: String) { if condition { report.passed += 1 } else { report.failures.append(message) } }
-        defer { lastReport = report.failures.isEmpty ? report.summary : report.failures.joined(separator: "\n") }
+        let all = stages, box = Checker()
+        DiagnosticTrail.begin(stages: all.count, build: BuildInfo.label)
+        for (i, stage) in all.enumerated() { box.run(stage, index: i, of: all.count) }
+        lastReport = box.report.failures.isEmpty ? box.report.summary : box.report.failures.joined(separator: "\n")
+        DiagnosticTrail.finish()
+        return box.report
+    }
+
+    /// The same stages one main-thread turn at a time, so the screen keeps drawing, the
+    /// stage's temporary objects are released before the next one starts, and a saved
+    /// breadcrumb names the stage that was running if the app stops (DiagnosticTrail).
+    @MainActor static func runStaged(progress: @escaping @MainActor (Int, Int, String) -> Void,
+                                     completion: @escaping @MainActor (Report) -> Void) {
+        let all = stages, box = Checker()
+        func step(_ i: Int) {
+            guard i < all.count else {
+                lastReport = box.report.failures.isEmpty ? box.report.summary : box.report.failures.joined(separator: "\n")
+                DiagnosticTrail.finish()
+                completion(box.report)
+                return
+            }
+            progress(i, all.count, all[i].name)
+            box.run(all[i], index: i, of: all.count)
+            DispatchQueue.main.async { MainActor.assumeIsolated { step(i + 1) } }
+        }
+        DiagnosticTrail.begin(stages: all.count, build: BuildInfo.label)
+        step(0)
+    }
+
+    /// The checks before the regression list: rack rules, slots, save / restore, the
+    /// parameter map, a rendered tone, palettes and meters.
+    @MainActor static func coreChecks(_ check: (Bool, String) -> Void) {
 
         // Regression: both clip kinds use the same page-to-live viewport mapping.
         for scale in [24.0, 48.0, 96.0, 192.0, 12.0] {
@@ -193,7 +255,7 @@ enum SelfTest {
         var rack = Rack()
         guard rack.slots.count > Rack.slotCount, rack.slots.count >= 8 else {
             check(false, "Rack fixture has insufficient slots; cannot safely run legacy rack assertions")
-            return report
+            return
         }
         check(rack.slots.count == Rack.totalSlots && rack.loadedCount == 0, "fresh rack must be 0/8 (8 Efx Rack bays + 8 Quick Track Audio FX)")
         check(rack.isValid, "fresh rack must be valid")
@@ -320,7 +382,7 @@ enum SelfTest {
         if let data = try? JSONEncoder().encode(track), let back = try? JSONDecoder().decode(Track.self, from: data) {
             check(back == track, "a track with AUv3 slots must round-trip")
         } else {
-            report.failures.append("track with AUv3 slots failed to encode/decode")
+            check(false, "track with AUv3 slots failed to encode/decode")
         }
 
         // Chain recall makes new instances
@@ -349,7 +411,7 @@ enum SelfTest {
                   "R 500 SERIES: nested parameter values and independent bays survive save and restore")
             check(back.tracks[0].rack.efxLoaded.isEmpty, "R 500 SERIES: restored projects contain no permanent rack bays")
         } catch {
-            report.failures.append("project encode/decode threw: \(error)")
+            check(false, "project encode/decode threw: \(error)")
         }
 
         // The old Step Sequencer MIDI FX was removed (2026-11-06): an old project that used it
@@ -474,134 +536,135 @@ enum SelfTest {
                   "R ALT METER: the peak hold lights exactly one segment, none at rest")
         }
 
-        regressions(check)
-        return report
     }
 }
 
 // MARK: - Regression checks (one per bug fixed; they stay forever)
 
 @MainActor extension SelfTest {
-    static func regressions(_ check: (Bool, String) -> Void) {
-        midiPlayerRegressions(check)
-        exportRegressions(check)
-        scaleLockRegressions(check)
-        scaleSnapRegressions(check)
-        scaleFitRegressions(check)
-        FlashbackSelfTest.run(check)
-        MIDITakeSelfTest.run(check)
-        InternalMIDISelfTest.run(check)
-        MIDIKeyboardSelfTest.run(check)
-        TrackPlaybackSelfTest.run(check)
-        RegionQuantizeSelfTest.run(check)
-        ClipTrimSelfTest.run(check)
-        VelocityParitySelfTest.run(check)
-        VelocityColoursSelfTest.run(check)
-        PluginControlsSelfTest.run(check)
-        pluginControlsDSPRegressions(check)
-        stockFactoryPresetRegressions(check)
-        moduleFactoryPresetRegressions(check)
-        DeviceRouteSelfTest.run(check)
-        MixerFolderSelfTest.run(check)
-        GhostNotesSelfTest.run(check)
-        RollJoinSelfTest.run(check)
-        ChordAssistSelfTest.run(check)
-        chordAssistSessionRegressions(check)
-        rollJoinSessionRegressions(check)
-        midiLearnRegressions(check)
-        transportButtonRegressions(check)
-        libraryPagesRegressions(check)
-        auv3PresetRegressions(check)
-        punchRegressions(check)
-        pluginWindowRegressions(check)
-        projectRecallRegressions(check)
-        monitorRegressions(check)
-        audioTrackRegressions(check)
-        mixerRegressions(check)
-        trackFocusRegressions(check)
-        newTrackRegressions(check)
-        keyFocusRegressions(check)
-        getStartedRegressions(check)
-        immersiveRegressions(check)
-        heldKeysRegressions(check)
-        panelZoomRegressions(check)
-        redClipPanelRegressions(check)
-        sessionRegressions(check)
-        analysisRegressions(check)
-        MidiKeySelfTest.run(check)
-        flexRegressions(check)
-        noteTuneRegressions(check)
-        prismEQRegressions(check)
-        prismLinearRegressions(check)
-        prismRangeRegressions(check)
-        prismProRegressions(check)
-        prismToolsRegressions(check)
-        delayCompensationRegressions(check)
-        effectHardwareRegressions(check)
-        audioEditorRegressions(check)
-        channelStripRegressions(check)
-        trackStackRegressions(check)
-        stackPatchRegressions(check)
-        stepSequencerRegressions(check)
-        trackRoutingRegressions(check)
-        signalFlowRegressions(check)
-        quickSamplerRegressions(check)
-        audioTakesChordsRegressions(check)
-        prismEQSessionRegressions(check)
-        prismSidechainSessionRegressions(check)
-        libraryDragAndTempoRegressions(check)
-        midiFileDropRegressions(check)
-        MIDIPatternSelfTest.run(check)
-        settingsRegressions(check)
-        projectsDeckRegressions(check)
-        ProjectRenameSelfTest.run(check)
-        projectRenameRegressions(check)
-        ProjectTemplateSelfTest.run(check)
-        projectTemplateRegressions(check)
-        NewTapeSelfTest.run(check)
-        newTapeRegressions(check)
-        DownshiftSelfTest.run(check)
-        KitSelfTest.run(check)
-        ChopSelfTest.run(check)
-        ClipMenuSelfTest.run(check)
-        kitRegistryRegressions(check)
-        TimelineSelfTest.run(check)
-        SongEndSelfTest.run(check)
-        CycleSelfTest.run(check)
-        LibrarySearchSelfTest.run(check)
-        PluginFoldersSelfTest.run(check)
-        LibraryAccordionSelfTest.run(check)
-        ToolbarOrderSelfTest.run(check)
-        SoundNameTagsSelfTest.run(check)
-        AutoAnalysisSelfTest.run(check)
-        MS26BuiltInSelfTest.run(check)
-        BuiltInAppsSelfTest.run(check)
-        RetiredModulesSelfTest.run(check)
-        do {
-            let src = PluginSource.internalModule(typeID: DownshiftStock.descriptor.typeID)
-            check(!Rack.isSeries500(src) && Rack.zone(for: src) == .quick && Session.opensWindowOnLoad(src)
-                  && StockCatalog.stock(of: .audioEffect).contains { $0.typeID == DownshiftStock.descriptor.typeID },
-                  "R DOWNSHIFT: a stock Audio FX (Audio FX slots, its own window), never 500-series")
-        }
-        glowRegressions(check)
-        module500Regressions(check)
-        faderDockScopeRegressions(check)
-        performanceRegressions(check)
-        latencyRegressions(check)
-        sendModeRegressions(check)
-        sendBlendRegressions(check)
-        pluginSlotRegressions(check)
-        rackBayRegressions(check)
-        pluginSlotDropRegressions(check)
-        midiRecordPointRegressions(check)
-        waveformRegressions(check)
-        memoryRegressions(check)
-        fileLoadingRegressions(check)
-        sampleReferenceRegressions(check)
-        copyDragRegressions(check)
-        clipPasteRegressions(check)
-        paintRegressions(check)
-        meterAccuracyRegressions(check)
+    /// Every regression stage in run order (one per bug fixed; they stay forever).
+    static var regressionStages: [Stage] {
+        [
+            Stage("midiPlayer") { check in midiPlayerRegressions(check) },
+            Stage("export") { check in exportRegressions(check) },
+            Stage("scaleLock") { check in scaleLockRegressions(check) },
+            Stage("scaleSnap") { check in scaleSnapRegressions(check) },
+            Stage("scaleFit") { check in scaleFitRegressions(check) },
+            Stage("Flashback") { check in FlashbackSelfTest.run(check) },
+            Stage("MIDITake") { check in MIDITakeSelfTest.run(check) },
+            Stage("InternalMIDI") { check in InternalMIDISelfTest.run(check) },
+            Stage("MIDIKeyboard") { check in MIDIKeyboardSelfTest.run(check) },
+            Stage("TrackPlayback") { check in TrackPlaybackSelfTest.run(check) },
+            Stage("RegionQuantize") { check in RegionQuantizeSelfTest.run(check) },
+            Stage("ClipTrim") { check in ClipTrimSelfTest.run(check) },
+            Stage("VelocityParity") { check in VelocityParitySelfTest.run(check) },
+            Stage("VelocityColours") { check in VelocityColoursSelfTest.run(check) },
+            Stage("PluginControls") { check in PluginControlsSelfTest.run(check) },
+            Stage("pluginControlsDSP") { check in pluginControlsDSPRegressions(check) },
+            Stage("stockFactoryPreset") { check in stockFactoryPresetRegressions(check) },
+            Stage("moduleFactoryPreset") { check in moduleFactoryPresetRegressions(check) },
+            Stage("DeviceRoute") { check in DeviceRouteSelfTest.run(check) },
+            Stage("MixerFolder") { check in MixerFolderSelfTest.run(check) },
+            Stage("GhostNotes") { check in GhostNotesSelfTest.run(check) },
+            Stage("RollJoin") { check in RollJoinSelfTest.run(check) },
+            Stage("ChordAssist") { check in ChordAssistSelfTest.run(check) },
+            Stage("chordAssistSession") { check in chordAssistSessionRegressions(check) },
+            Stage("rollJoinSession") { check in rollJoinSessionRegressions(check) },
+            Stage("midiLearn") { check in midiLearnRegressions(check) },
+            Stage("transportButton") { check in transportButtonRegressions(check) },
+            Stage("libraryPages") { check in libraryPagesRegressions(check) },
+            Stage("auv3Preset") { check in auv3PresetRegressions(check) },
+            Stage("punch") { check in punchRegressions(check) },
+            Stage("pluginWindow") { check in pluginWindowRegressions(check) },
+            Stage("projectRecall") { check in projectRecallRegressions(check) },
+            Stage("monitor") { check in monitorRegressions(check) },
+            Stage("audioTrack") { check in audioTrackRegressions(check) },
+            Stage("mixer") { check in mixerRegressions(check) },
+            Stage("trackFocus") { check in trackFocusRegressions(check) },
+            Stage("newTrack") { check in newTrackRegressions(check) },
+            Stage("keyFocus") { check in keyFocusRegressions(check) },
+            Stage("getStarted") { check in getStartedRegressions(check) },
+            Stage("immersive") { check in immersiveRegressions(check) },
+            Stage("heldKeys") { check in heldKeysRegressions(check) },
+            Stage("panelZoom") { check in panelZoomRegressions(check) },
+            Stage("redClipPanel") { check in redClipPanelRegressions(check) },
+            Stage("session") { check in sessionRegressions(check) },
+            Stage("analysis") { check in analysisRegressions(check) },
+            Stage("MidiKey") { check in MidiKeySelfTest.run(check) },
+            Stage("flex") { check in flexRegressions(check) },
+            Stage("noteTune") { check in noteTuneRegressions(check) },
+            Stage("prismEQ") { check in prismEQRegressions(check) },
+            Stage("prismLinear") { check in prismLinearRegressions(check) },
+            Stage("prismRange") { check in prismRangeRegressions(check) },
+            Stage("prismPro") { check in prismProRegressions(check) },
+            Stage("prismTools") { check in prismToolsRegressions(check) },
+            Stage("delayCompensation") { check in delayCompensationRegressions(check) },
+            Stage("effectHardware") { check in effectHardwareRegressions(check) },
+            Stage("audioEditor") { check in audioEditorRegressions(check) },
+            Stage("channelStrip") { check in channelStripRegressions(check) },
+            Stage("trackStack") { check in trackStackRegressions(check) },
+            Stage("stackPatch") { check in stackPatchRegressions(check) },
+            Stage("stepSequencer") { check in stepSequencerRegressions(check) },
+            Stage("trackRouting") { check in trackRoutingRegressions(check) },
+            Stage("signalFlow") { check in signalFlowRegressions(check) },
+            Stage("quickSampler") { check in quickSamplerRegressions(check) },
+            Stage("audioTakesChords") { check in audioTakesChordsRegressions(check) },
+            Stage("prismEQSession") { check in prismEQSessionRegressions(check) },
+            Stage("prismSidechainSession") { check in prismSidechainSessionRegressions(check) },
+            Stage("libraryDragAndTempo") { check in libraryDragAndTempoRegressions(check) },
+            Stage("midiFileDrop") { check in midiFileDropRegressions(check) },
+            Stage("MIDIPattern") { check in MIDIPatternSelfTest.run(check) },
+            Stage("settings") { check in settingsRegressions(check) },
+            Stage("projectsDeck") { check in projectsDeckRegressions(check) },
+            Stage("ProjectRename") { check in ProjectRenameSelfTest.run(check) },
+            Stage("projectRename") { check in projectRenameRegressions(check) },
+            Stage("ProjectTemplate") { check in ProjectTemplateSelfTest.run(check) },
+            Stage("projectTemplate") { check in projectTemplateRegressions(check) },
+            Stage("NewTape") { check in NewTapeSelfTest.run(check) },
+            Stage("newTape") { check in newTapeRegressions(check) },
+            Stage("Downshift") { check in DownshiftSelfTest.run(check) },
+            Stage("Kit") { check in KitSelfTest.run(check) },
+            Stage("Chop") { check in ChopSelfTest.run(check) },
+            Stage("ClipMenu") { check in ClipMenuSelfTest.run(check) },
+            Stage("kitRegistry") { check in kitRegistryRegressions(check) },
+            Stage("Timeline") { check in TimelineSelfTest.run(check) },
+            Stage("SongEnd") { check in SongEndSelfTest.run(check) },
+            Stage("Cycle") { check in CycleSelfTest.run(check) },
+            Stage("LibrarySearch") { check in LibrarySearchSelfTest.run(check) },
+            Stage("PluginFolders") { check in PluginFoldersSelfTest.run(check) },
+            Stage("LibraryAccordion") { check in LibraryAccordionSelfTest.run(check) },
+            Stage("ToolbarOrder") { check in ToolbarOrderSelfTest.run(check) },
+            Stage("SoundNameTags") { check in SoundNameTagsSelfTest.run(check) },
+            Stage("AutoAnalysis") { check in AutoAnalysisSelfTest.run(check) },
+            Stage("MS26BuiltIn") { check in MS26BuiltInSelfTest.run(check) },
+            Stage("BuiltInApps") { check in BuiltInAppsSelfTest.run(check) },
+            Stage("RetiredModules") { check in RetiredModulesSelfTest.run(check) },
+            Stage("downshiftZone") { check in
+                let src = PluginSource.internalModule(typeID: DownshiftStock.descriptor.typeID)
+                check(!Rack.isSeries500(src) && Rack.zone(for: src) == .quick && Session.opensWindowOnLoad(src)
+                      && StockCatalog.stock(of: .audioEffect).contains { $0.typeID == DownshiftStock.descriptor.typeID },
+                      "R DOWNSHIFT: a stock Audio FX (Audio FX slots, its own window), never 500-series")
+            },
+            Stage("glow") { check in glowRegressions(check) },
+            Stage("module500") { check in module500Regressions(check) },
+            Stage("faderDockScope") { check in faderDockScopeRegressions(check) },
+            Stage("performance") { check in performanceRegressions(check) },
+            Stage("latency") { check in latencyRegressions(check) },
+            Stage("sendMode") { check in sendModeRegressions(check) },
+            Stage("sendBlend") { check in sendBlendRegressions(check) },
+            Stage("pluginSlot") { check in pluginSlotRegressions(check) },
+            Stage("rackBay") { check in rackBayRegressions(check) },
+            Stage("pluginSlotDrop") { check in pluginSlotDropRegressions(check) },
+            Stage("midiRecordPoint") { check in midiRecordPointRegressions(check) },
+            Stage("waveform") { check in waveformRegressions(check) },
+            Stage("memory") { check in memoryRegressions(check) },
+            Stage("fileLoading") { check in fileLoadingRegressions(check) },
+            Stage("sampleReference") { check in sampleReferenceRegressions(check) },
+            Stage("copyDrag") { check in copyDragRegressions(check) },
+            Stage("clipPaste") { check in clipPasteRegressions(check) },
+            Stage("paint") { check in paintRegressions(check) },
+            Stage("meterAccuracy") { check in meterAccuracyRegressions(check) },
+        ]
     }
 
     /// The Fader window's moving waveform and peak / clip light (2026-11-04).
@@ -1816,7 +1879,7 @@ enum SelfTest {
                 .init(id: a, parent: nil, length: 50), .init(id: b, parent: nil, length: 50),
                 .init(id: c, parent: nil, length: 50), .init(id: s1, parent: c, length: 50), .init(id: s2, parent: c, length: 50),
                 .init(id: d, parent: nil, length: 50)]
-            let pa = TrackReorderPlan(rows: rows, moving: a)!
+            guard let pa = TrackReorderPlan(rows: rows, moving: a) else { check(false, "R TRACK MOVE: a plan must exist for a row on screen"); return }
             // A dragged down past B: B slides up by A's size, A lands in front of the stack.
             check(pa.before(60) == c && pa.offsets(60)[b] == -50 && pa.offsets(60)[a] == 60 && pa.offsets(60)[c] == nil
                   && pa.before(10) == b && pa.isNoMove(10),
@@ -1826,8 +1889,8 @@ enum SelfTest {
             check(pa.before(200) == d && past[c] == -50 && past[s1] == -50 && past[s2] == -50,
                   "R TRACK MOVE: a stack must make room as one block")
             // The stack moved up takes its subtracks; a subtrack stays inside its stack.
-            let pc = TrackReorderPlan(rows: rows, moving: c)!
-            let ps = TrackReorderPlan(rows: rows, moving: s2)!
+            guard let pc = TrackReorderPlan(rows: rows, moving: c) else { check(false, "R TRACK MOVE: a plan must exist for a row on screen"); return }
+            guard let ps = TrackReorderPlan(rows: rows, moving: s2) else { check(false, "R TRACK MOVE: a plan must exist for a row on screen"); return }
             check(pc.before(-100) == b && Set(pc.offsets(-100).filter { $0.value == -100 }.keys) == [c, s1, s2] && pc.offsets(-100)[b] == 150
                   && ps.before(-300) == s1 && ps.clamped(-300) == -50 && ps.before(300) == nil && ps.clamped(300) == 0,
                   "R TRACK MOVE: a stack moves with its subtracks; a subtrack never leaves its stack")

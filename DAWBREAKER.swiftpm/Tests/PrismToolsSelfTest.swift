@@ -56,8 +56,8 @@ extension SelfTest {
             let at2k = t[fs.firstIndex { $0 >= 2000 } ?? 0], at200 = t[fs.firstIndex { $0 >= 200 } ?? 0]
             check(at2k - at200 > 4.5 && at2k - at200 < 7, "R PRISM TOOLS: MATCH must hear the +6 dB at 2 kHz (got \(at2k - at200))")
             check(abs(at200) < 2, "R PRISM TOOLS: MATCH must leave out the level difference (got \(at200) dB at 200 Hz)")
-            let half = learner.target(smoothing: 0.33, amount: 0.5)!
-            check(abs(half[50] - t[50] * 0.5) < 0.01, "R PRISM TOOLS: MATCH AMOUNT must scale the curve")
+            let half = learner.target(smoothing: 0.33, amount: 0.5) ?? []
+            check(half.count > 50 && abs(half[50] - t[50] * 0.5) < 0.01, "R PRISM TOOLS: MATCH AMOUNT must scale the curve")
             let bands = PrismFit.fit(t, maxBands: 6)
             check(!bands.isEmpty && rms(t, sum(bands)) < 1, "R PRISM TOOLS: the match curve must be fitted within 1 dB RMS")
         } else {

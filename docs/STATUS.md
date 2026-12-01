@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): Full Diagnostics runs in stages and leaves a breadcrumb
+
+- **Settings › App › Engineering Diagnostics › RUN FULL DIAGNOSTICS** runs one group of checks at a time and shows which one is running ("Running 42 of 115: mixer"). The screen keeps drawing during the run, and each group's temporary songs and engines are let go before the next starts.
+- **If the app stops during a run,** the next launch shows "The last Full Diagnostics run stopped during stage n of N" with the group's name and the build, in red under the RUN key. The diagnostic JSON includes it as `previousRunInterrupted`. It clears when a run finishes. Nothing is written unless a run is started.
+- **Tempo-synced plug-ins keep their tempo after diagnostics.** The checks used to take the app's module clock for their own test engines, so after a run, tempo-synced stock plug-ins lost the song tempo until the app restarted. The live engine now gets its clock back after every group, and the same goes for OUTPOST's output changes.
+- A check whose test data is missing now records a failure and the run carries on, instead of stopping the app.
+- Vocal chain presets are named after their sound only (for example "Velvet Trap", "Floating Space", "Classic Soul Color").
+- iPad check: run Full Diagnostics with a song playing a tempo-synced delay (TAPGRID on 1/8). After the run, the delay still follows the song tempo. Send the report, including any "stopped during" line.
+
 ## What changed (2026-12-01): Trackpad zoom before the first hover, FORMANT help text
 
 - A trackpad pinch that starts before the pointer has moved over the tracks now zooms around the playhead (or the middle of the view when the playhead is off screen) instead of doing nothing. Once the pointer is over the tracks, the zoom follows it as before.

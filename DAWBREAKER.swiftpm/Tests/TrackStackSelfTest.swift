@@ -59,13 +59,13 @@ import Foundation
 
         // Mute / solo through the stack.
         s.setMute(sum.id, true)
-        check(s.project.stackMuteSolo(s.project.track(ids[1])!).mute, "R STACKS: muting the main must mute its subtracks")
+        check(s.project.track(ids[1]).map { s.project.stackMuteSolo($0).mute } == true, "R STACKS: muting the main must mute its subtracks")
         s.setMute(sum.id, false)
         s.setSolo(ids[2], true)
         check(s.project.soloedChannels() == [ids[2], sum.id], "R STACKS: soloing a subtrack must keep its main sounding, and only that")
         s.setSolo(ids[2], false)
         s.setSolo(sum.id, true)
-        check(s.project.stackMuteSolo(s.project.track(ids[1])!).solo, "R STACKS: soloing the main must solo its subtracks")
+        check(s.project.track(ids[1]).map { s.project.stackMuteSolo($0).solo } == true, "R STACKS: soloing the main must solo its subtracks")
         s.setSolo(sum.id, false)
 
         // Collapse hides the subtracks from the Tracks area (and the region row maths).
