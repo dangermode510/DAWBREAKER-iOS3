@@ -1,3 +1,11 @@
+## SPECTRAL PRESS (spectral compressor)
+
+- **Next build:** stock Audio FX danger.spectralpress (DYNAMICS folder): STFT of 1024 (2048 at 88.2/96 kHz), four to a frame, Hann; each bin's level (loudest of it and its neighbours, as a sine) followed by ATTACK / RELEASE at the hop rate; THRESHOLD −80…0 tilted by TILT ±6 dB/oct about 1 kHz; RATIO 1–20 with 6 dB soft knee, DIRECTION DOWN / UP (UP never lifts what sits 40 dB under); RANGE 0–30 dB; SMOOTHING over ±8 bins; FOCUS LOW/HIGH (third-octave fade); STEREO / L·R / MID·SIDE; DELTA; MIX (shared early-in curve) and OUTPUT; one frame latency reported; face with 20-band screen; 15 presets; Engine/Kit/SpectralPressDSP.swift, UI/EffectFacesSpectralPress.swift; tools/spectralpress (14 lines), R KIT, R PLUGIN DSP. 0.9 % CPU. LOCKSTEP accent now signal green.
+
+## Vintage EQ sample-rate accuracy
+
+- **Next build:** VINTAGE TUBE EQ (program network) and VINTAGE CONSOLE EQ (whole channel) run 2x oversampled below 80 kHz (Oversampler2x, 23 samples reported, dry side delayed to match; console hiss scaled √2 for the band the way down removes); console channel top uses the pre-warped Butterworth within an octave of Nyquist (no lift at 96 kHz); tools/vintageeq SAMPLE RATES section (44.1 / 48 kHz against 96 kHz, ±1 dB to 16 kHz, worst now 0.8 dB) and an impulse-latency check for all three.
+
 ## FINISHER reference matching (tone and dynamics)
 
 - **Next build:** FINISHER takes a reference (IMPORT REFERENCE, drop; extras refSpectrum / refDynamics / referenceName) and a LOUDNESS TARGET key REFERENCE; LISTEN keeps 10 ms steps (peak, K-weighted power, GLUE's detector level; 10 minutes); at LISTEN's end Finisher.match runs FINISHER's chain (GLUE curve, gain, limiter at CEILING, EQ's loudness change) over those steps for GLUE 0–100 and the gain that reaches the reference's integrated loudness, picks the GLUE nearest the reference's momentary spread and LRA, and sets EQ toward the reference's tone; one undo step; Engine/Kit/FinisherMatch.swift; tools/finishmatch (11 lines).

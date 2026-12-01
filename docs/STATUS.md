@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): SPECTRAL PRESS, vintage EQ top end at 44.1 and 48 kHz
+
+- **SPECTRAL PRESS** is a new stock Audio FX (Library › INTERNAL › Audio FX › DYNAMICS): a compressor for every frequency on its own. Where one frequency gets loud (a ringing note, a harsh cymbal, a boomy bass note) only that frequency is pressed, while the rest of the sound is left alone. It is never on by default.
+- **THRESHOLD**, **RATIO** and **RANGE** work like any compressor's, per frequency. **TILT** slopes the threshold across the range (−3 dB per octave by default, about the way music falls, so a balanced mix is pressed evenly from low to high). **DIRECTION** DOWN presses what goes over; UP lifts what sits under (upward compression), but never what lies more than 40 dB under, so the noise floor stays put.
+- **ATTACK**, **RELEASE** and **SMOOTHING** (which evens the press across neighbouring frequencies for a rounder sound). **FOCUS** LOW and HIGH limit it to part of the range; STEREO, L·R or MID·SIDE. **DELTA** plays only what it takes away or adds; **MIX** and **OUTPUT**.
+- The screen shows the sound in twenty bands, the threshold as a dashed line with its tilt, the FOCUS range lit, and each band's change: hanging from the top when pressed, rising from the bottom when lifted. The header says how much it moves the sound right now.
+- Measured: RATIO 3 gives 0.33 dB out per dB over; RANGE 6 stops at 6.0 dB; a tone under the threshold is untouched while a louder one beside it is pressed; the result plus DELTA give back the input exactly. 21 ms of delay at 48 kHz, compensated. About 0.9 % of one core. 15 presets in five folders.
+- **LOCKSTEP** now has a signal-green face, so it no longer looks like FINISHER.
+- **VINTAGE TUBE EQ** and **VINTAGE CONSOLE EQ** now keep the same top end at 44.1 and 48 kHz as at 96 kHz. Before, the TUBE EQ's high boost and high cut missed by up to 3 and 7 dB near 8 to 12 kHz at 44.1 kHz, and the CONSOLE EQ's 7.2 kHz bell missed by 1.4 dB at 16 kHz. Below 80 kHz both now run their circuits at twice the rate (as the GRAPHIC EQ already did), and every boost and cut now lands within 0.3 dB of the 96 kHz curve. The CONSOLE EQ's channel top at 96 kHz no longer lifts 0.7 dB around 16 to 20 kHz; it is now within 0.1 dB of flat to 20 kHz and −3 dB at 40 kHz, as published. Both now report 0.5 ms of delay at 44.1 and 48 kHz, which the song compensates for.
+- iPad check: SPECTRAL PRESS on a full mix with "Even Out the Mix", then DELTA to hear what it takes; VINTAGE TUBE EQ HIGH BOOST at 16 kHz on cymbals at a 48 kHz song.
+
 ## What changed (2026-12-01): FINISHER matches a reference
 
 - **FINISHER** can now match a reference: press **IMPORT REFERENCE** (or drop a sound on it) and LOUDNESS TARGET turns to **REFERENCE**. Play the song with **LISTEN** on; when LISTEN ends, FINISHER sets the six EQ bands toward the reference's tone, and GLUE and LOUDNESS GAIN so the master reaches the reference's loudness and moves like it.

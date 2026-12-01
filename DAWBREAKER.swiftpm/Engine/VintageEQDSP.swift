@@ -64,11 +64,14 @@ enum VintageAnalog {
         return PrismSection.fromFirstOrder(b0: 0.5 * (s0 + s1), b1: 0.5 * (s0 - s1), a1: p)
     }
 
-    /// The channel's top end: second-order Butterworth, −3 dB at `hz`. Above the audio band at
-    /// 44.1 / 48 kHz it is fitted as one pole (exact at DC, a third of the rate and Nyquist).
+    /// The channel's top end: second-order Butterworth, −3 dB at `hz`. Well below Nyquist it is
+    /// matched; within an octave of Nyquist (40 kHz at 88.2 / 96 kHz) it is the plain pre-warped
+    /// form, exact at the corner and never above 0 dB (matching there would lift the top of the
+    /// audio band); above Nyquist it is fitted as one pole (exact at DC, a third of the rate and Nyquist).
     static func topRollOff(_ hz: Double, sampleRate fs: Double) -> PrismSection {
         let w0 = w(hz)
-        if hz < fs * 0.45 { return second(b2: 0, b1: 0, b0: w0 * w0, a2: 1, a1: w0 * 2.0.squareRoot(), a0: w0 * w0, sampleRate: fs) }
+        if hz < fs * 0.25 { return second(b2: 0, b1: 0, b0: w0 * w0, a2: 1, a1: w0 * 2.0.squareRoot(), a0: w0 * w0, sampleRate: fs) }
+        if hz < fs * 0.49 { return PrismSection.second(g: tan(Double.pi * hz / fs), k: 2.0.squareRoot(), m0: 0, m1: 0, m2: 1) }
         return fitted(sampleRate: fs, matchHz: fs / 3, fallback: .identity) { x in
             let r = x / w0
             return 1 / (1 + r * r * r * r)
@@ -633,6 +636,13 @@ struct VintageTubeAmp {
 
 final class VintageTubeEQDSP: KitEffectDSP {
     private let program = VintageTubeEQ.Net.make(), mid = VintageChain(3)
+    /// Below 80 kHz the passive network runs at twice the rate, so its top-end boosts and cuts
+    /// keep their shape at 44.1 and 48 kHz instead of bunching up against half the sample rate.
+    private let osL = Oversampler2x(), osR = Oversampler2x()
+    private var twice = true
+    /// The dry side's matching delay (the oversampler's latency), per channel.
+    private let dryDelay = KitStore(repeating: Float(0), count: Oversampler2x.latency * 2)
+    private var delayAt = 0
     private let saved = KitStore(repeating: Double.nan, count: VintageTubeEQ.params.count)
     private var rate: Double = 48000
     private var progAmp = VintageTubeAmp(), midAmp = VintageTubeAmp()
@@ -641,13 +651,14 @@ final class VintageTubeEQDSP: KitEffectDSP {
     private var hum = VintageHum(), midHum = VintageHum()
     private var humOn = false, humHz: Double = 0, midHumOn = false, midHumHz: Double = 0
     private let scratch = VintageScratch()
-    var latencySamples: Int { 0 }
-    deinit { saved.free() }
+    var latencySamples: Int { twice ? Oversampler2x.latency : 0 }
+    deinit { saved.free(); dryDelay.free() }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         rate = max(8000, sampleRate)
+        twice = rate < 80_000
         for i in saved.indices { saved[i] = .nan }
-        program.prepare(sampleRate: rate)
+        program.prepare(sampleRate: twice ? rate * 2 : rate)
         progAmp.prepare(sampleRate: rate); midAmp.prepare(sampleRate: rate)
         progNeedle.prepare(sampleRate: rate); midNeedle.prepare(sampleRate: rate)
         humHz = 0; midHumHz = 0
@@ -655,6 +666,9 @@ final class VintageTubeEQDSP: KitEffectDSP {
     }
     func reset() {
         program.reset(); mid.reset(); progAmp.reset(); midAmp.reset()
+        osL.reset(); osR.reset()
+        for i in dryDelay.indices { dryDelay[i] = 0 }
+        delayAt = 0
         progNeedle.reset(); midNeedle.reset()
         progGain.snap(); midGain.snap(); progMix.snap(); midMix.snap()
     }
@@ -694,10 +708,26 @@ final class VintageTubeEQDSP: KitEffectDSP {
             let dl = scratch.left, dr = scratch.right
             // Program: the passive network (wet) blended with the unequalised signal by IN.
             let out = VintageTubeEQ.Net.out, makeup = VintageTubeEQ.Net.makeup
-            for i in 0..<m {
-                dl[i] = pl[i]; dr[i] = pr[i]
-                pl[i] = Float(program.tick(Double(dl[i]), channel: 0, out: out) * makeup)
-                pr[i] = Float(program.tick(Double(dr[i]), channel: 1, out: out) * makeup)
+            if twice {
+                let lag = Oversampler2x.latency
+                for i in 0..<m {
+                    let xl = pl[i], xr = pr[i]
+                    let (a0, a1) = osL.upsample(xl), (b0, b1) = osR.upsample(xr)
+                    let ya0 = program.tick(Double(a0), channel: 0, out: out), ya1 = program.tick(Double(a1), channel: 0, out: out)
+                    let yb0 = program.tick(Double(b0), channel: 1, out: out), yb1 = program.tick(Double(b1), channel: 1, out: out)
+                    pl[i] = osL.downsample(Float(ya0 * makeup), Float(ya1 * makeup))
+                    pr[i] = osR.downsample(Float(yb0 * makeup), Float(yb1 * makeup))
+                    // The dry side, delayed by the same latency (IN off, and the IN crossfade).
+                    dl[i] = dryDelay[delayAt]; dr[i] = dryDelay[lag + delayAt]
+                    dryDelay[delayAt] = xl; dryDelay[lag + delayAt] = xr
+                    delayAt += 1; if delayAt == lag { delayAt = 0 }
+                }
+            } else {
+                for i in 0..<m {
+                    dl[i] = pl[i]; dr[i] = pr[i]
+                    pl[i] = Float(program.tick(Double(dl[i]), channel: 0, out: out) * makeup)
+                    pr[i] = Float(program.tick(Double(dr[i]), channel: 1, out: out) * makeup)
+                }
             }
             for i in 0..<m {
                 let w = progMix.next()
@@ -1048,7 +1078,16 @@ final class VintageConsoleEQDSP: KitEffectDSP {
     /// and the channel's published top: ±0.5 dB to 20 kHz, −3 dB at 40 kHz.
     private let input = VintageChain(2)
     private let saved = KitStore(repeating: Double.nan, count: VintageConsoleEQ.params.count)
-    private let scratch = VintageScratch(), scratch2 = VintageScratch()
+    private let scratch = VintageScratch()
+    /// Below 80 kHz the channel runs at twice the rate (input, amplifiers, EQ, output stage and
+    /// transformer), so its top-end bells and shelf keep their shape at 44.1 and 48 kHz and the
+    /// amplifiers' harmonics don't fold back. Two-rate buffers per channel, and the dry side's
+    /// matching delay.
+    private let osL = Oversampler2x(), osR = Oversampler2x()
+    private var twice = true
+    private let up = KitStore(repeating: Float(0), count: VintageScratch.size * 8)
+    private let dryDelay = KitStore(repeating: Float(0), count: Oversampler2x.latency * 2)
+    private var delayAt = 0
     private var rate: Double = 48000
     private var pre = GainRamp(), post = GainRamp(), eqMix = GainRamp(), on = GainRamp()
     private var ampL = VintageStage(), ampR = VintageStage()
@@ -1057,11 +1096,12 @@ final class VintageConsoleEQDSP: KitEffectDSP {
     private var seed: UInt32 = 0x2468_ACE1
     private var noise: Float = 0
     private var peak: Float = 0
-    var latencySamples: Int { 0 }
-    deinit { saved.free() }
+    var latencySamples: Int { twice ? Oversampler2x.latency : 0 }
+    deinit { saved.free(); up.free(); dryDelay.free() }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
-        rate = max(8000, sampleRate)
+        twice = max(8000, sampleRate) < 80_000
+        rate = max(8000, sampleRate) * (twice ? 2 : 1)
         for i in saved.indices { saved[i] = .nan }
         input.sections[0] = VintageAnalog.highPass2(7.15, q: 0.88, sampleRate: rate)
         input.sections[1] = VintageAnalog.topRollOff(VintageConsoleEQ.topHz, sampleRate: rate)
@@ -1077,6 +1117,10 @@ final class VintageConsoleEQDSP: KitEffectDSP {
     }
     func reset() {
         eq.reset(); input.reset(); ampL.reset(); ampR.reset(); outL.reset(); outR.reset(); xfL.reset(); xfR.reset()
+        osL.reset(); osR.reset()
+        for i in up.indices { up[i] = 0 }
+        for i in dryDelay.indices { dryDelay[i] = 0 }
+        delayAt = 0
         pre.snap(); post.snap(); eqMix.snap(); on.snap(); peak = 0
     }
 
@@ -1098,32 +1142,56 @@ final class VintageConsoleEQDSP: KitEffectDSP {
         let floorDB = mic ? -131.0 + (preDB + VintageConsoleEQ.micReference) : -93.0
         noise = Float(pow(10, floorDB / 20) * 1.732)
         var top = peak
+        // White noise at twice the rate puts half its power above the audio band, which the
+        // way down removes: √2 keeps the hiss heard at the published floor.
+        let k = twice ? 2 : 1
+        let hiss = twice ? noise * Float(2).squareRoot() : noise
+        let lag = Oversampler2x.latency
+        // Four twice-rate buffers: left, right, and their copies before the EQ.
+        let size = VintageScratch.size
+        let ul = up.base, ur = up.base + 2 * size, tl = up.base + 4 * size, tr = up.base + 6 * size
         var start = 0
         while start < n {
-            let m = min(VintageScratch.size, n - start)
+            let m = min(size, n - start)
             let pl = l + start, pr = r + start
             let dl = scratch.left, dr = scratch.right
-            // Bypass copy (POWER off passes the signal untouched).
-            for i in 0..<m { dl[i] = pl[i]; dr[i] = pr[i] }
-            input.run(pl, pr, m)
+            // Up to twice the rate; the bypass side (POWER off) delayed by the same latency.
+            if twice {
+                for i in 0..<m {
+                    let xl = pl[i], xr = pr[i]
+                    (ul[2 * i], ul[2 * i + 1]) = osL.upsample(xl)
+                    (ur[2 * i], ur[2 * i + 1]) = osR.upsample(xr)
+                    dl[i] = dryDelay[delayAt]; dr[i] = dryDelay[lag + delayAt]
+                    dryDelay[delayAt] = xl; dryDelay[lag + delayAt] = xr
+                    delayAt += 1; if delayAt == lag { delayAt = 0 }
+                }
+            } else {
+                for i in 0..<m { dl[i] = pl[i]; dr[i] = pr[i]; ul[i] = pl[i]; ur[i] = pr[i] }
+            }
+            let m2 = k * m
+            input.run(ul, ur, m2)
             // Preamp: gain into the class-A amplifier.
-            for i in 0..<m {
-                let g = pre.next()
+            for i in 0..<m2 {
+                let g = i % k == 0 ? pre.next() : pre.value
                 seed = seed &* 1_664_525 &+ 1_013_904_223
                 let h1 = Float(Int32(bitPattern: seed)) / 2_147_483_648
                 seed = seed &* 1_664_525 &+ 1_013_904_223
                 let h2 = Float(Int32(bitPattern: seed)) / 2_147_483_648
-                pl[i] = ampL.tick(pl[i] * VintageLevel.toVU * g + noise * h1)
-                pr[i] = ampR.tick(pr[i] * VintageLevel.toVU * g + noise * h2)
+                ul[i] = ampL.tick(ul[i] * VintageLevel.toVU * g + hiss * h1)
+                ur[i] = ampR.tick(ur[i] * VintageLevel.toVU * g + hiss * h2)
             }
             // EQ, switched in and out by EQ (the amplifiers stay in the path).
-            let tl = scratch2.left, tr = scratch2.right
-            for i in 0..<m { tl[i] = pl[i]; tr[i] = pr[i] }
-            eq.run(pl, pr, m)
+            for i in 0..<m2 { tl[i] = ul[i]; tr[i] = ur[i] }
+            eq.run(ul, ur, m2)
+            for i in 0..<m2 {
+                let w = i % k == 0 ? eqMix.next() : eqMix.value
+                let a = tl[i] + (ul[i] - tl[i]) * w, b = tr[i] + (ur[i] - tr[i]) * w
+                ul[i] = xfL.tick(outL.tick(a)); ur[i] = xfR.tick(outR.tick(b))
+            }
+            // Back down; fader and output, and POWER's crossfade to the untouched signal.
             for i in 0..<m {
-                let w = eqMix.next()
-                var a = tl[i] + (pl[i] - tl[i]) * w, b = tr[i] + (pr[i] - tr[i]) * w
-                a = xfL.tick(outL.tick(a)); b = xfR.tick(outR.tick(b))
+                var a = twice ? osL.downsample(ul[2 * i], ul[2 * i + 1]) : ul[i]
+                var b = twice ? osR.downsample(ur[2 * i], ur[2 * i + 1]) : ur[i]
                 let p = post.next(), o = on.next()
                 a = a * VintageLevel.fromVU * p; b = b * VintageLevel.fromVU * p
                 a = dl[i] + (a - dl[i]) * o; b = dr[i] + (b - dr[i]) * o

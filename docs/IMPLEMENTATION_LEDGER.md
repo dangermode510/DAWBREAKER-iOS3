@@ -18,6 +18,21 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 23 (2026-12-01): section 12, SPECTRAL PRESS and the vintage EQs at 44.1 / 48 kHz
+- SPECTRAL PRESS: stand-alone spectral compressor (per-bin DOWN / UP, TILT, RANGE, SMOOTHING,
+  FOCUS, STEREO / L·R / MID·SIDE, DELTA, MIX). tools/spectralpress (14 lines, all pass): ratio
+  0.334 dB/dB at RATIO 3, RANGE 6 → −6.00 dB, a quiet tone beside a pressed one untouched,
+  UP lifts 20 dB under by 10.3 dB and leaves 55 dB under alone, result + DELTA = input
+  (−139 dB), 0.86 % CPU. Fills "Spectral compressor" (was Partial: PRISM SPECTRAL only).
+- Vintage EQ audit, new SAMPLE RATES section: the same top-band boosts at 44.1 / 48 kHz against
+  96 kHz. Found: TUBE HIGH BOOST missed by 3.2 dB (8 kHz, 44.1 kHz), HIGH ATTEN by 7.4 dB (12 kHz),
+  CONSOLE 7.2 kHz bell by 1.45 dB (16 kHz); GRAPHIC (already 2x) passed. Fix: TUBE program
+  network and the whole CONSOLE channel at 2x below 80 kHz; worst misses now 0.13 / 0.21 / 0.02 dB.
+  Also found: the CONSOLE channel top (40 kHz Butterworth, matched form) lifted 0.7 dB at 16 kHz
+  at 96 kHz; within an octave of Nyquist it is now the pre-warped form (−0.01 dB at 20 kHz,
+  −3.01 dB at 40 kHz). The latency check now plays an impulse and finds it at the declared
+  latency for every unit at 44.1 / 48 / 96 kHz. TUBE 1.57 %, CONSOLE 0.84 % CPU.
+
 ### Batch 22 (2026-12-01): section 12, dynamics matching (FINISHER REFERENCE)
 - FINISHER: reference import and a REFERENCE loudness target. Dynamics are momentary spread
   (400 ms, P90−P10 of gated blocks) and LRA (3 s, Tech 3342 gating); the match runs FINISHER's
@@ -450,7 +465,7 @@ Architecture audit (2026-12-01): every new creative plug-in was checked for a bo
 |---|---|---|
 | Dynamic EQ | Built | PRISM EQ (dynamic + spectral per band) |
 | Multiband compressor | Built | QUADPRESS, MULTIPRESSOR |
-| Spectral compressor | Partial | PRISM SPECTRAL per-bin; no stand-alone |
+| Spectral compressor | Built | SPECTRAL PRESS (Batch 23): per-bin DOWN / UP with TILT, FOCUS, DELTA; tools/spectralpress. PRISM SPECTRAL stays per band |
 | Adaptive resonance suppressor | Built | DEFUSE |
 | True Peak limiter | Built | LIMITER (BRICK) and ADAPTIVE LIMITER: 4× + parabolic true-peak need; tools/truepeak (16× reference) |
 | De-esser | Built | DE-ESSER |

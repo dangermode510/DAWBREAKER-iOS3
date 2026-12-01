@@ -19,7 +19,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch, hush, lockstep,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch, hush, lockstep, spectralPress,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -510,6 +510,24 @@ enum KitEffects {
         return d
     }()
 
+    // MARK: SPECTRAL PRESS
+
+    static let spectralPress: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.spectralpress", name: "SPECTRAL PRESS",
+                              subtitle: "Spectral compressor · every frequency pressed on its own", kind: .audioEffect, category: .dynamics,
+                              tags: ["spectral", "spectral compressor", "compressor", "spectral dynamics", "upward compression", "density",
+                                     "smooth", "tame", "mastering", "mix bus", "vocal", "harsh", "resonance", "multiband"],
+                              params: SpectralPress.params,
+                              sections: [KitSection("PRESS", [.keys("sp.mode"), .big("sp.threshold"), .knob("sp.ratio"), .knob("sp.range"), .knob("sp.tilt")]),
+                                         KitSection("TIME", [.knob("sp.attack"), .knob("sp.release"), .knob("sp.smooth")]),
+                                         KitSection("FOCUS", [.keys("sp.stereo"), .knob("sp.low"), .knob("sp.high")]),
+                                         KitSection("OUTPUT", [.toggle("sp.delta"), .big("sp.mix"), .knob("sp.output")])],
+                              effect: { SpectralPressDSP() })
+        d.accent = Color(red: 0.72, green: 1.0, blue: 0.65)
+        d.face = { InstrumentFaces.spectralPress($0) }
+        return d
+    }()
+
     // MARK: LOCKSTEP
 
     static let lockstep: KitDefinition = {
@@ -520,7 +538,7 @@ enum KitEffects {
                               params: Lockstep.params,
                               sections: [KitSection("ALIGN", [.big("ls.delay"), .knob("ls.rotate"), .toggle("ls.invert")])],
                               effect: { LockstepDSP() })
-        d.accent = Color(red: 0.98, green: 0.80, blue: 0.36)
+        d.accent = Color(red: 0.30, green: 0.96, blue: 0.36)
         d.face = { InstrumentFaces.lockstep($0) }
         return d
     }()

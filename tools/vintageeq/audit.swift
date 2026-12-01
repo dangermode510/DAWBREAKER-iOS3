@@ -304,7 +304,9 @@ do {
     let x = (0..<4800).map { Float(sin(Double($0) * 0.031)) * 0.3 }
     rig.dsp.reset()
     let y = rig.run(x)
-    check(zip(x[600...], y[600...]).allSatisfy { abs($0 - $1) < 1e-6 }, "POWER off: the signal passes untouched")
+    let lag = rig.dsp.latencySamples
+    check(lag == Oversampler2x.latency && zip(x[600...], y[(600 + lag)...]).allSatisfy { abs($0 - $1) < 1e-6 },
+          "POWER off: the signal passes untouched (\(lag)-sample delay reported for compensation)")
     rig.set(["vconsole.power": 1, "vconsole.fader": VintageConsoleEQ.faderFloor])
     check(rig.gainDB(1000) < -100, "fader at the bottom (∞): silence")
 }
@@ -560,10 +562,16 @@ for (name, index, make) in [
             let x = (0..<Int(fs * 0.1)).map { Float(sin(2 * Double.pi * 1000 * Double($0) / fs)) * 0.1 }
             let y = rig.run(x, block: block, rightPolarity: -1)
             ok = ok && y.allSatisfy { $0.isFinite }
-            ok = ok && rig.dsp.latencySamples == (name == "GRAPHIC" ? Oversampler2x.latency : 0)
+            // The declared latency is where an impulse actually comes out (the 2x filters; TUBE and CONSOLE
+            // run at the session rate from 88.2 kHz up).
+            rig.dsp.reset()
+            var click = [Float](repeating: 0, count: 256); click[0] = 0.5
+            let heard = rig.run(click, block: block)
+            let top = heard.indices.max { abs(heard[$0]) < abs(heard[$1]) } ?? 0
+            ok = ok && top == rig.dsp.latencySamples && rig.dsp.latencySamples == (name != "GRAPHIC" && fs > 80_000 ? 0 : Oversampler2x.latency)
         }
     }
-    check(ok, "\(name): finite audio and correct declared latency at 44.1/48/96 kHz, 64/128/256 frames")
+    check(ok, "\(name): finite audio, and an impulse lands at the declared latency at 44.1/48/96 kHz, 64/128/256 frames")
 }
 
 // MARK: CPU
@@ -593,6 +601,33 @@ cpu("VINTAGE GRAPHIC EQ, all ten bands moved", { VintageGraphicEQDSP() }, Vintag
     Dictionary(uniqueKeysWithValues: (0..<10).map { ("vgraphic.band\($0)", Double($0 % 2 == 0 ? 5 : -4)) }))
 cpu("VINTAGE CONSOLE EQ, every band in, MIC 60", { VintageConsoleEQDSP() }, VintageConsoleEQ.ix,
     ["vconsole.hf": 6, "vconsole.midfreq": 3, "vconsole.mid": 5, "vconsole.lowfreq": 2, "vconsole.low": 4, "vconsole.hpf": 1, "vconsole.mic": 1, "vconsole.micgain": 8])
+
+// MARK: Sample rates: the same curves at 44.1 and 48 kHz as at 96 kHz
+
+print("SAMPLE RATES (top-band boosts played at 44.1 and 48 kHz against 96 kHz, ±1 dB to 16 kHz)")
+do {
+    let cases: [(String, () -> KitEffectDSP, KitIndex, [String: Double])] = [
+        ("VINTAGE TUBE EQ, HIGH BOOST 10 at 16 kHz", { VintageTubeEQDSP() }, VintageTubeEQ.ix, ["vtube.highfreq": 6, "vtube.highboost": 10]),
+        ("VINTAGE TUBE EQ, HIGH ATTEN 10, ATTEN SEL top", { VintageTubeEQDSP() }, VintageTubeEQ.ix,
+         ["vtube.highatten": 10, "vtube.attensel": Double(VintageTubeEQ.attenFrequencies.count - 1)]),
+        ("VINTAGE GRAPHIC EQ, 8k and 16k bands +12", { VintageGraphicEQDSP() }, VintageGraphicEQ.ix, ["vgraphic.band8": 12, "vgraphic.band9": 12]),
+        ("VINTAGE CONSOLE EQ, HF +16, MID 7.2k +18", { VintageConsoleEQDSP() }, VintageConsoleEQ.ix, ["vconsole.hf": 16, "vconsole.midfreq": 6, "vconsole.mid": 18]),
+    ]
+    let probe: [Double] = [100, 1000, 4000, 8000, 12000, 16000]
+    for (name, make, index, set) in cases {
+        let ref = Rig(make(), index, rate: 96000, set)
+        let want = probe.map { ref.gainDB($0) }
+        var worst = 0.0, at = 0.0, rateAt = 0.0
+        for fs in [44_100.0, 48_000.0] {
+            let rig = Rig(make(), index, rate: fs, set)
+            for (k, hz) in probe.enumerated() {
+                let e = abs(rig.gainDB(hz) - want[k])
+                if e > worst { worst = e; at = hz; rateAt = fs }
+            }
+        }
+        check(worst < 1, "\(name): \(probe.map { f1($0 / 1000) }.joined(separator: "/")) kHz at 96 kHz \(want.map(f1).joined(separator: " ")) dB; worst miss at 44.1/48 kHz \(f2(worst)) dB (\(f1(at / 1000)) kHz, \(f1(rateAt / 1000)) kHz)")
+    }
+}
 
 print(failures == 0 ? "R VINTAGE EQ: all passed" : "R VINTAGE EQ: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

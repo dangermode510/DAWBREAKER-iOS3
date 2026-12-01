@@ -346,7 +346,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch + hush + lockstep
+        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch + hush + lockstep + spectralPress
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -1069,6 +1069,31 @@ enum StockFactoryPresets {
             ("Tuned Snare Ring", ["rs.mode": 1, "rs.chord": 1, "rs.voices": 6, "rs.decay": 0.6, "rs.transient": 100, "rs.mix": 30]),
             ("Melodic Hats", ["rs.mode": 0, "rs.scale": 9, "rs.octave": 4, "rs.voices": 8, "rs.decay": 0.8, "rs.transient": 80, "rs.mix": 35]),
             ("Kick Tone", ["rs.mode": 2, "rs.octave": 0, "rs.voices": 3, "rs.decay": 0.5, "rs.damp": 80, "rs.transient": 100, "rs.mix": 30]),
+        ])
+
+    /// SPECTRAL PRESS (2026-12-01): a compressor per frequency. Each preset names only what differs
+    /// from the defaults (DOWN, THRESHOLD −30, TILT −3, RATIO 3, RANGE 12, 10 / 150 ms, SMOOTHING 30 %).
+    static let spectralPress: [StockFactoryPreset] =
+        set(SpectralPress.typeID, "Mix Bus", [
+            ("Gentle Spectral Glue", ["sp.threshold": -36, "sp.ratio": 1.8, "sp.range": 4, "sp.release": 250, "sp.smooth": 60]),
+            ("Even Out the Mix", ["sp.threshold": -40, "sp.ratio": 2.5, "sp.range": 6, "sp.smooth": 50]),
+            ("Dense and Upfront", ["sp.mode": 1, "sp.threshold": -36, "sp.ratio": 2, "sp.range": 6, "sp.smooth": 50, "sp.mix": 60]),
+        ]) + set(SpectralPress.typeID, "Mastering", [
+            ("Tame the Harsh Top", ["sp.threshold": -42, "sp.ratio": 4, "sp.range": 6, "sp.low": 2500, "sp.attack": 5, "sp.release": 80]),
+            ("Smooth Low Mids", ["sp.threshold": -30, "sp.ratio": 2.5, "sp.range": 5, "sp.low": 150, "sp.high": 600, "sp.smooth": 60]),
+            ("Lift the Detail", ["sp.mode": 1, "sp.threshold": -45, "sp.ratio": 1.6, "sp.range": 4, "sp.low": 1500, "sp.mix": 70]),
+        ]) + set(SpectralPress.typeID, "Vocals", [
+            ("Vocal Smoother", ["sp.threshold": -36, "sp.ratio": 4, "sp.range": 8, "sp.low": 800, "sp.attack": 3, "sp.release": 60]),
+            ("Sibilance and Ring", ["sp.threshold": -44, "sp.ratio": 6, "sp.range": 10, "sp.low": 3500, "sp.attack": 1, "sp.release": 40, "sp.smooth": 10]),
+            ("Bring Up the Breath", ["sp.mode": 1, "sp.threshold": -40, "sp.ratio": 2, "sp.range": 8, "sp.low": 2000]),
+        ]) + set(SpectralPress.typeID, "Drums", [
+            ("Room Up, Hits Steady", ["sp.mode": 1, "sp.threshold": -34, "sp.ratio": 2.5, "sp.range": 10, "sp.attack": 2, "sp.release": 300]),
+            ("Cymbal Wash Control", ["sp.threshold": -40, "sp.ratio": 5, "sp.range": 10, "sp.low": 5000, "sp.release": 200]),
+            ("Kick and Snare Tone Lock", ["sp.threshold": -24, "sp.ratio": 3, "sp.range": 8, "sp.high": 800, "sp.attack": 15]),
+        ]) + set(SpectralPress.typeID, "Sound Design", [
+            ("Flatten Everything", ["sp.threshold": -50, "sp.tilt": 0, "sp.ratio": 20, "sp.range": 30, "sp.attack": 1, "sp.release": 20, "sp.smooth": 0]),
+            ("Spectral Freeze-Dry", ["sp.mode": 1, "sp.threshold": -20, "sp.ratio": 10, "sp.range": 24, "sp.smooth": 80]),
+            ("What It Takes", ["sp.threshold": -40, "sp.ratio": 6, "sp.range": 18, "sp.delta": 1]),
         ])
 
     /// LOCKSTEP (2026-12-01): starting points; ANALYZE finds the real settings for a pair of tracks.

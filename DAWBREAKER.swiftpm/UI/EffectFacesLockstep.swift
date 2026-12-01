@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - LOCKSTEP's face (brass)
+// MARK: - LOCKSTEP's face (signal green)
 //
 // Header (the KEY menu: the track to line up with; the status line says what to do next and how
 // well the two sum now) · the screen: how alike the two are at every DELAY across ±10 ms (after
@@ -11,8 +11,8 @@ import SwiftUI
 // dark glass.
 
 extension FaceAccent {
-    /// Brass: a warm yellow no other stock plug-in uses.
-    static let lockstep = FaceAccent(light: Color(red: 0.55, green: 0.42, blue: 0.08), dark: Color(red: 0.98, green: 0.80, blue: 0.36))
+    /// Signal green: in step. No other stock plug-in uses it.
+    static let lockstep = FaceAccent(light: Color(red: 0.08, green: 0.50, blue: 0.14), dark: Color(red: 0.30, green: 0.96, blue: 0.36))
 }
 
 extension InstrumentFaces {
