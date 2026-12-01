@@ -1,3 +1,7 @@
+## A/B compare and Compare with Opened
+
+- **Next build:** A/B key on every plug-in window bar (floating and full screen): first tap makes B a copy of A, taps swap, one undo each; hold for Copy A↔B and Compare with Opened; stock, module and AUv3 plug-ins, through the preset-load path; banks for the session only; Model/PluginCompare.swift, UI/PluginCompareKey.swift; R A/B self-test lines.
+
 ## Mute and solo indication, Solo Safe, Exclusive Solo, swipe toggles
 
 - **Next build:** implicit mute (M flashes on channels a solo silences; one shared blink across headers, Mixer, Fader window, sequencer lanes; steady with Reduce Motion); Solo Safe (track and strip menus, slash on S, saved in the song); Exclusive Solo (⌥ press on S, one undo); swipe across header M / S keys sets every track passed, one undo; Model/TrackRouting.swift, Model/SwitchSwipe.swift, UI/ChannelIndicators.swift, UI/SwitchSwipeGesture.swift; tools/solo check.

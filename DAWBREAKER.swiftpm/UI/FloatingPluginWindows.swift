@@ -193,6 +193,8 @@ private struct FloatingPluginWindow: View {
                     session.togglePluginControlsView(instanceID)
                 }
             }
+            // A/B and Compare with Opened (Model/PluginCompare.swift).
+            PluginCompareKey(instanceID: instanceID, tint: kind.tint)
             // Save Preset… and this plug-in's saved presets (UI/LibraryPages.swift).
             PluginPresetKey(instanceID: instanceID) {
                 HStack(spacing: 4) {

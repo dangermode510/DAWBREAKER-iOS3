@@ -54,6 +54,7 @@ extension Session {
             openPluginWindows.append(instanceID)
         }
         if pluginWindowOpenOrder[instanceID] == nil {
+            notePluginOpened(instanceID)        // Compare with Opened starts from here
             pluginWindowOpenCounter += 1
             pluginWindowOpenOrder[instanceID] = pluginWindowOpenCounter
         }
@@ -66,6 +67,7 @@ extension Session {
         openPluginWindows.removeAll { $0 == instanceID }
         pluginWindowFrames[instanceID] = nil
         pluginWindowOpenOrder[instanceID] = nil
+        forgetPluginOpened(instanceID)
         if shownPluginWindows.isEmpty { pluginWindowFullScreen = false; pluginWindowsTucked = false }
     }
 
@@ -77,6 +79,7 @@ extension Session {
         for id in shown {
             pluginWindowFrames[id] = nil
             pluginWindowOpenOrder[id] = nil
+            forgetPluginOpened(id)
         }
         pluginWindowFullScreen = false
         pluginWindowsTucked = false

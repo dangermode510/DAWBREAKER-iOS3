@@ -55,6 +55,7 @@ struct PluginWindowView: View {
                 }
                 if let kind = session.pluginWindowKind(instanceID) {
                     PluginPowerKey(instanceID: instanceID, tint: kind.tint, height: Self.keyHeight)
+                    PluginCompareKey(instanceID: instanceID, tint: kind.tint, height: Self.keyHeight)
                 }
                 if session.hasNotesBarKey(instanceID) {
                     let notes = session.tuneNotesPages.contains(instanceID)

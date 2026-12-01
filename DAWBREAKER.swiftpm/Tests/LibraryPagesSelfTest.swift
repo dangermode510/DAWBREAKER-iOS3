@@ -51,6 +51,28 @@ import Foundation
               "R LIBRARY PAGES: loading a preset is one undo step")
         check(LibraryIndex.savedItems(patches: [], stacks: [], chains: []).contains { $0.id == LibraryFavorites.presetID(preset) },
               "R LIBRARY PAGES: the preset is in the Library (search and Favorites)")
+
+        // A/B compare (Model/PluginCompare.swift): B starts as A, swaps hear each bank, one undo each.
+        func trim() -> Double? { s.project.track(track.id)?.rack.slot(withInstance: instance)?.slot.parameters[TrimProcessor.P.input] }
+        s.toggleCompareAB(instance: instance)                                   // B = copy of A (-3)
+        check(s.pluginCompare[instance]?.onB == true && trim() == -3, "R A/B: the first press makes B a copy of A, playing")
+        s.setParameter(instance: instance, TrimProcessor.P.input, value: 4)      // B = +4
+        s.toggleCompareAB(instance: instance)
+        check(s.pluginCompare[instance]?.onB == false && trim() == -3, "R A/B: swapping plays A as it was")
+        s.toggleCompareAB(instance: instance)
+        check(s.pluginCompare[instance]?.onB == true && trim() == 4, "R A/B: swapping again plays B's edit")
+        s.undo()
+        check(trim() == -3 && s.pluginCompare[instance]?.onB == true, "R A/B: a swap is one undo step (the banks stay)")
+        s.copyCompareToOther(instance: instance)
+        check(s.pluginCompare[instance]?.other.parameters[TrimProcessor.P.input] == -3, "R A/B: Copy puts what plays into the other bank")
+        // Compare with Opened.
+        s.notePluginOpened(instance)
+        s.setParameter(instance: instance, TrimProcessor.P.input, value: 9)
+        s.toggleCompareOpened(instance: instance)
+        check(trim() == -3 && s.comparingOpened.contains(instance), "R A/B: Compare with Opened plays the plug-in as its window opened")
+        s.toggleCompareOpened(instance: instance)
+        check(trim() == 9 && !s.comparingOpened.contains(instance), "R A/B: pressed again, the edits come back")
+        s.forgetPluginOpened(instance)
     }
 
     /// R AUV3 PRESETS: every AUv3's own presets as Library items and Plug-in Presets folders.

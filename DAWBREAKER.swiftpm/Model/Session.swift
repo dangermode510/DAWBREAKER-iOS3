@@ -937,6 +937,12 @@ final class Session: ObservableObject {
     var quickTrackHiddenWithPopUps = false
     /// When each window was opened (the grid's order breaks ties with it).
     var pluginWindowOpenOrder: [UUID: Int] = [:]
+    /// A/B banks per plug-in (Model/PluginCompare.swift); for the session, not saved in the song.
+    @Published var pluginCompare: [UUID: PluginCompareBank] = [:]   // set only by Session (Model/PluginCompare.swift)
+    /// Each open window's plug-in as it was when the window opened (Compare with Opened).
+    var pluginOpenedState: [UUID: PluginState] = [:]
+    /// Plug-ins showing their as-opened setting right now (the bar's compare key lights).
+    @Published var comparingOpened: Set<UUID> = []   // set only by Session (Model/PluginCompare.swift)
     var pluginWindowOpenCounter = 0
 
     // MARK: Control bar readout state (Model/Session+Controls.swift)

@@ -636,7 +636,7 @@ final class AudioEngine {
 
     /// Main thread. A plug-in's state as it is now: the running AUv3 or stock instance, else
     /// what it was set to when it was taken out of the graph, else the slot's saved copy.
-    private func liveState(_ instanceID: UUID, external: Bool, saved: Data?) -> Data? {
+    func liveState(_ instanceID: UUID, external: Bool, saved: Data?) -> Data? {
         if external, let u = units[instanceID] { return u.currentStateData() ?? saved }
         if !external, let i = stockInstances[instanceID] { return i.stateData() ?? saved }
         return held.peek(instanceID, slotState: saved) ?? saved

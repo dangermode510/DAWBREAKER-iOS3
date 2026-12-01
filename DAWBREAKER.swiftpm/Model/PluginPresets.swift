@@ -132,34 +132,8 @@ extension Session {
             flash("THIS PRESET IS FOR \(p.pluginName.uppercased())"); return
         }
         let channel = snap.channel
-        // The undo step goes back to the plug-in as it sounds now (Model/Session+AUv3Presets.swift).
-        noteLiveState(instance: instance)
-        edit(Session.presetLoadLabel + p.name) { proj in
-            proj.update(channel) { t in
-                if let f = t.rack.slot(withInstance: instance) {
-                    t.rack.slots[f.index]?.parameters = p.parameters
-                    t.rack.slots[f.index]?.auState = p.auState
-                    t.rack.slots[f.index]?.dryWet = p.dryWet
-                    t.rack.slots[f.index]?.modulePresetName = p.name
-                } else if let f = t.midiRack.slot(withInstance: instance) {
-                    t.midiRack.slots[f.index]?.parameters = p.parameters
-                    t.midiRack.slots[f.index]?.auState = p.auState
-                } else if t.instrument?.instanceID == instance {
-                    t.instrument?.parameters = p.parameters
-                    t.instrument?.auState = p.auState
-                }
-            }
-        }
-        // Plug-ins that keep their own state take it back now (project-state ones already did
-        // when the project was applied).
-        if let data = p.auState {
-            if let stock = engine.stockInstance(for: instance), !(stock is StockProjectState) {
-                stock.restore(data)
-            } else if let unit = engine.unit(for: instance), let au = unit.audioUnit,
-                      let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
-                au.fullState = plist
-            }
-        }
+        applyPluginState(PluginState(parameters: p.parameters, auState: p.auState, dryWet: p.dryWet), instance: instance,
+                         label: Session.presetLoadLabel + p.name, presetName: p.name)
         flash("\(p.name.uppercased()) → \(project.track(channel)?.name.uppercased() ?? "TRACK") \(p.pluginName.uppercased())")
     }
 

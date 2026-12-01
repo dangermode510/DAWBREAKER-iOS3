@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): A/B compare on every plug-in window
+
+- **A/B key** on every plug-in window's bar, and in full screen: tap it to make B, a copy of the current setting, which you then hear and edit. Each tap after that swaps A and B, so you hear exactly what each one holds. The key shows the letter that is playing and lights while B plays. Each swap is one undo step.
+- **Hold the A/B key** for Copy A to B (or B to A) and **Compare with Opened**: the plug-in as it was when you opened its window, against how it is now. Choose it again to get your edits back.
+- Works on stock plug-ins, Danger Audio modules and AUv3 plug-ins alike. The A/B banks last until the app closes and are not saved in the song.
+- iPad check: open a stock compressor, tap A/B, turn THRESHOLD down, then tap A/B a few times while the track plays.
+
 ## What changed (2026-12-01): Implicit mute, Solo Safe, Exclusive Solo, swipe across M and S
 
 - **A track silenced by another track's solo now shows it:** its M key flashes. Every flashing key blinks together in the track headers, the Mixer, the Fader window and the Step Sequencer lanes. A muted track keeps a solid M, a soloed one a solid S, and the flashing never changes a track's own mute. With Reduce Motion on, the key stays half lit instead of blinking.

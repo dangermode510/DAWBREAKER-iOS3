@@ -18,6 +18,16 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 6 (2026-12-01): A/B and previous-state compare (section 6)
+- `Model/PluginCompare.swift`: `PluginState` (parameters, saved state blob, MIX) read from the
+  running instance (`AudioEngine.liveState`), applied through `applyPluginState`, which preset
+  loading now uses too (one path, one undo step). A/B banks per instance; Compare with Opened
+  stores the state when a window first opens and drops it when the window closes.
+- `UI/PluginCompareKey.swift` on the floating window bar and the full-screen header.
+- Coverage: in-app R A/B lines (with R LIBRARY PAGES, on TRIM): copy, swap, swap back, one undo,
+  Copy to other, Compare with Opened both ways. No Linux check: the logic needs a Session.
+- Not yet: banks are not saved in the song; AUv3 swaps rely on the plug-in taking `fullState`.
+
 ### Batch 5 (2026-12-01): mute and solo controls (section 6)
 - Implicit mute is its own state, never written to the track: `Project.implicitlyMutedChannels()`
   (not muted, not on a solo path, not Solo Safe) feeds `ChannelLive.implicitMute` and
@@ -139,7 +149,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Double-tap reset, Shift fine drag | Built | knobs and faders (dawbreaker-virtual-knobs) |
 | Option-click reset | Partial | not on every control |
 | Value tooltips | Partial | readouts on knobs; no hover tooltip |
-| A/B and previous-state compare | Missing | for stock plug-ins (BreaKing has its own) |
+| A/B and previous-state compare | Built, Device | Batch 6; every plug-in window; banks per session |
 | MIDI Learn | Built | Settings › MIDI and controller learn (midiLearnRegressions) |
 | Peak hold, tap to reset | Built | mixer meters (LayerNeedles, AltSegmentMeter) |
 | Momentary controls, global FX bypass | Missing | |
