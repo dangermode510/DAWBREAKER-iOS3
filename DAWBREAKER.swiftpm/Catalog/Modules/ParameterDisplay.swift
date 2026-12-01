@@ -412,7 +412,6 @@ enum ParameterDisplay {
         }
         let semis: Law = { _, v, _ in String(format: abs(v - v.rounded()) < 0.05 ? "%+.0f st" : "%+.1f st", abs(v) < 0.05 ? 0 : v) }
         for id in ["volt.detune", "volt.syncEnv"] { l[ParameterID(id)] = semis }
-        l["chop.bend"] = { _, v, _ in String(format: "%.0f st", v) }       // pitch-bend range
         l["volt.syncPitch"] = { _, v, _ in String(format: "%.1f st", v) }  // slave above the master
         l["grain.pitchScatter"] = { _, v, _ in String(format: "%.1f st", v) }
         l["volt.fine"] = { _, v, _ in String(format: "%+.0f ct", v) }
@@ -431,12 +430,6 @@ enum ParameterDisplay {
         l["volt.tableEnv"] = { spec, v, c in signedPercent(spec, v / 15, c) }
         l["volt.fmDepth"] = { _, v, _ in percent(v * 10) }
         l["volt.fmEnv"] = { spec, v, c in signedPercent(spec, v / 10, c) }
-        l["chop.bpm"] = { _, v, _ in v <= 0 ? "AUTO" : String(format: "%.2f BPM", v) }
-        // KARATE SAMPLER's pad markers: where in the song (0 … 1) a chop starts and ends (32 pads, Chop.padCount).
-        for pad in 1...32 {
-            l[ParameterID("chop.p\(pad).start")] = { _, v, _ in String(format: "%.1f %%", v * 100) }
-            l[ParameterID("chop.p\(pad).end")] = { _, v, _ in String(format: "%.1f %%", v * 100) }
-        }
         for p in ["volt", "vector", "spectra", "grain", "chamber", "hornline"] {
             l[ParameterID("\(p).bend")] = { _, v, _ in String(format: "%.0f st", v) }   // pitch-bend range
         }

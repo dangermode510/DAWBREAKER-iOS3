@@ -293,7 +293,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Time-stretch, Fit to Tempo, Follow Tempo and slicing on the audio right-click menu. TestFlight, 56f40d0, 1f5b122
 - Audio region menu: Tempo Detect, Pitch Detection, Stem Separation, Extract Notes, Extract Drums. TestFlight, c8317e6, 0cb455f
 - On-device stem separation (6 stems) on the Neural Engine. TestFlight, f2358fd
-- The stem model loads only while stems are split (region menu, KARATE SAMPLER STEM SEPARATION key, Split in Background) and is let go after; KARATE SAMPLER no longer splits every new sound by itself. Next build, 99fbdc9
+- The stem model loads only while stems are split (region menu, Split in Background) and is let go after; KARATE SAMPLER no longer splits every new sound by itself. Next build, 99fbdc9
 - AI note detection model for Extract Notes and Pitch Detection (both now signal processing only). Removed, cdaa803
 - Pitch, note and tempo detection on incoming audio. TestFlight, 9957ba1
 - Audio clip menu on every audio clip: Duplicate, Trim to Cycle, Reverse, Transpose, Gain, Fades, Export Clip, Add to Library. Next build, efead8c
@@ -404,11 +404,8 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Q-Sampler playheads: every note runs a thin light line through the waveform at its own speed (pitch, Follow Tempo, Reverse), from its start to where it stops, one per sounding voice, newest brightest, fading with the release; drawn on animation layers by its own display link, full rate only while a voice sounds. Next build, 06d7fa1
 - Quick Sampler renamed Q-Sampler everywhere it shows (Library, track names, menus, drop choices, undo names, docs). Next build, 06d7fa1
 - DANGER CHOP renamed KARATE SAMPLER and GRAIN renamed MORPHEIND everywhere they show (Library, plug-in lists, faces, keys, docs); saved songs open them as before. Next build, 72989e8
-- **KARATE SAMPLER** stem sampler: 4 banks of 16 pads, 4 stems, FIND / RANDOM / SLICER, KEY SHIFT and SYNC, outputs 2 to 5 to auxes. TestFlight, 0828504
-- KARATE SAMPLER banks and keys: [ ] change bank, SOURCE per bank (MIX / VOCALS / MELODY / BASS / DRUMS), stems auto-chopped onto banks 1 MELODY, 2 VOCALS, 3 BASS, 4 DRUMS; pads on Z X C V / A S D F / Q W E R / 1 2 3 4 while its window is open (other note keys silent in musical typing); ← → move the selected cut one Snap step; Space plays / stops with any window in front; IMPORT LINK for audio-file links (web pages refused); crash fixes (split memory, reads past the sound, one split at a time, shift cache cap). Next build, d9333a9
+- **KARATE SAMPLER: Removed** (next build): the stem sampler is gone from the app with its pads, banks, keys, presets and checks. Video-link import lives on in Q-Sampler only (IMPORT LINK, menu item "Import Video / Media Link…"); Q-Sampler SLICE with Map to Keys keeps the 16 pad keys. A song saved with it opens without it.
 - DANGER STEMS own stem model: training kit in tools/stemtrain, waiting on multitrack stems and a cloud GPU run. Open
-- KARATE SAMPLER FIND / PAD steppers and slice-length menu at full size (full touch areas). Next build, b6157ed
-- KARATE SAMPLER PLAY key (shown bank's sound or stem from the view's left edge, its head drawn, follows the bank shown) and waveform zoom (pinch, trackpad pinch, ⌥-scroll, − / + / FIT, swipe or drag to move, sample-exact cues, full-detail peaks, view follows PLAY and the picked chop). Next build, 69c41f0
 - **SPECTRA** morphing synth, with tempo SYNC on the LFO, MORPH LFO and MOD ENVELOPE (4 bars to 1/64). TestFlight, 55a14a5, cb2abc0
 - **MORPHEIND** sample resynthesis, **VOLT** subtractive synth, **VECTOR** three-oscillator synth. TestFlight, 55a14a5
 - **CHAMBER** strings, **HORNLINE** brass and sax. TestFlight, 55a14a5

@@ -1,5 +1,5 @@
 #!/bin/sh
-# macOS, Swift and ffmpeg. Exercise the same AVFoundation converter the sampler invokes on iPad.
+# macOS, Swift and ffmpeg. Exercise the same AVFoundation converter Q-Sampler IMPORT LINK invokes on iPad.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
@@ -8,7 +8,7 @@ ffmpeg -loglevel error -f lavfi -i "color=c=black:s=32x32:r=10:d=1" \
     -f lavfi -i "aevalsrc=0.4*sin(2*PI*220*t)|0.2*sin(2*PI*440*t):s=44100:d=1" \
     -c:v mpeg4 -c:a pcm_s16le -shortest "$work/source.mov"
 ffmpeg -loglevel error -i "$work/source.mov" -an -c:v copy "$work/silent.mov"
-MACOSX_DEPLOYMENT_TARGET=14.0 swiftc -O -swift-version 5 -parse-as-library "$root/DAWBREAKER.swiftpm/Engine/ChopMediaImport.swift" \
-    "$root/DAWBREAKER.swiftpm/Engine/Kit/ChopLink.swift" "$root/DAWBREAKER.swiftpm/Model/ImportLimits.swift" \
-    "$root/tools/karatewav/main.swift" -o "$work/check"
+MACOSX_DEPLOYMENT_TARGET=14.0 swiftc -O -swift-version 5 -parse-as-library "$root/DAWBREAKER.swiftpm/Engine/SampleLinkImport.swift" \
+    "$root/DAWBREAKER.swiftpm/Engine/SampleLink.swift" "$root/DAWBREAKER.swiftpm/Model/ImportLimits.swift" \
+    "$root/tools/samplelinkwav/main.swift" -o "$work/check"
 "$work/check" "$work"

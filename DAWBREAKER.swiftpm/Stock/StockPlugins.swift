@@ -192,7 +192,7 @@ struct StockDescriptor {
     var automation: StockAutomation? = nil
     /// Instruments only: the folder it is listed under (Synthesizer, Sampler, Drums …).
     var instrumentCategory: InstrumentCategory? = nil
-    /// Instruments with extra outputs (KARATE SAMPLER): the aux each one plays into, from the saved
+    /// Instruments with extra outputs: the aux each one plays into, from the saved
     /// state (aux IDs as text, "" = not routed). The engine adds output i into that aux.
     var auxOutputs: ((Data?) -> [String])? = nil
     /// A face that is a hardware faceplate: its window takes the plate's shape (WindowPlate).
@@ -266,7 +266,7 @@ enum StockCatalog {
         MS26Stock.descriptor,
         BreaKingStock.descriptor,
         QuickSamplerStock.descriptor
-    ] + KitEffects.all.map(\.descriptor) + KitInstruments.all.filter { $0.typeID != Chop.typeID }.map(\.descriptor)
+    ] + KitEffects.all.map(\.descriptor) + KitInstruments.all.map(\.descriptor)
 
     static func descriptor(for typeID: String) -> StockDescriptor? { all.first { $0.typeID == typeID } }
     static func stock(of kind: PluginKind) -> [StockDescriptor] { all.filter { $0.kind == kind } }

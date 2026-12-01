@@ -73,7 +73,7 @@ enum SampleReferenceSelfTest {
               && SampleReferenceRules.referenceID(inFileName: "Ref-nope.wav") == nil
               && SampleReferenceRules.referenceFileName(id: rid, pathExtension: "").hasSuffix(".wav"),
               "R SAMPLE REFERENCE: a copied sampler sound must never read as a reference")
-        check(rname.count < 60, "R SAMPLE REFERENCE: a referenced sound name must stay short (KARATE SAMPLER builds stem file names from it)")
+        check(rname.count < 60, "R SAMPLE REFERENCE: a referenced sound name must stay short (stem file names are built from it)")
 
         // What the user is told.
         check(SampleReferenceRules.offlineMessage(count: 0, volumes: []) == "", "R SAMPLE REFERENCE: nothing offline must say nothing")

@@ -33,7 +33,7 @@ enum DemucsStems {
     static let cpuLoader = AIModelLoader(name: "HTDemucs6", specExtension: "dmmodel", weightsExtension: "dmweights",
                                          version: "htdemucs6s-5c90dfd2-v1")
     /// Settings › App › AI Models › Use AI Models (on unless switched off). Off, Stem
-    /// Separation and KARATE SAMPLER use the signal-processing splitter.
+    /// Separation uses the signal-processing splitter.
     static let enabledKey = "DAWBREAKER.App.useAIModels"
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     static let sampleRate = 44100.0

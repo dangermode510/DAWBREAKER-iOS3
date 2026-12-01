@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): KARATE SAMPLER removed
+
+- **KARATE SAMPLER is gone.** The stem sampler, its pads, banks, keys and presets are no longer in the app. A song that used it opens without it.
+- **Video and media links import in Q-Sampler, the same way they did in KARATE SAMPLER:** Q-Sampler's menu › Import Video / Media Link… takes a video page link or a direct link to an audio or video file, saves its sound as WAV, analyses BPM and key, and slices it across the keys (Import and slice). A video imported before is used again instead of downloaded twice. If a link fails, Choose video from Photos and Choose audio or video from Files appear; Share current WAV shares the converted file. No text names the site a link comes from.
+- **Q-Sampler's pad keys stay:** in SLICE with Map to Keys, Z X C V / A S D F / Q W E R / 1 2 3 4 play its slices while its window is in front.
+- Stem Separation in the audio region menu and Split in Background are unchanged.
+
 ## What changed (2026-12-01): FRACTURE glitch sequencer
 
 - **FRACTURE** is a new stock Audio FX (Library › INTERNAL › Audio FX › MODULATION) that plays glitches on the song's grid. It is never on by default.
@@ -150,7 +157,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
 ## What changed (2026-11-28): KARATE link import and audio-path fixes
 
-- **IMPORT LINK accepts a video link and saves its audio as WAV.** Paste a supported YouTube watch, short or live-video link, then choose Import and chop. The importer prefers an audio-only stream, converts it to 24-bit stereo WAV at 48 kHz, detects tempo and key with the existing analyzer, and fills bank 1's sixteen pads. SHARE CURRENT WAV exports the converted file. If a link cannot be read, the sheet offers an original audio or video file from Files or Photos. Detection can remain unknown for ambiguous audio.
+- **IMPORT LINK accepts a video link and saves its audio as WAV.** Paste a supported video-site watch, short or live-video link, then choose Import and chop. The importer prefers an audio-only stream, converts it to 24-bit stereo WAV at 48 kHz, detects tempo and key with the existing analyzer, and fills bank 1's sixteen pads. SHARE CURRENT WAV exports the converted file. If a link cannot be read, the sheet offers an original audio or video file from Files or Photos. Detection can remain unknown for ambiguous audio.
 - **Import stays outside playback.** Downloads go to disk; conversion writes bounded PCM blocks and publishes only a completed WAV. Cancellation keeps the previous sample. The extractor loads only for an import; the playback renderer has no network or conversion work.
 - **Sampler loops keep their full sample length.** Forward and reverse wrapping no longer lose a sample per lap. A short seam blend reduces discontinuities, and interpolation stays within each chop. Pitch ratios are cached per voice.
 - **Less work in the audio callback.** Input rings copy contiguous spans; monitoring trims and reads with one try-lock. Oversized callbacks stop reading input at the allocated boundary. Unchanged automation readouts skip repeated copies, and rapid source changes retain buffers until their audio handoff has completed.

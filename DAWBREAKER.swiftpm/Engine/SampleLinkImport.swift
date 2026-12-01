@@ -2,11 +2,18 @@
 import AVFoundation
 import Foundation
 
-enum ChopMediaImport {
+// MARK: - Q-Sampler's IMPORT LINK: a web link's sound saved into the shared Audio folder
+//
+// A direct link to an audio file is kept as it is (or turned into WAV when asked); a video file's
+// first audio track is written to WAV one block at a time and published only once it is whole.
+// Links are classified by Engine/SampleLink.swift; video page links go through
+// Engine/SampleVideoSource.swift first. Every download stays under the audio import limit.
+
+enum SampleLinkImport {
     struct Sound: Sendable {
         let file: String
         let name: String
-        var url: URL { ChopAudio.audioFolder.appendingPathComponent(file) }
+        var url: URL { QuickSamplerHost.fileURL(file) }
     }
 
     struct Failure: LocalizedError {
@@ -15,14 +22,16 @@ enum ChopMediaImport {
         var errorDescription: String? { message }
     }
 
+    /// A video page's sound imported before (by its id), still in the Audio folder: used again
+    /// instead of downloading it twice.
     static func remembered(_ id: String) -> Sound? {
-        guard let pair = UserDefaults.standard.stringArray(forKey: "karate.video." + id), pair.count == 2 else { return nil }
+        guard let pair = UserDefaults.standard.stringArray(forKey: "qsampler.video." + id), pair.count == 2 else { return nil }
         let sound = Sound(file: pair[0], name: pair[1])
         return FileManager.default.fileExists(atPath: sound.url.path) ? sound : nil
     }
 
     static func remember(_ sound: Sound, for id: String) {
-        UserDefaults.standard.set([sound.file, sound.name], forKey: "karate.video." + id)
+        UserDefaults.standard.set([sound.file, sound.name], forKey: "qsampler.video." + id)
     }
 
     private final class DownloadLimit: NSObject, URLSessionDownloadDelegate {
@@ -49,23 +58,23 @@ enum ChopMediaImport {
         if let message = ImportLimits.refusal(temp, kind: .audio, checkExtension: false) { throw Failure(message) }
         let suggested = response.suggestedFilename ?? url.lastPathComponent
         let ext = fileExtension ?? (suggested as NSString).pathExtension
-        let kind = ChopLink.kind(mime: response.mimeType, pathExtension: ext.isEmpty ? url.pathExtension : ext)
+        let kind = SampleLink.kind(mime: response.mimeType, pathExtension: ext.isEmpty ? url.pathExtension : ext)
         let suffix: String
         let convert: Bool
         switch kind {
         case .movie(let e): suffix = e; convert = true
         case .audio(let e): suffix = e; convert = forceWAV
-        default: throw Failure(ChopLink.refusal(kind))
+        default: throw Failure(SampleLink.refusal(kind))
         }
         let staged = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(suffix)
         try fm.moveItem(at: temp, to: staged)
         defer { try? fm.removeItem(at: staged) }
-        let name = suggestedName ?? response.suggestedFilename.map { ($0 as NSString).deletingPathExtension } ?? ChopLink.name(url)
+        let name = suggestedName ?? response.suggestedFilename.map { ($0 as NSString).deletingPathExtension } ?? SampleLink.name(url)
         if convert { return try await wav(from: staged, name: name) }
         try Task.checkCancellation()
         guard let audio = try? AVAudioFile(forReading: staged), audio.length > 0 else { throw Failure("This file has no readable audio.") }
         let sound = Sound(file: "QuickSampler-\(UUID().uuidString).\(suffix)", name: name)
-        try fm.createDirectory(at: ChopAudio.audioFolder, withIntermediateDirectories: true)
+        try fm.createDirectory(at: QuickSamplerHost.audioFolder, withIntermediateDirectories: true)
         try fm.moveItem(at: staged, to: sound.url)
         return sound
     }
@@ -80,10 +89,10 @@ enum ChopMediaImport {
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw Failure("This video has no audio track.") }
         try Task.checkCancellation()
         let fm = FileManager.default
-        try fm.createDirectory(at: ChopAudio.audioFolder, withIntermediateDirectories: true)
+        try fm.createDirectory(at: QuickSamplerHost.audioFolder, withIntermediateDirectories: true)
         let token = UUID().uuidString
         let sound = Sound(file: "QuickSampler-\(token).wav", name: name)
-        let pending = ChopAudio.audioFolder.appendingPathComponent(".\(token).wav")
+        let pending = QuickSamplerHost.audioFolder.appendingPathComponent(".\(token).wav")
         defer { try? fm.removeItem(at: pending) }
         try writeWAV(asset: asset, track: track, to: pending)
         try Task.checkCancellation()

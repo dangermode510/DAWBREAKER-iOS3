@@ -9,7 +9,7 @@ import SwiftUI
 // Their sections still describe the controls for the generic views (automation, MIDI Learn).
 
 enum KitInstruments {
-    static let all: [KitDefinition] = [spectra, grain, volt, vector, chamber, hornline, chop]
+    static let all: [KitDefinition] = [spectra, grain, volt, vector, chamber, hornline]
 
     // MARK: Shared sections
 
@@ -199,7 +199,7 @@ enum KitInstruments {
 
 // MARK: - Sample files
 
-/// Kept in a KitInstance's cache by a plug-in that loads sounds itself (KARATE SAMPLER): told to
+/// Kept in a KitInstance's cache by a plug-in that loads sounds itself: told to
 /// load them again when a referenced sound comes back (KitInstance.samplesCameBack).
 protocol KitSampleReloading: AnyObject {
     func reloadSamples()

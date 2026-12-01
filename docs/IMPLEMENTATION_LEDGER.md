@@ -18,6 +18,21 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 13 (2026-12-01): KARATE SAMPLER removed (owner's decision)
+- Removed: Engine/ChopAudio, Engine/Kit/ChopDSP, ChopParams, ChopSlicer, ChopZoom, Stock/Kit/ChopStock,
+  UI/ChopFace, UI/ChopLinkImport, Tests/ChopSelfTest, tools/chop, its presets, Get Started text,
+  parameter readouts, pad-track rule, knob-audit rig and every test line that named it.
+- Kept for Q-Sampler, renamed to its own files: Engine/SampleLink.swift (link rules),
+  Engine/SampleLinkImport.swift (download and WAV conversion), Engine/SampleVideoSource.swift (video
+  page links), Model/PadKeys.swift and Model/Session+PadKeys.swift (SLICE pad keys); tools/karatewav
+  became tools/samplelinkwav (macOS only). The spectrum colour ramp moved into ClipSpectralPalette.
+- Kept: the generic multi-output plumbing (KitAuxOutputs / StockMultiOutput / ChannelEntry.multiOut),
+  now unused by any stock instrument.
+- Names: 53 lines down to 42; all left are the vendored video library (40) and the two files that
+  call it or match its link hosts (2). The video-link parser's own tests went with ChopSelfTest and
+  are not yet back (their link strings name the site): waiting on how the names check should treat
+  the video-link code.
+
 ### Batch 12 (2026-12-01): FRACTURE (section 11.4)
 - Own engine, not TIMEBOMB's: TIMEBOMB plays one drawn time line (a continuous read depth) and
   has no place for per-step chance, ratchet, pitch or filter. FRACTURE is a step sequencer of

@@ -3,6 +3,6 @@ Implemented source changes: manual slice mode, C1 defaults for new slices, conte
 
 Karate is withdrawn from the stock catalog and factory preset list. Its old DSP, tests, metadata, window and helper references are retained in this pass; shared import and key routing still have Chop-named dependencies. Old Karate instruments are not promised to reopen. Full physical removal requires dependency cleanup, including standalone checks and preset expectations. No claim of complete removal.
 
-Not yet implemented: Auto-Loop, reimport original/optimized, crop, MIDI pattern copy, drum-machine creation, transient+note detector parity, full song key estimation. The current link importer reuses existing YouTube resolver and may fail for inaccessible or unsupported videos. Gain optimization uses amp gain with its existing limits.
+Not yet implemented: Auto-Loop, reimport original/optimized, crop, MIDI pattern copy, drum-machine creation, transient+note detector parity, full song key estimation. The current link importer reuses the existing video resolver and may fail for inaccessible or unsupported videos. Gain optimization uses amp gain with its existing limits.
 
 Stability work: previous commit f22570e remains first triage pass. Remaining audio engine, recall and performance failures documented in SELF_TEST_TRIAGE_2026-11-29.md are open. No iPad/Xcode compile or measured CPU/GPU validation available here. No self-test failures declared resolved without a device report.

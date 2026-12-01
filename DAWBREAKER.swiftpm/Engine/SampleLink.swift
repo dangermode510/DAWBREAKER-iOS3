@@ -1,9 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// Link classification shared by the import sheet and its media reader.
+// Q-Sampler IMPORT LINK: what a typed or pasted link is (Engine/SampleLinkImport.swift reads it).
 
-enum ChopLink {
+enum SampleLink {
     /// The link typed or pasted, as a web address (nil = not one). A bare host gets https.
     static func url(_ text: String) -> URL? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)

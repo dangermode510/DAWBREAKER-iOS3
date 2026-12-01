@@ -147,8 +147,8 @@ extension Project {
     }
 
     /// Pad addresses must survive Scale Lock and Song Transpose unchanged, so the
-    /// recorded pad is the one played back. Karate Sampler also has its own pitch/KEYS mode.
-    func isPadTrack(_ id: UUID) -> Bool { isSequencerRow(id) || playsBreaKing(id) || playsKarateSampler(id) || playsQuickSamplerSlices(id) }
+    /// recorded pad is the one played back.
+    func isPadTrack(_ id: UUID) -> Bool { isSequencerRow(id) || playsBreaKing(id) || playsQuickSamplerSlices(id) }
 
     /// Only slice mode uses MIDI addresses as chop indices; pitched sampler modes
     /// retain normal scale lock and song transpose.
@@ -156,12 +156,6 @@ extension Project {
         guard let slot = track(id)?.instrument, slot.source.internalTypeID == QuickSamplerStock.typeID,
               let data = slot.auState else { return false }
         return QSSliceAddressCache.isSlice(data)
-    }
-
-    /// Karate Sampler's MIDI notes address its four banks of sixteen chops.
-    func playsKarateSampler(_ id: UUID) -> Bool {
-        guard let slot = track(id)?.instrument, case .internalModule(let typeID) = slot.source else { return false }
-        return typeID == Chop.typeID
     }
 
     /// A track with BreaKing as its instrument: every note is a pad, so even notes the piano roll

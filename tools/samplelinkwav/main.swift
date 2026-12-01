@@ -1,14 +1,15 @@
 import AVFoundation
 import Foundation
 
-enum ChopAudio {
+enum QuickSamplerHost {
     static var audioFolder: URL { URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("Audio") }
+    static func fileURL(_ name: String) -> URL { audioFolder.appendingPathComponent(name) }
 }
 
-@main enum KarateWAVCheck {
+@main enum SampleLinkWAVCheck {
     static func main() async throws {
-        let directory = ChopAudio.audioFolder.deletingLastPathComponent()
-        let sound = try await ChopMediaImport.wav(from: directory.appendingPathComponent("source.mov"), name: "Stereo")
+        let directory = QuickSamplerHost.audioFolder.deletingLastPathComponent()
+        let sound = try await SampleLinkImport.wav(from: directory.appendingPathComponent("source.mov"), name: "Stereo")
         let file = try AVAudioFile(forReading: sound.url)
         let format = file.processingFormat
         precondition(format.sampleRate == 48_000 && format.channelCount == 2 && abs(file.length - 48_000) < 64)
@@ -28,10 +29,10 @@ enum ChopAudio {
             precondition(abs(amplitude - (channel == 0 ? 0.4 : 0.2)) < 0.01)
         }
         do {
-            _ = try await ChopMediaImport.wav(from: directory.appendingPathComponent("silent.mov"), name: "Silent")
+            _ = try await SampleLinkImport.wav(from: directory.appendingPathComponent("silent.mov"), name: "Silent")
             fatalError("A movie with no audio was imported")
-        } catch is ChopMediaImport.Failure {}
-        let files = try FileManager.default.contentsOfDirectory(atPath: ChopAudio.audioFolder.path)
+        } catch is SampleLinkImport.Failure {}
+        let files = try FileManager.default.contentsOfDirectory(atPath: QuickSamplerHost.audioFolder.path)
         precondition(files == [sound.file], "partial WAV left after a failed conversion")
         print("WAV conversion passed: 44.1 to 48 kHz, duration, stereo tones, 24-bit PCM, no-audio rollback")
     }

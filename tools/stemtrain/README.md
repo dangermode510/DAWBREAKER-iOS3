@@ -1,9 +1,9 @@
 # DANGER STEMS: our own stem splitter (training kit)
 
 DAWBREAKER's own stem model, trained only on music Danger Audio owns or holds commercial rights
-to. It splits a sound into the four KARATE SAMPLER stems: VOCALS, MELODY (every instrument that
-isn't drums or bass), BASS, DRUMS. Until it is trained and bundled, KARATE SAMPLER keeps using the
-stem model already in the app, then the signal-processing splitter (no AI at all) as a fallback.
+to. It splits a sound into four stems: VOCALS, MELODY (every instrument that isn't drums or bass),
+BASS, DRUMS. Until it is trained and bundled, Stem Separation keeps using the stem model already
+in the app, then the signal-processing splitter (no AI at all) as a fallback.
 
 ## What the training needs
 

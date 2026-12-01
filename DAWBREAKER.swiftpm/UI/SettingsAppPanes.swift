@@ -822,7 +822,7 @@ struct AppAIModelsPane: View {
                         .disabled(analysis.stemCacheBytes == 0)
                 }
             }
-            SettingsSection(header: "Stem Separation", footer: "HTDemucs (6 stems: vocals, drums, bass, guitar, piano, other), on the Neural Engine, offline. It loads only while stems are split (Stem Separation in the audio region menu, KARATE SAMPLER's STEM SEPARATION key, or Split in Background above) and is let go after. Use AI Models on: it does the split; off, or if the model can't load, the signal-processing splitter runs (no piano stem). It is the app's only AI model.") {
+            SettingsSection(header: "Stem Separation", footer: "HTDemucs (6 stems: vocals, drums, bass, guitar, piano, other), on the Neural Engine, offline. It loads only while stems are split (Stem Separation in the audio region menu, or Split in Background above) and is let go after. Use AI Models on: it does the split; off, or if the model can't load, the signal-processing splitter runs (no piano stem). It is the app's only AI model.") {
                 SettingsRow(title: "Use AI Models") { SettingsSwitch(isOn: $useAI) }
                 SettingsRow(title: "HTDemucs 6-Stem", subtitle: DemucsStems.loader.isBundled ? demucsStatus : "Model not in this build") { EmptyView() }
                 SettingsRow(title: "Licence", subtitle: "MIT License · Copyright Meta Platforms, Inc.", last: true) {

@@ -11,7 +11,7 @@ struct P { let name: String; let folder: String }
 // The stock instruments as the catalog files them.
 let instruments = [
     P(name: "SPECTRA", folder: "SYNTHESIZER"), P(name: "MORPHEIND", folder: "SAMPLER"), P(name: "VOLT", folder: "SYNTHESIZER"),
-    P(name: "VECTOR", folder: "SYNTHESIZER"), P(name: "KARATE SAMPLER", folder: "SAMPLER"), P(name: "BREAKING", folder: "DRUMS"),
+    P(name: "VECTOR", folder: "SYNTHESIZER"), P(name: "BREAKING", folder: "DRUMS"),
     P(name: "CHAMBER", folder: "ORCHESTRAL"), P(name: "HORNLINE", folder: "ORCHESTRAL"), P(name: "MS26", folder: "SYNTHESIZER"),
     P(name: "Q-SAMPLER", folder: "SAMPLER")
 ]
@@ -19,7 +19,7 @@ let order = InstrumentCategory.allCases.map(\.rawValue)
 let f = PluginFolders.group(instruments, order: order, folder: \.folder, name: \.name)
 check(f.map(\.key) == ["SYNTHESIZER", "SAMPLER", "DRUMS", "ORCHESTRAL"], "R PLUGIN FOLDERS: instrument folders in order, empty ones left out")
 check(f[0].items.map(\.name) == ["MS26", "SPECTRA", "VECTOR", "VOLT"], "R PLUGIN FOLDERS: A to Z inside Synthesizer")
-check(f[1].items.map(\.name) == ["KARATE SAMPLER", "MORPHEIND", "Q-SAMPLER"], "R PLUGIN FOLDERS: A to Z inside Sampler")
+check(f[1].items.map(\.name) == ["MORPHEIND", "Q-SAMPLER"], "R PLUGIN FOLDERS: A to Z inside Sampler")
 check(f.flatMap(\.items).count == instruments.count, "R PLUGIN FOLDERS: every instrument listed once")
 check(f[0].title == "Synthesizer" && f[3].title == "Orchestral", "R PLUGIN FOLDERS: folder titles")
 

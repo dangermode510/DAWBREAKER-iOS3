@@ -19,16 +19,16 @@ import UIKit
 //   can take the keyboard (picking a preset in it) without this view ever losing first responder,
 //   and then only the GameController keyboard still hears the keys.
 //
-// While a KARATE SAMPLER window shows, its 16 pad keys (Z X C V / A S D F / Q W E R / 1 2 3 4), [ ]
-// and ← → are KARATE SAMPLER's (Model/ChopKeys.swift): they play the shown bank's pads, change bank
-// and move the selected pad's cut, and stand aside from their shortcuts; with musical typing on,
-// the typing keyboard's other note keys do nothing. Space is Play / Stop on every screen: the
+// While a Q-Sampler in SLICE with Map to Keys is the front plug-in window, its 16 pad keys
+// (Z X C V / A S D F / Q W E R / 1 2 3 4, Model/PadKeys.swift) play its slices and stand aside from
+// their shortcuts; with musical typing on, the typing keyboard's other note keys do nothing.
+// Space is Play / Stop on every screen: the
 // GameController keyboard path sees it whatever has the keyboard, and the window's root view
 // controller carries a Space key command too, for when something else in the window (a plug-in
 // window's view, a focused control) is first responder (`WindowSpace`).
 // While BreaKing's window is the front plug-in window, Z X C V / A S D F / Q W E R play its 12
 // pads (C3 up, Stock/BreaKingPadKeys.swift) the same way, through the same held-key path; only
-// those 12 letters stand aside, and BreaKing in front wins over a KARATE SAMPLER window behind it.
+// those 12 letters stand aside, and BreaKing in front wins over a Q-Sampler window behind it.
 
 struct KeyHost: UIViewRepresentable {
     @ObservedObject var session: Session
@@ -55,7 +55,7 @@ struct KeyHost: UIViewRepresentable {
         v.quietTypingChange = false
         let breaKing = session.breaKingPadsOwnKeys && !blocked
         v.breaKingActive = breaKing
-        v.chopActive = !breaKing && !blocked && (session.quickSamplerWithKeys != nil || session.chopWithKeys != nil)
+        v.padsActive = !breaKing && !blocked && session.quickSamplerWithKeys != nil
         v.reclaimIfNeeded()
     }
 
@@ -72,16 +72,16 @@ struct KeyHost: UIViewRepresentable {
                 }
             }
         }
-        /// The Projects page is up: typing, pads and KARATE SAMPLER keys all stand aside.
+        /// The Projects page is up: typing and pad keys all stand aside.
         var notesBlocked = false
         /// Typing switched by the Projects page opening or closing, not by TYPING: no flash.
         var quietTypingChange = false
 
-        /// A KARATE SAMPLER window shows: its keys are pads, [ ] and ← → (Model/ChopKeys.swift).
-        var chopActive = false {
+        /// A Q-Sampler with Map to Keys is in front: its 16 keys are slices (Model/PadKeys.swift).
+        var padsActive = false {
             didSet {
-                guard chopActive != oldValue else { return }
-                if !chopActive { releaseChop() }
+                guard padsActive != oldValue else { return }
+                if !padsActive { releasePads() }
                 refreshKeyCommands()
             }
         }
@@ -89,12 +89,12 @@ struct KeyHost: UIViewRepresentable {
         var breaKingActive = false {
             didSet {
                 guard breaKingActive != oldValue else { return }
-                if !breaKingActive { releaseChop() }
+                if !breaKingActive { releasePads() }
                 refreshKeyCommands()
             }
         }
         /// Pad keys held down (HID usage → the press), from either keyboard path.
-        private var chopHeld: [Int: ChopPress] = [:]
+        private var padsHeld: [Int: PadPress] = [:]
 
         /// UIKit caches a responder's key commands; letting go of first responder and taking it
         /// back makes it ask again, so letters stop being shortcuts the moment typing turns on.
@@ -156,7 +156,7 @@ struct KeyHost: UIViewRepresentable {
             // Never while a plug-in's view is still connecting (PluginKeyboard.viewArrived).
             guard window != nil, PluginKeyboard.settleRemaining == 0 else { return }
             let now = ProcessInfo.processInfo.systemUptime
-            let claimDue = claimWanted && now - lastKeyTime > 1 && now - lastClaimTime > 1 && held.isEmpty && chopHeld.isEmpty
+            let claimDue = claimWanted && now - lastKeyTime > 1 && now - lastClaimTime > 1 && held.isEmpty && padsHeld.isEmpty
             guard claimDue || !(claimWanted ? claim.isFirstResponder : isFirstResponder) else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.window != nil else { return }
@@ -186,7 +186,7 @@ struct KeyHost: UIViewRepresentable {
 
         /// The letters play and a plug-in's own view is on screen, with a hardware keyboard.
         private var claimWanted: Bool {
-            (typingActive || chopActive || breaKingActive) && PluginKeyboard.viewsShowing > 0 && GCKeyboard.coalesced != nil
+            (typingActive || padsActive || breaKingActive) && PluginKeyboard.viewsShowing > 0 && GCKeyboard.coalesced != nil
         }
 
         /// Gives the keyboard to `claim` or to this view, whichever should have it; `again` lets go
@@ -204,7 +204,7 @@ struct KeyHost: UIViewRepresentable {
         }
 
         /// A press in a plug-in's own view ended or it loaded a preset: ask for the keyboard back.
-        /// Only while the letters play (typing, pads, KARATE SAMPLER), never over a text field of
+        /// Only while the letters play (typing, pads), never over a text field of
         /// this app, never with a note held (that would cut it); twice, because a plug-in's menu
         /// can still be closing at the first try.
         private var retakePendingUntil: TimeInterval = 0
@@ -223,8 +223,8 @@ struct KeyHost: UIViewRepresentable {
         }
 
         private func retakeKeyboard() {
-            guard let window, typingActive || chopActive || breaKingActive,
-                  held.isEmpty, chopHeld.isEmpty else { return }
+            guard let window, typingActive || padsActive || breaKingActive,
+                  held.isEmpty, padsHeld.isEmpty else { return }
             if !window.isKeyWindow { window.makeKey() }
             takeKeyboard(again: true)
         }
@@ -235,7 +235,7 @@ struct KeyHost: UIViewRepresentable {
             var out: [UIKeyCommand] = []
             // While the typing keyboard plays notes only its own keys stand aside; every other
             // shortcut always works.
-            for s in ShortcutTable.published where !(typingActive && s.isTypingKey) && !chopTakes(s) {
+            for s in ShortcutTable.published where !(typingActive && s.isTypingKey) && !padTakes(s) {
                 guard let input = KeyHost.input(for: s.key) else { continue }
                 var flags: UIKeyModifierFlags = []
                 if s.modifiers.contains(.command) { flags.insert(.command) }
@@ -253,7 +253,7 @@ struct KeyHost: UIViewRepresentable {
         @objc private func fire(_ cmd: UIKeyCommand) {
             guard let s = ShortcutTable.all.first(where: { $0.name == cmd.title }) else { return }
             if typingActive && s.isTypingKey { return }     // a stale cached command: that key is a note now
-            if chopTakes(s) { return }                       // a stale cached command: that key is KARATE SAMPLER's now
+            if padTakes(s) { return }                        // a stale cached command: that key is a pad now
             fireOnce(s, source: .keyCommand)
         }
 
@@ -264,15 +264,11 @@ struct KeyHost: UIViewRepresentable {
             fireOnce(s, source: .keyCommand)
         }
 
-        /// Does this shortcut stand aside because a KARATE SAMPLER window has its key?
-        private func chopTakes(_ s: Shortcut) -> Bool {
+        /// Does this shortcut stand aside because a pad has its key?
+        private func padTakes(_ s: Shortcut) -> Bool {
             if breaKingActive { return s.isPadKey }
-            guard chopActive, let input = KeyHost.input(for: s.key) else { return false }
-            if session?.quickSamplerWithKeys != nil {
-                return s.modifiers.isEmpty && ChopKeys.padLetters.contains(input.uppercased())
-            }
-            return ChopKeys.standsAside(input: input, modified: !s.modifiers.isEmpty,
-                                        arrow: (input == UIKeyCommand.inputLeftArrow, input == UIKeyCommand.inputRightArrow))
+            guard padsActive, let input = KeyHost.input(for: s.key) else { return false }
+            return PadKeys.standsAside(input: input, modified: !s.modifiers.isEmpty)
         }
 
         /// One key press can arrive up to three ways (UIKit key command, the raw press, and the
@@ -344,7 +340,7 @@ struct KeyHost: UIViewRepresentable {
                 if !pressed {
                     DispatchQueue.main.async {
                         if let input = KeyHost.gcInput[Int(keyCode.rawValue)] { FloatingNavVisibility.shared.keyUp(input) }
-                        if !self.chopKeyUp(Int(keyCode.rawValue)), let usage = UIKeyboardHIDUsage(rawValue: Int(keyCode.rawValue)) {
+                        if !self.padKeyUp(Int(keyCode.rawValue)), let usage = UIKeyboardHIDUsage(rawValue: Int(keyCode.rawValue)) {
                             self.typingKeyUp(usage)
                         }
                     }
@@ -374,7 +370,7 @@ struct KeyHost: UIViewRepresentable {
             if down([.leftShift, .rightShift]) { mods.insert(.shift) }
             if down([.leftAlt, .rightAlt]) { mods.insert(.option) }
             if down([.leftControl, .rightControl]) { mods.insert(.control) }
-            if chopKeyDown(Int(keyCode.rawValue), modified: !mods.isEmpty, source: .gameController) { return }
+            if padKeyDown(Int(keyCode.rawValue), modified: !mods.isEmpty, source: .gameController) { return }
             if mods.intersection([.command, .option, .control]).isEmpty,
                let usage = UIKeyboardHIDUsage(rawValue: Int(keyCode.rawValue)),
                typingKeyDown(usage, source: .gameController) { return }
@@ -445,13 +441,13 @@ struct KeyHost: UIViewRepresentable {
                     return
                 }
             }
-            // KARATE SAMPLER's keys first (pads, [ ], ← →), before musical typing.
+            // Pad keys first, before musical typing.
             var pending = presses
-            if chopActive || breaKingActive {
+            if padsActive || breaKingActive {
                 pending = presses.filter { press in
                     guard let key = press.key else { return true }
                     let modified = !key.modifierFlags.intersection([.command, .control, .alternate, .shift]).isEmpty
-                    return !chopKeyDown(key.keyCode.rawValue, modified: modified, source: .press)
+                    return !padKeyDown(key.keyCode.rawValue, modified: modified, source: .press)
                 }
                 if pending.isEmpty { return }
             }
@@ -509,7 +505,7 @@ struct KeyHost: UIViewRepresentable {
             var handled = false
             for press in presses {
                 guard let key = press.key else { continue }
-                if chopKeyUp(key.keyCode.rawValue) || typingKeyUp(key.keyCode) { handled = true }
+                if padKeyUp(key.keyCode.rawValue) || typingKeyUp(key.keyCode) { handled = true }
             }
             if !handled {
                 if cancelled { super.pressesCancelled(presses, with: event) } else { super.pressesEnded(presses, with: event) }
@@ -525,75 +521,50 @@ struct KeyHost: UIViewRepresentable {
             held.removeAll()
         }
 
-        // MARK: KARATE SAMPLER keys
+        // MARK: Pad keys
 
-        /// A key went down while a KARATE SAMPLER window may have the keys: true when it was
-        /// KARATE SAMPLER's (a pad, a bank, a cut move, or a typing note key silenced). Either
-        /// keyboard path may call this for the same press; a pad plays once (held), and the bank
-        /// and cut keys go through the same one-press gate as the shortcuts.
+        /// A key went down while pads may have the keys: true when it was a pad's (or a typing
+        /// note key silenced under the pads). Either keyboard path may call this for the same
+        /// press; a pad plays once (held).
         @discardableResult
-        private func chopKeyDown(_ hid: Int, modified: Bool, source: Source) -> Bool {
-            guard chopActive || breaKingActive, let session, session.renderJob == nil else { return false }
+        private func padKeyDown(_ hid: Int, modified: Bool, source: Source) -> Bool {
+            guard padsActive || breaKingActive, let session, session.renderJob == nil else { return false }
             if let first = window?.firstResponderView, first is UITextField || first is UITextView { return false }
             if breaKingActive {
                 // BreaKing's 12 pads into the focused track's MIDI input (plays and records);
                 // with musical typing on, its other note keys stay silent under the pads.
                 guard !modified, let note = BreaKingPadKeys.note(forKeyCode: hid) else {
-                    return !modified && typingActive && ChopKeys.typingHID.contains(hid)
+                    return !modified && typingActive && PadKeys.typingHID.contains(hid)
                 }
-                if chopHeld[hid] == nil {
+                if padsHeld[hid] == nil {
                     session.liveNoteOn(note, velocity: session.noteVelocity)
-                    chopHeld[hid] = ChopPress(note: note, instance: nil)
+                    padsHeld[hid] = PadPress(note: note)
                 }
                 return true
             }
-            if let sampler = session.quickSamplerWithKeys {
-                guard !modified else { return false }
-                guard let local = ChopKeys.padHID[hid] else {
-                    return typingActive && ChopKeys.typingHID.contains(hid)
-                }
-                let note = sampler.patch.sliceStartKey + local
-                if chopHeld[hid] == nil && note <= 127 && local < sampler.patch.sliceStarts.count {
-                    session.liveNoteOn(note, velocity: session.noteVelocity)
-                    chopHeld[hid] = ChopPress(note: note, instance: nil)
-                }
-                return true
+            guard let sampler = session.quickSamplerWithKeys, !modified else { return false }
+            guard let local = PadKeys.padHID[hid] else {
+                return typingActive && PadKeys.typingHID.contains(hid)
             }
-            let role = ChopKeys.role(hid: hid, modified: modified, typing: typingActive)
-            let now = ProcessInfo.processInfo.systemUptime
-            switch role {
-            case .none:
-                return false
-            case .blocked:
-                return true
-            case .pad(let local):
-                guard chopHeld[hid] == nil else { return true }
-                if let press = session.chopPadDown(local, velocity: session.noteVelocity) { chopHeld[hid] = press }
-                return true
-            case .bankDown, .bankUp:
-                if gate.allow("KARATE SAMPLER bank \(role == .bankUp)", source: source, now: now, gameControllerCanSee: true, repeats: false) {
-                    session.chopBank(up: role == .bankUp)
-                }
-                return true
-            case .cutLeft, .cutRight:
-                if gate.allow("KARATE SAMPLER cut \(role == .cutRight)", source: source, now: now, gameControllerCanSee: true, repeats: true) {
-                    session.chopMoveCut(role == .cutRight ? 1 : -1)
-                }
-                return true
+            let note = sampler.patch.sliceStartKey + local
+            if padsHeld[hid] == nil && note <= 127 && local < sampler.patch.sliceStarts.count {
+                session.liveNoteOn(note, velocity: session.noteVelocity)
+                padsHeld[hid] = PadPress(note: note)
             }
+            return true
         }
 
         /// A pad key came up: its note ends (true when it was one).
         @discardableResult
-        private func chopKeyUp(_ hid: Int) -> Bool {
-            guard let press = chopHeld.removeValue(forKey: hid) else { return false }
-            session?.chopPadUp(press)
+        private func padKeyUp(_ hid: Int) -> Bool {
+            guard let press = padsHeld.removeValue(forKey: hid) else { return false }
+            session?.liveNoteOff(press.note)
             return true
         }
 
-        private func releaseChop() {
-            for (_, press) in chopHeld { session?.chopPadUp(press) }
-            chopHeld.removeAll()
+        private func releasePads() {
+            for (_, press) in padsHeld { session?.liveNoteOff(press.note) }
+            padsHeld.removeAll()
         }
     }
 

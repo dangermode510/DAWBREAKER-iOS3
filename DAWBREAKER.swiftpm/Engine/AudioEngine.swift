@@ -1484,7 +1484,7 @@ final class AudioEngine {
 
             var instrument: AUv3Unit? = nil
             var stockInstrument: StockInstrument? = nil
-            // A built-in instrument's extra outputs (KARATE SAMPLER's OUT 2 … OUT 5) and the auxes they feed.
+            // A built-in instrument's extra outputs (OUT 2 …) and the auxes they feed.
             var multiOut: StockMultiOutput? = nil
             var multiOutBuses: [ChannelEntry.AuxOut] = []
             if !deferred, let inst = track.instrument {

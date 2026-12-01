@@ -31,8 +31,7 @@ extension SelfTest {
         }
         check(bad.isEmpty, "R FACTORY PRESETS: every value is a real parameter in range" + (bad.isEmpty ? "" : " — " + bad.prefix(6).joined(separator: "; ")))
         let types = Set(all.map(\.typeID))
-        let expected = Set(KitParamCatalog.byType.keys).subtracting([Chop.typeID]).union(["danger.prismeq", "danger.downshift", "danger.quicksampler"])
-        check(!types.contains(Chop.typeID), "R FACTORY PRESETS: retired Karate is not offered")
+        let expected = Set(KitParamCatalog.byType.keys).union(["danger.prismeq", "danger.downshift", "danger.quicksampler"])
         check(types == expected, "R FACTORY PRESETS: every stock plug-in without presets of its own has some (missing \(expected.subtracting(types).sorted()))")
         check(Set(all.map(\.id)).count == all.count, "R FACTORY PRESETS: names are unique per plug-in")
         // TIMEBOMB presets fill slots with factory patterns (a misspelt name is −1: out of range above).
@@ -80,19 +79,6 @@ extension SelfTest {
             check(s.values["halo.decay"] == 3.2 && s.values["halo.freeze"] == 0 && s.values["halo.mix"] == 25
                   && s.values.count == params.count && s.extras.strings["x"] == "kept",
                   "R FACTORY PRESETS: a kit preset sets every knob (its own or the default) and keeps the plug-in's extras")
-        }
-        // KARATE SAMPLER: a preset changes how the pads play, never the chops or the sound's set-up.
-        if let acapella = all.first(where: { $0.typeID == Chop.typeID && $0.name == "Acapella" }) {
-            let defaults = Dictionary(Chop.params.map { ($0.spec.id.rawValue, $0.spec.defaultValue) }, uniquingKeysWith: { a, _ in a })
-            var cur = KitState()
-            cur.values = [Chop.padID(0, .start): 0.25, Chop.padID(0, .end): 0.5, Chop.padID(3, .pitch): 7,
-                          "chop.key": -3, "chop.bpm": 92, "chop.play": 2, "chop.vocals": 40]
-            cur.extras.strings["file"] = "song.wav"
-            let s = StockFactoryPresets.kitState(acapella, defaults: defaults, current: cur)
-            check(s.values[Chop.padID(0, .start)] == 0.25 && s.values[Chop.padID(0, .end)] == 0.5 && s.values[Chop.padID(3, .pitch)] == 7
-                  && s.values["chop.key"] == -3 && s.values["chop.bpm"] == 92 && s.extras.strings["file"] == "song.wav"
-                  && s.values["chop.drumsOn"] == 0 && s.values["chop.play"] == 0 && s.values["chop.vocals"] == 100,
-                  "R FACTORY PRESETS: KARATE SAMPLER presets keep the sound, its chops and pad settings, and reset the rest")
         }
     }
 }

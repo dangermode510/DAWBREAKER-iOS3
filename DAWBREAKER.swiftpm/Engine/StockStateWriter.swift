@@ -74,7 +74,7 @@ enum KitParamCatalog {
         "danger.outpost": Outpost.params,
         "danger.spectra": Spectra.params, "danger.grain": Grain.params, "danger.volt": Volt.params, "danger.vector": Vector.params,
         "danger.chamber": Chamber.params,
-        "danger.hornline": Hornline.params, Chop.typeID: Chop.params,
+        "danger.hornline": Hornline.params,
         "danger.opto": CompOpto.params, "danger.fet": CompFet.params, "danger.vca": CompVca.params,
         "danger.redcomp": CompRed.params, "danger.buscomp": CompBus.params,
     ].mapValues(KitIndex.init)

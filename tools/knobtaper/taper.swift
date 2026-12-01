@@ -353,8 +353,6 @@ enum KnobClass {
     /// reason; reported, not failed. Amount, depth and mix knobs never get this.
     static let quietByDesign: [ParameterID: String] = [
         "defuse.low": "the bottom of the range DEFUSE cuts in: moving it through a stretch where the test program holds no ring changes nothing, as it should",
-        "chop.p1.start": "a marker: past the pad's END (12.5 % in the test) the pad holds no chop; the face keeps START before END",
-        "chop.p1.end": "a marker: before the pad's START (5 % in the test) the pad holds no chop, and past what the test's notes play of it nothing changes",
         "qs.end": "a marker: it acts only where a note plays up to it, and the 0.2 s test notes reach about half the sample",
         "qs.filterSustain": "with ENV DEPTH at +100 % the envelope's six octaves carry a 2 kHz cutoff to the top of the range (0.45 × the sample rate) from about 60 % sustain: the filter is fully open there",
         "btl.bass": "passive tone stack: its bass pot does little near the top and at the very bottom, as the circuit does",

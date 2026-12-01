@@ -1,4 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import CoreTransferable
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -322,7 +324,7 @@ private struct QSHeader: View {
             Spacer(minLength: 8)
             Menu {
                 Button("Load Sample…") { showImporter = true }
-                Button("Import YouTube / Media Link…") { showLinkImporter = true }
+                Button("Import Video / Media Link…") { showLinkImporter = true }
                 Button("Detect Root Key") { sampler.detectRootKey() }
                 Button("Detect Tempo") { sampler.detectTempoNow() }
                 Button("Map to \(NoteName.of(NoteName.sampleRoot))") { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey = NoteName.sampleRoot; $0.rootCents = 0; $0.sliceStartKey = 24 } }
@@ -354,7 +356,7 @@ private struct QSHeader: View {
                         sampler.reanalyze()
                     }
                     Button("Clear Slice Markers") { sampler.update("Clear Slices") { $0.sliceMode = .manual; $0.slices = [] } }
-                    Button("Import YouTube / Media Link…") { showLinkImporter = true }
+                    Button("Import Video / Media Link…") { showLinkImporter = true }
                 }
                 Menu("Optimize") {
                     Button("Optimize Sample Gain") { sampler.optimizeSampleGain() }.disabled(sampler.sample == nil)
@@ -723,7 +725,7 @@ private struct QSMarkersLayer: View {
                 for (i, s) in starts.enumerated() {
                     let x = window.x(s, width: w)
                     ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: h)), with: .color(Hardware.Face.textPrimary.opacity(0.85)))
-                    ctx.draw(Text(p.mapToKeys && i < ChopKeys.padLetters.count ? ChopKeys.padLetters[i] : NoteName.of(p.sliceStartKey + i)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Hardware.Face.textPrimary),
+                    ctx.draw(Text(p.mapToKeys && i < PadKeys.padLetters.count ? PadKeys.padLetters[i] : NoteName.of(p.sliceStartKey + i)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Hardware.Face.textPrimary),
                              at: CGPoint(x: x + 8, y: 22))
                 }
             }
@@ -1317,52 +1319,143 @@ private struct QSKeyMap: View {
 }
 
 
-/// Reuses the existing authorized WAV import service; no network work until submitted.
+/// A file representation keeps the movie on disk even when Photos retrieves it from iCloud.
+private struct QSPickedMovie: Transferable {
+    let url: URL
+    let name: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { received in
+            if let message = ImportLimits.refusal(received.file, kind: .audio, checkExtension: false) {
+                throw SampleLinkImport.Failure(message)
+            }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension(received.file.pathExtension)
+            try FileManager.default.copyItem(at: received.file, to: url)
+            return Self(url: url, name: received.file.deletingPathExtension().lastPathComponent)
+        }
+    }
+}
+
+/// IMPORT LINK: a video page or a direct audio / video link (or, when a link fails, an original
+/// file from Photos or Files) saved as WAV, analysed for BPM and key, and sliced across the keys.
+/// A video page already imported is used again, not downloaded twice. No network work until
+/// Import is pressed; no text names the site a link comes from.
 private struct QSLinkImport: View {
     @ObservedObject var sampler: QuickSamplerInstance
     @Environment(\.dismiss) private var dismiss
     @State private var link = ""
-    @State private var authorized = false
-    @State private var request: UUID? = nil
-    @State private var error: String? = nil
+    @State private var videoID: String?
+    @State private var photo: PhotosPickerItem?
+    @State private var picking = false
+    @State private var job: Job?
+    @State private var error: String?
+
+    private struct Job: Identifiable {
+        enum Source { case link(URL), lookup(String), file(URL), photos(PhotosPickerItem) }
+        let source: Source
+        let id = UUID()
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                TextField("YouTube or direct media link", text: $link)
-                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Toggle("I own or have permission to download and sample this audio", isOn: $authorized)
-                Button("Import WAV and Slice") { request = UUID(); error = nil }
-                    .disabled(!authorized || link.isEmpty || request != nil)
-                if request != nil { ProgressView("Importing…") }
-                if let error { Text(error).foregroundStyle(.secondary) }
-            }
-            .navigationTitle("Import Link")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-            .task(id: request) {
-                guard let request, authorized else { return }
-                guard let url = ChopLink.url(link) else {
-                    self.error = "Enter a valid web link."
-                    self.request = nil
-                    return
+                Section {
+                    TextField("Video or direct media link", text: $link)
+                        .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button("Import and slice") { submit() }
+                        .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } footer: {
+                    Text("Import videos you own or have permission to sample. Audio is saved as WAV, analyzed for BPM and key, and sliced across the keys.")
                 }
-                let previous = sampler.patch.sampleFile
-                var created: ChopMediaImport.Sound?
-                defer { if let created { try? FileManager.default.removeItem(at: created.url) } }
-                do {
-                    let sound: ChopMediaImport.Sound
-                    if let id = ChopLink.videoID(url) { sound = try await ChopVideoSource.shared.download(id) }
-                    else { sound = try await ChopMediaImport.download(url, forceWAV: true) }
+                if let error {
+                    Text(error).accessibilityLabel("Import error. " + error)
+                    Section("Import an original file") {
+                        PhotosPicker(selection: $photo, matching: .videos, preferredItemEncoding: .current) {
+                            Label("Choose video from Photos", systemImage: "photo")
+                        }
+                        Button("Choose audio or video from Files") { picking = true }
+                    }
+                }
+                if let file = sampler.patch.sampleFile, file.hasPrefix("QuickSampler-"), file.lowercased().hasSuffix(".wav") {
+                    ShareLink(item: QuickSamplerHost.fileURL(file)) {
+                        Label("Share current WAV", systemImage: "square.and.arrow.up")
+                    }
+                }
+                if job != nil { ProgressView("Preparing sample…") }
+            }
+            .disabled(job != nil)
+            .navigationTitle("Import link")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .fileImporter(isPresented: $picking, allowedContentTypes: [.movie, .audio]) { result in
+                switch result {
+                case .success(let url): start(.file(url))
+                case .failure(let problem):
+                    if (problem as NSError).code != NSUserCancelledError { error = problem.localizedDescription }
+                }
+            }
+            .onChange(of: photo) { item in
+                if let item { start(.photos(item)); photo = nil }
+            }
+            .task(id: job?.id) { if let job { await run(job) } }
+        }
+    }
+
+    private func submit() {
+        videoID = nil
+        guard let url = SampleLink.url(link) else { error = "Enter a web link."; return }
+        videoID = SampleLink.videoID(url)
+        if let videoID { start(.lookup(videoID)) } else { start(.link(url)) }
+    }
+
+    private func start(_ source: Job.Source) {
+        error = nil
+        job = Job(source: source)
+    }
+
+    @MainActor private func run(_ request: Job) async {
+        let previousFile = sampler.patch.sampleFile
+        let associatedID = videoID
+        var created: SampleLinkImport.Sound?
+        defer {
+            if let created { try? FileManager.default.removeItem(at: created.url) }
+            if job?.id == request.id { job = nil }
+        }
+        do {
+            let sound: SampleLinkImport.Sound
+            switch request.source {
+            case .lookup(let id):
+                if let cached = SampleLinkImport.remembered(id) {
+                    sound = cached
+                } else {
+                    sound = try await SampleVideoSource.shared.download(id)
                     created = sound
-                    try Task.checkCancellation()
-                    guard self.request == request, sampler.patch.sampleFile == previous else { self.request = nil; return }
-                    sampler.loadLinkedSample(fileName: sound.file, name: sound.name)
-                    created = nil
-                    dismiss()
-                } catch {
-                    if !Task.isCancelled { self.error = error.localizedDescription; self.request = nil }
                 }
+            case .link(let url):
+                sound = try await SampleLinkImport.download(url, forceWAV: true)
+                created = sound
+            case .file(let url):
+                sound = try await SampleLinkImport.wav(from: url, name: url.deletingPathExtension().lastPathComponent)
+                created = sound
+            case .photos(let item):
+                guard let movie = try await item.loadTransferable(type: QSPickedMovie.self) else {
+                    throw SampleLinkImport.Failure("Photos could not open this video.")
+                }
+                defer { try? FileManager.default.removeItem(at: movie.url) }
+                sound = try await SampleLinkImport.wav(from: movie.url, name: movie.name)
+                created = sound
             }
+            try Task.checkCancellation()
+            guard job?.id == request.id, sampler.patch.sampleFile == previousFile else { return }
+            if let associatedID { SampleLinkImport.remember(sound, for: associatedID) }
+            sampler.loadLinkedSample(fileName: sound.file, name: sound.name)
+            created = nil
+            dismiss()
+        } catch let problem {
+            if !Task.isCancelled, job?.id == request.id { error = problem.localizedDescription }
         }
     }
 }

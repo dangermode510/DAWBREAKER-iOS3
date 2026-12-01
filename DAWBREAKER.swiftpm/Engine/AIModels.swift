@@ -10,7 +10,7 @@ import CoreML
 // compiled with `MLModel.compileModel` and the compiled model kept in Application Support,
 // so later runs start at once. Loading happens on the calling background queue, and only when
 // asked: nothing loads a model at launch, on import or during analysis. The stem model loads
-// when Stem Separation runs (the audio region menu, KARATE SAMPLER's STEM SEPARATION key, or
+// when Stem Separation runs (the audio region menu or
 // Settings' Split in Background) and is let go when the split ends.
 //
 //   HTDemucs 6-stem (Engine/StemSeparatorAI.swift)  HTDemucs6.dmmodel / .dmweights

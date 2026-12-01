@@ -1452,7 +1452,7 @@ struct ChannelEntry {
     /// A live track (never delayed by compensation): its live MIDI is recorded earlier by the
     /// mix's delay (`HostTiming.liveShiftBeats`); every other track's player gets no shift.
     var liveShift = false
-    /// A built-in instrument's extra outputs (KARATE SAMPLER's OUT 2 … OUT 5): after the track's strip
+    /// A built-in instrument's extra outputs (OUT 2 …): after the track's strip
     /// each routed output is added into its aux (a multi-output instrument: those sounds skip the
     /// track's plug-ins, fader and pan, and play through the aux's own).
     struct AuxOut: Equatable {

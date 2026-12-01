@@ -86,12 +86,8 @@ enum StockFactoryPresets {
     }
 
     /// A kit plug-in: every value at the preset's or its default; extras (samples, curves) stay.
-    /// KARATE SAMPLER keeps the sound's chops and their set-up (`Chop.keptByPresets`).
     static func kitState(_ p: StockFactoryPreset, defaults: [String: Double], current: KitState?) -> KitState {
         var values = defaults
-        if p.typeID == Chop.typeID, let current {
-            for (id, v) in current.values where values[id] != nil && Chop.keptByPresets(id) { values[id] = v }
-        }
         for (id, v) in p.values where values[id] != nil { values[id] = v }
         return KitState(values: values, extras: current?.extras ?? KitExtras())
     }
@@ -692,38 +688,6 @@ enum StockFactoryPresets {
     }()
 
     // MARK: Kit instruments
-
-    /// KARATE SAMPLER: how the pads play and which stems sound. The sound, its chops, every pad's
-    /// own settings, KEY SHIFT, SYNC and ORIGINAL BPM stay as they are.
-    static let chop: [StockFactoryPreset] =
-        set(Chop.typeID, "Stems", [
-            ("Full Mix", ["chop.stems": 0]),
-            ("All Stems", [:]),
-            ("Acapella", ["chop.melodyOn": 0, "chop.bassOn": 0, "chop.drumsOn": 0]),
-            ("Instrumental", ["chop.vocalsOn": 0]),
-            ("Drums Only", ["chop.vocalsOn": 0, "chop.melodyOn": 0, "chop.bassOn": 0]),
-            ("Bass and Drums", ["chop.vocalsOn": 0, "chop.melodyOn": 0]),
-            ("Melody Only", ["chop.vocalsOn": 0, "chop.bassOn": 0, "chop.drumsOn": 0]),
-            ("No Drums", ["chop.drumsOn": 0]),
-            ("Vocal Up Front", ["chop.melody": 60, "chop.bass": 70, "chop.drums": 60]),
-            ("Drums Tucked", ["chop.drums": 35]),
-        ])
-        + set(Chop.typeID, "Playing", [
-            ("One Shot Chops", ["chop.play": 0]),
-            ("Held Chops", ["chop.play": 1]),
-            ("Looping Chops", ["chop.play": 2]),
-            ("Choked Chops", ["chop.play": 0, "chop.choke": 1, "chop.voices": 8]),
-            ("Mono Chops", ["chop.play": 0, "chop.voices": 1]),
-            ("Soft Touch", ["chop.velocity": 100, "chop.volume": -3]),
-            ("Even Hits", ["chop.velocity": 0]),
-            ("Wide Bend", ["chop.bend": 12]),
-        ])
-        + set(Chop.typeID, "Keys", [
-            ("Keys Held", ["chop.mode": 1, "chop.play": 1]),
-            ("Keys Looping", ["chop.mode": 1, "chop.play": 2]),
-            ("Keys Acapella", ["chop.mode": 1, "chop.play": 1, "chop.melodyOn": 0, "chop.bassOn": 0, "chop.drumsOn": 0]),
-            ("Keys Melody", ["chop.mode": 1, "chop.play": 1, "chop.vocalsOn": 0, "chop.bassOn": 0, "chop.drumsOn": 0]),
-        ])
 
     static let kitInstruments: [StockFactoryPreset] =
         set("danger.spectra", "Pads", [

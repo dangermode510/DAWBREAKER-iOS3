@@ -83,8 +83,19 @@ enum ClipSpectralPalette {
     static let buckets = 16
     static func index(_ hue: Float) -> Int { min(buckets - 1, max(0, Int(hue * Float(buckets - 1)))) }
     static func color(_ index: Int) -> Color {
-        let rgb = ChopSlicer.rgb(Float(index) / Float(buckets - 1))
+        let rgb = rgb(Float(index) / Float(buckets - 1))
         return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
+    }
+    /// Red (lows) through green to blue (highs).
+    static func rgb(_ hue: Float) -> (Double, Double, Double) {
+        let h = Double(min(max(hue, 0), 1)) * 240 / 60
+        let x = 1 - abs(h.truncatingRemainder(dividingBy: 2) - 1)
+        switch Int(h) {
+        case 0: return (1, x, 0.1)
+        case 1: return (x, 1, 0.1)
+        case 2: return (0.1, 1, x)
+        default: return (0.1, x, 1)
+        }
     }
     static func midi(_ pitch: Int, mode: ClipSpectralMode) -> Int {
         if mode == .multiband { return pitch < 60 ? 0 : pitch < 84 ? 7 : 15 }

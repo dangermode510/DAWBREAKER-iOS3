@@ -65,7 +65,7 @@ extension Session {
             let old = t.instrument?.auState
             if old != data {
                 project.update(t.id) { $0.instrument?.auState = data }
-                // Extra outputs routed to other auxes (KARATE SAMPLER): the engine re-reads the routing.
+                // Extra outputs routed to other auxes: the engine re-reads the routing.
                 if let routes = t.instrument?.stockDescriptor?.auxOutputs, routes(old) != routes(data) { engine.apply(project) }
                 // A sampler switching between pitched and slice modes changes MIDI address rules.
                 // Rebuild only on this transition, never on every knob turn or analysis update.
