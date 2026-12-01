@@ -289,19 +289,30 @@ def wait(build_number, minutes=35):
 
 
 def next_build(floor):
-    """The next build number: one above the highest build App Store Connect has for this app
-    (any version, any state), and never below `floor`. Printed alone on stdout."""
+    """Choose a build above every uploaded build, treating the requested floor as a minimum."""
     app_id = os.environ.get("ASC_APP_ID")
+    if not app_id:
+        sys.exit("Missing ASC_APP_ID; cannot safely allocate a build number")
     highest = 0
     path = f"/v1/builds?filter[app]={app_id}&sort=-uploadedDate&limit=200&fields[builds]=version"
-    status, js = call("GET", path)
-    if status != 200:
-        say("error", "Build number", f"Couldn't read the builds: HTTP {status} {problem(js)}")
-        sys.exit(1)
-    for b in js.get("data", []):
-        version = str(b["attributes"].get("version", ""))
-        if version.isdigit():
-            highest = max(highest, int(version))
+    seen = set()
+    while path:
+        if path in seen or not path.startswith("/v1/"):
+            sys.exit("Invalid App Store Connect pagination")
+        seen.add(path)
+        status, js = call("GET", path)
+        if status != 200:
+            sys.exit(f"Couldn't read builds: HTTP {status} {problem(js)}")
+        for b in js["data"]:
+            version = str(b["attributes"].get("version", ""))
+            if version.isdigit():
+                highest = max(highest, int(version))
+            elif version:
+                highest = max(highest, int(version.split(".")[0]) + 1)
+        link = js.get("links", {}).get("next")
+        if link and not link.startswith(API + "/v1/"):
+            sys.exit("Unexpected App Store Connect pagination URL")
+        path = link[len(API):] if link else None
     print(max(highest + 1, int(floor or 0)))
 
 
