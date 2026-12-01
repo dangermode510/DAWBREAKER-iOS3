@@ -6,7 +6,7 @@ import Foundation
 
 // MARK: - The pop-up windows' stacking order (UI/FloatingWindowStack.swift)
 //
-// The Step Sequencer, Efx Rack, Strum & Expression, Quick Quantize, LOCKSMITH, Strip Silence, Bounce In Place and plug-in windows float over
+// The Step Sequencer, Efx Rack, Strum & Expression, Quick Quantize, Strip Silence, Bounce In Place and plug-in windows float over
 // the workspace. The window last pressed (any press: a tap, a drag on its title bar or a knob,
 // a click) or last opened draws on top of every other one; the rest keep their order behind it.
 // Plug-in windows share one place in the stack and keep their own back-to-front order inside it
@@ -14,7 +14,7 @@ import Foundation
 
 /// One kind of pop-up window. Every plug-in window is `.plugins`.
 enum FloatingWindowKind: String, CaseIterable, Sendable {
-    case sequencer, rack, expression, quantize, locksmith, stripSilence, plugins
+    case sequencer, rack, expression, quantize, stripSilence, plugins
     case bounceInPlace
 }
 
@@ -34,7 +34,7 @@ enum FloatingWindowID: Hashable, Sendable {
 struct WindowStack: Equatable, Sendable {
     /// Back to front. Before anything is pressed: the order the layers always had (the
     /// sequencer under the rack, so a lane's Audio FX… shows over it; plug-ins on top).
-    private(set) var order: [FloatingWindowKind] = [.sequencer, .rack, .expression, .quantize, .locksmith, .stripSilence, .bounceInPlace, .plugins]
+    private(set) var order: [FloatingWindowKind] = [.sequencer, .rack, .expression, .quantize, .stripSilence, .bounceInPlace, .plugins]
 
     /// `kind` goes on top. False when it already was (nothing to redraw).
     @discardableResult

@@ -185,7 +185,7 @@ extension DragPayload {
         switch kind {
         case .sample: return sounds
         case .folder: return fileURL.map { SampleFolders.audioFiles(in: $0) } ?? []
-        case .plugin, .midiFile, .chords: return []   // a plug-in, a MIDI file or LOCKSMITH's chords bring no sounds
+        case .plugin, .midiFile: return []
         }
     }
 }

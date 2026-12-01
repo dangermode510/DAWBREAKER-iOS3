@@ -5,7 +5,7 @@ import Foundation
 //
 // Shift-V is a quick way to see what is under the pop-up windows: it hides every pop-up window
 // (plug-in and instrument windows or their edge tabs, the floating FX rack, the Step Sequencer
-// window, Strum & Expression, LOCKSMITH) with their closing animation, and Shift-V again brings them back
+// window, Strum & Expression) with their closing animation, and Shift-V again brings them back
 // exactly as they were. Nothing else changes: the Editor (piano roll / audio editor), the Mixer,
 // the Plug-ins dock, Library, Inspector, Fader, Play Surfaces and Settings stay as they are.
 // Hidden windows stay open and loaded (Strum & Expression keeps its changes); opening a pop-up

@@ -10,12 +10,14 @@ import UIKit
 struct StereoFieldScope: UIViewRepresentable {
     let ring: StereoFieldRing
     let accent: Color
+    @Environment(\.scenePhase) private var scenePhase
 
     func makeUIView(context: Context) -> StereoFieldScopeView { StereoFieldScopeView(ring: ring) }
 
     func updateUIView(_ view: StereoFieldScopeView, context: Context) {
         view.setRing(ring)
         view.setAccent(UIColor(accent))
+        view.setSceneActive(scenePhase == .active)
     }
 }
 
@@ -56,7 +58,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     private var balanceValid = false
 
     /// Calls the view without the display link keeping it alive.
-    private final class Proxy {
+    private final class Proxy: NSObject {
         weak var view: StereoFieldScopeView?
         init(_ view: StereoFieldScopeView) { self.view = view }
         @objc func tick(_ link: CADisplayLink) { view?.step(link) }
@@ -68,6 +70,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
     private var meters = StereoFieldMeters()
     private var link: CADisplayLink?
     private var running = false
+    private var sceneActive = false
     private var lastTime: CFTimeInterval = 0
     private var lastNew: CFTimeInterval = 0
     private var lastText: CFTimeInterval = 0
@@ -137,7 +140,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
 
     deinit {
         link?.invalidate()
-        ring.watched = false
+        if link != nil { ring.stopWatching() }
         pairs.deallocate()
     }
 
@@ -262,11 +265,11 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
 
     func setRing(_ newRing: StereoFieldRing) {
         guard ring !== newRing else { return }
-        ring.watched = false
+        if link != nil { ring.stopWatching() }
         ring = newRing
         mark = -1
         _ = ring.copyNew(since: &mark, into: pairs, maxPairs: StereoFieldRing.capacity)
-        ring.watched = window != nil
+        if link != nil { ring.startWatching() }
         clearTrails()
         meters = StereoFieldMeters()
         lastNew = 0
@@ -321,6 +324,10 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
+
+        // Paths are in view coordinates. Give Core Animation a drawable surface.
+        for l in [grid, speakerZones, phaseZones, meterRule, clipLayer] { l.frame = bounds }
+        for l in rayLayers { l.frame = bounds }
 
         // Keep equal X/Y scales. The polar fan uses the full available width/height;
         // the Lissajous diamond is the largest undistorted diamond in the same space.
@@ -522,7 +529,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
             if let bin = StereoFieldScopeMath.clipBin(l, r), !clipHits[bin] {
                 clipHits[bin] = true; clipDirty = true
             }
-            if peak <= StereoFieldMath.floor && mode != .lissajous { continue }
+            if peak <= StereoFieldMath.floor { previous = nil; continue }
             let phaseRisk = l * r < 0
             let path = phaseRisk ? outside : inside
             if mode == .level {
@@ -574,15 +581,34 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        link?.invalidate()
-        link = nil
-        guard window != nil else {
-            ring.watched = false
+        updateDisplayLink()
+    }
+
+    override var isHidden: Bool {
+        didSet { if oldValue != isHidden { updateDisplayLink() } }
+    }
+
+    func setSceneActive(_ active: Bool) {
+        guard sceneActive != active else { return }
+        sceneActive = active
+        updateDisplayLink()
+    }
+
+    private func updateDisplayLink() {
+        guard window != nil, !isHidden, sceneActive else {
+            if let link {
+                link.invalidate()
+                self.link = nil
+                ring.stopWatching()
+                clearTrails()
+                meters = StereoFieldMeters()
+                lastNew = 0
+            }
             return
         }
-        mark = -1
-        _ = ring.copyNew(since: &mark, into: pairs, maxPairs: StereoFieldRing.capacity)
-        ring.watched = true
+        guard link == nil else { return }
+        mark = ring.written
+        ring.startWatching()
         let link = CADisplayLink(target: Proxy(self), selector: #selector(Proxy.tick(_:)))
         link.preferredFrameRateRange = Self.restRange
         running = false
@@ -617,7 +643,7 @@ final class StereoFieldScopeView: UIView, UIGestureRecognizerDelegate {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if drawRays && radius > 0 {
+        if drawRays && radius > 0 && (meters.sounding || rayPaths.contains { $0 != nil }) {
             makeScopePaths(count: count)
         }
 

@@ -45,10 +45,10 @@ enum WindowIsolationSelfTest {
         check(s.raise(.rack) && s.front(among: [.rack, .plugins]) == .rack && s.z(.rack) > s.z(.plugins),
               "R WINDOWS: pressing the Efx Rack puts it over the plug-in windows")
         check(!s.raise(.rack), "R WINDOWS: pressing the window already in front changes nothing (no redraw)")
-        s.raise(.locksmith); s.raise(.sequencer)
-        check(s.order.suffix(3) == [.rack, .locksmith, .sequencer],
+        s.raise(.expression); s.raise(.sequencer)
+        check(s.order.suffix(3) == [.rack, .expression, .sequencer],
               "R WINDOWS: the others keep their order behind the pressed one")
-        check(s.front(among: [.rack, .locksmith]) == .locksmith && s.front(among: []) == nil,
+        check(s.front(among: [.rack, .expression]) == .expression && s.front(among: []) == nil,
               "R WINDOWS: the front window is the front-most of those on screen")
         let a = UUID(), b = UUID()
         let frames: [FloatingWindowID: CGRect] = [.window(.rack): CGRect(x: 0, y: 0, width: 500, height: 400),

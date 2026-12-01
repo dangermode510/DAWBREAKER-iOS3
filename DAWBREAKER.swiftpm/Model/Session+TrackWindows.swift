@@ -57,7 +57,7 @@ extension Session {
     }
 
     /// BreaKing's window is the front pop-up window (shown, not tucked or hidden by Shift-V, and
-    /// no rack / sequencer / LOCKSMITH window pressed in front of it): its pads own Z X C V,
+    /// no rack / sequencer window pressed in front of it): its pads own Z X C V,
     /// A S D F, Q W E R and play into the focused track (Stock/BreaKingPadKeys.swift).
     var breaKingPadsOwnKeys: Bool {
         guard pluginWindowsInFront, let front = shownPluginWindows.last else { return false }

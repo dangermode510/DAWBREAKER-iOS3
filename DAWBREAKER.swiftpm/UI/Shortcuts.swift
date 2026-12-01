@@ -92,7 +92,6 @@ enum ShortcutTable {
         Shortcut(.transport, "Inspector (selected track)", "i", label: "I"),
         Shortcut(.transport, "Play Surfaces (Keyboard)", "p", label: "P"),
         Shortcut(.transport, "Pop-up Windows (hide; again brings them back)", "v", .shift, label: "Shift-V"),
-        Shortcut(.transport, "LOCKSMITH (chord generator)", "g", .shift, label: "Shift-G"),
         Shortcut(.navigation, "Forward 1 bar", ".", label: "."),
         Shortcut(.navigation, "Fast Forward 8 bars", ".", .shift, label: "Shift-."),
         Shortcut(.navigation, "Rewind 1 bar", ",", label: ","),
@@ -287,7 +286,6 @@ struct ShortcutLayer: View {
         // Strum & Expression); again brings them back. Docks and panels stay (Model/PopUpWindows.swift).
         case "Pop-up Windows (hide; again brings them back)":
             session.togglePopUpWindows()
-        case "LOCKSMITH (chord generator)": session.toggleChordGenerator()
         case "Forward 1 bar": session.nudge(bars: 1)
         case "Fast Forward 8 bars": session.nudge(bars: 8)
         case "Rewind 1 bar": session.nudge(bars: -1)

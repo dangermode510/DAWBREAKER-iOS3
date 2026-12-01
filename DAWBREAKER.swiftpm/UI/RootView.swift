@@ -206,8 +206,7 @@ struct RootView: View {
             }
             // The pop-up windows over the workspace, in one stack (UI/FloatingWindowStack.swift):
             // the Step Sequencer (UI/BeatSequencerWindow.swift), the FX rack (UI/FloatingRackWindow.swift),
-            // Strum & Expression (Editors/NoteExpressionWindow.swift), LOCKSMITH
-            // (UI/ChordGeneratorWindow.swift) and every plug-in window (UI/FloatingPluginWindows.swift).
+            // Strum & Expression (Editors/NoteExpressionWindow.swift) and every plug-in window (UI/FloatingPluginWindows.swift).
             // Each moves by its title bar and resizes from its edges and corner; the one last pressed
             // or opened is on top. Intentional overlays (windows over the workspace), listed in docs/STATUS.md.
             .overlay { FloatingWindowsLayer() }

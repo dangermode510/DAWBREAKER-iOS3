@@ -3,6 +3,7 @@ import AVFoundation
 import Combine
 import CoreGraphics
 import Foundation
+import SwiftUI
 import UIKit
 
 // MARK: - Session: window layout (side panels, docks and their standard sizes, full screen, header width, scrolling)
@@ -324,8 +325,19 @@ extension Session {
     /// The rightmost viewport start follows the saved project end, not an unlimited grid.
     func boundedArrangeStart(_ proposed: Double) -> Double {
         let end = SongEnd.beats(bars: project.lengthBars, beatsPerBar: project.timeSignature.beatsPerBar)
-        let visible = arrangeScroll.lanesViewWidth / max(1, arrangeScroll.pointsPerBeat)
-        return min(max(0, proposed), max(0, end - visible))
+        return BeatMap(startBeat: proposed, pointsPerBeat: arrangeScroll.pointsPerBeat)
+            .boundedStart(songEnd: end, width: arrangeScroll.lanesViewWidth)
+    }
+
+    func setArrangementZoom(_ map: BeatMap, width: Double) {
+        var next = map
+        if loopDrag.songEnd == nil {
+            let end = SongEnd.beats(bars: project.lengthBars, beatsPerBar: project.timeSignature.beatsPerBar)
+            next.startBeat = map.boundedStart(songEnd: end, width: width)
+        }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { arrangeScroll.set(next) }
     }
 
     func clampArrangeScroll() {

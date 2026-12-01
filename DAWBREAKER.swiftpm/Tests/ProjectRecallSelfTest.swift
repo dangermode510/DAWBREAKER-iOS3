@@ -80,6 +80,10 @@ enum ProjectRecallSelfTest {
         // A song with something set everywhere.
         var t = Track(name: "SYNTH", kind: .midi), audio = Track(name: "VOX", kind: .audio)
         t.color = .teal; audio.color = .red
+        // Previously placed chord progressions use the same stored notes as any MIDI clip.
+        var chordRegion = Region(kind: .midi, name: "CHORDS", startBeats: 3.5, lengthBeats: 4)
+        chordRegion.notes = [60, 64, 67].map { MidiNote(pitch: $0, startBeats: 0, lengthBeats: 2, velocity: 91) }
+        t.regions = [chordRegion]
         s.edit("Recall tracks") { $0.tracks.append(t); $0.tracks.append(audio) }
         t = s.project.track(t.id) ?? t
         let bus = s.project.buses[0].id
@@ -143,6 +147,8 @@ enum ProjectRecallSelfTest {
         s2.open(url)
         let r = s2.project
         let rt = r.track(t.id), ra = r.track(audio.id)
+        check(rt?.regions.first == chordRegion,
+              "R PROJECT RECALL: a saved chord progression reopens as an editable MIDI clip")
         check(rt?.faderDecibels == -7.5 && rt?.pan == 0.3 && rt?.inputTrimDecibels == 2 && ra?.faderDecibels == -3 && ra?.pan == -0.6,
               "R PROJECT RECALL: faders, pans and trims come back")
         check(rt?.sendLevels.first == 0.4 && rt?.sendMode(0) == .preFader && ra?.output == .bus(bus),

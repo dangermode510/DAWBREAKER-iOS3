@@ -182,7 +182,7 @@ struct StackLaneBand: View {
                 Text(track.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(track.color.color)
                     .lineLimit(1)
                     .frame(width: max(1, width - CGFloat(ArrangePage.quantum)), height: CGFloat(track.laneHeight))
-                    .modifier(ArrangePin(scroll: session.arrangeScroll, anchorBeat: startBeat))
+                    .modifier(ArrangePin(scroll: session.arrangeScroll, anchorBeat: startBeat, pageScale: pointsPerBeat))
             }
             .frame(width: width, height: CGFloat(track.laneHeight), alignment: .topLeading)
             .clipped()

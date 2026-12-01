@@ -124,7 +124,7 @@ SWIFT
 "$swiftc" "$work/gate.swift" -o "$work/gate" && "$work/gate" || fail=1
 ungated=$(cd "$app" && grep -rn "DragGesture(" --include=*.swift . | grep -v "^./Tests/" | while IFS=: read -r f l rest; do
   case "$rest" in *"sequenced(before: DragGesture"*|*"// press: "*) continue;; esac
-  sed -n "$l,$((l + 14))p" "$f" | grep -q "pressGate\.admit(\|gate\.admit(\|PressDown\.grabMayStart(\|PressDown\.dragIsEdit(\|PressDown\.clipDragMayStart(\|PressDown\.isDown" || echo "$f:$l"
+  sed -n "$l,$((l + 14))p" "$f" | grep -q "[[:alnum:]_]*[Gg]ate\.admit(\|PressDown\.grabMayStart(\|PressDown\.dragIsEdit(\|PressDown\.clipDragMayStart(\|PressDown\.isDown" || echo "$f:$l"
 done)
 rule '[ -z "$ungated" ]' "a drag that a two-finger trackpad scroll can grab (no PressDown / PressGate check):
 $ungated"

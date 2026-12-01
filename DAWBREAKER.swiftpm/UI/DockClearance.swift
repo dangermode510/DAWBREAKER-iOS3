@@ -30,13 +30,12 @@ extension Session {
         if quickQuantizeOpen { ids.insert(.window(.quantize)) }
         if stripSilenceOpen { ids.insert(.window(.stripSilence)) }
         if bounceInPlaceOpen { ids.insert(.window(.bounceInPlace)) }
-        if chordGeneratorOpen { ids.insert(.window(.locksmith)) }
         if !pluginWindowsTucked { for id in shownPluginWindows { ids.insert(.plugin(id)) } }
         return ids
     }
 
     /// Moves the floating windows (plug-in windows, the floating Efx Rack, the Step Sequencer,
-    /// Strum & Expression, Quick Quantize, Strip Silence, Bounce In Place, LOCKSMITH) that overlap the left side
+    /// Strum & Expression, Quick Quantize, Strip Silence, Bounce In Place) that overlap the left side
     /// panels or the bottom docks out of their way, in a workspace of `size`. `only`: just these
     /// windows (the ones that just opened); nil = every open one.
     func clearDockedWindows(in size: CGSize, only: Set<FloatingWindowID>? = nil) {
@@ -79,10 +78,6 @@ extension Session {
             if ids.contains(.window(.bounceInPlace)) {
                 typealias G = BounceInPlaceGeometry
                 clear(G.clamp(bounceInPlaceFrame ?? G.defaultFrame(in: size), in: size), minimum: G.minimumSize) { bounceInPlaceFrame = $0 }
-            }
-            if ids.contains(.window(.locksmith)) {
-                typealias G = ChordGeneratorGeometry
-                clear(G.clamp(chordGeneratorFrame ?? G.defaultFrame(in: size), in: size), minimum: G.minimumSize) { chordGeneratorFrame = $0 }
             }
         }
     }

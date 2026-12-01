@@ -19,7 +19,7 @@ import Foundation
 // Turning the switch back on takes the project's key again. A preset that changes many values
 // at once is not an override: its key is replaced by the project's while the switch is on.
 //
-// LOCKSMITH, Chord Assist, Scale Lock, the Play Surface, the chord MIDI FX and the note editor's
+// Chord Assist, Scale Lock, the Play Surface, the chord MIDI FX and the note editor's
 // SNAP read `Project.key` directly; they have no key of their own to copy.
 
 enum ProjectKeyFollow {

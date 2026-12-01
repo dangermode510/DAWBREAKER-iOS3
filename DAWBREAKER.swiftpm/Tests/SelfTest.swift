@@ -552,7 +552,6 @@ enum SelfTest {
         libraryDragAndTempoRegressions(check)
         midiFileDropRegressions(check)
         MIDIPatternSelfTest.run(check)
-        chordGeneratorRegressions(check)
         settingsRegressions(check)
         projectsDeckRegressions(check)
         ProjectRenameSelfTest.run(check)
@@ -3241,6 +3240,33 @@ extension SelfTest {
         check(defs.allSatisfy { d in KitParamCatalog.index(for: d.typeID)?.params.map(\.spec.id) == d.params.map(\.spec.id) }
               && KitParamCatalog.allCount == defs.count,
               "R KIT: the host's controls know every kit plug-in's parameters (Engine/StockStateWriter.swift)")
+        if let spread = StudioFXSuite.all.first(where: { $0.stereoField }),
+           let processor = KitInstance(spread).processor, let field = processor.stereoField {
+            let frames = 64
+            processor.prepare(sampleRate: 48_000, maximumFrames: frames)
+            let slot = SlotNode(instanceID: UUID(), processor: processor, correlated: true, maximumFrames: frames)
+            slot.configureSmoothing(sampleRate: 48_000)
+            slot.setBypassed(true)
+            slot.inCircuit.snap()
+            var left = [Float](repeating: 0.4, count: frames)
+            var right = [Float](repeating: -0.2, count: frames)
+            var captured = [Float](repeating: 0, count: 2 * frames)
+            var mark = field.written
+            field.startWatching()
+            left.withUnsafeMutableBufferPointer { l in
+                right.withUnsafeMutableBufferPointer { r in
+                    slot.process(StereoBlock(left: l.baseAddress!, right: r.baseAddress!, frames: frames))
+                }
+            }
+            let count = captured.withUnsafeMutableBufferPointer {
+                field.copyNew(since: &mark, into: $0.baseAddress!, maxPairs: frames)
+            }
+            field.stopWatching()
+            check(count == frames && captured[0] == left[0] && captured[1] == right[0] && captured[0] != 0,
+                  "R STEREO FIELD: all modes receive the actual slot output, even during bypass")
+        } else {
+            check(false, "R STEREO FIELD: Stereo Spread must provide a slot output feed")
+        }
         let studio = StudioFXSuite.all + VintageEQStock.all
         check(studio.count == 31
               && Set(studio.map(\.typeID)).count == 31

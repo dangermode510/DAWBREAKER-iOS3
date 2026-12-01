@@ -23,9 +23,6 @@ import UniformTypeIdentifiers
 //   MIDI file             (Library › MIDI Files, or a .mid from outside) on a lane, the empty
 //                         space or a header: Import Tempo / Match Project Tempo, then the clip(s)
 //                         (Model/Session+MIDIFileDrop.swift).
-//   Chords                LOCKSMITH's sphere (Model/Session+ChordGenerator.swift): a
-//                         MIDI clip where it lands, on that MIDI track or a new one; on a header,
-//                         at the playhead.
 //
 // Files from outside the app (Files, another app beside DAWBREAKER, a mail or message, iCloud
 // Drive) come in through `FileDrop`: copied out of the drop in the background, then handed over
@@ -36,7 +33,7 @@ import UniformTypeIdentifiers
 // drop targets while the drag is on its way to them.
 
 struct DragPayload: Codable {
-    enum Kind: String, Codable { case plugin, sample, folder, midiFile, chords }
+    enum Kind: String, Codable { case plugin, sample, folder, midiFile }
     var kind: Kind
     var source: PluginSource? = nil
     var pluginKind: PluginKind? = nil
@@ -47,9 +44,6 @@ struct DragPayload: Codable {
     var fileURLs: [URL]? = nil
     /// The Sample Folder's security-scoped bookmark the file or folder lives under.
     var scopeBookmark: Data? = nil
-    /// LOCKSMITH's clip (`.chords`).
-    var chordClip: ChordClipPayload? = nil
-
     static let prefix = "dawbreaker:"
     /// What every drop target accepts (the payload travels as plain text).
     static let types: [UTType] = [.text, .plainText]
@@ -135,9 +129,6 @@ extension Session {
               place: MIDIFileDropChoice.Place = .lane) {
         let beat = max(0, atBeat)
         switch payload.kind {
-        case .chords:
-            guard let clip = payload.chordClip else { return }
-            placeGeneratedChords(clip, onTrack: trackID, atBeat: beat)
         case .midiFile:
             guard let url = payload.fileURL else { return }
             dropMIDIFile(url, onTrack: trackID, atBeat: beat, point: point, place: place)

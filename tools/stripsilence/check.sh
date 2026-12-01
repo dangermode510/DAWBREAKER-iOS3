@@ -54,7 +54,7 @@ rule UI/Shortcuts.swift '"Join Selected Notes (piano roll)", "j", .command' "⌘
 rule UI/Shortcuts.swift 'session.joinSelectedRegions()' "⌘J outside the roll must join the selected regions"
 rule UI/RootView.swift 'session.answerJoinMixdown(mono: true)' "audio across tracks must offer Mono Mixdown"
 rule UI/RootView.swift 'session.answerJoinMixdown(mono: false)' "audio across tracks must offer Stereo Mixdown"
-rule Model/WindowStack.swift 'locksmith, stripSilence, plugins' "Strip Silence must have its place in the window stack"
+rule Model/WindowStack.swift 'quantize, stripSilence, plugins' "Strip Silence must have its place in the window stack"
 rule UI/FloatingWindowStack.swift 'StripSilenceLayer().zIndex(stack.z(.stripSilence))' "the window must draw in the window stack"
 rule UI/StripSilenceWindow.swift '.floatingWindow(.window(.stripSilence))' "a press on the window must bring it to the front"
 rule Model/Session+StripSilence.swift 'raiseFloatingWindow(.stripSilence)' "opening the window must bring it to the front"

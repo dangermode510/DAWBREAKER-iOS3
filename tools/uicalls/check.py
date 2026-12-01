@@ -289,7 +289,9 @@ def rel(p):
 
 def load(root):
     files = []
-    for d, _, names in os.walk(root):
+    for d, dirs, names in os.walk(root):
+        # Match the app target. Vendored packages have their own source namespace.
+        dirs[:] = [name for name in dirs if not name.startswith(".") and name != "Vendor"]
         for f in sorted(names):
             if f.endswith(".swift"):
                 p = os.path.join(d, f)
@@ -384,23 +386,23 @@ struct Page: View {
     return ok
 
 
-def duplicate_file_names(root):
-    """Xcode refuses two sources with one file name anywhere in the target (build 167:
-    UI/LagFinder.swift and Model/LagFinder.swift)."""
+def duplicate_file_names(files):
+    """Xcode requires unique source basenames within the app target."""
     seen, errors = {}, []
-    for dirpath, _, names in os.walk(root):
-        for n in names:
-            if not n.endswith(".swift"): continue
-            path = os.path.relpath(os.path.join(dirpath, n), root)
-            if n in seen: errors.append(f"filename {n} used twice: {seen[n]} and {path}")
-            else: seen[n] = path
+    for path, _ in files:
+        name = os.path.basename(path)
+        if name == "Package.swift":
+            continue
+        if name in seen:
+            errors.append(f"filename {name} used twice: {rel(seen[name])} and {rel(path)}")
+        else:
+            seen[name] = path
     return errors
-
 
 def main():
     if not self_test(): return 1
     files = load(ROOT)
-    errors = run(files) + duplicate_file_names(ROOT)
+    errors = run(files) + duplicate_file_names(files)
     for e in errors: print(e)
     print(f"uicalls: {len(files)} files, {len(errors)} errors")
     return 1 if errors else 0

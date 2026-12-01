@@ -79,7 +79,7 @@ grep -q "SpatialBar(palette: paletteWatch, fill: fill)" UI/Neumorphism.swift && 
 grep -q ".background(ShellBackdrop().ignoresSafeArea())" UI/RootView.swift && ok || bad "the workspace sits on the Spatial backdrop"
 n=$(grep -c "\.sidePanelCard(gutter:" UI/RootView.swift || true)
 [ "$n" -eq 2 ] && ok || bad "the Library / Inspector slot and the Fader window are rounded cards ($n of 2)"
-for f in UI/FloatingPluginWindows.swift UI/BeatSequencerWindow.swift Editors/NoteExpressionWindow.swift UI/FloatingRackWindow.swift UI/ChordGeneratorWindow.swift; do
+for f in UI/FloatingPluginWindows.swift UI/BeatSequencerWindow.swift Editors/NoteExpressionWindow.swift UI/FloatingRackWindow.swift; do
   grep -q "\.windowShade(corner:" "$f" && grep -q "\.windowBody(corner:" "$f" && ok || bad "$f draws its body and shade through windowBody / windowShade"
 done
 grep -q "var face: ColorPalette = make(" UI/Palette.swift && ok || bad "the 500-series faces read the plain palette (never glass)"
@@ -93,7 +93,7 @@ grep -q "spatial && !ColorPalette.current.solidGlass ? ColorPalette.current.canv
 # Shell keys sink on touch (ShellKeyPress) in both themes.
 grep -q "func shellKeyPress() -> some View { buttonStyle(ShellKeyPress()) }" UI/AltShell.swift && ok || bad "shellKeyPress: shell keys sink on touch"
 n=$(grep -rn "\.shellKeyPress()" --include=*.swift UI Editors | wc -l)
-[ "$n" -ge 32 ] && ok || bad "shell keys use shellKeyPress ($n of 32)"
+[ "$n" -ge 31 ] && ok || bad "shell keys use shellKeyPress ($n of 31)"
 n=$(grep -rln "\.shellKeyPress()" --include=*.swift UI/ApprovedFaces*.swift UI/ModuleFace500.swift UI/GearFaces.swift UI/InstrumentFace*.swift UI/KitFace.swift Stock 2>/dev/null | wc -l)
 [ "$n" -eq 0 ] && ok || bad "plug-in faces keep their own presses ($n files)"
 for f in UI/EffectBrowserView.swift UI/LibraryInternalFolders.swift UI/AUv3FolderView.swift UI/LibrarySearchView.swift UI/LibraryPages.swift UI/SampleFoldersView.swift UI/TrackInspectorPanel.swift UI/LibraryAccordion.swift; do

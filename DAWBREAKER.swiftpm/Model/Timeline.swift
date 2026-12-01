@@ -28,6 +28,11 @@ struct BeatMap: Equatable {
     /// How many beats fit in `width` points.
     func visibleBeats(width: CGFloat) -> Double { Double(width) / max(pointsPerBeat, 1e-9) }
 
+    /// Keep the viewport inside the song at this map's scale.
+    func boundedStart(songEnd: Double, width: Double) -> Double {
+        min(max(0, startBeat), max(0, songEnd - visibleBeats(width: CGFloat(width))))
+    }
+
     /// The beats of every line `step` beats apart that falls on screen (`width` points wide),
     /// from the song start on: k × step for whole k, so each line sits exactly on its beat.
     func lines(step: Double, width: CGFloat) -> [Double] {

@@ -1,3 +1,7 @@
+## Arrangement zoom, Stereo Spread, and chord generator removal
+
+- **Next build:** Continuous cursor-anchored arrangement zoom updates clips and ruler together. Locksmith is removed. Existing generated clips remain editable MIDI regions. Stereo Spread shares a synchronized live signal feed across all three vectorscope modes.
+
 ## 24 November 2026 — Hybrid Spatial stock plug-in UI (Next build; device testing pending)
 
 All in-app **stock plug-in faces** now share the approved hybrid Spatial treatment: crisp smoked glass panels and meters, metallic virtual knobs, precise reflections, subtle accent arcs, and no soft raised-neumorphic shells. This includes the stock instrument, MIDI FX, audio FX, sampler and utility face families; the newly added meter/imaging/utility, dynamics, distortion, delay and vintage EQ stock lineup; and individual hybrid shells for PRISM EQ, DOWNSHIFT, and Red Clip's **stock window**. Their existing control ranges, DSP, MIDI/automation gestures, real waveforms and meters remain intact.

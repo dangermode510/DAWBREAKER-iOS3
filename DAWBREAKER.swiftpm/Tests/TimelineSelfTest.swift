@@ -245,6 +245,19 @@ enum TimelineSelfTest {
             let k = ZoomLock.once(BeatMap(startBeat: 4, pointsPerBeat: 30), scale: 1.25, at: 500, width: 1000)
             check(abs(Double(k.x(4 + 500.0 / 30)) - 500) < 1e-6 && k.pointsPerBeat == 37.5,
                   "R TIMELINE: a zoom key step keeps the beat at its anchor")
+            // Trackpad steps use the fractional beat currently under the moving cursor.
+            var pointerMap = BeatMap(startBeat: 40, pointsPerBeat: 31)
+            for (x, factor) in [(17.25, 1.2), (420.5, 0.94), (199.75, 1.1)] {
+                let beat = pointerMap.beat(at: CGFloat(x))
+                pointerMap = ZoomLock.once(pointerMap, scale: factor, at: x, width: 800)
+                let page = ArrangePage(beats: pointerMap.startBeat, y: 0, pointsPerBeat: pointerMap.pointsPerBeat)
+                let laneX = Double(page.map.x(beat)) - page.shiftX(beats: pointerMap.startBeat)
+                check(abs(laneX - x) < 1e-6 && abs(Double(pointerMap.x(beat)) - x) < 1e-6,
+                      "R TIMELINE: clip and ruler agree at each moving fractional cursor anchor")
+            }
+            let atEnd = BeatMap(startBeat: 98, pointsPerBeat: 20)
+            check(atEnd.boundedStart(songEnd: 100, width: 800) == 60,
+                  "R TIMELINE: zoom bounds use the destination scale")
             // Zooming in from the start keeps the view at or after bar 1.
             let fromStart = ZoomLock.once(BeatMap(startBeat: 0, pointsPerBeat: 10), scale: 4, at: 2, width: 1000)
             check(fromStart.startBeat >= 0, "R TIMELINE: the view never starts before bar 1")

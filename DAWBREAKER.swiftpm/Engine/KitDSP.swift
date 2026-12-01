@@ -1,5 +1,10 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
+#if canImport(Atomics)
+import Atomics
+#else
+import Synchronization
+#endif
 
 // MARK: - Building blocks for the kit instruments and effects
 //
@@ -1062,51 +1067,88 @@ final class KitScopeRing {
     }
 }
 
-/// The newest output pairs, interleaved L, R. One writer (the audio thread), one reader (the
-/// face). A torn read only shows as one odd frame on screen, never in the sound.
-final class StereoFieldRing {
-    /// Pairs held: 170 ms at 48 kHz, more than any display frame takes.
-    static let capacity: Int = 8192
-    private static let mask: Int = capacity - 1
-    private let buf: UnsafeMutablePointer<Float>
-    /// Pairs written since the ring was made (one word: the audio thread writes, the face reads).
-    private(set) var written: Int = 0
-    /// Set by the face while it is on screen; the audio thread skips the copy otherwise.
-    var watched: Bool = false
+/// Post-slot samples shared by the render thread and the scope. Each stereo pair is
+/// published as one atomic word, and the write cursor is released once per block.
+final class StereoFieldRing: @unchecked Sendable {
+    static let capacity = 8192
+    private static let mask = capacity - 1
+    #if canImport(Atomics)
+    private let pairs = UnsafeMutablePointer<UnsafeAtomic<UInt64>.Storage>.allocate(capacity: capacity)
+    private let cursor = ManagedAtomic<Int>(0)
+    private let watchers = ManagedAtomic<Int>(0)
+    #else
+    // Standalone Linux check runners use the standard library's atomics.
+    private let pairs = UnsafeMutablePointer<Atomic<UInt64>>.allocate(capacity: capacity)
+    private let cursor = Atomic<Int>(0)
+    private let watchers = Atomic<Int>(0)
+    #endif
+
+    var written: Int { cursor.load(ordering: .acquiring) }
 
     init() {
-        buf = .allocate(capacity: 2 * StereoFieldRing.capacity)
-        buf.initialize(repeating: 0, count: 2 * StereoFieldRing.capacity)
-    }
-    deinit { buf.deallocate() }
-
-    /// Audio thread, after the block is processed.
-    @inline(__always) func write(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, frames: Int) {
-        guard watched else { return }
-        var j: Int = written & StereoFieldRing.mask
-        for i in 0..<frames {
-            buf[2 &* j] = l[i]
-            buf[2 &* j &+ 1] = r[i]
-            j = (j &+ 1) & StereoFieldRing.mask
+        for i in 0..<Self.capacity {
+            #if canImport(Atomics)
+            (pairs + i).initialize(to: .init(0))
+            #else
+            (pairs + i).initialize(to: Atomic(0))
+            #endif
         }
-        written &+= frames
     }
 
-    /// Main thread: copies the pairs written since `mark` (the newest `maxPairs` when more came)
-    /// into `out` (room for `2 * maxPairs` floats), oldest first, and moves `mark` to now.
-    /// Returns the number of pairs copied. A first call (`mark` < 0) only sets the mark.
+    deinit {
+        pairs.deinitialize(count: Self.capacity)
+        pairs.deallocate()
+    }
+
+    func startWatching() {
+        #if canImport(Atomics)
+        watchers.wrappingIncrement(ordering: .releasing)
+        #else
+        _ = watchers.wrappingAdd(1, ordering: .releasing)
+        #endif
+    }
+
+    func stopWatching() {
+        #if canImport(Atomics)
+        watchers.wrappingDecrement(ordering: .releasing)
+        #else
+        _ = watchers.wrappingSubtract(1, ordering: .releasing)
+        #endif
+    }
+
+    @inline(__always) func write(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, frames: Int) {
+        guard watchers.load(ordering: .acquiring) > 0 else { return }
+        let start = cursor.load(ordering: .relaxed)
+        for i in 0..<frames {
+            let index = (start &+ i) & Self.mask
+            let pair = UInt64(l[i].bitPattern) << 32 | UInt64(r[i].bitPattern)
+            #if canImport(Atomics)
+            UnsafeAtomic<UInt64>(at: pairs + index).store(pair, ordering: .relaxed)
+            #else
+            (pairs + index).pointee.store(pair, ordering: .relaxed)
+            #endif
+        }
+        cursor.store(start &+ frames, ordering: .releasing)
+    }
+
+    /// Copies the newest pairs in chronological order. A negative mark attaches at the
+    /// current cursor so reopening a face never replays old audio.
     func copyNew(since mark: inout Int, into out: UnsafeMutablePointer<Float>, maxPairs: Int) -> Int {
-        let now: Int = written
+        let now = written
         defer { mark = now }
         guard mark >= 0 else { return 0 }
-        let n: Int = min(max(now &- mark, 0), min(maxPairs, StereoFieldRing.capacity))
-        guard n > 0 else { return 0 }
-        var j: Int = (now &- n) & StereoFieldRing.mask
-        for k in 0..<n {
-            out[2 &* k] = buf[2 &* j]
-            out[2 &* k &+ 1] = buf[2 &* j &+ 1]
-            j = (j &+ 1) & StereoFieldRing.mask
+        let count = min(max(now &- mark, 0), min(maxPairs, Self.capacity))
+        guard count > 0 else { return 0 }
+        for i in 0..<count {
+            let index = (now &- count &+ i) & Self.mask
+            #if canImport(Atomics)
+            let pair = UnsafeAtomic<UInt64>(at: pairs + index).load(ordering: .relaxed)
+            #else
+            let pair = (pairs + index).pointee.load(ordering: .relaxed)
+            #endif
+            out[2 * i] = Float(bitPattern: UInt32(pair >> 32))
+            out[2 * i + 1] = Float(bitPattern: UInt32(truncatingIfNeeded: pair))
         }
-        return n
+        return count
     }
 }

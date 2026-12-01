@@ -53,7 +53,7 @@ rule UI/KeyHost.swift 'windowShortcut(WindowSpace.quantizeShortcut)' "raw hardwa
 rule DAWBREAKERApp.swift 'command.title = "Quick Quantize"' "main menu must reserve ⌘Q for Quick Quantize"
 rule DAWBREAKERApp.swift 'builder.remove(menu: .quit)' "main menu must remove Quit"
 rule UI/Shortcuts.swift 'case "Close Window": session.cancelQuickQuantize(); return' "⌘W must put the notes back"
-rule Model/WindowStack.swift 'case sequencer, rack, expression, quantize, locksmith, stripSilence, plugins' "Quick Quantize must have its place in the window stack"
+rule Model/WindowStack.swift 'case sequencer, rack, expression, quantize, stripSilence, plugins' "Quick Quantize must have its place in the window stack"
 rule UI/FloatingWindowStack.swift 'QuickQuantizeLayer().zIndex(stack.z(.quantize))' "the window must draw in the window stack"
 rule Editors/QuickQuantizeWindow.swift '.floatingWindow(.window(.quantize))' "a press on the window must bring it to the front"
 rule Model/Session+QuickQuantize.swift 'raiseFloatingWindow(.quantize)' "opening the window must bring it to the front"

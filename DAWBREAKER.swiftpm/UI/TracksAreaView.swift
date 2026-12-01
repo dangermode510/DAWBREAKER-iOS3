@@ -246,12 +246,7 @@ struct TracksAreaView: View {
             }
         case "Scale":
             EditorToolbarSection("Scale") {
-                HStack(spacing: 4) {
-                    AltIconKey(icon: "circle.hexagongrid", lit: session.chordGeneratorOpen, width: k, height: 40, labelUnderIcon: true, name: "LOCKSMITH") {
-                        session.toggleChordGenerator()
-                    }
-                    ScaleSnapControls(compact: compact)
-                }
+                ScaleSnapControls(compact: compact)
             }
         default:
             EmptyView()
@@ -278,8 +273,7 @@ struct TracksAreaView: View {
         let box = session.arrangeScroll
         let w = max(box.lanesViewWidth, 1)
         let at = ZoomKeyAnchor.x(scroll: box.beats, pointsPerBeat: box.pointsPerBeat, width: w, playhead: clock.transport.positionBeats)
-        box.set(ZoomLock.once(box.map, scale: factor, at: at, width: w))
-        session.clampArrangeScroll()
+        session.setArrangementZoom(ZoomLock.once(box.map, scale: factor, at: at, width: w), width: w)
     }
 
     // MARK: Track headers
@@ -493,11 +487,11 @@ struct TracksAreaView: View {
             if horizontal {
                 let box = session.arrangeScroll
                 box.handMoved()
+                if clock.transport.playing { session.arrangeFollowPause.scrolled() }
                 let next = session.touchPinchActive
                     ? box.zoomLock.step(box.map, scale: Double(scale), at: Double(anchorX), width: Double(size.width))
                     : ZoomLock.once(box.map, scale: Double(scale), at: Double(anchorX), width: Double(size.width))
-                box.set(next)
-                session.clampArrangeScroll()
+                session.setArrangementZoom(next, width: Double(size.width))
             } else if scale != 1 {
                 session.scaleLaneHeights(by: Double(scale))   // every track evenly
             }
@@ -564,7 +558,7 @@ struct TracksAreaView: View {
                                 // Stays at the screen's left edge while the lane moves under it.
                                 Text("STEREO OUT").font(.system(size: 10, weight: .bold)).kerning(1.5)
                                     .foregroundStyle(Hardware.textSecondary).padding(.leading, 10)
-                                    .modifier(ArrangePin(scroll: scroll, anchorBeat: anchor))
+                                    .modifier(ArrangePin(scroll: scroll, anchorBeat: anchor, pageScale: ppb))
                             }
                             .frame(width: pageWidth, height: master.laneHeight)
                             .onTapGesture { session.select(master.id) }
@@ -612,9 +606,6 @@ struct TracksAreaView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     // Moved by the scroll as one piece (only this offset follows each step).
                     .modifier(ArrangeShift(scroll: scroll, anchorBeat: anchor, pageScale: ppb))
-                    .transaction { transaction in
-                        if scroll.zoomLock.active { transaction.animation = nil; transaction.disablesAnimations = true }
-                    }
                     // Grid Lines in the Foreground: drawn over the regions, taking no touches
                     // (a decoration on purpose, listed in docs/STATUS.md).
                     if AppSettings.shared.gridPlacement == .foreground {
@@ -680,7 +671,6 @@ struct TracksAreaView: View {
         }
         .onChange(of: session.project.lengthBars) { _ in session.clampArrangeScroll() }
         .onChange(of: session.project.timeSignature.beatsPerBar) { _ in session.clampArrangeScroll() }
-        .onChange(of: page.map.pointsPerBeat) { _ in session.clampArrangeScroll() }
         // Trackpad / touchpad pinch: spread to zoom in, pinch to zoom out, around the pointer
         // (Shift: track height too). Touch-screen pinches stay with TracksGestures, which reads the
         // finger angle; this one skips while a touch pinch is running so they never double up.
@@ -692,7 +682,8 @@ struct TracksAreaView: View {
                     let last = trackpadScale ?? 1
                     trackpadScale = value
                     let step = value / max(last, 0.0001)
-                    let anchor = min(max(session.lanePointerX ?? size.width / 2, 0), size.width)
+                    guard let pointerX = session.lanePointerX else { return }
+                    let anchor = min(max(pointerX, 0), size.width)
                     // Pinch zooms time; Shift + pinch zooms time and track height together.
                     zoom(step, true, anchor)
                     if Trackpad.pinchAxes(shift: session.shiftHeld).vertical { zoom(step, false, anchor) }
@@ -816,9 +807,10 @@ struct ArrangeShift: ViewModifier {
 struct ArrangePin: ViewModifier {
     @ObservedObject var scroll: ArrangeScroll
     let anchorBeat: Double
+    let pageScale: Double
 
     func body(content: Content) -> some View {
-        content.offset(x: CGFloat(max(0, (max(0, scroll.beats) - anchorBeat) * scroll.pointsPerBeat)))
+        content.offset(x: CGFloat(max(0, (max(0, scroll.beats) - anchorBeat) * pageScale)))
     }
 }
 

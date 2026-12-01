@@ -30,7 +30,7 @@ rule 'grep -qF "d.face = { StudioFXFace.present" "$suite"' 'each bridge gets a f
 rule 'grep -qF "d.face = { InstrumentFaces.levelMeter" "$kit"' 'Level Meter has its own face'
 rule 'grep -qF "d.face = { InstrumentFaces.stockExciter" "$kit"' 'Exciter has its own face'
 rule 'grep -qF "d.face = { InstrumentFaces.stockChorus" "$kit"' 'Chorus has its own face'
-rule 'grep -qF "instance.definition.params.filter" "$faces"' 'multi-tap designer only renders active tap controls'
+rule 'grep -qF "params.filter { names.contains(\$0.spec.id.rawValue) }" "$faces"' 'multi-tap designer only renders active tap controls'
 rule 'grep -qF "TapGrid.maxTaps" "$faces"' '26-tap selector matches the DSP'
 rule 'grep -qF "VintageEQStock.all" "$kit"' 'stock catalog includes the Vintage EQ family'
 rule 'grep -qF "danger.studiographiceq" "$APP/Stock/Kit/VintageEQStock.swift"' 'Vintage EQs keep the saved type IDs'

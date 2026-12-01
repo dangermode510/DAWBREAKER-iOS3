@@ -16,7 +16,7 @@ swiftc=${1:-${SWIFTC:-swiftc}}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-{ echo "import Foundation"; awk '/^final class StereoFieldRing/,/^}/' "$app/Engine/KitDSP.swift"; } > "$work/ring.swift"
+{ printf "%s\n" "import Foundation" "#if canImport(Atomics)" "import Atomics" "#else" "import Synchronization" "#endif"; awk '/^final class StereoFieldRing/,/^}/' "$app/Engine/KitDSP.swift"; } > "$work/ring.swift"
 
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
@@ -34,7 +34,7 @@ let out = UnsafeMutablePointer<Float>.allocate(capacity: 2 * StereoFieldRing.cap
 var mark = -1
 ring.write(l, r, frames: n)
 check(ring.written == 0, "nothing is copied while no face watches")
-ring.watched = true
+ring.startWatching()
 check(ring.copyNew(since: &mark, into: out, maxPairs: StereoFieldRing.capacity) == 0, "a first read only sets the mark")
 ring.write(l, r, frames: n)
 var got = ring.copyNew(since: &mark, into: out, maxPairs: StereoFieldRing.capacity)
@@ -44,7 +44,28 @@ for _ in 0..<40 { ring.write(l, r, frames: n) }   // 10,240 pairs: past the ring
 got = ring.copyNew(since: &mark, into: out, maxPairs: 1000)
 check(got == 1000, "more than asked = the newest asked for")
 check(out[2 * 999] == 255 && out[2 * 999 + 1] == -255 && out[0] == Float((n - 1000 % n) % n), "the newest pairs, oldest first, across the wrap")
-ring.watched = false
+ring.startWatching()
+ring.stopWatching()  // A replacement face still watches.
+let before = ring.written
+ring.write(l, r, frames: n)
+check(ring.written == before + n, "closing one of two faces leaves the other feed live")
+ring.stopWatching()
+ring.write(l, r, frames: n)
+check(ring.written == before + n, "closing the last face stops capture")
+var reopened = -1
+check(ring.copyNew(since: &reopened, into: out, maxPairs: n) == 0, "reopening skips stale samples")
+ring.startWatching()
+for i in 0..<n { l[i] = Float(i) * 0.001; r[i] = -l[i] }
+ring.write(l, r, frames: n)
+got = ring.copyNew(since: &reopened, into: out, maxPairs: n)
+let pair = (out[2 * (n - 1)], out[2 * (n - 1) + 1])
+let polar = StereoFieldScopeMath.polar(pair.0, pair.1)
+let xy = StereoFieldScopeMath.lissajous(pair.0, pair.1)
+let bin = StereoFieldScopeMath.levelBin(pair.0, pair.1)
+check(got == n && abs(polar.x) > 0.1 && abs(xy.x) > 0.1
+      && StereoFieldScopeMath.rms((pair.0 * pair.0 + pair.1 * pair.1) * 0.5, count: 1) > 0.1
+      && bin != StereoFieldScopeMath.levelBin(0.5, 0.5), "fresh stereo audio drives all three projections after reopening")
+ring.stopWatching()
 
 // MARK: Direction and level
 check(near(StereoFieldMath.angle(l: 0.5, r: 0.5), 0), "mono points straight up")
@@ -155,7 +176,7 @@ check(b.settled, "silence lets the display rest")
 check(near(StereoFieldMeters.fraction(6), 1) && near(StereoFieldMeters.fraction(-60), 0), "the bars run −60 … +6 dB")
 
 // MARK: Costs
-ring.watched = true
+ring.startWatching()
 let blocks = 200_000
 var t0 = Date()
 for _ in 0..<blocks { ring.write(l, r, frames: n) }
@@ -163,7 +184,7 @@ let writeSeconds = Date().timeIntervalSince(t0)
 let corePercent = writeSeconds / (Double(blocks * n) / 48_000) * 100
 print(String(format: "stereofield: audio-thread copy %.4f %% of one core at 48 kHz", corePercent))
 check(corePercent < 0.05, String(format: "the audio thread's copy must stay under 0.05 %% of a core (%.4f)", corePercent))
-ring.watched = false
+ring.stopWatching()
 t0 = Date()
 for _ in 0..<blocks { ring.write(l, r, frames: n) }
 let idle = Date().timeIntervalSince(t0) / (Double(blocks * n) / 48_000) * 100
@@ -184,7 +205,7 @@ check(us < 60, String(format: "a display frame's arithmetic must stay under 60 �
 if failed.isEmpty { print("stereofield: \(passed) checks passed") } else { failed.forEach { print("FAIL " + $0) }; exit(1) }
 SWIFT
 
-"$swiftc" -O "$work/ring.swift" "$app/Engine/StereoFieldTap.swift" "$work/main.swift" -o "$work/stereofield" 2>&1 | grep -v "^$" || true
+"$swiftc" -O "$work/ring.swift" "$app/Engine/StereoFieldTap.swift" "$work/main.swift" -o "$work/stereofield"
 [ -x "$work/stereofield" ] || { echo "stereofield: FAILED to compile"; exit 1; }
 "$work/stereofield" || exit 1
 
@@ -198,10 +219,10 @@ rule '[ $(grep -c "stereoField: true" "$suite") -eq 1 ] && grep "stereoField: tr
 rule 'grep -q "d.stereoField = entry.stereoField" "$suite"' "the suite hands the flag to the definition"
 rule 'grep -q "mailbox: mailbox, stereoField: d.stereoField)" "$app/Stock/Kit/KitPlugin.swift"' "the instance makes its processor with the flag"
 rule 'grep -q "stereoField?.write(block.left, block.right, frames: block.frames)" "$core" && grep -q "processor.observeSlotOutput(block)" "$app/Engine/AudioGraph.swift"' "the field reads the actual slot output after host blend and bypass"
-rule 'awk "/final class StereoFieldRing/,/^}/" "$app/Engine/KitDSP.swift" | grep -q "guard watched else { return }"' "no face watching = no copy"
+rule 'awk "/final class StereoFieldRing/,/^}/" "$app/Engine/KitDSP.swift" | grep -q "guard watchers.load"' "no face watching = no copy"
 rule '! grep -qE "Canvas|TimelineView|@Published|ObservableObject|Timer" "$scope"' "the field draws on layers, with no SwiftUI redraw or timer"
 rule '[ $(grep -c "CATransaction.setDisableActions(true)" "$scope") -ge 3 ]' "layer changes run with implicit animation off"
-rule 'grep -q "ring.watched = false" "$scope" && grep -q "ring.watched = true" "$scope"' "the copy runs only while the field is on screen"
+rule 'grep -q "ring.stopWatching()" "$scope" && grep -q "ring.startWatching()" "$scope" && grep -q "window != nil, !isHidden, sceneActive" "$scope"' "the copy runs only while the field is on screen"
 rule 'grep -q "restRange" "$scope" && grep -q "DisplayClock.screenHz" "$scope"' "the field uses a capped active display rate and rests without sound"
 rule 'grep -q "now - lastText >= 0.1" "$scope"' "readout text changes at most ten times a second"
 rule 'grep -q "field ? 0..<0 : 0..<7" "$faces"' "STEREO SPREAD's face reads no per-frame meter row"

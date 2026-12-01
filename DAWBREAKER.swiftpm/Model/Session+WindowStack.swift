@@ -4,7 +4,7 @@ import Foundation
 
 // MARK: - Session: the pressed pop-up window comes to the front (Model/WindowStack.swift)
 //
-// Any press on a pop-up window (Step Sequencer, Efx Rack, Strum & Expression, LOCKSMITH, any
+// Any press on a pop-up window (Step Sequencer, Efx Rack, Strum & Expression, any
 // plug-in window) brings it in front of every other one; opening one does the same. The window
 // in front owns the keys a window can own (BreaKing's pad letters). Presses reach
 // `pressFloatingWindow(at:)` from the window-level touch probe (UI/KeyFocusViews.swift), which
@@ -44,7 +44,6 @@ extension Session {
         if floatingRackID != nil { shown.insert(.rack) }
         if expressionOpen { shown.insert(.expression) }
         if quickQuantizeOpen { shown.insert(.quantize) }
-        if chordGeneratorOpen { shown.insert(.locksmith) }
         if stripSilenceOpen { shown.insert(.stripSilence) }
         if bounceInPlaceOpen { shown.insert(.bounceInPlace) }
         if !pluginWindowsTucked && !shownPluginWindows.isEmpty { shown.insert(.plugins) }

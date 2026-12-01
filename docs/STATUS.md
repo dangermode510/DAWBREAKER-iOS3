@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-11-30): Arrangement zoom, Stereo Spread, and chord generator removal
+
+- Trackpad zoom uses the fractional beat under the current pointer. Each step updates the clips, ruler and grid without animation and applies song bounds at the new scale.
+- Removed the Locksmith window, shortcut and progression generator. Previously placed clips are standard MIDI regions and still open and play. Chord Assist and the MIDI pattern library remain available.
+- Stereo Spread sends coherent left and right samples to all three vectorscopes. The scope stops capturing and drawing when hidden or inactive.
+- iPad check: play a stereo clip through Stereo Spread and switch between Polar Sample, Polar Level, and Lissajous. Close and reopen the window while the clip plays.
+- iPad check: zoom over an audio transient and a MIDI note at several pointer positions, then repeat while the transport is playing and near both song boundaries.
+
 ## What changed (2026-11-30): Window keys sit lower, linger after their key, step aside for side panels
 
 - **Window keys sit lower.** The round window keys at the bottom (Library, Inspector, Fader · Editors, Plug-ins, Mixer · Play Surfaces) sit with their lower edge just above the home-indicator strip, counted from the screen's own bottom edge, so they no longer float about 20 pt up. Above an open dock (Quick Track, an editor, the Mixer) or Play Surfaces they sit where they did.
