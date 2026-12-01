@@ -18,6 +18,17 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 21 (2026-12-01): section 12, LOCKSTEP (phase and timing alignment)
+- LOCKSTEP: automatic alignment against a sidechain KEY. ANALYZE: phase-weighted analytic
+  correlation finds the lag (sure under unrelated noise), the plain analytic correlation refines
+  lag and turn to what sums best (so a phase turn can't move the peak, and the turn is exact in the
+  frequency domain). DSP: Lagrange fractional delay, Kaiser 90° filter (first 127-tap version only
+  turned above ~200 Hz and was replaced before landing). tools/lockstep (14 lines, all pass):
+  latency exact, DELAY within 0.043 samples, lags within 0.03, flips and turns within 0.01°,
+  under 0 dB unrelated noise, end to end 0.999 alike after ANALYZE, a bass DI against a
+  filtered amp at 0.815 where the best any setting can do is 0.819 (worked out on the spectrum).
+  CPU 1.1 % with ROTATE on. OFFSET stays as the manual sample delay.
+
 ### Batch 20 (2026-12-01): section 12, HUSH (denoiser and de-reverb)
 - HUSH: one STFT, two cleaners. DENOISE follows each bin's noise with a presence-weighted tracker
   (the chance a bin holds more than noise decides how far the noise level moves), capped at 8× the
@@ -435,7 +446,7 @@ Architecture audit (2026-12-01): every new creative plug-in was checked for a bo
 | Convolution reverb with IR import | Built | CONVEROOM (IR LOAD: the song's own impulse, faded at 6 s, unit energy; R LATENCY checks its timing) |
 | Denoiser, de-reverb | Built | HUSH (Batch 20): adaptive / learned denoise + late-tail de-reverb; tools/hush |
 | Subharmonic generator | Built | BUNKER |
-| Phase and timing alignment | Partial | OFFSET (manual sample delay); automatic alignment missing |
+| Phase and timing alignment | Built | LOCKSTEP (Batch 21): ANALYZE sets DELAY, INVERT, ROTATE against a KEY; tools/lockstep. OFFSET stays manual |
 | Loudness meter LUFS-I/S/M, LRA, dBTP | Built | LUFS METER; tools/loudness (EBU Tech 3341 / 3342 cases) |
 | Reference matching | Built | MIRROR EQ (spectrum); dynamics matching missing |
 | Mastering assistant, editable | Built | FINISHER |

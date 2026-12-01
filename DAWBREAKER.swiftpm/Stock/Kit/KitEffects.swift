@@ -19,7 +19,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch, hush,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch, hush, lockstep,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -460,6 +460,21 @@ enum KitEffects {
                               effect: { ImpactDSP() })
         d.accent = Color(red: 0.92, green: 1.0, blue: 0.30)
         d.face = { InstrumentFaces.impact($0) }
+        return d
+    }()
+
+    // MARK: LOCKSTEP
+
+    static let lockstep: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.lockstep", name: "LOCKSTEP",
+                              subtitle: "Phase and timing alignment · lines a track up with another", kind: .audioEffect, category: .utility,
+                              tags: ["phase", "alignment", "align", "time alignment", "polarity", "invert", "phase rotation", "delay",
+                                     "multi-mic", "drums", "bass", "di", "amp", "overheads", "room mic", "comb filtering", "sidechain"],
+                              params: Lockstep.params,
+                              sections: [KitSection("ALIGN", [.big("ls.delay"), .knob("ls.rotate"), .toggle("ls.invert")])],
+                              effect: { LockstepDSP() })
+        d.accent = Color(red: 0.98, green: 0.80, blue: 0.36)
+        d.face = { InstrumentFaces.lockstep($0) }
         return d
     }()
 

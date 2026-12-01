@@ -1,3 +1,7 @@
+## LOCKSTEP (phase and timing alignment)
+
+- **Next build:** stock Audio FX danger.lockstep (UTILITY folder), sidechain KEY: ANALYZE on the last 1.4 s (capture handed to the processor) finds the lag by phase-weighted analytic cross-correlation within ±10 ms, then refines lag and turn on the plain analytic correlation within 1 ms (envelope peak, parabolic fraction, phase there) and sets DELAY ±10 ms (4-point Lagrange, 20 ms glide), INVERT, ROTATE ±90° (2047-tap Kaiser 90° filter, parity-split SIMD dot products) in one undo step; live SUM correlation meter (key delayed by the latency); latency 1503 samples at 48 kHz reported; face with the correlation across ±10 ms; 5 presets; Engine/Kit/LockstepDSP.swift, UI/EffectFacesLockstep.swift; tools/lockstep (14 lines), R KIT, R PLUGIN DSP. 1.1 % CPU with ROTATE on.
+
 ## HUSH (voice denoiser and de-reverb)
 
 - **Next build:** stock Audio FX danger.hush (UTILITY folder): STFT of 1024 (2048 at 88.2/96 kHz), four to a frame, Hann, linked stereo; DENOISE 0–30 dB with ADAPTIVE (presence-weighted noise follower, capped at 8× the quietest of eight 0.3 s stretches so held notes stay) / LEARN / FIXED, decision-directed gain leaned to the floor by presence; SENSITIVITY ±10 dB, ADAPT 1–20 %; DEREVERB 0–30 dB late-tail estimate (ROOM DECAY 0.1–4 s, EARLY 10–120 ms); SMOOTHING; LISTEN CLEAN / REMOVED (sum = input within −139 dB); OUTPUT; one frame latency reported; face with 20-band screen; 15 presets; Engine/Kit/HushDSP.swift, UI/EffectFacesHush.swift; tools/hush (13 lines), R KIT, R PLUGIN DSP. 1.0 % CPU.

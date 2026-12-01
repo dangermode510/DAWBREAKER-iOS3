@@ -346,7 +346,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch + hush
+        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch + hush + lockstep
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -1069,6 +1069,17 @@ enum StockFactoryPresets {
             ("Tuned Snare Ring", ["rs.mode": 1, "rs.chord": 1, "rs.voices": 6, "rs.decay": 0.6, "rs.transient": 100, "rs.mix": 30]),
             ("Melodic Hats", ["rs.mode": 0, "rs.scale": 9, "rs.octave": 4, "rs.voices": 8, "rs.decay": 0.8, "rs.transient": 80, "rs.mix": 35]),
             ("Kick Tone", ["rs.mode": 2, "rs.octave": 0, "rs.voices": 3, "rs.decay": 0.5, "rs.damp": 80, "rs.transient": 100, "rs.mix": 30]),
+        ])
+
+    /// LOCKSTEP (2026-12-01): starting points; ANALYZE finds the real settings for a pair of tracks.
+    /// Each preset names only what differs from the defaults (DELAY 0, ROTATE 0, INVERT off).
+    static let lockstep: [StockFactoryPreset] =
+        set(Lockstep.typeID, "Starting Points", [
+            ("Flip Polarity", ["ls.invert": 1]),
+            ("Snare Bottom", ["ls.invert": 1, "ls.delay": -0.4]),
+            ("Overheads to Close Mics", ["ls.delay": -3.5]),
+            ("Room Mic to Close Mics", ["ls.delay": -8.7]),
+            ("Amp Against DI", ["ls.delay": -1.2, "ls.rotate": -35]),
         ])
 
     /// HUSH (2026-12-01): voice and dialog clean-up. Each preset names only what differs from the

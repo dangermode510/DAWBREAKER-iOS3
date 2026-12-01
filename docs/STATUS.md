@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): LOCKSTEP phase and timing alignment
+
+- **LOCKSTEP** is a new stock Audio FX (Library › INTERNAL › Audio FX › UTILITY) that lines a track up with another one that hears the same sound: two microphones on a drum, a bass's DI and its amp, close and room microphones. It is never on by default.
+- Pick the other track in the **KEY** menu, play a part where both sound and press **ANALYZE**. LOCKSTEP sets **DELAY** (this track up to 10 ms earlier or later, to a fraction of a sample), **INVERT** (flips it upside down) and **ROTATE** (turns the phase of every frequency by the same angle, for what a plain delay can't match, such as an amp against its DI). It all lands as one undo step and every setting stays yours to change. ANALYZE never runs by itself.
+- The screen shows how alike the two are at every DELAY across ±10 ms, where ANALYZE landed and where DELAY sits now. The **SUM** bar shows live how well the two add up (left and red: they cancel; right: they sum).
+- Measured: delays found within 0.03 of a sample, under as much unrelated noise as sound too; flips and turns found within a fraction of a degree; on a bass DI against a filtered amp, the result sums within 0.5 % of the best any delay and turn can do.
+- LOCKSTEP holds the sound back 31 ms at 48 kHz so it can move a track earlier; the song compensates for it. About 1.1 % of one core with ROTATE on, less with it off. 5 starting-point presets.
+- iPad check: LOCKSTEP on a bass amp track with the DI track as the KEY, ANALYZE while both play, then mute and unmute LOCKSTEP to hear the low end fill in.
+
 ## What changed (2026-12-01): HUSH voice clean-up
 
 - **HUSH** is a new stock Audio FX (Library › INTERNAL › Audio FX › UTILITY) that takes steady noise and the room out of a voice. It is never on by default.
