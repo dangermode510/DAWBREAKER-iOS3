@@ -19,7 +19,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -332,6 +332,38 @@ enum KitEffects {
                               effect: { SuperSamplerDSP() })
         d.accent = Color(red: 0.10, green: 0.80, blue: 0.95)
         d.face = { InstrumentFaces.superSampler($0) }
+        return d
+    }()
+
+    // MARK: DUST
+
+    static let dust: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.dust", name: "DUST",
+                              subtitle: "Granular texture · clouds from the track or a sample, freeze, chords, motion", kind: .audioEffect, category: .delay,
+                              tags: ["granular", "grain", "grains", "cloud", "texture", "freeze", "ambient", "pad", "shimmer", "stretch",
+                                     "glitch", "scatter", "reverse", "atmosphere", "drone", "sample", "resynthesis"],
+                              params: Dust.params,
+                              sections: [KitSection("SOURCE", [.keys("dust.source"), .toggle("dust.freeze"), .big("dust.position"), .knob("dust.scan")]),
+                                         KitSection("GRAINS", [.knob("dust.size"), .knob("dust.density"), .toggle("dust.sync"), .stepKnob("dust.rate"),
+                                                               .stepKnob("dust.shape")]),
+                                         KitSection("PITCH", [.big("dust.pitch"), .knob("dust.fine"), .knob("dust.pscatter"), .keys("dust.pquant"),
+                                                              .knob("dust.voices"), .stepKnob("dust.chord")]),
+                                         KitSection("SCATTER", [.knob("dust.pscat"), .knob("dust.jitter"), .knob("dust.reverse"), .knob("dust.spread"),
+                                                                .knob("dust.chaos")]),
+                                         KitSection("MOTION", [.keys("dust.motion"), .stepKnob("dust.motionLen")]),
+                                         KitSection("OUTPUT", [.knob("dust.feedback"), .knob("dust.tone"), .big("dust.mix"), .knob("dust.output")])],
+                              effect: { DustDSP() })
+        d.accent = Color(red: 0.86, green: 0.78, blue: 0.56)
+        d.takesAudio = true
+        d.face = { InstrumentFaces.dust($0) }
+        d.onImport = { inst, file, name in
+            inst.model.setMany("Import Sound") { v, x in
+                x.strings["file"] = file
+                x.strings["name"] = name
+                v[Dust.source] = 1              // a sound brought in is what the grains read
+            }
+        }
+        d.onChange = { inst in DustWork.update(inst) }
         return d
     }()
 

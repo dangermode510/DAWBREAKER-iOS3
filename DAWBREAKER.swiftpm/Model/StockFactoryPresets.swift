@@ -350,7 +350,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift
+        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -845,5 +845,38 @@ enum StockFactoryPresets {
             ("Ghost Octaves", ["shape.transform": 3, "shape.h1.on": 1, "shape.h1.int": 7, "shape.h2.on": 1, "shape.h2.int": -7, "shape.lead": -12]),
             ("Detuned Swarm", ["shape.double": 100, "shape.dbl.detune": 30, "shape.dbl.delay": 55, "shape.humanize": 100,
                                "shape.h1.on": 1, "shape.h1.int": 0, "shape.h1.pan": -100, "shape.h2.on": 1, "shape.h2.int": 0, "shape.h2.pan": 100]),
+        ])
+
+    /// DUST (2026-12-01): granular textures from the track (INPUT) unless a preset says SAMPLE.
+    static let dust: [StockFactoryPreset] =
+        set(Dust.typeID, "Clouds", [
+            ("Soft Cloud", ["dust.size": 180, "dust.density": 24, "dust.pscat": 20, "dust.spread": 70, "dust.mix": 45]),
+            ("Thick Haze", ["dust.size": 400, "dust.density": 40, "dust.pscat": 35, "dust.spread": 90, "dust.tone": 6000, "dust.mix": 55]),
+            ("Grain Shimmer", ["dust.voices": 2, "dust.chord": 1, "dust.size": 250, "dust.density": 20, "dust.spread": 80, "dust.feedback": 35, "dust.mix": 40]),
+            ("Dust Storm", ["dust.size": 30, "dust.density": 160, "dust.pscat": 60, "dust.chaos": 70, "dust.spread": 100, "dust.mix": 50]),
+            ("Long Smear", ["dust.position": 50, "dust.size": 900, "dust.density": 12, "dust.pscat": 40, "dust.shape": 0, "dust.mix": 60]),
+        ]) + set(Dust.typeID, "Frozen", [
+            ("Freeze Pad", ["dust.freeze": 1, "dust.size": 500, "dust.density": 30, "dust.pscat": 25, "dust.spread": 90, "dust.mix": 100]),
+            ("Frozen Scan", ["dust.freeze": 1, "dust.scan": 25, "dust.size": 300, "dust.density": 25, "dust.spread": 70, "dust.mix": 100]),
+            ("Frozen Choir", ["dust.freeze": 1, "dust.voices": 4, "dust.chord": 3, "dust.size": 600, "dust.density": 12, "dust.spread": 100, "dust.mix": 100]),
+            ("Ice Drone", ["dust.freeze": 1, "dust.pitch": -12, "dust.size": 1000, "dust.density": 10, "dust.tone": 3000, "dust.mix": 100]),
+        ]) + set(Dust.typeID, "Pitched", [
+            ("Octave Halo", ["dust.voices": 2, "dust.chord": 1, "dust.size": 160, "dust.density": 30, "dust.spread": 60, "dust.mix": 40]),
+            ("Fifth Stack", ["dust.voices": 3, "dust.chord": 2, "dust.size": 200, "dust.density": 20, "dust.spread": 80, "dust.mix": 45]),
+            ("Major Bloom", ["dust.voices": 4, "dust.chord": 3, "dust.size": 300, "dust.density": 14, "dust.spread": 90, "dust.mix": 50]),
+            ("Minor Bloom", ["dust.voices": 4, "dust.chord": 4, "dust.size": 300, "dust.density": 14, "dust.spread": 90, "dust.mix": 50]),
+            ("Octave Sparkle", ["dust.pscatter": 24, "dust.pquant": 2, "dust.size": 80, "dust.density": 40, "dust.spread": 100, "dust.mix": 35]),
+            ("Fifths Rain", ["dust.pscatter": 19, "dust.pquant": 3, "dust.size": 90, "dust.density": 30, "dust.spread": 100, "dust.mix": 40]),
+        ]) + set(Dust.typeID, "Rhythmic", [
+            ("Sixteenth Grains", ["dust.sync": 1, "dust.rate": 3, "dust.size": 60, "dust.shape": 2, "dust.mix": 60]),
+            ("Triplet Spray", ["dust.sync": 1, "dust.rate": 4, "dust.size": 50, "dust.shape": 2, "dust.pscat": 30, "dust.spread": 100, "dust.mix": 60]),
+            ("Loose Stutter", ["dust.sync": 1, "dust.rate": 5, "dust.size": 40, "dust.jitter": 40, "dust.shape": 4, "dust.mix": 70]),
+            ("Eighth Swells", ["dust.sync": 1, "dust.rate": 1, "dust.size": 250, "dust.shape": 3, "dust.mix": 60]),
+        ]) + set(Dust.typeID, "Strange", [
+            ("Backwards Fog", ["dust.reverse": 100, "dust.size": 350, "dust.density": 20, "dust.spread": 80, "dust.mix": 55]),
+            ("Half Reverse", ["dust.reverse": 50, "dust.size": 150, "dust.density": 30, "dust.pscat": 20, "dust.mix": 50]),
+            ("Chaos Engine", ["dust.chaos": 100, "dust.pscatter": 12, "dust.pscat": 50, "dust.jitter": 60, "dust.spread": 100, "dust.mix": 55]),
+            ("Feedback Bloom", ["dust.feedback": 75, "dust.voices": 2, "dust.chord": 2, "dust.size": 300, "dust.tone": 5000, "dust.mix": 45]),
+            ("Underwater Grains", ["dust.pitch": -5, "dust.tone": 900, "dust.size": 220, "dust.density": 26, "dust.mix": 55]),
         ])
 }

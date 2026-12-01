@@ -18,6 +18,20 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 11 (2026-12-01): DUST (section 11.3)
+- Read as an Audio FX texture processor with sample import, since the app already has a granular
+  instrument (MORPHEIND). Polyphony "where appropriate" is VOICES 1–4 playing a CHORD per grain.
+- DSP: 32-grain pool in fixed memory, power-of-two INPUT ring, envelope tables, linear reads;
+  grains never overtake the write head (or the frozen end); SYNC follows the host beat across the
+  kit's block slices; MOTION records the played POSITION into 256 points and the instance saves
+  them when RECORD ends; sound and loop are handed together (`DustSource`).
+- Coverage: tools/dust (pitch, chord, snap, reverse, freeze, sample, sync, jitter, spread, tone,
+  feedback, motion, extremes, 44.1–192 kHz, CPU 0.2 % / 1.2 %); R KIT; R PLUGIN DSP (SOURCE,
+  SCAN, GRID exempt with reasons); factory presets. Never compiled for iPad yet.
+- Honest notes: a CHORD's root stands a few dB above the moved voices (its grains add in
+  phase); grains with no place scatter on a frozen sound repeat at the grain rate, which colours
+  the pitch (a comb), as any grain cloud does.
+
 ### Batch 10 (2026-12-01): modulation router, window (section 13)
 - `FloatingWindowKind.modulation`, registered everywhere the other pop-ups are (stack, Shift-V,
   dock clearance, ⌘W when in front). Shift-M, track menu and mixer strip menu open it; it shows
@@ -256,8 +270,9 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Plug-in | Status | Notes |
 |---|---|---|
 | SUPER SAMPLER | Built | Batch 3; A/B, modulation router and input-vs-output spectrum still open; Device for feel |
+| DUST | Built | Batch 11; Audio FX with sample import, not a MIDI instrument; Device for feel |
 | SHAPESHIFT | Built | Batch 4; downward formant moves land short; A/B and modulation router open; Device for real voices |
-| DUST, FRACTURE, MOTION, PHANTOM, MEMORY, AFTERLIFE, IMPACT, PULSE, RESONANCE | Missing | FRACTURE overlaps TIMEBOMB and PULSE overlaps DETONATOR: extend or share their engines instead of duplicating |
+| FRACTURE, MOTION, PHANTOM, MEMORY, AFTERLIFE, IMPACT, PULSE, RESONANCE | Missing | FRACTURE overlaps TIMEBOMB and PULSE overlaps DETONATOR: extend or share their engines instead of duplicating |
 
 ### 12. Mixing and mastering
 | Processor | Status | Where |

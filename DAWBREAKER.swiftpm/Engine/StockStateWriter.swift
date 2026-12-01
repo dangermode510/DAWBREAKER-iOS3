@@ -67,7 +67,7 @@ enum KitParamCatalog {
         "danger.halo": Halo.params, "danger.tapgrid": TapGrid.params, "danger.offset": Offset.params,
         "danger.mangle": Mangle.params, "danger.finisher": Finisher.params, "danger.pitchline": PitchLine.params,
         "danger.defuse": Defuse.params, "danger.timebomb": Timebomb.params, SuperSampler.typeID: SuperSampler.params,
-        Shapeshift.typeID: Shapeshift.params,
+        Shapeshift.typeID: Shapeshift.params, Dust.typeID: Dust.params,
         "danger.lufsmeter": LufsMeter.params, "danger.scanner": Scanner.params, "danger.bunker": Bunker.params,
         "danger.blastradius": BlastRadius.params, "danger.shrapnel": Shrapnel.params, "danger.detonator": Detonator.params,
         "danger.wiretap": Wiretap.params, "danger.swingshift": SwingShift.params,

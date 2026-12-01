@@ -1,3 +1,7 @@
+## DUST (granular texture)
+
+- **Next build:** stock Audio FX danger.dust (DELAY folder): INPUT ring (8 s, POSITION reaches 4 s) or imported SAMPLE, FREEZE, SCAN, SIZE, DENSITY or SYNC grid, six grain shapes, PITCH/FINE, PITCH SCATTER with SNAP, VOICES 1–4 with CHORD, POS SCATTER, JITTER, REVERSE, SPREAD, CHAOS, FEEDBACK, TONE, MOTION record/play of POSITION (1–8 bars, saved in the song), MIX, OUTPUT; face with the span, POSITION and live grains; 25 presets; Engine/Kit/DustDSP.swift, Stock/Kit/DustStock.swift, UI/EffectFacesDust.swift; tools/dust (34 lines), R KIT, R PLUGIN DSP. **Open:** a MIDI-played instrument version (DUST is an effect; MORPHEIND remains the granular instrument).
+
 ## Universal modulation (engine)
 
 - **Next build (engine only):** per-track ModRack saved in the song: LFO, ENVELOPE, SHAPE, RANDOM, STEPS, VELOCITY, NOTE PITCH, PRESSURE, FOLLOWER, MACRO; routes to every automation target with depth, bipolar, invert, curve; tempo sync and phase; rides on automation; follower→instrument loops refused; undo; block-rate preallocated plan, only routed sources run; Model/ModSource.swift, Model/Modulation.swift, Model/Session+Modulation.swift, Engine/ModulationCore.swift, Engine/ModulationPlan.swift, Engine/ModulationBuild.swift; tools/modulation, R MODULATION self-test lines. **Open:** auxes and the master, sidechain follower from another track.

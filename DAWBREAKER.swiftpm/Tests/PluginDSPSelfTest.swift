@@ -42,6 +42,9 @@ enum PluginDSPSelfTest {
         "shape.songkey": "follows the song's key, which the host sets (tools/shapeshift FOLLOW PROJECT KEY line)",
         "downshift.fadein": "heard only while POWER switches on (R DOWNSHIFT fade checks)",
         "downshift.fadeout": "heard only while POWER switches off (R DOWNSHIFT fade checks)",
+        "dust.source": "SAMPLE with no sound loaded reads the input, as INPUT does (tools/dust SAMPLE lines)",
+        "dust.scan": "moves only through a frozen ring or a sound (tools/dust SCAN line)",
+        "dust.rate": "GRID is heard only with SYNC on (tools/dust SYNC lines)",
         "ss.bclink": "SUPER SAMPLER's BIT STEREO: heard only with BITS and DITHER both on (tools/supersampler BIT STEREO lines)",
     ]
 
@@ -285,7 +288,7 @@ enum PluginDSPSelfTest {
     static var rigs: [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
-                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID,
+                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID, "DUST": Dust.typeID,
                            "TIMEBOMB": Timebomb.typeID, "SCANNER": "danger.scanner", "BUNKER": "danger.bunker",
                            "BLAST RADIUS": "danger.blastradius", "SHRAPNEL": "danger.shrapnel", "DETONATOR": "danger.detonator",
                            "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift",
@@ -312,6 +315,9 @@ enum PluginDSPSelfTest {
             "VECTOR": state(["vector.src4": 1, "vector.dst4": 1, "vector.amt4": 60, "vector.motion": 1]),
             // SPECTRA with the MOD ENVELOPE on MOTION, so its synced note values are heard.
             "SPECTRA": state(["spectra.envMotion": 60]),
+            // DUST reading the newest sound (the render is shorter than POSITION's default
+            // reach), two voices and a little pitch scatter so CHORD and SNAP are heard.
+            "DUST": state(["dust.position": 0, "dust.voices": 2, "dust.pscatter": 3]),
             // TIMEBOMB with a beat repeat and a pumping volume line in slot 1, so SMOOTH, the MIX
             // knobs, ATTACK, RELEASE and TENSION have something to act on.
             "TIMEBOMB": state(["timebomb.time1": 1, "timebomb.vol1": 10]),

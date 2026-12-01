@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): DUST granular texture
+
+- **DUST** is a new stock Audio FX (Library › INTERNAL › Audio FX › DELAY) that turns a track into a cloud of short grains. It is never on by default.
+- **SOURCE**: INPUT reads the last 8 seconds of the track's own sound (POSITION reaches up to 4 s back), SAMPLE reads a sound you import with IMPORT AUDIO or drop from the Library onto the screen. **FREEZE** holds what is there for as long as you want; **SCAN** moves through a frozen sound or a sample.
+- **GRAINS**: SIZE (5 ms to 1 s), DENSITY (grains a second), or SYNC with a GRID from 1/4 to 1/64 locked to the song; six grain SHAPEs (SMOOTH, TRIANGLE, PLUCK, SWELL, FLAT, BELL).
+- **PITCH**: PITCH ±24 semitones, FINE, PITCH SCATTER with SNAP (FREE, SEMITONES, OCTAVES, FIFTHS), and **VOICES** 1 to 4 playing a **CHORD** (unison, octaves, fifths, major, minor, sus4, wide).
+- **SCATTER**: place, JITTER (timing), REVERSE, SPREAD (stereo) and CHAOS (level, length and a wandering position).
+- **MOTION**: RECORD your turns of POSITION (automation and modulation included) over 1, 2, 4 or 8 bars, then PLAY them back in time with the song. The loop is saved in the song.
+- FEEDBACK, TONE, MIX and OUTPUT. No latency. 25 presets in five folders. About 0.2 % of one core at the default settings, 1.2 % with 32 grains sounding.
+- iPad check: put DUST on a vocal or pad, press FREEZE, then try VOICES 3 with CHORD MAJOR.
+
 ## What changed (2026-12-01): Modulation window
 
 - **Shift-M opens the Modulation window** for the focused track (also Modulation… in a track's menu and a mixer strip's menu). It follows the focus as you pick other tracks, moves and resizes like the other pop-up windows, and hides with Shift-V.
