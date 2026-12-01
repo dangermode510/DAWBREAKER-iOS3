@@ -7,6 +7,7 @@ extension AudioEngine {
     /// Main thread, while the graph is built: the track's plan (nil without routes), with the
     /// last plan's running state carried over and its no-longer-moved targets put back.
     func modulationPlan(for track: Track, automationTargets lanes: [AutomationTarget],
+                        keyTap: (UUID) -> SidechainTap? = { _ in nil },
                         resolve: (AutomationTarget) -> AutomationPlan.Target?) -> ModulationPlan? {
         let rack = track.modulation
         let old = modulationPlans[track.id]
@@ -34,7 +35,8 @@ extension AudioEngine {
         // What the last plan moved and this one leaves alone goes back to its own value.
         let rest = (modulationTargets[track.id] ?? []).filter { !targets.contains($0) }.compactMap(dest)
         guard !dests.isEmpty || !rest.isEmpty else { modulationPlans[track.id] = nil; modulationTargets[track.id] = nil; return nil }
-        let plan = ModulationPlan(sources: used, links: links, dests: dests, rest: rest)
+        let keys = used.map { s -> SidechainTap? in s.kind == .sidechain ? s.keySource.flatMap(keyTap) : nil }
+        let plan = ModulationPlan(sources: used, keys: keys, links: links, dests: dests, rest: rest)
         if let old { plan.takeState(from: old) }
         modulationPlans[track.id] = dests.isEmpty ? nil : plan
         modulationTargets[track.id] = dests.isEmpty ? nil : targets

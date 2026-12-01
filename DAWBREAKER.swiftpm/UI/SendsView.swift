@@ -142,5 +142,8 @@ private struct SendKnob: View {
                                     set: { session.setSend(channelID, index: index, level: $0) }),
                      spec: SendsView.sendSpec, cap: Hardware.capBlue, diameter: 44,
                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") })
+            // Modulation (UI/ModulationRing.swift): the ring, the Modulate menu and dropped modulators.
+            .overlay { ModulationRing(session: session, channel: channelID, target: .send(index), diameter: 44, tint: Hardware.capBlue) }
+            .modifier(KnobModulation(modulation: FaceModulation(session: session, channel: channelID, target: .send(index))))
     }
 }

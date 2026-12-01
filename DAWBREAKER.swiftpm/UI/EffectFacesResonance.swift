@@ -109,7 +109,7 @@ private struct ResonanceScreen: View {
                 let keyW = keys.width / CGFloat(hi - lo + 1)
                 // The keyboard: a strip with the black keys darker.
                 for p in Int(lo)...Int(hi) {
-                    let black = [1, 3, 6, 8, 10].contains(((p % 12) + 12) % 12)
+                    let black = RollGeometry.isBlackKey(p)
                     let r = CGRect(x: x(Double(p)) - keyW / 2 + 0.5, y: keys.minY, width: keyW - 1, height: keys.height)
                     ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(ink.opacity(black ? 0.1 : 0.22)))
                     if p % 12 == 0 {

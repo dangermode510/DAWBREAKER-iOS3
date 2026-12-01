@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - A modulated control's ring and its Modulate menu (Model/ModulationRules.swift)
 //
@@ -14,17 +15,27 @@ struct ModulationRing: View {
     let target: AutomationTarget
     let diameter: CGFloat
     let tint: Color
+    /// The knob's travel for a value in the target's units, when it is not straight (the Volume
+    /// knob turns on the fader law); nil = the value's share of the range.
+    var position: ((Double) -> Double)? = nil
+    @State private var motion = ModulationMotion()
 
     var body: some View {
         let routes = session.modRoutes(channel, to: target)
         if !routes.isEmpty, let r = session.modulationRange(channel, target) {
             let base = ModulationRingMath.share(r.base, minimum: r.minimum, maximum: r.maximum)
             let reach = ModulationRingMath.reach(base: base, routes: routes.map { ($0.depth, $0.bipolar, $0.invert) })
+            let travel = { (share: Double) -> Double in
+                guard let position else { return share }
+                return min(1, max(0, position(r.minimum + share * (r.maximum - r.minimum))))
+            }
             let size = VirtualKnobDial.frame(diameter) + 4
-            TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
-                let now = session.modulatedValue(channel, target).map { ModulationRingMath.share($0, minimum: r.minimum, maximum: r.maximum) }
+            // Redraws while the value moves; rests on the last picture when it holds still.
+            let (s, c, t, m) = (session, channel, target, motion)
+            RestingTimeline(minimumInterval: 1.0 / 30, moving: { m.moved(s.modulatedValue(c, t)) }) { _ in
+                let now = session.modulatedValue(channel, target).map { travel(ModulationRingMath.share($0, minimum: r.minimum, maximum: r.maximum)) }
                 ZStack {
-                    KnobArc(from: reach.lowerBound, to: reach.upperBound)
+                    KnobArc(from: travel(reach.lowerBound), to: travel(reach.upperBound))
                         .stroke(tint.opacity(0.4), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     if let now {
                         Circle().fill(tint)
@@ -48,8 +59,7 @@ struct ModulateMenuItems: View {
     let target: AutomationTarget
 
     var body: some View {
-        if let track = session.project.track(channel), session.project.master.id != channel,
-           session.modulationRange(channel, target) != nil {
+        if let track = session.project.track(channel), session.modulationRange(channel, target) != nil {
             let routes = session.modRoutes(channel, to: target)
             let free = track.modulation.sources.filter { s in
                 !routes.contains { $0.source == s.id } && track.modulation.allows(source: s.id, target: target, instrumentInstance: track.instrument?.instanceID)
@@ -69,5 +79,50 @@ struct ModulateMenuItems: View {
                 }
             }
         }
+    }
+}
+
+extension View {
+    /// A knob that takes a modulator dragged from the Modulation window (UI/ModulationWindow.swift):
+    /// dropped here, it connects to this knob's target (refused from another channel).
+    func modulationDrop(session: Session, channel: UUID, target: AutomationTarget) -> some View {
+        onDrop(of: [UTType.text], isTargeted: nil) { providers in
+            guard let p = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return false }
+            _ = p.loadObject(ofClass: NSString.self) { object, _ in
+                guard let text = object as? String, let drag = ModulationDrag.parse(text) else { return }
+                DispatchQueue.main.async {
+                    guard drag.channel == channel else { session.flash("DROP A MODULATOR ON A CONTROL OF ITS OWN CHANNEL"); return }
+                    _ = session.connectModulation(channel, source: drag.source, to: target)
+                }
+            }
+            return true
+        }
+    }
+}
+
+/// A channel knob's Modulate menu and dropped modulators (track header, mixer pan, sends),
+/// when it has a target to modulate.
+struct KnobModulation: ViewModifier {
+    let modulation: FaceModulation?
+    func body(content: Content) -> some View {
+        if let m = modulation {
+            content
+                .dawContextMenu { ModulateMenuItems(session: m.session, channel: m.channel, target: m.target) }
+                .modulationDrop(session: m.session, channel: m.channel, target: m.target)
+        } else {
+            content
+        }
+    }
+}
+
+/// Whether a modulated value moved since the last look, so a ring or meter whose modulator holds
+/// still (a stopped song, a MACRO left alone) rests instead of redrawing 30 times a second.
+final class ModulationMotion {
+    private var last = Double.nan
+
+    func moved(_ value: Double?) -> Bool {
+        let v = value ?? -1
+        defer { last = v }
+        return !(abs(v - last) < 1e-6)
     }
 }

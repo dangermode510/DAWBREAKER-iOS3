@@ -7,7 +7,7 @@ import Foundation
 // graph alone, without the song's target types.
 
 enum ModSourceKind: String, Codable, CaseIterable {
-    case lfo, envelope, shape, random, steps, velocity, pitch, pressure, follower, macro
+    case lfo, envelope, shape, random, steps, velocity, pitch, pressure, follower, sidechain, macro
 
     var label: String {
         switch self {
@@ -20,12 +20,15 @@ enum ModSourceKind: String, Codable, CaseIterable {
         case .pitch: return "NOTE PITCH"
         case .pressure: return "PRESSURE"
         case .follower: return "FOLLOWER"
+        case .sidechain: return "SIDECHAIN"
         case .macro: return "MACRO"
         }
     }
 
     /// Runs on a clock (free in Hz or in the song's time).
     var isTimed: Bool { self == .lfo || self == .shape || self == .random || self == .steps }
+    /// Follows a level (its own channel's, or another's as a key).
+    var followsLevel: Bool { self == .follower || self == .sidechain }
     /// Reads the track's notes.
     var readsNotes: Bool { self == .envelope || self == .velocity || self == .pitch || self == .pressure || self == .shape }
 }
@@ -76,7 +79,11 @@ struct ModSource: Codable, Equatable, Identifiable {
                                    ModShapePoint(time: 0.5, level: 0.4), ModShapePoint(time: 1, level: 0)]
     var loops = true
 
-    // ENVELOPE (seconds; sustain 0…1). FOLLOWER uses attack and release too.
+    /// SIDECHAIN: the track or aux it hears (its sound after its plug-ins, before its fader,
+    /// like a plug-in's sidechain key). nil = none picked yet (the source rests at 0).
+    var keySource: UUID? = nil
+
+    // ENVELOPE (seconds; sustain 0…1). FOLLOWER and SIDECHAIN use attack and release too.
     var attack: Double = 0.01
     var decay: Double = 0.3
     var sustain: Double = 0.6
@@ -90,7 +97,7 @@ struct ModSource: Codable, Equatable, Identifiable {
     init(kind: ModSourceKind, name: String? = nil) {
         self.kind = kind
         self.name = name ?? kind.label
-        if kind == .follower { attack = 0.005; release = 0.15 }
+        if kind.followsLevel { attack = 0.005; release = 0.15 }
         if kind == .random { smoothing = 0.01 }
     }
 }
@@ -114,6 +121,7 @@ extension ModSource {
         d.glide = try c.decodeIfPresent(Double.self, forKey: .glide) ?? d.glide
         d.points = try c.decodeIfPresent([ModShapePoint].self, forKey: .points) ?? d.points
         d.loops = try c.decodeIfPresent(Bool.self, forKey: .loops) ?? d.loops
+        d.keySource = try c.decodeIfPresent(UUID.self, forKey: .keySource) ?? d.keySource
         d.attack = try c.decodeIfPresent(Double.self, forKey: .attack) ?? d.attack
         d.decay = try c.decodeIfPresent(Double.self, forKey: .decay) ?? d.decay
         d.sustain = try c.decodeIfPresent(Double.self, forKey: .sustain) ?? d.sustain

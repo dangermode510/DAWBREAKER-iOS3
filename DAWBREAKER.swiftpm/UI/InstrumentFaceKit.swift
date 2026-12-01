@@ -682,6 +682,22 @@ struct FaceDial: View {
     }
 }
 
+/// A face knob's link to modulation (UI/ModulationRing.swift): the ring round its dial and the
+/// Modulate items in its menu, as on the host-drawn plug-in knobs.
+struct FaceModulation {
+    let session: Session
+    let channel: UUID
+    let target: AutomationTarget
+}
+
+/// A dragged modulator dropped on a face knob that can take one.
+private struct FaceModulationDrop: ViewModifier {
+    let modulation: FaceModulation?
+    func body(content: Content) -> some View {
+        if let m = modulation { content.modulationDrop(session: m.session, channel: m.channel, target: m.target) } else { content }
+    }
+}
+
 /// A knob over any 0…1 value (zone settings and other values that are not parameters).
 struct FaceValueKnob: View {
     @PaletteWatch() private var palette: ColorPalette
@@ -698,6 +714,8 @@ struct FaceValueKnob: View {
     var origin: Double
     var defaultNormalized: Double?
     var spoken: String
+    /// A parameter on a channel: its modulation ring and Modulate menu (nil = none).
+    var modulation: FaceModulation? = nil
     let onBegin: () -> Void
     let onChange: (Double) -> Void
     let onEnd: () -> Void
@@ -705,7 +723,7 @@ struct FaceValueKnob: View {
 
     init(normalized: Double, value: String, unit: String? = nil, label: String, caption: String? = nil, size: CGFloat = 44,
          top: Bool = false, inside: Bool = false, labelSize: CGFloat = 10, origin: Double = 0, defaultNormalized: Double? = nil,
-         accessibilityValue: String? = nil,
+         accessibilityValue: String? = nil, modulation: FaceModulation? = nil,
          onBegin: @escaping () -> Void, onChange: @escaping (Double) -> Void, onEnd: @escaping () -> Void) {
         self.normalized = normalized
         self.value = value
@@ -719,6 +737,7 @@ struct FaceValueKnob: View {
         self.origin = origin
         self.defaultNormalized = defaultNormalized
         self.spoken = accessibilityValue ?? (unit.map { "\(value) \($0)" } ?? value)
+        self.modulation = modulation
         self.onBegin = onBegin
         self.onChange = onChange
         self.onEnd = onEnd
@@ -737,6 +756,11 @@ struct FaceValueKnob: View {
             if top && !inside && !label.isEmpty { FaceLabel(label, size: labelSize) }
             FaceDial(normalized: n, origin: origin, size: size, value: value, unit: unit, accent: accent, turning: turning,
                      title: inside && !label.isEmpty ? label : nil)
+                // Modulation: the reach and the moving value round the dial (its frame is size + 4,
+                // the ring's is diameter + 12), and the dial's Modulate menu.
+                .overlay { if let m = modulation { ModulationRing(session: m.session, channel: m.channel, target: m.target, diameter: size - 8, tint: accent) } }
+                .dawContextMenu { if let m = modulation { ModulateMenuItems(session: m.session, channel: m.channel, target: m.target) } }
+                .modifier(FaceModulationDrop(modulation: modulation))
                 .contentShape(Circle())
                 .knobTurn(value: n,
                           onBegin: { turning = true; onBegin() },
@@ -760,6 +784,7 @@ struct FaceValueKnob: View {
 /// A parameter on a face knob.
 struct KitFaceKnob: View {
     @EnvironmentObject private var face: FaceState
+    @Environment(\.sessionHandle) private var handle
     let id: String
     var size: CGFloat
     var label: String?
@@ -790,11 +815,17 @@ struct KitFaceKnob: View {
         let parts = format.parts(value, spec, context: context)
         let state = face
         let id = self.id
+        // On a channel's slot or instrument: the knob can be modulated (ring and menu).
+        let modulation = handle.session.flatMap { s -> FaceModulation? in
+            guard let instance = state.instance.slotInstanceID, let channel = s.channelHolding(instance: instance) else { return nil }
+            return FaceModulation(session: s, channel: channel, target: .parameter(instance: instance, id: spec.id))
+        }
         FaceValueKnob(normalized: spec.normalized(value), value: parts.value, unit: parts.unit, label: label ?? spec.label,
                       caption: caption, size: size, top: top, inside: inside, labelSize: labelSize,
                       origin: VirtualKnobStyle.origin(minimum: spec.minimum, maximum: spec.maximum, defaultNormalized: spec.normalized(spec.defaultValue)),
                       defaultNormalized: spec.normalized(spec.defaultValue),
                       accessibilityValue: spec.formatted(value, context: context),
+                      modulation: modulation,
                       onBegin: { state.begin() },
                       onChange: { state.set(id, spec.denormalized($0)) },
                       onEnd: { state.end() })

@@ -54,10 +54,13 @@ final class ModulationPlan {
     private var restStripDone = false
     let readsLevel: Bool
     let readsNotes: Bool
+    /// SIDECHAIN sources: each one's key (parallel to the sources; nil = none, or not a SIDECHAIN).
+    /// The graph renders a keyed track after its key, so the key is from the same block.
+    private let keys: [SidechainTap?]
     /// The sources' ids, in plan order (carrying state over, the screen's meters).
     let sourceIDs: [UUID]
 
-    init(sources: [ModSource], links: [Link], dests: [Dest], rest: [Dest]) {
+    init(sources: [ModSource], keys: [SidechainTap?] = [], links: [Link], dests: [Dest], rest: [Dest]) {
         sourceCount = sources.count
         destCount = dests.count
         linkCount = links.count
@@ -78,6 +81,7 @@ final class ModulationPlan {
         for (i, l) in links.enumerated() { (self.links + i).initialize(to: l) }
         self.rest = rest
         readsLevel = sources.contains { $0.kind == .follower }
+        self.keys = sources.indices.map { $0 < keys.count && sources[$0].kind == .sidechain ? keys[$0] : nil }
         readsNotes = sources.contains { $0.kind.readsNotes }
         sourceIDs = sources.map(\.id)
     }
@@ -128,7 +132,21 @@ final class ModulationPlan {
         }
         for i in 0..<sourceCount {
             if settings[i].kind == .macro, !macroLive[i].isNaN { settings[i].macroValue = macroLive[i] }
-            sourceValues[i] = ModCore.run(settings[i], &states[i], block)
+            if settings[i].kind == .sidechain {
+                // Its key's peak this block (silence with no key).
+                var keyed = block
+                keyed.level = 0
+                if let tap = keys[i] {
+                    let n = min(tap.frames, frames)
+                    let l = tap.left.pointer, r = tap.right.pointer
+                    var peak: Float = 0
+                    for k in 0..<n { peak = max(peak, abs(l[k]), abs(r[k])) }
+                    keyed.level = Double(peak)
+                }
+                sourceValues[i] = ModCore.run(settings[i], &states[i], keyed)
+            } else {
+                sourceValues[i] = ModCore.run(settings[i], &states[i], block)
+            }
         }
         // Each target: its base (the automation's value when it has a lane) plus its routes.
         for d in 0..<destCount {

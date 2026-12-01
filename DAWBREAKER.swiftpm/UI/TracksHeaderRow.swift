@@ -94,12 +94,15 @@ struct TrackHeaderRow: View {
                               defaultNormalized: LongFader.position(forDecibels: 0),
                               valueText: HeaderMixKnob.volumeText(live.faderDecibels), fill: AltShell.sendGreen, lane: lane,
                               onChange: { session.setFader(track.id, decibels: LongFader.decibels(forPosition: $0)) },
-                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
+                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") },
+                              modulation: FaceModulation(session: session, channel: track.id, target: .volume),
+                              position: { LongFader.position(forDecibels: $0) })
                     .opacity(dim)
                 HeaderMixKnob(title: "PAN", normalized: (live.pan + 1) / 2, origin: 0.5, defaultNormalized: 0.5,
                               valueText: PanReadout.text(live.pan), fill: Hardware.accent, lane: lane,
                               onChange: { session.setPan(track.id, min(1, max(0, $0)) * 2 - 1) },
-                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
+                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                              modulation: FaceModulation(session: session, channel: track.id, target: .pan))
                     .opacity(dim)
             }
             if track.isStackMain { stackChevron }
@@ -292,6 +295,10 @@ struct HeaderMixKnob: View {
     let onChange: (Double) -> Void
     let onBegin: () -> Void
     let onEnd: () -> Void
+    /// Its target's modulation (UI/ModulationRing.swift): the ring, the Modulate menu, drops.
+    var modulation: FaceModulation? = nil
+    /// The knob's travel for a value (Volume: the fader law); nil = straight.
+    var position: ((Double) -> Double)? = nil
 
     static let width: CGFloat = 54
 
@@ -312,6 +319,13 @@ struct HeaderMixKnob: View {
                         name: title == "VOL" ? "Volume" : "Pan", cap: paletteWatch.control, fill: fill,
                         diameter: CGFloat(HeaderMixKnobFit.diameter(lane: Double(lane))), origin: origin,
                         defaultNormalized: defaultNormalized, onBegin: onBegin, onEnd: onEnd, turningTag: !line)
+                .overlay {
+                    if let m = modulation {
+                        ModulationRing(session: m.session, channel: m.channel, target: m.target,
+                                       diameter: CGFloat(HeaderMixKnobFit.diameter(lane: Double(lane))), tint: fill, position: position)
+                    }
+                }
+                .modifier(KnobModulation(modulation: modulation))
             if line {
                 Text(valueText)
                     .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
@@ -323,3 +337,4 @@ struct HeaderMixKnob: View {
         .frame(width: HeaderMixKnob.width)
     }
 }
+

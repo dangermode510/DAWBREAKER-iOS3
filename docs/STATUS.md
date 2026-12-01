@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): modulation everywhere, a SIDECHAIN modulator, drag to connect
+
+- Auxes and the master can now hold modulators, like tracks. Open **Modulation…** from an aux's or the master's mixer strip menu, or focus it and press Shift-M. Their plug-ins, volume, pan and sends can be modulated.
+- Automation lanes on auxes and on the master now play. Before, only tracks' lanes moved anything.
+- **SIDECHAIN** is a new modulator. It follows the level of another track or aux (its sound after its plug-ins, before its fader), with ATTACK and RELEASE. Pick the other channel in **Key**. For example, a bass's filter or volume can duck under the kick, or a pad can open up when the vocal comes in. A track that listens to another one is played after it, so the two line up in the same block.
+- The knobs on the stock plug-ins' own faces (the round-dial faces such as SPECTRAL PRESS, HUSH and FINISHER) now show modulation the way the plain plug-in knobs do: a faint arc over the reach of their modulators and a dot where the value is now. Their menu (two-finger tap or right-click) has **Modulate** too. So do the track header's Volume and Pan knobs, the mixer's Pan knobs and the send knobs. The hardware-style faces (the vintage EQs and compressors) have no ring yet; CONNECT reaches their controls.
+- **Drag to connect:** drag a modulator's name in the Modulation window onto any of those knobs on the same channel to connect it. CONNECT still works as before.
+- iPad check: a SIDECHAIN on a pad track keyed from the kick, routed to the pad's volume at −50 %, then watch the ring on the pad's header Volume knob; drag an LFO onto a knob on SPECTRAL PRESS's face.
+
 ## What changed (2026-12-01): SPECTRAL PRESS, vintage EQ top end at 44.1 and 48 kHz
 
 - **SPECTRAL PRESS** is a new stock Audio FX (Library › INTERNAL › Audio FX › DYNAMICS): a compressor for every frequency on its own. Where one frequency gets loud (a ringing note, a harsh cymbal, a boomy bass note) only that frequency is pressed, while the rest of the sound is left alone. It is never on by default.

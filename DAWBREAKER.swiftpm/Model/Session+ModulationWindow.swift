@@ -10,10 +10,9 @@ final class ModulationEdits: ObservableObject {
 }
 
 extension Session {
-    /// The track the window shows: the focused one, when it is a track (auxes and the master
-    /// have no modulators yet).
+    /// The channel the window shows: the focused one (a track, an aux or the master).
     var modulationTrackID: UUID? {
-        guard let id = selectedChannelID, project.track(id) != nil, project.master.id != id else { return nil }
+        guard let id = selectedChannelID, project.track(id) != nil else { return nil }
         return id
     }
 

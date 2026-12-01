@@ -45,6 +45,15 @@ struct ModRack: Codable, Equatable {
 
     var isEmpty: Bool { routes.isEmpty }
 
+    /// The channels the routed SIDECHAIN sources hear (the engine keeps a key for each).
+    var keySources: [UUID] {
+        var out: [UUID] = []
+        for s in sources where s.kind == .sidechain {
+            if let k = s.keySource, !out.contains(k), routes.contains(where: { $0.source == s.id && $0.depth != 0 }) { out.append(k) }
+        }
+        return out
+    }
+
     func source(_ id: UUID) -> ModSource? { sources.first { $0.id == id } }
     func routes(from source: UUID) -> [ModRoute] { routes.filter { $0.source == source } }
     func routes(to target: AutomationTarget) -> [ModRoute] { routes.filter { $0.target == target } }
@@ -89,5 +98,20 @@ struct ModRack: Codable, Equatable {
     mutating func prune(keeping valid: (AutomationTarget) -> Bool) {
         let ids = Set(sources.map(\.id))
         routes.removeAll { !valid($0.target) || !ids.contains($0.source) }
+    }
+}
+
+/// Dragging a modulator (its name in the Modulation window) onto a knob connects it: the drag
+/// carries the channel and the source as text, the knob reads it back.
+enum ModulationDrag {
+    static let prefix = "dawbreaker.modulator:"
+
+    static func payload(channel: UUID, source: UUID) -> String { "\(prefix)\(channel.uuidString):\(source.uuidString)" }
+
+    static func parse(_ text: String) -> (channel: UUID, source: UUID)? {
+        guard text.hasPrefix(prefix) else { return nil }
+        let parts = text.dropFirst(prefix.count).split(separator: ":")
+        guard parts.count == 2, let c = UUID(uuidString: String(parts[0])), let s = UUID(uuidString: String(parts[1])) else { return nil }
+        return (c, s)
     }
 }

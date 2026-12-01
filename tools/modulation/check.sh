@@ -40,6 +40,19 @@ rule UI/PluginControlViews.swift 'ModulateMenuItems(session: session, channel: c
 rule UI/TracksMenus.swift 'session.openModulationWindow(for: first)' "the track menu opens the window"
 rule UI/MixerStripParts.swift 'session.openModulationWindow(for: channelID)' "the mixer strip menu opens the window"
 rule Model/Session+ModulationWindow.swift 'endGesture(label: label)' "a slider drag is one undo step"
+rule Engine/AudioGraph.swift 'if let mod = b.modulation { mod.runFront(' "an aux runs its modulation before its plug-ins"
+rule Engine/AudioGraph.swift 'if let mod = b.modulation { mod.applyStrip(node: b.node) }' "an aux's volume, pan and sends follow its modulation"
+rule Engine/AudioGraph.swift 'if let mod = master.modulation { mod.runFront(' "the master runs its modulation"
+rule Engine/AudioGraph.swift 'if playing, let auto = b.automation { auto.applyFront(' "an aux plays its automation"
+rule Engine/AudioGraph.swift 'if playing, let auto = master.automation { auto.applyStrip(' "the master plays its automation"
+rule Engine/AudioGraph.swift 'for k in tracks[i].modKeySources' "a track renders after the tracks its SIDECHAIN modulators hear"
+rule Engine/AudioEngine.swift 'for src in c.modulation.keySources' "a SIDECHAIN modulator's key gets a tap"
+rule UI/ModulationWindow.swift 'choiceRow("Key", keys, source.keySource)' "a SIDECHAIN picks its key in the window"
+rule UI/ModulationWindow.swift '.onDrag { NSItemProvider(object: ModulationDrag.payload(channel: channel, source: source.id) as NSString) }' "a modulator's name drags"
+rule UI/PluginControlViews.swift '.modifier(PluginKnobModulationDrop(session: session, channel: channel, target: target))' "plug-in knobs take a dragged modulator"
+rule UI/InstrumentFaceKit.swift '.modifier(FaceModulationDrop(modulation: modulation))' "stock face knobs take a dragged modulator"
+rule UI/InstrumentFaceKit.swift 'ModulationRing(session: m.session, channel: m.channel, target: m.target, diameter: size - 8, tint: accent)' "stock face knobs draw the modulation ring"
+rule UI/InstrumentFaceKit.swift 'ModulateMenuItems(session: m.session, channel: m.channel, target: m.target)' "stock face knobs carry the Modulate menu"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
@@ -158,6 +171,18 @@ do {
     for _ in 0..<Int((0.2 / blockSec).rounded()) { v = ModCore.run(s, &st, block()) }
     check(v > 0.25 && v < 0.5, "FOLLOWER falls over its RELEASE, not at once (\(v))")
 }
+// SIDECHAIN: follows the level the plan hands it (its key's), with the same ATTACK and RELEASE.
+do {
+    let s = settings(.sidechain) { $0.attack = 0.01; $0.release = 0.2 }
+    var st = ModSourceState()
+    var loud = block(); loud.level = 1
+    var v = 0.0
+    for _ in 0..<Int((0.05 / blockSec).rounded()) { v = ModCore.run(s, &st, loud) }
+    check(v > 0.95, "SIDECHAIN rises to a loud key (\(v))")
+    for _ in 0..<Int((0.2 / blockSec).rounded()) { v = ModCore.run(s, &st, block()) }
+    check(v > 0.25 && v < 0.5, "SIDECHAIN falls over its RELEASE (\(v))")
+    check(ModSource(kind: .sidechain).attack == 0.005 && ModSource(kind: .sidechain).keySource == nil, "a new SIDECHAIN starts fast and with no key")
+}
 // Smoothing takes the step out of a MACRO jump.
 do {
     var src = ModSource(kind: .macro); src.smoothing = 0.02
@@ -196,6 +221,20 @@ for _ in 0..<40 { rack.addSource(.lfo) }
 check(rack.sources.count == ModRack.maxSources, "no more than \(ModRack.maxSources) sources")
 let data = try! JSONEncoder().encode(rack)
 check((try? JSONDecoder().decode(ModRack.self, from: data)) == rack, "the rack saves and loads unchanged")
+// SIDECHAIN keys: only routed ones are kept, each channel once; a SIDECHAIN may move the
+// instrument (it hears another channel, not the instrument).
+do {
+    var r = ModRack()
+    let key = UUID()
+    let a = r.addSource(.sidechain)!, b = r.addSource(.sidechain)!, c = r.addSource(.sidechain)!
+    r.updateKey(a, key); r.updateKey(b, key); r.updateKey(c, UUID())
+    check(r.keySources.isEmpty, "a SIDECHAIN with no route needs no key")
+    _ = r.connect(a, to: .volume, instrumentInstance: inst); _ = r.connect(b, to: cutoff, instrumentInstance: inst)
+    check(r.keySources == [key], "two routed SIDECHAINs on one key: one key kept (\(r.keySources.count))")
+    check(r.connect(a, to: pitch, instrumentInstance: inst) != nil, "a SIDECHAIN can move the instrument")
+    let saved = try! JSONEncoder().encode(r)
+    check((try? JSONDecoder().decode(ModRack.self, from: saved))?.source(a)?.keySource == key, "the key saves with the song")
+}
 let old = #"{"kind":"lfo","name":"OLD"}"#.data(using: .utf8)!
 let decoded = try? JSONDecoder().decode(ModSource.self, from: old)
 check(decoded?.name == "OLD" && decoded?.syncBeats == 1 && decoded?.wave == .sine, "a source saved before a setting existed opens with its default")
@@ -257,6 +296,18 @@ do {
     let mid = ModShapeEdit.moved(pts, 2, time: 0.01, level: 0.5)
     check(near(mid[2].time, pts[1].time), "a middle point can't pass its neighbour (\(mid[2].time))")
     check(ModShapeEdit.moved(pts, 9, time: 0, level: 0) == pts, "a point that isn't there changes nothing")
+}
+
+// Drag and drop: the payload carries the channel and the source and reads back; other text doesn't.
+do {
+    let c = UUID(), s = UUID()
+    let back = ModulationDrag.parse(ModulationDrag.payload(channel: c, source: s))
+    check(back?.channel == c && back?.source == s, "a dragged modulator's payload reads back")
+    check(ModulationDrag.parse("hello") == nil && ModulationDrag.parse(ModulationDrag.prefix + "x:y") == nil, "other dropped text is not a modulator")
+}
+
+extension ModRack {
+    mutating func updateKey(_ id: UUID, _ key: UUID) { if let i = sources.firstIndex(where: { $0.id == id }) { sources[i].keySource = key } }
 }
 
 print("modulation: \(passed) passed, \(failed.count) failed")

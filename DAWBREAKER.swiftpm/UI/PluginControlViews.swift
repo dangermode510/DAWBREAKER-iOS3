@@ -80,6 +80,7 @@ private struct PluginControlBody: View {
                     // Modulation (UI/ModulationRing.swift): the reach and the moving value, and the knob's Modulate menu.
                     .overlay { if let channel { ModulationRing(session: session, channel: channel, target: target, diameter: diameter, tint: tint) } }
                     .dawContextMenu { if let channel { ModulateMenuItems(session: session, channel: channel, target: target) } }
+                    .modifier(PluginKnobModulationDrop(session: session, channel: channel, target: target))
             }
             if showsValue {
                 Text(text(live.value)).font(.system(size: 10, weight: .medium)).monospacedDigit()
@@ -144,5 +145,15 @@ struct GenericPluginControlsView: View {
             }
         }
         .background(Hardware.surround)
+    }
+}
+
+/// A dragged modulator dropped on a plug-in knob on a channel (UI/ModulationRing.swift).
+private struct PluginKnobModulationDrop: ViewModifier {
+    let session: Session
+    let channel: UUID?
+    let target: AutomationTarget
+    func body(content: Content) -> some View {
+        if let channel { content.modulationDrop(session: session, channel: channel, target: target) } else { content }
     }
 }

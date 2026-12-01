@@ -409,6 +409,9 @@ struct MixerStripMenu: View {
             Button { session.setSoloSafe([channelID], !t.soloSafe) } label: {
                 Label(t.soloSafe ? "Solo Safe Off" : "Solo Safe", systemImage: t.soloSafe ? "checkmark.shield.fill" : "shield")
             }
+        }
+        // Every channel can hold modulators: tracks, auxes and the master.
+        if t != nil {
             Button { session.openModulationWindow(for: channelID) } label: { Label("Modulation…", systemImage: "waveform.path") }
         }
         Divider()

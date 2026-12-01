@@ -1437,6 +1437,9 @@ struct ChannelEntry {
     /// (empty = no slot here takes one).
     var keyTap: SidechainTap? = nil
     var keyFeeds: [SidechainFeed?] = []
+    /// Modulation's SIDECHAIN keys: the channels (tracks then auxes, as `SidechainFeed.sourceIndex`)
+    /// this channel's modulators hear, so it renders after them.
+    var modKeySources: [Int] = []
     /// Hosted AUv3 music effects among `slots` (audio effects that also take MIDI: gates, vocoders,
     /// synced choppers). They get the track's MIDI for the block, as its instrument does.
     var musicEffects: [AUv3Unit] = []
@@ -1614,6 +1617,7 @@ final class GraphSnapshot {
             for case let feed? in tracks[i].keyFeeds where feed.sourceIndex >= 0 && feed.sourceIndex < nt && feed.sourceIndex != i {
                 deps[i].append(feed.sourceIndex)
             }
+            for k in tracks[i].modKeySources where k >= 0 && k < nt && k != i { deps[i].append(k) }
         }
         lateTracks = SidechainOrder.lateTracks(deps: deps, excluded: mains)
         let chained = Set(lateTracks)
@@ -1622,7 +1626,7 @@ final class GraphSnapshot {
         aheadTracks = parallelTracks.filter { i in
             let t = tracks[i]
             return t.ahead != nil && !sources.contains(i) && t.keyTap == nil && t.multiOut == nil && !t.inputMonitor && !t.liveShift
-                && t.keyFeeds.allSatisfy { $0 == nil }
+                && t.keyFeeds.allSatisfy { $0 == nil } && t.modKeySources.isEmpty
         }
         var flags = [Bool](repeating: false, count: nt)
         for i in aheadTracks { flags[i] = true }
@@ -1856,11 +1860,17 @@ final class GraphSnapshot {
         for ci in renderOrder {
             if ci >= nt {
                 // An aux: what was sent / routed to it, its rack, then the same strip as a track.
+                // Its automation and modulation run as a track's do: plug-ins before the rack
+                // (the modulation's FOLLOWER hears what arrived), volume, pan and sends after.
                 let b = buses[ci - nt]
                 let busStarted = DSPClock.now()
                 b.node.applyFrontChanges()
+                if playing, let auto = b.automation { auto.applyFront(beat: host.beat) }
+                if let mod = b.modulation { mod.runFront(node: b.node, frames: frames, host: host, playing: playing, automation: playing ? b.automation : nil) }
                 b.node.renderRack(entry: b, frames: frames, scratch: scratch)
                 if let tap = b.keyTap { tap.capture(b.node.left.pointer, b.node.right.pointer, frames: frames) }
+                if playing, let auto = b.automation { auto.applyStrip(node: b.node, beat: host.beat) }
+                if let mod = b.modulation { mod.applyStrip(node: b.node) }
                 renderStripTail(b, at: ci, frames: frames, soloActive: soloActive, master: m)
                 b.node.telemetry.addDSP(DSPClock.now() &- busStarted)
                 continue
@@ -1895,6 +1905,12 @@ final class GraphSnapshot {
         }
 
         m.applyFrontChanges()       // the master's plug-in changes (always on this thread)
+        // The master's automation and modulation: plug-ins before its rack (the FOLLOWER hears the
+        // mix arriving), its volume after, as on a track.
+        if playing, let auto = master.automation { auto.applyFront(beat: host.beat) }
+        if let mod = master.modulation { mod.runFront(node: m, frames: frames, host: host, playing: playing, automation: playing ? master.automation : nil) }
+        if playing, let auto = master.automation { auto.applyStrip(node: m, beat: host.beat) }
+        if let mod = master.modulation { mod.applyStrip(node: m) }
         if let imm {
             // The immersive master: its fader on every channel, the meters, the monitoring (or the
             // export's writer). The master's plug-ins are stereo and don't run here.

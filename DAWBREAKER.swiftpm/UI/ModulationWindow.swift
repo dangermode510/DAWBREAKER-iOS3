@@ -72,7 +72,7 @@ struct ModulationWindow: View {
                 if let id = session.modulationTrackID, let track = session.project.track(id) {
                     ScrollView(.vertical) { ModulationRackView(session: session, channel: id, track: track) }
                 } else {
-                    Text("Focus a track to modulate it. Auxes and the master have no modulators.")
+                    Text("Focus a track, an aux or the master to modulate it.")
                         .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -148,7 +148,7 @@ private struct ModulationRackView: View {
                 Spacer(minLength: 0)
             }
             if track.modulation.sources.isEmpty {
-                Text("ADD a modulator, press its CONNECT, then move any control on this track.")
+                Text("ADD a modulator, then press its CONNECT and move a control on this channel, or drag its name onto a knob.")
                     .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -193,10 +193,17 @@ private struct ModSourceCard: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text(source.name).font(.system(size: 13, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(minWidth: 70, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
+            // The name is the drag handle: drop it on a knob of this channel to connect.
+            HStack(spacing: 4) {
+                Image(systemName: "line.3.horizontal").font(.system(size: 10, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                Text(source.name).font(.system(size: 13, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(minWidth: 70, minHeight: 28, alignment: .leading)
+            .contentShape(Rectangle())
+            .onDrag { NSItemProvider(object: ModulationDrag.payload(channel: channel, source: source.id) as NSString) }
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityHint("Drag onto a knob of this channel to connect")
             ModSourceMeter(session: session, channel: channel, source: source.id, fill: paletteWatch.accent)
                 .frame(height: 8)
             Button { session.toggleModulationPick(channel: channel, source: source.id) } label: {
@@ -244,9 +251,11 @@ private struct ModSourceMeter: View {
     let channel: UUID
     let source: UUID
     let fill: Color
+    @State private var motion = ModulationMotion()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+        let (s, c, id, m) = (session, channel, source, motion)
+        RestingTimeline(minimumInterval: 1.0 / 30, moving: { m.moved(s.modSourceValue(c, id)) }) { _ in
             let v = session.modSourceValue(channel, source)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -296,6 +305,15 @@ private struct ModSourceSettingsView: View {
                 slider("Sustain", source.sustain, ModSliderLaw.linear(0, 1), "Sustain") { s, v in s.sustain = v }
                 slider("Release", source.release, ModSliderLaw.seconds, "Release") { s, v in s.release = v }
             case .follower:
+                slider("Attack", source.attack, ModSliderLaw.seconds, "Attack") { s, v in s.attack = v }
+                slider("Release", source.release, ModSliderLaw.seconds, "Release") { s, v in s.release = v }
+            case .sidechain:
+                // KEY: another track or an aux (its sound after its plug-ins, before its fader).
+                let keys: [(String, UUID?)] = [("None", nil)]
+                    + (session.project.tracks + session.project.buses).filter { $0.id != channel && $0.id != session.project.master.id }.map { ($0.name, $0.id) }
+                choiceRow("Key", keys, source.keySource) { k in
+                    session.updateModSource(channel, source.id, "Sidechain Key") { $0.keySource = k }
+                }
                 slider("Attack", source.attack, ModSliderLaw.seconds, "Attack") { s, v in s.attack = v }
                 slider("Release", source.release, ModSliderLaw.seconds, "Release") { s, v in s.release = v }
             case .macro:

@@ -1246,6 +1246,10 @@ final class AudioEngine {
                 guard let src = slot.sidechainSource, src != c.id, keyIndex[src] != nil, taps[src] == nil else { continue }
                 taps[src] = (rebuildingAll ? nil : sidechainTaps[src]) ?? SidechainTap(maximumFrames: maxFrames)
             }
+            // Modulation's SIDECHAIN sources key the same way (Engine/ModulationPlan.swift).
+            for src in c.modulation.keySources where src != c.id && keyIndex[src] != nil && taps[src] == nil {
+                taps[src] = (rebuildingAll ? nil : sidechainTaps[src]) ?? SidechainTap(maximumFrames: maxFrames)
+            }
         }
         sidechainTaps = taps
 
@@ -1601,7 +1605,8 @@ final class AudioEngine {
             }
             let automation: AutomationPlan? = autoLanes.isEmpty ? nil : AutomationPlan(lanes: autoLanes)
             // Modulation (Engine/ModulationPlan.swift): the routes whose targets are here.
-            let modulation = modulationPlan(for: track, automationTargets: autoLaneModels, resolve: planTarget)
+            let modulation = modulationPlan(for: track, automationTargets: autoLaneModels,
+                                            keyTap: { $0 == track.id ? nil : taps[$0] }, resolve: planTarget)
             // Stock plug-ins that keep their state in the project: show / play the project's
             // copy (undo, redo, paste) and learn which of their parameters have lanes.
             var automatedIDs: [UUID: Set<ParameterID>] = [:]
@@ -1701,6 +1706,7 @@ final class AudioEngine {
             }
             entry.keyTap = taps[track.id]
             entry.keyFeeds = keyFeeds
+            entry.modKeySources = track.modulation.keySources.compactMap { $0 == track.id ? nil : keyIndex[$0] }
             entry.musicEffects = newSlots.compactMap { slot -> AUv3Unit? in
                 guard let slot, !slot.appliedBypass,
                       let unit = (slot.processor as? AUv3EffectProcessor)?.unit,

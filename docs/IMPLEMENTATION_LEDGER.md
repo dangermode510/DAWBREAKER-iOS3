@@ -18,6 +18,24 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 25 (2026-12-01): section 13, auxes, the master and the SIDECHAIN source
+- Found while auditing: the graph built automation and modulation plans for auxes and the master
+  but never ran them, so their automation lanes were silent. Both now run (aux: automation and
+  modulation front before the rack, strip after; master: the same before its rack and fader).
+- SIDECHAIN source: `ModSource.keySource`; `ModRack.keySources` (routed only, each once) get
+  sidechain taps; the plan reads each key's peak per block; `ChannelEntry.modKeySources` joins
+  the late-track dependencies. tools/modulation 96 (adds SIDECHAIN behaviour, keys, saving) and
+  8 wiring rules.
+- Rings, the Modulate menu and drops on stock faces' knobs (`FaceModulation` on `FaceValueKnob`,
+  from the instance's slot and `channelHolding`), the track header's Volume (ring on the fader
+  law through `ModulationRing.position`) and Pan, mixer Pan and send knobs. Drag: a modulator's
+  name drags a text payload (`ModulationDrag`), a knob's `modulationDrop` connects it on the same
+  channel. Never compiled for iPad; drag-and-drop between the window and a plug-in window is
+  untested on a device.
+- Not covered: the vintage hardware faces (VINTAGE EQs, compressors) draw their own knobs and
+  have no ring or drop; CONNECT reaches them (every kit parameter edit calls learnTouched).
+  500-series module faces: not checked.
+
 ### Batch 24 (2026-12-01): section 12, vintage compressor audit across rates and the GR meter
 - tools/vintagecomp gains EVERY UNIT AT EVERY RATE: OPTO, FET, VCA, BUS COMP and RED COMP at
   44.1 / 96 / 192 kHz against 48 kHz (steady reduction ± 0.5 dB; attack and release to 63 %,
@@ -487,7 +505,7 @@ Architecture audit (2026-12-01): every new creative plug-in was checked for a bo
 | Mastering assistant, editable | Built | FINISHER |
 
 ### 13. Universal modulation router
-Partial (Batches 9–10): engine, model, saving, undo, the Modulation window, CONNECT, the knob Modulate menu and rings (host-drawn plug-in knobs) built for tracks; auxes, the master, custom faces' knobs and drag-to-connect are open. Per-plug-in modulation (VECTOR, MS26) unchanged.
+Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window, CONNECT, the knob Modulate menu and rings (host-drawn plug-in knobs) on tracks, auxes and the master; every listed source including SIDECHAIN (another channel's level). Rings, menu and drag-to-connect on stock faces, header, mixer pan and send knobs (Batch 25). The vintage hardware faces take CONNECT only; 500-series faces not checked. Per-plug-in modulation (VECTOR, MS26) unchanged.
 
 ### 14. Automation and mixer
 | Item | Status |

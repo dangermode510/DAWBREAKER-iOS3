@@ -24,7 +24,8 @@ struct ModBlock {
     var lastVelocity = 100
     var noteOffs = 0
     var pressure = -1
-    /// FOLLOWER: the block's peak level of the track's own sound, 0…1+.
+    /// FOLLOWER: the block's peak level of the track's own sound, 0…1+ (SIDECHAIN: its key's,
+    /// set by the plan for that source alone).
     var level: Double = 0
 
     var seconds: Double { Double(frames) / max(sampleRate, 1) }
@@ -198,7 +199,7 @@ enum ModCore {
             if b.pressure >= 0 { st.raw = Double(b.pressure) / 127 }
             if st.notesDown == 0 && b.noteOffs > 0 { st.raw = 0 }
             raw = st.raw
-        case .follower:
+        case .follower, .sidechain:
             let level = min(1, max(0, b.level))
             let tc = level > st.raw ? s.attack : s.release
             st.raw = level + (st.raw - level) * exp(-b.seconds / tc)
