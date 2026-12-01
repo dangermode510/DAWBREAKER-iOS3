@@ -219,7 +219,8 @@ enum KitEffects {
         for i in 1...6 { eq.append(.knob("finisher.eq\(i)")) }
         let d = KitDefinition(typeID: "danger.finisher", name: "FINISHER",
                               subtitle: "Mastering assistant · listens, then sets EQ, glue and loudness", kind: .audioEffect, category: .dynamics,
-                              tags: ["mastering", "master", "assistant", "loudness", "lufs", "limiter", "finish", "polish", "auto"],
+                              tags: ["mastering", "master", "assistant", "loudness", "lufs", "limiter", "finish", "polish", "auto",
+                                     "reference", "match", "dynamics match", "reference track"],
                               params: Finisher.params,
                               sections: [KitSection("LISTEN", [.toggle("finisher.analyze"), .keys("finisher.target")]),
                                          KitSection("CHARACTER", [.keys("finisher.character")]),
@@ -229,6 +230,30 @@ enum KitEffects {
                               effect: { FinisherDSP() })
         d.accent = Color(red: 0.95, green: 0.80, blue: 0.35)
         d.face = { InstrumentFaces.finisher($0) }
+        d.takesAudio = true
+        // A reference: its tone (MIRROR EQ's bands) and how it moves, kept with the song.
+        d.onImport = { inst, file, name in
+            inst.model.status = "Reading \(name)…"
+            let rate = inst.sampleRate
+            DispatchQueue.global(qos: .userInitiated).async { [weak inst] in
+                let buffer = AudioClipStore.decode(QuickSamplerHost.fileURL(file), to: rate)
+                let read = buffer.map { b in
+                    (MirrorEQ.spectrum(left: b.left, right: b.right, frames: b.frames, sampleRate: rate),
+                     Finisher.dynamics(of: Finisher.envelope(left: b.left, right: b.right, frames: b.frames, sampleRate: rate)))
+                }
+                DispatchQueue.main.async {
+                    guard let inst else { return }
+                    guard let read, !read.0.isEmpty, read.1.lufs > -70 else { inst.model.status = "Couldn't read \(name)"; return }
+                    inst.model.setMany("Reference") { v, x in
+                        x.numbers["refSpectrum"] = read.0
+                        x.numbers["refDynamics"] = read.1.numbers
+                        x.strings["referenceName"] = name
+                        v[Finisher.target] = Double(Finisher.referenceTarget)
+                    }
+                    inst.model.status = "Reference: \(name) · " + String(format: "%.1f LUFS · spread %.1f LU · LRA %.1f LU", read.1.lufs, read.1.spread, read.1.lra)
+                }
+            }
+        }
         d.onChange = { inst in
             let listening = inst.model.value("finisher.analyze") >= 0.5
             let was = inst.cache["listening"] as? Bool ?? false
@@ -239,6 +264,28 @@ enum KitEffects {
             guard heard.lufs > -70 else { inst.model.status = "Nothing heard: play the song while LISTEN is on"; return }
             let character = Int(inst.model.value("finisher.character").rounded())
             let target = Int(inst.model.value("finisher.target").rounded())
+            let x = inst.model.extras
+            if target == Finisher.referenceTarget, let refSpectrum = x.numbers["refSpectrum"], let ref = Finisher.Dynamics(x.numbers["refDynamics"]) {
+                let envelope = dsp.heardEnvelope(), name = x.strings["referenceName"] ?? "the reference"
+                let ceiling = inst.model.value("finisher.ceiling"), amount = inst.model.value("finisher.eqamount") / 100
+                inst.model.status = "Matching \(name)…"
+                DispatchQueue.global(qos: .userInitiated).async { [weak inst] in
+                    let m = Finisher.match(heardSpectrum: heard.spectrum, heard: envelope, referenceSpectrum: refSpectrum, reference: ref,
+                                           ceilingDB: ceiling, eqAmount: amount)
+                    DispatchQueue.main.async {
+                        guard let inst else { return }
+                        guard let m else { inst.model.status = "Too little heard to match: play the song while LISTEN is on"; return }
+                        inst.model.setMany("Match Reference") { v, _ in
+                            for i in 0..<6 { v[Finisher.eq1 + i] = m.eq[i] }
+                            v[Finisher.glue] = m.glue
+                            v[Finisher.gain] = m.gain
+                        }
+                        inst.model.status = "Matched \(name) · " + String(format: "spread %.1f LU (ref %.1f) · LRA %.1f LU (ref %.1f) · gain %+.1f dB",
+                                                                                  m.predicted.spread, m.reference.spread, m.predicted.lra, m.reference.lra, m.gain)
+                    }
+                }
+                return
+            }
             let s = Finisher.settings(spectrum: heard.spectrum, integratedLUFS: heard.lufs, character: character, target: target)
             DispatchQueue.main.async {
                 inst.model.setMany("finish") { v, _ in

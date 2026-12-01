@@ -1,3 +1,7 @@
+## FINISHER reference matching (tone and dynamics)
+
+- **Next build:** FINISHER takes a reference (IMPORT REFERENCE, drop; extras refSpectrum / refDynamics / referenceName) and a LOUDNESS TARGET key REFERENCE; LISTEN keeps 10 ms steps (peak, K-weighted power, GLUE's detector level; 10 minutes); at LISTEN's end Finisher.match runs FINISHER's chain (GLUE curve, gain, limiter at CEILING, EQ's loudness change) over those steps for GLUE 0–100 and the gain that reaches the reference's integrated loudness, picks the GLUE nearest the reference's momentary spread and LRA, and sets EQ toward the reference's tone; one undo step; Engine/Kit/FinisherMatch.swift; tools/finishmatch (11 lines).
+
 ## LOCKSTEP (phase and timing alignment)
 
 - **Next build:** stock Audio FX danger.lockstep (UTILITY folder), sidechain KEY: ANALYZE on the last 1.4 s (capture handed to the processor) finds the lag by phase-weighted analytic cross-correlation within ±10 ms, then refines lag and turn on the plain analytic correlation within 1 ms (envelope peak, parabolic fraction, phase there) and sets DELAY ±10 ms (4-point Lagrange, 20 ms glide), INVERT, ROTATE ±90° (2047-tap Kaiser 90° filter, parity-split SIMD dot products) in one undo step; live SUM correlation meter (key delayed by the latency); latency 1503 samples at 48 kHz reported; face with the correlation across ±10 ms; 5 presets; Engine/Kit/LockstepDSP.swift, UI/EffectFacesLockstep.swift; tools/lockstep (14 lines), R KIT, R PLUGIN DSP. 1.1 % CPU with ROTATE on.

@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): FINISHER matches a reference
+
+- **FINISHER** can now match a reference: press **IMPORT REFERENCE** (or drop a sound on it) and LOUDNESS TARGET turns to **REFERENCE**. Play the song with **LISTEN** on; when LISTEN ends, FINISHER sets the six EQ bands toward the reference's tone, and GLUE and LOUDNESS GAIN so the master reaches the reference's loudness and moves like it.
+- "Moves like it" means two measures, both shown in the status line after matching: **spread** (how far the loudness swings from moment to moment: wide is punchy and open, narrow is dense) and **LRA** (the same over three seconds, the standard loudness range). GLUE is chosen by running FINISHER's own chain over what LISTEN heard at every setting, so what it predicts is what plays.
+- Measured: on a dynamic mix matched to a dense master, the result lands within 0.4 LU of the reference's loudness and within 0.5 LU of its spread and LRA (loudness alone leaves them 6 LU apart). A reference more open than the mix leaves GLUE off. A mix already louder than the reference is never turned down.
+- Every setting stays editable, and the other LOUDNESS TARGET keys work as before. The reference is kept with the song. Matching takes well under a second.
+- iPad check: FINISHER on the master, IMPORT REFERENCE with a finished song in the same style, LISTEN through a chorus, then compare.
+
 ## What changed (2026-12-01): LOCKSTEP phase and timing alignment
 
 - **LOCKSTEP** is a new stock Audio FX (Library › INTERNAL › Audio FX › UTILITY) that lines a track up with another one that hears the same sound: two microphones on a drum, a bass's DI and its amp, close and room microphones. It is never on by default.

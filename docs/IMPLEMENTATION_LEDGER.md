@@ -18,6 +18,18 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 22 (2026-12-01): section 12, dynamics matching (FINISHER REFERENCE)
+- FINISHER: reference import and a REFERENCE loudness target. Dynamics are momentary spread
+  (400 ms, P90−P10 of gated blocks) and LRA (3 s, Tech 3342 gating); the match runs FINISHER's
+  own chain over LISTEN's 10 ms steps rather than a rule of thumb. First version fed each step's
+  peak into the detector and over-predicted GLUE by 0.7 LU; now LISTEN records the detector's own
+  level (it hangs only on the sound), and prediction and real chain agree within 0.2 LU.
+  tools/finishmatch (11 lines, all pass): dense reference within 0.4 LU loudness and 0.5 LU
+  spread; loud (−9.6 LUFS) reference landed at −9.6; the mix as its own reference changes
+  nothing; a more open reference leaves GLUE off; LISTEN's steps equal the offline ones.
+  Known limit: GLUE sits before the gain at a fixed threshold, so on a very quiet mix (peaks
+  near −18 dBFS) it can't make the sound much denser; the match then says how far it got.
+
 ### Batch 21 (2026-12-01): section 12, LOCKSTEP (phase and timing alignment)
 - LOCKSTEP: automatic alignment against a sidechain KEY. ANALYZE: phase-weighted analytic
   correlation finds the lag (sure under unrelated noise), the plain analytic correlation refines
@@ -448,7 +460,7 @@ Architecture audit (2026-12-01): every new creative plug-in was checked for a bo
 | Subharmonic generator | Built | BUNKER |
 | Phase and timing alignment | Built | LOCKSTEP (Batch 21): ANALYZE sets DELAY, INVERT, ROTATE against a KEY; tools/lockstep. OFFSET stays manual |
 | Loudness meter LUFS-I/S/M, LRA, dBTP | Built | LUFS METER; tools/loudness (EBU Tech 3341 / 3342 cases) |
-| Reference matching | Built | MIRROR EQ (spectrum); dynamics matching missing |
+| Reference matching | Built | MIRROR EQ (spectrum); FINISHER REFERENCE (tone, loudness, spread and LRA; Batch 22, tools/finishmatch) |
 | Mastering assistant, editable | Built | FINISHER |
 
 ### 13. Universal modulation router

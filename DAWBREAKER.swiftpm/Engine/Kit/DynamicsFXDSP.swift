@@ -324,8 +324,10 @@ enum Finisher {
     static let eqHz: [Double] = [60, 150, 400, 2500, 6000, 12000]
     static let eqNames = ["SUB", "LOW", "LOW MID", "PRESENCE", "BITE", "AIR"]
     static let characters = ["CLEAN", "WARM", "PUNCH", "OPEN"]
-    static let targets = ["-16 LUFS", "-14 LUFS", "-11 LUFS", "-9 LUFS"]
+    /// The last, REFERENCE, aims at a loaded reference's loudness, tone and dynamics (FinisherMatch.swift).
+    static let targets = ["-16 LUFS", "-14 LUFS", "-11 LUFS", "-9 LUFS", "REFERENCE"]
     static let targetLUFS: [Double] = [-16, -14, -11, -9]
+    static let referenceTarget = 4
     static let lookahead = 64
 
     static let params: [KitParam] = {
@@ -379,7 +381,9 @@ enum Finisher {
             let dev = n > 0 ? s / n : 0
             return max(-6, min(6, (-dev * 0.5 * 2).rounded() / 2))
         }
-        let gain = max(0, min(24, targetLUFS[min(max(target, 0), 3)] - integratedLUFS))
+        // REFERENCE without a reference aims at −14 LUFS.
+        let aim = target >= 0 && target < targetLUFS.count ? targetLUFS[target] : -14
+        let gain = max(0, min(24, aim - integratedLUFS))
         return (eq, (gain * 2).rounded() / 2)
     }
 
@@ -477,7 +481,20 @@ final class FinisherDSP: KitEffectDSP {
         p.initialize(repeating: 0, count: FinisherDSP.maxBlocks)
         return p
     }()
-    deinit { blocks.deallocate() }
+    /// LISTEN's 10 ms steps for matching a reference: the loudest sample and the K-weighted power.
+    private let envPeak: UnsafeMutablePointer<Float> = {
+        let p = UnsafeMutablePointer<Float>.allocate(capacity: Finisher.maxSteps); p.initialize(repeating: 0, count: Finisher.maxSteps); return p
+    }()
+    private let envPower: UnsafeMutablePointer<Float> = {
+        let p = UnsafeMutablePointer<Float>.allocate(capacity: Finisher.maxSteps); p.initialize(repeating: 0, count: Finisher.maxSteps); return p
+    }()
+    private let envLevel: UnsafeMutablePointer<Float> = {
+        let p = UnsafeMutablePointer<Float>.allocate(capacity: Finisher.maxSteps); p.initialize(repeating: 0, count: Finisher.maxSteps); return p
+    }()
+    private var envCount = 0, envStep = 480, envFrames = 0
+    private var envMax: Float = 0, envSum = 0.0, envLevels = 0.0
+    private var detector = Finisher.Detector()
+    deinit { blocks.deallocate(); envPeak.deallocate(); envPower.deallocate(); envLevel.deallocate() }
     private(set) var blockCount = 0
     private var listenBlocks = KitLoudnessBlocks()
     private var heardFrames = 0
@@ -497,7 +514,9 @@ final class FinisherDSP: KitEffectDSP {
         la = (KitDelay(capacity: Finisher.lookahead + 8), KitDelay(capacity: Finisher.lookahead + 8))
         kIn.0.set(sampleRate: sampleRate); kIn.1.set(sampleRate: sampleRate)
         kOut.0.set(sampleRate: sampleRate); kOut.1.set(sampleRate: sampleRate)
-        glue.set(attackMs: 30, releaseMs: 250, sampleRate: sampleRate)
+        glue.set(attackMs: Finisher.glueAttackMs, releaseMs: Finisher.glueReleaseMs, sampleRate: sampleRate)
+        envStep = max(1, Int((Finisher.stepSeconds * sampleRate).rounded()))
+        detector.set(sampleRate: sampleRate)
         listenBlocks.subFrames = max(1, Int((0.1 * sampleRate).rounded()))
         outBlocks.subFrames = listenBlocks.subFrames
         outBlocks.clear()
@@ -519,6 +538,7 @@ final class FinisherDSP: KitEffectDSP {
         let listen = v.on(Finisher.analyze)
         if listen && !listening {
             analyser.clear(); blockCount = 0; heardFrames = 0; listenBlocks.clear()
+            envCount = 0; envFrames = 0; envMax = 0; envSum = 0; envLevels = 0; detector.reset()
             kIn.0.reset(); kIn.1.reset()
         }
         listening = listen
@@ -528,6 +548,15 @@ final class FinisherDSP: KitEffectDSP {
                 let l = block.left[i], r = block.right[i]
                 analyser.feed((l + r) * 0.5)
                 let kl = Double(kIn.0.process(l)), kr = Double(kIn.1.process(r))
+                let p = max(abs(l), abs(r))
+                envMax = max(envMax, p); envSum += kl * kl + kr * kr; envLevels += Double(detector.next(p)); envFrames += 1
+                if envFrames == envStep {
+                    if envCount < Finisher.maxSteps {
+                        envPeak[envCount] = envMax; envPower[envCount] = Float(envSum / Double(envFrames))
+                        envLevel[envCount] = Float(envLevels / Double(envFrames)); envCount += 1
+                    }
+                    envMax = 0; envSum = 0; envLevels = 0; envFrames = 0
+                }
                 // A gating block (400 ms) every 100 ms once four steps have passed.
                 if let b = listenBlocks.add(kl * kl + kr * kr), listenBlocks.filled == 4, blockCount < FinisherDSP.maxBlocks {
                     blocks[blockCount] = b; blockCount += 1
@@ -559,14 +588,15 @@ final class FinisherDSP: KitEffectDSP {
         widthRamp.set(v.f(Finisher.width) / 100); widthRamp.begin(frames: n)
         driveRamp.set(KitMath.dbGain(v.f(Finisher.gain))); driveRamp.begin(frames: n)
         let ceiling = KitMath.dbGain(v.f(Finisher.ceiling))
-        let release = Float(exp(-1 / (0.08 * sr)))
+        let release = Float(exp(-1 / (Finisher.limiterReleaseMs * 0.001 * sr)))
         var red: Float = 0
         for i in 0..<block.frames {
             var l = block.left[i], r = block.right[i]
             let glueAmt = glueRamp.next(), width = widthRamp.next(), drive = driveRamp.next()
             for b in 0..<6 { l = eq[b].l.process(l); r = eq[b].r.process(r) }
             if glueAmt > 0 {
-                let g = glue.gain(level: max(abs(l), abs(r)), thresholdDB: -8 - glueAmt * 16, ratio: 1.5 + glueAmt * 2.5, kneeDB: 10)
+                let c = Finisher.glueCurve(glueAmt)
+                let g = glue.gain(level: max(abs(l), abs(r)), thresholdDB: c.threshold, ratio: c.ratio, kneeDB: Finisher.glueKneeDB)
                 l *= g; r *= g
             }
             switch character {
@@ -617,5 +647,12 @@ final class FinisherDSP: KitEffectDSP {
     func heard() -> (spectrum: [Double], lufs: Double) {
         let n = min(blockCount, FinisherDSP.maxBlocks)
         return (analyser.average, Finisher.integrated(Array(UnsafeBufferPointer(start: blocks, count: n))))
+    }
+
+    /// Main thread, after LISTEN: its 10 ms steps (for matching a reference).
+    func heardEnvelope() -> Finisher.Envelope {
+        let n = min(envCount, Finisher.maxSteps)
+        return Finisher.Envelope(peak: Array(UnsafeBufferPointer(start: envPeak, count: n)), power: Array(UnsafeBufferPointer(start: envPower, count: n)),
+                                 level: Array(UnsafeBufferPointer(start: envLevel, count: n)))
     }
 }

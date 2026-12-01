@@ -163,6 +163,7 @@ private struct FinisherFace: View {
     @Environment(\.faceAccent) private var accent
     let instance: KitInstance
     @StateObject private var meters: FinisherMeters
+    @State private var importing = false
 
     init(instance: KitInstance) {
         self.instance = instance
@@ -244,6 +245,8 @@ private struct FinisherFace: View {
             }
             .frame(maxHeight: .infinity)
         }
+        .modifier(SampleImport(instance: instance, importing: $importing))
+        .modifier(SampleDrop(instance: instance))
     }
 
     /// NAME, then what it is doing and how long it has listened.
@@ -279,6 +282,15 @@ private struct FinisherFace: View {
                 .frame(maxWidth: 520)
             }
             Spacer(minLength: 0)
+            // A reference to match (LOUDNESS TARGET › REFERENCE); a sound dropped on the face does the same.
+            VStack(alignment: .trailing, spacing: 4) {
+                FaceActionKey(title: "IMPORT REFERENCE", symbol: "square.and.arrow.down", width: 210) { importing = true }
+                Text(face.model.extras.strings["referenceName"].map { "REF: \($0)" } ?? "NO REFERENCE")
+                    .font(.system(size: 10.5, weight: .bold)).kerning(0.6)
+                    .foregroundStyle(palette.textPrimary.opacity(0.7))
+                    .lineLimit(1).truncationMode(.middle)
+                    .frame(width: 210, alignment: .trailing)
+            }
         }
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
