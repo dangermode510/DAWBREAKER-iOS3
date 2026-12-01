@@ -8,6 +8,33 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): SHAPESHIFT
+
+- **New stock Audio FX: SHAPESHIFT** (Library › INTERNAL › Audio FX › PITCH). A vocal transformer with a rose face: it moves a sung voice's pitch and its formants separately, doubles it, and adds up to four harmonies in key.
+- **LEAD**: PITCH (±24 semitones), FINE (±100 cents) and FORMANT (±12 semitones) set the note and the size of the voice on their own. LEVEL and PAN place the lead, and GLIDE sets how fast a pitch change slides in.
+- **TRANSFORM** picks the voice: NATURAL keeps the formants where they were sung, LINKED moves them with the pitch, ROBOT sings every note on the key's nearest note with a buzzy source, WHISPER replaces the voice with breath that keeps the words.
+- **DOUBLE** adds two copies, left and right, with DETUNE, SPREAD (up to 60 ms late) and WIDTH.
+- **VOICE 1 to 4** are harmonies: each has its interval, formant, level and pan. In SCALE they move by steps of the key, so a third stays a third that fits the chord; in SEMITONES they move by fixed semitones. A slightly sharp or flat note keeps its inflection on the harmony. Harmonies duck on breaths and unvoiced sounds.
+- **KEY**: FOLLOW KEY uses the song's key and scale; turn it off to set KEY and SCALE on the plug-in.
+- **LIVE** has 0.5 ms of delay for singing through it. **MIX** looks 25 ms ahead so notes land cleanly on attacks; that delay is compensated.
+- HUMANIZE adds small pitch and timing drift to the doubles and harmonies so they sound sung, not copied. MIX blends with the dry voice without phasing.
+- **29 presets** in five folders: Natural, Doubles and Width, Harmonies, Character, Creative.
+- About 0.5 % of one core for the lead alone, 1.4 % with two harmonies and 1.5 % with everything on (measured on the build machine).
+- Known limit: moving the formants down by five semitones or more lands short of the target, so a deep voice sounds a little less deep than the knob reads. Moving them up lands within a quarter tone.
+- iPad check: put it on a dry vocal, open Harmonies, pick a third above, and sing a scale with FOLLOW KEY on. Then try FORMANT −6 and +6 on the lead.
+
+## What changed (2026-12-01): SUPER SAMPLER
+
+- **New stock Audio FX: SUPER SAMPLER** (Library › INTERNAL › Audio FX › DISTORTION). Real sample-rate reduction, bit reduction, two filters and drive in one window, with a deep cyan face.
+- **RATE** samples the sound at 250 Hz to 96 kHz with an anti-alias filter (and its STRENGTH, to let folding back in), JITTER on the sampling clock (LINKED or INDEPENDENT per side), HOLD, LINEAR or SINC rebuilding, and a RECONSTRUCT filter. Drag the RATE line on the screen to set it.
+- **BITS** reduces to 3–24 bits (8 bits when first turned on), by ROUND or TRUNCATE, with optional dither (RECT, TRI), noise shaping and linked or independent sides.
+- **DRIVE** has SOFT, HARD, TUBE, TAPE, FOLD, DIGITAL and FUZZ, with TONE, BIAS and COMPENSATE. **ORDER** sets which of RATE, BITS and DRIVE comes first.
+- **PRE FILTER** and **POST FILTER** (low, high or band pass, 12 to 96 dB per octave, resonance) are drawn on the screen exactly as they filter. NOISE adds white, pink or hiss; GAIN MATCH holds the level; MIX blends with the dry sound without phasing.
+- **QUALITY**: ECO, HIGH and ULTRA. HIGH and ULTRA run the stages at twice the rate so drive and high rates stay clean. Latency is 23 samples in every mode and is compensated.
+- **100 presets** in seven folders: Underwater & Atmospheric, Vintage Samplers, Warm Digital, Lo-Fi & Nostalgia, Drum Destruction, Extreme Bitcrushing, Experimental & Creative.
+- About 0.5 % of one core at the default settings and 1.4 % with every stage on (measured on the build machine).
+- iPad check: load it on a drum loop, open Vintage Samplers › Twelve Bit Drum Machine, then drag the RATE line left and right on the screen while it plays.
+
 ## What changed (2026-12-01): Full Diagnostics runs in stages and leaves a breadcrumb
 
 - **Settings › App › Engineering Diagnostics › RUN FULL DIAGNOSTICS** runs one group of checks at a time and shows which one is running ("Running 42 of 115: mixer"). The screen keeps drawing during the run, and each group's temporary songs and engines are let go before the next starts.

@@ -528,11 +528,47 @@ struct PitchLineTracker {
 /// the tracker, and splice with longer fades.
 struct PitchLineShifter {
     let lineL = DelayLine(), lineR = DelayLine()
-    private(set) var baseDelay: Int = 25
-    private var delay: Float = 25
+    private var head = PeriodHead()
+    var baseDelay: Int { head.baseDelay }
     /// Read speed (1 = unshifted); the engine moves it sample by sample.
     var ratio: Float = 1
-    /// The read head being faded out after a jump (its delay), and how far the fade is.
+    private var quiet = 0
+
+    mutating func prepare(sampleRate: Double) {
+        lineL.prepare(maxSeconds: 0.06, sampleRate: sampleRate); lineR.prepare(maxSeconds: 0.06, sampleRate: sampleRate)
+        head.prepare(sampleRate: sampleRate)
+        reset()
+    }
+    mutating func reset() { lineL.reset(); lineR.reset(); head.reset(); ratio = 1; quiet = 0 }
+    /// LIVE and LOW LATENCY fade a splice over half a period (at most 1.5 ms); HIGH QUALITY over
+    /// a whole one (at most 4 ms): smoother still where the voice changes from period to period.
+    mutating func setFades(smooth: Bool) { head.setFades(smooth: smooth) }
+    /// Where the read head rests: about 0.5 ms behind the input at any sample rate.
+    static func baseDelay(_ sampleRate: Double) -> Int { PeriodHead.baseDelay(sampleRate) }
+
+    /// One stereo sample. `period` is the sung period in samples (0 = none found).
+    @inline(__always) mutating func process(_ l: Float, _ r: Float, period: Float) -> (Float, Float) {
+        lineL.push(l); lineR.push(r)
+        // Silence: the head goes home (nothing to hear, so no fade needed).
+        if abs(l) + abs(r) < 1e-5 { quiet += 1 } else { quiet = 0 }
+        let at = head.step(ratio: ratio, period: period, silent: quiet > 256)
+        var outL = lineL.read(at.delay), outR = lineR.read(at.delay)
+        if at.fading {
+            outL = outL * (1 - at.weight) + lineL.read(at.from) * at.weight
+            outR = outR * (1 - at.weight) + lineR.read(at.from) * at.weight
+        }
+        return (outL, outR)
+    }
+}
+
+/// The read head of a pitch-synchronous shifter, without the delay line it reads: PITCHLINE's
+/// shifter (one head over a stereo pair) and SHAPESHIFT's voices (several heads over one line)
+/// splice the same way. The head drifts at the read speed and, a whole sung period away from where
+/// it started, jumps back by exactly that period, cross-faded (see `PitchLineShifter`).
+struct PeriodHead {
+    private(set) var baseDelay: Int = 25
+    private var delay: Float = 25
+    /// The head being faded out after a jump (its delay), and how far the fade is.
     private var fromDelay: Float = 0
     private var fadeLeft = 0
     private var fadeLength = 1
@@ -541,34 +577,40 @@ struct PitchLineShifter {
     private var fadeLongest: Float = 72
     private var fallbackPeriod: Float = 240
     private var maxPeriod: Float = 1200
-    private var quiet = 0
     private var sampleRate: Double = 48000
 
     mutating func prepare(sampleRate: Double) {
         self.sampleRate = sampleRate
-        lineL.prepare(maxSeconds: 0.06, sampleRate: sampleRate); lineR.prepare(maxSeconds: 0.06, sampleRate: sampleRate)
-        baseDelay = PitchLineShifter.baseDelay(sampleRate)
+        baseDelay = PeriodHead.baseDelay(sampleRate)
         fallbackPeriod = Float(0.005 * sampleRate)
         maxPeriod = Float(0.025 * sampleRate)
         setFades(smooth: false)
         reset()
     }
-    mutating func reset() { lineL.reset(); lineR.reset(); delay = Float(baseDelay); fadeLeft = 0; ratio = 1; quiet = 0 }
-    /// LIVE and LOW LATENCY fade a splice over half a period (at most 1.5 ms); HIGH QUALITY over
-    /// a whole one (at most 4 ms): smoother still where the voice changes from period to period.
+    mutating func reset() { delay = Float(baseDelay); fadeLeft = 0 }
     mutating func setFades(smooth: Bool) {
         fadePeriods = smooth ? 1 : 0.5
         fadeLongest = Float((smooth ? 0.004 : 0.0015) * sampleRate)
     }
-    /// Where the read head rests: about 0.5 ms behind the input at any sample rate.
     static func baseDelay(_ sampleRate: Double) -> Int { Int(0.0005 * sampleRate) + 1 }
+    /// The longest a head can sit behind the input (samples): the resting point, the longest
+    /// period it follows and the fade ahead of a jump up.
+    var reach: Float { Float(baseDelay) + maxPeriod + fadeLongest * 3 + 2 }
 
-    /// One stereo sample. `period` is the sung period in samples (0 = none found).
-    @inline(__always) mutating func process(_ l: Float, _ r: Float, period: Float) -> (Float, Float) {
-        lineL.push(l); lineR.push(r)
-        // Silence: the head goes home (nothing to hear, so no fade needed).
-        if abs(l) + abs(r) < 1e-5 { quiet += 1 } else { quiet = 0 }
-        if quiet > 256 && fadeLeft == 0 { delay = Float(baseDelay) }
+    /// Back to the resting point at once (ahead of it by what a jump up needs at `ratio`), faded
+    /// over `fade` samples: a transient starts clean, on time.
+    mutating func rejoin(fade: Int, ratio: Float) {
+        guard fadeLeft == 0 else { return }
+        fromDelay = delay
+        delay = Float(baseDelay) + fadeLongest * max(0, ratio - 1)
+        fadeLength = max(1, fade)
+        fadeLeft = fadeLength
+    }
+
+    /// One sample on, after the line took the new sample: where to read, and while a splice
+    /// fades, where the old head reads and its weight.
+    @inline(__always) mutating func step(ratio: Float, period: Float, silent: Bool) -> (delay: Float, from: Float, weight: Float, fading: Bool) {
+        if silent && fadeLeft == 0 { delay = Float(baseDelay) }
         delay += 1 - ratio
         if fadeLeft > 0 { fromDelay += 1 - ratio }
         let p = period > 8 ? min(period, maxPeriod) : fallbackPeriod
@@ -585,16 +627,11 @@ struct PitchLineShifter {
             fadeLength = fade
             fadeLeft = fadeLength
         }
-        var outL = lineL.read(delay), outR = lineR.read(delay)
-        if fadeLeft > 0 {
-            let t = Float(fadeLeft) / Float(fadeLength)          // 1 → 0 across the fade
-            let w = 0.5 - 0.5 * cosf(.pi * t)                     // the old head's weight
-            let from = max(1, fromDelay)
-            outL = outL * (1 - w) + lineL.read(from) * w
-            outR = outR * (1 - w) + lineR.read(from) * w
-            fadeLeft -= 1
-        }
-        return (outL, outR)
+        guard fadeLeft > 0 else { return (delay, 0, 0, false) }
+        let t = Float(fadeLeft) / Float(fadeLength)          // 1 → 0 across the fade
+        let w = 0.5 - 0.5 * cosf(.pi * t)                     // the old head's weight
+        fadeLeft -= 1
+        return (delay, max(1, fromDelay), w, true)
     }
 }
 
@@ -662,7 +699,9 @@ struct PitchLineSchedule {
 /// The colouring filter uses the analysis from as long ago as the shifter's own delay, so the
 /// formants line up with the sound they came from. Allocation-free after `prepare`.
 final class FormantLPC {
-    private(set) var order = 24
+    /// The analysis: the window heard and its linear prediction.
+    let lpc = LPCPredictor()
+    var order: Int { lpc.order }
     /// Formant shift as a frequency factor (1 = kept as sung; 2 = an octave up).
     var factor: Float = 1
     /// Samples between whitening and colouring (the shifter's delay): each sample is coloured
@@ -670,18 +709,6 @@ final class FormantLPC {
     var colourDelay = 0
     private var hopSize = 256
     private var hop = 0
-    private var windowLength = 960
-    private var ringSize = 1
-    private var ring: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    private var w = 0
-    private var window: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    private var frame: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
-    private var r: UnsafeMutablePointer<Double> = .allocate(capacity: 1)
-    private var lagWindow: [Double] = [1]
-    /// Bandwidth widening per tap (0.985 at 48 kHz: the same width in Hz at every rate).
-    private var widen = 0.985
-    private var work: UnsafeMutablePointer<Double> = .allocate(capacity: 1)
-    private var next: UnsafeMutablePointer<Double> = .allocate(capacity: 1)
     /// The whitening filter's taps a[1…order] (A(z) = 1 + Σ a_i z^-i).
     private var whitenTaps: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
     /// The colouring filters by age: `history` sets of `order` taps and their gains.
@@ -710,29 +737,20 @@ final class FormantLPC {
 
     private func free() {
         guard prepared else { return }
-        for p in [ring, window, frame, whitenTaps, colourTaps, colourGain, pastInL, pastInR, pastOutL, pastOutR] { p.deallocate() }
-        r.deallocate(); work.deallocate(); next.deallocate(); setStart.deallocate()
+        for p in [whitenTaps, colourTaps, colourGain, pastInL, pastInR, pastOutL, pastOutR] { p.deallocate() }
+        setStart.deallocate()
     }
 
     /// Main thread (or before the first block).
     func prepare(sampleRate: Double) {
         free()
-        order = sampleRate > 60_000 ? 32 : 24
+        lpc.prepare(sampleRate: sampleRate, fastestSpeed: 2)
+        let order = lpc.order
         // A new envelope every ~5.3 ms over a 20 ms window (the analysis hop, at any rate).
-        hopSize = max(1, Int((sampleRate * 256 / 48_000).rounded()))
+        hopSize = LPCPredictor.hopSize(sampleRate)
         meanCoef = Float(1 - exp(-1 / (0.03 * sampleRate)))
         peakRelease = Float(exp(-1 / (0.05 * sampleRate)))
         limitRelease = Float(exp(-1 / (0.005 * sampleRate)))
-        windowLength = max(64, Int(sampleRate * 0.02))
-        // The window read at up to twice the speed (FORMANT SHIFT +12) plus room to interpolate.
-        ringSize = windowLength * 2 + 4
-        ring = .allocate(capacity: ringSize); ring.initialize(repeating: 0, count: ringSize)
-        window = .allocate(capacity: windowLength)
-        for i in 0..<windowLength { window[i] = Float(0.5 - 0.5 * cos(2 * Double.pi * (Double(i) + 0.5) / Double(windowLength))) }
-        frame = .allocate(capacity: windowLength); frame.initialize(repeating: 0, count: windowLength)
-        lagWindow = (0...order).map { k in exp(-0.5 * pow(2 * Double.pi * 80 * Double(k) / sampleRate, 2)) }
-        widen = pow(0.985, 48_000 / sampleRate)
-        r = .allocate(capacity: order + 1); work = .allocate(capacity: order + 1); next = .allocate(capacity: order + 1)
         whitenTaps = .allocate(capacity: order); whitenTaps.initialize(repeating: 0, count: order)
         colourTaps = .allocate(capacity: order * FormantLPC.history); colourTaps.initialize(repeating: 0, count: order * FormantLPC.history)
         colourGain = .allocate(capacity: FormantLPC.history); colourGain.initialize(repeating: 1, count: FormantLPC.history)
@@ -745,7 +763,7 @@ final class FormantLPC {
 
     func reset() {
         guard prepared else { return }
-        ring.update(repeating: 0, count: ringSize); w = 0; hop = 0
+        lpc.reset(); hop = 0
         whitenTaps.update(repeating: 0, count: order)
         colourTaps.update(repeating: 0, count: order * FormantLPC.history)
         colourGain.update(repeating: 1, count: FormantLPC.history)
@@ -757,8 +775,7 @@ final class FormantLPC {
 
     /// The sound going into the shifter (mono), one sample. Re-analyses once per hop.
     @inline(__always) func analyse(_ mono: Float) {
-        ring[w] = mono
-        w += 1; if w >= ringSize { w = 0 }
+        lpc.push(mono)
         samplesIn += 1
         meanIn += (mono * mono - meanIn) * meanCoef
         peakIn = max(abs(mono), peakIn * peakRelease)
@@ -809,7 +826,7 @@ final class FormantLPC {
     /// One analysis: the whitening filter from the window as heard, the colouring filter from the
     /// window read `factor` times faster (formants that much higher).
     private func update() {
-        guard let flat = predictor(speed: 1, into: whitenTaps) else { return }
+        guard let flat = lpc.predict(speed: 1, into: whitenTaps) else { return }
         newest = (newest + 1) % FormantLPC.history
         if newest == colourSet { colourSet = (colourSet + 1) % FormantLPC.history }   // never overrun
         setStart[newest] = samplesIn
@@ -817,7 +834,7 @@ final class FormantLPC {
         if factor == 1 {
             taps.update(from: whitenTaps, count: order)
             colourGain[newest] = 1
-        } else if let moved = predictor(speed: factor, into: taps) {
+        } else if let moved = lpc.predict(speed: factor, into: taps) {
             // Same loudness: the moved envelope's error power against the kept one's.
             colourGain[newest] = Float((moved / flat).squareRoot())
         } else {
@@ -825,10 +842,80 @@ final class FormantLPC {
             colourGain[newest] = 1
         }
     }
+}
+
+/// The analysis half of FORMANT's engine, shared by FORMANT, PITCHLINE and SHAPESHIFT: the newest
+/// 20 ms of the voice and its linear prediction (autocorrelation + Levinson–Durbin with bandwidth
+/// widening), read at any speed up to `fastestSpeed` (faster = the formants that factor higher).
+/// Allocation-free after `prepare`; main thread prepares, the audio thread pushes and predicts.
+final class LPCPredictor {
+    private(set) var order = 24
+    private var windowLength = 960
+    private var ringSize = 1
+    private var ring: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
+    private var w = 0
+    private var window: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
+    private var frame: UnsafeMutablePointer<Float> = .allocate(capacity: 1)
+    private var r: UnsafeMutablePointer<Double> = .allocate(capacity: 1)
+    private var lagWindow: [Double] = [1]
+    private var sampleRate = 48_000.0
+    /// Bandwidth widening per tap (0.985 at 48 kHz: the same width in Hz at every rate).
+    private var widen = 0.985
+    private var work: UnsafeMutablePointer<Double> = .allocate(capacity: 1)
+    private var next: UnsafeMutablePointer<Double> = .allocate(capacity: 1)
+    /// `measure`'s autocorrelation of the window as heard, out to the lags the fastest speed reads.
+    private var measured: UnsafeMutablePointer<Double> = .allocate(capacity: 1)
+    private var measuredLags = 0
+    private var prepared = false
+
+    /// Samples between analyses: about 5.3 ms at any rate.
+    static func hopSize(_ sampleRate: Double) -> Int { max(1, Int((sampleRate * 256 / 48_000).rounded())) }
+
+    deinit { free() }
+
+    private func free() {
+        guard prepared else { return }
+        for p in [ring, window, frame] { p.deallocate() }
+        r.deallocate(); work.deallocate(); next.deallocate(); measured.deallocate()
+    }
+
+    func prepare(sampleRate: Double, fastestSpeed: Float) {
+        free()
+        order = sampleRate > 60_000 ? 32 : 24
+        windowLength = max(64, Int(sampleRate * 0.02))
+        // The window read at up to `fastestSpeed` plus room to interpolate.
+        ringSize = Int((Float(windowLength) * max(1, fastestSpeed)).rounded(.up)) + 4
+        ring = .allocate(capacity: ringSize); ring.initialize(repeating: 0, count: ringSize)
+        window = .allocate(capacity: windowLength)
+        for i in 0..<windowLength { window[i] = Float(0.5 - 0.5 * cos(2 * Double.pi * (Double(i) + 0.5) / Double(windowLength))) }
+        frame = .allocate(capacity: windowLength); frame.initialize(repeating: 0, count: windowLength)
+        self.sampleRate = sampleRate
+        lagWindow = (0...order).map { k in exp(-0.5 * pow(2 * Double.pi * 80 * Double(k) / sampleRate, 2)) }
+        widen = pow(0.985, 48_000 / sampleRate)
+        r = .allocate(capacity: order + 1); work = .allocate(capacity: order + 1); next = .allocate(capacity: order + 1)
+        measuredLags = Int((Float(order) * max(1, fastestSpeed)).rounded(.up)) + 3
+        measured = .allocate(capacity: measuredLags + 1); measured.initialize(repeating: 0, count: measuredLags + 1)
+        prepared = true
+        reset()
+    }
+
+    func reset() {
+        guard prepared else { return }
+        ring.update(repeating: 0, count: ringSize); w = 0
+    }
+
+    /// Bandwidth widening per tap, given as at 48 kHz (0.985 unless set: about 230 Hz added to
+    /// every peak). Less widening keeps the formant peaks as sharp as sung.
+    func setWidening(_ perTapAt48k: Double) { widen = pow(perTapAt48k, 48_000 / sampleRate) }
+
+    @inline(__always) func push(_ mono: Float) {
+        ring[w] = mono
+        w += 1; if w >= ringSize { w = 0 }
+    }
 
     /// Linear prediction (autocorrelation + Levinson–Durbin, 0.985 bandwidth widening) of the
     /// newest window read at `speed`; writes the taps, returns the error power (nil = silence).
-    private func predictor(speed: Float, into taps: UnsafeMutablePointer<Float>) -> Double? {
+    func predict(speed: Float, into taps: UnsafeMutablePointer<Float>) -> Double? {
         let n = windowLength
         // Newest sample at the window's end; the window reaches back n · speed samples.
         let span = Float(n - 1) * speed
@@ -841,6 +928,41 @@ final class FormantLPC {
             frame[i] = (ring[i0] + (ring[i1] - ring[i0]) * f) * window[i]
         }
         for lag in 0...order { r[lag] = Double(VectorOps.dot(frame + lag, frame, count: n - lag)) }
+        return solve(into: taps)
+    }
+
+    /// One look at the window as heard, for many envelopes at once (SHAPESHIFT): its
+    /// autocorrelation out to the fastest speed's lags. False = silence.
+    func measure() -> Bool {
+        let n = windowLength
+        for i in 0..<n {
+            var k = w - n + i; if k < 0 { k += ringSize }
+            frame[i] = ring[k] * window[i]
+        }
+        for lag in 0...measuredLags { measured[lag] = Double(VectorOps.dot(frame + lag, frame, count: n - lag)) }
+        return measured[0] > 1e-9 * Double(n)
+    }
+
+    /// The prediction of the measured window read at `speed`, from its autocorrelation alone: the
+    /// voice read `speed` times faster has, at lag k, the autocorrelation the voice has at lag
+    /// k · speed (its spectrum scaled by `speed`, nothing folded). Cubic between whole lags.
+    /// At speed 1 the same as `predict(speed: 1, …)` on the same window. Call after `measure`.
+    func predictMeasured(speed: Float, into taps: UnsafeMutablePointer<Float>) -> Double? {
+        let s = Double(min(max(speed, 0.25), Float(measuredLags - 3) / Float(order)))
+        for lag in 0...order {
+            let at = Double(lag) * s
+            let i = Int(at), f = at - Double(i)
+            if f == 0 { r[lag] = measured[i]; continue }
+            let y0 = measured[max(i - 1, 0)], y1 = measured[i], y2 = measured[i + 1], y3 = measured[i + 2]
+            // Catmull–Rom through the four nearest lags.
+            r[lag] = y1 + 0.5 * f * (y2 - (i == 0 ? y2 : y0) + f * (2 * (i == 0 ? y2 : y0) - 5 * y1 + 4 * y2 - y3 + f * (3 * (y1 - y2) + y3 - (i == 0 ? y2 : y0))))
+        }
+        return solve(into: taps)
+    }
+
+    /// Levinson–Durbin on `r` (lag window, white-noise floor, bandwidth widening).
+    private func solve(into taps: UnsafeMutablePointer<Float>) -> Double? {
+        let n = windowLength
         guard r[0] > 1e-9 * Double(n) else { return nil }
         // A floor of white noise 30 dB down and a lag window (about 80 Hz): the envelope stays
         // smooth over single harmonics, so a pure tone never makes a needle-sharp colouring filter.

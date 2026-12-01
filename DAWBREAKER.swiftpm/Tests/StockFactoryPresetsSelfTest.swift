@@ -41,6 +41,12 @@ extension SelfTest {
             (p.values[Timebomb.timeID(s)] ?? 0) > 0 || (p.values[Timebomb.volumeID(s)] ?? 0) > 0 } },
               "R FACTORY PRESETS: every TIMEBOMB preset fills slots with patterns")
         check(types.allSatisfy { t in StockFactoryPresets.presets(for: t).count >= 3 }, "R FACTORY PRESETS: at least three presets each")
+        // SUPER SAMPLER: 100 presets in its seven folders, in these counts.
+        let ss = StockFactoryPresets.presets(for: SuperSampler.typeID)
+        let ssFolders: [(String, Int)] = [("Underwater & Atmospheric", 20), ("Vintage Samplers", 20), ("Warm Digital", 15), ("Lo-Fi & Nostalgia", 15),
+                                          ("Drum Destruction", 10), ("Extreme Bitcrushing", 10), ("Experimental & Creative", 10)]
+        check(ss.count == 100 && ssFolders.allSatisfy { f in ss.filter { $0.folder == f.0 }.count == f.1 },
+              "R FACTORY PRESETS: SUPER SAMPLER has 100 presets in its seven folders (\(ss.count))")
 
         // PRISM EQ: the named bands come on, the rest stay off; the face's display settings stay.
         if let vocal = all.first(where: { $0.name == "Vocal Clarity" }) {

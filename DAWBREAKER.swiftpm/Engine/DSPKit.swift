@@ -671,3 +671,104 @@ struct GainRamp {
         return value
     }
 }
+
+// MARK: 2× oversampling (linear-phase half-band FIR, 47 taps, −81 dB stopband)
+//
+// Used round every waveshaper that makes harmonics, so the drive doesn't alias into a fizz.
+// Latency: 23 samples at the base rate (reported by the module so Dry/Wet stays aligned).
+//
+// A half-band filter: every odd tap but the centre (½) is zero, and the taps are symmetric, so
+// only the 12 distinct outer taps are stored and each multiplies a pair of samples. Upsampling
+// costs 12 multiplies per base sample (the second output of a pair is the centre tap: the input
+// from 11 samples back), downsampling 13.
+
+final class Oversampler2x {
+    /// h[0], h[2] … h[22]: the even taps up to the centre (h[24] … h[46] mirror them).
+    static let outer: [Float] = [-0.000197701, 0.000576433, -0.001351457, 0.002728362, -0.004987051, 0.008498243,
+                                 -0.013787095, 0.021711843, -0.033978732, 0.054943908, -0.100656701, 0.316457153]
+    static let latency = 23
+    private static let n = 47, m = 24, k = 12
+    private let c: UnsafeMutablePointer<Float>      // `outer`
+    private let up: UnsafeMutablePointer<Float>     // base-rate ring (×2), stored twice so a window never wraps
+    private let down: UnsafeMutablePointer<Float>   // 2x-rate ring, stored twice
+    private var upIdx = 0, downIdx = 0
+    /// The block calls' 2x buffer (`chunk` base-rate frames at a time).
+    static let chunk = 256
+    private let work: UnsafeMutablePointer<Float>
+
+    init() {
+        let n = Oversampler2x.n, m = Oversampler2x.m
+        c = .allocate(capacity: Oversampler2x.k); c.initialize(from: Oversampler2x.outer, count: Oversampler2x.k)
+        up = .allocate(capacity: 2 * m); up.initialize(repeating: 0, count: 2 * m)
+        down = .allocate(capacity: 2 * n); down.initialize(repeating: 0, count: 2 * n)
+        work = .allocate(capacity: 2 * Oversampler2x.chunk); work.initialize(repeating: 0, count: 2 * Oversampler2x.chunk)
+    }
+    deinit { c.deallocate(); up.deallocate(); down.deallocate(); work.deallocate() }
+
+    func reset() { up.update(repeating: 0, count: 2 * Oversampler2x.m); down.update(repeating: 0, count: 2 * Oversampler2x.n); upIdx = 0; downIdx = 0 }
+
+    /// Σ c[i]·(w[i·step] + w[last − i·step]) over the 12 outer taps, four running sums (they
+    /// pipeline; one sum waits on itself).
+    @inline(__always) private func folded(_ w: UnsafeMutablePointer<Float>, step: Int, last: Int) -> Float {
+        var s0: Float = 0, s1: Float = 0, s2: Float = 0, s3: Float = 0
+        var i = 0
+        while i < Oversampler2x.k {
+            s0 += c[i] * (w[i * step] + w[last - i * step])
+            s1 += c[i + 1] * (w[(i + 1) * step] + w[last - (i + 1) * step])
+            s2 += c[i + 2] * (w[(i + 2) * step] + w[last - (i + 2) * step])
+            s3 += c[i + 3] * (w[(i + 3) * step] + w[last - (i + 3) * step])
+            i += 4
+        }
+        return (s0 + s1) + (s2 + s3)
+    }
+
+    @inline(__always) private func pushUp(_ x: Float) -> UnsafeMutablePointer<Float> {
+        let m = Oversampler2x.m
+        up[upIdx] = x * 2; up[upIdx + m] = x * 2
+        upIdx += 1; if upIdx >= m { upIdx = 0 }
+        return up + upIdx                       // oldest … newest
+    }
+    @inline(__always) private func pushDown(_ y: Float) {
+        let n = Oversampler2x.n
+        down[downIdx] = y; down[downIdx + n] = y
+        downIdx += 1; if downIdx >= n { downIdx = 0 }
+    }
+
+    /// One base-rate sample in, two 2x-rate samples out.
+    @inline(__always) func upsample(_ x: Float) -> (Float, Float) {
+        let w = pushUp(x)
+        return (folded(w, step: 1, last: Oversampler2x.m - 1), w[Oversampler2x.k] * 0.5)
+    }
+    /// Two 2x-rate samples in, one base-rate sample out.
+    @inline(__always) func downsample(_ a: Float, _ b: Float) -> Float {
+        // Filter at the first of the pair: an exact 23-sample latency (the second only fills the ring).
+        pushDown(a)
+        let w = down + downIdx
+        let y = folded(w, step: 2, last: Oversampler2x.n - 1) + w[Oversampler2x.latency] * 0.5
+        pushDown(b)
+        return y
+    }
+
+    /// Both channels of a stereo pair through their 2x paths, a block at a time: `xa` / `xb`
+    /// (any length) are upsampled `chunk` frames at a time, `body` runs the two 2x buffers
+    /// (both channels in one loop: two independent chains side by side, which the processor
+    /// overlaps), and the results are downsampled back in place. Sample for sample the same as
+    /// `upsample` / `downsample`.
+    static func oversampled(_ a: Oversampler2x, _ xa: UnsafeMutablePointer<Float>, _ b: Oversampler2x, _ xb: UnsafeMutablePointer<Float>,
+                            _ count: Int, _ body: (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>, Int) -> Void) {
+        var done = 0
+        while done < count {
+            let len = min(chunk, count - done)
+            for i in 0..<len {
+                (a.work[2 * i], a.work[2 * i + 1]) = a.upsample(xa[done + i])
+                (b.work[2 * i], b.work[2 * i + 1]) = b.upsample(xb[done + i])
+            }
+            body(a.work, b.work, 2 * len)
+            for i in 0..<len {
+                xa[done + i] = a.downsample(a.work[2 * i], a.work[2 * i + 1])
+                xb[done + i] = b.downsample(b.work[2 * i], b.work[2 * i + 1])
+            }
+            done += len
+        }
+    }
+}

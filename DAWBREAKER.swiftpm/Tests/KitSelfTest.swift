@@ -646,6 +646,8 @@ enum KitSelfTest {
          ("PITCHLINE LOW", { PitchLineDSP.inMode(1) }, PitchLine.ix), ("PITCHLINE HQ", { PitchLineDSP.inMode(2) }, PitchLine.ix),
          ("PITCHLINE CLASSIC", { PitchLineDSP.inMode(0, classic: true) }, PitchLine.ix),
          ("DEFUSE", { DefuseDSP() }, Defuse.ix), ("TIMEBOMB", { TimebombDSP.playing("Beat One Four Times") }, Timebomb.ix),
+         ("SUPER SAMPLER", { SuperSamplerDSP() }, SuperSampler.ix),
+         ("SHAPESHIFT", { ShapeshiftDSP() }, Shapeshift.ix), ("SHAPESHIFT MIX", { ShapeshiftDSP.inMode(1) }, Shapeshift.ix),
          ("LEVEL METER", { LevelMeterDSP() }, LevelMeter.ix),
          ("EXCITER", { StockExciterDSP() }, StockExciter.ix),
          ("CHORUS", { StockChorusDSP() }, StockChorus.ix),

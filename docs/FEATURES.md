@@ -1,3 +1,11 @@
+## SHAPESHIFT
+
+- **Next build:** stock Audio FX vocal transformer: PITCH ±24, FINE ±100 c and FORMANT ±12 apart (NATURAL, LINKED, ROBOT, WHISPER), DOUBLE (detune, spread, width), four harmonies (SCALE steps in key or SEMITONES, own formant/level/pan, duck on breaths), FOLLOW KEY from the song, LIVE 0.5 ms or MIX 25 ms look-ahead (compensated), glide, humanize, MIX; 29 presets; Engine/Kit/ShapeshiftDSP.swift on the shared PeriodHead and LPCPredictor in Engine/Kit/PitchLineEngine.swift, UI/EffectFacesShapeshift.swift; tools/shapeshift check.
+
+## SUPER SAMPLER
+
+- **Next build:** stock Audio FX: resampler (250 Hz–96 kHz, anti-alias with strength, jitter linked/independent, hold/linear/sinc, reconstruction), bit reducer (3–24 bits, round/truncate, dither, noise shaping), pre and post filters (LP/HP/BP, 12–96 dB/oct), seven drive types, ORDER, ECO/HIGH/ULTRA (2x core), noise, gain match, latency-aligned MIX; 23 samples latency; 100 presets in seven folders; Engine/Kit/SuperSamplerDSP.swift, UI/EffectFacesSuperSampler.swift; tools/supersampler check.
+
 ## Full Diagnostics stages and breadcrumbs
 
 - **Next build:** Full Diagnostics runs stage by stage with a progress line; a stopped run is named at next launch (Tests/DiagnosticTrail.swift); the live engine's module clock and outboard hook are restored after every stage; fixture unwraps report failures instead of crashing. Vocal chain presets renamed by sound.

@@ -18,6 +18,46 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 4 (2026-12-01): SHAPESHIFT
+- Shared engine pieces, not copies: `PeriodHead` (the pitch-synchronous read head from PITCHLINE's
+  shifter) and `LPCPredictor` (FORMANT's LPC analysis) are now types in
+  `Engine/Kit/PitchLineEngine.swift`; PITCHLINE and FORMANT use them and their output is bit
+  identical to before (same digest on the PITCHLINE and FORMANT rigs). `LPCPredictor.measure()`
+  plus `predictMeasured(speed:)` gives every moved envelope from one autocorrelation (the
+  envelope moved by s has autocorrelation R(k·s)), so seven voices cost one analysis.
+- `Engine/Kit/ShapeshiftDSP.swift`: lead, two doubles and four harmonies on period heads over one
+  whitened excitation, each coloured by its own moved envelope; transient rejoin; ROBOT pulse and
+  WHISPER noise sources; key-step harmonies with hysteresis and the song key (`SongKeyFollower`);
+  LIVE / MIX latency modes (`KitLatencyModes`); raw-pointer pools on the audio thread.
+- Face: `UI/EffectFacesShapeshift.swift` (rose): voice map (pan across, semitones up and down,
+  scale lines), LEAD, DOUBLE, MOTION, VOICE 1–4, OUTPUT plates. 29 presets in five folders.
+- Coverage: `tools/shapeshift/check.sh` (37 measurements on a source-filter vowel: pitch to the
+  cent, formant centre and envelope shape against the sung and moved envelopes, LINKED, scale and
+  semitone harmonies, song key, inflection kept, doubles, spread, pan, level, ROBOT, WHISPER,
+  breath duck, attack timing, HUMANIZE, latency in both modes, MIX 0 bit exact, host rates, CPU).
+- Measured here: 0.54 % lead only, 1.35 % two harmonies, 1.47 % everything on (LINKED, MIX).
+- Limit: FORMANT −5 lands +209 cents short of the moved formants' centre (shape 6.0 dB from
+  the moved envelope against 6.2 dB from the kept one, so only slightly better than no move).
+  Upward moves land within ±70 cents. Synthetic vowels only; no real-voice test yet.
+- Not yet: A/B and the modulation router (sections 6 and 13). Never compiled for iPad yet.
+
+### Batch 3 (2026-12-01): SUPER SAMPLER
+- `Engine/Kit/SuperSamplerDSP.swift`: struct engine copied to a local each block (no exclusivity
+  checks on the audio thread), real resampling with fractional clock crossings and a Lanczos-3
+  table, TPT state-variable filter cascades, seven drive curves, bit reducer with dither and
+  error-feedback shaping, noise, gain match, latency-aligned MIX. `Oversampler2x` moved to
+  `Engine/DSPKit.swift` so every check that compiles kit DSP has it.
+- Face: `UI/EffectFacesSuperSampler.swift` (deep cyan). Registered in `KitEffects`,
+  `KitParamCatalog.byType`, Get Started text, `KitSelfTest.allEffects`, the plug-in DSP rigs.
+- 100 presets (`StockFactoryPresets.superSampler`), folder counts 20/20/15/15/10/10/10, checked
+  by R FACTORY PRESETS.
+- Coverage: `tools/supersampler/check.sh` (aliasing, rate accuracy, bit depth SNR, dither,
+  filter curves against the drawn curves, drive harmonics, latency in every mode, MIX null,
+  click-free switching, host rates, CPU).
+- Measured here: 0.53 % of one core at defaults, 1.41 % with every stage on (48 kHz, 256-frame blocks).
+- Not yet: A/B compare and the universal modulation router (sections 6 and 13); the face
+  draws the output spectrum only, not input against output. Never compiled for iPad yet.
+
 ### Batch 2 (2026-12-01): Full Diagnostics
 - Saved breadcrumbs: `Tests/DiagnosticTrail.swift` writes the running stage (name, place, build,
   start time) atomically before each stage and deletes it at the end. A run that stops leaves
@@ -137,8 +177,8 @@ or a device report is cited. Linux checks compile only the sources they list.
 ### 11. Creative stock plug-ins
 | Plug-in | Status | Notes |
 |---|---|---|
-| SUPER SAMPLER | Missing | next batch; existing BITCRUSHER and DOWNSHIFT DSP reviewed for reuse |
-| SHAPESHIFT | Missing | builds on FORMANT's LPC formant engine and PITCHLINE's shifter, not a copy |
+| SUPER SAMPLER | Built | Batch 3; A/B, modulation router and input-vs-output spectrum still open; Device for feel |
+| SHAPESHIFT | Built | Batch 4; downward formant moves land short; A/B and modulation router open; Device for real voices |
 | DUST, FRACTURE, MOTION, PHANTOM, MEMORY, AFTERLIFE, IMPACT, PULSE, RESONANCE | Missing | FRACTURE overlaps TIMEBOMB and PULSE overlaps DETONATOR: extend or share their engines instead of duplicating |
 
 ### 12. Mixing and mastering
@@ -193,4 +233,6 @@ Ongoing in every batch: each push lists the checks run and the CPU figures measu
 | What | Result | Where measured |
 |---|---|---|
 | Diagnostic breadcrumb write | 0.55–0.78 ms per stage | Linux, tools/diagnostics |
+| SUPER SAMPLER | 0.53 % defaults, 1.41 % everything on | Linux, tools/supersampler |
+| SHAPESHIFT | 0.54 % lead, 1.35 % two harmonies, 1.47 % everything on | Linux, tools/shapeshift |
 | PRISM EQ 24 bands | 1.06–1.41 % of one core (budget table), 1.42–1.89 % measured | Linux, tools/prism |

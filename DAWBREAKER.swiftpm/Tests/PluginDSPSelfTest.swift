@@ -39,8 +39,10 @@ enum PluginDSPSelfTest {
     static let inaudible: [String: String] = [
         "prismeq.1.key": "the band's key input: heard only with a sidechain (R PRISM SIDECHAIN)",
         "pitchline.songkey": "follows the song's key, which the host sets (R KIT PITCHLINE)",
+        "shape.songkey": "follows the song's key, which the host sets (tools/shapeshift FOLLOW PROJECT KEY line)",
         "downshift.fadein": "heard only while POWER switches on (R DOWNSHIFT fade checks)",
         "downshift.fadeout": "heard only while POWER switches off (R DOWNSHIFT fade checks)",
+        "ss.bclink": "SUPER SAMPLER's BIT STEREO: heard only with BITS and DITHER both on (tools/supersampler BIT STEREO lines)",
     ]
 
     /// Plug-ins that only measure: their controls change the readings, never the sound (R KIT
@@ -283,7 +285,7 @@ enum PluginDSPSelfTest {
     static var rigs: [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
-                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse",
+                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID,
                            "TIMEBOMB": Timebomb.typeID, "SCANNER": "danger.scanner", "BUNKER": "danger.bunker",
                            "BLAST RADIUS": "danger.blastradius", "SHRAPNEL": "danger.shrapnel", "DETONATOR": "danger.detonator",
                            "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift",

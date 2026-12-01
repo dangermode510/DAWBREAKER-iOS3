@@ -11,14 +11,15 @@ import SwiftUI
 // QUADPRESS, HALO, TAPGRID and MANGLE draw theirs in UI/EffectFacesMore.swift, PITCHLINE in
 // UI/EffectFacesPitch.swift, DEFUSE in UI/EffectFacesDefuse.swift, TIMEBOMB in UI/EffectFacesTimebomb.swift, LUFS METER,
 // SCANNER and BUNKER in UI/EffectFacesUtility.swift, BLAST RADIUS, SHRAPNEL and DETONATOR in UI/EffectFacesMotion.swift,
-// WIRETAP, SWINGSHIFT and OUTPOST in UI/EffectFacesVoice.swift; the Vintage EQ family
+// WIRETAP, SWINGSHIFT and OUTPOST in UI/EffectFacesVoice.swift; SUPER SAMPLER (SuperSamplerDSP.swift) in
+// UI/EffectFacesSuperSampler.swift; SHAPESHIFT (ShapeshiftDSP.swift) in UI/EffectFacesShapeshift.swift; the Vintage EQ family
 // (Stock/Kit/VintageEQStock.swift) in UI/VintageEQFaces.swift; the vintage compressors (OPTO, FET,
 // VCA, RED COMP, BUS COMP; Stock/Kit/VintageCompressors.swift) in UI/VintageCompFaces.swift. Only OFFSET
 // still uses KitFace (with its display).
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -303,6 +304,57 @@ enum KitEffects {
                               effect: { DefuseDSP() })
         d.accent = Color(red: 0.70, green: 0.95, blue: 0.25)
         d.face = { InstrumentFaces.defuse($0) }
+        return d
+    }()
+
+    // MARK: SUPER SAMPLER
+
+    static let superSampler: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.supersampler", name: "SUPER SAMPLER",
+                              subtitle: "Resampler · bitcrusher · filters · drive, in any order", kind: .audioEffect, category: .distortion,
+                              tags: ["sample rate", "resample", "downsample", "decimate", "aliasing", "bitcrush", "bit crusher", "bit depth",
+                                     "lo-fi", "lofi", "vintage sampler", "12 bit", "8 bit", "crunch", "dither", "jitter", "filter", "drive",
+                                     "saturation", "fold", "fuzz", "underwater", "nostalgia", "degrade"],
+                              params: SuperSampler.params,
+                              sections: [KitSection("RATE", [.toggle("ss.rs.on"), .big("ss.rate"), .knob("ss.jitter"), .toggle("ss.aa"),
+                                                             .knob("ss.aastr"), .toggle("ss.recon"), .keys("ss.interp"), .keys("ss.clock")]),
+                                         KitSection("BITS", [.toggle("ss.bc.on"), .big("ss.bits"), .keys("ss.quant"), .keys("ss.dither"),
+                                                             .knob("ss.shape"), .keys("ss.bclink")]),
+                                         KitSection("DRIVE", [.toggle("ss.drv.on"), .stepKnob("ss.drv.mode"), .big("ss.drv.drive"),
+                                                              .knob("ss.drv.tone"), .knob("ss.drv.bias"), .toggle("ss.drv.comp")]),
+                                         KitSection("PRE FILTER", [.toggle("ss.pre.on"), .keys("ss.pre.mode"), .knob("ss.pre.freq"),
+                                                                   .knob("ss.pre.res"), .stepKnob("ss.pre.slope")]),
+                                         KitSection("POST FILTER", [.toggle("ss.post.on"), .keys("ss.post.mode"), .knob("ss.post.freq"),
+                                                                    .knob("ss.post.res"), .stepKnob("ss.post.slope")]),
+                                         KitSection("OUTPUT", [.stepKnob("ss.order"), .keys("ss.quality"), .toggle("ss.match"), .knob("ss.input"),
+                                                               .toggle("ss.noise.on"), .knob("ss.noise"), .keys("ss.noise.color"), .knob("ss.mix"),
+                                                               .big("ss.output")])],
+                              effect: { SuperSamplerDSP() })
+        d.accent = Color(red: 0.10, green: 0.80, blue: 0.95)
+        d.face = { InstrumentFaces.superSampler($0) }
+        return d
+    }()
+
+    // MARK: SHAPESHIFT
+
+    static let shapeshift: KitDefinition = {
+        var sections = [KitSection("LEAD", [.keys("shape.mode"), .stepKnob("shape.transform"), .big("shape.pitch"), .knob("shape.fine"),
+                                            .big("shape.formant"), .knob("shape.lead"), .knob("shape.leadpan")]),
+                        KitSection("KEY", [.toggle("shape.songkey"), .stepKnob("shape.root"), .stepKnob("shape.scale"), .keys("shape.hmode"),
+                                           .stepKnob("shape.range")]),
+                        KitSection("DOUBLE", [.big("shape.double"), .knob("shape.dbl.detune"), .knob("shape.dbl.delay"), .knob("shape.dbl.width")])]
+        for n in 1...Shapeshift.harmonies {
+            let p = "shape.h\(n)"
+            sections.append(KitSection("VOICE \(n)", [.toggle(p + ".on"), .big(p + ".int"), .knob(p + ".formant"), .knob(p + ".level"), .knob(p + ".pan")]))
+        }
+        sections.append(KitSection("OUTPUT", [.knob("shape.glide"), .knob("shape.humanize"), .knob("shape.input"), .big("shape.mix"), .knob("shape.output")]))
+        let d = KitDefinition(typeID: "danger.shapeshift", name: "SHAPESHIFT",
+                              subtitle: "Vocal transformer · pitch and formants apart, doubles, harmonies in key", kind: .audioEffect, category: .pitch,
+                              tags: ["vocal", "voice", "pitch shift", "formant", "formant shift", "harmony", "harmonizer", "harmonies", "double",
+                                     "doubler", "thicken", "octave", "gender", "character", "robot", "whisper", "key", "scale", "choir", "stack"],
+                              params: Shapeshift.params, sections: sections, effect: { ShapeshiftDSP() })
+        d.accent = Color(red: 1.00, green: 0.42, blue: 0.66)
+        d.face = { InstrumentFaces.shapeshift($0) }
         return d
     }()
 
