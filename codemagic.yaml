@@ -12,7 +12,7 @@
 # Codemagic › DAWBREAKER › Start new build › pick the branch › workflow.
 #
 # The TestFlight workflow needs the same App Store Connect key MS26 uses: the Developer Portal
-# integration named below (MS262), or a group named "app_store_connect" with ASC_KEY_ID,
+# integration named below (DAWBREAKER), or a group named "app_store_connect" with ASC_KEY_ID,
 # ASC_ISSUER_ID, ASC_KEY_P8 (the whole .p8 text) and optionally APPLE_TEAM_ID. It also needs
 # an app record in App Store Connect for com.tabdnger.dawbreaker (Apps › + › New App); the
 # "check" workflow says so if it is missing.
@@ -309,7 +309,7 @@ workflows:
     max_build_duration: 120
     # Manual workflow only. A push to main must never upload to TestFlight.
     integrations:
-      app_store_connect: MS262
+      app_store_connect: DAWBREAKER
     environment:
       groups:
         - app_store_connect
@@ -372,7 +372,7 @@ workflows:
           if [ -n "$missing" ]; then
             echo "Missing in the app_store_connect group:$missing"
             echo "(Codemagic › DAWBREAKER › Environment variables: the group must be named exactly app_store_connect,"
-            echo " or the Developer Portal integration named MS262 fills them in.)"
+            echo " or the Developer Portal integration named DAWBREAKER fills them in.)"
             exit 1
           fi
           case "$ASC_KEY_P8" in
@@ -570,7 +570,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 15
     integrations:
-      app_store_connect: MS262
+      app_store_connect: DAWBREAKER
     environment:
       groups:
         - app_store_connect
