@@ -63,7 +63,11 @@ struct TracksAreaView: View {
                         .tourSpot(.functionButtons)
                         .transition(.folderDrop)
                 }
-                Watching(session.arrangeScroll.page) { Watching(session.gesture) { pagedArea(fit) } }
+                ArrangePageReader(page: session.arrangeScroll.page) { page in
+                    Watching(session.gesture) { pagedArea(fit).transaction { t in
+                        if session.arrangeScroll.zoomLock.active { t.animation = nil; t.disablesAnimations = true }
+                    }.id(page.pointsPerBeat) }
+                }
             }
             .motion(.dock, value: fit)
             // The rows' height (track search, Select Track, the one-track view) and keeping the
@@ -865,4 +869,11 @@ private struct DropCellRing: ViewModifier {
             }
         }
     }
+}
+
+/// Explicitly consumes the published page so zoom invalidation cannot reuse stale lane geometry.
+private struct ArrangePageReader<Content: View>: View {
+    @ObservedObject var page: ArrangePageBox
+    @ViewBuilder let content: (ArrangePage) -> Content
+    var body: some View { content(page.value) }
 }
