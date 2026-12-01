@@ -17,7 +17,7 @@
 # an app record in App Store Connect for com.tabdnger.dawbreaker (Apps › + › New App); the
 # "check" workflow says so if it is missing.
 #
-# Build number: one above every build App Store Connect has, picked automatically. To force one,
+# Build number: one above every build App Store Connect has, picked automatically. To request a minimum,
 # add DAWBREAKER_BUILD_NUMBER (digits) under "Environment variables" when starting the build.
 # The version follows the build: build 68 is version 0.68.0 (xcode/generate.py marketing_version;
 # the 0 is the first number of Package.swift displayVersion, raise it there for 1.0). The app shows
@@ -422,10 +422,12 @@ workflows:
           cd DAWBREAKER.swiftpm
           BASE=$(sed -n 's/.*bundleVersion: "\([0-9][0-9]*\)".*/\1/p' Package.swift)
           case "$DAWBREAKER_BUILD_NUMBER" in
-            '') BUILD=$(python3 ../codemagic/scripts/asc.py next-build "$((BASE + 1))" | tail -1) ;;
-            *[!0-9]*) echo "DAWBREAKER_BUILD_NUMBER '$DAWBREAKER_BUILD_NUMBER' isn't a whole number"; exit 1 ;;
-            *) BUILD="$DAWBREAKER_BUILD_NUMBER" ;;
+            '') FLOOR="$((BASE + 1))" ;;
+            *[!0-9]*) echo "DAWBREAKER_BUILD_NUMBER isn't a whole number"; exit 1 ;;
+            *) FLOOR="$DAWBREAKER_BUILD_NUMBER" ;;
           esac
+          FLOOR=$(python3 -c 'import sys; print(max(map(int, sys.argv[1:])))' "$FLOOR" "$((BASE + 1))" 121 "${PROJECT_BUILD_NUMBER:-0}")
+          BUILD=$(python3 ../codemagic/scripts/asc.py next-build "$FLOOR")
           case "$BUILD" in ''|*[!0-9]*) echo "Couldn't work out a build number ($BUILD)"; exit 1 ;; esac
           VERSION=$(python3 ../xcode/generate.py --version "$BUILD")
           echo "BUILD=$BUILD" >> "$CM_ENV"
@@ -541,7 +543,10 @@ workflows:
       - name: Upload to App Store Connect (altool)
         script: |
           set -eo pipefail
-          xcrun altool --validate-app --type ios --file "$IPA" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          python3 -c 'import sys, zipfile, plistlib, re; z=zipfile.ZipFile(sys.argv[1]); p=[n for n in z.namelist() if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", n)]; assert len(p)==1, "Expected one app Info.plist"; v=plistlib.loads(z.read(p[0]))["CFBundleVersion"]; assert str(v)==sys.argv[2], f"IPA build {v} differs from selected build {sys.argv[2]}"' "$IPA" "$BUILD"
+          NEXT=$(python3 codemagic/scripts/asc.py next-build 0)
+          if [ "$BUILD" -lt "$NEXT" ]; then echo "Build $BUILD is stale; restart with a fresh build number (minimum $NEXT)."; exit 1; fi
+          xcrun altool --validate-app --type ios --file "$IPA" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/validate.log"
           xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/upload.log"
           if grep -qiE "^\*\*\* error|upload failed" "$RUNNER_TEMP/upload.log"; then exit 1; fi
           echo "DAWBREAKER $VERSION (build $BUILD) uploaded."
