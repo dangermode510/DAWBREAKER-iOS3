@@ -186,6 +186,11 @@ final class Session: ObservableObject {
     /// A track being held and dragged to a new place (Tracks area or mixer). Its own box: the
     /// rows read it while the finger moves, nothing else redraws (UI/TrackReorderGesture.swift).
     let trackReorder = TrackReorderBox()
+    /// Global FX bypass (Model/GlobalFXBypass.swift): latched state, the press being held, and
+    /// a counter the FX key watches. Never saved: a song always opens with its effects in.
+    var fxBypassLatched = false
+    var fxBypassPressedAt: TimeInterval? = nil
+    @Published var fxBypassVersion = 0   // set only by Session (Model/GlobalFXBypass.swift)
     /// A swipe across header M / S keys in progress (Model/SwitchSwipe.swift).
     let switchSwipe = SwitchSwipeBox()
     /// Shift-drag to copy (Model/CopyDrag.swift): the copy key's state (keyboard Shift or ⌥)

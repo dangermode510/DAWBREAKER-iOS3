@@ -241,6 +241,9 @@ final class AudioEngine {
     }
     /// Main thread. Settings › Audio › Low Latency Mode and its limit (ms).
     var lowLatencyMode = false
+    /// Main thread. Global FX bypass (the Tracks area's FX key, Model/GlobalFXBypass.swift): every
+    /// Audio FX slot on every channel is out while it is on. The project's own bypasses are untouched.
+    var globalFXBypass = false
     var lowLatencyLimitMilliseconds = LowLatency.defaultLimitMilliseconds
     /// Main thread. Plug-ins Low Latency Mode has bypassed in the last graph (the rack labels them).
     private(set) var lowLatencyBypassed: Set<UUID> = []
@@ -1420,7 +1423,7 @@ final class AudioEngine {
                 let latencyBypass = lowLatencyChannels.contains(track.id)
                     && LowLatency.bypasses(latencySamples: sn.processor.latencySamples, limitMilliseconds: lowLatencyLimit, sampleRate: sampleRate)
                 if latencyBypass && !effectiveBypass { bypassedForLatency.insert(slot.instanceID) }
-                let finalBypass = effectiveBypass || latencyBypass
+                let finalBypass = effectiveBypass || latencyBypass || globalFXBypass
                 if reused {
                     if sn.appliedBypass != finalBypass { post(.bypass(slot: sn, bypassed: finalBypass)) }
                 } else if finalBypass != effectiveBypass {

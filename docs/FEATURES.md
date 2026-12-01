@@ -1,3 +1,7 @@
+## Global FX bypass (FX key)
+
+- **Next build:** FX key in the Tracks area bar: tap latches every Audio FX slot out (all channels), hold is momentary; slot bypasses, undo and the song untouched; reset on song open; Model/GlobalFXBypass.swift, AudioEngine.globalFXBypass; tools/fxbypass, R FX BYPASS self-test lines.
+
 ## A/B compare and Compare with Opened
 
 - **Next build:** A/B key on every plug-in window bar (floating and full screen): first tap makes B a copy of A, taps swap, one undo each; hold for Copy A↔B and Compare with Opened; stock, module and AUv3 plug-ins, through the preset-load path; banks for the session only; Model/PluginCompare.swift, UI/PluginCompareKey.swift; R A/B self-test lines.

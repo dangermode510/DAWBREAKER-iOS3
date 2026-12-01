@@ -106,6 +106,9 @@ extension Session {
         clipLocator.reset()      // the last song's referenced files close; this one's are looked up by commit
         selectedNoteIDs = []
         deferPlugins(for: p)
+        // A song always opens with its effects in (global FX bypass is never saved).
+        fxBypassLatched = false; fxBypassPressedAt = nil; engine.globalFXBypass = false; fxBypassVersion += 1
+        pluginCompare = [:]; pluginOpenedState = [:]; comparingOpened = []     // A/B banks belong to the last song
         commit(p)
         engine.forgetHeldPluginStates()
         lastWritten = p

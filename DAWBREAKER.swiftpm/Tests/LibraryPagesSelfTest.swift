@@ -73,6 +73,21 @@ import Foundation
         s.toggleCompareOpened(instance: instance)
         check(trim() == 9 && !s.comparingOpened.contains(instance), "R A/B: pressed again, the edits come back")
         s.forgetPluginOpened(instance)
+
+        // Global FX bypass (Model/GlobalFXBypass.swift): every Audio FX out, the song untouched.
+        let wasBypassed = s.project.track(track.id)?.rack.slot(withInstance: instance)?.slot.bypassed
+        s.toggleGlobalFXBypass()
+        check(s.engine.globalFXBypass && s.engine.moduleNode(instance)?.appliedBypass == true,
+              "R FX BYPASS: the FX key takes every Audio FX out")
+        check(s.project.track(track.id)?.rack.slot(withInstance: instance)?.slot.bypassed == wasBypassed,
+              "R FX BYPASS: the slot's own bypass is not changed")
+        s.toggleGlobalFXBypass()
+        check(!s.engine.globalFXBypass && s.engine.moduleNode(instance)?.appliedBypass == false, "R FX BYPASS: pressed again, the effects are back")
+        s.fxBypassPressed()
+        check(s.fxBypassed, "R FX BYPASS: holding the key bypasses at once")
+        s.fxBypassPressedAt = ProcessInfo.processInfo.systemUptime - 1      // held a second
+        s.fxBypassReleased()
+        check(!s.fxBypassed && !s.fxBypassLatched, "R FX BYPASS: letting go of a hold brings the effects back (momentary)")
     }
 
     /// R AUV3 PRESETS: every AUv3's own presets as Library items and Plug-in Presets folders.

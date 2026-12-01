@@ -8,6 +8,13 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): FX key: bypass every Audio FX at once
+
+- **FX key** in the Tracks area's bar, left of Mute All: tap it to take every Audio FX on every track, aux and the master out of the sound, to hear the mix dry. Tap again to bring them back. The key lights red while the effects are out.
+- **Hold the FX key** for a quick before and after: the effects are out only while you hold it and come back when you let go.
+- Instruments, MIDI FX, faders and sends keep playing. Each plug-in's own on/off is kept, nothing goes into undo, and a song always opens with its effects in. A two-finger trackpad scroll over the key never presses it.
+- iPad check: play a mixed song, hold FX for a second and let go, then tap it twice.
+
 ## What changed (2026-12-01): A/B compare on every plug-in window
 
 - **A/B key** on every plug-in window's bar, and in full screen: tap it to make B, a copy of the current setting, which you then hear and edit. Each tap after that swaps A and B, so you hear exactly what each one holds. The key shows the letter that is playing and lights while B plays. Each swap is one undo step.

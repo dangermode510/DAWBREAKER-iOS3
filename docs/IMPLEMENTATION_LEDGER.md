@@ -18,6 +18,14 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 7 (2026-12-01): global FX bypass and a momentary control (section 6)
+- `Model/GlobalFXBypass.swift`: `AudioEngine.globalFXBypass` joins each Audio FX slot's bypass in
+  the graph pass (same click-free path as any bypass); `GlobalFXBypassRule` (tap latches, a hold
+  of 0.35 s or more is momentary). Not saved, no undo step, cleared on song open (with the A/B
+  banks). `FXBypassKey` in the Tracks area bar, press-gated against trackpad scrolls.
+- Coverage: `tools/fxbypass/check.sh` (press rule, engine and song-open lines); in-app R FX BYPASS.
+- Momentary controls: the FX key is the first; others (momentary mute/solo) not yet.
+
 ### Batch 6 (2026-12-01): A/B and previous-state compare (section 6)
 - `Model/PluginCompare.swift`: `PluginState` (parameters, saved state blob, MIX) read from the
   running instance (`AudioEngine.liveState`), applied through `applyPluginState`, which preset
@@ -152,7 +160,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | A/B and previous-state compare | Built, Device | Batch 6; every plug-in window; banks per session |
 | MIDI Learn | Built | Settings › MIDI and controller learn (midiLearnRegressions) |
 | Peak hold, tap to reset | Built | mixer meters (LayerNeedles, AltSegmentMeter) |
-| Momentary controls, global FX bypass | Missing | |
+| Momentary controls, global FX bypass | Partial | Batch 7: FX key (latch + momentary hold); other momentary keys missing |
 
 ### 7. Gestures
 | Item | Status | Gap |

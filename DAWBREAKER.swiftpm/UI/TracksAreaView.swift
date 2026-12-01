@@ -289,6 +289,8 @@ struct TracksAreaView: View {
                     .accessibilityLabel("Show the Library")
                 // Find a track by name or number (UI/TrackFocusViews.swift).
                 TrackSearchKey()
+                // Every Audio FX out (tap latches, hold is momentary): global FX bypass.
+                FXBypassKey(height: fit.strip ? 22 : 26)
                 // Mute all tracks, or unmute everything while anything is muted (global Mute).
                 MuteAllKey(anyMute: session.anyMute, hasTracks: !session.project.tracks.isEmpty, height: fit.strip ? 22 : 26) { session.toggleMuteAll() }
                 // Solo off on every track; lit while anything is soloed (global Solo).
