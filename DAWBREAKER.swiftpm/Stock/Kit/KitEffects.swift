@@ -19,7 +19,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch, hush,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -463,6 +463,24 @@ enum KitEffects {
         return d
     }()
 
+    // MARK: HUSH
+
+    static let hush: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.hush", name: "HUSH",
+                              subtitle: "Voice clean-up · takes out steady noise and the room", kind: .audioEffect, category: .utility,
+                              tags: ["denoise", "denoiser", "noise reduction", "noise", "hiss", "hum", "room tone", "dereverb", "de-reverb",
+                                     "reverb removal", "room", "dialog", "dialogue", "voice", "vocal", "podcast", "restoration", "clean up"],
+                              params: Hush.params,
+                              sections: [KitSection("LISTEN", [.keys("hush.listen")]),
+                                         KitSection("DENOISE", [.keys("hush.mode"), .big("hush.noise"), .knob("hush.sense"), .knob("hush.adapt")]),
+                                         KitSection("DEREVERB", [.big("hush.verb"), .knob("hush.decay"), .knob("hush.early")]),
+                                         KitSection("OUTPUT", [.knob("hush.smooth"), .knob("hush.output")])],
+                              effect: { HushDSP() })
+        d.accent = Color(red: 0.48, green: 0.92, blue: 0.84)
+        d.face = { InstrumentFaces.hush($0) }
+        return d
+    }()
+
     // MARK: SCORCH
 
     static let scorch: KitDefinition = {
@@ -473,7 +491,7 @@ enum KitEffects {
         }
         sections.append(KitSection("OUTPUT", [.big("scorch.mix"), .knob("scorch.output")]))
         let d = KitDefinition(typeID: "danger.scorch", name: "SCORCH",
-                              subtitle: "Multiband saturation · tape, tube, clip, fold per band", kind: .audioEffect, category: .distortion,
+                              subtitle: "Multiband saturation · tape, tube, clip, fold per band", kind: .audioEffect, category: .saturation,
                               tags: ["saturation", "saturator", "multiband", "distortion", "drive", "tape", "tube", "clip", "fold", "wavefolder",
                                      "harmonics", "warmth", "density", "exciter", "mastering", "bass"],
                               params: Scorch.params, sections: sections, effect: { ScorchDSP() })

@@ -8,9 +8,20 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): HUSH voice clean-up
+
+- **HUSH** is a new stock Audio FX (Library › INTERNAL › Audio FX › UTILITY) that takes steady noise and the room out of a voice. It is never on by default.
+- **DENOISE** (0 to 30 dB) turns down the noise under the voice: hiss, hum, air conditioning, room tone. **NOISE** picks where its idea of the noise comes from: ADAPTIVE follows the noise as it changes (**ADAPT** sets how quickly it catches up when the noise grows); LEARN listens while you play the noise alone, then FIXED uses what it heard. **SENSITIVITY** moves how much of the sound counts as noise.
+- **DEREVERB** (0 to 30 dB) takes out the room's tail: set **ROOM DECAY** to how long the room rings, and **EARLY** keeps the first reflections so the voice keeps its body.
+- **SMOOTHING** evens the clean-up across neighbouring pitches and over time. **LISTEN** REMOVED plays only what is being taken out, so you can hear that nothing of the voice goes; **OUTPUT**.
+- The screen shows the sound in twenty bands, the noise level HUSH works against as a dashed line, and what it takes out hanging from the top.
+- Measured: 12 dB of DENOISE takes 11.5 dB off the hiss between sung notes while the notes keep their level within 0.3 dB; a note held 2 s is not mistaken for noise; 20 dB of DEREVERB takes 8 dB off a 1 s room tail. 21 ms of delay, compensated. 15 presets in five folders. About 1 % of one core with both on.
+- **SCORCH** moved to the SATURATION folder.
+- iPad check: HUSH on a voice recorded with a fan running, ADAPTIVE at 12 dB, then LISTEN REMOVED.
+
 ## What changed (2026-12-01): SCORCH multiband saturation, a true-peak LIMITER
 
-- **SCORCH** is a new stock Audio FX (Library › INTERNAL › Audio FX › DISTORTION) that saturates the sound in four bands, each with its own curve. It is never on by default.
+- **SCORCH** is a new stock Audio FX (Library › INTERNAL › Audio FX › SATURATION) that saturates the sound in four bands, each with its own curve. It is never on by default.
 - **TYPE** per band: TAPE (smooth, rounds the peaks), TUBE (adds the warm 2nd harmonic), CLIP (flat tops, bright once pushed) or FOLD (folds the wave into new, higher overtones).
 - **DRIVE** (0 to 24 dB) pushes a band into its curve while its level stays put (a sine peaking at −12 dBFS keeps its peak), so the sound gets denser rather than louder. **LEVEL** trims each band after, **SOLO** hears only the lit bands, **MIX** and **OUTPUT**.
 - Drag the dashed lines on the screen to move the three splits (or turn CROSSOVER 1 to 3). Each band shows its curve bending as you drive it, lit by how much it adds.

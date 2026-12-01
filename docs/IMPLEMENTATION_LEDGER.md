@@ -18,6 +18,17 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 20 (2026-12-01): section 12, HUSH (denoiser and de-reverb)
+- HUSH: one STFT, two cleaners. DENOISE follows each bin's noise with a presence-weighted tracker
+  (the chance a bin holds more than noise decides how far the noise level moves), capped at 8× the
+  quietest of eight 0.3 s stretches so a held note is never learned as noise; LEARN / FIXED keep a
+  learned noise. Gains: decision-directed, leaned to the floor as far as a bin looks like noise
+  alone, never past DENOISE. DEREVERB: the late tail from each bin's power EARLY ms ago fallen by
+  ROOM DECAY. Measured in tools/hush (13 lines, all pass): 11.5 dB off hiss at 12 dB with notes
+  within 0.3 dB; 19.8 dB at 24 dB; a 2 s held note's 5th harmonic within 0.2 dB; ADAPTIVE catches
+  a 10 dB rise in 3 s; LEARN/FIXED 11.9 dB; DEREVERB 8.2 dB off a 1 s tail; CLEAN + REMOVED = input.
+  CPU 1.0 %. RESTORE (500-series) stays as it was. SCORCH moved to the SATURATION folder.
+
 ### Batch 19 (2026-12-01): section 12, first part (SCORCH, true-peak LIMITER, loudness conformance)
 - SCORCH: multiband saturation, four bands, TAPE / TUBE / CLIP / FOLD each; its own processor (the
   crossover structs are the shared KitCrossover / KitCrossoverAllpass utilities, as BLAST RADIUS and
@@ -422,7 +433,7 @@ Architecture audit (2026-12-01): every new creative plug-in was checked for a bo
 | De-esser | Built | DE-ESSER |
 | Multiband saturation | Built | SCORCH (Batch 19) |
 | Convolution reverb with IR import | Built | CONVEROOM (IR LOAD: the song's own impulse, faded at 6 s, unit energy; R LATENCY checks its timing) |
-| Denoiser, de-reverb | Missing | |
+| Denoiser, de-reverb | Built | HUSH (Batch 20): adaptive / learned denoise + late-tail de-reverb; tools/hush |
 | Subharmonic generator | Built | BUNKER |
 | Phase and timing alignment | Partial | OFFSET (manual sample delay); automatic alignment missing |
 | Loudness meter LUFS-I/S/M, LRA, dBTP | Built | LUFS METER; tools/loudness (EBU Tech 3341 / 3342 cases) |

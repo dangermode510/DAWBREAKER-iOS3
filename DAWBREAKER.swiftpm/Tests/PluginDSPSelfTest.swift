@@ -260,7 +260,7 @@ enum PluginDSPSelfTest {
     static var rigs: [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
-                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID, "DUST": Dust.typeID, "FRACTURE": Fracture.typeID, "MOTION PAD": MotionPad.typeID, "PHANTOM": Phantom.typeID, "MEMORY": Memory.typeID, "AFTERLIFE": Afterlife.typeID, "IMPACT": Impact.typeID, "PULSE": Pulse.typeID, "RESONANCE": Resonance.typeID, "SCORCH": Scorch.typeID,
+                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID, "DUST": Dust.typeID, "FRACTURE": Fracture.typeID, "MOTION PAD": MotionPad.typeID, "PHANTOM": Phantom.typeID, "MEMORY": Memory.typeID, "AFTERLIFE": Afterlife.typeID, "IMPACT": Impact.typeID, "PULSE": Pulse.typeID, "RESONANCE": Resonance.typeID, "SCORCH": Scorch.typeID, "HUSH": Hush.typeID,
                            "TIMEBOMB": Timebomb.typeID, "SCANNER": "danger.scanner", "BUNKER": "danger.bunker",
                            "BLAST RADIUS": "danger.blastradius", "SHRAPNEL": "danger.shrapnel", "DETONATOR": "danger.detonator",
                            "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift",

@@ -346,7 +346,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch
+        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch + hush
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -1069,6 +1069,32 @@ enum StockFactoryPresets {
             ("Tuned Snare Ring", ["rs.mode": 1, "rs.chord": 1, "rs.voices": 6, "rs.decay": 0.6, "rs.transient": 100, "rs.mix": 30]),
             ("Melodic Hats", ["rs.mode": 0, "rs.scale": 9, "rs.octave": 4, "rs.voices": 8, "rs.decay": 0.8, "rs.transient": 80, "rs.mix": 35]),
             ("Kick Tone", ["rs.mode": 2, "rs.octave": 0, "rs.voices": 3, "rs.decay": 0.5, "rs.damp": 80, "rs.transient": 100, "rs.mix": 30]),
+        ])
+
+    /// HUSH (2026-12-01): voice and dialog clean-up. Each preset names only what differs from the
+    /// defaults (DENOISE 12 dB following the noise, SENSITIVITY 0, ADAPT 5 %, DEREVERB off, ROOM
+    /// DECAY 0.8 s, EARLY 40 ms, SMOOTHING 50 %).
+    static let hush: [StockFactoryPreset] =
+        set(Hush.typeID, "Vocals", [
+            ("Light Hiss Lift", ["hush.noise": 6, "hush.smooth": 40]),
+            ("Home Studio Vocal", ["hush.noise": 10, "hush.verb": 6, "hush.decay": 0.5]),
+            ("Fan Under the Take", ["hush.noise": 16, "hush.sense": 3, "hush.smooth": 60]),
+        ]) + set(Hush.typeID, "Dialog", [
+            ("Interview Clean-Up", ["hush.noise": 15, "hush.verb": 8, "hush.decay": 0.6, "hush.early": 30]),
+            ("Street Dialog", ["hush.noise": 18, "hush.adapt": 12, "hush.smooth": 65]),
+            ("Phone Recording", ["hush.noise": 20, "hush.sense": 4, "hush.smooth": 70, "hush.output": 2]),
+        ]) + set(Hush.typeID, "Podcast", [
+            ("Podcast Voice", ["hush.noise": 14, "hush.verb": 5, "hush.decay": 0.4, "hush.early": 25]),
+            ("Learn the Room Tone", ["hush.mode": 1, "hush.noise": 18]),
+            ("Noisy Guest", ["hush.noise": 22, "hush.sense": 5, "hush.adapt": 10, "hush.smooth": 70]),
+        ]) + set(Hush.typeID, "Room", [
+            ("Small Room Dry", ["hush.noise": 6, "hush.verb": 12, "hush.decay": 0.4, "hush.early": 20]),
+            ("Live Room Tamed", ["hush.noise": 6, "hush.verb": 16, "hush.decay": 1.2, "hush.early": 50]),
+            ("Hall to Booth", ["hush.noise": 4, "hush.verb": 24, "hush.decay": 2.4, "hush.early": 60, "hush.smooth": 65]),
+        ]) + set(Hush.typeID, "Repair", [
+            ("Hum and Hiss Floor", ["hush.noise": 24, "hush.sense": 2, "hush.smooth": 60]),
+            ("Hear What Goes", ["hush.listen": 1]),
+            ("Gentle Restore", ["hush.noise": 8, "hush.sense": -3, "hush.verb": 4, "hush.smooth": 35]),
         ])
 
     /// SCORCH (2026-12-01): multiband saturation for mixes, buses and sounds. Each preset names only

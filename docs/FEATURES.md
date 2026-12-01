@@ -1,6 +1,10 @@
+## HUSH (voice denoiser and de-reverb)
+
+- **Next build:** stock Audio FX danger.hush (UTILITY folder): STFT of 1024 (2048 at 88.2/96 kHz), four to a frame, Hann, linked stereo; DENOISE 0–30 dB with ADAPTIVE (presence-weighted noise follower, capped at 8× the quietest of eight 0.3 s stretches so held notes stay) / LEARN / FIXED, decision-directed gain leaned to the floor by presence; SENSITIVITY ±10 dB, ADAPT 1–20 %; DEREVERB 0–30 dB late-tail estimate (ROOM DECAY 0.1–4 s, EARLY 10–120 ms); SMOOTHING; LISTEN CLEAN / REMOVED (sum = input within −139 dB); OUTPUT; one frame latency reported; face with 20-band screen; 15 presets; Engine/Kit/HushDSP.swift, UI/EffectFacesHush.swift; tools/hush (13 lines), R KIT, R PLUGIN DSP. 1.0 % CPU.
+
 ## SCORCH (multiband saturation)
 
-- **Next build:** stock Audio FX danger.scorch (DISTORTION folder): four bands on three LR4 crossovers (allpass-aligned), per band DRIVE 0–24 dB, TYPE TAPE / TUBE / CLIP / FOLD, LEVEL ±12 dB, SOLO; MIX, OUTPUT; make-up keeps a −12 dBFS sine's peak at any DRIVE; first-order antiderivative anti-aliasing with a 7-tap pre-emphasis and a half-sample allpass (flat within 0.25 dB to 16 kHz at low level, 4 samples latency reported, dry held in step); 2 Hz DC blocker on the added part; face with draggable crossovers and each band's curve; 15 presets; Engine/Kit/ScorchDSP.swift, UI/EffectFacesScorch.swift; tools/scorch, R KIT, R PLUGIN DSP.
+- **Next build:** stock Audio FX danger.scorch (SATURATION folder): four bands on three LR4 crossovers (allpass-aligned), per band DRIVE 0–24 dB, TYPE TAPE / TUBE / CLIP / FOLD, LEVEL ±12 dB, SOLO; MIX, OUTPUT; make-up keeps a −12 dBFS sine's peak at any DRIVE; first-order antiderivative anti-aliasing with a 7-tap pre-emphasis and a half-sample allpass (flat within 0.25 dB to 16 kHz at low level, 4 samples latency reported, dry held in step); 2 Hz DC blocker on the added part; face with draggable crossovers and each band's curve; 15 presets; Engine/Kit/ScorchDSP.swift, UI/EffectFacesScorch.swift; tools/scorch, R KIT, R PLUGIN DSP.
 
 ## LIMITER true peak
 
