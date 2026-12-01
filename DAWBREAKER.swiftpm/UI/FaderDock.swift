@@ -75,8 +75,14 @@ struct FaderDock: View {
                 }
                 .padding(.top, 14)
                 Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(lit ? Hardware.capBlue : Hardware.creamInk).lineLimit(1).frame(width: 56)
-                Button { session.setSolo(channelID, !live.solo) } label: { IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
-                Button { session.setMute(channelID, !live.mute) } label: { IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
+                Button { session.pressSolo(channelID) } label: {
+                    IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 40, height: 34, dark: false)
+                        .soloSafeMark(live.soloSafe, color: Hardware.creamInk)
+                }.buttonStyle(.plain)
+                Button { session.setMute(channelID, !live.mute) } label: {
+                    IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 40, height: 34, dark: false)
+                        .implicitMute(live.implicitMute && !live.mute, color: Analog.audioBlue, corner: 4)
+                }.buttonStyle(.plain)
                 // I: input monitoring (audio tracks), the same key as the headers and mixer strips.
                 if let t = session.project.track(channelID), t.kind == .audio, t.stackKind == nil {
                     MonitorKeyLamp(channelID: channelID, name: t.name, state: session.monitorKeyState(t), hold: session.monitorHold, width: 40, height: 34)

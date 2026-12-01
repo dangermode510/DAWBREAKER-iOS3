@@ -341,6 +341,28 @@ extension Session {
         showReadout(channelID, "Solo", on ? "ON" : "OFF")
     }
 
+    /// A press on an S key. With ⌥ held, Exclusive Solo: this channel becomes the only one
+    /// soloed (pressing it again when it already is clears it), one undo step. Plain presses add
+    /// to or take from the solos, so several channels can be soloed.
+    func pressSolo(_ channelID: UUID) {
+        guard let t = project.track(channelID) else { return }
+        guard optionHeld else { setSolo(channelID, !t.solo); return }
+        optionUsedForOther = true       // this ⌥ press was for the solo: the tool pie stays shut
+        learnTouched(.solo(channelID))
+        let on = !(t.solo && !project.allChannels.contains { $0.solo && $0.id != channelID })
+        edit(on ? "Exclusive Solo" : "Unsolo") { _ = $0.exclusiveSolo(channelID) }
+        showReadout(channelID, on ? "Exclusive Solo" : "Solo", on ? "ON" : "OFF")
+    }
+
+    /// Solo Safe (the track header's or mixer strip's menu): the channel keeps sounding while
+    /// other channels are soloed. The master needs none: it always sounds.
+    func setSoloSafe(_ channelIDs: [UUID], _ on: Bool) {
+        let ids = channelIDs.filter { $0 != project.master.id }
+        guard let first = ids.first else { return }
+        edit(on ? "Solo Safe" : "Solo Safe Off") { p in for id in ids { p.update(id) { $0.soloSafe = on } } }
+        showReadout(first, "Solo Safe", on ? "ON" : "OFF")
+    }
+
     /// Any channel soloed: the Tracks area's Solo All key lights (global Solo button).
     var anySolo: Bool { project.allChannels.contains { $0.solo } }
 

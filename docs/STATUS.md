@@ -8,6 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): Implicit mute, Solo Safe, Exclusive Solo, swipe across M and S
+
+- **A track silenced by another track's solo now shows it:** its M key flashes. Every flashing key blinks together in the track headers, the Mixer, the Fader window and the Step Sequencer lanes. A muted track keeps a solid M, a soloed one a solid S, and the flashing never changes a track's own mute. With Reduce Motion on, the key stays half lit instead of blinking.
+- **Solo Safe:** right-click or two-finger tap a track header or mixer strip › Solo Safe. That track keeps playing while others are soloed (an effects return, a click track), and its S key shows a slash. Solo Safe on its own solos nothing.
+- **Exclusive Solo:** hold ⌥ and press S. That track becomes the only one soloed. Do it again on the same track to clear the solo. One undo step either way. Plain presses still let several tracks be soloed at once.
+- **Swipe across M or S:** press a track header's M or S key and slide up or down. The first key flips, and every track you pass gets the same state (all muted, or all unmuted), never a toggle each. Sliding back over a key does nothing again, and the whole swipe is one undo step.
+- iPad check: solo one track and watch the other tracks' M keys blink together in the headers and the Mixer. Then swipe down across four M keys and press Undo once.
+
 ## What changed (2026-12-01): SHAPESHIFT
 
 - **New stock Audio FX: SHAPESHIFT** (Library › INTERNAL › Audio FX › PITCH). A vocal transformer with a rose face: it moves a sung voice's pitch and its formants separately, doubles it, and adds up to four harmonies in key.

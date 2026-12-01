@@ -248,6 +248,9 @@ struct Track: Codable, Equatable, Identifiable {
     var faderDecibels: Double = 0       // -inf … +6 ; -inf is stored as -120
     var mute = false
     var solo = false
+    /// Solo Safe: the channel keeps sounding while other channels are soloed (an effect return,
+    /// a click). Its own Solo still works. Project.soloedChannels() adds it and its path.
+    var soloSafe = false
     var recordArmed = false
     var monitor: MonitorMode = .auto
     /// Audio tracks: the Input, which side(s) of the device input the track hears and records
@@ -660,6 +663,7 @@ extension Track {
         faderDecibels = try c.decodeIfPresent(Double.self, forKey: .faderDecibels) ?? d.faderDecibels
         mute = try c.decodeIfPresent(Bool.self, forKey: .mute) ?? false
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
+        soloSafe = try c.decodeIfPresent(Bool.self, forKey: .soloSafe) ?? false
         recordArmed = try c.decodeIfPresent(Bool.self, forKey: .recordArmed) ?? false
         monitor = try c.decodeIfPresent(MonitorMode.self, forKey: .monitor) ?? .auto
         let levels = try c.decodeIfPresent([Double].self, forKey: .sendLevels) ?? d.sendLevels

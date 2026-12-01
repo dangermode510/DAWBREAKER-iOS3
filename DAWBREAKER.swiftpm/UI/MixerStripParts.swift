@@ -404,6 +404,12 @@ struct MixerStripMenu: View {
         let isMaster = session.project.master.id == channelID
         Button { prompt = .rename } label: { Label("Rename", systemImage: "pencil") }
             .disabled(isMaster)
+        // Solo Safe: the channel keeps sounding while others are soloed (the master always does).
+        if !isMaster, let t {
+            Button { session.setSoloSafe([channelID], !t.soloSafe) } label: {
+                Label(t.soloSafe ? "Solo Safe Off" : "Solo Safe", systemImage: t.soloSafe ? "checkmark.shield.fill" : "shield")
+            }
+        }
         Divider()
         Button { session.copyChannelStrip(channelID) } label: { Label("Copy Channel Strip Setting", systemImage: "doc.on.doc") }
         Button { session.pasteChannelStrip(channelID) } label: { Label("Paste Channel Strip Setting", systemImage: "doc.on.clipboard") }

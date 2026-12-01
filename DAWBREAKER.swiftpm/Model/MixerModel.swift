@@ -92,6 +92,10 @@ struct MixerStripState: Equatable {
     /// including every plug-in slot, is visibly greyed out.
     /// The engine uses Project.offTrackIDs to skip and unload the source processors.
     var trackOff = false
+    /// Solo Safe (Track.soloSafe): S shows a slash.
+    var soloSafe = false
+    /// Silenced only by another channel's solo (Project.implicitlyMutedChannels): M flashes.
+    var implicitMute = false
 
     var isBus: Bool { kind == .bus }
     /// An aux return (stack mains are buses too, but sit among the tracks).

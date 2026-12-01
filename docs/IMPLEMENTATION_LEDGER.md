@@ -18,6 +18,22 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 5 (2026-12-01): mute and solo controls (section 6)
+- Implicit mute is its own state, never written to the track: `Project.implicitlyMutedChannels()`
+  (not muted, not on a solo path, not Solo Safe) feeds `ChannelLive.implicitMute` and
+  `MixerStripState.implicitMute`. One `IndicationPhase` timer drives every flashing key, runs
+  only while a key flashes, and takes its phase from the clock, so keys stay in step.
+- Solo Safe (`Track.soloSafe`, saved): `soloedChannels()` adds safe channels and what they play
+  into, not what feeds them. Exclusive Solo: `Project.exclusiveSolo`, ⌥ on S, one undo.
+- Swipe across header M / S: `Model/SwitchSwipe.swift` (set, not toggle; each key once; one undo
+  step: the first key is an `edit`, the rest join it), `UI/SwitchSwipeGesture.swift` (10 pt
+  before it becomes a swipe; finger height read in the header column's own space).
+- Coverage: `tools/solo/check.sh` (31 rules lifted from the sources), in-app R SIGNAL FLOW lines
+  (implicit mute in the strip state, Solo Safe, ⌥ exclusive with one undo, swipe with one undo).
+- Not yet: swipe on Mixer strips and on R (record arm asks for the microphone and starts the
+  record loop per track, so it needs its own pass); a touch-only way to Exclusive Solo. Gesture
+  arbitration against the header's hold-to-reorder is untested on iPad.
+
 ### Batch 4 (2026-12-01): SHAPESHIFT
 - Shared engine pieces, not copies: `PeriodHead` (the pitch-synchronous read head from PITCHLINE's
   shifter) and `LPCPredictor` (FORMANT's LPC analysis) are now types in
@@ -115,10 +131,10 @@ or a device report is cited. Linux checks compile only the sources they list.
 ### 6. Buttons and controls
 | Item | Status | Gap |
 |---|---|---|
-| Implicit (solo) mute shown, synchronized flashing | Missing | needs a shared indication phase and header/mixer/inspector state |
-| Solo Safe, Exclusive Solo | Missing | |
+| Implicit (solo) mute shown, synchronized flashing | Built, Device | Batch 5; headers, Mixer, Fader window, sequencer lanes |
+| Solo Safe, Exclusive Solo | Built | Batch 5; Exclusive Solo needs a keyboard (⌥) |
 | Multiple solos | Built | `Project.soloedChannels()` |
-| Swipe across M/S/R | Missing | |
+| Swipe across M/S/R | Partial | Batch 5: header M and S; Mixer strips and R missing |
 | Record-arm indicators | Built | headers and mixer |
 | Double-tap reset, Shift fine drag | Built | knobs and faders (dawbreaker-virtual-knobs) |
 | Option-click reset | Partial | not on every control |

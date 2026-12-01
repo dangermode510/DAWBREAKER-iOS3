@@ -361,6 +361,9 @@ struct TracksAreaView: View {
                 // Same top-pinned layout as the lanes (see `lanes`), so a header and its clips
                 // share one y however tall the area is.
                 .fixedSize(horizontal: false, vertical: true)
+                // The rows' own space, moving with them: a swipe across M / S keys reads the
+                // finger's height here (UI/SwitchSwipeGesture.swift).
+                .coordinateSpace(name: SwitchSwipeSpace.headers)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 // Moved by the scroll as one piece (only this offset follows each scroll step).
                 .modifier(ArrangeShift(scroll: session.arrangeScroll, anchorBeat: nil))
@@ -427,16 +430,7 @@ struct TracksAreaView: View {
 
     /// The track whose header is at `y` (points from the top of the first header, scrolling
     /// included); nil below the last track.
-    private func headerTrack(atY y: CGFloat) -> UUID? {
-        var top: CGFloat = 0
-        for t in session.drawnArrangeTracks() {
-            let bottom = top + CGFloat(t.laneHeight)
-            if y >= top && y < bottom { return t.id }
-            top = bottom + 2
-            if session.automationView { top += CGFloat(automationLaneHeight) + 2 }
-        }
-        return nil
-    }
+    private func headerTrack(atY y: CGFloat) -> UUID? { session.arrangeHeaderTrack(atY: y) }
 
     /// The Tracks area as a place to drag a track in: where it is on screen and how to scroll it.
     private func registerReorderHost(_ frame: CGRect, height: CGFloat, ruler: CGFloat) {

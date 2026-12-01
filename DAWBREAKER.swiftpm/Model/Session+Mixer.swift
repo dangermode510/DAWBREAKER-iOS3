@@ -50,7 +50,8 @@ extension Session {
             selected: isTrackSelected(t.id), focused: isTrackFocused(t.id), rackOpen: openRackChannelID == t.id,
             clip: mixerClip(t),
             input: t.kind == .audio && t.stackKind == nil ? t.audioInput : nil,
-            trackOff: p.trackIsOff(t.id))
+            trackOff: p.trackIsOff(t.id),
+            soloSafe: t.soloSafe, implicitMute: lookup.implicitMute.contains(t.id))
     }
 
     /// The clip tile: the selected region when it is on this track, else the track's last one.
@@ -65,12 +66,16 @@ extension Session {
 }
 
 /// What every strip of one mixer redraw reads from the project, looked up once: each aux's
-/// index and how many tracks each stack holds (`Project.stackDescendantIDs(of:).count`).
+/// index, how many tracks each stack holds (`Project.stackDescendantIDs(of:).count`) and which
+/// channels a solo silences.
 struct MixerStripLookup {
     var busIndex: [UUID: Int] = [:]
     var stackTrackCount: [UUID: Int] = [:]
+    /// Channels silenced only by another channel's solo (their M keys flash).
+    var implicitMute: Set<UUID> = []
 
     init(_ p: Project) {
+        implicitMute = p.implicitlyMutedChannels()
         busIndex.reserveCapacity(p.buses.count)
         for (i, b) in p.buses.enumerated() where busIndex[b.id] == nil { busIndex[b.id] = i }
         // Each track counts once for every stack above it (Project.stackAncestorIDs: the parent

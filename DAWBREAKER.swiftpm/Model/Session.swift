@@ -186,6 +186,8 @@ final class Session: ObservableObject {
     /// A track being held and dragged to a new place (Tracks area or mixer). Its own box: the
     /// rows read it while the finger moves, nothing else redraws (UI/TrackReorderGesture.swift).
     let trackReorder = TrackReorderBox()
+    /// A swipe across header M / S keys in progress (Model/SwitchSwipe.swift).
+    let switchSwipe = SwitchSwipeBox()
     /// Shift-drag to copy (Model/CopyDrag.swift): the copy key's state (keyboard Shift or ⌥)
     /// in its own box, so only the views that draw a copy watch it.
     let copyKey = CopyKeyLive()

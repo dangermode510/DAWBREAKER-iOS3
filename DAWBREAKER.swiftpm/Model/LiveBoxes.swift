@@ -18,6 +18,11 @@ final class ChannelLive: ObservableObject {
     @Published var sends: [Double]
     @Published var mute: Bool
     @Published var solo: Bool
+    /// Solo Safe (Track.soloSafe): the S key shows a slash and the channel ignores other solos.
+    @Published var soloSafe: Bool
+    /// Silenced only by another channel's solo (Project.implicitlyMutedChannels): the M key
+    /// flashes on the shared IndicationPhase. Set by Session.rebuildLives, never by the track.
+    @Published var implicitMute = false
     @Published var armed: Bool
     @Published var monitor: MonitorMode
     @Published var rackCount: Int
@@ -42,6 +47,7 @@ final class ChannelLive: ObservableObject {
         sends = track.sendLevels
         mute = track.mute
         solo = track.solo
+        soloSafe = track.soloSafe
         armed = track.recordArmed
         monitor = track.monitor
         rackCount = track.rack.loadedCount
@@ -63,6 +69,7 @@ final class ChannelLive: ObservableObject {
         if sends != track.sendLevels { sends = track.sendLevels }
         if mute != track.mute { mute = track.mute }
         if solo != track.solo { solo = track.solo }
+        if soloSafe != track.soloSafe { soloSafe = track.soloSafe }
         if armed != track.recordArmed { armed = track.recordArmed }
         if monitor != track.monitor { monitor = track.monitor }
         if rackCount != track.rack.loadedCount { rackCount = track.rack.loadedCount }

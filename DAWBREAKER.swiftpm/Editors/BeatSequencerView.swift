@@ -905,8 +905,8 @@ struct BeatLaneStrip: View {
             // The lane's track Mute and Solo: the same switches as its track header and mixer strip
             // (Session.setMute / setSolo, one undo each), so they read the same everywhere.
             VStack(spacing: 4) {
-                switchKey("M", lit: live.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(rowID, !live.mute) }
-                switchKey("S", lit: live.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(rowID, !live.solo) }
+                switchKey("M", lit: live.mute, color: Analog.audioBlue, name: "Mute", flashing: live.implicitMute && !live.mute) { session.setMute(rowID, !live.mute) }
+                switchKey("S", lit: live.solo, color: Analog.vocalAmber, name: "Solo", safe: live.soloSafe) { session.pressSolo(rowID) }
             }
         }
     }
@@ -914,9 +914,13 @@ struct BeatLaneStrip: View {
     static let switchKeySize: CGFloat = 24
 
     /// M or S: drawn 24 pt, answering a touch 32 × 28 pt around it (the two never overlap).
-    private func switchKey(_ title: String, lit: Bool, color: Color, name: String, action: @escaping () -> Void) -> some View {
+    /// `flashing`: silenced by another lane's solo (implicit mute); `safe`: Solo Safe's slash.
+    private func switchKey(_ title: String, lit: Bool, color: Color, name: String, flashing: Bool = false, safe: Bool = false,
+                           action: @escaping () -> Void) -> some View {
         Button(action: action) {
             IlluminatedKey(title: title, lit: lit, litColor: color, width: Self.switchKeySize, height: Self.switchKeySize, dark: false)
+                .implicitMute(flashing, color: color, corner: 4)
+                .soloSafeMark(safe, color: Hardware.textPrimary)
                 .frame(width: 32, height: 28)
                 .contentShape(Rectangle())
         }

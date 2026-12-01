@@ -201,7 +201,8 @@ extension Project {
     /// channel (a soloed stack main solos what is inside it, `stackMuteSolo`), everything it plays
     /// into through its output and sends (its stack mains, the auxes it feeds, on to the master),
     /// and everything routed into it through an output (soloing an aux or a Summing Stack brings
-    /// the channels playing into it). Empty when nothing is soloed.
+    /// the channels playing into it). Solo Safe channels, and what they play into, keep sounding
+    /// too. Empty when nothing is soloed.
     func soloedChannels() -> Set<UUID> {
         let channels = tracks + buses
         let picked = channels.filter { stackMuteSolo($0).solo }.map(\.id)
@@ -210,13 +211,38 @@ extension Project {
         var feeders: [UUID: [UUID]] = [:]
         for (id, d) in r.destinations { if case .channel(let x) = d { feeders[x, default: []].append(id) } }
         var on = Set(picked)
-        func spread(_ next: [UUID: [UUID]]) {
-            var stack = picked
+        func spread(_ next: [UUID: [UUID]], from start: [UUID]) {
+            var stack = start
             while let c = stack.popLast() { for x in next[c] ?? [] where on.insert(x).inserted { stack.append(x) } }
         }
-        spread(r.edges)
-        spread(feeders)
+        spread(r.edges, from: picked)
+        spread(feeders, from: picked)
+        // Solo Safe: the channel sounds, and so does where it plays (its aux, its stack main), so
+        // it is heard. What feeds it is not pulled in: that is still silenced by the solo.
+        let safe = channels.filter { $0.soloSafe && !on.contains($0.id) }.map(\.id)
+        on.formUnion(safe)
+        spread(r.edges, from: safe)
         return on
+    }
+
+    /// Exclusive Solo (⌥ press on S): `id` becomes the only soloed channel. Pressed on the only
+    /// soloed channel, it clears that solo instead. Returns whether `id` ends up soloed.
+    @discardableResult
+    mutating func exclusiveSolo(_ id: UUID) -> Bool {
+        let alone = allChannels.contains { $0.id == id && $0.solo } && !allChannels.contains { $0.solo && $0.id != id }
+        for c in allChannels where c.solo != (!alone && c.id == id) {
+            update(c.id) { $0.solo = !alone && $0.id == id }
+        }
+        return !alone
+    }
+
+    /// Channels silenced only because something else is soloed: not muted themselves, not on a
+    /// soloed path, not Solo Safe. Their mute keys flash (implicit mute). Empty when nothing is
+    /// soloed. The master is never in it.
+    func implicitlyMutedChannels() -> Set<UUID> {
+        let on = soloedChannels()
+        guard !on.isEmpty else { return [] }
+        return Set((tracks + buses).filter { !on.contains($0.id) && !stackMuteSolo($0).mute }.map(\.id))
     }
 
     /// For the engine, over tracks then auxes (index i < tracks.count is a track, else aux

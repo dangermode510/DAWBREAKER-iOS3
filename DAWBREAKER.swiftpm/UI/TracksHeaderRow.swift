@@ -52,8 +52,21 @@ struct TrackHeaderRow: View {
                 .frame(maxWidth: wide ? 160 : .infinity, alignment: .leading)
                 .opacity(dim)
             HStack(spacing: tight ? 3 : 4) {
-                if session.headerButtons.contains(.mute) { altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute", size: k) { session.setMute(track.id, !live.mute) } }
-                if session.headerButtons.contains(.solo) { altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo", size: k) { session.setSolo(track.id, !live.solo) } }
+                if session.headerButtons.contains(.mute) {
+                    altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute", size: k) {
+                        if session.switchTapAllowed(track.id) { session.setMute(track.id, !live.mute) }
+                    }
+                        .implicitMute(live.implicitMute && !live.mute, color: Analog.audioBlue, corner: 5)
+                        // Slide up or down from here: every track passed takes the same mute.
+                        .switchSwipe(.mute, channel: track.id)
+                }
+                if session.headerButtons.contains(.solo) {
+                    altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo", size: k) {
+                        if session.switchTapAllowed(track.id) { session.pressSolo(track.id) }
+                    }
+                        .soloSafeMark(live.soloSafe, color: Hardware.textPrimary)
+                        .switchSwipe(.solo, channel: track.id)
+                }
                 if track.kind == .audio && session.headerButtons.contains(.input) {
                     MonitorKeyAlt(channelID: track.id, name: track.name, state: session.monitorKeyState(track), hold: session.monitorHold, width: k, height: k)
                 }

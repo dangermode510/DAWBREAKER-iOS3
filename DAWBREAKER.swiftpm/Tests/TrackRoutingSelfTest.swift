@@ -141,6 +141,35 @@ import Foundation
         check(s.project.soloedChannels() == [aux[1], aux[0]], "R SIGNAL FLOW: soloing an aux keeps the aux it sends to sounding")
         s.setSolo(aux[1], false)
 
+        // Solo Safe, implicit mute, Exclusive Solo (Model/TrackRouting.swift).
+        s.setSolo(ids[0], true)
+        check(s.project.implicitlyMutedChannels().contains(ids[1]) && !s.project.implicitlyMutedChannels().contains(aux[0]),
+              "R SIGNAL FLOW: a solo must flash the channels it silences, not the aux on its path")
+        check(s.live(ids[1]).implicitMute && !s.live(ids[0]).implicitMute, "R SIGNAL FLOW: the strip state must carry the implicit mute")
+        s.setSoloSafe([ids[1]], true)
+        check(s.project.soloedChannels().contains(ids[1]) && !s.live(ids[1]).implicitMute && s.live(ids[1]).soloSafe,
+              "R SIGNAL FLOW: a Solo Safe track must keep sounding through another solo")
+        s.setSoloSafe([ids[1]], false)
+        s.setSolo(ids[1], true)
+        s.setOptionHeld(true)
+        s.pressSolo(ids[1])
+        s.setOptionHeld(false)
+        check(s.toolBubble == nil, "R SIGNAL FLOW: ⌥ used on S must not open the tool pie")
+        check(s.project.allChannels.filter(\.solo).map(\.id) == [ids[1]], "R SIGNAL FLOW: ⌥ on S must leave only that channel soloed")
+        s.undo()
+        check(Set(s.project.allChannels.filter(\.solo).map(\.id)) == [ids[0], ids[1]], "R SIGNAL FLOW: Exclusive Solo must undo in one step")
+        s.clearAllSolos()
+        // Swipe across M: both tracks muted, one undo step back.
+        s.swipeSwitch(.mute, from: ids[0], over: ids[0])
+        s.swipeSwitch(.mute, from: ids[0], over: ids[2])
+        s.swipeSwitch(.mute, from: ids[0], over: ids[0])
+        s.endSwitchSwipe()
+        check(s.project.track(ids[0])?.mute == true && s.project.track(ids[2])?.mute == true, "R SIGNAL FLOW: a swipe across M must mute every track passed")
+        check(!s.switchTapAllowed(ids[0]) && s.switchTapAllowed(ids[2]), "R SIGNAL FLOW: the swiped key's own tap must not toggle it back")
+        s.undo()
+        check(s.project.track(ids[0])?.mute == false && s.project.track(ids[2])?.mute == false, "R SIGNAL FLOW: a swipe must undo in one step")
+        check(s.project.implicitlyMutedChannels().isEmpty && !s.live(ids[1]).implicitMute, "R SIGNAL FLOW: with no solo nothing flashes")
+
         // Removing an aux shifts the other auxes' sends too.
         s.removeSendBus(aux[0])
         check(s.project.track(aux[1])?.sendSlots.isEmpty == true && (s.project.track(aux[1])?.sendLevels.allSatisfy { $0 == 0 } ?? false),

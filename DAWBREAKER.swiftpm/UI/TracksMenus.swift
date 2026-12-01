@@ -196,6 +196,11 @@ struct TrackMenu: View {
                 }
             }
         } label: { Label("Color and Icon", systemImage: "paintpalette") }
+        // Solo Safe: the picked tracks keep sounding while others are soloed (S shows a slash).
+        let safe = ids.allSatisfy { session.project.track($0)?.soloSafe == true }
+        Button { session.setSoloSafe(ids, !safe) } label: {
+            Label(safe ? "Solo Safe Off" : "Solo Safe", systemImage: safe ? "checkmark.shield.fill" : "shield")
+        }
         Button { session.duplicateTracks(ids, withContent: false) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
         Button { session.duplicateTracks(ids, withContent: true) } label: { Label("Duplicate with Content", systemImage: "square.on.square") }
         Divider()

@@ -45,8 +45,11 @@ extension Session {
         // Immersive: which channels are placed in the room (one routing pass for them all).
         let feeds = project.immersive.enabled ? project.immersiveMasterFeeds() : []
         let placed = Set((project.tracks + project.buses).enumerated().filter { $0.offset < feeds.count && feeds[$0.offset] }.map(\.element.id))
+        let implicit = project.implicitlyMutedChannels()
         for c in project.allChannels {
             live(c.id).update(from: c)
+            let silenced = implicit.contains(c.id)
+            if live(c.id).implicitMute != silenced { live(c.id).implicitMute = silenced }
             let isPlaced = placed.contains(c.id)
             if live(c.id).immersivePlaced != isPlaced { live(c.id).immersivePlaced = isPlaced }
             for s in c.rack.loaded {

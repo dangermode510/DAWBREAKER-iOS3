@@ -162,7 +162,9 @@ private struct AltStrip: View, Equatable {
             // or R), so the keys line up across the mixer.
             HStack(spacing: 4) {
                 key("M", on: state.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(id, !state.mute) }
-                key("S", on: state.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(id, !state.solo) }
+                    .implicitMute(state.implicitMute && !state.mute, color: Analog.audioBlue, corner: AltShell.corner)
+                key("S", on: state.solo, color: Analog.vocalAmber, name: "Solo") { session.pressSolo(id) }
+                    .soloSafeMark(state.soloSafe, color: paletteWatch.textPrimary)
                 if state.hasMonitorKey {
                     MonitorKeyAlt(channelID: id, name: state.name, state: state.monitorKey, hold: state.monitorHold,
                                   width: AltStrip.keyWidth, height: 36, corner: AltShell.corner, fontSize: 16)

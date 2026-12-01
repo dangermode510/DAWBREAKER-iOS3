@@ -1,3 +1,7 @@
+## Mute and solo indication, Solo Safe, Exclusive Solo, swipe toggles
+
+- **Next build:** implicit mute (M flashes on channels a solo silences; one shared blink across headers, Mixer, Fader window, sequencer lanes; steady with Reduce Motion); Solo Safe (track and strip menus, slash on S, saved in the song); Exclusive Solo (⌥ press on S, one undo); swipe across header M / S keys sets every track passed, one undo; Model/TrackRouting.swift, Model/SwitchSwipe.swift, UI/ChannelIndicators.swift, UI/SwitchSwipeGesture.swift; tools/solo check.
+
 ## SHAPESHIFT
 
 - **Next build:** stock Audio FX vocal transformer: PITCH ±24, FINE ±100 c and FORMANT ±12 apart (NATURAL, LINKED, ROBOT, WHISPER), DOUBLE (detune, spread, width), four harmonies (SCALE steps in key or SEMITONES, own formant/level/pan, duck on breaths), FOLLOW KEY from the song, LIVE 0.5 ms or MIX 25 ms look-ahead (compensated), glide, humanize, MIX; 29 presets; Engine/Kit/ShapeshiftDSP.swift on the shared PeriodHead and LPCPredictor in Engine/Kit/PitchLineEngine.swift, UI/EffectFacesShapeshift.swift; tools/shapeshift check.

@@ -79,9 +79,9 @@ awk '/private func laneHeader/,/^    }$/' "$view" | grep -q 'Text(row.name)' &&
   { echo "FAIL R SEQ NAMES: the lane pad must not carry the name (it is cut short there)"; exit 1; }
 echo "lane names: full, in a bar across each lane"
 # R SEQ LANE M/S: every lane has M and S, the same track switches as its header and strip.
-awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -q 'switchKey("M", lit: live.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(rowID, !live.mute) }' ||
+awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -q 'switchKey("M", lit: live.mute, color: Analog.audioBlue, name: "Mute", flashing: live.implicitMute \&\& !live.mute) { session.setMute(rowID, !live.mute) }' ||
   { echo "FAIL R SEQ LANE M/S: each lane needs an M key on its track's mute"; exit 1; }
-awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -q 'switchKey("S", lit: live.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(rowID, !live.solo) }' ||
+awk '/^struct BeatLaneStrip/,/^}$/' "$view" | grep -q 'switchKey("S", lit: live.solo, color: Analog.vocalAmber, name: "Solo", safe: live.soloSafe) { session.pressSolo(rowID) }' ||
   { echo "FAIL R SEQ LANE M/S: each lane needs an S key on its track's solo"; exit 1; }
 echo "lane Mute and Solo: on every lane, the track's own switches"
 "$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Tests/BeatGridSelfTest.swift" "$work/main.swift" -o "$work/seq"
