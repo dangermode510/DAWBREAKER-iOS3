@@ -18,6 +18,17 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 19 (2026-12-01): section 12, first part (SCORCH, true-peak LIMITER, loudness conformance)
+- SCORCH: multiband saturation, four bands, TAPE / TUBE / CLIP / FOLD each; its own processor (the
+  crossover structs are the shared KitCrossover / KitCrossoverAllpass utilities, as BLAST RADIUS and
+  QUADPRESS use). Anti-aliasing measured against the plain curves: 10–14 dB less fold-back on a
+  7 kHz tone driven 18 dB. Coverage: tools/scorch (20 lines); R KIT; R PLUGIN DSP. CPU 1.7 %.
+- LIMITER (BRICK): true-peak need (4× Kaiser interpolator + parabolic top), latency now exact (was
+  one sample short of what it reported). tools/truepeak: 16× reference; within +0.1 dB on material
+  up to 20 kHz; known limit above 20 kHz recorded as a guarded line. CPU 1.1 %.
+- LUFS METER: tools/loudness, EBU Tech 3341 cases 1–5 and 15–19, Tech 3342 cases 1–4: all pass,
+  meter unchanged. Signals are built from the published case descriptions, not the EBU files.
+
 ### Batch 18 (2026-12-01): RESONANCE (section 11.11)
 - Up to 16 two-pole resonators, each scaled to unity gain at its own pitch, run eight at a time
   (SIMD8, one or two passes); designed on the audio thread without allocation only when a setting
@@ -407,14 +418,14 @@ Architecture audit (2026-12-01): every new creative plug-in was checked for a bo
 | Multiband compressor | Built | QUADPRESS, MULTIPRESSOR |
 | Spectral compressor | Partial | PRISM SPECTRAL per-bin; no stand-alone |
 | Adaptive resonance suppressor | Built | DEFUSE |
-| True Peak limiter | Partial | ADAPTIVE LIMITER / LIMITER; oversampled true-peak ceiling to verify |
+| True Peak limiter | Built | LIMITER (BRICK) and ADAPTIVE LIMITER: 4× + parabolic true-peak need; tools/truepeak (16× reference) |
 | De-esser | Built | DE-ESSER |
-| Multiband saturation | Missing | |
+| Multiband saturation | Built | SCORCH (Batch 19) |
 | Convolution reverb with IR import | Built | CONVEROOM (IR LOAD: the song's own impulse, faded at 6 s, unit energy; R LATENCY checks its timing) |
 | Denoiser, de-reverb | Missing | |
 | Subharmonic generator | Built | BUNKER |
 | Phase and timing alignment | Partial | OFFSET (manual sample delay); automatic alignment missing |
-| Loudness meter LUFS-I/S/M, LRA, dBTP | Built | LUFS METER; standard conformance test to add |
+| Loudness meter LUFS-I/S/M, LRA, dBTP | Built | LUFS METER; tools/loudness (EBU Tech 3341 / 3342 cases) |
 | Reference matching | Built | MIRROR EQ (spectrum); dynamics matching missing |
 | Mastering assistant, editable | Built | FINISHER |
 

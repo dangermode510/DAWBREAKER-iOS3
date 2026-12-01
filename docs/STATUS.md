@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): SCORCH multiband saturation, a true-peak LIMITER
+
+- **SCORCH** is a new stock Audio FX (Library › INTERNAL › Audio FX › DISTORTION) that saturates the sound in four bands, each with its own curve. It is never on by default.
+- **TYPE** per band: TAPE (smooth, rounds the peaks), TUBE (adds the warm 2nd harmonic), CLIP (flat tops, bright once pushed) or FOLD (folds the wave into new, higher overtones).
+- **DRIVE** (0 to 24 dB) pushes a band into its curve while its level stays put (a sine peaking at −12 dBFS keeps its peak), so the sound gets denser rather than louder. **LEVEL** trims each band after, **SOLO** hears only the lit bands, **MIX** and **OUTPUT**.
+- Drag the dashed lines on the screen to move the three splits (or turn CROSSOVER 1 to 3). Each band shows its curve bending as you drive it, lit by how much it adds.
+- Anti-aliasing on every curve: a 7 kHz tone driven 18 dB folds back 10 to 14 dB less than the plain curves would. 4 samples of delay, compensated. 15 presets in five folders. About 1.7 % of one core with all four bands driven.
+- **LIMITER** (BRICK, also inside ADAPTIVE LIMITER) now holds its CEILING as a true peak: it reads the sound between the samples (4× oversampled, refined at each top), so the level between samples stays under the ceiling too. Measured within 0.1 dB on tones, squares, noise and drums up to 20 kHz. Its delay was one sample shorter than it reported; it now matches. About 1.1 % of one core.
+- **LUFS METER** now has a conformance check against the published loudness test cases (integrated, momentary, short-term, loudness range and true peak); every case passes.
+- iPad check: SCORCH on a drum bus with the LOW band on TUBE at 12 dB; the LIMITER on a bright master at −1 dB with the LUFS METER after it (TRUE PEAK should stay at or under −1.0).
+
 ## What changed (2026-12-01): RESONANCE tuned resonators
 
 - **RESONANCE** is a new stock Audio FX (Library › INTERNAL › Audio FX › FILTER) that makes whatever plays ring back in chosen notes, through a bank of up to 16 tuned resonators. It is never on by default.

@@ -1,3 +1,15 @@
+## SCORCH (multiband saturation)
+
+- **Next build:** stock Audio FX danger.scorch (DISTORTION folder): four bands on three LR4 crossovers (allpass-aligned), per band DRIVE 0–24 dB, TYPE TAPE / TUBE / CLIP / FOLD, LEVEL ±12 dB, SOLO; MIX, OUTPUT; make-up keeps a −12 dBFS sine's peak at any DRIVE; first-order antiderivative anti-aliasing with a 7-tap pre-emphasis and a half-sample allpass (flat within 0.25 dB to 16 kHz at low level, 4 samples latency reported, dry held in step); 2 Hz DC blocker on the added part; face with draggable crossovers and each band's curve; 15 presets; Engine/Kit/ScorchDSP.swift, UI/EffectFacesScorch.swift; tools/scorch, R KIT, R PLUGIN DSP.
+
+## LIMITER true peak
+
+- **Next build:** BRICK (the LIMITER and ADAPTIVE LIMITER's last stage) reads its need 4× oversampled (12-tap Kaiser interpolator) with a parabola through each local top, so CEILING is a true-peak ceiling: within +0.1 dB on sines to 18 kHz, squares, 20 kHz band-limited noise and drums (tools/truepeak, 16× reference). Known limit: content in the top 4 kHz up to Nyquist can still pass up to 1.4 dB (full-band noise) and 2.6 dB (clicks alternating at 24 kHz) over. Latency now 78 samples at 48 kHz and equal to what it reports (it was one sample shorter). 1.1 % CPU.
+
+## LUFS METER conformance
+
+- **Next build:** tools/loudness checks LUFS METER's engine against EBU Tech 3341 cases 1–5 (48 and 44.1 kHz), its true-peak cases 15–19, Tech 3342 LRA cases 1–4, gating against a block-by-block reference, momentary / short-term timing, reset and CPU (0.4 %). All pass; no change to the meter.
+
 ## RESONANCE (tuned resonators)
 
 - **Next build:** stock Audio FX danger.resonance (FILTER folder): up to 16 two-pole resonators (unity gain at their pitch, eight at a time in SIMD); MODE SCALE (every app scale) / CHORD (10 chords) / HARMONIC / INHARMONIC (stiff-string stretch k·√(1+B·k²)), ROOT, OCTAVE, VOICES, DECAY (60 dB time), DAMPING, EXCITE AMOUNT / TONE / TRANSIENTS, WIDTH, MIX, OUTPUT; wet levelled by the bank's bandwidth; face with the resonators on a keyboard; 15 presets; Engine/Kit/ResonanceDSP.swift, UI/EffectFacesResonance.swift; tools/resonance, R KIT, R PLUGIN DSP. **Open:** does not follow the song's key yet (ROOT and SCALE are set on the plug-in).

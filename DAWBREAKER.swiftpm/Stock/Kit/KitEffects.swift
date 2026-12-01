@@ -19,7 +19,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance, scorch,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -460,6 +460,25 @@ enum KitEffects {
                               effect: { ImpactDSP() })
         d.accent = Color(red: 0.92, green: 1.0, blue: 0.30)
         d.face = { InstrumentFaces.impact($0) }
+        return d
+    }()
+
+    // MARK: SCORCH
+
+    static let scorch: KitDefinition = {
+        var sections = [KitSection("SPLIT", [.knob("scorch.x1"), .knob("scorch.x2"), .knob("scorch.x3")])]
+        for b in 1...Scorch.bandCount {
+            sections.append(KitSection(Scorch.names[b - 1], [.big("scorch.drive\(b)"), .keys("scorch.type\(b)"), .knob("scorch.level\(b)"),
+                                                            .toggle("scorch.solo\(b)")]))
+        }
+        sections.append(KitSection("OUTPUT", [.big("scorch.mix"), .knob("scorch.output")]))
+        let d = KitDefinition(typeID: "danger.scorch", name: "SCORCH",
+                              subtitle: "Multiband saturation · tape, tube, clip, fold per band", kind: .audioEffect, category: .distortion,
+                              tags: ["saturation", "saturator", "multiband", "distortion", "drive", "tape", "tube", "clip", "fold", "wavefolder",
+                                     "harmonics", "warmth", "density", "exciter", "mastering", "bass"],
+                              params: Scorch.params, sections: sections, effect: { ScorchDSP() })
+        d.accent = Color(red: 1.0, green: 0.48, blue: 0.30)
+        d.face = { InstrumentFaces.scorch($0) }
         return d
     }()
 

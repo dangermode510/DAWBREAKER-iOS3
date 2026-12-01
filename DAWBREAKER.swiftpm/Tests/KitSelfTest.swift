@@ -649,7 +649,7 @@ enum KitSelfTest {
          ("SUPER SAMPLER", { SuperSamplerDSP() }, SuperSampler.ix),
          ("SHAPESHIFT", { ShapeshiftDSP() }, Shapeshift.ix), ("SHAPESHIFT MIX", { ShapeshiftDSP.inMode(1) }, Shapeshift.ix),
          ("DUST", { DustDSP() }, Dust.ix), ("FRACTURE", { FractureDSP() }, Fracture.ix), ("MOTION PAD", { MotionPadDSP() }, MotionPad.ix), ("PHANTOM", { PhantomDSP() }, Phantom.ix),
-         ("MEMORY", { MemoryDSP() }, Memory.ix), ("AFTERLIFE", { AfterlifeDSP() }, Afterlife.ix), ("IMPACT", { ImpactDSP() }, Impact.ix), ("PULSE", { PulseDSP() }, Pulse.ix), ("RESONANCE", { ResonanceDSP() }, Resonance.ix),
+         ("MEMORY", { MemoryDSP() }, Memory.ix), ("AFTERLIFE", { AfterlifeDSP() }, Afterlife.ix), ("IMPACT", { ImpactDSP() }, Impact.ix), ("PULSE", { PulseDSP() }, Pulse.ix), ("RESONANCE", { ResonanceDSP() }, Resonance.ix), ("SCORCH", { ScorchDSP() }, Scorch.ix),
          ("LEVEL METER", { LevelMeterDSP() }, LevelMeter.ix),
          ("EXCITER", { StockExciterDSP() }, StockExciter.ix),
          ("CHORUS", { StockChorusDSP() }, StockChorus.ix),

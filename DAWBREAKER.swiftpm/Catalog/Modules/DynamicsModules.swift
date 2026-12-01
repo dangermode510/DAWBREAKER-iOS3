@@ -86,11 +86,11 @@ final class BandPressModule: ModuleBase {
 final class BrickModule: ModuleBase {
     enum I { static let ceiling = 0, gain = 1, release = 2 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.brick", displayName: "BRICK", subtitle: "Brickwall limiter", category: .dynamics,
-        searchTags: ["limiter", "brickwall", "ceiling", "master", "loud"],
+        typeID: "danger.brick", displayName: "BRICK", subtitle: "True-peak brickwall limiter", category: .dynamics,
+        searchTags: ["limiter", "brickwall", "ceiling", "master", "loud", "true peak", "dbtp"],
         parameters: [.db("brick.ceiling", "CEILING", -12, 0, -0.3), .db("brick.gain", "GAIN", 0, 24, 0), .ms("brick.release", "RELEASE", 10, 1000, 80)],
         dryWetIsCorrelated: true, make: { BrickModule(descriptor: BrickModule.descriptor) })
-    override var latencySamples: Int { lookahead }
+    override var latencySamples: Int { lookahead + BrickModule.peakDelay }
     private var lookahead = 64
     private let dl = DelayLine(), dr = DelayLine()
     private var gainEnv: Float = 1
@@ -105,6 +105,39 @@ final class BrickModule: ModuleBase {
     private var box: [Float] = []
     private var bw = 0
     private var boxSum: Double = 0
+    // TRUE PEAK: the need is read from the signal 4× oversampled, so CEILING holds between
+    // samples too (dBTP), not only on them. The interpolated points sit 5–6 samples back, so each
+    // need counts for the sample 6 back and the audio waits 6 more.
+    private static let peakDelay = 6
+    private let interpolator = BrickModule.design()
+    /// 12 taps per phase, 4 phases: a sinc under a Kaiser window (β 3), each phase summed to 1.
+    /// Against the meters' Hann design it reads sound up to 20 kHz closer (band-limited noise
+    /// −0.12 dB at worst instead of −0.40) and errs high on single tones by at most 0.21 dB, which
+    /// only keeps the limiter a little further under its CEILING.
+    static func design() -> [Float] {
+        let taps = TruePeakMeter.taps, phases = TruePeakMeter.phases, n = taps * phases
+        func i0(_ x: Double) -> Double {
+            var sum = 1.0, term = 1.0, k = 1.0
+            while term > 1e-12 * sum { term *= (x / (2 * k)) * (x / (2 * k)); sum += term; k += 1 }
+            return sum
+        }
+        let beta = 3.0, centre = Double(n - 1) / 2
+        var h = [Float](repeating: 0, count: n)
+        for i in 0..<n {
+            let t = (Double(i) - centre) / Double(phases)
+            let sinc = t == 0 ? 1 : sin(Double.pi * t) / (Double.pi * t)
+            let r = (Double(i) - centre) / centre
+            h[i] = Float(sinc * i0(beta * (1 - r * r).squareRoot()) / i0(beta))
+        }
+        for p in 0..<phases {
+            var sum: Float = 0
+            for k in 0..<taps { sum += h[p + phases * k] }
+            if sum != 0 { for k in 0..<taps { h[p + phases * k] /= sum } }
+        }
+        return h
+    }
+    private var historyL = [Float](repeating: 0, count: TruePeakMeter.taps), historyR = [Float](repeating: 0, count: TruePeakMeter.taps)
+    private var hw = 0
     override func setup() {
         lookahead = max(8, Int(sampleRate * 0.0015))
         dl.prepare(maxSeconds: 0.01, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.01, sampleRate: sampleRate)
@@ -120,17 +153,65 @@ final class BrickModule: ModuleBase {
         super.reset(); dl.reset(); dr.reset(); gainEnv = 1; gain.snap()
         for i in needWindow.indices { needWindow[i] = 1 }
         for i in box.indices { box[i] = 1 }
-        boxSum = Double(box.count); pw = 0; bw = 0
+        for i in historyL.indices { historyL[i] = 0; historyR[i] = 0 }
+        boxSum = Double(box.count); pw = 0; bw = 0; hw = 0; lastL = (0, 0); lastR = (0, 0)
+    }
+    /// The highest point, on or between samples, around the sample `peakDelay` back (both sides),
+    /// after `l` and `r` join the history. The four interpolated points per sample (a quarter
+    /// sample apart, after the last two of the sample before) are refined by a parabola through
+    /// each local top, so a tone between them isn't read low (4× alone reads a 12 kHz tone up to
+    /// 0.17 dB low, 18 kHz 0.39 dB).
+    @inline(__always) private func truePeak(_ l: Float, _ r: Float) -> Float {
+        let taps = TruePeakMeter.taps, phases = TruePeakMeter.phases
+        historyL[hw] = l; historyR[hw] = r
+        var back = hw - BrickModule.peakDelay
+        if back < 0 { back += taps }
+        var pk = max(abs(historyL[back]), abs(historyR[back]))
+        var ql = lastL, qr = lastR      // the two points before, as magnitudes
+        interpolator.withUnsafeBufferPointer { h in
+            historyL.withUnsafeBufferPointer { hl in
+                historyR.withUnsafeBufferPointer { hr in
+                    for p in 0..<phases {
+                        var a: Float = 0, b: Float = 0
+                        var j = hw
+                        for k in 0..<taps {
+                            let c = h[p + phases * k]
+                            a += c * hl[j]; b += c * hr[j]
+                            j = j == 0 ? taps - 1 : j - 1
+                        }
+                        let ma = abs(a), mb = abs(b)
+                        pk = max(pk, max(ma, mb))
+                        pk = max(pk, BrickModule.top(ql.0, ql.1, ma), BrickModule.top(qr.0, qr.1, mb))
+                        ql = (ql.1, ma); qr = (qr.1, mb)
+                    }
+                }
+            }
+        }
+        // The newest two points start the next sample's parabolas.
+        lastL = ql; lastR = qr
+        hw = hw + 1 == taps ? 0 : hw + 1
+        return pk
+    }
+    private var lastL: (Float, Float) = (0, 0), lastR: (Float, Float) = (0, 0)
+    /// The top of the parabola through three equally spaced magnitudes when the middle one is the
+    /// highest (else 0).
+    @inline(__always) private static func top(_ y0: Float, _ y1: Float, _ y2: Float) -> Float {
+        guard y1 >= y0, y1 >= y2 else { return 0 }
+        let curve = y0 - 2 * y1 + y2
+        guard curve < -1e-12 else { return y1 }
+        let d = y0 - y2
+        return y1 - d * d / (8 * curve)
     }
     override func render(_ b: StereoBlock) {
         var worst: Float = 0
         let n = needWindow.count, nb = box.count
         guard n > 1, nb > 0 else { return }
+        let delay = lookahead + BrickModule.peakDelay + 1      // `readInt` after `push`: one more
         gain.begin(frames: b.frames)
         for i in 0..<b.frames {
             let g = gain.next()
             let l = b.left[i] * g, r = b.right[i] * g
-            let pk = max(abs(l), abs(r))
+            let pk = truePeak(l, r)
             needWindow[pw] = pk > ceiling ? ceiling / pk : 1; pw += 1; if pw >= n { pw = 0 }
             var m: Float = 1
             for k in 0..<n where needWindow[k] < m { m = needWindow[k] }
@@ -138,7 +219,7 @@ final class BrickModule: ModuleBase {
             let need = min(1, Float(boxSum / Double(nb)))
             if need < gainEnv { gainEnv = need } else { gainEnv = need + releaseCoef * (gainEnv - need) }
             dl.push(l); dr.push(r)
-            let ol = dl.readInt(lookahead) * gainEnv, orr = dr.readInt(lookahead) * gainEnv
+            let ol = dl.readInt(delay) * gainEnv, orr = dr.readInt(delay) * gainEnv
             b.left[i] = max(-ceiling, min(ceiling, ol)); b.right[i] = max(-ceiling, min(ceiling, orr))
             let red = -linToDb(gainEnv)
             if red > worst { worst = red }

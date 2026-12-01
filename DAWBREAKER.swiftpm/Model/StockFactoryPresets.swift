@@ -346,7 +346,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance
+        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance + scorch
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -1069,5 +1069,34 @@ enum StockFactoryPresets {
             ("Tuned Snare Ring", ["rs.mode": 1, "rs.chord": 1, "rs.voices": 6, "rs.decay": 0.6, "rs.transient": 100, "rs.mix": 30]),
             ("Melodic Hats", ["rs.mode": 0, "rs.scale": 9, "rs.octave": 4, "rs.voices": 8, "rs.decay": 0.8, "rs.transient": 80, "rs.mix": 35]),
             ("Kick Tone", ["rs.mode": 2, "rs.octave": 0, "rs.voices": 3, "rs.decay": 0.5, "rs.damp": 80, "rs.transient": 100, "rs.mix": 30]),
+        ])
+
+    /// SCORCH (2026-12-01): multiband saturation for mixes, buses and sounds. Each preset names only
+    /// what differs from the defaults (TUBE 6 dB low, TAPE 4 / 3 / 2 dB above; 120 Hz, 1 kHz, 6 kHz).
+    static let scorch: [StockFactoryPreset] =
+        set(Scorch.typeID, "Mix Bus", [
+            ("Gentle Glue", ["scorch.drive1": 3, "scorch.drive2": 2, "scorch.drive3": 2, "scorch.drive4": 1]),
+            ("Warm Tape Bus", ["scorch.type1": 0, "scorch.drive1": 6, "scorch.drive2": 5, "scorch.drive3": 4, "scorch.drive4": 3, "scorch.mix": 80]),
+            ("Tube Master Density", ["scorch.drive1": 4, "scorch.type2": 1, "scorch.drive2": 3, "scorch.drive3": 2, "scorch.drive4": 1, "scorch.mix": 60]),
+        ]) + set(Scorch.typeID, "Drums", [
+            ("Thick Kick, Clean Top", ["scorch.drive1": 12, "scorch.drive2": 6, "scorch.drive3": 0, "scorch.drive4": 0]),
+            ("Crushed Room", ["scorch.type1": 2, "scorch.drive1": 10, "scorch.type2": 2, "scorch.drive2": 12, "scorch.type3": 2, "scorch.drive3": 12,
+                              "scorch.drive4": 6, "scorch.mix": 50]),
+            ("Snare Crack", ["scorch.x2": 800, "scorch.type3": 2, "scorch.drive3": 10, "scorch.drive4": 4]),
+        ]) + set(Scorch.typeID, "Bass", [
+            ("808 Growl", ["scorch.x1": 90, "scorch.drive1": 3, "scorch.type2": 1, "scorch.drive2": 15, "scorch.drive3": 9, "scorch.level3": -3]),
+            ("Folded Sub Edge", ["scorch.x1": 100, "scorch.type1": 0, "scorch.drive1": 2, "scorch.type2": 3, "scorch.drive2": 14, "scorch.mix": 70]),
+            ("Tube Bass Warmth", ["scorch.drive1": 9, "scorch.type2": 1, "scorch.drive2": 6, "scorch.drive3": 2, "scorch.drive4": 0]),
+        ]) + set(Scorch.typeID, "Vocals", [
+            ("Vocal Presence", ["scorch.x1": 200, "scorch.drive1": 0, "scorch.type2": 1, "scorch.drive3": 6, "scorch.drive4": 3]),
+            ("Radio Edge", ["scorch.drive1": 0, "scorch.level1": -12, "scorch.type2": 2, "scorch.drive2": 14, "scorch.type3": 2, "scorch.drive3": 14,
+                            "scorch.level4": -12]),
+            ("Airy Tape Top", ["scorch.x3": 8000, "scorch.drive1": 0, "scorch.drive2": 0, "scorch.drive4": 8]),
+        ]) + set(Scorch.typeID, "Sound Design", [
+            ("Wavefold Synth", ["scorch.type1": 3, "scorch.type2": 3, "scorch.type3": 3, "scorch.type4": 3, "scorch.drive1": 12, "scorch.drive2": 18,
+                                "scorch.drive3": 18, "scorch.drive4": 12]),
+            ("Broken Speaker", ["scorch.drive1": 0, "scorch.level1": -12, "scorch.type2": 2, "scorch.drive2": 24, "scorch.type3": 2, "scorch.drive3": 24,
+                                "scorch.level4": -12, "scorch.output": -6]),
+            ("Hot Highs Only", ["scorch.drive1": 0, "scorch.drive2": 0, "scorch.drive3": 6, "scorch.type4": 2, "scorch.drive4": 16]),
         ])
 }
