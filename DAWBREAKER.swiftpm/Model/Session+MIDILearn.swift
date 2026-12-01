@@ -41,13 +41,16 @@ extension Session {
     }
 
     func learnTouched(_ target: AutomationTarget, channel: UUID) {
+        if modulationPick != nil { modulationTouched(target, channel: channel) }
         guard midiLearnOn else { return }
         learnTouched(.channel(channel, target))
     }
 
     /// A plug-in (or console) parameter: the channel is the one that holds the instance.
     func learnTouched(_ target: AutomationTarget, instance: UUID) {
-        guard midiLearnOn, let channel = channelHolding(instance: instance) else { return }
+        guard midiLearnOn || modulationPick != nil, let channel = channelHolding(instance: instance) else { return }
+        if modulationPick != nil { modulationTouched(target, channel: channel) }
+        guard midiLearnOn else { return }
         learnTouched(.channel(channel, target))
     }
 

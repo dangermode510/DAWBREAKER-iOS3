@@ -7,7 +7,7 @@ extension Session {
     /// Any pop-up window open (shown or hidden): plug-in windows (tabs included), the floating FX
     /// rack, the Step Sequencer window, Strum & Expression, Quick Quantize, Strip Silence, Bounce In Place.
     var hasPopUpWindows: Bool {
-        hasPluginWindows || floatingRackID != nil || floatingSequencerID != nil || expressionOpen || quickQuantizeOpen || stripSilenceOpen || bounceInPlaceOpen
+        hasPluginWindows || floatingRackID != nil || floatingSequencerID != nil || expressionOpen || quickQuantizeOpen || stripSilenceOpen || bounceInPlaceOpen || modulationOpen
     }
 
     /// Shift-V: hides the pop-up windows, or brings them back. Of the docks only Quick Track goes

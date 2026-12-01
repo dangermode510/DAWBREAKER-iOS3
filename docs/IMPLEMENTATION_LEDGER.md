@@ -18,6 +18,25 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 10 (2026-12-01): modulation router, window (section 13)
+- `FloatingWindowKind.modulation`, registered everywhere the other pop-ups are (stack, Shift-V,
+  dock clearance, ⌘W when in front). Shift-M, track menu and mixer strip menu open it; it shows
+  the focused track.
+- CONNECT is a pick (`ModulationPick`): `learnTouched` (called by every control setter) hands
+  the moved target to `modulationTouched`; it connects after the setter returns or, mid-drag,
+  from `endGesture`, so the move and the connection are separate undo steps. Controls on other
+  tracks are refused.
+- Sliders: `beginModulationDrag` / `moveModulation` / `endModulationDrag`: the song changes per
+  step (a `ModulationEdits` box redraws only the window), the engine is re-applied at most every
+  0.15 s and at the end, one undo step. Laws in `ModSliderLaw` (log seconds and Hz, cubed
+  smoothing, centred depth and curve) are checked round-trip.
+- Knob ring and Modulate menu on `PluginControlCell` knobs (`ModulationRing`, `ModulateMenuItems`),
+  ring reach from `ModulationRingMath.reach` (checked).
+- Coverage: `tools/modulation` now 89 (adds pick, ring reach, slider laws, shape editing, and 18
+  wiring rules). Never compiled for iPad yet.
+- Not yet: rings and the menu on custom plug-in faces, track header and mixer knobs; drag a
+  source onto a control (CONNECT does the same with a press and a move); auxes and the master.
+
 ### Batch 9 (2026-12-01): modulation router, engine (section 13)
 - Model: `ModSource` (10 kinds, timed ones free in Hz or song-locked with phase), `ModRoute`
   (depth −1…1 of the target's range, bipolar / unipolar, invert, curve x² … √x), `ModRack` on
@@ -259,7 +278,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Mastering assistant, editable | Built | FINISHER |
 
 ### 13. Universal modulation router
-Partial (Batch 9): engine, model, saving, undo and tools/modulation built for tracks; the window, parameter-menu assignment and knob rings are next. Per-plug-in modulation (VECTOR, MS26) unchanged.
+Partial (Batches 9–10): engine, model, saving, undo, the Modulation window, CONNECT, the knob Modulate menu and rings (host-drawn plug-in knobs) built for tracks; auxes, the master, custom faces' knobs and drag-to-connect are open. Per-plug-in modulation (VECTOR, MS26) unchanged.
 
 ### 14. Automation and mixer
 | Item | Status |

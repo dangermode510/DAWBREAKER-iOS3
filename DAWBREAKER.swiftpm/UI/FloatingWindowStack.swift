@@ -22,6 +22,7 @@ struct FloatingWindowsLayer: View {
             QuickQuantizeLayer().zIndex(stack.z(.quantize))
             StripSilenceLayer().zIndex(stack.z(.stripSilence))
             BounceInPlaceLayer().zIndex(stack.z(.bounceInPlace))
+            ModulationLayer().zIndex(stack.z(.modulation))
             FloatingPluginLayer().zIndex(stack.z(.plugins))
         }
     }

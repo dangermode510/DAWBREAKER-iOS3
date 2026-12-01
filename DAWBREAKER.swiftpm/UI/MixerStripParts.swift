@@ -409,6 +409,7 @@ struct MixerStripMenu: View {
             Button { session.setSoloSafe([channelID], !t.soloSafe) } label: {
                 Label(t.soloSafe ? "Solo Safe Off" : "Solo Safe", systemImage: t.soloSafe ? "checkmark.shield.fill" : "shield")
             }
+            Button { session.openModulationWindow(for: channelID) } label: { Label("Modulation…", systemImage: "waveform.path") }
         }
         Divider()
         Button { session.copyChannelStrip(channelID) } label: { Label("Copy Channel Strip Setting", systemImage: "doc.on.doc") }

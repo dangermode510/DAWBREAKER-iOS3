@@ -22,6 +22,7 @@ extension Session {
         guard let before = gestureBefore else { return }
         gestureBefore = nil
         if before != project { history.push(before, label: label) }
+        finishModulationPick()          // a CONNECT pick waits for the touch to end
     }
 
     /// A one-finger edit that turned into a two-finger scroll or zoom (the piano roll): put the

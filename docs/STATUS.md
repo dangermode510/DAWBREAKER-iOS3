@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): Modulation window
+
+- **Shift-M opens the Modulation window** for the focused track (also Modulation… in a track's menu and a mixer strip's menu). It follows the focus as you pick other tracks, moves and resizes like the other pop-up windows, and hides with Shift-V.
+- **ADD** puts in a modulator. Each one is a card with a live meter and its own settings: SYNC with a note-length RATE (1/32 to 8 bars, triplets too) or a free RATE in Hz, PHASE, the LFO's WAVE, RANDOM's GLIDE, a 16-bar STEPS editor (draw across the bars) with STEPS and GLIDE, a SHAPE editor (drag its points) with LOOP or once per note, ENVELOPE's ATTACK, DECAY, SUSTAIN and RELEASE, the FOLLOWER's ATTACK and RELEASE, the MACRO's VALUE, and SMOOTH on every one.
+- **CONNECT**: press it on a modulator, then move any control on the track (a plug-in knob, the fader, pan, a send, a plug-in's MIX). It is connected when you let go. Route to… lists every control the track has, for the same thing from a menu.
+- Each connection shows the control it moves, DEPTH (−100 to +100 %), ± (both ways round the value) or + (one way), INV and CURVE, and ✕ to take it off.
+- **A plug-in knob's own menu** (two-finger tap or right-click on a Quick Track card or in a plug-in's control view) has Modulate: any modulator on the track, a new LFO connected straight away, or the window; and Remove for each connection on that knob.
+- **Modulated knobs show a ring**: a faint arc over the reach of their connections and a dot where the value is right now.
+- Every change is one undo step, a slider drag too. Sliders are heard as they move.
+- iPad check: Shift-M on a synth track, ADD LFO, CONNECT, turn the filter knob on its Quick Track card, play, and watch the ring.
+
 ## What changed (2026-12-01): Modulation engine (first part)
 
 - **Every track can now hold modulators**, saved in the song: LFO, ENVELOPE (on the track's notes), SHAPE (a drawn envelope, once per note or looping), RANDOM, STEPS (16 steps), VELOCITY, NOTE PITCH, PRESSURE, FOLLOWER (the track's own level) and MACRO.
@@ -15,7 +26,7 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 - Each connection has DEPTH, BIPOLAR or one-way, INVERT and CURVE. LFO, SHAPE, RANDOM and STEPS run free in Hz or lock to the song's tempo and position, with PHASE. A control that has automation is modulated around its automation.
 - Loops are refused: a FOLLOWER can't move the instrument it listens to. Every change is one undo step.
 - A track with nothing connected costs nothing. A full set of 16 modulators and 64 connections measured 0.05 % of one core on the build machine.
-- The window for adding and connecting modulators, and the rings that show movement on knobs, come in the next update. This part has the engine and how it is saved.
+- This part has the engine and how it is saved; the window is in the entry above.
 
 ## What changed (2026-12-01): ⌥-click puts a control back to its default
 

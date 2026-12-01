@@ -201,6 +201,10 @@ struct TrackMenu: View {
         Button { session.setSoloSafe(ids, !safe) } label: {
             Label(safe ? "Solo Safe Off" : "Solo Safe", systemImage: safe ? "checkmark.shield.fill" : "shield")
         }
+        // Modulation: the focused track's modulators (Shift-M).
+        if let first = ids.first, session.project.track(first) != nil {
+            Button { session.openModulationWindow(for: first) } label: { Label("Modulation…", systemImage: "waveform.path") }
+        }
         Button { session.duplicateTracks(ids, withContent: false) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
         Button { session.duplicateTracks(ids, withContent: true) } label: { Label("Duplicate with Content", systemImage: "square.on.square") }
         Divider()

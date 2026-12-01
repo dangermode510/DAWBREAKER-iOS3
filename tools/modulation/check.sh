@@ -19,6 +19,27 @@ grep -qF 'if let mod = t.modulation {' "$app/Engine/AudioGraph.swift" || { echo 
 grep -qF 'guard !dests.isEmpty || !rest.isEmpty else { modulationPlans[track.id] = nil; modulationTargets[track.id] = nil; return nil }' "$app/Engine/ModulationBuild.swift" ||
   { echo "FAIL a track without routes has no plan"; exit 1; }
 grep -qF 'for r in rack.routes where r.depth != 0' "$app/Engine/ModulationBuild.swift" || { echo "FAIL only routed sources run"; exit 1; }
+# The window's wiring: it stacks, hides with Shift-V, makes room for the docks, closes with ⌘W,
+# CONNECT hears every control setter, and knobs carry the ring and the Modulate menu.
+rule() { grep -qF "$2" "$app/$1" || { echo "FAIL $3"; exit 1; }; }
+rule Model/WindowStack.swift 'case modulation' "the window has its place in the window stack"
+rule UI/FloatingWindowStack.swift 'ModulationLayer().zIndex(stack.z(.modulation))' "the window draws in the window stack"
+rule UI/ModulationWindow.swift '.floatingWindow(.window(.modulation))' "a press on the window brings it to the front"
+rule UI/ModulationWindow.swift '.windowBody(corner: corner)' "the window takes the theme's window body"
+rule Model/Session+ModulationWindow.swift 'raiseFloatingWindow(.modulation)' "opening the window brings it to the front"
+rule Model/Session+PopUpWindows.swift 'modulationOpen' "Shift-V hides the window with the pop-ups"
+rule Model/Session+WindowStack.swift 'if modulationOpen { shown.insert(.modulation) }' "the window counts as shown"
+rule UI/DockClearance.swift 'modulationFrame = $0' "the window makes room for the docks"
+rule UI/Shortcuts.swift 'case "Modulation (focused track)": session.toggleModulationWindow()' "Shift-M opens the window"
+rule UI/Shortcuts.swift 'session.closeModulationWindow() }' "⌘W closes the window when it is in front"
+rule Model/Session+MIDILearn.swift 'if modulationPick != nil { modulationTouched(target, channel: channel) }' "CONNECT hears track controls"
+rule Model/Session+MIDILearn.swift 'guard midiLearnOn || modulationPick != nil, let channel = channelHolding(instance: instance) else { return }' "CONNECT hears plug-in controls"
+rule Model/Session+Controls.swift 'finishModulationPick()' "a turning knob connects when the finger lifts"
+rule UI/PluginControlViews.swift 'ModulationRing(session: session, channel: channel, target: target' "plug-in knobs draw the modulation ring"
+rule UI/PluginControlViews.swift 'ModulateMenuItems(session: session, channel: channel, target: target)' "plug-in knobs carry the Modulate menu"
+rule UI/TracksMenus.swift 'session.openModulationWindow(for: first)' "the track menu opens the window"
+rule UI/MixerStripParts.swift 'session.openModulationWindow(for: channelID)' "the mixer strip menu opens the window"
+rule Model/Session+ModulationWindow.swift 'endGesture(label: label)' "a slider drag is one undo step"
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
@@ -200,10 +221,48 @@ do {
     check(pct < 0.25, "a full modulation rack stays under 0.25 % of one core (\(pct) %)")
 }
 
+// The Modulation window (Model/ModulationRules.swift): CONNECT, the knob ring, the sliders.
+do {
+    let ch = UUID(), other = UUID(), src = UUID()
+    let pick = ModulationPick(channel: ch, source: src)
+    check(pick.touched(channel: ch) == .connect, "CONNECT wires a control moved on its own track")
+    check(pick.touched(channel: other) == .otherTrack, "CONNECT refuses a control on another track")
+    let both = ModulationRingMath.reach(base: 0.5, routes: [(0.25, true, false)])
+    check(near(both.lowerBound, 0.25) && near(both.upperBound, 0.75), "a ± route's ring spans depth both ways (\(both))")
+    let up = ModulationRingMath.reach(base: 0.5, routes: [(0.25, false, false)])
+    check(near(up.lowerBound, 0.5) && near(up.upperBound, 0.75), "a + route's ring spans upward only (\(up))")
+    let inv = ModulationRingMath.reach(base: 0.5, routes: [(0.25, false, true)])
+    check(near(inv.lowerBound, 0.25) && near(inv.upperBound, 0.5), "an inverted + route's ring spans downward (\(inv))")
+    let held = ModulationRingMath.reach(base: 0.9, routes: [(0.5, true, false), (0.3, false, false)])
+    check(near(held.lowerBound, 0.4) && near(held.upperBound, 1), "two routes add, held inside the range (\(held))")
+    check(near(ModulationRingMath.share(-12, minimum: -60, maximum: 6), 48.0 / 66), "a value reads as its share of the range")
+    for (name, law, values) in [("seconds", ModSliderLaw.seconds, [0.001, 0.02, 1, 10]), ("hertz", ModSliderLaw.hertz, [0.01, 0.5, 2, 50]),
+                                ("depth", ModSliderLaw.depth, [-1, -0.3, 0, 0.75, 1]), ("curve", ModSliderLaw.curve, [-1, 0, 0.4]),
+                                ("smoothing", ModSliderLaw.smoothing, [0, 0.005, 0.2, 1]), ("phase", ModSliderLaw.phase, [0, 0.25, 1])] {
+        for v in values { check(near(law.value(law.position(v)), v, 1e-9), "\(name): \(v) survives slider and back") }
+        check(near(law.position(law.value(0)), 0) && near(law.position(law.value(1)), 1), "\(name): the slider's ends are the range's ends")
+    }
+    check(near(ModSliderLaw.depth.position(0), 0.5), "DEPTH 0 sits in the slider's middle")
+    check(ModSliderLaw.depth.text(0.5) == "+50 %" && ModSliderLaw.depth.text(-0.25) == "-25 %", "DEPTH reads signed percent")
+    check(ModSliderLaw.seconds.text(0.02) == "20 ms" && ModSliderLaw.seconds.text(2.5) == "2.50 s", "times read ms under a second")
+    check(near(ModSliderLaw.hertz.position(sqrt(0.01 * 50)), 0.5, 1e-9), "RATE: equal ratios get equal travel")
+    let noteBeats = ModSliderLaw.noteLengths.map(\.beats)
+    check(noteBeats == noteBeats.sorted() && Set(noteBeats).count == noteBeats.count && noteBeats.contains(1), "synced rates rise, none twice, 1/4 among them")
+    let pts = ModSource(kind: .shape).points
+    check(ModShapeEdit.nearest(pts, to: (0.12, 0.95)) == 1, "a press takes the nearest shape point")
+    let m0 = ModShapeEdit.moved(pts, 0, time: 0.4, level: 0.7)
+    check(near(m0[0].time, 0) && near(m0[0].level, 0.7), "the first point stays at the start, its level moves")
+    let mLast = ModShapeEdit.moved(pts, pts.count - 1, time: 0.2, level: -3)
+    check(near(mLast[pts.count - 1].time, 1) && near(mLast[pts.count - 1].level, 0), "the last point stays at the end, level held to 0…1")
+    let mid = ModShapeEdit.moved(pts, 2, time: 0.01, level: 0.5)
+    check(near(mid[2].time, pts[1].time), "a middle point can't pass its neighbour (\(mid[2].time))")
+    check(ModShapeEdit.moved(pts, 9, time: 0, level: 0) == pts, "a point that isn't there changes nothing")
+}
+
 print("modulation: \(passed) passed, \(failed.count) failed")
 for f in failed { print("FAIL \(f)") }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/stub.swift" "$app/Model/ModSource.swift" "$app/Model/Modulation.swift" "$app/Engine/ModulationCore.swift" "$work/main.swift" -o "$work/mod"
+"$swiftc" -O "$work/stub.swift" "$app/Model/ModSource.swift" "$app/Model/Modulation.swift" "$app/Engine/ModulationCore.swift" "$app/Model/ModulationRules.swift" "$app/Model/PluginWindowLayout.swift" "$work/main.swift" -o "$work/mod"
 "$work/mod"
 echo "modulation: pass"

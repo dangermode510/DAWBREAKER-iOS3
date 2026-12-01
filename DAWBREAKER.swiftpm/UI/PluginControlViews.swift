@@ -73,8 +73,13 @@ private struct PluginControlBody: View {
                 .accessibilityLabel(PluginControls.title(spec.label))
                 .accessibilityValue(on ? "On" : "Off")
             } else {
+                let channel = session.channelHolding(instance: instance)
+                let target = AutomationTarget.parameter(instance: instance, id: spec.id)
                 HardwareKnob(value: Binding(get: { live.value }, set: set), spec: spec, cap: tint, diameter: diameter, showLabel: false,
                              onBegin: begin, onEnd: end, text: text)
+                    // Modulation (UI/ModulationRing.swift): the reach and the moving value, and the knob's Modulate menu.
+                    .overlay { if let channel { ModulationRing(session: session, channel: channel, target: target, diameter: diameter, tint: tint) } }
+                    .dawContextMenu { if let channel { ModulateMenuItems(session: session, channel: channel, target: target) } }
             }
             if showsValue {
                 Text(text(live.value)).font(.system(size: 10, weight: .medium)).monospacedDigit()

@@ -76,6 +76,7 @@ enum ShortcutTable {
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
         Shortcut(.transport, "Label Punch", "c", .shift, label: "Shift-C"),
         Shortcut(.transport, "Pattern / Song Mode", "p", .shift, label: "Shift-P"),
+        Shortcut(.transport, "Modulation (focused track)", "m", .shift, label: "Shift-M"),
         Shortcut(.transport, "Back to Arrangement", "b", .shift, label: "Shift-B"),
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
         Shortcut(.transport, "Count In On / Off", "k", .shift, label: "Shift-K"),
@@ -266,6 +267,7 @@ struct ShortcutLayer: View {
         case "Cycle Mode": session.toggleLoop()
         case "Label Punch": session.togglePunch()
         case "Pattern / Song Mode": session.togglePlaybackMode()
+        case "Modulation (focused track)": session.toggleModulationWindow()
         case "Back to Arrangement": session.backToArrangement()
         case "Metronome On / Off": session.toggleMetronome()
         case "Count In On / Off": session.toggleCountIn()
@@ -384,6 +386,7 @@ struct ShortcutLayer: View {
         case "Open Project": showOpen = true
         case "Close Window":
             if showSettings { showSettings = false }      // the Settings window first
+            else if session.modulationOpen && session.windowStack.front(among: session.shownFloatingWindows) == .modulation { session.closeModulationWindow() }
             else if session.hasPluginWindows { session.closeAllPluginWindows() }
             else if session.editorOpen || session.mixerPaneOpen { session.editorOpen = false; session.mixerPaneOpen = false }
             else if session.openRackChannelID != nil { session.closeRack() }

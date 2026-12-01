@@ -30,6 +30,7 @@ extension Session {
         if quickQuantizeOpen { ids.insert(.window(.quantize)) }
         if stripSilenceOpen { ids.insert(.window(.stripSilence)) }
         if bounceInPlaceOpen { ids.insert(.window(.bounceInPlace)) }
+        if modulationOpen { ids.insert(.window(.modulation)) }
         if !pluginWindowsTucked { for id in shownPluginWindows { ids.insert(.plugin(id)) } }
         return ids
     }
@@ -78,6 +79,10 @@ extension Session {
             if ids.contains(.window(.bounceInPlace)) {
                 typealias G = BounceInPlaceGeometry
                 clear(G.clamp(bounceInPlaceFrame ?? G.defaultFrame(in: size), in: size), minimum: G.minimumSize) { bounceInPlaceFrame = $0 }
+            }
+            if ids.contains(.window(.modulation)) {
+                typealias G = ModulationWindowGeometry
+                clear(G.clamp(modulationFrame ?? G.defaultFrame(in: size), in: size), minimum: G.minimumSize) { modulationFrame = $0 }
             }
         }
     }

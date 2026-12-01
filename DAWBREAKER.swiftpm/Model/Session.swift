@@ -387,6 +387,21 @@ final class Session: ObservableObject {
     var bounceInPlaceSettings = Session.savedBounceInPlaceSettings()
     var bounceInPlaceName = ""
     var bounceInPlaceTargets: [(trackID: UUID, regionIDs: [UUID])] = []
+    /// The Modulation window (UI/ModulationWindow.swift, Model/Session+ModulationWindow.swift):
+    /// open, where it sits (it shows the focused track), and a CONNECT pick waiting for the
+    /// next control moved.
+    @Published var modulationOpen = false
+    @Published var modulationFrame: CGRect? = Session.savedWindowFrame(Session.modulationFrameKey) {
+        didSet { Session.saveWindowFrame(modulationFrame, Session.modulationFrameKey) }
+    }
+    static let modulationFrameKey = "DAWBREAKER.ModulationWindowFrame.v1"
+    @Published var modulationPick: ModulationPick? = nil
+    /// The control a pick landed on, connected once its touch ends (one undo step of its own).
+    var modulationPickTarget: AutomationTarget? = nil
+    /// When a modulator slider last reached the engine (it is heard a few times a second as it moves).
+    var modulationAppliedAt: TimeInterval = 0
+    /// Bumped by each step of a slider drag in the window (the song isn't published on a drag).
+    let modulationEdits = ModulationEdits()
     /// ⌘J on audio regions from several tracks asks Mono or Stereo Mixdown first (RootView).
     @Published var joinMixdownAsk: JoinMixdownAsk? = nil
     /// Copied notes (Cmd-C), relative to the earliest one.
