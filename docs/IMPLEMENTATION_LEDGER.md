@@ -18,6 +18,20 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 14 (2026-12-01): MOTION PAD (section 11.5)
+- Named MOTION PAD: the 500 RACK already has a MOTION module (tremolo / auto-pan).
+- DSP: five units in a fixed order (REPEAT, TAPE, GATE, FILTER, ECHO), each with its own envelope
+  (4 ms in, RELEASE out); a MODE is the macro saying which units play and what X and Y move;
+  ECHO is a throw (the touch feeds it, the tail rings on, feedback soft-clipped); GATE follows the
+  host beat; GESTURE records X, Y and touch into 3 × 256 points, saved by the instance when RECORD
+  ends (as DUST's MOTION). Untouched, every mode is the input bit for bit. No latency.
+- Coverage: tools/motionpad (filter both sides and open, resonance, release, hold, echo timing on
+  the grid and free at 44.1–192 kHz, tail, feedback bound, repeat length and pitch, stutter on the
+  grid, tape stop, dub, breakdown, custom, gesture record/play, extremes, CPU ≈ 1 %); R KIT;
+  R PLUGIN DSP (held in DUB; RELEASE, HOLD, CUSTOM targets and GESTURE exempt with reasons).
+- Honest notes: one touch point (multi-touch means the pad plus HOLD, not two fingers); the echo
+  time glides when X moves (pitch bends, like a tape echo); never compiled for iPad yet.
+
 ### Batch 13 (2026-12-01): KARATE SAMPLER removed (owner's decision)
 - Removed: Engine/ChopAudio, Engine/Kit/ChopDSP, ChopParams, ChopSlicer, ChopZoom, Stock/Kit/ChopStock,
   UI/ChopFace, UI/ChopLinkImport, Tests/ChopSelfTest, tools/chop, its presets, Get Started text,
@@ -305,7 +319,8 @@ or a device report is cited. Linux checks compile only the sources they list.
 | DUST | Built | Batch 11; Audio FX with sample import, not a MIDI instrument; Device for feel |
 | SHAPESHIFT | Built | Batch 4; downward formant moves land short; A/B and modulation router open; Device for real voices |
 | FRACTURE | Built | Batch 12; own step engine (TIMEBOMB's time line can't carry chance, ratchet, pitch, filter); Device for feel |
-| MOTION, PHANTOM, MEMORY, AFTERLIFE, IMPACT, PULSE, RESONANCE | Missing | PULSE overlaps DETONATOR: extend or share its engine instead of duplicating |
+| MOTION (as MOTION PAD) | Built | Batch 14; one touch point; Device for feel |
+| PHANTOM, MEMORY, AFTERLIFE, IMPACT, PULSE, RESONANCE | Missing | PULSE overlaps DETONATOR: extend or share its engine instead of duplicating |
 
 ### 12. Mixing and mastering
 | Processor | Status | Where |

@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): MOTION PAD touch effects
+
+- **MOTION PAD** is a new stock Audio FX (Library › INTERNAL › Audio FX › MODULATION) for playing effects live with a finger. It is never on by default.
+- **Hold the pad** and the effect plays; **move** to play its two controls (named along the pad's edges); **let go** and it returns over RELEASE. HOLD keeps it on.
+- **MODEs**: FILTER (left of centre low-pass, right high-pass, open in the middle; Y resonance), ECHO (Y feedback; the echo rings on after you let go), REPEAT (loops what just played, X length, Y pitch), STUTTER (a gate on the grid, X rate, Y width), TAPE STOP (X how fast), and two that play together: DUB (filter + echo) and BREAKDOWN (repeat + filter). CUSTOM picks X's and Y's control from the list.
+- **SYNC** (on) keeps every time on the song's grid; off, times run free.
+- **GESTURE**: RECORD keeps X, Y and the touch over 1, 2, 4 or 8 bars; PLAY plays them back in time with the song. The recording is saved in the song.
+- ECHO LEVEL, RELEASE, MIX and OUTPUT. No latency. 17 presets in five folders. About 1 % of one core at its busiest.
+- iPad check: put MOTION PAD on a drum loop, press play, hold the pad in BREAKDOWN and slide left and right.
+
 ## What changed (2026-12-01): KARATE SAMPLER removed
 
 - **KARATE SAMPLER is gone.** The stem sampler, its pads, banks, keys and presets are no longer in the app. A song that used it opens without it.

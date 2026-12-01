@@ -19,7 +19,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -391,6 +391,27 @@ enum KitEffects {
             inst.cache["fractureKey"] = key
             inst.hand(Fracture.program(extras: inst.model.extras))
         }
+        return d
+    }()
+
+    // MARK: MOTION PAD
+
+    static let motionPad: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.motionpad", name: "MOTION PAD",
+                              subtitle: "Touch effects · hold the pad for filter, echo, repeat, stutter or tape stop", kind: .audioEffect,
+                              category: .modulation,
+                              tags: ["xy", "pad", "touch", "performance", "live", "momentary", "filter", "echo", "delay", "throw", "dub",
+                                     "repeat", "beat repeat", "stutter", "gate", "tape stop", "breakdown", "macro", "gesture", "dj"],
+                              params: MotionPad.params,
+                              sections: [KitSection("PAD", [.keys("mp.mode"), .big("mp.x"), .big("mp.y"), .toggle("mp.touch"), .toggle("mp.hold")]),
+                                         KitSection("CUSTOM", [.stepKnob("mp.xtarget"), .stepKnob("mp.ytarget")]),
+                                         KitSection("GESTURE", [.keys("mp.gesture"), .stepKnob("mp.gestureLen")]),
+                                         KitSection("OUTPUT", [.toggle("mp.sync"), .knob("mp.echo"), .knob("mp.release"), .big("mp.mix"),
+                                                               .knob("mp.output")])],
+                              effect: { MotionPadDSP() })
+        d.accent = Color(red: 1.0, green: 0.45, blue: 0.26)
+        d.face = { InstrumentFaces.motionPad($0) }
+        d.onChange = { inst in MotionPadWork.update(inst) }
         return d
     }()
 

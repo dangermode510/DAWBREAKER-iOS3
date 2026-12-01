@@ -1,3 +1,7 @@
+## MOTION PAD (touch effects)
+
+- **Next build:** stock Audio FX danger.motionpad (MODULATION folder; named MOTION PAD as the 500 RACK has a MOTION module): XY pad, momentary TOUCH and HOLD, MODEs FILTER, ECHO, REPEAT, STUTTER, TAPE STOP, DUB, BREAKDOWN, CUSTOM (X and Y CONTROL from 9 controls), SYNC, ECHO LEVEL, RELEASE, GESTURE record/play (1–8 bars, saved in the song), MIX, OUTPUT; face with the pad, unit lamps and the gesture's place; 17 presets; Engine/Kit/MotionPadDSP.swift, Stock/Kit/MotionPadStock.swift, UI/EffectFacesMotionPad.swift; tools/motionpad, R KIT, R PLUGIN DSP. **Open:** one touch point (a second finger does nothing).
+
 ## FRACTURE (glitch sequencer)
 
 - **Next build:** stock Audio FX danger.fracture (MODULATION folder): 16 steps on GRID 1/8 · 1/16 · 1/16T · 1/32, STEPS 1–16, moves REPEAT, STUTTER, REVERSE, SCRATCH, TAPE STOP, PITCH UP/DOWN, FILTER, per-step CHANCE and RATCHET 1–4, patterns A–D saved in the song (CLEAR, RANDOM), VARIATION, REPEAT length, PITCH, FILTER + RESONANCE, SCRATCH, SMOOTH, MIX, OUTPUT; follows the song's beat, free clock when stopped; face with MOVE/CHANCE/RATCHET lanes and the step playing; 22 presets; Engine/Kit/FractureDSP.swift, UI/EffectFacesFracture.swift; tools/fracture, R KIT, R PLUGIN DSP.

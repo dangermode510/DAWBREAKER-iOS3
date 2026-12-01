@@ -346,7 +346,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture
+        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -874,5 +874,31 @@ enum StockFactoryPresets {
             ("Wild Variation", ["fr.pattern": 0, "fr.variation": 45]),
             ("Total Chaos", ["fr.pattern": 2, "fr.variation": 80, "fr.grid": 3]),
             ("Parallel Glitch", ["fr.pattern": 0, "fr.variation": 20, "fr.mix": 50]),
+        ])
+
+    /// MOTION PAD (2026-12-01): a MODE and its feel, ready to hold.
+    static let motionPad: [StockFactoryPreset] =
+        set(MotionPad.typeID, "Filter", [
+            ("Sweep Filter", ["mp.mode": 0, "mp.y": 35]),
+            ("Screaming Sweep", ["mp.mode": 0, "mp.y": 85]),
+            ("Slow Return Filter", ["mp.mode": 0, "mp.y": 40, "mp.release": 900]),
+        ]) + set(MotionPad.typeID, "Echo", [
+            ("Echo Throw", ["mp.mode": 1, "mp.echo": 60]),
+            ("Long Echo Throw", ["mp.mode": 1, "mp.echo": 80, "mp.y": 70]),
+            ("Free Echo", ["mp.mode": 1, "mp.sync": 0, "mp.echo": 60]),
+            ("Dub Siren Space", ["mp.mode": 5, "mp.echo": 75, "mp.y": 75]),
+        ]) + set(MotionPad.typeID, "Repeat and Stutter", [
+            ("Beat Repeat", ["mp.mode": 2]),
+            ("Pitched Repeat", ["mp.mode": 2, "mp.y": 80]),
+            ("Stutter Gate", ["mp.mode": 3]),
+            ("Breakdown", ["mp.mode": 6]),
+        ]) + set(MotionPad.typeID, "Stops", [
+            ("Tape Stop", ["mp.mode": 4]),
+            ("Slow Tape Stop", ["mp.mode": 4, "mp.x": 20]),
+            ("Quick Brake", ["mp.mode": 4, "mp.x": 85, "mp.release": 300]),
+        ]) + set(MotionPad.typeID, "Custom", [
+            ("Repeat and Pitch", ["mp.mode": 7, "mp.xtarget": 5, "mp.ytarget": 6]),
+            ("Gate and Filter", ["mp.mode": 7, "mp.xtarget": 7, "mp.ytarget": 1]),
+            ("Echo Time and Filter", ["mp.mode": 7, "mp.xtarget": 3, "mp.ytarget": 1]),
         ])
 }

@@ -45,6 +45,12 @@ enum PluginDSPSelfTest {
         "dust.source": "SAMPLE with no sound loaded reads the input, as INPUT does (tools/dust SAMPLE lines)",
         "dust.scan": "moves only through a frozen ring or a sound (tools/dust SCAN line)",
         "dust.rate": "GRID is heard only with SYNC on (tools/dust SYNC lines)",
+        "mp.release": "acts only after the finger lifts; the test holds the pad (tools/motionpad RELEASE line)",
+        "mp.hold": "plays only what TOUCH already plays in the test (tools/motionpad HOLD line)",
+        "mp.xtarget": "X's control in CUSTOM only (tools/motionpad CUSTOM line)",
+        "mp.ytarget": "Y's control in CUSTOM only (tools/motionpad CUSTOM line)",
+        "mp.gesture": "RECORD and PLAY act over bars (tools/motionpad GESTURE lines)",
+        "mp.gestureLen": "the GESTURE loop's length (tools/motionpad GESTURE lines)",
         "ss.bclink": "SUPER SAMPLER's BIT STEREO: heard only with BITS and DITHER both on (tools/supersampler BIT STEREO lines)",
     ]
 
@@ -249,7 +255,7 @@ enum PluginDSPSelfTest {
     static var rigs: [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
-                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID, "DUST": Dust.typeID, "FRACTURE": Fracture.typeID,
+                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID, "DUST": Dust.typeID, "FRACTURE": Fracture.typeID, "MOTION PAD": MotionPad.typeID,
                            "TIMEBOMB": Timebomb.typeID, "SCANNER": "danger.scanner", "BUNKER": "danger.bunker",
                            "BLAST RADIUS": "danger.blastradius", "SHRAPNEL": "danger.shrapnel", "DETONATOR": "danger.detonator",
                            "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift",
@@ -278,6 +284,8 @@ enum PluginDSPSelfTest {
         // past a short region, VECTOR's fourth modulation slot.
         let bases: [String: KitState] = [
             "MIRROR EQ": mirror, "TAPGRID": state(tapValues), "FRACTURE": fracture,
+            // MOTION PAD held down in DUB (FILTER on X, ECHO feedback on Y), X off centre.
+            "MOTION PAD": state(["mp.touch": 1, "mp.mode": 5, "mp.x": 25, "mp.y": 60]),
             "MANGLE": state(["mangle.envamt": 60, "mangle.lfoamt": 60, "mangle.lfosync": 0]),
             "MORPHEIND": state(["grain.end": 0.15]),
             "VECTOR": state(["vector.src4": 1, "vector.dst4": 1, "vector.amt4": 60, "vector.motion": 1]),
