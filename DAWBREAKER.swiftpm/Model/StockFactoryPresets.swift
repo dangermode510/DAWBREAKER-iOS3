@@ -350,7 +350,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust
+        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -878,5 +878,37 @@ enum StockFactoryPresets {
             ("Chaos Engine", ["dust.chaos": 100, "dust.pscatter": 12, "dust.pscat": 50, "dust.jitter": 60, "dust.spread": 100, "dust.mix": 55]),
             ("Feedback Bloom", ["dust.feedback": 75, "dust.voices": 2, "dust.chord": 2, "dust.size": 300, "dust.tone": 5000, "dust.mix": 45]),
             ("Underwater Grains", ["dust.pitch": -5, "dust.tone": 900, "dust.size": 220, "dust.density": 26, "dust.mix": 55]),
+        ])
+
+    /// FRACTURE (2026-12-01): settings over the four patterns (A busy, B sparse, C ratchets and
+    /// pitch, D stops); a song's own patterns stay its own.
+    static let fracture: [StockFactoryPreset] =
+        set(Fracture.typeID, "Beat Repeat", [
+            ("Busy Glitch", ["fr.pattern": 0, "fr.grid": 1, "fr.repeat": 2]),
+            ("Sparse Accents", ["fr.pattern": 1, "fr.grid": 1, "fr.repeat": 1]),
+            ("Eighth Repeats", ["fr.pattern": 0, "fr.grid": 0, "fr.repeat": 1]),
+            ("Thirty-Second Rolls", ["fr.pattern": 2, "fr.grid": 3, "fr.repeat": 4]),
+        ]) + set(Fracture.typeID, "Glitch", [
+            ("Triplet Shards", ["fr.pattern": 0, "fr.grid": 2, "fr.repeat": 3, "fr.variation": 15]),
+            ("Half Bar Loop", ["fr.pattern": 0, "fr.steps": 8, "fr.grid": 1]),
+            ("Four Step Stab", ["fr.pattern": 2, "fr.steps": 4, "fr.grid": 1, "fr.repeat": 3]),
+            ("Hard Edges", ["fr.pattern": 0, "fr.smooth": 0.5]),
+            ("Soft Edges", ["fr.pattern": 0, "fr.smooth": 12]),
+        ]) + set(Fracture.typeID, "Pitch and Filter", [
+            ("Octave Jumps", ["fr.pattern": 2, "fr.pitch": 12]),
+            ("Fifth Jumps", ["fr.pattern": 2, "fr.pitch": 7]),
+            ("Two Octaves", ["fr.pattern": 2, "fr.pitch": 24]),
+            ("Dark Sweeps", ["fr.pattern": 2, "fr.filter": 250, "fr.res": 30]),
+            ("Screaming Sweeps", ["fr.pattern": 2, "fr.filter": 900, "fr.res": 90]),
+        ]) + set(Fracture.typeID, "Stops", [
+            ("Tape Stops", ["fr.pattern": 3, "fr.grid": 1]),
+            ("Long Stops", ["fr.pattern": 3, "fr.grid": 0]),
+            ("Wide Scratch", ["fr.pattern": 0, "fr.scratch": 100]),
+            ("Tight Scratch", ["fr.pattern": 0, "fr.scratch": 20]),
+        ]) + set(Fracture.typeID, "Random", [
+            ("Light Variation", ["fr.pattern": 1, "fr.variation": 10]),
+            ("Wild Variation", ["fr.pattern": 0, "fr.variation": 45]),
+            ("Total Chaos", ["fr.pattern": 2, "fr.variation": 80, "fr.grid": 3]),
+            ("Parallel Glitch", ["fr.pattern": 0, "fr.variation": 20, "fr.mix": 50]),
         ])
 }

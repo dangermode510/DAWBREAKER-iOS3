@@ -288,7 +288,7 @@ enum PluginDSPSelfTest {
     static var rigs: [Rig] {
         let effectTypes = ["TRUEPHASE EQ": "danger.truephase", "MIRROR EQ": "danger.mirror", "QUADPRESS": "danger.quadpress",
                            "HALO": "danger.halo", "TAPGRID": "danger.tapgrid", "OFFSET": "danger.offset", "MANGLE": "danger.mangle",
-                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID, "DUST": Dust.typeID,
+                           "FINISHER": "danger.finisher", "PITCHLINE": "danger.pitchline", "DEFUSE": "danger.defuse", "SUPER SAMPLER": SuperSampler.typeID, "SHAPESHIFT": Shapeshift.typeID, "DUST": Dust.typeID, "FRACTURE": Fracture.typeID,
                            "TIMEBOMB": Timebomb.typeID, "SCANNER": "danger.scanner", "BUNKER": "danger.bunker",
                            "BLAST RADIUS": "danger.blastradius", "SHRAPNEL": "danger.shrapnel", "DETONATOR": "danger.detonator",
                            "WIRETAP": "danger.wiretap", "SWINGSHIFT": "danger.swingshift",
@@ -302,6 +302,13 @@ enum PluginDSPSelfTest {
         var mirror = KitState()
         mirror.extras.numbers["reference"] = (0..<MirrorEQ.bands).map { MirrorEQ.bandHz($0) > 2000 ? 0.01 : 1 }
         mirror.extras.numbers["current"] = [Double](repeating: 1, count: MirrorEQ.bands)
+        // FRACTURE with every move in the first six steps (all inside the render), so PITCH,
+        // FILTER, RESONANCE, SCRATCH and REPEAT each have a step to act on.
+        var fracture = KitState()
+        fracture.extras.numbers[Fracture.patternKey(0)] = Fracture.numbers((0..<Fracture.maxSteps).map { i in
+            let order: [Fracture.Move] = [.pitchUp, .filter, .scratch, .repeatSlice, .stutter, .tapeStop, .reverse, .pitchDown]
+            return Fracture.Step(move: order[i % order.count].rawValue, chance: 100, ratchet: 1)
+        })
         // TAPGRID on a 1/16 grid, so all eight taps and the feedback land inside the render.
         func state(_ values: [String: Double]) -> KitState { var k = KitState(); k.values = values; return k }
         var tapValues = ["tapgrid.grid": Double(TapGrid.grids.firstIndex(of: "1/32") ?? 1), "tapgrid.sync": 0]
@@ -309,7 +316,7 @@ enum PluginDSPSelfTest {
         // Controls that act through another: the envelope and LFO of MANGLE's filter, MORPHEIND's loop
         // past a short region, VECTOR's fourth modulation slot.
         let bases: [String: KitState] = [
-            "MIRROR EQ": mirror, "TAPGRID": state(tapValues),
+            "MIRROR EQ": mirror, "TAPGRID": state(tapValues), "FRACTURE": fracture,
             "MANGLE": state(["mangle.envamt": 60, "mangle.lfoamt": 60, "mangle.lfosync": 0]),
             "MORPHEIND": state(["grain.end": 0.15]),
             "VECTOR": state(["vector.src4": 1, "vector.dst4": 1, "vector.amt4": 60, "vector.motion": 1]),
@@ -332,6 +339,7 @@ enum PluginDSPSelfTest {
             "TRUEPHASE EQ": { dsp, v, _ in dsp.take(TruePhaseEQ.kernel(v, sampleRate: rate)) },
             "MIRROR EQ": { dsp, v, x in dsp.take(MirrorEQ.kernel(curve: MirrorEQ.curve(values: v, extras: x), sampleRate: rate)) },
             "TIMEBOMB": { dsp, v, x in dsp.take(Timebomb.program(values: v, extras: x)) },
+            "FRACTURE": { dsp, _, x in dsp.take(Fracture.program(extras: x)) },
         ]
         var out = [prism(), downshift(), quickSampler(), chop()]
         for (name, make, _) in KitSelfTest.allEffects {

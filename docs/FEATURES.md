@@ -1,3 +1,7 @@
+## FRACTURE (glitch sequencer)
+
+- **Next build:** stock Audio FX danger.fracture (MODULATION folder): 16 steps on GRID 1/8 · 1/16 · 1/16T · 1/32, STEPS 1–16, moves REPEAT, STUTTER, REVERSE, SCRATCH, TAPE STOP, PITCH UP/DOWN, FILTER, per-step CHANCE and RATCHET 1–4, patterns A–D saved in the song (CLEAR, RANDOM), VARIATION, REPEAT length, PITCH, FILTER + RESONANCE, SCRATCH, SMOOTH, MIX, OUTPUT; follows the song's beat, free clock when stopped; face with MOVE/CHANCE/RATCHET lanes and the step playing; 22 presets; Engine/Kit/FractureDSP.swift, UI/EffectFacesFracture.swift; tools/fracture, R KIT, R PLUGIN DSP.
+
 ## DUST (granular texture)
 
 - **Next build:** stock Audio FX danger.dust (DELAY folder): INPUT ring (8 s, POSITION reaches 4 s) or imported SAMPLE, FREEZE, SCAN, SIZE, DENSITY or SYNC grid, six grain shapes, PITCH/FINE, PITCH SCATTER with SNAP, VOICES 1–4 with CHORD, POS SCATTER, JITTER, REVERSE, SPREAD, CHAOS, FEEDBACK, TONE, MOTION record/play of POSITION (1–8 bars, saved in the song), MIX, OUTPUT; face with the span, POSITION and live grains; 25 presets; Engine/Kit/DustDSP.swift, Stock/Kit/DustStock.swift, UI/EffectFacesDust.swift; tools/dust (34 lines), R KIT, R PLUGIN DSP. **Open:** a MIDI-played instrument version (DUST is an effect; MORPHEIND remains the granular instrument).

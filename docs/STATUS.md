@@ -8,6 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): FRACTURE glitch sequencer
+
+- **FRACTURE** is a new stock Audio FX (Library › INTERNAL › Audio FX › MODULATION) that plays glitches on the song's grid. It is never on by default.
+- **Paint moves on up to 16 steps**: pick a move (REPEAT, STUTTER, REVERSE, SCRATCH, TAPE STOP, PITCH UP, PITCH DOWN, FILTER, or ERASE) and tap or drag across the MOVE lane. Tapping a step that already holds the move clears it.
+- **CHANCE** per step (drag the bars up and down) sets how often it plays; **RATCHET** per step (tap 1 → 2 → 3 → 4) restarts the move inside the step.
+- **Four patterns, A to D**, switch live or by automation; each saves with the song. CLEAR empties the pattern on show, RANDOM writes a new playable one.
+- **GRID** 1/8, 1/16, 1/16T or 1/32 and **STEPS** 1 to 16 (shorter loops); **VARIATION** swaps in other moves now and then.
+- Per-move settings: REPEAT length (1/4 to 1/64), PITCH 1 to 24 semitones, FILTER (where the sweep ends) with RESONANCE, SCRATCH depth. SMOOTH sets the fades into and out of each move, so no step clicks.
+- Follows the song's beat while playing, and runs on its own clock at the tempo while stopped. No latency. 22 presets in five folders. About 0.2 % of one core, 0.4 % at its busiest.
+- iPad check: put FRACTURE on a drum loop, press play, then paint REVERSE and TAPE STOP on the last steps.
+
 ## What changed (2026-12-01): DUST granular texture
 
 - **DUST** is a new stock Audio FX (Library › INTERNAL › Audio FX › DELAY) that turns a track into a cloud of short grains. It is never on by default.

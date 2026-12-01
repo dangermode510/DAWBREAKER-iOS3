@@ -648,7 +648,7 @@ enum KitSelfTest {
          ("DEFUSE", { DefuseDSP() }, Defuse.ix), ("TIMEBOMB", { TimebombDSP.playing("Beat One Four Times") }, Timebomb.ix),
          ("SUPER SAMPLER", { SuperSamplerDSP() }, SuperSampler.ix),
          ("SHAPESHIFT", { ShapeshiftDSP() }, Shapeshift.ix), ("SHAPESHIFT MIX", { ShapeshiftDSP.inMode(1) }, Shapeshift.ix),
-         ("DUST", { DustDSP() }, Dust.ix),
+         ("DUST", { DustDSP() }, Dust.ix), ("FRACTURE", { FractureDSP() }, Fracture.ix),
          ("LEVEL METER", { LevelMeterDSP() }, LevelMeter.ix),
          ("EXCITER", { StockExciterDSP() }, StockExciter.ix),
          ("CHORUS", { StockChorusDSP() }, StockChorus.ix),

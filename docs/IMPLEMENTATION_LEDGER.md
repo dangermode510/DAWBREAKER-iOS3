@@ -18,6 +18,23 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 12 (2026-12-01): FRACTURE (section 11.4)
+- Own engine, not TIMEBOMB's: TIMEBOMB plays one drawn time line (a continuous read depth) and
+  has no place for per-step chance, ratchet, pitch or filter. FRACTURE is a step sequencer of
+  moves over a 4-second input ring; nothing is shared but the kit host.
+- DSP: steps from the host beat while playing (taken at each new block, run on between the
+  kit's slices), a free clock at the tempo while stopped; CHANCE and VARIATION drawn at the step;
+  each segment (step or ratchet) crossfades from the dry sound over SMOOTH; PITCH is a two-tap
+  delay-line shifter with a 40 ms window at every rate; FILTER a state-variable low-pass sweeping
+  from 18 kHz to FILTER. No latency, fixed memory.
+- Coverage: tools/fracture (grid timing at every GRID and 44.1–192 kHz, each move measured,
+  CHANCE 0/50, RATCHET, VARIATION, PATTERN, STEPS, free clock, clicks, extremes, saved patterns,
+  CPU 0.16 / 0.38 %); R KIT; R PLUGIN DSP (base pattern puts every move in the first six steps);
+  factory presets. Never compiled for iPad yet.
+- Honest notes: PITCH, like every delay-line shifter, puts sidebands at the window rate round the
+  new pitch (a slight warble on sustained tones); presets choose among patterns A–D and the
+  settings, they do not carry patterns of their own.
+
 ### Batch 11 (2026-12-01): DUST (section 11.3)
 - Read as an Audio FX texture processor with sample import, since the app already has a granular
   instrument (MORPHEIND). Polyphony "where appropriate" is VOICES 1–4 playing a CHORD per grain.
@@ -272,7 +289,8 @@ or a device report is cited. Linux checks compile only the sources they list.
 | SUPER SAMPLER | Built | Batch 3; A/B, modulation router and input-vs-output spectrum still open; Device for feel |
 | DUST | Built | Batch 11; Audio FX with sample import, not a MIDI instrument; Device for feel |
 | SHAPESHIFT | Built | Batch 4; downward formant moves land short; A/B and modulation router open; Device for real voices |
-| FRACTURE, MOTION, PHANTOM, MEMORY, AFTERLIFE, IMPACT, PULSE, RESONANCE | Missing | FRACTURE overlaps TIMEBOMB and PULSE overlaps DETONATOR: extend or share their engines instead of duplicating |
+| FRACTURE | Built | Batch 12; own step engine (TIMEBOMB's time line can't carry chance, ratchet, pitch, filter); Device for feel |
+| MOTION, PHANTOM, MEMORY, AFTERLIFE, IMPACT, PULSE, RESONANCE | Missing | PULSE overlaps DETONATOR: extend or share its engine instead of duplicating |
 
 ### 12. Mixing and mastering
 | Processor | Status | Where |

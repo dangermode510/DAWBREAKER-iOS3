@@ -19,7 +19,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -364,6 +364,33 @@ enum KitEffects {
             }
         }
         d.onChange = { inst in DustWork.update(inst) }
+        return d
+    }()
+
+    // MARK: FRACTURE
+
+    static let fracture: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.fracture", name: "FRACTURE",
+                              subtitle: "Glitch sequencer · repeats, reverse, scratch, tape stop, pitch and filter on the grid", kind: .audioEffect,
+                              category: .modulation,
+                              tags: ["glitch", "stutter", "repeat", "beat repeat", "reverse", "scratch", "tape stop", "pitch", "filter", "sequencer",
+                                     "step", "probability", "chance", "ratchet", "roll", "random", "variation", "pattern", "chop", "edit"],
+                              params: Fracture.params,
+                              sections: [KitSection("SEQUENCE", [.keys("fr.pattern"), .stepKnob("fr.grid"), .knob("fr.steps"), .knob("fr.variation")]),
+                                         KitSection("MOVES", [.stepKnob("fr.repeat"), .knob("fr.pitch"), .knob("fr.filter"), .knob("fr.res"),
+                                                              .knob("fr.scratch")]),
+                                         KitSection("OUTPUT", [.knob("fr.smooth"), .big("fr.mix"), .knob("fr.output")])],
+                              effect: { FractureDSP() })
+        d.accent = Color(red: 0.80, green: 0.35, blue: 1.0)
+        d.face = { InstrumentFaces.fracture($0) }
+        // The four patterns (factory or the song's own) go to the audio as one program, only when they change.
+        d.onChange = { inst in
+            let numbers = inst.model.extras.numbers
+            let key = (0..<4).map { "\(numbers[Fracture.patternKey($0)] ?? [])" }.joined(separator: "|")
+            guard inst.cache["fractureKey"] as? String != key else { return }
+            inst.cache["fractureKey"] = key
+            inst.hand(Fracture.program(extras: inst.model.extras))
+        }
         return d
     }()
 
