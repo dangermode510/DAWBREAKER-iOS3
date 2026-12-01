@@ -18,6 +18,14 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 24 (2026-12-01): section 12, vintage compressor audit across rates and the GR meter
+- tools/vintagecomp gains EVERY UNIT AT EVERY RATE: OPTO, FET, VCA, BUS COMP and RED COMP at
+  44.1 / 96 / 192 kHz against 48 kHz (steady reduction ± 0.5 dB; attack and release to 63 %,
+  read off the meter every sample, ± 10 % + 2 samples) and each unit's GR meter against the gain
+  change actually heard (± 0.5 dB). All 20 lines pass with no DSP change: reductions identical to
+  0.01 dB, releases within 0.3 %, meters equal to the heard drop to 0.1 dB. The FET's fastest
+  attack (≈ 60 µs) is 2–3 samples, so its spread across rates is sample resolution.
+
 ### Batch 23 (2026-12-01): section 12, SPECTRAL PRESS and the vintage EQs at 44.1 / 48 kHz
 - SPECTRAL PRESS: stand-alone spectral compressor (per-bin DOWN / UP, TILT, RANGE, SMOOTHING,
   FOCUS, STEREO / L·R / MID·SIDE, DELTA, MIX). tools/spectralpress (14 lines, all pass): ratio

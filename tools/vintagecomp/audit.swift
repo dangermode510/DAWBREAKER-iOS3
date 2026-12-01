@@ -11,6 +11,7 @@ func line(_ ok: Bool, _ text: String) {
 }
 func f1(_ x: Double) -> String { String(format: "%.1f", x) }
 func f2(_ x: Double) -> String { String(format: "%.2f", x) }
+func f3(_ x: Double) -> String { String(format: "%.3f", x) }
 
 let rate = 48_000.0
 
@@ -669,5 +670,67 @@ for (name, params, make) in [
     }
     line(ok, "\(name): finite stereo, zero latency and cleared GR after reset at 44.1/48/96 kHz, 64/128/256 frames")
 }
+// MARK: Every unit at every rate, and what its meter says
+
+// The same settings at 44.1, 96 and 192 kHz as at 48 kHz: the reduction a steady tone gets, the
+// attack and release (63 % of the way, read off the reduction meter), and the meter against the
+// gain change actually heard (the loud tone's drop through the unit, less the quiet tone's).
+print("EVERY UNIT AT EVERY RATE (against 48 kHz: reduction ± 0.5 dB, attack and release ± 10 %) AND THE GR METER (± 0.5 dB of the heard change)")
+do {
+    let units: [(String, [KitParam], () -> KitEffectDSP, [(String, Double)])] = [
+        ("OPTO", CompOpto.params, { CompOptoDSP() }, [("opto.peak", 60)]),
+        ("FET", CompFet.params, { CompFetDSP() }, [("fet.input", 40), ("fet.attack", 7), ("fet.ratio", 14)]),
+        ("VCA", CompVca.params, { CompVcaDSP() }, [("vca.threshold", 50), ("vca.ratio", 6)]),
+        ("BUS COMP", CompBus.params, { CompBusDSP() }, [("buscomp.threshold", -10)]),
+        ("RED COMP", CompRed.params, { CompRedDSP() }, [("redcomp.threshold", -8), ("redcomp.limit", 0)]),
+    ]
+    let low = -40.0, high = -10.0
+    func tone(_ parts: [(Double, Double)], _ fs: Double) -> [Float] {
+        var x: [Float] = []
+        var i = 0
+        for (db, seconds) in parts {
+            let a = pow(10, db / 20) * 2.0.squareRoot()
+            for _ in 0..<Int(seconds * fs) { x.append(Float(a * sin(2 * .pi * 1000 * Double(i) / fs))); i += 1 }
+        }
+        return x
+    }
+    for (name, params, make, settings) in units {
+        struct Take { var reduction = 0.0, meter = 0.0, attack = 0.0, release = 0.0 }
+        func measure(_ fs: Double) -> Take {
+            let rig = Rig(make(), params, rate: fs)
+            for (id, v) in settings { rig.set(id, v) }
+            var t = Take()
+            // Steady: quiet then loud, each 3 s; the heard change and the meter at the end.
+            func through(_ db: Double) -> (Double, Double) {
+                rig.dsp.reset()
+                var l = tone([(db, 3.5)], fs), r = l
+                rig.run(&l, &r)
+                return (db - rmsDB(l[Int(3.0 * fs)...]), Double(rig.meters[CompMeterSlot.reduction]))
+            }
+            let q = through(low), h = through(high)
+            t.reduction = h.0 - q.0
+            t.meter = h.1 - q.1
+            // Attack and release on the meter, read every sample (a FET attacks in a fraction of a ms).
+            rig.dsp.reset()
+            var l = tone([(low, 1), (high, 2), (low, 4)], fs), r = l
+            var g: [(Double, Float)] = []
+            g.reserveCapacity(l.count)
+            rig.run(&l, &r, block: 1) { end in g.append((Double(end) / fs - 1, rig.meters[CompMeterSlot.reduction])) }
+            t.attack = timeTo(g, from: 0, settle: 1.95, share: 0.632).0
+            t.release = timeTo(g, from: 2, settle: 5.95, share: 0.632).0
+            return t
+        }
+        let base = measure(48_000)
+        line(abs(abs(base.meter) - base.reduction) < 0.5 && base.reduction > 3,
+             "\(name) GR meter: reads \(f1(abs(base.meter))) dB, the tone drops \(f1(base.reduction)) dB (\(f1(high)) dB in)")
+        for fs in [44_100.0, 96_000.0, 192_000.0] {
+            let t = measure(fs)
+            let ok = abs(t.reduction - base.reduction) < 0.5 && abs(t.attack - base.attack) <= 0.1 * base.attack + 2 / 48_000
+                && abs(t.release - base.release) <= 0.1 * base.release + 2 / 48_000
+            line(ok, "\(name) at \(f1(fs / 1000)) kHz: reduction \(f2(t.reduction)) dB, attack \(f3(t.attack * 1000)) ms, release \(f1(t.release * 1000)) ms (48 kHz: \(f2(base.reduction)), \(f3(base.attack * 1000)), \(f1(base.release * 1000)))")
+        }
+    }
+}
+
 print(failures == 0 ? "VINTAGE COMPRESSORS: all checks pass" : "VINTAGE COMPRESSORS: \(failures) FAILED")
 exit(failures == 0 ? 0 : 1)
