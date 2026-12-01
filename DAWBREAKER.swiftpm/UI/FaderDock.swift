@@ -186,6 +186,7 @@ struct DockFader: View {
                 }
                 .onEnded { _ in if start != nil { start = nil; onEnd() } })
             .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
+            .optionClickReset { onBegin(); decibels = 0; onEnd() }
         }
     }
 }

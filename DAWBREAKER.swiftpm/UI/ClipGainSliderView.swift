@@ -64,6 +64,7 @@ struct ClipGainSliderView: View {
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             session.changeClipGain(regionID: region.id, trackID: track.id, by: nil)
         })
+        .optionClickReset { session.changeClipGain(regionID: region.id, trackID: track.id, by: nil) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Clip gain")
         .accessibilityValue(ClipGain.text(db))

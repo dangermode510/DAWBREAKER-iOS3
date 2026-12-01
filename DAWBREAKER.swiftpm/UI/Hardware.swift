@@ -374,6 +374,7 @@ struct LongFader: View {
             .onTapGesture(count: 2) {
                 onBegin(); decibels = 0; onEnd()
             }
+            .optionClickReset { onBegin(); decibels = 0; onEnd() }
         }
         .frame(width: 34, height: height)
         .accessibilityElement()

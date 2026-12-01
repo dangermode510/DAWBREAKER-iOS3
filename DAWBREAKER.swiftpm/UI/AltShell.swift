@@ -1069,6 +1069,7 @@ struct AltFader: View {
                 }
                 .onEnded { _ in if dragStart != nil { dragStart = nil; onEnd() } })
             .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
+            .optionClickReset { onBegin(); decibels = 0; onEnd() }
         }
         .frame(width: AltFader.capWidth + 4)
         .accessibilityElement()

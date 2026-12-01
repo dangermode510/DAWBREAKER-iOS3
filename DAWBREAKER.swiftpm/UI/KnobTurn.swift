@@ -324,6 +324,13 @@ struct KnobTurnModifier: ViewModifier {
                 let wasTurning = turn?.turning ?? false
                 close()
                 if wasTurning { return }
+                // ⌥-click: straight back to the default, like a double-tap (UI/OptionClickReset.swift).
+                if let onDoubleTap, OptionClick.claim() {
+                    lastTap = .distantPast
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onDoubleTap()
+                    return
+                }
                 // A tap: the second within the window is a double-tap.
                 if let onDoubleTap, g.time.timeIntervalSince(lastTap) < KnobTurn.doubleTapWindow {
                     lastTap = .distantPast
@@ -426,6 +433,7 @@ struct SliderDrag: ViewModifier {
                 }
                 .onEnded { _ in if start != nil { start = nil; onEnd() } })
             .onTapGesture(count: 2) { onBegin(); onChange(defaultPosition); onEnd() }
+            .optionClickReset { onBegin(); onChange(defaultPosition); onEnd() }
             .simultaneousGesture(DragGesture(minimumDistance: 0).updating($down) { _, state, _ in state = PressDown.isDown })
             .onChange(of: down) { on in hold(on) }
             .onDisappear { hold(false) }

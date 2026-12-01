@@ -1,3 +1,7 @@
+## ⌥-click reset
+
+- **Next build:** ⌥-click resets knobs, faders, header sliders, inspector value keys and clip gain to their defaults (the double-tap reset); claims ⌥ so the tool pie stays shut; UI/OptionClickReset.swift; tools/optionreset.
+
 ## Global FX bypass (FX key)
 
 - **Next build:** FX key in the Tracks area bar: tap latches every Audio FX slot out (all channels), hold is momentary; slot bypasses, undo and the song untouched; reset on song open; Model/GlobalFXBypass.swift, AudioEngine.globalFXBypass; tools/fxbypass, R FX BYPASS self-test lines.

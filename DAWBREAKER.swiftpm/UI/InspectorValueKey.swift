@@ -31,6 +31,7 @@ struct InspectorValueKey: View {
                 .neuKey(on: value != defaultValue, fill: Hardware.panel, onFill: Hardware.accent, corner: 6, depth: 2)
                 .contentShape(RoundedRectangle(cornerRadius: 6))
                 .onTapGesture(count: 2) { if value != defaultValue { set(defaultValue, false) } }
+                .optionClickReset { if value != defaultValue { set(defaultValue, false) } }
                 .gesture(DragGesture(minimumDistance: 4)
                     .onChanged { g in
                         guard pressGate.admit(g.startLocation) else { return }

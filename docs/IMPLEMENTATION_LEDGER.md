@@ -18,6 +18,12 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 8 (2026-12-01): ⌥-click reset (section 6)
+- `UI/OptionClickReset.swift`: `OptionClick.claim()` reads ⌥ from the session the pointer belongs
+  to; knobs run their double-tap reset from the tap branch of `KnobTurnModifier`, the others take
+  a simultaneous tap beside their double-tap. `tools/optionreset` pins each pair.
+- Not yet: hover value tooltips (knobs show their value while turning; nothing on hover).
+
 ### Batch 7 (2026-12-01): global FX bypass and a momentary control (section 6)
 - `Model/GlobalFXBypass.swift`: `AudioEngine.globalFXBypass` joins each Audio FX slot's bypass in
   the graph pass (same click-free path as any bypass); `GlobalFXBypassRule` (tap latches, a hold
@@ -155,7 +161,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Swipe across M/S/R | Partial | Batch 5: header M and S; Mixer strips and R missing |
 | Record-arm indicators | Built | headers and mixer |
 | Double-tap reset, Shift fine drag | Built | knobs and faders (dawbreaker-virtual-knobs) |
-| Option-click reset | Partial | not on every control |
+| Option-click reset | Built, Device | Batch 8: knobs, faders, sliders, inspector values, clip gain |
 | Value tooltips | Partial | readouts on knobs; no hover tooltip |
 | A/B and previous-state compare | Built, Device | Batch 6; every plug-in window; banks per session |
 | MIDI Learn | Built | Settings › MIDI and controller learn (midiLearnRegressions) |

@@ -8,6 +8,11 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): ⌥-click puts a control back to its default
+
+- With a keyboard, hold ⌥ and click (or tap) a knob, fader, track header slider, inspector value or clip gain slider: it goes back to its default, the same as a double-tap. A plain click works as before, and the ⌥ press never opens the tool pie.
+- iPad check: turn a plug-in knob, then ⌥-click it; move a mixer fader, then ⌥-click it.
+
 ## What changed (2026-12-01): FX key: bypass every Audio FX at once
 
 - **FX key** in the Tracks area's bar, left of Mute All: tap it to take every Audio FX on every track, aux and the master out of the sound, to hear the mix dry. Tap again to bring them back. The key lights red while the effects are out.
