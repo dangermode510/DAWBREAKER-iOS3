@@ -289,6 +289,8 @@ struct Track: Codable, Equatable, Identifiable {
     /// Automation lanes and the track's mode (OFF / READ / LATCH).
     var automation: [AutomationLane] = []
     var automationMode: AutomationMode = .read
+    /// Modulation sources and routes (Model/Modulation.swift).
+    var modulation = ModRack()
     /// Built-in console channel settings (DESK parameter IDs); empty = neutral.
     var console: ParameterValues = [:]
     /// Labelled TEST SIGNAL (design-preview only, off by default): a sine so the signal path
@@ -694,6 +696,7 @@ extension Track {
         freezeThrough = (try? c.decodeIfPresent(UUID.self, forKey: .freezeThrough)) ?? nil
         automation = try c.decodeIfPresent([AutomationLane].self, forKey: .automation) ?? []
         automationMode = try c.decodeIfPresent(AutomationMode.self, forKey: .automationMode) ?? .read
+        modulation = (try? c.decodeIfPresent(ModRack.self, forKey: .modulation)) ?? ModRack()
         console = try c.decodeIfPresent(ParameterValues.self, forKey: .console) ?? [:]
         testSignal = try c.decodeIfPresent(TestSignal.self, forKey: .testSignal)
         articulation = try? c.decodeIfPresent(TrackArticulation.self, forKey: .articulation)

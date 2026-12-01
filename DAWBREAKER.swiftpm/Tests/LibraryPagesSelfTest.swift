@@ -88,6 +88,19 @@ import Foundation
         s.fxBypassPressedAt = ProcessInfo.processInfo.systemUptime - 1      // held a second
         s.fxBypassReleased()
         check(!s.fxBypassed && !s.fxBypassLatched, "R FX BYPASS: letting go of a hold brings the effects back (momentary)")
+
+        // Modulation (Model/Modulation.swift): a MACRO on TRIM's input builds a plan; undo takes it away.
+        let trimInput = AutomationTarget.parameter(instance: instance, id: TrimProcessor.P.input)
+        guard let macro = s.addModSource(track.id, .macro) else { check(false, "R MODULATION: a MACRO is added"); return }
+        check(s.modulationRange(track.id, trimInput) != nil, "R MODULATION: TRIM's input has a range to modulate")
+        check(s.connectModulation(track.id, source: macro, to: trimInput, depth: 0.5) && s.engine.modulationPlans[track.id] != nil,
+              "R MODULATION: a route builds the track's plan")
+        check(!s.connectModulation(track.id, source: macro, to: trimInput), "R MODULATION: the same route twice is refused")
+        s.undo()
+        check(s.project.track(track.id)?.modulation.routes.isEmpty == true && s.engine.modulationPlans[track.id] == nil,
+              "R MODULATION: a route is one undo step, and with no routes the track has no plan")
+        s.removeModSource(track.id, macro)
+        check(s.project.track(track.id)?.modulation.sources.isEmpty == true, "R MODULATION: a source can be removed")
     }
 
     /// R AUV3 PRESETS: every AUv3's own presets as Library items and Plug-in Presets folders.

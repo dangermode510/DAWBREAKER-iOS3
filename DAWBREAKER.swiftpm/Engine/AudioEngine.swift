@@ -244,6 +244,13 @@ final class AudioEngine {
     /// Main thread. Global FX bypass (the Tracks area's FX key, Model/GlobalFXBypass.swift): every
     /// Audio FX slot on every channel is out while it is on. The project's own bypasses are untouched.
     var globalFXBypass = false
+    /// Main thread. Each modulated target's own value and range in its units (Session.learnCurrent /
+    /// learnRange), set by the session; nil = the target is skipped. Used when plans are built.
+    var modulationResolver: ((_ channel: UUID, _ target: AutomationTarget) -> (base: Double, minimum: Double, maximum: Double)?)?
+    /// Main thread. The modulation plan each channel plays now (state carries into the next).
+    var modulationPlans: [UUID: ModulationPlan] = [:]
+    /// Main thread. What each plan drives, in its order (its `destValues` index).
+    var modulationTargets: [UUID: [AutomationTarget]] = [:]
     var lowLatencyLimitMilliseconds = LowLatency.defaultLimitMilliseconds
     /// Main thread. Plug-ins Low Latency Mode has bypassed in the last graph (the rack labels them).
     private(set) var lowLatencyBypassed: Set<UUID> = []
@@ -1561,31 +1568,40 @@ final class AudioEngine {
                 }
                 player = p
             }
+            // A song-side target (automation lane, modulation route) → what the audio thread drives.
+            func planTarget(_ t: AutomationTarget) -> AutomationPlan.Target? {
+                switch t {
+                case .volume: return .fader
+                case .pan: return .pan
+                case .send(let k): return .send(k)
+                case .parameter(let instance, let id):
+                    if let address = AUv3Parameter.address(of: id), let u = units[instance] { return .unit(u, address) }
+                    if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { return .slot(sn, id) }
+                    if let inst = track.instrument, inst.instanceID == instance,
+                       let si = stockInstances[instance]?.instrument as? StockAutomatedInstrument { return .instrument(si, id.rawValue) }
+                    return nil
+                case .dryWet(let instance):
+                    if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { return .dryWet(sn) }
+                    return nil
+                case .immersive(let axis):
+                    return panFor[track.id].map { .immersive($0, axis) }
+                }
+            }
             // Automation lanes → a plan the audio thread can walk.
             var autoLanes: [AutomationPlan.Lane] = []
+            var autoLaneModels: [AutomationTarget] = []
             if track.automationMode != .off {
                 for lane in track.automation where lane.enabled && !lane.points.isEmpty {
                     let pts = lane.sorted
-                    let target: AutomationPlan.Target?
-                    switch lane.target {
-                    case .volume: target = .fader
-                    case .pan: target = .pan
-                    case .send(let k): target = .send(k)
-                    case .parameter(let instance, let id):
-                        if let address = AUv3Parameter.address(of: id), let u = units[instance] { target = .unit(u, address) }
-                        else if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { target = .slot(sn, id) }
-                        else if let inst = track.instrument, inst.instanceID == instance,
-                                let si = stockInstances[instance]?.instrument as? StockAutomatedInstrument { target = .instrument(si, id.rawValue) }
-                        else { target = nil }
-                    case .dryWet(let instance):
-                        if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { target = .dryWet(sn) } else { target = nil }
-                    case .immersive(let axis):
-                        target = panFor[track.id].map { .immersive($0, axis) }
+                    if let target = planTarget(lane.target) {
+                        autoLanes.append(AutomationPlan.Lane(target: target, beats: pts.map(\.beat), values: pts.map(\.value), curves: pts.map(\.curve)))
+                        autoLaneModels.append(lane.target)
                     }
-                    if let target { autoLanes.append(AutomationPlan.Lane(target: target, beats: pts.map(\.beat), values: pts.map(\.value), curves: pts.map(\.curve))) }
                 }
             }
             let automation: AutomationPlan? = autoLanes.isEmpty ? nil : AutomationPlan(lanes: autoLanes)
+            // Modulation (Engine/ModulationPlan.swift): the routes whose targets are here.
+            let modulation = modulationPlan(for: track, automationTargets: autoLaneModels, resolve: planTarget)
             // Stock plug-ins that keep their state in the project: show / play the project's
             // copy (undo, redo, paste) and learn which of their parameters have lanes.
             var automatedIDs: [UUID: Set<ParameterID>] = [:]
@@ -1678,6 +1694,7 @@ final class AudioEngine {
                                                                               frozen: false, softwareMonitoring: softwareMonitoring), automation: automation, player: player, plan: plan, preview: preview, regions: plays)
             entry.midiRecordStages = midiRecordStages
             entry.inputSide = track.audioInput.rawValue
+            entry.modulation = modulation
             if instrumentOn, let multiOut {
                 entry.multiOut = multiOut
                 entry.multiOutBuses = multiOutBuses

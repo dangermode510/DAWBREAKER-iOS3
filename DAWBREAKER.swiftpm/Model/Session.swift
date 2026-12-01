@@ -491,6 +491,8 @@ final class Session: ObservableObject {
             if let fraction { self.noteTuneProgress[clipID] = fraction } else { self.noteTuneProgress[clipID] = nil }
         }
         engine.feedbackDetected = { [weak self] in self?.feedbackDetected() }
+        // Modulation (Model/Modulation.swift): each target's own value and range, in its units.
+        engine.modulationResolver = { [weak self] channel, target in self?.modulationRange(channel, target) }
         engine.stockStateEdited = { [weak self] instance, data, phase, label, changes in
             self?.stockStateEdited(instance: instance, data: data, phase: phase, label: label, changes: changes)
         }

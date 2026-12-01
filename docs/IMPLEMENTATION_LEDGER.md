@@ -18,6 +18,25 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 9 (2026-12-01): modulation router, engine (section 13)
+- Model: `ModSource` (10 kinds, timed ones free in Hz or song-locked with phase), `ModRoute`
+  (depth −1…1 of the target's range, bipolar / unipolar, invert, curve x² … √x), `ModRack` on
+  every `Track` (16 sources, 64 routes, duplicate and loop refusal, Codable with defaults).
+- Engine: `ModulationPlan` per track, all memory allocated when the graph is built; runs on the
+  thread rendering the track's front after its source (notes from `midiOut`, peak level of the
+  source) and before its plug-ins; volume, pan and sends with the strip on the audio thread.
+  Targets resolve through the same function as automation lanes (`planTarget`); ranges and bases
+  come from MIDI Learn's (`Session.modulationRange`), so on/off switches are left out. A target
+  with a lane uses the lane's value at the block's beat as its base. A rebuild carries source
+  state over; targets a plan stops driving are set back once (`rest`).
+- AUv3 parameters get one value per block through `setAutomatedParameter`, the same scheduling
+  automation uses; nothing is set at audio rate.
+- Coverage: `tools/modulation` (43: every source's behaviour, the route law, clamping, smoothing,
+  saving, loop refusal, CPU 0.05 % for 16 sources / 64 routes); dspsession and memory compile
+  the plan with the graph; in-app R MODULATION (plan built, one undo, no plan without routes).
+- Not yet: the window, assignment from parameter menus and drag, knob rings, sidechain follower
+  from another track, auxes and the master (their strips are built elsewhere).
+
 ### Batch 8 (2026-12-01): ⌥-click reset (section 6)
 - `UI/OptionClickReset.swift`: `OptionClick.claim()` reads ⌥ from the session the pointer belongs
   to; knobs run their double-tap reset from the tap branch of `KnobTurnModifier`, the others take
@@ -240,7 +259,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Mastering assistant, editable | Built | FINISHER |
 
 ### 13. Universal modulation router
-Missing. Per-plug-in modulation exists (VECTOR mod slots, MS26), no shared router.
+Partial (Batch 9): engine, model, saving, undo and tools/modulation built for tracks; the window, parameter-menu assignment and knob rings are next. Per-plug-in modulation (VECTOR, MS26) unchanged.
 
 ### 14. Automation and mixer
 | Item | Status |

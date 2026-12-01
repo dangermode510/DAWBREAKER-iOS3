@@ -1253,6 +1253,13 @@ final class AutomationPlan {
     }
     deinit { lastValues.deallocate() }
 
+    /// Lane `i`'s value at `b` (NaN for a lane with no points): the base a modulated target
+    /// rides on (Engine/ModulationPlan.swift). Reads only the lane's arrays.
+    @inline(__always) func value(lane i: Int, at b: Double) -> Double {
+        guard i >= 0 && i < lanes.count else { return .nan }
+        return value(lanes[i], at: b)
+    }
+
     @inline(__always) private func value(_ lane: Lane, at b: Double) -> Double {
         let beats = lane.beats, values = lane.values
         guard let first = beats.first else { return .nan }
@@ -1397,6 +1404,8 @@ struct ChannelEntry {
     var inputSide = 0
     /// READ / LATCH automation for this track (nil when OFF or there are no lanes).
     let automation: AutomationPlan?
+    /// The track's modulation routes (Engine/ModulationPlan.swift); nil when it has none.
+    var modulation: ModulationPlan? = nil
     let player: MidiTrackPlayer?
     /// This snapshot's events for the player (immutable; built on the main thread).
     let plan: MidiPlan?
@@ -1699,6 +1708,10 @@ final class GraphSnapshot {
                            inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput,
                            midiSource: source >= 0 ? tracks[source].node : nil, scratch: scratch)
         }
+        // Modulation: after the source (its notes and level are known), before the plug-ins.
+        if let mod = t.modulation {
+            mod.runFront(node: n, frames: frames, host: a.host, playing: a.playing, automation: a.playing ? t.automation : nil)
+        }
         // Music effects hear the same MIDI the instrument played this block (MIDI tracks).
         if !t.musicEffects.isEmpty && !t.frozen && n.midiOutCount > 0 {
             for u in t.musicEffects {
@@ -1848,6 +1861,7 @@ final class GraphSnapshot {
             // the floor). A switched-off stack's subtracks are all off, so its main has nothing in it.
             if t.off { continue }
             if playing, let auto = t.automation { auto.applyStrip(node: t.node, beat: host.beat) }
+            if let mod = t.modulation { mod.applyStrip(node: t.node) }
             // The channel strip's order: Audio FX inserts (above), then the strip.
             renderStripTail(t, at: ci, frames: frames, soloActive: soloActive, master: m)
             if let c = capture, c.postFader, c.channelID == t.node.id {

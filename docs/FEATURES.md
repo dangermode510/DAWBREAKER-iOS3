@@ -1,3 +1,7 @@
+## Universal modulation (engine)
+
+- **Next build (engine only):** per-track ModRack saved in the song: LFO, ENVELOPE, SHAPE, RANDOM, STEPS, VELOCITY, NOTE PITCH, PRESSURE, FOLLOWER, MACRO; routes to every automation target with depth, bipolar, invert, curve; tempo sync and phase; rides on automation; follower→instrument loops refused; undo; block-rate preallocated plan, only routed sources run; Model/ModSource.swift, Model/Modulation.swift, Model/Session+Modulation.swift, Engine/ModulationCore.swift, Engine/ModulationPlan.swift, Engine/ModulationBuild.swift; tools/modulation, R MODULATION self-test lines. **Open:** the window, parameter-menu assignment, rings on knobs.
+
 ## ⌥-click reset
 
 - **Next build:** ⌥-click resets knobs, faders, header sliders, inspector value keys and clip gain to their defaults (the double-tap reset); claims ⌥ so the tool pie stays shut; UI/OptionClickReset.swift; tools/optionreset.

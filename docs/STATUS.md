@@ -8,6 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): Modulation engine (first part)
+
+- **Every track can now hold modulators**, saved in the song: LFO, ENVELOPE (on the track's notes), SHAPE (a drawn envelope, once per note or looping), RANDOM, STEPS (16 steps), VELOCITY, NOTE PITCH, PRESSURE, FOLLOWER (the track's own level) and MACRO.
+- A modulator can move any control the track's automation can reach: stock plug-in and module controls, AUv3 parameters, the instrument, plug-in MIX, volume, pan and sends. Several modulators can move one control (they add up and stay inside its range), and one modulator can move many.
+- Each connection has DEPTH, BIPOLAR or one-way, INVERT and CURVE. LFO, SHAPE, RANDOM and STEPS run free in Hz or lock to the song's tempo and position, with PHASE. A control that has automation is modulated around its automation.
+- Loops are refused: a FOLLOWER can't move the instrument it listens to. Every change is one undo step.
+- A track with nothing connected costs nothing. A full set of 16 modulators and 64 connections measured 0.05 % of one core on the build machine.
+- The window for adding and connecting modulators, and the rings that show movement on knobs, come in the next update. This part has the engine and how it is saved.
+
 ## What changed (2026-12-01): ⌥-click puts a control back to its default
 
 - With a keyboard, hold ⌥ and click (or tap) a knob, fader, track header slider, inspector value or clip gain slider: it goes back to its default, the same as a double-tap. A plain click works as before, and the ⌥ press never opens the tool pie.
