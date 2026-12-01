@@ -65,8 +65,8 @@ struct TracksAreaView: View {
                 }
                 ArrangePageReader(page: session.arrangeScroll.page) { page in
                     Watching(session.gesture) { pagedArea(fit).transaction { t in
-                        if session.arrangeScroll.zoomLock.active { t.animation = nil; t.disablesAnimations = true }
-                    }.id(page.pointsPerBeat) }
+                        t.animation = nil; t.disablesAnimations = true
+                    } }
                 }
             }
             .motion(.dock, value: fit)
@@ -493,7 +493,9 @@ struct TracksAreaView: View {
             if horizontal {
                 let box = session.arrangeScroll
                 box.handMoved()
-                let next = box.zoomLock.step(box.map, scale: Double(scale), at: Double(anchorX), width: Double(size.width))
+                let next = session.touchPinchActive
+                    ? box.zoomLock.step(box.map, scale: Double(scale), at: Double(anchorX), width: Double(size.width))
+                    : ZoomLock.once(box.map, scale: Double(scale), at: Double(anchorX), width: Double(size.width))
                 box.set(next)
                 session.clampArrangeScroll()
             } else if scale != 1 {
