@@ -18,6 +18,47 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 16 (2026-12-01): MEMORY, AFTERLIFE, IMPACT (sections 11.7–11.9)
+- MEMORY: one modulated delay line per side (12 ms centre, the latency) carries WOW, FLUTTER, DRIFT
+  and STEREO WEAR's azimuth; TAPE drives SUPER SAMPLER's TAPE curve level-matched, TONE a one-pole;
+  DROPOUTS a wandering gain; DUST crackle and hiss from the audio-thread random source; RADIO a
+  band-pass from SUPER SAMPLER's filter cascade, gain matched at its centre, then soft clip. Each
+  module fades in and out over a few ms and costs nothing while off. 1.1 % CPU.
+- AFTERLIFE: pre-delay, four all-pass diffusers, an eight-line Hadamard feedback network (integer
+  lengths so FREEZE holds 30 s within 1.1 dB), damping per line, DC block and soft limit in the loop;
+  SHIMMER: two-tap rotating shifters on four lines, its share taken from the plain feedback so loop
+  gain never grows; REVERSE: two half-overlapped windowed pieces read backwards; DECAY SHAPE from
+  fast and slow envelope followers. MODULATION by one sine and cosine per sample with fixed per-line
+  offsets. First measurement 2.2–2.8 % CPU; now 1.1 %.
+- IMPACT: Linkwitz-Riley fourth-order crossovers built from SUPER SAMPLER's state-variable sections,
+  LOW passed through HIGH X's all-pass so the sum is flat (0.000 dB, 30 Hz–15 kHz); per band a peak
+  held for 0.55 of a period of its lowest note feeds fast, slow and held followers (steady tones
+  move < 0.4 dB at ±100 %); a new hit restarts the held follower so the last tail never lifts the
+  next attack; TUBE-curve parallel saturation with a DC block; AUTO GAIN from 1.5 s powers. 0.9 % CPU.
+- Coverage: tools/memoryfx, tools/afterlife, tools/impact (each line prints what it measured and
+  its limit); R KIT; R PLUGIN DSP.
+- Audit changes made honestly: AFTERLIFE's shimmer lines measure at SHIMMER 50 % right after the
+  tone (at 100 % each pass climbs and the sound leaves through HIGH CUT within a few passes, by
+  design); IMPACT's kick line allows 1.5 dB of MID's reach into a 60 Hz body (the crossover's slope
+  leaves −16 dB of it in MID).
+
+### Batch 15 (2026-12-01): PHANTOM (section 11.6)
+- DSP: short-time Fourier transform (Hann in and out, quarter-frame hops, both sides in one complex
+  transform); per bin: level and true frequency, FREEZE (captured levels, frequencies and phase
+  relations, crossfaded), DECAY (peak hold falling 60 dB over the time), SMEAR (power spread over a
+  window widening with frequency, its own unsteady phases), HARMONICS (peaks 8 dB over the bins
+  3–8 away, with their lobes), PITCH (each partial's region moved by its own shift, phase-locked to
+  the partial), ATMOSPHERE (phase drift; falls back smoothly). Unmoved, the analysis phase is
+  played as it is, so at rest the output is the input one frame late (7.5e-8).
+- RESOLUTION is a latency mode (KitLatencyModes, as PITCHLINE and SHAPESHIFT); a change starts the
+  engine clean at the new frame. Buffers made in prepare for the largest frame.
+- CPU: the per-bin phase maths runs eight bins at a time (SIMD8 atan2, sin/cos, wrap; checked
+  against the library within 5e-6). First measurement with everything on was 2.9 %; now 1.2–1.4 %.
+- Coverage: tools/phantom (delay at every RESOLUTION and rate, exact at rest and at MIX 0, freeze of a
+  tone and of noise, fade without click, pitch ±12/+7/±24 with level kept, ULTRA low pitch, decay
+  time, smear, harmonics both ways, atmosphere width and return, output, resolution change,
+  extremes, CPU); R KIT; R PLUGIN DSP.
+
 ### Batch 14 (2026-12-01): MOTION PAD (section 11.5)
 - Named MOTION PAD: the 500 RACK already has a MOTION module (tremolo / auto-pan).
 - DSP: five units in a fixed order (REPEAT, TAPE, GATE, FILTER, ECHO), each with its own envelope
@@ -320,7 +361,14 @@ or a device report is cited. Linux checks compile only the sources they list.
 | SHAPESHIFT | Built | Batch 4; downward formant moves land short; A/B and modulation router open; Device for real voices |
 | FRACTURE | Built | Batch 12; own step engine (TIMEBOMB's time line can't carry chance, ratchet, pitch, filter); Device for feel |
 | MOTION (as MOTION PAD) | Built | Batch 14; one touch point; Device for feel |
-| PHANTOM, MEMORY, AFTERLIFE, IMPACT, PULSE, RESONANCE | Missing | PULSE overlaps DETONATOR: extend or share its engine instead of duplicating |
+| PHANTOM | Built | Batch 15; each side worked on its own; Device for feel |
+| MEMORY | Built | Batch 16; TAPE and RADIO use SUPER SAMPLER's shared curves and filters, its own engine otherwise; Device for feel |
+| AFTERLIFE | Built | Batch 16; own eight-line network; SHIMMER on four of the eight lines; Device for feel |
+| IMPACT | Built | Batch 16; own crossover and detectors; Device for feel |
+| PULSE | Missing | Correction (2026-12-01): its own stock plug-in, own DSP, parameters, face, presets and type ID (`danger.pulsecurve`: `danger.pulse` belonged to the retired instrument and `danger.pulsefx` is the PULSE FX tempo gate). Continuous drawable curves with Bézier handles for volume, pan, filter and pitch; tempo sync; one-shot and looping; audio, MIDI and sidechain triggering. Shares only basic utilities (filters, ramps, mix law); DETONATOR's engine is not reused and DETONATOR stays a step sequencer, unchanged, with its project recall |
+| RESONANCE | Missing | |
+
+Architecture audit (2026-12-01): every new creative plug-in was checked for a borrowed engine. DUST, FRACTURE, MOTION PAD, PHANTOM, MEMORY and AFTERLIFE each run their own processor; what they share is limited to basic utilities (one-pole and state-variable filters, gain ramps, the mix law, SUPER SAMPLER's saturation curves and fast tanh). FRACTURE names DUST only in a comment about reading the song position. No plug-in reskins another.
 
 ### 12. Mixing and mastering
 | Processor | Status | Where |

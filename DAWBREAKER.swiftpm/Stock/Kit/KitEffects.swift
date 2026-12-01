@@ -19,7 +19,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -391,6 +391,95 @@ enum KitEffects {
             inst.cache["fractureKey"] = key
             inst.hand(Fracture.program(extras: inst.model.extras))
         }
+        return d
+    }()
+
+    // MARK: MEMORY
+
+    static let memory: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.memory", name: "MEMORY",
+                              subtitle: "Tape and old-media wear · wow, flutter, drift, dropouts, dust, radio", kind: .audioEffect,
+                              category: .modulation,
+                              tags: ["tape", "cassette", "wow", "flutter", "drift", "lofi", "lo-fi", "vintage", "worn", "dropout",
+                                     "dust", "crackle", "hiss", "vinyl", "radio", "saturation", "pitch", "wobble", "nostalgia"],
+                              params: Memory.params,
+                              sections: [KitSection("TAPE", [.toggle("mem.tapeOn"), .knob("mem.drive"), .knob("mem.tone")]),
+                                         KitSection("WOW", [.toggle("mem.wowOn"), .knob("mem.wow"), .knob("mem.wowRate")]),
+                                         KitSection("FLUTTER", [.toggle("mem.flutterOn"), .knob("mem.flutter"), .knob("mem.flutterRate")]),
+                                         KitSection("DRIFT", [.toggle("mem.driftOn"), .knob("mem.drift")]),
+                                         KitSection("STEREO", [.toggle("mem.stereoOn"), .knob("mem.stereo")]),
+                                         KitSection("DROPOUTS", [.toggle("mem.dropOn"), .knob("mem.dropRate"), .knob("mem.dropDepth")]),
+                                         KitSection("DUST", [.toggle("mem.dustOn"), .knob("mem.crackle"), .knob("mem.hiss")]),
+                                         KitSection("RADIO", [.toggle("mem.radioOn"), .knob("mem.tune"), .knob("mem.band")]),
+                                         KitSection("OUTPUT", [.big("mem.mix"), .knob("mem.output")])],
+                              effect: { MemoryDSP() })
+        d.accent = Color(red: 0.96, green: 0.66, blue: 0.70)
+        d.face = { InstrumentFaces.memory($0) }
+        return d
+    }()
+
+    // MARK: AFTERLIFE
+
+    static let afterlife: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.afterlife", name: "AFTERLIFE",
+                              subtitle: "Experimental reverb · shimmer, reverse, freeze, decay shaping", kind: .audioEffect,
+                              category: .reverb,
+                              tags: ["reverb", "shimmer", "reverse", "freeze", "infinite", "ambient", "space", "hall", "diffusion",
+                                     "octave", "pitch", "gated", "swell", "ducked", "wide", "pad", "drone", "tail"],
+                              params: Afterlife.params,
+                              sections: [KitSection("SPACE", [.knob("al.predelay"), .big("al.size"), .big("al.decay"), .knob("al.diffusion")]),
+                                         KitSection("SHIMMER", [.knob("al.shimmer"), .keys("al.shimmerPitch")]),
+                                         KitSection("FREEZE", [.toggle("al.freeze")]),
+                                         KitSection("REVERSE", [.knob("al.reverse"), .knob("al.reverseLen")]),
+                                         KitSection("MOTION", [.knob("al.mod"), .knob("al.modRate")]),
+                                         KitSection("TONE", [.knob("al.lowcut"), .knob("al.highcut")]),
+                                         KitSection("DECAY SHAPE", [.keys("al.shape"), .knob("al.shapeTime")]),
+                                         KitSection("OUTPUT", [.knob("al.width"), .big("al.mix"), .knob("al.output")])],
+                              effect: { AfterlifeDSP() })
+        d.accent = Color(red: 1.0, green: 0.92, blue: 0.66)
+        d.face = { InstrumentFaces.afterlife($0) }
+        return d
+    }()
+
+    // MARK: IMPACT
+
+    static let impact: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.impact", name: "IMPACT",
+                              subtitle: "Three-band transient shaper · attack, sustain, punch, parallel saturation", kind: .audioEffect,
+                              category: .dynamics,
+                              tags: ["transient", "shaper", "attack", "sustain", "punch", "drums", "kick", "snare", "multiband",
+                                     "crossover", "saturation", "parallel", "envelope", "snap", "tight", "smack"],
+                              params: Impact.params,
+                              sections: [KitSection("CROSSOVER", [.knob("im.xlow"), .knob("im.xhigh"), .knob("im.length")]),
+                                         KitSection("LOW", [.big("im.lowAtk"), .big("im.lowSus")]),
+                                         KitSection("MID", [.big("im.midAtk"), .big("im.midSus")]),
+                                         KitSection("HIGH", [.big("im.highAtk"), .big("im.highSus")]),
+                                         KitSection("PUNCH", [.knob("im.punch")]),
+                                         KitSection("SATURATE", [.knob("im.sat"), .knob("im.drive")]),
+                                         KitSection("OUTPUT", [.toggle("im.auto"), .big("im.mix"), .knob("im.output")])],
+                              effect: { ImpactDSP() })
+        d.accent = Color(red: 0.92, green: 1.0, blue: 0.30)
+        d.face = { InstrumentFaces.impact($0) }
+        return d
+    }()
+
+    // MARK: PHANTOM
+
+    static let phantom: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.phantom", name: "PHANTOM",
+                              subtitle: "Spectral freeze · smear, decay, harmonics, pitch and atmosphere", kind: .audioEffect,
+                              category: .pitch,
+                              tags: ["spectral", "spectrum", "freeze", "drone", "smear", "blur", "decay", "trail", "harmonics", "partials",
+                                     "noise", "pitch", "shift", "octave", "atmosphere", "ambient", "resynthesis", "fft", "ghost"],
+                              params: Phantom.params,
+                              sections: [KitSection("FREEZE", [.toggle("ph.freeze"), .knob("ph.fade")]),
+                                         KitSection("SPECTRUM", [.knob("ph.smear"), .knob("ph.decay"), .knob("ph.harm")]),
+                                         KitSection("PITCH", [.big("ph.pitch")]),
+                                         KitSection("SPACE", [.knob("ph.atmos"), .keys("ph.res")]),
+                                         KitSection("OUTPUT", [.big("ph.mix"), .knob("ph.output")])],
+                              effect: { PhantomDSP() })
+        d.accent = Color(red: 0.66, green: 1.0, blue: 0.92)
+        d.face = { InstrumentFaces.phantom($0) }
         return d
     }()
 

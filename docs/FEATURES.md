@@ -1,3 +1,13 @@
+## MEMORY, AFTERLIFE, IMPACT
+
+- **Next build:** MEMORY stock Audio FX danger.memory (MODULATION folder): eight switchable modules TAPE (DRIVE, TONE), WOW, FLUTTER, DRIFT, STEREO WEAR, DROPOUTS, DUST (CRACKLE, HISS), RADIO (TUNE, BAND), MIX, OUTPUT; 12 ms delay compensated; face with tape speed needle, dropout level and module lamps; 16 presets; Engine/Kit/MemoryDSP.swift, UI/EffectFacesMemory.swift; tools/memoryfx, R KIT, R PLUGIN DSP.
+- **Next build:** AFTERLIFE stock Audio FX danger.afterlife (REVERB folder): eight-line feedback network with PRE-DELAY, SIZE, DECAY, DIFFUSION, SHIMMER with seven pitches, FREEZE, REVERSE with LENGTH, MODULATION, LOW/HIGH CUT, DECAY SHAPE (NATURAL/GATED/SWELL/DUCKED, SHAPE TIME), WIDTH, MIX, OUTPUT; no delay; face with the tail outline and level; 17 presets; Engine/Kit/AfterlifeDSP.swift, UI/EffectFacesAfterlife.swift; tools/afterlife, R KIT, R PLUGIN DSP. **Open:** SHIMMER pitches the first four of the eight lines (the mix spreads it to the rest).
+- **Next build:** IMPACT stock Audio FX danger.impact (DYNAMICS folder): three-band transient shaper, fourth-order crossovers LOW X / HIGH X adding back flat, ATTACK and SUSTAIN per band (±18 dB), LENGTH, PUNCH, parallel SATURATE with DRIVE, AUTO GAIN, MIX, OUTPUT; no delay; face with each band's gain and the AUTO GAIN correction; 14 presets; Engine/Kit/ImpactDSP.swift, UI/EffectFacesImpact.swift; tools/impact, R KIT, R PLUGIN DSP.
+
+## PHANTOM (spectral effects)
+
+- **Next build:** stock Audio FX danger.phantom (PITCH folder): FREEZE with FREEZE FADE, SMEAR, DECAY (60 dB time), HARMONICS (partials vs noise), PITCH ±24 st with phase locking, ATMOSPHERE, RESOLUTION FAST/FINE/ULTRA (1024/2048/4096 at 48 kHz, delay = one frame, compensated), MIX, OUTPUT; face with the output spectrum and the frozen moment's outline; 18 presets; Engine/Kit/PhantomDSP.swift, UI/EffectFacesPhantom.swift; tools/phantom, R KIT, R PLUGIN DSP. **Open:** no stereo-linked spectral mode (each side is worked on its own).
+
 ## MOTION PAD (touch effects)
 
 - **Next build:** stock Audio FX danger.motionpad (MODULATION folder; named MOTION PAD as the 500 RACK has a MOTION module): XY pad, momentary TOUCH and HOLD, MODEs FILTER, ECHO, REPEAT, STUTTER, TAPE STOP, DUB, BREAKDOWN, CUSTOM (X and Y CONTROL from 9 controls), SYNC, ECHO LEVEL, RELEASE, GESTURE record/play (1–8 bars, saved in the song), MIX, OUTPUT; face with the pad, unit lamps and the gesture's place; 17 presets; Engine/Kit/MotionPadDSP.swift, Stock/Kit/MotionPadStock.swift, UI/EffectFacesMotionPad.swift; tools/motionpad, R KIT, R PLUGIN DSP. **Open:** one touch point (a second finger does nothing).

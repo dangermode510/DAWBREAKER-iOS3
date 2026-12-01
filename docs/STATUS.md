@@ -8,6 +8,26 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): MEMORY, AFTERLIFE and IMPACT
+
+- **MEMORY** is a new stock Audio FX (Library › INTERNAL › Audio FX › MODULATION) that wears the sound like old tape, records and radios. Eight modules, each with its own ON key, in the signal's order: **TAPE** (DRIVE into a tape curve, level matched, and TONE for the lost top), **WOW** and **FLUTTER** (slow and fast speed wobble, DEPTH and RATE), **DRIFT** (a slow wander in pitch), **STEREO** (WEAR: the two sides drift apart in time and tone), **DROPOUTS** (RATE and DEPTH of short level losses), **DUST** (CRACKLE and HISS) and **RADIO** (a narrow band you can TUNE, with its own grit). The screen shows the tape's speed in cents, the dropout level and a lamp per module. 12 ms of delay, compensated by the app; with every module off the sound passes unchanged. 16 presets in six folders. About 1.1 % of one core with every module on.
+- **AFTERLIFE** is a new stock Audio FX (Library › INTERNAL › Audio FX › REVERB) for big spaces and strange tails. PRE-DELAY, SIZE, DECAY (the time to fall 60 dB, 0.3 to 60 s) and DIFFUSION set the space; **SHIMMER** pitches each pass of the tail by SHIMMER PITCH (−12, −5, +5, +7, +12, +19 or +24 semitones), so it climbs or sinks as it rings; **FREEZE** holds the tail for as long as it is on and lets it go when released; **REVERSE** plays the tail backwards in pieces of REVERSE LENGTH so it swells; MODULATION and MOD RATE move it slowly; LOW CUT and HIGH CUT darken or thin it; **DECAY SHAPE** NATURAL, GATED (closes SHAPE TIME after you stop), SWELL (fades in over SHAPE TIME) or DUCKED (steps back while you play); WIDTH 0 to 150 %, MIX, OUTPUT. The screen draws the tail's outline for the settings and its level now. No delay. 17 presets in six folders. About 1.1 % of one core with SHIMMER, REVERSE, DUCKED and MODULATION working.
+- **IMPACT** is a new stock Audio FX (Library › INTERNAL › Audio FX › DYNAMICS) that shapes drum hits in three bands. LOW X and HIGH X split the sound into LOW, MID and HIGH; the bands add back flat. Per band, **ATTACK** lifts or softens the start of each hit and **SUSTAIN** lifts or pulls down what rings after it, up to 18 dB; LENGTH sets how long the ring is followed. **PUNCH** adds weight to the low hits and tightens their ring; **SATURATE** blends in a driven copy (DRIVE); **AUTO GAIN** keeps the overall level where it was; MIX and OUTPUT. A steady tone is left alone. The screen shows each band's gain as it moves. No delay. 14 presets in five folders. Under 1 % of one core.
+- All three are never on by default.
+- iPad check: MEMORY on a clean piano (switch modules on one at a time), AFTERLIFE with SHIMMER +12 on a held chord then FREEZE, IMPACT on a drum loop with MID ATTACK up and LOW SUSTAIN down.
+
+## What changed (2026-12-01): PHANTOM spectral effects
+
+- **PHANTOM** is a new stock Audio FX (Library › INTERNAL › Audio FX › PITCH) that works on the sound's spectrum. It is never on by default.
+- **FREEZE** holds the moment you press it and plays it on as a drone, every pitch in it kept; **FREEZE FADE** crossfades in and out of it.
+- **DECAY** leaves a trail: each frequency holds its loudest level and fades out over the time set (60 dB down), keeping the pitches that played.
+- **SMEAR** blurs tones into bands; **HARMONICS** keeps only the tones (+100 %) or only the noise between them (−100 %).
+- **PITCH** moves the whole sound up to two octaves either way; each tone keeps its level.
+- **ATMOSPHERE** lets the sound drift apart into something wide and airy; with FREEZE it turns a held moment into a cloud.
+- **RESOLUTION** FAST, FINE or ULTRA: finer keeps low pitches sharper, faster keeps attacks tighter. The delay (21, 43 or 85 ms) is compensated by the app; RESOLUTION is chosen before playing, not automated.
+- MIX and OUTPUT. With every control at rest it passes the sound through unchanged. 18 presets in six folders. About 1.4 % of one core with everything working at once.
+- iPad check: put PHANTOM on a sustained pad or vocal, press FREEZE mid-phrase, then raise ATMOSPHERE.
+
 ## What changed (2026-12-01): MOTION PAD touch effects
 
 - **MOTION PAD** is a new stock Audio FX (Library › INTERNAL › Audio FX › MODULATION) for playing effects live with a finger. It is never on by default.

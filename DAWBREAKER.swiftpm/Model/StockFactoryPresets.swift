@@ -346,7 +346,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad
+        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -900,5 +900,115 @@ enum StockFactoryPresets {
             ("Repeat and Pitch", ["mp.mode": 7, "mp.xtarget": 5, "mp.ytarget": 6]),
             ("Gate and Filter", ["mp.mode": 7, "mp.xtarget": 7, "mp.ytarget": 1]),
             ("Echo Time and Filter", ["mp.mode": 7, "mp.xtarget": 3, "mp.ytarget": 1]),
+        ])
+
+    /// PHANTOM (2026-12-01): freezes, trails, blurs, partials and pitched ghosts.
+    static let phantom: [StockFactoryPreset] =
+        set(Phantom.typeID, "Freeze", [
+            ("Held Moment", ["ph.freeze": 1, "ph.fade": 60]),
+            ("Frozen Pad", ["ph.freeze": 1, "ph.fade": 300, "ph.atmos": 40]),
+            ("Ghost Cloud", ["ph.freeze": 1, "ph.fade": 600, "ph.atmos": 80, "ph.smear": 30]),
+        ]) + set(Phantom.typeID, "Decay", [
+            ("Spectral Trail", ["ph.decay": 2500]),
+            ("Endless Bloom", ["ph.decay": 12_000, "ph.atmos": 30]),
+            ("Rising Trail", ["ph.decay": 1500, "ph.pitch": 12, "ph.mix": 40]),
+        ]) + set(Phantom.typeID, "Smear", [
+            ("Blurred Tones", ["ph.smear": 60]),
+            ("Wash", ["ph.smear": 100, "ph.atmos": 50]),
+            ("Underwater Haze", ["ph.smear": 40, "ph.atmos": 70, "ph.harm": -30]),
+        ]) + set(Phantom.typeID, "Harmonics", [
+            ("Partials Only", ["ph.harm": 100]),
+            ("Noise Ghost", ["ph.harm": -100]),
+            ("Glass Tones", ["ph.harm": 80, "ph.res": 2, "ph.decay": 800]),
+        ]) + set(Phantom.typeID, "Pitch", [
+            ("Octave Up Ghost", ["ph.pitch": 12, "ph.atmos": 20, "ph.mix": 50]),
+            ("Octave Down", ["ph.pitch": -12]),
+            ("Fifth Above", ["ph.pitch": 7, "ph.mix": 40]),
+            ("Deep Phantom", ["ph.pitch": -24, "ph.decay": 3000, "ph.atmos": 40, "ph.mix": 60]),
+        ]) + set(Phantom.typeID, "Space", [
+            ("Airy Width", ["ph.atmos": 35, "ph.mix": 50]),
+            ("Haunted Room", ["ph.atmos": 60, "ph.decay": 1800, "ph.mix": 45]),
+        ])
+
+    /// MEMORY (2026-12-01): worn tape, cassettes, old radios and records. Defaults: TAPE, WOW and
+    /// FLUTTER on; DRIFT, STEREO, DROPOUTS, DUST and RADIO off.
+    static let memory: [StockFactoryPreset] =
+        set(Memory.typeID, "Tape", [
+            ("Warm Tape", ["mem.drive": 9, "mem.tone": 45, "mem.wow": 15, "mem.flutter": 15]),
+            ("Hot Tape", ["mem.drive": 18, "mem.tone": 40, "mem.wow": 20]),
+            ("Clean Machine", ["mem.drive": 3, "mem.tone": 15, "mem.wow": 8, "mem.flutter": 10]),
+        ]) + set(Memory.typeID, "Cassette", [
+            ("Old Cassette", ["mem.drive": 10, "mem.tone": 65, "mem.wow": 45, "mem.flutter": 40, "mem.driftOn": 1, "mem.dustOn": 1,
+                              "mem.crackle": 0, "mem.hiss": 35]),
+            ("Chewed Tape", ["mem.wow": 80, "mem.wowRate": 1.2, "mem.flutter": 60, "mem.dropOn": 1, "mem.dropRate": 55, "mem.dropDepth": 75,
+                             "mem.stereoOn": 1, "mem.stereo": 60]),
+            ("Mixtape Memory", ["mem.drive": 8, "mem.tone": 55, "mem.wow": 35, "mem.flutter": 30, "mem.driftOn": 1, "mem.drift": 40,
+                                "mem.stereoOn": 1, "mem.stereo": 35]),
+        ]) + set(Memory.typeID, "Wobble", [
+            ("Seasick", ["mem.wow": 100, "mem.wowRate": 0.4, "mem.flutterOn": 0, "mem.driftOn": 1, "mem.drift": 60]),
+            ("Warped Record", ["mem.wow": 70, "mem.wowRate": 0.55, "mem.flutter": 10, "mem.dustOn": 1, "mem.crackle": 45, "mem.hiss": 10]),
+            ("Nervous Motor", ["mem.wow": 10, "mem.flutter": 90, "mem.flutterRate": 18]),
+        ]) + set(Memory.typeID, "Dust", [
+            ("Dusty Record", ["mem.tapeOn": 0, "mem.wow": 12, "mem.flutterOn": 0, "mem.dustOn": 1, "mem.crackle": 60, "mem.hiss": 15]),
+            ("Attic Find", ["mem.tone": 70, "mem.wow": 30, "mem.dustOn": 1, "mem.crackle": 80, "mem.hiss": 30, "mem.dropOn": 1, "mem.dropRate": 20]),
+        ]) + set(Memory.typeID, "Radio", [
+            ("Old Radio", ["mem.radioOn": 1, "mem.tune": 1400, "mem.band": 35, "mem.dustOn": 1, "mem.crackle": 15, "mem.hiss": 30]),
+            ("Telephone", ["mem.radioOn": 1, "mem.tune": 1700, "mem.band": 15, "mem.wowOn": 0, "mem.flutterOn": 0]),
+            ("Distant Station", ["mem.radioOn": 1, "mem.tune": 900, "mem.band": 25, "mem.driftOn": 1, "mem.dropOn": 1, "mem.dropRate": 40,
+                                 "mem.dustOn": 1, "mem.hiss": 50]),
+        ]) + set(Memory.typeID, "Wear", [
+            ("Worn Edges", ["mem.stereoOn": 1, "mem.stereo": 70, "mem.dropOn": 1, "mem.dropRate": 25, "mem.dropDepth": 40]),
+            ("Fading Memory", ["mem.tone": 80, "mem.wow": 50, "mem.driftOn": 1, "mem.drift": 70, "mem.dropOn": 1, "mem.dropRate": 60,
+                               "mem.dropDepth": 85, "mem.dustOn": 1, "mem.hiss": 40, "mem.mix": 80]),
+        ])
+
+    /// AFTERLIFE (2026-12-01): shimmers, reversed swells, frozen pads and shaped tails.
+    static let afterlife: [StockFactoryPreset] =
+        set(Afterlife.typeID, "Space", [
+            ("Wide Hall", ["al.size": 75, "al.decay": 3.5, "al.mix": 30]),
+            ("Endless Cathedral", ["al.size": 100, "al.decay": 20, "al.diffusion": 90, "al.mix": 40]),
+            ("Small Dark Room", ["al.size": 20, "al.decay": 0.9, "al.highcut": 3500, "al.mix": 25]),
+        ]) + set(Afterlife.typeID, "Shimmer", [
+            ("Octave Shimmer", ["al.shimmer": 45, "al.shimmerPitch": 4, "al.decay": 8, "al.size": 80, "al.mix": 40]),
+            ("Fifth Heaven", ["al.shimmer": 40, "al.shimmerPitch": 3, "al.decay": 10, "al.size": 85, "al.mix": 40]),
+            ("Two Octaves Up", ["al.shimmer": 35, "al.shimmerPitch": 6, "al.decay": 12, "al.highcut": 12_000, "al.mix": 35]),
+            ("Sinking Shimmer", ["al.shimmer": 50, "al.shimmerPitch": 0, "al.decay": 9, "al.lowcut": 40, "al.mix": 40]),
+        ]) + set(Afterlife.typeID, "Reverse", [
+            ("Backwards Swell", ["al.reverse": 100, "al.reverseLen": 800, "al.decay": 2.5, "al.mix": 45]),
+            ("Ghost Rewind", ["al.reverse": 70, "al.reverseLen": 1400, "al.decay": 5, "al.shimmer": 25, "al.mix": 40]),
+        ]) + set(Afterlife.typeID, "Freeze", [
+            ("Frozen Pad", ["al.freeze": 1, "al.size": 90, "al.mix": 60]),
+            ("Infinite Shimmer", ["al.freeze": 1, "al.shimmer": 30, "al.size": 100, "al.mix": 55]),
+        ]) + set(Afterlife.typeID, "Shaped", [
+            ("Gated Drums", ["al.shape": 1, "al.shapeTime": 250, "al.size": 55, "al.decay": 3, "al.mix": 35]),
+            ("Slow Swell", ["al.shape": 2, "al.shapeTime": 1200, "al.decay": 6, "al.mix": 45]),
+            ("Ducked Vocal Hall", ["al.shape": 3, "al.shapeTime": 500, "al.decay": 4, "al.size": 70, "al.mix": 35]),
+        ]) + set(Afterlife.typeID, "Motion", [
+            ("Drifting Space", ["al.mod": 80, "al.modRate": 0.3, "al.decay": 6, "al.mix": 40]),
+            ("Narrow Tail", ["al.width": 30, "al.decay": 2.5, "al.mix": 30]),
+            ("Extra Wide", ["al.width": 150, "al.decay": 4, "al.mix": 35]),
+        ])
+
+    /// IMPACT (2026-12-01): drum hits made snappier, softer, tighter or longer.
+    static let impact: [StockFactoryPreset] =
+        set(Impact.typeID, "Drums", [
+            ("Snappy Kit", ["im.lowAtk": 30, "im.midAtk": 50, "im.highAtk": 40]),
+            ("Tight Room", ["im.lowSus": -40, "im.midSus": -50, "im.highSus": -30]),
+            ("Big Room", ["im.lowSus": 30, "im.midSus": 50, "im.highSus": 30, "im.length": 600]),
+            ("Soft Hits", ["im.lowAtk": -40, "im.midAtk": -50, "im.highAtk": -50]),
+        ]) + set(Impact.typeID, "Kick", [
+            ("Kick Punch", ["im.punch": 70, "im.xlow": 120]),
+            ("Long 808", ["im.lowSus": 60, "im.length": 900, "im.xlow": 100]),
+            ("Kick Click", ["im.midAtk": 60, "im.highAtk": 40, "im.xlow": 100]),
+        ]) + set(Impact.typeID, "Snare", [
+            ("Snare Crack", ["im.midAtk": 70, "im.highAtk": 30, "im.xlow": 180, "im.xhigh": 4000]),
+            ("Fat Snare", ["im.lowSus": 30, "im.midSus": 40, "im.sat": 35, "im.drive": 12]),
+        ]) + set(Impact.typeID, "Saturate", [
+            ("Parallel Crunch", ["im.sat": 50, "im.drive": 15, "im.midAtk": 20]),
+            ("Dirty Smack", ["im.sat": 70, "im.drive": 20, "im.punch": 40, "im.highAtk": 30]),
+        ]) + set(Impact.typeID, "Mix", [
+            ("Drum Bus Glue", ["im.lowAtk": 15, "im.midAtk": 20, "im.highAtk": 10, "im.midSus": -10, "im.sat": 20, "im.mix": 70]),
+            ("Tame Cymbals", ["im.highSus": -50, "im.highAtk": -20, "im.xhigh": 6000]),
+            ("Loop Tighten", ["im.lowSus": -30, "im.midSus": -40, "im.highSus": -40, "im.length": 200]),
         ])
 }
