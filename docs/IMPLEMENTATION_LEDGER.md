@@ -18,6 +18,18 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 18 (2026-12-01): RESONANCE (section 11.11)
+- Up to 16 two-pole resonators, each scaled to unity gain at its own pitch, run eight at a time
+  (SIMD8, one or two passes); designed on the audio thread without allocation only when a setting
+  it hangs on moves (pitches written into a fixed buffer).
+- Pitches: SCALE uses the app's own scale list, CHORD ten stacked chords, HARMONIC whole-number
+  overtones, INHARMONIC the stiff-string stretch (B up to 0.01: the 8th overtone 4 semitones sharp).
+- DECAY sets each resonator's pole radius for its 60 dB time (measured within 1 %); DAMPING divides
+  it by 1 + 8·damping·octaves/3; the wet gain is 1/√(Σ bandwidth) so broad noise keeps its level
+  within 1 dB from 0.3 s/4 voices to 10 s/16 voices. TRANSIENTS gates the excitation by how far a
+  fast level stands over a slow one (a held tone drives the bank 39 dB less).
+- Coverage: tools/resonance (18 lines); R KIT; R PLUGIN DSP. CPU 0.26 %.
+
 ### Batch 17 (2026-12-01): PULSE (section 11.10, as corrected)
 - Its own processor, parameters, face, presets and type ID; DETONATOR's engine is not used and
   DETONATOR is unchanged. Shared utilities only: SVF sections, delay lines, glides, ramps, mix law.
@@ -384,7 +396,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | AFTERLIFE | Built | Batch 16; own eight-line network; SHIMMER on four of the eight lines; Device for feel |
 | IMPACT | Built | Batch 16; own crossover and detectors; Device for feel |
 | PULSE | Built | Batch 17; own engine and type ID (`danger.pulsecurve`), DETONATOR untouched; Device for feel and for drawing by finger |
-| RESONANCE | Missing | |
+| RESONANCE | Built | Batch 18; own resonator bank; does not follow the song's key yet; Device for feel |
 
 Architecture audit (2026-12-01): every new creative plug-in was checked for a borrowed engine. DUST, FRACTURE, MOTION PAD, PHANTOM, MEMORY and AFTERLIFE each run their own processor; what they share is limited to basic utilities (one-pole and state-variable filters, gain ramps, the mix law, SUPER SAMPLER's saturation curves and fast tanh). FRACTURE names DUST only in a comment about reading the song position. No plug-in reskins another.
 
@@ -398,7 +410,7 @@ Architecture audit (2026-12-01): every new creative plug-in was checked for a bo
 | True Peak limiter | Partial | ADAPTIVE LIMITER / LIMITER; oversampled true-peak ceiling to verify |
 | De-esser | Built | DE-ESSER |
 | Multiband saturation | Missing | |
-| Convolution reverb with IR import | Missing | |
+| Convolution reverb with IR import | Built | CONVEROOM (IR LOAD: the song's own impulse, faded at 6 s, unit energy; R LATENCY checks its timing) |
 | Denoiser, de-reverb | Missing | |
 | Subharmonic generator | Built | BUNKER |
 | Phase and timing alignment | Partial | OFFSET (manual sample delay); automatic alignment missing |

@@ -8,6 +8,16 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): RESONANCE tuned resonators
+
+- **RESONANCE** is a new stock Audio FX (Library › INTERNAL › Audio FX › FILTER) that makes whatever plays ring back in chosen notes, through a bank of up to 16 tuned resonators. It is never on by default.
+- **MODE:** SCALE (the notes of a SCALE from ROOT and OCTAVE), CHORD (a chord's notes stacked up through the octaves), HARMONIC (ROOT's overtones) or INHARMONIC (overtones stretched like a bell or a metal bar, by STRETCH). VOICES sets how many resonators.
+- **DECAY** is how long they ring (0.05 to 20 s); **DAMPING** makes the higher ones die sooner.
+- **EXCITE:** AMOUNT (how hard the input drives the bank), TONE (darker or brighter drive), TRANSIENTS (at 100 % only the starts of hits ring the bank, so drums turn into tuned notes while held sounds pass by).
+- **WIDTH** spreads the notes across the stereo field; MIX and OUTPUT. Broad sounds keep about their level whatever the DECAY and VOICES. The screen shows each resonator as a bar on a keyboard, as loud as it rings.
+- No delay. 15 presets in five folders. About 0.3 % of one core with 16 resonators.
+- iPad check: RESONANCE on a drum loop with TRANSIENTS at 100 % and a minor chord, then on a vocal with SCALE.
+
 ## What changed (2026-12-01): PULSE drawable rhythm
 
 - **PULSE** is a new stock Audio FX (Library › INTERNAL › Audio FX › MODULATION) that moves a sound's **VOLUME**, **PAN**, a **FILTER** and its **PITCH** with curves drawn over one cycle. It is never on by default.

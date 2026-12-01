@@ -346,7 +346,7 @@ enum StockFactoryPresets {
             ("Side Only Smoothing", ["defuse.mode": 4, "defuse.depth": 6, "defuse.sharp": 50, "defuse.select": 40, "defuse.low": 800]),
             ("Harsh Bus Smoothing", ["defuse.mode": 2, "defuse.depth": 4, "defuse.sharp": 40, "defuse.select": 50, "defuse.low": 2000,
                                      "defuse.high": 10_000]),
-        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse
+        ]) + timebomb + newEffects + vintageCompressors + superSampler + shapeshift + dust + fracture + motionPad + phantom + memory + afterlife + impact + pulse + resonance
 
     /// SUPER SAMPLER (2026-12-01): 100 presets in seven folders. Each names only what differs from
     /// the defaults (RATE on at 16 kHz with anti-alias, sinc and reconstruction; every other stage off).
@@ -1044,5 +1044,30 @@ enum StockFactoryPresets {
             ("Note Gate (MIDI)", ["pu.trigger": 2, "pu.mode": 1, "pu.volShape": 6, "pu.rate": 7, "pu.smooth": 2]),
             ("Note Filter Pluck (MIDI)", ["pu.trigger": 2, "pu.mode": 1, "pu.volOn": 0, "pu.filterOn": 1, "pu.filterShape": 6, "pu.rate": 5,
                                           "pu.reso": 40]),
+        ])
+
+    /// RESONANCE (2026-12-01): sympathetic strings, chords, bells and drones. Scales by position
+    /// in MusicScale.all (0 major, 1 natural minor, 4 dorian, 9 major pentatonic, 10 minor pentatonic).
+    static let resonance: [StockFactoryPreset] =
+        set(Resonance.typeID, "Scale", [
+            ("Sympathetic Strings", ["rs.mode": 0, "rs.scale": 0, "rs.voices": 12, "rs.decay": 3, "rs.damp": 40, "rs.mix": 35]),
+            ("Minor Pentatonic Halo", ["rs.mode": 0, "rs.scale": 10, "rs.voices": 10, "rs.decay": 5, "rs.mix": 40]),
+            ("Dorian Shimmer", ["rs.mode": 0, "rs.scale": 4, "rs.octave": 3, "rs.voices": 8, "rs.decay": 4, "rs.tone": 70, "rs.mix": 40]),
+        ]) + set(Resonance.typeID, "Chord", [
+            ("Major Glow", ["rs.mode": 1, "rs.chord": 0, "rs.voices": 9, "rs.decay": 4, "rs.mix": 40]),
+            ("Minor 7 Pad", ["rs.mode": 1, "rs.chord": 5, "rs.voices": 12, "rs.decay": 8, "rs.damp": 50, "rs.mix": 50]),
+            ("Sus Air", ["rs.mode": 1, "rs.chord": 3, "rs.octave": 3, "rs.voices": 9, "rs.decay": 6, "rs.tone": 75, "rs.mix": 35]),
+            ("Power Drone", ["rs.mode": 1, "rs.chord": 8, "rs.octave": 1, "rs.voices": 6, "rs.decay": 12, "rs.mix": 45]),
+        ]) + set(Resonance.typeID, "Overtones", [
+            ("String Body", ["rs.mode": 2, "rs.voices": 12, "rs.decay": 1.5, "rs.damp": 60, "rs.mix": 40]),
+            ("Organ Pipe", ["rs.mode": 2, "rs.voices": 8, "rs.decay": 6, "rs.damp": 20, "rs.width": 30, "rs.mix": 45]),
+        ]) + set(Resonance.typeID, "Metal", [
+            ("Bell Tower", ["rs.mode": 3, "rs.stretch": 70, "rs.voices": 10, "rs.decay": 8, "rs.damp": 30, "rs.transient": 60, "rs.mix": 50]),
+            ("Bar Chime", ["rs.mode": 3, "rs.stretch": 100, "rs.octave": 3, "rs.voices": 6, "rs.decay": 3, "rs.transient": 80, "rs.mix": 45]),
+            ("Plate Metal", ["rs.mode": 3, "rs.stretch": 45, "rs.voices": 16, "rs.decay": 2, "rs.damp": 60, "rs.width": 90, "rs.mix": 40]),
+        ]) + set(Resonance.typeID, "Drums", [
+            ("Tuned Snare Ring", ["rs.mode": 1, "rs.chord": 1, "rs.voices": 6, "rs.decay": 0.6, "rs.transient": 100, "rs.mix": 30]),
+            ("Melodic Hats", ["rs.mode": 0, "rs.scale": 9, "rs.octave": 4, "rs.voices": 8, "rs.decay": 0.8, "rs.transient": 80, "rs.mix": 35]),
+            ("Kick Tone", ["rs.mode": 2, "rs.octave": 0, "rs.voices": 3, "rs.decay": 0.5, "rs.damp": 80, "rs.transient": 100, "rs.mix": 30]),
         ])
 }

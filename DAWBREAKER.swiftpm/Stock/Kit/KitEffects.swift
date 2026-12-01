@@ -19,7 +19,7 @@ import SwiftUI
 
 enum KitEffects {
     static let all: [KitDefinition] = {
-        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse,
+        let defs: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine, vocalFormant, defuse, timebomb, superSampler, shapeshift, dust, fracture, motionPad, phantom, memory, afterlife, impact, pulse, resonance,
                                      levelMeter, exciter, chorus, lufsMeter, scanner, bunker, blastRadius, shrapnel, detonator, wiretap, swingShift,
                                      outpost, ConsoleEChannel.definition] + VintageEQStock.all + StudioFXSuite.all + VintageCompressors.all
         // The main-thread parameter writer must know every original stock ID,
@@ -460,6 +460,27 @@ enum KitEffects {
                               effect: { ImpactDSP() })
         d.accent = Color(red: 0.92, green: 1.0, blue: 0.30)
         d.face = { InstrumentFaces.impact($0) }
+        return d
+    }()
+
+    // MARK: RESONANCE
+
+    static let resonance: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.resonance", name: "RESONANCE",
+                              subtitle: "Tuned resonator bank · scale, chord, overtones, stretched", kind: .audioEffect,
+                              category: .filter,
+                              tags: ["resonator", "resonance", "modal", "tuned", "scale", "chord", "harmonic", "inharmonic", "bell",
+                                     "string", "metal", "ring", "drone", "melodic", "texture", "sympathetic", "comb"],
+                              params: Resonance.params,
+                              sections: [KitSection("NOTES", [.keys("rs.mode"), .keys("rs.root"), .keys("rs.octave"), .keys("rs.scale"),
+                                                              .keys("rs.chord"), .knob("rs.stretch"), .big("rs.voices")]),
+                                         KitSection("RING", [.big("rs.decay"), .knob("rs.damp")]),
+                                         KitSection("EXCITE", [.knob("rs.amount"), .knob("rs.tone"), .knob("rs.transient")]),
+                                         KitSection("SPACE", [.knob("rs.width")]),
+                                         KitSection("OUTPUT", [.big("rs.mix"), .knob("rs.output")])],
+                              effect: { ResonanceDSP() })
+        d.accent = Color(red: 1.0, green: 0.76, blue: 0.62)
+        d.face = { InstrumentFaces.resonance($0) }
         return d
     }()
 

@@ -1,3 +1,7 @@
+## RESONANCE (tuned resonators)
+
+- **Next build:** stock Audio FX danger.resonance (FILTER folder): up to 16 two-pole resonators (unity gain at their pitch, eight at a time in SIMD); MODE SCALE (every app scale) / CHORD (10 chords) / HARMONIC / INHARMONIC (stiff-string stretch k·√(1+B·k²)), ROOT, OCTAVE, VOICES, DECAY (60 dB time), DAMPING, EXCITE AMOUNT / TONE / TRANSIENTS, WIDTH, MIX, OUTPUT; wet levelled by the bank's bandwidth; face with the resonators on a keyboard; 15 presets; Engine/Kit/ResonanceDSP.swift, UI/EffectFacesResonance.swift; tools/resonance, R KIT, R PLUGIN DSP. **Open:** does not follow the song's key yet (ROOT and SCALE are set on the plug-in).
+
 ## PULSE (drawable rhythm)
 
 - **Next build:** stock Audio FX danger.pulsecurve (MODULATION folder), its own engine (not DETONATOR's): four lanes VOLUME, PAN, FILTER (LP/HP/BP, LOW, HIGH, RESONANCE), PITCH (±24 st, two-tap shifter, direct path at no change), curves of up to 32 points joined by quadratic Bézier segments (drawn on the face, saved in the song, one undo per drag) or 11 built-in SHAPEs; SYNC RATE 1/32–4 bars or HZ; LOOP / ONE SHOT; TRIGGER SONG / AUDIO / MIDI (track notes to the sample, through the processor's slices) / SIDECHAIN (shared sidechain menu); THRESHOLD, SMOOTH, MIX, OUTPUT; 21 presets; Engine/Kit/PulseDSP.swift, Stock/Kit/PulseStock.swift, UI/EffectFacesPulse.swift, KitNoteTriggerDSP in Engine/KitCore.swift; tools/pulse, R KIT, R PLUGIN DSP.
