@@ -24,3 +24,21 @@ Owner-directed standing rules. Apply to every DAWBREAKER assignment, across sess
 - Owner handles physical iPad testing, Codemagic and TestFlight when local Apple build tools are unavailable. Continue all feasible coding and static review rather than stopping solely for lack of Xcode.
 - Do not promise compile success or runtime correctness without evidence. Clearly separate source implementation, static review, compilation and on-device validation.
 - Keep engineering instructions current when the owner explicitly changes standing rules.
+
+## Required design and code skills
+The owner's design and code skills are installed in `.agents/skills/` (provenance and checksums in
+`.agents/skills/SOURCES.md`; never edit them in place). Read and apply each one that fits the task
+before writing or reviewing code, and name the skills applied in the commit body:
+
+| Task | Skills to apply |
+|---|---|
+| Any UI screen, panel, window, control or visual change | `impeccable`, `apple-design`, `emil-design-eng`, then `ui-review` (Design Review) on the result |
+| Any animation or transition | `animate` (one element), `choreograph` (several together), `animation-performance` (frame budget) |
+| Any touch, pointer, pencil or drag interaction | `gestures`, `apple-design` |
+| Lists, names, counts and layouts that take user data | `break-ui` |
+| Choosing which design or motion skill fits | `ask-emil` |
+| Any Swift or SwiftUI source | `write-swift` |
+
+The skills describe web examples in places; translate them to SwiftUI, Core Animation and UIKit and
+keep the project rules above them: compositor-only motion, Reduce Motion honoured, no decorative
+animation, no continuous background animation, nothing redrawn while hidden.

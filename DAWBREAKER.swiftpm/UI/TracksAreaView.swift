@@ -682,7 +682,12 @@ struct TracksAreaView: View {
                     let last = trackpadScale ?? 1
                     trackpadScale = value
                     let step = value / max(last, 0.0001)
-                    guard let pointerX = session.lanePointerX else { return }
+                    // The pointer when it is over the lanes; before the first hover (a pinch that
+                    // starts the session) the zoom keys' anchor, so the pinch is never dropped.
+                    let box = session.arrangeScroll
+                    let pointerX = session.lanePointerX ?? CGFloat(ZoomKeyAnchor.x(
+                        scroll: box.beats, pointsPerBeat: box.pointsPerBeat,
+                        width: Double(size.width), playhead: clock.transport.positionBeats))
                     let anchor = min(max(pointerX, 0), size.width)
                     // Pinch zooms time; Shift + pinch zooms time and track height together.
                     zoom(step, true, anchor)

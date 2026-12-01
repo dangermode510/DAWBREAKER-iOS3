@@ -442,6 +442,8 @@ final class Session: ObservableObject {
         // Where each clip's sound is: the Audio folder, or a referenced file where it lives.
         engine.clipFile = { [weak self] clip in self?.playableClipURL(clip) }
         installBreaKingPadNotes()
+        // The removed chord generator window kept its settings here; nothing reads them now.
+        UserDefaults.standard.removeObject(forKey: "DAWBREAKER.ChordGeneratorSettings.v1")
         engine.pluginStateChanged = { [weak self] in
             guard let self else { return }
             // A plug-in finished loading (or the sample rate changed): rebuild the graph so

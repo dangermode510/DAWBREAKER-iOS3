@@ -1,5 +1,7 @@
 ## Arrangement zoom, Stereo Spread, and chord generator removal
 
+- **Next build:** A trackpad pinch before the first hover anchors on the playhead or view centre, not dropped; old chord generator settings are cleared on launch.
+
 - **Next build:** Continuous cursor-anchored arrangement zoom updates clips and ruler together. Locksmith is removed. Existing generated clips remain editable MIDI regions. Stereo Spread shares a synchronized live signal feed across all three vectorscope modes.
 
 ## 24 November 2026 — Hybrid Spatial stock plug-in UI (Next build; device testing pending)
@@ -318,7 +320,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Every track keeps its own plug-in windows; windows follow the selected track. TestFlight, 98bcca9, 2ce4c4c
 - AUv3 plug-in views kept out of the window's layout (sized by the window only, unrelated redraws skip them); a plug-in's read-only meters no longer count as edits. Next build, 2c89de3, c3a90d3, 1af8adc
 - Windows keep their own touches and their own two-finger scrolling. TestFlight, 981c643, 1c3c888
-- The pressed or newly opened pop-up window (Efx Rack, plug-in windows, Step Sequencer, Strum & Expression, LOCKSMITH) comes to the front of all the others; the front window owns its keys. Next build, see the window-order STATUS entry
+- The pressed or newly opened pop-up window (Efx Rack, plug-in windows, Step Sequencer, Strum & Expression) comes to the front of all the others; the front window owns its keys. Next build, see the window-order STATUS entry
 - Key focus: Tracks area, Editors and Mixer take focus; arrow keys follow it, Tab moves it. TestFlight, 98c8f76
 - Opening the editor hides pop-up windows and Quick Track; Shift-V hides and shows pop-ups only; E, P, Space and Shift-V always work. TestFlight, 4987345, e1142a4
 - Focused track stays in view as windows stack. TestFlight, b095a9c
@@ -464,7 +466,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Drag and drop by zone: sounds on headers ask Sample to Keyboard, Add, or Create new track with; each header is its own lit drop cell. TestFlight, 4575227, 26fb2f6
 - MIDI files dropped on the Library are kept in Library › MIDI Files (import, search, favorites, drag onto the tracks). Next build, 083e374
 - 1,700 factory MIDI patterns in Library › MIDI Files › Factory Patterns: 15 genre folders (Trap, R&B, Neo Soul, Pop, Reggaeton, Latin, Amapiano, South African, Rock, Dark Trap, West Coast, Jazz, Electronic, House, Deep House) of 113–114 each, opening into Chord Progressions, Melodies, Basslines and Full Loops (3-track chords + bass + melody); 7ths to 13ths, sus, add, altered, slash and borrowed chords in all 12 keys and the genre's modes; rows show chords, key, tempo and bars; search by chord or key; drag onto the tracks. Next build, 255ee14
-- LOCKSMITH, the chord generator pop-up window (Shift-G or the Tracks toolbar's hexagon key): progressions in the project's key and scale by TYPE (15 genres), GENERATE / ‹ ›, COLOUR (Triads, 7ths, 9ths, Full), RHYTHM (Held, Halves, Quarters, 8ths, Stabs, Strum, Arp Up, Arp Up/Down), VOICING (Close, Open, Spread, voice-led), LENGTH 4/8 bars, OCTAVE, BASS, HUMANIZE, PREVIEW; a turning sphere of the chords' note names (A♯, B♭ …) reshuffles with each progression and drags onto the tracks as a MIDI clip where it lands. Next build, 255ee14
+- ~~LOCKSMITH chord generator window~~ Removed 2026-11-30 (bd99cb9): window, Shift-G, toolbar key, model and checks gone; clips it placed stay ordinary MIDI regions.
 - Search the whole Library from any page. TestFlight, ebc96a6
 - Import Audio Patches, Loops and Samples from Files; save Plug-in Presets; favorite anything. TestFlight, c3b7b1a
 - Every plug-in's presets in the Library, AUv3 factory and saved presets included. TestFlight, b3398cc
@@ -479,7 +481,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 ## Themes and UI
 
 - Two looks: Spatial (Dark, Grey, White), the default, and Precision Dark; Classic removed, a saved Classic choice opens in Spatial. TestFlight, c656503, d832e3d, 23e3baf; Classic removed Next build, 309b36e
-- Spatial windows clearly see-through (plug-in windows, Efx Rack, Step Sequencer, Strum & Expression, LOCKSMITH at 72 %, plug-in faces with nothing behind them). Next build, 728ab40
+- Spatial windows clearly see-through (plug-in windows, Efx Rack, Step Sequencer, Strum & Expression at 72 %, plug-in faces with nothing behind them). Next build, 728ab40
 - Spatial theme replaces the soft (neumorphic) look: frosted see-through panels, keys and bars floating over a softly lit backdrop, wide soft shadows, thin light rims, lit keys that lift and glow, knobs with glowing value arcs, frosted floating windows; stock plug-in faces follow it, 500-series faces unchanged; painted glass (no live blur). Saved Alternate opens as Spatial. Next build, a751f19
 - Spatial is the default theme for new installs (a picked theme stays picked). Next build, 86796d0, a751f19
 - Control bar in the console layout with a backlit LCD (seven-segment position, song time and ‹ tempo ›, dot-matrix metre and key, glass, pixel grid and sheen), smaller keys; never scrolls: what does not fit goes into •••, Settings always at the right edge. Next build, 86796d0
@@ -508,7 +510,7 @@ Keep this file current: add a line when a feature lands, move it to Removed when
 - Shell keys sink when touched and lift when let go (Spatial and Precision Dark; Classic and plug-in faces keep their own press). Next build, 39ff5bc
 - Reduce Transparency or Increase Contrast draws Spatial solid; Increase Contrast adds a clear edge. Next build, 39ff5bc
 - Smallest shell text 9 pt, six text sizes for the shell (9, 11, 13, 15, 17, 22 pt). Next build, 39ff5bc
-- Nothing moves at rest: LOCKSMITH's sphere turns only while previewing or rippling; FM, AM and LFO screens move with the sound; lamps breathe on the system's animation layer. Next build, 39ff5bc
+- Nothing moves at rest: FM, AM and LFO screens move with the sound; lamps breathe on the system's animation layer. Next build, 39ff5bc
 - Editor playheads, master arc VU needles and Classic VU needles drawn on animation layers; true-peak window redraws only when it changes. Next build, 39ff5bc
 - Quick Track's plug-in moves, tabs and Edit use the app's open and close moves. Next build, 39ff5bc
 - Landscape only on the iPad's screen (both landscape positions; Stage Manager and external displays unchanged). Next build, 39ff5bc

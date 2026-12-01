@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-01): Trackpad zoom before the first hover, FORMANT help text
+
+- A trackpad pinch that starts before the pointer has moved over the tracks now zooms around the playhead (or the middle of the view when the playhead is off screen) instead of doing nothing. Once the pointer is over the tracks, the zoom follows it as before.
+- The chord generator's saved settings are cleared from the iPad on launch, since nothing reads them now.
+- FORMANT has its Get Started description.
+
 ## What changed (2026-11-30): Arrangement zoom, Stereo Spread, and chord generator removal
 
 - Trackpad zoom uses the fractional beat under the current pointer. Each step updates the clips, ruler and grid without animation and applies song bounds at the new scale.
