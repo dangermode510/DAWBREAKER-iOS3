@@ -179,6 +179,16 @@ enum SelfTest {
         func check(_ condition: Bool, _ message: String) { if condition { report.passed += 1 } else { report.failures.append(message) } }
         defer { lastReport = report.failures.isEmpty ? report.summary : report.failures.joined(separator: "\n") }
 
+        // Regression: both clip kinds use the same page-to-live viewport mapping.
+        for scale in [24.0, 48.0, 96.0, 192.0, 12.0] {
+            let live = BeatMap(startBeat: 17.25, pointsPerBeat: scale)
+            let page = ArrangePage(beats: 17.25, y: 0, pointsPerBeat: scale)
+            for beat in [18.0, 20.0, 32.0] {
+                let translated = Double(page.map.x(beat)) - (live.startBeat - page.anchorBeat) * scale
+                check(abs(translated - Double(live.x(beat))) < 0.001,
+                      "R CLIP ZOOM: page and live grid must agree at every scale")
+            }
+        }
         // Rack rules
         var rack = Rack()
         check(rack.slots.count == Rack.totalSlots && rack.loadedCount == 0, "fresh rack must be 0/8 (8 Efx Rack bays + 8 Quick Track Audio FX)")
@@ -393,6 +403,7 @@ enum SelfTest {
         trimState.bays[0]?.parameters[TrimProcessor.P.output] = -6
         let insert = trimState.insertSlot()
         let trimIndex = Rack.slotCount
+        while p.tracks[0].rack.slots.count <= trimIndex { p.tracks[0].rack.slots.append(nil) }
         p.tracks[0].rack.slots[trimIndex] = insert
         p.monitorLevel = 1
         check(insert.bypassed && trimState.bays[0]?.bypassed == true,
