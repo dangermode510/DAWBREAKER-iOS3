@@ -191,6 +191,10 @@ enum SelfTest {
         }
         // Rack rules
         var rack = Rack()
+        guard rack.slots.count > Rack.slotCount, rack.slots.count >= 8 else {
+            check(false, "Rack fixture has insufficient slots; cannot safely run legacy rack assertions")
+            return report
+        }
         check(rack.slots.count == Rack.totalSlots && rack.loadedCount == 0, "fresh rack must be 0/8 (8 Efx Rack bays + 8 Quick Track Audio FX)")
         check(rack.isValid, "fresh rack must be valid")
         let trim = TrimProcessor.descriptor.typeID
@@ -203,7 +207,7 @@ enum SelfTest {
         let idsBefore = rack.loaded.map(\.instanceID)
         try? rack.move(from: 0, to: 7)
         let idsAfter = rack.loaded.map(\.instanceID)
-        check(idsAfter.first == idsBefore[1] && idsAfter.last == idsBefore[0], "reorder must move the instance, not copy it")
+        check(idsBefore.count >= 2 && idsAfter.first == idsBefore[1] && idsAfter.last == idsBefore[0], "reorder must move the instance, not copy it")
         check(Set(idsAfter) == Set(idsBefore), "reorder must keep every instance ID")
         try? rack.remove(at: 3)
         check(rack.loadedCount == 7 && rack.slots[3] == nil, "remove must empty exactly that slot")
@@ -354,6 +358,7 @@ enum SelfTest {
         var oldBB = Project.new(name: "OldBreakBoss")
         oldBB.tracks = [Track(name: "BREAKBOSS", kind: .midi)]
         oldBB.tracks[0].instrument = InstrumentSlot(source: .internalModule(typeID: "danger.breakboss"))
+        while oldBB.tracks[0].midiRack.slots.isEmpty { oldBB.tracks[0].midiRack.slots.append(nil) }
         oldBB.tracks[0].midiRack.slots[0] = MidiSlot(source: .internalModule(typeID: "danger.stepseq"))
         oldBB.tracks[0].regions = [Region(kind: .midi, name: "Pattern", startBeats: 0, lengthBeats: 4, looped: true)]
         oldBB.tracks[0].regions[0].notes = [MidiNote(pitch: 48, startBeats: 0, lengthBeats: 0.25, velocity: 100)]
