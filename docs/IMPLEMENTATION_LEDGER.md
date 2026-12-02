@@ -579,7 +579,7 @@ or a device report is cited. Linux checks compile only the sources they list.
 | Strip Silence | Built | b3b4e18 |
 | Spectral editing | Missing | |
 | Arrangement markers, section rearrangement | Missing | |
-| Automatic crossfades, non-destructive fades | Partial | fades built; automatic crossfade on overlap to check |
+| Automatic crossfades, non-destructive fades | Built | fades; automatic crossfade on overlap (Batch 32) |
 | Zero-crossing editing | Partial | Q-Sampler only |
 | Freeze, Bounce in Place | Built | dawbreaker-track-freeze, BounceInPlace |
 | Flatten, Commit | Missing | |
