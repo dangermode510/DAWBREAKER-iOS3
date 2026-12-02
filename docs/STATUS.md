@@ -8,6 +8,12 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
+## What changed (2026-12-02): a separate mixer channel for each BreaKing pad
+
+- Hold a pad to open its sound panel. The new **Output** row picks where that pad plays: **Main** (BreaKing's own output, as before) or any aux in the song. A pad sent to an aux plays there on its own, after its level, pan and insert, so you can give the kick or the snare its own fader, plug-ins and sends in the mixer. BreaKing's faceplate sound and master don't touch it.
+- Changing kits or presets keeps each pad's output. If its aux is deleted, the pad plays through Main again.
+- iPad check: add an aux, send the snare pad to it, solo the aux and play the pattern; then put the snare back on Main.
+
 ## What changed (2026-12-02): Q-Sampler slices to MIDI, reverse per slice, Trim Silence
 
 - **Slices to MIDI:** in Slice mode, the new **MIDI** key beside Snap makes a MIDI region on the sampler's track, at the bar the playhead is in. It holds one note per slice, placed where each slice starts in the sample, so playing it plays the loop back as it was cut. Move or reorder the notes to rearrange the loop. Drag the MIDI key instead to drop the slices as a MIDI file on any track or in empty space. With Follow Tempo on, the notes follow the sample's own tempo. The same action is in the menu under **Functions › Slices to MIDI Region**.

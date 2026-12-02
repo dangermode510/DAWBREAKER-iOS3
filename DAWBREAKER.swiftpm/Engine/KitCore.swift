@@ -152,6 +152,19 @@ protocol StockMultiOutput: AnyObject {
     func auxOutput(_ i: Int) -> (left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>)
 }
 
+/// A built-in instrument whose extra outputs are chosen on its own face (BreaKing's pad Output),
+/// not from its saved state: the engine reads the routes live and tells it which outputs really
+/// reach an aux (a route to an aux that has gone plays through the main output instead).
+protocol StockLiveOutputs: AnyObject {
+    /// Main thread: the aux id each extra output plays into ("" = none), as the face has them now.
+    var outputRoutes: [String] { get }
+    /// Set by the engine: the face changed a route (the engine re-reads them).
+    var outputRoutesChanged: (() -> Void)? { get set }
+    /// Main thread, at every engine apply: the outputs whose aux exists, and the song's auxes
+    /// (id, name) the face can offer.
+    func outputsRouted(_ outputs: Set<Int>, auxes: [(id: String, name: String)])
+}
+
 // MARK: Mailbox
 
 final class KitMailbox {

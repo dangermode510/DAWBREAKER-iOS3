@@ -249,6 +249,7 @@ struct PadEditorView: View {
                 .accessibilityValue(settings.reverse ? "On" : "Off")
                 .accessibilityIdentifier("padSound.reverse")
             }
+            if controller.isPlugin { outputRow(settings, palette) }
             noteRepeatRow(settings, palette)
             Text(controller.padRepeats(pad)
                  ? "NOTE REPEAT is on: holding this pad plays it every \(NoteRepeat.name(settings.repeatDivision)) on the beat. While it's on, open this window from MENU › KITS / FILES › EDIT."
@@ -256,6 +257,37 @@ struct PadEditorView: View {
                 .font(.system(size: 12)).foregroundColor(palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
+        }
+    }
+
+    /// In DAWBREAKER: where the pad plays. Main = BreaKing's own output (through its bus and
+    /// master); an aux = the pad alone into that aux, after its level, pan and insert.
+    private func outputRow(_ settings: PadSettings, _ palette: BKMenuPalette) -> some View {
+        let auxes = controller.hostAuxes
+        let current = PadOutputs.name(settings.outputBus, in: auxes)
+        return PadControlRow(title: "Output", palette: palette) {
+            Spacer(minLength: 0)
+            Menu {
+                Button { controller.setPadOutput(pad, nil) } label: {
+                    if current == "Main" { Label("Main", systemImage: "checkmark") } else { Text("Main") }
+                }
+                if auxes.isEmpty {
+                    Text("Add an aux in the mixer to give this pad its own channel")
+                } else {
+                    Section("Auxes") {
+                        ForEach(auxes, id: \.id) { aux in
+                            Button { controller.setPadOutput(pad, aux.id) } label: {
+                                if settings.outputBus == aux.id { Label(aux.name, systemImage: "checkmark") } else { Text(aux.name) }
+                            }
+                        }
+                    }
+                }
+            } label: {
+                PadReadout(text: current.uppercased(), palette: palette, width: 140)
+            }
+            .accessibilityLabel("Output")
+            .accessibilityValue(current)
+            .accessibilityIdentifier("padSound.output")
         }
     }
 

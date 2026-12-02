@@ -94,6 +94,7 @@ struct KEvent {
         case padHold      // a: pad 0...11, value: velocity. A finger went down on a pad (ONE-SHOT): it plays like .pad,
                           // and with the pad's NOTE REPEAT on it plays again every division until .padLift
         case padLift      // a: pad 0...11. The finger came off (or the touch was cancelled): no more repeats
+        case padOutputs   // a: bit per pad that plays into its own output (DAWBREAKER's pad Output), not the mix
     }
     var kind: Kind
     var a: Int32 = 0

@@ -27,6 +27,14 @@ grep -q 'self.liveNoteOn(note, velocity: velocity)' "$APP/Model/Session+BreaKing
 ls "$APP"/Resources/BreakBoss/BreakBossAssets.xcassets | grep -q '^slider_' && { echo "FAIL R BREAKING FACE: the Face 2 slider art must be gone"; face_fail=1; }
 grep -q 'project.key.scaleLock && !project.isPadTrack(track.id)' "$APP/Engine/AudioEngine.swift" || { echo "FAIL R BREAKING FACE: Scale Lock must never move a BreaKing pad played live"; face_fail=1; }
 grep -qF '(project.playsBreaKing(trackID) || project.playsQuickSamplerSlices(trackID)) ? 0' "$APP/Model/Session+Notes.swift" || { echo "FAIL R BREAKING FACE: the piano roll must never snap a BreaKing track's notes"; face_fail=1; }
+# R BREAKING PAD OUTPUTS (wiring the Linux engine test can't reach): the engine reads the live
+# routes and tells BreaKing which reach an aux; the session re-applies when a route moves; the
+# pad editor offers the Output row in DAWBREAKER.
+grep -q 'live?.outputRoutes ?? stock.auxOutputs' "$APP/Engine/AudioEngine.swift" || { echo "FAIL R BREAKING PAD OUTPUTS: the engine must read BreaKing's routes live"; face_fail=1; }
+grep -q 'live?.outputsRouted(' "$APP/Engine/AudioEngine.swift" || { echo "FAIL R BREAKING PAD OUTPUTS: the engine must say which outputs reach an aux"; face_fail=1; }
+grep -q 'engine.stockOutputsRerouted = ' "$APP/Model/Session.swift" || { echo "FAIL R BREAKING PAD OUTPUTS: a moved route must re-apply the song"; face_fail=1; }
+grep -q 'extension BreaKingInstance: StockLiveOutputs' "$APP/Stock/BreaKingStock.swift" && grep -q 'StockMultiOutput {' "$APP/Stock/BreaKingStock.swift" || { echo "FAIL R BREAKING PAD OUTPUTS: BreaKing must offer its pad outputs"; face_fail=1; }
+grep -q 'if controller.isPlugin { outputRow(settings, palette) }' "$BB/BBEditorViews.swift" || { echo "FAIL R BREAKING PAD OUTPUTS: the pad editor must have the Output row"; face_fail=1; }
 [ $face_fail = 0 ] && echo "ok   R BREAKING FACE: pad taps record through the track; no Face 2 slider" || exit 1
 mode=${2:-}
 mv "$OUT/bench_main.swift" "$OUT/main.swift"

@@ -703,7 +703,7 @@ final class KnockController: ObservableObject {
         state.kitName = kit.name.uppercased()
         state.userKit = kit.name
         state.soundSeed = kit.soundSeed
-        state.pads = KnockState.normalizedPads(kit.pads)
+        state.pads = PadOutputs.keeping(state.pads, in: KnockState.normalizedPads(kit.pads))
         state.stockPicks = nil                 // a saved kit plays its own sounds, not the last dice roll's (an 808 in another key)
         state.workspaceChannels = nil          // the rack shows the kit's sounds, the same as the pads
         fxToZero()
@@ -741,6 +741,7 @@ final class KnockController: ObservableObject {
 
     /// Renders the kit's sounds (off the main thread) and hands them to the engine.
     func rebuildKit() {
+        noteOutputs()
         kitGeneration += 1
         let generation = kitGeneration
         let s = state
@@ -827,6 +828,7 @@ final class KnockController: ObservableObject {
     /// Same sounds, new pad settings (level, pan, tune, decay, filter, reverse): instant. A track
     /// whose SAMPLER page changed keeps its last computed sound until the new one is ready.
     private func republishKit() {
+        noteOutputs()
         guard kitSamples.count == Pad.count else { rebuildKit(); return }
         var samples = kitSamples
         var todo: [(pad: Int, raw: BBSampleBuffer, key: SamplerOffline)] = []
@@ -997,6 +999,29 @@ final class KnockController: ObservableObject {
     func restorePad(_ pad: Int, _ settings: PadSettings) { setPadSettings(pad, settings) }
 
     // MARK: Pad editor
+
+    // MARK: Pad outputs (in DAWBREAKER)
+
+    /// Set by the DAW: a pad's Output changed, so the mixer re-routes (Stock/BreaKingStock.swift).
+    var outputsChanged: (() -> Void)?
+    /// The song's auxes a pad's Output can pick (set by the DAW; empty in the app on its own).
+    @Published var hostAuxes: [PadOutputs.Aux] = []
+    /// The outputs last reported (nil until the first look: nothing to report yet).
+    private var reportedOutputs: [String?]?
+
+    /// The aux this pad plays into on its own (nil = BreaKing's main output).
+    func setPadOutput(_ pad: Int, _ auxID: String?) {
+        guard (0..<Pad.count).contains(pad), state.pads[pad].outputBus != auxID else { return }
+        var s = state.pads[pad]
+        s.outputBus = auxID
+        setPadSettings(pad, s)
+    }
+
+    private func noteOutputs() {
+        let now = state.pads.map(\.outputBus)
+        defer { reportedOutputs = now }
+        if let was = reportedOutputs, was != now { outputsChanged?() }
+    }
 
     func setPadSettings(_ pad: Int, _ settings: PadSettings) {
         guard pad >= 0 && pad < Pad.count else { return }
@@ -1285,9 +1310,10 @@ final class KnockController: ObservableObject {
         for p in KParam.allCases where p != .soundMode { set(p, p.defaultValue, show: false) }
         set(.soundMode, Float(keepMode.rawValue), show: false)
         for i in state.pads.indices {
-            let file = state.pads[i].sampleFile
+            let file = state.pads[i].sampleFile, output = state.pads[i].outputBus
             state.pads[i] = PadSettings()
             state.pads[i].sampleFile = file
+            state.pads[i].outputBus = output
         }
         republishKit()
         state.presetName = "INIT"
@@ -1305,7 +1331,9 @@ final class KnockController: ObservableObject {
     /// INTRO or TOPS a LOOP pad picked) it played only some of its drums, or none.
     func loadPatternPreset(_ preset: PatternPreset) {
         let playingLoop = Int(meters.status[1])
-        restore(preset.applying(to: state, hosted: isPlugin), keepPlaying: true)   // the beat carries on with the new pattern
+        var applied = preset.applying(to: state, hosted: isPlugin)
+        applied.pads = PadOutputs.keeping(state.pads, in: applied.pads)
+        restore(applied, keepPlaying: true)   // the beat carries on with the new pattern
         screenPattern = 0
         if !isPlaying { engine.send(KEvent(kind: .cue, a: 0)) }
         else if playingLoop != 0 { engine.send(KEvent(kind: .loopPad, a: 0)) }   // over to MAIN A at the bar
@@ -1354,6 +1382,7 @@ final class KnockController: ObservableObject {
         s.midiOut = state.midiOut               // MIDI out routing is a studio setting too
         s.midiOutChannels = state.midiOutChannels
         s.midiOutNotes = state.midiOutNotes
+        s.pads = PadOutputs.keeping(state.pads, in: s.pads)    // so is where each pad plays out
         restore(s, keepPlaying: true)
         readout = Readout(title: "PRESET", value: preset.state.presetName, time: Date())
     }

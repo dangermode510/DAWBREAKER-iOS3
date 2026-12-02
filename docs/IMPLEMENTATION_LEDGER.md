@@ -18,6 +18,21 @@ or a device report is cited. Linux checks compile only the sources they list.
 
 ## Batches
 
+### Batch 29 (2026-12-02): section 15, BreaKing pad outputs
+- Each BreaKing pad has an Output: Main (BreaKing's own output) or any aux in the song. A routed
+  pad plays alone into that aux after its level, pan and insert, past BreaKing's bus and master.
+  An aux that is deleted sends the pad back to Main. Kits and presets keep the routing.
+- The multi-output path already in the engine (StockMultiOutput, unused since the kit
+  instruments that had it were removed) carries it; BreaKing's routes are read live from its
+  face, since its own state is only written to the song on save.
+- Measured on the Linux box: 0.75 % of one core with every pad in the mix, 1.5 % with every pad
+  on its own output. The difference is the faceplate's bus and master running on silence
+  (denormal tails, which the iPad's audio thread flushes to zero). Not measured on an iPad.
+- Q-Sampler's slice mode has no separate outputs (its slices are one voice engine's notes).
+- Limits: like BreaKing's other face edits, a pad's Output is not an undo step. Freeze and
+  Bounce in Place of the BreaKing track render its main output only; pads sent to an aux are
+  in that aux.
+
 ### Batch 28 (2026-12-02): section 15, sampling
 - Audit of Q-Sampler against the list: transient, beat-division, equal and manual slicing,
   sensitivity, zero-crossing snap, Follow Tempo stretching, BPM and key detection, sixteen
@@ -562,7 +577,7 @@ Partial (Batches 9–10, 25): engine, model, saving, undo, the Modulation window
 | Drag slices to MIDI, normalise, optimise (Trim Silence), reverse per slice, sixteen typing keys, C1 chromatic default | Built (Batch 28) |
 | Link import | Waiting on the owner's choice (the bundled video-page extractor breaks the names rule and that site's terms) |
 | Velocity layers, round robin, choke, per-pad pitch/env, kit classification, drum short names | Built (BreaKing; short names Batch 28) |
-| Per-pad independent outputs | In progress |
+| Per-pad independent outputs | Built for BreaKing (Batch 29); Q-Sampler slices share one output |
 | Offline stem separation | Built (HTDemucs, off the audio thread) |
 
 ### 16. Workflow

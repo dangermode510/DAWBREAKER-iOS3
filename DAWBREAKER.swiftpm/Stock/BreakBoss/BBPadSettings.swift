@@ -35,9 +35,12 @@ struct PadSettings: Codable, Equatable {
     var noteRepeat = false
     /// NoteRepeat.names index: 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/32T, 1/64.
     var repeatDivision = NoteRepeat.defaultDivision
+    /// In DAWBREAKER: the aux this pad plays into on its own (its id), past BreaKing's bus and
+    /// master; nil = the main output. A mixing choice, so new sounds, kits and presets keep it.
+    var outputBus: String?
 
     private enum CodingKeys: String, CodingKey {
-        case level, pan, tune, decay, filter, reverse, sampleFile, sampler, fx, noteRepeat, repeatDivision
+        case level, pan, tune, decay, filter, reverse, sampleFile, sampler, fx, noteRepeat, repeatDivision, outputBus
     }
 
     var gain: Float { level <= 0.001 ? 0 : KnockMath.dbToGain(40 * log10f(level / 0.8)) }
@@ -69,6 +72,7 @@ extension PadSettings {
         // saved before NOTE REPEAT: off, 1/16
         noteRepeat = (try? values.decodeIfPresent(Bool.self, forKey: .noteRepeat)) ?? false
         repeatDivision = NoteRepeat.clamped((try? values.decodeIfPresent(Int.self, forKey: .repeatDivision)) ?? NoteRepeat.defaultDivision)
+        outputBus = try? values.decodeIfPresent(String.self, forKey: .outputBus)
     }
 
     /// A new sound on the pad comes in as itself, but how the pad is played (NOTE REPEAT) stays.
@@ -76,6 +80,7 @@ extension PadSettings {
         var s = PadSettings()
         s.noteRepeat = noteRepeat
         s.repeatDivision = repeatDivision
+        s.outputBus = outputBus
         return s
     }
 
@@ -185,5 +190,29 @@ enum TrackFX {
         r.active = max(s.boost, s.drive, s.punch, s.analogEQ, s.grit, s.shine, s.noise,
                        s.resample, s.instability, s.delay, s.reverb, s.warp, s.glitch) > 0.001
         return r
+    }
+}
+
+// MARK: - Pad outputs (in DAWBREAKER)
+
+/// Where a pad can play in DAWBREAKER: Main, or one of the song's auxes (`KnockController.hostAuxes`,
+/// given by the engine at every apply). The app on its own has none and hides the Output row.
+enum PadOutputs {
+    struct Aux: Equatable {
+        let id: String
+        let name: String
+    }
+
+    /// What the Output row shows: the aux's name, or Main (none, or an aux that has gone).
+    static func name(_ id: String?, in auxes: [Aux]) -> String {
+        guard let id, let a = auxes.first(where: { $0.id == id }) else { return "Main" }
+        return a.name
+    }
+
+    /// `pads` with the outputs of `current` (kits and presets bring sounds, not the routing).
+    static func keeping(_ current: [PadSettings], in pads: [PadSettings]) -> [PadSettings] {
+        var out = pads
+        for i in out.indices { out[i].outputBus = i < current.count ? current[i].outputBus : nil }
+        return out
     }
 }

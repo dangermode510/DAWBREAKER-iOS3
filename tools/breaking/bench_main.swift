@@ -268,6 +268,67 @@ do {
     l.deallocate(); r.deallocate()
 }
 
+// R BREAKING PAD OUTPUTS (2026-12-02): a pad whose Output is an aux plays into its own output
+// (DAWBREAKER's multi-output) and not the main mix; the others stay in the mix; back on Main it
+// returns to the mix and its own output goes quiet. With every pad on its own output the engine
+// stays inside the CPU budget.
+do {
+    let e = KnockEngine()
+    e.prepare(sampleRate: 48_000, maxFrames: 256)
+    e.setParam(.playMode, 0); e.setParam(.followDAW, 0)
+    let def = KitLibrary.factory[0]
+    e.kitHandoff.publish(KitBuffers(name: def.name, samples: (0..<Pad.count).map { DrumSynth.render(def.pads[$0], sampleRate: 48_000, seed: UInt32($0 + 1)) },
+                                    settings: Array(repeating: PadSettings(), count: Pad.count), bassHz: def.bassHz, renderSampleRate: 48_000))
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: 256), r = UnsafeMutablePointer<Float>.allocate(capacity: 256)
+    var main: Float = 0, own = [Float](repeating: 0, count: Pad.count)
+    func block() {
+        var h = BBHostTiming(); h.tempo = 120
+        e.render(frames: 256, left: l, right: r, host: h)
+        for i in 0..<256 { main = max(main, abs(l[i]), abs(r[i])) }
+        for p in 0..<Pad.count { let o = e.padOutput(p); for i in 0..<256 { own[p] = max(own[p], abs(o.left[i]), abs(o.right[i])) } }
+    }
+    func hit(_ note: Int) -> (main: Float, own: [Float]) {
+        for _ in 0..<40 { block() }                              // the last hit dies away
+        main = 0; own = [Float](repeating: 0, count: Pad.count)
+        e.hostMIDI(offset: 0, status: 0x90, data1: UInt8(note), data2: 110); block()
+        e.hostMIDI(offset: 0, status: 0x80, data1: UInt8(note), data2: 0); for _ in 0..<20 { block() }
+        return (main, own)
+    }
+    block()
+    let mixed = hit(49)
+    check(mixed.main > 0.01 && mixed.own.allSatisfy { $0 == 0 }, "R BREAKING PAD OUTPUTS: on Main the snare plays in the mix only (mix \(mixed.main), own \(mixed.own[1]))")
+    e.send(KEvent(kind: .padOutputs, a: 1 << 1))
+    let direct = hit(49)
+    check(direct.own[1] > 0.01 && direct.main < 0.001, "R BREAKING PAD OUTPUTS: routed to an aux the snare plays only into its own output (own \(direct.own[1]), mix \(direct.main))")
+    check((0..<Pad.count).allSatisfy { $0 == 1 || direct.own[$0] == 0 }, "R BREAKING PAD OUTPUTS: no other pad's output carries it")
+    let kick = hit(48)
+    check(kick.main > 0.01 && kick.own[0] == 0, "R BREAKING PAD OUTPUTS: a pad left on Main still plays in the mix")
+    e.send(KEvent(kind: .padOutputs, a: 0))
+    let back = hit(49)
+    check(back.main > 0.01 && back.own[1] == 0, "R BREAKING PAD OUTPUTS: back on Main it plays in the mix and its own output is silent")
+    // CPU: a hit on every pad every 50 blocks, all in the mix, then every pad on its own output.
+    // With every pad out of the mix the faceplate's bus and master run on silence; their filters'
+    // tails fall into denormal numbers, slow on this Linux box (no flush-to-zero here), flushed to
+    // zero on the iPad's audio thread (Engine/RealtimeCalls.swift). So this is the worst case.
+    func cpu(_ mask: Int32) -> Double {
+        e.send(KEvent(kind: .padOutputs, a: mask))
+        var total = 0.0
+        let blocks = 4_000
+        for b in 0..<blocks {
+            if b % 50 == 0 { for p in 0..<Pad.count { e.hostMIDI(offset: 0, status: 0x90, data1: UInt8(48 + p), data2: 100) } }
+            if b % 50 == 10 { for p in 0..<Pad.count { e.hostMIDI(offset: 0, status: 0x80, data1: UInt8(48 + p), data2: 0) } }
+            let t0 = DispatchTime.now().uptimeNanoseconds
+            var h = BBHostTiming(); h.tempo = 120
+            e.render(frames: 256, left: l, right: r, host: h)
+            total += Double(DispatchTime.now().uptimeNanoseconds - t0)
+        }
+        return total / Double(blocks) / (256.0 / 48_000 * 1e9) * 100
+    }
+    let inMix = cpu(0), separate = cpu(0xFFF)
+    check(separate < 2, "R BREAKING PAD OUTPUTS: every pad on its own output, \(String(format: "%.2f", separate)) % of one core (all in the mix \(String(format: "%.2f", inMix)) %; under 2 %)")
+    l.deallocate(); r.deallocate()
+}
+
 let allFX: [KParam] = [.punch, .grit, .shine, .boost, .analogEQ, .tighten, .noise, .drive, .textureDelay, .gatedReverb, .resample, .instability, .warp, .glitch]
 if CommandLine.arguments.contains("--each") { for m: Float in [0, 1, 2] { _ = bench("mode \(Int(m)) none", fx: true, only: [], mode: m); for p in allFX { _ = bench("mode \(Int(m)) \(p)", fx: true, only: [p], mode: m) } }; exit(0) }
 let dry = bench("MODERN, FX off", fx: false)

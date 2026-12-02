@@ -666,6 +666,7 @@ struct MenuView: View {
                 case .success(var state):
                     state.midiMap = controller.state.midiMap
                     state.midiCustomNotes = controller.state.midiCustomNotes
+                    state.pads = PadOutputs.keeping(controller.state.pads, in: state.pads)
                     controller.restore(state)
                     controller.notice = "Portable preset loaded."
                 case .failure(let failure): presetError = failure.localizedDescription

@@ -125,6 +125,9 @@ final class AudioEngine {
     /// Main thread: a stock plug-in that keeps its state in the project was edited on its face
     /// (instance, new state, gesture phase, undo label, automatable parameters that moved).
     var stockStateEdited: ((UUID, Data, StockEditPhase, String, [(ParameterID, Double)]) -> Void)?
+    /// A built-in instrument's face moved an extra output to another aux (BreaKing's pad Output):
+    /// the session applies the project again so the graph follows.
+    var stockOutputsRerouted: (() -> Void)?
     /// Main thread: a control on a stock face that keeps its own state moved by hand
     /// (instance, parameter), for Learn MIDI.
     var pluginControlTouched: ((UUID, ParameterID) -> Void)?
@@ -590,6 +593,9 @@ final class AudioEngine {
         }
         if let h = i as? StockHostControl {
             h.controlTouched = { [weak self] id in self?.pluginControlTouched?(instanceID, id) }
+        }
+        if let o = i as? StockLiveOutputs {
+            o.outputRoutesChanged = { [weak self] in self?.stockOutputsRerouted?() }
         }
         if let rack = i as? Series500InsertInstance {
             rack.ownerID = instanceID
@@ -1513,9 +1519,13 @@ final class AudioEngine {
                     if wasNew { si.instrument?.prepare(sampleRate: sampleRate, maximumFrames: maxFrames, clock: hostClock) }
                     stockInstrument = si.instrument
                     instrumentIDs[n.id] = inst.instanceID
-                    if let routes = stock.auxOutputs?(inst.auState), let m = si.instrument as? StockMultiOutput {
-                        multiOutBuses = AudioEngine.auxOuts(routes, outputs: m.auxOutputCount, buses: project.buses)
-                        if !multiOutBuses.isEmpty { multiOut = m }
+                    if let m = si.instrument as? StockMultiOutput {
+                        let live = si as? StockLiveOutputs
+                        if let routes = live?.outputRoutes ?? stock.auxOutputs?(inst.auState) {
+                            multiOutBuses = AudioEngine.auxOuts(routes, outputs: m.auxOutputCount, buses: project.buses)
+                            if !multiOutBuses.isEmpty { multiOut = m }
+                        }
+                        live?.outputsRouted(Set(multiOutBuses.map(\.output)), auxes: project.buses.map { ($0.id.uuidString, $0.name) })
                     }
                 }
             }

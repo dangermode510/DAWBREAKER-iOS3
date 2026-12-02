@@ -512,6 +512,12 @@ final class Session: ObservableObject {
         engine.stockStateEdited = { [weak self] instance, data, phase, label, changes in
             self?.stockStateEdited(instance: instance, data: data, phase: phase, label: label, changes: changes)
         }
+        // BreaKing's pad Output (Stock/BreaKingStock.swift): a route moved, the graph follows.
+        engine.stockOutputsRerouted = { [weak self] in
+            guard let self else { return }
+            self.engine.apply(self.project)
+            self.pluginStateTouched()
+        }
         engine.notesPageTypeIDs = Session.notesPageTypeIDs
         engine.pluginControlTouched = { [weak self] instance, id in
             self?.learnTouched(.parameter(instance: instance, id: id), instance: instance)

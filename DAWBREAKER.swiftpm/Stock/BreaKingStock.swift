@@ -32,7 +32,12 @@ final class BreaKingInstance: StockInstance {
             readout.report(p.name.uppercased(), p.text(v))
             touches.report(BreaKingStock.parameterID(p))
         }
+        controller.outputsChanged = { [weak self] in self?.outputRoutesChanged?() }
     }
+
+    /// The pads the engine was last told play into their own output (bit per pad).
+    private var sentOutputs: Int32 = 0
+    var outputRoutesChanged: (() -> Void)?
 
     var audioProcessor: AudioProcessor? { nil }
     var instrument: StockInstrument? { drums }
@@ -47,7 +52,7 @@ final class BreaKingInstance: StockInstance {
 
 /// The engine-side driver: MIDI in with sample offsets, the DAW's clock, BreaKing's render out.
 /// Automation lanes reach the engine the way a host's parameter events do.
-final class BreaKingDrums: StockInstrument, StockAutomatedInstrument {
+final class BreaKingDrums: StockInstrument, StockAutomatedInstrument, StockMultiOutput {
     private let engine: KnockEngine
     private let controller: KnockController
     private var clock: HostClockBox?
@@ -83,6 +88,12 @@ final class BreaKingDrums: StockInstrument, StockAutomatedInstrument {
     }
 
     func allNotesOff() {}
+
+    /// Each pad's own output (its Output set to an aux): OUT 1 … 12 = pads 1 … 12.
+    var auxOutputCount: Int { Pad.count }
+    func auxOutput(_ i: Int) -> (left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>) {
+        engine.padOutput(i)
+    }
 
     /// LOOP mode: the loop's hits are what the track records (Model/Session+BreaKingPads.swift).
     var playsOwnNotes: Bool { engine.loopPlaysHits }
@@ -166,5 +177,22 @@ extension BreaKingInstance: StockHostControl {
     @MainActor func hostSet(_ id: ParameterID, _ value: Double) {
         guard let p = BreaKingStock.param(id), value.isFinite else { return }
         controller.set(p, Float(value), fromHost: true)      // the face, the saved state and the sound follow
+    }
+}
+
+// MARK: Pad outputs (a pad's Output menu: an aux, or Main)
+
+extension BreaKingInstance: StockLiveOutputs {
+    var outputRoutes: [String] { controller.state.pads.map { $0.outputBus ?? "" } }
+
+    /// Only pads whose aux exists leave the mix: a pad routed to an aux that has gone plays
+    /// through BreaKing's main output again.
+    func outputsRouted(_ outputs: Set<Int>, auxes: [(id: String, name: String)]) {
+        let offered = auxes.map { PadOutputs.Aux(id: $0.id, name: $0.name) }
+        if controller.hostAuxes != offered { controller.hostAuxes = offered }
+        let mask = outputs.filter { (0..<Pad.count).contains($0) }.reduce(Int32(0)) { $0 | (1 << Int32($1)) }
+        guard mask != sentOutputs else { return }
+        sentOutputs = mask
+        engine.send(KEvent(kind: .padOutputs, a: mask))
     }
 }

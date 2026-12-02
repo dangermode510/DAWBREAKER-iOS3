@@ -125,6 +125,21 @@ final class KnockEngine {
     /// Samples a track keeps running through its insert after its knobs go back to neutral.
     private let trackHold: UnsafeMutablePointer<Int>
     private let trackRouted: UnsafeMutablePointer<Bool>
+    /// In DAWBREAKER: pads that play into their own output (a pad's Output set to an aux), after
+    /// their LEVEL, PAN and insert, past the faceplate's bus and the master. The host reads
+    /// `padOutput(pad)` after `render`; each holds the call's frames from its first sample.
+    static let outputFrames = 8_192
+    /// Each pad's span in the buffers: a little more than a call, so the 12 spans don't all fall on
+    /// the same cache sets (a power-of-two stride thrashes the cache).
+    static let outputStride = outputFrames + 64
+    private let outL: UnsafeMutablePointer<Float>
+    private let outR: UnsafeMutablePointer<Float>
+    private var directMask: UInt16 = 0
+    /// The pads cleared at the start of the last call: a pad that has just left its own output
+    /// is cleared once more, so its output never repeats an old block.
+    private var clearedOutputs: UInt16 = 0
+    /// Pads whose voices go straight into their own output this block (no insert running).
+    private var directOnly: UInt16 = 0
 
     // Transport
     // Fixed storage: last-held note wins, releasing it returns to the previous held note.
@@ -273,6 +288,10 @@ final class KnockEngine {
         trackHold.initialize(repeating: 0, count: Pad.count)
         trackRouted = .allocate(capacity: Pad.count)
         trackRouted.initialize(repeating: false, count: Pad.count)
+        outL = .allocate(capacity: Pad.count * KnockEngine.outputStride)
+        outR = .allocate(capacity: Pad.count * KnockEngine.outputStride)
+        outL.initialize(repeating: 0, count: Pad.count * KnockEngine.outputStride)
+        outR.initialize(repeating: 0, count: Pad.count * KnockEngine.outputStride)
         blockEvents = .allocate(capacity: KnockEngine.maxBlockEvents)
         blockEvents.initialize(repeating: BlockEvent(), count: KnockEngine.maxBlockEvents)
         pending = .allocate(capacity: KnockEngine.maxPending)
@@ -324,6 +343,7 @@ final class KnockEngine {
         mixL.deallocate()
         mixR.deallocate()
         trackL.deallocate(); trackR.deallocate(); trackHold.deallocate(); trackRouted.deallocate()
+        outL.deallocate(); outR.deallocate()
         blockEvents.deallocate()
     }
 
@@ -590,6 +610,16 @@ final class KnockEngine {
         }
         midiOutCount = 0
         loopNoteCount = 0
+        let clear = directMask | clearedOutputs
+        clearedOutputs = directMask
+        if clear != 0 {
+            let n = min(total, KnockEngine.outputFrames)
+            for pad in 0..<Pad.count where clear & (1 << UInt16(pad)) != 0 {
+                let o = pad * KnockEngine.outputStride
+                (outL + o).update(repeating: 0, count: n)
+                (outR + o).update(repeating: 0, count: n)
+            }
+        }
         sortHostParamEvents()
         var automation = 0
         let automated = hostParamEventCount > 0 || hostRampMask != 0
@@ -748,7 +778,10 @@ final class KnockEngine {
         // scheduled, so a loop starts on this block's first sample, not one block late.
         blockClockReady = false
         queue.drain { e in
-            if KnockEngine.isTransport(e.kind) {
+            if e.kind == .padOutputs {
+                // Routing, not a hit: from the block's first sample, before any voice renders.
+                self.setDirectMask(e.a)
+            } else if KnockEngine.isTransport(e.kind) {
                 self.apply(e, offset: 0)
             } else {
                 self.addBlockEvent(BlockEvent(offset: 0, event: e))
@@ -1010,6 +1043,8 @@ final class KnockEngine {
             record(pad: Pad.bass808.rawValue, velocity: Float(e.value), semis: Float(e.a), offset: offset)
         case .padMask:
             padMask = UInt16(truncatingIfNeeded: e.a)
+        case .padOutputs:
+            setDirectMask(e.a)
         case .recordArm:
             recordArmed = e.a != 0
         case .metronome:
@@ -1847,27 +1882,52 @@ final class KnockEngine {
         }
     }
 
-    /// Where a track's voices go: its own buffer while its FX insert runs, otherwise the mix.
+    /// Where a track's voices go: its own buffer while its FX insert runs, else its own output
+    /// when it has one, otherwise the mix.
     @inline(__always)
     private func destination(_ pad: Int) -> (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>) {
-        guard pad >= 0, pad < Pad.count, trackRouted[pad] else { return (mixL, mixR) }
+        guard pad >= 0, pad < Pad.count else { return (mixL, mixR) }
+        if directOnly & (1 << UInt16(pad)) != 0 {
+            let o = pad * KnockEngine.outputStride + renderBase
+            return (outL + o, outR + o)
+        }
+        guard trackRouted[pad] else { return (mixL, mixR) }
         let o = pad * KnockEngine.trackStride
         return (trackL + o, trackR + o)
     }
 
-    /// Block start: which tracks run through their own FX insert this block (Face 2's knobs).
+    private func setDirectMask(_ a: Int32) {
+        directMask = UInt16(truncatingIfNeeded: a) & UInt16((1 << Pad.count) - 1)
+    }
+
+    /// The pad plays into its own output this block (and the call's buffer has room for it).
+    @inline(__always)
+    private func playsDirect(_ pad: Int, frames: Int) -> Bool {
+        directMask & (1 << UInt16(pad)) != 0 && renderBase + frames <= KnockEngine.outputFrames
+    }
+
+    /// A pad's own output for the last `render` call (DAWBREAKER's multi-output, BreaKingDrums).
+    func padOutput(_ pad: Int) -> (left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>) {
+        let o = max(0, min(pad, Pad.count - 1)) * KnockEngine.outputStride
+        return (outL + o, outR + o)
+    }
+
+    /// Block start: which tracks run through their own FX insert this block (Face 2's knobs), and
+    /// which play straight into their own output.
     private func routeTracks(mode: SoundMode, frames: Int) {
         let hold = Int(sampleRate * 0.3)
+        directOnly = 0
         for pad in 0..<Pad.count {
             let active = kit?.insert(pad, mode)?.active ?? false
             if active {
                 // coming in from the dry mix: start from silence, not from what it held last time
-                if !trackRouted[pad] { trackBus[pad].reset() }
+                if trackHold[pad] == 0 { trackBus[pad].reset() }
                 trackHold[pad] = hold
             } else if trackHold[pad] > 0 {
                 trackHold[pad] = max(0, trackHold[pad] - frames)
             }
             trackRouted[pad] = trackHold[pad] > 0
+            if !trackRouted[pad] && playsDirect(pad, frames: frames) { directOnly |= 1 << UInt16(pad) }
             if trackRouted[pad] {
                 let o = pad * KnockEngine.trackStride
                 (trackL + o).update(repeating: 0, count: frames)
@@ -1876,22 +1936,32 @@ final class KnockEngine {
         }
     }
 
-    /// After the voices: each routed track through its insert, into the mix.
+    /// After the voices: each routed track through its insert, into the mix or its own output.
     private func mixTracks(mode: SoundMode, frames: Int) {
         for pad in 0..<Pad.count where trackRouted[pad] {
-            var settings = kit?.insert(pad, mode)?.settings ?? BusProcessor.Settings()
-            if !(kit?.insert(pad, mode)?.active ?? false) {
-                // the knobs went back to neutral: the last moment runs clean, then the track is dry again
-                settings = TrackFX.insert(PadSettings(), mode).settings
-            }
-            settings.tempo = status[4] > 0 ? status[4] : 120
-            settings.delaySync = params[KParam.delaySync.rawValue] > 0.5
-            settings.beat = playing ? blockBeat0 : nil
             let o = pad * KnockEngine.trackStride
             let l = trackL + o, r = trackR + o
-            trackBus[pad].process(l, r, count: frames, settings)
-            for i in 0..<frames { mixL[i] += l[i]; mixR[i] += r[i] }
+            runInsert(pad, mode: mode, l, r, frames: frames)
+            if playsDirect(pad, frames: frames) {
+                let d = pad * KnockEngine.outputStride + renderBase
+                for i in 0..<frames { outL[d + i] += l[i]; outR[d + i] += r[i] }
+            } else {
+                for i in 0..<frames { mixL[i] += l[i]; mixR[i] += r[i] }
+            }
         }
+    }
+
+    /// A track's insert on its buffer (neutral for its last moment after the knobs went back).
+    private func runInsert(_ pad: Int, mode: SoundMode, _ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, frames: Int) {
+        var settings = kit?.insert(pad, mode)?.settings ?? BusProcessor.Settings()
+        if !(kit?.insert(pad, mode)?.active ?? false) {
+            // the knobs went back to neutral: the last moment runs clean, then the track is dry again
+            settings = TrackFX.insert(PadSettings(), mode).settings
+        }
+        settings.tempo = status[4] > 0 ? status[4] : 120
+        settings.delaySync = params[KParam.delaySync.rawValue] > 0.5
+        settings.beat = playing ? blockBeat0 : nil
+        trackBus[pad].process(l, r, count: frames, settings)
     }
 
     /// Where a sounding note's level and pan are heading: its pad's current LEVEL and PAN.
