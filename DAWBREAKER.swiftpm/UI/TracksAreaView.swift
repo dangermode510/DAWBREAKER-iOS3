@@ -284,7 +284,10 @@ struct TracksAreaView: View {
 
     private func headers(_ fit: TracksAreaFit, page: ArrangePage) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            // Six keys must fit the narrow header (210 pt) with the + on the headers' 12 pt edge:
+            // tighter gaps there, and pinned leading so a row that is ever too wide runs off the
+            // right, never pushing the + left over the inspector.
+            HStack(spacing: session.headerExpanded ? 10 : 4) {
                 NewTrackButton {
                     Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary).frame(width: 28, height: 28)
                 }
@@ -299,9 +302,10 @@ struct TracksAreaView: View {
                 MuteAllKey(anyMute: session.anyMute, hasTracks: !session.project.tracks.isEmpty, height: fit.strip ? 22 : 26) { session.toggleMuteAll() }
                 // Solo off on every track; lit while anything is soloed (global Solo).
                 SoloAllKey(anySolo: session.anySolo, height: fit.strip ? 22 : 26) { session.clearAllSolos() }
-                Spacer()
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: fit.strip ? CGFloat(TracksAreaFit.stripRuler) : RulerView.baseHeight)
             .background(BrushedMetal(dark: true))
             // Beside the punch ruler: Label Punch's state and menu, the same height.

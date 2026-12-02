@@ -1,3 +1,6 @@
+## Tracks area key row fits the narrow headers
+- **Next build:** UI/TracksAreaView.swift headers(): the + / Library / Find / FX / M / S row overflowed the 210 pt narrow header after the FX key (a982d4e), so SwiftUI centred it and the + slid left over the inspector. Gap 4 pt on narrow headers (10 wide), Spacer(minLength: 0), row pinned leading. Untested on iPad.
+
 ## Clips follow every zoom step (R ZOOM LANES)
 - **Next build:** UI/TracksAreaView.swift hands the ArrangePage value from ArrangePageReader into pagedArea, headers, lanes and shownRows as a parameter instead of reading arrangeScroll.page.value inside the closures. The closures captured nothing that changed on a zoom step, so SwiftUI kept the old lanes (clips at the old zoom) while ArrangeShift moved them by the new scroll; they caught up only on the next unrelated redraw. tools/snapzoom (3 rules). Untested on iPad.
 

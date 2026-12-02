@@ -14,6 +14,11 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 
 ## What changed (date)".
 
+## What changed (2026-12-02): the + above the track headers lines up again
+
+- With the track headers narrow, the row of keys above them (+, Library, Find Track, FX, Mute All, Solo All) no longer slides left over the inspector. Adding the FX key had made the row a little wider than the narrow headers, so the whole row was centred and pushed past its left edge. The gaps between the keys are tighter on narrow headers, and the row is pinned to its left edge, so the + sits over the headers' edge again.
+- iPad check: narrow the track headers (tap the divider), and the + should line up with the left edge of the track headers below it. Widen them, and the row looks as before.
+
 ## What changed (2026-12-02): clips stay under the cursor while you zoom
 
 - Zooming the Tracks area (trackpad pinch, finger pinch, ⌥-scroll or the zoom keys) now redraws the clips on every step. Before, the ruler and grid zoomed around the pointer but the clips stayed drawn at the old zoom and slid sideways, then jumped into place a moment later when something else redrew them. Clips, ruler and grid now move together, and the bar under the pointer stays under it.
