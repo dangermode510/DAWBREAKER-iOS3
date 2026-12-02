@@ -57,10 +57,10 @@ enum ConsoleEFaceArt {
         ConsoleEKnobPart(id: "line", param: "cee.line", center: CGPoint(x: 80, y: 93), radius: 33.0, image: "cef_knob_silver"),
         ConsoleEKnobPart(id: "mic", param: "cee.mic", center: CGPoint(x: 80, y: 235), radius: 33.0, image: "cef_knob_red"),
         ConsoleEKnobPart(id: "ratio", param: "cee.ratio", center: CGPoint(x: 80, y: 425), radius: 33.0, image: "cef_knob_silver"),
-        ConsoleEKnobPart(id: "threshold", param: "cee.threshold", center: CGPoint(x: 218, y: 514), radius: 33.0, image: "cef_knob_silver"),
+        ConsoleEKnobPart(id: "threshold", param: "cee.threshold", center: CGPoint(x: 187, y: 490), radius: 33.0, image: "cef_knob_silver"),
         ConsoleEKnobPart(id: "release", param: "cee.release", center: CGPoint(x: 80, y: 594), radius: 33.0, image: "cef_knob_small"),
         ConsoleEKnobPart(id: "gaterange", param: "cee.gaterange", center: CGPoint(x: 80, y: 767), radius: 33.0, image: "cef_knob_gate"),
-        ConsoleEKnobPart(id: "gatethresh", param: "cee.gatethresh", center: CGPoint(x: 218, y: 677), radius: 33.0, image: "cef_knob_gate"),
+        ConsoleEKnobPart(id: "gatethresh", param: "cee.gatethresh", center: CGPoint(x: 187, y: 712), radius: 33.0, image: "cef_knob_gate"),
         ConsoleEKnobPart(id: "gaterelease", param: "cee.gaterelease", center: CGPoint(x: 80, y: 934), radius: 33.0, image: "cef_knob_gate"),
         ConsoleEKnobPart(id: "hpf", param: "cee.hpf", center: CGPoint(x: 80, y: 1340), radius: 33.0, image: "cef_knob_silver"),
         ConsoleEKnobPart(id: "lpf", param: "cee.lpf", center: CGPoint(x: 218, y: 1250), radius: 33.0, image: "cef_knob_silver"),
@@ -77,50 +77,57 @@ enum ConsoleEFaceArt {
         ConsoleEKnobPart(id: "output", param: "cee.output", center: CGPoint(x: 741, y: 1302), radius: 54.1, image: "cef_knob_silver")
     ]
 
+    /// Every lamp is twice the size of the plate's printed lens, so it reads from across the room.
     static let lamps: [String: ConsoleELampPart] = [
-        "line": ConsoleELampPart(center: CGPoint(x: 135, y: 46), diameter: 26, colour: "green"),
-        "mic": ConsoleELampPart(center: CGPoint(x: 135, y: 188), diameter: 26, colour: "red"),
-        "ovld": ConsoleELampPart(center: CGPoint(x: 267, y: 320), diameter: 24, colour: "red"),
-        "link": ConsoleELampPart(center: CGPoint(x: 218, y: 366), diameter: 22, colour: "amber"),
-        "dynin": ConsoleELampPart(center: CGPoint(x: 80, y: 1132), diameter: 22, colour: "green"),
-        "exmode": ConsoleELampPart(center: CGPoint(x: 190, y: 813), diameter: 18, colour: "amber"),
-        "cmp": ConsoleELampPart(center: CGPoint(x: 235, y: 1132), diameter: 22, colour: "green"),
-        "exp": ConsoleELampPart(center: CGPoint(x: 152, y: 1132), diameter: 22, colour: "amber"),
-        "gate": ConsoleELampPart(center: CGPoint(x: 218, y: 813), diameter: 22, colour: "red"),
-        "predyn": ConsoleELampPart(center: CGPoint(x: 218, y: 1308), diameter: 23, colour: "amber"),
-        "blk": ConsoleELampPart(center: CGPoint(x: 482, y: 505), diameter: 21, colour: "amber"),
-        "brn": ConsoleELampPart(center: CGPoint(x: 535, y: 505), diameter: 21, colour: "amber"),
-        "eqin": ConsoleELampPart(center: CGPoint(x: 374, y: 1132), diameter: 21, colour: "green"),
-        "dynsc": ConsoleELampPart(center: CGPoint(x: 446, y: 1132), diameter: 21, colour: "amber"),
-        "preeq": ConsoleELampPart(center: CGPoint(x: 518, y: 1132), diameter: 21, colour: "amber"),
-        "overload": ConsoleELampPart(center: CGPoint(x: 565, y: 1212), diameter: 21, colour: "red")
+        "line": ConsoleELampPart(center: CGPoint(x: 150, y: 38), diameter: 52, colour: "green"),
+        "mic": ConsoleELampPart(center: CGPoint(x: 150, y: 180), diameter: 52, colour: "red"),
+        "ovld": ConsoleELampPart(center: CGPoint(x: 276, y: 318), diameter: 48, colour: "red"),
+        "link": ConsoleELampPart(center: CGPoint(x: 276, y: 374), diameter: 44, colour: "amber"),
+        "dynin": ConsoleELampPart(center: CGPoint(x: 80, y: 1132), diameter: 44, colour: "green"),
+        "exmode": ConsoleELampPart(center: CGPoint(x: 164, y: 852), diameter: 36, colour: "amber"),
+        "cmp": ConsoleELampPart(center: CGPoint(x: 235, y: 1132), diameter: 44, colour: "green"),
+        "exp": ConsoleELampPart(center: CGPoint(x: 152, y: 1132), diameter: 44, colour: "amber"),
+        "gate": ConsoleELampPart(center: CGPoint(x: 212, y: 852), diameter: 44, colour: "red"),
+        "predyn": ConsoleELampPart(center: CGPoint(x: 276, y: 1347), diameter: 46, colour: "amber"),
+        "blk": ConsoleELampPart(center: CGPoint(x: 485, y: 515), diameter: 42, colour: "amber"),
+        "brn": ConsoleELampPart(center: CGPoint(x: 543, y: 515), diameter: 42, colour: "amber"),
+        "eqin": ConsoleELampPart(center: CGPoint(x: 374, y: 1131), diameter: 42, colour: "green"),
+        "dynsc": ConsoleELampPart(center: CGPoint(x: 446, y: 1131), diameter: 42, colour: "amber"),
+        "preeq": ConsoleELampPart(center: CGPoint(x: 518, y: 1131), diameter: 42, colour: "amber"),
+        "overload": ConsoleELampPart(center: CGPoint(x: 561, y: 1178), diameter: 42, colour: "red")
     ]
 
-    /// The gate's GR column, top (1 dB) to bottom (20 dB).
-    static let reductionLEDs: [(db: Double, lamp: ConsoleELampPart)] = [
-        (1, ConsoleELampPart(center: CGPoint(x: 240, y: 835), diameter: 18, colour: "green")),
-        (3, ConsoleELampPart(center: CGPoint(x: 240, y: 865.225), diameter: 18, colour: "green")),
-        (6, ConsoleELampPart(center: CGPoint(x: 240, y: 895.45), diameter: 18, colour: "green")),
-        (10, ConsoleELampPart(center: CGPoint(x: 240, y: 925.675), diameter: 18, colour: "green")),
-        (15, ConsoleELampPart(center: CGPoint(x: 240, y: 955.9), diameter: 18, colour: "amber")),
-        (20, ConsoleELampPart(center: CGPoint(x: 240, y: 986.125), diameter: 18, colour: "red"))
-    ]
+    /// A gain-reduction column, top (1 dB) to bottom (20 dB), 36-unit LEDs 38 apart at `x`.
+    static func reductionColumn(x: CGFloat, top: CGFloat) -> [(db: Double, lamp: ConsoleELampPart)] {
+        let marks: [(Double, String)] = [(1, "green"), (3, "green"), (6, "green"), (10, "green"), (15, "amber"), (20, "red")]
+        return marks.enumerated().map { i, m in
+            (m.0, ConsoleELampPart(center: CGPoint(x: x, y: top + CGFloat(i) * 38), diameter: 36, colour: m.1))
+        }
+    }
+    /// The compressor's GR column (right edge of its section) and the gate / expander's (right edge of its own).
+    static let compReductionLEDs = reductionColumn(x: 283, top: 432)
+    static let gateReductionLEDs = reductionColumn(x: 283, top: 790)
+    /// Where each column's numbers sit (centred), left of its LEDs.
+    static let reductionNumberX: CGFloat = 250
 
-    /// The output meter, top (CLIP: over 0 dBFS) to bottom (−36 dBFS).
-    static let meterLEDs: [(db: Double, lamp: ConsoleELampPart)] = [
-        (0.0001, ConsoleELampPart(center: CGPoint(x: 668, y: 443), diameter: 23, colour: "red")),
-        (6, ConsoleELampPart(center: CGPoint(x: 668, y: 473.5), diameter: 23, colour: "amber")),
-        (3, ConsoleELampPart(center: CGPoint(x: 668, y: 502.5), diameter: 23, colour: "amber")),
-        (0, ConsoleELampPart(center: CGPoint(x: 668, y: 531.5), diameter: 23, colour: "green")),
-        (-3, ConsoleELampPart(center: CGPoint(x: 668, y: 560), diameter: 23, colour: "green")),
-        (-6, ConsoleELampPart(center: CGPoint(x: 668, y: 589), diameter: 23, colour: "green")),
-        (-9, ConsoleELampPart(center: CGPoint(x: 668, y: 617), diameter: 23, colour: "green")),
-        (-12, ConsoleELampPart(center: CGPoint(x: 668, y: 645.5), diameter: 23, colour: "green")),
-        (-18, ConsoleELampPart(center: CGPoint(x: 668, y: 674), diameter: 23, colour: "green")),
-        (-24, ConsoleELampPart(center: CGPoint(x: 668, y: 702), diameter: 23, colour: "green")),
-        (-30, ConsoleELampPart(center: CGPoint(x: 668, y: 731), diameter: 23, colour: "green")),
-        (-36, ConsoleELampPart(center: CGPoint(x: 668, y: 759), diameter: 23, colour: "green"))
-    ]
+    /// The output meter, top (CLIP: over 0 dBFS) to bottom (−36 dBFS): 46-unit LEDs 48 apart.
+    static let meterLEDs: [(db: Double, lamp: ConsoleELampPart)] = {
+        let marks: [(Double, String)] = [(0.0001, "red"), (6, "amber"), (3, "amber"), (0, "green"), (-3, "green"), (-6, "green"),
+                                         (-9, "green"), (-12, "green"), (-18, "green"), (-24, "green"), (-30, "green"), (-36, "green")]
+        return marks.enumerated().map { i, m in
+            (m.0, ConsoleELampPart(center: CGPoint(x: 668, y: 500 + CGFloat(i) * 48), diameter: 46, colour: m.1))
+        }
+    }()
+    /// The meter's printed names (CLIP, +6 … −36), centred left of its LEDs.
+    static let meterNames = ["CLIP", "+6", "+3", "0", "−3", "−6", "−9", "−12", "−18", "−24", "−30", "−36"]
+    static let meterNameX: CGFloat = 622
+    /// The meter's scale line, right of its LEDs, with a tick at each LED.
+    static let meterLineX: CGFloat = 700
+    /// The meter's corner of the silver panel, repainted from the plate's own plain metal so the
+    /// bigger LEDs, their names, HOLD and the IN / OUT switch can be laid out afresh.
+    static let meterPanel = CGRect(x: 598, y: 322, width: 124, height: 808)
+    /// Plain silver on the plate (no printing), tiled over `meterPanel`: two strips side by side.
+    static let silverTiles: [CGRect] = [CGRect(x: 600, y: 800, width: 90, height: 140), CGRect(x: 702, y: 800, width: 32, height: 140)]
 
     static let keys: [String: ConsoleEKeyPart] = [
         "flip": ConsoleEKeyPart(param: "cee.flip", rect: CGRect(x: 185, y: 25, width: 66, height: 34), frame: CGRect(x: 185, y: 25, width: 66, height: 34), on: "cef_flip_on", off: "cef_flip_off"),
@@ -129,28 +136,28 @@ enum ConsoleEFaceArt {
         "pad": ConsoleEKeyPart(param: "cee.pad", rect: CGRect(x: 185, y: 217, width: 66, height: 34), frame: CGRect(x: 185, y: 217, width: 66, height: 34), on: "cef_pad_on", off: "cef_pad_off"),
         "hfbell": ConsoleEKeyPart(param: "cee.hfbell", rect: CGRect(x: 480, y: 55, width: 66, height: 34), frame: CGRect(x: 480, y: 55, width: 66, height: 34), on: "cef_bell_on", off: "cef_bell_off"),
         "lfbell": ConsoleEKeyPart(param: "cee.lfbell", rect: CGRect(x: 480, y: 945, width: 66, height: 34), frame: CGRect(x: 480, y: 945, width: 66, height: 34), on: "cef_bell_on", off: "cef_bell_off"),
-        "hold": ConsoleEKeyPart(param: "cee.hold", rect: CGRect(x: 634, y: 362, width: 48, height: 46), frame: CGRect(x: 636.1, y: 359, width: 43.7, height: 52.0), on: "cef_hold_on", off: "cef_hold_off"),
+        "hold": ConsoleEKeyPart(param: "cee.hold", rect: CGRect(x: 600, y: 352, width: 48, height: 46), frame: CGRect(x: 602.1, y: 349, width: 43.7, height: 52.0), on: "cef_hold_on", off: "cef_hold_off"),
         "power": ConsoleEKeyPart(param: "cee.power", rect: CGRect(x: 383, y: 1222, width: 146, height: 145), frame: CGRect(x: 382.7, y: 1222, width: 146.6, height: 145.0), on: "cef_power_on", off: "cef_power_off")
     ]
 
     /// The plate's own keys whose state a lamp shows (touch areas).
     static let plateKeys: [String: CGRect] = [
-        "link": CGRect(x: 185, y: 385, width: 66, height: 34),
-        "sel": CGRect(x: 480, y: 455, width: 68, height: 34),
-        "eqin": CGRect(x: 351, y: 1048, width: 46, height: 65),
-        "dynsc": CGRect(x: 423, y: 1048, width: 46, height: 65),
-        "preeq": CGRect(x: 495, y: 1048, width: 46, height: 65),
-        "dynin": CGRect(x: 57, y: 1048, width: 46, height: 65),
-        "expin": CGRect(x: 129, y: 1048, width: 46, height: 65),
-        "cmpin": CGRect(x: 212, y: 1048, width: 46, height: 65),
-        "gatemode": CGRect(x: 185, y: 750, width: 66, height: 34),
-        "gatefast": CGRect(x: 12, y: 965, width: 35, height: 25),
+        "link": CGRect(x: 185, y: 357, width: 66, height: 34),
+        "sel": CGRect(x: 480, y: 440, width: 68, height: 34),
+        "eqin": CGRect(x: 351, y: 1046, width: 46, height: 60),
+        "dynsc": CGRect(x: 423, y: 1046, width: 46, height: 60),
+        "preeq": CGRect(x: 495, y: 1046, width: 46, height: 60),
+        "dynin": CGRect(x: 57, y: 1046, width: 46, height: 60),
+        "expin": CGRect(x: 129, y: 1046, width: 46, height: 60),
+        "cmpin": CGRect(x: 212, y: 1046, width: 46, height: 60),
+        "gatemode": CGRect(x: 154, y: 790, width: 66, height: 34),
+        "gatefast": CGRect(x: 150, y: 945, width: 66, height: 30),
         "hpfin": CGRect(x: 47, y: 1210, width: 66, height: 34),
         "predyn": CGRect(x: 185, y: 1325, width: 66, height: 45)
     ]
 
     /// The meter's IN / OUT switch (up = OUT).
-    static let meterSwitch = CGRect(x: 625, y: 960, width: 54, height: 103)
+    static let meterSwitch = CGRect(x: 660, y: 345, width: 54, height: 103)
     static let meterSwitchUp = "cef_meter_switch_up", meterSwitchDown = "cef_meter_switch_down"
     /// The fader: its slot's centre line, the cap picture's size, the printed scale (cap centre y for each mark).
     static let faderX: CGFloat = 769.5
@@ -158,8 +165,8 @@ enum ConsoleEFaceArt {
     static let faderImage = "cef_fader_cap"
     static let faderMarks: [(db: Double, y: CGFloat)] = [(10, 383), (5, 473), (0, 551), (-5, 629.5), (-10, 711.5), (-20, 778.5), (-30, 848), (-40, 915), (-50, 984.5), (ConsoleEChannel.faderFloor, 1053)]
     /// Compressor fast-attack switch, separate from the three rotary controls.
-    static let fastAttack = CGRect(x: 12, y: 624, width: 35, height: 25)
-    static let fastAttackLamp = ConsoleELampPart(center: CGPoint(x: 17, y: 607), diameter: 21, colour: "red")
+    static let fastAttack = CGRect(x: 164, y: 570, width: 66, height: 30)
+    static let fastAttackLamp = ConsoleELampPart(center: CGPoint(x: 139, y: 585), diameter: 42, colour: "red")
 
     static func faderY(_ db: Double) -> CGFloat {
         let d = min(max(db, ConsoleEChannel.faderFloor), 10)
@@ -215,5 +222,115 @@ enum ConsoleEFaceArt {
                                 action: .fader(VintageFaderLaw(vertical: true, low: top, high: bottom,
                                                                position: { faderY($0) }, value: { faderDB($0) }, follows: true))))
         return VintagePanel(size: size, controls: c)
+    }()
+}
+
+/// A word or number printed on the face (drawn live, so it sits exactly with its control).
+struct ConsoleELegend {
+    let text: String
+    let at: CGPoint
+    let size: CGFloat
+    /// Dark ink (on the silver panel) instead of cream (on the black panels).
+    var dark = false
+}
+
+extension ConsoleEFaceArt {
+    /// The numbers each knob shows (value, text). The OUTPUT knob's scale is printed on the plate.
+    static let scaleMarks: [String: [(Double, String)]] = [
+        "cee.line": [(-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10"), (20, "+20")],
+        "cee.mic": [(20, "20"), (30, "30"), (40, "40"), (50, "50"), (60, "60"), (70, "70")],
+        "cee.ratio": [(1, "1"), (1.5, "1.5"), (2, "2"), (4, "4"), (10, "10"), (20, "20")],
+        "cee.threshold": [(-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10")],
+        "cee.release": [(100, ".1"), (300, ".3"), (1000, "1"), (4000, "4")],
+        "cee.gaterange": [(0, "0"), (10, "10"), (20, "20"), (30, "30"), (40, "40")],
+        "cee.gatethresh": [(-30, "−30"), (-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10")],
+        "cee.gaterelease": [(100, ".1"), (300, ".3"), (1000, "1"), (4000, "4")],
+        "cee.hpf": [(16, "16"), (30, "30"), (60, "60"), (120, "120"), (350, "350")],
+        "cee.lpf": [(3000, "3"), (6000, "6"), (12000, "12"), (22000, "OUT")],
+        "cee.hf": [(-18, "−18"), (-9, "−9"), (0, "0"), (9, "+9"), (18, "+18")],
+        "cee.hffreq": [(1500, "1.5"), (3000, "3"), (6000, "6"), (12000, "12"), (16000, "16")],
+        "cee.hmf": [(-18, "−18"), (-9, "−9"), (0, "0"), (9, "+9"), (18, "+18")],
+        "cee.hmffreq": [(600, ".6"), (1000, "1"), (2500, "2.5"), (5000, "5"), (7000, "7")],
+        "cee.hmfq": [(0.1, ".1"), (0.3, ".3"), (1, "1"), (3.5, "3.5")],
+        "cee.lmf": [(-18, "−18"), (-9, "−9"), (0, "0"), (9, "+9"), (18, "+18")],
+        "cee.lmffreq": [(200, ".2"), (400, ".4"), (700, ".7"), (1500, "1.5"), (2500, "2.5")],
+        "cee.lf": [(-18, "−18"), (-9, "−9"), (0, "0"), (9, "+9"), (18, "+18")],
+        "cee.lmfq": [(0.1, ".1"), (0.3, ".3"), (1, "1"), (3.5, "3.5")],
+        "cee.lffreq": [(30, "30"), (50, "50"), (100, "100"), (200, "200"), (450, "450")]
+    ]
+    /// A scale's dot and number sit this far outside the knob's picture.
+    static let scaleDotGap: CGFloat = 4, scaleTextGap: CGFloat = 14, scaleTextSize: CGFloat = 14
+
+    /// Where a knob's mark sits: its dot and its number, for the mark's place on the sweep (0…1).
+    static func scalePlaces(_ k: ConsoleEKnobPart, position t: Double) -> (dot: CGPoint, text: CGPoint) {
+        let a = (travel.from + (travel.to - travel.from) * t) * .pi / 180
+        func at(_ r: CGFloat) -> CGPoint { CGPoint(x: k.center.x + r * CGFloat(sin(a)), y: k.center.y - r * CGFloat(cos(a))) }
+        return (at(k.radius + scaleDotGap), at(k.radius + scaleTextGap))
+    }
+
+    /// The fine section rules, as lines through these points.
+    static let rules: [[CGPoint]] = [
+        [CGPoint(x: 12, y: 300), CGPoint(x: 115, y: 300), CGPoint(x: 160, y: 345), CGPoint(x: 298, y: 345)],
+        [CGPoint(x: 12, y: 666), CGPoint(x: 118, y: 666), CGPoint(x: 134, y: 650), CGPoint(x: 298, y: 650)],
+        [CGPoint(x: 329, y: 160), CGPoint(x: 401, y: 160), CGPoint(x: 467, y: 285), CGPoint(x: 581, y: 285)],
+        [CGPoint(x: 329, y: 828), CGPoint(x: 405, y: 850), CGPoint(x: 467, y: 752), CGPoint(x: 581, y: 752)],
+        [CGPoint(x: 12, y: 1159), CGPoint(x: 307, y: 1159)],
+        [CGPoint(x: 329, y: 1159), CGPoint(x: 426, y: 1159), CGPoint(x: 470, y: 1201), CGPoint(x: 581, y: 1201)]
+    ]
+
+    /// Every printed word and number, in the plate's coordinates.
+    static let legends: [ConsoleELegend] = {
+        var l: [ConsoleELegend] = [
+            .init(text: "LINE", at: CGPoint(x: 60, y: 25), size: 20),
+            .init(text: "MIC", at: CGPoint(x: 60, y: 167), size: 20),
+            .init(text: "dB", at: CGPoint(x: 80, y: 145), size: 16),
+            .init(text: "dB", at: CGPoint(x: 80, y: 287), size: 16),
+            .init(text: "DYNAMICS", at: CGPoint(x: 83, y: 334), size: 21),
+            .init(text: "OVERLOAD", at: CGPoint(x: 205, y: 318), size: 15),
+            .init(text: "RATIO", at: CGPoint(x: 80, y: 475), size: 17),
+            .init(text: "COMPRESS", at: CGPoint(x: 80, y: 493), size: 15),
+            .init(text: "THRESHOLD", at: CGPoint(x: 187, y: 545), size: 17),
+            .init(text: "RELEASE", at: CGPoint(x: 80, y: 646), size: 17),
+            .init(text: "THRESHOLD", at: CGPoint(x: 187, y: 767), size: 17),
+            .init(text: "RANGE", at: CGPoint(x: 80, y: 817), size: 17),
+            .init(text: "EXPAND", at: CGPoint(x: 80, y: 835), size: 15),
+            .init(text: "RELEASE", at: CGPoint(x: 80, y: 984), size: 17),
+            .init(text: "EX", at: CGPoint(x: 164, y: 886), size: 15),
+            .init(text: "G", at: CGPoint(x: 212, y: 886), size: 15),
+            .init(text: "GR", at: CGPoint(x: reductionNumberX, y: compReductionLEDs[0].lamp.center.y - 24), size: 15),
+            .init(text: "GR", at: CGPoint(x: reductionNumberX, y: gateReductionLEDs[0].lamp.center.y - 24), size: 15),
+            .init(text: "DYNAMICS", at: CGPoint(x: 153, y: 1030), size: 18),
+            .init(text: "FILTERS", at: CGPoint(x: 62, y: 1182), size: 20),
+            .init(text: "Hz", at: CGPoint(x: 80, y: 1390), size: 17),
+            .init(text: "kHz", at: CGPoint(x: 218, y: 1300), size: 17),
+            .init(text: "HF", at: CGPoint(x: 344, y: 25), size: 20),
+            .init(text: "HMF", at: CGPoint(x: 345, y: 338), size: 20),
+            .init(text: "LMF", at: CGPoint(x: 345, y: 521), size: 20),
+            .init(text: "LF", at: CGPoint(x: 345, y: 865), size: 20),
+            .init(text: "EQUALISER", at: CGPoint(x: 513, y: 428), size: 17),
+            .init(text: "BLK", at: CGPoint(x: 485, y: 553), size: 15),
+            .init(text: "BRN", at: CGPoint(x: 543, y: 553), size: 15),
+            .init(text: "Q", at: CGPoint(x: 374, y: 488), size: 16),
+            .init(text: "Q", at: CGPoint(x: 374, y: 808), size: 16),
+            .init(text: "EQUALISER", at: CGPoint(x: 446, y: 1030), size: 18),
+            .init(text: "OVERLOAD", at: CGPoint(x: 505, y: 1178), size: 15),
+            .init(text: "HOLD", at: CGPoint(x: 624, y: 335), size: 15, dark: true),
+            .init(text: "OUT", at: CGPoint(x: meterSwitch.midX, y: meterSwitch.minY - 10), size: 15, dark: true),
+            .init(text: "IN", at: CGPoint(x: meterSwitch.midX, y: meterSwitch.maxY + 11), size: 15, dark: true),
+            .init(text: "dBFS", at: CGPoint(x: meterNameX, y: (meterLEDs.last?.lamp.center.y ?? 0) + 44), size: 15, dark: true)
+        ]
+        for column in [compReductionLEDs, gateReductionLEDs] {
+            for m in column { l.append(.init(text: String(Int(m.db)), at: CGPoint(x: reductionNumberX, y: m.lamp.center.y), size: 15)) }
+        }
+        for (name, m) in zip(meterNames, meterLEDs) {
+            l.append(.init(text: name, at: CGPoint(x: meterNameX, y: m.lamp.center.y), size: 15, dark: true))
+        }
+        for id in ["hf", "hmf", "lmf", "lf", "hffreq", "hmffreq", "lmffreq", "lffreq"] {
+            if let k = knobs.first(where: { $0.id == id }) {
+                let unit = id == "lffreq" ? "Hz" : id.hasSuffix("freq") ? "kHz" : "dB"
+                l.append(.init(text: unit, at: CGPoint(x: k.center.x, y: k.center.y + 50), size: 16))
+            }
+        }
+        return l
     }()
 }

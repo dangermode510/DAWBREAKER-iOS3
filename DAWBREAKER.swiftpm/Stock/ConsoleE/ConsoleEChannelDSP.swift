@@ -108,8 +108,9 @@ enum ConsoleEChannel {
         /// Peak level (linear) falling 20 dB a second: `input` is the incoming signal after the
         /// input stage (LINE or MIC, and PAD), `output` what leaves the plug-in (after the fader and OUTPUT).
         static let input = 0, output = 1
-        /// Gain reduction (dB, positive) of the compressor and the gate together, same fall.
-        static let reduction = 2
+        /// Gain reduction (dB, positive) the compressor (`compReduction`) and the gate / expander
+        /// (`gateReduction`) are applying: the deepest of the last screen frame (`ReductionHold`).
+        static let compReduction = 2, gateReduction = 5
         /// 1 while the input stage is over 0 dBFS (held 0.3 s): OVLD.
         static let inputOverload = 3
         /// 1 while the EQ's output is within 3 dB of full scale (held 0.3 s): OVERLOAD.
@@ -117,6 +118,36 @@ enum ConsoleEChannel {
         /// The LED column's level: the meter switch's IN reads the incoming signal, OUT the output.
         static func shown(_ meters: (Int) -> Float, inputSelected: Bool) -> Float {
             meters(inputSelected ? input : output)
+        }
+        /// A GR LED is lit once the reduction reaches its mark (to the nearest 0.05 dB, so a gate
+        /// shut by exactly its RANGE lights that mark).
+        static func lit(_ reductionDB: Double, mark: Double) -> Bool { reductionDB >= mark - 0.05 }
+    }
+
+    /// A gain-reduction reading for a face that looks 30 times a second. It is the reduction right
+    /// now, except when the reduction rose and fell again within the last screen frame: then it is
+    /// that peak, so no dip between redraws is missed. A plain fall (the section letting go) is
+    /// shown as it happens, never held back.
+    struct ReductionHold {
+        /// One screen frame (the face redraws its meters 30 times a second).
+        static let window = 1.0 / 30
+        /// Seven full steps cover the window; the eighth is filling.
+        static let step = window / 7
+        /// Each step's deepest reduction and the reduction it started with.
+        private var deepest = SIMD8<Float>(repeating: 0), first = SIMD8<Float>(repeating: 0)
+        private var index = 0, elapsed = 0.0, latest: Float = 0
+        mutating func reset() { self = ReductionHold() }
+        mutating func add(_ db: Float, seconds: Double) {
+            if elapsed >= Self.step {
+                index = (index + 1) & 7; deepest[index] = db; first[index] = db; elapsed = 0
+            }
+            deepest[index] = max(deepest[index], db)
+            latest = db
+            elapsed += seconds
+        }
+        var shown: Float {
+            let peak = deepest.max(), start = first[(index + 1) & 7]
+            return peak > max(start, latest) + 0.01 ? peak : latest
         }
     }
 
@@ -193,7 +224,8 @@ final class ConsoleEChannelDSP: KitEffectDSP, KitSidechainDSP {
     private let saved = KitStore(repeating: Double.nan, count: ConsoleEChannel.params.count)
     private var pre = GainRamp(), post = GainRamp()
     private var rate: Double = 48_000
-    private var inputLevel: Float = 0, outputLevel: Float = 0, reduction: Float = 0
+    private var inputLevel: Float = 0, outputLevel: Float = 0
+    private var compHold = ConsoleEChannel.ReductionHold(), gateHold = ConsoleEChannel.ReductionHold()
     private var inputOverHold = 0, eqOverHold = 0
     private var keyLeft: UnsafePointer<Float>?, keyRight: UnsafePointer<Float>?
     private var keyFrames = 0
@@ -212,7 +244,7 @@ final class ConsoleEChannelDSP: KitEffectDSP, KitSidechainDSP {
     func reset() {
         strip.reset()
         pre.snap(); post.snap()
-        inputLevel = 0; outputLevel = 0; reduction = 0; inputOverHold = 0; eqOverHold = 0
+        inputLevel = 0; outputLevel = 0; compHold.reset(); gateHold.reset(); inputOverHold = 0; eqOverHold = 0
         fresh = true
     }
 
@@ -258,21 +290,24 @@ final class ConsoleEChannelDSP: KitEffectDSP, KitSidechainDSP {
         let padded = v.on(P.pad) ? inPeak * 0.1 : inPeak
         inputLevel = max(padded, inputLevel * fall)
         outputLevel = max(outPeak, outputLevel * fall)
-        let gr = power ? strip.compressorReductionDB + strip.gateReductionDB : 0
-        reduction = max(gr, reduction - Float(20 * Double(n) / rate))
+        let seconds = Double(n) / rate
+        compHold.add(power ? strip.compressorReductionDB : 0, seconds: seconds)
+        gateHold.add(power ? strip.gateReductionDB : 0, seconds: seconds)
         let hold = Int(0.3 * rate)
         inputOverHold = power && padded >= 1 ? hold : max(0, inputOverHold - n)
         eqOverHold = power && strip.eqHeadroom ? hold : max(0, eqOverHold - n)
         strip.resetMeters()
     }
 
-    var gainReductionDB: Float { -reduction }
+    /// Both sections together, for the slot's GR readout outside the face.
+    var gainReductionDB: Float { -(compHold.shown + gateHold.shown) }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {
         typealias M = ConsoleEChannel.Meter
         out[M.input] = inputLevel
         out[M.output] = outputLevel
-        out[M.reduction] = reduction
+        out[M.compReduction] = compHold.shown
+        out[M.gateReduction] = gateHold.shown
         out[M.inputOverload] = inputOverHold > 0 ? 1 : 0
         out[M.eqOverload] = eqOverHold > 0 ? 1 : 0
     }

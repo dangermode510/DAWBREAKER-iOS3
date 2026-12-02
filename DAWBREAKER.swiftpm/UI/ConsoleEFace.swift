@@ -82,6 +82,20 @@ private struct ConsoleEReferencePlate: View {
                 }
                 g.restoreGState()
             }
+            // The meter corner of the silver panel: the plate's own plain metal, tiled, so the
+            // meter, HOLD and the IN / OUT switch are laid out afresh with nothing printed under them.
+            let patch = ConsoleEFaceArt.meterPanel
+            let strips = ConsoleEFaceArt.silverTiles.compactMap { r in plate?.cropping(to: r).map { (UIImage(cgImage: $0), r.size) } }
+            g.saveGState()
+            g.clip(to: patch)
+            for y in stride(from: patch.minY, to: patch.maxY, by: strips.first?.1.height ?? patch.height) {
+                var x = patch.minX
+                for (tile, size) in strips {
+                    tile.draw(in: CGRect(x: x, y: y, width: size.width, height: size.height))
+                    x += size.width
+                }
+            }
+            g.restoreGState()
         }
     }()
 
@@ -92,18 +106,23 @@ private struct ConsoleEReferencePlate: View {
                 .position(x: ConsoleEFaceArt.size.width * s / 2, y: ConsoleEFaceArt.size.height * s / 2)
             // Fine stepped rules follow the supplied reference's sectional grouping.
             Path { p in
-                func rule(_ points: [CGPoint]) {
-                    guard let first = points.first else { return }
+                for points in ConsoleEFaceArt.rules {
+                    guard let first = points.first else { continue }
                     p.move(to: CGPoint(x: first.x * s, y: first.y * s))
                     for pt in points.dropFirst() { p.addLine(to: CGPoint(x: pt.x * s, y: pt.y * s)) }
                 }
-                rule([CGPoint(x: 12, y: 300), CGPoint(x: 115, y: 300), CGPoint(x: 160, y: 345), CGPoint(x: 298, y: 345)])
-                rule([CGPoint(x: 12, y: 666), CGPoint(x: 112, y: 666), CGPoint(x: 158, y: 583), CGPoint(x: 298, y: 583)])
-                rule([CGPoint(x: 329, y: 160), CGPoint(x: 401, y: 160), CGPoint(x: 467, y: 285), CGPoint(x: 581, y: 285)])
-                rule([CGPoint(x: 329, y: 828), CGPoint(x: 405, y: 850), CGPoint(x: 467, y: 752), CGPoint(x: 581, y: 752)])
-                rule([CGPoint(x: 12, y: 1159), CGPoint(x: 307, y: 1159)])
-                rule([CGPoint(x: 329, y: 1159), CGPoint(x: 426, y: 1159), CGPoint(x: 470, y: 1201), CGPoint(x: 581, y: 1201)])
             }.stroke(VintageInk.cream.opacity(0.85), lineWidth: 1.6 * s)
+            // The meter's scale line, with a tick at each LED.
+            Path { p in
+                let x = ConsoleEFaceArt.meterLineX * s, leds = ConsoleEFaceArt.meterLEDs.map(\.lamp)
+                guard let top = leds.first, let bottom = leds.last else { return }
+                p.move(to: CGPoint(x: x, y: (top.center.y - top.diameter / 2) * s))
+                p.addLine(to: CGPoint(x: x, y: (bottom.center.y + bottom.diameter / 2) * s))
+                for led in leds {
+                    p.move(to: CGPoint(x: x - 7 * s, y: led.center.y * s))
+                    p.addLine(to: CGPoint(x: x, y: led.center.y * s))
+                }
+            }.stroke(VintageInk.dark, lineWidth: 1.6 * s)
         }.allowsHitTesting(false)
     }
 }
@@ -231,103 +250,33 @@ private struct ConsoleEScales: View {
     @EnvironmentObject private var face: FaceState
     let s: CGFloat
 
-    /// The numbers each knob shows (value, text). The OUTPUT knob's scale is printed on the plate.
-    static let marks: [String: [(Double, String)]] = [
-        "cee.line": [(-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10"), (20, "+20")],
-        "cee.mic": [(20, "20"), (30, "30"), (40, "40"), (50, "50"), (60, "60"), (70, "70")],
-        "cee.ratio": [(1, "1"), (1.5, "1.5"), (2, "2"), (4, "4"), (10, "10"), (20, "20")],
-        "cee.threshold": [(-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10")],
-        "cee.release": [(100, ".1"), (300, ".3"), (1000, "1"), (4000, "4")],
-        "cee.gaterange": [(0, "0"), (10, "10"), (20, "20"), (30, "30"), (40, "40")],
-        "cee.gatethresh": [(-30, "−30"), (-20, "−20"), (-10, "−10"), (0, "0"), (10, "+10")],
-        "cee.gaterelease": [(100, ".1"), (300, ".3"), (1000, "1"), (4000, "4")],
-        "cee.hpf": [(16, "16"), (30, "30"), (60, "60"), (120, "120"), (350, "350")],
-        "cee.lpf": [(3000, "3"), (6000, "6"), (12000, "12"), (22000, "OUT")],
-        "cee.hf": [(-18, "−18"), (-9, "−9"), (0, "0"), (9, "+9"), (18, "+18")],
-        "cee.hffreq": [(1500, "1.5"), (3000, "3"), (6000, "6"), (12000, "12"), (16000, "16")],
-        "cee.hmf": [(-18, "−18"), (-9, "−9"), (0, "0"), (9, "+9"), (18, "+18")],
-        "cee.hmffreq": [(600, ".6"), (1000, "1"), (2500, "2.5"), (5000, "5"), (7000, "7")],
-        "cee.hmfq": [(0.1, ".1"), (0.3, ".3"), (1, "1"), (3.5, "3.5")],
-        "cee.lmf": [(-18, "−18"), (-9, "−9"), (0, "0"), (9, "+9"), (18, "+18")],
-        "cee.lmffreq": [(200, ".2"), (400, ".4"), (700, ".7"), (1500, "1.5"), (2500, "2.5")],
-        "cee.lf": [(-18, "−18"), (-9, "−9"), (0, "0"), (9, "+9"), (18, "+18")],
-        "cee.lmfq": [(0.1, ".1"), (0.3, ".3"), (1, "1"), (3.5, "3.5")],
-        "cee.lffreq": [(30, "30"), (50, "50"), (100, "100"), (200, "200"), (450, "450")]
-    ]
-
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(ConsoleEFaceArt.knobs.filter { Self.marks[$0.param] != nil }, id: \.id) { k in
+            ForEach(ConsoleEFaceArt.knobs.filter { ConsoleEFaceArt.scaleMarks[$0.param] != nil }, id: \.id) { k in
                 scale(k)
             }
             // All legends share the same plate coordinate space as their controls.
-            ink("LINE", at: CGPoint(x: 60, y: 25), size: 20)
-            ink("MIC", at: CGPoint(x: 60, y: 167), size: 20)
-            ink("dB", at: CGPoint(x: 80, y: 145), size: 16)
-            ink("dB", at: CGPoint(x: 80, y: 287), size: 16)
-            ink("DYNAMICS", at: CGPoint(x: 83, y: 334), size: 21)
-            ink("OVERLOAD", at: CGPoint(x: 223, y: 301), size: 15)
-            ink("RATIO", at: CGPoint(x: 80, y: 475), size: 17)
-            ink("COMPRESS", at: CGPoint(x: 80, y: 493), size: 15)
-            ink("THRESHOLD", at: CGPoint(x: 218, y: 563), size: 17)
-            ink("RELEASE", at: CGPoint(x: 80, y: 646), size: 17)
-            ink("THRESHOLD", at: CGPoint(x: 218, y: 726), size: 17)
-            ink("RANGE", at: CGPoint(x: 80, y: 817), size: 17)
-            ink("EXPAND", at: CGPoint(x: 80, y: 835), size: 15)
-            ink("RELEASE", at: CGPoint(x: 80, y: 984), size: 17)
-            ink("EX", at: CGPoint(x: 179, y: 813), size: 15)
-            ink("G", at: CGPoint(x: 270, y: 813), size: 15)
-            ink("GR", at: CGPoint(x: 196, y: 844), size: 16)
-            ForEach(Array(ConsoleEFaceArt.reductionLEDs.enumerated()), id: \.offset) { _, m in
-                ink(String(Int(m.db)), at: CGPoint(x: 267, y: m.lamp.center.y), size: 16)
+            ForEach(ConsoleEFaceArt.legends.indices, id: \.self) { i in
+                let l = ConsoleEFaceArt.legends[i]
+                ink(l.text, at: l.at, size: l.size, colour: l.dark ? VintageInk.dark : VintageInk.cream)
             }
-            ink("DYNAMICS", at: CGPoint(x: 153, y: 1030), size: 18)
-            ink("FILTERS", at: CGPoint(x: 62, y: 1182), size: 20)
-            ink("Hz", at: CGPoint(x: 80, y: 1390), size: 17)
-            ink("kHz", at: CGPoint(x: 218, y: 1300), size: 17)
-            ink("HF", at: CGPoint(x: 344, y: 25), size: 20)
-            ink("HMF", at: CGPoint(x: 345, y: 338), size: 20)
-            ink("LMF", at: CGPoint(x: 345, y: 521), size: 20)
-            ink("LF", at: CGPoint(x: 345, y: 865), size: 20)
-            ink("EQUALISER", at: CGPoint(x: 513, y: 437), size: 17)
-            ink("BLK", at: CGPoint(x: 475, y: 523), size: 15)
-            ink("BRN", at: CGPoint(x: 544, y: 523), size: 15)
-            ForEach(["hf", "hmf", "lmf", "lf"], id: \.self) { id in
-                if let k = ConsoleEFaceArt.knobs.first(where: { $0.id == id }) {
-                    ink("dB", at: CGPoint(x: k.center.x, y: k.center.y + 50), size: 16)
-                }
-            }
-            ForEach(["hffreq", "hmffreq", "lmffreq", "lffreq"], id: \.self) { id in
-                if let k = ConsoleEFaceArt.knobs.first(where: { $0.id == id }) {
-                    ink(id == "lffreq" ? "Hz" : "kHz", at: CGPoint(x: k.center.x, y: k.center.y + 50), size: 16)
-                }
-            }
-            ink("Q", at: CGPoint(x: 374, y: 488), size: 16)
-            ink("Q", at: CGPoint(x: 374, y: 808), size: 16)
-            ink("EQUALISER", at: CGPoint(x: 446, y: 1030), size: 18)
-            ink("OVERLOAD", at: CGPoint(x: 492, y: 1212), size: 18)
-            ink("OUT", at: CGPoint(x: 652, y: 942), size: 19, colour: VintageInk.dark)
-            ink("IN", at: CGPoint(x: 652, y: 1082), size: 19, colour: VintageInk.dark)
-
         }
     }
 
     private func scale(_ k: ConsoleEKnobPart) -> some View {
-        let marks = Self.marks[k.param] ?? []
+        let marks = ConsoleEFaceArt.scaleMarks[k.param] ?? []
         return ZStack(alignment: .topLeading) {
             ForEach(Array(marks.enumerated()), id: \.offset) { _, m in
-                let t = face.position(k.param, of: m.0)
-                let a = (ConsoleEFaceArt.travel.from + (ConsoleEFaceArt.travel.to - ConsoleEFaceArt.travel.from) * t) * .pi / 180
-                let dot = k.radius + 4, text = k.radius + 14
+                let place = ConsoleEFaceArt.scalePlaces(k, position: face.position(k.param, of: m.0))
                 Circle().fill(VintageInk.cream)
                     .frame(width: 5.0 * s, height: 5.0 * s)
-                    .position(x: (k.center.x + dot * CGFloat(sin(a))) * s, y: (k.center.y - dot * CGFloat(cos(a))) * s)
+                    .position(x: place.dot.x * s, y: place.dot.y * s)
                 Text(m.1)
-                    .font(.system(size: 14 * s, weight: .bold))
+                    .font(.system(size: ConsoleEFaceArt.scaleTextSize * s, weight: .bold))
                     .fontWidth(.condensed)
                     .foregroundStyle(VintageInk.cream)
                     .fixedSize()
-                    .position(x: (k.center.x + text * CGFloat(sin(a))) * s, y: (k.center.y - text * CGFloat(cos(a))) * s)
+                    .position(x: place.text.x * s, y: place.text.y * s)
             }
         }
     }
@@ -358,12 +307,14 @@ private struct ConsoleELampView: View {
     var led = false
     var body: some View {
         let kind = led ? "cef_led_" : "cef_lamp_"
+        // Meter LEDs sit close together: a tighter glow keeps each one readable on its own.
+        let halo: CGFloat = led ? 1.0 : 1.3
         ZStack(alignment: .topLeading) {
             if lit {
                 Circle()
                     .fill(RadialGradient(colors: [ConsoleELampColour.named(lamp.colour).opacity(0.66), .clear],
-                                         center: .center, startRadius: 0, endRadius: lamp.diameter * 1.3 * s))
-                    .frame(width: lamp.diameter * 2.6 * s, height: lamp.diameter * 2.6 * s)
+                                         center: .center, startRadius: 0, endRadius: lamp.diameter * halo * s))
+                    .frame(width: lamp.diameter * halo * 2 * s, height: lamp.diameter * halo * 2 * s)
                     .position(x: lamp.center.x * s, y: lamp.center.y * s)
                     .blendMode(.screen)
             }
@@ -447,7 +398,7 @@ private final class ConsoleEHold {
     var time = 0.0
 }
 
-/// OVLD, OVERLOAD, the gate's GR column and the output meter, read from the DSP while they move.
+/// OVLD, OVERLOAD, the compressor's and the gate's GR columns and the output meter, read from the DSP while they move.
 private struct ConsoleEMeters: View {
     @EnvironmentObject private var face: FaceState
     let instance: KitInstance
@@ -462,21 +413,25 @@ private struct ConsoleEMeters: View {
         let meters = instance.mailbox.meters
         let input = face.on("cee.meterin"), holding = face.on("cee.hold")
         RestingTimeline(minimumInterval: 1.0 / 30.0, moving: {
-            meters[M.input] > 0.0001 || meters[M.output] > 0.0001 || meters[M.reduction] > 0.05
+            meters[M.input] > 0.0001 || meters[M.output] > 0.0001 || meters[M.compReduction] > 0.05 || meters[M.gateReduction] > 0.05
                 || meters[M.inputOverload] > 0 || meters[M.eqOverload] > 0 || hold.db > -200
         }) { date in
             let level = Double(M.shown({ meters[$0] }, inputSelected: input))
             let db = level > 0 ? 20 * log10(level) : -200
             let shown = held(db, holding: holding, now: date.timeIntervalSinceReferenceDate)
-            let reduction = Double(meters[M.reduction])
+            let comp = Double(meters[M.compReduction]), gate = Double(meters[M.gateReduction])
             ZStack(alignment: .topLeading) {
                 ForEach(Array(ConsoleEFaceArt.meterLEDs.enumerated()), id: \.offset) { i, m in
                     // CLIP (the top LED) lights over 0 dBFS; the others at their mark and above.
                     let lit = power && (i == 0 ? shown > 0 : shown >= m.db)
                     ConsoleELampView(lamp: m.lamp, lit: lit, s: s, led: true)
                 }
-                ForEach(Array(ConsoleEFaceArt.reductionLEDs.enumerated()), id: \.offset) { _, m in
-                    ConsoleELampView(lamp: m.lamp, lit: power && reduction >= m.db, s: s, led: true)
+                // Each GR column lights every LED whose mark its section's real reduction has reached.
+                ForEach(Array(ConsoleEFaceArt.compReductionLEDs.enumerated()), id: \.offset) { _, m in
+                    ConsoleELampView(lamp: m.lamp, lit: power && M.lit(comp, mark: m.db), s: s, led: true)
+                }
+                ForEach(Array(ConsoleEFaceArt.gateReductionLEDs.enumerated()), id: \.offset) { _, m in
+                    ConsoleELampView(lamp: m.lamp, lit: power && M.lit(gate, mark: m.db), s: s, led: true)
                 }
                 if let ovld = ConsoleEFaceArt.lamps["ovld"] {
                     ConsoleELampView(lamp: ovld, lit: power && meters[M.inputOverload] > 0, s: s)

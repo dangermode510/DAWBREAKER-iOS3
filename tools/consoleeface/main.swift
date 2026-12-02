@@ -119,7 +119,7 @@ var pictures = [ConsoleEFaceArt.plate, ConsoleEFaceArt.faderImage, ConsoleEFaceA
 pictures += ConsoleEFaceArt.knobs.map(\.image)
 for (_, k) in ConsoleEFaceArt.keys { pictures += [k.on, k.off] }
 for l in Array(ConsoleEFaceArt.lamps.values) { pictures += ["cef_lamp_\(l.colour)_on", "cef_lamp_\(l.colour)_off"] }
-for l in ConsoleEFaceArt.meterLEDs.map(\.lamp) + ConsoleEFaceArt.reductionLEDs.map(\.lamp) { pictures += ["cef_led_\(l.colour)_on", "cef_led_\(l.colour)_off"] }
+for l in (ConsoleEFaceArt.meterLEDs + ConsoleEFaceArt.compReductionLEDs + ConsoleEFaceArt.gateReductionLEDs).map(\.lamp) { pictures += ["cef_led_\(l.colour)_on", "cef_led_\(l.colour)_off"] }
 for name in Set(pictures).sorted() {
     let png = "\(appPath)/Resources/ConsoleEFace/\(name).png", jpg = "\(appPath)/Resources/ConsoleEFace/\(name).jpg"
     check(fm.fileExists(atPath: png) || fm.fileExists(atPath: jpg), "picture \(name)")
@@ -344,7 +344,7 @@ do {
     }
     dsp.meter(m)
     check(abs(20 * log10(Double(m[ConsoleEChannel.Meter.input])) - 20 * log10(0.5)) < 0.2, "meter IN reads the −6 dBFS input")
-    check(m[ConsoleEChannel.Meter.reduction] > 3, "GR column reads the reduction (\(String(format: "%.1f", m[ConsoleEChannel.Meter.reduction])) dB)")
+    check(m[ConsoleEChannel.Meter.compReduction] > 3, "compressor GR column reads the reduction (\(String(format: "%.1f", m[ConsoleEChannel.Meter.compReduction])) dB)")
     for i in 0..<frames { l[i] = 2; r[i] = 2 }
     dsp.process(StereoBlock(left: l, right: r, frames: frames), KitValues(base: UnsafePointer(store)))
     dsp.meter(m)
@@ -392,6 +392,280 @@ do {
     check(ConsoleEChannel.stripValue(.meterInput, s.values.withUnsafeBufferPointer { KitValues(base: $0.baseAddress!) }) == 0,
           "the switch never changes the sound")
     store.deallocate(); l.deallocate(); r.deallocate(); m.deallocate()
+}
+
+// MARK: 5b. The GR lights read the gain the audio really loses, live
+
+/// Runs the plug-in on a steady 1 kHz tone of `amplitude` and returns the gain reduction the audio
+/// really took over the last 100 ms (input level − output level, BLACK so the rest is transparent)
+/// and what each GR column was reading at that moment.
+func steadyReduction(_ s: Store, amplitude: Double) -> (measured: Double, comp: Double, gate: Double) {
+    /// The output's gain (dB) over the last 100 ms of a steady tone, and the columns' readings then.
+    func run(_ amplitude: Double, _ values: [Double]) -> (gain: Double, comp: Double, gate: Double) {
+        let dsp = ConsoleEChannelDSP(); dsp.prepare(sampleRate: rate, maximumFrames: frames)
+        let store = UnsafeMutablePointer<Double>.allocate(capacity: values.count); store.initialize(from: values, count: values.count)
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+        let m = UnsafeMutablePointer<Float>.allocate(capacity: 64); m.initialize(repeating: 0, count: 64)
+        defer { store.deallocate(); l.deallocate(); r.deallocate(); m.deallocate() }
+        let blocks = Int(rate * 1.0) / frames, tail = Int(rate * 0.1) / frames
+        var inPower = 0.0, outPower = 0.0
+        for b in 0..<blocks {
+            for i in 0..<frames { let t = Double(b * frames + i) / rate; l[i] = Float(amplitude * sin(2 * .pi * 1000 * t)); r[i] = l[i] }
+            if b >= blocks - tail { for i in 0..<frames { inPower += Double(l[i] * l[i]) } }
+            dsp.process(StereoBlock(left: l, right: r, frames: frames), KitValues(base: UnsafePointer(store)))
+            if b >= blocks - tail { for i in 0..<frames { outPower += Double(l[i] * l[i]) } }
+        }
+        dsp.meter(m)
+        return (10 * log10(outPower / inPower), Double(m[ConsoleEChannel.Meter.compReduction]), Double(m[ConsoleEChannel.Meter.gateReduction]))
+    }
+    // The compressor's automatic make-up is measured too: the gain a tone far under every
+    // threshold gets, with the gate out (GR meters show the reduction before make-up).
+    let quiet = Store(); quiet.values = s.values; quiet.set("cee.gate", 0)
+    let makeup = run(0.0001, quiet.values).gain
+    let a = run(amplitude, s.values)
+    return (makeup - a.gain, a.comp, a.gate)
+}
+func lit(_ column: [(db: Double, lamp: ConsoleELampPart)], _ reduction: Double) -> String {
+    column.filter { ConsoleEChannel.Meter.lit(reduction, mark: $0.db) }.map { String(Int($0.db)) }.joined(separator: " ")
+}
+func f1(_ x: Double) -> String { String(format: "%.2f", x) }
+do {
+    // Compressor: RATIO 4, THRESHOLD 0 (−18 dBFS), −6 dBFS tone: 9 dB of reduction in theory.
+    let c = defaults(); c.set("cee.black", 1); c.set("cee.cmpin", 1); c.set("cee.ratio", 4); c.set("cee.threshold", 0)
+    let a = steadyReduction(c, amplitude: 0.5)
+    check(abs(a.comp - a.measured) < 0.25, "compressor GR column reads \(f1(a.comp)) dB, the audio lost \(f1(a.measured)) dB (before make-up)")
+    check(a.gate == 0, "gate GR column stays dark with only the compressor working (\(f1(a.gate)))")
+    check(lit(ConsoleEFaceArt.compReductionLEDs, a.comp) == "1 3 6", "compressor at \(f1(a.comp)) dB lights 1 3 6 (\(lit(ConsoleEFaceArt.compReductionLEDs, a.comp)))")
+    // Harder: RATIO 20, THRESHOLD −20 (−38 dBFS) on the same tone, past the 20 dB LED.
+    let h = defaults(); h.set("cee.black", 1); h.set("cee.cmpin", 1); h.set("cee.ratio", 20); h.set("cee.threshold", -20)
+    let b = steadyReduction(h, amplitude: 0.5)
+    check(abs(b.comp - b.measured) < 0.25 && b.comp > 20, "heavy compression: GR column \(f1(b.comp)) dB, audio lost \(f1(b.measured)) dB, every LED lit (\(lit(ConsoleEFaceArt.compReductionLEDs, b.comp)))")
+    // Expander (EXP IN): RANGE 20, THRESHOLD −10 (−28 dBFS), −40 dBFS tone: 12 dB down.
+    let e = defaults(); e.set("cee.black", 1); e.set("cee.gate", 1); e.set("cee.gaterange", 20); e.set("cee.gatethresh", -10)
+    let x = steadyReduction(e, amplitude: 0.01)
+    check(abs(x.gate - x.measured) < 0.25, "expander GR column reads \(f1(x.gate)) dB, the audio lost \(f1(x.measured)) dB")
+    check(x.comp == 0, "compressor GR column stays dark with only the expander working (\(f1(x.comp)))")
+    check(lit(ConsoleEFaceArt.gateReductionLEDs, x.gate) == "1 3 6 10", "expander at \(f1(x.gate)) dB lights 1 3 6 10 (\(lit(ConsoleEFaceArt.gateReductionLEDs, x.gate)))")
+    // GATE IN, shut: the whole RANGE.
+    let g = defaults(); g.set("cee.black", 1); g.set("cee.gate", 1); g.set("cee.gatemode", 1); g.set("cee.gaterange", 20); g.set("cee.gatethresh", -10)
+    let y = steadyReduction(g, amplitude: 0.01)
+    check(abs(y.gate - y.measured) < 0.25 && abs(y.gate - 20) < 0.3 && lit(ConsoleEFaceArt.gateReductionLEDs, y.gate) == "1 3 6 10 15 20", "shut gate: GR column reads \(f1(y.gate)) dB (RANGE 20), the audio lost \(f1(y.measured)) dB, all six lit (\(lit(ConsoleEFaceArt.gateReductionLEDs, y.gate)))")
+    // Both working: each column shows only its own section, and together they are the audio's loss.
+    let both = defaults(); both.set("cee.black", 1); both.set("cee.cmpin", 1); both.set("cee.ratio", 4); both.set("cee.threshold", -10)
+    both.set("cee.gate", 1); both.set("cee.gaterange", 20); both.set("cee.gatethresh", 10)
+    let z = steadyReduction(both, amplitude: 0.1)
+    check(z.comp > 1 && z.gate > 1 && abs(z.comp + z.gate - z.measured) < 0.25,
+          "compressor \(f1(z.comp)) + expander \(f1(z.gate)) dB on their own columns = the audio's \(f1(z.measured)) dB")
+}
+do {
+    // Live: the columns follow the real reduction frame by frame (30 frames a second), catching
+    // every dip and letting go as the section does, not on a fixed fall. A reference strip with the
+    // same settings gives the true reduction each block.
+    let s = defaults(); s.set("cee.black", 1); s.set("cee.cmpin", 1); s.set("cee.ratio", 20); s.set("cee.threshold", -20)
+    s.set("cee.release", 100); s.set("cee.gate", 1); s.set("cee.gatemode", 1); s.set("cee.gaterange", 30); s.set("cee.gatethresh", -6)
+    s.set("cee.gaterelease", 100)
+    let dsp = ConsoleEChannelDSP(); dsp.prepare(sampleRate: rate, maximumFrames: frames)
+    let truth = ChannelStripDSP(sampleRate: rate); truth.prepare(sampleRate: rate)
+    let values = s.values.withUnsafeBufferPointer { KitValues(base: $0.baseAddress!) }
+    for p in StripParameter.allCases { truth.setParameter(p, value: ConsoleEChannel.stripValue(p, values)) }
+    truth.reset()
+    let store = UnsafeMutablePointer<Double>.allocate(capacity: s.values.count); store.initialize(from: s.values, count: s.values.count)
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+    let m = UnsafeMutablePointer<Float>.allocate(capacity: 64); m.initialize(repeating: 0, count: 64)
+    defer { store.deallocate(); l.deallocate(); r.deallocate(); m.deallocate() }
+    // 0.4 s loud, 0.4 s quiet (the gate shuts, the compressor lets go), 0.4 s loud again.
+    let blocks = Int(rate * 1.2) / frames
+    var trueComp: [Float] = [], trueGate: [Float] = []
+    var worst = 0.0, frameNo = 0, lateComp = (shown: 0.0, real: 0.0, old: 0.0), lateGate = 0.0, misses = 0
+    var oldFall: Float = 0   // the column before: both sections summed, falling 20 dB a second
+    let window = Int((ConsoleEChannel.ReductionHold.window * rate / Double(frames)).rounded(.up))
+    // The hold's steps close on block edges, so it can reach back one step and one block further.
+    let reach = Int(((ConsoleEChannel.ReductionHold.window + ConsoleEChannel.ReductionHold.step) * rate / Double(frames)).rounded(.up)) + 1
+    for b in 0..<blocks {
+        let loud = (b * frames) / Int(rate * 0.4) != 1
+        for i in 0..<frames { let t = Double(b * frames + i) / rate; l[i] = Float((loud ? 0.5 : 0.002) * sin(2 * .pi * 1000 * t)); r[i] = l[i] }
+        for i in 0..<frames { _ = truth.process(left: l[i], right: r[i]) }
+        trueComp.append(truth.compressorReductionDB); trueGate.append(truth.gateReductionDB); truth.resetMeters()
+        dsp.process(StereoBlock(left: l, right: r, frames: frames), KitValues(base: UnsafePointer(store)))
+        oldFall = max(trueComp[b] + trueGate[b], oldFall - Float(20 * Double(frames) / rate))
+        // A screen frame: read the columns as the face does.
+        if Double((b + 1) * frames) / rate >= Double(frameNo + 1) / 30 {
+            frameNo += 1
+            dsp.meter(m)
+            for (shown, real) in [(m[ConsoleEChannel.Meter.compReduction], trueComp), (m[ConsoleEChannel.Meter.gateReduction], trueGate)] {
+                // Never less than the reduction now, nor than a peak it rose to and fell back from
+                // since the frame before (a dip the eye would miss); never more than the deepest
+                // over the hold's longest reach.
+                let now = real[b], before = real[max(0, b - window)]
+                let sinceLast = real[max(0, b - window + 1)...b].max() ?? 0
+                let mustShow = sinceLast > max(before, now) + 0.01 ? sinceLast : now
+                let recent = real[max(0, b - reach + 1)...b].max() ?? 0
+                if shown < mustShow - 0.01 || shown > recent + 0.01 { misses += 1 }
+                worst = max(worst, Double(abs(shown - now)))
+            }
+            let t = Double((b + 1) * frames) / rate
+            if t > 0.4 + 0.1, t < 0.45 + 0.1 {
+                lateComp = (Double(m[ConsoleEChannel.Meter.compReduction]), Double(trueComp[b]), Double(oldFall))
+            }
+            if t > 0.8 + 0.07, t < 0.8 + 0.1 { lateGate = Double(m[ConsoleEChannel.Meter.gateReduction]) }
+        }
+    }
+    check(misses == 0, "every screen frame: both columns show the real reduction now, or a dip since the frame before (\(frameNo) frames, \(misses) outside; largest gap from now \(f1(worst)) dB, a dip held one frame)")
+    check(lateComp.old - lateComp.real > 20 && abs(lateComp.shown - lateComp.real) < 0.01,
+          "0.1 s after the signal drops: compressor column \(f1(lateComp.shown)) dB, real \(f1(lateComp.real)) dB (the old summed column, falling 20 dB/s, showed \(f1(lateComp.old)) dB)")
+    check(lateGate < 1, "signal returns: the gate column clears as the gate opens (\(f1(lateGate)) dB 70 ms later)")
+    check(trueGate[Int(rate * 0.7) / frames] > 29, "gate shut in the quiet part: the real reduction is the 30 dB RANGE")
+}
+
+do {
+    // A 6 ms burst that lands between two screen frames: the next frame still shows its peak.
+    let s = defaults(); s.set("cee.black", 1); s.set("cee.cmpin", 1); s.set("cee.ratio", 20); s.set("cee.threshold", -20)
+    s.set("cee.fastattack", 1); s.set("cee.release", 100)
+    let dsp = ConsoleEChannelDSP(); dsp.prepare(sampleRate: rate, maximumFrames: frames)
+    let truth = ChannelStripDSP(sampleRate: rate); truth.prepare(sampleRate: rate)
+    let values = s.values.withUnsafeBufferPointer { KitValues(base: $0.baseAddress!) }
+    for p in StripParameter.allCases { truth.setParameter(p, value: ConsoleEChannel.stripValue(p, values)) }
+    truth.reset()
+    let store = UnsafeMutablePointer<Double>.allocate(capacity: s.values.count); store.initialize(from: s.values, count: s.values.count)
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+    let m = UnsafeMutablePointer<Float>.allocate(capacity: 64); m.initialize(repeating: 0, count: 64)
+    defer { store.deallocate(); l.deallocate(); r.deallocate(); m.deallocate() }
+    // Frames at 0.5 s and 0.5333 s; the burst runs 0.510 – 0.516 s.
+    var peak: Float = 0, shown: Float = 0
+    for b in 0..<(Int(rate * 0.534) / frames) {
+        for i in 0..<frames {
+            let t = Double(b * frames + i) / rate
+            l[i] = Float((t >= 0.510 && t < 0.516 ? 0.9 : 0.001) * sin(2 * .pi * 1000 * t)); r[i] = l[i]
+        }
+        for i in 0..<frames { _ = truth.process(left: l[i], right: r[i]) }
+        if Double(b * frames) / rate >= 0.5 { peak = max(peak, truth.compressorReductionDB) }
+        truth.resetMeters()
+        dsp.process(StereoBlock(left: l, right: r, frames: frames), KitValues(base: UnsafePointer(store)))
+    }
+    dsp.meter(m); shown = m[ConsoleEChannel.Meter.compReduction]
+    check(peak > 10 && abs(shown - peak) < 0.01, "a 6 ms burst between two frames: the next frame shows its \(f1(Double(peak))) dB peak (\(f1(Double(shown))))")
+}
+
+// MARK: 5c. Every light is twice its first size, on its panel, and nothing overlaps
+
+do {
+    typealias A = ConsoleEFaceArt
+    // The lights' sizes before (plate units); each must now be exactly twice.
+    let before: [String: CGFloat] = ["line": 26, "mic": 26, "ovld": 24, "link": 22, "dynin": 22, "exmode": 18, "cmp": 22, "exp": 22,
+                                     "gate": 22, "predyn": 23, "blk": 21, "brn": 21, "eqin": 21, "dynsc": 21, "preeq": 21, "overload": 21]
+    for (name, d) in before { check(A.lamps[name]?.diameter == d * 2, "lamp \(name): \(Int(A.lamps[name]?.diameter ?? 0)) = twice \(Int(d))") }
+    check(A.lamps.count == before.count, "every lamp was doubled (\(A.lamps.count))")
+    check(A.fastAttackLamp.diameter == 42, "F. ATK lamp: 42 = twice 21")
+    check(A.meterLEDs.allSatisfy { $0.lamp.diameter == 46 }, "meter LEDs: 46 = twice 23")
+    check((A.compReductionLEDs + A.gateReductionLEDs).allSatisfy { $0.lamp.diameter == 36 }, "GR LEDs: 36 = twice 18")
+
+    enum Shape { case circle(CGPoint, CGFloat), box(CGRect), line(CGPoint, CGPoint) }
+    struct Item { let name: String; let shape: Shape; let light: Bool; let group: String; var json: String }
+    var items: [Item] = []
+    func esc(_ s: String) -> String { s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") }
+    func textBox(_ t: String, _ p: CGPoint, _ size: CGFloat) -> CGRect {
+        // Bold condensed type: about half an em per character, caps about 0.72 em tall.
+        let w = CGFloat(t.count) * size * 0.5, h = size * 0.72
+        return CGRect(x: p.x - w / 2, y: p.y - h / 2, width: w, height: h)
+    }
+    func r(_ c: CGRect) -> String { "[\(c.minX),\(c.minY),\(c.width),\(c.height)]" }
+    let store = Store()
+    for k in A.knobs {
+        items.append(Item(name: "knob \(k.id)", shape: .circle(k.center, k.radius + 2), light: false, group: k.id,
+                          json: "{\"t\":\"knob\",\"c\":[\(k.center.x),\(k.center.y)],\"r\":\(k.radius),\"img\":\"\(k.image)\",\"pos\":\(store.position(k.param, of: store.value(k.param)))}"))
+        for (v, text) in A.scaleMarks[k.param] ?? [] {
+            let place = A.scalePlaces(k, position: store.position(k.param, of: v))
+            items.append(Item(name: "\(k.id) dot \(text)", shape: .circle(place.dot, 2.5), light: false, group: k.id,
+                              json: "{\"t\":\"dot\",\"c\":[\(place.dot.x),\(place.dot.y)]}"))
+            items.append(Item(name: "\(k.id) mark \(text)", shape: .box(textBox(text, place.text, A.scaleTextSize)), light: false, group: k.id,
+                              json: "{\"t\":\"text\",\"s\":\"\(esc(text))\",\"c\":[\(place.text.x),\(place.text.y)],\"size\":\(A.scaleTextSize),\"dark\":false}"))
+        }
+    }
+    for l in A.legends {
+        items.append(Item(name: "legend \(l.text)@\(Int(l.at.y))", shape: .box(textBox(l.text, l.at, l.size)), light: false, group: "",
+                          json: "{\"t\":\"text\",\"s\":\"\(esc(l.text))\",\"c\":[\(l.at.x),\(l.at.y)],\"size\":\(l.size),\"dark\":\(l.dark)}"))
+    }
+    for (name, k) in A.keys {
+        items.append(Item(name: "key \(name)", shape: .box(k.displayFrame), light: false, group: "",
+                          json: "{\"t\":\"sprite\",\"img\":\"\(k.off)\",\"r\":\(r(k.displayFrame))}"))
+    }
+    let capNames = ["link": "LINK", "sel": "SELECT", "eqin": "EQ\\nIN", "dynsc": "DYN\\nSC", "preeq": "PRE\\nDYN", "dynin": "DYN\\nIN",
+                    "cmpin": "CMP\\nIN", "expin": "EXP\\nIN", "gatemode": "SELECT", "gatefast": "F. ATK", "hpfin": "HPF", "predyn": "PRE\\nDYN"]
+    for (name, rect) in A.plateKeys {
+        items.append(Item(name: "key \(name)", shape: .box(rect), light: false, group: "",
+                          json: "{\"t\":\"cap\",\"s\":\"\(capNames[name] ?? name)\",\"r\":\(r(rect))}"))
+    }
+    items.append(Item(name: "key F. ATK", shape: .box(A.fastAttack), light: false, group: "", json: "{\"t\":\"cap\",\"s\":\"F. ATK\",\"r\":\(r(A.fastAttack))}"))
+    items.append(Item(name: "meter switch", shape: .box(A.meterSwitch), light: false, group: "", json: "{\"t\":\"sprite\",\"img\":\"\(A.meterSwitchUp)\",\"r\":\(r(A.meterSwitch))}"))
+    let faderTop = A.faderMarks[0].y - A.faderCap.height / 2, faderBottom = A.faderMarks[A.faderMarks.count - 1].y + A.faderCap.height / 2
+    let faderTravel = CGRect(x: A.faderX - A.faderCap.width / 2, y: faderTop, width: A.faderCap.width, height: faderBottom - faderTop)
+    items.append(Item(name: "fader travel", shape: .box(faderTravel), light: false, group: "", json:
+        "{\"t\":\"sprite\",\"img\":\"\(A.faderImage)\",\"r\":\(r(CGRect(x: A.faderX - A.faderCap.width / 2, y: A.faderY(0) - A.faderCap.height / 2, width: A.faderCap.width, height: A.faderCap.height)))}"))
+    for (n, rule) in A.rules.enumerated() {
+        for (a, b) in zip(rule, rule.dropFirst()) {
+            items.append(Item(name: "rule \(n)", shape: .line(a, b), light: false, group: "", json: "{\"t\":\"line\",\"a\":[\(a.x),\(a.y)],\"b\":[\(b.x),\(b.y)],\"dark\":false}"))
+        }
+    }
+    let leds = A.meterLEDs.map(\.lamp)
+    if let top = leds.first, let bottom = leds.last {
+        let a = CGPoint(x: A.meterLineX, y: top.center.y - top.diameter / 2), b = CGPoint(x: A.meterLineX, y: bottom.center.y + bottom.diameter / 2)
+        items.append(Item(name: "meter line", shape: .line(a, b), light: false, group: "", json: "{\"t\":\"line\",\"a\":[\(a.x),\(a.y)],\"b\":[\(b.x),\(b.y)],\"dark\":true}"))
+        for led in leds {
+            let a = CGPoint(x: A.meterLineX - 7, y: led.center.y), b = CGPoint(x: A.meterLineX, y: led.center.y)
+            items.append(Item(name: "meter tick", shape: .line(a, b), light: false, group: "", json: "{\"t\":\"line\",\"a\":[\(a.x),\(a.y)],\"b\":[\(b.x),\(b.y)],\"dark\":true}"))
+        }
+    }
+    var lights: [(String, ConsoleELampPart, Bool)] = A.lamps.map { ($0.key, $0.value, false) } + [("F. ATK", A.fastAttackLamp, false)]
+    lights += A.meterLEDs.enumerated().map { ("meter \($0.offset)", $0.element.lamp, true) }
+    lights += A.compReductionLEDs.map { ("comp GR \(Int($0.db))", $0.lamp, true) } + A.gateReductionLEDs.map { ("gate GR \(Int($0.db))", $0.lamp, true) }
+    for (name, lamp, led) in lights {
+        items.append(Item(name: "light \(name)", shape: .circle(lamp.center, lamp.diameter / 2), light: true, group: "",
+                          json: "{\"t\":\"lamp\",\"c\":[\(lamp.center.x),\(lamp.center.y)],\"d\":\(lamp.diameter),\"img\":\"\(led ? "cef_led_" : "cef_lamp_")\(lamp.colour)\"}"))
+    }
+
+    func segmentDistance(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / max(dx * dx + dy * dy, 1e-9)))
+        return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+    }
+    func boxLine(_ c: CGRect, _ a: CGPoint, _ b: CGPoint) -> Bool {
+        // Sampled along the segment: fine for the face's short rules.
+        let n = Int(max(hypot(b.x - a.x, b.y - a.y), 1))
+        return (0...n).contains { i in c.contains(CGPoint(x: a.x + (b.x - a.x) * CGFloat(i) / CGFloat(n), y: a.y + (b.y - a.y) * CGFloat(i) / CGFloat(n))) }
+    }
+    func overlaps(_ a: Shape, _ b: Shape) -> Bool {
+        switch (a, b) {
+        case let (.circle(p, r), .circle(q, s)): return hypot(p.x - q.x, p.y - q.y) < r + s
+        case let (.circle(p, r), .box(c)), let (.box(c), .circle(p, r)):
+            let x = max(c.minX, min(p.x, c.maxX)), y = max(c.minY, min(p.y, c.maxY))
+            return hypot(p.x - x, p.y - y) < r
+        case let (.box(c), .box(d)): return c.intersects(d) && !c.intersection(d).isEmpty && c.intersection(d).width > 0 && c.intersection(d).height > 0
+        case let (.circle(p, r), .line(a, b)), let (.line(a, b), .circle(p, r)): return segmentDistance(p, a, b) < r + 0.8
+        case let (.box(c), .line(a, b)), let (.line(a, b), .box(c)): return boxLine(c.insetBy(dx: -0.8, dy: -0.8), a, b)
+        case (.line, .line): return false
+        }
+    }
+    var clashes: [String] = []
+    for i in items.indices {
+        for j in items.indices where j > i {
+            let a = items[i], b = items[j]
+            if !a.group.isEmpty && a.group == b.group { continue }   // a knob and its own scale
+            if overlaps(a.shape, b.shape) { clashes.append("\(a.name) × \(b.name)") }
+        }
+    }
+    check(clashes.isEmpty, "nothing on the face overlaps anything else (\(items.count) parts\(clashes.isEmpty ? "" : ": " + clashes.joined(separator: "; ")))")
+    // Each light sits inside its own panel (black panels or the repainted meter corner).
+    let panels = [CGRect(x: 8, y: 8, width: 299, height: 1406), CGRect(x: 322, y: 8, width: 265, height: 1406), A.meterPanel]
+    for (name, lamp, _) in lights {
+        let box = CGRect(x: lamp.center.x - lamp.diameter / 2, y: lamp.center.y - lamp.diameter / 2, width: lamp.diameter, height: lamp.diameter)
+        check(panels.contains { $0.insetBy(dx: 2, dy: 2).contains(box) }, "light \(name) sits inside its panel")
+    }
+    check(A.legends.filter { $0.dark }.allSatisfy { A.meterPanel.contains(textBox($0.text, $0.at, $0.size)) }, "the meter's names are on the repainted silver")
+    // Optional: the layout as JSON, for a picture of the face (CEFACE_DUMP=path).
+    if let path = ProcessInfo.processInfo.environment["CEFACE_DUMP"] {
+        let json = "{\"size\":[\(A.size.width),\(A.size.height)],\"meterPanel\":\(r(A.meterPanel)),\"silver\":[\(A.silverTiles.map(r).joined(separator: ","))],\"items\":[" + items.map(\.json).joined(separator: ",\n") + "]}"
+        try? json.write(toFile: path, atomically: true, encoding: .utf8)
+    }
 }
 
 // MARK: 6. CPU: everything on
