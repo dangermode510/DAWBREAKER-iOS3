@@ -17,6 +17,7 @@ prompts, no "(date, name)" in titles). Titles are "### Build verification (2026-
 ## What changed (2026-12-02): CONSOLE E lights are bigger and follow the real gain reduction
 
 - Every light on the CONSOLE E face is now 1.75 times its old size: the LINE and MIC lamps, OVERLOAD lamps, LINK, F. ATK, the dynamics and EQ section lamps, EX and G, BLK and BRN, PRE DYN, the gain-reduction LEDs and the 12-LED output meter.
+- Lit lights are softer: a smaller, fainter glow around each one and a slightly dimmer lit lens, so they read clearly without flaring.
 - The compressor now has its own GR column (1, 3, 6, 10, 15, 20 dB) at the right of its section, and the gate / expander has its own beside its controls. Before, one column under the gate showed the compressor and gate added together.
 - Each GR column shows the reduction its section is applying at that moment, before make-up gain. When the compressor releases or the gate opens, the LEDs go out as the gain comes back, instead of fading at a fixed rate. A short hit that comes and goes between two screen refreshes still lights its LEDs for one refresh.
 - The face is laid out again around the bigger lights so nothing overlaps. THRESHOLD and F. ATK sit in the right-hand column of each dynamics section, and the meter, HOLD and the meter IN / OUT switch are rearranged on the silver panel.

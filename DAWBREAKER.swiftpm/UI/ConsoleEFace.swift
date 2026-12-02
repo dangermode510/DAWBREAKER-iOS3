@@ -297,6 +297,8 @@ private enum ConsoleELampColour {
     static let amber = Color(red: 1.0, green: 0.78, blue: 0.25)
     static let red = Color(red: 1.0, green: 0.22, blue: 0.16)
     static func named(_ n: String) -> Color { n == "green" ? green : n == "red" ? red : amber }
+    /// How strong the glow round a lit light starts, and how strongly the lit lens shows.
+    static let glow = 0.32, lens = 0.8
 }
 
 /// One lamp or LED: the lit lens and a soft glow when on, the dark lens and nothing else when off.
@@ -307,20 +309,27 @@ private struct ConsoleELampView: View {
     var led = false
     var body: some View {
         let kind = led ? "cef_led_" : "cef_lamp_"
-        // Meter LEDs sit close together: a tighter glow keeps each one readable on its own.
-        let halo: CGFloat = led ? 1.0 : 1.3
+        // A soft, low glow (tighter on the close-set meter LEDs), and the lit lens laid over the
+        // dark one at part strength, so a lit light reads clearly without flaring.
+        let halo: CGFloat = led ? 0.8 : 1.0
         ZStack(alignment: .topLeading) {
             if lit {
                 Circle()
-                    .fill(RadialGradient(colors: [ConsoleELampColour.named(lamp.colour).opacity(0.66), .clear],
+                    .fill(RadialGradient(colors: [ConsoleELampColour.named(lamp.colour).opacity(ConsoleELampColour.glow), .clear],
                                          center: .center, startRadius: 0, endRadius: lamp.diameter * halo * s))
                     .frame(width: lamp.diameter * halo * 2 * s, height: lamp.diameter * halo * 2 * s)
                     .position(x: lamp.center.x * s, y: lamp.center.y * s)
                     .blendMode(.screen)
             }
-            VintagePicture(name: kind + lamp.colour + (lit ? "_on" : "_off"))
+            VintagePicture(name: kind + lamp.colour + "_off")
                 .frame(width: lamp.diameter * s, height: lamp.diameter * s)
                 .position(x: lamp.center.x * s, y: lamp.center.y * s)
+            if lit {
+                VintagePicture(name: kind + lamp.colour + "_on")
+                    .frame(width: lamp.diameter * s, height: lamp.diameter * s)
+                    .opacity(ConsoleELampColour.lens)
+                    .position(x: lamp.center.x * s, y: lamp.center.y * s)
+            }
         }
     }
 }
