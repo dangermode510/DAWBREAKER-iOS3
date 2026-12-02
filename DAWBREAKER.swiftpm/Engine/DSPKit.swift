@@ -603,9 +603,17 @@ final class ReverbTank {
         for (i, a) in apL.enumerated() { a.setLength(Int(Double(ReverbTank.apTunings[i]) * s)) }
         for (i, a) in apR.enumerated() { a.setLength(Int(Double(ReverbTank.apTunings[i] + ReverbTank.spread) * s)) }
     }
-    func reset() { (combsL + combsR).forEach { $0.reset() }; (apL + apR).forEach { $0.reset() } }
+    /// Audio-thread safe: walks the lines in place (joining the arrays would allocate).
+    func reset() {
+        for c in combsL { c.reset() }
+        for c in combsR { c.reset() }
+        for a in apL { a.reset() }
+        for a in apR { a.reset() }
+    }
+    /// Audio thread, every block: no new arrays (R RT AUDIT).
     func set(feedback: Float, damp: Float) {
-        for c in combsL + combsR { c.feedback = feedback; c.damp = damp }
+        for c in combsL { c.feedback = feedback; c.damp = damp }
+        for c in combsR { c.feedback = feedback; c.damp = damp }
     }
     @inline(__always) func process(_ inL: Float, _ inR: Float) -> (Float, Float) {
         let input = (inL + inR) * 0.015
